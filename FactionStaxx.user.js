@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.2.1
+// @version      0.2.2
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -36,10 +36,11 @@ barHide.setAttribute('aria-label','Hide FactionStaxx status bar');
 function barEnabled(){try{return localStorage.getItem('factionstaxx-bar-hidden')!=='1'}catch{return true}}
 function hideBar(){barHost.hidden=true;barText.textContent=''}
 function updateBar(text){barText.textContent=text;barHost.hidden=!barEnabled()}
+const panelFit=document.createElement('style');panelFit.textContent='#factionstaxx-root{top:max(8px,env(safe-area-inset-top))!important;right:8px!important;width:min(390px,calc(100vw - 16px))!important}#factionstaxx-root .sx-panel{max-height:calc(100dvh - 76px)!important;overflow-y:auto!important;overscroll-behavior:contain}#factionstaxx-root:has(.sx-panel[hidden]){top:24%!important}';document.head.append(panelFit);
 const barSkin=document.createElement('style');barSkin.textContent='#factionstaxx-status-host{position:sticky;top:0;z-index:1000;max-width:100%;margin:0}#factionstaxx-status-host .sx-bar{min-height:36px;flex-wrap:nowrap}#factionstaxx-status-host .sx-bar button{min-height:30px;padding:4px 9px}#factionstaxx-status-host .sx-caption{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';document.head.append(barSkin);
 
 function open(v){panel.hidden=!v;toggle.setAttribute('aria-expanded',String(v));if(v&&Date.now()-identityCheckedAt>300000)void recognize();}
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.2.1',brand,'sx-caption');button('×',head,()=>open(false));
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.2.2',brand,'sx-caption');button('×',head,()=>open(false));
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders · read only',action,'sx-caption');
 const metrics=make('div',null,panel,'sx-grid');
@@ -75,12 +76,15 @@ function identityFrom(basic,member){
  return {id:p.id,name:p.name.slice(0,80),member:id===faction,position:typeof f.position==='string'?f.position.slice(0,80):''};
 }
 function drawIdentity(){
+ settings.hidden=!!verified;
+ refresh.hidden=!!verified&&(!verified.permissions.includes('war')||!verified.war?.warId);
+ if(verified){token.value='';settings.open=false;}
  identityName.textContent=identity?identity.name+' ['+identity.id+']':'Account not verified';
  connectButton.hidden=!identity?.member||!!verified||connecting;
  signOut.hidden=!identity?.member||!consentFor(identity.id);
  verifyButton.disabled=recognizing||connecting;
 }
-function invalidateConnection(){session=null;verified=null;writeSession(sessionCache,null);clearOrders('Faction access must be verified.');}
+function invalidateConnection(){session=null;verified=null;writeSession(sessionCache,null);clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
 async function recognize(force=false){
  if(recognizing||connecting||(!force&&Date.now()<identityRetryAt))return;
  if(!/^[A-Za-z0-9]{16}$/.test(PDA_KEY)){identityName.textContent='Torn PDA API key unavailable';identityNote.textContent='Configure your API key in Torn PDA, then reopen FactionStaxx.';return;}
@@ -130,7 +134,13 @@ async function connect(){
   if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
   verified=d;identityNote.textContent='Server verified · '+(Array.isArray(d.groups)?d.groups.join(', '):'Member')+(d.collectionEnabled?' · Stat sync enabled':' · Stat sync disabled');
   if(d.war?.warId&&d.permissions.includes('war')){war.value=String(d.war.warId);try{sessionStorage.setItem('factionstaxx-war',war.value)}catch{}}
-  if(d.permissions.includes('war')&&d.war?.warId)void load();
+  clearOrders('Faction connection verified.');
+  const phase=d.war?.phase||'unknown';
+  if(!d.permissions.includes('war')){current.textContent='Faction connection verified';note.textContent='War tools are not enabled for your role.';status.textContent='Connected';metrics.hidden=true;}
+  else if(d.war?.warId){metrics.hidden=false;current.textContent=phase==='preparation'?'Preparing for ranked war':'Ranked war recognised';note.textContent='Checking your personal orders';void load();}
+  else{metrics.hidden=true;current.textContent=phase==='peace'?'Peacetime':phase==='recovery'?'Post-war recovery':'Faction connected';note.textContent=phase==='unknown'?'Current war status unavailable; awaiting verified faction scan.':'No current ranked war assignments to display.';status.textContent='Connected automatically';}
+  if(d.permissions.includes('status_bar')&&!d.war?.warId)updateBar('Connected · '+(phase==='unknown'?'War status unknown':phase));
+
  }catch(e){invalidateConnection();identityNote.textContent=e.status===503?'Account recognised; faction server connection is not enabled or roster is unavailable.':(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.')}
  finally{connecting=false;drawIdentity();}
 }
@@ -140,7 +150,7 @@ async function disconnect(){
  invalidateConnection();identityNote.textContent='Automatic faction connection disabled. Local recognition remains available.';drawIdentity();
 }
 
-const settings=make('details',null,panel);settings.open=true;make('summary','Connection settings',settings);
+const settings=make('details',null,panel);settings.open=false;make('summary','Legacy connection settings',settings);
 const label=make('label','Ranked war ID',settings,'sx-field'),war=make('input',null,label);war.inputMode='numeric';war.autocomplete='off';
 const keyLabel=make('label','Personal member access token',settings,'sx-field'),token=make('input',null,keyLabel);token.type='password';token.autocomplete='off';
 try{war.value=sessionStorage.getItem('factionstaxx-war')||''}catch{}
@@ -148,7 +158,7 @@ make('p','Use only your personal member grant. Never enter a Torn API key, leade
 let generation=0,busy=false,controller=null,expiry=null;
 function clearOrders(reason){
  generation++;if(controller)controller.abort();controller=null;clearTimeout(expiry);
- hideBar();results.replaceChildren();assignments.textContent='—';claims.textContent='—';current.textContent='Connect to view your orders';note.textContent='Personal orders · read only';status.textContent=reason;busy=false;refresh.disabled=false;
+ hideBar();results.replaceChildren();assignments.textContent='—';claims.textContent='—';current.textContent=verified?'Faction connected':'Connect to view your orders';note.textContent=verified?'Personal orders · awaiting fresh verification':'Personal orders · read only';status.textContent=reason;busy=false;refresh.disabled=false;
 }
 const refresh=button('Refresh my orders',panel,()=>void load(),'sx-primary');refresh.style.width='100%';
 const status=make('p','Enter your war ID and member token.',panel,'sx-status');status.setAttribute('role','status');
