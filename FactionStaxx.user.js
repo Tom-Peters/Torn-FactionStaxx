@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.1.2
+// @version      0.1.3
 // @description  Compact read-only faction orders and manual target shortcuts.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -23,8 +23,21 @@ const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://ww
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
 const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
+const barHost=make('div',null,document.body,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
+document.body.prepend(barHost);
+const bar=make('div',null,barHost,'sx-bar');
+const barOpen=button('FS',bar,()=>open(true),'sx-primary');
+barOpen.setAttribute('aria-label','Open FactionStaxx');
+const barText=make('span','',bar,'sx-caption');
+const barHide=button('×',bar,()=>{barHost.hidden=true;try{localStorage.setItem('factionstaxx-bar-hidden','1')}catch{}});
+barHide.setAttribute('aria-label','Hide FactionStaxx status bar');
+function barEnabled(){try{return localStorage.getItem('factionstaxx-bar-hidden')!=='1'}catch{return true}}
+function hideBar(){barHost.hidden=true;barText.textContent=''}
+function updateBar(text){barText.textContent=text;barHost.hidden=!barEnabled()}
+const barSkin=document.createElement('style');barSkin.textContent='#factionstaxx-status-host{position:sticky;top:0;z-index:1000;max-width:100%;margin:0}#factionstaxx-status-host .sx-bar{min-height:36px;flex-wrap:nowrap}#factionstaxx-status-host .sx-bar button{min-height:30px;padding:4px 9px}#factionstaxx-status-host .sx-caption{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';document.head.append(barSkin);
+
 function open(v){panel.hidden=!v;toggle.setAttribute('aria-expanded',String(v))}
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.1.2',brand,'sx-caption');button('×',head,()=>open(false));
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.1.3',brand,'sx-caption');button('×',head,()=>open(false));
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders · read only',action,'sx-caption');
 const metrics=make('div',null,panel,'sx-grid');
@@ -38,12 +51,12 @@ make('p','Use only your personal member grant. Never enter a Torn API key, leade
 let generation=0,busy=false,controller=null,expiry=null;
 function clearOrders(reason){
  generation++;if(controller)controller.abort();controller=null;clearTimeout(expiry);
- results.replaceChildren();assignments.textContent='—';claims.textContent='—';current.textContent='Connect to view your orders';note.textContent='Personal orders · read only';status.textContent=reason;busy=false;refresh.disabled=false;
+ hideBar();results.replaceChildren();assignments.textContent='—';claims.textContent='—';current.textContent='Connect to view your orders';note.textContent='Personal orders · read only';status.textContent=reason;busy=false;refresh.disabled=false;
 }
 const refresh=button('Refresh my orders',panel,()=>void load(),'sx-primary');refresh.style.width='100%';
 const status=make('p','Enter your war ID and member token.',panel,'sx-status');status.setAttribute('role','status');
 const results=make('div',null,panel);
-const nav=make('nav',null,panel,'sx-tabs');link('Faction / war','factions.php?step=your&type=1',nav);make('span','·',nav);link('Gym','gym.php',nav);
+const nav=make('nav',null,panel,'sx-tabs');button('Show status bar',nav,()=>{try{localStorage.removeItem('factionstaxx-bar-hidden')}catch{};if(assignments.textContent!=='—')barHost.hidden=false;else status.textContent='Refresh your orders to show the verified status bar.';});link('Faction / war','factions.php?step=your&type=1',nav);make('span','·',nav);link('Gym','gym.php',nav);
 war.oninput=()=>clearOrders('War ID changed. Refresh to verify.');token.oninput=()=>clearOrders('Credential changed. Refresh to verify.');
 function show(data){
  if(data.schema!==1||!Number.isSafeInteger(data.member)||!Array.isArray(data.targets))throw Error('Invalid member response');
@@ -52,6 +65,7 @@ function show(data){
  const duty=typeof data.duty==='string'?data.duty:null;
  current.textContent=duty?'Duty: '+duty:targets.length?'Review assigned targets':'No assigned orders';
  note.textContent='Verified at '+new Date().toISOString().slice(11,16)+' TCT · assignments are not live target availability';
+ updateBar((duty?'Duty: '+duty:'Orders verified')+' · '+targets.length+' assigned');
  for(const target of targets){const c=make('div',null,results,'sx-card');c.style.marginBottom='8px';make('strong',String(target.role)+' · '+target.id,c);
  if(target.claim)make('p',target.claim==='mine'?'Your active claim':'Already claimed',c,'sx-warn');
  link('Open profile','profiles.php?XID='+target.id,c);make('span',' · ',c);link('Open attack page','loader.php?sid=attack&user2ID='+target.id,c)}
