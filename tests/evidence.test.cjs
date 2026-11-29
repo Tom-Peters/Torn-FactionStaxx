@@ -51,3 +51,20 @@ test('actual log gain display preserves unavailable values and keeps snapshots s
  assert.match(source,/gymLogConsent:gymConsentFor\(memberId\)/);
  assert.match(source,/Snapshot comparison \(net change only\)/);
 });
+
+test('default gym sharing remembers an explicit opt-out',()=>{
+ const fn=source.slice(source.indexOf('const gymChoice='),source.indexOf('async function toggleGymConsent('));
+ const map=new Map();let prompts=0,answer=false;
+ const localStorage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ const api=new Function('localStorage','confirm',fn+'return {chooseDefaultGymSharing,gymConsentFor}')(localStorage,()=>{prompts++;return answer});
+ api.chooseDefaultGymSharing(1);assert.equal(api.gymConsentFor(1),false);answer=true;api.chooseDefaultGymSharing(1);assert.equal(prompts,1);assert.equal(api.gymConsentFor(1),false);
+ api.chooseDefaultGymSharing(2);assert.equal(api.gymConsentFor(2),true);
+});
+test('development review identifies actions and does not label missing evidence as failure',()=>{
+ const fn=source.slice(source.indexOf('function renderDevelopment('),source.indexOf('function renderLoggedGains('));
+ const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[]};if(parent)parent.children.push(n);return n};
+ const featureCard=(p,l,v)=>make('div',l+': '+v,p),link=(name,url,p)=>make('a',name,p);
+ const render=new Function('make','featureCard','link','fmt','tctDate',fn+'return renderDevelopment')(make,featureCard,link,String,String);
+ const out=make('div');render(out,{day:0,phase:'peace',members:[{id:2,name:'Member',score:null,coverage:50,actions:[{priority:'high',text:'Review missed energy refill',actual:0,target:1}]}]});
+ assert.match(JSON.stringify(out),/Review missed energy refill/);assert.match(JSON.stringify(out),/Unscored/);
+});
