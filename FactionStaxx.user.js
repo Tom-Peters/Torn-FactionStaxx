@@ -46,6 +46,7 @@ function render(){
   node('p','With your acknowledgement, the script automatically sends your PDA API key over HTTPS to the faction Worker to verify your identity and read battle stats. The key is not stored in the database. Your latest four battle stats, total, player ID and timestamp are stored in D1 and shared with authorised leadership. Other members do not receive them. Sync runs only while Torn is open. You can stop and erase the stored snapshot in Settings.',panel);
   const label=node('label',null,panel,'sx-field'),check=node('input',null,label);check.type='checkbox';check.checked=acknowledged;node('span',' I acknowledge this data collection and sharing.',label);
   const connect=btn('Connect & sync',panel,()=>{if(!check.checked)return;acknowledged=true;try{localStorage.setItem(consentKey,POLICY)}catch{};void refresh(true)},'sx-primary');connect.disabled=busy||!check.checked;check.onchange=()=>{connect.disabled=busy||!check.checked};
+  if(acknowledged)btn('Stop automatic sync',panel,()=>void stop(false)).disabled=busy;
   return;
  }
  const tabs=['Today',...(allowed('war')?['War']:[]),...(allowed('personal')?['Progress']:[]),...(allowed('stats_all')?['Members']:[]),'Settings'];if(!tabs.includes(tab))tab='Today';
@@ -93,7 +94,7 @@ async function refresh(force=false){
  }catch(e){if(g===generation){clear();retryAt=Date.now()+5*60000;message=e.message||'Connection unavailable'}}
  finally{busy=false;render()}
 }
-async function stop(erase){generation++;acknowledged=false;try{localStorage.removeItem(consentKey)}catch{};try{if(token)await request(erase?'erase':'logout','PUT');else if(erase)throw Error('Reconnect first to erase your stored snapshot.');message=erase?'Snapshot erased; sync stopped.':'Automatic sync stopped.'}catch{message=erase?'Sync stopped locally; server erasure not confirmed. Reconnect to retry.':'Sync stopped locally.'}clear();render()}
+async function stop(erase){if(busy)return;generation++;acknowledged=false;try{localStorage.removeItem(consentKey)}catch{};try{if(token)await request(erase?'erase':'logout','PUT');else if(erase)throw Error('Reconnect first to erase your stored snapshot.');message=erase?'Snapshot erased; sync stopped.':'Automatic sync stopped.'}catch{message=erase?'Sync stopped locally; server erasure not confirmed. Reconnect to retry.':'Sync stopped locally.'}clear();render()}
 render();if(acknowledged)void refresh();
 setInterval(()=>{if(acknowledged&&!document.hidden)void refresh()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&acknowledged)void refresh()});
