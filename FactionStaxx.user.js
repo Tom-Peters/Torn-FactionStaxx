@@ -21,7 +21,7 @@ const btn=(label,parent,fn,cls)=>{const b=node('button',label,parent,cls);b.type
 const get=k=>{try{return sessionStorage.getItem(k)}catch{return null}},set=(k,v)=>{try{sessionStorage.setItem(k,v)}catch{}},remove=k=>{try{sessionStorage.removeItem(k)}catch{}};
 const consentKey='factionstaxx-policy-v1',sessionKey='factionstaxx-session-v1';
 const accepted=()=>{try{return localStorage.getItem(consentKey)===POLICY}catch{return false}};
-let acknowledged=accepted(),state=null,token=null,expires=0,busy=false,tab='Today',message='Connect to see your faction dashboard.',generation=0;
+let acknowledged=accepted(),state=null,token=null,expires=0,busy=false,tab='Today',message='Connect to see your faction dashboard.',generation=0,retryAt=0;
 try{const s=JSON.parse(get(sessionKey)||'null');if(s?.expires>Date.now()&&/^[a-f0-9]{64}$/.test(s.token)){token=s.token;expires=s.expires}}catch{}
 const root=node('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
 root.style.cssText='position:fixed;right:8px;top:20%;z-index:2147483000;width:min(370px,calc(100vw - 16px));pointer-events:none';
@@ -48,11 +48,22 @@ function render(){
   const connect=btn('Connect & sync',panel,()=>{if(!check.checked)return;acknowledged=true;try{localStorage.setItem(consentKey,POLICY)}catch{};void refresh(true)},'sx-primary');connect.disabled=busy||!check.checked;check.onchange=()=>{connect.disabled=busy||!check.checked};
   return;
  }
- const tabs=['Today',...(allowed('personal')?['Progress']:[]),...(allowed('stats_all')?['Members']:[]),'Settings'];if(!tabs.includes(tab))tab='Today';
+ const tabs=['Today',...(allowed('war')?['War']:[]),...(allowed('personal')?['Progress']:[]),...(allowed('stats_all')?['Members']:[]),'Settings'];if(!tabs.includes(tab))tab='Today';
  if(tab==='Today'){
   const a=node('div',null,panel,'sx-action');node('div','YOUR NEXT ACTION',a,'sx-caption');node('strong',state.stats?'Review your progress':'Check API permissions',a);node('p','Live war and daily objective recommendations are not connected yet.',a,'sx-caption');
   const g=node('div',null,panel,'sx-grid');tile(g,'Member',state.name);tile(g,'Access','Verified');if(allowed('personal'))tile(g,'Total battle stats',fmt(state.stats?.total));tile(g,'Last verified',state.stats?.at?new Date(state.stats.at).toISOString().slice(11,16)+' TCT':'—');
   if(allowed('war'))link(panel,'Open faction and war page','factions.php?step=your&type=1');
+ }else if(tab==='War'&&allowed('war')){
+  const a=node('div',null,panel,'sx-action');node('div','YOUR WAR ORDERS',a,'sx-caption');node('strong','Assigned targets',a);
+  const label=node('label','Ranked war ID',panel,'sx-field'),input=node('input',null,label);input.inputMode='numeric';input.value=get('factionstaxx-war')||'';
+  const out=node('div',null,panel);
+  btn('Load my orders',panel,async()=>{const id=input.value.trim(),g=generation;if(!/^[1-9][0-9]{0,9}$/.test(id)){out.textContent='Enter a valid war ID.';return}set('factionstaxx-war',id);out.textContent='Loading…';
+   try{const data=await request('war-orders?war='+id);if(g!==generation||!allowed('war')||tab!=='War')return;out.replaceChildren();
+    if(data.duty)node('p','Duty: '+data.duty,out);
+    for(const t of data.targets||[]){if(!Number.isSafeInteger(t.id)||t.id<=0)continue;const c=node('div',null,out,'sx-card');node('strong',t.role+' · '+t.id,c);if(t.claim)node('p',t.claim==='mine'?'Your active claim':'Already claimed',c,'sx-warn');link(c,'Profile','profiles.php?XID='+t.id);node('span',' · ',c);link(c,'Attack','loader.php?sid=attack&user2ID='+t.id)}
+    if(!data.duty&&!data.targets?.length)node('p','No orders assigned.',out);
+   }catch(e){if(g!==generation)return;out.textContent=e.message;if(e.status===401||e.status===403){clear();generation++;message='Access must be verified again.';render()}}},'sx-primary');
+  node('p','Automatic war discovery and target recommendations are planned. No attacks are performed automatically.',panel,'sx-caption');
  }else if(tab==='Progress'&&allowed('personal')){
   const g=node('div',null,panel,'sx-grid');for(const [k,label] of [['strength','Strength'],['defense','Defence'],['speed','Speed'],['dexterity','Dexterity']])tile(g,label,fmt(state.stats?.[k]));tile(g,'Total',fmt(state.stats?.total));node('p','Latest verified reading only. Historical gains are not yet connected.',panel,'sx-caption');
  }else if(tab==='Members'&&allowed('stats_all')){
@@ -61,13 +72,13 @@ function render(){
  }else if(tab==='Settings'){
   node('p','Permissions are managed by faction leadership. Data sync can be stopped here.',panel);
   btn('Refresh now',panel,()=>void refresh(true));
-  btn('Stop sync and sign out',panel,()=>void stop(false));
-  btn('Stop sync and erase my stored stats',panel,()=>{if(confirm('Erase your latest stored battle-stat snapshot and stop sync?'))void stop(true)});
+  btn('Stop sync and sign out',panel,()=>void stop(false)).disabled=busy;
+  btn('Stop sync and erase my stored stats',panel,()=>{if(confirm('Erase your latest stored battle-stat snapshot and stop sync?'))void stop(true)}).disabled=busy;
  }
  const nav=node('nav',null,panel,'sx-tabs');for(const t of tabs){const b=btn(t,nav,()=>{tab=t;generation++;render()});b.setAttribute('aria-pressed',String(t===tab))}
 }
 async function refresh(force=false){
- if(!acknowledged||busy)return;busy=true;const g=++generation;
+ if(!acknowledged||busy||(!force&&Date.now()<retryAt))return;busy=true;const g=++generation;render();
  try{
   let data;
   if(force||!token||expires-Date.now()<5*60000){
@@ -78,8 +89,8 @@ async function refresh(force=false){
   }else data=await request('me');
   if(g!==generation||!acknowledged)return;
   if(!Array.isArray(data.permissions))throw Error('Invalid capability response');
-  state=data;message='Member access verified';
- }catch(e){if(g===generation){clear();message=e.message||'Connection unavailable'}}
+  state=data;retryAt=0;message='Member access verified';
+ }catch(e){if(g===generation){clear();retryAt=Date.now()+5*60000;message=e.message||'Connection unavailable'}}
  finally{busy=false;render()}
 }
 async function stop(erase){generation++;acknowledged=false;try{localStorage.removeItem(consentKey)}catch{};try{if(token)await request(erase?'erase':'logout','PUT');else if(erase)throw Error('Reconnect first to erase your stored snapshot.');message=erase?'Snapshot erased; sync stopped.':'Automatic sync stopped.'}catch{message=erase?'Sync stopped locally; server erasure not confirmed. Reconnect to retry.':'Sync stopped locally.'}clear();render()}
