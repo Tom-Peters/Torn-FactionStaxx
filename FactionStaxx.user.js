@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.1.0
+// @version      0.1.1
 // @description  Compact read-only faction orders and manual target shortcuts.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -11,6 +11,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.1.1: private/public update-channel verification; existing settings retained.
 (function(){
  'use strict';
  if(window.top!==window.self||document.getElementById('factionstaxx-root'))return;
@@ -23,7 +24,7 @@
  const panel=make('section','',root);panel.hidden=true;
  panel.style.cssText='width:min(310px,calc(100vw - 24px));max-height:65vh;overflow:auto;background:#08192d;border:1px solid #396e93;padding:12px;border-radius:10px;box-shadow:0 8px 24px #0009;position:absolute;right:0';
  toggle.onclick=()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));};
- const heading=make('h3','FactionStaxx',panel);heading.style.cssText='color:#65d9ff;margin:0 0 8px';
+ const heading=make('h3','FactionStaxx · v0.1.1',panel);heading.style.cssText='color:#65d9ff;margin:0 0 8px';
  make('p','Your faction orders · read only',panel);
  const settings=make('details','',panel), summary=make('summary','Connection',settings);
  const label=make('label','Ranked war ID',settings),war=make('input','',label);
