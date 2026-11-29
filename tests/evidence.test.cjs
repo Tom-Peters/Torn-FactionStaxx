@@ -169,3 +169,18 @@ test('development tabs and compact alert route are wired',()=>{
  assert.match(source,/Leadership attention centre/);
  assert.match(source,/Monthly faction performance/);
 });
+
+test('training plans suppress energy advice in war and show active estimates',()=>{
+ const fn=source.slice(source.indexOf('function renderTrainingPlan('),source.indexOf('function renderLeadershipHome('));
+ const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[]};if(parent)parent.children.push(n);return n};
+ const fmt=n=>Number.isFinite(n)?String(n):'Unknown';
+ const render=new Function('make','fmt','featureCard',fn+'return renderTrainingPlan')(make,fmt,(p,l,v)=>make('div',l+': '+v,p));
+ const paused=make('div');render(paused,{days:30,target:1000,state:'paused',dailyEnergy:500});assert.match(JSON.stringify(paused),/Training paused/);assert.doesNotMatch(JSON.stringify(paused),/Estimated gym E/);
+ const active=make('div');render(active,{days:30,daysRemaining:10,target:1000,state:'active',dailyGain:100,dailyEnergy:50});assert.match(JSON.stringify(active),/Days remaining: 10/);assert.match(JSON.stringify(active),/Estimated gym E\/day: 50/);
+});
+test('leadership defaults to Home and uses the scoped overview endpoint',()=>{
+ assert.match(source,/admin\?view=home/);
+ assert.match(source,/show\('Home',drawHome\)/);
+ assert.match(source,/function renderLeadershipHome/);
+ assert.match(source,/Open attention centre/);
+});
