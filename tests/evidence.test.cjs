@@ -39,3 +39,15 @@ test('briefing comparison safely renders missing weekly metrics',()=>{
  assert.equal(rows[0].children[2].children[1].text,'2/7 days');
  assert.equal(rows[1].children[2].children[0].text,'unknown');
 });
+
+test('actual log gain display preserves unavailable values and keeps snapshots separate',()=>{
+ const fn=source.slice(source.indexOf('function renderLoggedGains('),source.indexOf('function renderGrowth('));
+ const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[],classList:{add(){}}};Object.defineProperty(n,'lastChild',{get(){return n.children.at(-1)}});if(parent)parent.children.push(n);return n};
+ const fmt=n=>Number.isFinite(n)?String(n):'unknown',featureCard=(p,l,v)=>{const c=make('div',l,p);make('strong',v,c);return c};
+ const render=new Function('make','fmt','featureCard','stamp','tctDate',fn+'return renderLoggedGains')(make,fmt,featureCard,String,String);
+ assert.equal(render(make('div'),null).children[1].text,'No captured gains');
+ const c=render(make('div'),{total:123.5,gains:{strength:123.5,defense:0,speed:0,dexterity:0},sessions:2});
+ assert.equal(c.children[1].text,'+123.5');
+ assert.match(source,/gymLogConsent:gymConsentFor\(memberId\)/);
+ assert.match(source,/Snapshot comparison \(net change only\)/);
+});

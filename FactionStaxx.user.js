@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.17
+// @version      0.3.18
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.17: compact daily/weekly briefing comparison and evidence-aware training inactivity.
+// Release 0.3.18: authenticated gym-log gains, roster comparison and per-stat history.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.17';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.18';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,document.body,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 document.body.prepend(barHost);
@@ -43,7 +43,7 @@ const panelFit=document.createElement('style');panelFit.textContent='#factionsta
 const barSkin=document.createElement('style');barSkin.textContent='#factionstaxx-status-host{position:sticky;top:0;z-index:1000;max-width:100%;margin:0}#factionstaxx-status-host .sx-bar{min-height:36px;flex-wrap:nowrap}#factionstaxx-status-host .sx-bar button{min-height:30px;padding:4px 9px}#factionstaxx-status-host .sx-caption{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';document.head.append(barSkin);
 
 function open(v){panel.hidden=!v;toggle.setAttribute('aria-expanded',String(v));syncLauncher();if(!v){clearFeatureAccess();return}if(verified)renderFeatureAccess();if(!verified||Date.now()-identityCheckedAt>300000)void recognize();}
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.17',brand,'sx-caption');button('×',head,()=>open(false));
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.18',brand,'sx-caption');button('×',head,()=>open(false));
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders · read only',action,'sx-caption');
 const metrics=make('div',null,panel,'sx-grid');
@@ -61,6 +61,15 @@ let connectionEpoch=0,lastSessionAttempt=0;
 const readSession=k=>{try{return JSON.parse(sessionStorage.getItem(k)||'null')}catch{return null}};
 const writeSession=(k,v)=>{try{if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v))}catch{}};
 const consentFor=id=>{try{return localStorage.getItem('factionstaxx-consent-'+id)===SESSION_POLICY}catch{return false}};
+const gymConsentFor=id=>{try{return localStorage.getItem('factionstaxx-gym-consent-'+id)==='1'}catch{return false}};
+async function toggleGymConsent(){
+ if(!identity?.member||!consentFor(identity.id))return;
+ const id=identity.id,enabled=gymConsentFor(id);
+ if(!enabled&&!confirm('Share actual gym training gains with authorised faction leadership? FactionStaxx will read only gym-category logs using your own PDA API key. The Worker retains gain, stat, timestamp, log ID and available train/energy counts for up to 90 days. No raw activity logs or API key are saved. You can disable future collection or erase shared history.'))return;
+ try{if(enabled)localStorage.removeItem('factionstaxx-gym-consent-'+id);else localStorage.setItem('factionstaxx-gym-consent-'+id,'1')}catch{return}
+ if(!enabled)await recognize(true);
+ if(activeFeature==='personal')void selectFeature('personal');
+}
 const validId=v=>Number.isSafeInteger(v)&&v>0;
 const verifyButton=button('Check account',identityActions,()=>void recognize(true));
 const connectButton=button('Enable faction connection',identityActions,()=>void enableConnection(),'sx-primary');connectButton.hidden=true;
@@ -154,7 +163,7 @@ async function connect(force=false){
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
    if((force||overdue)&&Date.now()-lastSessionAttempt>=120000)d=null;
   }
-  if(!d){lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session)}
+  if(!d){lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,gymLogConsent:gymConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session)}
   if(!live())return;
   if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
   clearProfile();verified=d;updateBriefingNotice();renderFeatureAccess();syncProfile();identityNote.textContent='Server verified · '+(Array.isArray(d.groups)?d.groups.join(', '):'Member')+(d.collectionEnabled?' · Stat sync enabled':' · Stat sync disabled');
@@ -171,7 +180,7 @@ async function connect(force=false){
  finally{connecting=false;drawIdentity();}
 }
 async function disconnect(){
- const id=identity?.id;if(id)try{localStorage.removeItem('factionstaxx-consent-'+id)}catch{}
+ const id=identity?.id;if(id)try{localStorage.removeItem('factionstaxx-consent-'+id);localStorage.removeItem('factionstaxx-gym-consent-'+id)}catch{}
  const auth=session?.token;
  invalidateConnection();identityNote.textContent='Automatic faction connection disabled. Local recognition remains available.';drawIdentity();
  try{if(auth)await v3('logout','PUT',auth)}catch{}
@@ -252,7 +261,7 @@ const featureBody=make('div',null,featureHost);
 const featureDefs=[
  ['personal','My stats'],['objectives','Objectives'],['leaderboard','Rankings'],['stats_all','Faction stats'],['case_management','Leadership cases'],['reports','War intelligence']
 ];
-let featureEpoch=0,activeFeature=null,historyDays=7,objectivePeriod='today',rankPeriod='yesterday';
+let featureEpoch=0,activeFeature=null,historyDays=7,rosterDays=7,objectivePeriod='today',rankPeriod='yesterday';
 let casePlayer=null,caseFilter='open',caseQuery='',intelPlayer='';
 const fmt=n=>typeof n==='number'&&Number.isFinite(n)?Math.round(n).toLocaleString('en-GB'):'—';
 const stamp=n=>typeof n==='number'&&Number.isFinite(n)?new Date(n).toISOString().slice(0,16).replace('T',' ')+' TCT':'Unknown';
@@ -311,6 +320,35 @@ function renderBriefingComparison(output,brief,week){
   }
  }
  return box;
+}
+function renderLoggedGains(parent,data,details=true){
+ const card=make('div',null,parent,'sx-card');card.style.margin='8px 0';
+ make('div','ACTUAL GYM LOG GAINS',card,'sx-caption');
+ make('strong',Number.isFinite(data?.total)?'+'+fmt(data.total):'No captured gains',card,'sx-number');
+ if(!Number.isFinite(data?.total)){
+  make('p',data?.health?'No usable gym entries in this period. This is not proof of zero training.':'Gym log sharing not yet synced, or no eligible entries.',card,'sx-caption');
+  if(data?.health)make('p','Last sync: '+stamp(data.health.at)+' · '+String(data.health.status),card,'sx-caption');
+  return card;
+ }
+ make('p',fmt(data.sessions)+' unique Torn gym logs · captured gains only',card,'sx-caption');
+ const grid=make('div',null,card,'sx-grid');
+ for(const [key,label] of [['strength','STR'],['defense','DEF'],['speed','SPD'],['dexterity','DEX']]){
+  const value=data.gains?.[key],tile=featureCard(grid,label,Number.isFinite(value)?'+'+fmt(value):'Unknown');
+  if(value>0)tile.lastChild.classList.add('sx-good');
+ }
+ if(Number.isFinite(data.energy))make('p','Gym energy: '+fmt(data.energy)+' · '+fmt(data.energyKnown)+'/'+fmt(data.sessions)+' logs',card,'sx-caption');
+ if(Number.isFinite(data.trains))make('p','Trains: '+fmt(data.trains)+' · '+fmt(data.trainsKnown)+'/'+fmt(data.sessions)+' logs',card,'sx-caption');
+ if(data.health)make('p','Last sync: '+stamp(data.health.at)+' · '+String(data.health.status),card,'sx-caption');
+ if(details&&Array.isArray(data.days)&&data.days.length){
+  const history=make('details',null,card);make('summary','Daily logged gains ('+data.days.length+' days)',history);
+  for(const d of data.days){
+   const row=make('div',null,history,'sx-row'),left=make('div',null,row);
+   make('strong',tctDate(d.day),left);make('div',fmt(d.sessions)+' logs',left,'sx-caption');
+   make('strong','+'+fmt(d.total),row,'sx-good');
+  }
+ }
+ make('p','Gym-only gains; other stat changes and missing log pages are not included.',card,'sx-caption');
+ return card;
 }
 function renderGrowth(parent,data){
  const changes=observedStatChanges(data);
@@ -584,20 +622,22 @@ async function selectFeature(k){
   if(k==='personal')data=await v3('history?days='+historyDays,'GET',auth);
   if(k==='objectives')data=await v3('objectives?period='+objectivePeriod,'GET',auth);
   if(k==='leaderboard')data=await v3('leaderboard?period='+rankPeriod,'GET',auth);
-  if(k==='stats_all')data=await v3('roster','GET',auth);
+  if(k==='stats_all')data=await v3('roster?days='+rosterDays,'GET',auth);
   if(k==='case_management')data=await v3('cases','GET',auth);
   if(k==='reports')data=await v3('war-intel'+(intelPlayer?'?player='+encodeURIComponent(intelPlayer):''),'GET',auth);
   if(!fresh())return;
   output.replaceChildren();
   if(k==='personal'){
    showStats(output,me.stats);
-   const c=make('div',null,output,'sx-card');
-   make('div','OBSERVED CHANGE',c,'sx-caption');
+   renderLoggedGains(output,data.gymGains);
+   const c=make('details',null,output,'sx-card');
+   make('summary','Snapshot comparison (net change only)',c);
+   make('div','OBSERVED NET CHANGE',c,'sx-caption');
    make('strong',data.gain===null||!Number.isFinite(data.gain)?'Insufficient readings':(data.gain>0?'+':'')+fmt(data.gain),c,'sx-number');
    if(Number.isFinite(data.percent))make('p',(data.percent>0?'+':'')+data.percent.toFixed(2)+'%',c,'sx-caption');
    make('p',stamp(data.firstAt)+' → '+stamp(data.lastAt),c,'sx-caption');
    make('p','Observed interval only; missing readings are not zero gains.',c,'sx-caption');
-   renderGrowth(output,data);
+   renderGrowth(c,data);
    const sync=make('div',null,output,'sx-card');sync.style.marginTop='8px';
    make('strong','Collection health',sync);
    const labels={disabled:'Disabled by leadership',permission_disabled:'Your role does not allow collection',not_attempted:'Awaiting first collection',verified:'Verified',key_restricted:'API key does not allow this selection',selection_denied:'Torn denied the API selection',rate_limited:'Torn API rate limited',timeout:'Torn request timed out',request_failed:'Torn or storage request failed',invalid_response:'Unexpected or incomplete API response'};
@@ -605,6 +645,8 @@ async function selectFeature(k){
    make('p','Battle stats: '+(labels[h?.status]||(!me.collectionEnabled?labels.disabled:me.stats?'Snapshot available':'Awaiting collection diagnostics')),sync,h?.status==='verified'?'sx-good':'sx-caption');
    make('p','Refill flags: '+(labels[h?.refills]||'Not reported'),sync,'sx-caption');
    if(Number.isFinite(h?.at))make('p','Last attempted: '+stamp(h.at),sync,'sx-caption');
+   button(gymConsentFor(identity.id)?'Disable gym log sharing':'Enable gym log sharing',sync,()=>void toggleGymConsent(),'sx-primary');
+   make('p','Gym gains require a log-enabled key and separate sharing consent. Turning sharing off stops new collection; use erase to remove stored history.',sync,'sx-caption');
    button('Sync now',sync,()=>void recognize(true),'sx-primary');
    make('p','Automatic checks while Torn is open; collection refreshes around every 15–20 minutes. Manual retry is limited to once every two minutes. No API key is stored by the Worker.',sync,'sx-caption');
   }else if(k==='objectives'){
@@ -645,10 +687,14 @@ async function selectFeature(k){
    featureCard(overview,'Fresh (45m)',fmt(counts.fresh));
    featureCard(overview,'Delayed (up to 24h)',fmt(counts.delayed));
    featureCard(overview,'Stale / missing',fmt(counts.stale+counts.unknown));
-   make('p','Observed snapshots, not live stats. Freshness is measured when the roster loads.',output,'sx-caption');
+   make('p','Current stats are verified snapshots. Gains below are separate Torn gym-log totals.',output,'sx-caption');
+   periodButtons(output,[1,3,7,14,30].map(d=>[d,d===1?'Today':d+'d']),rosterDays,d=>{rosterDays=d;void selectFeature('stats_all')});
+   const gainKnown=members.filter(m=>Number.isFinite(m.gymGains?.total));
+   featureCard(overview,'Members with logged gains',gainKnown.length+' / '+members.length);
+   featureCard(overview,'Captured faction gym gains',gainKnown.length?'+'+fmt(gainKnown.reduce((sum,m)=>sum+m.gymGains.total,0)):'Unknown');
    const searchLabel=make('label','Find member',output,'sx-field'),search=make('input',null,searchLabel);search.type='search';search.placeholder='Name or player ID';search.autocomplete='off';
    const sortLabel=make('label','Sort by',output,'sx-field'),sort=make('select',null,sortLabel);
-   for(const [key,label] of [['total','Total stats'],['strength','Strength'],['defense','Defense'],['speed','Speed'],['dexterity','Dexterity'],['at','Latest reading'],['name','Name A-Z']]){const o=make('option',label,sort);o.value=key}
+   for(const [key,label] of [['total','Total stats'],['strength','Strength'],['defense','Defense'],['speed','Speed'],['dexterity','Dexterity'],['at','Latest reading'],['gymGain','Actual gym gains'],['name','Name A-Z']]){const o=make('option',label,sort);o.value=key}
    let reversed=false;
    const direction=button('Highest first',output,()=>{reversed=!reversed;drawRoster()});
    const filterLabel=make('label','Evidence',output,'sx-field'),filter=make('select',null,filterLabel);
@@ -662,14 +708,14 @@ async function selectFeature(k){
     direction.setAttribute('aria-pressed',String(reversed));
     filtered.sort((a,b)=>{
      if(metric==='name')return (reversed?-1:1)*String(a.name).localeCompare(String(b.name));
-     const av=a.stats?.[metric],bv=b.stats?.[metric],ak=Number.isFinite(av),bk=Number.isFinite(bv);
+     const av=metric==='gymGain'?a.gymGains?.total:a.stats?.[metric],bv=metric==='gymGain'?b.gymGains?.total:b.stats?.[metric],ak=Number.isFinite(av),bk=Number.isFinite(bv);
      return ak!==bk?(ak?-1:1):ak&&av!==bv?(reversed?av-bv:bv-av):String(a.name).localeCompare(String(b.name));
     });
     count.textContent=filtered.length+' of '+members.length+' members';rows.replaceChildren();
     if(!filtered.length)make('p','No matching members.',rows,'sx-caption');
     for(const m of filtered){
      const c=make('details',null,rows,'sx-card');c.style.marginBottom='6px';
-     const summary=make('summary',null,c),value=metric==='name'?m.stats?.total:m.stats?.[metric];
+     const summary=make('summary',null,c),value=metric==='gymGain'?m.gymGains?.total:metric==='name'?m.stats?.total:m.stats?.[metric];
      summary.style.cursor='pointer';make('strong',String(m.name),summary);
      make('span',' · '+(Number.isFinite(value)?metric==='at'?stamp(value):fmt(value):'Not verified'),summary,Number.isFinite(value)?'sx-accent':'sx-warn');
      const ev=evidence.get(m.id);
@@ -678,6 +724,8 @@ async function selectFeature(k){
       const compact=make('div',null,summary,'sx-caption');compact.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;margin-top:4px;';
       for(const [k,l] of [['strength','STR'],['defense','DEF'],['speed','SPD'],['dexterity','DEX']])make('span',l+' '+fmt(m.stats[k]),compact);
      }
+     make('div','Gym log gains: '+(Number.isFinite(m.gymGains?.total)?'+'+fmt(m.gymGains.total):'Unknown'),summary,Number.isFinite(m.gymGains?.total)?'sx-good':'sx-caption');
+     renderLoggedGains(c,m.gymGains,false);
      showStats(c,m.stats);
      if(validId(m.id))link('Open profile','profiles.php?XID='+m.id,c);
     }
@@ -694,7 +742,7 @@ async function selectFeature(k){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>open(true));hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.17');
+root.setAttribute('data-factionstaxx-version','0.3.18');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -748,9 +796,11 @@ function syncProfile(){
    const sections=new Set(data.sections),perm=me.permissions,own=me.id===player;
    if(sections.has('stats')&&(own?perm.includes('personal'):perm.includes('stats_all'))){
     make('h3','Verified battle stats',output);showStats(output,data.stats);
-    const growth=data.growth;
-    if(Number.isFinite(growth?.gain)){const c=featureCard(output,'Observed '+profileDays+'d stat change',(growth.gain>0?'+':'')+fmt(growth.gain));make('p',stamp(growth.firstAt)+' → '+stamp(growth.lastAt),c,'sx-caption')}
-    else make('p','Insufficient verified readings for growth.',output,'sx-caption');
+    renderLoggedGains(output,data.gymGains);
+    const growth=data.growth,comparison=make('details',null,output,'sx-card');
+    make('summary','Net snapshot comparison',comparison);
+    if(Number.isFinite(growth?.gain)){const c=featureCard(comparison,'Observed '+profileDays+'d net change',(growth.gain>0?'+':'')+fmt(growth.gain));make('p',stamp(growth.firstAt)+' → '+stamp(growth.lastAt),c,'sx-caption')}
+    else make('p','Insufficient verified readings for net comparison.',comparison,'sx-caption');
    }
    if(sections.has('objectives')&&(own?perm.includes('objectives'):perm.includes('review'))){
     make('h3','Today\u2019s objectives',output);const o=data.objectives||{};
@@ -819,7 +869,7 @@ const saved=readSession(identityCache);
 if(saved&&validId(saved.id)&&Number.isFinite(saved.at)&&Date.now()-saved.at<300000&&Date.now()>=saved.at){
  identity=saved;identityCheckedAt=0;identityName.textContent=saved.name+' ['+saved.id+']';identityNote.textContent='Last recognised account · open FactionStaxx to verify again.';
 }
-console.info('[FactionStaxx 0.3.17] Launcher mounted; account verification is independent.');
+console.info('[FactionStaxx 0.3.18] Launcher mounted; account verification is independent.');
 // Let the launcher paint before starting optional account checks.
 setTimeout(()=>{void recognize()},250);
 setInterval(()=>{if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
