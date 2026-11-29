@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.19
+// @version      0.3.20
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.19: authenticated gym-log gains, roster comparison and per-stat history.
+// Release 0.3.20: authenticated gym-log gains, roster comparison and per-stat history.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.19';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.20';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,document.body,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 document.body.prepend(barHost);
@@ -43,7 +43,7 @@ const panelFit=document.createElement('style');panelFit.textContent='#factionsta
 const barSkin=document.createElement('style');barSkin.textContent='#factionstaxx-status-host{position:sticky;top:0;z-index:1000;max-width:100%;margin:0}#factionstaxx-status-host .sx-bar{min-height:36px;flex-wrap:nowrap}#factionstaxx-status-host .sx-bar button{min-height:30px;padding:4px 9px}#factionstaxx-status-host .sx-caption{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';document.head.append(barSkin);
 
 function open(v){panel.hidden=!v;toggle.setAttribute('aria-expanded',String(v));syncLauncher();if(!v){clearFeatureAccess();return}if(verified)renderFeatureAccess();if(!verified||Date.now()-identityCheckedAt>300000)void recognize();}
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.19',brand,'sx-caption');button('×',head,()=>open(false));
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.20',brand,'sx-caption');button('×',head,()=>open(false));
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders · read only',action,'sx-caption');
 const metrics=make('div',null,panel,'sx-grid');
@@ -328,12 +328,28 @@ function renderBriefingComparison(output,brief,week){
  }
  return box;
 }
+function gymHealthLabel(health,now=Date.now()){
+ if(!health||!Number.isFinite(health.at))return {key:'missing',label:'No log sync yet'};
+ const labels={captured:'Logs captured',history_pending:'Historical pages pending',pagination_blocked:'Historical pagination blocked',partial:'Partial log data',key_restricted:'API key restricted',selection_denied:'Log selection denied',rate_limited:'API rate limited',timeout:'Sync timed out',request_failed:'Sync failed',invalid_response:'Invalid log response'};
+ const stale=now-health.at>86400000||health.at>now;
+ const key=stale?'stale':health.status==='captured'?'captured':health.status==='history_pending'||health.status==='partial'?'partial':'attention';
+ return {key,label:(labels[health.status]||'Sync status unknown')+(stale?' · Stale':'')};
+}
 function renderDevelopment(parent,report){
  if(!report||!Array.isArray(report.members))return;
  make('h3','Daily development review',parent);
  make('p',tctDate(report.day)+' TCT · '+String(report.phase||'unknown')+' · verified objectives only',parent,'sx-caption');
  const members=report.members,flagged=members.filter(m=>m.actions?.length),scored=members.filter(m=>Number.isFinite(m.score)),grid=make('div',null,parent,'sx-grid');
  featureCard(grid,'Review required',fmt(flagged.length));featureCard(grid,'Fully scored',scored.length+' / '+members.length);
+ const overview=report.summary;
+ if(overview){
+  featureCard(grid,'Average eligible score',Number.isFinite(overview.score)?overview.score+'/100':'Unscored');
+  featureCard(grid,'Captured gym gains',Number.isFinite(overview.gymGains)?'+'+fmt(overview.gymGains):'Unknown');
+  featureCard(grid,'Members with gym logs',fmt(overview.gymMembers)+' / '+fmt(overview.members));
+  featureCard(grid,'Comparable members',fmt(overview.comparable));
+  featureCard(grid,'Matched actual',Number.isFinite(overview.actual)?'+'+fmt(overview.actual):'Unknown');
+  featureCard(grid,'Historical expected',Number.isFinite(overview.expected)?'+'+fmt(overview.expected):'Unknown');
+ }
  if(!flagged.length)make('p','No evidence-backed review flags. Missing data does not establish compliance.',parent,'sx-caption');
  for(const m of [...flagged].sort((a,b)=>Number(b.actions.some(x=>x.priority==='high'))-Number(a.actions.some(x=>x.priority==='high'))||a.name.localeCompare(b.name))){
   const card=make('div',null,parent,'sx-card');card.style.margin='6px 0';
@@ -346,6 +362,7 @@ function renderDevelopment(parent,report){
   const row=make('div',null,detail,'sx-row');link(m.name,'profiles.php?XID='+m.id,row);
   make('span',m.absent?'Absence':Number.isFinite(m.score)?m.score+'/100':'Unscored',row,'sx-caption');
   make('span',fmt(m.coverage)+'% evidence',row,'sx-caption');
+  if(m.gym&&Number.isFinite(m.gym.total))make('div','Gym logs: +'+fmt(m.gym.total)+' · '+fmt(m.gym.sessions)+' entries',detail,'sx-caption');
  }
  make('p','No penalties for wars, preparation, recovery, approved absence or unknown phase. Efficiency flags are reviews, not proof of wasted energy.',parent,'sx-caption');
 }
@@ -355,7 +372,7 @@ function renderLoggedGains(parent,data,details=true){
  make('strong',Number.isFinite(data?.total)?'+'+fmt(data.total):'No captured gains',card,'sx-number');
  if(!Number.isFinite(data?.total)){
   make('p',data?.health?'No usable gym entries in this period. This is not proof of zero training.':'Gym log sharing not yet synced, or no eligible entries.',card,'sx-caption');
-  if(data?.health)make('p','Last sync: '+stamp(data.health.at)+' · '+String(data.health.status),card,'sx-caption');
+  if(data?.health)make('p','Last sync: '+stamp(data.health.at)+' · '+gymHealthLabel(data.health).label,card,'sx-caption');
   return card;
  }
  make('p',fmt(data.sessions)+' unique Torn gym logs · captured gains only',card,'sx-caption');
@@ -366,7 +383,7 @@ function renderLoggedGains(parent,data,details=true){
  }
  if(Number.isFinite(data.energy))make('p','Gym energy: '+fmt(data.energy)+' · '+fmt(data.energyKnown)+'/'+fmt(data.sessions)+' logs',card,'sx-caption');
  if(Number.isFinite(data.trains))make('p','Trains: '+fmt(data.trains)+' · '+fmt(data.trainsKnown)+'/'+fmt(data.sessions)+' logs',card,'sx-caption');
- if(data.health)make('p','Last sync: '+stamp(data.health.at)+' · '+String(data.health.status),card,'sx-caption');
+ if(data.health)make('p','Last sync: '+stamp(data.health.at)+' · '+gymHealthLabel(data.health).label,card,'sx-caption');
  const eff=data.efficiency;
  if(eff){
   const e=make('div',null,card,'sx-card');e.style.marginTop='8px';make('strong','Training efficiency',e);
@@ -734,6 +751,8 @@ async function selectFeature(k){
    make('p','Current stats are verified snapshots. Gains below are separate Torn gym-log totals.',output,'sx-caption');
    periodButtons(output,[1,3,7,14,30].map(d=>[d,d===1?'Today':d+'d']),rosterDays,d=>{rosterDays=d;void selectFeature('stats_all')});
    const gainKnown=members.filter(m=>Number.isFinite(m.gymGains?.total));
+   const gymHealth=new Map(members.map(m=>[m.id,gymHealthLabel(m.gymGains?.health,now)]));
+   featureCard(overview,'Log sync needs review',fmt(members.filter(m=>gymHealth.get(m.id).key!=='captured').length));
    featureCard(overview,'Members with logged gains',gainKnown.length+' / '+members.length);
    featureCard(overview,'Captured faction gym gains',gainKnown.length?'+'+fmt(gainKnown.reduce((sum,m)=>sum+m.gymGains.total,0)):'Unknown');
    const searchLabel=make('label','Find member',output,'sx-field'),search=make('input',null,searchLabel);search.type='search';search.placeholder='Name or player ID';search.autocomplete='off';
@@ -742,12 +761,19 @@ async function selectFeature(k){
    let reversed=false;
    const direction=button('Highest first',output,()=>{reversed=!reversed;drawRoster()});
    const filterLabel=make('label','Evidence',output,'sx-field'),filter=make('select',null,filterLabel);
-   for(const [key,label] of [['all','All members'],['known','Any verified stats'],['fresh','Fresh (45 minutes)'],['delayed','Delayed (45m to 24h)'],['stale','Stale (over 24h)'],['unknown','No verified stats']]){const o=make('option',label,filter);o.value=key}
+   for(const [key,label] of [['all','All members'],['known','Any verified stats'],['fresh','Fresh (45 minutes)'],['delayed','Delayed (45m to 24h)'],['stale','Stale (over 24h)'],['unknown','No verified stats'],['gym-known','Captured gym gains'],['gym-missing','No gym log gains'],['gym-review','Log sync needs review']]){const o=make('option',label,filter);o.value=key}
    const count=make('p','',output,'sx-caption'),rows=make('div',null,output);
    function drawRoster(){
     if(!fresh())return;
     const q=search.value.trim().toLowerCase(),metric=sort.value;
-    const filtered=members.filter(m=>(!q||String(m.name).toLowerCase().includes(q)||String(m.id).includes(q))&&(filter.value==='all'||(filter.value==='known'?evidence.get(m.id)?.key!=='unknown':evidence.get(m.id)?.key===filter.value)));
+    const filtered=members.filter(m=>{
+     if(q&&!String(m.name).toLowerCase().includes(q)&&!String(m.id).includes(q))return false;
+     const v=filter.value,k=evidence.get(m.id)?.key;
+     if(v==='gym-known')return Number.isFinite(m.gymGains?.total);
+     if(v==='gym-missing')return !Number.isFinite(m.gymGains?.total);
+     if(v==='gym-review')return gymHealth.get(m.id)?.key!=='captured';
+     return v==='all'||(v==='known'?k!=='unknown':k===v);
+    });
     direction.textContent=metric==='name'?(reversed?'Z to A':'A to Z'):metric==='at'?(reversed?'Oldest first':'Newest first'):(reversed?'Lowest first':'Highest first');
     direction.setAttribute('aria-pressed',String(reversed));
     filtered.sort((a,b)=>{
@@ -769,6 +795,7 @@ async function selectFeature(k){
       for(const [k,l] of [['strength','STR'],['defense','DEF'],['speed','SPD'],['dexterity','DEX']])make('span',l+' '+fmt(m.stats[k]),compact);
      }
      make('div','Gym log gains: '+(Number.isFinite(m.gymGains?.total)?'+'+fmt(m.gymGains.total):'Unknown'),summary,Number.isFinite(m.gymGains?.total)?'sx-good':'sx-caption');
+     const h=gymHealth.get(m.id);make('div',h.label,summary,h.key==='captured'?'sx-good':'sx-warn');
      renderLoggedGains(c,m.gymGains,false);
      showStats(c,m.stats);
      if(validId(m.id))link('Open profile','profiles.php?XID='+m.id,c);
@@ -786,7 +813,7 @@ async function selectFeature(k){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>open(true));hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.19');
+root.setAttribute('data-factionstaxx-version','0.3.20');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -913,7 +940,7 @@ const saved=readSession(identityCache);
 if(saved&&validId(saved.id)&&Number.isFinite(saved.at)&&Date.now()-saved.at<300000&&Date.now()>=saved.at){
  identity=saved;identityCheckedAt=0;identityName.textContent=saved.name+' ['+saved.id+']';identityNote.textContent='Last recognised account · open FactionStaxx to verify again.';
 }
-console.info('[FactionStaxx 0.3.19] Launcher mounted; account verification is independent.');
+console.info('[FactionStaxx 0.3.20] Launcher mounted; account verification is independent.');
 // Let the launcher paint before starting optional account checks.
 setTimeout(()=>{void recognize()},250);
 setInterval(()=>{if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
