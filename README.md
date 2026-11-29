@@ -29,3 +29,7 @@ Verified battle-stat snapshots depend on member consent, granted collection perm
 ## 0.3.8
 
 Added native HTTP fallback for direct account recognition, searchable/sortable roster and stronger UI permission-revocation handling. The root exposes only a local version marker for Hub diagnostics, not account identity or private statistics.
+
+## 0.3.13
+
+Added freshness coverage and filters for the permission-gated faction roster, compact STR/DEF/SPD/DEX comparisons, per-stat growth across observed endpoints, and daily stat history. Fresh means within 45 minutes; delayed means 45 minutes to 24 hours; older readings are stale. These are display thresholds, not collection guarantees. A single observation does not establish growth. Added standalone regression checks for Torn PDA syntax and evidence classification.
