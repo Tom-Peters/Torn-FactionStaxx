@@ -295,7 +295,7 @@ async function refreshDevelopmentAlerts(){
  const player=identity.id,auth=session.token,epoch=connectionEpoch;
  if(developmentAlertPlayer===player&&Date.now()-developmentAlertAt<15*60000)return;
  developmentAlertBusy=true;developmentAlertPlayer=player;developmentAlertAt=Date.now();
- try{const result=await v3('admin?view=development','GET',auth);if(epoch!==connectionEpoch||session?.token!==auth||!developmentAlertAllowed())return;developmentAlertCount=Array.isArray(result?.attention)?result.attention.length:Array.isArray(result?.alerts)?new Set(result.alerts.map(a=>a.id)).size:0;updateBriefingNotice()}
+ try{const result=await v3('admin?view=attention','GET',auth);if(epoch!==connectionEpoch||session?.token!==auth||!developmentAlertAllowed())return;developmentAlertCount=Array.isArray(result?.attention)?result.attention.length:Array.isArray(result?.alerts)?new Set(result.alerts.map(a=>a.id)).size:0;updateBriefingNotice()}
  catch{if(epoch===connectionEpoch&&session?.token===auth){developmentAlertCount=0;updateBriefingNotice()}}
  finally{developmentAlertBusy=false}
 }
