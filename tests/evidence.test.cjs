@@ -131,3 +131,24 @@ test('weekly report preserves missing counts and does not hide excluded days',()
  assert.deepEqual(rows[1].children.map(c=>c.text),['Missing','unknown','unknown','—','unknown']);
  assert.match(source,/admin\?view=development/);
 });
+
+test('goal card distinguishes unknown evidence and overdue target',()=>{
+ const fn=source.slice(source.indexOf('function renderGoalCard('),source.indexOf('function renderTrendWeeks('));
+ const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[]};if(parent)parent.children.push(n);return n};
+ const fmt=n=>Number.isFinite(n)?String(n):'unknown';
+ const render=new Function('make','fmt','tctDate',fn+'return renderGoalCard')(make,fmt,String);
+ const root=make('div');render(root,{days:30,target:1000,status:'unknown',progress:null,eta:null,due:123});
+ assert.match(JSON.stringify(root),/Awaiting verified stats/);
+ assert.doesNotMatch(JSON.stringify(root),/"tag":"progress"/);
+ render(root,{days:60,target:1000,status:'overdue',progress:40,remaining:600,eta:20,due:123});
+ assert.match(JSON.stringify(root),/Past due/);assert.match(JSON.stringify(root),/"value":40/);
+});
+test('leadership alerts are permission gated, throttled and use verified server evidence',()=>{
+ assert.match(source,/function developmentAlertAllowed\(\)/);
+ assert.match(source,/verified\?\.groups\?\.includes\('leadership'\)/);
+ assert.match(source,/Date\.now\(\)-developmentAlertAt<15\*60000/);
+ assert.match(source,/epoch!==connectionEpoch\|\|session\?\.token!==auth/);
+ assert.match(source,/type:'development_goal'/);
+ assert.match(source,/Four-week performance trend/);
+ assert.match(source,/28-day captured gym gains/);
+});
