@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.24
+// @version      0.3.25
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.24: authenticated gym-log gains, roster comparison and per-stat history.
+// Release 0.3.25: evidence-based development priorities, compact weekly reporting and milestone scenarios.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.24';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.25';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,document.body,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 document.body.prepend(barHost);
@@ -84,7 +84,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.bars?.energy,objectives};render(recommendationCache.energy,objectives);
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.24',brand,'sx-caption');const closePanel=button('Close ×',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.25',brand,'sx-caption');const closePanel=button('Close ×',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders · read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -711,6 +711,38 @@ function renderInbox(parent,data,auth,fresh){
   else{const ack=button('Acknowledge',card,async()=>{if(!fresh()||ack.disabled)return;ack.disabled=true;try{const result=await v3('inbox','PUT',auth,{id:m.id});if(!fresh())return;if(!result?.saved)throw Error('Acknowledgement not confirmed');void selectFeature('inbox')}catch(e){if(fresh()){ack.disabled=false;make('p',e.message||'Unable to acknowledge',card,'sx-warn')}}},'sx-primary')}
  }
 }
+function developmentPriorities(rolling){
+ const fields=Object.entries(rolling?.fields||{}).filter(([,f])=>Number.isInteger(f?.missed)&&f.missed>0).map(([key,f])=>({key,label:typeof f.label==='string'?f.label:key,missed:f.missed,met:Number.isInteger(f.met)&&f.met>=0?f.met:0,unknown:Number.isInteger(f.unknown)&&f.unknown>=0?f.unknown:0}));
+ return fields.sort((a,b)=>b.missed-a.missed||a.key.localeCompare(b.key)).map(f=>({...f,priority:f.missed>=2?'priority':'review'}));
+}
+function nextStatMilestone(growth){
+ const base=growth?.baseline,pace=growth?.daily;
+ if(!Number.isFinite(base)||base<0)return null;
+ const scale=Math.pow(10,Math.max(3,Math.floor(Math.log10(Math.max(1,base)))));
+ const target=[scale,2*scale,5*scale,10*scale].find(n=>n>base);
+ if(!Number.isFinite(target))return null;
+ const remaining=target-base,days=Number.isFinite(pace)&&pace>0?Math.ceil(remaining/pace):null;
+ return {target,remaining,progress:Math.min(100,Math.round(base/target*100)),days:Number.isSafeInteger(days)?days:null};
+}
+function developmentAdvice(key){
+ return ({gym:'Reserve energy for the planned training phase and review daily gym energy.',energyRefill:'Set a daily reminder to check the energy refill before TCT reset.',nerveRefill:'Check the nerve refill before TCT reset.',xanax:'Review the planned drug and cooldown schedule.',attacks:'Review the objective and coordinate available energy with leadership.'})[key]||'Review the target with leadership and plan the next eligible day.';
+}
+function renderWeeklySummary(parent,data,members){
+ const card=make('div',null,parent,'sx-card');card.style.margin='8px 0';
+ make('h3','Weekly leadership snapshot',card);
+ make('p',stamp(data.week?.start).slice(0,10)+' to '+stamp(data.week?.end).slice(0,10)+' TCT (end exclusive)',card,'sx-caption');
+ const rows=members.slice().sort((a,b)=>(b.weekly?.missed||0)-(a.weekly?.missed||0)||String(a.name).localeCompare(String(b.name)));
+ const table=make('table',null,card);table.style.cssText='width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed';
+ const header=make('tr',null,make('thead',null,table));
+ for(const [label,width] of [['Member','40%'],['Met','15%'],['Missed','15%'],['Gap','15%'],['Excl.','15%']]){const h=make('th',label,header);h.scope='col';h.style.cssText='width:'+width+';text-align:left;padding:4px;color:#94a3b8'}
+ const body=make('tbody',null,table);
+ for(const m of rows){
+  const w=m.weekly||{},tr=make('tr',null,body);tr.style.borderTop='1px solid #26374e';
+  for(const [value,cls] of [[m.name,''],[fmt(w.met),'sx-good'],[fmt(w.missed),w.missed>0?'sx-warn':''],[Number.isFinite(w.unknown)&&Number.isFinite(w.unverified)?fmt(w.unknown+w.unverified):'—','sx-caption'],[fmt(w.excluded),'sx-caption']]){const td=make('td',value,tr,cls);td.style.cssText='padding:5px 3px;overflow-wrap:anywhere'}
+ }
+ make('p','Counts are completed days, not attacks or individual objectives. Gap = insufficient evidence or unknown phase. Excluded days are not failures.',card,'sx-caption');
+ return card;
+}
 function renderMemberDevelopment(parent,data,leadership=false){
  const members=Array.isArray(data?.members)?data.members:[];
  if(!members.length){make('p','No development data available.',parent,'sx-caption');return}
@@ -721,6 +753,10 @@ function renderMemberDevelopment(parent,data,leadership=false){
   featureCard(grid,'Review required',fmt(members.filter(m=>m.rolling?.missed>0).length));
   featureCard(grid,'All eligible days met',fmt(members.filter(m=>m.rolling?.eligible>0&&m.rolling.met===m.rolling.eligible).length));
   featureCard(grid,'Evidence gaps',fmt(members.filter(m=>m.rolling?.unknown>0||m.rolling?.unverified>0).length));
+  const priorities=members.filter(m=>developmentPriorities(m.rolling).some(f=>f.priority==='priority'));
+  const alert=featureCard(grid,'Repeated missed objectives',fmt(priorities.length));if(priorities.length)alert.classList.add('sx-warn');
+  if(priorities.length){const urgent=make('details',null,parent,'sx-card');urgent.open=true;make('summary','Priority review · '+priorities.length+' members',urgent,'sx-warn');for(const m of priorities){const row=make('div',null,urgent,'sx-row');make('span',m.name,row);make('span',developmentPriorities(m.rolling).filter(f=>f.priority==='priority').map(f=>f.label+' ×'+f.missed).join(', '),row,'sx-warn')}}
+  const summary=make('details',null,parent,'sx-card');make('summary','Compact weekly report',summary);renderWeeklySummary(summary,data,members);
   const qualified=members.filter(m=>Number.isFinite(m.growth?.daily));
   const total=make('div',null,parent,'sx-card');make('strong','Faction growth scenario',total);
   make('p',qualified.length+' / '+members.length+' members have sufficient captured gym evidence.',total,'sx-caption');
@@ -732,17 +768,19 @@ function renderMemberDevelopment(parent,data,leadership=false){
  make('p','Missing evidence is not failure. War, preparation, recovery and approved absences are excluded.',parent,'sx-caption');
  const search=leadership?make('input',null,parent):null;if(search){search.type='search';search.placeholder='Find member';search.setAttribute('aria-label','Find member')}
  const filter=leadership?make('select',null,parent):null;
- if(filter)for(const [v,t] of [['all','All members'],['review','Verified missed targets'],['gap','Evidence gaps'],['met','All eligible days met']]){const o=make('option',t,filter);o.value=v}
+ if(filter)for(const [v,t] of [['all','All members'],['priority','Repeated missed objectives'],['review','Verified missed targets'],['gap','Evidence gaps'],['met','All eligible days met']]){const o=make('option',t,filter);o.value=v}
  const list=make('div',null,parent);
  function draw(){
   list.replaceChildren();
-  const visible=members.filter(m=>{const q=search?.value.trim().toLowerCase()||'',r=m.rolling||{};return (!q||String(m.name).toLowerCase().includes(q)||String(m.id).includes(q))&&(!filter||filter.value==='all'||filter.value==='review'&&r.missed>0||filter.value==='gap'&&(r.unknown>0||r.unverified>0)||filter.value==='met'&&r.eligible>0&&r.met===r.eligible)}).sort((a,b)=>(b.rolling?.missed||0)-(a.rolling?.missed||0)||String(a.name).localeCompare(String(b.name)));
+  const visible=members.filter(m=>{const q=search?.value.trim().toLowerCase()||'',r=m.rolling||{};return (!q||String(m.name).toLowerCase().includes(q)||String(m.id).includes(q))&&(!filter||filter.value==='all'||filter.value==='priority'&&developmentPriorities(r).some(f=>f.priority==='priority')||filter.value==='review'&&r.missed>0||filter.value==='gap'&&(r.unknown>0||r.unverified>0)||filter.value==='met'&&r.eligible>0&&r.met===r.eligible)}).sort((a,b)=>(b.rolling?.missed||0)-(a.rolling?.missed||0)||String(a.name).localeCompare(String(b.name)));
   if(!visible.length){make('p','No matching members.',list,'sx-caption');return}
   for(const m of visible){
    const card=make('details',null,list,'sx-card');card.style.margin='8px 0';card.open=!leadership;
    const r=m.rolling||{},w=m.weekly||{},g=m.growth;
    make('summary',m.name+' · '+(m.objectivesEnabled?fmt(r.met)+' / '+fmt(r.eligible)+' days met':'Objectives disabled'),card,r.missed?'sx-warn':'sx-accent');
    make('p','Verified review: '+fmt(r.missed)+' · Insufficient: '+fmt(r.unknown)+' · Unknown phase: '+fmt(r.unverified)+' · Excluded: '+fmt(r.excluded),card,'sx-caption');
+   const priorities=developmentPriorities(r);
+   if(priorities.length){const plan=make('div',null,card,'sx-card');make('strong','Suggested improvement plan',plan);for(const f of priorities){make('p',f.label+' · '+f.missed+' verified missed days'+(f.priority==='priority'?' · PRIORITY':''),plan,f.priority==='priority'?'sx-warn':'sx-caption');make('p',developmentAdvice(f.key),plan)}make('p','Review suggestions with leadership; missing evidence is not a missed objective.',plan,'sx-caption')}
    make('h3','Previous completed TCT week',card);
    make('p',stamp(data.week?.start)+' to '+stamp(data.week?.end)+' (end exclusive)',card,'sx-caption');
    const wk=make('div',null,card,'sx-grid');featureCard(wk,'Days met',fmt(w.met));featureCard(wk,'Review days',fmt(w.missed));featureCard(wk,'Evidence gaps',fmt((w.unknown||0)+(w.unverified||0)));featureCard(wk,'Excluded',fmt(w.excluded));
@@ -754,6 +792,8 @@ function renderMemberDevelopment(parent,data,leadership=false){
    make('p',fmt(g.loggedDays)+' days with gym logs in '+fmt(g.span)+' completed calendar days. Captured gains: '+fmt(g.captured)+'.',card,'sx-caption');
    const forecast=make('div',null,card,'sx-grid');
    for(const p of g.projections||[]){const c=featureCard(forecast,p.days+' days',Number.isFinite(p.gain)?'+'+fmt(p.gain):'Insufficient evidence');if(Number.isFinite(p.total))make('p','Scenario total '+fmt(p.total),c,'sx-caption')}
+   const milestone=nextStatMilestone(g);
+   if(milestone){const goal=make('div',null,card,'sx-card');make('strong','Next battle-stat milestone: '+fmt(milestone.target),goal);make('p',fmt(milestone.remaining)+' remaining · '+milestone.progress+'% of milestone',goal,'sx-caption');const bar=make('progress',null,goal);bar.max=100;bar.value=milestone.progress;bar.style.cssText='width:100%;accent-color:#38bdf8';make('p',milestone.days===null?'No reliable pace estimate':'Scenario at captured pace: '+fmt(milestone.days)+' days',goal,'sx-caption')}
    make('p','Captured calendar-day pace only; missing logs may understate growth. No compounding or assumed future training schedule.',card,'sx-caption');
   }
  }
@@ -1003,7 +1043,7 @@ async function selectFeature(k){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>open(true));hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.24');
+root.setAttribute('data-factionstaxx-version','0.3.25');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -1130,7 +1170,7 @@ const saved=readSession(identityCache);
 if(saved&&validId(saved.id)&&Number.isFinite(saved.at)&&Date.now()-saved.at<300000&&Date.now()>=saved.at){
  identity=saved;identityCheckedAt=0;identityName.textContent=saved.name+' ['+saved.id+']';identityNote.textContent='Last recognised account · open FactionStaxx to verify again.';
 }
-console.info('[FactionStaxx 0.3.24] Launcher mounted; account verification is independent.');
+console.info('[FactionStaxx 0.3.25] Launcher mounted; account verification is independent.');
 // Let the launcher paint before starting optional account checks.
 setTimeout(()=>{void recognize()},250);
 setInterval(()=>{updatePhaseCountdown();if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
