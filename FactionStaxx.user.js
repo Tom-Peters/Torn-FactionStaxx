@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.21
+// @version      0.3.22
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.21: authenticated gym-log gains, roster comparison and per-stat history.
+// Release 0.3.22: authenticated gym-log gains, roster comparison and per-stat history.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.21';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.22';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,document.body,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 document.body.prepend(barHost);
@@ -37,8 +37,8 @@ const barHide=button('×',bar,()=>{barHost.hidden=true;syncLauncher();try{localS
 barHide.setAttribute('aria-label','Hide FactionStaxx status bar');
 function barEnabled(){try{return localStorage.getItem('factionstaxx-bar-hidden')!=='1'}catch{return true}}
 function syncLauncher(){const visible=!barHost.hidden&&barHost.isConnected&&barEnabled()&&!!verified?.permissions?.includes('status_bar');toggle.hidden=visible;toggle.style.display=visible?'none':'block';barOpen.setAttribute('aria-expanded',String(!panel.hidden));}
-function hideBar(){barHost.hidden=true;barText.textContent='';syncLauncher()}
-function updateBar(text){barText.textContent=text;barHost.hidden=!(barEnabled()&&verified&&verified.permissions.includes('status_bar'));syncLauncher()}
+function hideBar(){barHost.hidden=true;barText.textContent='';toggle.textContent='FS';toggle.style.borderColor='';syncLauncher()}
+function updateBar(text){const phase=verified?.war?.phase||'unknown';barText.textContent=phaseName(phase)+' · '+text;barText.style.color=phaseColor(phase);barText.style.fontWeight='750';bar.style.borderBottomColor=phaseColor(phase);barHost.hidden=!(barEnabled()&&verified&&verified.permissions.includes('status_bar'));toggle.textContent=verified?.permissions?.includes('status_bar')?'FS · '+phaseName(phase):'FS';toggle.style.borderColor=phaseColor(phase);syncLauncher()}
 const panelFit=document.createElement('style');panelFit.textContent='#factionstaxx-root{top:24%;right:8px;width:min(390px,calc(100vw - 16px))}#factionstaxx-root[data-open="true"]{inset:0!important;width:100%!important;height:100dvh!important;display:flex;align-items:center;justify-content:center;pointer-events:auto;background:#0009;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}#factionstaxx-root[data-open="true"] .sx-launch{display:none!important}#factionstaxx-root .sx-panel{width:min(1100px,100%);height:100%;max-height:none!important;overflow-y:auto!important;overscroll-behavior:contain;scrollbar-gutter:stable}#factionstaxx-root .sx-header{position:sticky;top:-14px;background:#08192d;z-index:3;padding:10px 0 8px;border-bottom:1px solid #26374e}#factionstaxx-root .sx-header button{min-width:44px}#factionstaxx-root .sx-tabs{gap:6px}#factionstaxx-root .sx-tabs button{flex:0 1 auto}#factionstaxx-root[data-open="true"] .sx-scroll{max-height:none} @media(max-width:600px){#factionstaxx-root[data-open="true"]{padding:0}#factionstaxx-root .sx-panel{border-radius:0;border:0;padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));width:100%}#factionstaxx-root .sx-header{top:0}#factionstaxx-root .sx-tabs button{flex:1 1 auto}} @media(min-width:720px){#factionstaxx-root .sx-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}';document.head.append(panelFit);
 const barSkin=document.createElement('style');barSkin.textContent='#factionstaxx-status-host{position:sticky;top:0;z-index:1000;max-width:100%;margin:0}#factionstaxx-status-host .sx-bar{min-height:36px;flex-wrap:nowrap}#factionstaxx-status-host .sx-bar button{min-height:30px;padding:4px 9px}#factionstaxx-status-host .sx-caption{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';document.head.append(barSkin);
 
@@ -50,7 +50,36 @@ function open(v){
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();open(false)}});
 const phaseName=p=>({training:'Training',peace:'Peacetime',preparation:'War preparation',war:'Ranked war',recovery:'Recovery',unknown:'Unknown'})[p]||'Unknown';
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.21',brand,'sx-caption');const closePanel=button('Close ×',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const phaseColor=p=>({training:'#4ade80',peace:'#38bdf8',preparation:'#fbbf24',war:'#f87171',recovery:'#a78bfa',unknown:'#94a3b8'})[p]||'#94a3b8';
+function phaseRecommendation(phase,role,energy,stats,objectives){
+ if(objectives?.absent)return {title:'Approved absence',detail:'No ranked objectives today. Follow agreed absence guidance.'};
+ if(phase==='war')return {title:role.includes('skull')?'Review Black Skull assignments':'Review your war orders',detail:'Keep energy available for assigned duties; do not train unless cleared.'};
+ if(phase==='preparation')return {title:'Prepare for ranked war',detail:'Check orders, medical supplies and energy stacking instructions.'};
+ if(phase==='recovery')return {title:'Recover and review cooldowns',detail:'Check personal recovery objectives before committing energy.'};
+ if(!['peace','training'].includes(phase))return {title:'Verify faction phase',detail:'Do not assume training or war instructions while phase evidence is unknown.'};
+ const fields=Array.isArray(objectives?.fields)?objectives.fields:[],gym=fields.find(f=>f.key==='gym'),refill=fields.find(f=>f.key==='energyRefill');
+ const available=Number.isFinite(energy?.current)&&energy.current>=0?energy.current:null;
+ const knownStats=['strength','defense','speed','dexterity'].filter(k=>Number.isFinite(stats?.[k])&&stats[k]>=0).sort((a,b)=>stats[a]-stats[b]);
+ const focus=knownStats.length===4?' Lowest recorded stat: '+knownStats[0]+'. Check gym ratios and your training plan.':'';
+ if(available!==null&&available>=5&&gym&&!gym.met)return {title:'Review gym training plan',detail:'Available energy: '+available+' E. '+(gym.actual===null?'Training progress not yet verified.':'Recorded target: '+gym.actual+' / '+gym.target+' E.')+focus};
+ if(refill?.known&&refill.actual===0&&refill.target>0)return {title:'Review daily energy refill',detail:'Refill not recorded as used. Check points, current energy and cooldowns before deciding.'};
+ if(gym?.met)return {title:'Training target reached',detail:'Review remaining phase objectives and your next planned session.'};
+ return {title:'Review training objectives',detail:(available===null?'Current energy unavailable.':'Available energy: '+available+' E.')+focus};
+}
+let recommendationAt=0,recommendationCache=null;
+async function refreshRecommendation(d,attempt){
+ const phase=d.war?.phase||'unknown';
+ if(phase==='war'&&d.war?.warId)return;
+ const live=()=>attempt===connectionEpoch&&verified?.id===d.id;
+ const render=(energy,objectives)=>{if(!live())return;const rec=phaseRecommendation(phase,d.groups||[],energy,d.stats,objectives);current.textContent=rec.title;note.textContent=rec.detail;};
+ render(null,null);
+ if(!['training','peace','recovery','preparation'].includes(phase))return;
+ if(recommendationCache?.id===d.id&&recommendationCache.phase===phase&&Date.now()-recommendationAt<300000){render(recommendationCache.energy,recommendationCache.objectives);return}
+ const [bars,objectives]=await Promise.all([tornRead('bars').catch(()=>null),d.permissions.includes('objectives')?v3('objectives?period=today').catch(()=>null):null]);
+ if(!live())return;
+ recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.bars?.energy,objectives};render(recommendationCache.energy,objectives);
+}
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.22',brand,'sx-caption');const closePanel=button('Close ×',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders · read only',action,'sx-caption');
 const metrics=make('div',null,panel,'sx-grid');
@@ -121,7 +150,7 @@ function drawIdentity(){
  signOut.hidden=!identity?.member||!consentFor(identity.id);
  verifyButton.disabled=recognizing||connecting;
 }
-function invalidateConnection(){connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
+function invalidateConnection(){recommendationAt=0;recommendationCache=null;connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
 async function recognize(force=false){
  if(recognizing||connecting||(!force&&Date.now()<identityRetryAt))return;
  if(!/^[A-Za-z0-9]{16}$/.test(PDA_KEY)){identityName.textContent='Torn PDA API key unavailable';identityNote.textContent='Configure your API key in Torn PDA, then reopen FactionStaxx.';return;}
@@ -187,7 +216,8 @@ async function connect(force=false){
   if(!d.permissions.includes('war')){current.textContent='Faction connection verified';note.textContent='War tools are not enabled for your role.';status.textContent='Connected';metrics.hidden=true;}
   else if(d.war?.warId){metrics.hidden=false;current.textContent=phase==='preparation'?'Preparing for ranked war':'Ranked war recognised';note.textContent='Checking your personal orders';void load();}
   else{metrics.hidden=true;current.textContent=phaseName(phase);note.textContent=phase==='training'?'Focus on gym training, refills and personal development.':phase==='recovery'?'Recover energy and cooldowns before resuming training.':phase==='preparation'?'Prepare for ranked war; follow leadership orders.':phase==='unknown'?'Current war status unavailable; awaiting verified faction scan.':'No current ranked war assignments to display.';status.textContent='Connected automatically';}
-  if(d.permissions.includes('status_bar')&&!d.war?.warId)updateBar('Connected · '+phaseName(phase));
+  if(d.permissions.includes('status_bar'))updateBar(d.war?.warId?'Checking orders':'Connected');
+  if(!d.war?.warId)void refreshRecommendation(d,attempt);
   if(!d.permissions.includes('status_bar'))hideBar();
 
  }catch(e){if(live()){invalidateConnection();identityNote.textContent=(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.')}}
@@ -722,7 +752,6 @@ async function selectFeature(k){
    if(data.phase==='war'&&!data.absent){
     make('p','Ranked war · training targets paused',output,'sx-accent');
     if(objectivePeriod==='today'&&allowedFeature('war'))button('View my current war orders',output,()=>{refresh.scrollIntoView({block:'center'});void load(true)},'sx-primary');
-    return;
    }
    if(!['peace','training'].includes(data.phase)||data.absent)make('p',data.absent?'Approved absence · objectives not ranked.':'Peacetime objectives are suspended; follow faction orders.',output,'sx-warn');
    for(const m of Array.isArray(data.fields)?data.fields:[]){
@@ -820,7 +849,7 @@ async function selectFeature(k){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>open(true));hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.21');
+root.setAttribute('data-factionstaxx-version','0.3.22');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -947,7 +976,7 @@ const saved=readSession(identityCache);
 if(saved&&validId(saved.id)&&Number.isFinite(saved.at)&&Date.now()-saved.at<300000&&Date.now()>=saved.at){
  identity=saved;identityCheckedAt=0;identityName.textContent=saved.name+' ['+saved.id+']';identityNote.textContent='Last recognised account · open FactionStaxx to verify again.';
 }
-console.info('[FactionStaxx 0.3.21] Launcher mounted; account verification is independent.');
+console.info('[FactionStaxx 0.3.22] Launcher mounted; account verification is independent.');
 // Let the launcher paint before starting optional account checks.
 setTimeout(()=>{void recognize()},250);
 setInterval(()=>{if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
