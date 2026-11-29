@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.2
+// @version      0.3.3
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.2: native profile intelligence and fresh capability checks.
+// Release 0.3.3: PDA native transport compatibility; no blocked Worker page fetch.
 (function(){
 'use strict';
 if(window.top!==window.self||document.getElementById('factionstaxx-root'))return;
@@ -41,7 +41,7 @@ const panelFit=document.createElement('style');panelFit.textContent='#factionsta
 const barSkin=document.createElement('style');barSkin.textContent='#factionstaxx-status-host{position:sticky;top:0;z-index:1000;max-width:100%;margin:0}#factionstaxx-status-host .sx-bar{min-height:36px;flex-wrap:nowrap}#factionstaxx-status-host .sx-bar button{min-height:30px;padding:4px 9px}#factionstaxx-status-host .sx-caption{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';document.head.append(barSkin);
 
 function open(v){panel.hidden=!v;toggle.setAttribute('aria-expanded',String(v));syncLauncher();if(v&&(!verified||Date.now()-identityCheckedAt>300000))void recognize();}
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.2',brand,'sx-caption');button('×',head,()=>open(false));
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.3',brand,'sx-caption');button('×',head,()=>open(false));
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders · read only',action,'sx-caption');
 const metrics=make('div',null,panel,'sx-grid');
@@ -111,12 +111,15 @@ async function enableConnection(){
 }
 async function workerHttp(url,method,headers,body){
  const parse=r=>{const status=Number(r?.status);if(!Number.isFinite(status)||status<100)throw Error('Worker native transport returned no HTTP status');let data;try{data=JSON.parse(String(r.responseText??''))}catch{data=null}return {status,ok:status>=200&&status<300,data}};
- if(method==='GET'?typeof PDA_httpGet==='function':method==='PUT'&&typeof PDA_httpPut==='function'){
-  let timer;try{return await Promise.race([Promise.resolve().then(()=>method==='GET'?PDA_httpGet(url,headers):PDA_httpPut(url,headers,body)).then(parse),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Worker native request timed out')),12000)})])}finally{clearTimeout(timer)}
+ const nativeGet=typeof PDA_httpGet==='function'?PDA_httpGet:window.PDA_httpGet;
+ const nativePut=typeof PDA_httpPut==='function'?PDA_httpPut:window.PDA_httpPut;
+ const nativePost=typeof PDA_httpPost==='function'?PDA_httpPost:window.PDA_httpPost;
+ const native=method==='GET'?nativeGet:method==='PUT'?(nativePut||nativePost):null;
+ if(typeof native==='function'){
+  let timer;try{return await Promise.race([Promise.resolve().then(()=>method==='GET'?native(url,headers):native(url,headers,body)).then(parse),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Worker native request timed out')),12000)})])}finally{clearTimeout(timer)}
  }
  if(typeof GM_xmlhttpRequest==='function')return new Promise((resolve,reject)=>GM_xmlhttpRequest({method,url,headers,...(body===undefined?{}:{data:body}),timeout:12000,onload:r=>{try{resolve(parse(r))}catch(e){reject(e)}},onerror:()=>reject(Error('Worker cross-origin connection failed')),ontimeout:()=>reject(Error('Worker request timed out'))}));
- const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),12000);
- try{const r=await fetch(url,{method,headers,body,signal:ac.signal,credentials:'omit',cache:'no-store',redirect:'error'});return {status:r.status,ok:r.ok,data:await r.json().catch(()=>null)}}finally{clearTimeout(timer)}
+ throw Error('Native cross-origin HTTP unavailable. Restart or update Torn PDA, then reconnect.');
 }
 async function v3(route,method='GET',auth=session?.token,body=null){
  const res=await workerHttp(V3+route,method,{Authorization:(route==='session'?'ApiKey ':'Bearer ')+auth,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},body?JSON.stringify(body):undefined);
