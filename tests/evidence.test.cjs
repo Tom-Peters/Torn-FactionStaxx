@@ -92,3 +92,16 @@ test('phase recommendation preserves war, recovery, absence and missing evidence
  assert.equal(recommend('unknown',[],null,null,null).title,'Verify faction phase');
  assert.match(recommend('recovery',[],null,null,null).title,/Recover/);
 });
+
+test('planned phase countdown shows elapsed schedules as unavailable',()=>{
+ const fn=source.slice(source.indexOf('function phaseCountdown('),source.indexOf('function phaseRecommendation('));
+ const countdown=new Function('phaseName',fn+'return phaseCountdown')(String);
+ assert.equal(countdown({phase:'war',at:60000},0),'war in 1m (planned)');
+ assert.equal(countdown({phase:'war',at:60000},60000),'');
+ assert.equal(countdown(null,0),'');
+});
+test('leadership workspace is permission-gated and exposes all planning controls',()=>{
+ assert.match(source,/\['manage_faction','Leadership'\]/);
+ assert.match(source,/v3\('admin','GET',auth\)/);
+ for(const operation of ['weekly_phases','role_settings','role_targets','member','absence'])assert.ok(source.includes(operation));
+});
