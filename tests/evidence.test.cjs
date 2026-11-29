@@ -82,3 +82,13 @@ test('gym sync health distinguishes stale, pending, blocked and missing evidence
 });
 
 test('full-screen workspace has explicit open state, close and scroll restoration',()=>{assert.match(source,/data-open="true"/);assert.match(source,/height:100dvh/);assert.match(source,/document.body.style.overflow=priorBodyOverflow/);assert.match(source,/phaseName/)});
+
+test('phase recommendation preserves war, recovery, absence and missing evidence boundaries',()=>{
+ const fn=source.slice(source.indexOf('function phaseRecommendation('),source.indexOf('let recommendationAt='));
+ const recommend=new Function(fn+'return phaseRecommendation')();
+ assert.match(recommend('war',['skull'],{current:100},null,null).title,/Black Skull/);
+ assert.match(recommend('training',[],{current:100},{strength:1,defense:2,speed:3,dexterity:4},{fields:[{key:'gym',actual:20,target:750,met:false}]}).detail,/Lowest recorded stat: strength/);
+ assert.equal(recommend('training',[],null,null,{absent:true}).title,'Approved absence');
+ assert.equal(recommend('unknown',[],null,null,null).title,'Verify faction phase');
+ assert.match(recommend('recovery',[],null,null,null).title,/Recover/);
+});
