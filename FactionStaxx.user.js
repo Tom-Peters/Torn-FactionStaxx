@@ -328,6 +328,27 @@ function renderBriefingComparison(output,brief,week){
  }
  return box;
 }
+function renderDevelopment(parent,report){
+ if(!report||!Array.isArray(report.members))return;
+ make('h3','Daily development review',parent);
+ make('p',tctDate(report.day)+' TCT · '+String(report.phase||'unknown')+' · verified objectives only',parent,'sx-caption');
+ const members=report.members,flagged=members.filter(m=>m.actions?.length),scored=members.filter(m=>Number.isFinite(m.score)),grid=make('div',null,parent,'sx-grid');
+ featureCard(grid,'Review required',fmt(flagged.length));featureCard(grid,'Fully scored',scored.length+' / '+members.length);
+ if(!flagged.length)make('p','No evidence-backed review flags. Missing data does not establish compliance.',parent,'sx-caption');
+ for(const m of [...flagged].sort((a,b)=>Number(b.actions.some(x=>x.priority==='high'))-Number(a.actions.some(x=>x.priority==='high'))||a.name.localeCompare(b.name))){
+  const card=make('div',null,parent,'sx-card');card.style.margin='6px 0';
+  link(m.name,'profiles.php?XID='+m.id,card);
+  make('p','Development index: '+(Number.isFinite(m.score)?m.score+'/100':'Unscored')+' · '+fmt(m.coverage)+'% objective evidence',card,'sx-caption');
+  for(const a of m.actions)make('p',a.text+(Number.isFinite(a.actual)&&Number.isFinite(a.target)?' ('+fmt(a.actual)+' / '+fmt(a.target)+')':''),card,a.priority==='high'?'sx-warn':'sx-caption');
+ }
+ const detail=make('details',null,parent,'sx-card');make('summary','All development scores',detail);
+ for(const m of [...members].sort((a,b)=>(b.score??-1)-(a.score??-1)||a.name.localeCompare(b.name))){
+  const row=make('div',null,detail,'sx-row');link(m.name,'profiles.php?XID='+m.id,row);
+  make('span',m.absent?'Absence':Number.isFinite(m.score)?m.score+'/100':'Unscored',row,'sx-caption');
+  make('span',fmt(m.coverage)+'% evidence',row,'sx-caption');
+ }
+ make('p','No penalties for wars, preparation, recovery, approved absence or unknown phase. Efficiency flags are reviews, not proof of wasted energy.',parent,'sx-caption');
+}
 function renderLoggedGains(parent,data,details=true){
  const card=make('div',null,parent,'sx-card');card.style.margin='8px 0';
  make('div','ACTUAL GYM LOG GAINS',card,'sx-caption');
@@ -346,6 +367,16 @@ function renderLoggedGains(parent,data,details=true){
  if(Number.isFinite(data.energy))make('p','Gym energy: '+fmt(data.energy)+' · '+fmt(data.energyKnown)+'/'+fmt(data.sessions)+' logs',card,'sx-caption');
  if(Number.isFinite(data.trains))make('p','Trains: '+fmt(data.trains)+' · '+fmt(data.trainsKnown)+'/'+fmt(data.sessions)+' logs',card,'sx-caption');
  if(data.health)make('p','Last sync: '+stamp(data.health.at)+' · '+String(data.health.status),card,'sx-caption');
+ const eff=data.efficiency;
+ if(eff){
+  const e=make('div',null,card,'sx-card');e.style.marginTop='8px';make('strong','Training efficiency',e);
+  const g=make('div',null,e,'sx-grid');
+  featureCard(g,'Matched actual',Number.isFinite(eff.actual)?'+'+fmt(eff.actual):'Unknown');
+  featureCard(g,'Historical expected',Number.isFinite(eff.expected)?'+'+fmt(eff.expected):'Unknown');
+  featureCard(g,'Personal benchmark',Number.isFinite(eff.ratio)?Math.round(eff.ratio*100)+'%':'Insufficient evidence');
+  featureCard(g,'Comparable logs',fmt(eff.matched)+' / '+fmt(eff.logs));
+  make('p','Compared with your own preceding 28-day, same-stat gains per energy. Gym, happiness, perks and stat growth may change the result; not proof of wasted energy.',e,'sx-caption');
+ }
  if(details&&Array.isArray(data.days)&&data.days.length){
   const history=make('details',null,card);make('summary','Daily logged gains ('+data.days.length+' days)',history);
   for(const d of data.days){
@@ -536,6 +567,7 @@ function renderWarIntel(output,data){
   make('p','Attack log: '+(brief.attacksComplete?'Complete':'Partial')+' · Armoury log: '+(brief.armoryComplete?'Complete':'Partial')+' · Roster samples: '+fmt(brief.rosterSamples),output,'sx-caption');
  }
  make('p','Observed totals only. Missing readings are not zero. Weekly totals cover the previous completed TCT week.',output,'sx-caption');
+ renderDevelopment(output,data.development);
  if(data.command){
   make('h3','Black Skull assignment coverage',output);
   const plan=data.command,now=Date.now(),names=new Map((travel.groups||[]).flatMap(g=>(g.active||[]).map(p=>[p.id,p.name])));
