@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../FactionStaxx.user.js'),'utf8');
 const section=source.slice(source.indexOf('function statEvidence('),source.indexOf('function renderGrowth('));
-const {statEvidence,observedStatChanges,trainingPattern}=new Function(section+'return {statEvidence,observedStatChanges,trainingPattern}')();
+const {statEvidence,observedStatChanges,trainingPattern,trainingCoverage}=new Function(section+'return {statEvidence,observedStatChanges,trainingPattern,trainingCoverage}')();
 test('PDA source and document wrapper parse',()=>{assert.doesNotMatch(source,/[\u2018\u2019\u201c\u201d]/);assert.doesNotThrow(()=>new Function(source));assert.doesNotThrow(()=>new Function('if(!window.__pdaOnce){(function(){'+source+'}())}'))});
 test('stat freshness distinguishes missing, future, fresh, delayed and stale',()=>{const now=Date.UTC(2026,10,29,18);for(const [minutes,key] of [[0,'fresh'],[45,'fresh'],[46,'delayed'],[1440,'delayed'],[1441,'stale'],[-1,'unknown']])assert.equal(statEvidence({total:100,at:now-minutes*60000},now).key,key);assert.equal(statEvidence(null,now).key,'unknown')});
 test('per-stat growth needs two verified timestamps and preserves unknown components',()=>{const first={at:1,total:10,strength:2,defense:2,speed:3,dexterity:3},last={at:2,total:16,strength:4,defense:2,speed:5,dexterity:5},data={firstAt:1,lastAt:2,history:[{first,last}]};assert.deepEqual(observedStatChanges(data),{strength:2,defense:0,speed:2,dexterity:2});assert.equal(observedStatChanges({...data,lastAt:1}),null);delete last.speed;assert.equal(observedStatChanges(data).speed,null)});
@@ -15,4 +15,27 @@ test('training streak respects missing days, range and incomplete today',()=>{
  rows[0].trains=1;
  assert.equal(trainingPattern(rows,today,7).streak,3);
  assert.equal(trainingPattern([],today,7).last,null);
+});
+
+test('inactivity evidence excludes today and cannot treat missing counters as zero',()=>{
+ const D=86400,today=20*D;
+ const day=(offset,gym,trains,recorded=true)=>({day:today+offset*D,gym,trains,recorded});
+ const rows=[day(0,0,0),day(-1,0,0),day(-2,0,0),day(-3,0,null),day(-4,20,null),day(-5,0,0,false),day(-6,0,0),day(-7,0,0)];
+ assert.deepEqual(trainingCoverage(rows,today,7),{zeroRun:2,unknown:2,zero:3,completed:6});
+ assert.deepEqual(trainingCoverage([],today,7),{zeroRun:0,unknown:6,zero:0,completed:6});
+ assert.equal(trainingCoverage([day(0,0,0),day(-1,0,null)],today,7).zeroRun,0);
+ assert.equal(trainingCoverage([day(-1,0,0),day(-1,25,1)],today,7).zeroRun,0);
+});
+test('briefing comparison safely renders missing weekly metrics',()=>{
+ const fn=source.slice(source.indexOf('function renderBriefingComparison('),source.indexOf('function renderGrowth('));
+ const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[]};if(parent)parent.children.push(n);return n};
+ const fmt=n=>Number.isFinite(n)?String(n):'unknown';
+ const render=new Function('make','fmt',fn+'return renderBriefingComparison')(make,fmt);
+ const out=make('div'),card=render(out,{players:10,totals:{gym:{value:0,known:4}}},{totals:{gym:{value:100,days:2}}});
+ const rows=card.children[0].children[1].children;
+ assert.equal(rows.length,8);
+ assert.equal(rows[0].children[1].children[0].text,'0');
+ assert.equal(rows[0].children[1].children[1].text,'4/10 players');
+ assert.equal(rows[0].children[2].children[1].text,'2/7 days');
+ assert.equal(rows[1].children[2].children[0].text,'unknown');
 });
