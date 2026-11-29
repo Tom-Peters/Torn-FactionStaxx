@@ -105,3 +105,29 @@ test('leadership workspace is permission-gated and exposes all planning controls
  assert.match(source,/v3\('admin','GET',auth\)/);
  for(const operation of ['weekly_phases','role_settings','role_targets','member','absence'])assert.ok(source.includes(operation));
 });
+
+
+test('development priorities count verified misses, not unknown days',()=>{
+ const fn=source.slice(source.indexOf('function developmentPriorities('),source.indexOf('function renderWeeklySummary('));
+ const {developmentPriorities,nextStatMilestone,developmentAdvice}=new Function(fn+'return {developmentPriorities,nextStatMilestone,developmentAdvice}')();
+ const priorities=developmentPriorities({fields:{gym:{label:'Gym energy',missed:2,met:1,unknown:4},energyRefill:{label:'Energy refill',missed:1,unknown:6},nerve:{label:'Nerve',missed:0,unknown:7}}});
+ assert.deepEqual(priorities.map(p=>[p.key,p.priority]),[['gym','priority'],['energyRefill','review']]);
+ assert.deepEqual(developmentPriorities(null),[]);
+ assert.match(developmentAdvice('gym'),/training phase/);
+ assert.equal(nextStatMilestone({baseline:null,daily:100}),null);
+ assert.deepEqual(nextStatMilestone({baseline:1000000,daily:10000}),{target:2000000,remaining:1000000,progress:50,days:100});
+ assert.equal(nextStatMilestone({baseline:1000,daily:null}).days,null);
+ assert.equal(nextStatMilestone({baseline:1000,daily:0}).days,null);
+ assert.equal(nextStatMilestone({baseline:1000,daily:10}).target,2000);
+});
+test('weekly report preserves missing counts and does not hide excluded days',()=>{
+ const fn=source.slice(source.indexOf('function renderWeeklySummary('),source.indexOf('function renderMemberDevelopment('));
+ const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[]};if(parent)parent.children.push(n);return n};
+ const fmt=n=>Number.isFinite(n)?String(n):'unknown';
+ const render=new Function('make','fmt','stamp',fn+'return renderWeeklySummary')(make,fmt,n=>new Date(n).toISOString());
+ const card=render(make('div'),{week:{start:0,end:604800000}},[{name:'Missing',weekly:{}},{name:'Review',weekly:{met:1,missed:2,unknown:1,unverified:1,excluded:3}}]);
+ const rows=card.children[2].children[1].children;
+ assert.deepEqual(rows[0].children.map(c=>c.text),['Review','1','2','2','3']);
+ assert.deepEqual(rows[1].children.map(c=>c.text),['Missing','unknown','unknown','—','unknown']);
+ assert.match(source,/admin\?view=development/);
+});
