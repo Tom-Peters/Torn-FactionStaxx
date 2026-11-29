@@ -64,7 +64,7 @@ test('development review identifies actions and does not label missing evidence 
  const fn=source.slice(source.indexOf('function renderDevelopment('),source.indexOf('function renderLoggedGains('));
  const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[]};if(parent)parent.children.push(n);return n};
  const featureCard=(p,l,v)=>make('div',l+': '+v,p),link=(name,url,p)=>make('a',name,p);
- const render=new Function('make','featureCard','link','fmt','tctDate',fn+'return renderDevelopment')(make,featureCard,link,String,String);
+ const render=new Function('make','featureCard','link','fmt','tctDate','phaseName',fn+'return renderDevelopment')(make,featureCard,link,String,String,String);
  const out=make('div');render(out,{day:0,phase:'peace',members:[{id:2,name:'Member',score:null,coverage:50,actions:[{priority:'high',text:'Review missed energy refill',actual:0,target:1}]}]});
  assert.match(JSON.stringify(out),/Review missed energy refill/);assert.match(JSON.stringify(out),/Unscored/);
 });
@@ -80,3 +80,5 @@ test('gym sync health distinguishes stale, pending, blocked and missing evidence
  assert.equal(label({status:'pagination_blocked',at:now},now).key,'attention');
  assert.equal(label({status:'selection_denied',at:now},now).label,'Log selection denied');
 });
+
+test('full-screen workspace has explicit open state, close and scroll restoration',()=>{assert.match(source,/data-open="true"/);assert.match(source,/height:100dvh/);assert.match(source,/document.body.style.overflow=priorBodyOverflow/);assert.match(source,/phaseName/)});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.20
+// @version      0.3.21
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.20: authenticated gym-log gains, roster comparison and per-stat history.
+// Release 0.3.21: authenticated gym-log gains, roster comparison and per-stat history.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.20';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.21';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,document.body,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 document.body.prepend(barHost);
@@ -39,11 +39,18 @@ function barEnabled(){try{return localStorage.getItem('factionstaxx-bar-hidden')
 function syncLauncher(){const visible=!barHost.hidden&&barHost.isConnected&&barEnabled()&&!!verified?.permissions?.includes('status_bar');toggle.hidden=visible;toggle.style.display=visible?'none':'block';barOpen.setAttribute('aria-expanded',String(!panel.hidden));}
 function hideBar(){barHost.hidden=true;barText.textContent='';syncLauncher()}
 function updateBar(text){barText.textContent=text;barHost.hidden=!(barEnabled()&&verified&&verified.permissions.includes('status_bar'));syncLauncher()}
-const panelFit=document.createElement('style');panelFit.textContent='#factionstaxx-root{top:max(68px,env(safe-area-inset-top))!important;right:8px!important;width:min(390px,calc(100vw - 16px))!important}#factionstaxx-root .sx-panel{max-height:calc(100dvh - 100px)!important;overflow-y:auto!important;overscroll-behavior:contain}#factionstaxx-root:has(.sx-panel[hidden]){top:24%!important}#factionstaxx-root .sx-header{position:sticky;top:0;background:#08192d;z-index:2;padding-bottom:6px}';document.head.append(panelFit);
+const panelFit=document.createElement('style');panelFit.textContent='#factionstaxx-root{top:24%;right:8px;width:min(390px,calc(100vw - 16px))}#factionstaxx-root[data-open="true"]{inset:0!important;width:100%!important;height:100dvh!important;display:flex;align-items:center;justify-content:center;pointer-events:auto;background:#0009;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}#factionstaxx-root[data-open="true"] .sx-launch{display:none!important}#factionstaxx-root .sx-panel{width:min(1100px,100%);height:100%;max-height:none!important;overflow-y:auto!important;overscroll-behavior:contain;scrollbar-gutter:stable}#factionstaxx-root .sx-header{position:sticky;top:-14px;background:#08192d;z-index:3;padding:10px 0 8px;border-bottom:1px solid #26374e}#factionstaxx-root .sx-header button{min-width:44px}#factionstaxx-root .sx-tabs{gap:6px}#factionstaxx-root .sx-tabs button{flex:0 1 auto}#factionstaxx-root[data-open="true"] .sx-scroll{max-height:none} @media(max-width:600px){#factionstaxx-root[data-open="true"]{padding:0}#factionstaxx-root .sx-panel{border-radius:0;border:0;padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));width:100%}#factionstaxx-root .sx-header{top:0}#factionstaxx-root .sx-tabs button{flex:1 1 auto}} @media(min-width:720px){#factionstaxx-root .sx-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}';document.head.append(panelFit);
 const barSkin=document.createElement('style');barSkin.textContent='#factionstaxx-status-host{position:sticky;top:0;z-index:1000;max-width:100%;margin:0}#factionstaxx-status-host .sx-bar{min-height:36px;flex-wrap:nowrap}#factionstaxx-status-host .sx-bar button{min-height:30px;padding:4px 9px}#factionstaxx-status-host .sx-caption{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';document.head.append(barSkin);
 
-function open(v){panel.hidden=!v;toggle.setAttribute('aria-expanded',String(v));syncLauncher();if(!v){clearFeatureAccess();return}if(verified)renderFeatureAccess();if(!verified||Date.now()-identityCheckedAt>300000)void recognize();}
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.20',brand,'sx-caption');button('×',head,()=>open(false));
+let priorBodyOverflow=null;
+function open(v){
+ panel.hidden=!v;root.setAttribute('data-open',String(v));toggle.setAttribute('aria-expanded',String(v));syncLauncher();
+ if(v){if(priorBodyOverflow===null){priorBodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';}panel.scrollTop=0;if(verified)renderFeatureAccess();if(!verified||Date.now()-identityCheckedAt>300000)void recognize();}
+ else{if(priorBodyOverflow!==null){document.body.style.overflow=priorBodyOverflow;priorBodyOverflow=null;}clearFeatureAccess();}
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();open(false)}});
+const phaseName=p=>({training:'Training',peace:'Peacetime',preparation:'War preparation',war:'Ranked war',recovery:'Recovery',unknown:'Unknown'})[p]||'Unknown';
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.21',brand,'sx-caption');const closePanel=button('Close ×',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders · read only',action,'sx-caption');
 const metrics=make('div',null,panel,'sx-grid');
@@ -179,8 +186,8 @@ async function connect(force=false){
   const phase=d.war?.phase||'unknown';
   if(!d.permissions.includes('war')){current.textContent='Faction connection verified';note.textContent='War tools are not enabled for your role.';status.textContent='Connected';metrics.hidden=true;}
   else if(d.war?.warId){metrics.hidden=false;current.textContent=phase==='preparation'?'Preparing for ranked war':'Ranked war recognised';note.textContent='Checking your personal orders';void load();}
-  else{metrics.hidden=true;current.textContent=phase==='peace'?'Peacetime':phase==='recovery'?'Post-war recovery':'Faction connected';note.textContent=phase==='unknown'?'Current war status unavailable; awaiting verified faction scan.':'No current ranked war assignments to display.';status.textContent='Connected automatically';}
-  if(d.permissions.includes('status_bar')&&!d.war?.warId)updateBar('Connected · '+(phase==='unknown'?'War status unknown':phase));
+  else{metrics.hidden=true;current.textContent=phaseName(phase);note.textContent=phase==='training'?'Focus on gym training, refills and personal development.':phase==='recovery'?'Recover energy and cooldowns before resuming training.':phase==='preparation'?'Prepare for ranked war; follow leadership orders.':phase==='unknown'?'Current war status unavailable; awaiting verified faction scan.':'No current ranked war assignments to display.';status.textContent='Connected automatically';}
+  if(d.permissions.includes('status_bar')&&!d.war?.warId)updateBar('Connected · '+phaseName(phase));
   if(!d.permissions.includes('status_bar'))hideBar();
 
  }catch(e){if(live()){invalidateConnection();identityNote.textContent=(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.')}}
@@ -338,7 +345,7 @@ function gymHealthLabel(health,now=Date.now()){
 function renderDevelopment(parent,report){
  if(!report||!Array.isArray(report.members))return;
  make('h3','Daily development review',parent);
- make('p',tctDate(report.day)+' TCT · '+String(report.phase||'unknown')+' · verified objectives only',parent,'sx-caption');
+ make('p',tctDate(report.day)+' TCT · '+phaseName(report.phase)+' · verified objectives only',parent,'sx-caption');
  const members=report.members,flagged=members.filter(m=>m.actions?.length),scored=members.filter(m=>Number.isFinite(m.score)),grid=make('div',null,parent,'sx-grid');
  featureCard(grid,'Review required',fmt(flagged.length));featureCard(grid,'Fully scored',scored.length+' / '+members.length);
  const overview=report.summary;
@@ -711,13 +718,13 @@ async function selectFeature(k){
    button('Sync now',sync,()=>void recognize(true),'sx-primary');
    make('p','Automatic checks while Torn is open; collection refreshes around every 15–20 minutes. Manual retry is limited to once every two minutes. No API key is stored by the Worker.',sync,'sx-caption');
   }else if(k==='objectives'){
-   make('p','Phase: '+String(data.phase||'unknown')+' · Evidence '+fmt(data.coverage)+'%',output,'sx-caption');
+   make('p','Phase: '+phaseName(data.phase)+' · Evidence '+fmt(data.coverage)+'%',output,'sx-caption');
    if(data.phase==='war'&&!data.absent){
     make('p','Ranked war · training targets paused',output,'sx-accent');
     if(objectivePeriod==='today'&&allowedFeature('war'))button('View my current war orders',output,()=>{refresh.scrollIntoView({block:'center'});void load(true)},'sx-primary');
     return;
    }
-   if(data.phase!=='peace'||data.absent)make('p',data.absent?'Approved absence · objectives not ranked.':'Peacetime objectives are suspended; follow faction orders.',output,'sx-warn');
+   if(!['peace','training'].includes(data.phase)||data.absent)make('p',data.absent?'Approved absence · objectives not ranked.':'Peacetime objectives are suspended; follow faction orders.',output,'sx-warn');
    for(const m of Array.isArray(data.fields)?data.fields:[]){
     const c=make('div',null,output,'sx-card');c.style.marginBottom='6px';
     const row=make('div',null,c,'sx-row');make('strong',String(m.label),row);
@@ -729,7 +736,7 @@ async function selectFeature(k){
    if(!Number.isFinite(data.score))make('p','No comparable completed-day score yet.',output,'sx-caption');
    else featureCard(output,'Objective completion',fmt(data.score)+'%');
   }else if(k==='leaderboard'){
-   make('p','Phase: '+String(data.phase||'unknown')+' · '+fmt(data.eligible)+' / '+fmt(data.total)+' eligible',output,'sx-caption');
+   make('p','Phase: '+phaseName(data.phase)+' · '+fmt(data.eligible)+' / '+fmt(data.total)+' eligible',output,'sx-caption');
    const rows=Array.isArray(data.rows)?data.rows:[];
    if(!rows.length)make('p','No comparable completed peacetime results for this day.',output,'sx-caption');
    for(const m of rows){const row=make('div',null,output,'sx-row');make('span','#'+fmt(m.rank)+' '+String(m.name),row);make('strong',fmt(m.score)+'%',row,'sx-good')}
@@ -813,7 +820,7 @@ async function selectFeature(k){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>open(true));hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.20');
+root.setAttribute('data-factionstaxx-version','0.3.21');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -875,7 +882,7 @@ function syncProfile(){
    }
    if(sections.has('objectives')&&(own?perm.includes('objectives'):perm.includes('review'))){
     make('h3','Today\u2019s objectives',output);const o=data.objectives||{};
-    make('p','Phase: '+String(o.phase||'unknown')+(o.absent?' · Approved absence':''),output,'sx-caption');
+    make('p','Phase: '+phaseName(o.phase)+(o.absent?' · Approved absence':''),output,'sx-caption');
     if(o.phase==='war')make('p','Training targets paused for ranked war.',output,'sx-accent');
     for(const f of o.phase!=='war'&&Array.isArray(o.fields)?o.fields:[]){
      const row=make('div',null,output,'sx-row');make('span',String(f.label||f.key),row);
@@ -940,7 +947,7 @@ const saved=readSession(identityCache);
 if(saved&&validId(saved.id)&&Number.isFinite(saved.at)&&Date.now()-saved.at<300000&&Date.now()>=saved.at){
  identity=saved;identityCheckedAt=0;identityName.textContent=saved.name+' ['+saved.id+']';identityNote.textContent='Last recognised account · open FactionStaxx to verify again.';
 }
-console.info('[FactionStaxx 0.3.20] Launcher mounted; account verification is independent.');
+console.info('[FactionStaxx 0.3.21] Launcher mounted; account verification is independent.');
 // Let the launcher paint before starting optional account checks.
 setTimeout(()=>{void recognize()},250);
 setInterval(()=>{if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
