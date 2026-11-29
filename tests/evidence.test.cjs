@@ -68,3 +68,15 @@ test('development review identifies actions and does not label missing evidence 
  const out=make('div');render(out,{day:0,phase:'peace',members:[{id:2,name:'Member',score:null,coverage:50,actions:[{priority:'high',text:'Review missed energy refill',actual:0,target:1}]}]});
  assert.match(JSON.stringify(out),/Review missed energy refill/);assert.match(JSON.stringify(out),/Unscored/);
 });
+
+test('gym sync health distinguishes stale, pending, blocked and missing evidence',()=>{
+ const fn=source.slice(source.indexOf('function gymHealthLabel('),source.indexOf('function renderDevelopment('));
+ const label=new Function(fn+'return gymHealthLabel')();
+ const now=2*86400000;
+ assert.equal(label(null,now).key,'missing');
+ assert.equal(label({status:'captured',at:now},now).key,'captured');
+ assert.equal(label({status:'captured',at:now-86400001},now).key,'stale');
+ assert.equal(label({status:'history_pending',at:now},now).key,'partial');
+ assert.equal(label({status:'pagination_blocked',at:now},now).key,'attention');
+ assert.equal(label({status:'selection_denied',at:now},now).label,'Log selection denied');
+});
