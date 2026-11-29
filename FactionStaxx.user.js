@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.1.3
-// @description  Compact read-only faction orders and manual target shortcuts.
+// @version      0.2.0
+// @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
 // @match        https://torn.com/*
@@ -36,13 +36,99 @@ function hideBar(){barHost.hidden=true;barText.textContent=''}
 function updateBar(text){barText.textContent=text;barHost.hidden=!barEnabled()}
 const barSkin=document.createElement('style');barSkin.textContent='#factionstaxx-status-host{position:sticky;top:0;z-index:1000;max-width:100%;margin:0}#factionstaxx-status-host .sx-bar{min-height:36px;flex-wrap:nowrap}#factionstaxx-status-host .sx-bar button{min-height:30px;padding:4px 9px}#factionstaxx-status-host .sx-caption{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';document.head.append(barSkin);
 
-function open(v){panel.hidden=!v;toggle.setAttribute('aria-expanded',String(v))}
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.1.3',brand,'sx-caption');button('×',head,()=>open(false));
+function open(v){panel.hidden=!v;toggle.setAttribute('aria-expanded',String(v));if(v&&Date.now()-identityCheckedAt>300000)void recognize();}
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.2.0',brand,'sx-caption');button('×',head,()=>open(false));
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders · read only',action,'sx-caption');
 const metrics=make('div',null,panel,'sx-grid');
 function tile(label){const c=make('div',null,metrics,'sx-card');make('div',label,c,'sx-caption');return make('div','—',c,'sx-number')}
 const assignments=tile('Assigned targets'),claims=tile('Active claims');
+const identityBox=make('div',null,panel,'sx-card');identityBox.style.marginBottom='8px';
+make('div','MEMBER RECOGNITION',identityBox,'sx-caption');
+const identityName=make('strong','Checking Torn PDA account…',identityBox);
+const identityNote=make('p','Your identity is checked directly with Torn first.',identityBox,'sx-caption');
+const identityActions=make('div',null,identityBox,'sx-tabs');
+const PDA_KEY='###PDA-APIKEY###',SESSION_POLICY='factionstaxx-2026-11-v2',V3=worker+'/v3/faction/';
+const identityCache='factionstaxx-recognition-v1',sessionCache='factionstaxx-verified-session-v1';
+let identity=null,recognizing=false,connecting=false,verified=null,session=null,identityCheckedAt=0,identityRetryAt=0;
+const readSession=k=>{try{return JSON.parse(sessionStorage.getItem(k)||'null')}catch{return null}};
+const writeSession=(k,v)=>{try{if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v))}catch{}};
+const consentFor=id=>{try{return localStorage.getItem('factionstaxx-consent-'+id)===SESSION_POLICY}catch{return false}};
+const validId=v=>Number.isSafeInteger(v)&&v>0;
+const verifyButton=button('Check account',identityActions,()=>void recognize(true));
+const connectButton=button('Enable faction connection',identityActions,()=>void enableConnection(),'sx-primary');connectButton.hidden=true;
+const signOut=button('Disconnect',identityActions,()=>void disconnect());signOut.hidden=true;
+async function tornRead(selection){
+ const res=await fetch('https://api.torn.com/v2/user/'+selection,{headers:{Authorization:'ApiKey '+PDA_KEY,Accept:'application/json'},cache:'no-store',credentials:'omit',redirect:'error'});
+ if(!res.ok)throw Error('Torn API HTTP '+res.status);
+ const body=await res.json();if(body.error)throw Error('Torn API rejected the request; check your PDA key permissions.');return body;
+}
+function identityFrom(basic,member){
+ const p=basic?.profile||basic?.basic;
+ if(!validId(p?.id)||typeof p.name!=='string'||!Object.hasOwn(member||{},'faction'))return null;
+ const f=member.faction;
+ if(f===null)return {id:p.id,name:p.name,member:false,position:''};
+ const id=f?.id??f?.faction_id;
+ if(!Number.isSafeInteger(id)||id<0)return null;
+ return {id:p.id,name:p.name.slice(0,80),member:id===faction,position:typeof f.position==='string'?f.position.slice(0,80):''};
+}
+function drawIdentity(){
+ identityName.textContent=identity?identity.name+' ['+identity.id+']':'Account not verified';
+ connectButton.hidden=!identity?.member||!!verified||connecting;
+ signOut.hidden=!identity?.member||!consentFor(identity.id);
+ verifyButton.disabled=recognizing||connecting;
+}
+function invalidateConnection(){session=null;verified=null;writeSession(sessionCache,null);clearOrders('Faction access must be verified.');}
+async function recognize(force=false){
+ if(recognizing||connecting||(!force&&Date.now()<identityRetryAt))return;
+ if(!/^[A-Za-z0-9]{16}$/.test(PDA_KEY)){identityName.textContent='Torn PDA API key unavailable';identityNote.textContent='Configure your API key in Torn PDA, then reopen FactionStaxx.';return;}
+ recognizing=true;verifyButton.disabled=true;identityNote.textContent='Checking your account with Torn…';
+ try{
+  const basic=await tornRead('basic'),member=await tornRead('faction');
+  const result=identityFrom(basic,member);if(!result)throw Error('Torn returned an unrecognised identity response.');
+  if(identity?.id!==result.id||!result.member){invalidateConnection();}
+  identity=result;identityCheckedAt=Date.now();identityRetryAt=0;
+  writeSession(identityCache,{...result,at:identityCheckedAt});
+  identityNote.textContent=result.member?'Faction membership recognised'+(result.position?' · '+result.position:'')+'.':'This account is not a current member of this faction.';
+  drawIdentity();
+  if(result.member&&consentFor(result.id))await connect();
+ }catch(e){identity=null;identityCheckedAt=0;identityRetryAt=Date.now()+60000;writeSession(identityCache,null);invalidateConnection();identityNote.textContent=e.message||'Could not verify Torn account.';drawIdentity();}
+ finally{recognizing=false;drawIdentity();}
+}
+async function enableConnection(){
+ if(!identity?.member||connecting)return;
+ const ok=confirm('Connect FactionStaxx to the faction Worker? Your PDA API key will be sent over HTTPS only to verify your account and, if enabled, read battle stats and refill flags. The key is not stored. Authorised leadership may see verified stat history and refill information; members may see eligible objective rankings. Private stat collection is currently separately disabled until enabled by leadership. You can disconnect in FactionStaxx.');
+ if(!ok)return;
+ try{localStorage.setItem('factionstaxx-consent-'+identity.id,SESSION_POLICY)}catch{}
+ await connect();
+}
+async function v3(route,method='GET',auth=session?.token,body=null){
+ const res=await fetch(V3+route,{method,headers:{Authorization:(route==='session'?'ApiKey ':'Bearer ')+auth,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'omit',redirect:'error'});
+ const data=await res.json().catch(()=>null);
+ if(!res.ok){const e=Error(data?.error||'Faction service unavailable');e.status=res.status;throw e}return data;
+}
+async function connect(){
+ if(!identity?.member||!consentFor(identity.id)||connecting)return;
+ connecting=true;drawIdentity();identityNote.textContent='Verifying access with faction server…';
+ try{
+  let d;const old=readSession(sessionCache);
+  if(old?.id===identity.id&&old.expires>Date.now()+300000&&/^[a-f0-9]{64}$/.test(old.token)){
+   session=old;try{d=await v3('me')}catch(e){if(e.status!==401)throw e;session=null;}
+  }
+  if(!d){d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true});if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session)}
+  if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
+  verified=d;identityNote.textContent='Server verified · '+(Array.isArray(d.groups)?d.groups.join(', '):'Member')+(d.collectionEnabled?' · Stat sync enabled':' · Stat sync disabled');
+  if(d.war?.warId&&d.permissions.includes('war')){war.value=String(d.war.warId);try{sessionStorage.setItem('factionstaxx-war',war.value)}catch{}}
+  if(d.permissions.includes('war')&&d.war?.warId)void load();
+ }catch(e){invalidateConnection();identityNote.textContent=e.status===503?'Account recognised; faction server connection is not enabled or roster is unavailable.':e.message||'Faction connection unavailable.'}
+ finally{connecting=false;drawIdentity();}
+}
+async function disconnect(){
+ const id=identity?.id;if(id)try{localStorage.removeItem('factionstaxx-consent-'+id)}catch{}
+ try{if(session?.token)await v3('logout','PUT')}catch{}
+ invalidateConnection();identityNote.textContent='Automatic faction connection disabled. Local recognition remains available.';drawIdentity();
+}
+
 const settings=make('details',null,panel);settings.open=true;make('summary','Connection settings',settings);
 const label=make('label','Ranked war ID',settings,'sx-field'),war=make('input',null,label);war.inputMode='numeric';war.autocomplete='off';
 const keyLabel=make('label','Personal member access token',settings,'sx-field'),token=make('input',null,keyLabel);token.type='password';token.autocomplete='off';
@@ -74,17 +160,24 @@ function show(data){
 async function load(){
  if(busy)return;clearOrders('Checking member access…');
  const id=war.value.trim(),key=token.value.trim();
- if(!/^[1-9][0-9]{0,9}$/.test(id)||!key){status.textContent='War ID and member token required.';return}
+ const automatic=!!(verified?.permissions?.includes('war')&&session?.token&&session.expires>Date.now());
+ if(verified&&!verified.permissions.includes('war')){status.textContent='War orders are not enabled for your account.';return;}
+ if(!/^[1-9][0-9]{0,9}$/.test(id)||(!automatic&&!key)){status.textContent='War ID and verified faction connection (or legacy member grant) required.';return}
  const g=generation;busy=true;refresh.disabled=true;controller=new AbortController();
  try{
-  const res=await fetch(worker+'/v2/factions/'+faction+'/wars/'+id+'/member-orders',{method:'GET',headers:{Authorization:'Bearer '+key},cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
+  const res=await fetch(automatic?V3+'war-orders?war='+encodeURIComponent(id):worker+'/v2/factions/'+faction+'/wars/'+id+'/member-orders',{method:'GET',headers:{Authorization:'Bearer '+(automatic?session.token:key)},cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
   if(g!==generation)return;
   if(!res.ok){clearOrders(res.status===401||res.status===403?'Member access denied.':'Orders unavailable; try again later.');return}
-  const data=await res.json();if(g!==generation)return;show(data);
+  const data=await res.json();if(g!==generation)return;show(automatic?{schema:1,member:identity.id,...data}:data);
   try{sessionStorage.setItem('factionstaxx-war',id)}catch{}
   status.textContent='Member orders verified';settings.open=false;
   expiry=setTimeout(()=>clearOrders('Orders expired. Refresh to verify current access.'),60000);
  }catch{if(g===generation)clearOrders('Orders unavailable. Check your connection and member grant.')}
  finally{if(g===generation){busy=false;refresh.disabled=false;controller=null}}
 }
+const saved=readSession(identityCache);
+if(saved&&validId(saved.id)&&Number.isFinite(saved.at)&&Date.now()-saved.at<300000&&Date.now()>=saved.at){
+ identity=saved;identityCheckedAt=0;identityName.textContent=saved.name+' ['+saved.id+']';identityNote.textContent='Last recognised account · open FactionStaxx to verify again.';
+}else void recognize();
+setInterval(()=>{if(!document.hidden&&!panel.hidden&&Date.now()-identityCheckedAt>=300000)void recognize()},60000);
 })();
