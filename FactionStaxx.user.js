@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.2.0
+// @version      0.2.1
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
 // @match        https://torn.com/*
 // @run-at       document-end
-// @grant        none
+// @grant        GM_xmlhttpRequest
+// @connect      warstaxx-shared-orders.tom-peters.workers.dev
+// @connect      api.torn.com
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
@@ -37,7 +39,7 @@ function updateBar(text){barText.textContent=text;barHost.hidden=!barEnabled()}
 const barSkin=document.createElement('style');barSkin.textContent='#factionstaxx-status-host{position:sticky;top:0;z-index:1000;max-width:100%;margin:0}#factionstaxx-status-host .sx-bar{min-height:36px;flex-wrap:nowrap}#factionstaxx-status-host .sx-bar button{min-height:30px;padding:4px 9px}#factionstaxx-status-host .sx-caption{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';document.head.append(barSkin);
 
 function open(v){panel.hidden=!v;toggle.setAttribute('aria-expanded',String(v));if(v&&Date.now()-identityCheckedAt>300000)void recognize();}
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.2.0',brand,'sx-caption');button('×',head,()=>open(false));
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.2.1',brand,'sx-caption');button('×',head,()=>open(false));
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders · read only',action,'sx-caption');
 const metrics=make('div',null,panel,'sx-grid');
@@ -102,9 +104,18 @@ async function enableConnection(){
  try{localStorage.setItem('factionstaxx-consent-'+identity.id,SESSION_POLICY)}catch{}
  await connect();
 }
+async function workerHttp(url,method,headers,body){
+ const parse=r=>{const status=Number(r?.status);if(!Number.isFinite(status)||status<100)throw Error('Worker native transport returned no HTTP status');let data;try{data=JSON.parse(String(r.responseText??''))}catch{data=null}return {status,ok:status>=200&&status<300,data}};
+ if(method==='GET'?typeof PDA_httpGet==='function':method==='PUT'&&typeof PDA_httpPut==='function'){
+  let timer;try{return await Promise.race([Promise.resolve().then(()=>method==='GET'?PDA_httpGet(url,headers):PDA_httpPut(url,headers,body)).then(parse),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Worker native request timed out')),12000)})])}finally{clearTimeout(timer)}
+ }
+ if(typeof GM_xmlhttpRequest==='function')return new Promise((resolve,reject)=>GM_xmlhttpRequest({method,url,headers,...(body===undefined?{}:{data:body}),timeout:12000,onload:r=>{try{resolve(parse(r))}catch(e){reject(e)}},onerror:()=>reject(Error('Worker cross-origin connection failed')),ontimeout:()=>reject(Error('Worker request timed out'))}));
+ const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),12000);
+ try{const r=await fetch(url,{method,headers,body,signal:ac.signal,credentials:'omit',cache:'no-store',redirect:'error'});return {status:r.status,ok:r.ok,data:await r.json().catch(()=>null)}}finally{clearTimeout(timer)}
+}
 async function v3(route,method='GET',auth=session?.token,body=null){
- const res=await fetch(V3+route,{method,headers:{Authorization:(route==='session'?'ApiKey ':'Bearer ')+auth,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'omit',redirect:'error'});
- const data=await res.json().catch(()=>null);
+ const res=await workerHttp(V3+route,method,{Authorization:(route==='session'?'ApiKey ':'Bearer ')+auth,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},body?JSON.stringify(body):undefined);
+ const data=res.data;
  if(!res.ok){const e=Error(data?.error||'Faction service unavailable');e.status=res.status;throw e}return data;
 }
 async function connect(){
@@ -120,7 +131,7 @@ async function connect(){
   verified=d;identityNote.textContent='Server verified · '+(Array.isArray(d.groups)?d.groups.join(', '):'Member')+(d.collectionEnabled?' · Stat sync enabled':' · Stat sync disabled');
   if(d.war?.warId&&d.permissions.includes('war')){war.value=String(d.war.warId);try{sessionStorage.setItem('factionstaxx-war',war.value)}catch{}}
   if(d.permissions.includes('war')&&d.war?.warId)void load();
- }catch(e){invalidateConnection();identityNote.textContent=e.status===503?'Account recognised; faction server connection is not enabled or roster is unavailable.':e.message||'Faction connection unavailable.'}
+ }catch(e){invalidateConnection();identityNote.textContent=e.status===503?'Account recognised; faction server connection is not enabled or roster is unavailable.':(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.')}
  finally{connecting=false;drawIdentity();}
 }
 async function disconnect(){
@@ -165,10 +176,10 @@ async function load(){
  if(!/^[1-9][0-9]{0,9}$/.test(id)||(!automatic&&!key)){status.textContent='War ID and verified faction connection (or legacy member grant) required.';return}
  const g=generation;busy=true;refresh.disabled=true;controller=new AbortController();
  try{
-  const res=await fetch(automatic?V3+'war-orders?war='+encodeURIComponent(id):worker+'/v2/factions/'+faction+'/wars/'+id+'/member-orders',{method:'GET',headers:{Authorization:'Bearer '+(automatic?session.token:key)},cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
+  const res=await workerHttp(automatic?V3+'war-orders?war='+encodeURIComponent(id):worker+'/v2/factions/'+faction+'/wars/'+id+'/member-orders','GET',{Authorization:'Bearer '+(automatic?session.token:key),Accept:'application/json'});
   if(g!==generation)return;
   if(!res.ok){clearOrders(res.status===401||res.status===403?'Member access denied.':'Orders unavailable; try again later.');return}
-  const data=await res.json();if(g!==generation)return;show(automatic?{schema:1,member:identity.id,...data}:data);
+  const data=res.data;if(g!==generation)return;show(automatic?{schema:1,member:identity.id,...data}:data);
   try{sessionStorage.setItem('factionstaxx-war',id)}catch{}
   status.textContent='Member orders verified';settings.open=false;
   expiry=setTimeout(()=>clearOrders('Orders expired. Refresh to verify current access.'),60000);
