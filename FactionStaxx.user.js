@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.0
+// @version      0.3.1
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.0: permission-gated personal progress, objectives, rankings and verified roster.
+// Release 0.3.1: permission-gated shared leadership cases and follow-ups.
 (function(){
 'use strict';
 if(window.top!==window.self||document.getElementById('factionstaxx-root'))return;
@@ -41,7 +41,7 @@ const panelFit=document.createElement('style');panelFit.textContent='#factionsta
 const barSkin=document.createElement('style');barSkin.textContent='#factionstaxx-status-host{position:sticky;top:0;z-index:1000;max-width:100%;margin:0}#factionstaxx-status-host .sx-bar{min-height:36px;flex-wrap:nowrap}#factionstaxx-status-host .sx-bar button{min-height:30px;padding:4px 9px}#factionstaxx-status-host .sx-caption{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';document.head.append(barSkin);
 
 function open(v){panel.hidden=!v;toggle.setAttribute('aria-expanded',String(v));syncLauncher();if(v&&(!verified||Date.now()-identityCheckedAt>300000))void recognize();}
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.0',brand,'sx-caption');button('×',head,()=>open(false));
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS · v0.3.1',brand,'sx-caption');button('×',head,()=>open(false));
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders · read only',action,'sx-caption');
 const metrics=make('div',null,panel,'sx-grid');
@@ -203,12 +203,13 @@ const featureHost=make('section',null,panel);featureHost.hidden=true;
 const featureTabs=make('nav',null,featureHost,'sx-tabs');
 const featureBody=make('div',null,featureHost);
 const featureDefs=[
- ['personal','My stats'],['objectives','Objectives'],['leaderboard','Rankings'],['stats_all','Faction stats']
+ ['personal','My stats'],['objectives','Objectives'],['leaderboard','Rankings'],['stats_all','Faction stats'],['case_management','Leadership cases']
 ];
 let featureEpoch=0,activeFeature=null,historyDays=7,objectivePeriod='today',rankPeriod='yesterday';
+let casePlayer=null,caseFilter='open',caseQuery='';
 const fmt=n=>typeof n==='number'&&Number.isFinite(n)?Math.round(n).toLocaleString('en-GB'):'—';
 const stamp=n=>typeof n==='number'&&Number.isFinite(n)?new Date(n).toISOString().slice(0,16).replace('T',' ')+' TCT':'Unknown';
-function clearFeatureAccess(){featureEpoch++;activeFeature=null;featureHost.hidden=true;featureTabs.replaceChildren();featureBody.replaceChildren()}
+function clearFeatureAccess(){featureEpoch++;activeFeature=null;casePlayer=null;caseQuery='';caseFilter='open';featureHost.hidden=true;featureTabs.replaceChildren();featureBody.replaceChildren()}
 function allowedFeature(k){return !!(session?.token&&session.expires>Date.now()&&verified?.permissions?.includes(k))}
 function featureCard(parent,label,value){const c=make('div',null,parent,'sx-card');make('div',label,c,'sx-caption');make('strong',value,c,'sx-number');return c}
 function showStats(parent,stats){
@@ -231,6 +232,121 @@ function renderFeatureAccess(){
 function periodButtons(parent,values,current,change){
  const row=make('div',null,parent,'sx-tabs');
  for(const [v,label] of values){const b=button(label,row,()=>change(v));b.setAttribute('aria-pressed',String(v===current))}
+}
+const caseStates=[['open','Open'],['monitoring','Monitoring'],['follow_up','Follow-up'],['resolved','Resolved']];
+const caseKinds=[['general','General'],['recruit','Recruit / probation'],['training','Training'],['activity','Activity'],['war','War'],['development','Development']];
+const caseLabel=(options,v)=>options.find(x=>x[0]===v)?.[1]||'Unknown';
+const tctDate=n=>Number.isFinite(n)?new Date(n).toISOString().slice(0,10):'—';
+function caseSelect(parent,label,options,value){
+ const l=make('label',label,parent);l.style.display='block';l.style.margin='8px 0';
+ const el=make('select',null,l);el.style.width='100%';
+ for(const [v,t] of options){const o=make('option',t,el);o.value=v}
+ el.value=value;return el;
+}
+function renderCases(parent,data,auth,fresh){
+ if(!Array.isArray(data?.members))throw Error('Invalid leadership case list');
+ const members=data.members.filter(m=>validId(m.id)&&typeof m.name==='string');
+ const today=Math.floor(Date.now()/86400000)*86400000;
+ const due=c=>c&&c.state!=='resolved'&&Number.isFinite(c.due)&&c.due<=today;
+ const heading=make('div',null,parent,'sx-grid');
+ featureCard(heading,'Open cases',String(members.filter(m=>m.case&&m.case.state!=='resolved').length));
+ featureCard(heading,'Due / overdue',String(members.filter(m=>due(m.case)).length));
+ make('p','Shared leadership records. Notes are visible only to members with case-management access. Use factual game-related observations only.',parent,'sx-caption');
+ const list=make('div',null,parent);
+ let viewEpoch=0;
+ function drawList(){
+  viewEpoch++;casePlayer=null;list.replaceChildren();
+  const search=make('input',null,list);search.type='search';search.placeholder='Find member or ID';search.value=caseQuery;search.style.width='100%';
+  const filter=caseSelect(list,'Case queue',[['open','Open / monitoring / follow-up'],['due','Due / overdue'],['recruits','Recruits ≤30 days'],['resolved','Resolved'],['all','All current members']],caseFilter);
+  const rows=make('div',null,list);
+  function drawRows(){
+   rows.replaceChildren();
+   const q=caseQuery.trim().toLowerCase();
+   const shown=members.filter(m=>(!q||m.name.toLowerCase().includes(q)||String(m.id).includes(q))&&(caseFilter==='all'||caseFilter==='open'&&m.case&&m.case.state!=='resolved'||caseFilter==='due'&&due(m.case)||caseFilter==='resolved'&&m.case?.state==='resolved'||caseFilter==='recruits'&&Number.isSafeInteger(m.days)&&m.days>=0&&m.days<=30));
+   shown.sort((a,b)=>Number(!!due(b.case))-Number(!!due(a.case))||(b.case?.at||0)-(a.case?.at||0)||a.name.localeCompare(b.name));
+   make('p',shown.length+' members · use All current members to open a new case.',rows,'sx-caption');
+   for(const m of shown){
+    const card=make('div',null,rows,'sx-card');card.style.margin='6px 0';
+    const b=button(m.name+' ['+m.id+']',card,()=>void showCase(m));b.style.width='100%';b.style.textAlign='left';
+    make('p',m.case?caseLabel(caseStates,m.case.state)+' · '+caseLabel(caseKinds,m.case.kind):'No recorded case',card,'sx-caption');
+    if(Number.isFinite(m.case?.due))make('p','Follow-up '+tctDate(m.case.due)+(due(m.case)?' · Due / overdue':''),card,due(m.case)?'sx-warn':'sx-caption');
+   }
+  }
+  search.oninput=()=>{caseQuery=search.value;drawRows()};filter.onchange=()=>{caseFilter=filter.value;drawRows()};drawRows();
+ }
+ async function showCase(m){
+  if(!fresh())return;
+  casePlayer=m.id;const turn=++viewEpoch;
+  const live=()=>fresh()&&viewEpoch===turn&&casePlayer===m.id;
+  list.replaceChildren();button('← Case queue',list,drawList);make('h3',m.name+' ['+m.id+']',list);
+  link('Open Torn profile','profiles.php?XID='+m.id,list);
+  const area=make('div',null,list);make('p','Loading verified case history…',area,'sx-caption');
+  try{
+   const result=await v3('cases?player='+m.id,'GET',auth);
+   if(!live())return;
+   if(result?.player!==m.id||!Array.isArray(result.events))throw Error('Invalid case history');
+   area.replaceChildren();
+   const latest=result.events[0],revision=latest?.revision??0;
+   m.case=latest||null;
+   const editor=make('div',null,area,'sx-card');
+   make('strong',latest?'Add case update':'Open leadership case',editor);
+   const state=caseSelect(editor,'Status',caseStates,latest?.state||'open');
+   const kind=caseSelect(editor,'Category',caseKinds,latest?.kind||'general');
+   const dueLabel=make('label','Follow-up date (TCT, optional)',editor);dueLabel.style.display='block';
+   const date=make('input',null,dueLabel);date.type='date';date.min=tctDate(today);date.max=tctDate(today+365*86400000);date.style.width='100%';
+   if(Number.isFinite(latest?.due)&&latest.due>=today)date.value=tctDate(latest.due);
+   const note=make('textarea',null,editor);note.maxLength=1000;note.placeholder='Evidence, development target, decision or follow-up…';note.style.cssText='width:100%;min-height:95px;margin:8px 0;background:#10263e;color:#e8f6ff;border:1px solid #396e93;border-radius:8px;padding:8px;font:inherit';
+   const feedback=make('p','Every update creates an attributed, dated revision.',editor,'sx-caption');feedback.setAttribute('role','status');
+   const save=button('Save shared case entry',editor,async()=>{
+    if(!live()||save.disabled)return;
+    const text=note.value.trim(),follow=date.value?Date.parse(date.value+'T00:00:00Z'):null;
+    if(!text||text.length>1000||follow!==null&&(!Number.isFinite(follow)||follow<today||follow>today+365*86400000)){feedback.textContent='Enter a note and a valid future follow-up date.';return}
+    save.disabled=true;feedback.textContent='Saving…';
+    try{
+     const response=await v3('cases','PUT',auth,{player:m.id,expectedRevision:revision,state:state.value,kind:kind.value,due:follow,note:text});
+     if(!live())return;
+     if(response?.saved!==true||response.revision!==revision+1)throw Error('Save not confirmed');
+     note.value='';await showCase(m);
+    }catch(e){
+     if(!live())return;
+     if(e.status===401||e.status===403){invalidateConnection();drawIdentity();return}
+     feedback.textContent=e.status===409?'Another leader updated this case. Copy your draft, then refresh history before retrying.':'Save not verified. Check the current history before retrying.';
+     button('Reload case history',editor,()=>void showCase(m));
+    }
+   },'sx-primary');save.style.width='100%';
+   make('h3','Revision history',area);
+   const history=make('div',null,area);
+   const authors=new Map(members.map(p=>[p.id,p.name]));
+   function appendEvents(events){
+    for(const e of events){
+     const card=make('div',null,history,'sx-card');card.style.margin='6px 0';
+     make('strong','#'+e.revision+' · '+caseLabel(caseStates,e.state)+' · '+caseLabel(caseKinds,e.kind),card);
+     make('p',stamp(e.at)+' · '+(authors.get(e.actor)||'Player '+e.actor),card,'sx-caption');
+     const p=make('p',String(e.note||''),card);p.style.whiteSpace='pre-wrap';p.style.overflowWrap='anywhere';
+     if(Number.isFinite(e.due))make('p','Follow-up: '+tctDate(e.due),card,'sx-caption');
+    }
+   }
+   appendEvents(result.events);
+   if(!result.events.length)make('p','No case entries yet.',history,'sx-caption');
+   let cursor=result.nextBefore;
+   if(Number.isSafeInteger(cursor)){
+    const more=button('Load older entries',area,async()=>{
+     if(!live()||more.disabled)return;more.disabled=true;
+     try{
+      const old=await v3('cases?player='+m.id+'&before='+cursor,'GET',auth);
+      if(!live())return;
+      if(old?.player!==m.id||!Array.isArray(old.events))throw Error('Invalid history');
+      appendEvents(old.events);cursor=old.nextBefore;more.hidden=!Number.isSafeInteger(cursor);more.disabled=false;
+     }catch(e){if(!live())return;if(e.status===401||e.status===403){invalidateConnection();drawIdentity();return}more.textContent='Older entries unavailable · retry';more.disabled=false}
+    });
+   }
+  }catch(e){
+   if(!live())return;
+   if(e.status===401||e.status===403){invalidateConnection();drawIdentity();return}
+   area.replaceChildren();make('p',e.message||'Case unavailable',area,'sx-warn');
+  }
+ }
+ drawList();
 }
 async function selectFeature(k){
  if(!allowedFeature(k)){clearFeatureAccess();return}
@@ -255,6 +371,7 @@ async function selectFeature(k){
   if(k==='objectives')data=await v3('objectives?period='+objectivePeriod,'GET',auth);
   if(k==='leaderboard')data=await v3('leaderboard?period='+rankPeriod,'GET',auth);
   if(k==='stats_all')data=await v3('roster','GET',auth);
+  if(k==='case_management')data=await v3('cases','GET',auth);
   if(!fresh())return;
   output.replaceChildren();
   if(k==='personal'){
@@ -284,6 +401,8 @@ async function selectFeature(k){
    const rows=Array.isArray(data.rows)?data.rows:[];
    if(!rows.length)make('p','No comparable completed peacetime results for this day.',output,'sx-caption');
    for(const m of rows){const row=make('div',null,output,'sx-row');make('span','#'+fmt(m.rank)+' '+String(m.name),row);make('strong',fmt(m.score)+'%',row,'sx-good')}
+  }else if(k==='case_management'){
+   renderCases(output,data,auth,fresh);
   }else{
    const members=Array.isArray(data.members)?data.members:[];
    const known=members.filter(m=>Number.isFinite(m.stats?.total)).length;
