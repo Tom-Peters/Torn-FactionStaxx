@@ -1,11 +1,31 @@
 # FactionStaxx
 
-Standalone Torn PDA userscript for faction members. Initial release: personal orders, primary/backup assignments, claim visibility, manual attack/profile links and faction/gym shortcuts. No automated gameplay.
+Standalone Torn PDA userscript for faction members. FactionStaxx recognises the current Torn account, then exposes only server-verified features granted to that member. No automated gameplay.
 
-Install in Torn PDA > Scripts > Add Script > Remote URL:
+## Install or update
+
+Install in Torn PDA > Scripts > Add Script > Remote URL, with document-end injection:
 
 https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 
-Shared orders require a current faction membership and an individual expiring member credential issued by faction leadership. Enter your ranked war ID and member token in Connection. The token is kept in memory only and must be re-entered after page reload. Never enter a Torn API key, leadership token or private installer URL. The script displays only your personal orders, not leadership data. The Worker must be deployed and its roster collector current for orders to load.
+The existing remote URL remains unchanged for automatic updates. Open the FS launcher or the FactionStaxx entry in TornStaxx Hub.
 
-Travel tracking, live chain guidance, target recommendations and personal progress are not implemented in this initial release.
+## Connecting
+
+Account recognition uses the configured Torn PDA API key directly with Torn. On first connection, review and accept the faction connection consent. The Worker verifies identity and membership using the key over HTTPS; the key is not stored by the Worker. Subsequent visits can reuse an expiring member session and reconnect automatically. Disconnect to revoke that consent and clear the local session.
+
+Owner administration is separate in TornStaxx Hub. Never enter an owner token in FactionStaxx. Legacy personal war grants remain supported for existing deployments.
+
+## Features
+
+- Personal ranked-war orders, assignments and claim visibility with manual profile and attack links.
+- Permission-gated personal battle-stat history, daily objectives and rankings.
+- Permission-gated faction roster with name/ID search, sorting by individual stats or observation time, and verified/unknown evidence filters.
+- Permission-gated shared leadership cases.
+- Optional faction status bar and local Hub launcher bridge.
+
+Verified battle-stat snapshots depend on member consent, granted collection permissions, the Worker configuration and available observations. Missing or stale readings must not be treated as zero gains. Private feature data is removed from the panel when closed or hidden. The Worker must be deployed and its roster collector current.
+
+## 0.3.8
+
+Added native HTTP fallback for direct account recognition, searchable/sortable roster and stronger UI permission-revocation handling. The root exposes only a local version marker for Hub diagnostics, not account identity or private statistics.
