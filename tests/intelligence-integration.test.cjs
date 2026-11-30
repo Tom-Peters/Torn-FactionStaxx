@@ -398,3 +398,14 @@ test('Operations visuals keep readiness, source and selection evidence separate'
  assert.match(src,/No archive evidence is not a confirmed zero/);
  assert.match(src,/b.dataset.reviewMode===circleReviewMode/);
 });
+
+test('Final visual layer keeps loading, reports and sharing controls explicit',()=>{
+ assert.match(src,/loadingState\(output,'Loading verified faction data',true\)/);
+ assert.match(src,/card.setAttribute\('role','status'\)/);
+ assert.match(src,/grid.setAttribute\('aria-hidden','true'\)/);
+ assert.match(src,/addNavigationIcon\(b,k,name\)/);
+ assert.match(src,/sharingSection.hidden=resourceSharing.hidden/);
+ assert.match(src,/card.classList.toggle\('fs-report-compact'\)/);
+ assert.match(src,/membersBox.hidden=!names.checked/);
+ assert.match(src,/prefers-reduced-motion:reduce/);
+});
