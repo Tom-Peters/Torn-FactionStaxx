@@ -208,3 +208,26 @@ test('Compact layout uses the shared profile renderer only for Inner Circle and 
  assert.match(code,/summary.open=!compact/);
  assert.match(code,/Daily contribution history/);
 });
+
+test('Roster comparison sorts verified evidence and keeps missing readings last in either direction',()=>{
+ const code=src.slice(src.indexOf('const CIRCLE_COMPARE_COLUMNS='),src.indexOf('let rosterActivityView=false;'));
+ const {circleRosterMetric,compareCircleRoster}=new Function(code+';return {circleRosterMetric,compareCircleRoster}')();
+ const members=[{id:1,name:'A',stats:{total:0},gymGains:{total:0}},{id:2,name:'B',stats:{total:100},gymGains:{total:4}},{id:3,name:'C',stats:{total:900}},{id:4,name:'D',stats:{total:50},gymGains:{total:10}}];
+ const evidence=new Map([[1,{key:'fresh'}],[2,{key:'fresh'}],[3,{key:'unknown'}],[4,{key:'stale'}]]);
+ const sorted=(key,rev)=>members.slice().sort((a,b)=>compareCircleRoster(a,b,key,rev,evidence)).map(m=>m.id);
+ assert.deepEqual(sorted('total',false),[2,4,1,3]);
+ assert.deepEqual(sorted('total',true),[1,4,2,3]);
+ assert.deepEqual(sorted('gymGain',false),[4,2,1,3]);
+ assert.deepEqual(sorted('gymGain',true),[1,2,4,3]);
+ assert.equal(circleRosterMetric(members[2],'total',evidence.get(3)),null);
+ assert.equal(circleRosterMetric(members[0],'gymGain',evidence.get(1)),0);
+ assert.equal(circleRosterMetric({gymGains:{total:-1}},'gymGain'),null);
+});
+test('Inner Circle comparison shares filters, links and authorised roster navigation',()=>{
+ assert.match(src,/if\(circle&&rosterLayout==='comparison'\)/);
+ assert.match(src,/mobileTableWrap\(rows,'Faction battle stats and gym gain comparison'\)/);
+ assert.match(src,/circleMemberButton\(name,m.id,'stats_all',fresh,'Intel'\)/);
+ assert.match(src,/if\(circle\)return compareCircleRoster\(a,b,metric,reversed,evidence\)/);
+ assert.match(src,/layout:rosterLayout/);
+ assert.match(src,/Missing values sort last/);
+});
