@@ -8,7 +8,7 @@ test('Hub projection contains only fixed action categories and expires',()=>{
  const verified={permissions:['war'],war:{phase:'war',observed:Date.now()},messageNotice:{priority:1}};
  const run=new Function('root','document','CustomEvent','identity','session','verified','inboxNotice','briefingButton','developmentNotice',code+';publishFactionActions();');
  run(root,doc,CustomEvent,{member:true},{expires:Date.now()+60000},verified,{hidden:false},{hidden:false},{hidden:true});
- assert.equal(attrs['data-staxx-actions'],'priority-inbox,briefing,orders');
+ assert.equal(attrs['data-staxx-actions'],'briefing,orders');
  run(root,doc,CustomEvent,{member:true},{expires:0},verified,{hidden:false},{hidden:false},{hidden:false});
  assert.equal(attrs['data-staxx-actions'],'');assert.equal(attrs['data-staxx-action-expires'],'0');
 });
@@ -127,7 +127,7 @@ test('Faction summary preserves unknowns, partial coverage and opt-in member nam
 test('Inner Circle navigation groups preserve every allowed feature once without adding access',()=>{
  const code=src.slice(src.indexOf('const CIRCLE_NAV_GROUPS='),src.indexOf('function renderFeatureAccess('));
  const {circleNavGroups,sectionLabel}=new Function(code+';return {circleNavGroups,sectionLabel}')();
- const allowed=[['stats_all','Members'],['manage_faction','Overview'],['inbox','Inbox'],['future','Future']];
+ const allowed=[['stats_all','Members'],['manage_faction','Overview'],['objectives','Today'],['future','Future']];
  const groups=circleNavGroups(allowed);
  assert.deepEqual(groups.map(([name])=>name),['Faction','Operations','Personal','Other']);
  assert.deepEqual(groups.flatMap(([,items])=>items),allowed);
@@ -146,9 +146,9 @@ test('Inner Circle table styling follows named metrics rather than column positi
 test('Grouped section navigation preserves permission-filtered routes and active group',()=>{
  const code=src.slice(src.indexOf('const CIRCLE_NAV_GROUPS='),src.indexOf('function syncCircleSectionNav('));
  const {circleNavGroups,circleGroupFor}=new Function(code+';return {circleNavGroups,circleGroupFor}')();
- const groups=circleNavGroups([['manage_faction','Overview'],['stats_all','Members'],['inbox','Inbox']]);
+ const groups=circleNavGroups([['manage_faction','Overview'],['stats_all','Members'],['objectives','Today']]);
  assert.deepEqual(groups.map(([label])=>label),['Faction','Operations','Personal']);
- assert.equal(circleGroupFor(groups,'inbox'),'Personal');assert.equal(circleGroupFor(groups,'circle_oc'),null);
+ assert.equal(circleGroupFor(groups,'objectives'),'Personal');assert.equal(circleGroupFor(groups,'circle_oc'),null);
  assert.deepEqual(circleNavGroups([]),[]);
  assert.match(src,/if\(innerCircleMember\(verified\)\)syncCircleSectionNav\(k\)/);
  assert.match(src,/group\.hidden=!current/);
@@ -408,4 +408,11 @@ test('Final visual layer keeps loading, reports and sharing controls explicit',(
  assert.match(src,/card.classList.toggle\('fs-report-compact'\)/);
  assert.match(src,/membersBox.hidden=!names.checked/);
  assert.match(src,/prefers-reduced-motion:reduce/);
+});
+
+test('Retired messaging is inaccessible while operational notifications remain',()=>{
+ assert.match(src,/if\(k==='inbox'\)return false/);
+ assert.doesNotMatch(src,/renderInbox|drawCommunications|inboxNotice|messageNotice|priority-inbox/);
+ for(const action of ['briefing','development','orders'])assert.ok(src.includes("flags.push('"+action+"')"));
+ assert.match(src,/function drawRoutines\(/);
 });
