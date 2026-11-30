@@ -2263,17 +2263,18 @@ function growthReviewModel(m){
  const r=m.rolling||{},c=m.consistency||{},g=m.growth||{},attention=Array.isArray(m.attention)?m.attention:[],gaps=Array.isArray(m.gaps)?m.gaps:[];
  const nonnegative=n=>Number.isFinite(n)&&n>=0?n:null;
  const comparable=Number.isFinite(r.met)&&Number.isFinite(r.eligible)&&r.eligible>0&&r.met>=0&&r.met<=r.eligible&&r.coverage===100;
- const status=m.absent?'absence':attention.length?'attention':gaps.length||!comparable?'gaps':'clear';
+ const noEligible=r.eligible===0&&!gaps.length&&r.unknown===0&&r.unverified===0;
+ const status=m.absent?'absence':attention.length?'attention':gaps.length?'gaps':comparable?'clear':noEligible?'excluded':'gaps';
  return {status,attention:attention.length,gaps:gaps.length,compliance:comparable?r.met/r.eligible:null,met:nonnegative(r.met),eligible:nonnegative(r.eligible),coverage:nonnegative(r.coverage),streak:c.known>0?nonnegative(c.current):null,growth:nonnegative(g.captured),loggedDays:nonnegative(g.loggedDays),span:nonnegative(g.span),trend:Number.isFinite(m.trend)?m.trend:null,last:nonnegative(m.lastAction)};
 }
 function growthReviewMatches(m,v,mode){
- return mode==='all'||(mode==='attention'?v.attention>0:mode==='gaps'?v.status==='gaps'||v.gaps>0:mode==='streaks'?v.streak!==null&&v.streak>=3:mode==='improving'?v.trend>0:mode==='declining'?v.trend<0:mode==='absence'?!!m.absent:mode==='clear'?v.status==='clear':false);
+ return mode==='all'||(mode==='attention'?v.attention>0:mode==='gaps'?v.status==='gaps'||v.gaps>0:mode==='streaks'?v.streak!==null&&v.streak>=3:mode==='improving'?v.trend>0:mode==='declining'?v.trend<0:mode==='absence'?!!m.absent:mode==='clear'?v.status==='clear':mode==='excluded'?v.status==='excluded':false);
 }
 function compareGrowthReview(a,b,key,reverse,models){
  const name=()=>String(a.name).localeCompare(String(b.name))||a.id-b.id;
  if(key==='name')return (reverse?-1:1)*name();
  const x=models.get(a.id),y=models.get(b.id);
- if(key==='attention'){const rank={attention:0,gaps:1,clear:2,absence:3};const d=rank[x.status]-rank[y.status];return (reverse?-d:d)||y.attention-x.attention||y.gaps-x.gaps||name();}
+ if(key==='attention'){const rank={attention:0,gaps:1,clear:2,excluded:3,absence:4};const d=rank[x.status]-rank[y.status];return (reverse?-d:d)||y.attention-x.attention||y.gaps-x.gaps||name();}
  const av=x[key],bv=y[key];if((av===null)!==(bv===null))return av===null?1:-1;
  return av!==null&&av!==bv?(key==='last'?(reverse?bv-av:av-bv):(reverse?av-bv:bv-av)):name();
 }
@@ -2288,7 +2289,7 @@ function renderCircleDevelopment(parent,data,fresh){
   const tile=memberTile(grid,label,fmt(members.filter(m=>growthReviewMatches(m,models.get(m.id),mode)).length),color);button('View',tile.card,()=>pick(mode));
  }
  const search=make('input',null,parent);search.type='search';search.placeholder='Find member or ID';search.value=circleReviewQuery;search.autocomplete='off';search.setAttribute('aria-label','Find development review member');search.style.width='100%';
- const choices=[['all','Everyone'],['attention','Needs review'],['gaps','Data gaps'],['streaks','Training streaks'],['improving','Improving'],['declining','Declining'],['absence','Approved absence'],['clear','No current flags']];
+ const choices=[['all','Everyone'],['attention','Needs review'],['gaps','Data gaps'],['streaks','Training streaks'],['improving','Improving'],['declining','Declining'],['absence','Approved absence'],['clear','No current flags'],['excluded','No eligible days']];
  const filters=make('div',null,parent,'sx-tabs'),tabs=choices.map(([key,label])=>[key,button(label,filters,()=>pick(key))]);
  const sort=caseSelect(parent,'Sort by',[['attention','Review priority'],['growth','Captured 28-day gains'],['streak','Gym streak'],['compliance','Verified days met'],['coverage','Objective evidence coverage'],['trend','Weekly trend'],['last','Last Torn action'],['name','Name A-Z']],circleReviewSort);
  const controls=make('div',null,parent,'sx-tabs'),layouts=[['cards',button('Review cards',controls,()=>{if(fresh()){circleReviewLayout='cards';draw()}})],['table',button('Compare table',controls,()=>{if(fresh()){circleReviewLayout='table';draw()}})]];
@@ -2313,7 +2314,7 @@ function renderCircleDevelopment(parent,data,fresh){
    const wrap=mobileTableWrap(results,'Member development comparison'),table=make('table',null,wrap,'fs-roster-table fs-wide-table fs-roster-compare'),head=make('tr',null,make('thead',null,table));
    for(const [key,label] of [['name','Member'],['attention','Review'],['compliance','7d met'],['coverage','Evidence'],['streak','Streak'],['growth','28d gain'],['trend','Trend']]){const th=make('th',null,head);th.scope='col';button(label+(sort.value===key?' *':''),th,()=>{if(!fresh())return;circleReviewReverse=sort.value===key?!circleReviewReverse:false;sort.value=circleReviewSort=key;draw()});}
    const body=make('tbody',null,table);for(const m of shown){const v=models.get(m.id),tr=make('tr',null,body),name=make('td',null,tr);link(m.name,'profiles.php?XID='+m.id,name);circleMemberButton(name,m.id,'circle_development',fresh,'Intel');
-    const statuses={absence:'Approved absence',attention:v.attention+' review',gaps:'Evidence gaps',clear:'No current flags'};
+    const statuses={absence:'Approved absence',attention:v.attention+' review',gaps:'Evidence gaps',clear:'No current flags',excluded:'No eligible days'};
     for(const [value,tone] of [[statuses[v.status],v.status==='attention'?'warn':v.status==='clear'?'good':'unknown'],[v.compliance===null?'--':fmt(v.met)+'/'+fmt(v.eligible),v.compliance===null?'unknown':v.compliance===1?'good':'normal'],[v.coverage===null?'--':fmt(v.coverage)+'%',v.coverage===100?'good':'unknown'],[v.streak===null?'--':fmt(v.streak)+'d',v.streak===null?'unknown':v.streak>=3?'good':'normal'],[v.growth===null?'--':'+'+fmt(v.growth)+(v.loggedDays!==null&&v.span!==null?' ('+v.loggedDays+'/'+v.span+'d)':''),v.growth===null?'unknown':'normal'],[v.trend===null?'--':(v.trend>0?'+':'')+fmt(v.trend)+' pp',v.trend===null?'unknown':v.trend>0?'good':v.trend<0?'warn':'normal']]){const td=make('td',value,tr);td.dataset.tone=tone;}
    }return;
   }
@@ -2323,7 +2324,7 @@ function renderCircleDevelopment(parent,data,fresh){
    const card=make('details',null,fragment,'sx-card fs-member-detail fs-circle-member');
    const heading=make('summary',null,card),line=make('div',null,heading,'sx-row');
    make('strong',m.name,line);
-   make('span',v.status==='absence'?'Approved absence':v.status==='attention'?v.attention+' review':v.status==='gaps'?'Evidence gaps':'No current flags',line,v.status==='attention'?'sx-warn':v.status==='clear'?'sx-good':'sx-caption');
+   make('span',v.status==='absence'?'Approved absence':v.status==='attention'?v.attention+' review':v.status==='gaps'?'Evidence gaps':v.status==='excluded'?'No eligible days':'No current flags',line,v.status==='attention'?'sx-warn':v.status==='clear'?'sx-good':'sx-caption');
    const summary=make('div',null,heading,'fs-circle-member-metrics');
    for(const [label,value] of [['7d met',v.compliance===null?'--':fmt(v.met)+'/'+fmt(v.eligible)],['Evidence',v.coverage===null?'--':fmt(v.coverage)+'%'],['Gym streak',v.streak===null?'--':fmt(v.streak)+'d'],['28d gain',v.growth===null?'--':'+'+fmt(v.growth)]]){const cell=make('span',null,summary);make('small',label,cell,'sx-caption');make('strong',value,cell)}
    card.ontoggle=()=>{
