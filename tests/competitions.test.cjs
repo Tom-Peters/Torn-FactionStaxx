@@ -92,3 +92,12 @@ test('completion reports are manager-only, read-only and guarded against stale v
  assert.match(src,/completionCard\(d,c\)/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('leadership launch status distinguishes configured destination from verified connectivity',()=>{
+ assert.match(src,/function drawDelivery\(out\)\{\s*if\(!canManage\)return/);
+ assert.match(src,/const launch=data.launch/);
+ assert.match(src,/Separate Discord destination/);
+ assert.match(src,/adoption report webhook is never used as a fallback/);
+ assert.match(src,/Configuration status only/);
+ assert.doesNotThrow(()=>new Function(src));
+});

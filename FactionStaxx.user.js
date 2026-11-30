@@ -3158,6 +3158,18 @@ function renderCompetitions(parent,data,me,auth,fresh){
    const b=button('Mark paid',card,()=>{if(fresh()&&confirm('Confirm '+competitionMoney(p.prize)+' already paid to player '+p.player+'?'))void save({type:'mark_paid',id:p.competition,player:p.player},b);},'sx-primary');}
  }
  function drawDelivery(out){
+  if(!canManage)return;
+  const launch=data.launch;
+  const setup=make('div',null,out,'sx-card');make('h3','Competition launch controls',setup);
+  if(!launch)make('p','Launch configuration is not reported by this Worker version.',setup,'sx-warn');
+  else{
+   for(const [key,label] of [['lifecycle','Automatic lifecycle'],['scoring','Verified scoring'],['collection','Gym evidence collection'],['settlement','Automatic settlement'],['discord','Discord announcements'],['destinationConfigured','Separate Discord destination']]){
+    const row=make('div',null,setup,'sx-row');make('strong',label,row);
+    make('span',launch[key]===true?(key==='destinationConfigured'?'Configured':'Enabled'):'Not enabled',row,launch[key]===true?'sx-good':'sx-warn');
+   }
+   if(!launch.destinationConfigured)make('p','Configure a dedicated competition webhook and channel in Cloudflare. The adoption report webhook is never used as a fallback.',setup,'sx-warn');
+   make('p','Configuration status only: Discord verifies the actual destination before publishing. Settings are managed in Cloudflare; no credentials or channel IDs are displayed here.',setup,'sx-caption');
+  }
   make('h3','Discord delivery review',out);
   const issues=Array.isArray(data.deliveryIssues)?data.deliveryIssues:[];
   make('p','Check the configured Discord channel before retrying. An uncertain request may already have posted.',out,'sx-caption');
