@@ -262,3 +262,27 @@ test('Growth comparison and review cards use the same guarded data and filters',
  assert.match(src,/circleMemberButton\(name,m.id,'circle_development',fresh,'Intel'\)/);
  assert.match(src,/circleReviewQuery='';featureEpoch\+\+/);
 });
+
+test('Resource values retain separate funding and price coverage without adding unknown-source use',()=>{
+ const code=src.slice(src.indexOf('function resourceValuation('),src.indexOf('function resourceSpikes('));
+ const {resourceValuation,resourceMemberRows,resourceRowMatches,resourceCompareRows}=new Function(code+';return {resourceValuation,resourceMemberRows,resourceRowMatches,resourceCompareRows}')();
+ const items=[{key:'a',faction:2,personal:3,unknown:4},{key:'b',faction:5,personal:1,unknown:2}];
+ const v=resourceValuation(items,{a:10});
+ assert.equal(v.faction,20);assert.equal(v.personal,30);assert.equal(v.factionPriced,2);assert.equal(v.personalPriced,3);
+ assert.equal(v.factionUnits,7);assert.equal(v.personalUnits,4);assert.equal(v.unpriced,6);assert.equal(v.unknown,6);
+ const unknown=resourceValuation([{key:'a',faction:0,personal:0,unknown:4}],{a:10});
+ assert.equal(unknown.faction,null);assert.equal(unknown.personal,null);
+ const rows=resourceMemberRows([{id:1,name:'A',items},{id:2,name:'B',items:[]},{id:3,name:'C',items:[{key:'a',faction:1,personal:0,unknown:0}]}],{a:10});
+ assert.deepEqual(rows.filter(r=>resourceRowMatches(r,'unpriced')).map(r=>r.member.id),[1]);
+ assert.deepEqual(rows.filter(r=>resourceRowMatches(r,'unknown')).map(r=>r.member.id),[1]);
+ assert.deepEqual(rows.filter(r=>resourceRowMatches(r,'no-records')).map(r=>r.member.id),[2]);
+ assert.deepEqual(rows.slice().sort((a,b)=>resourceCompareRows(a,b,'faction')).map(r=>r.member.id),[1,3,2]);
+ assert.deepEqual(rows.slice().sort((a,b)=>resourceCompareRows(a,b,'faction',true)).map(r=>r.member.id),[3,1,2]);
+});
+test('Resource comparison uses shared valuation, local filtering and permission-checked member links',()=>{
+ assert.match(src,/resourceMemberRows\(members,prices\).filter/);
+ assert.match(src,/mobileTableWrap\(result,'Member expenditure and contribution comparison'\)/);
+ assert.match(src,/circleMemberButton\(name,m.id,'circle_resources',fresh,'Intel'\)/);
+ assert.match(src,/totals cover current faction/);
+ assert.match(src,/v\[key\+'Priced'\]/);
+});
