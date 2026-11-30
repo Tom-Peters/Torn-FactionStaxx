@@ -143,23 +143,24 @@ test('Inner Circle table styling follows named metrics rather than column positi
  assert.doesNotMatch(css,/nth-child\([2457]\)/);
 });
 
-test('Mobile section selector preserves permission-filtered navigation and group labels',()=>{
- const code=src.slice(src.indexOf('const CIRCLE_NAV_GROUPS='),src.indexOf('function syncCircleMobileNav('));
- const options=new Function(code+';return circleMobileOptions')();
- assert.deepEqual(options([['manage_faction','Overview'],['stats_all','Members'],['inbox','Inbox']]),[
-  ['Faction',[['stats_all','Members']]],['Operations',[['manage_faction','Management']]],['Personal',[['inbox','Inbox']]]
- ]);
- assert.deepEqual(options([]),[]);
- assert.match(src,/if\(circle\)syncCircleMobileNav\(available\)/);
- assert.match(src,/mobileCircleNav\.hidden=true;mobileCircleNav\.replaceChildren\(\)/);
- assert.match(src,/if\(!mobileCircleNav.hidden\)mobileCircleNav.value=k/);
+test('Grouped section navigation preserves permission-filtered routes and active group',()=>{
+ const code=src.slice(src.indexOf('const CIRCLE_NAV_GROUPS='),src.indexOf('function syncCircleSectionNav('));
+ const {circleNavGroups,circleGroupFor}=new Function(code+';return {circleNavGroups,circleGroupFor}')();
+ const groups=circleNavGroups([['manage_faction','Overview'],['stats_all','Members'],['inbox','Inbox']]);
+ assert.deepEqual(groups.map(([label])=>label),['Faction','Operations','Personal']);
+ assert.equal(circleGroupFor(groups,'inbox'),'Personal');assert.equal(circleGroupFor(groups,'circle_oc'),null);
+ assert.deepEqual(circleNavGroups([]),[]);
+ assert.match(src,/if\(innerCircleMember\(verified\)\)syncCircleSectionNav\(k\)/);
+ assert.match(src,/group\.hidden=!current/);
+ assert.match(src,/featureTabs\.replaceChildren\(\)/);
+ assert.doesNotMatch(src,/mobileCircleNav|fs-circle-mobile-nav/);
 });
 test('Mobile tables stay in local scroll regions while screenshot reports remain compact',()=>{
  assert.match(src,/mobileTableWrap\(host,'Faction member activity table'\)/);
  assert.match(src,/mobileTableWrap\(rows,'Ranked war member contribution table'\)/);
  assert.match(src,/mobileTableWrap\(history,'Recorded member contribution history'\)/);
  assert.match(src,/fs-roster-table fs-report-table/);
- assert.match(src,/\.fs-circle-mobile-ready \.fs-circle-mobile-nav:not\(\[hidden\]\)/);
+ assert.match(src,/\.fs-circle-nav-group\[hidden\]\{display:none!important\}/);
 });
 
 test('Inner Circle roster searches are separate and cleared with private feature access',()=>{
