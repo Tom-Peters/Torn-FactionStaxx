@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.54
+// @version      0.3.55
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.54: single-request verified section reads, parallel fallback and reduced refresh churn.
+// Release 0.3.55: lazy intelligence sections, faster verified navigation and parallel fallback.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.54';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.55';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -231,7 +231,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.54',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.55',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -1172,12 +1172,48 @@ function renderCases(parent,data,auth,fresh){
  }
  drawList();
 }
-function renderWarIntel(output,data){
+function renderWarIntel(output,data,auth,fresh){
  const clock=n=>Number.isFinite(n)?new Date(n*1000).toISOString().slice(11,16)+' TCT':'Unknown';
  const time=n=>Number.isFinite(n)?new Date(n*1000).toISOString().slice(0,16).replace('T',' ')+' TCT':'Unknown';
  const windowText=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)?clock(a)+' \u2013 '+clock(b):'Not observed';
  if(data.unavailable?.length)make('p','Temporarily unavailable: '+data.unavailable.join(', '),output,'sx-warn');
- const travel=data.travel||{},combat=data.combat||{},brief=data.briefing?.briefing;
+ const brief=data.briefing?.briefing,split=data.section==='summary',player=intelPlayer;
+ const lazy=(label,part,key,draw,auto=false)=>{
+  const panel=make('details',null,output,'sx-card fs-member-detail');
+  make('summary',label,panel);const body=make('div',null,panel);
+  let loaded=false,loading=false;
+  async function load(){
+   if(!panel.open||loaded||loading||!fresh()||!panel.isConnected)return;
+   loading=true;body.replaceChildren();make('p','Loading '+label.toLowerCase()+'...',body,'sx-caption');
+   try{
+    let result=data;
+    if(split){
+     const route='war-intel?section='+part+'&withAccess=1'+(player?'&player='+encodeURIComponent(player):'');
+     const payload=await v3(route,'GET',auth);
+     if(!fresh()||!panel.isConnected)return;
+     const access=payload?.accessVersion===1?payload.access:await v3('me','GET',auth);
+     if(!fresh()||!panel.isConnected)return;
+     if(access?.id!==identity?.id||!Array.isArray(access.permissions)||!Array.isArray(access.groups)||innerCircleMember(access)!==innerCircleMember(verified)||JSON.stringify([...access.permissions].sort())!==JSON.stringify([...verified.permissions].sort())){
+      invalidateConnection();drawIdentity();return;
+     }
+     result=payload?.accessVersion===1?payload.data:payload;
+    }
+    if(!fresh()||!panel.isConnected)return;
+    body.replaceChildren();
+    if(!result?.[key]){
+     make('p',result?.unavailable?.length?'Section temporarily unavailable.':'No recorded evidence for this section.',body,'sx-caption');
+     if(result?.unavailable?.length&&split)button('Retry',body,()=>void load());
+     else loaded=true;
+    }else{draw(body,result[key]);loaded=true}
+   }catch(e){
+    if(!fresh()||!panel.isConnected)return;
+    if(e.status===401||e.status===403){invalidateConnection();drawIdentity();return}
+    body.replaceChildren();make('p','Section unavailable.',body,'sx-warn');button('Retry',body,()=>void load());
+   }finally{loading=false}
+  }
+  panel.ontoggle=()=>void load();
+  if(auto){panel.open=true;void load()}
+ };
  make('h3','Leadership briefing',output);
  const week=data.briefing?.week;
  if(brief){
@@ -1192,18 +1228,17 @@ function renderWarIntel(output,data){
   make('p','Attack log: '+(brief.attacksComplete?'Complete':'Partial')+' \u00b7 Armoury log: '+(brief.armoryComplete?'Complete':'Partial')+' \u00b7 Roster samples: '+fmt(brief.rosterSamples),output,'sx-caption');
  }
  make('p','Observed totals only. Missing readings are not zero. Weekly totals cover the previous completed TCT week.',output,'sx-caption');
- renderDevelopment(output,data.development);
- if(data.assignmentHistory){
-  const a=data.assignmentHistory,card=make('details',null,output,'sx-card');make('summary','Assignment history \u00b7 last 90 days',card);
+ if((allowedFeature('stats_all')&&allowedFeature('review'))||data.development)lazy('Daily development review','development','development',(body,report)=>renderDevelopment(body,report));
+ if(allowedFeature('orders')||data.assignmentHistory)lazy('Assignment history - last 90 days','assignments','assignmentHistory',(card,a)=>{
   const grid=make('div',null,card,'sx-grid');
   for(const [label,value] of [['Manual assignments',a.assigned],['Reassigned',a.reassigned],['Primary restored',a.returned],['Verified claims',a.verified],['Claims',a.claims],['Released claims',a.released]])featureCard(grid,label,fmt(value));
   for(const [reason,count] of Object.entries(a.reasons||{})){const row=make('div',null,card,'sx-row');make('span',reason,row);make('strong',fmt(count),row)}
   make('p',fmt(a.sampled)+' recorded audit events'+(a.truncated?' \u00b7 capped at latest 500':'')+'. These are coordination counts, not win rates.',card,'sx-caption');
   for(const w of (a.wars||[]).slice(0,10)){const row=make('div',null,card,'sx-row');make('span','War '+w.war,row);make('span',fmt(w.reassigned)+' switches \u00b7 '+fmt(w.verified)+' verified claims',row,'sx-caption')}
- }
+ });
  if(data.command){
   make('h3','Black Skull assignment coverage',output);
-  const plan=data.command,now=Date.now(),names=new Map((travel.groups||[]).flatMap(g=>(g.active||[]).map(p=>[p.id,p.name])));
+  const plan=data.command,now=Date.now(),names=new Map((data.travel?.groups||[]).flatMap(g=>(g.active||[]).map(p=>[p.id,p.name])));
   make('p','War '+plan.warId+' \u00b7 revision '+plan.revision+' \u00b7 plan updated '+stamp(plan.updated),output,'sx-caption');
   const assignments=Array.isArray(plan.assignments)?plan.assignments:[];
   for(const a of assignments.sort((a,b)=>(b.priority||0)-(a.priority||0))){
@@ -1215,8 +1250,7 @@ function renderWarIntel(output,data){
   }
   if(!assignments.length)make('p','No shared assignments recorded.',output,'sx-caption');
  }
- const travelPanel=make('details',null,output,'sx-card fs-member-detail');
- make('summary','Travel monitoring',travelPanel);
+ lazy('Travel monitoring','travel','travel',(travelPanel,travel)=>{
  make('p','Five-minute roster observations \u00b7 last two hours. These are observed transition windows, not predicted arrival times.',travelPanel,'sx-caption');
  if(!travel.groups?.length)make('p','No recent roster observations.',travelPanel,'sx-caption');
  const travelGroups=Array.isArray(travel.groups)?travel.groups:[];
@@ -1242,9 +1276,8 @@ function renderWarIntel(output,data){
  if(!travelRows.childElementCount)make('p','No matching recent roster observations.',travelRows,'sx-caption');
  }
  sideSelect.onchange=drawTravel;viewSelect.onchange=drawTravel;drawTravel();
- const archivePanel=make('details',null,output,'sx-card fs-member-detail');
- archivePanel.open=!!intelPlayer;
- make('summary','Shared combat archive'+(Number.isFinite(combat.coverage?.count)?' \u00b7 '+fmt(combat.coverage.count)+' encounters':''),archivePanel);
+ });
+ lazy('Shared combat archive','combat','combat',(archivePanel,combat)=>{
  const coverage=combat.coverage||{};featureCard(archivePanel,'Archived encounters',fmt(coverage.count));
  make('p','Archive coverage: '+time(coverage.earliest)+' to '+time(coverage.latest)+'. Identified faction attacks collected since deployment; unknown attackers and incomplete logs are excluded.',archivePanel,'sx-caption');
  const hits=Array.isArray(combat.encounters)?combat.encounters:[];
@@ -1268,6 +1301,7 @@ function renderWarIntel(output,data){
  if(!filtered.length)make('p','No encounters match these filters.',combatRows,'sx-caption');
  }
  ranked.onchange=drawCombat;outcome.onchange=drawCombat;drawCombat();
+ },!!player);
 }
 function renderInbox(parent,data,auth,fresh){
  const messages=Array.isArray(data?.messages)?data.messages:[];
@@ -1766,7 +1800,7 @@ function renderLeadership(parent,data,auth,fresh){
 }
 function featureRoute(k){
  if(k==='stats_all'&&!innerCircleMember(verified)&&rosterDays==='yesterday')rosterDays=1;
- return ({personal:'history?days='+(historyYesterday?3:historyDays),objectives:'objectives?period='+objectivePeriod,leaderboard:'leaderboard?period='+rankPeriod,circle_home:'roster?days=7',stats_all:'roster?days='+(rosterDays==='yesterday'?'1&period=yesterday':rosterDays),case_management:'cases',reports:'war-intel'+(intelPlayer?'?player='+encodeURIComponent(intelPlayer):''),manage_faction:'admin',inbox:'inbox',development:'development'})[k];
+ return ({personal:'history?days='+(historyYesterday?3:historyDays),objectives:'objectives?period='+objectivePeriod,leaderboard:'leaderboard?period='+rankPeriod,circle_home:'roster?days=7',stats_all:'roster?days='+(rosterDays==='yesterday'?'1&period=yesterday':rosterDays),case_management:'cases',reports:'war-intel?section=summary'+(intelPlayer?'&player='+encodeURIComponent(intelPlayer):''),manage_faction:'admin',inbox:'inbox',development:'development'})[k];
 }
 async function loadFeatureRead(k,auth){
  const route=featureRoute(k);
@@ -1904,7 +1938,7 @@ async function selectFeature(k){
    if(!rows.length)make('p','No comparable completed peacetime results for this day.',output,'sx-caption');
    for(const m of rows){const own=m.id===me.id||(!m.id&&m.name===identity?.name);const row=make('div',null,output,'fs-rank-row'+(own?' fs-rank-own':''));make('strong','#'+fmt(m.rank),row,'fs-rank-number');make('span',String(m.name)+(own?' \u00b7 You':''),row);make('strong',fmt(m.score)+'%',row,'sx-good')}
   }else if(k==='reports'){
-   renderWarIntel(output,data);
+   renderWarIntel(output,data,auth,fresh);
   }else if(k==='case_management'){
    renderCases(output,data,auth,fresh);
   }else{
@@ -2055,7 +2089,7 @@ async function selectFeature(k){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>{const route=hubOpener.getAttribute('data-staxx-route');hubOpener.removeAttribute('data-staxx-route');open(true);const feature=({'inbox':'inbox','priority-inbox':'inbox','briefing':'reports','development':'manage_faction'})[route];if(feature&&allowedFeature(feature))void selectFeature(feature)});hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.54');
+root.setAttribute('data-factionstaxx-version','0.3.55');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -2182,7 +2216,7 @@ const saved=readSession(identityCache);
 if(saved&&validId(saved.id)&&Number.isFinite(saved.at)&&Date.now()-saved.at<300000&&Date.now()>=saved.at){
  identity=saved;identityCheckedAt=0;identityName.textContent='Welcome, '+saved.name;identityNote.textContent='Last recognised account \u00b7 open FactionStaxx to verify again.';
 }
-console.info('[FactionStaxx 0.3.54] Launcher mounted; account verification is independent.');
+console.info('[FactionStaxx 0.3.55] Launcher mounted; account verification is independent.');
 // Let the launcher paint before starting optional account checks.
 setTimeout(()=>{void recognize()},250);
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&statusBarAllowed())mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();void pollStatusBar()},1000);
