@@ -2958,6 +2958,19 @@ function competitionCreateBody({id,title,date,time,duration,customDays,mode,priz
  if(values.length>20||values.some(v=>!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v)))||!Number.isSafeInteger(values.reduce((n,v)=>n+Number(v),0)))throw Error('Enter up to 20 whole-dollar prizes, one per line, without currency symbols or thousands separators.');
  return {type:'create',id,title:title.trim(),metric:'gym_energy',mode,startAt,durationMs:days*86400000,prizes:values.map(Number)};
 }
+const competitionReadinessLabels={
+ 'lifecycle-disabled':'Automatic competition lifecycle is disabled',
+ 'scoring-disabled':'Scoring is disabled',
+ 'collection-disabled':'Gym data collection is disabled',
+ 'roster-unverified':'Current faction roster is not verified',
+ 'phase-unverified':'Current faction phase is not verified',
+ 'ranked-war':'Ranked war matched or in progress: training pauses',
+ 'recent-evidence-missing':'Some members have no recent verified gym coverage',
+ 'baseline-missing':'Some members lack a verified positive baseline',
+ 'settlement-disabled':'Automatic result settlement is disabled',
+ 'discord-disabled':'Competition Discord announcements are disabled',
+ 'extra-prize-positions':'More prize positions than current roster members'
+};
 function renderCompetitions(parent,data,me,auth,fresh){
  if(!Array.isArray(data?.competitions)||!Array.isArray(data.history))throw Error('Invalid competition response');
  const canManage=data.manage===true&&['inner_circle','leadership'].some(r=>me.groups?.includes(r))&&['reports','targets'].every(p=>me.permissions?.includes(p));
@@ -3041,12 +3054,46 @@ function renderCompetitions(parent,data,me,auth,fresh){
   const mode=caseSelect(card,'Scoring',[['standard','Raw energy'],['handicap','Automatic handicap'],['percentage','Percentage of expected energy'],['improvement','Personal improvement']], 'standard');
   make('p','Adjusted modes require a verified 30-day baseline. Missing baselines remain unranked.',card,'sx-caption');
   const label=make('label','Prizes by finishing position (whole dollars, one per line)',card,'sx-field'),prizes=make('textarea',null,label);prizes.rows=4;prizes.placeholder='50000000\n30000000\n20000000';prizes.style.cssText='width:100%;background:var(--sx-card);color:inherit;padding:8px;border:1px solid var(--sx-border);border-radius:8px';
-  let requestId=null;const notice=make('p','',card,'sx-caption');notice.setAttribute('role','status');
-  const create=button('Schedule competition',card,()=>{
+  let requestId=null,previewRevision=0;
+  const notice=make('p','',card,'sx-caption');notice.setAttribute('role','status');
+  const actions=make('div',null,card,'sx-tabs');
+  const previewOutput=make('div',null,card,'sx-card');previewOutput.hidden=true;previewOutput.setAttribute('role','status');
+  const draft=()=>{
+   if(!requestId)requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+   return competitionCreateBody({id:requestId,title:title.value,date:date.value,time:time.value,duration:duration.value,customDays:custom.value,mode:mode.value,prizes:prizes.value});
+  };
+  function invalidatePreview(){previewRevision++;previewOutput.hidden=true;previewOutput.replaceChildren();notice.textContent='';}
+  for(const control of [title,date,time,duration,custom,mode,prizes]){control.addEventListener('input',invalidatePreview);control.addEventListener('change',invalidatePreview);}
+  const preview=button('Check readiness',actions,async()=>{
+   if(!fresh()||!canManage||busy)return;
+   let payload;try{payload=draft()}catch(e){notice.textContent=e.message;notice.className='sx-warn';return;}
+   const revision=++previewRevision;busy=true;preview.disabled=true;create.disabled=true;previewOutput.hidden=true;
+   notice.textContent='Checking verified faction evidence...';notice.className='sx-caption';
+   try{
+    const result=await v3('competitions','PUT',auth,{...payload,type:'preview'});
+    if(!fresh()||revision!==previewRevision||!card.isConnected)return;
+    const r=result?.readiness;
+    if(!r||!Array.isArray(r.blockers)||!Array.isArray(r.warnings)||!r.prizes)throw Error('Invalid readiness response');
+    notice.textContent='';previewOutput.replaceChildren();previewOutput.hidden=false;
+    make('h3',r.blockers.length?'Not ready to start now':r.warnings.length?'Ready with warnings':'Current checks passed',previewOutput);
+    const grid=make('div',null,previewOutput,'sx-grid');
+    const count=v=>Number.isInteger(v)&&v>=0?String(v):'Unknown';
+    featureCard(grid,'Verified roster',count(r.rosterCount));
+    featureCard(grid,'Recent gym evidence',count(r.recentEvidenceCount)+' / '+count(r.rosterCount));
+    featureCard(grid,'Baseline ready',r.baselineRequired?count(r.baselineReadyCount)+' / '+count(r.rosterCount):'Not required');
+    featureCard(grid,'Current phase',r.phaseVerified?phaseName(r.phase):'Unknown');
+    for(const code of r.blockers)make('p',competitionReadinessLabels[code]||'Readiness check unavailable',previewOutput,'sx-warn');
+    for(const code of r.warnings)make('p',competitionReadinessLabels[code]||'Review required',previewOutput,'sx-caption');
+    make('p','Prize pool: '+competitionMoney(r.prizes.total)+' / '+count(r.prizes.positions)+' positions',previewOutput);
+    if(r.prizes.twoWayFirstTie)make('p','Example: two tied first-place players receive '+competitionMoney(r.prizes.twoWayFirstTie.each)+' each; '+competitionMoney(r.prizes.twoWayFirstTie.unallocated)+' remains unallocated from the tied pool.',previewOutput,'sx-caption');
+    make('p','Checked '+stamp(r.asOf)+'. Recent evidence means verified gym coverage within 24 hours, not current consent or guaranteed eligibility. Baselines and roster are checked again at actual enrolment. This preview does not allocate prizes or prevent scheduling.',previewOutput,'sx-caption');
+   }catch(e){if(fresh()&&revision===previewRevision&&card.isConnected){notice.textContent=e.message||'Readiness check unavailable';notice.className='sx-warn';}}
+   finally{busy=false;if(preview.isConnected)preview.disabled=false;if(create.isConnected)create.disabled=false;}
+  });
+  const create=button('Schedule competition',actions,()=>{
    if(!fresh()||!canManage||busy)return;
    try{
-    if(!requestId)requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-    const payload=competitionCreateBody({id:requestId,title:title.value,date:date.value,time:time.value,duration:duration.value,customDays:custom.value,mode:mode.value,prizes:prizes.value});
+    const payload=draft();
     if(confirm('Schedule '+payload.title+' with '+competitionMoney(payload.prizes.reduce((a,b)=>a+b,0))+' in prizes?'))void save(payload,create);
    }catch(e){notice.textContent=e.message;notice.className='sx-warn';}
   },'sx-primary');

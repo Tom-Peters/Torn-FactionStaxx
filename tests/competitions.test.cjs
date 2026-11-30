@@ -69,3 +69,15 @@ test('competition flag changes invalidate the access view even if roles are unch
  assert.match(src,/const sameAccess=previous&&accessSignature\(previous\)===accessSignature\(d\)/);
  assert.match(src,/Competition scores and ranks may appear on faction leaderboards and Discord/);
 });
+
+test('manager preflight uses the authenticated draft endpoint and discards stale previews',()=>{
+ assert.match(src,/Check readiness/);
+ assert.match(src,/v3\('competitions','PUT',auth,\{\.\.\.payload,type:'preview'\}\)/);
+ assert.match(src,/revision!==previewRevision/);
+ assert.match(src,/control\.addEventListener\('input',invalidatePreview\)/);
+ assert.match(src,/r\.baselineReadyCount/);
+ assert.match(src,/r\.prizes\.twoWayFirstTie\.each/);
+ assert.match(src,/not current consent or guaranteed eligibility/);
+ assert.match(src,/const create=button\('Schedule competition'/);
+ assert.doesNotThrow(()=>new Function(src));
+});
