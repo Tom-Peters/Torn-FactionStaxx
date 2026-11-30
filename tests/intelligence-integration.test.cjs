@@ -157,7 +157,7 @@ test('Mobile section selector preserves permission-filtered navigation and group
 test('Mobile tables stay in local scroll regions while screenshot reports remain compact',()=>{
  assert.match(src,/mobileTableWrap\(host,'Faction member activity table'\)/);
  assert.match(src,/mobileTableWrap\(rows,'Ranked war member contribution table'\)/);
- assert.match(src,/mobileTableWrap\(output,'Recorded member contribution history'\)/);
+ assert.match(src,/mobileTableWrap\(history,'Recorded member contribution history'\)/);
  assert.match(src,/fs-roster-table fs-report-table/);
  assert.match(src,/\.fs-circle-mobile-ready \.fs-circle-mobile-nav:not\(\[hidden\]\)/);
 });
@@ -181,4 +181,30 @@ test('Inner Circle filters and retry controls keep permission and navigation gua
  assert.match(src,/mode='Everyone';sort='name';reverse=false;save\(\);draw\(\)/);
  assert.match(src,/filter\.value='all';sort\.value='total';reversed=false;rememberView\(\)/);
  assert.match(src,/if\(circle\)\{const retry=button\('Retry this section',output,\(\)=>\{if\(fresh\(\)\)void selectFeature\(k,true\)\}/);
+});
+
+test('Compact member stats separate valid snapshot values from captured log gains',()=>{
+ const evidence=src.slice(src.indexOf('function statEvidence('),src.indexOf('function observedStatChanges('));
+ const helper=src.slice(src.indexOf('function profileStatModel('),src.indexOf('function compactProfileStats('));
+ const model=new Function(evidence+helper+';return profileStatModel')();
+ const now=200000000;
+ const fresh=model({total:100,strength:0,defense:100,at:now},{total:0,gains:{strength:0}},now);
+ assert.equal(fresh.total,100);assert.equal(fresh.gain,0);assert.equal(fresh.evidence.key,'fresh');
+ assert.deepEqual(fresh.rows[0],{label:'STR',current:0,gain:0});
+ assert.equal(fresh.rows[1].gain,null);
+ const missing=model({total:100,at:now+1},{total:5,gains:{speed:5}},now);
+ assert.equal(missing.total,null);assert.equal(missing.gain,5);assert.equal(missing.rows[2].gain,5);
+ assert.equal(missing.rows[0].current,null);
+ const stale=model({total:100,at:now-2*86400000},null,now);
+ assert.equal(stale.evidence.key,'stale');assert.equal(stale.total,100);assert.equal(stale.gain,null);
+});
+test('Compact layout uses the shared profile renderer only for Inner Circle and keeps original permissions',()=>{
+ const code=src.slice(src.indexOf('function renderProfileSections('),src.indexOf('function syncProfile('));
+ assert.match(code,/compact=innerCircleMember\(me\)/);
+ assert.match(code,/if\(compact\)compactProfileStats\(output,data,daysRange\)/);
+ assert.match(code,/sections.has\('stats'\)&&\(own\?perm.includes\('personal'\):perm.includes\('stats_all'\)\)/);
+ assert.match(code,/sections.has\('activity'\)&&perm.includes\('activity_all'\)/);
+ assert.match(code,/sections.has\('cases'\)&&perm.includes\('case_management'\)/);
+ assert.match(code,/summary.open=!compact/);
+ assert.match(code,/Daily contribution history/);
 });
