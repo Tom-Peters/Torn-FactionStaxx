@@ -123,3 +123,22 @@ test('Faction summary preserves unknowns, partial coverage and opt-in member nam
  assert.match(circleReportText(report,items,true),/PrivatePlayer/);
  assert.match(circleReportText(report,null),/Item data unavailable/);
 });
+
+test('Inner Circle navigation groups preserve every allowed feature once without adding access',()=>{
+ const code=src.slice(src.indexOf('const CIRCLE_NAV_GROUPS='),src.indexOf('function renderFeatureAccess('));
+ const {circleNavGroups,sectionLabel}=new Function(code+';return {circleNavGroups,sectionLabel}')();
+ const allowed=[['stats_all','Members'],['manage_faction','Overview'],['inbox','Inbox'],['future','Future']];
+ const groups=circleNavGroups(allowed);
+ assert.deepEqual(groups.map(([name])=>name),['Faction','Operations','Personal','Other']);
+ assert.deepEqual(groups.flatMap(([,items])=>items),allowed);
+ assert.equal(sectionLabel('manage_faction','Overview',true),'Management');
+ assert.equal(sectionLabel('manage_faction','Overview',false),'Overview');
+ assert.deepEqual(circleNavGroups([]),[]);
+});
+test('Inner Circle table styling follows named metrics rather than column position',()=>{
+ const css=src.slice(src.indexOf('circleSkin.textContent='),src.indexOf('const featureDefs='));
+ assert.match(css,/\.fs-circle-workspace/);
+ assert.match(css,/data-metric=rankedWins/);
+ assert.match(css,/data-unknown=true/);
+ assert.doesNotMatch(css,/nth-child\([2457]\)/);
+});
