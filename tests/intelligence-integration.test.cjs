@@ -161,3 +161,24 @@ test('Mobile tables stay in local scroll regions while screenshot reports remain
  assert.match(src,/fs-roster-table fs-report-table/);
  assert.match(src,/\.fs-circle-mobile-ready \.fs-circle-mobile-nav:not\(\[hidden\]\)/);
 });
+
+test('Inner Circle roster searches are separate and cleared with private feature access',()=>{
+ const code=src.slice(src.indexOf('const circleRosterQueries='),src.indexOf('const fmt='));
+ const {queries,reset}=new Function(code+';return {queries:circleRosterQueries,reset:resetCircleRosterQueries}')();
+ queries.details='Alice';queries.activity='42';
+ assert.equal(queries.details,'Alice');assert.equal(queries.activity,'42');
+ reset();assert.deepEqual(queries,{details:'',activity:''});
+ const clear=src.slice(src.indexOf('function clearFeatureAccess('),src.indexOf('function allowedFeature('));
+ assert.match(clear,/resetCircleRosterQueries\(\)/);
+ assert.match(src,/search\.value=circleRosterQueries\.activity/);
+ assert.match(src,/circleRosterQueries\.activity=search\.value/);
+ assert.match(src,/if\(circle\)search\.value=circleRosterQueries\.details/);
+ assert.match(src,/circleRosterQueries\.details=search\.value/);
+});
+test('Inner Circle filters and retry controls keep permission and navigation guards',()=>{
+ assert.match(src,/CSV \(shown members\)/);
+ assert.match(src,/totals cover the whole faction/);
+ assert.match(src,/mode='Everyone';sort='name';reverse=false;save\(\);draw\(\)/);
+ assert.match(src,/filter\.value='all';sort\.value='total';reversed=false;rememberView\(\)/);
+ assert.match(src,/if\(circle\)\{const retry=button\('Retry this section',output,\(\)=>\{if\(fresh\(\)\)void selectFeature\(k,true\)\}/);
+});
