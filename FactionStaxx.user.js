@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.62
+// @version      0.3.63
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.62: faction resource usage, estimated valuation and contribution.
+// Release 0.3.63: automatic market valuation, cost trends and former-member archive.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.62';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.63';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -233,7 +233,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.62',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.63',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -1690,8 +1690,11 @@ function resourceValuation(items,prices){
 }
 function renderFactionResources(parent,data,fresh){
  if(data?.version!==1||!Array.isArray(data.members)){make('p','Resource reporting requires the updated Worker.',parent,'sx-caption');return}
- const storageKey='factionstaxx-resource-prices-'+identity.id,prices=Object.create(null);
- try{const saved=JSON.parse(localStorage.getItem(storageKey)||'{}');for(const [k,v] of Object.entries(saved))if(Number.isFinite(v)&&v>=0&&v<=1e12)prices[k]=v}catch{}
+ const storageKey='factionstaxx-resource-prices-'+identity.id,prices=Object.create(null),overrides=Object.create(null),market=Object.create(null);
+ const marketAge=Date.now()-Number(data.market?.at);
+ if(Number.isFinite(data.market?.at)&&marketAge>=0&&marketAge<=7*86400000)for(const [k,v] of Object.entries(data.market?.prices||{}))if(Number.isFinite(v)&&v>0)market[k]=v;
+ Object.assign(prices,market);
+ try{const saved=JSON.parse(localStorage.getItem(storageKey)||'{}');for(const [k,v] of Object.entries(saved))if(Number.isFinite(v)&&v>=0&&v<=1e12){overrides[k]=v;prices[k]=v}}catch{}
  const members=data.members,items=new Map();
  for(const m of members)for(const i of m.items||[]){const a=items.get(i.key)||{key:i.key,label:i.label,personal:0,faction:0,unknown:0};for(const k of ['personal','faction','unknown'])a[k]+=i[k];items.set(i.key,a)}
  const all=[...items.values()].sort((a,b)=>b.faction+b.personal-a.faction-a.personal),money=n=>Number.isFinite(n)?'$'+fmt(n):'--';
@@ -1700,17 +1703,17 @@ function renderFactionResources(parent,data,fresh){
  make('p',tctDate(data.from)+' to '+tctDate(data.to)+' TCT / '+data.armoryDays+'/'+data.days+' complete armory days / '+data.combatDays+'/'+data.days+' complete combat days',parent,'sx-caption');
  const summary=make('div',null,parent,'fs-member-grid');
  const pricing=make('details',null,parent,'sx-card');make('summary','Estimated unit prices (Torn dollars)',pricing);
- make('p','Enter replacement values per item. Stored on this device per account. Not transaction prices or live market quotes.',pricing,'sx-caption');
+ make('p','Automatic Torn market values: '+(Object.keys(market).length?stamp(data.market.at)+(marketAge>86400000?' / older than 24h':''):'Awaiting cached catalogue')+'. Manual overrides take priority. Historical periods use current cached prices, not purchase prices.',pricing,'sx-caption');
  const priceStatus=make('p','',pricing,'sx-caption'),priceList=make('div',null,pricing);
  pricing.ontoggle=()=>{
   if(!pricing.open||!fresh()||priceList.childElementCount)return;
   for(const i of all){
    const row=make('label',null,priceList,'sx-row');make('span',i.label,row);
-   const input=make('input',null,row);input.type='number';input.min='0';input.max='1000000000000';input.step='1';input.placeholder='Unpriced';input.value=Number.isFinite(prices[i.key])?String(prices[i.key]):'';input.style.width='120px';
-   input.onchange=()=>{if(!fresh())return;const value=input.value.trim(),n=Number(value);if(value&&(!Number.isFinite(n)||n<0||n>1e12)){input.value=prices[i.key]??'';priceStatus.textContent='Invalid unit price.';return}if(value)prices[i.key]=n;else delete prices[i.key];try{localStorage.setItem(storageKey,JSON.stringify(prices));priceStatus.textContent='Saved on this device.'}catch{priceStatus.textContent='Price retained for this page only.'}draw()};
+   const input=make('input',null,row);input.type='number';input.min='0';input.max='1000000000000';input.step='1';input.placeholder=Number.isFinite(market[i.key])?String(market[i.key]):'Unpriced';input.value=Number.isFinite(overrides[i.key])?String(overrides[i.key]):'';input.style.width='120px';
+   input.onchange=()=>{if(!fresh())return;const value=input.value.trim(),n=Number(value);if(value&&(!Number.isFinite(n)||n<0||n>1e12)){input.value=prices[i.key]??'';priceStatus.textContent='Invalid unit price.';return}if(value){overrides[i.key]=n;prices[i.key]=n}else{delete overrides[i.key];if(Number.isFinite(market[i.key]))prices[i.key]=market[i.key];else delete prices[i.key]}try{localStorage.setItem(storageKey,JSON.stringify(overrides));priceStatus.textContent='Saved on this device.'}catch{priceStatus.textContent='Price retained for this page only.'}draw()};
   }
  };
- const mode=caseSelect(parent,'Show',[['items','Faction item breakdown'],['members','Member expenditure & contribution']],'items');
+ const mode=caseSelect(parent,'Show',[['items','Faction item breakdown'],['members','Member expenditure & contribution'],['trends','Daily / weekly cost trends'],['former','Former members']],'items');
  const search=make('input',null,parent);search.type='search';search.placeholder='Find item or member';search.style.width='100%';
  const sort=caseSelect(parent,'Sort members by',[['faction','Estimated faction cost'],['personal','Estimated personal cost'],['gym','Captured gym gain'],['hits','Observed hits'],['name','Name A-Z']],'faction');
  const result=make('div',null,parent);
@@ -1718,7 +1721,7 @@ function renderFactionResources(parent,data,fresh){
   const cost=resourceValuation([i],prices),row=make('div',null,host,'sx-row'),left=make('div',null,row);
   make('strong',i.label,left);make('p','Faction '+fmt(i.faction)+' / Own '+fmt(i.personal)+' / Unknown '+fmt(i.unknown),left,'sx-caption');
   const right=make('div',null,row);make('strong',money(cost.faction),right,'sx-accent');make('p','Own '+money(cost.personal),right,'sx-caption');
-  if(cost.unpriced)make('p','Unpriced',right,'sx-warn');
+  if(cost.unpriced)make('p','Unpriced',right,'sx-warn');else if(Number.isFinite(overrides[i.key]))make('p','Manual value',right,'sx-caption');else if(Number.isFinite(market[i.key]))make('p','Torn market value',right,'sx-caption');
  }
  function draw(){
   if(!fresh())return;
@@ -1732,6 +1735,23 @@ function renderFactionResources(parent,data,fresh){
   make('p','Valuation coverage: '+fmt(v.priced)+' / '+fmt(v.priced+v.unpriced)+' sourced units.',summary,'sx-caption');
   result.replaceChildren();sort.hidden=mode.value!=='members';const q=search.value.trim().toLowerCase();
   if(mode.value==='items'){for(const i of all.filter(i=>i.label.toLowerCase().includes(q)))breakdown(result,i);if(!all.length)make('p','No captured item uses in this period.',result,'sx-caption');return}
+  if(mode.value==='trends'){
+   const daily=Array.isArray(data.daily)?data.daily:[];if(!daily.length){make('p','Trend data awaits the updated Worker.',result,'sx-caption');return}
+   const vals=daily.map(d=>({...d,value:resourceValuation(d.items||[],prices)})),peak=Math.max(1,...vals.map(d=>d.value.faction||0));
+   make('h3','Daily estimated faction item costs',result);
+   const chart=make('div',null,result,'fs-circle-gain-chart');for(const d of vals){const bar=make('span',null,chart);bar.style.height=Number.isFinite(d.value.faction)?Math.max(3,d.value.faction/peak*100)+'%':'3px';bar.style.background=d.armoryComplete?'#38bdf8':'#fbbf24';bar.title=tctDate(d.day)+' / '+money(d.value.faction)+(d.armoryComplete?'':' / partial armory')}
+   make('p','Blue = complete armory feed; amber = partial. Personal log coverage may still be incomplete.',result,'sx-caption');
+   for(const d of vals.slice().reverse()){const row=make('div',null,result,'sx-row'),left=make('div',null,row);make('strong',tctDate(d.day),left);make('p','Gym '+fmt(d.gymGain)+' / Hits '+fmt(d.hits)+' / '+d.value.unpriced+' unpriced units',left,'sx-caption');make('strong',money(d.value.faction),row,'sx-accent')}
+   const weeks=new Map();for(const d of vals){const date=new Date(d.day),week=d.day-((date.getUTCDay()+6)%7)*86400000,list=weeks.get(week)||[];list.push(d);weeks.set(week,list)}
+   make('h3','Weekly totals (Monday TCT)',result);for(const [week,ds] of [...weeks].reverse()){const known=ds.filter(d=>Number.isFinite(d.value.faction)),row=make('div',null,result,'sx-row');make('span',tctDate(week)+' / '+ds.length+' of 7 days',row);make('strong',money(known.length?known.reduce((n,d)=>n+d.value.faction,0):null),row,'sx-accent')}
+   make('p','Partial observed values only; same cached unit prices across the selected period.',result,'sx-caption');return;
+  }
+  if(mode.value==='former'){
+   make('h3','Former-member archive',result);make('p','Only public faction evidence within the selected period. Not included in current-member totals.',result,'sx-caption');
+   const former=(data.former||[]).filter(m=>m.name.toLowerCase().includes(q)||String(m.id).includes(q));
+   for(const m of former){const v=resourceValuation(m.items||[],prices),card=make('details',null,result,'sx-card fs-member-detail'),h=make('summary',null,card);make('strong',m.name,h);make('p','Last observed '+tctDate(m.lastSeen)+' / '+m.observedDays+' recorded membership days',h,'sx-caption');make('p','Captured faction value '+money(v.faction)+' / Observed hits '+fmt(m.hits)+' / War hits '+fmt(m.warHits),card,'sx-caption');for(const i of m.items||[])breakdown(card,i)}
+   if(!former.length)make('p','No matching former members in recorded roster history.',result,'sx-caption');return;
+  }
   const metric=m=>sort.value==='gym'?m.gymGain:sort.value==='hits'?m.hits:sort.value==='name'?null:resourceValuation(m.items,prices)[sort.value];
   const list=members.filter(m=>m.name.toLowerCase().includes(q)||String(m.id).includes(q)).sort((a,b)=>{const x=metric(a),y=metric(b);return Number(Number.isFinite(y))-Number(Number.isFinite(x))||(Number.isFinite(x)&&Number.isFinite(y)?y-x:0)||a.name.localeCompare(b.name)});
   for(const m of list){
@@ -1749,7 +1769,7 @@ function renderFactionResources(parent,data,fresh){
   }
  }
  mode.onchange=draw;search.oninput=draw;sort.onchange=draw;draw();
- make('p','Captured current-member usage only. Item costs are estimated replacement values; unknown source, unpriced items, withdrawals and points are not added. Matching daily faction-item observations use the larger count, not their sum. Missing evidence and unmatched item names may affect totals.',parent,'sx-caption');
+ make('p','Current-member totals exclude former members. Item costs are estimated replacement values; unknown source, unpriced items, withdrawals and points are not added. Matching daily faction-item observations use the larger count, not their sum. Missing evidence and unmatched item names may affect totals.',parent,'sx-caption');
 }
 let circleReviewMode='all',circleReviewSort='attention',circleReviewQuery='';
 function renderCircleDevelopment(parent,data,fresh){
@@ -2388,7 +2408,7 @@ async function selectFeature(k,force=false){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>{const route=hubOpener.getAttribute('data-staxx-route');hubOpener.removeAttribute('data-staxx-route');open(true);const feature=({'inbox':'inbox','priority-inbox':'inbox','briefing':'reports','development':'manage_faction'})[route];if(feature&&allowedFeature(feature))void selectFeature(feature)});hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.62');
+root.setAttribute('data-factionstaxx-version','0.3.63');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -2529,7 +2549,7 @@ async function resumeOrRecognize(){
  if(resume&&identityKeyProof!==resume.proof){writeSession(sessionCache,null);writeSession(resumeCache,null)}
  await recognize();
 }
-console.info('[FactionStaxx 0.3.62] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.3.63] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();void pollStatusBar()},1000);
 window.addEventListener('focus',()=>{if(memberLogView?.live())memberLogView.refresh()});
