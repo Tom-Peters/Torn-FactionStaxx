@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.79
+// @version      0.3.80
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.79: OC readiness queue, open slots and evidence-aware outcome comparisons.
+// Release 0.3.80: strategic war comparison, outcome coverage and opponent history.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.79';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.80';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -233,7 +233,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.79',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.80',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -1536,12 +1536,20 @@ function renderCases(parent,data,auth,fresh){
  drawList();
 }
 let strategicDays=7;
+function strategicWarMetrics(m){
+ const count=n=>Number.isFinite(n)&&n>=0?n:null,wins=count(m.wins),conceded=count(m.conceded),outgoing=count(m.outgoing),incoming=count(m.incoming),knownEnergy=count(m.knownEnergy),unknownEnergy=count(m.unknownEnergy);
+ return {wins,conceded,outgoing,incoming,knownEnergy,unknownEnergy,net:wins!==null&&conceded!==null?wins-conceded:null,winShare:wins!==null&&outgoing>0&&wins<=outgoing?wins/outgoing:null};
+}
+function strategicWarMatches(m,filter){return filter==='all'||(filter==='outgoing'?m.outgoing>0:filter==='conceded'?m.conceded>0:filter==='energy-gap'?m.unknownEnergy>0||m.knownEnergy===null:filter==='net-negative'?m.net!==null&&m.net<0:false);}
+function strategicWarCompare(a,b,key,reverse=false){
+ const name=()=>String(a.name||a.player||a.opponent).localeCompare(String(b.name||b.player||b.opponent))||(a.player||a.opponent)-(b.player||b.opponent);
+ if(key==='name')return (reverse?-1:1)*name();const x=strategicWarMetrics(a)[key],y=strategicWarMetrics(b)[key],ax=Number.isFinite(x),by=Number.isFinite(y);return ax!==by?(ax?-1:1):ax&&x!==y?(reverse?x-y:y-x):name();
+}
 function renderStrategicWar(host,auth,fresh){
  const panel=make('div',null,host,'sx-card fs-strategy-report');make('h3','Ranked war performance',panel);
  const tabs=make('div',null,panel,'sx-tabs'),body=make('div',null,panel);
  let epoch=0;const buttons=[7,30,90].map(days=>[days,button(days+'d',tabs,()=>{strategicDays=days;void load()})]);
- const pair=(n,d)=>Number.isFinite(n)&&Number.isFinite(d)&&d>0?Math.round(100*n/d)+'%':'--';
- const net=m=>Number.isFinite(m?.wins)&&Number.isFinite(m?.conceded)?m.wins-m.conceded:null;
+ const share=n=>Number.isFinite(n)?(100*n).toFixed(1)+'%':'--';
  async function load(){
   const turn=++epoch,days=strategicDays,live=()=>fresh()&&turn===epoch&&panel.isConnected;
   for(const [d,b] of buttons)b.setAttribute('aria-pressed',String(d===days));
@@ -1558,14 +1566,15 @@ function renderStrategicWar(host,auth,fresh){
   }catch(e){if(!live())return;if(e.status===401||e.status===403){invalidateConnection();drawIdentity();return}body.replaceChildren();make('p','Ranked report unavailable; check Worker update or retry.',body,'sx-caption');button('Retry',body,()=>void load())}
  }
  function draw(data,live){
-  const t=data.totals||{},players=data.players||[],grid=make('div',null,body,'fs-member-grid'),difference=net(t);
+  const t=data.totals||{},players=Array.isArray(data.players)?data.players:[],totals=strategicWarMetrics(t),grid=make('div',null,body,'fs-member-grid'),difference=totals.net;
   const m=(label,value,color,note)=>memberTile(grid,label,value,color,note);
   m('Ranked wins',fmt(t.wins),'#4ade80','Observed outgoing wins');
   m('Wins conceded',fmt(t.conceded),'#f87171','Observed enemy wins');
-  m('Net win count',Number.isFinite(difference)?(difference>0?'+':'')+fmt(difference):'--',difference>=0?'#4ade80':'#f87171','Not respect or war score');
+  m('Net win count',Number.isFinite(difference)?(difference>0?'+':'')+fmt(difference):'--',difference===null?'#a6b9cb':difference>=0?'#4ade80':'#f87171','Not respect or war score');
   m('Outgoing / incoming',fmt(t.outgoing)+' / '+fmt(t.incoming),'#38bdf8','Ranked encounters');
-  m('Observed win share',pair(t.wins,t.outgoing),'#38bdf8','Includes all archived outgoing outcomes');
-  m('Known attack energy',fmt(t.knownEnergy),'#a78bfa',fmt(t.unknownEnergy)+' outcomes without energy estimate');
+  m('Observed win share',share(totals.winShare),'#38bdf8',fmt(totals.wins)+' / '+fmt(totals.outgoing)+' outgoing encounters');
+  m('Known attack energy',fmt(totals.knownEnergy),'#a78bfa',fmt(totals.unknownEnergy)+' outcomes without energy estimate');
+  make('p','Energy covers archived ranked encounters only, not total energy spent during war. Non-ranked attacks, friendly attacks, travel and missing records are not included.',body,'sx-caption');
   make('p','Archive window: '+tctDate(data.start*1000)+' to '+tctDate(data.asOf*1000)+' TCT. '+fmt(t.encounters)+' matching records. '+data.method,body,'sx-caption');
   if(!t.encounters){make('p','No qualifying ranked encounters captured in this period.',body,'sx-caption');return}
   const activity=make('details',null,body,'sx-card');make('summary','Daily and hourly patterns',activity);
@@ -1587,20 +1596,43 @@ function renderStrategicWar(host,auth,fresh){
    make('p','Observed attack volume by hour, not player availability or a prediction.',activity,'sx-caption');
   };
   const history=make('details',null,body,'sx-card');make('summary','Opposition history / '+(data.opponents||[]).length+' factions',history);
-  history.ontoggle=()=>{if(!history.open||!live()||history.childElementCount>1)return;for(const o of data.opponents||[]){const row=make('div',null,history,'sx-row'),col=make('div',null,row);link('Faction #'+o.opponent,'/factions.php?step=profile&ID='+o.opponent,col);make('p',tctDate(o.earliest*1000)+' to '+tctDate(o.latest*1000),col,'sx-caption');make('strong',fmt(o.wins)+' / '+fmt(o.conceded),row,'sx-accent')}make('p','Grouped by opposing faction; multiple wars against the same faction may be combined.',history,'sx-caption')};
+  history.ontoggle=()=>{
+   if(!history.open||!live()||history.childElementCount>1)return;
+   const area=make('div',null,history);let key='wins',reverse=false;
+   function drawOpponents(){
+    if(!live())return;area.replaceChildren();
+    const wrap=mobileTableWrap(area,'Ranked opposition history'),table=make('table',null,wrap,'fs-roster-table fs-wide-table fs-roster-compare'),head=make('tr',null,make('thead',null,table));
+    for(const [k,label] of [['name','Faction'],['wins','Wins'],['conceded','Conceded'],['net','Net wins'],['winShare','Win share']]){const th=make('th',null,head);th.scope='col';button(label+(key===k?' *':''),th,()=>{if(live()){reverse=key===k?!reverse:false;key=k;drawOpponents()}});}
+    const tbody=make('tbody',null,table);
+    for(const o of (data.opponents||[]).slice().sort((a,b)=>strategicWarCompare(a,b,key,reverse))){const tr=make('tr',null,tbody),name=make('td',null,tr),v=strategicWarMetrics(o);link('Faction #'+o.opponent,'/factions.php?step=profile&ID='+o.opponent,name);make('div',tctDate(o.earliest*1000)+' to '+tctDate(o.latest*1000),name,'sx-caption');for(const [value,tone] of [[fmt(v.wins),'good'],[fmt(v.conceded),'warn'],[fmt(v.net),v.net===null?'unknown':v.net<0?'warn':'normal'],[share(v.winShare),v.winShare===null?'unknown':'normal']]){const td=make('td',value,tr);td.dataset.tone=tone;}}
+    if(!data.opponents?.length)make('p','No captured opposition history.',area,'sx-caption');
+    make('p','Grouped by opposing faction; multiple wars against the same faction may be combined. Net wins do not measure war score.',area,'sx-caption');
+   }drawOpponents();
+  };
   const contribution=make('div',null,body,'sx-card');make('h4','Member ranked contribution',contribution);
-  const search=make('input',null,contribution);search.type='search';search.placeholder='Member name or ID';search.style.width='100%';
-  const sort=caseSelect(contribution,'Sort by',[['wins','Ranked wins'],['conceded','Wins conceded'],['outgoing','Outgoing encounters'],['knownEnergy','Known attack energy'],['net','Net wins']],'wins');
+  const search=make('input',null,contribution);search.type='search';search.placeholder='Member name or ID';search.autocomplete='off';search.setAttribute('aria-label','Find ranked war contributor');search.style.width='100%';
+  const columns=[['name','Member'],['wins','Wins'],['conceded','Conceded'],['outgoing','Outgoing'],['incoming','Incoming'],['net','Net wins'],['winShare','Win share'],['knownEnergy','Known E'],['unknownEnergy','Unknown E outcomes']];
+  const sort=caseSelect(contribution,'Sort by',columns,'wins');
+  const filter=caseSelect(contribution,'Show',[['all','All archived contributors'],['outgoing','Outgoing encounters'],['conceded','Wins conceded'],['net-negative','Negative net wins'],['energy-gap','Incomplete energy evidence']],'all');
+  let reverse=false;const controls=make('div',null,contribution,'sx-tabs');
+  const direction=button('Reverse sort',controls,()=>{if(live()){reverse=!reverse;drawMembers()}});
+  const reset=button('Clear filters',controls,()=>{if(live()){search.value='';sort.value='wins';filter.value='all';reverse=false;drawMembers()}});
+  const count=make('p','',contribution,'sx-caption');count.setAttribute('role','status');
   const rows=make('div',null,contribution);
   function drawMembers(){
-   if(!live())return;rows.replaceChildren();const q=search.value.trim().toLowerCase(),metric=m=>sort.value==='net'?net(m):m[sort.value],list=players.filter(m=>String(m.name).toLowerCase().includes(q)||String(m.player).includes(q)).sort((a,b)=>(metric(b)??-Infinity)-(metric(a)??-Infinity)||a.player-b.player);
+   if(!live())return;rows.replaceChildren();const q=search.value.trim().toLowerCase(),list=players.filter(m=>(String(m.name).toLowerCase().includes(q)||String(m.player).includes(q))&&strategicWarMatches(strategicWarMetrics(m),filter.value)).sort((a,b)=>strategicWarCompare(a,b,sort.value,reverse));
+   count.textContent=list.length+' / '+players.length+' archived contributors';direction.setAttribute('aria-pressed',String(reverse));direction.textContent=reverse?'Reversed sort':'Default sort';reset.disabled=!q&&sort.value==='wins'&&filter.value==='all'&&!reverse;
+   if(!list.length){make('p','No matching archived contributors.',rows,'sx-caption');return;}
    const wrap=mobileTableWrap(rows,'Ranked war member contribution table');
-   const table=make('table',null,wrap,'fs-roster-table fs-wide-table');table.style.width='100%';const head=make('tr',null,make('thead',null,table));for(const label of ['Member','Wins','Conceded','Hits','Energy'])make('th',label,head);
+   const table=make('table',null,wrap,'fs-roster-table fs-wide-table fs-roster-compare');table.style.width='100%';const head=make('tr',null,make('thead',null,table));
+   for(const [key,label] of columns){const th=make('th',null,head);th.scope='col';button(label+(sort.value===key?' *':''),th,()=>{if(!live())return;reverse=sort.value===key?!reverse:false;sort.value=key;drawMembers()});}
    const tbody=make('tbody',null,table),frag=document.createDocumentFragment();
-   for(const m of list){const tr=make('tr',null,frag),name=make('td',null,tr);link(m.name||'#'+m.player,'/profiles.php?XID='+m.player,name);circleMemberButton(name,m.player,'reports',live,'Intel');for(const [key,v] of [['rankedWins',m.wins],['conceded',m.conceded],['rankedHits',m.outgoing],['rankedEnergy',m.knownEnergy]]){const cell=make('td',fmt(v),tr);cell.dataset.metric=key;if(!Number.isFinite(v))cell.dataset.unknown='true'}}
-   tbody.append(frag);make('p',list.length+' archived contributors. Includes former members with recorded ranked encounters.',rows,'sx-caption');
+   for(const m of list){const tr=make('tr',null,frag),name=make('td',null,tr),v=strategicWarMetrics(m);link(m.name||'#'+m.player,'/profiles.php?XID='+m.player,name);circleMemberButton(name,m.player,'reports',live,'Intel');
+    for(const [key,value] of [['rankedWins',v.wins],['conceded',v.conceded],['rankedHits',v.outgoing],['incoming',v.incoming],['net',v.net],['winShare',v.winShare],['rankedEnergy',v.knownEnergy],['unknownEnergy',v.unknownEnergy]]){const cell=make('td',key==='winShare'?share(value):key==='net'&&value>0?'+'+fmt(value):fmt(value),tr);cell.dataset.metric=key;if(!Number.isFinite(value))cell.dataset.unknown='true';else if(key==='unknownEnergy'&&value>0||key==='net'&&value<0)cell.dataset.tone='warn';else if(key==='net'&&value>0)cell.dataset.tone='good';}
+   }
+   tbody.append(frag);make('p','Includes former members with archived ranked encounters. A negative net win count is not proof of poor performance; opponent strength, defensive exposure and assignment differ. Unknown values sort last.',rows,'sx-caption');
   }
-  search.oninput=drawMembers;sort.onchange=drawMembers;drawMembers();
+  search.oninput=drawMembers;sort.onchange=()=>{reverse=false;drawMembers()};filter.onchange=drawMembers;drawMembers();
  }
  void load();
 }
@@ -3042,7 +3074,7 @@ async function selectFeature(k,force=false){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>{const route=hubOpener.getAttribute('data-staxx-route');hubOpener.removeAttribute('data-staxx-route');open(true);const feature=({'inbox':'inbox','priority-inbox':'inbox','briefing':'reports','development':'manage_faction'})[route];if(feature&&allowedFeature(feature))void selectFeature(feature)});hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.79');
+root.setAttribute('data-factionstaxx-version','0.3.80');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -3215,7 +3247,7 @@ async function resumeOrRecognize(){
  if(resume&&identityKeyProof!==resume.proof){writeSession(sessionCache,null);writeSession(resumeCache,null)}
  await recognize();
 }
-console.info('[FactionStaxx 0.3.79] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.3.80] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();void pollStatusBar()},1000);
 window.addEventListener('focus',()=>{if(memberLogView?.live())memberLogView.refresh()});
