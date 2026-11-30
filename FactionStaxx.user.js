@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.41
+// @version      0.3.42
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.41: training consistency, leadership reports and private Hub actions.
+// Release 0.3.42: training consistency, leadership reports and private Hub actions.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.41';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.42';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,document.body,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 document.body.prepend(barHost);
@@ -81,6 +81,7 @@ function paintStatusBar(){
  const messages=verified.permissions.includes('inbox')?verified.messageNotice?.unread||0:0;
  barHint.textContent=['war','preparation'].includes(phase)?barOrderText||'Review war instructions':progress?.remaining===0?'Daily targets reached':Number.isFinite(progress?.remaining)?progress.remaining+' daily targets remaining':'Faction objectives awaiting evidence';
  if(messages)barHint.textContent+=' | '+messages+' unread';
+ if(memberPref('alerts')&&!['war','preparation'].includes(phase)){const alert=memberAlertText(barObjectives,data,messages,now);if(alert)barHint.textContent=alert;}
 }
 async function pollStatusBar(){
  if(barPolling||barHost.hidden||document.hidden||!statusBarAllowed())return;
@@ -213,7 +214,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.41',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.42',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -257,6 +258,13 @@ const activityConsentFor=id=>{try{return validId(id)&&consentFor(id)&&localStora
 const resourceConsentFor=id=>{try{return validId(id)&&consentFor(id)&&localStorage.getItem('factionstaxx-resource-consent-'+id)!=='0'}catch{return false}};
 const resourceSharing=button('Enable resource sharing',identityActions,()=>void toggleResourceSharing());resourceSharing.hidden=true;
 const activitySharing=button('Disable activity sharing',identityActions,()=>void toggleActivitySharing());activitySharing.hidden=true;
+const preferenceBox=make('details',null,identityBox,'sx-card fs-member-detail');make('summary','Dashboard preferences',preferenceBox);
+const preferences=[['alerts','Actionable in-app alerts'],['autoRefresh','Automatic activity refresh'],['resources','Show live resource card'],['timeline','Show activity timeline'],['extraActivity','Show detailed activity tiles'],['tomorrow','Show tomorrow briefing']];
+const preferenceInputs={};
+function memberPref(key){try{return localStorage.getItem('factionstaxx-pref-'+identity?.id+'-'+key)!=='0'}catch{return true}}
+for(const [key,label] of preferences){const row=make('label',null,preferenceBox,'sx-field'),input=make('input',null,row);input.type='checkbox';make('span',' '+label,row);preferenceInputs[key]=input;input.onchange=()=>{if(!identity?.id)return;try{localStorage.setItem('factionstaxx-pref-'+identity.id+'-'+key,input.checked?'1':'0')}catch{}if(activeFeature&&allowedFeature(activeFeature))void selectFeature(activeFeature);paintStatusBar()}}
+function refreshPreferences(){preferenceBox.hidden=!verified;for(const [key,input] of Object.entries(preferenceInputs))input.checked=memberPref(key)}
+
 const activityNotice=make('p','Activity sharing defaults to on. Only recognised gym, item, attack, refill, points and flight records are retained for 30 days. Authorised leadership can access them. Switch off here to stop collection and request deletion.',identityBox,'sx-caption');activityNotice.hidden=true;
 async function toggleActivitySharing(){
  if(!identity?.member||!session?.token)return;
@@ -268,15 +276,15 @@ async function toggleActivitySharing(){
 }
 let resourceShareMessage=make('p','Live resource sharing is on by default for connected members. Authorised leadership can see the latest energy, nerve, happiness and drug cooldown when server collection is enabled. Disable sharing here at any time.',identityBox,'sx-caption');resourceShareMessage.hidden=true;
 const sharingNotice=make('div',null,panel,'fs-sharing-notice');sharingNotice.hidden=true;
-make('span','Live resource sharing is on by default.',sharingNotice,'sx-caption');
+make('span','Live resources and recognised activity sharing default to on. Review or opt out in settings.',sharingNotice,'sx-caption');
 button('Settings',sharingNotice,()=>{showAccountSettings(true);identityBox.scrollIntoView({block:'nearest'})});
-button('Dismiss',sharingNotice,()=>{try{localStorage.setItem('factionstaxx-resource-notice-'+identity.id,'1')}catch{}sharingNotice.hidden=true});
+button('Dismiss',sharingNotice,()=>{try{localStorage.setItem('factionstaxx-sharing-notice-v2-'+identity.id,'1')}catch{}sharingNotice.hidden=true});
 identityBox.after(sharingNotice);
 function refreshSharingNotice(){
  const permitted=!!(identity?.member&&verified?.permissions?.includes('personal')&&verified?.permissions?.includes('stats_sync'));
  resourceShareMessage.hidden=!permitted;
- let seen=false;try{seen=localStorage.getItem('factionstaxx-resource-notice-'+identity?.id)==='1'}catch{}
- sharingNotice.hidden=!permitted||!resourceConsentFor(identity?.id)||seen;
+ let seen=false;try{seen=localStorage.getItem('factionstaxx-sharing-notice-v2-'+identity?.id)==='1'}catch{}
+ sharingNotice.hidden=!permitted||(!resourceConsentFor(identity?.id)&&!activityConsentFor(identity?.id))||seen;
 }
 async function toggleResourceSharing(){
  if(!identity?.member||!session?.token)return;
@@ -339,7 +347,7 @@ function drawIdentity(){
  connectButton.hidden=!identity?.member||!!verified||connecting;
  signOut.hidden=!identity?.member||!consentFor(identity.id);
  verifyButton.disabled=recognizing||connecting;
- resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';activitySharing.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';refreshSharingNotice();
+ resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';activitySharing.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';refreshSharingNotice();refreshPreferences();
 }
 function invalidateConnection(){barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
 async function recognize(force=false){
@@ -558,7 +566,7 @@ let featureEpoch=0,activeFeature=null,historyDays=1,historyYesterday=false,roste
 let casePlayer=null,caseFilter='open',caseQuery='',intelPlayer='';
 const fmt=n=>typeof n==='number'&&Number.isFinite(n)?Math.round(n).toLocaleString('en-GB'):'\u2014';
 const stamp=n=>typeof n==='number'&&Number.isFinite(n)?new Date(n).toISOString().slice(0,16).replace('T',' ')+' TCT':'Unknown';
-function clearFeatureAccess(){featureEpoch++;activeFeature=null;intelPlayer='';casePlayer=null;caseQuery='';caseFilter='open';featureHost.hidden=true;featureTabs.replaceChildren();featureBody.replaceChildren()}
+function clearFeatureAccess(){memberLogView=null;memberActivityView=null;memberCoachView=null;featureEpoch++;activeFeature=null;intelPlayer='';casePlayer=null;caseQuery='';caseFilter='open';featureHost.hidden=true;featureTabs.replaceChildren();featureBody.replaceChildren()}
 function allowedFeature(k){return !!(session?.token&&session.expires>Date.now()&&verified?.permissions?.includes(k))}
 function featureCard(parent,label,value){const c=make('div',null,parent,'sx-card');make('div',label,c,'sx-caption');make('strong',value,c,'sx-number');return c}
 function statEvidence(stats,now=Date.now()){
@@ -722,7 +730,7 @@ function contributionProgress(phase,fields,totals,targets={},absent=false){
   if(!active.length||!known.length)return {score:null,reason:'Awaiting evidence'};
   return {score:Math.round(100*active.reduce((n,f)=>n+(Number.isFinite(f.actual)?Math.min(1,f.actual/f.target):0),0)/active.length),reason:'Captured progress only; missing evidence is not a failure'};
  }
- if(phase==='war'&&Number.isFinite(targets.hits)&&targets.hits>0&&Number.isFinite(totals?.wins))return {score:Math.min(100,Math.round(100*totals.wins/targets.hits)),reason:'All captured attack wins, not ranked-war-only'};
+ if(phase==='war'&&Number.isFinite(targets.hits)&&targets.hits>0&&Number.isFinite(totals?.rankedWins))return {score:Math.min(100,Math.round(100*totals.rankedWins/targets.hits)),reason:'Captured ranked-war wins against configured hit target'};
  return {score:null,reason:'Follow leadership instructions'};
 }
 
@@ -805,9 +813,9 @@ function renderOwnItemUsage(parent,days,fresh,yesterday=false,onData=null){
  const card=make('div',null,parent,'sx-card fs-item-list');card.style.margin='8px 0';
  const head=make('div',null,card,'sx-row');make('strong','Items used',head);const load=button('\u21bb',head,()=>void run(true));load.setAttribute('aria-label','Refresh item usage');
  const subtitle=make('div',yesterday?'Yesterday \u00b7 TCT':days===1?'Today \u00b7 TCT':days+' days \u00b7 TCT',card,'sx-caption');
- const output=make('div',null,card);let busy=false;
+ const output=make('div',null,card);let busy=false,lastRead=0;
  async function run(force=false){
-  if(busy||!fresh())return;busy=true;load.disabled=true;output.replaceChildren();make('p','Reading item-use logs\u2026',output,'sx-caption');
+  if(busy||!fresh())return;busy=true;lastRead=Date.now();load.disabled=true;output.replaceChildren();make('p','Reading item-use logs\u2026',output,'sx-caption');
   try{
    const data=await readOwnItemUsage(days,identity.id,yesterday,force);if(!fresh()||!card.isConnected)return;
    output.replaceChildren();const total=data.items.reduce((sum,item)=>sum+item.quantity,0);
@@ -820,10 +828,11 @@ function renderOwnItemUsage(parent,days,fresh,yesterday=false,onData=null){
    }
    make('div',(data.partial?'Partial coverage \u00b7 ':'')+fmt(data.scanned)+' log entries scanned'+(data.skipped?' \u00b7 '+data.skipped+' unsupported entries':''),output,data.partial?'sx-warn':'sx-caption');
    make('div','Own/faction source shown only when recorded by Torn. Server sharing follows your settings.',output,'sx-caption');
-   if(onData)onData(data);
+   if(onData)onData(data);if(memberActivityView?.live())memberActivityView.update(data);
   }catch(e){if(fresh()&&card.isConnected){output.replaceChildren();make('p','Item logs unavailable \u2014 check PDA key log permissions or retry.',output,'sx-warn')}}
   finally{busy=false;load.disabled=false}
  }
+ memberLogView={live:()=>fresh()&&card.isConnected,tick:()=>{if(memberPref('autoRefresh')&&!document.hidden&&!busy&&Date.now()-lastRead>=120000)void run(true)},refresh:()=>{if(memberPref('autoRefresh')&&!busy&&Date.now()-lastRead>=30000)void run(true)}};
  void run();
 }
 function renderLoggedGains(parent,data,details=true){
@@ -1283,9 +1292,9 @@ function activityLabel(e){
 function renderActivityDashboard(parent,days,yesterday,fresh,gains){
  const grid=make('div',null,parent,'fs-member-grid'),tiles={};
  const specs=[['gymEnergy','Gym energy','#38bdf8'],['gymGain','Stat gains','#4ade80'],['gymTrains','Gym trains','#a78bfa'],['attacks','Attacks','#f87171'],['mugs','Mugs','#fbbf24'],['attackEnergy','Attack energy','#f87171'],['points','Points used','#38bdf8'],['xanax','Xanax','#a78bfa'],['flights','Flights','#38bdf8'],['items','Items used','#4ade80'],['personal','Own items','#38bdf8'],['faction','Faction items','#4ade80'],['unknown','Unknown source','#94a3b8']];
- for(const [key,label,color] of specs)tiles[key]=memberTile(grid,label,'--',color);
+ for(const [key,label,color] of specs){tiles[key]=memberTile(grid,label,'--',color);if(!memberPref('extraActivity')&&!['gymEnergy','gymGain','gymTrains','attacks','mugs','items'].includes(key))tiles[key].card.hidden=true;}
  const sync=make('p','Reading activity evidence...',parent,'sx-caption');
- const detail=make('details',null,parent,'sx-card fs-member-detail');detail.open=true;make('summary','Activity timeline',detail);
+ const detail=make('details',null,parent,'sx-card fs-member-detail');detail.open=true;detail.hidden=!memberPref('timeline');make('summary','Activity timeline',detail);
  const filter=make('select',null,detail);filter.setAttribute('aria-label','Filter activity timeline');
  for(const [key,label] of [['all','All captured activity'],['gym','Gym'],['item','Items'],['attack','Attacks'],['refill','Refills'],['points','Points'],['flight','Travel']]){const o=make('option',label,filter);o.value=key}
  const list=make('div',null,detail);let rows=[];
@@ -1293,14 +1302,23 @@ function renderActivityDashboard(parent,days,yesterday,fresh,gains){
  const player=identity.id,render=(local,server)=>{
   if(!fresh()||!parent.isConnected)return;
   const a=local?.activity,b=server,totals={};
-  for(const [key] of specs){const v=[a?.totals?.[key],b?.totals?.[key],({gymEnergy:gains?.energy,gymTrains:gains?.trains,gymGain:gains?.total})[key]].filter(Number.isFinite);totals[key]=v.length?Math.max(...v):null;tiles[key].value.textContent=Number.isFinite(totals[key])?(key==='gymGain'?'+':'')+fmt(totals[key]):'--'}
+  for(const [key] of specs){const v=[a?.totals?.[key],b?.totals?.[key],b?.combat?.[key],({gymEnergy:gains?.energy,gymTrains:gains?.trains,gymGain:gains?.total})[key]].filter(Number.isFinite);totals[key]=v.length?Math.max(...v):null;tiles[key].value.textContent=Number.isFinite(totals[key])?(key==='gymGain'?'+':'')+fmt(totals[key]):'--'}
   // Timelines deduplicate by source event ID; totals use the highest captured subtotal, never add overlapping sources.
   rows=[...new Map([...(b?.timeline||[]),...(a?.timeline||[])].map(e=>[e.id,e])).values()].sort((a,b)=>b.at-a.at);draw();
   sync.textContent=(local?'Personal logs captured':'Personal log unavailable')+' / '+(b?.health?.at?'Server last checked '+stamp(b.health.at):activityConsentFor(player)?'Server activity not yet verified':'Sharing off')+' / Captured totals may be incomplete';
  };
  let local=null,server=null;
+ memberActivityView={live:()=>fresh()&&parent.isConnected,update:d=>{local=d;render(local,server)}};
  void readOwnItemUsage(days,player,yesterday).then(d=>{local=d;render(local,server)}).catch(()=>render(local,server));
  if(activityConsentFor(player)&&days<=30)void v3('activity?days='+days+(yesterday?'&period=yesterday':'')).then(d=>{server=d;render(local,server)}).catch(()=>render(local,server));
+}
+function memberAlertText(o,resources,unread=0,now=Date.now()){
+ if(unread>0)return unread+' unread faction message'+(unread===1?'':'s');
+ if(!o||o.absent||!['training','peace'].includes(o.phase))return '';
+ const fields=(o.fields||[]).filter(f=>f.target>0&&!f.met),x=fields.find(f=>f.key==='xanax');
+ if(x&&Number.isFinite(x.actual)&&Number.isFinite(resources?.drugReadyAt)&&resources.drugReadyAt<=now)return 'Drug cooldown ready; Xanax target outstanding.';
+ if(fields.length&&tctResetAt(now)-now<=3600000)return 'Less than one hour until daily reset; '+fields.length+' targets not yet confirmed.';
+ return '';
 }
 function chooseNextAction(o,resources){
  const phase=o?.phase||'unknown',fields=o?.fields||[],get=k=>fields.find(f=>f.key===k&&f.target>0),remaining=k=>{const f=get(k);return f&&Number.isFinite(f.actual)&&!f.met?Math.max(0,f.target-f.actual):null};
@@ -1325,14 +1343,15 @@ function renderMemberCoach(parent,data,fresh){
   if(plan.route==='war'&&allowedFeature('war'))button('Open war orders',links,()=>{ordersBox.open=true;refresh.scrollIntoView({block:'center'});void load(true)},'sx-primary');
   else if(['inventory','gym','points'].includes(plan.route))link(({inventory:'Open inventory',gym:'Open gym',points:'Open points building'})[plan.route],({inventory:'item.php',gym:'gym.php',points:'points.php'})[plan.route],links);
   else if(allowedFeature('inbox'))button('Read faction instructions',links,()=>void selectFeature('inbox'));
+  if(memberPref('alerts')){const alert=memberAlertText(data,resources,verified?.messageNotice?.unread||0);if(alert)make('p',alert,links,'sx-warn')}
  }
  if(data.instructions?.length){const instructions=make('div',null,card,'sx-card');make('strong','Leadership instructions',instructions);for(const text of data.instructions)make('p',text,instructions,'sx-caption')}
  draw();
- const tick=()=>{if(!fresh()||!card.isConnected)return false;if(resourceCache?.player===identity.id&&Date.now()-resourceCache.at<180000){resources=resourceCache;if(last!==resources.at){last=resources.at;draw()}}return true};
+ const tick=()=>{if(!fresh()||!card.isConnected)return false;const now=Date.now();if(resourceCache?.player===identity.id&&now-resourceCache.at<180000){resources=resourceCache;const ready=resources.drugReadyAt<=now,key=resources.at+':'+ready+':'+Math.floor(now/60000);if(last!==key){last=key;draw()}}else if(resources){resources=null;draw()}return true};
  void readLiveResources(identity.id).then(r=>{if(fresh()){resources=r;draw()}}).catch(()=>{});
  memberCoachView={tick,draw};
 }
-let memberCoachView=null;
+let memberCoachView=null,memberLogView=null,memberActivityView=null;
 function renderTomorrowBrief(parent,plan){
  const card=make('div',null,parent,'sx-card fs-member-summary');make('div','TOMORROW / 00:00 TCT',card,'sx-caption');
  const phase=make('strong',plan?phaseName(plan.phase):'Awaiting schedule',card,'fs-summary-value');phase.style.color=phaseColor(plan?.phase);
@@ -1359,6 +1378,10 @@ function renderOwnDevelopment(parent,data,player){
  const calendar=make('div',null,parent,'sx-card fs-member-detail');make('strong','Last 7 completed days',calendar);
  const days=make('div',null,calendar,'fs-week-grid'),today=Math.floor(Date.now()/86400000)*86400000;
  for(let offset=7;offset>0;offset--){const at=today-offset*86400000,d=(r.days||[]).find(x=>x.day===at),status=d?.status||'insufficient',cell=make('div',null,days,'fs-week-cell');make('span',new Date(at).toISOString().slice(8,10),cell,'sx-caption');const label=({met:'OK',review:'Review',excluded:'Rest',insufficient:'?',unknown_phase:'?',no_targets:'--'})[status]||'?';const value=make('strong',label,cell);value.style.color=status==='met'?'#4ade80':status==='review'?'#fbbf24':'#94a3b8';cell.title=status}
+ const comparison=make('div',null,parent,'sx-card fs-member-detail');make('strong','Weekly performance comparison',comparison);
+ const weeks=(m.trends||[]).slice().sort((a,b)=>b.start-a.start).slice(0,2);
+ for(const week of weeks){const row=make('div',null,comparison,'sx-row');make('span',stamp(week.start).slice(0,10),row);make('strong',fmt(week.met)+' / '+fmt(week.eligible)+' eligible days',row,'sx-good')}
+ if(!weeks.length)make('p','No completed-week comparison captured.',comparison,'sx-caption');
  const records=make('div',null,parent,'sx-card fs-member-detail');make('strong','Personal records & milestones',records);
  const best=(m.gains||[]).filter(d=>Number.isFinite(d.gain)).sort((a,b)=>b.gain-a.gain)[0];
  if(best)make('p','Best captured gym day: +'+fmt(best.gain)+' / '+stamp(best.day).slice(0,10),records,'sx-good');
@@ -1635,7 +1658,7 @@ async function selectFeature(k){
    button('Sync now',sync,()=>void recognize(true),'sx-primary');
    make('p','Automatic checks while Torn is open; collection refreshes around every 15\u201320 minutes. Manual retry is limited to once every two minutes. No API key is stored by the Worker.',sync,'sx-caption');
   }else if(k==='objectives'){
-   if(objectivePeriod==='today'){barObjectives=data;barObjectiveAt=Date.now();paintStatusBar();renderMemberCoach(output,data,fresh);renderLiveResources(output,fresh,data.tomorrow);}
+   if(objectivePeriod==='today'){barObjectives=data;barObjectiveAt=Date.now();paintStatusBar();renderMemberCoach(output,data,fresh);if(memberPref('resources'))renderLiveResources(output,fresh,data.tomorrow);}
    const phaseRow=make('div',null,output,'sx-row');phaseRow.style.border='0';const phaseChip=make('span',phaseName(data.phase),phaseRow,'fs-phase');phaseChip.style.color=phaseColor(data.phase);make('span','Evidence '+fmt(data.coverage)+'%',phaseRow,'sx-caption');
    if(data.phase==='war'&&!data.absent){
     make('p','Ranked war \u00b7 training targets paused',output,'sx-accent');
@@ -1662,7 +1685,7 @@ async function selectFeature(k){
    }
    const contribution=make('div',null,output,'sx-card fs-member-detail');
    const contributionValue=memberTile(contribution,'Contribution progress','--','#38bdf8','Captured progress, not a ranking');
-   function refreshContribution(totals){const p=contributionProgress(data.phase,fields,totals,data.targets,data.absent);contributionValue.value.textContent=Number.isFinite(p.score)?p.score+'%':'--';contributionValue.note.textContent=p.reason}
+   function refreshContribution(totals){const p=contributionProgress(data.phase,fields,{...(totals||{}),rankedWins:data.rankedWins},data.targets,data.absent);contributionValue.value.textContent=Number.isFinite(p.score)?p.score+'%':'--';contributionValue.note.textContent=p.reason}
    refreshContribution(null);
    renderOwnItemUsage(output,1,fresh,objectivePeriod==='yesterday',logs=>{
     const t=logs.activity?.totals||{},mapping={gym:t.gymEnergy,xanax:t.xanax,energyRefill:t.energyRefill,nerveRefill:t.nerveRefill,hits:t.wins};
@@ -1671,7 +1694,7 @@ async function selectFeature(k){
     }
     refreshSummary();refreshContribution(t);if(objectivePeriod==='today'){barObjectives={...data,fields};paintStatusBar();document.dispatchEvent(new CustomEvent('fs:member-evidence'))}
    });
-   if(objectivePeriod==='today')renderTomorrowBrief(output,data.tomorrow||verified?.war?.tomorrow);
+   if(objectivePeriod==='today'&&memberPref('tomorrow'))renderTomorrowBrief(output,data.tomorrow||verified?.war?.tomorrow);
    if(Number.isFinite(data.score))make('p','Faction-verified objective score: '+fmt(data.score)+'%',output,'sx-caption');
   }else if(k==='leaderboard'){
    make('p','Phase: '+phaseName(data.phase)+' \u00b7 '+fmt(data.eligible)+' / '+fmt(data.total)+' eligible',output,'sx-caption');
@@ -1758,7 +1781,7 @@ async function selectFeature(k){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>{const route=hubOpener.getAttribute('data-staxx-route');hubOpener.removeAttribute('data-staxx-route');open(true);const feature=({'inbox':'inbox','priority-inbox':'inbox','briefing':'reports','development':'manage_faction'})[route];if(feature&&allowedFeature(feature))void selectFeature(feature)});hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.41');
+root.setAttribute('data-factionstaxx-version','0.3.42');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -1885,15 +1908,16 @@ const saved=readSession(identityCache);
 if(saved&&validId(saved.id)&&Number.isFinite(saved.at)&&Date.now()-saved.at<300000&&Date.now()>=saved.at){
  identity=saved;identityCheckedAt=0;identityName.textContent='Welcome, '+saved.name;identityNote.textContent='Last recognised account \u00b7 open FactionStaxx to verify again.';
 }
-console.info('[FactionStaxx 0.3.41] Launcher mounted; account verification is independent.');
+console.info('[FactionStaxx 0.3.42] Launcher mounted; account verification is independent.');
 // Let the launcher paint before starting optional account checks.
 setTimeout(()=>{void recognize()},250);
-setInterval(()=>{if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;paintStatusBar();void pollStatusBar()},1000);
+setInterval(()=>{if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();void pollStatusBar()},1000);
+window.addEventListener('focus',()=>{if(memberLogView?.live())memberLogView.refresh()});
 document.addEventListener('fs:member-evidence',()=>memberCoachView?.draw());
 setInterval(()=>{updatePhaseCountdown();publishFactionActions();if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearProfile();clearFeatureAccess();return}if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!panel.hidden&&verified)renderFeatureAccess();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile()});
 window.addEventListener('popstate',syncProfile);window.addEventListener('hashchange',syncProfile);
-let lastProfileLocation=location.href;setInterval(()=>{if(location.href!==lastProfileLocation){lastProfileLocation=location.href;clearProfile();syncProfile()}else if(!document.hidden&&profileHost&&!profileHost.isConnected)syncProfile()},1000);
+let lastProfileLocation=location.href;setInterval(()=>{if(location.href!==lastProfileLocation){lastProfileLocation=location.href;clearProfile();syncProfile();if(memberLogView?.live())memberLogView.refresh()}else if(!document.hidden&&profileHost&&!profileHost.isConnected)syncProfile()},1000);
 }
 if(document.body&&document.head)boot();else document.addEventListener('DOMContentLoaded',boot,{once:true});
 })();
