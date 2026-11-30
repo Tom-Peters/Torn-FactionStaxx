@@ -3013,7 +3013,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
     const final=report.status==='finished',ready=report.status==='ready';
     notice.textContent='Checked '+stamp(report.asOf);
     make('h3',final?'Final results':ready?'Verified settlement preview':'Awaiting final verification',result);
-    if(report.practice===true)make('p','Practice competition — no cash prizes or career credit.',result,'sx-caption');
+    if(report.practice===true)make('p','Practice competition - no cash prizes or career credit.',result,'sx-caption');
     const grid=make('div',null,result,'sx-grid');
     featureCard(grid,'Prize pool',competitionMoney(report.prizePool));
     featureCard(grid,final?'Allocated':'Proposed allocation',competitionMoney(report.allocated));
@@ -3092,7 +3092,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
   const card=make('div',null,out,'sx-card');make('h3','Schedule a competition',card);
   make('p','Gym energy is the only supported metric in this release. Training pauses when a ranked war is matched.',card,'sx-caption');
   const field=(label,type,value)=>{const l=make('label',label,card,'sx-field'),n=make('input',null,l);n.type=type;n.value=value;return n;};
-  const kind=caseSelect(card,'Competition type',[['practice','Practice — no cash prizes'],['regular','Regular competition']],'practice');
+  const kind=caseSelect(card,'Competition type',[['practice','Practice - no cash prizes'],['regular','Regular competition']],'practice');
   const title=field('Competition name','text','');title.maxLength=89;title.placeholder='Weekly Training Challenge';
   make('p','Practice uses actual member gym evidence, occupies the normal competition slot and may post labelled Discord announcements. Results do not count towards competitive career totals.',card,'sx-caption');
   const next=new Date(Math.ceil((Date.now()+60000)/3600000)*3600000).toISOString();
