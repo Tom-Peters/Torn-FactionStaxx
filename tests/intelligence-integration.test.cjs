@@ -367,3 +367,14 @@ test('Navigation ignores detached period controls and checks full access signatu
  assert.match(src,/if\(activeFeature!==current\)return;/);
  assert.match(src,/if\(fresh\(\)\)void selectFeature\(k,true\)/);
 });
+
+test('Dashboard hierarchy keeps coverage and evidence explicit without extra navigation requests',()=>{
+ assert.match(src,/const readingGroups=\[\['fresh','Fresh',fresh.length/);
+ assert.match(src,/bar.setAttribute\('aria-label',rosterAvailable/);
+ assert.match(src,/c.dataset.evidence=Number.isFinite\(m.actual\)\?'captured':'unknown'/);
+ assert.match(src,/n.c.dataset.evidence='captured'/);
+ assert.match(src,/detail.open=false;detail.hidden=!memberPref\('timeline'\)/);
+ assert.match(src,/shown.slice\(0,limit\)/);
+ assert.match(src,/limit\+=30;draw\(\)/);
+ assert.match(src,/output.insertBefore\(tomorrow,itemsHost\)/);
+});
