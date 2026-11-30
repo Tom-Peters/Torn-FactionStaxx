@@ -1301,6 +1301,8 @@ function renderLeadershipHome(parent,data,navigate,prefs,savePrefs,fresh){
  const summary=data?.summary;
  if(!summary){make('p','Leadership overview unavailable; update the Worker.',parent,'sx-caption');return}
  const phase=make('div',null,parent,'sx-card');make('h3',phaseName(data.phase?.phase),phase);make('p',phaseCountdown(data.phase?.next)||'No verified phase change scheduled',phase,'sx-caption');
+ const readiness=data.readiness;
+ if(readiness){const c=make('div',null,slot('overview'),'sx-card');make('h3','Faction readiness',c);make('strong',Number.isFinite(readiness.score)?readiness.score+'%':'Insufficient evidence',c,Number.isFinite(readiness.score)&&readiness.score>=85?'sx-good':'sx-caption');if(Number.isFinite(readiness.coverage))make('p','Eligible member evidence coverage: '+readiness.coverage+'%',c,'sx-caption');for(const metric of readiness.components||[])make('p',metric.label+': '+(Number.isFinite(metric.score)?metric.score+'%':'Unknown')+' ('+metric.observed+'/'+metric.eligible+' members)',c,'sx-caption');make('p',readiness.reason||'',c,'sx-caption');}
  make('h3','Faction overview',slot('overview'));const grid=make('div',null,slot('overview'),'sx-grid');
  for(const [label,value,tab] of [['Members',fmt(summary.members),'Members'],['Require review',fmt(summary.attention),'Development'],['Verified stat subtotal',fmt(summary.verifiedSubtotal),'Development'],['28-day captured gains',fmt(summary.capturedGain),'Development'],['Active goals',fmt(summary.activeGoals),'Goals'],['Overdue goals',fmt(summary.overdueGoals),'Goals']]){
  const c=make('div',null,grid,'sx-card');make('strong',value,c,label==='Require review'||label==='Overdue goals'?'sx-warn':'sx-accent');make('p',label,c,'sx-caption');button('View',c,()=>navigate(tab));
