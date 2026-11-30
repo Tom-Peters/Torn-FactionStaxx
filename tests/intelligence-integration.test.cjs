@@ -88,3 +88,21 @@ test('Inner Circle overview separates unknown, aged and fresh stat evidence from
  const ids=k=>circleEvidenceFilter(rows,k).map(r=>r.member.id);
  assert.deepEqual(ids('fresh'),[1]);assert.deepEqual(ids('aged'),[2,4]);assert.deepEqual(ids('unknown'),[3,5,6]);assert.deepEqual(ids('sync'),[2,3,4,5,6]);assert.deepEqual(ids('all'),[1,2,3,4,5,6]);
 });
+
+test('Inner Circle member intelligence is role-gated and rejects stale navigation',()=>{
+ const code=src.slice(src.indexOf('function allowedFeature('),src.indexOf('function featureCard('));
+ const make=(groups,permissions,expires)=>new Function('session','verified','innerCircleMember','validId','selectFeature',code+';return {allowedFeature,openCircleMember,get:()=>[circleMemberId,circleMemberFrom]}'.replace('return {','let circleMemberId=null,circleMemberFrom=null;return {'))({token:'test',expires},{groups,permissions},m=>m.groups.includes('inner_circle'),n=>Number.isInteger(n)&&n>0,()=>{});
+ const now=Date.now()+60000,perm=['stats_all','activity_all'];
+ const circle=make(['inner_circle'],perm,now);
+ assert.equal(circle.allowedFeature('circle_member'),true);
+ circle.openCircleMember(42,'stats_all',()=>false);assert.deepEqual(circle.get(),[null,null]);
+ circle.openCircleMember(42,'stats_all',()=>true);assert.deepEqual(circle.get(),[42,'stats_all']);
+ assert.equal(make([],perm,now).allowedFeature('circle_member'),false);
+ assert.equal(make(['inner_circle'],['stats_all'],now).allowedFeature('circle_member'),false);
+ assert.equal(make(['inner_circle'],perm,0).allowedFeature('circle_member'),false);
+});
+test('Profile intelligence uses the same section renderer in both views',()=>{
+ assert.match(src,/renderProfileSections\(output,data,me,player,circleMemberDays,/);
+ assert.match(src,/renderProfileSections\(output,data,me,player,profileDays,/);
+ assert.match(src,/data\?\.id!==player\|\|!Array\.isArray\(data.sections\)/);
+});
