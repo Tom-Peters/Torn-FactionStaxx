@@ -286,3 +286,33 @@ test('Resource comparison uses shared valuation, local filtering and permission-
  assert.match(src,/totals cover current faction/);
  assert.match(src,/v\[key\+'Priced'\]/);
 });
+
+test('OC readiness rejects stale and future snapshots, expiry, empty or unknown positions and missing items',()=>{
+ const code=src.slice(src.indexOf('function ocSnapshotFresh('),src.indexOf('function renderOCIntel('));
+ const {ocSnapshotFresh,ocReadiness}=new Function(code+';return {ocSnapshotFresh,ocReadiness}')();
+ const now=10000,data={fresh:true,activeAt:9900},crime={status:'planning',ready:9800,expires:11000,slots:[{occupied:true,item:1,available:true}]};
+ assert.equal(ocReadiness(crime,data,now).ready,true);
+ assert.equal(ocReadiness({...crime,expires:now},data,now).state,'expired');
+ assert.equal(ocReadiness({...crime,ready:now+1},data,now).state,'waiting');
+ assert.equal(ocReadiness({...crime,slots:[]},data,now).ready,false);
+ assert.equal(ocReadiness({...crime,slots:[{occupied:false}]},data,now).state,'open');
+ assert.equal(ocReadiness({...crime,slots:[{occupied:null}]},data,now).blocked,true);
+ assert.equal(ocReadiness({...crime,slots:[{occupied:true,item:1,available:false}]},data,now).state,'missing');
+ assert.equal(ocReadiness({...crime,slots:[{occupied:true,item:1}]},data,now).state,'unknown');
+ assert.equal(ocReadiness(crime,{fresh:true,activeAt:now-1801},now).state,'stale');
+ assert.equal(ocSnapshotFresh({fresh:true,activeAt:now+1},now),false);
+ assert.equal(ocReadiness(crime,{fresh:false,activeAt:now},now).ready,false);
+});
+test('OC history uses recorded outcomes and never ranks missing or empty samples as zero percent',()=>{
+ const code=src.slice(src.indexOf('function ocSnapshotFresh('),src.indexOf('function renderOCIntel('));
+ const {ocSuccessRate,ocHistoryCompare}=new Function(code+';return {ocSuccessRate,ocHistoryCompare}')();
+ assert.equal(ocSuccessRate({completed:0,success:0}),null);
+ assert.equal(ocSuccessRate({completed:2,success:3}),null);
+ assert.equal(ocSuccessRate({completed:2,success:0}),0);
+ assert.equal(ocSuccessRate({completed:4,success:3}),.75);
+ const rows=[{name:'A',completed:0,success:0},{name:'B',completed:2,success:0},{name:'C',completed:4,success:3}];
+ assert.deepEqual(rows.slice().sort((a,b)=>ocHistoryCompare(a,b,'rate')).map(r=>r.name),['C','B','A']);
+ assert.deepEqual(rows.slice().sort((a,b)=>ocHistoryCompare(a,b,'rate',true)).map(r=>r.name),['B','C','A']);
+ assert.match(src,/mobileTableWrap\(body,'Historical member role outcomes'\)/);
+ assert.match(src,/\['lastCPR','Past CPR'\]/);
+});
