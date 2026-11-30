@@ -142,3 +142,22 @@ test('Inner Circle table styling follows named metrics rather than column positi
  assert.match(css,/data-unknown=true/);
  assert.doesNotMatch(css,/nth-child\([2457]\)/);
 });
+
+test('Mobile section selector preserves permission-filtered navigation and group labels',()=>{
+ const code=src.slice(src.indexOf('const CIRCLE_NAV_GROUPS='),src.indexOf('function syncCircleMobileNav('));
+ const options=new Function(code+';return circleMobileOptions')();
+ assert.deepEqual(options([['manage_faction','Overview'],['stats_all','Members'],['inbox','Inbox']]),[
+  ['Faction',[['stats_all','Members']]],['Operations',[['manage_faction','Management']]],['Personal',[['inbox','Inbox']]]
+ ]);
+ assert.deepEqual(options([]),[]);
+ assert.match(src,/if\(circle\)syncCircleMobileNav\(available\)/);
+ assert.match(src,/mobileCircleNav\.hidden=true;mobileCircleNav\.replaceChildren\(\)/);
+ assert.match(src,/if\(!mobileCircleNav.hidden\)mobileCircleNav.value=k/);
+});
+test('Mobile tables stay in local scroll regions while screenshot reports remain compact',()=>{
+ assert.match(src,/mobileTableWrap\(host,'Faction member activity table'\)/);
+ assert.match(src,/mobileTableWrap\(rows,'Ranked war member contribution table'\)/);
+ assert.match(src,/mobileTableWrap\(output,'Recorded member contribution history'\)/);
+ assert.match(src,/fs-roster-table fs-report-table/);
+ assert.match(src,/\.fs-circle-mobile-ready \.fs-circle-mobile-nav:not\(\[hidden\]\)/);
+});
