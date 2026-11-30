@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.45
+// @version      0.3.46
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.45: personal starting sections for Inner Circle.
+// Release 0.3.46: compact Inner Circle member review.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.45';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.46';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -231,7 +231,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.45',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.46',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -1759,12 +1759,16 @@ async function selectFeature(k){
    const counts={fresh:0,delayed:0,stale:0,unknown:0};
    for(const e of evidence.values())counts[e.key]++;
    const known=members.length-counts.unknown;
-   const overview=make('div',null,output,'sx-grid');
+   const circle=innerCircleMember(me);
+   const quick=circle?make('div',null,output,'sx-tabs'):null;
+   const overviewHost=circle?make('details',null,output,'sx-card'):output;
+   if(circle)make('summary','Faction totals and data coverage',overviewHost);
+   const overview=make('div',null,overviewHost,'sx-grid');
    featureCard(overview,'Verified readings',known+' / '+members.length);
    featureCard(overview,'Fresh (45m)',fmt(counts.fresh));
    featureCard(overview,'Delayed (up to 24h)',fmt(counts.delayed));
    featureCard(overview,'Stale / missing',fmt(counts.stale+counts.unknown));
-   make('p','Current stats are verified snapshots. Gains below are separate Torn gym-log totals.',output,'sx-caption');
+   make('p','Current stats are verified snapshots. Gains below are separate Torn gym-log totals.',overviewHost,'sx-caption');
    periodButtons(output,[1,3,7,14,30].map(d=>[d,d===1?'Today':d+'d']),rosterDays,d=>{rosterDays=d;void selectFeature('stats_all')});
    const gainKnown=members.filter(m=>Number.isFinite(m.gymGains?.total));
    const gymHealth=new Map(members.map(m=>[m.id,gymHealthLabel(m.gymGains?.health,now)]));
@@ -1778,9 +1782,18 @@ async function selectFeature(k){
    const direction=button('Highest first',output,()=>{reversed=!reversed;drawRoster()});
    const filterLabel=make('label','Evidence',output,'sx-field'),filter=make('select',null,filterLabel);
    for(const [key,label] of [['all','All members'],['known','Any verified stats'],['fresh','Fresh (45 minutes)'],['delayed','Delayed (45m to 24h)'],['stale','Stale (over 24h)'],['unknown','No verified stats'],['gym-known','Captured gym gains'],['gym-missing','No gym log gains'],['gym-review','Log sync needs review']]){const o=make('option',label,filter);o.value=key}
+   const quickFilters=[];
+   if(circle){
+    const missing=members.filter(m=>gymHealth.get(m.id).key!=='captured').length;
+    for(const [key,label] of [['all','Everyone \u00b7 '+members.length],['unknown','No stats \u00b7 '+counts.unknown],['gym-review','Check log sync \u00b7 '+missing]]){
+     const control=button(label,quick,()=>{filter.value=key;search.value='';drawRoster()});
+     quickFilters.push([key,control]);
+    }
+   }
    const count=make('p','',output,'sx-caption'),rows=make('div',null,output);
    function drawRoster(){
     if(!fresh())return;
+    for(const [key,control] of quickFilters)control.setAttribute('aria-pressed',String(filter.value===key));
     const q=search.value.trim().toLowerCase(),metric=sort.value;
     const filtered=members.filter(m=>{
      if(q&&!String(m.name).toLowerCase().includes(q)&&!String(m.id).includes(q))return false;
@@ -1806,12 +1819,12 @@ async function selectFeature(k){
      make('span',' \u00b7 '+(Number.isFinite(value)?metric==='at'?stamp(value):fmt(value):'Not verified'),summary,Number.isFinite(value)?'sx-accent':'sx-warn');
      const ev=evidence.get(m.id);
      make('div',ev.label+(ev.key==='stale'?' \u00b7 Stale snapshot':ev.key==='delayed'?' \u00b7 Delayed snapshot':''),summary,ev.key==='fresh'?'sx-good':'sx-warn');
-     if(ev.key!=='unknown'){
+     if(!circle&&ev.key!=='unknown'){
       const compact=make('div',null,summary,'sx-caption');compact.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;margin-top:4px;';
       for(const [k,l] of [['strength','STR'],['defense','DEF'],['speed','SPD'],['dexterity','DEX']])make('span',l+' '+fmt(m.stats[k]),compact);
      }
      make('div','Gym log gains: '+(Number.isFinite(m.gymGains?.total)?'+'+fmt(m.gymGains.total):'Unknown'),summary,Number.isFinite(m.gymGains?.total)?'sx-good':'sx-caption');
-     const h=gymHealth.get(m.id);make('div',h.label,summary,h.key==='captured'?'sx-good':'sx-warn');
+     const h=gymHealth.get(m.id);make('div',h.label,circle?c:summary,h.key==='captured'?'sx-good':'sx-warn');
      renderLoggedGains(c,m.gymGains,false);
      showStats(c,m.stats);
      if(validId(m.id))link('Open profile','profiles.php?XID='+m.id,c);
@@ -1829,7 +1842,7 @@ async function selectFeature(k){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>{const route=hubOpener.getAttribute('data-staxx-route');hubOpener.removeAttribute('data-staxx-route');open(true);const feature=({'inbox':'inbox','priority-inbox':'inbox','briefing':'reports','development':'manage_faction'})[route];if(feature&&allowedFeature(feature))void selectFeature(feature)});hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.45');
+root.setAttribute('data-factionstaxx-version','0.3.46');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -1956,7 +1969,7 @@ const saved=readSession(identityCache);
 if(saved&&validId(saved.id)&&Number.isFinite(saved.at)&&Date.now()-saved.at<300000&&Date.now()>=saved.at){
  identity=saved;identityCheckedAt=0;identityName.textContent='Welcome, '+saved.name;identityNote.textContent='Last recognised account \u00b7 open FactionStaxx to verify again.';
 }
-console.info('[FactionStaxx 0.3.45] Launcher mounted; account verification is independent.');
+console.info('[FactionStaxx 0.3.46] Launcher mounted; account verification is independent.');
 // Let the launcher paint before starting optional account checks.
 setTimeout(()=>{void recognize()},250);
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&statusBarAllowed())mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();void pollStatusBar()},1000);
