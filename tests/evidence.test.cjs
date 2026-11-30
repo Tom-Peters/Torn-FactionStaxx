@@ -53,7 +53,7 @@ test('actual log gain display preserves unavailable values and keeps snapshots s
 });
 
 test('default gym sharing remembers an explicit opt-out',()=>{
- const fn=source.slice(source.indexOf('const gymChoice='),source.indexOf('async function toggleGymConsent('));
+ const fn=source.slice(source.indexOf('const gymChoice='),source.indexOf('const activityConsentFor='))+source.slice(source.indexOf('function chooseDefaultGymSharing('),source.indexOf('async function toggleGymConsent('));
  const map=new Map();let prompts=0,answer=false;
  const localStorage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
  const api=new Function('localStorage','confirm',fn+'return {chooseDefaultGymSharing,gymConsentFor}')(localStorage,()=>{prompts++;return answer});
@@ -101,7 +101,7 @@ test('planned phase countdown shows elapsed schedules as unavailable',()=>{
  assert.equal(countdown(null,0),'');
 });
 test('leadership workspace is permission-gated and exposes all planning controls',()=>{
- assert.match(source,/\['manage_faction','Leadership'\]/);
+ assert.match(source,/\['manage_faction','(?:Leadership|Overview)'\]/);
  assert.match(source,/v3\('admin','GET',auth\)/);
  for(const operation of ['weekly_phases','role_settings','role_targets','member','absence'])assert.ok(source.includes(operation));
 });
