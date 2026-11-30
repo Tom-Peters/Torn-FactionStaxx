@@ -18,3 +18,10 @@ test('Concurrent identical reads are coalesced and never cached after completion
  const v3=new Function('v3Request','session',code+';return v3;')(request,{token:'test'});
  await Promise.all([v3('me'),v3('me')]);assert.equal(calls,1);await v3('me');assert.equal(calls,2);
 });
+
+test('Published script survives Torn PDA quote normalization and key substitution',()=>{
+ assert.doesNotMatch(src,/[^\x00-\x7f]/,'Use Unicode escapes in source to prevent PDA text normalization');
+ const normalized=src.replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replaceAll('###PDA-APIKEY###','0123456789abcdef');
+ assert.doesNotThrow(()=>new Function(normalized));
+ assert.doesNotThrow(()=>new Function('(function(){\n'+normalized+'\n})();'));
+});
