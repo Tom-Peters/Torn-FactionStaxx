@@ -110,3 +110,11 @@ test('practice mode defaults to no prizes, validates cash and labels history',()
  assert.match(src,/report.practice===true/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('competition homepage uses authenticated summary without requiring manager access',()=>{
+ assert.match(src,/v3\('competition-home','GET',auth\)/);
+ assert.match(src,/\['circle_home','manage_faction','personal','objectives'\]\.includes\(k\)/);
+ assert.match(src,/Inner Circle practice pilot - not open to general enrolment/);
+ assert.match(src,/if\(!fresh\(\)\|\|!host.isConnected\|\|!Array.isArray\(data\?\.competitions\)\)return/);
+ assert.doesNotThrow(()=>new Function(src));
+});
