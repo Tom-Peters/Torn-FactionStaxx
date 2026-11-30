@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.78
+// @version      0.3.79
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.78: resource comparisons, funding-specific valuation coverage and review filters.
+// Release 0.3.79: OC readiness queue, open slots and evidence-aware outcome comparisons.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.78';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.79';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -233,7 +233,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.78',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.79',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -2082,32 +2082,47 @@ function renderTomorrowBrief(parent,plan){
  make('p','Planned targets may change if war status changes.',card,'sx-caption');
 }
 let ocDays=7,ocView='active';
+function ocSnapshotFresh(data,now=Date.now()/1000){return data.fresh===true&&Number.isFinite(data.activeAt)&&now-data.activeAt>=0&&now-data.activeAt<=1800;}
+function ocReadiness(crime,data,now=Date.now()/1000){
+ const slots=Array.isArray(crime.slots)?crime.slots:[],occupied=slots.filter(s=>s.occupied===true).length,open=slots.filter(s=>s.occupied===false).length,unknown=slots.length-occupied-open,missing=slots.filter(s=>s.item&&s.occupied===true&&s.available===false).length,unknownItems=slots.filter(s=>s.item&&s.occupied===true&&s.available!==true&&s.available!==false).length;
+ const status=String(crime.status||'').toLowerCase(),fresh=ocSnapshotFresh(data,now),expired=Number.isFinite(crime.expires)&&crime.expires<=now;
+ const ready=fresh&&!expired&&status==='planning'&&Number.isFinite(crime.ready)&&crime.ready<=now&&slots.length>0&&occupied===slots.length&&missing===0&&unknownItems===0;
+ const state=!fresh?'stale':expired?'expired':ready?'ready':open?'open':missing?'missing':unknown||unknownItems||!slots.length?'unknown':status==='planning'&&Number.isFinite(crime.ready)&&crime.ready>now?'waiting':'review';
+ return {state,ready,open,occupied,unknown,missing,unknownItems,slots:slots.length,blocked:fresh&&!expired&&(missing>0||unknown>0||unknownItems>0||!slots.length)};
+}
+function ocSuccessRate(row){return Number.isSafeInteger(row.completed)&&row.completed>0&&Number.isSafeInteger(row.success)&&row.success>=0&&row.success<=row.completed?row.success/row.completed:null;}
+function ocHistoryCompare(a,b,key,reverse=false){const metric=r=>key==='rate'?ocSuccessRate(r):r[key],x=metric(a),y=metric(b),ax=Number.isFinite(x),by=Number.isFinite(y);return ax!==by?(ax?-1:1):ax&&x!==y?(reverse?x-y:y-x):String(a.name).localeCompare(String(b.name));}
 function renderOCIntel(parent,data,fresh){
  if(data?.version!==1||!Array.isArray(data.crimes)){make('p','OC reporting requires the updated Worker.',parent,'sx-caption');return}
  const summary=data.summary||{},now=Date.now()/1000,people=new Map((data.members||[]).map(m=>[m.id,m])),when=n=>Number.isFinite(n)?stamp(n*1000):'Unknown';
- const isReady=c=>data.fresh&&Number.isFinite(data.activeAt)&&Date.now()/1000-data.activeAt<=1800&&c.status.toLowerCase()==='planning'&&Number.isFinite(c.ready)&&c.ready<=Date.now()/1000&&(!Number.isFinite(c.expires)||c.expires>Date.now()/1000)&&c.slots.every(s=>s.occupied===true)&&!c.slots.some(s=>s.item&&s.available!==true);
- const missing=c=>c.slots.filter(s=>s.available===false).length;
- const ready=data.crimes.filter(isReady),grid=make('div',null,parent,'fs-member-grid');
- make('p',data.activeAt?'OC snapshot '+when(data.activeAt)+(data.fresh?'':' / stale'):'Awaiting first OC scan',parent,data.fresh?'sx-caption':'sx-warn');
+ const grid=make('div',null,parent,'fs-member-grid'),snapshot=make('p','',parent,'sx-caption');
  if(data.health!=='ok')make('p',data.health==='permission_required'?'Collector key needs faction crimes access.':'OC collector status: '+data.health,parent,'sx-warn');
  if(data.partial)make('p','Active crime list may be incomplete. Missing entries are not proof of availability.',parent,'sx-caption');
  const tabs=make('div',null,parent,'sx-tabs'),buttons=[],body=make('div',null,parent);
- const go=key=>{ocView=key;draw()};
- for(const [key,label] of [['active','Active crimes'],['ready','Ready'],['blocked','Review'],['members','Members'],['history','History'],['roles','Role history']])buttons.push([key,button(label,tabs,()=>go(key))]);
- for(const [label,value,color,mode] of [['Recruiting',summary.recruiting,'#38bdf8','active'],['Planning',summary.planning,'#38bdf8','active'],['Ready to review',data.fresh?ready.length:null,'#4ade80','ready'],['Open slots',summary.openSlots,'#fbbf24','active'],['Missing items',summary.missingItems,'#fbbf24','blocked'],['Not in OC',summary.unassigned,'#a78bfa','members']]){
-  const t=memberTile(grid,label,fmt(data.fresh||mode==='members'?value:null),color);button('View',t.card,()=>go(mode));
- }
- const search=make('input',null,parent);search.type='search';search.placeholder='Crime, role or member';search.style.width='100%';
+ const go=key=>{if(!fresh())return;ocView=key;search.value='';draw()};
+ for(const [key,label] of [['active','Active crimes'],['ready','Ready'],['open','Open positions'],['blocked','Review'],['members','Members'],['history','History'],['roles','Role history']])buttons.push([key,button(label,tabs,()=>go(key))]);
+ const tiles=new Map();for(const [label,color,mode] of [['Recruiting','#38bdf8','active'],['Planning','#38bdf8','active'],['Ready to review','#4ade80','ready'],['Open slots','#fbbf24','open'],['Missing items','#fbbf24','blocked'],['Not in OC','#a78bfa','members']]){const t=memberTile(grid,label,'--',color);tiles.set(label,t);button('View',t.card,()=>go(mode));}
+ const search=make('input',null,parent);search.type='search';search.placeholder='Crime, role or member';search.autocomplete='off';search.setAttribute('aria-label','Find OC crime, role or member');search.style.width='100%';
  // Keep the search above the results, not below a long list.
  parent.insertBefore(search,body);
+ const memberFilter=caseSelect(parent,'Participation',[['all','Everyone'],['in','In OC'],['out','Not in OC'],['unknown','Unknown']],'all');parent.insertBefore(memberFilter.parentElement,body);
+ const count=make('p','',parent,'sx-caption');count.setAttribute('role','status');parent.insertBefore(count,body);
+ let historySort='completed',roleSort='lastAt',historyReverse=false,roleReverse=false;
  const name=id=>people.get(id)?.name||'#'+id;
  function draw(){
   if(!fresh())return;
   body.replaceChildren();for(const [k,b] of buttons)b.setAttribute('aria-pressed',String(k===ocView));
+  const at=Date.now()/1000,liveSnapshot=ocSnapshotFresh(data,at),models=new Map(data.crimes.map(c=>[c,ocReadiness(c,data,at)]));
+  snapshot.textContent=data.activeAt?'OC snapshot '+when(data.activeAt)+(liveSnapshot?'':' / stale'):'Awaiting first OC scan';snapshot.className=liveSnapshot?'sx-caption':'sx-warn';
+  const valid=data.crimes.filter(c=>models.get(c).state!=='expired');const values={'Recruiting':summary.recruiting,'Planning':summary.planning,'Ready to review':valid.filter(c=>models.get(c).ready).length,'Open slots':valid.reduce((n,c)=>n+models.get(c).open,0),'Missing items':valid.reduce((n,c)=>n+models.get(c).missing,0),'Not in OC':summary.unassigned};
+  for(const [label,t] of tiles)t.value.textContent=fmt(liveSnapshot||label==='Not in OC'?values[label]:null);
+  memberFilter.parentElement.hidden=ocView!=='members';count.textContent='';
   const q=search.value.trim().toLowerCase(),matches=(...v)=>v.some(x=>String(x??'').toLowerCase().includes(q));
   if(ocView==='members'){
    make('h3','Member OC status',body);
-   for(const m of (data.members||[]).filter(m=>matches(m.name,m.id)).sort((a,b)=>Number(b.oc===false)-Number(a.oc===false)||a.name.localeCompare(b.name))){
+   const shown=(data.members||[]).filter(m=>matches(m.name,m.id)&&(memberFilter.value==='all'||(memberFilter.value==='in'?m.oc===true:memberFilter.value==='out'?m.oc===false:m.oc!==true&&m.oc!==false))).sort((a,b)=>Number(b.oc===false)-Number(a.oc===false)||a.name.localeCompare(b.name));
+   count.textContent=shown.length+' / '+(data.members||[]).length+' members';if(!shown.length)make('p','No matching members.',body,'sx-caption');
+   for(const m of shown){
     const row=make('div',null,body,'sx-row'),left=make('div',null,row);link(m.name,'/profiles.php?XID='+m.id,left);circleMemberButton(left,m.id,'circle_oc',fresh,'Intel');
     make('p',[m.status,m.actionStatus].filter(Boolean).join(' / '),left,'sx-caption');
     make('strong',m.oc===true?'In OC':m.oc===false?'Not in OC':'Unknown',row,m.oc===false?'sx-warn':m.oc===true?'sx-good':'sx-caption');
@@ -2119,28 +2134,36 @@ function renderOCIntel(parent,data,fresh){
    make('p','Captured records only; latest completed-crime page is bounded and earlier history may be incomplete.',body,'sx-caption');
    if(ocView==='history'){
     const g=make('div',null,body,'fs-member-grid');memberTile(g,'Completed',data.historyAt?fmt(summary.completed):'--','#38bdf8');memberTile(g,'Successful',data.historyAt?fmt(summary.success):'--','#4ade80');memberTile(g,'Gross rewards',Number.isFinite(summary.money)?'$'+fmt(summary.money):'--','#a78bfa','Before payouts');memberTile(g,'Respect',fmt(summary.respect),'#38bdf8');
-    for(const c of (data.history||[]).filter(c=>matches(c.name,c.level)).sort((a,b)=>b.completed-a.completed)){const row=make('div',null,body,'sx-row'),col=make('div',null,row);make('strong',c.name,col);make('p','Level '+fmt(c.level)+' / '+fmt(c.success)+' of '+fmt(c.completed)+' successful',col,'sx-caption');make('strong',Number.isFinite(c.money)?'$'+fmt(c.money):'--',row,'sx-accent')}
+    const rows=(data.history||[]).filter(c=>matches(c.name,c.level)).sort((a,b)=>ocHistoryCompare(a,b,historySort,historyReverse));count.textContent=rows.length+' crime types';
+    const wrap=mobileTableWrap(body,'Organised crime historical outcomes'),table=make('table',null,wrap,'fs-roster-table fs-wide-table fs-roster-compare'),head=make('tr',null,make('thead',null,table));
+    for(const [key,label] of [['name','Crime'],['level','Level'],['completed','Completed'],['success','Successes'],['rate','Success rate'],['money','Gross reward']]){const th=make('th',null,head);if(key==='name'){th.textContent=label;continue}button(label+(historySort===key?' *':''),th,()=>{if(fresh()){historyReverse=historySort===key?!historyReverse:false;historySort=key;draw()}});}
+    const tbody=make('tbody',null,table);for(const c of rows){const row=make('tr',null,tbody),rate=ocSuccessRate(c);for(const value of [c.name,fmt(c.level),fmt(c.completed),fmt(c.success),rate===null?'--':(rate*100).toFixed(1)+'%',Number.isFinite(c.money)?'$'+fmt(c.money):'--'])make('td',value,row);}
+    if(!rows.length)make('p','No matching historical crime records.',body,'sx-caption');
    }else{
-    for(const r of (data.memberHistory||[]).filter(r=>matches(name(r.player),r.player,r.name,r.role)).sort((a,b)=>b.lastAt-a.lastAt)){
-     const row=make('div',null,body,'sx-row'),col=make('div',null,row);link(name(r.player),'/profiles.php?XID='+r.player,col);make('p',r.name+' / '+r.role+' / '+fmt(r.success)+' of '+fmt(r.completed)+' successful',col,'sx-caption');make('p','Observed '+when(r.lastAt),col,'sx-caption');make('strong',Number.isFinite(r.lastCPR)?r.lastCPR+'% CPR':'Unknown',row,'sx-accent');
-    }
+    const rows=(data.memberHistory||[]).filter(r=>matches(name(r.player),r.player,r.name,r.role)).sort((a,b)=>ocHistoryCompare(a,b,roleSort,roleReverse));count.textContent=rows.length+' member-role records';
+    const wrap=mobileTableWrap(body,'Historical member role outcomes'),table=make('table',null,wrap,'fs-roster-table fs-wide-table fs-roster-compare'),head=make('tr',null,make('thead',null,table));
+    for(const [key,label] of [['player','Member'],['role','Crime / role'],['completed','Completed'],['rate','Success rate'],['lastCPR','Past CPR'],['lastAt','Observed']]){const th=make('th',null,head);if(key==='player'||key==='role'){th.textContent=label;continue}button(label+(roleSort===key?' *':''),th,()=>{if(fresh()){roleReverse=roleSort===key?!roleReverse:false;roleSort=key;draw()}});}
+    const tbody=make('tbody',null,table);for(const r of rows){const row=make('tr',null,tbody),member=make('td',null,row),rate=ocSuccessRate(r);link(name(r.player),'/profiles.php?XID='+r.player,member);if(people.has(r.player))circleMemberButton(member,r.player,'circle_oc',fresh,'Intel');for(const value of [r.name+' / '+r.role,fmt(r.completed),rate===null?'--':(rate*100).toFixed(1)+'%',Number.isFinite(r.lastCPR)?r.lastCPR+'%':'--',when(r.lastAt)])make('td',value,row);}
+    if(!rows.length)make('p','No matching historical role records.',body,'sx-caption');
     make('p','Past role CPR is evidence of a previous assignment, not a current success probability or recommendation for an empty slot.',body,'sx-caption');
    }return;
   }
-  const crimes=data.crimes.filter(c=>matches(c.name,c.id,...c.slots.map(s=>s.role),...c.slots.filter(s=>s.player).map(s=>name(s.player)))&&(ocView==='ready'?isReady(c):ocView==='blocked'?missing(c)>0||c.slots.some(s=>s.occupied===null||s.occupied===true&&s.item&&s.available===null):true)).sort((a,b)=>Number(isReady(b))-Number(isReady(a))||(a.ready??Infinity)-(b.ready??Infinity)||b.level-a.level);
+  const crimes=data.crimes.filter(c=>{const v=models.get(c);return matches(c.name,c.id,...c.slots.map(s=>s.role),...c.slots.filter(s=>s.player).map(s=>name(s.player)))&&(ocView==='ready'?v.ready:ocView==='open'?liveSnapshot&&v.state!=='expired'&&v.open>0:ocView==='blocked'?v.blocked:true)}).sort((a,b)=>Number(models.get(b).ready)-Number(models.get(a).ready)||(a.ready??Infinity)-(b.ready??Infinity)||b.level-a.level);
+  count.textContent=crimes.length+' / '+data.crimes.length+' captured crimes';if(!liveSnapshot&&ocView!=='active')make('p','Refresh for a current readiness or open-slot assessment.',body,'sx-warn');
+  const states={ready:'Ready to review',open:'Open positions',missing:'Missing items',unknown:'Evidence incomplete',waiting:'Planning timer',review:'Review status',expired:'Expired',stale:'Stale snapshot'};
   for(const c of crimes){
-   const card=make('details',null,body,'sx-card fs-member-detail'),h=make('summary',null,card),line=make('div',null,h,'sx-row');make('strong',c.name,line);make('span',isReady(c)?'Ready to review':c.status,line,isReady(c)?'sx-good':'sx-caption');
-   const occupied=c.slots.filter(s=>s.occupied===true).length;make('p','Level '+fmt(c.level)+' / '+occupied+' of '+c.slots.length+' filled / '+missing(c)+' missing items',h,'sx-caption');
+   const card=make('details',null,body,'sx-card fs-member-detail'),h=make('summary',null,card),line=make('div',null,h,'sx-row');make('strong',c.name,line);const v=models.get(c);make('span',states[v.state],line,v.ready?'sx-good':['open','missing','unknown','expired','stale'].includes(v.state)?'sx-warn':'sx-caption');
+   make('p','Level '+fmt(c.level)+' / '+v.occupied+' of '+v.slots+' filled / '+v.open+' open / '+v.missing+' missing items'+(v.unknown+v.unknownItems?' / '+(v.unknown+v.unknownItems)+' unknown checks':''),h,'sx-caption');
    make('p','Scheduled ready: '+when(c.ready),h,'sx-caption');
    card.ontoggle=()=>{if(!card.open||!fresh()||card.childElementCount>1)return;const content=make('div',null,card);
-    for(const s of c.slots){const row=make('div',null,content,'sx-row'),left=make('div',null,row);make('strong',s.role,left);if(s.player)link(name(s.player),'/profiles.php?XID='+s.player,left);else make('p',s.occupied===false?'Open slot':'Occupancy unknown',left,'sx-caption');if(s.item)make('p','Item #'+s.item+' / '+(s.available===true?'Available':s.available===false?'Missing':'Unknown'),left,s.available===false?'sx-warn':'sx-caption');make('strong',Number.isFinite(s.cpr)?s.cpr+'% CPR':'--',row,'sx-accent')}
+    for(const s of c.slots){const row=make('div',null,content,'sx-row'),left=make('div',null,row);make('strong',s.role,left);if(s.player){link(name(s.player),'/profiles.php?XID='+s.player,left);if(people.has(s.player))circleMemberButton(left,s.player,'circle_oc',fresh,'Intel');}else make('p',s.occupied===false?'Open slot':'Occupancy unknown',left,'sx-caption');if(s.item)make('p','Item #'+s.item+' / '+(s.available===true?'Available':s.available===false?'Missing':'Unknown'),left,s.available===false?'sx-warn':'sx-caption');make('strong',Number.isFinite(s.cpr)?s.cpr+'% CPR':'--',row,'sx-accent')}
     make('p','Expiry: '+when(c.expires),content,'sx-caption');
    };
   }
   if(!crimes.length)make('p','No matching captured crimes.',body,'sx-caption');
   make('p','Ready to review means the recorded planning timer passed, all slots filled and required items reported available. Torn remains authoritative; no automatic join or execution.',body,'sx-caption');
  }
- search.oninput=draw;draw();
+ search.oninput=draw;memberFilter.onchange=draw;draw();
 }
 let resourcePeriod=1;
 function resourceValuation(items,prices){
@@ -3019,7 +3042,7 @@ async function selectFeature(k,force=false){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>{const route=hubOpener.getAttribute('data-staxx-route');hubOpener.removeAttribute('data-staxx-route');open(true);const feature=({'inbox':'inbox','priority-inbox':'inbox','briefing':'reports','development':'manage_faction'})[route];if(feature&&allowedFeature(feature))void selectFeature(feature)});hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.78');
+root.setAttribute('data-factionstaxx-version','0.3.79');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -3192,7 +3215,7 @@ async function resumeOrRecognize(){
  if(resume&&identityKeyProof!==resume.proof){writeSession(sessionCache,null);writeSession(resumeCache,null)}
  await recognize();
 }
-console.info('[FactionStaxx 0.3.78] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.3.79] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();void pollStatusBar()},1000);
 window.addEventListener('focus',()=>{if(memberLogView?.live())memberLogView.refresh()});
