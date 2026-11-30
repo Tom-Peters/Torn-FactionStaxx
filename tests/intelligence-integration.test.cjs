@@ -389,3 +389,12 @@ test('Comparison presets expose all existing columns and keep member identity vi
  assert.match(src,/visibleColumns.slice\(1\)/);
  assert.match(src,/layout:rosterLayout,compareView/);
 });
+
+test('Operations visuals keep readiness, source and selection evidence separate',()=>{
+ assert.match(src,/card.dataset.state=v.state/);
+ assert.match(src,/v.occupied,'#38bdf8'\],\[v.open,'#fbbf24'\],\[v.unknown,'#526176'/);
+ assert.match(src,/modeButtons\)b.setAttribute\('aria-pressed',String\(key===mode.value\)\)/);
+ assert.match(src,/chip.dataset.source=key/);
+ assert.match(src,/No archive evidence is not a confirmed zero/);
+ assert.match(src,/b.dataset.reviewMode===circleReviewMode/);
+});
