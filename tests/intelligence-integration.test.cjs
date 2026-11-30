@@ -43,3 +43,31 @@ test('Status bar counts active objectives and never uses yesterday or training g
  assert.equal(summary({day,phase:'war'},now).text,'Paused');
  assert.equal(summary({day,phase:'training',absent:true},now).text,'Paused');
 });
+
+test('Member activity normalizes recognised events, deduplicates and retains unknowns',()=>{
+ const code=src.slice(src.indexOf('const STATS='),src.indexOf('function summarizeOwnItemLogs('));
+ const {parseActivityEvent,summarizeActivityEvents}=new Function(code+';return {parseActivityEvent,summarizeActivityEvents}')();
+ const gym={id:'g',timestamp:100,details:{category:'Gym'},data:{strength_increased:100,energy_used:25,trains:5}};
+ const item={id:'i',timestamp:100,details:{title:'Item use Xanax'},data:{item:206,faction:0}};
+ const unknown={id:'u',timestamp:100,details:{title:'Item use Xanax'},data:{item:206}};
+ const bad={id:'b',timestamp:100,details:{title:'Item shop buy'},data:{item:206}};
+ const parsed=[gym,gym,item,unknown,bad].map(r=>parseActivityEvent(r,0,200)).filter(Boolean);
+ const d=summarizeActivityEvents(parsed,0,200000);
+ assert.equal(d.totals.gymEnergy,25);assert.equal(d.totals.gymGain,100);assert.equal(d.totals.xanax,2);assert.equal(d.totals.personal,1);assert.equal(d.totals.unknown,1);assert.equal(d.totals.points,null);
+});
+test('Member coach prioritizes war orders and never mistakes normal wins for ranked wins',()=>{
+ const code=src.slice(src.indexOf('function memberAlertText('),src.indexOf('function renderMemberCoach('));
+ const {chooseNextAction}=new Function('fmt','tctResetAt',code+';return {chooseNextAction}')(String,n=>(Math.floor(n/86400000)+1)*86400000);
+ const gym={key:'gym',target:750,actual:0};
+ assert.equal(chooseNextAction({phase:'war',fields:[gym]},{energy:{current:1000}}).route,'war');
+ assert.equal(chooseNextAction({phase:'training',fields:[{key:'xanax',target:3,actual:2}]},{drugReadyAt:0}).route,'inventory');
+ const cp=src.slice(src.indexOf('function contributionProgress('),src.indexOf('function summarizeOwnItemLogs('));
+ const score=new Function(cp+';return contributionProgress')();
+ assert.equal(score('war',[],{wins:5},{hits:5}).score,null);
+ assert.equal(score('war',[],{rankedWins:3},{hits:5}).score,60);
+});
+test('Activity sharing preserves explicit opt-out and unconnected accounts',()=>{
+ const code=src.match(/const activityConsentFor=id=>\{[^\n]+\};/)[0];
+ const check=(choice,connected=true)=>new Function('validId','consentFor','localStorage',code+';return activityConsentFor(1)')(id=>id===1,()=>connected,{getItem:()=>choice});
+ assert.equal(check(null),true);assert.equal(check('0'),false);assert.equal(check(null,false),false);
+});
