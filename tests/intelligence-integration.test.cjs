@@ -71,3 +71,20 @@ test('Activity sharing preserves explicit opt-out and unconnected accounts',()=>
  const check=(choice,connected=true)=>new Function('validId','consentFor','localStorage',code+';return activityConsentFor(1)')(id=>id===1,()=>connected,{getItem:()=>choice});
  assert.equal(check(null),true);assert.equal(check('0'),false);assert.equal(check(null,false),false);
 });
+
+test('Inner Circle overview separates unknown, aged and fresh stat evidence from gym collection status',()=>{
+ const stat=src.slice(src.indexOf('function statEvidence('),src.indexOf('function observedStatChanges('));
+ const gym=src.slice(src.indexOf('function gymHealthLabel('),src.indexOf('function renderDevelopment('));
+ const helper=src.slice(src.indexOf('function circleEvidenceRows('),src.indexOf('function renderCircleHome('));
+ const {circleEvidenceRows,circleEvidenceFilter}=new Function(stat+gym+helper+';return {circleEvidenceRows,circleEvidenceFilter}')();
+ const now=200000000,rows=circleEvidenceRows([
+  {id:1,stats:{total:0,at:now},gymGains:{health:{at:now,status:'captured'}}},
+  {id:2,stats:{total:100,at:now-46*60000},gymGains:{health:{at:now,status:'partial'}}},
+  {id:3,stats:{total:100,at:now+1}},
+  {id:4,stats:{total:100,at:now-2*86400000}},
+  {id:5,stats:{total:100}},
+  {id:6}
+ ],now);
+ const ids=k=>circleEvidenceFilter(rows,k).map(r=>r.member.id);
+ assert.deepEqual(ids('fresh'),[1]);assert.deepEqual(ids('aged'),[2,4]);assert.deepEqual(ids('unknown'),[3,5,6]);assert.deepEqual(ids('sync'),[2,3,4,5,6]);assert.deepEqual(ids('all'),[1,2,3,4,5,6]);
+});

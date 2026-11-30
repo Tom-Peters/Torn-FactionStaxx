@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.67
+// @version      0.3.68
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.67: OC readiness, expiry checks and historical role intelligence.
+// Release 0.3.68: actionable Inner Circle overview and evidence coverage.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -1577,25 +1577,63 @@ function renderTrainingPlan(parent,plan){
  make('p',fmt(plan.sessions)+' captured sessions across '+fmt(plan.observedDays)+' days. Estimates assume every remaining calendar day is available; future wars and breaks may increase the required pace.',card,'sx-caption');
  make('p','Follow faction orders and cooldowns. Energy estimate is historical, not a guaranteed or mandatory target.',card,'sx-caption');
 }
+function circleEvidenceRows(members,now){
+ return members.map(m=>({member:m,stats:statEvidence(m.stats,now),gym:gymHealthLabel(m.gymGains?.health,now)}));
+}
+function circleEvidenceFilter(rows,key){
+ return rows.filter(r=>key==='all'||(key==='sync'?r.gym.key!=='captured':key==='aged'?r.stats.key==='delayed'||r.stats.key==='stale':r.stats.key===key));
+}
 function renderCircleHome(parent,data,me,auth,live){
- const members=Array.isArray(data?.members)?data.members:[],now=Date.now();
+ const rosterAvailable=Array.isArray(data?.members),members=rosterAvailable?data.members:[],now=Date.now();
  const phase=make('div',null,parent,'sx-card fs-circle-phase');
  make('p','CURRENT FACTION PHASE',phase,'sx-caption');
  const status=make('strong',phaseName(me.war?.phase),phase,'sx-number');status.style.color=phaseColor(me.war?.phase);
  make('p',phaseCountdown(me.war?.next)||'No verified phase change scheduled',phase,'sx-caption');
  const grid=make('div',null,parent,'fs-member-grid');
- const known=members.filter(m=>Number.isFinite(m.stats?.total));
- const fresh=members.filter(m=>statEvidence(m.stats,now).key==='fresh');
+ const rows=circleEvidenceRows(members,now);
+ const known=rows.filter(r=>r.stats.key!=='unknown');
+ const fresh=circleEvidenceFilter(rows,'fresh'),aged=circleEvidenceFilter(rows,'aged'),missing=circleEvidenceFilter(rows,'unknown'),needsSync=circleEvidenceFilter(rows,'sync');
  const gym=members.filter(m=>Number.isFinite(m.gymGains?.total));
- const needsSync=members.filter(m=>gymHealthLabel(m.gymGains?.health,now).key!=='captured');
- const goMembers=activity=>{rosterActivityView=activity;void selectFeature('stats_all')};
+ const goMembers=activity=>{if(!live()||!allowedFeature('stats_all'))return;rosterActivityView=activity;void selectFeature('stats_all')};
+ const count=n=>rosterAvailable?fmt(n):'--';
  const tile=(label,value,color,note,action)=>{const t=memberTile(grid,label,value,color,note);if(action)button('View',t.card,action);};
- tile('Current members',fmt(members.length),'#38bdf8','Verified roster',()=>goMembers(false));
- tile('Verified stat subtotal',known.length?fmt(known.reduce((n,m)=>n+m.stats.total,0)):'--','#38bdf8',known.length+' / '+members.length+' members',()=>goMembers(false));
- tile('7-day logged gains',gym.length?'+'+fmt(gym.reduce((n,m)=>n+m.gymGains.total,0)):'--','#4ade80',gym.length+' / '+members.length+' members',()=>goMembers(false));
- tile('Fresh stat readings',fmt(fresh.length),'#38bdf8','Within 45 minutes',()=>goMembers(false));
- tile('Gym sync review',fmt(needsSync.length),'#fbbf24','Data collection, not inactivity',()=>goMembers(false));
- tile('Missing battle stats',fmt(members.length-known.length),'#fbbf24','Missing is not zero',()=>goMembers(false));
+ const showEvidence=key=>{
+  if(!live()||!rosterAvailable)return;
+  evidence.open=true;filter.value=key;drawEvidence();
+  evidence.scrollIntoView({block:'nearest'});
+ };
+ tile('Current members',count(members.length),'#38bdf8','Verified roster',()=>goMembers(false));
+ tile('Verified stat subtotal',known.length?fmt(known.reduce((n,r)=>n+r.member.stats.total,0)):'--','#38bdf8',known.length+' / '+count(members.length)+' members',()=>showEvidence('all'));
+ tile('7-day logged gains',gym.length?'+'+fmt(gym.reduce((n,m)=>n+m.gymGains.total,0)):'--','#4ade80',gym.length+' / '+count(members.length)+' members',()=>{if(live()&&allowedFeature('circle_development')){circleReviewMode='all';void selectFeature('circle_development')}else goMembers(false)});
+ tile('Fresh stat readings',count(fresh.length),'#4ade80','Within 45 minutes',()=>showEvidence('fresh'));
+ tile('Delayed / stale stats',count(aged.length),aged.length?'#fbbf24':'#94a3b8','Older than 45 minutes',()=>showEvidence('aged'));
+ tile('Missing battle stats',count(missing.length),'#94a3b8','Missing is not zero',()=>showEvidence('unknown'));
+ tile('Gym sync review',count(needsSync.length),'#94a3b8','Collection status, not inactivity',()=>showEvidence('sync'));
+ if(!rosterAvailable)make('p','Roster data unavailable. Member totals and coverage are unknown.',parent,'sx-warn');
+ const evidence=make('details',null,parent,'sx-card');
+ make('summary','Data coverage & sync diagnostics',evidence);
+ make('p','Collection problems and missing evidence are not member performance flags.',evidence,'sx-caption');
+ const filter=caseSelect(evidence,'Show',[['all','All members'],['fresh','Fresh stats'],['aged','Delayed / stale stats'],['unknown','Missing stats'],['sync','Gym sync review']],'all');
+ const query=make('input',null,evidence);query.type='search';query.placeholder='Find member or ID';query.style.width='100%';
+ const results=make('div',null,evidence);
+ function drawEvidence(){
+  if(!live())return;
+  results.replaceChildren();
+  if(!rosterAvailable){make('p','Roster unavailable.',results,'sx-caption');return}
+  const q=query.value.trim().toLowerCase(),shown=circleEvidenceFilter(rows,filter.value).filter(r=>!q||String(r.member.name||'').toLowerCase().includes(q)||String(r.member.id).includes(q));
+  shown.sort((a,b)=>String(a.member.name||'').localeCompare(String(b.member.name||'')));
+  make('p',shown.length+' / '+members.length+' members',results,'sx-caption');
+  const fragment=document.createDocumentFragment();
+  for(const r of shown){
+   const row=make('div',null,fragment,'sx-card');
+   const title=make('div',null,row,'sx-row');link(r.member.name||String(r.member.id),'profiles.php?XID='+r.member.id,title);
+   make('span',r.stats.key==='unknown'?'Unknown':r.stats.key[0].toUpperCase()+r.stats.key.slice(1),title,r.stats.key==='fresh'?'sx-good':r.stats.key==='unknown'?'sx-caption':'sx-warn');
+   make('p','Stats: '+r.stats.label+' / Gym: '+r.gym.label,row,'sx-caption');
+  }
+  results.append(fragment);
+  if(!shown.length)make('p','No matching members.',results,'sx-caption');
+ }
+ filter.onchange=drawEvidence;query.oninput=drawEvidence;evidence.ontoggle=()=>{if(evidence.open)drawEvidence()};
  const review=make('div',null,parent,'sx-card');make('h3','Quick review',review);
  button('Daily activity',review,()=>{rosterDays=1;goMembers(true)},'sx-primary');
  if(allowedFeature('circle_development'))button('Growth & attention',review,()=>void selectFeature('circle_development'));
@@ -1621,10 +1659,12 @@ function renderCircleHome(parent,data,me,auth,live){
     const g=make('div',null,content,'fs-member-grid');
     for(const c of h.components){const t=memberTile(g,c.key[0].toUpperCase()+c.key.slice(1),Number.isFinite(c.score)?c.score+'%':c.eligible?'Unknown':'Not targeted','#38bdf8',c.known+'/'+c.eligible+' evidenced');t.card.title=c.label}
     make('p',h.method,content,'sx-caption');
-    const flagged=report.members?.filter(m=>m.actions?.length)||[];
-    make('h3','Attention required / '+flagged.length,content);
-    for(const m of flagged.slice(0,5)){const row=make('div',null,content,'sx-row');link(m.name,'profiles.php?XID='+m.id,row);make('span',m.actions.map(a=>a.text).join(' / '),row,'sx-warn')}
-    if(!flagged.length)make('p','No evidence-backed flags. Missing data is not proof of compliance.',content,'sx-caption');
+    const hasReview=Array.isArray(report.members),flagged=hasReview?report.members.filter(m=>Array.isArray(m.actions)&&m.actions.length).sort((a,b)=>b.actions.length-a.actions.length||String(a.name).localeCompare(String(b.name))):[];
+    make('h3','Attention required / '+(hasReview?flagged.length:'Unknown'),content);
+    for(const m of flagged.slice(0,5)){const row=make('div',null,content,'sx-card');link(m.name,'profiles.php?XID='+m.id,row);for(const a of m.actions)make('p',a.text,row,'sx-warn')}
+    if(!hasReview)make('p','Member review evidence unavailable.',content,'sx-caption');
+    else if(!flagged.length)make('p','No evidence-backed flags. Missing data is not proof of compliance.',content,'sx-caption');
+    if(allowedFeature('circle_development'))button('Open member review',content,()=>{if(!live())return;circleReviewMode='attention';circleReviewQuery='';void selectFeature('circle_development')},'sx-primary');
     const details=make('details',null,content,'sx-card');make('summary','Full development review',details);details.ontoggle=()=>{if(details.open&&live()&&details.childElementCount===1)renderDevelopment(details,report)};
    }catch(e){if(!live())return;if(e.status===401||e.status===403){invalidateConnection();drawIdentity();return}content.replaceChildren();make('p','Health report unavailable.',content,'sx-caption');button('Retry',content,()=>void load())}
   };
