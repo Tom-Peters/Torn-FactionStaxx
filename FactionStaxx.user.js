@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.76
+// @version      0.3.77
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.76: sortable Inner Circle roster comparison and evidence-focused review filters.
+// Release 0.3.77: Inner Circle growth review queue, coverage-aware comparison and direct member navigation.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.76';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.77';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -233,7 +233,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.76',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.77',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -769,7 +769,7 @@ function resetCircleRosterQueries(){circleRosterQueries.details='';circleRosterQ
 
 const fmt=n=>typeof n==='number'&&Number.isFinite(n)?Math.round(n).toLocaleString('en-GB'):'\u2014';
 const stamp=n=>typeof n==='number'&&Number.isFinite(n)?new Date(n).toISOString().slice(0,16).replace('T',' ')+' TCT':'Unknown';
-function clearFeatureAccess(){if(!innerCircleMember(verified)||!session?.token||session.expires<=Date.now()){setCircleExpanded(false);expandCircle.hidden=true;}memberLogView=null;memberActivityView=null;memberCoachView=null;resetCircleRosterQueries();featureEpoch++;activeFeature=null;circleMemberId=null;circleMemberDays=7;circleMemberFrom='stats_all';intelPlayer='';casePlayer=null;caseQuery='';caseFilter='open';featureHost.hidden=true;mobileCircleNav.hidden=true;mobileCircleNav.replaceChildren();root.classList.remove('fs-circle-mobile-ready');featureTabs.replaceChildren();featureBody.replaceChildren()}
+function clearFeatureAccess(){if(!innerCircleMember(verified)||!session?.token||session.expires<=Date.now()){setCircleExpanded(false);expandCircle.hidden=true;}memberLogView=null;memberActivityView=null;memberCoachView=null;resetCircleRosterQueries();circleReviewQuery='';featureEpoch++;activeFeature=null;circleMemberId=null;circleMemberDays=7;circleMemberFrom='stats_all';intelPlayer='';casePlayer=null;caseQuery='';caseFilter='open';featureHost.hidden=true;mobileCircleNav.hidden=true;mobileCircleNav.replaceChildren();root.classList.remove('fs-circle-mobile-ready');featureTabs.replaceChildren();featureBody.replaceChildren()}
 function allowedFeature(k){
  if(!session?.token||session.expires<=Date.now())return false;
  if(k==='circle_summary')return innerCircleMember(verified)&&['stats_all','activity_all','reports','review'].every(p=>verified.permissions?.includes(p));
@@ -2258,45 +2258,74 @@ function renderFactionResources(parent,data,fresh){
  mode.onchange=draw;search.oninput=draw;sort.onchange=draw;draw();
  make('p','Current-member totals exclude former members. Item costs are estimated replacement values; unknown source, unpriced items, withdrawals and points are not added. Matching daily faction-item observations use the larger count, not their sum. Missing evidence and unmatched item names may affect totals.',parent,'sx-caption');
 }
-let circleReviewMode='all',circleReviewSort='attention',circleReviewQuery='';
+let circleReviewMode='all',circleReviewSort='attention',circleReviewQuery='',circleReviewLayout='cards',circleReviewReverse=false;
+function growthReviewModel(m){
+ const r=m.rolling||{},c=m.consistency||{},g=m.growth||{},attention=Array.isArray(m.attention)?m.attention:[],gaps=Array.isArray(m.gaps)?m.gaps:[];
+ const nonnegative=n=>Number.isFinite(n)&&n>=0?n:null;
+ const comparable=Number.isFinite(r.met)&&Number.isFinite(r.eligible)&&r.eligible>0&&r.met>=0&&r.met<=r.eligible&&r.coverage===100;
+ const status=m.absent?'absence':attention.length?'attention':gaps.length||!comparable?'gaps':'clear';
+ return {status,attention:attention.length,gaps:gaps.length,compliance:comparable?r.met/r.eligible:null,met:nonnegative(r.met),eligible:nonnegative(r.eligible),coverage:nonnegative(r.coverage),streak:c.known>0?nonnegative(c.current):null,growth:nonnegative(g.captured),loggedDays:nonnegative(g.loggedDays),span:nonnegative(g.span),trend:Number.isFinite(m.trend)?m.trend:null,last:nonnegative(m.lastAction)};
+}
+function growthReviewMatches(m,v,mode){
+ return mode==='all'||(mode==='attention'?v.attention>0:mode==='gaps'?v.status==='gaps'||v.gaps>0:mode==='streaks'?v.streak!==null&&v.streak>=3:mode==='improving'?v.trend>0:mode==='declining'?v.trend<0:mode==='absence'?!!m.absent:mode==='clear'?v.status==='clear':false);
+}
+function compareGrowthReview(a,b,key,reverse,models){
+ const name=()=>String(a.name).localeCompare(String(b.name))||a.id-b.id;
+ if(key==='name')return (reverse?-1:1)*name();
+ const x=models.get(a.id),y=models.get(b.id);
+ if(key==='attention'){const rank={attention:0,gaps:1,clear:2,absence:3};const d=rank[x.status]-rank[y.status];return (reverse?-d:d)||y.attention-x.attention||y.gaps-x.gaps||name();}
+ const av=x[key],bv=y[key];if((av===null)!==(bv===null))return av===null?1:-1;
+ return av!==null&&av!==bv?(key==='last'?(reverse?bv-av:av-bv):(reverse?av-bv:bv-av)):name();
+}
 function renderCircleDevelopment(parent,data,fresh){
  if(!data?.summary||!Array.isArray(data.members)||!Array.isArray(data.members[0]?.gaps)&&data.members.length){make('p','Faction growth review requires the updated Worker.',parent,'sx-caption');return}
- const members=data.members,summary=data.summary;
+ const members=data.members.filter(m=>validId(m?.id)&&typeof m.name==='string'&&Array.isArray(m.attention)&&Array.isArray(m.gaps)),models=new Map(members.map(m=>[m.id,growthReviewModel(m)]));
  const banner=make('div',null,parent,'sx-card fs-circle-phase');make('strong','Member development',banner);make('p','Last 7 completed TCT days / '+phaseName(data.phase?.phase),banner,'sx-caption');
  if(data.paused)make('p','Training review alerts paused for the current phase. Historical outcomes remain visible.',banner,'sx-warn');
  const grid=make('div',null,parent,'fs-member-grid');
- const pick=mode=>{circleReviewMode=mode;draw()};
- for(const [label,value,color,mode] of [['Review',summary.attention,'#fbbf24','attention'],['Data gaps',summary.gaps,'#94a3b8','gaps'],['3+ day streak',summary.streaks,'#4ade80','streaks'],['Improving',summary.improving,'#4ade80','improving'],['Declining',summary.declining,'#fbbf24','declining'],['Approved absence',summary.absent,'#a78bfa','absence']]){
-  const tile=memberTile(grid,label,fmt(value),color);button('View',tile.card,()=>pick(mode));
+ const pick=mode=>{if(!fresh())return;circleReviewMode=mode;draw()};
+ for(const [label,color,mode] of [['Review','#fbbf24','attention'],['Data gaps','#94a3b8','gaps'],['3+ day streak','#4ade80','streaks'],['Improving','#4ade80','improving'],['Declining','#fbbf24','declining'],['Approved absence','#a78bfa','absence']]){
+  const tile=memberTile(grid,label,fmt(members.filter(m=>growthReviewMatches(m,models.get(m.id),mode)).length),color);button('View',tile.card,()=>pick(mode));
  }
- const search=make('input',null,parent);search.type='search';search.placeholder='Find member or ID';search.value=circleReviewQuery;search.style.width='100%';
- const choices=[['all','Everyone'],['attention','Needs review'],['gaps','Data gaps'],['streaks','Training streaks'],['improving','Improving'],['declining','Declining'],['absence','Approved absence']];
+ const search=make('input',null,parent);search.type='search';search.placeholder='Find member or ID';search.value=circleReviewQuery;search.autocomplete='off';search.setAttribute('aria-label','Find development review member');search.style.width='100%';
+ const choices=[['all','Everyone'],['attention','Needs review'],['gaps','Data gaps'],['streaks','Training streaks'],['improving','Improving'],['declining','Declining'],['absence','Approved absence'],['clear','No current flags']];
  const filters=make('div',null,parent,'sx-tabs'),tabs=choices.map(([key,label])=>[key,button(label,filters,()=>pick(key))]);
- const sort=caseSelect(parent,'Sort by',[['attention','Review priority'],['growth','Captured 28-day gains'],['streak','Gym streak'],['compliance','Verified days met'],['last','Last Torn action'],['name','Name A-Z']],circleReviewSort);
+ const sort=caseSelect(parent,'Sort by',[['attention','Review priority'],['growth','Captured 28-day gains'],['streak','Gym streak'],['compliance','Verified days met'],['coverage','Objective evidence coverage'],['trend','Weekly trend'],['last','Last Torn action'],['name','Name A-Z']],circleReviewSort);
+ const controls=make('div',null,parent,'sx-tabs'),layouts=[['cards',button('Review cards',controls,()=>{if(fresh()){circleReviewLayout='cards';draw()}})],['table',button('Compare table',controls,()=>{if(fresh()){circleReviewLayout='table';draw()}})]];
+ const direction=button('Reverse sort',controls,()=>{if(fresh()){circleReviewReverse=!circleReviewReverse;draw()}});
+ const reset=button('Clear filters',controls,()=>{if(!fresh())return;circleReviewMode='all';circleReviewQuery='';search.value='';sort.value=circleReviewSort='attention';circleReviewReverse=false;draw()});
+ const count=make('p','',parent,'sx-caption');count.setAttribute('role','status');
  const results=make('div',null,parent);
- const metric=m=>sort.value==='growth'?m.growth?.captured:sort.value==='streak'?m.consistency?.current:sort.value==='compliance'?m.rolling?.coverage===100&&m.rolling.eligible>0?m.rolling.met/m.rolling.eligible:null:sort.value==='last'?m.lastAction:sort.value==='attention'?m.attention.length:null;
- const matches=m=>circleReviewMode==='all'||(circleReviewMode==='attention'?m.attention.length>0:circleReviewMode==='gaps'?m.gaps.length>0:circleReviewMode==='streaks'?m.consistency?.current>=3:circleReviewMode==='improving'?m.trend>0:circleReviewMode==='declining'?m.trend<0:m.absent);
+ const matches=m=>growthReviewMatches(m,models.get(m.id),circleReviewMode);
  function draw(){
   if(!fresh())return;
   for(const [key,b] of tabs)b.setAttribute('aria-pressed',String(key===circleReviewMode));
   const q=search.value.trim().toLowerCase();
   const shown=members.filter(m=>matches(m)&&(!q||m.name.toLowerCase().includes(q)||String(m.id).includes(q)));
-  shown.sort((a,b)=>{
-   if(sort.value==='name')return a.name.localeCompare(b.name);
-   const x=metric(a),y=metric(b);
-   if(Number.isFinite(x)!==Number.isFinite(y))return Number.isFinite(x)?-1:1;
-   return (Number.isFinite(x)&&Number.isFinite(y)?sort.value==='last'?x-y:y-x:0)||a.name.localeCompare(b.name);
-  });
-  results.replaceChildren();make('p',shown.length+' / '+members.length+' members',results,'sx-caption');
+  shown.sort((a,b)=>compareGrowthReview(a,b,sort.value,circleReviewReverse,models));
+  for(const [key,b] of layouts)b.setAttribute('aria-pressed',String(key===circleReviewLayout));
+  direction.setAttribute('aria-pressed',String(circleReviewReverse));direction.textContent=circleReviewReverse?'Reversed sort':'Default sort';
+  reset.disabled=!q&&circleReviewMode==='all'&&sort.value==='attention'&&!circleReviewReverse;
+  count.textContent=shown.length+' / '+members.length+' members shown';results.replaceChildren();
+  if(!shown.length){make('p','No matching members.',results,'sx-caption');return;}
+  if(circleReviewLayout==='table'){
+   make('p','7-day compliance is ranked only with full evidence. 28-day gains are captured totals, not an efficiency ranking.',results,'sx-caption');
+   const wrap=mobileTableWrap(results,'Member development comparison'),table=make('table',null,wrap,'fs-roster-table fs-wide-table fs-roster-compare'),head=make('tr',null,make('thead',null,table));
+   for(const [key,label] of [['name','Member'],['attention','Review'],['compliance','7d met'],['coverage','Evidence'],['streak','Streak'],['growth','28d gain'],['trend','Trend']]){const th=make('th',null,head);th.scope='col';button(label+(sort.value===key?' *':''),th,()=>{if(!fresh())return;circleReviewReverse=sort.value===key?!circleReviewReverse:false;sort.value=circleReviewSort=key;draw()});}
+   const body=make('tbody',null,table);for(const m of shown){const v=models.get(m.id),tr=make('tr',null,body),name=make('td',null,tr);link(m.name,'profiles.php?XID='+m.id,name);circleMemberButton(name,m.id,'circle_development',fresh,'Intel');
+    const statuses={absence:'Approved absence',attention:v.attention+' review',gaps:'Evidence gaps',clear:'No current flags'};
+    for(const [value,tone] of [[statuses[v.status],v.status==='attention'?'warn':v.status==='clear'?'good':'unknown'],[v.compliance===null?'--':fmt(v.met)+'/'+fmt(v.eligible),v.compliance===null?'unknown':v.compliance===1?'good':'normal'],[v.coverage===null?'--':fmt(v.coverage)+'%',v.coverage===100?'good':'unknown'],[v.streak===null?'--':fmt(v.streak)+'d',v.streak===null?'unknown':v.streak>=3?'good':'normal'],[v.growth===null?'--':'+'+fmt(v.growth)+(v.loggedDays!==null&&v.span!==null?' ('+v.loggedDays+'/'+v.span+'d)':''),v.growth===null?'unknown':'normal'],[v.trend===null?'--':(v.trend>0?'+':'')+fmt(v.trend)+' pp',v.trend===null?'unknown':v.trend>0?'good':v.trend<0?'warn':'normal']]){const td=make('td',value,tr);td.dataset.tone=tone;}
+   }return;
+  }
   const fragment=document.createDocumentFragment();
   for(const m of shown){
-   const r=m.rolling||{},c=m.consistency||{},g=m.growth,eff=m.efficiency;
+   const r=m.rolling||{},c=m.consistency||{},g=m.growth,eff=m.efficiency,v=models.get(m.id);
    const card=make('details',null,fragment,'sx-card fs-member-detail fs-circle-member');
    const heading=make('summary',null,card),line=make('div',null,heading,'sx-row');
    make('strong',m.name,line);
-   make('span',m.absent?'Approved absence':m.attention.length?m.attention.length+' review':m.gaps.length?'Data gaps':'No current flags',line,m.attention.length?'sx-warn':m.gaps.length||m.absent?'sx-caption':'sx-good');
+   make('span',v.status==='absence'?'Approved absence':v.status==='attention'?v.attention+' review':v.status==='gaps'?'Evidence gaps':'No current flags',line,v.status==='attention'?'sx-warn':v.status==='clear'?'sx-good':'sx-caption');
    const summary=make('div',null,heading,'fs-circle-member-metrics');
-   for(const [label,value] of [['7d met',r.eligible?fmt(r.met)+'/'+fmt(r.eligible):'--'],['Gym streak',c.known?fmt(c.current)+'d':'--'],['28d gain',Number.isFinite(g?.captured)?'+'+fmt(g.captured):'--']]){const cell=make('span',null,summary);make('small',label,cell,'sx-caption');make('strong',value,cell)}
+   for(const [label,value] of [['7d met',v.compliance===null?'--':fmt(v.met)+'/'+fmt(v.eligible)],['Evidence',v.coverage===null?'--':fmt(v.coverage)+'%'],['Gym streak',v.streak===null?'--':fmt(v.streak)+'d'],['28d gain',v.growth===null?'--':'+'+fmt(v.growth)]]){const cell=make('span',null,summary);make('small',label,cell,'sx-caption');make('strong',value,cell)}
    card.ontoggle=()=>{
     if(!card.open||!fresh()||card.childElementCount>1)return;
     const content=make('div',null,card);circleMemberButton(content,m.id,'circle_development',fresh);link('Open Torn profile','profiles.php?XID='+m.id,content);
@@ -2325,7 +2354,7 @@ function renderCircleDevelopment(parent,data,fresh){
   results.append(fragment);
   if(!shown.length)make('p','No matching members.',results,'sx-caption');
  }
- search.oninput=()=>{circleReviewQuery=search.value;draw()};sort.onchange=()=>{circleReviewSort=sort.value;draw()};draw();
+ search.oninput=()=>{if(fresh()){circleReviewQuery=search.value;draw()}};sort.onchange=()=>{if(fresh()){circleReviewSort=sort.value;circleReviewReverse=false;draw()}};draw();
  make('p','Review flags are based on recorded evidence, not proof of misconduct. Streaks skip approved absences and non-training phases; unknown evidence interrupts a streak.',parent,'sx-caption');
 }
 function renderOwnDevelopment(parent,data,player){
@@ -2958,7 +2987,7 @@ async function selectFeature(k,force=false){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>{const route=hubOpener.getAttribute('data-staxx-route');hubOpener.removeAttribute('data-staxx-route');open(true);const feature=({'inbox':'inbox','priority-inbox':'inbox','briefing':'reports','development':'manage_faction'})[route];if(feature&&allowedFeature(feature))void selectFeature(feature)});hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.76');
+root.setAttribute('data-factionstaxx-version','0.3.77');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -3131,7 +3160,7 @@ async function resumeOrRecognize(){
  if(resume&&identityKeyProof!==resume.proof){writeSession(sessionCache,null);writeSession(resumeCache,null)}
  await recognize();
 }
-console.info('[FactionStaxx 0.3.76] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.3.77] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();void pollStatusBar()},1000);
 window.addEventListener('focus',()=>{if(memberLogView?.live())memberLogView.refresh()});
