@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.44
+// @version      0.3.45
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.44: shared leadership dashboard and personal server-synchronised layout.
+// Release 0.3.45: shared leadership dashboard and personal server-synchronised layout.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,10 +25,9 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.44';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.45';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
-const barHost=make('div',null,document.body,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
-document.body.prepend(barHost);
+const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
 const barOpen=button('FS',bar,()=>open(panel.hidden),'sx-primary');
 barOpen.setAttribute('aria-label','Open FactionStaxx');
@@ -46,6 +45,23 @@ const barHint=make('div','',barHost,'fs-top-hint');
 const barHide=button('\u00d7',bar,()=>{barHost.hidden=true;syncLauncher();try{localStorage.setItem('factionstaxx-bar-hidden','1')}catch{}});
 barHide.setAttribute('aria-label','Hide FactionStaxx status bar');
 function barEnabled(){try{return localStorage.getItem('factionstaxx-bar-hidden')!=='1'}catch{return true}}
+// Mount inside Torn's content, not above or over its native sticky header.
+// If Torn replaces the content during navigation, reattach to the new host.
+function statusBarAnchor(doc=document){
+ for(const selector of ['#mainContainer .content-wrapper','#mainContent','#main-content','main,[role="main"]']){
+  for(const node of doc.querySelectorAll(selector)){
+   if(node.isConnected&&!node.closest('#factionstaxx-root,#factionstaxx-status-host')&&node.getClientRects().length)return node;
+  }
+ }
+ return null;
+}
+function mountStatusBar(){
+ const host=statusBarAnchor();
+ if(host){if(barHost.parentElement!==host)host.prepend(barHost);}
+ else if(barHost.isConnected)barHost.remove();
+ syncLauncher();
+ return !!host;
+}
 function syncLauncher(){const visible=!barHost.hidden&&barHost.isConnected&&barEnabled()&&!!verified?.permissions?.includes('status_bar');toggle.hidden=visible;toggle.style.display=visible?'none':'block';barOpen.setAttribute('aria-expanded',String(!panel.hidden));}
 function hideBar(){barHost.hidden=true;barText.textContent='';barPlan.textContent='';barHint.textContent='';for(const v of Object.values(barValues))v.textContent='\u2014';toggle.textContent='FS';toggle.style.borderColor='';syncLauncher()}
 let barOrderText='',barObjectives=null,barFetchAt=0,barObjectiveAt=0,barPolling=false;
@@ -54,6 +70,7 @@ function updateBar(text){
  if(typeof text==='string')barOrderText=text;
  const phase=verified?.war?.phase||'unknown';
  barHost.hidden=!(barEnabled()&&statusBarAllowed());
+ if(!barHost.hidden)mountStatusBar();
  bar.style.borderBottomColor=phaseColor(phase);toggle.style.borderColor=phaseColor(phase);
  syncLauncher();paintStatusBar();
  if(!barHost.hidden)void pollStatusBar();
@@ -101,7 +118,7 @@ async function pollStatusBar(){
 }
 
 const panelFit=document.createElement('style');panelFit.textContent='#factionstaxx-root{top:24%;right:8px;width:min(390px,calc(100vw - 16px))}#factionstaxx-root[data-open="true"]{inset:0!important;width:100%!important;height:100dvh!important;display:flex;align-items:center;justify-content:center;pointer-events:auto;background:#0009;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}#factionstaxx-root[data-open="true"] .sx-launch{display:none!important}#factionstaxx-root .sx-panel{width:min(1100px,100%);height:100%;max-height:none!important;overflow-y:auto!important;overscroll-behavior:contain;scrollbar-gutter:stable}#factionstaxx-root .sx-header{position:sticky;top:-14px;background:#08192d;z-index:3;padding:10px 0 8px;border-bottom:1px solid #26374e}#factionstaxx-root .sx-header button{min-width:44px}#factionstaxx-root .sx-tabs{gap:6px}#factionstaxx-root .sx-tabs button{flex:0 1 auto}#factionstaxx-root[data-open="true"] .sx-scroll{max-height:none} @media(max-width:600px){#factionstaxx-root[data-open="true"]{padding:0}#factionstaxx-root .sx-panel{border-radius:0;border:0;padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));width:100%}#factionstaxx-root .sx-header{top:0}#factionstaxx-root .sx-tabs button{flex:1 1 auto}} @media(min-width:720px){#factionstaxx-root .sx-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}';panelFit.textContent+="/* Staxx suite shell v2 */#factionstaxx-root{--staxx-surface:#08192d;--staxx-card:#14243a;--staxx-header:#0b1c30;--staxx-accent:#38bdf8;--staxx-line:#2a4964;--staxx-muted:#a6b9cb;--staxx-text:#e8f6ff;--staxx-radius:12px;--staxx-gap:8px;--staxx-tap:44px;color-scheme:dark}#factionstaxx-root .sx-panel{background:var(--staxx-surface)!important;color:var(--staxx-text)}#factionstaxx-root .sx-header{background:var(--staxx-header)!important;border-color:var(--staxx-line)!important;gap:8px}#factionstaxx-root .sx-card{background:var(--staxx-card)!important;border-radius:var(--staxx-radius);border-color:var(--staxx-line)}#factionstaxx-root .sx-tabs{gap:var(--staxx-gap)!important;padding:8px!important;background:var(--staxx-header)!important;border-color:var(--staxx-line)!important}#factionstaxx-root .sx-tabs button{min-height:var(--staxx-tap)!important;border-radius:9px!important;font-weight:750;white-space:normal;overflow-wrap:anywhere;line-height:1.25}#factionstaxx-root .sx-tabs button[aria-pressed=\"true\"]{background:#155a82!important;border-color:var(--staxx-accent)!important;color:#fff!important;box-shadow:inset 0 0 0 1px var(--staxx-accent)}#factionstaxx-root .sx-header button{min-height:44px;min-width:44px;border-radius:9px}#factionstaxx-root .staxx-suite-home{font:700 12px/1.2 system-ui,sans-serif;background:#142f48;color:#e8f6ff;border:1px solid #396e93;border-radius:9px;padding:7px 9px;min-height:44px;min-width:44px;white-space:nowrap;cursor:pointer}#factionstaxx-root :is(button,a,input,select,textarea,summary):focus-visible{outline:2px solid #38bdf8!important;outline-offset:2px}#factionstaxx-root :is(input,select,textarea){max-width:100%;box-sizing:border-box}@media(max-width:600px){#factionstaxx-root .sx-header{padding:10px!important}#factionstaxx-root .sx-tabs button{font-size:12px!important}#factionstaxx-root .sx-card{min-width:0}}@media(prefers-reduced-motion:reduce){#factionstaxx-root *{scroll-behavior:auto!important;transition:none!important}}body:not(:has(#staxx-hub-root)) #factionstaxx-root .staxx-suite-home{display:none!important}";document.head.append(panelFit);
-const barSkin=document.createElement('style');barSkin.textContent='#factionstaxx-status-host{position:sticky;top:0;z-index:1000;max-width:100%;margin:0}#factionstaxx-status-host .sx-bar{min-height:36px;flex-wrap:nowrap}#factionstaxx-status-host .sx-bar button{min-height:30px;padding:4px 9px}#factionstaxx-status-host .sx-caption{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';barSkin.textContent+='#factionstaxx-status-host{background:#08192d;color:#e8f6ff;font:12px/1.2 system-ui,sans-serif;border-bottom:1px solid #2a4964;box-sizing:border-box}#factionstaxx-status-host .sx-bar{padding:4px 7px;gap:6px;min-height:30px;border:0}#factionstaxx-status-host .sx-bar button{min-height:27px;padding:3px 8px;font-size:11px}#factionstaxx-status-host .fs-top-main{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}#factionstaxx-status-host .fs-top-phase{font-weight:800;font-size:12px}#factionstaxx-status-host .fs-top-plan{font-size:10px;font-weight:700}#factionstaxx-status-host .fs-top-data{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:0 6px 3px}#factionstaxx-status-host .fs-top-cell{min-width:0;min-height:31px;background:#14243a;border:1px solid #233b52;border-radius:5px;padding:3px 2px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;overflow:hidden}#factionstaxx-status-host .fs-top-label{font-size:10px;color:#94a3b8;line-height:1}#factionstaxx-status-host .fs-top-value{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;color:#38bdf8;line-height:1.2}#factionstaxx-status-host .fs-top-hint{font-size:10px;color:#94a3b8;padding:0 8px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:360px){#factionstaxx-status-host .fs-top-data{grid-template-columns:repeat(3,minmax(0,1fr))}}';document.head.append(barSkin);
+const barSkin=document.createElement('style');barSkin.textContent='#factionstaxx-status-host{position:relative;top:auto;z-index:auto;width:100%;max-width:100%;margin:0 0 8px;flex:0 0 auto;grid-column:1/-1;clear:both;isolation:isolate}#factionstaxx-status-host[hidden]{display:none!important}#factionstaxx-status-host .sx-bar{min-height:36px;flex-wrap:nowrap}#factionstaxx-status-host .sx-bar button{min-height:30px;padding:4px 9px}#factionstaxx-status-host .sx-caption{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';barSkin.textContent+='#factionstaxx-status-host{background:#08192d;color:#e8f6ff;font:12px/1.2 system-ui,sans-serif;border-bottom:1px solid #2a4964;box-sizing:border-box}#factionstaxx-status-host .sx-bar{padding:4px 7px;gap:6px;min-height:30px;border:0}#factionstaxx-status-host .sx-bar button{min-height:27px;padding:3px 8px;font-size:11px}#factionstaxx-status-host .fs-top-main{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}#factionstaxx-status-host .fs-top-phase{font-weight:800;font-size:12px}#factionstaxx-status-host .fs-top-plan{font-size:10px;font-weight:700}#factionstaxx-status-host .fs-top-data{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:0 6px 3px}#factionstaxx-status-host .fs-top-cell{min-width:0;min-height:31px;background:#14243a;border:1px solid #233b52;border-radius:5px;padding:3px 2px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;overflow:hidden}#factionstaxx-status-host .fs-top-label{font-size:10px;color:#94a3b8;line-height:1}#factionstaxx-status-host .fs-top-value{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;color:#38bdf8;line-height:1.2}#factionstaxx-status-host .fs-top-hint{font-size:10px;color:#94a3b8;padding:0 8px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:360px){#factionstaxx-status-host .fs-top-data{grid-template-columns:repeat(3,minmax(0,1fr))}}';document.head.append(barSkin);
 
 let priorBodyOverflow=null;
 function open(v){
@@ -214,7 +231,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.44',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.45',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -454,7 +471,7 @@ function clearOrders(reason){
 const refresh=button('Refresh my orders',panel,()=>void load(),'sx-primary');refresh.style.width='100%';
 const status=make('p','Enter your war ID and member token.',panel,'sx-status');status.setAttribute('role','status');
 const results=make('div',null,panel);
-const nav=make('nav',null,panel,'sx-tabs');button('Show status bar',nav,()=>{try{localStorage.removeItem('factionstaxx-bar-hidden')}catch{};if(verified?.permissions?.includes('status_bar')&&barText.textContent){barHost.hidden=false;syncLauncher();}else status.textContent='Reconnect to restore the verified status bar.';});link('Faction / war','factions.php?step=your&type=1',nav);make('span','\u00b7',nav);link('Gym','gym.php',nav);
+const nav=make('nav',null,panel,'sx-tabs');button('Show status bar',nav,()=>{try{localStorage.removeItem('factionstaxx-bar-hidden')}catch{};if(verified?.permissions?.includes('status_bar')&&barText.textContent){barHost.hidden=false;mountStatusBar();}else status.textContent='Reconnect to restore the verified status bar.';});link('Faction / war','factions.php?step=your&type=1',nav);make('span','\u00b7',nav);link('Gym','gym.php',nav);
 war.oninput=()=>clearOrders('War ID changed. Refresh to verify.');token.oninput=()=>clearOrders('Credential changed. Refresh to verify.');
 function show(data){
  if(data.schema!==1||!Number.isSafeInteger(data.member)||!Array.isArray(data.targets))throw Error('Invalid member response');
@@ -1818,7 +1835,7 @@ async function selectFeature(k){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>{const route=hubOpener.getAttribute('data-staxx-route');hubOpener.removeAttribute('data-staxx-route');open(true);const feature=({'inbox':'inbox','priority-inbox':'inbox','briefing':'reports','development':'manage_faction'})[route];if(feature&&allowedFeature(feature))void selectFeature(feature)});hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.44');
+root.setAttribute('data-factionstaxx-version','0.3.45');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -1945,10 +1962,10 @@ const saved=readSession(identityCache);
 if(saved&&validId(saved.id)&&Number.isFinite(saved.at)&&Date.now()-saved.at<300000&&Date.now()>=saved.at){
  identity=saved;identityCheckedAt=0;identityName.textContent='Welcome, '+saved.name;identityNote.textContent='Last recognised account \u00b7 open FactionStaxx to verify again.';
 }
-console.info('[FactionStaxx 0.3.44] Launcher mounted; account verification is independent.');
+console.info('[FactionStaxx 0.3.45] Launcher mounted; account verification is independent.');
 // Let the launcher paint before starting optional account checks.
 setTimeout(()=>{void recognize()},250);
-setInterval(()=>{if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();void pollStatusBar()},1000);
+setInterval(()=>{if(!document.hidden&&!barHost.hidden&&statusBarAllowed())mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();void pollStatusBar()},1000);
 window.addEventListener('focus',()=>{if(memberLogView?.live())memberLogView.refresh()});
 document.addEventListener('fs:member-evidence',()=>memberCoachView?.draw());
 setInterval(()=>{updatePhaseCountdown();publishFactionActions();if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);

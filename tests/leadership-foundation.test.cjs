@@ -9,7 +9,7 @@ test('leadership layout preserves ordered subsets and rejects malformed data',()
  for(const widgets of [['bad'],['overview','overview'],null])assert.deepEqual(order({widgets}),['overview','weekly','attention','goals','reports']);
 });
 test('script version and PDA syntax are valid',()=>{
- assert.match(src,/@version\s+0\.3\.44/);
+ assert.match(src,/@version\s+0\.3\.45/);
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
  assert.doesNotThrow(()=>new Function(src.replaceAll('###PDA-APIKEY###','0123456789abcdef')));
 });
