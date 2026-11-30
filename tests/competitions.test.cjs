@@ -37,3 +37,10 @@ test('competition privacy disclosure distinguishes withdrawal, erasure and unpai
  assert.match(src,/Unpaid prizes remain recorded until paid/);
  assert.match(src,/unknown or copied messages may remain/);
 });
+
+test('withdrawal reaches the authenticated endpoint and Discord recovery confirms operator intent',()=>{
+ assert.match(src,/type:'withdraw_gym'/);
+ assert.match(src,/type:'resolve_delivery'/);
+ assert.match(src,/expectedUpdatedAt:issue.updatedAt/);
+ assert.match(src,/confirmed this message was not posted/);
+});

@@ -344,9 +344,10 @@ async function toggleGymConsent(){
  if(!identity?.member||!consentFor(identity.id))return;
  const id=identity.id,enabled=gymConsentFor(id);
  if(!enabled&&!confirm('Share actual gym training gains with authorised faction leadership? FactionStaxx will read only gym-category logs using your own PDA API key. The Worker normally retains gain, stat, timestamp, log ID and train/energy counts for 90 days; unfinished competitions may need longer. Competition scores may appear on faction leaderboards and Discord. No raw activity logs or API key are saved. You can disable collection or erase shared history.'))return;
+ if(enabled&&!confirm('Stop gym sharing? Your current competition entry will be excluded when the server receives the withdrawal. You cannot re-enter that competition.'))return;
  try{localStorage.setItem('factionstaxx-gym-consent-'+id,enabled?'0':'1')}catch{return}
- if(enabled&&!confirm('Stop gym sharing? Your current competition entry will be excluded when the server receives the withdrawal. You cannot re-enter that competition.')){try{localStorage.setItem('factionstaxx-gym-consent-'+id,'1')}catch{}return;}
- await recognize(true);
+ if(enabled&&verified?.competitionsEnabled===true&&session?.token){try{await v3('competitions','PUT',session.token,{type:'withdraw_gym'});}catch(e){identityNote.textContent='Sharing disabled locally; server withdrawal not confirmed. Reconnect to retry.';}}
+ lastSessionAttempt=0;await recognize(true);
  if(activeFeature==='personal')void selectFeature('personal');
 }
 const validId=v=>Number.isSafeInteger(v)&&v>0;
@@ -2971,7 +2972,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
   finally{busy=false;if(control.isConnected)control.disabled=false;}
  }
  const nav=make('div',null,host,'sx-tabs fs-period'),body=make('div',null,host);
- const tabs=[['overview','Overview',drawOverview],...(canManage?[['create','Create',drawCreate],['queue','Queue',drawQueue],['prizes','Prizes',drawPrizes]]:[]),['history','History',drawHistory]];
+ const tabs=[['overview','Overview',drawOverview],...(canManage?[['create','Create',drawCreate],['queue','Queue',drawQueue],['prizes','Prizes',drawPrizes],['delivery','Discord',drawDelivery]]:[]),['history','History',drawHistory]];
  function show(key){if(!fresh())return;body.replaceChildren();for(const b of nav.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.tab===key));tabs.find(t=>t[0]===key)?.[2](body);}
  for(const [key,label] of tabs){const b=button(label,nav,()=>show(key));b.dataset.tab=key;}
  function drawOverview(out){
@@ -3057,6 +3058,19 @@ function renderCompetitions(parent,data,me,auth,fresh){
   if(!pending.length)emptyState(out,'No outstanding prizes','Verified prize obligations will appear here.');
   for(const p of pending){const card=make('div',null,out,'sx-card');make('strong',p.title+(p.rank===null?' / History erased':' / #'+p.rank),card);link('Player '+p.player,'profiles.php?XID='+p.player,card);make('p',competitionMoney(p.prize),card);
    const b=button('Mark paid',card,()=>{if(fresh()&&confirm('Confirm '+competitionMoney(p.prize)+' already paid to player '+p.player+'?'))void save({type:'mark_paid',id:p.competition,player:p.player},b);},'sx-primary');}
+ }
+ function drawDelivery(out){
+  make('h3','Discord delivery review',out);
+  const issues=Array.isArray(data.deliveryIssues)?data.deliveryIssues:[];
+  make('p','Check the configured Discord channel before retrying. An uncertain request may already have posted.',out,'sx-caption');
+  if(!issues.length)emptyState(out,'No unresolved announcement deliveries','Rate limits are retried automatically; uncertain sends are not.');
+  for(const issue of issues){
+   const card=make('div',null,out,'sx-card');make('strong',issue.title,card);make('p',issue.eventKey+' / '+issue.state+' / '+stamp(issue.updatedAt),card,'sx-caption');
+   const actions=make('div',null,card,'sx-tabs');
+   for(const [decision,label,question] of [['retry','Retry','I checked Discord and confirmed this message was not posted. Retry?'],['skip','Skip','Close this delivery without sending another message?']]){
+    const b=button(label,actions,()=>{if(fresh()&&confirm(question))void save({type:'resolve_delivery',id:issue.competition,eventKey:issue.eventKey,decision,confirmed:true,expectedUpdatedAt:issue.updatedAt},b);});
+   }
+  }
  }
  function drawHistory(out){
   make('h3','Your competition career',out);
