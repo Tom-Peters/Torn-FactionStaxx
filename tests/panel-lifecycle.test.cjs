@@ -5,7 +5,7 @@ test('Faction panel publishes only real transitions and closes other tools befor
  const code=src.slice(src.indexOf('function open(v){'),src.indexOf("document.addEventListener('keydown'"));
  const events=[],panel={hidden:true},root={setAttribute(){}},toggle={setAttribute(){}},document={body:{style:{overflow:'auto'}},dispatchEvent(e){events.push([e.type,e.detail]);}};
  const CustomEvent=class{constructor(type,opts={}){this.type=type;this.detail=opts.detail;}};
- const open=new Function('panel','root','toggle','document','CustomEvent',"let priorBodyOverflow=null,verified=true,identityCheckedAt=Date.now();function syncLauncher(){}function renderFeatureAccess(){}function clearFeatureAccess(){}"+code+';return open;')(panel,root,toggle,document,CustomEvent);
+ const open=new Function('panel','root','toggle','document','CustomEvent',"let priorBodyOverflow=null,verified=true,identityCheckedAt=Date.now();function showAccountSettings(){}function syncLauncher(){}function renderFeatureAccess(){}function clearFeatureAccess(){}"+code+';return open;')(panel,root,toggle,document,CustomEvent);
  open(true);open(true);open(false);open(false);
  assert.deepEqual(events,[['staxx:closeall',undefined],['staxx:panel',{id:'faction',open:true}],['staxx:panel',{id:'faction',open:false}]]);
  assert.equal(document.body.style.overflow,'auto');

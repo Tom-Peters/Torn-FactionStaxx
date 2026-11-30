@@ -53,7 +53,7 @@ test('actual log gain display preserves unavailable values and keeps snapshots s
 });
 
 test('default gym sharing remembers an explicit opt-out',()=>{
- const fn=source.slice(source.indexOf('const gymChoice='),source.indexOf('async function toggleGymConsent('));
+ const fn=source.slice(source.indexOf('const gymChoice='),source.indexOf('const activityConsentFor='))+source.slice(source.indexOf('function chooseDefaultGymSharing('),source.indexOf('async function toggleGymConsent('));
  const map=new Map();let prompts=0,answer=false;
  const localStorage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
  const api=new Function('localStorage','confirm',fn+'return {chooseDefaultGymSharing,gymConsentFor}')(localStorage,()=>{prompts++;return answer});
@@ -101,7 +101,7 @@ test('planned phase countdown shows elapsed schedules as unavailable',()=>{
  assert.equal(countdown(null,0),'');
 });
 test('leadership workspace is permission-gated and exposes all planning controls',()=>{
- assert.match(source,/\['manage_faction','Leadership'\]/);
+ assert.match(source,/\['manage_faction','Overview'\]/);
  assert.match(source,/v3\('admin','GET',auth\)/);
  for(const operation of ['weekly_phases','role_settings','role_targets','member','absence'])assert.ok(source.includes(operation));
 });
@@ -183,4 +183,15 @@ test('leadership defaults to Home and uses the scoped overview endpoint',()=>{
  assert.match(source,/show\('Home',drawHome\)/);
  assert.match(source,/function renderLeadershipHome/);
  assert.match(source,/Open attention centre/);
+});
+
+test('Inner Circle starts in a permitted section for the verified player',()=>{
+ const code=source.slice(source.indexOf('function innerCircleMember('),source.indexOf('function renderFeatureAccess('));
+ const choose=new Function('verified','identity','localStorage','available',code+'return innerCircleStart(available)');
+ const player={id:12,groups:['inner_circle']},identity={id:12};
+ const prefs={getItem:key=>key==='factionstaxx-circle-start-12'?'reports':null};
+ assert.equal(choose(player,identity,prefs,[['stats_all'],['reports']]),'reports');
+ assert.equal(choose(player,identity,prefs,[['stats_all']]),'stats_all');
+ assert.equal(choose(player,{id:13},prefs,[['reports']]),null);
+ assert.equal(choose({...player,groups:['member']},identity,prefs,[['reports']]),null);
 });
