@@ -44,3 +44,28 @@ test('withdrawal reaches the authenticated endpoint and Discord recovery confirm
  assert.match(src,/expectedUpdatedAt:issue.updatedAt/);
  assert.match(src,/confirmed this message was not posted/);
 });
+
+test('gym withdrawal survives reloads and is cleared only after a confirmed server request',()=>{
+ const storage=new Map(),localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+ const helpers=src.slice(src.indexOf('const gymWithdrawalPending='),src.indexOf('const activityConsentFor='));
+ const {gymWithdrawalPending,setGymWithdrawalPending}=new Function('localStorage',helpers+';return {gymWithdrawalPending,setGymWithdrawalPending}')(localStorage);
+ assert.equal(gymWithdrawalPending(1),false);
+ setGymWithdrawalPending(1,true);assert.equal(gymWithdrawalPending(1),true);assert.equal(gymWithdrawalPending(2),false);
+ const reloaded=new Function('localStorage',helpers+';return gymWithdrawalPending')(localStorage);
+ assert.equal(reloaded(1),true);
+ setGymWithdrawalPending(1,false);assert.equal(reloaded(1),false);
+ assert.match(src,/if\(gymWithdrawalPending\(memberId\)\|\|\(force/);
+ assert.match(src,/if\(result\?\.saved===true\)setGymWithdrawalPending\(id,false\)/);
+ assert.match(src,/if\(!gymConsentFor\(memberId\)\)setGymWithdrawalPending\(memberId,false\)/);
+ assert.match(src,/if\(!enabled&&gymWithdrawalPending\(id\)\)/);
+ assert.match(src,/Retry withdrawal/);
+});
+test('competition flag changes invalidate the access view even if roles are unchanged',()=>{
+ const helper=src.match(/function accessSignature\(a\)\{[^\n]+\}/)[0];
+ const signature=new Function(helper+';return accessSignature')();
+ const access={id:1,groups:['member'],permissions:['personal','leaderboard']};
+ assert.notEqual(signature(access),signature({...access,competitionsEnabled:true}));
+ assert.equal(signature(access),signature({...access,permissions:[...access.permissions].reverse()}));
+ assert.match(src,/const sameAccess=previous&&accessSignature\(previous\)===accessSignature\(d\)/);
+ assert.match(src,/Competition scores and ranks may appear on faction leaderboards and Discord/);
+});
