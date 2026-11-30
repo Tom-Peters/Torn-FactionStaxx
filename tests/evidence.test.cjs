@@ -102,7 +102,9 @@ test('planned phase countdown shows elapsed schedules as unavailable',()=>{
 });
 test('leadership workspace is permission-gated and exposes all planning controls',()=>{
  assert.match(source,/\['manage_faction','Overview'\]/);
- assert.match(source,/v3\('admin','GET',auth\)/);
+ assert.match(source,/manage_faction:'admin'/);
+ assert.match(source,/const route=featureRoute\(k\)/);
+ assert.match(source,/if\(!allowedFeature\(k\)\)\{clearFeatureAccess\(\);return\}/);
  for(const operation of ['weekly_phases','role_settings','role_targets','member','absence'])assert.ok(source.includes(operation));
 });
 
