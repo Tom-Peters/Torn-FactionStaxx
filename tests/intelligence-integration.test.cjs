@@ -316,3 +316,24 @@ test('OC history uses recorded outcomes and never ranks missing or empty samples
  assert.match(src,/mobileTableWrap\(body,'Historical member role outcomes'\)/);
  assert.match(src,/\['lastCPR','Past CPR'\]/);
 });
+
+test('Strategic ranked metrics keep absent outcomes, zero wins and net wins distinct',()=>{
+ const code=src.slice(src.indexOf('function strategicWarMetrics('),src.indexOf('function renderStrategicWar('));
+ const {strategicWarMetrics,strategicWarMatches,strategicWarCompare}=new Function(code+';return {strategicWarMetrics,strategicWarMatches,strategicWarCompare}')();
+ const rows=[{player:1,name:'A',wins:0,conceded:2,outgoing:4,knownEnergy:0,unknownEnergy:2},{player:2,name:'B',wins:3,conceded:1,outgoing:4,knownEnergy:100,unknownEnergy:0},{player:3,name:'C'}];
+ const a=strategicWarMetrics(rows[0]),b=strategicWarMetrics(rows[1]),c=strategicWarMetrics(rows[2]);
+ assert.equal(a.winShare,0);assert.equal(a.net,-2);assert.equal(a.knownEnergy,0);assert.equal(b.winShare,.75);assert.equal(c.winShare,null);assert.equal(c.net,null);
+ assert.equal(strategicWarMetrics({wins:2,outgoing:1}).winShare,null);
+ assert.equal(strategicWarMetrics({wins:0,outgoing:0}).winShare,null);
+ assert.equal(strategicWarMatches(a,'energy-gap'),true);assert.equal(strategicWarMatches(b,'energy-gap'),false);
+ assert.equal(strategicWarMatches(a,'net-negative'),true);assert.equal(strategicWarMatches(c,'net-negative'),false);
+ assert.deepEqual(rows.slice().sort((a,b)=>strategicWarCompare(a,b,'winShare')).map(r=>r.player),[2,1,3]);
+ assert.deepEqual(rows.slice().sort((a,b)=>strategicWarCompare(a,b,'winShare',true)).map(r=>r.player),[1,2,3]);
+});
+test('Strategic war tables preserve archive caveats, guarded navigation and historical comparison',()=>{
+ assert.match(src,/mobileTableWrap\(area,'Ranked opposition history'\)/);
+ assert.match(src,/circleMemberButton\(name,m.player,'reports',live,'Intel'\)/);
+ assert.match(src,/Energy covers archived ranked encounters only/);
+ assert.match(src,/multiple wars against the same faction may be combined/);
+ assert.match(src,/A negative net win count is not proof of poor performance/);
+});
