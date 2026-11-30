@@ -337,3 +337,32 @@ test('Strategic war tables preserve archive caveats, guarded navigation and hist
  assert.match(src,/multiple wars against the same faction may be combined/);
  assert.match(src,/A negative net win count is not proof of poor performance/);
 });
+
+test('Explicit cache invalidation detaches pending reads and writes invalidate both sides',async()=>{
+ const code=src.slice(src.indexOf('function clearPageCache('),src.indexOf('async function v3Request('));
+ let calls=[],resolve;
+ const run=new Function('v3Request','clearTimeout',`const featureCache=new Map(),featurePending=new Map(),inFlightReads=new Map();let featureCacheRevision=0,featurePrefetchTimer=null; `+code+';return {v3,clearPageCache,revision:()=>featureCacheRevision}')((route,method)=>{calls.push([route,method]);return method==='POST'?new Promise(r=>{resolve=r}):Promise.resolve(calls.length)},()=>{});
+ await Promise.all([run.v3('me','GET','a'),run.v3('me','GET','a')]);assert.equal(calls.length,1);
+ const write=run.v3('test','POST','a');assert.equal(run.revision(),1);resolve(1);await write;assert.equal(run.revision(),2);
+ run.clearPageCache();assert.equal(run.revision(),3);await run.v3('me','GET','a');assert.equal(calls.length,3);
+ assert.match(src,/inFlightReads.clear\(\);clearTimeout\(featurePrefetchTimer\)/);
+});
+test('OC readiness expiry changes the local signature without requesting data',()=>{
+ const code=src.slice(src.indexOf('function ocSnapshotFresh('),src.indexOf('function renderOCIntel('));
+ const sig=new Function(code+';return ocReadinessSignature')();
+ const data={fresh:true,activeAt:1000,crimes:[{status:'planning',ready:1200,expires:1300,slots:[{occupied:true}]}]};
+ assert.equal(sig(data,1100),sig(data,1199));
+ assert.equal(sig(data,1200),JSON.stringify([true,'ready']));
+ assert.equal(sig(data,1300),JSON.stringify([true,'expired']));
+ assert.equal(sig(data,2801),JSON.stringify([false,'stale']));
+ assert.match(src,/if\(ocReadinessView&&!ocReadinessView.tick\(\)\)ocReadinessView=null/);
+});
+test('Navigation ignores detached period controls and checks full access signatures',()=>{
+ const code=src.slice(src.indexOf('function periodButtons('),src.indexOf('const caseStates='));
+ const controls=[];const changes=[];const row={isConnected:true};
+ const run=new Function('make','button',code+';return periodButtons')(()=>row,(label,parent,click)=>{const b={click,setAttribute:()=>{}};controls.push(b);return b});
+ run({},[[1,'Today'],[7,'7d']],1,v=>changes.push(v));controls[0].click();controls[1].click();row.isConnected=false;controls[1].click();assert.deepEqual(changes,[7]);
+ assert.match(src,/const changed=accessSignature\(me\)!==accessSignature\(verified\)/);
+ assert.match(src,/if\(activeFeature!==current\)return;/);
+ assert.match(src,/if\(fresh\(\)\)void selectFeature\(k,true\)/);
+});
