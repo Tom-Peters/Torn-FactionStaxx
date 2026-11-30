@@ -25,3 +25,21 @@ test('Published script survives Torn PDA quote normalization and key substitutio
  assert.doesNotThrow(()=>new Function(normalized));
  assert.doesNotThrow(()=>new Function('(function(){\n'+normalized+'\n})();'));
 });
+
+test('Resource sharing defaults on only for connected members and preserves explicit opt-out',()=>{
+ const code=src.match(/const resourceConsentFor=id=>\{[^\n]+\};/)[0];
+ const check=(choice,connected=true)=>new Function('validId','consentFor','localStorage',code+';return resourceConsentFor(1)')(id=>id===1,()=>connected,{getItem:()=>choice});
+ assert.equal(check(null),true);
+ assert.equal(check('1'),true);
+ assert.equal(check('0'),false);
+ assert.equal(check(null,false),false);
+});
+test('Status bar counts active objectives and never uses yesterday or training goals during war',()=>{
+ const code=src.slice(src.indexOf('function statusObjectiveSummary('),src.indexOf('function paintStatusBar('));
+ const summary=new Function(code+';return statusObjectiveSummary')();
+ const day=86400000,now=day+1000;
+ assert.deepEqual(summary({day,phase:'training',fields:[{target:5,met:true},{target:3,met:false},{target:0,met:false}]},now),{text:'1/2',remaining:1});
+ assert.equal(summary({day:0,phase:'training',fields:[]},now),null);
+ assert.equal(summary({day,phase:'war'},now).text,'Paused');
+ assert.equal(summary({day,phase:'training',absent:true},now).text,'Paused');
+});
