@@ -3144,7 +3144,7 @@ async function selectFeature(k,force=false){
     for(const m of filtered){
      const c=make('details',null,rows,'sx-card');c.style.marginBottom='6px';
      const summary=make('summary',null,c,circle?'fs-roster-card-summary':''),value=metric==='gymGain'?m.gymGains?.total:metric==='name'?m.stats?.total:m.stats?.[metric];
-     summary.style.cursor='pointer';const top=circle?make('div',null,summary,'fs-roster-card-top'):summary;make('strong',String(m.name),top);if(circle)make('span','Details ›',top,'sx-caption');
+     summary.style.cursor='pointer';const top=circle?make('div',null,summary,'fs-roster-card-top'):summary;make('strong',String(m.name),top);if(circle)make('span','Details \u203a',top,'sx-caption');
      if(circle){const metricGrid=make('div',null,summary,'fs-roster-card-metrics');for(const [label,n,color] of [['Total stats',circleRosterMetric(m,'total',evidence.get(m.id)),'#38bdf8'],['Gym log gains',circleRosterMetric(m,'gymGain',evidence.get(m.id)),'#4ade80']]){const tile=make('div',null,metricGrid);make('span',label,tile,'sx-caption');const v=make('strong',n===null?fmt(null):(label==='Gym log gains'?'+':'')+fmt(n),tile);v.style.color=n===null?'#a6b9cb':color;}const state=m.status&&m.status!=='Okay'?m.status:m.actionStatus;if(state){const indicator=make('span',' / '+state,summary,state==='Online'?'sx-good':/Hospital|Jail|Travel/i.test(state)?'sx-warn':'sx-caption');indicator.title='Last collected roster status'}}
      if(circle&&!['total','name'].includes(metric))make('div',sort.selectedOptions[0].textContent+' '+(metric==='at'?stamp(value):fmt(value)),summary,'sx-caption');
      if(!circle)
