@@ -227,7 +227,7 @@ test('Roster comparison sorts verified evidence and keeps missing readings last 
 test('Inner Circle comparison shares filters, links and authorised roster navigation',()=>{
  assert.match(src,/if\(circle&&rosterLayout==='comparison'\)/);
  assert.match(src,/mobileTableWrap\(rows,'Faction battle stats and gym gain comparison'\)/);
- assert.match(src,/circleMemberButton\(name,m.id,'stats_all',fresh,'Intel'\)/);
+ assert.match(src,/circleMemberButton\(line,m.id,'stats_all',fresh,'Intel'\)/);
  assert.match(src,/if\(circle\)return compareCircleRoster\(a,b,metric,reversed,evidence\)/);
  assert.match(src,/layout:rosterLayout/);
  assert.match(src,/Missing values sort last/);
@@ -385,7 +385,8 @@ test('Comparison presets expose all existing columns and keep member identity vi
  assert.deepEqual(circleCompareColumns('overview').map(([k])=>k),['name','total','gymGain','at']);
  assert.deepEqual(circleCompareColumns('attributes').map(([k])=>k),['name','total','strength','defense','speed','dexterity']);
  assert.deepEqual(circleCompareColumns('all'),all);assert.deepEqual(circleCompareColumns('unexpected'),circleCompareColumns('overview'));
- assert.match(src,/visibleColumns=circleCompareColumns\(compareView\)/);
+ assert.match(src,/visibleColumns=compareView==='live'&&canReadRosterResources/);
+ assert.match(src,/\.\.\.circleCompareColumns\(compareView\)/);
  assert.match(src,/visibleColumns.slice\(1\)/);
  assert.match(src,/layout:rosterLayout,compareView/);
 });
@@ -415,4 +416,10 @@ test('Retired messaging is inaccessible while operational notifications remain',
  assert.doesNotMatch(src,/renderInbox|drawCommunications|inboxNotice|messageNotice|priority-inbox/);
  for(const action of ['briefing','development','orders'])assert.ok(src.includes("flags.push('"+action+"')"));
  assert.match(src,/function drawRoutines\(/);
+});
+
+test('Daily adoption report is disclosed and independent of optional sharing',()=>{
+ assert.match(src,/daily leadership-only Discord adoption report/);
+ assert.match(src,/acknowledged:true,adoptionNotice:true,gymLogConsent:/);
+ assert.match(src,/refreshAdoptionNotice\(\)/);
 });

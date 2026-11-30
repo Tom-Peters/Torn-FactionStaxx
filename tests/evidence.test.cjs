@@ -85,10 +85,11 @@ test('full-screen workspace has explicit open state, close and scroll restoratio
 
 test('phase recommendation preserves war, recovery, absence and missing evidence boundaries',()=>{
  const fn=source.slice(source.indexOf('function phaseRecommendation('),source.indexOf('let recommendationAt='));
- const recommend=new Function(fn+'return phaseRecommendation')();
+ const recommend=new Function('showAbsenceApprovals',fn+'return phaseRecommendation')(false);
  assert.match(recommend('war',['skull'],{current:100},null,null).title,/Black Skull/);
  assert.match(recommend('training',[],{current:100},{strength:1,defense:2,speed:3,dexterity:4},{fields:[{key:'gym',actual:20,target:750,met:false}]}).detail,/Lowest recorded stat: strength/);
- assert.equal(recommend('training',[],null,null,{absent:true}).title,'Approved absence');
+ assert.equal(recommend('training',[],null,null,{absent:true}).title,'Objectives paused');
+ const withAbsences=new Function('showAbsenceApprovals',fn+'return phaseRecommendation')(true);assert.equal(withAbsences('training',[],null,null,{absent:true}).title,'Approved absence');
  assert.equal(recommend('unknown',[],null,null,null).title,'Verify faction phase');
  assert.match(recommend('recovery',[],null,null,null).title,/Recover/);
 });
@@ -176,7 +177,7 @@ test('training plans suppress energy advice in war and show active estimates',()
  const fn=source.slice(source.indexOf('function renderTrainingPlan('),source.indexOf('function renderLeadershipHome('));
  const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[]};if(parent)parent.children.push(n);return n};
  const fmt=n=>Number.isFinite(n)?String(n):'Unknown';
- const render=new Function('make','fmt','featureCard',fn+'return renderTrainingPlan')(make,fmt,(p,l,v)=>make('div',l+': '+v,p));
+ const render=new Function('make','fmt','featureCard','showAbsenceApprovals',fn+'return renderTrainingPlan')(make,fmt,(p,l,v)=>make('div',l+': '+v,p),false);
  const paused=make('div');render(paused,{days:30,target:1000,state:'paused',dailyEnergy:500});assert.match(JSON.stringify(paused),/Training paused/);assert.doesNotMatch(JSON.stringify(paused),/Estimated gym E/);
  const active=make('div');render(active,{days:30,daysRemaining:10,target:1000,state:'active',dailyGain:100,dailyEnergy:50});assert.match(JSON.stringify(active),/Days remaining: 10/);assert.match(JSON.stringify(active),/Estimated gym E\/day: 50/);
 });
