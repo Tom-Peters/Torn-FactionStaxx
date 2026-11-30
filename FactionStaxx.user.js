@@ -284,6 +284,9 @@ const writeSession=(k,v)=>{try{if(v===null)sessionStorage.removeItem(k);else ses
 const consentFor=id=>{try{return localStorage.getItem('factionstaxx-consent-'+id)===SESSION_POLICY}catch{return false}};
 const gymChoice=id=>{try{return localStorage.getItem('factionstaxx-gym-consent-'+id)}catch{return null}};
 const gymConsentFor=id=>gymChoice(id)==='1';
+const gymWithdrawalPending=id=>{try{return localStorage.getItem('factionstaxx-gym-withdrawal-'+id)==='1'}catch{return false}};
+function setGymWithdrawalPending(id,pending){try{if(pending)localStorage.setItem('factionstaxx-gym-withdrawal-'+id,'1');else localStorage.removeItem('factionstaxx-gym-withdrawal-'+id)}catch{}}
+
 const activityConsentFor=id=>{try{return validId(id)&&consentFor(id)&&localStorage.getItem('factionstaxx-activity-consent-'+id)!=='0'}catch{return false}};
 const resourceConsentFor=id=>{try{return validId(id)&&consentFor(id)&&localStorage.getItem('factionstaxx-resource-consent-'+id)!=='0'}catch{return false}};
 const resourceSharing=button('Enable resource sharing',sharingControls,()=>void toggleResourceSharing());resourceSharing.hidden=true;
@@ -337,16 +340,20 @@ async function toggleResourceSharing(){
 }
 function chooseDefaultGymSharing(id){
  if(gymChoice(id)!==null)return;
- const share=confirm('FactionStaxx now includes actual gym training log gains in member development reports by default. Authorised leadership can view these gains, timestamps, energy and trains. No raw log or API key is stored; 90-day retention. OK enables sharing; Cancel keeps it off. You can change this under My stats.');
+ const share=confirm('FactionStaxx now includes actual gym training log gains in member development reports by default. Authorised leadership can view these gains, timestamps, energy and trains. Competition scores and ranks may appear on faction leaderboards and Discord. Raw logs and API keys are not stored; gym records normally expire after 90 days, except evidence needed for unfinished competitions. OK enables sharing; Cancel keeps it off. You can change this under My stats.');
  try{localStorage.setItem('factionstaxx-gym-consent-'+id,share?'1':'0')}catch{}
 }
 async function toggleGymConsent(){
  if(!identity?.member||!consentFor(identity.id))return;
  const id=identity.id,enabled=gymConsentFor(id);
+ if(!enabled&&gymWithdrawalPending(id)){identityNote.textContent='Confirm your previous withdrawal with the faction server before enabling gym sharing again.';lastSessionAttempt=0;await recognize(true);return;}
  if(!enabled&&!confirm('Share actual gym training gains with authorised faction leadership? FactionStaxx will read only gym-category logs using your own PDA API key. The Worker normally retains gain, stat, timestamp, log ID and train/energy counts for 90 days; unfinished competitions may need longer. Competition scores may appear on faction leaderboards and Discord. No raw activity logs or API key are saved. You can disable collection or erase shared history.'))return;
  if(enabled&&!confirm('Stop gym sharing? Your current competition entry will be excluded when the server receives the withdrawal. You cannot re-enter that competition.'))return;
  try{localStorage.setItem('factionstaxx-gym-consent-'+id,enabled?'0':'1')}catch{return}
- if(enabled&&verified?.competitionsEnabled===true&&session?.token){try{await v3('competitions','PUT',session.token,{type:'withdraw_gym'});}catch(e){identityNote.textContent='Sharing disabled locally; server withdrawal not confirmed. Reconnect to retry.';}}
+ if(enabled){
+  setGymWithdrawalPending(id,true);
+  if(verified?.competitionsEnabled===true&&session?.token){try{const result=await v3('competitions','PUT',session.token,{type:'withdraw_gym'});if(result?.saved===true)setGymWithdrawalPending(id,false);}catch{}}
+ }
  lastSessionAttempt=0;await recognize(true);
  if(activeFeature==='personal')void selectFeature('personal');
 }
@@ -493,14 +500,14 @@ async function connect(force=false){
    if(!live())return;
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
    const liveResourceDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&(resourceConsentFor(memberId)||activityConsentFor(memberId))&&Date.now()-lastSessionAttempt>=5*60000;
-   if(force&&Date.now()-lastSessionAttempt>=120000)d=null;
+   if(gymWithdrawalPending(memberId)||(force&&Date.now()-lastSessionAttempt>=120000))d=null;
    else if((overdue||liveResourceDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
   }
-  if(!d){lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session)}
+  if(!d){lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
   if(!live())return;
   if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
   const previous=verified,previousToken=oldSessionToken;
-  const sameAccess=previous&&previous.id===d.id&&innerCircleMember(previous)===innerCircleMember(d)&&JSON.stringify([...previous.permissions].sort())===JSON.stringify([...d.permissions].sort());
+  const sameAccess=previous&&accessSignature(previous)===accessSignature(d);
   if(!sameAccess||previousToken!==session.token)clearPageCache();
   verified=d;saveResume(d);updateBriefingNotice();
   if(!sameAccess||previousToken!==session.token||!activeFeature){clearProfile();renderFeatureAccess();syncProfile();}
@@ -3265,10 +3272,11 @@ async function selectFeature(k,force=false){
    make('p','Refill flags: '+(labels[h?.refills]||'Not reported'),sync,'sx-caption');
    if(Number.isFinite(h?.at))make('p','Last attempted: '+stamp(h.at),sync,'sx-caption');
    button(gymConsentFor(identity.id)?'Disable gym log sharing':'Enable gym log sharing',sync,()=>void toggleGymConsent(),'sx-primary');
-   make('p','Gym log sharing is enabled by default after acknowledgement. Opting out stops collection and excludes your open competition entry. Erase removes shared competition results; unpaid obligations retain only the player ID, competition and prize until paid.',sync,'sx-caption');
+   make('p','Gym log sharing is enabled by default after acknowledgement. Competition scores and ranks may appear on faction leaderboards and Discord. Opting out stops collection and excludes your open competition entry when confirmed by the server. Erase removes shared competition results; unpaid obligations retain only the player ID, competition and prize until paid.',sync,'sx-caption');
+   if(gymWithdrawalPending(identity.id)){make('p','Gym sharing is off locally. Server withdrawal is awaiting confirmation; reconnect to retry.',sync,'sx-warn');button('Retry withdrawal',sync,()=>{lastSessionAttempt=0;void recognize(true)},'sx-primary');}
    button('Erase shared stat history',sync,async()=>{
     if(!fresh()||!confirm('Erase your shared battle-stat history, gym gains, refill flags and competition results, and disconnect? Unpaid prizes remain recorded until paid. Known competition Discord messages will be queued for deletion; unknown or copied messages may remain.'))return;
-    try{await v3('erase','PUT',auth);if(!fresh())return;localStorage.setItem('factionstaxx-gym-consent-'+identity.id,'0');localStorage.setItem('factionstaxx-resource-consent-'+identity.id,'0');localStorage.setItem('factionstaxx-activity-consent-'+identity.id,'0');await disconnect()}
+    try{await v3('erase','PUT',auth);if(!fresh())return;localStorage.setItem('factionstaxx-gym-consent-'+identity.id,'0');setGymWithdrawalPending(identity.id,false);localStorage.setItem('factionstaxx-resource-consent-'+identity.id,'0');localStorage.setItem('factionstaxx-activity-consent-'+identity.id,'0');await disconnect()}
     catch(e){if(fresh())make('p','Erase not confirmed: '+String(e.message||'request failed'),sync,'sx-warn')}
    });
    button('Sync now',sync,()=>void recognize(true),'sx-primary');
