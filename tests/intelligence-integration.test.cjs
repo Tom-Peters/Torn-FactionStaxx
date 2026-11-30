@@ -378,3 +378,14 @@ test('Dashboard hierarchy keeps coverage and evidence explicit without extra nav
  assert.match(src,/limit\+=30;draw\(\)/);
  assert.match(src,/output.insertBefore\(tomorrow,itemsHost\)/);
 });
+
+test('Comparison presets expose all existing columns and keep member identity visible',()=>{
+ const code=src.slice(src.indexOf('const CIRCLE_COMPARE_COLUMNS='),src.indexOf('let rosterActivityView=false;'));
+ const {circleCompareColumns,all}=new Function(code+';return {circleCompareColumns,all:CIRCLE_COMPARE_COLUMNS}')();
+ assert.deepEqual(circleCompareColumns('overview').map(([k])=>k),['name','total','gymGain','at']);
+ assert.deepEqual(circleCompareColumns('attributes').map(([k])=>k),['name','total','strength','defense','speed','dexterity']);
+ assert.deepEqual(circleCompareColumns('all'),all);assert.deepEqual(circleCompareColumns('unexpected'),circleCompareColumns('overview'));
+ assert.match(src,/visibleColumns=circleCompareColumns\(compareView\)/);
+ assert.match(src,/visibleColumns.slice\(1\)/);
+ assert.match(src,/layout:rosterLayout,compareView/);
+});
