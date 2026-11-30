@@ -33,3 +33,8 @@ Added native HTTP fallback for direct account recognition, searchable/sortable r
 ## 0.3.13
 
 Added freshness coverage and filters for the permission-gated faction roster, compact STR/DEF/SPD/DEX comparisons, per-stat growth across observed endpoints, and daily stat history. Fresh means within 45 minutes; delayed means 45 minutes to 24 hours; older readings are stale. These are display thresholds, not collection guarantees. A single observation does not establish growth. Added standalone regression checks for Torn PDA syntax and evidence classification.
+
+
+## 0.3.44 (leadership foundation)
+
+Inner Circle and leadership share the management dashboard when the compatible Worker is deployed. Member role changes remain restricted to leadership and owner policies. The Home dashboard supports individual widget visibility and ordering, saved to the verified player's server account. Existing member views are unchanged. Deploy the matching Worker before distributing this release.
