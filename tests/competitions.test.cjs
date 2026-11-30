@@ -81,3 +81,14 @@ test('manager preflight uses the authenticated draft endpoint and discards stale
  assert.match(src,/const create=button\('Schedule competition'/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('completion reports are manager-only, read-only and guarded against stale views',()=>{
+ assert.match(src,/function completionCard\(parent,competition\)\{\s*if\(!canManage\)return/);
+ assert.match(src,/v3\('competitions','PUT',auth,\{type:'completion_report',id:competition.id\}\)/);
+ assert.match(src,/if\(!fresh\(\)\|\|!host.isConnected\)return/);
+ assert.match(src,/No payment obligations exist until the server finalizes/);
+ assert.match(src,/No prize allocations until all remaining scores/);
+ assert.match(src,/if\(canManage&&current.awaitingResults\)completionCard\(out,current\)/);
+ assert.match(src,/completionCard\(d,c\)/);
+ assert.doesNotThrow(()=>new Function(src));
+});

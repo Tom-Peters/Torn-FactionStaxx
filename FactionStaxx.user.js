@@ -2995,6 +2995,49 @@ function renderCompetitions(parent,data,me,auth,fresh){
  const tabs=[['overview','Overview',drawOverview],...(canManage?[['create','Create',drawCreate],['queue','Queue',drawQueue],['prizes','Prizes',drawPrizes],['delivery','Discord',drawDelivery]]:[]),['history','History',drawHistory]];
  function show(key){if(!fresh())return;body.replaceChildren();for(const b of nav.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.tab===key));tabs.find(t=>t[0]===key)?.[2](body);}
  for(const [key,label] of tabs){const b=button(label,nav,()=>show(key));b.dataset.tab=key;}
+ function completionCard(parent,competition){
+  if(!canManage)return;
+  const host=make('div',null,parent,'sx-card');
+  const controls=make('div',null,host,'sx-tabs');
+  const result=make('div',null,host);
+  const notice=make('p','',host,'sx-caption');notice.setAttribute('role','status');
+  const refresh=button('View completion report',controls,async()=>{
+   if(!fresh()||!canManage||busy)return;
+   busy=true;refresh.disabled=true;result.replaceChildren();notice.textContent='Checking final evidence...';notice.className='sx-caption';
+   try{
+    const response=await v3('competitions','PUT',auth,{type:'completion_report',id:competition.id});
+    if(!fresh()||!host.isConnected)return;
+    const report=response?.completion;
+    if(!report||report.id!==competition.id||!['ready','finished','awaiting-verification'].includes(report.status)||!Array.isArray(report.results))throw Error('Invalid completion response');
+    const final=report.status==='finished',ready=report.status==='ready';
+    notice.textContent='Checked '+stamp(report.asOf);
+    make('h3',final?'Final results':ready?'Verified settlement preview':'Awaiting final verification',result);
+    const grid=make('div',null,result,'sx-grid');
+    featureCard(grid,'Prize pool',competitionMoney(report.prizePool));
+    featureCard(grid,final?'Allocated':'Proposed allocation',competitionMoney(report.allocated));
+    featureCard(grid,'Unallocated',competitionMoney(report.unallocated));
+    if(final){
+     featureCard(grid,'Outstanding',competitionMoney(report.outstanding));
+     featureCard(grid,'Recorded paid (visible)',competitionMoney(report.visiblePaid));
+     if(report.erasedOutstandingCount>0)make('p','Outstanding includes '+fmt(report.erasedOutstandingCount)+' obligation(s) with erased history. Their identities are not shown here.',result,'sx-caption');
+     make('p','Finalized '+stamp(report.finalizedAt)+'. Transfer prizes in Torn before marking them paid under Prizes.',result,'sx-caption');
+    }else{
+     featureCard(grid,'Verified scores',fmt(report.ranked)+' / '+fmt(report.eligible));
+     make('p',report.cutoffRosterVerified?'Finish roster verified.':'Finish roster not verified.',result,report.cutoffRosterVerified?'sx-caption':'sx-warn');
+     make('p',ready?'Preview only. No payment obligations exist until the server finalizes the competition.':'No prize allocations until all remaining scores and the finish roster are verified.',result,ready?'sx-caption':'sx-warn');
+     for(const entry of report.unranked||[]){const row=make('div',null,result,'sx-row');make('strong',entry.name,row);make('span',entry.reason==='baseline-unavailable'?'Baseline unavailable':'Awaiting logs',row,'sx-caption');}
+    }
+    for(const entry of report.results){
+     const row=make('div',null,result,'sx-row'),left=make('div',null,row);
+     make('strong','#'+entry.rank+' '+entry.name,left);
+     make('p','Score '+scoreName(entry.score),left,'sx-caption');
+     make('span',competitionMoney(entry.prize)+(final&&entry.prize>0?(entry.paidAt!=null?' paid':' due'):''),row);
+    }
+    refresh.textContent='Refresh completion report';
+   }catch(e){if(fresh()&&host.isConnected){notice.textContent=e.message||'Completion report unavailable';notice.className='sx-warn';}}
+   finally{busy=false;if(refresh.isConnected)refresh.disabled=false;}
+  });
+ }
  function drawOverview(out){
   if(!current){emptyState(out,'No active competition',queue.length?'Next scheduled: '+queue[0].title+' / '+stamp(queue[0].startAt):'The Inner Circle has not scheduled a competition.');if(canManage)button('Create competition',out,()=>show('create'),'sx-primary');}
   else{
@@ -3003,6 +3046,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
    if(current.pauseReason)make('p',current.pauseReason==='ranked-war'?'Ranked war matched. Training scoring is paused.':'Waiting for verified faction phase.',card,'sx-warn');
    if(current.awaitingResults)make('p','Scoring has ended. Verified evidence is required before prizes are allocated.',card,'sx-warn');
    if(canManage&&current.awaitingResults&&current.cutoffRosterVerified===false)make('p','Finish roster requires review.',card,'sx-warn');
+   if(canManage&&current.awaitingResults)completionCard(out,current);
    const grid=make('div',null,out,'sx-grid');
    featureCard(grid,'Prize pool',competitionMoney((current.prizes||[]).reduce((a,b)=>a+b,0)));
    featureCard(grid,'Your rank',standings?.mine?.rank?'#'+standings.mine.rank:'Unranked');
@@ -3132,7 +3176,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
   for(const [label,value] of [['Entered',fmt(career.entered)],['Wins',fmt(career.wins)],['Podiums',fmt(career.podiums)],['Average rank',Number.isFinite(career.averageRank)?career.averageRank.toFixed(1):'--'],['Win rate',Number.isFinite(career.winRate)?career.winRate.toFixed(1)+'%':'--'],['Prize earnings',competitionMoney(career.earned)],['Paid',competitionMoney(career.paid)],['Outstanding',competitionMoney(career.outstanding)]])featureCard(grid,label,value);
   for(const r of data.history){const row=make('div',null,out,'sx-row');make('strong',r.title+' / #'+r.rank,row);make('span',competitionMoney(r.prize)+(r.prize>0?(r.paidAt?' paid':' due'):''),row);}
   if(!data.history.length)make('p','No ranked results yet.',out,'sx-caption');
-  if(canManage&&finished.length){make('h3','Completed faction competitions',out);for(const c of finished){const row=make('div',null,out,'sx-row');make('strong',c.title,row);make('span',competitionMoney(c.allocated),row);}}
+  if(canManage&&finished.length){make('h3','Completed faction competitions',out);for(const c of finished){const d=make('details',null,out,'sx-card');make('summary',c.title+' / '+competitionMoney(c.allocated),d);completionCard(d,c);}}
  }
  show('overview');
 }
