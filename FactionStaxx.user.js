@@ -2997,9 +2997,25 @@ function renderCompetitions(parent,data,me,auth,fresh){
      const change=changes.get(row.id);make('span',scoreName(row.score)+(Number.isFinite(change)&&change!==0?' / '+(change>0?'+':'')+change+' places':''),line);
     }
    }
-   if(canManage&&standings?.unranked?.length){
-    const d=make('details',null,out,'sx-card');make('summary','Participants awaiting verification ('+standings.unranked.length+')',d);
-    for(const r of standings.unranked)make('p',r.name+' / '+(r.reason==='baseline-unavailable'?'Baseline unavailable':'Awaiting logs'),d,'sx-caption');
+   if(canManage){
+    const unranked=standings?.unranked||[];
+    const d=make('details',null,out,'sx-card');make('summary','Competition review ('+unranked.length+' awaiting evidence)',d);
+    if(current.awaitingResults&&!current.reviewAvailable)make('p','Allow 48 hours after scoring closes for missing logs to recover.',d,'sx-caption');
+    if(current.awaitingResults&&!current.cutoffRosterVerified)make('p','Finish roster could not be verified. Do not guess eligibility; cancellation is available.',d,'sx-warn');
+    make('p','No manual scores. Review actions require an audit reason and cannot be undone here.',d,'sx-caption');
+    const label=make('label','Review reason (10-300 characters)',d,'sx-field'),reason=make('textarea',null,label);reason.rows=3;reason.maxLength=300;reason.style.cssText='width:100%;background:var(--sx-card);color:inherit;padding:8px;border:1px solid var(--sx-border);border-radius:8px';
+    const sendReview=(type,control,player)=>{
+     if(!fresh()||busy)return;
+     const why=reason.value.trim();
+     if(why.length<10||why.length>300||/[\x00-\x1f\x7f]/.test(why)){actionNotice.textContent='Enter a single-line review reason of 10-300 characters.';actionNotice.className='sx-warn';return;}
+     const message=type==='cancel_open'?'Cancel this competition without awarding prizes?':'Exclude this unverified participant from the final ranking?';
+     if(confirm(message))void save({type,id:current.id,expectedRevision:current.revision,reason:why,...(player?{player}:{})},control);
+    };
+    for(const r of unranked){
+     const card=make('div',null,d,'sx-row'),info=make('div',null,card);make('strong',r.name,info);make('p',r.reason==='baseline-unavailable'?'Baseline unavailable':'Awaiting logs',info,'sx-caption');
+     if(current.reviewAvailable&&current.cutoffRosterVerified&&standings?.rankings?.length){const b=button('Exclude',card,()=>sendReview('exclude_unverified',b,r.id));}
+    }
+    const cancel=button('Cancel competition without prizes',d,()=>sendReview('cancel_open',cancel));cancel.style.marginTop='8px';
    }
   }
   if(queue.length){make('h3','Upcoming',out);for(const c of queue.slice(0,3)){const row=make('div',null,out,'sx-row');make('strong',c.title,row);make('span',stamp(c.startAt),row,'sx-caption');}}

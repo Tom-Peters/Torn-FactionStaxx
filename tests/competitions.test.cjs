@@ -24,3 +24,10 @@ test('competition UI is server gated, permission checked and never uses cached s
  assert.doesNotMatch(cache,/'competitions'/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('competition review is manager-only and uses revision-checked audited actions',()=>{
+ assert.match(src,/if\(canManage\)\{\s*const unranked=/);
+ assert.match(src,/current.reviewAvailable&&current.cutoffRosterVerified/);
+ assert.match(src,/expectedRevision:current.revision,reason:why/);
+ assert.match(src,/Cancel competition without prizes/);
+});
