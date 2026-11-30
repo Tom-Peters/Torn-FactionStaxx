@@ -31,3 +31,9 @@ test('competition review is manager-only and uses revision-checked audited actio
  assert.match(src,/expectedRevision:current.revision,reason:why/);
  assert.match(src,/Cancel competition without prizes/);
 });
+
+test('competition privacy disclosure distinguishes withdrawal, erasure and unpaid prizes',()=>{
+ assert.match(src,/You cannot re-enter that competition/);
+ assert.match(src,/Unpaid prizes remain recorded until paid/);
+ assert.match(src,/unknown or copied messages may remain/);
+});

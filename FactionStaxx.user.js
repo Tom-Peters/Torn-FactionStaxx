@@ -343,9 +343,10 @@ function chooseDefaultGymSharing(id){
 async function toggleGymConsent(){
  if(!identity?.member||!consentFor(identity.id))return;
  const id=identity.id,enabled=gymConsentFor(id);
- if(!enabled&&!confirm('Share actual gym training gains with authorised faction leadership? FactionStaxx will read only gym-category logs using your own PDA API key. The Worker retains gain, stat, timestamp, log ID and available train/energy counts for up to 90 days. No raw activity logs or API key are saved. You can disable future collection or erase shared history.'))return;
+ if(!enabled&&!confirm('Share actual gym training gains with authorised faction leadership? FactionStaxx will read only gym-category logs using your own PDA API key. The Worker normally retains gain, stat, timestamp, log ID and train/energy counts for 90 days; unfinished competitions may need longer. Competition scores may appear on faction leaderboards and Discord. No raw activity logs or API key are saved. You can disable collection or erase shared history.'))return;
  try{localStorage.setItem('factionstaxx-gym-consent-'+id,enabled?'0':'1')}catch{return}
- if(!enabled)await recognize(true);
+ if(enabled&&!confirm('Stop gym sharing? Your current competition entry will be excluded when the server receives the withdrawal. You cannot re-enter that competition.')){try{localStorage.setItem('factionstaxx-gym-consent-'+id,'1')}catch{}return;}
+ await recognize(true);
  if(activeFeature==='personal')void selectFeature('personal');
 }
 const validId=v=>Number.isSafeInteger(v)&&v>0;
@@ -3054,7 +3055,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
   featureCard(out,'Outstanding total (listed)',competitionMoney(pending.reduce((a,b)=>a+b.prize,0)));
   make('p','Send money in Torn separately. Mark paid only after confirming the transfer.',out,'sx-caption');
   if(!pending.length)emptyState(out,'No outstanding prizes','Verified prize obligations will appear here.');
-  for(const p of pending){const card=make('div',null,out,'sx-card');make('strong',p.title+' / #'+p.rank,card);link('Player '+p.player,'profiles.php?XID='+p.player,card);make('p',competitionMoney(p.prize),card);
+  for(const p of pending){const card=make('div',null,out,'sx-card');make('strong',p.title+(p.rank===null?' / History erased':' / #'+p.rank),card);link('Player '+p.player,'profiles.php?XID='+p.player,card);make('p',competitionMoney(p.prize),card);
    const b=button('Mark paid',card,()=>{if(fresh()&&confirm('Confirm '+competitionMoney(p.prize)+' already paid to player '+p.player+'?'))void save({type:'mark_paid',id:p.competition,player:p.player},b);},'sx-primary');}
  }
  function drawHistory(out){
@@ -3250,9 +3251,9 @@ async function selectFeature(k,force=false){
    make('p','Refill flags: '+(labels[h?.refills]||'Not reported'),sync,'sx-caption');
    if(Number.isFinite(h?.at))make('p','Last attempted: '+stamp(h.at),sync,'sx-caption');
    button(gymConsentFor(identity.id)?'Disable gym log sharing':'Enable gym log sharing',sync,()=>void toggleGymConsent(),'sx-primary');
-   make('p','Gym log sharing is enabled by default after acknowledgement. You can opt out; turning it off stops future collection. Erase removes stored history.',sync,'sx-caption');
+   make('p','Gym log sharing is enabled by default after acknowledgement. Opting out stops collection and excludes your open competition entry. Erase removes shared competition results; unpaid obligations retain only the player ID, competition and prize until paid.',sync,'sx-caption');
    button('Erase shared stat history',sync,async()=>{
-    if(!fresh()||!confirm('Erase your shared battle-stat history, gym gains and refill flags, and disconnect?'))return;
+    if(!fresh()||!confirm('Erase your shared battle-stat history, gym gains, refill flags and competition results, and disconnect? Unpaid prizes remain recorded until paid. Known competition Discord messages will be queued for deletion; unknown or copied messages may remain.'))return;
     try{await v3('erase','PUT',auth);if(!fresh())return;localStorage.setItem('factionstaxx-gym-consent-'+identity.id,'0');localStorage.setItem('factionstaxx-resource-consent-'+identity.id,'0');localStorage.setItem('factionstaxx-activity-consent-'+identity.id,'0');await disconnect()}
     catch(e){if(fresh())make('p','Erase not confirmed: '+String(e.message||'request failed'),sync,'sx-warn')}
    });
