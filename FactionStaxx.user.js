@@ -2948,7 +2948,7 @@ function competitionDuration(ms){
  const mins=Math.ceil(ms/60000),days=Math.floor(mins/1440),hours=Math.floor(mins%1440/60),rest=mins%60;
  return [days?days+'d':'',hours?hours+'h':'',rest?rest+'m':''].filter(Boolean).join(' ')||'0m';
 }
-function competitionCreateBody({id,title,date,time,duration,customDays,mode,prizes},now=Date.now()){
+function competitionCreateBody({id,title,date,time,duration,customDays,mode,prizes,practice=false},now=Date.now()){
  const startAt=Date.parse(date+'T'+time+':00Z'),days=duration==='custom'?Number(customDays):Number(duration);
  const values=prizes.trim()?prizes.split(/[\n,]/).map(x=>x.trim()):[];
  if(typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id)||!title.trim()||title.trim().length>100)throw Error('Enter a competition title of 1-100 characters.');
@@ -2956,7 +2956,8 @@ function competitionCreateBody({id,title,date,time,duration,customDays,mode,priz
  if(!['1','7','30','custom'].includes(duration)||!Number.isInteger(days)||days<1||days>90)throw Error('Choose 1-90 whole days.');
  if(!['standard','handicap','percentage','improvement'].includes(mode))throw Error('Choose a scoring mode.');
  if(values.length>20||values.some(v=>!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v)))||!Number.isSafeInteger(values.reduce((n,v)=>n+Number(v),0)))throw Error('Enter up to 20 whole-dollar prizes, one per line, without currency symbols or thousands separators.');
- return {type:'create',id,title:title.trim(),metric:'gym_energy',mode,startAt,durationMs:days*86400000,prizes:values.map(Number)};
+ if(typeof practice!=='boolean'||(practice&&(title.trim().length>89||values.some(v=>Number(v)!==0))))throw Error('Practice competitions require a title of up to 89 characters and no cash prizes.');
+ return {type:'create',id,title:title.trim(),metric:'gym_energy',mode,startAt,durationMs:days*86400000,prizes:practice?[]:values.map(Number),...(practice?{practice:true}:{})};
 }
 const competitionReadinessLabels={
  'lifecycle-disabled':'Automatic competition lifecycle is disabled',
@@ -3012,6 +3013,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
     const final=report.status==='finished',ready=report.status==='ready';
     notice.textContent='Checked '+stamp(report.asOf);
     make('h3',final?'Final results':ready?'Verified settlement preview':'Awaiting final verification',result);
+    if(report.practice===true)make('p','Practice competition — no cash prizes or career credit.',result,'sx-caption');
     const grid=make('div',null,result,'sx-grid');
     featureCard(grid,'Prize pool',competitionMoney(report.prizePool));
     featureCard(grid,final?'Allocated':'Proposed allocation',competitionMoney(report.allocated));
@@ -3090,7 +3092,9 @@ function renderCompetitions(parent,data,me,auth,fresh){
   const card=make('div',null,out,'sx-card');make('h3','Schedule a competition',card);
   make('p','Gym energy is the only supported metric in this release. Training pauses when a ranked war is matched.',card,'sx-caption');
   const field=(label,type,value)=>{const l=make('label',label,card,'sx-field'),n=make('input',null,l);n.type=type;n.value=value;return n;};
-  const title=field('Competition name','text','');title.maxLength=100;title.placeholder='Weekly Training Challenge';
+  const kind=caseSelect(card,'Competition type',[['practice','Practice — no cash prizes'],['regular','Regular competition']],'practice');
+  const title=field('Competition name','text','');title.maxLength=89;title.placeholder='Weekly Training Challenge';
+  make('p','Practice uses actual member gym evidence, occupies the normal competition slot and may post labelled Discord announcements. Results do not count towards competitive career totals.',card,'sx-caption');
   const next=new Date(Math.ceil((Date.now()+60000)/3600000)*3600000).toISOString();
   const date=field('Start date (TCT / UTC)','date',next.slice(0,10)),time=field('Start time (TCT / UTC)','time',next.slice(11,16));
   const duration=caseSelect(card,'Duration',[['1','Daily - 1 day'],['7','Weekly - 7 days'],['30','Monthly - 30 days'],['custom','Custom']], '7');
@@ -3098,16 +3102,18 @@ function renderCompetitions(parent,data,me,auth,fresh){
   const mode=caseSelect(card,'Scoring',[['standard','Raw energy'],['handicap','Automatic handicap'],['percentage','Percentage of expected energy'],['improvement','Personal improvement']], 'standard');
   make('p','Adjusted modes require a verified 30-day baseline. Missing baselines remain unranked.',card,'sx-caption');
   const label=make('label','Prizes by finishing position (whole dollars, one per line)',card,'sx-field'),prizes=make('textarea',null,label);prizes.rows=4;prizes.placeholder='50000000\n30000000\n20000000';prizes.style.cssText='width:100%;background:var(--sx-card);color:inherit;padding:8px;border:1px solid var(--sx-border);border-radius:8px';
+  const syncKind=()=>{const practice=kind.value==='practice';prizes.disabled=practice;label.hidden=practice;title.maxLength=practice?89:100;};
+  syncKind();kind.addEventListener('change',syncKind);
   let requestId=null,previewRevision=0;
   const notice=make('p','',card,'sx-caption');notice.setAttribute('role','status');
   const actions=make('div',null,card,'sx-tabs');
   const previewOutput=make('div',null,card,'sx-card');previewOutput.hidden=true;previewOutput.setAttribute('role','status');
   const draft=()=>{
    if(!requestId)requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-   return competitionCreateBody({id:requestId,title:title.value,date:date.value,time:time.value,duration:duration.value,customDays:custom.value,mode:mode.value,prizes:prizes.value});
+   return competitionCreateBody({id:requestId,title:title.value,date:date.value,time:time.value,duration:duration.value,customDays:custom.value,mode:mode.value,practice:kind.value==='practice',prizes:kind.value==='practice'?'':prizes.value});
   };
   function invalidatePreview(){previewRevision++;previewOutput.hidden=true;previewOutput.replaceChildren();notice.textContent='';}
-  for(const control of [title,date,time,duration,custom,mode,prizes]){control.addEventListener('input',invalidatePreview);control.addEventListener('change',invalidatePreview);}
+  for(const control of [kind,title,date,time,duration,custom,mode,prizes]){control.addEventListener('input',invalidatePreview);control.addEventListener('change',invalidatePreview);}
   const preview=button('Check readiness',actions,async()=>{
    if(!fresh()||!canManage||busy)return;
    let payload;try{payload=draft()}catch(e){notice.textContent=e.message;notice.className='sx-warn';return;}
@@ -3138,7 +3144,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
    if(!fresh()||!canManage||busy)return;
    try{
     const payload=draft();
-    if(confirm('Schedule '+payload.title+' with '+competitionMoney(payload.prizes.reduce((a,b)=>a+b,0))+' in prizes?'))void save(payload,create);
+    if(confirm(payload.practice?'Schedule practice competition '+payload.title+'? No cash prizes; real gym evidence and normal competition slot.':'Schedule '+payload.title+' with '+competitionMoney(payload.prizes.reduce((a,b)=>a+b,0))+' in prizes?'))void save(payload,create);
    }catch(e){notice.textContent=e.message;notice.className='sx-warn';}
   },'sx-primary');
  }
@@ -3184,6 +3190,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
  }
  function drawHistory(out){
   make('h3','Your competition career',out);
+  make('p','Practice results remain in history but are excluded from career totals.',out,'sx-caption');
   const grid=make('div',null,out,'sx-grid');
   for(const [label,value] of [['Entered',fmt(career.entered)],['Wins',fmt(career.wins)],['Podiums',fmt(career.podiums)],['Average rank',Number.isFinite(career.averageRank)?career.averageRank.toFixed(1):'--'],['Win rate',Number.isFinite(career.winRate)?career.winRate.toFixed(1)+'%':'--'],['Prize earnings',competitionMoney(career.earned)],['Paid',competitionMoney(career.paid)],['Outstanding',competitionMoney(career.outstanding)]])featureCard(grid,label,value);
   for(const r of data.history){const row=make('div',null,out,'sx-row');make('strong',r.title+' / #'+r.rank,row);make('span',competitionMoney(r.prize)+(r.prize>0?(r.paidAt?' paid':' due'):''),row);}

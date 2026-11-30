@@ -101,3 +101,12 @@ test('leadership launch status distinguishes configured destination from verifie
  assert.match(src,/Configuration status only/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('practice mode defaults to no prizes, validates cash and labels history',()=>{
+ assert.match(src,/\['practice','Practice — no cash prizes'\]/);
+ assert.match(src,/prizes:kind.value==='practice'\?'':prizes.value/);
+ assert.match(src,/Practice results remain in history but are excluded from career totals/);
+ assert.match(src,/Practice competitions require a title of up to 89 characters and no cash prizes/);
+ assert.match(src,/report.practice===true/);
+ assert.doesNotThrow(()=>new Function(src));
+});
