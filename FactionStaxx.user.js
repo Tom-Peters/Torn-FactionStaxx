@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.56
+// @version      0.3.57
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.56: fast status shell, session resume and direct Worker reads.
+// Release 0.3.57: recent section memory cache, prefetch and faster page resume.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.56';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.57';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -233,7 +233,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.56',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.57',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -377,7 +377,7 @@ function drawIdentity(){
  verifyButton.disabled=recognizing||connecting;
  resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';activitySharing.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';refreshSharingNotice();refreshPreferences();
 }
-function invalidateConnection(){clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
+function invalidateConnection(){clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
 async function recognize(force=false){
  if(recognizing||connecting||(!force&&Date.now()<identityRetryAt))return;
  if(!/^[A-Za-z0-9]{16}$/.test(PDA_KEY)){identityName.textContent='Torn PDA API key unavailable';identityNote.textContent='Configure your API key in Torn PDA, then reopen FactionStaxx.';updateConnectionStatus();return;}
@@ -403,7 +403,7 @@ async function enableConnection(){
  chooseDefaultGymSharing(identity.id);
  await connect();
 }
-let workerDirectBackoff=0;
+let workerDirectBackoff=Number(readSession('factionstaxx-direct-backoff'))||0;
 async function workerHttp(url,method,headers,body){
  // The Worker allows credential-free CORS from Torn. Browser fetch avoids
  // PDA's native bridge latency; the bridge remains the fallback.
@@ -414,7 +414,7 @@ async function workerHttp(url,method,headers,body){
    const response=await fetch(url,{method:'GET',headers,credentials:'omit',cache:'no-store',redirect:'error',signal:abort.signal});
    const data=await response.json();
    return {status:response.status,ok:response.ok,data};
-  }catch{workerDirectBackoff=Date.now()+60000}
+  }catch{workerDirectBackoff=Date.now()+60000;writeSession('factionstaxx-direct-backoff',workerDirectBackoff)}
   finally{clearTimeout(timer)}
  }
  const timeout=url===V3+'session'?30000:12000;
@@ -432,8 +432,10 @@ async function workerHttp(url,method,headers,body){
 // Coalesce concurrent identical reads; never reuse responses after a request completes.
 const inFlightReads=new Map();
 let accessEnvelopeMode=null;
+const featureCache=new Map(),featurePending=new Map();let featureCacheRevision=0,featurePrefetchTimer=null;
+function clearPageCache(){featureCacheRevision++;featureCache.clear();featurePending.clear();clearTimeout(featurePrefetchTimer);featurePrefetchTimer=null;}
 async function v3(route,method='GET',auth=session?.token,body=null){
- if(method!=='GET')return v3Request(route,method,auth,body);
+ if(method!=='GET'){clearPageCache();return v3Request(route,method,auth,body)}
  const key=auth+'|'+route;
  if(inFlightReads.has(key))return inFlightReads.get(key);
  const request=v3Request(route,method,auth,body);
@@ -486,6 +488,7 @@ async function connect(force=false){
   if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
   const previous=verified,previousToken=oldSessionToken;
   const sameAccess=previous&&previous.id===d.id&&innerCircleMember(previous)===innerCircleMember(d)&&JSON.stringify([...previous.permissions].sort())===JSON.stringify([...d.permissions].sort());
+  if(!sameAccess||previousToken!==session.token)clearPageCache();
   verified=d;saveResume(d);updateBriefingNotice();
   if(!sameAccess||previousToken!==session.token||!activeFeature){clearProfile();renderFeatureAccess();syncProfile();}
   identityNote.textContent='Server verified \u00b7 '+(Array.isArray(d.groups)?d.groups.join(', '):'Member')+(d.collectionEnabled?' \u00b7 Stat sync enabled':' \u00b7 Stat sync disabled');
@@ -1840,8 +1843,7 @@ function featureRoute(k){
  if(k==='stats_all'&&!innerCircleMember(verified)&&rosterDays==='yesterday')rosterDays=1;
  return ({personal:'history?days='+(historyYesterday?3:historyDays),objectives:'objectives?period='+objectivePeriod,leaderboard:'leaderboard?period='+rankPeriod,circle_home:'roster?days=7',stats_all:'roster?days='+(rosterDays==='yesterday'?'1&period=yesterday':rosterDays),case_management:'cases',reports:'war-intel?section=summary'+(intelPlayer?'&player='+encodeURIComponent(intelPlayer):''),manage_faction:'admin',inbox:'inbox',development:'development'})[k];
 }
-async function loadFeatureRead(k,auth){
- const route=featureRoute(k);
+async function loadFeatureRead(k,auth,route=featureRoute(k)){
  if(!route)throw Error('Unknown faction section');
  const bundle=!['personal','circle_home','manage_faction'].includes(k);
  const ask=bundle&&accessEnvelopeMode!==false;
@@ -1860,7 +1862,51 @@ async function loadFeatureRead(k,auth){
  if(ask&&session?.token===auth)accessEnvelopeMode=false;
  return {data:payload,me:full||await v3('me','GET',auth)};
 }
-async function selectFeature(k){
+const PAGE_CACHE_MS=30000;
+function featureCacheKey(k,route){return k+'|'+route}
+function accessSignature(a){return JSON.stringify([a?.id,[...(a?.groups||[])].sort(),[...(a?.permissions||[])].sort()])}
+function cacheableFeature(k){return ['circle_home','stats_all','reports','leaderboard','development','objectives','personal'].includes(k)}
+function readFeatureCache(k,route,auth){
+ const entry=featureCache.get(featureCacheKey(k,route)),age=Date.now()-Number(entry?.at);
+ if(!entry||!cacheableFeature(k)||entry.auth!==auth||session?.token!==auth||age<0||age>=PAGE_CACHE_MS||entry.signature!==accessSignature(verified)||!allowedFeature(k))return null;
+ return entry;
+}
+function fetchFeatureCached(k,route,auth){
+ const key=featureCacheKey(k,route),pending=featurePending.get(key);
+ if(pending?.auth===auth)return pending.task;
+ const revision=featureCacheRevision;
+ const task=(async()=>{
+  const result=await loadFeatureRead(k,auth,route);
+  if(revision===featureCacheRevision&&cacheableFeature(k)&&session?.token===auth&&allowedFeature(k)&&!document.hidden&&accessSignature(result.me)===accessSignature(verified)){
+   featureCache.set(key,{...result,auth,at:Date.now(),signature:accessSignature(result.me)});
+   if(featureCache.size>12)featureCache.delete(featureCache.keys().next().value);
+  }
+  return result;
+ })();
+ featurePending.set(key,{auth,task});
+ const clean=()=>{if(featurePending.get(key)?.task===task)featurePending.delete(key)};
+ task.then(clean,clean);
+ return task;
+}
+function backgroundFeatureCheck(k,route,auth){
+ const revision=featureCacheRevision;
+ return fetchFeatureCached(k,route,auth).then(({me})=>{
+  if(session?.token!==auth||revision!==featureCacheRevision)return;
+  if(!me||!Array.isArray(me.permissions)||accessSignature(me)!==accessSignature(verified)){invalidateConnection();drawIdentity();return}
+ },e=>{
+  if(session?.token===auth&&revision===featureCacheRevision&&(e.status===401||e.status===403)){invalidateConnection();drawIdentity()}
+ });
+}
+function queueFeaturePrefetch(current,auth){
+ if(featurePrefetchTimer||!innerCircleMember(verified)||document.hidden||panel.hidden)return;
+ featurePrefetchTimer=setTimeout(()=>{
+  featurePrefetchTimer=null;
+  if(session?.token!==auth||panel.hidden||document.hidden)return;
+  const candidate=['stats_all','circle_home','reports'].find(k=>k!==current&&allowedFeature(k)&&!readFeatureCache(k,featureRoute(k),auth)&&!featurePending.has(featureCacheKey(k,featureRoute(k))));
+  if(candidate)void backgroundFeatureCheck(candidate,featureRoute(candidate),auth);
+ },300);
+}
+async function selectFeature(k,force=false){
  if(!allowedFeature(k)){clearFeatureAccess();return}
  activeFeature=k;const epoch=++featureEpoch,auth=session.token,started=performance.now();
  const fresh=()=>epoch===featureEpoch&&activeFeature===k&&!panel.hidden&&!document.hidden&&allowedFeature(k)&&session.token===auth;
@@ -1868,7 +1914,7 @@ async function selectFeature(k){
  featureBody.replaceChildren();
  const heading=make('div',null,featureBody,'sx-row fs-section-heading');
  make('strong',featureDefs.find(x=>x[0]===k)[1],heading);
- button('Refresh',heading,()=>void selectFeature(k));
+ button('Refresh',heading,()=>void selectFeature(k,true));
  if(k==='reports'){
   const label=make('label','Combat history \u00b7 player ID (optional)',featureBody,'sx-field');
   const input=make('input',null,label);input.type='text';input.inputMode='numeric';input.value=intelPlayer;
@@ -1878,11 +1924,14 @@ async function selectFeature(k){
  if(k==='objectives'||k==='leaderboard')periodButtons(featureBody,[['today','Today'],['yesterday','Yesterday']],k==='objectives'?objectivePeriod:rankPeriod,p=>{if(k==='objectives')objectivePeriod=p;else rankPeriod=p;void selectFeature(k)});
  const output=make('div',null,featureBody);make('p','Loading verified faction data\u2026',output,'sx-caption');
  try{
-  const {me,data}=await loadFeatureRead(k,auth);
+  const route=featureRoute(k);
+  const cached=!force?readFeatureCache(k,route,auth):null;
+  if(force)clearPageCache();
+  const {me,data}=cached||await fetchFeatureCached(k,route,auth);
   if(!fresh())return;
   if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Invalid faction access');
   const changed=innerCircleMember(me)!==innerCircleMember(verified)||JSON.stringify([...me.permissions].sort())!==JSON.stringify([...verified.permissions].sort());verified=me;updateBriefingNotice();
-  if(changed){clearProfile();if(!me.permissions.includes('status_bar'))hideBar();if(!me.permissions.includes('war')){clearOrders('War access changed.');metrics.hidden=true;refresh.hidden=true;}drawIdentity();renderFeatureAccess();return}
+  if(changed){clearPageCache();clearProfile();if(!me.permissions.includes('status_bar'))hideBar();if(!me.permissions.includes('war')){clearOrders('War access changed.');metrics.hidden=true;refresh.hidden=true;}drawIdentity();renderFeatureAccess();return}
   if(innerCircleMember(me)){
    const choices=featureDefs.filter(([key])=>allowedFeature(key));
    const home=innerCircleStart(choices);
@@ -1895,7 +1944,9 @@ async function selectFeature(k){
   }
   if(!fresh())return;
   output.replaceChildren();
-  const elapsed=Math.round(performance.now()-started);heading.title='Verified data loaded in '+elapsed+' ms';console.debug('[FactionStaxx] '+k+' verified data '+elapsed+'ms');
+  const elapsed=Math.round(performance.now()-started);heading.title=(cached?'Recent snapshot':'Verified data')+' loaded in '+elapsed+' ms';console.debug('[FactionStaxx] '+k+' '+(cached?'cached':'verified')+' data '+elapsed+'ms');
+  if(cached){make('p','Recent snapshot ('+Math.floor((Date.now()-cached.at)/1000)+'s old). Refresh for latest.',output,'sx-caption');void backgroundFeatureCheck(k,route,auth)}
+  queueFeaturePrefetch(k,auth);
   if(k==='circle_home'){renderCircleHome(output,data,me);return}
   if(k==='manage_faction'){renderLeadership(output,data,auth,fresh);return}
   if(k==='inbox'){renderInbox(output,data,auth,fresh);return}
@@ -2127,7 +2178,7 @@ async function selectFeature(k){
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
 const hubOpener=button('Open FactionStaxx',root,()=>{const route=hubOpener.getAttribute('data-staxx-route');hubOpener.removeAttribute('data-staxx-route');open(true);const feature=({'inbox':'inbox','priority-inbox':'inbox','briefing':'reports','development':'manage_faction'})[route];if(feature&&allowedFeature(feature))void selectFeature(feature)});hubOpener.id='factionstaxx-hub-open';hubOpener.hidden=true;hubOpener.setAttribute('aria-hidden','true');hubOpener.tabIndex=-1;
 document.addEventListener('staxx:closeall',()=>{if(!panel.hidden)open(false)});
-root.setAttribute('data-factionstaxx-version','0.3.56');
+root.setAttribute('data-factionstaxx-version','0.3.57');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -2268,13 +2319,13 @@ async function resumeOrRecognize(){
  if(resume&&identityKeyProof!==resume.proof){writeSession(sessionCache,null);writeSession(resumeCache,null)}
  await recognize();
 }
-console.info('[FactionStaxx 0.3.56] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.3.57] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();void pollStatusBar()},1000);
 window.addEventListener('focus',()=>{if(memberLogView?.live())memberLogView.refresh()});
 document.addEventListener('fs:member-evidence',()=>memberCoachView?.draw());
 setInterval(()=>{updatePhaseCountdown();publishFactionActions();if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearProfile();clearFeatureAccess();return}if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!panel.hidden&&verified)renderFeatureAccess();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearPageCache();clearProfile();clearFeatureAccess();return}if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!panel.hidden&&verified)renderFeatureAccess();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile()});
 let barMountQueued=false;
 const barObserver=new MutationObserver(()=>{if(barHost.hidden||barHost.isConnected||barMountQueued||(!barResuming&&!statusBarAllowed()))return;barMountQueued=true;requestAnimationFrame(()=>{barMountQueued=false;if(!barHost.hidden&&(barResuming||statusBarAllowed()))mountStatusBar()})});
 barObserver.observe(document.body,{childList:true,subtree:true});
