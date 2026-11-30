@@ -106,3 +106,20 @@ test('Profile intelligence uses the same section renderer in both views',()=>{
  assert.match(src,/renderProfileSections\(output,data,me,player,profileDays,/);
  assert.match(src,/data\?\.id!==player\|\|!Array\.isArray\(data.sections\)/);
 });
+
+test('Faction summary preserves unknowns, partial coverage and opt-in member names',()=>{
+ const code=src.slice(src.indexOf('const CIRCLE_REPORT_METRICS='),src.indexOf('async function renderCircleSummary('));
+ const {circleReportTotals,circleReportItems,circleReportText}=new Function('fmt',code+';return {circleReportTotals,circleReportItems,circleReportText}')(String);
+ const rows=[{name:'PrivatePlayer',gym:0,gymDays:1,gain:5},{name:'AnotherPlayer',gym:20,gymDays:2}];
+ const totals=circleReportTotals(rows,3);
+ assert.deepEqual(totals.find(t=>t.key==='gym'),{key:'gym',label:'Gym energy',value:20,coverage:3,possible:6});
+ assert.equal(totals.find(t=>t.key==='attacks').value,null);
+ assert.equal(totals.find(t=>t.key==='gain').possible,2);
+ const items=circleReportItems({version:1,members:[{items:[{key:'x',label:'Xanax',faction:2,personal:1,unknown:3}]},{items:[{key:'x',label:'Xanax',faction:4,personal:2,unknown:0}]}]});
+ assert.deepEqual(items,[{key:'x',label:'Xanax',faction:6,personal:3,unknown:3}]);
+ assert.equal(circleReportItems(null),null);
+ const report={rows,days:3,end:86400*200,failures:0,partialCombat:1,partialArmory:2};
+ assert.doesNotMatch(circleReportText(report,items),/PrivatePlayer|AnotherPlayer/);
+ assert.match(circleReportText(report,items,true),/PrivatePlayer/);
+ assert.match(circleReportText(report,null),/Item data unavailable/);
+});
