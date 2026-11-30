@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.3.88
+// @version      0.3.89
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.3.88: accessible panel focus, member workspace continuity, navigation and mobile clarity.
+// Release 0.3.89: dashboard hierarchy, semantic metric colours and activity table polish.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -25,7 +25,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.88';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.3.89';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','FactionStaxx');
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -233,7 +233,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.88',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.3.89',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -632,7 +632,7 @@ const featureBody=make('div',null,featureHost,'fs-feature-body');
  compactSkin.textContent+=`#factionstaxx-root .fs-live-card{margin:5px 0 7px;padding:9px!important;border:1px solid #233b52}#factionstaxx-root .fs-live-card>.sx-row{border:0;padding:0 0 4px}#factionstaxx-root .fs-live-card button{min-height:28px;padding:2px 8px;font-size:13px}#factionstaxx-root .fs-live-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}#factionstaxx-root .fs-live-tile{background:#10263e;border-radius:7px;padding:5px 7px;min-width:0}#factionstaxx-root .fs-live-value{font-size:15px;line-height:1.2;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#factionstaxx-root .fs-live-tile .sx-caption,#factionstaxx-root .fs-reset-row .sx-caption{font-size:10px;margin:0 0 3px}#factionstaxx-root .fs-reset-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid #2a4964;margin-top:5px;padding-top:6px}@media(min-width:720px){#factionstaxx-root .fs-live-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}`;
  compactSkin.textContent+='#factionstaxx-root .fs-sharing-notice{display:flex;align-items:center;gap:5px;flex-wrap:wrap;background:#14243a;border:1px solid #2a4964;border-radius:7px;margin:4px 0;padding:5px 7px}#factionstaxx-root .fs-sharing-notice .sx-caption{flex:1;min-width:100px}#factionstaxx-root .fs-sharing-notice button{font-size:10px;min-height:28px;padding:3px 6px}';
  compactSkin.textContent+='#factionstaxx-root .fs-week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:7px}#factionstaxx-root .fs-week-cell{background:#10263e;border-radius:5px;text-align:center;padding:5px 1px;font-size:10px}#factionstaxx-root .fs-week-cell strong{display:block;font-size:10px}';
-compactSkin.textContent+=`#factionstaxx-root .fs-roster-totals{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}#factionstaxx-root .fs-roster-totals .fs-member-tile{padding:4px!important;text-align:center}#factionstaxx-root .fs-roster-totals .fs-member-value{font-size:15px}#factionstaxx-root .fs-roster-totals .sx-caption{font-size:10px;overflow-wrap:anywhere}#factionstaxx-root .fs-roster-table :is(td,th){color:#edf5ff!important;background:#15283d!important;text-shadow:none!important}#factionstaxx-root .fs-roster-table tbody tr:nth-child(even) td{background:#1c324a!important}#factionstaxx-root .fs-roster-table td:nth-child(2){color:#91e9eb!important}#factionstaxx-root .fs-roster-table td:nth-child(4){color:#dbc4ff!important}#factionstaxx-root .fs-roster-table td:nth-child(5),#factionstaxx-root .fs-roster-table td:nth-child(7){color:#acedae!important}#factionstaxx-root .fs-roster-table th button{padding:4px;min-height:36px;font-size:12px}#factionstaxx-root .fs-roster-table td{font-weight:600}`;
+compactSkin.textContent+=`#factionstaxx-root .fs-roster-totals{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}#factionstaxx-root .fs-roster-totals .fs-member-tile{padding:4px!important;text-align:center}#factionstaxx-root .fs-roster-totals .fs-member-value{font-size:15px}#factionstaxx-root .fs-roster-totals .sx-caption{font-size:10px;overflow-wrap:anywhere}#factionstaxx-root .fs-roster-table :is(td,th){color:#edf5ff!important;background:#15283d!important;text-shadow:none!important}#factionstaxx-root .fs-roster-table tbody tr:nth-child(even) td{background:#1c324a!important}#factionstaxx-root .fs-roster-table th button{padding:4px;min-height:36px;font-size:12px}#factionstaxx-root .fs-roster-table td{font-weight:600}`;
 compactSkin.textContent+=`#factionstaxx-root.fs-circle-expanded{inset:0!important;width:100%!important;height:100dvh!important;max-width:none!important}#factionstaxx-root.fs-circle-expanded .sx-panel{height:100dvh!important;max-height:100dvh!important;width:100%!important;border-radius:0!important;padding:12px!important}#factionstaxx-root .fs-circle-expand{font-size:11px!important}#factionstaxx-root .fs-circle-phase{border:1px solid #396e93;margin:8px 0}#factionstaxx-root .fs-circle-nav button{min-height:40px!important}#factionstaxx-root .fs-roster-totals{grid-template-columns:repeat(auto-fit,minmax(83px,1fr))}#factionstaxx-root .fs-roster-table th:first-child,#factionstaxx-root .fs-roster-table td:first-child{position:sticky;left:0;z-index:1}#factionstaxx-root.fs-circle-expanded .fs-feature-nav{grid-template-columns:repeat(auto-fit,minmax(90px,1fr))}`;
 compactSkin.textContent+=`#factionstaxx-root .fs-faction-total td{font-weight:800!important;color:#38bdf8!important;padding:8px 5px;border-bottom:2px solid #38bdf8}#factionstaxx-root .fs-roster-table td[data-metric=gain],#factionstaxx-root .fs-roster-table td[data-metric=gym]{color:#4ade80!important}#factionstaxx-root .fs-activity-report .sx-tabs button:not(.fs-report-toggle),#factionstaxx-root .fs-activity-report .sx-field,#factionstaxx-root .fs-activity-report details{display:none!important}#factionstaxx-root .fs-circle-health{margin:8px 0;border:1px solid #396e93}`;
 compactSkin.textContent+=`#factionstaxx-root .fs-circle-member summary{cursor:pointer;list-style:none}#factionstaxx-root .fs-circle-member summary::-webkit-details-marker{display:none}#factionstaxx-root .fs-circle-member summary>.sx-row{border:0;padding:2px 0 6px}#factionstaxx-root .fs-circle-member-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#factionstaxx-root .fs-circle-member-metrics>span{background:#10263e;padding:5px;border-radius:5px;min-width:0}#factionstaxx-root .fs-circle-member-metrics small,#factionstaxx-root .fs-circle-member-metrics strong{display:block;overflow-wrap:anywhere}#factionstaxx-root .fs-circle-gain-chart{height:70px;display:flex;align-items:flex-end;gap:2px;background:#10263e;border-radius:6px;padding:4px}#factionstaxx-root .fs-circle-gain-chart span{flex:1;min-width:2px;border-radius:2px 2px 0 0}`;
@@ -1410,16 +1410,25 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
  const presets={Essential:['gym','trains','gain','attacks','mugs','drugCount'],Training:['gym','trains','gain','drugCount','refills','cans','boosters'],War:['attacks','mugs','hitE','rankedHits','rankedWins','rankedEnergy','meds'],Resources:['drugCount','refills','points','meds','cans','boosters'],All:columns.map(([key])=>key)};
  let chosen=new Set(presets.Essential),saved=null;
  try{saved=JSON.parse(localStorage.getItem(prefsKey));if(Array.isArray(saved?.columns)){const valid=saved.columns.filter(k=>columns.some(([id])=>id===k));if(valid.length)chosen=new Set(valid)}}catch{}
- const controls=make('div',null,host,'sx-tabs');
+ const controls=make('div',null,host,'sx-tabs fs-activity-presets');controls.setAttribute('role','group');controls.setAttribute('aria-label','Activity column presets');
  const options=make('details',null,host,'sx-card fs-member-detail');make('summary','Customize activity columns',options);
  const checks=new Map();
  for(const [key,label] of columns){const row=make('label',null,options,'sx-row'),check=make('input',null,row);check.type='checkbox';make('span',label,row);checks.set(key,check);check.onchange=()=>{if(check.checked)chosen.add(key);else if(chosen.size>1)chosen.delete(key);save();draw()}}
- for(const [name,keys] of Object.entries(presets))button(name,controls,()=>{chosen=new Set(keys);save();draw()});
+ const presetButtons=new Map();for(const [name,keys] of Object.entries(presets)){const b=button(name,controls,()=>{if(!fresh())return;chosen=new Set(keys);save();draw()});presetButtons.set(name,b);}
  let reportMode=false;
  const compact=button('Report view',controls,()=>{reportMode=!reportMode;host.classList.toggle('fs-activity-report',reportMode);compact.textContent=reportMode?'Exit report':'Report view';compact.setAttribute('aria-pressed',String(reportMode))});compact.classList.add('fs-report-toggle');
  const shownColumns=()=>columns.filter(([k])=>chosen.has(k));
  const metricTotal=(key)=>{const known=rows.filter(r=>Number.isFinite(r[key]));return {value:known.length?known.reduce((n,r)=>n+r[key],0):null,coverage:key==='gain'?known.length:rows.reduce((n,r)=>n+(r[key+'Days']||0),0),possible:key==='gain'?rows.length:rows.length*days}};
- function drawTotals(){totals.replaceChildren();for(const [key,label] of shownColumns()){const t=metricTotal(key);memberTile(totals,label,fmt(t.value),key==='gain'?'#4ade80':'#38bdf8',t.coverage+'/'+t.possible+(key==='gain'?' members':' member-days'))}}
+ let lastTotalsColumns='';
+ function drawTotals(){
+  const signature=shownColumns().map(([key])=>key).join(',');
+  if(signature===lastTotalsColumns)return;
+  lastTotalsColumns=signature;totals.replaceChildren();
+  for(const [key,label] of shownColumns()){
+   const t=metricTotal(key),tile=memberTile(totals,label,fmt(t.value),Number.isFinite(t.value)?activityMetricColor(key):'#a6b9cb',t.coverage+'/'+t.possible+(key==='gain'?' members':' member-days'));
+   tile.card.dataset.metric=key;if(!Number.isFinite(t.value))tile.card.dataset.unknown='true';
+  }
+ }
  function save(){if(!fresh())return;for(const [key,check] of checks)check.checked=chosen.has(key);try{localStorage.setItem(prefsKey,JSON.stringify({columns:[...chosen],sort,reverse,mode}))}catch{}}
  const csvCell=value=>{let t=String(value??'');if(/^[=+@\-\t\r]/.test(t)&&!/^\d+$/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
  button('CSV (shown members)',controls,()=>{
@@ -1462,11 +1471,12 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
   const visible=filteredRows(),cols=shownColumns();
   resultCount.textContent=visible.length+' of '+rows.length+' members shown / totals cover the whole faction';
   resetFilters.disabled=!search.value&&mode==='Everyone'&&sort==='name'&&!reverse;
-  for(const [key,title,b,th] of headers){th.hidden=key!=='name'&&!chosen.has(key);const asc=key==='name'?!reverse:reverse;b.textContent=title+(sort===key?(asc?' +':' -'):'');th.setAttribute('aria-sort',sort===key?(asc?'ascending':'descending'):'none')}
+  for(const [key,title,b,th] of headers){th.hidden=key!=='name'&&!chosen.has(key);const asc=key==='name'?!reverse:reverse;b.textContent=title+(sort===key?(asc?' \u2191':' \u2193'):'');th.setAttribute('aria-sort',sort===key?(asc?'ascending':'descending'):'none')}
   drawTotals();
+  for(const [name,b] of presetButtons){const keys=presets[name];b.setAttribute('aria-pressed',String(keys.length===chosen.size&&keys.every(key=>chosen.has(key))))}
   for(const [name,b] of buttons)b.setAttribute('aria-pressed',String(name===mode));
   body.replaceChildren();
-  const total=make('tr',null,body,'fs-faction-total');make('td','Faction total',total);for(const [k] of cols){const t=metricTotal(k);make('td',fmt(t.value)+(Number.isFinite(t.value)&&t.coverage<t.possible?' *':''),total)}
+  const total=make('tr',null,body,'fs-faction-total');make('td','Faction total',total);for(const [k] of cols){const t=metricTotal(k),cell=make('td',fmt(t.value)+(Number.isFinite(t.value)&&t.coverage<t.possible?' *':''),total);if(!Number.isFinite(t.value))cell.dataset.unknown='true';}
   const frag=document.createDocumentFragment();
   for(const r of visible){const tr=make('tr',null,frag),name=make('td',null,tr);link(r.name,'profiles.php?XID='+r.id,name);circleMemberButton(name,r.id,'stats_all',fresh,'Intel');for(const [k] of cols){const td=make('td',fmt(r[k])+(k!=='gain'&&Number.isFinite(r[k])&&(r[k+'Days']||0)<days?' *':''),tr);td.dataset.metric=k;if(!Number.isFinite(r[k]))td.dataset.unknown='true';td.style.cssText='padding:7px 5px;border-bottom:1px solid #294057;white-space:nowrap'}}
   body.append(frag);
@@ -2119,7 +2129,7 @@ function circleEvidenceFilter(rows,key){
 }
 function renderCircleHome(parent,data,me,auth,live){
  const rosterAvailable=Array.isArray(data?.members),members=rosterAvailable?data.members:[],now=Date.now();
- const phase=make('div',null,parent,'sx-card fs-circle-phase'),phaseMain=make('div',null,phase);
+ const phase=make('div',null,parent,'sx-card fs-circle-phase'),phaseMain=make('div',null,phase);phase.style.setProperty('--fs-tile-accent',phaseColor(me.war?.phase));
  make('p','CURRENT FACTION PHASE',phaseMain,'sx-caption');
  const status=make('strong',phaseName(me.war?.phase),phaseMain,'sx-number');status.style.color=phaseColor(me.war?.phase);
  make('div',phaseCountdown(me.war?.next)||'No scheduled change verified',phase,'sx-caption');
@@ -2130,7 +2140,7 @@ function renderCircleHome(parent,data,me,auth,live){
  const gym=members.filter(m=>Number.isFinite(m.gymGains?.total));
  const goMembers=activity=>{if(!live()||!allowedFeature('stats_all'))return;rosterActivityView=activity;void selectFeature('stats_all')};
  const count=n=>rosterAvailable?fmt(n):'--';
- const tile=(label,value,color,note,action)=>{const c=action?button(null,grid,()=>{if(live())action()},'fs-overview-tile'):make('div',null,grid,'fs-overview-tile');make('div',label,c,'fs-objective-label');const v=make('strong',value,c,'fs-member-value');v.style.color=color;make('div',note,c,'sx-caption');if(action)make('span','View details \u203a',c,'fs-tile-link');};
+ const tile=(label,value,color,note,action)=>{const c=action?button(null,grid,()=>{if(live())action()},'fs-overview-tile'):make('div',null,grid,'fs-overview-tile');c.style.setProperty('--fs-tile-accent',color);make('div',label,c,'fs-objective-label');const v=make('strong',value,c,'fs-member-value');v.style.color=color;make('div',note,c,'sx-caption');if(action)make('span','View details \u203a',c,'fs-tile-link');};
  const showEvidence=key=>{
   if(!live()||!rosterAvailable)return;
   evidence.open=true;filter.value=key;drawEvidence();
@@ -2230,6 +2240,13 @@ function renderLeadershipHome(parent,data,navigate){
  const comm=make('div',null,links,'sx-card');make('strong','Communications',comm);make('p',data.communications?fmt(data.communications.active)+' active \u00b7 '+fmt(data.communications.priority)+' priority':'Unavailable',comm,'sx-caption');button('Messages',comm,()=>navigate('Messages'));
  const brief=make('div',null,links,'sx-card');make('strong','Reports',brief);make('p',data.briefing?'Daily briefing available':'No verified daily briefing',brief,'sx-caption');button('Monthly',brief,()=>navigate('Monthly'));button('War intelligence',brief,()=>void selectFeature('reports'));
  make('p','Updated '+stamp(data.asOf)+' \u00b7 TCT. Captured evidence only.',parent,'sx-caption');
+}
+function activityMetricColor(key){
+ if(['gym','trains','gain','rankedWins'].includes(key))return '#6ee7a0';
+ if(['attacks','hitE','rankedHits','conceded'].includes(key))return '#fda4af';
+ if(key==='mugs')return '#fbbf24';
+ if(['drugCount','rankedEnergy','personal','refills','points','meds','cans','boosters'].includes(key))return '#c4b5fd';
+ return '#7dd3fc';
 }
 function memberTile(parent,label,value,color,note=''){
  const card=make('div',null,parent,'sx-card fs-member-tile');card.style.setProperty('--fs-tile-accent',color);
@@ -3341,7 +3358,40 @@ compactSkin.textContent+=`
 @media(pointer:coarse){#factionstaxx-root .fs-header-actions button,#factionstaxx-root .fs-feature-nav button,#factionstaxx-root .fs-period button,#factionstaxx-root .fs-heading-actions button{min-height:44px!important}#factionstaxx-root .fs-period{scrollbar-width:thin}}
 @media(max-width:360px){#factionstaxx-root .fs-header-actions{gap:3px}#factionstaxx-root .fs-header-actions button{padding-inline:5px!important}#factionstaxx-root .fs-welcome-row{gap:2px 4px}#factionstaxx-root .fs-section-heading{flex-wrap:wrap}}
 `;
-root.setAttribute('data-factionstaxx-version','0.3.88');
+// Shared presentation refinements, scoped to the faction workspace.
+compactSkin.textContent+=`
+#factionstaxx-root .fs-feature-body h3{font-size:15px;line-height:1.3;letter-spacing:-.15px;color:#e8f6ff;margin:12px 0 7px}
+#factionstaxx-root .fs-feature-body .sx-card>h3:first-child{margin-top:0}
+#factionstaxx-root .fs-feature-body .fs-member-tile{border:1px solid #30485f!important;border-top:2px solid var(--fs-tile-accent,#396e93)!important;text-align:left}
+#factionstaxx-root .fs-feature-body .fs-member-tile .sx-caption:empty{display:none}
+#factionstaxx-root .fs-feature-body .fs-member-value{font-size:clamp(18px,4.3vw,23px);letter-spacing:-.4px;line-height:1.15}
+#factionstaxx-root .fs-feature-body .fs-member-tile .fs-objective-label{color:#b9cadd;font-weight:650}
+#factionstaxx-root .fs-feature-body .fs-member-tile[data-unknown=true]{border-top-color:#64748b!important}
+#factionstaxx-root .fs-overview-tile{border-top:2px solid var(--fs-tile-accent,#396e93)!important;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+#factionstaxx-root .fs-overview-tile .fs-member-value{margin:2px 0;overflow-wrap:anywhere;max-width:100%}
+#factionstaxx-root .fs-overview-tile .fs-tile-link{margin-top:auto;padding-top:4px;font-weight:650}
+#factionstaxx-root .fs-circle-phase{border-left:3px solid var(--fs-tile-accent,#396e93)!important;background:#10243a!important}
+#factionstaxx-root .fs-coverage-bar{height:9px}
+#factionstaxx-root .fs-coach-card{background:#10243a!important;padding:12px!important}
+#factionstaxx-root .fs-coach-card .fs-summary-value{display:block;margin:3px 0 6px;color:#e8f6ff}
+#factionstaxx-root .fs-coach-actions :is(button,a){min-height:44px}
+#factionstaxx-root .fs-feature-body details.sx-card>summary{font-weight:750;color:#dbeafe;line-height:1.4}
+#factionstaxx-root .fs-feature-body details.sx-card[open]>summary{margin-bottom:7px}
+#factionstaxx-root .fs-roster-totals{grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px;margin:8px 0}
+#factionstaxx-root .fs-feature-body .fs-roster-totals .fs-member-tile{padding:7px!important}
+#factionstaxx-root .fs-feature-body .fs-roster-totals .fs-member-value{font-size:clamp(15px,3.8vw,20px)}
+#factionstaxx-root .fs-activity-presets button[aria-pressed=true]{background:#155a82!important;border-color:#38bdf8!important;color:#fff!important}
+#factionstaxx-root .fs-table-scroll .fs-roster-table th:first-child{z-index:2;box-shadow:1px 0 #396e93}
+#factionstaxx-root .fs-table-scroll .fs-roster-table td:first-child a{text-decoration:none}
+#factionstaxx-root .fs-table-scroll .fs-roster-table td:first-child a:focus-visible{text-decoration:underline}
+#factionstaxx-root .fs-circle-workspace .fs-roster-table td[data-metric=refills],#factionstaxx-root .fs-circle-workspace .fs-roster-table td[data-metric=points],#factionstaxx-root .fs-circle-workspace .fs-roster-table td[data-metric=meds],#factionstaxx-root .fs-circle-workspace .fs-roster-table td[data-metric=cans],#factionstaxx-root .fs-circle-workspace .fs-roster-table td[data-metric=boosters]{color:#c4b5fd!important}
+#factionstaxx-root .fs-circle-workspace .fs-roster-table td[data-unknown=true]{color:#a6b9cb!important}
+#factionstaxx-root .fs-table-scroll .fs-roster-table tr.fs-faction-total td{background:#12334b!important;border-bottom:2px solid #38bdf8}
+#factionstaxx-root .fs-table-scroll .fs-roster-table tr.fs-faction-total td[data-unknown=true]{color:#a6b9cb!important}
+@media(max-width:719px){#factionstaxx-root .fs-overview-grid>.fs-overview-tile:last-child:nth-child(odd){grid-column:1/-1}#factionstaxx-root .fs-coverage-grid button{min-height:44px!important}#factionstaxx-root .fs-feature-body .fs-member-grid{gap:6px}}
+@media(hover:hover){#factionstaxx-root button.fs-overview-tile:hover{border-color:#7dd3fc!important;background:#17334b!important}#factionstaxx-root .fs-table-scroll .fs-roster-table tbody tr:not(.fs-faction-total):hover td:not(:first-child){background:#203d55!important}}
+`;
+root.setAttribute('data-factionstaxx-version','0.3.89');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -3514,7 +3564,7 @@ async function resumeOrRecognize(){
  if(resume&&identityKeyProof!==resume.proof){writeSession(sessionCache,null);writeSession(resumeCache,null)}
  await recognize();
 }
-console.info('[FactionStaxx 0.3.88] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.3.89] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();void pollStatusBar()},1000);
 window.addEventListener('focus',()=>{if(memberLogView?.live())memberLogView.refresh()});
