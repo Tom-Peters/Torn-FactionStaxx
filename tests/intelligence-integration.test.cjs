@@ -231,3 +231,34 @@ test('Inner Circle comparison shares filters, links and authorised roster naviga
  assert.match(src,/layout:rosterLayout/);
  assert.match(src,/Missing values sort last/);
 });
+
+test('Growth review separates missing evidence, eligible zero results, exclusions and approved absence',()=>{
+ const code=src.slice(src.indexOf('function growthReviewModel('),src.indexOf('function renderCircleDevelopment('));
+ const {growthReviewModel,growthReviewMatches,compareGrowthReview}=new Function(code+';return {growthReviewModel,growthReviewMatches,compareGrowthReview}')();
+ const members=[
+  {id:1,name:'A',attention:[{}],rolling:{met:0,eligible:7,coverage:100}},
+  {id:2,name:'B',rolling:{met:0,eligible:7,coverage:40}},
+  {id:3,name:'C',absent:true,rolling:{eligible:0}},
+  {id:4,name:'D',rolling:{met:7,eligible:7,coverage:100},consistency:{known:7,current:0},growth:{captured:0}},
+  {id:5,name:'E',rolling:{eligible:0,unknown:0,unverified:0}}
+ ];
+ const models=new Map(members.map(m=>[m.id,growthReviewModel(m)]));
+ assert.deepEqual(members.map(m=>models.get(m.id).status),['attention','gaps','absence','clear','excluded']);
+ assert.equal(models.get(1).compliance,0);assert.equal(models.get(2).compliance,null);
+ assert.equal(models.get(4).growth,0);assert.equal(models.get(4).streak,0);
+ assert.equal(growthReviewMatches(members[1],models.get(2),'attention'),false);
+ assert.equal(growthReviewMatches(members[4],models.get(5),'gaps'),false);
+ assert.equal(growthReviewMatches(members[4],models.get(5),'excluded'),true);
+ const sorted=(key,reverse)=>members.slice().sort((a,b)=>compareGrowthReview(a,b,key,reverse,models)).map(m=>m.id);
+ assert.deepEqual(sorted('attention',false),[1,2,4,5,3]);
+ assert.deepEqual(sorted('compliance',false),[4,1,2,3,5]);
+ assert.deepEqual(sorted('compliance',true),[1,4,2,3,5]);
+});
+test('Growth comparison and review cards use the same guarded data and filters',()=>{
+ assert.match(src,/if\(circleReviewLayout==='table'\)/);
+ assert.match(src,/mobileTableWrap\(results,'Member development comparison'\)/);
+ assert.match(src,/growthReviewMatches\(m,models.get\(m.id\),mode\)/);
+ assert.match(src,/compareGrowthReview\(a,b,sort.value,circleReviewReverse,models\)/);
+ assert.match(src,/circleMemberButton\(name,m.id,'circle_development',fresh,'Intel'\)/);
+ assert.match(src,/circleReviewQuery='';featureEpoch\+\+/);
+});
