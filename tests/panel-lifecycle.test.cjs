@@ -47,3 +47,49 @@ test('war workspace mounts only the selected view, clears stale state and keeps 
  assert.match(src,/if\(!n.countdown\)return/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('stacking readiness renders compact rows, preserves expanded members and rejects stale responses',async()=>{
+ const code=src.slice(src.indexOf('function renderStackingCommand('),src.indexOf('function renderWarProtection('));
+ const all=[];
+ const node=(tag,text,parent,cls)=>{
+  const el={tag,textContent:text??'',className:cls||'',children:[],style:{},dataset:{},hidden:false,open:false,isConnected:true,value:'',attrs:{},
+   setAttribute(k,v){this.attrs[k]=v},replaceChildren(){this.children=[]},
+   querySelectorAll(selector){return this.children.filter(c=>selector==='details[data-player]'&&c.tag==='details'&&c.dataset.player)}};
+  all.push(el);if(parent)parent.children.push(el);return el;
+ };
+ const root=node('div');
+ const now=Date.now(),session={token:'test',expires:now+600000},verified={id:1,war:{warId:7}};
+ const members=[{id:1,name:'Ready member',status:'ready',energy:1000,drugReadyAt:now-1,spent:0,doses:0,resourceState:'fresh'},
+ {id:2,name:'Risk member',status:'at_risk',energy:250,drugReadyAt:now+3600000,spent:25,doses:3,resourceState:'fresh'},
+ {id:3,name:'Unknown member',status:'unknown',energy:null,drugReadyAt:null,spent:null,doses:null,resourceState:'unknown'}];
+ const payload={phase:{warId:7},summary:{members:3,known:2,energy:1250,ready:1,fullyStacked:1,atRisk:1,unknown:1,spent:25,spenders:1},members,asOf:now,from:now-1000,to:now};
+ let next=()=>Promise.resolve(payload);
+ const api=new Function('parent','make','button','link','session','verified','v3','fmt','stamp','warTime','canViewWarReadiness','warLoadError',
+ "const panel={hidden:false},document={hidden:false};let usualWarView=false,featureEpoch=1,warReadinessView=null;"+code+";renderStackingCommand(parent);return {invalidate(){featureEpoch++}};")
+ (root,node,(label,parent,action)=>Object.assign(node('button',label,parent),{action}),(label,url,parent)=>node('a',label,parent),session,verified,()=>next(),String,()=> 'TCT',()=> '1h',()=>true,()=> 'Failed');
+ await new Promise(resolve=>setImmediate(resolve));
+ const list=all.find(el=>el.className==='fs-stacking-members');
+ const controls=all.find(el=>el.className==='fs-stacking-controls');
+ assert.equal(controls.hidden,false);
+ assert.deepEqual(list.children.map(el=>el.dataset.player),['2','3','1']);
+ assert.equal(list.children.every(el=>el.tag==='details'&&!el.open),true);
+ assert.equal(list.children[0].children[0].tag,'summary');
+ list.children[0].open=true;
+ all.find(el=>el.tag==='button'&&el.textContent==='At risk (1)').action();
+ assert.deepEqual(list.children.map(el=>el.dataset.player),['2']);
+ assert.equal(list.children[0].open,true);
+ const refresh=all.find(el=>el.tag==='button'&&el.textContent==='Refresh');
+ let resolve;next=()=>new Promise(r=>{resolve=r});
+ refresh.action();api.invalidate();resolve({...payload,members:[]});
+ await new Promise(r=>setImmediate(r));
+ assert.equal(list.children[0].dataset.player,'2');
+});
+test('opening strategy prioritises actions and retains collapsible evidence state',()=>{
+ const w=src.slice(src.indexOf('function renderOpeningStrategy('),src.indexOf('function renderTacticalWindows('));
+ assert.match(w,/content.insertBefore\(plan,risks\)/);
+ assert.match(w,/fs-opening-step-number/);
+ assert.match(w,/openSections.has\(key\)/);
+ assert.match(w,/querySelectorAll\('details\[data-opening-section\]'\)/);
+ assert.match(w,/Detailed readiness and coverage/);
+ assert.match(w,/Data sources and limitations/);
+});
