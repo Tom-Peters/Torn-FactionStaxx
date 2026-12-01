@@ -43,3 +43,8 @@ Inner Circle and leadership pre-war faction comparison in Preparing and Stacking
 ## 0.5.8
 
 Expandable enemy intelligence roster in the leadership preparation/stacking workspace. Search, filters, sorting, paginated results, dated BSE/BSS, observed status, hospital and flight windows, bounded combat history, candidate hitters and existing Black Skull assignments. Lazy-loaded while open. Requires updated shared worker. All combat history and recommendations are partial and advisory.
+
+
+## 0.5.9
+
+Full observed friendly/enemy matchup matrix for authorised pre-war leadership. Select friendly or enemy perspective, filter coverage and inspect colour-coded cells, strength ratios, dated evidence, historical outcomes and reservations. Compact matrix payload and detailed selected-player read; loads only while expanded. Missing archive or roster evidence remains explicit. Requires updated shared worker.
