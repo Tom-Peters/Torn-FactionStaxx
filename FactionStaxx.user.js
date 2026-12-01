@@ -1109,8 +1109,9 @@ function fsControlIcon(host,key){
 }
 function fsSearchControl(input){
  const parent=input.parentElement;if(!parent)return;
+ if(!input.getAttribute('aria-label'))input.setAttribute('aria-label',input.placeholder||'Search');
  const wrap=make('div',null,parent,'fs-search-control');parent.insertBefore(wrap,input);wrap.append(input);fsControlIcon(wrap,'search');
- const clear=button('Clear',wrap,()=>{input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));input.focus()});clear.setAttribute('aria-label','Clear '+(input.getAttribute('aria-label')||'search').toLowerCase());
+ const clear=button('Clear',wrap,()=>{if(input.disabled)return;input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));input.focus()});clear.setAttribute('aria-label','Clear '+(input.getAttribute('aria-label')||'search').toLowerCase());
  const update=()=>{clear.hidden=!input.value;clear.disabled=input.disabled;};input.addEventListener('input',update);update();
  return {wrap,update};
 }
@@ -2582,7 +2583,7 @@ function renderWarActivity(parent){
  const scope=select(advancedGrid,'Activity group',[['all','Both factions'],['heavy','Black Skulls / assigned enemy targets'],['friendly','Our individual member'],['enemy','Enemy individual']],'all');
  const player=select(advancedGrid,'Select player',[],'');player.hidden=true;
  const timeControls=make('div',null,box,'fs-activity-hours');timeControls.hidden=true;const hourButtons=[];
- const chart=make('div',null,box,'fs-activity-chart'),detail=make('div',null,box,'sx-card fs-activity-detail');detail.hidden=true;const waiting=loadingState(chart,'Reading comparative activity');
+ const chart=make('div',null,box,'fs-activity-chart'),detail=make('div',null,box,'sx-card fs-activity-detail');detail.hidden=true;loadingState(chart,'Reading comparative activity');
  const methodology=make('details',null,box,'sx-card');make('summary','Data sources and limitations',methodology);const note=make('p','',methodology,'sx-caption');
  const auth=session.token,id=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  let data=null,busy=false,serial=0,last=0,selectedCell=null,hourStart=0;
@@ -2670,7 +2671,7 @@ function renderWarActivity(parent){
    if(r?.phase?.warId!==warId||!r.activity||!Array.isArray(r.activity.groups))throw warProjectionError(r,warId);
    data=r.activity;populatePlayers();
    if(['friendly','enemy'].includes(scope.value)&&selectedPlayer()!==selected){void load(true);return;}
-   if(['friendly','enemy'].includes(scope.value)&&!selectedPlayer()){data=null;draw();meta.textContent='No observed players available for this scope.';return;}
+   if(['friendly','enemy'].includes(scope.value)&&!selectedPlayer()){data=null;draw();meta.textContent='No observed players available for this scope.';emptyState(chart,'No observed players','Choose another activity scope.');return;}
    draw();meta.textContent='Updated '+stamp(r.asOf)+' | All times TCT'+warEvidenceNote(r);
   }catch(e){if(live()&&token===serial){data=null;draw();note.textContent='';meta.textContent=warLoadError(e);emptyState(chart,'Activity unavailable','Refresh to retry. Missing observations are not zero activity.');}}
   finally{if(token===serial){busy=false;refresh.disabled=false;}}
@@ -3989,13 +3990,15 @@ function renderActivityDashboard(parent,days,yesterday,fresh,gains){
  const filter=make('select',null,detail);filter.setAttribute('aria-label','Filter activity timeline');
  for(const [key,label] of [['all','All captured activity'],['gym','Gym'],['item','Items'],['attack','Attacks'],['refill','Refills'],['points','Points'],['flight','Travel']]){const o=make('option',label,filter);o.value=key}
  const hoursHost=make('div',null,parent,'fs-personal-hours');parent.insertBefore(hoursHost,extra);const list=make('div',null,detail);let rows=[],limit=12,selectedHour=null;
- const draw=()=>{timelineTitle.textContent='Activity timeline / '+fmt(rows.length)+' captured';if(!detail.open)return;list.replaceChildren();const shown=rows.filter(e=>(filter.value==='all'||e.kind===filter.value)&&(selectedHour===null||new Date(e.at).getUTCHours()===selectedHour));for(const e of shown.slice(0,limit)){const [label,desc]=activityLabel(e),row=make('div',null,list,'sx-row fs-activity-event'),left=make('div',null,row);row.dataset.kind=e.kind;make('strong',label,left);make('div',desc,left,'sx-caption');make('span',Number.isFinite(e.at)?(days===1?stamp(e.at).slice(11,16)+' TCT':stamp(e.at)):'Unknown time',row,'sx-caption')}if(!shown.length)emptyState(list,'No captured entries','Try another filter or hour. Missing entries do not establish inactivity.');if(shown.length>limit){make('p','Showing '+limit+' of '+shown.length+' entries.',list,'sx-caption');button('Show more',list,()=>{if(fresh()){limit+=30;draw()}},'fs-timeline-more')}};filter.onchange=()=>{limit=12;drawHours();draw()};detail.ontoggle=()=>{if(detail.open&&fresh())draw()};
+ const draw=()=>{timelineTitle.textContent='Activity timeline / '+fmt(rows.length)+' captured'+(selectedHour===null?'':' / '+String(selectedHour).padStart(2,'0')+':00 TCT');if(!detail.open)return;list.replaceChildren();const shown=rows.filter(e=>(filter.value==='all'||e.kind===filter.value)&&(selectedHour===null||new Date(e.at).getUTCHours()===selectedHour));for(const e of shown.slice(0,limit)){const [label,desc]=activityLabel(e),row=make('div',null,list,'sx-row fs-activity-event'),left=make('div',null,row);row.dataset.kind=e.kind;make('strong',label,left);make('div',desc,left,'sx-caption');make('span',Number.isFinite(e.at)?(days===1?stamp(e.at).slice(11,16)+' TCT':stamp(e.at)):'Unknown time',row,'sx-caption')}if(!shown.length)emptyState(list,'No captured entries','Try another filter or hour. Missing entries do not establish inactivity.');if(shown.length>limit){make('p','Showing '+limit+' of '+shown.length+' entries.',list,'sx-caption');button('Show more',list,()=>{if(fresh()){limit+=30;draw()}},'fs-timeline-more')}};filter.onchange=()=>{limit=12;drawHours();draw()};detail.ontoggle=()=>{if(detail.open&&fresh())draw()};
  function drawHours(){
-  hoursHost.replaceChildren();if(!memberPref('timeline')){hoursHost.hidden=true;return;}
-  const board=make('section',null,hoursHost,'fs-visual-board');make('h3','Captured activity by TCT hour',board);make('p','Timeline sample only (up to 100 events per source). Blank = no captured entry, not confirmed inactivity.',board,'sx-caption');
+  const focused=document.activeElement?.closest?.('button[data-personal-hour]');const focusHour=focused&&hoursHost.contains(focused)?focused.dataset.personalHour:null;
+  hoursHost.replaceChildren();if(!memberPref('timeline')){hoursHost.hidden=true;return;}hoursHost.hidden=false;
+  const board=make('section',null,hoursHost,'fs-visual-board');make('h3','Captured activity by TCT hour',board);make('p','Returned timeline sample only, not a complete activity history. Blank = no captured entry, not confirmed inactivity.',board,'sx-caption');
   const counts=fsCapturedHours(rows,filter.value),peak=Math.max(1,...counts.map(n=>n??0)),hours=make('div',null,board,'fs-personal-hour-grid');
-  for(let h=0;h<24;h++){const n=counts[h],label=String(h).padStart(2,'0'),b=button(null,hours,()=>{if(!fresh())return;selectedHour=selectedHour===h?null:h;limit=12;detail.open=true;drawHours();draw();});b.dataset.known=String(n!==null);b.setAttribute('aria-pressed',String(selectedHour===h));b.setAttribute('aria-label',label+':00 TCT / '+(n===null?'No captured entries':n+' captured entries'));make('small',label,b,'sx-caption');make('strong',n===null?'--':fmt(n),b);if(n!==null)b.style.setProperty('--fs-hour-intensity',String(.12+.7*n/peak));}
-  const foot=make('div',null,board,'sx-row');make('span',selectedHour===null?'Select an hour to filter the timeline':String(selectedHour).padStart(2,'0')+':00 TCT selected',foot,'sx-caption');if(selectedHour!==null)button('All hours',foot,()=>{selectedHour=null;limit=12;drawHours();draw()});
+  for(let h=0;h<24;h++){const n=counts[h],label=String(h).padStart(2,'0'),b=button(null,hours,()=>{if(!fresh())return;selectedHour=selectedHour===h?null:h;limit=12;detail.open=true;drawHours();draw();});b.dataset.personalHour=String(h);b.dataset.known=String(n!==null);b.setAttribute('aria-pressed',String(selectedHour===h));b.setAttribute('aria-label',label+':00 TCT / '+(n===null?'No captured entries':n+' captured entries'));make('small',label,b,'sx-caption');make('strong',n===null?'--':fmt(n),b);if(n!==null)b.style.setProperty('--fs-hour-intensity',String(.12+.7*n/peak));}
+  if(focusHour!==null)hours.querySelector('button[data-personal-hour="'+focusHour+'"]')?.focus({preventScroll:true});
+  const foot=make('div',null,board,'sx-row');make('span',selectedHour===null?'Select an hour to filter the timeline':String(selectedHour).padStart(2,'0')+':00 TCT / '+(counts[selectedHour]??0)+' captured in sample',foot,'sx-caption');if(selectedHour!==null)button('All hours',foot,()=>{selectedHour=null;limit=12;drawHours();draw()});
  }
  const player=identity.id,render=(local,server)=>{
   if(!fresh()||!parent.isConnected)return;
