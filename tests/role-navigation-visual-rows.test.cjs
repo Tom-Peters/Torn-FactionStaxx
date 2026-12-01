@@ -19,7 +19,7 @@ test('player summaries preserve unknown values and text status',()=>{
  assert.equal(head.tag,'summary');assert.equal(head.dataset.tone,'unknown');assert.equal(head.children[0].children[1].textContent,'Unknown');assert.equal(head.children[1].children[0].textContent,'BSE unknown');
 });
 test('visual matchup evidence is cleared on refresh, failure and close',()=>{
- const code=segment('renderWarMatchups');assert.equal((code.match(/selectedChart\.replaceChildren\(\)/g)||[]).length,3);assert.ok(code.includes("fsVisualBars(selectedChart,'Selected player matchups'"));
+ const code=segment('renderWarMatchups');assert.ok(code.includes('if(force){openId=null;detailSerial++'));assert.ok(code.includes('detailSerial++;openId=null;data=null;coverage.replaceChildren();list.replaceChildren()'));assert.ok(code.includes('requestSerial++;detailSerial++;busy=false;data=null;openId=null'));assert.ok(code.includes('serial!==detailSerial||openId!==target.id'));
  assert.ok(segment('renderCircleSummary').includes("totalsByKey.get('hitE')"));
  assert.doesNotThrow(()=>new Function(src));assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
