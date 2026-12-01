@@ -18,3 +18,25 @@ test('comparison displays separate BSE, BSS, verified stats and unknown coverage
  assert.doesNotThrow(()=>new Function(src));
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
+
+test('comparison prioritises complete strength comparisons and keeps supporting details expandable',()=>{
+ const w=src.slice(src.indexOf('function renderWarComparison('),src.indexOf('function renderEnemyRoster('));
+ assert.ok(w.indexOf('Strength at a glance')<w.indexOf('Provisional heavy-hitter coverage'));
+ assert.match(w,/ours.known===a.count&&enemy.known===b.count/);
+ assert.match(w,/Coverage incomplete; no reliable total-strength ratio/);
+ assert.match(w,/full.append\(table\)/);
+ assert.match(w,/expanded.has\(key\)/);
+ assert.match(w,/fs-compare-dist-line/);
+ assert.match(w,/if\(a.skulls===0\)/);
+});
+test('war readiness reads personal resources while visible independently of the status bar',()=>{
+ const w=src.slice(src.indexOf('function refreshWarResources('),src.indexOf('function periodButtons('));
+ assert.match(w,/panel.hidden\|\|document.hidden/);
+ assert.match(w,/Date.now\(\)-warResourceAttempt<60000/);
+ assert.match(w,/readLiveResources\(id,force\)/);
+ assert.match(w,/epoch===connectionEpoch&&verified\?\.id===id/);
+ assert.match(w,/refreshWarResources\(\);/);
+ assert.match(w,/Resource refresh failed/);
+ assert.match(src,/phase.append\(warViewToggle\)/);
+ assert.match(src,/clearFeatureAccess\(\);identityBox.after\(warViewToggle\)/);
+});
