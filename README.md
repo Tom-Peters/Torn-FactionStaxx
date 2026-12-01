@@ -73,3 +73,8 @@ Advisory opening strategy for authorised leadership: readiness, roster/strength 
 ## 0.5.14
 
 Live strategic command overview: official score, score difference, observed 30/60/120-minute momentum, dated chain status and milestone, immediate/conditional opportunities, exposed members, specialist coverage and effective leadership order. Advisory suggested order can prefill the existing confirmation form, never auto-publishes. Active war retains expandable enemy, matchup, Black Skull and activity views. Chain estimates expire after two minutes; five-minute worker polling is not a real-time chain monitor. Requires updated shared worker.
+
+
+## 0.5.15
+
+Member-bound war roll call uses the existing revisioned WarStaxx command room. Members declare at-start, later TCT window or unavailable; only authorised leadership can view the full attendance report, opening Skull coverage, known strength and energy cohorts and declared reinforcements. Opening strategy and tactical windows consume shared attendance. Declarations do not establish future online presence. Requires updated shared worker; no new configuration.
