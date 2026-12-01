@@ -118,3 +118,7 @@ test('competition homepage uses authenticated summary without requiring manager 
  assert.match(src,/if\(!fresh\(\)\|\|!host.isConnected\|\|!Array.isArray\(data\?\.competitions\)\)return/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('provisional competition scores are labelled without changing confirmed results',()=>{
+ assert.match(src,/new Set\(standings\?\.provisionalIds\|\|\[\]\)/);assert.match(src,/partial\.has\(row\.id\)/);assert.match(src,/Final prizes require complete evidence/);assert.doesNotThrow(()=>new Function(src));
+});
