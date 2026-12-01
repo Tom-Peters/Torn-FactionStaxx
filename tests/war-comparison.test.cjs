@@ -40,3 +40,20 @@ test('war readiness reads personal resources while visible independently of the 
  assert.match(src,/phase.append\(warViewToggle\)/);
  assert.match(src,/clearFeatureAccess\(\);identityBox.after\(warViewToggle\)/);
 });
+
+test('opposition overview combines current comparison with independent cached historical panels',()=>{
+ const w=src.slice(src.indexOf('function renderWarComparison('),src.indexOf('function renderEnemyRoster('));
+ for(const token of ['Opposition overview','Observed roster','Online / known','BSE coverage','Peak activity (7 days)','Recent enemy wars','content.insertBefore(supplement,rosterDetail)','Date.now()-extrasAt<300000','serial===extraSerial','r.phase.opponentId===opponentId',"v3('war-activity?days=7&side=all&group=all'","v3('war-opponent-history','GET',auth)","go('activity')","go('opponentHistory')"])assert.ok(w.includes(token),token);
+ assert.ok(w.indexOf('Target coverage')<w.indexOf('content.insertBefore(supplement,rosterDetail)'));
+ assert.match(w,/catch\(e\)\{if\(current\(\)\)\{activityBody.replaceChildren\(\)/);
+ assert.match(w,/catch\(e\)\{if\(current\(\)\)\{historyBody.replaceChildren\(\)/);
+ assert.doesNotThrow(()=>new Function(src));
+});
+test('win rate excludes unknown outcomes and never represents missing history as zero percent',()=>{
+ const start=src.indexOf('function fsOpponentResults('),end=src.indexOf('\nfunction ',start+1);
+ const results=new Function(src.slice(start,end)+'\n;return fsOpponentResults')();
+ assert.deepEqual(results([{result:'win'},{result:'loss'},{result:null}]),{wins:1,losses:1,unknown:1,rate:50});
+ assert.deepEqual(results([{result:null}]),{wins:0,losses:0,unknown:1,rate:null});
+ assert.deepEqual(results([]),{wins:0,losses:0,unknown:0,rate:null});
+ assert.equal(results([{result:'loss'}]).rate,0);
+});
