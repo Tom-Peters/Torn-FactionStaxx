@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.24
+// @version      0.5.25
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.24: consolidation pass 1 — prioritise personal actions, objectives and war command.
+// Release 0.5.25: war intelligence diagnostics and resilient empty states.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -27,7 +27,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.24';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.25';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','FactionStaxx');
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -330,7 +330,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.5.24',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.5.25',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -2099,6 +2099,26 @@ function renderLiveWarCommand(parent){
  make('p','Recommendations are advisory. Energy may be unknown or stale; no attack, flight or medical action is automated.',box,'sx-caption');
  void load();return {tick:()=>{if(live()){updateChainClock();if(Date.now()-last>=60000)void load();}}};
 }
+function warLoadError(e){
+ if(e?.status===401)return 'Faction session expired. Reconnect in account settings.';
+ if(e?.status===403)return 'Your verified role does not have access to this section.';
+ if(e?.status===404)return 'Endpoint or selected player unavailable. Check the shared Worker deployment.';
+ if(e?.status===429)return 'Request limit reached. Retry shortly.';
+ if(e?.status>=500)return 'Faction Worker could not load this data (HTTP '+e.status+'). Retry after checking the Worker.';
+ if(e?.code==='war-changed')return 'The server has a different or unverified ranked war. Refresh your faction connection.';
+ if(e?.code==='projection-missing')return 'The Worker returned incomplete intelligence. Check its deployment and collection status.';
+ if(/timed out/i.test(e?.message||''))return 'Request timed out. Retry using Refresh.';
+ if(/cross-origin|native transport|native cross-origin/i.test(e?.message||''))return 'Native HTTP connection failed. Check Torn PDA or userscript permissions.';
+ return 'Could not load verified intelligence. Refresh to retry.';
+}
+function warEvidenceNote(r){
+ const names={'opponent-roster':'opponent roster','command-room':'shared command room',scouter:'FFScouter estimates',flights:'flight estimates','travel-coverage':'roster coverage'};
+ const issues=Array.isArray(r?.unavailable)?r.unavailable.map(x=>names[x]).filter(Boolean):[];
+ return issues.length?' | Unavailable: '+issues.join(', '):'';
+}
+function warProjectionError(r,warId){
+ return Object.assign(Error('Invalid war intelligence response'),{code:r?.phase?.warId!==warId?'war-changed':'projection-missing'});
+}
 function renderWarComparison(parent){
  const box=make('section',null,parent,'sx-card fs-war-comparison');
  const header=make('div',null,box,'sx-row');make('h3','Pre-war intelligence',header);
@@ -2165,8 +2185,8 @@ function renderWarComparison(parent){
  }
  async function load(){
   if(busy||!live())return;busy=true;last=Date.now();refresh.disabled=true;
-  try{const r=await v3('war-comparison','GET',auth);if(!live())return;if(r?.phase?.warId!==warId||!r.comparison)throw Error('Comparison unavailable');draw(r);meta.textContent='Faction comparison | Updated '+stamp(r.asOf);}
-  catch(e){if(live()){content.replaceChildren();meta.textContent=e.status===404?'Updated shared worker required.':e.status===403?'War intelligence access unavailable.':'Unable to verify comparison. Refresh to retry.';}}
+  try{const r=await v3('war-comparison','GET',auth);if(!live())return;if(r?.phase?.warId!==warId||!r.comparison)throw warProjectionError(r,warId);draw(r);meta.textContent='Faction comparison | Updated '+stamp(r.asOf)+warEvidenceNote(r);}
+  catch(e){if(live()){content.replaceChildren();meta.textContent=warLoadError(e);}}
   finally{busy=false;refresh.disabled=false;}
  }
  void load();return {tick:()=>{if(live()&&Date.now()-last>=60000)void load();}};
@@ -2183,7 +2203,7 @@ function renderEnemyRoster(parent){
  for(const [v,l] of [['all','All enemies'],['online','Online'],['hospital','In hospital'],['travel','Travelling / abroad'],['heavy','Black Skull / heavy'],['coverage','Regular coverage'],['unknown','Unresolved']]){const o=make('option',l,filter);o.value=v;}
  const sort=make('select',null,filters);sort.setAttribute('aria-label','Enemy sort');
  for(const [v,l] of [['bse','BSE high to low'],['bss','BSS high to low'],['hits','Recent captured hits'],['hospital','Hospital release'],['coverage','Fewest suitable hitters'],['name','Name']]){const o=make('option',l,sort);o.value=v;}
- const list=make('div',null,box),note=make('p','',box,'sx-caption');
+ const list=make('div',null,box),note=make('p','',box,'sx-caption');search.hidden=filters.hidden=true;
  const auth=session.token,player=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  let busy=false,last=0,data=null,limit=20,expanded=new Set();
  const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===player&&verified?.war?.warId===warId&&featureEpoch===epoch&&canViewWarReadiness(verified)&&['preparing','stacking','war'].includes(warMode(verified.war));
@@ -2194,7 +2214,7 @@ function renderEnemyRoster(parent){
  const metric=(p,k)=>Number.isFinite(p[k])?p[k]:-1;
  function draw(){
   if(!live())return;
-  list.replaceChildren();summary.replaceChildren();if(!data)return;
+  list.replaceChildren();summary.replaceChildren();search.hidden=filters.hidden=!data;if(!data)return;
   const a=data.summary;
   for(const [label,n] of [['Observed enemies',a.observed],['BSE covered',a.bseKnown],['BSS covered',a.bssKnown],['Online (known)',a.activityKnown>0?a.online:null],['Assigned / potential heavy',a.assigned+a.potentialHeavy],['Unresolved',a.unresolved]]){
    const t=make('div',null,summary,'sx-card');make('small',label,t,'sx-caption');make('strong',number(n),t,'sx-number');
@@ -2230,15 +2250,15 @@ function renderEnemyRoster(parent){
    if(!p.candidates.length)make('p','No supported candidate found; missing evidence is not proof of inability.',hitters,'sx-caption');
    if(p.candidateCount>p.candidates.length)make('p','Showing first '+p.candidates.length+' candidates.',hitters,'sx-caption');
   }
-  if(!rows.length)make('p','No enemies match this filter.',list,'sx-caption');
+  if(!rows.length)make('p',data.rows.length?'No enemies match this filter.':'No verified opponent roster collected yet.',list,'sx-caption');
   if(rows.length>limit)button('Show more ('+(rows.length-limit)+' remaining)',list,()=>{limit+=20;draw();});
   note.textContent=data.method+(data.historyTruncated?' Archive result cap reached.':'')+(!data.rosterComplete?' Roster completeness or freshness unverified.':'');
  }
  for(const el of [search,filter,sort])el.oninput=()=>{limit=20;draw();};
  async function load(){
   if(busy||!live()||!parent.open)return;busy=true;last=Date.now();refresh.disabled=true;
-  try{const r=await v3('war-enemies','GET',auth);if(!live()||!parent.open)return;if(r?.phase?.warId!==warId||!r.roster||!Array.isArray(r.roster.rows))throw Error('Enemy roster unavailable');data=r.roster;draw();meta.textContent='Roster observed '+time(data.enemyAt)+(data.rosterFresh?'':' | stale or unavailable')+' | Updated '+time(r.asOf);}
-  catch(e){if(live()){data=null;draw();note.textContent='';meta.textContent=e.status===404?'Updated shared worker required.':e.status===403?'War intelligence access unavailable.':'Unable to verify enemy intelligence. Refresh to retry.';}}
+  try{const r=await v3('war-enemies','GET',auth);if(!live()||!parent.open)return;if(r?.phase?.warId!==warId||!r.roster||!Array.isArray(r.roster.rows))throw warProjectionError(r,warId);data=r.roster;draw();meta.textContent='Roster observed '+time(data.enemyAt)+(data.rosterFresh?'':' | stale or unavailable')+' | Updated '+time(r.asOf)+warEvidenceNote(r);}
+  catch(e){if(live()){data=null;draw();note.textContent='';meta.textContent=warLoadError(e);}}
   finally{busy=false;refresh.disabled=false;}
  }
  parent.ontoggle=()=>{if(parent.open){void load();}else{data=null;expanded.clear();list.replaceChildren();summary.replaceChildren();note.textContent='';}};
@@ -2266,6 +2286,8 @@ function renderWarMatchups(parent){
  const kindFilter=make('select',null,box);kindFilter.setAttribute('aria-label','Matchup assessment filter');kindFilter.style.width='100%';
  for(const [v,t] of [['all','All matchups'],...Object.entries(labels)]){const o=make('option',t,kindFilter);o.value=v;}
  const pairs=make('div',null,box),note=make('p','',box,'sx-caption');
+ const showMatchupControls=visible=>{for(const el of [controls,search,players,legend,kindFilter])el.hidden=!visible;};
+ showMatchupControls(false);
  const auth=session.token,player=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  let data=null,selection=null,requestSerial=0,busy=false,last=0,limit=20,expanded=new Set();
  const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===player&&verified?.war?.warId===warId&&featureEpoch===epoch&&canViewWarReadiness(verified)&&['preparing','stacking','war'].includes(warMode(verified.war));
@@ -2352,13 +2374,13 @@ function renderWarMatchups(parent){
    const query=sel?'?side='+sel.side+'&player='+sel.player:'';
    const r=await v3('war-matchups'+query,'GET',auth);
    if(!live()||!parent.open||serial!==requestSerial)return;
-   if(r?.phase?.warId!==warId||!r.matrix||!Array.isArray(r.matrix.friendly)||!Array.isArray(r.matrix.enemies))throw Error('Matchup matrix unavailable');
-   data=r.matrix;drawCoverage();
+   if(r?.phase?.warId!==warId||!r.matrix||!Array.isArray(r.matrix.friendly)||!Array.isArray(r.matrix.enemies))throw warProjectionError(r,warId);
+   data=r.matrix;showMatchupControls(data.friendly.length>0&&data.enemies.length>0);drawCoverage();
    const id=fillPlayers();
    if(id!==null&&(!sel||sel.side!==side()||sel.player!==id)){selection={side:side(),player:id};drawPairs();void load(true);return;}
    if(id===null)selection=null;
-   drawPairs();meta.textContent='Updated '+time(r.asOf)+' | Opponent observed '+time(data.enemyAt)+(data.rosterFresh?'':' (stale)');
-  }catch(e){if(live()&&serial===requestSerial){data=null;selection=null;coverage.replaceChildren();players.replaceChildren();strip.replaceChildren();pairs.replaceChildren();selectedSummary.textContent='';note.textContent='';meta.textContent=e.status===404?'Updated worker or current roster required.':e.status===403?'War intelligence permission required.':'Unable to verify matchups. Refresh to retry.';}}
+   drawPairs();meta.textContent='Updated '+time(r.asOf)+' | Opponent observed '+time(data.enemyAt)+(data.rosterFresh?'':' (stale)')+warEvidenceNote(r);
+  }catch(e){if(live()&&serial===requestSerial){data=null;selection=null;showMatchupControls(false);coverage.replaceChildren();players.replaceChildren();strip.replaceChildren();pairs.replaceChildren();selectedSummary.textContent='';note.textContent='';meta.textContent=warLoadError(e);}}
   finally{if(serial===requestSerial){busy=false;refresh.disabled=false;}}
  }
  function choose(id){
@@ -2370,7 +2392,7 @@ function renderWarMatchups(parent){
  players.onchange=()=>choose(Number(players.value)||null);
  kindFilter.onchange=()=>{limit=20;drawPairs();};
  resetFilters();
- parent.ontoggle=()=>{if(parent.open)void load(true);else{requestSerial++;busy=false;data=null;selection=null;expanded.clear();coverage.replaceChildren();players.replaceChildren();strip.replaceChildren();pairs.replaceChildren();selectedSummary.textContent='';note.textContent='';}};
+ parent.ontoggle=()=>{if(parent.open)void load(true);else{requestSerial++;busy=false;data=null;selection=null;showMatchupControls(false);expanded.clear();coverage.replaceChildren();players.replaceChildren();strip.replaceChildren();pairs.replaceChildren();selectedSummary.textContent='';note.textContent='';}};
  return {tick:()=>{if(live()&&parent.open&&Date.now()-last>=60000)void load();}};
 }
 function renderWarActivity(parent){
@@ -2455,11 +2477,11 @@ function renderWarActivity(parent){
    const query='?days='+days.value+'&side='+side+'&group='+group+(selected?'&player='+selected:'');
    const r=await v3('war-activity'+query,'GET',auth);
    if(!live()||!parent.open||token!==serial)return;
-   if(r?.phase?.warId!==warId||!r.activity||!Array.isArray(r.activity.groups))throw Error('Activity unavailable');
+   if(r?.phase?.warId!==warId||!r.activity||!Array.isArray(r.activity.groups))throw warProjectionError(r,warId);
    data=r.activity;populatePlayers();
    if(!selected&&selectedPlayer()){void load(true);return;}
    draw();meta.textContent='Updated '+stamp(r.asOf)+' | All times TCT';
-  }catch(e){if(live()&&token===serial){data=null;chart.replaceChildren();detail.replaceChildren();note.textContent='';meta.textContent=e.status===404?'Updated shared worker required.':e.status===403?'War intelligence permission required.':'Unable to verify activity. Refresh to retry.';}}
+  }catch(e){if(live()&&token===serial){data=null;chart.replaceChildren();detail.replaceChildren();note.textContent='';meta.textContent=warLoadError(e);}}
   finally{if(token===serial){busy=false;refresh.disabled=false;}}
  }
  days.onchange=()=>void load(true);scope.onchange=()=>{populatePlayers();void load(true);};player.onchange=()=>void load(true);
@@ -2560,7 +2582,7 @@ function renderSkullPlanning(parent){
    data=r.planning;canManage=r.canManage===true;busy=false;draw();events.replaceChildren();
    for(const e of r.events||[]){const x=e.event||{};make('p','Rev '+e.revision+' | '+time(e.at)+' | '+String(x.type||'Unknown')+' | Actor '+String(x.actor??'Unknown')+(x.target?' | Target '+x.target:'')+(x.primary?' | Primary '+hitter(x.primary):'')+(x.changes?.length?' | '+x.changes.length+' state change(s)':''),events,'sx-caption');}
    meta.textContent='Shared plan updated '+time(data.planUpdated)+' | Intel refreshed '+time(r.asOf);
-  }catch(e){if(live()&&token===serial){data=null;canManage=false;draw();events.replaceChildren();meta.textContent=e.status===404?'Updated shared worker required.':e.status===403?'Planning permission required.':'Unable to verify shared plan.';}}
+  }catch(e){if(live()&&token===serial){data=null;canManage=false;draw();events.replaceChildren();meta.textContent=warLoadError(e);}}
   finally{if(token===serial){busy=false;refresh.disabled=false;}}
  }
  async function mutate(command){
@@ -2635,9 +2657,9 @@ function renderOpeningStrategy(parent){
   if(!live()||!parent.open||busy&&!force)return;const token=++serial;busy=true;last=Date.now();refresh.disabled=true;
   try{
    const r=await v3('war-opening','GET',auth);if(!live()||!parent.open||token!==serial)return;
-   if(r?.phase?.warId!==warId||!r.strategy||!Array.isArray(r.strategy.steps))throw Error('Opening strategy unavailable');
+   if(r?.phase?.warId!==warId||!r.strategy||!Array.isArray(r.strategy.steps))throw warProjectionError(r,warId);
    draw(r.strategy);meta.textContent='Assessment refreshed '+time(r.asOf)+' | Advisory opening plan';
-  }catch(e){if(live()&&token===serial){content.replaceChildren();meta.textContent=e.status===404?'Updated shared worker required.':e.status===403?'War intelligence permission required.':'Unable to verify opening strategy. Refresh to retry.';}}
+  }catch(e){if(live()&&token===serial){content.replaceChildren();meta.textContent=warLoadError(e);}}
   finally{if(token===serial){busy=false;refresh.disabled=false;}}
  }
  parent.ontoggle=()=>{if(parent.open)void load(true);else{serial++;busy=false;content.replaceChildren();}};
@@ -2712,7 +2734,7 @@ function renderTacticalWindows(parent){
    if(!live()||!parent.open||token!==serial)return;
    if(r?.phase?.warId!==warId||!r.tactical||!Array.isArray(r.tactical.windows))throw Error('Tactical data unavailable');
    data=r.tactical;draw();meta.textContent='Assessment '+time(r.asOf)+' | Conditional, not guaranteed';
-  }catch(e){if(live()&&token===serial){data=null;content.replaceChildren();meta.textContent=e.status===404?'Updated shared worker required.':e.status===403?'War intelligence permission required.':'Unable to verify tactical windows. Refresh to retry.';}}
+  }catch(e){if(live()&&token===serial){data=null;content.replaceChildren();meta.textContent=warLoadError(e);}}
   finally{if(token===serial){busy=false;refresh.disabled=false;}}
  }
  parent.ontoggle=()=>{if(parent.open)void load(true);else{serial++;busy=false;data=null;content.replaceChildren();}};
@@ -2804,9 +2826,9 @@ function renderWarRollCall(parent,leadership=false){
   try{
    const r=await v3('war-roll-call'+(leadership?'?scope=all':''),'GET',auth);
    if(!visible()||token!==serial)return;
-   if(r?.phase?.warId!==warId||!r.mine||leadership&&!r.report)throw Error('Attendance unavailable');
+   if(r?.phase?.warId!==warId||!r.mine||leadership&&!r.report)throw warProjectionError(r,warId);
    data=r;draw();
-  }catch(e){if(visible()&&token===serial){data=null;meta.textContent=e.status===404?'Updated shared worker required.':e.status===403?'Attendance permission required.':'Unable to verify attendance. Refresh to retry.';if(leadership)draw();}}
+  }catch(e){if(visible()&&token===serial){data=null;meta.textContent=warLoadError(e);if(leadership)draw();}}
   finally{if(token===serial){busy=false;refresh.disabled=false;if(save)save.disabled=!data;}}
  }
  if(leadership)parent.ontoggle=()=>{if(parent.open)void load(true);else{serial++;busy=false;data=null;draw();}};
@@ -2868,9 +2890,9 @@ function renderWarContribution(parent,all=false){
   try{
    const r=await v3('war-contribution'+(all?'?scope=all':''),'GET',auth);
    if(!live()||!parent.open||token!==serial)return;
-   if(r?.phase?.warId!==warId||!r.contribution||!Array.isArray(r.contribution.rows))throw Error('Contribution unavailable');
+   if(r?.phase?.warId!==warId||!r.contribution||!Array.isArray(r.contribution.rows))throw warProjectionError(r,warId);
    data=r.contribution;draw();meta.textContent='Current war since '+stamp(r.phase.startAt)+' | Updated '+stamp(r.asOf)+(data.coverage?' | '+data.coverage.count+' archived encounters':'');
-  }catch(e){if(live()&&token===serial){data=null;draw();meta.textContent=e.status===404?'Updated shared worker required.':e.status===403?'Contribution permission required.':'Unable to verify contribution. Refresh to retry.';}}
+  }catch(e){if(live()&&token===serial){data=null;draw();meta.textContent=warLoadError(e);}}
   finally{if(token===serial){busy=false;refresh.disabled=false;}}
  }
  mode.onchange=()=>{sort.value=mode.value==='energy'?'war':'earned';limit=20;draw();};scope.onchange=sort.onchange=search.oninput=()=>{limit=20;draw();};
@@ -2882,7 +2904,7 @@ function renderWarWorkspace(mode){
  featureTabs.hidden=true;featureBody.replaceChildren();renderedWarMode=mode;renderedWarId=verified.war.warId;
  const card=make('section',null,featureBody,'sx-card fs-war-focus-card fs-war-phase-hero');
  const title=make('h2',mode==='preparing'?'War preparation':mode==='stacking'?'War stacking':'War command',card,'sx-title');title.style.color=phaseColor(mode==='preparing'?'preparation':mode);
- make('p','Ranked war #'+verified.war.warId+(verified.war.opponentName?' · '+verified.war.opponentName:''),card,'sx-caption');
+ make('p','Ranked war #'+verified.war.warId+(verified.war.opponentName?' \u00b7 '+verified.war.opponentName:''),card,'sx-caption');
  const grid=make('div',null,card,'sx-grid');
  const value=(label)=>{const c=make('div',null,grid,'sx-card');make('span',label,c,'sx-caption');return make('strong','\u2014',c,'sx-number');};
  const countdown=value(mode==='war'?'War status':'War starts'),energy=value('Current energy'),drug=value('Drug cooldown'),remaining=value('Energy to 1000');
@@ -5378,7 +5400,7 @@ memberPolish.textContent+=`
 #factionstaxx-root .fs-competition-home .fs-competition-state[data-state="active"]{color:#6ee7a0;border-color:#37694f}
 #factionstaxx-root .fs-competition-home .fs-competition-state[data-state="paused"],#factionstaxx-root .fs-competition-home .fs-competition-state[data-state="pending"]{color:#fbbf24;border-color:#76623a}
 `;
-root.setAttribute('data-factionstaxx-version','0.5.24');
+root.setAttribute('data-factionstaxx-version','0.5.25');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -5551,7 +5573,7 @@ async function resumeOrRecognize(){
  if(resume&&identityKeyProof!==resume.proof){writeSession(sessionCache,null);writeSession(resumeCache,null)}
  await recognize();
 }
-console.info('[FactionStaxx 0.5.24] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.5.25] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();void pollStatusBar();void pollWarAdvice()},1000);
 window.addEventListener('focus',()=>{if(memberLogView?.live())memberLogView.refresh()});
