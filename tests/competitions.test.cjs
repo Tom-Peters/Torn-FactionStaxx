@@ -104,7 +104,7 @@ test('leadership launch status distinguishes configured destination from verifie
 
 test('practice mode defaults to no prizes, validates cash and labels history',()=>{
  assert.match(src,/\['practice','Practice - no cash prizes'\]/);
- assert.match(src,/prizes:kind.value==='practice'\?'':prizes.value/);
+ assert.match(src,/prizes:kind.value==='practice'\?'':\(prizeType.value==='items'\?'':prizes.value\)/);
  assert.match(src,/Practice results remain in history but are excluded from career totals/);
  assert.match(src,/Practice competitions require a title of up to 89 characters and no cash prizes/);
  assert.match(src,/report.practice===true/);
@@ -142,4 +142,16 @@ test('competition prize display includes exact finishing positions and a live pr
  for(const label of ['$1,000,000','$600,000','$300,000','$100,000','1st','2nd','3rd'])assert.ok(str.includes(label),label);
  const practice={children:[]};render(practice,{practice:true,prizes:[]});assert.match(JSON.stringify(practice),/Practice - no prizes/);
  assert.match(src,/prizes\.addEventListener\('input',syncPrizePreview\)/);
+});
+
+test('item prize positions preserve quantities and gaps, with no cash or practice mixing',()=>{
+ const helpers=new Function(code+';return {parseCompetitionItemPrizes,competitionCreateBody,competitionItemText}')();
+ assert.deepEqual(helpers.parseCompetitionItemPrizes('10 x Xanax\n-\n1 x Drug Pack'),[{name:'Xanax',quantity:10},null,{name:'Drug Pack',quantity:1}]);
+ assert.throws(()=>helpers.parseCompetitionItemPrizes('0 x Xanax'));
+ const input={id:'a'.repeat(32),title:'Item comp',date:'2026-12-01',time:'10:30',duration:'7',customDays:'7',mode:'standard',prizes:'',itemText:'10 x Xanax'};
+ const now=Date.parse('2026-11-30T12:00:00Z');
+ assert.deepEqual(helpers.competitionCreateBody(input,now).itemPrizes,[{name:'Xanax',quantity:10}]);
+ assert.throws(()=>helpers.competitionCreateBody({...input,practice:true},now));
+ assert.throws(()=>helpers.competitionCreateBody({...input,prizes:'100'},now));
+ assert.match(src,/data.itemPrizesEnabled===true/);assert.match(src,/type:'mark_item_paid'/);
 });
