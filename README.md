@@ -63,3 +63,8 @@ Black Skull pre-war planning: relative BSE/BSS, strongest known regular, manual 
 ## 0.5.12
 
 Advisory opening strategy for authorised leadership: readiness, roster/strength coverage, matchup and specialist gaps, existing roll-call records, historical paired TCT activity around the planned start, suggested posture and opening checklist. Lazy-loaded, read-only, no published orders. Thresholds are conservative heuristics, not win probability or live attack predictions. Requires updated shared worker.
+
+
+## 0.5.13
+
+30/60/120-minute conditional tactical windows for authorised leadership in preparation, stacking and active war. Separates observed immediate favourable pairings from conditional hospital/flight and activity opportunities, includes shared energy, specialist coverage, matched historical activity and observed official score deltas. Stale or incomplete data is explicit. No auto-actions or future activity/energy guarantees. Requires updated shared worker; no new credentials.
