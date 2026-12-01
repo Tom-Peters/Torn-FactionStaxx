@@ -83,3 +83,8 @@ Member-bound war roll call uses the existing revisioned WarStaxx command room. M
 ## 0.5.16
 
 Defence requires repeated successful hits by the same enemy within five minutes, no favourable immediate target and no active specialist assignment/duty before self-hospitalisation is suggested. Leadership turtle orders do not bypass that gate. Dated revive-setting evidence, recorded medical cooldown, repeated attackers and estimated same-country incoming flights are shown. Defensive travel routes retain >30 minute one-way requirement with selected modifiers, and may be ranked by desired round-trip duration. Medical inventory and eligibility remain manual checks. Requires updated worker.
+
+
+## 0.5.17
+
+Active-war personal and leadership contribution: switch Points & attacks / Energy & flights, distinct ranked/outside/same-faction/unclassified attack buckets, observed respect and FF coverage, wins/losses/stalemates, consented flight departures and official faction score reconciliation. Captured totals are partial; same-faction attacks are a turtle proxy. New explicit respect gain is captured in the archive and enriched on replay, not reconstructed historically. Requires updated shared worker.
