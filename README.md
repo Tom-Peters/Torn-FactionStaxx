@@ -38,3 +38,8 @@ Added freshness coverage and filters for the permission-gated faction roster, co
 ## 0.5.7
 
 Inner Circle and leadership pre-war faction comparison in Preparing and Stacking. Displays separately verified known totals, FFScouter BSE, public BSS, best available strength, coverage, observed activity, distributions, strongest observed players and provisional regular matchup coverage. Requires the updated shared worker. Stale or missing data is not zero strength; potential heavy targets are not assignments. Stacking readiness remains available in an expandable section.
+
+
+## 0.5.8
+
+Expandable enemy intelligence roster in the leadership preparation/stacking workspace. Search, filters, sorting, paginated results, dated BSE/BSS, observed status, hospital and flight windows, bounded combat history, candidate hitters and existing Black Skull assignments. Lazy-loaded while open. Requires updated shared worker. All combat history and recommendations are partial and advisory.
