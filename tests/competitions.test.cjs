@@ -122,3 +122,13 @@ test('competition homepage uses authenticated summary without requiring manager 
 test('provisional competition scores are labelled without changing confirmed results',()=>{
  assert.match(src,/new Set\(standings\?\.provisionalIds\|\|\[\]\)/);assert.match(src,/partial\.has\(row\.id\)/);assert.match(src,/Final prizes require complete evidence/);assert.doesNotThrow(()=>new Function(src));
 });
+
+test('dashboard leaderboard uses the protected competition endpoint and labels partial scores',()=>{
+ assert.match(src,/function competitionHomeLeaderboard\(/);
+ assert.match(src,/standings\.rankings\.slice\(0,5\)/);
+ assert.match(src,/partial\.has\(r\.id\)/);
+ assert.match(src,/if\(!fresh\(\)\|\|!board\.isConnected\|\|!allowedFeature\('competitions'\)\)return/);
+ assert.match(src,/result\?\.competitions\?\.some\(c=>c\.id===current\.id/);
+ assert.match(src,/Your position: #/);
+ assert.doesNotThrow(()=>new Function(src));
+});
