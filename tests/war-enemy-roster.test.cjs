@@ -20,3 +20,9 @@ test('enemy roster rows prioritise claims and assignments and distinguish potent
  for(const t of ['Potential hitters, not availability or permission','Reserved target - candidate counts do not authorise attacks.','Captured combat record','Enemy attacking us','Our attacks on enemy',"navigate('enemy','matchups',true,p.id)","Data sources & coverage","Release "])assert.ok(code.includes(t),t);
  assert.ok(src.includes("search.value=String(targetId)"));
 });
+
+test('enemy historical performance is visible, sortable and distinguishes missing evidence',()=>{
+ const code=src.slice(src.indexOf('function renderEnemyRoster('),src.indexOf('function fsEnemyMatchupCandidates('));
+ for(const t of ['Previous ranked war participants','Previous wars: score','Previous wars: attacks','Previous wars: score / attack','rankedOrder(a,b,k)','Previous ranked war performance','historyCoverage.collected','h.pairedWars','No collected participation record; not evidence of inactivity.'])assert.ok(code.includes(t),t);
+ assert.doesNotThrow(()=>new Function(src));
+});
