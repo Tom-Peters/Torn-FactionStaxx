@@ -26,15 +26,24 @@ test('Faction panel publishes only real transitions and closes other tools befor
  assert.match(src,/requestDay===Math\.floor\(Date\.now\(\)\/86400000\)/);
  });
 
-test('war workspace keeps live actions first and groups intelligence without new access grants',()=>{
+test('war navigation exposes only phase and role permitted destinations',()=>{
+ const code=src.slice(src.indexOf('function warWorkspaceSections('),src.indexOf('let warWorkspaceSelection='));
+ const sections=new Function(code+';return warWorkspaceSections')();
+ const keys=(...args)=>sections(...args).flatMap(s=>s.views.map(v=>v[0]));
+ assert.deepEqual(keys('preparing',true,false,false),['mine']);
+ assert.deepEqual(keys('war',true,false,false),['mine','myContribution']);
+ assert.deepEqual(keys('stacking',true,true,false),['mine','opening','stacking','attendance','tactical','comparison','enemies','matchups','activity','skulls']);
+ assert.deepEqual(keys('war',true,true,true),['mine','live','attendance','tactical','comparison','enemies','matchups','activity','skulls','myContribution','factionContribution']);
+ assert.deepEqual(keys('war',false,false,false),['mine']);
+});
+test('war workspace mounts only the selected view, clears stale state and keeps personal actions first',()=>{
  const w=src.slice(src.indexOf('function renderWarWorkspace(mode)'),src.indexOf('function tickWarWorkspace()'));
- assert.ok(w.indexOf('renderPersonalWarAdvice(featureBody)')<w.indexOf('renderWarRollCall(featureBody)'));
- assert.ok(w.indexOf('renderLiveWarCommand(overview)')<w.indexOf("make('summary','Opening force and attendance'"));
+ assert.ok(w.indexOf('renderPersonalWarAdvice(content)')<w.indexOf('renderWarRollCall(content)'));
  assert.match(w,/const readinessAllowed=canViewWarReadiness\(verified\),commandAllowed=mode==='war'&&canViewWarCommand\(verified\)/);
- for(const title of ['Opponent intelligence','Black Skull operations','Opening & readiness','Command & coordination'])assert.ok(w.includes(title));
- assert.match(w,/renderEnemyRoster\(enemies\)/);
- assert.match(w,/renderWarMatchups\(matchups\)/);
- assert.match(w,/renderWarActivity\(activity\)/);
- assert.match(w,/renderSkullPlanning\(skulls\)/);
+ assert.match(w,/featureEpoch\+\+;warReadinessView=null;warViewNodes=\{\};content.replaceChildren\(\)/);
+ assert.match(w,/const controller=fn\(wrapper\);wrapper.open=true/);
+ for(const name of ['renderEnemyRoster','renderWarMatchups','renderWarActivity','renderSkullPlanning'])assert.ok(w.includes('mountLazy(content,'+name+')'));
+ assert.match(w,/if\(scroll\)panel.scrollTop=0/);
+ assert.match(src,/if\(!n.countdown\)return/);
  assert.doesNotThrow(()=>new Function(src));
 });
