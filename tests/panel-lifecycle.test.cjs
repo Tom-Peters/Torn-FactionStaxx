@@ -25,3 +25,16 @@ test('Faction panel publishes only real transitions and closes other tools befor
  assert.match(src,/Math\.floor\(entry\.at\/86400000\)!==Math\.floor\(Date\.now\(\)\/86400000\)/);
  assert.match(src,/requestDay===Math\.floor\(Date\.now\(\)\/86400000\)/);
  });
+
+test('war workspace keeps live actions first and groups intelligence without new access grants',()=>{
+ const w=src.slice(src.indexOf('function renderWarWorkspace(mode)'),src.indexOf('function tickWarWorkspace()'));
+ assert.ok(w.indexOf('renderPersonalWarAdvice(featureBody)')<w.indexOf('renderWarRollCall(featureBody)'));
+ assert.ok(w.indexOf('renderLiveWarCommand(overview)')<w.indexOf("make('summary','Opening force and attendance'"));
+ assert.match(w,/const readinessAllowed=canViewWarReadiness\(verified\),commandAllowed=mode==='war'&&canViewWarCommand\(verified\)/);
+ for(const title of ['Opponent intelligence','Black Skull operations','Opening & readiness','Command & coordination'])assert.ok(w.includes(title));
+ assert.match(w,/renderEnemyRoster\(enemies\)/);
+ assert.match(w,/renderWarMatchups\(matchups\)/);
+ assert.match(w,/renderWarActivity\(activity\)/);
+ assert.match(w,/renderSkullPlanning\(skulls\)/);
+ assert.doesNotThrow(()=>new Function(src));
+});
