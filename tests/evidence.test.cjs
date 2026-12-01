@@ -62,9 +62,10 @@ test('default gym sharing remembers an explicit opt-out',()=>{
 });
 test('development review identifies actions and does not label missing evidence as failure',()=>{
  const fn=source.slice(source.indexOf('function renderDevelopment('),source.indexOf('function renderLoggedGains('));
- const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[]};if(parent)parent.children.push(n);return n};
+ const make=(tag,text,parent,cls)=>{const n={tag,text,cls,dataset:{},style:{setProperty(k,v){this[k]=v}},children:[],insertBefore(child,before){this.children.splice(this.children.indexOf(child),1);this.children.splice(this.children.indexOf(before),0,child)}};if(parent)parent.children.push(n);return n};
  const featureCard=(p,l,v)=>make('div',l+': '+v,p),link=(name,url,p)=>make('a',name,p);
- const render=new Function('make','featureCard','link','fmt','tctDate','phaseName',fn+'return renderDevelopment')(make,featureCard,link,String,String,String);
+ const a=source.indexOf('function warVisualMeasure('),b=source.indexOf('\nfunction ',a+1);
+ const render=new Function('make','featureCard','link','fmt','tctDate','phaseName','showAbsenceApprovals',source.slice(a,b)+'\n'+fn+'\nreturn renderDevelopment')(make,featureCard,link,String,String,String,false);
  const out=make('div');render(out,{day:0,phase:'peace',members:[{id:2,name:'Member',score:null,coverage:50,actions:[{priority:'high',text:'Review missed energy refill',actual:0,target:1}]}]});
  assert.match(JSON.stringify(out),/Review missed energy refill/);assert.match(JSON.stringify(out),/Unscored/);
 });

@@ -14,7 +14,7 @@ test('role navigation never adds features outside the available permission set',
 });
 test('player summaries preserve unknown values and text status',()=>{
  function make(tag,text,parent,cls){const n={tag,textContent:text,className:cls,dataset:{},children:[]};if(parent)parent.children.push(n);return n;}
- const summary=new Function('make',segment('fsPlayerSummary')+';return fsPlayerSummary')(make);
+ const summary=new Function('make',segment('fsPlayerSummary')+'\n;return fsPlayerSummary')(make);
  const card=make('details'),head=summary(card,'Member','Unknown','BSE unknown','Hospital','unknown');
  assert.equal(head.tag,'summary');assert.equal(head.dataset.tone,'unknown');assert.equal(head.children[0].children[1].textContent,'Unknown');assert.equal(head.children[1].children[0].textContent,'BSE unknown');
 });

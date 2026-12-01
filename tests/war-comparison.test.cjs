@@ -38,7 +38,7 @@ test('war readiness reads personal resources while visible independently of the 
  assert.match(w,/refreshWarResources\(\);/);
  assert.match(w,/Resource refresh failed/);
  assert.match(src,/phase.append\(warViewToggle\)/);
- assert.match(src,/clearFeatureAccess\(\);identityBox.after\(warViewToggle\)/);
+ assert.match(src,/clearFeatureAccess\(true\);identityBox.after\(warViewToggle\)/);
 });
 
 test('opposition overview combines current comparison with independent cached historical panels',()=>{

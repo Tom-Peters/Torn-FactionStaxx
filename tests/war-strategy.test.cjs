@@ -11,7 +11,7 @@ test('live command prioritises official scores and chain, and expands member det
  const w=src.slice(src.indexOf('function renderLiveWarCommand('),src.indexOf('function warLoadError('));
  assert.match(w,/strategyBox.insertBefore\(scores,reasoning\)/);
  assert.match(w,/strategyBox.insertBefore\(chain,pace\)/);
- assert.match(w,/expandedMembers.has\(m.id\)/);
+ assert.match(w,/fsRememberRow\(card,m.id,expandedMembers\)/);assert.match(src,/card.open=expanded.has\(id\)/);
  assert.match(w,/filterCounts\[k\]/);
  assert.match(w,/issue.disabled=true/);
  assert.match(w,/issue.disabled=!data\?\.summary/);

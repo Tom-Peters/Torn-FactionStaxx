@@ -113,9 +113,9 @@ test('practice mode defaults to no prizes, validates cash and labels history',()
 
 test('competition homepage uses authenticated summary without requiring manager access',()=>{
  assert.match(src,/v3\('competition-home','GET',auth\)/);
- assert.match(src,/\['circle_home','manage_faction'\]\.includes\(k\)/);
+ assert.match(src,/if\(k==='circle_home'\)\{renderCircleHome\(output,data,me,auth,fresh\);void renderCompetitionHome\(output,auth,fresh\);return\}/);assert.match(src,/if\(k==='manage_faction'\)\{renderLeadership\(output,data,auth,fresh\);void renderCompetitionHome\(output,auth,fresh\);return\}/);
  assert.match(src,/renderActivityDashboard\(activity,historyDays,historyYesterday,fresh,gains\);\s*void renderCompetitionHome\(output,auth,fresh\)/);
- assert.match(src,/renderLiveResources\(output,fresh,data.tomorrow\);\s*void renderCompetitionHome\(output,auth,fresh\)/);
+ assert.match(src,/renderLiveResources\(liveHost,fresh,data.tomorrow\);\}\s*void renderCompetitionHome\(output,auth,fresh\)/);
  assert.match(src,/Inner Circle practice pilot - not open to general enrolment/);
  assert.match(src,/if\(!fresh\(\)\|\|!host.isConnected\|\|!Array.isArray\(data\?\.competitions\)\)return/);
  assert.doesNotThrow(()=>new Function(src));

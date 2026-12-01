@@ -150,7 +150,7 @@ test('Grouped section navigation preserves permission-filtered routes and active
  assert.deepEqual(groups.map(([label])=>label),['Faction','Operations','Personal']);
  assert.equal(circleGroupFor(groups,'objectives'),'Personal');assert.equal(circleGroupFor(groups,'circle_oc'),null);
  assert.deepEqual(circleNavGroups([]),[]);
- assert.match(src,/if\(innerCircleMember\(verified\)\)syncCircleSectionNav\(k\)/);
+ assert.match(src,/if\(featureTabs.classList.contains\('fs-grouped-nav'\)\)syncCircleSectionNav\(k\)/);
  assert.match(src,/group\.hidden=!current/);
  assert.match(src,/featureTabs\.replaceChildren\(\)/);
  assert.doesNotMatch(src,/mobileCircleNav|fs-circle-mobile-nav/);
@@ -181,7 +181,7 @@ test('Inner Circle filters and retry controls keep permission and navigation gua
  assert.match(src,/totals cover the whole faction/);
  assert.match(src,/mode='Everyone';sort='name';reverse=false;save\(\);draw\(\)/);
  assert.match(src,/filter\.value='all';sort\.value='total';reversed=false;rememberView\(\)/);
- assert.match(src,/if\(circle\)\{const retry=button\('Retry this section',output,\(\)=>\{if\(fresh\(\)\)void selectFeature\(k,true\)\}/);
+ assert.match(src,/fsWorkspaceError\(output,.*\(\)=>\{if\(fresh\(\)\)void selectFeature\(k,true\)\},title\)/);assert.match(src,/if\(retry\)\{const b=button\('Retry this section',card,retry/);
 });
 
 test('Compact member stats separate valid snapshot values from captured log gains',()=>{
@@ -360,7 +360,7 @@ test('OC readiness expiry changes the local signature without requesting data',(
 });
 test('Navigation ignores detached period controls and checks full access signatures',()=>{
  const code=src.slice(src.indexOf('function periodButtons('),src.indexOf('const caseStates='));
- const controls=[];const changes=[];const row={isConnected:true};
+ const controls=[];const changes=[];const row={isConnected:true,dataset:{}};
  const run=new Function('make','button',code+';return periodButtons')(()=>row,(label,parent,click)=>{const b={click,setAttribute:()=>{}};controls.push(b);return b});
  run({},[[1,'Today'],[7,'7d']],1,v=>changes.push(v));controls[0].click();controls[1].click();row.isConnected=false;controls[1].click();assert.deepEqual(changes,[7]);
  assert.match(src,/const changed=accessSignature\(me\)!==accessSignature\(verified\)/);

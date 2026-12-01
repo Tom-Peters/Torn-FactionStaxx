@@ -13,7 +13,7 @@ test('Faction panel publishes only real transitions and closes other tools befor
 
  test('Both role views reset scroll on navigation and expose retry controls',()=>{
  assert.match(src,/if\(previousFeature!==k\)panel\.scrollTop=0/);
- assert.match(src,/else button\('Retry this section',output/);
+ assert.match(src,/fsWorkspaceError\(output,.*\(\)=>\{if\(fresh\(\)\)void selectFeature\(k,true\)\},title\)/);
  assert.match(src,/activeFeature==='circle_member'\?circleMemberFrom:activeFeature/);
  });
  test('Objective overlays are isolated from the server cache and cache respects TCT rollover',()=>{
@@ -53,9 +53,12 @@ test('stacking readiness renders compact rows, preserves expanded members and re
  const code=src.slice(src.indexOf('function renderStackingCommand('),src.indexOf('function renderWarProtection('));
  const all=[];
  const node=(tag,text,parent,cls)=>{
-  const el={tag,textContent:text??'',className:cls||'',children:[],style:{},dataset:{},hidden:false,open:false,isConnected:true,value:'',attrs:{},
-   setAttribute(k,v){this.attrs[k]=v},replaceChildren(){this.children=[]},
-   querySelectorAll(selector){return this.children.filter(c=>selector==='details[data-player]'&&c.tag==='details'&&c.dataset.player)}};
+  const el={tag,textContent:text??'',className:cls||'',children:[],style:{setProperty(k,v){this[k]=v}},dataset:{},hidden:false,open:false,isConnected:true,value:'',attrs:{},
+   setAttribute(k,v){this.attrs[k]=v},replaceChildren(){this.children=[]},addEventListener(){},prepend(c){this.children.unshift(c)},append(c){this.children.push(c)},
+   insertBefore(c,b){this.children.splice(this.children.indexOf(c),1);this.children.splice(this.children.indexOf(b),0,c)},
+   querySelectorAll(selector){return this.children.filter(c=>selector==='details[data-player]'&&c.tag==='details'&&c.dataset.player)},
+   querySelector(selector){return this.children.find(c=>selector.startsWith('.')?c.className.split(' ').includes(selector.slice(1)):c.tag===selector)||null}};
+  el.classList={add(k){el.className+=' '+k}};
   all.push(el);if(parent)parent.children.push(el);return el;
  };
  const root=node('div');
@@ -65,14 +68,16 @@ test('stacking readiness renders compact rows, preserves expanded members and re
  {id:3,name:'Unknown member',status:'unknown',energy:null,drugReadyAt:null,spent:null,doses:null,resourceState:'unknown'}];
  const payload={phase:{warId:7},summary:{members:3,known:2,energy:1250,ready:1,fullyStacked:1,atRisk:1,unknown:1,spent:25,spenders:1},members,asOf:now,from:now-1000,to:now};
  let next=()=>Promise.resolve(payload);
+ const extract=name=>{const i=src.indexOf('function '+name+'('),j=src.indexOf('\nfunction ',i+1);return src.slice(i,j)+'\n'};
+ const helpers=['fsToolbar','fsVisualTrack','fsPlayerSummary','fsRememberRow','fsMoreRows','fsDebouncedSearch'].map(extract).join('\n');
  const api=new Function('parent','make','button','link','session','verified','v3','fmt','stamp','warTime','canViewWarReadiness','warLoadError',
- "const panel={hidden:false},document={hidden:false};let usualWarView=false,featureEpoch=1,warReadinessView=null;"+code+";renderStackingCommand(parent);return {invalidate(){featureEpoch++}};")
+ "const panel={hidden:false},document={hidden:false};let usualWarView=false,featureEpoch=1,warReadinessView=null;function fsControlIcon(){};const states=new Map();function fsViewState(k,init){if(!states.has(k))states.set(k,init());return states.get(k)};"+helpers+code+";renderStackingCommand(parent);return {invalidate(){featureEpoch++}};")
  (root,node,(label,parent,action)=>Object.assign(node('button',label,parent),{action}),(label,url,parent)=>node('a',label,parent),session,verified,()=>next(),String,()=> 'TCT',()=> '1h',()=>true,()=> 'Failed');
  await new Promise(resolve=>setImmediate(resolve));
- const list=all.find(el=>el.className==='fs-stacking-members');
+ const list=all.find(el=>el.className.split(' ').includes('fs-stacking-members'));
  const controls=all.find(el=>el.className==='fs-stacking-controls');
  assert.equal(controls.hidden,false);
- assert.deepEqual(list.children.map(el=>el.dataset.player),['2','3','1']);
+ assert.deepEqual(list.children.map(el=>el.dataset.player),['2','1','3']);
  assert.equal(list.children.every(el=>el.tag==='details'&&!el.open),true);
  assert.equal(list.children[0].children[0].tag,'summary');
  list.children[0].open=true;
