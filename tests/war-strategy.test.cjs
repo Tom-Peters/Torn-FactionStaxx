@@ -6,3 +6,15 @@ test('live strategy shows official scores, stale chain estimates and drafts only
  for(const t of ["drawStrategy()","Official score observed","Observed score momentum","age>120000","chain break not confirmed","Review suggested order","confirm.checked=false","Draft only","canViewWarCommand(verified)","r?.phase?.warId!==warId"])assert.ok(code.includes(t),t);
  assert.doesNotThrow(()=>new Function(src));assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
+
+test('live command prioritises official scores and chain, and expands member details without bypassing order validation',()=>{
+ const w=src.slice(src.indexOf('function renderLiveWarCommand('),src.indexOf('function warLoadError('));
+ assert.match(w,/strategyBox.insertBefore\(scores,reasoning\)/);
+ assert.match(w,/strategyBox.insertBefore\(chain,pace\)/);
+ assert.match(w,/expandedMembers.has\(m.id\)/);
+ assert.match(w,/filterCounts\[k\]/);
+ assert.match(w,/issue.disabled=true/);
+ assert.match(w,/issue.disabled=!data\?\.summary/);
+ assert.match(w,/!confirm.checked\|\|!order.value\|\|!reason.value.trim\(\)/);
+ assert.match(w,/if\(!live\(\)\|\|mutating\|\|busy\|\|!data\?\.summary\)return/);
+});
