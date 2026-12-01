@@ -19,7 +19,7 @@ test('opponent history is current-war scoped, role gated and shows source and fr
 });
 
 test('peak hours rank repeat observations without turning missing cells into zero',()=>{
- const peaks=new Function(segment('fsPeakActivityHours')+';return fsPeakActivityHours')();
+ const peaks=new Function(segment('fsPeakActivityHours')+'\n;return fsPeakActivityHours')();
  const series=[{hour:3600,online:0,period:'war'},{hour:90000,online:0,period:'war'},{hour:7200,online:50,period:'war'},{hour:93600,online:70,period:'war'},{hour:10800,online:99,period:'war'},{hour:97200,online:null,period:'war'}];
  assert.deepEqual(peaks(series,'online','war'),[{hour:2,value:60,samples:2},{hour:1,value:0,samples:2}]);
  assert.deepEqual(peaks(series,'online','peace'),[]);
@@ -27,4 +27,10 @@ test('peak hours rank repeat observations without turning missing cells into zer
 test('historical reports are lazy, matched-opponent scoped and distinguish attack efficiency from battle strength',()=>{
  const w=segment('renderOpponentHistory');
  for(const token of ["v3('war-opponent-history?report='+w.warId",'p.opponentId!==opponentId','!details.open','token!==serial','Score / attack','Lowest observed score','not energy efficiency or battle strength'])assert.ok(w.includes(token),token);
+});
+
+test('hourly comparisons match exact timestamps and distinguish unknown from zero',()=>{
+ const compare=new Function(segment('fsPairedActivity')+'\n'+segment('fsHourlyPairedActivity')+'\n;return fsHourlyPairedActivity')();
+ const groups=[{key:'friendly',series:[{hour:0,online:0,period:'war'},{hour:86400,online:60,period:'war'},{hour:3600,online:50,period:'peace'}]},{key:'enemy',series:[{hour:0,online:20,period:'war'},{hour:172800,online:80,period:'war'},{hour:3600,online:10,period:'peace'}]}];
+ const rows=compare(groups,'online','war');assert.equal(rows.length,24);assert.deepEqual(rows[0].pair,{count:1,left:0,right:20});assert.equal(rows[1].pair,null);assert.equal(compare(groups,'online','peace')[1].pair.left,50);assert.equal(compare(groups.slice(0,1),'online'),null);
 });
