@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.45
+// @version      0.5.46
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.45: opponent war history, automatic activity source and compact war intelligence.
+// Release 0.5.46: enemy-first target coverage and lazy matchup evidence.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -50,7 +50,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.45';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.46';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','FactionStaxx');
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -353,7 +353,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.5.45',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.5.46',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -2483,141 +2483,128 @@ function renderEnemyRoster(parent){
  parent.ontoggle=()=>{if(parent.open){void load();}else{data=null;draw();note.textContent='';}};
  return {tick:()=>{if(live()&&parent.open&&Date.now()-last>=60000)void load();}};
 }
+// Read the existing compact cross-product from the target's perspective.
+function fsEnemyMatchupCandidates(matrix,targetId){
+ const index=matrix.enemies.findIndex(p=>p.id===targetId);
+ if(index<0)return [];
+ const rank={P:0,F:1,E:2,C:3,R:4,U:5,A:6};
+ return matrix.friendly.map(p=>({player:p,code:p.cells?.[index]||'U'})).sort((a,b)=>(rank[a.code]??5)-(rank[b.code]??5)||Number(a.player.skull)-Number(b.player.skull)||a.player.name.localeCompare(b.player.name));
+}
 function renderWarMatchups(parent){
  const box=make('section',null,parent,'sx-card fs-war-matchups');
- const {bar:head,refresh}=fsToolbar(box,'Faction matchup matrix',()=>void load(true));
- const meta=make('p','Loading matchups...',box,'sx-caption');
- const coverage=make('div',null,box,'sx-grid');
- const controls=make('div',null,box,'sx-grid');
- const sideSelect=make('select',null,controls);sideSelect.setAttribute('aria-label','Matchup perspective');
- for(const [v,t] of [['friendly','Our hitters'],['enemy','Enemy targets']]){const o=make('option',t,sideSelect);o.value=v;}
- const coverageFilter=make('select',null,controls);coverageFilter.setAttribute('aria-label','Coverage filter');
- const search=make('input',null,box);search.type='search';search.placeholder='Find player by name or ID';search.setAttribute('aria-label','Find matchup player');search.style.width='100%';
- const players=make('select',null,box);players.style.width='100%';players.setAttribute('aria-label','Select player for all matchups');
- const selectedSummary=make('p','',box,'sx-caption');
- const legend=make('div',null,box,'sx-card');legend.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
- const labels={proven:'Proven favourable',possible:'Possible favourable',estimated:'Estimated favourable',close:'Close matchup',avoid:'Avoid / reassess',unknown:'Insufficient evidence',reserved:'Reserved target'};
- const colours={proven:'#4ade80',possible:'#38bdf8',estimated:'#a3e635',close:'#fbbf24',avoid:'#f87171',unknown:'#94a3b8',reserved:'#c084fc'};
- const codes={P:'proven',F:'possible',E:'estimated',C:'close',A:'avoid',U:'unknown',R:'reserved'};
+ const {refresh}=fsToolbar(box,'Enemy target coverage',()=>void load(true));
+ const meta=make('small','Loading matchups...',box,'sx-caption');
+ const coverage=make('div',null,box,'sx-grid'),controls=make('div',null,box,'sx-grid');
+ const search=make('input',null,controls);search.type='search';search.placeholder='Find enemy';search.setAttribute('aria-label','Find enemy target');
+ const filter=make('select',null,controls);filter.setAttribute('aria-label','Target coverage filter');
+ for(const [v,t] of [['all','All enemies'],['limited','1-2 regular hitters'],['none','No known regular hitter'],['skulls','Skull coverage only'],['unresolved','Unresolved'],['assigned','Assigned'],['covered','Regular coverage']]){const o=make('option',t,filter);o.value=v;}
+ const sort=make('select',null,controls);sort.setAttribute('aria-label','Sort enemy targets');
+ for(const [v,t] of [['coverage','Least covered first'],['strength','Highest BSE first'],['easy','Most covered first'],['name','Name']]){const o=make('option',t,sort);o.value=v;}
+ const list=make('div',null,box),sources=make('details',null,box,'sx-card');make('summary','Evidence & assessment key',sources);
+ const labels={P:'Proven favourable',F:'Possible favourable',E:'Estimated favourable',C:'Close matchup',A:'Avoid / reassess',U:'Insufficient evidence',R:'Reserved target'};
+ const colours={P:'#4ade80',F:'#38bdf8',E:'#a3e635',C:'#fbbf24',A:'#f87171',U:'#94a3b8',R:'#c084fc'};
+ const legend=make('div',null,sources,'sx-grid');
  for(const k of Object.keys(labels)){const t=make('small',labels[k],legend);t.style.color=colours[k];}
- const matrixDetail=make('details',null,box,'sx-card fs-war-matrix-detail');make('summary','Compact matchup matrix',matrixDetail);matrixDetail.append(legend);
- const strip=make('div',null,matrixDetail);strip.style.cssText='display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:4px;margin:8px 0';
- const kindFilter=make('select',null,box);kindFilter.setAttribute('aria-label','Matchup assessment filter');kindFilter.style.width='100%';
- for(const [v,t] of [['all','All matchups'],...Object.entries(labels)]){const o=make('option',t,kindFilter);o.value=v;}
- const selectedChart=make('div',null,box);const pairs=make('div',null,box),note=make('p','',box,'sx-caption');
- const showMatchupControls=visible=>{for(const el of [controls,search,players,matrixDetail,kindFilter])el.hidden=!visible;};
- showMatchupControls(false);
+ const note=make('p','',sources,'sx-caption');
  const auth=session.token,player=verified.id,warId=verified.war.warId,epoch=featureEpoch;
- let data=null,selection=null,requestSerial=0,busy=false,last=0,limit=20,expanded=new Set();
+ let data=null,busy=false,requestSerial=0,last=0,limit=20,openId=null,detailSerial=0;
  const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===player&&verified?.war?.warId===warId&&featureEpoch===epoch&&canViewWarReadiness(verified)&&['preparing','stacking','war'].includes(warMode(verified.war));
  const number=n=>Number.isFinite(n)?new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:2}).format(n):'Unknown';
  const decimal=n=>Number.isFinite(n)?n.toFixed(2):'Unknown';
- const time=n=>Number.isFinite(n)?stamp(n):'Unknown';
- const side=()=>sideSelect.value==='enemy'?'enemy':'friendly';
- const currentRows=()=>side()==='friendly'?data?.friendly||[]:data?.enemies||[];
- function resetFilters(){
-  coverageFilter.replaceChildren();
-  const opts=side()==='friendly'?[['all','All our members'],['limited','Limited favourable targets'],['exposed','Exposed to stronger enemies'],['skulls','Black Skulls'],['regular','Regular members']]:[['all','All enemies'],['limited','Few regular hitters'],['none','No regular coverage'],['skulls','Black Skull coverage only'],['unresolved','Unresolved matchups'],['assigned','Assigned targets']];
-  for(const [v,t] of opts){const o=make('option',t,coverageFilter);o.value=v;}
- }
+ const favorable=k=>['P','F','E'].includes(k);
+ const fmtCount=n=>data?.rosterFresh&&data.friendly.length&&Number.isFinite(n)?String(n):'Unknown';
  function drawCoverage(){
   coverage.replaceChildren();if(!data)return;
-  const c=data.coverage,t=data.totals,hasPairs=data.friendly.length>0&&data.enemies.length>0;
-  for(const [label,n] of [['Roster pairs',hasPairs?data.friendly.length*data.enemies.length:null],['No known regular coverage',hasPairs?c.enemiesNoRegular:null],['Enemies with 1-2 regular hitters',hasPairs?c.enemiesFewRegular:null],['Black Skull coverage only',hasPairs?c.enemiesSkullOnly:null],['Our members with 0-2 known targets',hasPairs?c.friendlyLimited:null]]){
-   const tile=make('div',null,coverage,'sx-card');make('small',label,tile,'sx-caption');make('strong',number(n),tile,'sx-number');
-  }
-  const measures=make('div',null,coverage,'fs-visual-ring-grid');measures.style.gridColumn='1/-1';
-  const pairCount=hasPairs?data.friendly.length*data.enemies.length:null;
-  warVisualMeasure(measures,'Favourable pairs',hasPairs?t.favourable:null,pairCount,hasPairs?number(t.favourable)+' / '+number(pairCount):'Unknown','#4ade80');
-  warVisualMeasure(measures,'Unknown pairs',hasPairs?t.unknown:null,pairCount,hasPairs?number(t.unknown)+' / '+number(pairCount):'Unknown','#94a3b8');
-  note.textContent=(hasPairs&&t.unknown>0?'Unknown matchups are not confirmed losses or proof that a target cannot be beaten. ':'')+data.method+(!data.rosterComplete?' Opposition roster incomplete or stale.':'')+(!data.historyAvailable?' Archive unavailable.':data.historyTruncated?' Archive result cap reached.':'');
+  const c=data.coverage;
+  for(const [label,n,col,value] of [['Enemy targets',data.enemies.length,null,data.rosterFresh?String(data.enemies.length):'Unknown'],['Regular coverage',data.enemies.length-c.enemiesNoRegular,'#4ade80'],['Skull only',c.enemiesSkullOnly,'#c084fc'],['Unresolved',c.enemiesUnresolved,'#fbbf24']])fsMetricCard(coverage,label,value??fmtCount(n),{color:col,labelTag:'small'});
+  note.textContent=data.method+(!data.rosterComplete?' Opposition roster incomplete or stale.':'')+(!data.historyAvailable?' Archive unavailable.':data.historyTruncated?' Archive result cap reached.':'');
  }
  function filteredRows(){
-  const q=search.value.trim().toLowerCase(),f=coverageFilter.value;
-  return currentRows().filter(p=>{
-   const c=p.counts;
+  const q=search.value.trim().toLowerCase(),f=filter.value;
+  return (data?.enemies||[]).filter(p=>{
    if(q&&!p.name.toLowerCase().includes(q)&&!String(p.id).includes(q))return false;
-   if(f==='all')return true;
-   if(side()==='friendly')return f==='limited'&&c.favourable<=2||f==='exposed'&&c.exposed>0||f==='skulls'&&p.skull||f==='regular'&&!p.skull;
-   return f==='limited'&&c.regularFavourable>0&&c.regularFavourable<=2||f==='none'&&!c.regularFavourable||f==='skulls'&&!c.regularFavourable&&c.skullFavourable>0||f==='unresolved'&&!c.favourable&&c.unknown>0||f==='assigned'&&p.assigned;
-  }).sort((a,b)=>side()==='friendly'?a.counts.favourable-b.counts.favourable||b.counts.exposed-a.counts.exposed||a.name.localeCompare(b.name):a.counts.regularFavourable-b.counts.regularFavourable||a.name.localeCompare(b.name));
+   const c=p.counts;
+   return f==='all'||f==='limited'&&c.regularFavourable>0&&c.regularFavourable<=2||f==='none'&&!c.regularFavourable||f==='skulls'&&!c.regularFavourable&&c.skullFavourable>0||f==='unresolved'&&!c.favourable&&c.unknown>0||f==='assigned'&&p.assigned||f==='covered'&&c.regularFavourable>0;
+  }).sort((a,b)=>sort.value==='name'?a.name.localeCompare(b.name):sort.value==='strength'?(b.bse??-1)-(a.bse??-1)||a.name.localeCompare(b.name):sort.value==='easy'?b.counts.regularFavourable-a.counts.regularFavourable||a.name.localeCompare(b.name):a.counts.regularFavourable-b.counts.regularFavourable||b.counts.unknown-a.counts.unknown||a.name.localeCompare(b.name));
  }
- function fillPlayers(){
-  const rows=filteredRows(),previous=selection?.side===side()?selection.player:null;
-  players.replaceChildren();
-  for(const p of rows){const o=make('option',p.name+' | '+p.counts.favourable+' favourable',players);o.value=String(p.id);}
-  const id=rows.some(p=>p.id===previous)?previous:rows[0]?.id??null;
-  if(id!==null)players.value=String(id);
-  return id;
+ function candidateLine(host,p,code){
+  const row=make('div',null,host,'sx-row');link(p.name+(p.skull?' [Skull]':''),'profiles.php?XID='+p.id,row);
+  const label=make('small',labels[code]||labels.U,row,'sx-caption');label.style.color=colours[code]||colours.U;
  }
- function drawStrength(p,host,label){
-  const t=make('div',null,host,'sx-card');make('strong',label,t);make('p',p.name+' ['+p.id+']',t);
-  make('p','BSE '+number(p.bse)+' | BSS '+number(p.bss),t,'sx-caption');
-  make('p',(p.source||'Unknown source')+' | BSE '+time(p.bseAt)+' | BSS '+time(p.bssAt),t,'sx-caption');
-  if(p.exact){make('p','Verified total '+number(p.exact.total)+' | BSS '+number(p.exact.bss),t);make('p','STR '+number(p.exact.strength)+' | DEF '+number(p.exact.defense)+' | SPD '+number(p.exact.speed)+' | DEX '+number(p.exact.dexterity)+' | '+time(p.exact.at),t,'sx-caption');}
+ async function loadEvidence(target,host){
+  const serial=++detailSerial;host.replaceChildren();loadingState(host,'Reading pair evidence');
+  try{
+   const query='?side=enemy&player='+target.id;
+   const r=await v3('war-matchups'+query,'GET',auth);
+   if(!live()||!parent.open||serial!==detailSerial||openId!==target.id||!host.isConnected)return;
+   if(r?.phase?.warId!==warId||r.matrix?.selection?.side!=='enemy'||r.matrix?.selection?.player!==target.id||!Array.isArray(r.matrix.details))throw warProjectionError(r,warId);
+   const m=r.matrix,byId=new Map(m.friendly.map(p=>[p.id,p]));
+   const codes={proven:'P',possible:'F',estimated:'E',close:'C',avoid:'A',unknown:'U',reserved:'R'};
+   const order={P:0,F:1,E:2,C:3,R:4,U:5,A:6};
+   const rows=m.details.filter(d=>d.enemy===target.id).sort((a,b)=>(order[codes[a.kind]]??5)-(order[codes[b.kind]]??5)||Number(byId.get(a.friendly)?.skull)-Number(byId.get(b.friendly)?.skull));
+   host.replaceChildren();let expandedLimit=20;
+   function draw(){
+    host.replaceChildren();
+    for(const d of rows.slice(0,expandedLimit)){
+     const p=byId.get(d.friendly);if(!p)continue;const code=codes[d.kind]||'U';
+     const card=make('details',null,host,'sx-card fs-player-card');
+     fsPlayerSummary(card,p.name+(p.skull?' [Skull]':''),labels[code],'FF '+decimal(d.estimatedFF),'Observed '+decimal(d.observedFF),code==='A'?'danger':code==='U'?'unknown':code==='C'?'warn':favorable(code)?'good':'neutral');
+     const grid=make('div',null,card,'sx-grid');
+     for(const [label,value] of [['Our BSE',number(p.bse)],['Enemy BSE',number(target.bse)],['BSS ratio',decimal(d.bssRatio)],['Total ratio',decimal(d.totalRatio)],['Confidence',d.confidence||'Unknown'],['Model',d.assessment||'Unknown']])fsMetricCard(grid,label,String(value),{labelTag:'small'});
+     if(d.history){const h=d.history;make('small','Wins '+h.wins+' | Losses '+h.losses+' | Stalemates '+h.stalemates+' | Defensive losses '+h.defensiveLosses,card,'sx-caption');}
+     else make('small','Combat history unavailable',card,'sx-caption');
+     if(d.reserved)make('small','Reserved | '+(labels[codes[d.underlying]]||'Unknown'),card,'sx-caption');
+     link('Torn profile','profiles.php?XID='+p.id,card);
+    }
+    if(rows.length>expandedLimit)button('Show more hitters ('+(rows.length-expandedLimit)+')',host,()=>{expandedLimit+=20;draw();});
+    if(!rows.length)emptyState(host,'No pair evidence','No observed friendly matchups.');
+   }
+   draw();
+  }catch(e){if(live()&&serial===detailSerial&&openId===target.id&&host.isConnected){host.replaceChildren();emptyState(host,'Evidence unavailable',warLoadError(e));button('Retry',host,()=>void loadEvidence(target,host));}}
  }
- function drawPairs(){
-  strip.replaceChildren();pairs.replaceChildren();selectedChart.replaceChildren();selectedSummary.textContent='';
-  if(!data||!selection)return;
-  const focus=currentRows().find(p=>p.id===selection.player);if(!focus)return;
-  const c=focus.counts;selectedSummary.textContent=focus.name+' | '+c.favourable+' favourable | '+c.avoid+' avoid | '+c.unknown+' unknown | '+c.reserved+' reserved';
-  fsVisualBars(selectedChart,'Selected player matchups',[['Favourable',c.favourable,'#4ade80'],['Avoid / reassess',c.avoid,'#f87171'],['Unknown',c.unknown,'#94a3b8'],['Reserved',c.reserved,'#a78bfa']]);
-  const others=side()==='friendly'?data.enemies:data.friendly;
-  const byId=new Map(others.map(p=>[p.id,p]));
-  const matrixCells=side()==='friendly'?focus.cells.split(''):data.friendly.map(p=>p.cells[data.enemies.findIndex(e=>e.id===focus.id)]);
-  for(let i=0;i<others.length;i++){
-   const p=others[i],k=codes[matrixCells[i]]||'unknown';
-   const b=button(matrixCells[i]||'U',strip,()=>{kindFilter.value='all';const index=data.details.findIndex(d=>(side()==='friendly'?d.enemy:d.friendly)===p.id);if(index>=0){limit=Math.max(limit,index+1);expanded.add(p.id);drawPairs();for(const el of pairs.children)if(el.dataset?.matchupPlayer===String(p.id)){el.scrollIntoView?.({block:'nearest'});break;}}});
-   b.style.cssText='min-height:34px;padding:4px;border-color:'+colours[k]+';color:'+colours[k];b.title=p.name+' - '+labels[k];b.setAttribute('aria-label',b.title);
+ function drawRows(){
+  list.replaceChildren();if(!data)return;
+  const rows=filteredRows();
+  if(!rows.some(p=>p.id===openId)){openId=null;detailSerial++;}
+  for(const p of rows.slice(0,limit)){
+   const c=p.counts,candidates=fsEnemyMatchupCandidates(data,p.id),known=candidates.filter(x=>favorable(x.code));
+   const regular=known.filter(x=>!x.player.skull),skulls=known.filter(x=>x.player.skull);
+   const card=make('section',null,list,'sx-card fs-player-card');
+   const header=make('div',null,card,'sx-row');link(p.name,'profiles.php?XID='+p.id,header);make('strong','BSE '+number(p.bse),header);
+   const chips=make('div',null,card,'sx-grid');
+   for(const [label,value,colour] of [['Regular',fmtCount(c.regularFavourable),'#4ade80'],['Skulls',fmtCount(c.skullFavourable),'#c084fc'],['Unknown',fmtCount(c.unknown),'#94a3b8']]){const t=make('small',label+' '+value,chips);t.style.color=colour;}
+   if(p.assigned)make('small','Assigned target',card,'sx-caption');
+   if(data.rosterFresh&&known.length){
+    const preview=make('div',null,card);make('strong','Suggested hitters',preview);
+    for(const x of [...regular.slice(0,3),...skulls.slice(0,regular.length?1:3)])candidateLine(preview,x.player,x.code);
+   }else make('small',data.rosterFresh?'No known favourable hitter':'Stale roster - refresh before planning',card,'sx-caption');
+   const details=make('details',null,card,'fs-visual-section');make('summary','All hitters & evidence ('+candidates.length+')',details);
+   const body=make('div',null,details);details.open=openId===p.id;
+   details.ontoggle=()=>{
+    if(details.open){if(openId===p.id&&body.children.length)return;openId=p.id;for(const other of list.querySelectorAll('details[data-target-evidence]'))if(other!==details&&other.open)other.open=false;void loadEvidence(p,body);}
+    else if(openId===p.id){openId=null;detailSerial++;body.replaceChildren();}
+   };
+   details.dataset.targetEvidence=String(p.id);
+   if(details.open)void loadEvidence(p,body);
   }
-  if(data.selection?.side!==selection.side||data.selection?.player!==selection.player){make('p','Loading selected matchup evidence...',pairs,'sx-caption');return;}
-  const rows=data.details.filter(d=>kindFilter.value==='all'||d.kind===kindFilter.value);
-  for(const d of rows.slice(0,limit)){
-   const other=byId.get(side()==='friendly'?d.enemy:d.friendly);if(!other)continue;
-   const el=make('details',null,pairs,'sx-card');el.dataset.matchupPlayer=String(other.id);el.style.marginBottom='6px';el.open=expanded.has(other.id);
-   el.ontoggle=()=>{if(el.open)expanded.add(other.id);else expanded.delete(other.id);};
-   el.classList.add('fs-player-card');const title=fsPlayerSummary(el,other.name+(other.skull?' [Skull]':''),labels[d.kind],'FF '+decimal(d.estimatedFF),'Observed '+decimal(d.observedFF),d.kind==='avoid'?'danger':d.kind==='unknown'?'unknown':d.kind==='close'?'warn':d.kind==='reserved'?'neutral':'good');
-   title.querySelector('.fs-player-status').style.color=colours[d.kind];
-   const grid=make('div',null,el,'sx-grid');drawStrength(data.friendly.find(p=>p.id===d.friendly),grid,'Friendly');drawStrength(data.enemies.find(p=>p.id===d.enemy),grid,'Enemy');
-   make('p','Enemy / friendly BSS ratio: '+decimal(d.bssRatio)+' | Total ratio: '+decimal(d.totalRatio),el);
-   make('p','Modelled personal FF: '+decimal(d.estimatedFF)+' | Observed FF: '+decimal(d.observedFF),el);
-   make('p','Confidence: '+d.confidence+' | Model assessment: '+d.assessment,el,'sx-caption');
-   if(d.reserved)make('p','Reserved: underlying matchup '+labels[d.underlying]+'. Do not override the assignment.',el,'sx-caption');
-   if(d.history){const h=d.history;make('p','Captured wins '+h.wins+' | losses '+h.losses+' | stalemates '+h.stalemates,el);make('p','Defensive encounters '+h.defensiveEncounters+' | defensive losses '+h.defensiveLosses+' | last fight '+time(h.lastAt),el,'sx-caption');}
-   else make('p','Combat history unavailable.',el,'sx-caption');
-   if(d.exposed)make('p','Exposure indicator: stronger enemy estimate or captured defensive loss.',el,'sx-caption');
-   link('Torn profile','profiles.php?XID='+other.id,el);
-  }
-  if(!rows.length)make('p','No matching pair evidence.',pairs,'sx-caption');
-  if(rows.length>limit)button('Show more ('+(rows.length-limit)+')',pairs,()=>{limit+=20;drawPairs();});
+  if(!rows.length)emptyState(list,'No matching enemy targets','Try a different search or coverage filter.');
+  if(rows.length>limit)button('Show more ('+(rows.length-limit)+')',list,()=>{limit+=20;drawRows();});
  }
  async function load(force=false){
   if(!live()||!parent.open||busy&&!force)return;
-  const serial=++requestSerial,sel=selection?{...selection}:null;busy=true;last=Date.now();refresh.disabled=true;
+  const serial=++requestSerial;busy=true;last=Date.now();refresh.disabled=true;
   try{
-   const query=sel?'?side='+sel.side+'&player='+sel.player:'';
+   const query='';
    const r=await v3('war-matchups'+query,'GET',auth);
    if(!live()||!parent.open||serial!==requestSerial)return;
    if(r?.phase?.warId!==warId||!r.matrix||!Array.isArray(r.matrix.friendly)||!Array.isArray(r.matrix.enemies))throw warProjectionError(r,warId);
-   data=r.matrix;showMatchupControls(data.friendly.length>0&&data.enemies.length>0);drawCoverage();
-   const id=fillPlayers();
-   if(id!==null&&(!sel||sel.side!==side()||sel.player!==id)){selection={side:side(),player:id};drawPairs();void load(true);return;}
-   if(id===null)selection=null;
-   drawPairs();meta.textContent='Updated '+time(r.asOf)+' | Opponent observed '+time(data.enemyAt)+(data.rosterFresh?'':' (stale)')+warEvidenceNote(r);
-  }catch(e){if(live()&&serial===requestSerial){data=null;selection=null;showMatchupControls(false);coverage.replaceChildren();players.replaceChildren();strip.replaceChildren();pairs.replaceChildren();selectedChart.replaceChildren();selectedSummary.textContent='';note.textContent='';meta.textContent=warLoadError(e);}}
+   data=r.matrix;drawCoverage();drawRows();meta.textContent='Updated '+stamp(r.asOf)+(data.rosterFresh?'':' | Stale roster');note.textContent+=warEvidenceNote(r);
+  }catch(e){if(live()&&serial===requestSerial){meta.textContent=warLoadError(e);if(!data)emptyState(list,'Matchups unavailable','Refresh to retry.');}}
   finally{if(serial===requestSerial){busy=false;refresh.disabled=false;}}
  }
- function choose(id){
-  const next=id===null?null:{side:side(),player:id};if(selection?.side===next?.side&&selection?.player===next?.player)return;
-  selection=next;limit=20;expanded.clear();drawPairs();if(next)void load(true);else{requestSerial++;busy=false;refresh.disabled=false;}
- }
- sideSelect.onchange=()=>{resetFilters();choose(fillPlayers());};
- coverageFilter.onchange=search.oninput=()=>choose(fillPlayers());
- players.onchange=()=>choose(Number(players.value)||null);
- kindFilter.onchange=()=>{limit=20;drawPairs();};
- resetFilters();
- parent.ontoggle=()=>{if(parent.open)void load(true);else{requestSerial++;busy=false;data=null;selection=null;showMatchupControls(false);expanded.clear();coverage.replaceChildren();players.replaceChildren();strip.replaceChildren();pairs.replaceChildren();selectedChart.replaceChildren();selectedSummary.textContent='';note.textContent='';}};
- return {tick:()=>{if(live()&&parent.open&&Date.now()-last>=60000)void load();}};
+ search.oninput=filter.onchange=sort.onchange=()=>{limit=20;openId=null;detailSerial++;drawRows();};
+ parent.ontoggle=()=>{if(parent.open)void load(true);else{requestSerial++;detailSerial++;busy=false;data=null;openId=null;coverage.replaceChildren();list.replaceChildren();note.textContent='';}};
+ return {tick:()=>{if(live()&&parent.open&&openId===null&&Date.now()-last>=60000)void load();}};
 }
 function fsPreferredActivityMetric(groups,scope){
  const enemy=groups.find(g=>g.key==='enemy'),ours=groups.find(g=>g.key==='friendly');
@@ -5828,7 +5815,7 @@ memberPolish.textContent+="\n/* Phone-first activity heatmaps: 6-hour blocks fit
 memberPolish.textContent+="\n/* Live command: score and chain first, compact member decisions. */\n#factionstaxx-root .fs-live-command{display:grid;gap:8px;min-width:0}\n#factionstaxx-root .fs-live-command>.sx-card{margin:0!important}\n#factionstaxx-root .fs-live-strategy h2{font-size:22px!important;margin:5px 0}\n#factionstaxx-root .fs-command-scores{grid-template-columns:repeat(3,minmax(0,1fr))!important}\n#factionstaxx-root .fs-command-scores>.sx-card{padding:6px!important}\n#factionstaxx-root .fs-command-scores .sx-number{font-size:clamp(13px,3.4vw,19px)!important;overflow-wrap:anywhere}\n#factionstaxx-root .fs-command-chain h4,#factionstaxx-root .fs-command-distribution h3,#factionstaxx-root .fs-command-controls h3{margin:0 0 6px!important}\n#factionstaxx-root .fs-command-chain{background:#0b1d30!important;border-color:#365b78!important}\n#factionstaxx-root .fs-command-reasons p{margin:5px 0}\n#factionstaxx-root .fs-command-controls[hidden]{display:none!important}\n#factionstaxx-root .fs-command-controls .sx-tabs{display:flex!important;flex-wrap:wrap;gap:4px!important}\n#factionstaxx-root .fs-command-controls .sx-tabs>button{flex:1 1 auto!important;width:auto!important;min-height:36px!important}\n#factionstaxx-root .fs-command-member{padding:6px 8px!important;margin:0!important}\n#factionstaxx-root .fs-command-orders .fs-stacking-grid label{display:grid;gap:5px}\n#factionstaxx-root .fs-command-orders .fs-stacking-grid label[hidden]{display:none!important}\n";
 memberPolish.textContent+="\n/* Screenshot-driven layout corrections: explicit metric hierarchy and compact war navigation. */\n#factionstaxx-root .fs-war-view .sx-grid>.sx-card:has(>.sx-number){display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;gap:4px!important;line-height:1.25!important}\n#factionstaxx-root .fs-war-view .sx-grid>.sx-card>.sx-number{display:block!important;white-space:normal!important;margin:0!important;line-height:1.15!important;font-variant-numeric:tabular-nums}\n#factionstaxx-root .fs-war-view .sx-grid>.sx-card>.sx-caption{display:block!important;margin:0!important;line-height:1.3!important}\n#factionstaxx-root .fs-war-view .sx-grid>.sx-card:has(>small+strong){display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:4px!important}\n#factionstaxx-root .fs-war-view .sx-grid>.sx-card>small+strong{display:block!important}\n#factionstaxx-root .fs-war-workspace-phase{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center}\n#factionstaxx-root .fs-war-workspace-phase h2{grid-column:1;grid-row:1;font-size:19px!important}\n#factionstaxx-root .fs-war-workspace-phase p{grid-column:1;grid-row:2;min-width:0}\n#factionstaxx-root .fs-war-workspace-phase>button{grid-column:2;grid-row:1/3;min-height:34px!important;padding:5px 8px!important;font-size:11px!important}\n#factionstaxx-root .fs-war-workspace-nav{gap:6px!important;margin:4px 0 9px!important}\n#factionstaxx-root .fs-war-main-tabs>button,#factionstaxx-root .fs-war-sub-tabs>button{min-height:35px!important;padding:5px 4px!important}\n#factionstaxx-root .fs-war-sub-tabs{padding:3px!important}\n#factionstaxx-root .fs-war-view .sx-tabs.fs-war-shortcuts{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px!important}\n#factionstaxx-root .fs-war-shortcuts>a{min-height:32px!important;font-size:11px!important}\n#factionstaxx-root .fs-war-readiness-heading h3{margin:0!important}\n#factionstaxx-root .fs-war-next-action{padding:8px;background:#102d46;border-left:3px solid #38bdf8;border-radius:5px;font-weight:650;margin:7px 0}\n#factionstaxx-root .fs-compare-hero{padding:10px!important;background:#102a43!important}\n#factionstaxx-root .fs-compare-hero h3{margin:0 0 8px!important}\n#factionstaxx-root .fs-compare-metric{padding:8px 0;border-bottom:1px solid #304b64}\n#factionstaxx-root .fs-compare-metric:last-child{border-bottom:0}\n#factionstaxx-root .fs-compare-line{display:grid;grid-template-columns:43px minmax(0,1fr) minmax(52px,auto);gap:6px;align-items:center;margin:5px 0}\n#factionstaxx-root .fs-compare-line>strong{text-align:right;font-variant-numeric:tabular-nums}\n#factionstaxx-root .fs-compare-track{height:8px;background:#304b64;border-radius:5px;overflow:hidden}\n#factionstaxx-root .fs-compare-track>div{height:100%;border-radius:5px}\n#factionstaxx-root .fs-compare-metric>.sx-caption{margin:2px 0 4px}\n#factionstaxx-root .fs-compare-insight{font-weight:650;margin:6px 0;color:#dbeafe}\n#factionstaxx-root .fs-compare-distribution{display:grid;grid-template-columns:minmax(65px,1fr) minmax(0,1.8fr);align-items:center;gap:9px;padding:5px 0;border-bottom:1px solid #263c53}\n#factionstaxx-root .fs-compare-dist-line{display:grid;grid-template-columns:minmax(0,1fr) 3ch;gap:5px;align-items:center;margin:4px 0}\n#factionstaxx-root .fs-compare-dist-line>small{text-align:right;white-space:nowrap!important}\n";
 memberPolish.textContent+="\n/* Visual overview: purposeful charts and navigable metrics, less prose. */\n#factionstaxx-root .fs-war-measures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:#0d2237;border-radius:10px;padding:9px 4px}\n#factionstaxx-root .fs-war-measures>.fs-war-measure{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;gap:5px!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:3px!important;min-width:0!important;width:100%!important;height:auto!important;white-space:normal!important}\n#factionstaxx-root .fs-war-ring{position:relative;display:grid;place-items:center;isolation:isolate;width:min(100%,68px);aspect-ratio:1;background:conic-gradient(var(--ring-colour) var(--ring-fill),#304b64 0);border-radius:50%;color:#e8f6ff}\n#factionstaxx-root .fs-war-ring::before{content:'';position:absolute;inset:5px;background:#0d2237;border-radius:50%;z-index:-1}\n#factionstaxx-root .fs-war-ring[data-known=false]{background:#304b64}\n#factionstaxx-root .fs-war-ring>strong{font-size:clamp(10px,3vw,16px)!important;white-space:nowrap!important;letter-spacing:-.4px;font-variant-numeric:tabular-nums}\n#factionstaxx-root .fs-war-measure-label{font-size:11px;line-height:1.25;font-weight:650;text-align:center}\n#factionstaxx-root .fs-war-measure>.sx-caption{font-size:9px!important;line-height:1.2;color:#7dd3fc}\n#factionstaxx-root .fs-war-action-list,#factionstaxx-root .fs-war-opening-chart{background:#0d2237;border:1px solid #304b64;border-radius:9px;padding:10px;min-width:0}\n#factionstaxx-root .fs-war-action-list h3,#factionstaxx-root .fs-war-opening-chart h3{margin:0 0 8px!important}\n#factionstaxx-root .fs-war-action-list>.fs-war-action-row{display:grid!important;grid-template-columns:minmax(0,1fr) auto 10px;gap:8px;align-items:center;text-align:left;width:100%!important;min-height:40px!important;padding:8px 2px!important;background:transparent!important;border:0!important;border-bottom:1px solid #304b64!important;border-radius:0!important;white-space:normal!important;font-size:12px!important}\n#factionstaxx-root .fs-war-action-row:last-child{border-bottom:0!important}\n#factionstaxx-root .fs-war-action-row>strong{font-size:16px!important}\n#factionstaxx-root .fs-war-chart-legend{display:flex;gap:12px;font-size:11px}\n#factionstaxx-root .fs-war-legend-ours{color:#38bdf8}#factionstaxx-root .fs-war-legend-enemy{color:#f87171}\n#factionstaxx-root .fs-war-chart-columns{display:flex;gap:8px;align-items:end;justify-content:space-around}\n#factionstaxx-root .fs-war-chart-column{flex:1;min-width:0;display:grid;text-align:center;gap:3px}\n#factionstaxx-root .fs-war-chart-pair{display:flex;align-items:end;justify-content:center;gap:4px;height:82px;border-bottom:1px solid #304b64}\n#factionstaxx-root .fs-war-chart-bar{flex:1;max-width:32px;height:100%;position:relative;display:flex;align-items:end;justify-content:center}\n#factionstaxx-root .fs-war-chart-bar>div{width:100%;border-radius:3px 3px 0 0}\n#factionstaxx-root .fs-war-chart-bar>small{position:absolute;bottom:2px;font-size:10px;color:#f1f5f9;text-shadow:0 1px 2px #000}\n#factionstaxx-root .fs-war-coverage-track{display:flex;height:12px;overflow:hidden;border-radius:6px;background:#304b64;margin:6px 0 10px}\n#factionstaxx-root .fs-war-coverage-labels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}\n#factionstaxx-root .fs-war-coverage-labels>.fs-war-coverage-tile{display:grid!important;justify-items:center;gap:4px;white-space:normal!important;padding:5px!important;min-width:0!important;width:100%!important;background:transparent!important;border:0!important}\n#factionstaxx-root .fs-war-coverage-tile>strong{font-size:20px!important}\n#factionstaxx-root .fs-war-coverage-tile>span{line-height:1.25;text-align:center}\n";
-root.setAttribute('data-factionstaxx-version','0.5.45');
+root.setAttribute('data-factionstaxx-version','0.5.46');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -6140,7 +6127,7 @@ compactSkin.textContent+=`
 @media(min-width:720px){#factionstaxx-root.fs-circle-expanded .fs-workspace-surface .fs-player-card{padding:6px 9px!important}#factionstaxx-root.fs-circle-expanded .fs-workspace-surface .fs-player-summary{min-height:36px!important}}
 @media(max-width:719px){#factionstaxx-root .fs-more-rows button{min-height:44px!important}}
 `;
-console.info('[FactionStaxx 0.5.45] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.5.46] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();void pollStatusBar();void pollWarAdvice()},1000);
 window.addEventListener('focus',()=>{if(memberLogView?.live())memberLogView.refresh()});
