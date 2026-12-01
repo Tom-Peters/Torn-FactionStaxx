@@ -78,3 +78,8 @@ Live strategic command overview: official score, score difference, observed 30/6
 ## 0.5.15
 
 Member-bound war roll call uses the existing revisioned WarStaxx command room. Members declare at-start, later TCT window or unavailable; only authorised leadership can view the full attendance report, opening Skull coverage, known strength and energy cohorts and declared reinforcements. Opening strategy and tactical windows consume shared attendance. Declarations do not establish future online presence. Requires updated shared worker; no new configuration.
+
+
+## 0.5.16
+
+Defence requires repeated successful hits by the same enemy within five minutes, no favourable immediate target and no active specialist assignment/duty before self-hospitalisation is suggested. Leadership turtle orders do not bypass that gate. Dated revive-setting evidence, recorded medical cooldown, repeated attackers and estimated same-country incoming flights are shown. Defensive travel routes retain >30 minute one-way requirement with selected modifiers, and may be ranked by desired round-trip duration. Medical inventory and eligibility remain manual checks. Requires updated worker.
