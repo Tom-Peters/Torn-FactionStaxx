@@ -4288,7 +4288,7 @@ function renderCircleDevelopment(parent,data,fresh){
  const matches=m=>growthReviewMatches(m,models.get(m.id),circleReviewMode);
  function draw(){
   if(!fresh())return;
-  for(const [key,b] of tabs)b.setAttribute('aria-pressed',String(key===circleReviewMode));for(const b of grid.querySelectorAll('button[data-review-mode]'))b.setAttribute('aria-pressed',String(b.dataset.reviewMode===circleReviewMode));
+  for(const [key,b] of tabs)b.setAttribute('aria-pressed',String(key===circleReviewMode));for(const b of parent.querySelectorAll('button[data-review-mode]'))b.setAttribute('aria-pressed',String(b.dataset.reviewMode===circleReviewMode));
   const q=search.value.trim().toLowerCase();
   const shown=members.filter(m=>matches(m)&&(!q||m.name.toLowerCase().includes(q)||String(m.id).includes(q)));
   shown.sort((a,b)=>compareGrowthReview(a,b,sort.value,circleReviewReverse,models));
