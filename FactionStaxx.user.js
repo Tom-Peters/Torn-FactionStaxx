@@ -5888,7 +5888,7 @@ compactSkin.textContent+=`
 #factionstaxx-root .fs-compact-workspace .fs-visual-section[hidden]{display:none!important}
 `;
 compactSkin.textContent+=`
-#factionstaxx-root .fs-grouped-nav{display:flex!important;flex-direction:column!important;gap:5px!important}
+#factionstaxx-root .fs-feature-nav.fs-grouped-nav{display:flex!important;flex-direction:column!important;gap:5px!important}
 #factionstaxx-root .fs-grouped-nav .fs-circle-group-bar{display:flex;gap:4px;padding:3px;overflow-x:auto;scrollbar-width:thin}
 #factionstaxx-root .fs-grouped-nav .fs-circle-group-bar button{flex:1 0 auto;min-width:0;white-space:nowrap;padding:5px 10px!important}
 #factionstaxx-root .fs-grouped-nav .fs-circle-nav-group[hidden]{display:none!important}
@@ -5902,7 +5902,7 @@ compactSkin.textContent+=`
 #factionstaxx-root .fs-player-summary::after{content:'>';position:static;right:auto;top:auto;width:auto;height:auto;border:0;transform:none;font-size:14px;color:#94a3b8;justify-self:end;grid-column:3;grid-row:1}
 #factionstaxx-root details[open]>.fs-player-summary::after{transform:rotate(90deg)}
 #factionstaxx-root .fs-player-summary .fs-player-secondary{grid-column:1/-1;grid-row:2;text-align:left}
-#factionstaxx-root .fs-feature-nav[hidden]{display:none!important}
+#factionstaxx-root .fs-feature-nav[hidden],#factionstaxx-root .fs-feature-nav.fs-grouped-nav[hidden],#factionstaxx-root .fs-circle-workspace .fs-feature-nav[hidden]{display:none!important}
 #factionstaxx-root .fs-player-summary{padding-right:0}
 #factionstaxx-root .fs-growth-player-summary{position:relative;padding-right:14px}
 #factionstaxx-root .fs-growth-player-summary::after{content:'>';position:absolute;top:3px;right:0;color:#94a3b8}
