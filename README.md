@@ -53,3 +53,8 @@ Full observed friendly/enemy matchup matrix for authorised pre-war leadership. S
 ## 0.5.10
 
 Comparative activity heatmaps for leadership preparation/stacking. 3/7/14/30 day ranges, daily/weekday/hourly views, separate Torn online and recent action percentages, FFScouter faction scanner observations and captured attacks, current player and heavy-group filters, and verified war/peace hour filtering. Missing observations remain blank. Requires updated shared worker. Individual scanner history and enemy independent war calendars are not included yet.
+
+
+## 0.5.11
+
+Black Skull pre-war planning: relative BSE/BSS, strongest known regular, manual targets, candidate evidence, current shared assignments/locks/claims, coverage gaps and audit history. Leadership or delegated Skull Capo may publish revisioned assignments and shared policy via the existing WarStaxx command room; ordinary Skull membership is not management authority. Optional Worker variable FACTIONSTAXX_SKULL_MANAGER_IDS (comma-separated player IDs) delegates eligible Inner Circle members; existing valid member-bound capo grants also work. Requires updated shared worker and fresh complete opponent roster for editing. Proposals never auto-publish.
