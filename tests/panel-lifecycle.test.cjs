@@ -32,8 +32,8 @@ test('war navigation exposes only phase and role permitted destinations',()=>{
  const keys=(...args)=>sections(...args).flatMap(s=>s.views.map(v=>v[0]));
  assert.deepEqual(keys('preparing',true,false,false),['mine']);
  assert.deepEqual(keys('war',true,false,false),['mine','myContribution']);
- assert.deepEqual(keys('stacking',true,true,false),['mine','opening','stacking','attendance','tactical','comparison','enemies','matchups','activity','skulls']);
- assert.deepEqual(keys('war',true,true,true),['mine','live','attendance','tactical','comparison','enemies','matchups','activity','skulls','myContribution','factionContribution']);
+ assert.deepEqual(keys('stacking',true,true,false),['mine','opening','stacking','attendance','tactical','comparison','enemies','matchups','activity','opponentHistory','skulls']);
+ assert.deepEqual(keys('war',true,true,true),['mine','live','attendance','tactical','comparison','enemies','matchups','activity','opponentHistory','skulls','myContribution','factionContribution']);
  assert.deepEqual(keys('war',false,false,false),['mine']);
 });
 test('war workspace mounts only the selected view, clears stale state and keeps personal actions first',()=>{
