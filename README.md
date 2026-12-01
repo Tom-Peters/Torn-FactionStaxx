@@ -48,3 +48,8 @@ Expandable enemy intelligence roster in the leadership preparation/stacking work
 ## 0.5.9
 
 Full observed friendly/enemy matchup matrix for authorised pre-war leadership. Select friendly or enemy perspective, filter coverage and inspect colour-coded cells, strength ratios, dated evidence, historical outcomes and reservations. Compact matrix payload and detailed selected-player read; loads only while expanded. Missing archive or roster evidence remains explicit. Requires updated shared worker.
+
+
+## 0.5.10
+
+Comparative activity heatmaps for leadership preparation/stacking. 3/7/14/30 day ranges, daily/weekday/hourly views, separate Torn online and recent action percentages, FFScouter faction scanner observations and captured attacks, current player and heavy-group filters, and verified war/peace hour filtering. Missing observations remain blank. Requires updated shared worker. Individual scanner history and enemy independent war calendars are not included yet.
