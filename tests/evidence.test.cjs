@@ -158,12 +158,17 @@ test('leadership alerts are permission gated, throttled and use verified server 
 
 test('efficiency display does not label partial evidence as poor performance',()=>{
  const fn=source.slice(source.indexOf('function renderEfficiency('),source.indexOf('function renderAttention('));
- const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[]};if(parent)parent.children.push(n);return n};
+ function extract(name){const i=source.indexOf('function '+name+'('),j=source.indexOf('\nfunction ',i+1);return source.slice(i,j);}
+ const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{setProperty(k,v){this[k]=v}},dataset:{},children:[],setAttribute(k,v){this[k]=v}};if(parent)parent.children.push(n);return n};
  const fmt=n=>Number.isFinite(n)?String(n):'unknown';
- const render=new Function('make','fmt',fn+'return renderEfficiency')(make,fmt);
+ const render=new Function('make','fmt',extract('fsVisualTrack')+'\n'+extract('fsVisualBars')+'\n'+extract('warVisualMeasure')+'\n'+fn+'return renderEfficiency')(make,fmt);
  const root=make('div');render(root,{ratio:.5,matched:2,sessions:5,comparable:false,actual:20,expected:40});
  assert.match(JSON.stringify(root),/Partial evidence/);assert.doesNotMatch(JSON.stringify(root),/sx-warn/);
+ assert.match(JSON.stringify(root),/"--ring-colour":"#94a3b8"/);
  const other=make('div');render(other,{ratio:.5,matched:5,sessions:5,comparable:true});assert.match(JSON.stringify(other),/sx-warn/);
+ assert.match(JSON.stringify(other),/"--ring-colour":"#fbbf24"/);
+ const unknown=make('div');render(unknown,{matched:0,sessions:5,comparable:false});
+ assert.match(JSON.stringify(unknown),/"known":"false"/);
 });
 test('development tabs and compact alert route are wired',()=>{
  assert.match(source,/admin\?view=attention/);
