@@ -42,7 +42,8 @@ test('war workspace mounts only the selected view, clears stale state and keeps 
  assert.match(w,/const readinessAllowed=canViewWarReadiness\(verified\),commandAllowed=mode==='war'&&canViewWarCommand\(verified\)/);
  assert.match(w,/featureEpoch\+\+;warReadinessView=null;warViewNodes=\{\};content.replaceChildren\(\)/);
  assert.match(w,/const controller=fn\(wrapper\);wrapper.open=true/);
- for(const name of ['renderEnemyRoster','renderWarMatchups','renderWarActivity','renderSkullPlanning'])assert.ok(w.includes('mountLazy(content,'+name+')'));
+ for(const name of ['renderWarActivity','renderSkullPlanning'])assert.ok(w.includes('mountLazy(content,'+name+')'));
+ assert.ok(w.includes('mountLazy(content,p=>renderEnemyRoster(p,show))'));assert.ok(w.includes('mountLazy(content,p=>renderWarMatchups(p,targetId))'));
  assert.match(w,/if\(scroll\)panel.scrollTop=0/);
  assert.match(src,/if\(!n.countdown\)return/);
  assert.doesNotThrow(()=>new Function(src));
