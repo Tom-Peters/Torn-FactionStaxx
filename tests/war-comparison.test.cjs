@@ -9,8 +9,8 @@ test('pre-war comparison is role-gated, war-scoped and refreshed only while visi
  assert.match(code,/featureEpoch===epoch/);
  assert.match(code,/!document\.hidden/);
  assert.match(code,/warViewNodes\.comparison\?\.tick\(\)/);
- assert.match(code,/if\(canViewWarReadiness\(verified\)&&mode!=='war'\)/);
- assert.match(code,/renderStackingCommand\(readiness\)/);
+ assert.match(code,/view\[0\]==='comparison'&&readinessAllowed/);
+ assert.match(code,/view\[0\]==='stacking'&&readinessAllowed\)renderStackingCommand\(content\)/);
 });
 test('comparison displays separate BSE, BSS, verified stats and unknown coverage',()=>{
  const code=src.slice(src.indexOf('function renderWarComparison('),src.indexOf('function renderWarWorkspace('));
