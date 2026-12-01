@@ -1,0 +1,24 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+function segment(name){const i=src.indexOf('function '+name+'('),j=src.indexOf('\nfunction ',i+1);return src.slice(i,j<0?src.length:j);}
+test('workspace UI state is bounded and isolated by permissions, connection and war',()=>{
+ const factory=new Function("let verified={id:1,war:{warId:7},permissions:['war']},connectionEpoch=1;const accessSignature=a=>JSON.stringify([a.id,a.permissions]);const fsViewStates=new Map();let fsViewStateOwner=null;\n"+['fsClearViewStates','fsViewOwner','fsViewState'].map(segment).join('\n')+"\nreturn {state:fsViewState,clear:fsClearViewStates,change:()=>verified.permissions=[],war:()=>verified.war.warId++,reconnect:()=>connectionEpoch++,size:()=>fsViewStates.size};");
+ const v=factory(),a=v.state('enemy',()=>({limit:20}));a.limit=40;assert.equal(v.state('enemy',()=>({limit:20})).limit,40);
+ v.change();assert.equal(v.state('enemy',()=>({limit:20})).limit,20);v.state('enemy',()=>({})).limit=50;v.war();assert.equal(v.state('enemy',()=>({limit:20})).limit,20);v.reconnect();assert.equal(v.size(),1);v.state('new',()=>({}));assert.equal(v.size(),1);
+ for(let i=0;i<40;i++)v.state(String(i),()=>({}));assert.equal(v.size(),24);v.clear();assert.equal(v.size(),0);
+});
+test('lazy details build once, only while connected and authorised',()=>{
+ let render=0,allowed=false;const handlers={};const card={open:false,isConnected:true,addEventListener(k,fn){handlers[k]=fn}};
+ const lazy=new Function(segment('fsLazyDetails')+'\n;return fsLazyDetails')();lazy(card,()=>allowed,()=>render++);
+ card.open=true;handlers.toggle();assert.equal(render,0);allowed=true;card.isConnected=false;handlers.toggle();assert.equal(render,0);card.isConnected=true;handlers.toggle();handlers.toggle();assert.equal(render,1);
+});
+test('bounded lists preserve all matches and guard refresh against stale access',()=>{
+ const roster=segment('selectFeature'),enemy=segment('renderEnemyRoster'),war=segment('renderWarContribution');
+ assert.ok(roster.includes('filtered.slice(0,rosterLimit)'));assert.ok(roster.includes('fsMoreRows(rows,filtered.length,rosterLimit'));
+ assert.ok(roster.includes('activityReads.get(key)'));assert.ok(roster.includes('force&&previousFeature===k&&fresh()'));
+ assert.ok(enemy.includes('if(summaryData!==data)'));assert.ok(war.includes('if(summaryData!==data)'));
+ assert.ok(enemy.includes('fsLazyDetails(item,live'));assert.ok(war.includes('fsLazyDetails(card,live'));
+ assert.ok(src.includes("if(!keepUi||!session?.token||session.expires<=Date.now()||fsViewStateOwner!==fsViewOwner())fsClearViewStates()"));
+ assert.doesNotThrow(()=>new Function(src));assert.doesNotMatch(src,/[^\x00-\x7f]/);
+});
