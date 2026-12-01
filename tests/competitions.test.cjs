@@ -155,3 +155,19 @@ test('item prize positions preserve quantities and gaps, with no cash or practic
  assert.throws(()=>helpers.competitionCreateBody({...input,prizes:'100'},now));
  assert.match(src,/data.itemPrizesEnabled===true/);assert.match(src,/type:'mark_item_paid'/);
 });
+
+test('ranked and suspended ordinary lanes have independently matched standings',()=>{
+ const {openCompetitionLanes,competitionStandingsFor}=new Function(code+';return {openCompetitionLanes,competitionStandingsFor}')();
+ const gym={id:'gym',metric:'gym_energy',status:'paused'},war={id:'war',metric:'ranked_war_respect',status:'active'};
+ const gymBoard={competitionId:'gym',rankings:[{id:1,score:1000}]},warBoard={competitionId:'war',rankings:[{id:1,score:4}]};
+ assert.deepEqual(openCompetitionLanes([gym,war,{id:'next',status:'scheduled'}]),[war,gym]);
+ const data={standings:warBoard,standingsByCompetition:{gym:gymBoard,war:warBoard}};
+ assert.equal(competitionStandingsFor(data,'gym'),gymBoard);
+ assert.equal(competitionStandingsFor(data,'war'),warBoard);
+ assert.equal(competitionStandingsFor({standings:warBoard},'gym'),null);
+ assert.equal(competitionStandingsFor({standings:warBoard},'war'),warBoard);
+ assert.equal(competitionStandingsFor({...data,standingsByCompetition:{gym:warBoard}},'gym'),null);
+ assert.equal(competitionStandingsFor({...data,standingsByCompetition:{war:null}},'war'),null);
+ assert.match(src,/for\(const current of openLanes\)/);
+ assert.doesNotThrow(()=>new Function(src));
+});
