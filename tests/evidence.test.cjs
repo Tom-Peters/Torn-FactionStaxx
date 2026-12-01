@@ -127,9 +127,10 @@ test('weekly report preserves missing counts and does not hide excluded days',()
  const fn=source.slice(source.indexOf('function renderWeeklySummary('),source.indexOf('function renderMemberDevelopment('));
  const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[]};if(parent)parent.children.push(n);return n};
  const fmt=n=>Number.isFinite(n)?String(n):'unknown';
- const render=new Function('make','fmt','stamp',fn+'return renderWeeklySummary')(make,fmt,n=>new Date(n).toISOString());
+ const helpers=source.slice(source.indexOf('function fsVisualDetails('),source.indexOf('\n',source.indexOf('function fsVisualDetails(')));
+ const render=new Function('make','fmt','stamp',helpers+'\n'+fn+'return renderWeeklySummary')(make,fmt,n=>new Date(n).toISOString());
  const card=render(make('div'),{week:{start:0,end:604800000}},[{name:'Missing',weekly:{}},{name:'Review',weekly:{met:1,missed:2,unknown:1,unverified:1,excluded:3}}]);
- const rows=card.children[2].children[1].children;
+ const roster=card.children.find(c=>c.tag==='details');assert.ok(roster);const table=roster.children.find(c=>c.tag==='table');const rows=table.children.find(c=>c.tag==='tbody').children;
  assert.deepEqual(rows[0].children.map(c=>c.text),['Review','1','2','2','3']);
  assert.deepEqual(rows[1].children.map(c=>c.text),['Missing','unknown','unknown','—','unknown']);
  assert.match(source,/admin\?view=development/);
@@ -139,12 +140,15 @@ test('goal card distinguishes unknown evidence and overdue target',()=>{
  const fn=source.slice(source.indexOf('function renderGoalCard('),source.indexOf('function renderTrendWeeks('));
  const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[]};if(parent)parent.children.push(n);return n};
  const fmt=n=>Number.isFinite(n)?String(n):'unknown';
- const render=new Function('make','fmt','tctDate',fn+'return renderGoalCard')(make,fmt,String);
+ const track=source.slice(source.indexOf('function fsVisualTrack('),source.indexOf('function fsVisualBars('));
+ const create=(...args)=>{const n=make(...args);n.dataset={};n.setAttribute=()=>{};return n};
+ const featureCard=(p,l,v)=>{const c=create('div',l,p);create('strong',v,c);return c};
+ const render=new Function('make','fmt','tctDate','featureCard',track+fn+'return renderGoalCard')(create,fmt,String,featureCard);
  const root=make('div');render(root,{days:30,target:1000,status:'unknown',progress:null,eta:null,due:123});
  assert.match(JSON.stringify(root),/Awaiting verified stats/);
- assert.doesNotMatch(JSON.stringify(root),/"tag":"progress"/);
+ assert.match(JSON.stringify(root),/"known":"false"/);
  render(root,{days:60,target:1000,status:'overdue',progress:40,remaining:600,eta:20,due:123});
- assert.match(JSON.stringify(root),/Past due/);assert.match(JSON.stringify(root),/"value":40/);
+ assert.match(JSON.stringify(root),/Past due/);assert.match(JSON.stringify(root),/"width":"40%"/);
 });
 test('leadership alerts are permission gated, throttled and use verified server evidence',()=>{
  assert.match(source,/function developmentAlertAllowed\(\)/);
@@ -202,4 +206,12 @@ test('Inner Circle starts in a permitted section for the verified player',()=>{
  assert.equal(choose(player,identity,prefs,[['stats_all']]),'stats_all');
  assert.equal(choose(player,{id:13},prefs,[['reports']]),null);
  assert.equal(choose({...player,groups:['member']},identity,prefs,[['reports']]),null);
+});
+
+test('profile contribution chart preserves unknown, recorded zero and TCT date bounds',()=>{
+ const fn=source.slice(source.indexOf('function fsProfileDailyRows('),source.indexOf('function fsProfileContributionChart('));
+ const rows=new Function(fn+'return fsProfileDailyRows')();const day=86400*20000;
+ const data=[{day,recorded:true,gym:0},{day:day-86400,recorded:false,gym:90},{day:day-172800,recorded:true,gym:55},{day:day-259200,recorded:true,gym:10}];
+ assert.deepEqual(rows(data,day,3,'gym'),[{day:(day-172800)*1000,value:55},{day:(day-86400)*1000,value:null},{day:day*1000,value:0}]);
+ assert.deepEqual(rows(data,day,3,'warE').map(r=>r.value),[null,null,null]);
 });
