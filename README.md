@@ -68,3 +68,8 @@ Advisory opening strategy for authorised leadership: readiness, roster/strength 
 ## 0.5.13
 
 30/60/120-minute conditional tactical windows for authorised leadership in preparation, stacking and active war. Separates observed immediate favourable pairings from conditional hospital/flight and activity opportunities, includes shared energy, specialist coverage, matched historical activity and observed official score deltas. Stale or incomplete data is explicit. No auto-actions or future activity/energy guarantees. Requires updated shared worker; no new credentials.
+
+
+## 0.5.14
+
+Live strategic command overview: official score, score difference, observed 30/60/120-minute momentum, dated chain status and milestone, immediate/conditional opportunities, exposed members, specialist coverage and effective leadership order. Advisory suggested order can prefill the existing confirmation form, never auto-publishes. Active war retains expandable enemy, matchup, Black Skull and activity views. Chain estimates expire after two minutes; five-minute worker polling is not a real-time chain monitor. Requires updated shared worker.
