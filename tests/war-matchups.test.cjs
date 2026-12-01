@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
 test('enemy-first matchups are lazy, war scoped, permission gated and paginated',()=>{
  const code=src.slice(src.indexOf('function renderWarMatchups('),src.indexOf('function periodButtons('));
- for(const text of ["v3('war-matchups'+query,'GET',auth)","canViewWarReadiness(verified)","r?.phase?.warId!==warId","featureEpoch===epoch","!parent.open","serial!==requestSerial","?side=enemy&player=","Suggested hitters","All hitters & evidence","warViewNodes.matchups?.tick()","rows.slice(0,limit)"])assert.ok(code.includes(text),text);
+ for(const text of ["v3('war-matchups'+query,'GET',auth)","canViewWarReadiness(verified)","r?.phase?.warId!==warId","featureEpoch===epoch","!parent.open","serial!==requestSerial","?side=enemy&player=","Priority hitters","All hitters & evidence","warViewNodes.matchups?.tick()","rows.slice(0,limit)"])assert.ok(code.includes(text),text);
  const view=code.slice(0,code.indexOf('function fsPreferredActivityMetric('));
  assert.doesNotMatch(view,/Select player for all matchups|Matchup perspective|sideSelect/);
  assert.doesNotThrow(()=>new Function(src));assert.doesNotMatch(src,/[^\x00-\x7f]/);

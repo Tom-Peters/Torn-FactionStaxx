@@ -69,7 +69,7 @@ test('stacking readiness renders compact rows, preserves expanded members and re
  const payload={phase:{warId:7},summary:{members:3,known:2,energy:1250,ready:1,fullyStacked:1,atRisk:1,unknown:1,spent:25,spenders:1},members,asOf:now,from:now-1000,to:now};
  let next=()=>Promise.resolve(payload);
  const extract=name=>{const i=src.indexOf('function '+name+'('),j=src.indexOf('\nfunction ',i+1);return src.slice(i,j)+'\n'};
- const helpers=['fsToolbar','fsVisualTrack','fsPlayerSummary','fsRememberRow','fsMoreRows','fsDebouncedSearch'].map(extract).join('\n');
+ const helpers=['fsToolbar','fsVisualTrack','fsPlayerSummary','fsRememberRow','fsMoreRows','fsDebouncedSearch','loadingState','fsVisualBars'].map(extract).join('\n');
  const api=new Function('parent','make','button','link','session','verified','v3','fmt','stamp','warTime','canViewWarReadiness','warLoadError',
  "const panel={hidden:false},document={hidden:false};let usualWarView=false,featureEpoch=1,warReadinessView=null;function fsControlIcon(){};const states=new Map();function fsViewState(k,init){if(!states.has(k))states.set(k,init());return states.get(k)};"+helpers+code+";renderStackingCommand(parent);return {invalidate(){featureEpoch++}};")
  (root,node,(label,parent,action)=>Object.assign(node('button',label,parent),{action}),(label,url,parent)=>node('a',label,parent),session,verified,()=>next(),String,()=> 'TCT',()=> '1h',()=>true,()=> 'Failed');
@@ -92,7 +92,7 @@ test('stacking readiness renders compact rows, preserves expanded members and re
 });
 test('opening strategy prioritises actions and retains collapsible evidence state',()=>{
  const w=src.slice(src.indexOf('function renderOpeningStrategy('),src.indexOf('function renderTacticalWindows('));
- assert.match(w,/content.insertBefore\(plan,risks\)/);
+ assert.match(w,/content.insertBefore\(risks,plan\)/);assert.match(w,/content.insertBefore\(actions,grid\)/);
  assert.match(w,/fs-opening-step-number/);
  assert.match(w,/openSections.has\(key\)/);
  assert.match(w,/querySelectorAll\('details\[data-opening-section\]'\)/);
