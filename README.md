@@ -58,3 +58,8 @@ Comparative activity heatmaps for leadership preparation/stacking. 3/7/14/30 day
 ## 0.5.11
 
 Black Skull pre-war planning: relative BSE/BSS, strongest known regular, manual targets, candidate evidence, current shared assignments/locks/claims, coverage gaps and audit history. Leadership or delegated Skull Capo may publish revisioned assignments and shared policy via the existing WarStaxx command room; ordinary Skull membership is not management authority. Optional Worker variable FACTIONSTAXX_SKULL_MANAGER_IDS (comma-separated player IDs) delegates eligible Inner Circle members; existing valid member-bound capo grants also work. Requires updated shared worker and fresh complete opponent roster for editing. Proposals never auto-publish.
+
+
+## 0.5.12
+
+Advisory opening strategy for authorised leadership: readiness, roster/strength coverage, matchup and specialist gaps, existing roll-call records, historical paired TCT activity around the planned start, suggested posture and opening checklist. Lazy-loaded, read-only, no published orders. Thresholds are conservative heuristics, not win probability or live attack predictions. Requires updated shared worker.
