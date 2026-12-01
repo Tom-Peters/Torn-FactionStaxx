@@ -88,3 +88,8 @@ Defence requires repeated successful hits by the same enemy within five minutes,
 ## 0.5.17
 
 Active-war personal and leadership contribution: switch Points & attacks / Energy & flights, distinct ranked/outside/same-faction/unclassified attack buckets, observed respect and FF coverage, wins/losses/stalemates, consented flight departures and official faction score reconciliation. Captured totals are partial; same-faction attacks are a turtle proxy. New explicit respect gain is captured in the archive and enriched on replay, not reconstructed historically. Requires updated shared worker.
+
+
+## 0.5.18
+
+Completed wars / post-war review in leadership War Intelligence. Collector tracks active match observations and archives explicit ends or verified replacement/absence; unknown phase never closes a match. Durable evidence-based report refreshes for 48 hours, preserves last observed versus final official score, historical member contribution, retained specialist plan, opening attendance and issued-order summaries. Private resource and flight logs are not copied to the durable archive. No historical backfill for matches not observed by this collector version. Requires updated worker.
