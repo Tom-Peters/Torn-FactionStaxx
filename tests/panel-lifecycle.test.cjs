@@ -57,7 +57,7 @@ test('stacking readiness renders compact rows, preserves expanded members and re
    setAttribute(k,v){this.attrs[k]=v},replaceChildren(){this.children=[]},addEventListener(){},prepend(c){this.children.unshift(c)},append(c){this.children.push(c)},
    insertBefore(c,b){this.children.splice(this.children.indexOf(c),1);this.children.splice(this.children.indexOf(b),0,c)},
    querySelectorAll(selector){return this.children.filter(c=>selector==='details[data-player]'&&c.tag==='details'&&c.dataset.player)},
-   querySelector(selector){return this.children.find(c=>selector.startsWith('.')?c.className.split(' ').includes(selector.slice(1)):c.tag===selector)||null}};
+   querySelector(selector){for(const c of this.children){if(selector.startsWith('.')?c.className.split(' ').includes(selector.slice(1)):c.tag===selector)return c;const nested=c.querySelector(selector);if(nested)return nested;}return null}};
   el.classList={add(k){el.className+=' '+k}};
   all.push(el);if(parent)parent.children.push(el);return el;
  };
