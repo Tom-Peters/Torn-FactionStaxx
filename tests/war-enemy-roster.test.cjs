@@ -26,3 +26,13 @@ test('enemy historical performance is visible, sortable and distinguishes missin
  for(const t of ['Previous ranked war participants','Previous wars: score','Previous wars: attacks','Previous wars: score / attack','rankedOrder(a,b,k)','Previous ranked war performance','historyCoverage.collected','h.pairedWars','No collected participation record; not evidence of inactivity.'])assert.ok(code.includes(t),t);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('event timings distinguish future windows, stale observations and elapsed estimates across midnight',()=>{
+ const get=n=>{const i=src.indexOf('function '+n+'(');return src.slice(i,src.indexOf('\nfunction ',i+1))+'\n';};
+ const timing=new Function(get('warTime')+get('fsWarEventTiming')+'return fsWarEventTiming')();const now=Date.UTC(2026,11,1,23,55);
+ assert.deepEqual(timing(now+600000,now+1200000,true,now),{clock:'12-02 00:05 TCT - 12-02 00:15 TCT',relative:'In 10m - 20m',tone:'normal'});
+ assert.equal(timing(now-60000,now-60000,true,now).relative,'Estimate elapsed - verify');assert.equal(timing(now+60000,now+60000,false,now).relative,'Stale observation');assert.equal(timing(null,null,true,now).tone,'unknown');assert.equal(timing(now+60000,null,true,now).relative,'In 1m or later');
+});
+test('pair evidence distribution separates proven, estimated, avoid, reserved and unknown codes',()=>{
+ const i=src.indexOf('function fsMatchupCodeCounts('),j=src.indexOf('\nfunction ',i+1);const count=new Function(src.slice(i,j)+'\n;return fsMatchupCodeCounts')();assert.deepEqual(count(['P','F','E','C','A','R','U','invalid'].map(code=>({code}))),{P:1,F:1,E:1,C:1,A:1,U:2,R:1});assert.deepEqual(count([]),{P:0,F:0,E:0,C:0,A:0,U:0,R:0});
+});
