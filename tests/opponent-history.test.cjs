@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
 function segment(name){const i=src.indexOf('function '+name+'('),j=src.indexOf('\nfunction ',i+1);return src.slice(i,j<0?src.length:j);}
 test('activity prefers historical enemy scanner observations without mixing metrics or treating zero as missing',()=>{
- const pick=new Function(segment('fsPreferredActivityMetric')+';return fsPreferredActivityMetric')();
+ const pick=new Function(segment('fsPreferredActivityMetric')+'\n;return fsPreferredActivityMetric')();
  const groups=[{key:'friendly',series:[{online:40,scannerScore:12}]},{key:'enemy',series:[{online:null,scannerScore:0}]}];
  assert.equal(pick(groups,'all'),'scannerScore');
  assert.equal(pick(groups,'heavy'),'online');
