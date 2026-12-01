@@ -33,3 +33,8 @@ Added native HTTP fallback for direct account recognition, searchable/sortable r
 ## 0.3.13
 
 Added freshness coverage and filters for the permission-gated faction roster, compact STR/DEF/SPD/DEX comparisons, per-stat growth across observed endpoints, and daily stat history. Fresh means within 45 minutes; delayed means 45 minutes to 24 hours; older readings are stale. These are display thresholds, not collection guarantees. A single observation does not establish growth. Added standalone regression checks for Torn PDA syntax and evidence classification.
+
+
+## 0.5.7
+
+Inner Circle and leadership pre-war faction comparison in Preparing and Stacking. Displays separately verified known totals, FFScouter BSE, public BSS, best available strength, coverage, observed activity, distributions, strongest observed players and provisional regular matchup coverage. Requires the updated shared worker. Stale or missing data is not zero strength; potential heavy targets are not assignments. Stacking readiness remains available in an expandable section.
