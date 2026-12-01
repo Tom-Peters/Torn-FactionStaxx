@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.25
+// @version      0.5.26
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -13,7 +13,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.25: war intelligence diagnostics and resilient empty states.
+// Release 0.5.26: FFScouter collection diagnostics and clearer matchup coverage.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -27,7 +27,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.25';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.26';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','FactionStaxx');
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -330,7 +330,7 @@ async function refreshRecommendation(d,attempt){
  if(!live())return;
  recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
-const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.5.25',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
+const head=make('header',null,panel,'sx-header'),brand=make('div',null,head),title=make('h2','Faction',brand,'sx-title');make('span','Staxx',title,'sx-accent');make('div','THE SYNDICATE OF THE GODLESS \u00b7 v0.5.26',brand,'sx-caption');const suiteHome=button('Tools',head,()=>{const hub=document.getElementById('staxx-hub-home-bridge')||document.getElementById('staxx-hub-toggle');if(hub){open(false);hub.click() }},'staxx-suite-home');suiteHome.setAttribute('aria-label','Return to TornStaxx tools');const closePanel=button('Close \u00d7',head,()=>open(false));closePanel.setAttribute('aria-label','Close FactionStaxx');
 const action=make('div',null,panel,'sx-action');make('div','YOUR CURRENT ORDER',action,'sx-caption');const current=make('strong','Connect to view your orders',action);
 const note=make('p','Personal orders \u00b7 read only',action,'sx-caption');
 const nextPhaseLine=make('p','',action,'sx-caption');
@@ -2112,7 +2112,7 @@ function warLoadError(e){
  return 'Could not load verified intelligence. Refresh to retry.';
 }
 function warEvidenceNote(r){
- const names={'opponent-roster':'opponent roster','command-room':'shared command room',scouter:'FFScouter estimates',flights:'flight estimates','travel-coverage':'roster coverage'};
+ const names={'opponent-roster':'opponent roster','command-room':'shared command room',scouter:'FFScouter estimates','scouter-not-configured':'FFScouter key not configured on Worker','scouter-collection-failed':'FFScouter collection failed','scouter-awaiting-collection':'awaiting first FFScouter collection','scouter-attempt':'FFScouter collection status',flights:'flight estimates','travel-coverage':'roster coverage'};
  const issues=Array.isArray(r?.unavailable)?r.unavailable.map(x=>names[x]).filter(Boolean):[];
  return issues.length?' | Unavailable: '+issues.join(', '):'';
 }
@@ -2304,10 +2304,10 @@ function renderWarMatchups(parent){
  function drawCoverage(){
   coverage.replaceChildren();if(!data)return;
   const c=data.coverage,t=data.totals,hasPairs=data.friendly.length>0&&data.enemies.length>0;
-  for(const [label,n] of [['Pairs assessed',hasPairs?data.friendly.length*data.enemies.length:null],['Favourable pairs',hasPairs?t.favourable:null],['Enemies without regular coverage',hasPairs?c.enemiesNoRegular:null],['Enemies with 1-2 regular hitters',hasPairs?c.enemiesFewRegular:null],['Black Skull coverage only',hasPairs?c.enemiesSkullOnly:null],['Our members with 0-2 targets',hasPairs?c.friendlyLimited:null]]){
+  for(const [label,n] of [['Roster pairs',hasPairs?data.friendly.length*data.enemies.length:null],['Insufficient evidence',hasPairs?t.unknown:null],['Favourable pairs',hasPairs?t.favourable:null],['No known regular coverage',hasPairs?c.enemiesNoRegular:null],['Enemies with 1-2 regular hitters',hasPairs?c.enemiesFewRegular:null],['Black Skull coverage only',hasPairs?c.enemiesSkullOnly:null],['Our members with 0-2 known targets',hasPairs?c.friendlyLimited:null]]){
    const tile=make('div',null,coverage,'sx-card');make('small',label,tile,'sx-caption');make('strong',number(n),tile,'sx-number');
   }
-  note.textContent=data.method+(!data.rosterComplete?' Opposition roster incomplete or stale.':'')+(!data.historyAvailable?' Archive unavailable.':data.historyTruncated?' Archive result cap reached.':'');
+  note.textContent=(hasPairs&&t.unknown>0?'Unknown matchups are not confirmed losses or proof that a target cannot be beaten. ':'')+data.method+(!data.rosterComplete?' Opposition roster incomplete or stale.':'')+(!data.historyAvailable?' Archive unavailable.':data.historyTruncated?' Archive result cap reached.':'');
  }
  function filteredRows(){
   const q=search.value.trim().toLowerCase(),f=coverageFilter.value;
@@ -5400,7 +5400,7 @@ memberPolish.textContent+=`
 #factionstaxx-root .fs-competition-home .fs-competition-state[data-state="active"]{color:#6ee7a0;border-color:#37694f}
 #factionstaxx-root .fs-competition-home .fs-competition-state[data-state="paused"],#factionstaxx-root .fs-competition-home .fs-competition-state[data-state="pending"]{color:#fbbf24;border-color:#76623a}
 `;
-root.setAttribute('data-factionstaxx-version','0.5.25');
+root.setAttribute('data-factionstaxx-version','0.5.26');
 let profileHost=null,profilePlayer=null,profileEpoch=0,profileDays=7,profileLast=0,profileOpen=false,profileLoading=false;
 function profileId(href=location.href){
  try{
@@ -5573,7 +5573,7 @@ async function resumeOrRecognize(){
  if(resume&&identityKeyProof!==resume.proof){writeSession(sessionCache,null);writeSession(resumeCache,null)}
  await recognize();
 }
-console.info('[FactionStaxx 0.5.25] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.5.26] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();void pollStatusBar();void pollWarAdvice()},1000);
 window.addEventListener('focus',()=>{if(memberLogView?.live())memberLogView.refresh()});
