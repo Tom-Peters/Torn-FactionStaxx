@@ -137,7 +137,7 @@ test('dashboard leaderboard uses the protected competition endpoint and labels p
 
 test('competition prize display includes exact finishing positions and a live preview',()=>{
  const fn=src.slice(src.indexOf('function competitionPrizeBreakdown('),src.indexOf('function competitionHomeLeaderboard('));
- const make=(tag,text,parent)=>{const n={tag,text,children:[],style:{}};parent?.children.push(n);return n;};
+ const make=(tag,text,parent)=>{const n={tag,text,children:[],style:{setProperty(key,value){this[key]=value}},setAttribute(key,value){this[key]=value}};parent?.children.push(n);return n;};
  const render=new Function('make','competitionMoney',fn+';return competitionPrizeBreakdown')(make,n=>'$'+n.toLocaleString('en-GB'));
  const parent={children:[]};render(parent,{prizes:[600000,300000,100000]});
  const str=JSON.stringify(parent);
