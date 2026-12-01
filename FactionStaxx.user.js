@@ -1144,7 +1144,7 @@ function resetCircleRosterQueries(){circleRosterQueries.details='';circleRosterQ
 
 const fmt=n=>typeof n==='number'&&Number.isFinite(n)?Math.round(n).toLocaleString('en-GB'):'\u2014';
 const stamp=n=>typeof n==='number'&&Number.isFinite(n)?new Date(n).toISOString().slice(0,16).replace('T',' ')+' TCT':'Unknown';
-function clearFeatureAccess(){fsClearViewStates();warReadinessView=null;warViewNodes=null;renderedWarMode=null;renderedWarId=null;warViewToggle.hidden=true;if(!innerCircleMember(verified)||!session?.token||session.expires<=Date.now()){setCircleExpanded(false);expandCircle.hidden=true;}memberLogView=null;memberActivityView=null;memberCoachView=null;ocReadinessView=null;clearTimeout(featurePrefetchTimer);featurePrefetchTimer=null;resetCircleRosterQueries();circleReviewQuery='';featureEpoch++;activeFeature=null;circleMemberId=null;circleMemberDays=7;circleMemberFrom='stats_all';intelPlayer='';casePlayer=null;caseQuery='';caseFilter='open';featureHost.hidden=true;root.classList.remove('fs-circle-mobile-ready');featureTabs.replaceChildren();featureBody.replaceChildren()}
+function clearFeatureAccess(keepUi=false){if(!keepUi||!session?.token||session.expires<=Date.now()||fsViewStateOwner!==fsViewOwner())fsClearViewStates();warReadinessView=null;warViewNodes=null;renderedWarMode=null;renderedWarId=null;warViewToggle.hidden=true;if(!innerCircleMember(verified)||!session?.token||session.expires<=Date.now()){setCircleExpanded(false);expandCircle.hidden=true;}memberLogView=null;memberActivityView=null;memberCoachView=null;ocReadinessView=null;clearTimeout(featurePrefetchTimer);featurePrefetchTimer=null;resetCircleRosterQueries();circleReviewQuery='';featureEpoch++;activeFeature=null;circleMemberId=null;circleMemberDays=7;circleMemberFrom='stats_all';intelPlayer='';casePlayer=null;caseQuery='';caseFilter='open';featureHost.hidden=true;root.classList.remove('fs-circle-mobile-ready');featureTabs.replaceChildren();featureBody.replaceChildren()}
 function allowedFeature(k){
  if(k==='competitions')return verified?.competitionsEnabled===true&&session?.token&&session.expires>Date.now()&&['personal','leaderboard'].every(p=>verified.permissions?.includes(p));
  if(k==='inbox')return false; // Retired messaging surface; old routes must stay inaccessible.
@@ -1226,8 +1226,9 @@ function fsSetWorkspaceState(host,state){host.dataset.workspaceState=state;host.
 /* UI preferences only. No response payloads, credentials or DOM nodes in this store. */
 const fsViewStates=new Map();let fsViewStateOwner=null;
 function fsClearViewStates(){fsViewStates.clear();fsViewStateOwner=null;}
+function fsViewOwner(){return accessSignature(verified)+'|'+connectionEpoch+'|'+String(verified?.war?.warId??'');}
 function fsViewState(key,initial){
- const owner=accessSignature(verified)+'|'+connectionEpoch+'|'+String(verified?.war?.warId??'');
+ const owner=fsViewOwner();
  if(fsViewStateOwner!==owner){fsClearViewStates();fsViewStateOwner=owner;}
  if(!fsViewStates.has(key)){if(fsViewStates.size>=24)fsViewStates.delete(fsViewStates.keys().next().value);fsViewStates.set(key,initial());}
  return fsViewStates.get(key);
@@ -1891,7 +1892,7 @@ function mobileTableWrap(parent,label){
 // Remember only the last ordinary member section in this page session, never private content.
 let lastMemberWorkspace=null;
 function renderFeatureAccess(){
- const previous=activeFeature==='circle_member'?circleMemberFrom:activeFeature;clearFeatureAccess();identityBox.after(warViewToggle);
+ const previous=activeFeature==='circle_member'?circleMemberFrom:activeFeature;clearFeatureAccess(true);identityBox.after(warViewToggle);
  const mode=warMode(verified?.war),warActive=warWorkspaceActive()&&!!session?.token&&session.expires>Date.now();
  warViewToggle.hidden=!warActive||panel.hidden;warViewToggle.textContent=usualWarView?'Return to war mode':'Dashboard';warViewToggle.setAttribute('aria-label',usualWarView?'Return to war mode':'Show usual dashboard');
  root.classList.toggle('fs-war-focused',warActive&&!usualWarView);nav.hidden=warActive&&!usualWarView;notices.hidden=warActive&&!usualWarView;featureTabs.hidden=false;ordersBox.hidden=false;
@@ -2473,7 +2474,7 @@ function renderEnemyRoster(parent){
   if(rows.length>limit)button('Show more ('+(rows.length-limit)+' remaining)',list,()=>{limit+=20;draw();});
   note.textContent=data.method+(data.historyTruncated?' Archive result cap reached.':'')+(!data.rosterComplete?' Roster completeness or freshness unverified.':'');
  }
- fsDebouncedSearch(search,()=>{limit=20;draw();},live);for(const el of [filter,sort])el.onchange=()=>{limit=20;draw();};
+ search.addEventListener('input',()=>{if(live())prefs.query=search.value;});fsDebouncedSearch(search,()=>{limit=20;draw();},live);for(const el of [filter,sort])el.onchange=()=>{limit=20;draw();};
  async function load(){
   if(busy||!live()||!parent.open)return;busy=true;last=Date.now();refresh.disabled=true;
   try{const r=await v3('war-enemies','GET',auth);if(!live()||!parent.open)return;if(r?.phase?.warId!==warId||!r.roster||!Array.isArray(r.roster.rows))throw warProjectionError(r,warId);data=r.roster;draw();meta.textContent='Roster observed '+time(data.enemyAt)+(data.rosterFresh?'':' | stale or unavailable')+' | Updated '+time(r.asOf)+warEvidenceNote(r);}
@@ -4472,7 +4473,7 @@ function renderCircleDevelopment(parent,data,fresh){
   results.append(fragment);fsMoreRows(results,shown.length,limit,()=>{limit+=25;draw();});
   if(!shown.length)make('p','No matching members.',results,'sx-caption');
  }
- search.oninput=()=>{if(fresh()){circleReviewQuery=search.value;draw()}};sort.onchange=()=>{if(fresh()){circleReviewSort=sort.value;circleReviewReverse=false;draw()}};draw();
+ search.addEventListener('input',()=>{if(fresh())circleReviewQuery=search.value;});fsDebouncedSearch(search,()=>{limit=25;draw();},fresh);sort.onchange=()=>{if(fresh()){limit=25;circleReviewSort=sort.value;circleReviewReverse=false;draw()}};draw();
  make('p','Review flags use recorded evidence, not proof of misconduct. Streaks count eligible days; unknown evidence interrupts a streak.',parent,'sx-caption');
 }
 function renderOwnDevelopment(parent,data,player){
@@ -5518,7 +5519,7 @@ async function selectFeature(k,force=false){
     }
     fsMoreRows(rows,filtered.length,rosterLimit,()=>{rosterLimit+=25;drawRoster();});
    }
-   fsDebouncedSearch(search,()=>{rosterLimit=25;drawRoster();},fresh);sort.onchange=filter.onchange=()=>{rosterLimit=25;rememberView();};
+   search.addEventListener('input',()=>{if(fresh()){rosterPrefs.query=search.value;if(circle)circleRosterQueries.details=search.value;}});fsDebouncedSearch(search,()=>{rosterLimit=25;drawRoster();},fresh);sort.onchange=filter.onchange=()=>{rosterLimit=25;rememberView();};
    resourcesLoading=canReadRosterResources&&members.length>0;drawRoster();
    if(resourcesLoading){
     // Bounded background reads use the existing permission-checked endpoint. No persistent cache.
