@@ -5,7 +5,7 @@ function segment(name){const i=src.indexOf('function '+name+'('),j=src.indexOf('
 function node(tag){return {tag,children:[],classList:{add(){}},append(n){if(n.parent)n.parent.children.splice(n.parent.children.indexOf(n),1);this.children.push(n);n.parent=this;},insertBefore(n,b){if(n.parent)n.parent.children.splice(n.parent.children.indexOf(n),1);const i=this.children.indexOf(b);if(i<0)throw Error('Not a child');this.children.splice(i,0,n);n.parent=this;}};}
 test('compact disclosures move original controls and preserve input state and handlers',()=>{
  const p=node('div'),a=node('input'),b=node('button'),anchor=node('div');a.value='preserved';b.onclick=()=>42;p.append(a);p.append(b);p.append(anchor);
- const group=new Function('fsVisualDetails',segment('fsCompactDetails')+';return fsCompactDetails')((p,label)=>{const d=node('details');d.label=label;p.append(d);return d;});
+ const group=new Function('fsVisualDetails',segment('fsCompactDetails')+'\n;return fsCompactDetails')((p,label)=>{const d=node('details');d.label=label;p.append(d);return d;});
  const d=group(p,'Options',[a,b],anchor);assert.equal(p.children[0],d);assert.equal(p.children[1],anchor);assert.equal(d.children[0],a);assert.equal(a.value,'preserved');assert.equal(b.onclick(),42);
 });
 test('priority layouts retain access, evidence collection and selected filters',()=>{
