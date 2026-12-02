@@ -114,3 +114,6 @@ Authorised competition managers can save a local proposed challenge in Competiti
 
 ## 0.5.101 — Christmas workspace polish
 Overview, Collection, Daily & loot and Tools subnavigation. Personal summary metrics, expandable preparation checklist, lazy section mounts, local data retained, view/session guards and season rollover. Unmarked globes no longer presented as confirmed missing. Updated two stale war navigation expectations to cover the existing leadership-only preparation dashboard, faction assignments and target-aware Skull routing. No live API or Worker flags changed.
+
+## 0.5.102 — Historical snow globe guides and resume bookmarks
+All 17 documented map globes now link to specific historical forum walkthroughs or relevant multi-map guide sections (Holiday Terror uses a video). Sources dated 2020–2025; see https://www.torn.com/forums.php?p=threads&t=16439440 and https://wiki.torn.com/wiki/Christmas_Town. Local per-member/event-year manual route bookmarks and in-progress filter, prioritising unfinished bookmarks. No copied full walkthroughs, automated movement, external requests or claims of 2026 validation. Discontinued map globes may be rare Santa rewards according to the wiki; availability must be checked in-game.
