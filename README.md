@@ -102,3 +102,6 @@ Manual per-member persistent collection across event years, search, filters, rep
 
 ## 0.5.97 — Ornament optimiser
 Manual local per-member ornament ownership and Bucks budget, optional savings reserve, separate spawn and speed subtotals, cheapest equal-benefit speed upgrades first, and plan affordability. Source: https://wiki.torn.com/wiki/Christmas_Town (named quantified ornaments and five speed prices). Unidentified ornaments excluded; no claim of complete collection or live ownership. Prices must be checked when the event opens. No automated purchase or new API requests.
+
+## 0.5.98 — Manual Christmas Town assistant
+Manual combination calculator (historical distinct digits 1–9, three colour clues, four attempts), key matching and official-map historical minigame coordinates. Available inside seasonal workspace and via a collapsible CT tools overlay on manually opened, focused Christmas Town pages for verified members outside war mode. No DOM loot inspection, network requests, sound alerts, game input or shared records are added. Overlay clears on blur or hidden page. 2026 map access and rules still require live validation. References: https://wiki.torn.com/wiki/Christmas_Town ; https://www.torn.com/forums.php?p=threads&t=16525279 ; https://www.torn.com/forums.php?p=threads&t=16072907 ; https://www.torn.com/forums.php?p=threads&t=16534470 .
