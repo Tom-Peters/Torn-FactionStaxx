@@ -108,3 +108,6 @@ Manual combination calculator (historical distinct digits 1–9, three colour cl
 
 ## 0.5.99 — Christmas loot journal
 Manual daily reward completion (five coupons, Santa, wheel and present based on historical mechanics), TCT rollover, per-member/per-event-year journal, estimated gross/net value with independent coverage, valued-hour rate, case-insensitive map grouping, sample-size warnings and deletable session history. No API log collection, live timer, sharing or competition scores. Historical references: https://wiki.torn.com/wiki/Christmas_Town and https://www.torn.com/forums.php?p=threads&t=16525562 .
+
+## 0.5.100 — Christmas competition planning
+Authorised competition managers can save a local proposed challenge in Competitions > Create during the seasonal period. Candidate metrics: presents, chests, earned coupons, earned Bucks. Cash prize preview, provisional dates, raw scoring and mandatory war pause. Drafts are never scheduled or shared. Official log schema, consent, coverage, server activation, item prizes, standings and Discord integration remain pending. ProfitStaxx is not installed or required by members and its data is not used.
