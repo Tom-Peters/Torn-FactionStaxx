@@ -93,3 +93,6 @@ Active-war personal and leadership contribution: switch Points & attacks / Energ
 ## 0.5.18
 
 Completed wars / post-war review in leadership War Intelligence. Collector tracks active match observations and archives explicit ends or verified replacement/absence; unknown phase never closes a match. Durable evidence-based report refreshes for 48 hours, preserves last observed versus final official score, historical member contribution, retained specialist plan, opening attendance and issued-order summaries. Private resource and flight logs are not copied to the durable archive. No historical backfill for matches not observed by this collector version. Requires updated worker.
+
+## 0.5.95 — Christmas preparation
+Verified faction members can open Christmas under Operations (or direct navigation on small menus). The preparation checklist is local to the device, member and event year; no extra API request or Worker deployment. The provisional calendar never automatically confirms the event. Preparing, stacking and active war hide seasonal access. The checklist is separate from the Hub checklist for now; live loot, guides and competition scoring are not connected.
