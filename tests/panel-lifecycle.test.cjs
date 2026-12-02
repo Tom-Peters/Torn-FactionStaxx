@@ -32,8 +32,8 @@ test('war navigation exposes only phase and role permitted destinations',()=>{
  const keys=(...args)=>sections(...args).flatMap(s=>s.views.map(v=>v[0]));
  assert.deepEqual(keys('preparing',true,false,false),['mine']);
  assert.deepEqual(keys('war',true,false,false),['mine','myContribution']);
- assert.deepEqual(keys('stacking',true,true,false),['mine','opening','stacking','attendance','tactical','comparison','enemies','matchups','activity','opponentHistory','skulls']);
- assert.deepEqual(keys('war',true,true,true),['mine','live','attendance','tactical','comparison','enemies','matchups','activity','opponentHistory','skulls','myContribution','factionContribution']);
+ assert.deepEqual(keys('stacking',true,true,false),['mine','prepDashboard','stacking','attendance','opening','tactical','comparison','enemies','matchups','activity','opponentHistory','factionTargets','skulls']);
+ assert.deepEqual(keys('war',true,true,true),['mine','live','attendance','tactical','comparison','enemies','matchups','activity','opponentHistory','factionTargets','skulls','myContribution','factionContribution']);
  assert.deepEqual(keys('war',false,false,false),['mine']);
 });
 test('war workspace mounts only the selected view, clears stale state and keeps personal actions first',()=>{
@@ -42,7 +42,8 @@ test('war workspace mounts only the selected view, clears stale state and keeps 
  assert.match(w,/const readinessAllowed=canViewWarReadiness\(verified\),commandAllowed=mode==='war'&&canViewWarCommand\(verified\)/);
  assert.match(w,/featureEpoch\+\+;warReadinessView=null;warViewNodes=\{\};content.replaceChildren\(\)/);
  assert.match(w,/const controller=fn\(wrapper\);wrapper.open=true/);
- for(const name of ['renderWarActivity','renderSkullPlanning'])assert.ok(w.includes('mountLazy(content,'+name+')'));
+ assert.ok(w.includes('mountLazy(content,renderWarActivity)'));assert.ok(w.includes('mountLazy(content,p=>renderSkullPlanning(p,targetId))'));
+ assert.match(w,/view\[0\]==='prepDashboard'&&readinessAllowed/);assert.match(w,/view\[0\]==='factionTargets'&&readinessAllowed/);
  assert.ok(w.includes('mountLazy(content,p=>renderEnemyRoster(p,show))'));assert.ok(w.includes('mountLazy(content,p=>renderWarMatchups(p,targetId))'));
  assert.match(w,/if\(scroll\)panel.scrollTop=0/);
  assert.match(src,/if\(!n.countdown\)return/);

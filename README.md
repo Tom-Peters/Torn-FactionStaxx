@@ -111,3 +111,6 @@ Manual daily reward completion (five coupons, Santa, wheel and present based on 
 
 ## 0.5.100 — Christmas competition planning
 Authorised competition managers can save a local proposed challenge in Competitions > Create during the seasonal period. Candidate metrics: presents, chests, earned coupons, earned Bucks. Cash prize preview, provisional dates, raw scoring and mandatory war pause. Drafts are never scheduled or shared. Official log schema, consent, coverage, server activation, item prizes, standings and Discord integration remain pending. ProfitStaxx is not installed or required by members and its data is not used.
+
+## 0.5.101 — Christmas workspace polish
+Overview, Collection, Daily & loot and Tools subnavigation. Personal summary metrics, expandable preparation checklist, lazy section mounts, local data retained, view/session guards and season rollover. Unmarked globes no longer presented as confirmed missing. Updated two stale war navigation expectations to cover the existing leadership-only preparation dashboard, faction assignments and target-aware Skull routing. No live API or Worker flags changed.
