@@ -99,3 +99,6 @@ Verified faction members can open Christmas under Operations (or direct navigati
 
 ## 0.5.96 — Snow globe collection
 Manual per-member persistent collection across event years, search, filters, reported spawn bonus and suggested review target. 17 historically documented map rewards; two reported inaccessible in 2025. Source: https://www.torn.com/forums.php?p=threads&t=16525417 and https://www.torn.com/forums.php?p=threads&t=16439440. Updated 2025 Christmas Town maze reference: https://www.torn.com/forums.php?p=threads&t=16526275. All links are user-opened; historical coordinates are not verified in 2026. Complete original route data and API ownership import are still pending.
+
+## 0.5.97 — Ornament optimiser
+Manual local per-member ornament ownership and Bucks budget, optional savings reserve, separate spawn and speed subtotals, cheapest equal-benefit speed upgrades first, and plan affordability. Source: https://wiki.torn.com/wiki/Christmas_Town (named quantified ornaments and five speed prices). Unidentified ornaments excluded; no claim of complete collection or live ownership. Prices must be checked when the event opens. No automated purchase or new API requests.
