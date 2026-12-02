@@ -96,3 +96,6 @@ Completed wars / post-war review in leadership War Intelligence. Collector track
 
 ## 0.5.95 — Christmas preparation
 Verified faction members can open Christmas under Operations (or direct navigation on small menus). The preparation checklist is local to the device, member and event year; no extra API request or Worker deployment. The provisional calendar never automatically confirms the event. Preparing, stacking and active war hide seasonal access. The checklist is separate from the Hub checklist for now; live loot, guides and competition scoring are not connected.
+
+## 0.5.96 — Snow globe collection
+Manual per-member persistent collection across event years, search, filters, reported spawn bonus and suggested review target. 17 historically documented map rewards; two reported inaccessible in 2025. Source: https://www.torn.com/forums.php?p=threads&t=16525417 and https://www.torn.com/forums.php?p=threads&t=16439440. Updated 2025 Christmas Town maze reference: https://www.torn.com/forums.php?p=threads&t=16526275. All links are user-opened; historical coordinates are not verified in 2026. Complete original route data and API ownership import are still pending.
