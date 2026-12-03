@@ -1869,7 +1869,7 @@ function renderSeasonalPreparation(parent,fresh){
  const context=fsSeasonalContext(),member=verified.id,year=context.event.year;
  const pref=fsViewState('christmas-workspace',()=>({view:'overview',year}));
  if(pref.year!==year){pref.year=year;pref.view='overview'}
- const host=make('section',null,parent,'fs-christmas-workspace');host.dataset.ctWorkspaceYear=String(year);
+ const host=make('section',null,parent,'fs-christmas-workspace');host.dataset.ctWorkspaceYear=String(year);host.dataset.ctWorkspacePhase=context.phase;host.dataset.ctWorkspaceDay=fsCtDay();
  const hero=make('div',null,host,'sx-card');hero.style.cssText='border:1px solid #477e70;border-radius:12px;padding:12px;margin:0 0 8px';
  make('h3','Christmas Town '+year,hero).style.cssText='margin:0;color:#a7f3d0';
  const timer=make('strong',fsSeasonalTiming(context),hero,'sx-number');timer.dataset.seasonalTiming='1';
@@ -1898,13 +1898,13 @@ function renderSeasonalPreparation(parent,fresh){
    for(const [label,value] of [['Globes marked owned',m.globes.owned+'/'+m.globes.total],['Tracked spawn bonus','+'+(m.ornaments.spawnBonus+m.globes.bonus)+'%'],['Tracked speed','+'+m.ornaments.speedBonus+'%'],['Christmas Bucks',m.ornaments.bucks===null?'Unknown':String(m.ornaments.bucks)]]){
     const tile=make('div',null,grid,'sx-card');make('small',label,tile,'sx-caption');make('strong',value,tile,'sx-number');
    }
-   const next=make('div',null,section,'sx-card');make('h4',context.phase==='preparation'?'Prepare for opening':'Daily reward progress',next).style.margin='0';
-   if(context.phase!=='preparation'){
+   const next=make('div',null,section,'sx-card');make('h4',context.phase==='preparation'?'Prepare for opening':context.phase==='awaiting-confirmation'?'Opening not confirmed':context.phase==='review'?'Event review':'Daily reward progress',next).style.margin='0';
+   if(['active','ending'].includes(context.phase)){
     make('strong',m.done+'/8 recorded rewards',next);
     const track=make('progress',null,next);track.max=8;track.value=m.done;track.style.cssText='width:100%;accent-color:#4ade80';track.setAttribute('aria-label','Daily rewards progress');
     button('Daily rewards & loot',next,()=>show('rewards'));
    }else{
-    make('p',m.globes.next?'Review '+m.globes.next.map+' and your collection.':'Review your saved collection.',next,'sx-caption');
+    make('p',context.phase==='awaiting-confirmation'?'Check the official event announcement before playing.':context.phase==='review'?'Review your saved collection and loot history.':m.globes.next?'Review '+m.globes.next.map+' and your collection.':'Review your saved collection.',next,'sx-caption');
     button('Review collection',next,()=>show('collection'));
    }
    const summary=make('div',null,section,'sx-card');make('h4','Personal loot journal',summary).style.margin='0';
@@ -1916,6 +1916,7 @@ function renderSeasonalPreparation(parent,fresh){
   }
  }
  for(const [key,label] of fsChristmasViews){const b=button(label,nav,()=>show(key));b.dataset.tab=key;b.style.cssText='min-height:44px;white-space:normal'}
+ host.addEventListener('fs:ct-overview-refresh',()=>{if(selected==='overview'&&current())show('overview')});
  show(pref.view);
 }
 // END CHRISTMAS WORKSPACE
@@ -1928,7 +1929,7 @@ function tickSeasonalWorkspace(){
  const allowed=allowedFeature('seasonal'),tab=featureTabs.querySelector('[data-feature="seasonal"]');
  if(allowed!==!!tab){renderFeatureAccess();return}
  if(activeFeature==='seasonal'){
-  const workspace=featureBody.querySelector('[data-ct-workspace-year]');if(workspace&&workspace.dataset.ctWorkspaceYear!==String(fsSeasonalContext().event.year)){void selectFeature('seasonal',true);return;}
+  const workspace=featureBody.querySelector('[data-ct-workspace-year]');if(workspace){const context=fsSeasonalContext();if(workspace.dataset.ctWorkspaceYear!==String(context.event.year)||workspace.dataset.ctWorkspacePhase!==context.phase){void selectFeature('seasonal',true);return;}if(workspace.dataset.ctWorkspaceDay!==fsCtDay()){workspace.dataset.ctWorkspaceDay=fsCtDay();workspace.dispatchEvent(new Event('fs:ct-overview-refresh'));}}
   const daily=featureBody.querySelector('[data-ct-daily-day]');if(daily&&daily.dataset.ctDailyDay!==fsCtDay())daily.dispatchEvent(new Event('fs:ct-day-change'));
   const status=featureBody.querySelector('[data-seasonal-timing]');
   if(status){const text=fsSeasonalTiming(fsSeasonalContext());if(status.textContent!==text)status.textContent=text;}

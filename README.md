@@ -117,3 +117,6 @@ Overview, Collection, Daily & loot and Tools subnavigation. Personal summary met
 
 ## 0.5.102 — Historical snow globe guides and resume bookmarks
 All 17 documented map globes now link to specific historical forum walkthroughs or relevant multi-map guide sections (Holiday Terror uses a video). Sources dated 2020–2025; see https://www.torn.com/forums.php?p=threads&t=16439440 and https://wiki.torn.com/wiki/Christmas_Town. Local per-member/event-year manual route bookmarks and in-progress filter, prioritising unfinished bookmarks. No copied full walkthroughs, automated movement, external requests or claims of 2026 validation. Discontinued map globes may be rare Santa rewards according to the wiki; availability must be checked in-game.
+
+## 0.5.102 — Seasonal lifecycle fixes
+Refresh overview at TCT midnight and rebuild on seasonal phase changes. Unconfirmed opening and review no longer present active daily reward prompts. No new API access or sharing.
