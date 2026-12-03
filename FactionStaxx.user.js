@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.121
+// @version      0.5.122
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -16,7 +16,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.121: action-first active war, compact target queue and command shortcuts.
+// Release 0.5.122: preserve worker tactical priority and show target availability freshness.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -3546,6 +3546,9 @@ function renderPersonalWarAdvice(parent){
   if(data?.override){const o=make('div',null,body,'sx-card fs-war-target');make('strong','Leadership order: '+data.override.label,o);make('p',data.override.reason+' | '+(data.override.expiresAt===null?'Until cancelled':'Expires '+stamp(data.override.expiresAt)),o,'sx-caption');}
   if(!data){make('p','Waiting for fresh worker intelligence. Existing verified assignments remain available below.',body,'sx-caption');return;}
   const observed=Number.isFinite(data.enemyAt)?stamp(data.enemyAt):'Unknown';
+  const rosterAge=Number.isFinite(data.enemyAt)?now-data.enemyAt:null;
+  const rosterStatus=make('small',rosterAge!==null&&rosterAge>=0?'Opponent scan '+Math.floor(rosterAge/60000)+'m '+Math.floor(rosterAge%60000/1000)+'s ago':'Opponent scan time unknown',body,'sx-caption');
+  if(rosterAge===null||rosterAge<0||rosterAge>120000){rosterStatus.style.color='#fbbf24';make('p','Availability may have changed. Check the target in Torn before attacking.',body,'sx-caption');}
   const hits=Number.isFinite(energy)?Math.floor(Math.max(0,energy)/25):null;
   const quick=make('div',null,body,'sx-grid');
   for(const [label,value] of [['Possible 25 E attacks',hits===null?'Unknown':String(hits)],['Targets at last scan',String(data.targets.length)],['Upcoming',String(data.upcoming.length)]])fsMetricCard(quick,label,value,{labelTag:'small'});
@@ -3576,13 +3579,13 @@ function renderPersonalWarAdvice(parent){
    }
    if(upcoming){make('p','Hospital release: '+warTime(t.availableAt,now)+' (recheck availability)',row,'sx-caption');return;}
    const finish=make('p',t.finish==='hospitalise'?'HOSPITALISE: '+t.recentHits+' captured enemy hits within 5 minutes':'LEAVE',row,'sx-caption');finish.style.color=t.finish==='hospitalise'?'#f87171':'#4ade80';
-   if(advice.order==='attack')link('Attack player','loader.php?sid=attack&user2ID='+t.id,row,'sx-primary');
+   if(advice.order==='attack')link('Attack '+String(t.name||t.id),'loader.php?sid=attack&user2ID='+t.id,row,'sx-primary');
    else make('p','Check current energy and orders before attacking.',row,'sx-caption');
   }
-  const priority=t=>t.targetTier==='priority'?0:t.targetTier==='backup'?2:1;
-  const queue=[...data.targets].sort((a,b)=>priority(a)-priority(b));
+  // The worker ranks assigned primary targets and repeated-hit threats before strength bands.
+  const queue=data.targets.filter(t=>Number.isSafeInteger(t?.id)&&t.id>0);
   if(queue.length){make('h3','Attack queue ('+queue.length+')',body);queue.slice(0,3).forEach(t=>targetRow(t));if(queue.length>3){const more=make('details',null,body,'sx-card');make('summary','More available targets ('+(queue.length-3)+')',more);queue.slice(3).forEach(t=>targetRow(t,false,more));}}
-  if(data.upcoming.length){const upcoming=[...data.upcoming].sort((a,b)=>(Number.isFinite(a.availableAt)?a.availableAt:Infinity)-(Number.isFinite(b.availableAt)?b.availableAt:Infinity));make('h3','Next hospital releases',body);upcoming.slice(0,3).forEach(t=>targetRow(t,true));if(upcoming.length>3){const more=make('details',null,body,'sx-card');make('summary','Later releases ('+(upcoming.length-3)+')',more);upcoming.slice(3).forEach(t=>targetRow(t,true,more));}}
+  if(data.upcoming.length){const upcoming=data.upcoming.filter(t=>Number.isSafeInteger(t?.id)&&t.id>0);make('h3','Next hospital releases',body);upcoming.slice(0,3).forEach(t=>targetRow(t,true));if(upcoming.length>3){const more=make('details',null,body,'sx-card');make('summary','Later releases ('+(upcoming.length-3)+')',more);upcoming.slice(3).forEach(t=>targetRow(t,true,more));}}
   const protection=make('details',null,body,'sx-card');make('summary','Defence, revives and travel',protection);protection.open=advice.order==='turtle'||advice.order==='travel'||(data.repeatedAttackers?.length??0)>0;renderWarProtection(protection,data);
   make('p','History and dated stat estimates inform advice; neither proves a win. Modelled FF is not win probability. Check Torn before acting.',body,'sx-caption');
  }
