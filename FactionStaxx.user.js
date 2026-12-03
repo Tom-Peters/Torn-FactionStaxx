@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.132
+// @version      0.5.133
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.132: compact war strip, honest scan coverage and API chain age.
+// Release 0.5.133: avoid smart apostrophe syntax failure in userscript loaders.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -83,7 +83,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.132';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.133';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','FactionStaxx');
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -9140,7 +9140,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const remaining=chain?chain.timeout-Math.floor((now-fsLiveReads.chain.observedAt)/1000):null;
   const next=chain?[10,25,50,100,250,500,1000,2500,5000,10000,25000,50000,100000].find(n=>n>chain.count):null;
   fsLiveChain.textContent=!chain?'Chain unknown':chain.cooldown>0?'Chain cooldown':chain.count===0?'Chain inactive':remaining<=0?'Chain '+chain.count+' | verify timer':'Chain '+chain.count+(next?' / '+next:'')+' | ~'+fsLiveClock(remaining);
-  fsLiveChain.title=chain?'API estimate, sampled '+Math.floor((now-fsLiveReads.chain.observedAt)/1000)+'s ago. Use Torn’s native chain timer for exact timing.':'No recent chain reading';
+  fsLiveChain.title=chain?'API estimate, sampled '+Math.floor((now-fsLiveReads.chain.observedAt)/1000)+'s ago. Use the native Torn chain timer for exact timing.':'No recent chain reading';
   fsLiveChain.dataset.tone=chain&&chain.count>0&&chain.cooldown===0&&remaining<=90?'danger':'normal';
   const entries=roster?[...roster.values()]:[],ready=entries.filter(p=>p.status==='ready').length,soon=entries.filter(p=>p.status==='hospital'&&fsHospitalRadar(p,now).tier==='soon').length,unknown=entries.filter(p=>p.status==='unknown').length;
   fsLiveRadar.textContent=entries.length?(unknown===entries.length?'Opponent status unknown':ready+' ready | '+soon+' H ≤5m'+(unknown?' | '+unknown+' unknown':'')):'Opponent status unknown';
@@ -9276,7 +9276,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  setInterval(()=>fsSyncCombat(),3000);
  window.addEventListener('hashchange',()=>fsSyncCombat());
 
-console.info('[FactionStaxx 0.5.132] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.5.133] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice()},1000);
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
