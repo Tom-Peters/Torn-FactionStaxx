@@ -51,3 +51,17 @@ test('touch clues preserve manual entry and reject inconsistent history before s
  assert.ok(src.includes("b.setAttribute('aria-pressed',String(on))"));
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('floating toolbar mounts with the main panel closed and is resynced by real lifecycle hooks',()=>{
+ const live=src.slice(src.indexOf('function fsChristmasOverlayCurrent()'),src.indexOf('function closeChristmasManualOverlay()'));
+ assert.ok(live.includes("allowedFeature('seasonal')&&!warWorkspaceActive(),!panel.hidden"));
+ assert.ok(live.includes("if(!allowed){closeChristmasManualOverlay();return}"));
+ assert.ok(live.includes("if(fsChristmasOverlay?.isConnected)return"));
+ assert.ok(src.includes("function tickSeasonalWorkspace(){\n syncChristmasManualOverlay();"));
+ assert.ok(src.includes("if(v)closeChristmasManualOverlay();else syncChristmasManualOverlay();"));
+ assert.ok(src.includes("window.addEventListener('focus',()=>{syncChristmasManualOverlay();"));
+ assert.ok(src.includes("lastProfileLocation=location.href;clearProfile();syncProfile();syncChristmasManualOverlay();"));
+ assert.ok(src.includes("const tools=[['Chest',chest],['Keys',keys],['Locations',locations]]"));
+ assert.ok(live.includes("body.replaceChildren()"));
+ assert.doesNotThrow(()=>new Function(src));
+});
