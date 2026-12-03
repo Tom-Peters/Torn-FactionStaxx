@@ -123,3 +123,6 @@ Refresh overview at TCT midnight and rebuild on seasonal phase changes. Unconfir
 
 ## 0.5.103 — Christmas journal corrections
 Correct existing local session records without duplication; original session timestamp and ID are preserved, invalid or stale corrections are rejected, and journal totals are recalculated. No additional API access, automatic gameplay or sharing.
+
+## 0.5.104 — Christmas manual tool scratchpad
+Manual chest clues, unfinished guesses and key counts survive overlay/workspace changes within the current page, scoped by member and event year. Undo restores the last entered clues for correction; starting a new chest requires confirmation if entries exist. A page reload clears the scratchpad to avoid carrying clues to a different chest. No Torn requests or automatic gameplay.
