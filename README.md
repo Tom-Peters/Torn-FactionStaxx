@@ -159,3 +159,7 @@ Authorised managers can preview cash, item or no-prize seasonal challenges local
 
 ## 0.5.113 — Personal Christmas countdown
 Members may enter their own opening and closing TCT dates from Torn in the Christmas overview. The countdown is stored per member and season on the current device, can be cleared, and does not change official event status, reward availability, competition eligibility or war suppression. No assumed event length, live API requests, shared calendar or scoring evidence.
+
+
+## 0.5.114 — Christmas competition preview screens
+The seasonal Competitions > Christmas tab contains a member consent demonstration and, for authorised managers, a readiness dashboard and local challenge prize preview. Demo choices start private, are held only in memory and never save or transmit consent. Missing live counts show Unavailable; manual personal times and local drafts cannot establish eligibility. The existing create tab still supports private challenge drafts. War priority suppresses the seasonal tab and controls. No live enrolment, roster lock, scoring, publication, or erasure is available through these screens. The authenticated Worker adapter remains unmounted.
