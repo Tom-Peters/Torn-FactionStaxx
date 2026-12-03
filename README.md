@@ -135,3 +135,7 @@ Compact countdown and preparation shortcut on member and leadership dashboards. 
 
 ## 0.5.107 — Torn PDA compatibility
 Encode festive icon and punctuation as Unicode escapes in the published userscript, preserving the banner's appearance and ASCII source compatibility.
+
+
+## 0.5.108 — Christmas quick priorities
+The seasonal overview now shows phase-aware next actions, preparation progress, separate snow globe/spawn ornament/speed upgrade bars and direct navigation. The preparation checklist is collapsed initially and its completion summary and priorities update after local edits. Daily reward editing is disabled unless the event is in its confirmed active or ending phase; the manual session journal remains available during preparation/review. All historical reward limits and collection availability require in-game verification. No new API requests, shared records, automation or changes to existing war suppression and member access.
