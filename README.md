@@ -163,3 +163,7 @@ Members may enter their own opening and closing TCT dates from Torn in the Chris
 
 ## 0.5.114 — Christmas competition preview screens
 The seasonal Competitions > Christmas tab contains a member consent demonstration and, for authorised managers, a readiness dashboard and local challenge prize preview. Demo choices start private, are held only in memory and never save or transmit consent. Missing live counts show Unavailable; manual personal times and local drafts cannot establish eligibility. The existing create tab still supports private challenge drafts. War priority suppresses the seasonal tab and controls. No live enrolment, roster lock, scoring, publication, or erasure is available through these screens. The authenticated Worker adapter remains unmounted.
+
+
+## 0.5.115 — Christmas mobile polish
+Scoped Christmas styles constrain controls and cards on narrow screens, use 44px minimum touch targets and 16px input text, wrap long names and show map ownership states on separate lines. Personal countdown remains visible in the collapsed date editor. Preparation overview avoids a repeated preparation card, and historical map availability guidance is collapsible. Calendar shortcut points to Torn calendar help. Source-level mobile layout checks are included; real device/PDA rendering and official 2026 mechanics remain unverified. No new requests, gameplay automation, live enrolment or scoring.
