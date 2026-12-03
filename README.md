@@ -167,3 +167,7 @@ The seasonal Competitions > Christmas tab contains a member consent demonstratio
 
 ## 0.5.115 — Christmas mobile polish
 Scoped Christmas styles constrain controls and cards on narrow screens, use 44px minimum touch targets and 16px input text, wrap long names and show map ownership states on separate lines. Personal countdown remains visible in the collapsed date editor. Preparation overview avoids a repeated preparation card, and historical map availability guidance is collapsible. Calendar shortcut points to Torn calendar help. Source-level mobile layout checks are included; real device/PDA rendering and official 2026 mechanics remain unverified. No new requests, gameplay automation, live enrolment or scoring.
+
+
+## 0.5.116 — Faster Christmas manual recording
+The overview and journal provide Quick log session shortcuts, up to five recent map names and explicit 15–120 minute duration presets. History is paged at 12 sessions per page while analytics still use all matching records. Collection overview buttons jump to globes or ornaments and Bucks. No automatic timer, map detection, reward collection, network requests or shared scoring. All session fields remain manually entered and saved by the member.
