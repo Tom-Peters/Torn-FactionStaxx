@@ -151,3 +151,7 @@ Snow globe collection includes resume shortcuts for up to three saved accessible
 
 ## 0.5.111 — Personal Christmas activity review
 The manual loot journal includes all/today/7-day/14-day TCT calendar filters and map filtering applied to totals, trends, comparisons and history. Trends include estimated net value, costed net hourly rates and chest counts; negative estimates use red magnitude bars and unknown values remain unknown. Map comparisons can sort by gross or net hourly value, presents/chests per recorded hour or minutes, with coverage and limited-sample warnings. No missing costs are assumed zero. Data remains local, manually recorded, and excluded from faction scoring or automatic gameplay.
+
+
+## 0.5.112 — Christmas challenge draft prizes
+Authorised managers can preview cash, item or no-prize seasonal challenges locally. The optional 60/30/10 split preserves the exact whole-dollar total, with rounding remainder assigned to first place. Item positions may be skipped and cash/item prizes cannot be combined. A local Discord-style announcement preview states that the draft is not scheduled, describes the proposed UTC window, scoring metric, prize positions and war-pause policy. No post, live scheduling, settlement or scoring is enabled. The dates and official reward evidence remain unconfirmed.
