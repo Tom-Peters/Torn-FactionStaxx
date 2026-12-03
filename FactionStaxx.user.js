@@ -1946,7 +1946,7 @@ function renderSeasonalSessions(parent,fresh){
  }
  draw();
 }
-function renderChristmasChecklist(parent,fresh){
+function renderChristmasChecklist(parent,fresh,onChange=()=>{}){
  const context=fsSeasonalContext(),key='factionstaxx-season-preparation-v1:'+fsSeasonalEngine.eventKey(context.event)+':'+verified.id;
  const card=make('section',null,parent,'sx-card fs-seasonal-prep');
  card.style.cssText='border:1px solid #477e70;border-radius:12px;display:grid;gap:8px;margin:8px 0;padding:12px';
@@ -1964,7 +1964,7 @@ function renderChristmasChecklist(parent,fresh){
   const b=button(row.label,controls,()=>{
    if(!fresh()||fsSeasonalContext().event.year!==context.event.year)return;
    const next=new Set(fsSeasonalRead(key));if(next.has(row.id))next.delete(row.id);else next.add(row.id);
-   try{localStorage.setItem(key,JSON.stringify([...next]));completed=[...next];notice.textContent='Checklist stored on this device only. No loot or member statistics are shared.';draw()}catch{notice.textContent='Unable to save this checklist on this device.'}
+   try{localStorage.setItem(key,JSON.stringify([...next]));completed=[...next];notice.textContent='Checklist stored on this device only. No loot or member statistics are shared.';draw();onChange()}catch{notice.textContent='Unable to save this checklist on this device.'}
   });b.style.cssText='text-align:left;min-height:44px';buttons.set(row.id,b);
  }
  draw();
@@ -2035,12 +2035,14 @@ function renderSeasonalPreparation(parent,fresh){
   if(key==='overview'){
    section.replaceChildren();const m=fsChristmasOverviewData(member,year);
    const priorities=make('section',null,section,'sx-card');priorities.style.cssText='display:grid;gap:6px;padding:10px';
-   make('h4','Quick priorities',priorities).style.margin='0';
+   function drawPriorities(){
+   priorities.replaceChildren();make('h4','Quick priorities',priorities).style.margin='0';
    for(const p of fsChristmasQuickPriorities(context.phase,m)){
     const line=make('div',null,priorities);line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;border-top:1px solid #334155;padding:6px 0';
     const info=make('div',null,line);make('strong',p.label,info);make('div',p.detail,info,'sx-caption');
     if(p.view==='guide'){const a=make('a','Guide',line);a.href='https://wiki.torn.com/wiki/Christmas_Town';a.target='_blank';a.rel='noopener noreferrer';}
-    else button(p.view==='prep'?'Checklist':'Open',line,()=>{if(p.view==='prep'){prep.open=true;prep.scrollIntoView({block:'nearest'});}else show(p.view)}).style.cssText='min-height:44px;white-space:nowrap';
+    else button(p.view==='prep'?'Checklist':'Open',line,()=>{if(!current()||selected!=='overview')return;if(p.view==='prep'){prep.open=true;prep.scrollIntoView({block:'nearest'});}else show(p.view)}).style.cssText='min-height:44px;white-space:nowrap';
+   }
    }
    const grid=make('div',null,section,'sx-grid');
    for(const [label,value] of [['Tracked spawn bonus','+'+(m.ornaments.spawnBonus+m.globes.bonus)+'%'],['Tracked speed','+'+m.ornaments.speedBonus+'%'],['Christmas Bucks',m.ornaments.bucks===null?'Unknown':String(m.ornaments.bucks)]]){
@@ -2064,8 +2066,9 @@ function renderSeasonalPreparation(parent,fresh){
    const summary=make('div',null,section,'sx-card');make('h4','Personal loot journal',summary).style.margin='0';
    make('strong',m.journal.valued?'$'+m.journal.value.toLocaleString('en-GB'):'No valued sessions',summary);
    make('p',m.journal.rows.length+' sessions | '+m.journal.minutes+' min | '+m.journal.valued+' valued',summary,'sx-caption');
-   const prep=make('details',null,section,'sx-card');make('summary','Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total,prep);prep.open=false;
-   renderChristmasChecklist(prep,()=>current()&&selected==='overview'&&prep.isConnected);
+   const prep=make('details',null,section,'sx-card');const prepTitle=make('summary','Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total,prep);prep.open=false;
+   drawPriorities();
+   renderChristmasChecklist(prep,()=>current()&&selected==='overview'&&prep.isConnected,()=>{m.prep=fsChristmasOverviewData(member,year).prep;prepTitle.textContent='Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total;drawPriorities()});
    make('p','Local manual records only. Live scoring, sharing and map highlighting are not enabled.',section,'sx-caption');
   }
  }
