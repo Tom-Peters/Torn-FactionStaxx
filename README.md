@@ -129,3 +129,6 @@ Manual chest clues, unfinished guesses and key counts survive overlay/workspace 
 
 ## 0.5.105 — Visual Christmas analytics
 Daily loot, hourly value, playtime and presents charts for the most recent 7, 14 or 30 recorded TCT dates. Map performance bars and estimated net value per costed hour. Missing valuations remain unknown, missing days are omitted, and sample coverage is displayed. Uses only local manual journal data; no extra API or scoring access.
+
+## 0.5.106 — Christmas dashboard hint
+Compact countdown and preparation shortcut on member and leadership dashboards. Estimated dates are explicitly labelled; active and unconfirmed phases update automatically. Suppressed during ranked war preparation, stacking and war, as well as review and off-season. No extra API requests.
