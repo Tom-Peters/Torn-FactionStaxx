@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.135
+// @version      0.5.136
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -9180,7 +9180,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   if(!p)return {country:'Unknown',phase:'unknown'};
   const desc=[p.description,p.details].filter(Boolean).join(' ').trim(),loc=fsCountryName(p.location),dest=fsCountryName(p.destination);
   if(p.status==='away'){
-   if(/\b(?:returning from|flying back|back to torn)\b/i.test(desc))return {country:'Torn',phase:'flight'};
+   if(/\b(?:returning from|flying back|flight back|back to torn)\b/i.test(desc))return {country:'Torn',phase:'flight'};
    const to=desc.match(/\bto\s+([^.,;|]+)/i),country=dest||fsCountryName(to?.[1]);
    if(country)return {country,phase:'flight'};
    if(/^abroad$/i.test(p.rawState)){const place=loc||fsCountryName(desc);if(place)return {country:place,phase:'present'};}
@@ -9197,14 +9197,43 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   return {country:loc||(p.status==='ready'?'Torn':'Unknown'),phase:p.status==='ready'?'present':'unknown'};
  }
  function fsClearCountryHeadings(list){for(const h of list.querySelectorAll(':scope > .fsnw-country-heading'))h.remove();}
- function fsGroupNativeCountries(list,rows,source){
-  const groups=new Map();for(const row of rows){const p=source?.get(fsCombatRows.get(row)),place=fsNativePlace(p),key=place.phase==='flight'?'Flying to '+place.country:place.phase==='unknown-hospital'?'Unknown hospital location':place.phase==='unknown-travel'?'Unknown flight destination':place.country;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row);}
-  const sorted=[...groups].sort(([a],[b])=>a===b?0:a==='Torn'?-1:b==='Torn'?1:a.includes('Unknown')?1:b.includes('Unknown')?-1:a.localeCompare(b));
-  const ordered=sorted.flatMap(([,rows])=>rows);fsOrderNativeRows(list,ordered);
-  const desired=sorted.map(([key,rows])=>({key,first:rows[0],shown:rows.filter(r=>!r.classList.contains('fs-native-hidden')).length,total:rows.length})).filter(g=>g.shown>0);
+ function fsNativeFlightCountdown(p,now){
+  if(fsNativePlace(p).phase!=='flight'||!Number.isFinite(p?.until)||p.until<=0)return null;
+  const minutes=Math.ceil((p.until-now)/60000);
+  if(minutes<=0)return 'Due / refresh';
+  const h=Math.floor(minutes/60),m=minutes%60;
+  return '~'+(h?h+'h ':'')+m+'m';
+ }
+ function fsGroupNativeCountries(list,rows,source,friendly,now){
+  const self=fsNativePlace(friendly?.get(Number(identity?.id))),own=self.phase==='present'&&self.country!=='Unknown'?self.country:null;
+  const groups=new Map();
+  for(const row of rows){
+   const p=source?.get(fsCombatRows.get(row)),place=fsNativePlace(p),key=place.country;
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push({row,p,place});
+  }
+  const sorted=[...groups].sort(([a],[b])=>a===b?0:a===own?-1:b===own?1:a==='Unknown'?1:b==='Unknown'?-1:a.localeCompare(b));
+  const rank=e=>e.place.phase==='flight'?3:e.p?.status==='ready'?0:e.p?.status==='hospital'?1:2;
+  const time=e=>Number.isFinite(e.p?.until)&&e.p.until>now?e.p.until:Infinity;
+  for(const [,entries] of sorted)if(fsNativeSort==='torn'||fsNativeSort==='ready'||fsNativeSort==='release'){
+   entries.sort((a,b)=>rank(a)-rank(b)||(time(a)===time(b)?0:time(a)-time(b)));
+  }
+  fsOrderNativeRows(list,sorted.flatMap(([,entries])=>entries.map(e=>e.row)));
+  const desired=sorted.map(([key,entries])=>{
+   const visible=entries.filter(e=>!e.row.classList.contains('fs-native-hidden'));
+   const ready=visible.filter(e=>e.p?.status==='ready'&&e.place.phase!=='flight').length;
+   const inbound=visible.filter(e=>e.place.phase==='flight').length;
+   const label=key+(key===own?' | YOU ARE HERE':'')+' · '+visible.length+(visible.length!==entries.length?'/'+entries.length:'')+' players'+(ready?' · '+ready+' ready':'')+(inbound?' · '+inbound+' inbound':'');
+   return {key,first:entries[0].row,shown:visible.length,label,own:key===own};
+  }).filter(g=>g.shown>0);
   const existing=[...list.querySelectorAll(':scope > .fsnw-country-heading')];
-  if(existing.length===desired.length&&desired.every((g,i)=>existing[i].dataset.country===g.key&&existing[i].nextElementSibling===g.first&&existing[i].textContent===g.key+' '+g.shown+'/'+g.total))return;
-  fsClearCountryHeadings(list);for(const g of desired){const h=document.createElement('li');h.className='fsnw-country-heading';h.dataset.country=g.key;h.textContent=g.key+' '+g.shown+'/'+g.total;list.insertBefore(h,g.first);}
+  if(existing.length===desired.length&&desired.every((g,i)=>existing[i].dataset.country===g.key&&existing[i].nextElementSibling===g.first&&existing[i].textContent===g.label))return;
+  fsClearCountryHeadings(list);
+  for(const g of desired){
+   const h=document.createElement('li');h.className='fsnw-country-heading';h.dataset.country=g.key;h.textContent=g.label;
+   if(g.own){h.style.borderLeftColor='#5bd9b2';h.style.color='#b4ffe7';}
+   list.insertBefore(h,g.first);
+  }
  }
  function fsClearNativeRow(row){row.classList.remove('fs-native-hidden','fsnw-enhanced','fsnw-expanded');row.style.removeProperty('--fsnw-expanded-height');row.querySelector(':scope > .fsnw-intel')?.remove();row.querySelector(':scope > .fs-native-intel')?.remove();}
  function fsClearNativeCombat(){
@@ -9244,22 +9273,23 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
     const setChip=(key,value,variant='',title='')=>{const chip=bar.querySelector('[data-fsnw-chip="'+key+'"]');const cls='fsnw-chip '+variant;if(chip.className!==cls)chip.className=cls;if(chip.textContent!==value)chip.textContent=value;chip.title=title;};
     const place=fsNativePlace(p),tag=status==='ready'?'READY':status==='hospital'?'H ?':status==='away'?(place.country==='Unknown'?'AWAY':place.phase==='flight'?'TO '+place.country:'IN '+place.country):status==='unavailable'?'UNAVAILABLE':'UNKNOWN';
     const last=p?.lastAt&&p.lastAt<=now?Math.floor((now-p.lastAt)/60000):null,online=p?.lastStatus?.toLowerCase()==='online'&&last!==null&&last<15;
-    const presence=online?'ONLINE':last===null?'Seen ?':last<1?'<1m':last<60?last+'m':last<1440?Math.floor(last/60)+'h':Math.floor(last/1440)+'d';
+    const presence=online?'ONLINE':last===null?'Seen ?':last<1?'Seen now':last<60?'Seen '+last+'m':last<1440?'Seen '+Math.floor(last/60)+'h':'Seen '+Math.floor(last/1440)+'d';
     const data=fsCombatPref('ff')?fsFFEstimate(id,now):null,stale=fsFFStale(data,now),mark=fsFFMark(data,validApiKey(fsFFKey()),fsFFError);
     const statusVariant='fsnw-status '+(hospital?'fsnw-hospital '+(hospital.tier==='soon'?'fsnw-soon':hospital.tier==='warning'?'fsnw-warning':''):'');
-    setChip('status',hospital?(expanded&&hospital.seconds>0?'H '+fsLiveClock(hospital.seconds):hospital.text):tag,statusVariant,hospital?.seconds>0?'Hospital release in '+fsLiveClock(hospital.seconds)+'; verify availability before acting':'Native Torn status; verify availability before acting');
+    const flight=status==='away'?fsNativeFlightCountdown(p,now):null;
+    setChip('status',hospital?(expanded&&hospital.seconds>0?'H '+fsLiveClock(hospital.seconds):hospital.text):flight||tag,statusVariant,hospital?.seconds>0?'Hospital release in '+fsLiveClock(hospital.seconds)+'; verify availability before acting':flight?'API status timer for '+place.country+'; arrival not guaranteed':'Native Torn status; verify availability before acting');
     setChip('presence',presence,online?'fsnw-online':'fsnw-presence','Last reported action');
     setChip('bss',fsCombatPref('ff')?'FFS '+(data?.total!=null?'~'+fsCombatTotal(data.total)+(stale?'*':''):mark):'BSE OFF',stale?'fsnw-stale':'','Estimated total battle stats, not BSS'+(stale?' (stale)':''));
     setChip('ff',fsCombatPref('ff')?'FF '+(data?.ff!=null?data.ff.toFixed(2)+(stale?'*':data.ff>3?' !':''):mark):'FF OFF',stale?'fsnw-stale':data?.ff>4.5?'fsnw-ff-danger':data?.ff>3?'fsnw-ff-risk':'','Personal uncapped FFScouter estimate');
     const detail=bar.querySelector('.fsnw-expanded-detail');detail.hidden=!expanded;
     if(expanded){const name=detail.querySelector('.fsnw-name'),facts=detail.querySelector('.fsnw-facts'),nameText=(a?.textContent||'Player').trim()+' ['+id+']';if(name.textContent!==nameText)name.textContent=nameText;
-     const factsText=[p?.description||'Status detail unavailable','Location: '+place.country+(place.phase==='flight'?' (destination)':''),last===null?'Last action unknown':'Last action '+last+'m ago',data?.total!=null?'Estimated total '+data.total.toLocaleString('en-GB'):'Stats unknown',data?.ff!=null?'Personal FF '+data.ff.toFixed(2)+(stale?' (stale)':''):'FF unknown'].join(' | ');if(facts.textContent!==factsText)facts.textContent=factsText;
+     const factsText=[p?.description||'Status detail unavailable','Location: '+place.country+(place.phase==='flight'?' (destination)':''),flight?'Travel timer: '+flight:'',last===null?'Last action unknown':'Last action '+last+'m ago',data?.total!=null?'Estimated total '+data.total.toLocaleString('en-GB'):'Stats unknown',data?.ff!=null?'Personal FF '+data.ff.toFixed(2)+(stale?' (stale)':''):'FF unknown'].filter(Boolean).join(' | ');if(facts.textContent!==factsText)facts.textContent=factsText;
      detail.querySelector('[data-action="profile"]').href='profiles.php?XID='+id;const attack=detail.querySelector('[data-action="attack"]');attack.href='loader.php?sid=attack&user2ID='+id;attack.hidden=!enemy||status!=='ready'||warMode(verified.war)!=='war';row.style.setProperty('--fsnw-expanded-height',Math.max(90,36+Math.ceil(bar.scrollHeight)+5)+'px');
     }else row.style.removeProperty('--fsnw-expanded-height');
     const rect=row.getBoundingClientRect();if(rect.height>0&&rect.bottom>=-300&&rect.top<window.innerHeight+600)visibleIds.push(id);
    }
    if(!conflict){if(fsNativeSort==='torn')fsRestoreNativeOrder(list,original);else if(fsNativeSort==='release'){const expiry=row=>{const p=official?.get(fsCombatRows.get(row));return fsNativeStatus(row.querySelector('div.status')?.textContent)==='hospital'&&p?.status==='hospital'&&Number.isFinite(p.until)&&p.until>now?p.until:Infinity;};fsOrderNativeRows(list,enemyRows.slice().sort((a,b)=>expiry(a)===expiry(b)?original.get(a)-original.get(b):expiry(a)-expiry(b)));}else if(fsNativeSort==='ready')fsOrderNativeRows(list,enemyRows.slice().sort((a,b)=>Number(fsNativeStatus(b.querySelector('div.status')?.textContent)==='ready')-Number(fsNativeStatus(a.querySelector('div.status')?.textContent)==='ready')||original.get(a)-original.get(b)));else if(fsCombatPref('ff')){const val=row=>{const data=fsFFEstimate(fsCombatRows.get(row),now);if(!data||fsFFStale(data,now))return null;return fsNativeSort==='bse'?data.total:data.ff;};fsOrderNativeRows(list,enemyRows.slice().sort((a,b)=>{const av=val(a),bv=val(b);return av===null&&bv===null?original.get(a)-original.get(b):av===null?1:bv===null?-1:(fsNativeSort==='fflow'?av-bv:bv-av)||original.get(a)-original.get(b);}));}else fsRestoreNativeOrder(list,original);}
-   if(!conflict&&fsCombatPref('countries')&&official&&enemyRows.length)fsGroupNativeCountries(list,[...list.children].filter(x=>x.matches('li.enemy')),official);else fsClearCountryHeadings(list);
+   if(!conflict&&fsCombatPref('countries')&&official&&enemyRows.length)fsGroupNativeCountries(list,[...list.children].filter(x=>x.matches('li.enemy')),official,friendly,now);else fsClearCountryHeadings(list);
   }
   for(const row of fsCombatRows.keys())if(!seen.has(row)){fsClearNativeRow(row);fsCombatRows.delete(row);}
   if(fsCombatPref('ff'))void fsFetchCombatFF(visibleIds);
