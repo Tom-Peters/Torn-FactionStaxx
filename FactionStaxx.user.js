@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.125
+// @version      0.5.126
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.125: member-wide official war score, chain and hospital release radar.
+// Release 0.5.126: WarStaxx-compatible interactive FF badges and instant display toggle.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -8972,9 +8972,9 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  function fsSetCombatToggle(key){
   if(!fsCombatAllowed())return;
   const on=!fsCombatPref(key);
-  if(key==='ff'&&on&&!confirm('Enable personal FFScouter estimates? Your own Torn API key and visible player IDs will be sent directly to ffscouter.com. Your key must be registered with FFScouter. You can turn this off at any time. Continue?'))return;
+  if(key==='ff'&&on&&!fsCombatPref('ff-consent')){if(!confirm('Enable personal FFScouter estimates? Your own Torn API key and visible player IDs will be sent directly to ffscouter.com. Your key must be registered. You can turn this off any time. Continue?'))return;try{localStorage.setItem('fs-combat-'+identity.id+'-ff-consent','1');}catch{return;}}
   try{localStorage.setItem('fs-combat-'+identity.id+'-'+key,on?'1':'0');}catch{return;}
-  if(key==='ff'){fsCombatEpoch++;fsFFCache.clear();fsFFError='';fsFFNext=0;fsFFRegistrationAt=0;}
+  if(key==='ff'){fsCombatEpoch++;if(on){fsFFError='';fsFFNext=0;}else fsClearFFBadges();}
   fsSyncCombat();
  }
  function fsCombatPlayerId(a){
@@ -8986,7 +8986,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   return /^[A-Za-z0-9_-]{1,40}(?:\s*\[\d+\])?$/.test(String(a.textContent||'').trim())&&!a.closest('#factionstaxx-status-host,#warstaxx-root,#staxx-hub-root,[role="tooltip"],[role="menu"],[contenteditable="true"],.wsnw-intel,.ws-page-bse');
  }
  function fsCombatBand(ff){return !Number.isFinite(ff)||ff<1?'unknown':ff<=2?'easy':ff<=3.5?'moderate':ff<=4.5?'hard':'extreme';}
- function fsCombatTotal(n){if(!Number.isFinite(n)||n<=0)return '?';for(const [d,u] of [[1e12,'t'],[1e9,'b'],[1e6,'m'],[1e3,'k']])if(n>=d)return Number((n/d).toFixed(2))+u;return String(Math.round(n));}
+ function fsCombatTotal(n){if(!Number.isFinite(n)||n<=0)return '?';for(const [d,u] of [[1e12,'t'],[1e9,'b'],[1e6,'m'],[1e3,'k']])if(n>=d){const v=n/d;return Number(v.toFixed(v>=100?0:v>=10?1:2)).toLocaleString('en-GB')+u;}return n.toLocaleString('en-GB');}
  function fsParseCombatFF(rows,ids,now){
   if(!Array.isArray(rows))throw Error('Invalid FFScouter response');
   const allowed=new Set(ids),out=new Map(ids.map(id=>[id,{ff:null,total:null,at:now,updatedAt:null}]));
@@ -9000,13 +9000,14 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  async function fsFFRequest(route){
   const url='https://ffscouter.com/api/v1/'+route;
   const parse=r=>{const status=Number(r?.status||0),raw=r?.responseText??r;const v=typeof raw==='string'?JSON.parse(raw):raw;if(status>=400||!v||v.error||(v.code!==undefined&&Number(v.code)!==0))throw Error('FFScouter request rejected');return v;};
-  if(typeof PDA_httpGet==='function')return await Promise.race([Promise.resolve().then(()=>PDA_httpGet(url)).then(parse),new Promise((_,reject)=>setTimeout(()=>reject(Error('Timeout')),18000))]);
+  const native=typeof PDA_httpGet==='function'?PDA_httpGet:window.PDA_httpGet;
+  if(typeof native==='function'){let timer;try{return await Promise.race([Promise.resolve().then(()=>native(url)).then(parse),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Timeout')),18000);})]);}finally{clearTimeout(timer);}}
   if(typeof GM_xmlhttpRequest==='function')return await new Promise((resolve,reject)=>GM_xmlhttpRequest({method:'GET',url,timeout:18000,onload:r=>{try{resolve(parse(r));}catch(e){reject(e);}},onerror:()=>reject(Error('Connection failed')),ontimeout:()=>reject(Error('Timeout'))}));
   throw Error('No FFScouter transport');
  }
  async function fsFetchCombatFF(ids){
   if(fsFFBusy||Date.now()<fsFFNext||!fsCombatAllowed()||!fsCombatPref('ff')||document.hidden||!validApiKey(PDA_KEY))return;
-  const now=Date.now(),needed=[...new Set(ids)].filter(id=>!fsFFCache.has(id)||now-fsFFCache.get(id).at>3600000).slice(0,100);if(!needed.length)return;
+  const now=Date.now(),needed=[...new Set(ids)].filter(id=>{const x=fsFFCache.get(id);return !x||now-x.at>(x.ff!==null&&x.total!==null?3600000:1800000);}).slice(0,205);if(!needed.length)return;
   const owner=identity.id,epoch=fsCombatEpoch,live=()=>fsCombatAllowed()&&identity.id===owner&&fsCombatEpoch===epoch&&fsCombatPref('ff');
   fsFFBusy=true;fsFFNext=now+60000;
   try{
@@ -9015,7 +9016,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
    for(const [id,data] of fsParseCombatFF(rows,needed,Date.now()))fsFFCache.set(id,data);
    while(fsFFCache.size>1500)fsFFCache.delete(fsFFCache.keys().next().value);fsFFError='';
   }catch{if(live()){fsFFError='FFScouter unavailable; check registration or connection.';fsFFNext=Date.now()+300000;}}
-  finally{fsFFBusy=false;if(live())fsSyncCombat(false);}
+  finally{fsFFBusy=false;if(fsCombatAllowed()&&fsCombatPref('ff'))fsSyncCombat(false);}
  }
  function fsClearFFBadges(){for(const b of fsFFBadges.values())b.node.remove();fsFFBadges.clear();}
  function fsSyncFFBadges(fetchData){
@@ -9025,11 +9026,16 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const live=new Set(links),ids=[];
   for(const [a,b] of fsFFBadges)if(!live.has(a)||fsCombatPlayerId(a)!==b.id){b.node.remove();fsFFBadges.delete(a);}
   for(const a of links){const id=fsCombatPlayerId(a);if(!id)continue;let b=fsFFBadges.get(a);
-   if(!b){const node=document.createElement('span');node.className='fs-personal-ffs';a.insertAdjacentElement('afterend',node);b={node,id};fsFFBadges.set(a,b);}
+   if(!b){const node=document.createElement('span'),control=document.createElement('button'),detail=document.createElement('small'),ffs=document.createElement('span'),total=document.createElement('span');
+    node.className='fs-page-bse';ffs.className='fs-page-ffs';total.className='fs-page-total';control.type='button';control.append(ffs,total);control.setAttribute('aria-expanded','false');detail.hidden=true;
+    control.onclick=e=>{e.preventDefault();e.stopPropagation();detail.hidden=!detail.hidden;control.setAttribute('aria-expanded',String(!detail.hidden));};
+    node.append(control,detail);a.insertAdjacentElement('afterend',node);b={node,id,control,detail,ffs,total};fsFFBadges.set(a,b);}
    const data=fsFFCache.get(id),stale=Boolean(data&&(Date.now()-data.at>86400000||data.updatedAt&&Date.now()-data.updatedAt>28*86400000));
-   const label='FFS '+(data?.ff!=null?data.ff.toFixed(2)+(stale?'*':''):fsFFError?'!':data?'?':'...')+' | BSE '+fsCombatTotal(data?.total);
-   if(b.node.textContent!==label)b.node.textContent=label;b.node.dataset.band=stale?'unknown':fsCombatBand(data?.ff);
-   b.node.title=fsFFError||'Personal FFScouter estimate, not awarded FF or a win guarantee. BSE = estimated total stats.'+(stale?' Stale estimate.':'');
+   const mark=fsFFError?'!':data?'?':'...',fair='FFS '+(data?.ff!=null?data.ff.toFixed(2)+(stale?'*':''):mark),total='BSE '+(data?.total!=null?'~'+fsCombatTotal(data.total):mark),band=stale?'stale':fsCombatBand(data?.ff);
+   if(b.ffs.textContent!==fair)b.ffs.textContent=fair;if(b.total.textContent!==total)b.total.textContent=total;b.ffs.dataset.band=band;b.node.dataset.stale=String(stale);
+   const ageAt=data?.updatedAt||data?.at,age=ageAt?Math.max(0,Math.floor((Date.now()-ageAt)/60000)):null;
+   const detail=fsFFError||(!data?'Waiting for a visible-player lookup.':data.ff===null&&data.total===null?'No usable estimate. Unknown does not mean zero.':(stale?'Stale estimate. ':'')+'FFScouter calculated Fair Fight for your API key. Values above 3 are uncapped estimates, not awarded Torn FF. Not a win guarantee. Estimated total battle stats: '+(data.total===null?'Unknown':data.total.toLocaleString('en-GB'))+(age===null?'':'. Updated '+(age>=60?Math.floor(age/60)+'h':age+'m')+' ago.'));
+   if(b.detail.textContent!==detail)b.detail.textContent=detail;b.control.setAttribute('aria-label',fair+' / '+total+' for '+a.textContent.trim()+'. Tap for details.');
    if(b.node.previousElementSibling!==a)a.insertAdjacentElement('afterend',b.node);
    const rect=a.getBoundingClientRect();if(rect.bottom>=-300&&rect.top<window.innerHeight+600)ids.push(id);
   }
@@ -9149,14 +9155,14 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   fsResetLiveContext();fsPaintLiveWarStrip(Date.now());if(fetchData)void fsPollOfficialWar();
   fsCombatControls.hidden=!allowed;fsCombatSettings.hidden=!allowed;fsEnemyJump.hidden=!allowed||!warWorkspaceActive();
   for(const [control,key,label] of [[fsNativeToggle,'native','War list'],[fsFFToggle,'ff','FFS'],[fsSettingsNative,'native','War list'],[fsSettingsFF,'ff','FFS']]){const enabled=allowed&&fsCombatPref(key);control.textContent=label+' '+(enabled?'ON':'OFF');control.setAttribute('aria-pressed',String(enabled));}
-  fsCombatStatus.textContent=fsFFError||'FFScouter uses your own registered Torn API key. No faction key is shared.';
+  fsCombatStatus.textContent=fsFFError||'FFScouter uses your own registered Torn API key. No faction key is shared.';fsFFToggle.title=fsFFError||'Toggle FFScouter name badges';fsFFToggle.dataset.error=String(Boolean(fsFFError));
   if(document.hidden)return;fsSyncNativeCombat();fsSyncFFBadges(fetchData);
  }
- const fsCombatCSS=document.createElement('style');fsCombatCSS.textContent='.fs-combat-controls{display:flex;gap:4px;padding:3px 6px;flex-wrap:wrap}.fs-combat-controls[hidden]{display:none!important}.fs-combat-controls button,.fs-native-war-controls button{border:1px solid #416584;background:#142c42;color:#e8f6ff;border-radius:5px;padding:5px 8px;font:700 11px system-ui;min-height:29px}.fs-combat-controls button[aria-pressed=true],.fs-native-war-controls button[aria-pressed=true]{background:#155a82;border-color:#38bdf8}.fs-personal-ffs{display:inline-block;vertical-align:middle;font:700 10px/1.4 system-ui;margin-left:4px;padding:2px 4px;border-radius:4px;background:#303b49;color:#fff;white-space:nowrap}.fs-personal-ffs[data-band=easy]{background:#164e3a;color:#bdffdb}.fs-personal-ffs[data-band=moderate]{background:#103e5a;color:#b8eeff}.fs-personal-ffs[data-band=hard]{background:#64350e;color:#ffe0bc}.fs-personal-ffs[data-band=extreme]{background:#681f32;color:#ffd5dc}.fs-native-war-controls{position:static;clear:both;margin:6px 0;padding:8px;background:#10283d;color:#edf7ff;border:1px solid #385d76;border-radius:7px;font:12px/1.4 system-ui}.fs-native-buttons{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}.fs-native-count{display:block}.faction-war li.fs-native-hidden{display:none!important}.fs-native-intel{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;flex:0 0 100%;box-sizing:border-box;width:100%;padding:4px 8px;background:#10283d;color:#dbeafe;font:11px/1.4 system-ui}.fs-native-intel[data-state=ready]{border-left:3px solid #4ade80}.fs-native-intel[data-state=hospital]{border-left:3px solid #fbbf24}.fs-native-intel>a{color:#91d9ff!important;font-weight:700}.fs-native-intel>a[hidden]{display:none!important}';fsCombatCSS.textContent+='.fs-live-war-strip{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px 6px;font:700 11px system-ui}.fs-live-war-strip[hidden]{display:none!important}.fs-live-war-strip>strong{background:#14243a;border:1px solid #34516b;border-radius:5px;padding:5px;text-align:center;min-width:0;overflow-wrap:anywhere}.fs-live-war-strip>small{grid-column:1/-1;color:#b5d0e1;text-align:center}.fs-live-war-strip [data-tone=good]{color:#4ade80}.fs-live-war-strip [data-tone=danger]{color:#f87171}.fs-native-intel[data-release=soon]{background:#164e3a;color:#c0ffe0;border-left:3px solid #4ade80}.fs-native-intel[data-release=warning]{background:#64350e;color:#ffe1a1;border-left:3px solid #fbbf24}.fs-native-intel[data-release=due]{border-left:3px solid #94a3b8}';document.head.append(fsCombatCSS);
+ const fsCombatCSS=document.createElement('style');fsCombatCSS.textContent='.fs-combat-controls{display:flex;gap:4px;padding:3px 6px;flex-wrap:wrap}.fs-combat-controls[hidden]{display:none!important}.fs-combat-controls button,.fs-native-war-controls button{border:1px solid #416584;background:#142c42;color:#e8f6ff;border-radius:5px;padding:5px 8px;font:700 11px system-ui;min-height:29px}.fs-combat-controls button[aria-pressed=true],.fs-native-war-controls button[aria-pressed=true]{background:#155a82;border-color:#38bdf8}.fs-personal-ffs{display:inline-block;vertical-align:middle;font:700 10px/1.4 system-ui;margin-left:4px;padding:2px 4px;border-radius:4px;background:#303b49;color:#fff;white-space:nowrap}.fs-personal-ffs[data-band=easy]{background:#164e3a;color:#bdffdb}.fs-personal-ffs[data-band=moderate]{background:#103e5a;color:#b8eeff}.fs-personal-ffs[data-band=hard]{background:#64350e;color:#ffe0bc}.fs-personal-ffs[data-band=extreme]{background:#681f32;color:#ffd5dc}.fs-native-war-controls{position:static;clear:both;margin:6px 0;padding:8px;background:#10283d;color:#edf7ff;border:1px solid #385d76;border-radius:7px;font:12px/1.4 system-ui}.fs-native-buttons{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}.fs-native-count{display:block}.faction-war li.fs-native-hidden{display:none!important}.fs-native-intel{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;flex:0 0 100%;box-sizing:border-box;width:100%;padding:4px 8px;background:#10283d;color:#dbeafe;font:11px/1.4 system-ui}.fs-native-intel[data-state=ready]{border-left:3px solid #4ade80}.fs-native-intel[data-state=hospital]{border-left:3px solid #fbbf24}.fs-native-intel>a{color:#91d9ff!important;font-weight:700}.fs-native-intel>a[hidden]{display:none!important}';fsCombatCSS.textContent+='.fs-live-war-strip{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px 6px;font:700 11px system-ui}.fs-live-war-strip[hidden]{display:none!important}.fs-live-war-strip>strong{background:#14243a;border:1px solid #34516b;border-radius:5px;padding:5px;text-align:center;min-width:0;overflow-wrap:anywhere}.fs-live-war-strip>small{grid-column:1/-1;color:#b5d0e1;text-align:center}.fs-live-war-strip [data-tone=good]{color:#4ade80}.fs-live-war-strip [data-tone=danger]{color:#f87171}.fs-native-intel[data-release=soon]{background:#164e3a;color:#c0ffe0;border-left:3px solid #4ade80}.fs-native-intel[data-release=warning]{background:#64350e;color:#ffe1a1;border-left:3px solid #fbbf24}.fs-native-intel[data-release=due]{border-left:3px solid #94a3b8}';fsCombatCSS.textContent+=".fs-page-bse{display:inline-block;position:static;vertical-align:middle;margin:2px 0 2px 4px;max-width:100%;font:11px/1.4 system-ui}.fs-page-bse>button{display:inline-flex;position:static;float:none;align-items:center;gap:0;width:auto;min-width:0;height:auto;min-height:24px;margin:0;border:1px solid #416584;border-radius:4px;padding:0;background:#122e47;color:#c6eaff;font:inherit;white-space:nowrap;cursor:pointer;touch-action:manipulation}.fs-page-bse .fs-page-ffs,.fs-page-bse .fs-page-total{display:inline-block;position:static;padding:3px 4px;white-space:nowrap}.fs-page-ffs{font-weight:700;border-right:1px solid #416584}.fs-page-ffs[data-band=easy]{background:#164e3a;color:#bdffdb}.fs-page-ffs[data-band=moderate]{background:#103e5a;color:#b8eeff}.fs-page-ffs[data-band=hard]{background:#64350e;color:#ffe0bc}.fs-page-ffs[data-band=extreme]{background:#681f32;color:#ffd5dc}.fs-page-ffs[data-band=unknown],.fs-page-ffs[data-band=stale]{background:#303b49;color:#e0e5ec}.fs-page-bse[data-stale=true] .fs-page-total{color:#cbd2db}.fs-page-bse small:not([hidden]){display:block;max-width:280px;white-space:normal;padding:7px;background:#10283f;color:#eaf6ff;line-height:1.5}.fs-page-bse small[hidden]{display:none}.fs-page-bse>button:focus-visible{outline:2px solid #a8e9ff;outline-offset:2px}.fs-combat-controls button[data-error=true]{border-color:#fbbf24;color:#fbbf24}#factionstaxx-root .fs-page-bse>button{min-height:24px!important;padding:0!important;width:auto!important;min-width:0!important;font:11px/1.4 system-ui!important;display:inline-flex!important;flex:0 0 auto!important}";document.head.append(fsCombatCSS);
  setInterval(()=>fsSyncCombat(),3000);
  window.addEventListener('hashchange',()=>fsSyncCombat());
 
-console.info('[FactionStaxx 0.5.125] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.5.126] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice()},1000);
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
