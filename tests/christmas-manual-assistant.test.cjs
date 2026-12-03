@@ -31,7 +31,7 @@ test('manual scratchpad restores clues and drafts for the same member and event 
 test('manual assistant retains scratchpad when switching between overlay and workspace',()=>{
  assert.ok(src.includes('state=fsChristmasScratchpad(member,year)'));
  assert.ok(src.includes('guess.oninput=rememberDraft'));
- assert.ok(src.includes("if(key==='tools'&&previous!==key&&views.has(key))"));
+ assert.ok(src.includes("if(['tools','goals'].includes(key)&&previous!==key&&views.has(key))"));
  assert.ok(src.includes("Clear these clues and start a different chest?"));
 });
 
