@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.120
+// @version      0.5.121
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -16,7 +16,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.120: functional Christmas floating toolbar and quick tool tabs.
+// Release 0.5.121: action-first active war, compact target queue and command shortcuts.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -3532,8 +3532,8 @@ function renderWarProtection(parent,data){
 }
 function renderPersonalWarAdvice(parent){
  const card=make('section',null,parent,'sx-card fs-war-focus-card');
- const head=make('div',null,card,'sx-row');make('strong','Your war recommendation',head);
- button('Refresh',head,()=>void pollWarAdvice(true));
+ const head=make('div',null,card,'sx-row');make('strong','What to do now',head);
+ const refresh=button('Refresh advice',head,async()=>{refresh.disabled=true;try{await pollWarAdvice(true);draw();}finally{refresh.disabled=false;}});
  const body=make('div',null,card,'fs-war-personal-advice');
  let previous='';
  function draw(){
@@ -3546,15 +3546,21 @@ function renderPersonalWarAdvice(parent){
   if(data?.override){const o=make('div',null,body,'sx-card fs-war-target');make('strong','Leadership order: '+data.override.label,o);make('p',data.override.reason+' | '+(data.override.expiresAt===null?'Until cancelled':'Expires '+stamp(data.override.expiresAt)),o,'sx-caption');}
   if(!data){make('p','Waiting for fresh worker intelligence. Existing verified assignments remain available below.',body,'sx-caption');return;}
   const observed=Number.isFinite(data.enemyAt)?stamp(data.enemyAt):'Unknown';
-  make('p','Opponent roster: '+observed+' | '+(data.scouterConfigured?'FFScouter: '+(data.scouterCovered??0)+' covered opponents':'FFScouter worker key not configured; historical advice only.'),body,'sx-caption');
-  renderWarProtection(body,data);
-  const grid=make('div',null,body,'sx-grid');
+  const hits=Number.isFinite(energy)?Math.floor(Math.max(0,energy)/25):null;
+  const quick=make('div',null,body,'sx-grid');
+  for(const [label,value] of [['Possible 25 E attacks',hits===null?'Unknown':String(hits)],['Targets at last scan',String(data.targets.length)],['Upcoming',String(data.upcoming.length)]])fsMetricCard(quick,label,value,{labelTag:'small'});
+  if(advice.order==='attack'&&!data.targets.length)make('p','No verified available targets returned. Recheck Torn and refresh advice before choosing an enemy.',body,'sx-caption');
+  if(advice.order==='travel')link('Open travel agency','travelagency.php',body,'sx-primary');
+  if(advice.order==='turtle')link('Check medical items','item.php',body);
+  const evidenceSummary=make('details',null,body,'sx-card');make('summary','Intelligence coverage and source timestamps',evidenceSummary);
+  make('p','Opponent roster: '+observed+' | '+(data.scouterConfigured?'FFScouter: '+(data.scouterCovered??0)+' covered opponents':'FFScouter worker key not configured; historical advice only.'),evidenceSummary,'sx-caption');
+  const grid=make('div',null,evidenceSummary,'sx-grid');
   for(const [label,n] of [['Beatable evidence',data.targets.length],['Avoid',data.avoid],['Unassessed',data.unknown],['Reserved',data.reserved]]){
    const c=make('div',null,grid,'sx-card');make('small',label,c,'sx-caption');make('strong',String(n??'--'),c,'sx-number');
   }
-  function targetRow(t,upcoming=false){
+  function targetRow(t,upcoming=false,host=body){
    if(!Number.isSafeInteger(t?.id)||t.id<=0)return;
-   const row=make('div',null,body,'sx-card fs-war-target fs-war-personal-target');
+   const row=make('div',null,host,'sx-card fs-war-target fs-war-personal-target');
    const top=make('div',null,row,'sx-row');link(String(t.name||t.id),'profiles.php?XID='+t.id,top);
    const label=make('strong',t.classification==='proven'?'Proven favourable':t.classification==='estimated'?'Estimated favourable':'Possible favourable',top);label.style.color=t.classification==='proven'?'#4ade80':t.classification==='estimated'?'#60a5fa':'#fbbf24';
    const m=t.estimate;const quick=make('div',null,row,'fs-war-personal-target-metrics');for(const [label,value] of [['BSE',Number.isFinite(m?.bse)?fmt(m.bse):'Unknown'],['Recorded FF',Number.isFinite(t.observedFF)?t.observedFF.toFixed(2):t.wins===0&&t.losses===0&&t.stalemates===0?'No attacks yet':'Not recorded'],['Modelled FF',Number.isFinite(m?.estimatedFF)?m.estimatedFF.toFixed(2):'Unknown']]){const cell=make('div',null,quick);make('small',label,cell,'sx-caption');make('strong',value,cell);}
@@ -3573,8 +3579,11 @@ function renderPersonalWarAdvice(parent){
    if(advice.order==='attack')link('Attack player','loader.php?sid=attack&user2ID='+t.id,row,'sx-primary');
    else make('p','Check current energy and orders before attacking.',row,'sx-caption');
   }
-  if(data.targets.length){make('h3','Targets available at last scan ('+data.targets.length+')',body);data.targets.forEach(t=>targetRow(t));}
-  if(data.upcoming.length){make('h3','Upcoming targets ('+data.upcoming.length+')',body);data.upcoming.forEach(t=>targetRow(t,true));}
+  const priority=t=>t.targetTier==='priority'?0:t.targetTier==='backup'?2:1;
+  const queue=[...data.targets].sort((a,b)=>priority(a)-priority(b));
+  if(queue.length){make('h3','Attack queue ('+queue.length+')',body);queue.slice(0,3).forEach(t=>targetRow(t));if(queue.length>3){const more=make('details',null,body,'sx-card');make('summary','More available targets ('+(queue.length-3)+')',more);queue.slice(3).forEach(t=>targetRow(t,false,more));}}
+  if(data.upcoming.length){const upcoming=[...data.upcoming].sort((a,b)=>(Number.isFinite(a.availableAt)?a.availableAt:Infinity)-(Number.isFinite(b.availableAt)?b.availableAt:Infinity));make('h3','Next hospital releases',body);upcoming.slice(0,3).forEach(t=>targetRow(t,true));if(upcoming.length>3){const more=make('details',null,body,'sx-card');make('summary','Later releases ('+(upcoming.length-3)+')',more);upcoming.slice(3).forEach(t=>targetRow(t,true,more));}}
+  const protection=make('details',null,body,'sx-card');make('summary','Defence, revives and travel',protection);protection.open=advice.order==='turtle'||advice.order==='travel'||(data.repeatedAttackers?.length??0)>0;renderWarProtection(protection,data);
   make('p','History and dated stat estimates inform advice; neither proves a win. Modelled FF is not win probability. Check Torn before acting.',body,'sx-caption');
  }
  draw();void pollWarAdvice();
@@ -3691,7 +3700,7 @@ function renderLiveWarCommand(parent,navigate){
    const t=make('div',null,g,'sx-card');make('small',label,t,'sx-caption');make('strong',typeof v==='string'?v:n(v),t,'sx-number');
   }
   strategyBox.insertBefore(g,reasoning);strategyBox.insertBefore(distribution,reasoning);
-  const outlook=detail('outlook','Further tactical opportunities');make('p','Immediate hitters: '+n(o.immediateHitters),outlook);fsVisualBars(outlook,'Conditional targets',[['30 min',o.conditional30,'#38bdf8'],['60 min',o.conditional60,'#38bdf8'],['120 min',o.conditional120,'#38bdf8']],n);make('small','Overlapping horizons, not additive.',outlook,'sx-caption');if(navigate&&canViewWarReadiness(verified)){const shortcuts=make('div',null,strategyBox,'fs-war-command-shortcuts');for(const [label,section,view] of [['Tactical windows','command','tactical'],['Enemy matchups','enemy','matchups'],['Black Skull planning','skulls','skulls'],['Faction contribution','contribution','factionContribution']]){const b=button(label,shortcuts,()=>{if(live()&&canViewWarReadiness(verified))navigate(section,view);});b.setAttribute('aria-label','Open '+label);}strategyBox.insertBefore(shortcuts,reasoning);}
+  const outlook=detail('outlook','Further tactical opportunities');make('p','Immediate hitters: '+n(o.immediateHitters),outlook);fsVisualBars(outlook,'Conditional targets',[['30 min',o.conditional30,'#38bdf8'],['60 min',o.conditional60,'#38bdf8'],['120 min',o.conditional120,'#38bdf8']],n);make('small','Overlapping horizons, not additive.',outlook,'sx-caption');if(navigate&&canViewWarReadiness(verified)){const shortcuts=make('div',null,strategyBox,'fs-war-command-shortcuts');for(const [label,section,view] of [['Assign targets','skulls','factionTargets'],['Enemy roster','enemy','enemies'],['Tactical windows','command','tactical'],['Enemy matchups','enemy','matchups'],['Black Skull planning','skulls','skulls'],['Faction contribution','contribution','factionContribution']]){const b=button(label,shortcuts,()=>{if(live()&&canViewWarReadiness(verified))navigate(section,view);});b.setAttribute('aria-label','Open '+label);}strategyBox.insertBefore(shortcuts,reasoning);}
   if(d.risks.length){const risks=detail('risks','Risks and evidence gaps ('+d.risks.length+')');risks.open=true;risks.classList.add('fs-command-critical-risks');const warnings=make('ul',null,risks,'fs-decision-list fs-decision-warnings');for(const r of d.risks)make('li',r,warnings);strategyBox.insertBefore(risks,reasoning);}
   if(d.suggestedOrder&&!d.override){const review=button('Review suggested order',strategyBox,()=>{
    if(!live()||!data?.strategy||data.strategy.suggestedOrder!==d.suggestedOrder)return;
@@ -5384,7 +5393,7 @@ function renderWarWorkspace(mode){
   const n=warViewNodes;
   if(view[0]==='mine'){
    const card=make('section',null,content,'sx-card fs-war-focus-card fs-war-phase-hero');
-   const heading=make('div',null,card,'sx-row fs-war-readiness-heading');make('h3',mode==='war'?'Your current situation':'Your readiness',heading);
+   const heading=make('div',null,card,'sx-row fs-war-readiness-heading');make('h3',mode==='war'?'Energy and cooldown':'Your readiness',heading);
    const resourceAllowed=verified.permissions.includes('personal');
    if(resourceAllowed){n.resourceRefresh=button('Refresh',heading,()=>refreshWarResources(true));n.resourceRefresh.setAttribute('aria-label','Refresh personal energy and cooldown');}
    const grid=make('div',null,card,'sx-grid');
@@ -5394,7 +5403,8 @@ function renderWarWorkspace(mode){
    n.advice=make('p','',card,'fs-war-next-action');n.resourceStatus=make('p','',card,'sx-caption');
    const shortcuts=make('div',null,card,'sx-tabs fs-war-shortcuts');link('Faction war','factions.php?step=your&type=1',shortcuts);link('Items','item.php',shortcuts);link('Travel agency','travelagency.php',shortcuts);
    if(verified.war.opponentId)link('Opposing faction','factions.php?step=profile&ID='+verified.war.opponentId,shortcuts);
-   if(mode==='war'&&personal)n.personalAdvice=renderPersonalWarAdvice(content);
+   if(mode==='war'&&personal){n.personalAdvice=renderPersonalWarAdvice(content);content.insertBefore(content.lastElementChild,card);}
+   if(mode==='war'&&(commandAllowed||readinessAllowed)){const jump=make('section',null,content,'sx-card');make('h3','War command shortcuts',jump);const actions=make('div',null,jump,'sx-tabs fs-war-shortcuts');if(commandAllowed)button('Live command',actions,()=>show('command','live'),'sx-primary');if(readinessAllowed){button('Enemy roster',actions,()=>show('enemy','enemies'));button('Assign targets',actions,()=>show('skulls','factionTargets'));button('Black Skulls',actions,()=>show('skulls','skulls'));}content.insertBefore(jump,card);}
    if(personal)n.myTargets=renderMyFactionTargets(content);
    if(personal)n.rollCall=renderWarRollCall(content);
   }else if(view[0]==='prepDashboard'&&readinessAllowed)n.prepDashboard=renderPreparationDashboard(content,show);
@@ -5464,7 +5474,7 @@ function tickWarWorkspace(){
  n.energy.textContent=stack.energy===null?'Unknown':stack.energy+' E';n.drug.textContent=stack.drug;
  n.remaining.textContent=stack.remaining===null?'Unknown':stack.remaining+' E';n.remaining.parentElement.hidden=mode==='war';
  n.track.hidden=mode==='war'||stack.energy===null;if(stack.energy!==null)n.track.value=Math.min(1000,stack.energy);
- n.advice.textContent=mode==='stacking'?(stack.remaining===null?'Waiting for live energy data.':stack.remaining===0?'Stack complete. Preserve energy and clear drug cooldown.':stack.drug==='Ready'?'Xanax cooldown is clear. Review your next stack action.':'Preserve energy while drug cooldown clears.'):mode==='preparing'?'Stacking starts in '+warTime(w.stackAt)+'. Check supplies and availability.':'Review verified faction assignments.';
+ n.advice.textContent=mode==='stacking'?(stack.remaining===null?'Waiting for live energy data.':stack.remaining===0?'Stack complete. Preserve energy and clear drug cooldown.':stack.drug==='Ready'?'Xanax cooldown is clear. Review your next stack action.':'Preserve energy while drug cooldown clears.'):mode==='preparing'?'Stacking starts in '+warTime(w.stackAt)+'. Check supplies and availability.':'';
 }
 function periodButtons(parent,values,current,change){
  const row=make('div',null,parent,'sx-tabs fs-period fs-workspace-period');row.setAttribute?.('role','group');row.setAttribute?.('aria-label','Reporting period or view');row.dataset.periodCount=String(values.length);
