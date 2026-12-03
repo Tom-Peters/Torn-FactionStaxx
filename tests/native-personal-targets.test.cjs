@@ -1,0 +1,26 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const p=new Function(src.slice(src.indexOf('function fsPersonalAttackRows('),src.indexOf('function fsPersonalFightState('))+src.slice(src.indexOf('function fsNativePersonalTarget('),src.indexOf('function fsPersonalHistoryText('))+';return {parse:fsPersonalAttackRows,summary:fsPersonalFightSummary,target:fsNativePersonalTarget}')();
+const now=1700000000000;
+test('personal records distinguish outgoing wins and losses from incoming and unrelated fights',()=>{
+ const attack=(id,attacker_id,defender_id,result,respect_gain)=>({id,attacker_id,defender_id,result,respect_gain,ended:1699999999-id});
+ const a=attack(1,10,20,'Hospitalized',3);
+ const rows=p.parse({attacks:[a,a,attack(2,10,20,'Mugged',5),attack(3,20,10,'Attacked'),attack(4,10,21,'Lost'),attack(5,10,21,'Lost'),attack(6,99,20,'Lost')]},10);
+ assert.equal(rows.size,2);
+ const h=p.summary(rows.get(20));
+ assert.equal(h.wins,2);assert.equal(h.losses,0);assert.equal(h.incoming,1);assert.equal(h.average,4);
+ assert.equal(p.summary(rows.get(21)).lossStreak,2);
+ assert.throws(()=>p.parse({},10));
+});
+test('recommendations require fresh worker evidence, ready native status and attack order',()=>{
+ const a={enemyAt:now-1000,targets:[{id:20,classification:'proven',losses:0}],upcoming:[{id:22,classification:'estimated',losses:0}]};
+ assert.equal(p.target(20,'ready',null,a,now,'attack').recommended,true);
+ assert.equal(p.target(20,'ready',null,a,now,'hold').recommended,false);
+ assert.equal(p.target(20,'hospital',null,a,now,'attack').recommended,false);
+ assert.equal(p.target(20,'ready',{losses:2,lossStreak:2},a,now,'attack').tone,'avoid');
+ assert.equal(p.target(20,'ready',{losses:1},a,now,'attack').recommended,false);
+ assert.equal(p.target(22,'hospital',null,a,now,'attack').tone,'upcoming');
+ assert.equal(p.target(20,'ready',null,{...a,enemyAt:now-121000},now,'attack').recommended,false);
+ assert.equal(p.target(20,'ready',{wins:3},null,now,'attack').tone,'history');
+});
