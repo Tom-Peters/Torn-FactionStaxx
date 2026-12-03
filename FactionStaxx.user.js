@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.143
+// @version      0.5.144
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.143: Ranked war finish forecast in the top bar.
+// Release 0.5.144: Consistent war score and finish forecast, with decay regression tests.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -83,7 +83,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.143';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.144';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','FactionStaxx');
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -9245,7 +9245,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   if(!m&&/^\d{8}$/.test(t)&&/time|duration|elapsed/i.test(node.className||node.parentElement?.className||''))m=t.match(/^(\d{2})(\d{2})(\d{2})(\d{2})$/);
   if(!m)return null;const [d,h,min,sec]=m.slice(1).map(Number);return h<24&&min<60&&sec<60?((d*24+h)*60+min)*60+sec:null;
  }
- let fsFinishAnchor=null,fsFinishSearchAt=0,fsFinishPage='',fsFinishKey='',fsFinishOpening=null,fsFinishNativeSeen=null;
+ let fsFinishAnchor=null,fsFinishSearchAt=0,fsFinishPage='',fsFinishKey='',fsFinishOpening=null,fsFinishOpeningConfirmed=false;
  function fsFindFinishAnchor(start,now){
   const page=location.pathname+location.search+location.hash;
   if(page!==fsFinishPage){fsFinishPage=page;fsFinishAnchor=null;fsFinishSearchAt=0;}
@@ -9287,34 +9287,38 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
     if(a>=0&&b>=0&&Math.abs(left-right)===shown.lead){ours=a<b?left:right;theirs=a<b?right:left;net=ours-theirs;}
    }
   }
+  const nativeSigned=net!==null;
   if(net===null&&score&&Math.abs(score.gap)===shown.lead){net=score.gap;ours=score.ours;theirs=score.theirs;}
-  return {net,ours,theirs,target:shown.target};
+  return {net,ours,theirs,target:shown.target,lead:shown.lead,nativeSigned};
  }
  function fsFinishForecast(score,now){
   const w=verified?.war,key=fsLiveContext(),start=score?.start>0?score.start*1000:w?.startAt;
   if(!key||!Number.isFinite(start)||start<=0||now<start)return {text:'Awaiting war start'};
   if(key!==fsFinishKey){
-   fsFinishKey=key;fsFinishOpening=null;fsFinishNativeSeen=null;fsFinishAnchor=null;fsFinishSearchAt=0;
-   try{const saved=JSON.parse(localStorage.getItem('fs-war-opening:'+faction+':'+w.warId)||'null');if(saved?.start===start&&Number.isFinite(saved.target)&&saved.target>0)fsFinishOpening=saved.target;}catch{}
+   fsFinishKey=key;fsFinishOpening=null;fsFinishOpeningConfirmed=false;fsFinishAnchor=null;fsFinishSearchAt=0;
+   try{const saved=JSON.parse(localStorage.getItem('fs-war-opening:'+faction+':'+w.warId)||'null');if(saved?.start===start&&Number.isFinite(saved.target)&&saved.target>0){fsFinishOpening=saved.target;fsFinishOpeningConfirmed=true;}}catch{}
   }
-  const steps=Math.max(0,Math.floor((now-start)/fsFinishHour)-23),factor=(100-steps)/100;
+  const steps=Math.max(0,Math.floor((now-start)/fsFinishHour)-23),factor=Math.max(0,100-steps)/100;
   const native=fsReadFinishNative(fsFindFinishAnchor(start,now),score);
+  const snapshot=fsFinishScoreChoice(score,native);
   if(native){
-   fsFinishNativeSeen=native;
-   if(steps===0)fsFinishOpening=native.target;
+   if(steps===0){fsFinishOpening=native.target;fsFinishOpeningConfirmed=true;}
    else if(factor>0&&!fsFinishOpening){
-    // Infer the opening target only when the observed target and API target agree
-    // with the standard reduction; otherwise leave the forecast unverified.
-    if(score?.target>0&&Math.abs(score.target*factor-native.target)<=1)fsFinishOpening=score.target;
-    else if(score?.target===native.target)fsFinishOpening=native.target/factor;
+    if(score?.target>0&&Math.abs(score.target*factor-native.target)<=1){fsFinishOpening=score.target;fsFinishOpeningConfirmed=true;}
+    else if(score?.target===native.target){fsFinishOpening=native.target/factor;fsFinishOpeningConfirmed=false;}
    }
-  }else if(steps===0&&score?.target>0)fsFinishOpening=score.target;
-  if(fsFinishOpening&&steps===0){try{const k='fs-war-opening:'+faction+':'+w.warId,v=JSON.stringify({start,target:fsFinishOpening});if(localStorage.getItem(k)!==v)localStorage.setItem(k,v);}catch{}}
-  if(native&&fsFinishOpening&&Math.abs(fsFinishOpening*factor-native.target)>1)return {text:'Check war rules'};
-  if(!fsFinishOpening)return {text:'Awaiting lead target'};
-  const net=native?native.net:score?.gap;
-  if(net===null||net===undefined)return {text:'Checking score'};
-  return {...fsFixedWarFinish(start,net,fsFinishOpening,now),source:native?'native':'api'};
+  }else if(steps===0&&score?.target>0){fsFinishOpening=score.target;fsFinishOpeningConfirmed=true;}
+  const result={snapshot,target:native?.target??(fsFinishOpening?fsFinishOpening*factor:null),nextDecay:steps<100?start+(24+steps)*fsFinishHour:null};
+  if(native&&fsFinishOpening&&Math.abs(fsFinishOpening*factor-native.target)>1)return {...result,text:'Check war rules'};
+  if(fsFinishOpening&&fsFinishOpeningConfirmed){try{const k='fs-war-opening:'+faction+':'+w.warId,v=JSON.stringify({start,target:fsFinishOpening});if(localStorage.getItem(k)!==v)localStorage.setItem(k,v);}catch{}}
+  if(!fsFinishOpening)return {...result,text:'Awaiting lead target'};
+  if(!snapshot)return {...result,text:'Checking score'};
+  return {...result,...fsFixedWarFinish(start,snapshot.gap,fsFinishOpening,now),source:snapshot.source,estimatedOpening:!fsFinishOpeningConfirmed};
+ }
+ function fsFinishScoreChoice(score,native){
+  if(native?.nativeSigned&&Number.isFinite(native.ours)&&Number.isFinite(native.theirs)&&Number.isFinite(native.net))return {ours:native.ours,theirs:native.theirs,gap:native.net,source:'native'};
+  if(native&&(!score||Math.abs(score.gap)!==native.lead))return null;
+  return score?{ours:score.ours,theirs:score.theirs,gap:score.gap,source:'api'}:null;
  }
  function fsPaintWarFinish(score,now){
   const result=fsFinishForecast(score,now),minutes=result.end?Math.max(0,Math.ceil((result.end-now)/60000)):0;
@@ -9322,15 +9326,19 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const line=result.end?result.side+' in ~'+duration+' · if scores hold':'War end: '+result.text;
   if(fsLiveFinish.textContent!==line)fsLiveFinish.textContent=line;
   fsLiveFinish.dataset.tone=result.side==='Win'?'good':result.side==='Loss'?'danger':'normal';
-  fsLiveFinish.title=result.end?'Standard ranked war estimate; 1% of opening target per hour from hour 24. '+(result.source==='native'?'Native scoreboard when verified.':'Latest API score.')+' Special war templates may differ. Estimated finish: '+new Date(result.end).toLocaleString():'Standard war estimate unavailable; check Torn war rules and score.';
+  const details=[result.target>0?'Current lead target: '+fmt(Math.ceil(result.target)):null,result.nextDecay>now?'Next target reduction: '+Math.ceil((result.nextDecay-now)/60000)+'m':null,result.estimatedOpening?'Opening target inferred; estimate only.':null].filter(Boolean).join(' · ');
+  fsLiveFinish.title=(result.end?'Standard ranked war estimate; 1% of opening target per hour from hour 24. '+(result.source==='native'?'Native scoreboard.':'Latest API score.')+' Special war templates may differ. Estimated finish: '+new Date(result.end).toLocaleString():'Standard war estimate unavailable; check Torn war rules and score.')+(details?' · '+details:'');
+  return result;
  }
 
  function fsPaintLiveWarStrip(now){
   fsLiveWarStrip.hidden=!fsLiveContext()||barHost.hidden;if(fsLiveWarStrip.hidden)return;
   const score=fsLiveValue('score',now,120000),roster=fsLiveValue('roster',now,90000);
-  fsLiveScore.textContent=score?'Us '+fmt(score.ours)+' | Them '+fmt(score.theirs)+' ('+(score.gap>0?'+':'')+fmt(score.gap)+')':'Score unknown';
-  fsLiveScore.dataset.tone=score?score.gap>=0?'good':'danger':'unknown';
-  fsPaintChainClock(now);fsPaintWarFinish(score,now);
+  fsPaintChainClock(now);
+  const finish=fsPaintWarFinish(score,now),view=Object.hasOwn(finish,'snapshot')?finish.snapshot:fsFinishScoreChoice(score,null);
+  fsLiveScore.textContent=view?'Us '+fmt(view.ours)+' | Them '+fmt(view.theirs)+' ('+(view.gap>0?'+':'')+fmt(view.gap)+')':score?'Score updating':'Score unknown';
+  fsLiveScore.dataset.tone=view?view.gap>0?'good':view.gap<0?'danger':'normal':'unknown';
+  fsLiveScore.title=view?(view.source==='native'?'Verified native scoreboard':'Latest official API score'):'Waiting for a consistent war score';
   const entries=roster?[...roster.values()]:[],ready=entries.filter(p=>p.status==='ready').length,soon=entries.filter(p=>p.status==='hospital'&&fsHospitalRadar(p,now).tier==='soon').length,unknown=entries.filter(p=>p.status==='unknown').length;
   fsLiveRadar.textContent=entries.length?(unknown===entries.length?'Opponent status unknown':ready+' ready | '+soon+' H ≤5m'+(unknown?' | '+unknown+' unknown':'')):'Opponent status unknown';
   fsLiveRadar.title=entries.length?'API roster: '+entries.length+' members, sampled '+Math.floor((now-fsLiveReads.roster.observedAt)/1000)+'s ago. Not verified favourable matches.':'No usable opponent roster';
@@ -9668,7 +9676,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  setInterval(()=>fsSyncCombat(),3000);
  window.addEventListener('hashchange',()=>fsSyncCombat());
 
-console.info('[FactionStaxx 0.5.143] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.5.144] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice()},1000);
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});

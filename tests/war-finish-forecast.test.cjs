@@ -1,0 +1,29 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const finishSrc=src.slice(src.indexOf('const fsFinishHour='),src.indexOf('function fsFinishElapsed('));
+const chooseSrc=src.slice(src.indexOf('function fsFinishScoreChoice('),src.indexOf('function fsPaintWarFinish('));
+const fixed=new Function(finishSrc+';return fsFixedWarFinish')();
+const choose=new Function(chooseSrc+';return fsFinishScoreChoice')();
+const H=3600000,start=1700000000000;
+test('standard decay first step, later steps and maximum nonzero lead',()=>{
+ assert.deepEqual(fixed(start,9900,10000,start+23*H),{side:'Win',end:start+24*H});
+ assert.deepEqual(fixed(start,-5000,10000,start+24*H),{side:'Loss',end:start+73*H});
+ assert.deepEqual(fixed(start,1,10000,start+24*H),{side:'Win',end:start+123*H});
+ assert.equal(fixed(start,9900,10000,start+24*H).text,'Checking result');
+ assert.equal(fixed(start,0,10000,start+24*H).text,'Tied');
+ assert.equal(fixed(start,100,0,start+24*H).text,'Awaiting target');
+});
+test('score and forecast agree on a signed native snapshot or verified API fallback',()=>{
+ const api={ours:100,theirs:80,gap:20};
+ assert.deepEqual(choose(api,{nativeSigned:true,ours:125,theirs:80,net:45,lead:45}),{ours:125,theirs:80,gap:45,source:'native'});
+ assert.equal(choose(api,{nativeSigned:false,lead:45}),null);
+ assert.equal(choose(null,{nativeSigned:false,lead:20}),null);
+ assert.deepEqual(choose(api,{nativeSigned:false,lead:20}),{...api,source:'api'});
+ assert.deepEqual(choose(api,null),{...api,source:'api'});
+});
+test('only confirmed opening target is persisted and native/API conflict blocks score',()=>{
+ assert.match(src,/fsFinishOpening&&fsFinishOpeningConfirmed/);
+ assert.match(src,/Object\.hasOwn\(finish,'snapshot'\)\?finish\.snapshot/);
+ assert.match(src,/fsFinishOpeningConfirmed=false/);
+});
