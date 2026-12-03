@@ -139,3 +139,7 @@ Encode festive icon and punctuation as Unicode escapes in the published userscri
 
 ## 0.5.108 — Christmas quick priorities
 The seasonal overview now shows phase-aware next actions, preparation progress, separate snow globe/spawn ornament/speed upgrade bars and direct navigation. The preparation checklist is collapsed initially and its completion summary and priorities update after local edits. Daily reward editing is disabled unless the event is in its confirmed active or ending phase; the manual session journal remains available during preparation/review. All historical reward limits and collection availability require in-game verification. No new API requests, shared records, automation or changes to existing war suppression and member access.
+
+
+## 0.5.109 — Christmas manual tools polish
+Combination assistant uses labelled, colour-coded touch buttons with selected states, numbered digits, attempt progress, colour-coded clue history and explicit final-attempt uncertainty. Contradictory entries are rejected before recording; solved clues stop suggestions. All clues and guesses remain manually entered, local to the page/account/year scratchpad. Daily reward controls use a two-column touch layout and completion styling. The compact CT overlay remains foreground-only, verified-member-only and suppressed by war mode; historical mechanics still need confirmation against the 2026 event. No automated game input, DOM loot inspection, new API requests or shared data.
