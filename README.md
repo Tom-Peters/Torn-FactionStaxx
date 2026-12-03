@@ -147,3 +147,7 @@ Combination assistant uses labelled, colour-coded touch buttons with selected st
 
 ## 0.5.110 — Collection and Bucks planner polish
 Snow globe collection includes resume shortcuts for up to three saved accessible historical routes, checkpoint text search, saved-checkpoint filtering, counts and immediate refresh after saving. Missing spawn ornaments are sorted by reported bonus, and owned ornaments have completion styling. Bucks planner shows spendable balance, planned spend, balance after the plan, projected speed and remaining cost to afford all missing upgrades while preserving the reserve. Ownership and balance remain manual and independent; historical availability and prices require 2026 verification. No additional API requests, game actions or shared data.
+
+
+## 0.5.111 — Personal Christmas activity review
+The manual loot journal includes all/today/7-day/14-day TCT calendar filters and map filtering applied to totals, trends, comparisons and history. Trends include estimated net value, costed net hourly rates and chest counts; negative estimates use red magnitude bars and unknown values remain unknown. Map comparisons can sort by gross or net hourly value, presents/chests per recorded hour or minutes, with coverage and limited-sample warnings. No missing costs are assumed zero. Data remains local, manually recorded, and excluded from faction scoring or automatic gameplay.
