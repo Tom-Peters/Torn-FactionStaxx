@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
 const block=src.split('// BEGIN CHRISTMAS MANUAL ASSISTANT\n')[1].split('// END CHRISTMAS MANUAL ASSISTANT')[0];
-const f=new Function(block+'return {fsChestCodes,fsChestSolve,fsChestFeedback,fsChristmasKeyStatus,fsChristmasOverlayAllowed,fsChristmasScratchpad,fsChestReset,fsChestClearDraft}')();
+const f=new Function(block+'return {fsChestCodes,fsChestSolve,fsChestFeedback,fsChristmasKeyStatus,fsChristmasOverlayAllowed,fsChristmasScratchpad,fsChestReset,fsChestClearDraft,fsChestAttemptSummary}')();
 test('manual chest solver narrows documented unique-digit combinations',()=>{
  assert.equal(f.fsChestCodes().length,504);assert.equal(f.fsChestSolve([]).next,'123');
  assert.deepEqual(f.fsChestSolve([{guess:'123',feedback:'RRO'},{guess:'456',feedback:'ORR'},{guess:'789',feedback:'RGR'}]).candidates,['384']);
@@ -33,4 +33,21 @@ test('manual assistant retains scratchpad when switching between overlay and wor
  assert.ok(src.includes('guess.oninput=rememberDraft'));
  assert.ok(src.includes("if(key==='tools'&&previous!==key&&views.has(key))"));
  assert.ok(src.includes("Clear these clues and start a different chest?"));
+});
+
+test('manual attempt guidance distinguishes solved, conflicting and uncertain final attempts',()=>{
+ const solved=[{guess:'123',feedback:'GGG'}],s=f.fsChestSolve(solved);
+ assert.equal(s.next,null);assert.equal(f.fsChestAttemptSummary(solved,s).label,'Code confirmed');
+ const conflict=[...solved,{guess:'123',feedback:'RRR'}];
+ assert.equal(f.fsChestAttemptSummary(conflict,f.fsChestSolve(conflict)).label,'Check clues');
+ const last=[{guess:'123',feedback:'RRR'},{guess:'456',feedback:'RRR'},{guess:'123',feedback:'RRR'}];
+ const result=f.fsChestSolve(last),summary=f.fsChestAttemptSummary(last,result);
+ assert.equal(result.count,6);assert.equal(summary.left,1);assert.match(summary.detail,/No guaranteed solution/);
+});
+test('touch clues preserve manual entry and reject inconsistent history before saving',()=>{
+ assert.ok(src.includes("select.value=select.value===v?'':v"));
+ assert.ok(src.includes("if(!fsChestSolve([...history,entry]).count)"));
+ assert.ok(src.includes("attempts.setAttribute('aria-label','Recorded chest attempts')"));
+ assert.ok(src.includes("b.setAttribute('aria-pressed',String(on))"));
+ assert.doesNotThrow(()=>new Function(src));
 });
