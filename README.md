@@ -126,3 +126,6 @@ Correct existing local session records without duplication; original session tim
 
 ## 0.5.104 — Christmas manual tool scratchpad
 Manual chest clues, unfinished guesses and key counts survive overlay/workspace changes within the current page, scoped by member and event year. Undo restores the last entered clues for correction; starting a new chest requires confirmation if entries exist. A page reload clears the scratchpad to avoid carrying clues to a different chest. No Torn requests or automatic gameplay.
+
+## 0.5.105 — Visual Christmas analytics
+Daily loot, hourly value, playtime and presents charts for the most recent 7, 14 or 30 recorded TCT dates. Map performance bars and estimated net value per costed hour. Missing valuations remain unknown, missing days are omitted, and sample coverage is displayed. Uses only local manual journal data; no extra API or scoring access.
