@@ -171,3 +171,7 @@ Scoped Christmas styles constrain controls and cards on narrow screens, use 44px
 
 ## 0.5.116 — Faster Christmas manual recording
 The overview and journal provide Quick log session shortcuts, up to five recent map names and explicit 15–120 minute duration presets. History is paged at 12 sessions per page while analytics still use all matching records. Collection overview buttons jump to globes or ornaments and Bucks. No automatic timer, map detection, reward collection, network requests or shared scoring. All session fields remain manually entered and saved by the member.
+
+
+## 0.5.117 — Personal Christmas goals and season review
+Goals & review adds optional local seasonal targets for tracked snow globes, ornaments, speed upgrades, presents, chests and playtime. Collection totals carry across years; journal goals use manually recorded entries within the December-to-mid-January review window, not official event entitlement. Daily edits now retain previous saved TCT days alongside the current daily record; the old single saved record is preserved on the next edit. Missing historical days cannot be recovered and are not counted as failures. Summary includes recorded playtime, reward days, presents, chests, estimated gross/net with coverage and goal progress. No network requests, sharing, verified scoring or automatic collection. Real device checks remain outstanding.
