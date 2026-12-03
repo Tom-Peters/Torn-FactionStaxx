@@ -132,3 +132,6 @@ Daily loot, hourly value, playtime and presents charts for the most recent 7, 14
 
 ## 0.5.106 — Christmas dashboard hint
 Compact countdown and preparation shortcut on member and leadership dashboards. Estimated dates are explicitly labelled; active and unconfirmed phases update automatically. Suppressed during ranked war preparation, stacking and war, as well as review and off-season. No extra API requests.
+
+## 0.5.107 — Torn PDA compatibility
+Encode festive icon and punctuation as Unicode escapes in the published userscript, preserving the banner's appearance and ASCII source compatibility.
