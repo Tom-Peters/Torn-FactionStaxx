@@ -120,3 +120,6 @@ All 17 documented map globes now link to specific historical forum walkthroughs 
 
 ## 0.5.102 — Seasonal lifecycle fixes
 Refresh overview at TCT midnight and rebuild on seasonal phase changes. Unconfirmed opening and review no longer present active daily reward prompts. No new API access or sharing.
+
+## 0.5.103 — Christmas journal corrections
+Correct existing local session records without duplication; original session timestamp and ID are preserved, invalid or stale corrections are rejected, and journal totals are recalculated. No additional API access, automatic gameplay or sharing.
