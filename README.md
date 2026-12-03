@@ -155,3 +155,7 @@ The manual loot journal includes all/today/7-day/14-day TCT calendar filters and
 
 ## 0.5.112 — Christmas challenge draft prizes
 Authorised managers can preview cash, item or no-prize seasonal challenges locally. The optional 60/30/10 split preserves the exact whole-dollar total, with rounding remainder assigned to first place. Item positions may be skipped and cash/item prizes cannot be combined. A local Discord-style announcement preview states that the draft is not scheduled, describes the proposed UTC window, scoring metric, prize positions and war-pause policy. No post, live scheduling, settlement or scoring is enabled. The dates and official reward evidence remain unconfirmed.
+
+
+## 0.5.113 — Personal Christmas countdown
+Members may enter their own opening and closing TCT dates from Torn in the Christmas overview. The countdown is stored per member and season on the current device, can be cleared, and does not change official event status, reward availability, competition eligibility or war suppression. No assumed event length, live API requests, shared calendar or scoring evidence.
