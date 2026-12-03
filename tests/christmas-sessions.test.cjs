@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
 const block=src.split('// BEGIN CHRISTMAS SESSION ANALYTICS\n')[1].split('// END CHRISTMAS SESSION ANALYTICS')[0];
-const f=new Function(block+'return {fsCtInt,fsCtSession,fsCtSessions,fsCtSummary,fsCtDaily,fsCtDay,fsCtEditSession}')();
+const f=new Function(block+'return {fsCtInt,fsCtSession,fsCtSessions,fsCtSummary,fsCtDaily,fsCtDay,fsCtEditSession,fsCtDailyTrend}')();
 const base={id:'a',map:'Map',at:1766188800000,minutes:30,presents:2,chests:1,bucks:3,coupons:2,value:1000,cost:100};
 test('valued hours exclude sessions with unknown valuation; costs independently covered',()=>{
  const s=f.fsCtSummary([base,{...base,id:'b',map:'map',minutes:60,value:null,cost:null},{...base,id:'c',map:'Other',minutes:15,value:500,cost:null}]);
@@ -30,4 +30,23 @@ test('journal corrections preserve original identity and time, recalculate, reje
  assert.equal(f.fsCtEditSession(corrected,base,base),null);
  assert.equal(f.fsCtEditSession([],base,base),null);
  assert.equal(f.fsCtEditSession([base],base,{...base,minutes:0}),null);
+});
+
+test('daily trend groups by TCT, deduplicates, and distinguishes zero from unknown',()=>{
+ const a={...base,at:Date.parse('2026-12-20T23:59:00Z'),value:100,cost:200};
+ const b={...a,id:'b',at:a.at+120000,value:null,cost:null};
+ const c={...b,id:'c',value:0,cost:0};
+ const days=f.fsCtDailyTrend([a,b,c,a]);
+ assert.equal(days.length,2);assert.equal(days[0].day,'2026-12-20');assert.equal(days[1].day,'2026-12-21');
+ assert.equal(days[0].hourly,200);assert.equal(days[1].hourly,0);assert.equal(days[1].minutes,60);assert.equal(days[1].valued,1);
+ assert.equal(f.fsCtDailyTrend([b])[0].value,null);assert.equal(f.fsCtDailyTrend([b])[0].hourly,null);
+ assert.equal(f.fsCtSummary([a,b,c]).maps[0].netHourly,-100);
+ assert.equal(f.fsCtSummary([b]).maps[0].netHourly,null);
+});
+test('daily trend limits to recent recorded days without inserting fake days',()=>{
+ const rows=Array.from({length:32},(_,i)=>({...base,id:'d-'+i,at:base.at+i*172800000}));
+ assert.equal(f.fsCtDailyTrend(rows,7).length,7);
+ assert.equal(f.fsCtDailyTrend(rows,14).length,14);
+ assert.equal(f.fsCtDailyTrend(rows,30).length,30);
+ assert.equal(f.fsCtDailyTrend(rows,7).at(-1).day,f.fsCtDay(rows.at(-1).at));
 });
