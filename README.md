@@ -143,3 +143,7 @@ The seasonal overview now shows phase-aware next actions, preparation progress, 
 
 ## 0.5.109 — Christmas manual tools polish
 Combination assistant uses labelled, colour-coded touch buttons with selected states, numbered digits, attempt progress, colour-coded clue history and explicit final-attempt uncertainty. Contradictory entries are rejected before recording; solved clues stop suggestions. All clues and guesses remain manually entered, local to the page/account/year scratchpad. Daily reward controls use a two-column touch layout and completion styling. The compact CT overlay remains foreground-only, verified-member-only and suppressed by war mode; historical mechanics still need confirmation against the 2026 event. No automated game input, DOM loot inspection, new API requests or shared data.
+
+
+## 0.5.110 — Collection and Bucks planner polish
+Snow globe collection includes resume shortcuts for up to three saved accessible historical routes, checkpoint text search, saved-checkpoint filtering, counts and immediate refresh after saving. Missing spawn ornaments are sorted by reported bonus, and owned ornaments have completion styling. Bucks planner shows spendable balance, planned spend, balance after the plan, projected speed and remaining cost to afford all missing upgrades while preserving the reserve. Ownership and balance remain manual and independent; historical availability and prices require 2026 verification. No additional API requests, game actions or shared data.
