@@ -237,9 +237,10 @@ function fsWarEnergy(now=Date.now()){
 function fsNativeEnergyMutation(record){
  const el=record.target.nodeType===1?record.target:record.target.parentElement;
  if(!el)return false;
- if(el.closest(fsNativeEnergyScope)&&el.closest(fsNativeEnergyBarSelector))return true;
+ const inSidebar=Boolean(el.closest(fsNativeEnergyScope)),inEnergy=Boolean(inSidebar&&el.closest(fsNativeEnergyBarSelector));
+ if(inEnergy&&el.closest(fsNativeEnergyValueSelector))return true;
  if(record.type!=='childList')return false;
- const relevant=n=>n.nodeType===1&&(n.matches(fsNativeEnergyScope)||Boolean(n.querySelector(fsNativeEnergyScope))||(el.closest(fsNativeEnergyScope)&&(n.matches(fsNativeEnergyBarSelector)||Boolean(n.querySelector(fsNativeEnergyBarSelector)))));
+ const relevant=n=>n.nodeType===1&&(n.matches(fsNativeEnergyScope)||Boolean(n.querySelector(fsNativeEnergyScope))||(inSidebar&&(n.matches(fsNativeEnergyBarSelector)||Boolean(n.querySelector(fsNativeEnergyBarSelector))))||(inEnergy&&(n.matches(fsNativeEnergyValueSelector)||Boolean(n.querySelector(fsNativeEnergyValueSelector)))));
  return [...record.addedNodes,...record.removedNodes].some(relevant);
 }
 function setWarBarCell(key,label,value,hidden=false){
