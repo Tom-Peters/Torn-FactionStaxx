@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.165
+// @version      0.5.166
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.165: Compact decision-first command and consistent personal target queues.
+// Release 0.5.166: Direct active-war navigation, secondary tools on demand.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -79,11 +79,17 @@ style.textContent+=`
 }
 `;
 // END CHRISTMAS MOBILE SKIN
+style.textContent+=`
+#factionstaxx-root .fs-war-workspace-nav[data-direct=true] .fs-war-main-tabs{grid-template-columns:repeat(auto-fit,minmax(min(100%,88px),1fr))!important}
+#factionstaxx-root .fs-war-workspace-nav[data-direct=true] .fs-war-main-tabs>button{min-height:44px!important}
+#factionstaxx-root .fs-war-workspace-nav[data-direct=true] .fs-war-sub-tabs{grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr))!important}
+@media(max-width:480px){#factionstaxx-root .fs-war-workspace-nav[data-direct=true] .fs-war-main-tabs{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+`;
 const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;if(parent)parent.append(n);return n;};
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.165';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.166';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','FactionStaxx');
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -5496,6 +5502,14 @@ function warWorkspaceSections(mode,personal,readiness,command){
  if(active&&(personal||command&&readiness))sections.push({id:'contribution',label:'Contribution',views:[...(personal?[['myContribution','My contribution']]:[]),...(command&&readiness?[['factionContribution','Faction contribution']]:[])]});
  return sections;
 }
+// Keep the same permission-filtered destinations and cross-links; only change their presentation.
+function fsActiveWarNavigation(sections){
+ const all=sections.flatMap(section=>section.views.map(([id,label])=>({section:section.id,id,label})));
+ const order=[['live','Command'],['enemies','Enemies'],['factionTargets','Assignments'],['mine','My war']];
+ const primary=order.flatMap(([id,label])=>all.filter(v=>v.id===id).map(v=>({...v,label})));
+ const ids=new Set(primary.map(v=>v.id));
+ return {primary,secondary:all.filter(v=>!ids.has(v.id))};
+}
 let warWorkspaceSelection=null;
 function renderWarWorkspace(mode){
  featureHost.hidden=false;expandCircle.hidden=!innerCircleMember(verified);
@@ -5515,6 +5529,18 @@ function renderWarWorkspace(mode){
  const sub=make('div',null,nav,'fs-war-sub-tabs');sub.setAttribute('role','group');sub.setAttribute('aria-label','Selected workspace views');
  const content=make('section',null,featureBody,'fs-war-view fs-workspace-surface');content.setAttribute('aria-label','War workspace content');
  const buttons=new Map();
+ const direct=mode==='war',destinations=direct?fsActiveWarNavigation(sections):null;
+ let moreButton=null,moreOpen=false;
+ if(direct){nav.dataset.direct='true';sub.setAttribute('aria-label','More war tools');}
+ function syncMore(){
+  if(!direct)return;
+  sub.hidden=!moreOpen;
+  if(!moreButton)return;
+  const selected=destinations.secondary.find(v=>v.id===currentView);
+  moreButton.textContent=selected?'More: '+selected.label:'More';
+  moreButton.setAttribute('aria-expanded',String(moreOpen));
+  moreButton.setAttribute('aria-pressed',String(!!selected));
+ }
  let currentSection=null,currentView=null;
  function mountLazy(host,fn){
   const wrapper=make('details',null,host,'fs-war-lazy-view');make('summary','Section content',wrapper);
@@ -5524,14 +5550,21 @@ function renderWarWorkspace(mode){
  function show(sectionId,viewId,scroll=true,targetId=null){
   const section=sections.find(s=>s.id===sectionId)||sections[0];
   const view=section.views.find(v=>v[0]===(viewId||warWorkspaceSelection.views[section.id]))||section.views[0];
-  if(currentSection===section.id&&currentView===view[0]&&targetId===null)return;
+  if(currentSection===section.id&&currentView===view[0]&&targetId===null){if(direct){moreOpen=false;syncMore();}return;}
   currentSection=section.id;currentView=view[0];content.dataset.warView=view[0];content.setAttribute('aria-label',section.label+' / '+view[1]);
   warWorkspaceSelection.section=section.id;warWorkspaceSelection.views[section.id]=view[0];
   // Invalidate in-flight view results and stop timers before replacing its DOM.
   featureEpoch++;warReadinessView=null;warViewNodes={};content.replaceChildren();sub.replaceChildren();
-  for(const [id,control] of buttons){control.setAttribute('aria-pressed',String(id===section.id));if(id===section.id)control.setAttribute('aria-current','page');else control.removeAttribute('aria-current');}
-  sub.hidden=section.views.length<2;
-  for(const [id,label] of section.views){const control=button(label,sub,()=>show(section.id,id));control.setAttribute('aria-pressed',String(id===view[0]));if(id===view[0])control.setAttribute('aria-current','page');}
+  for(const [id,control] of buttons){const selected=id===(direct?view[0]:section.id);control.setAttribute('aria-pressed',String(selected));if(selected)control.setAttribute('aria-current','page');else control.removeAttribute('aria-current');}
+  if(direct){
+   moreOpen=false;
+   for(const v of destinations.secondary){const control=button(v.label,sub,()=>show(v.section,v.id));control.setAttribute('aria-pressed',String(v.id===view[0]));if(v.id===view[0])control.setAttribute('aria-current','page');}
+   if(allowedFeature('reports'))button('Combat history',sub,()=>{usualWarView=true;renderFeatureAccess();void selectFeature('reports')});
+   syncMore();
+  }else{
+   sub.hidden=section.views.length<2;
+   for(const [id,label] of section.views){const control=button(label,sub,()=>show(section.id,id));control.setAttribute('aria-pressed',String(id===view[0]));if(id===view[0])control.setAttribute('aria-current','page');}
+  }
   const n=warViewNodes;
   if(view[0]==='mine'){
    const card=make('section',null,content,'sx-card fs-war-focus-card fs-war-phase-hero');
@@ -5546,7 +5579,6 @@ function renderWarWorkspace(mode){
    const shortcuts=make('div',null,card,'sx-tabs fs-war-shortcuts');link('Faction war','factions.php?step=your&type=1',shortcuts);link('Items','item.php',shortcuts);link('Travel agency','travelagency.php',shortcuts);
    if(verified.war.opponentId)link('Opposing faction','factions.php?step=profile&ID='+verified.war.opponentId,shortcuts);
    if(mode==='war'&&personal){n.personalAdvice=renderPersonalWarAdvice(content);content.insertBefore(content.lastElementChild,card);}
-   if(mode==='war'&&(commandAllowed||readinessAllowed)){const jump=make('section',null,content,'sx-card');make('h3','War command shortcuts',jump);const actions=make('div',null,jump,'sx-tabs fs-war-shortcuts');if(commandAllowed)button('Live command',actions,()=>show('command','live'),'sx-primary');if(readinessAllowed){button('Enemy roster',actions,()=>show('enemy','enemies'));button('Assign targets',actions,()=>show('skulls','factionTargets'));button('Black Skulls',actions,()=>show('skulls','skulls'));}content.insertBefore(jump,card);}
    if(personal)n.myTargets=renderMyFactionTargets(content);
    if(personal)n.rollCall=renderWarRollCall(content);
   }else if(view[0]==='prepDashboard'&&readinessAllowed)n.prepDashboard=renderPreparationDashboard(content,show);
@@ -5568,9 +5600,19 @@ function renderWarWorkspace(mode){
   if(scroll)panel.scrollTop=0;content.dataset.workspaceState='ready';
   tickWarWorkspace();
  }
- for(const section of sections){const control=button(section.label,main,()=>show(section.id));addNavigationIcon(control,({mine:'personal',command:'reports',enemy:'stats_all',skulls:'case_management',contribution:'leaderboard'})[section.id],section.label);buttons.set(section.id,control);}
- if(allowedFeature('reports')){const history=button('Combat history',main,()=>{usualWarView=true;renderFeatureAccess();void selectFeature('reports')});addNavigationIcon(history,'circle_summary','Combat history');}
- show(warWorkspaceSelection.section,null,false);
+ const icons={mine:'personal',command:'reports',enemy:'stats_all',skulls:'case_management',contribution:'leaderboard'};
+ if(direct){
+  for(const v of destinations.primary){const control=button(v.label,main,()=>show(v.section,v.id));addNavigationIcon(control,icons[v.section],v.label);buttons.set(v.id,control);}
+  if(destinations.secondary.length||allowedFeature('reports')){moreButton=button('More',main,()=>{moreOpen=!moreOpen;syncMore();});moreButton.setAttribute('aria-label','More war tools');}
+  const section=sections.find(v=>v.id===warWorkspaceSelection.section)||sections[0];
+  const remembered=warWorkspaceSelection.views[section.id];
+  const first=destinations.primary.find(v=>v.section===section.id);
+  show(section.id,remembered||first?.id||null,false);
+ }else{
+  for(const section of sections){const control=button(section.label,main,()=>show(section.id));addNavigationIcon(control,icons[section.id],section.label);buttons.set(section.id,control);}
+  if(allowedFeature('reports')){const history=button('Combat history',main,()=>{usualWarView=true;renderFeatureAccess();void selectFeature('reports')});addNavigationIcon(history,'circle_summary','Combat history');}
+  show(warWorkspaceSelection.section,null,false);
+ }
 }
 let warResourceAttempt=0,warResourcePlayer=null,warResourceState='';
 function refreshWarResources(force=false){
