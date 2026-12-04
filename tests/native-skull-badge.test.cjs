@@ -16,7 +16,11 @@ test('member-safe projected Black Skull assignments always carry a purple marker
  const own=code({skullTarget:'assigned',reservation:false,assignmentRole:'primary'},'ready',now);
  assert.equal(own.kind,'assigned');
  assert.equal(own.blocked,false);
- assert.equal(code({heavy:'potential'},'ready',now),null,'potential heavy hitters must not be labelled reserved');
+ const potential=code({heavy:'potential'},'ready',now);
+ assert.equal(potential.kind,'potential');
+ assert.equal(potential.blocked,null,'advisory heavy hitters must not be reserved');
+ assert.equal(potential.turtle,false);
+ assert.match(potential.label,/NOT RESERVED/);
  assert.equal(code(null,'ready',now),null);
 });
 
