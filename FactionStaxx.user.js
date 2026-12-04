@@ -9632,10 +9632,9 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   return fsLiveContext()+':'+session.token+':'+(canViewWarReadiness(verified)?'all':'members');
  }
  function fsNativeImpactRows(now){
-  const shared=fsNativeMemberData(now);if(shared)return shared.friendly;
   const key=fsNativeImpactKey();
-  if(!key||key!==fsNativeImpact.key||now-fsNativeImpact.at>120000)return null;
-  return fsNativeImpact.rows;
+  if(key&&key===fsNativeImpact.key&&now-fsNativeImpact.at<=120000&&fsNativeImpact.rows.size)return fsNativeImpact.rows;
+  const shared=fsNativeMemberData(now);return shared?.friendly||null;
  }
  async function fsPollNativeImpact(){
   const key=fsNativeImpactKey(),now=Date.now();
