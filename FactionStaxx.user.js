@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.195
+// @version      0.5.196
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.195: Recheck verified travel routes against newer roster intelligence and selected flight method.
+// Release 0.5.196: Share the live target queue and recheck newly released opponents with bounded advice refreshes.
 (function(){
 'use strict';
-const fsVersion='0.5.195';
+const fsVersion='0.5.196';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -252,6 +252,7 @@ function restoreNormalBar(){
  setWarBarCell('drug','Drug cooldown','\u2014');setWarBarCell('objectives','Objectives','\u2014');setWarBarCell('reset','Daily reset','\u2014');
 }
 let personalWarAdvice=null,warAdviceAt=0,warAdvicePending=null,warAdviceKey='',fsLocalWarDecision=null;
+let fsReleaseRefresh={key:'',advice:null,seen:new Set(),due:0};
 function adviceContext(){
  return verified?.permissions?.includes('war')&&verified?.id===identity?.id&&session?.token&&session.expires>Date.now()&&warMode(verified.war)==='war'?verified.id+':'+verified.war.warId+':'+session.token:null;
 }
@@ -372,12 +373,25 @@ function fsSharedWarDecision(data,energy,now){
  }
  const adviceLabel=order=>({attack:'ATTACK',turtle:'TURTLE',travel:'TRAVEL',hold:'HOLD',unknown:'CHECK WAR'})[order]||'CHECK WAR';
 const adviceColor=order=>({attack:'#4ade80',turtle:'#f87171',travel:'#60a5fa',hold:'#fbbf24',unknown:'#94a3b8'})[order]||'#94a3b8';
+function fsObserveTargetReleases(cache,key,data,rows,now){
+ if(cache.key!==key){cache.key=key;cache.advice=null;cache.seen=new Set();cache.due=0;}
+ if(cache.advice!==data){cache.advice=data;cache.seen=new Set();}
+ if(!data||!Number.isFinite(data.enemyAt)||data.enemyAt>now||now-data.enemyAt>120000)return;
+ for(const t of data.upcoming||[]){
+  const id=Number(t.id),row=rows.get(id);
+  if(row?.status==='ready'&&row.reservation?.blocked===false&&!cache.seen.has(id)){cache.seen.add(id);cache.due=now+120000;}
+ }
+}
+function fsWarAdviceInterval(cache,key,now){
+ return cache.key===key&&cache.due>=now&&cache.due>0?30000:60000;
+}
 async function pollWarAdvice(force=false){
  const key=adviceContext();
  if(!key||document.hidden||panel.hidden&&barHost.hidden&&!document.querySelector('.fs-native-war-controls'))return;
  if(key!==warAdviceKey){personalWarAdvice=null;warAdviceAt=0;warAdviceKey=key;}
- if(warAdvicePending===key||!force&&Date.now()-warAdviceAt<60000)return;
- warAdviceAt=Date.now();warAdvicePending=key;
+ const now=Date.now();
+ if(warAdvicePending===key||!force&&now-warAdviceAt<fsWarAdviceInterval(fsReleaseRefresh,key,now))return;
+ warAdviceAt=now;warAdvicePending=key;if(fsReleaseRefresh.key===key)fsReleaseRefresh.due=0;
  const auth=session.token,warId=verified.war.warId;
  try{
   const data=await v3('war-advice','GET',auth);
@@ -3738,14 +3752,20 @@ function renderWarProtection(parent,data){
  method.onchange=change;book.onchange=change;goal.onchange=draw;draw();
  make('p','Flight times depend on your selected travel method and book. Clear at last scan does not guarantee safety on arrival; enemy movements can change. Travel remains manual.',card,'sx-caption');
 }
-function fsPersonalQueue(data,now){
+function fsPersonalQueue(data,now,live=null){
  const fresh=!!data&&Number.isFinite(data.enemyAt)&&data.enemyAt<=now&&now-data.enemyAt<=120000;
  const candidates=(data?.targets||[]).filter(t=>Number.isSafeInteger(t?.id)&&t.id>0);
  const plan=data?.allocation,planFresh=!!plan&&['coordinated','personal'].includes(plan.source)&&Number.isFinite(plan.asOf)&&plan.asOf<=now&&now-plan.asOf<=60000;
  const byId=new Map(candidates.map(t=>[t.id,t])),seen=new Set(),primary=[];
  if(fresh&&planFresh)for(const p of [plan.primary,...(plan.backups||[])]){const row=byId.get(Number(p?.id));if(row&&!seen.has(row.id)){primary.push({...row,queueRole:Number(plan.primary?.id)===row.id?'Primary':'Backup'});seen.add(row.id);}}
  else if(fresh&&!plan)for(const row of candidates.slice(0,3)){primary.push(row);seen.add(row.id);}
- return {fresh,planFresh,source:planFresh?plan.source:null,primary,other:candidates.filter(t=>!seen.has(t.id))};
+ if(live&&Array.isArray(live.eligibleIds)){
+  const ids=new Set(live.eligibleIds),ordered=Array.isArray(live.queueIds)?live.queueIds:live.eligibleIds;
+  const allowed=ordered.filter(id=>ids.has(id)&&byId.has(id));
+  primary.splice(0,primary.length,...allowed.slice(0,3).map((id,i)=>({...byId.get(id),queueRole:i?'Backup':'Primary'})));
+  seen.clear();for(const t of primary)seen.add(t.id);
+ }
+ return {fresh:fresh||Boolean(live&&primary.length),planFresh,source:planFresh?plan.source:null,primary,other:candidates.filter(t=>!seen.has(t.id))};
 }
 function renderPersonalWarAdvice(parent){
  const card=make('section',null,parent,'sx-card fs-war-focus-card');
@@ -3755,9 +3775,8 @@ function renderPersonalWarAdvice(parent){
  let previous='';
  function draw(){
   const now=Date.now(),data=currentWarAdvice(now),energy=fsWarEnergy(now),advice=fsSharedWarDecision(data,energy,now);
-  const projection=fsPersonalQueue(data,now),prefs=fsViewState('war-personal-disclosures',()=>({open:new Set()}));
   const local=fsLocalWarDecision,live=local&&local.advice===data&&now>=local.at&&now-local.at<=3000?local:null;
-  if(live){const excluded=projection.primary.filter(t=>!live.eligibleIds.includes(t.id));projection.primary=projection.primary.filter(t=>live.eligibleIds.includes(t.id));if(projection.primary.length&&projection.planFresh)projection.primary=projection.primary.map((t,i)=>({...t,queueRole:i?'Backup':'Primary'}));projection.other=[...excluded,...projection.other];}
+  const projection=fsPersonalQueue(data,now,live),prefs=fsViewState('war-personal-disclosures',()=>({open:new Set()}));
   const travelCheck=data?.travel?fsTravelProjection(data,now):null,travelSignature=travelCheck?[travelCheck.reason,travelCheck.defensive.map(r=>r.name).join(','),travelCheck.offensive.map(r=>r.name).join(',')].join(':'):'';
   const signature=[data?.receivedAt,advice.order,advice.reason,energy,projection.fresh,projection.planFresh,projection.primary.map(t=>t.id).join(','),travelSignature,Math.floor(now/60000)].join('|');
   if(signature===previous)return;previous=signature;
@@ -10556,8 +10575,10 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const planHost=fsNativeBar.querySelector('.fsnw-personal-plan'),planOrder=planHost.querySelector('.fsnw-personal-order'),planTargets=planHost.querySelector('.fsnw-personal-targets'),planRelease=planHost.querySelector('.fsnw-personal-release');
   const plan=adviceFresh?advice.allocation:null,planFresh=plan&&['coordinated','personal'].includes(plan.source)&&Number.isFinite(plan.asOf)&&plan.asOf<=now&&now-plan.asOf<=60000;
   const selection=planFresh?fsNativePlanSelection(plan,personalRows):null;
+  const queue=selection?[selection.primary,...selection.backups].filter(Boolean):advice?.allocation?[]:(advice?.targets||[]).filter(t=>personalRows.get(Number(t.id))?.match?.recommended===true).slice(0,3);
+  const adviceKey=adviceContext();if(adviceKey&&order==='attack'||adviceKey&&['hold','travel','turtle'].includes(order)){fsObserveTargetReleases(fsReleaseRefresh,adviceKey,advice,personalRows,now);}
   const available=fsPulseLabel(fsPulseCount(pulseRows,'ready')),soonCount=fsPulseLabel(fsPulseCount(pulseRows,'soon')),recommended=adviceFresh?fsPulseLabel(fsPulseCount(pulseRows,'recommended')):'?';
- fsLocalWarDecision=personalRows.size?{at:now,advice,eligible:selection?Boolean(selection.primary):pulseRows.some(p=>p.recommended===true),next:selection?.primary||advice?.targets?.find(t=>personalRows.get(Number(t.id))?.match?.recommended),eligibleIds:[...personalRows].filter(([,row])=>row.match?.recommended===true).map(([id])=>id),repeated:fsLocalRepeatedThreat(personal,new Set(personalRows.keys()),now),ready:available,soon:soonCount,recommended}:null;
+ fsLocalWarDecision=personalRows.size?{at:now,advice,eligible:queue.length>0,next:queue[0],queueIds:queue.map(t=>Number(t.id)),eligibleIds:[...personalRows].filter(([,row])=>row.match?.recommended===true).map(([id])=>id),repeated:fsLocalRepeatedThreat(personal,new Set(personalRows.keys()),now),ready:available,soon:soonCount,recommended}:null;
  const decision=fsSharedWarDecision(advice,fsWarEnergy(now),now),displayOrder=decision.order,actionText=adviceLabel(displayOrder);if(planOrder.textContent!==actionText)planOrder.textContent=actionText;planOrder.style.color=adviceColor(displayOrder);
   const targetText=t=>{if(!t)return 'None';const live=personalRows.get(Number(t.id)),name=String(t.name||t.id);return live?.reservation?.blocked===true?name+' (claimed / reserved)':live?.match?.recommended===true?name: name+' (recheck)';};
   let targetsText=String(decision.reason||'Check war advice');
@@ -10566,7 +10587,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
    targetsText=selection.primary?prefix+' | Primary: '+targetText(selection.primary)+(selection.promoted||plan.promoted?' (backup promoted)':'')+' | Backups: '+(selection.backups.map(targetText).join(', ')||'None'):prefix+' | No live eligible suggestion - hold / recheck';
    if(selection.blocked)targetsText+=' | Previous primary: '+targetText(plan.primary);
   }
-  else if(displayOrder==='attack'&&adviceFresh)targetsText='Favourable targets available; coordinated allocation unavailable.';
+  else if(displayOrder==='attack'&&adviceFresh)targetsText='Personal only | Primary: '+targetText(queue[0])+' | Backups: '+(queue.slice(1).map(targetText).join(', ')||'None');
   if(planTargets.textContent!==targetsText)planTargets.textContent=targetsText;
   const chainHint=planHost.querySelector('.fsnw-personal-chain'),yieldHint=planHost.querySelector('.fsnw-personal-yield'),chain=fsChainSnapshot(now),hint=fsNativeChainAdvice(chain,displayOrder,selection?.primary);if(chainHint.textContent!==hint)chainHint.textContent=hint;chainHint.hidden=!hint;chainHint.style.color='#ffdc8a';
   const e=selection?.primary?.efficiency,yieldText=displayOrder==='attack'&&Number.isFinite(e?.medianPer25)&&e.attempts>=3?'Observed median: '+e.medianPer25.toFixed(2)+' respect / 25 E ('+e.attempts+' ranked attempts; not a forecast)':'';if(yieldHint.textContent!==yieldText)yieldHint.textContent=yieldText;yieldHint.hidden=!yieldText;

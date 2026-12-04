@@ -28,7 +28,7 @@ test('advice, resources and native changes share refresh path without increasing
  assert.match(src,/resourceCache=result;if\(warMode\(verified\?\.war\)==='war'\)fsQueueLiveTacticalRefresh\(\)/);
  assert.match(src,/records\.some\(fsNativeTacticalMutation\)/);
  assert.match(src,/setInterval\(fsTickNativeCombat,500\)/);
- assert.match(src,/Date\.now\(\)-warAdviceAt<60000/);
- assert.match(src,/projection\.primary=projection\.primary\.filter\(t=>live\.eligibleIds\.includes\(t\.id\)\)/);
+ assert.match(src,/now-warAdviceAt<fsWarAdviceInterval\(/);
+ assert.match(src,/fsPersonalQueue\(data,now,live\)/);
  assert.doesNotThrow(()=>new Function(src));
 });
