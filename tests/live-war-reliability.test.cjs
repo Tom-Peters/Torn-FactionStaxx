@@ -35,6 +35,6 @@ test('member layout keeps advisory skull semantics and removes duplicate energy 
  assert.match(src,/skullSignal\?\.kind==='potential'\?'Potential Black Skull'/);
  assert.match(src,/energyLine\.hidden=!barHost\.hidden&&!fsLiveWarStrip\.hidden/);
  assert.match(src,/feedLine\.hidden=!canViewWarReadiness\(verified\)/);
- assert.match(src,/\.member:has\(\.fsnw-skull-mark\)/);
+ assert.match(src,/\.fsnw-enhanced > \.fsnw-skull-mark\{position:absolute!important;right:4px!important/);
  assert.doesNotThrow(()=>new Function(src));
 });

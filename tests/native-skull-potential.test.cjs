@@ -20,8 +20,8 @@ test('Member can distinguish potential Black Skull from confirmed protected targ
 
 test('a candidate gets a purple question-mark skull by the name, not a DO NOT HIT warning',()=>{
  let badge=null;
- const row={querySelector(){return badge;}};
- const anchor={insertAdjacentElement(where,child){assert.equal(where,'afterend');badge=child;}};
+ const row={querySelector(){return badge;},append(child){badge=child;}};
+ const anchor={insertAdjacentElement(){assert.fail('must not attach to player name');}};
  const document={createElement(){return {setAttribute(k,v){this[k]=v},remove(){badge=null;}}}};
  const mark=new Function('document',helper+'return fsNativeSkullBadge')(document);
  mark(row,anchor,{kind:'potential',blocked:null});

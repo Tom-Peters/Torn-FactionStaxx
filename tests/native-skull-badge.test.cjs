@@ -24,10 +24,10 @@ test('member-safe projected Black Skull assignments always carry a purple marker
  assert.equal(code(null,'ready',now),null);
 });
 
-test('badge is adjacent to name, persists on re-render and disappears only with a cleared signal',()=>{
+test('badge is appended directly to the enemy row, persists on re-render and disappears with a cleared signal',()=>{
  let badge=null,insertions=0;
- const row={querySelector(sel){assert.equal(sel,'.fsnw-skull-mark');return badge;}};
- const anchor={insertAdjacentElement(where,element){assert.equal(where,'afterend');badge=element;insertions++;}};
+ const row={querySelector(sel){assert.equal(sel,'.fsnw-skull-mark');return badge;},append(element){badge=element;insertions++;}};
+ const anchor={insertAdjacentElement(){assert.fail('must not attach to player name');}};
  const doc={createElement(tag){assert.equal(tag,'span');return {setAttribute(k,v){this[k]=v;},remove(){badge=null;}};}};
  const sync=new Function('document',helper+';return fsNativeSkullBadge')(doc);
  sync(row,anchor,{kind:'assigned',blocked:true});
