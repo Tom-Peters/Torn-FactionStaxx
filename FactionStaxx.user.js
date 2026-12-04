@@ -9351,13 +9351,13 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  function fsLiveValue(kind,now,maxAge){const item=fsLiveReads[kind];return fsLiveContext()===fsLiveScope&&fsLiveScope&&item.value&&now>=item.observedAt&&now-item.observedAt<=maxAge?item.value:null;}
  // CoreStaxx exposes the same public enemy state with its original observation time.
  // Never promote a stale observation to a new one just because the Worker response is new.
- function fsSharedPublicRoster(rows,now,maxAge=120000){
+ function fsSharedPublicRoster(rows,now,maxAge=600000){
   const out=new Map();
   for(const [id,p] of rows||[]){
    const at=p.observedAt;
    if(!Number.isFinite(at)||at>now||now-at>maxAge)continue;
    const ms=v=>Number.isFinite(v)&&v>0?(v<1e12?v*1000:v):null;
-   const state=String(p.state||''),status=fsNativeStatus(state),until=ms(p.stateUntil??p.hospitalUntil),lastAt=ms(p.last??p.lastAction);
+   const state=String(p.state||''),status=fsNativeStatus(state),until=ms(p.stateUntil??p.hospitalUntil??p.until),lastAt=ms(p.last??p.lastAction);
    out.set(id,{status,until,lastAt:lastAt&&lastAt<=now?lastAt:null,lastStatus:String(p.actionStatus??p.activity??''),description:String(p.stateDescription||''),details:'',rawState:state,location:String(p.country||''),destination:String(p.destination||''),observedAt:at,source:'CoreStaxx'});
   }
   return out.size?out:null;
@@ -9621,7 +9621,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   if(en)for(let box=anchor.box,depth=0;box&&box!==document.body&&depth<5;box=box.parentElement,depth++){
    if(box.textContent.length>3500)break;
    const sides=new Set();
-   for(const el of box.querySelectorAll('div,span,h2,h3,h4,header,a')){
+   for(const el of [box,...box.querySelectorAll('div,span,h2,h3,h4,header,a')]){
     const t=normalize(el.textContent);if(!t||t.length>180)continue;
     const names=t.split(/\s+vs\.?\s+/);if(names.length!==2||!names[0]||!names[1])continue;
     if(names[0]===en&&names[1]!==en&&(!on||names[1]===on))sides.add(true);
@@ -9652,7 +9652,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const native=fsReadFinishNative(fsFindFinishAnchor(start,now),score);
   const snapshot=fsFinishScoreChoice(score,native);
   const last=fsFinishPaceSamples.at(-1);
-  const sampleAt=snapshot?.source==='native'?(last&&now-last.at<60000?last.at:now):fsLiveReads.score.observedAt;
+  const sampleAt=snapshot?.source==='native'?(last&&now-last.at<60000?last.at:now):score?.observedAt??fsLiveReads.score.observedAt;
   fsFinishPaceSamples=fsWarPaceSamples(fsFinishPaceSamples,snapshot,sampleAt,now);
   const shared=fsFinishSharedMomentum.key===fsNativeCombatKey()?fsSharedWarPace(fsFinishSharedMomentum.data,now,snapshot,fsFinishPaceSamples):null;
   const pace=fsWarPace(fsFinishPaceSamples,now,snapshot)??shared;
@@ -9672,10 +9672,16 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const projected=pace&&fsFinishOpeningConfirmed&&fixed.text!=='Checking result'?fsPaceWarFinish(start,snapshot.gap,fsFinishOpening,now,pace.net):null;
   return {...result,...fixed,projected,source:snapshot.source,estimatedOpening:!fsFinishOpeningConfirmed};
  }
+ function fsSharedOfficialScore(now){
+  const shared=fsFinishSharedMomentum.key===fsNativeCombatKey()?fsFinishSharedMomentum.data:null,w=verified?.war;
+  if(shared?.source!=='CoreStaxx'||!Number.isFinite(shared.at)||shared.at>now||now-shared.at>120000||!Number.isFinite(w?.startAt)||![shared.last?.ours,shared.last?.theirs].every(n=>Number.isFinite(n)&&n>=0))return null;
+  const {ours,theirs}=shared.last;
+  return {ours,theirs,gap:ours-theirs,start:w.startAt/1000,target:null,enemyName:w.opponentName||'',ownName:'',source:'CoreStaxx',observedAt:shared.at};
+ }
  function fsFinishScoreChoice(score,native){
   if(native?.nativeSigned&&Number.isFinite(native.ours)&&Number.isFinite(native.theirs)&&Number.isFinite(native.net))return {ours:native.ours,theirs:native.theirs,gap:native.net,source:'native'};
   if(native&&(!score||Math.abs(score.gap)!==native.lead))return null;
-  return score?{ours:score.ours,theirs:score.theirs,gap:score.gap,source:'api'}:null;
+  return score?{ours:score.ours,theirs:score.theirs,gap:score.gap,source:score.source||'api'}:null;
  }
  function fsPaintWarFinish(score,now){
   const result=fsFinishForecast(score,now),minutes=result.end?Math.max(0,Math.ceil((result.end-now)/60000)):0;
@@ -9699,16 +9705,19 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
 
  function fsPaintLiveWarStrip(now){
   fsLiveWarStrip.hidden=!fsLiveContext()||barHost.hidden;if(fsLiveWarStrip.hidden)return;
-  const score=fsLiveValue('score',now,120000),roster=fsEffectiveEnemyRoster(now);
+  const score=fsLiveValue('score',now,120000)??fsSharedOfficialScore(now),roster=fsEffectiveEnemyRoster(now);
   fsPaintChainClock(now);
   const finish=fsPaintWarFinish(score,now),view=Object.hasOwn(finish,'snapshot')?finish.snapshot:fsFinishScoreChoice(score,null);
   fsLiveScore.textContent=view?'Us '+fmt(view.ours)+' | Them '+fmt(view.theirs)+' ('+(view.gap>0?'+':'')+fmt(view.gap)+')':score?'Score updating':'Score unknown';
   fsLiveEnergy.textContent=fsNativeEnergyLabel(now);fsLiveEnergy.title=fsNativeEnergyTitle+' | '+fsNativeCombatStatus(now);
   fsLiveScore.dataset.tone=view?view.gap>0?'good':view.gap<0?'danger':'normal':'unknown';
-  fsLiveScore.title=view?(view.source==='native'?'Verified native scoreboard':'Latest official API score'):'Waiting for a consistent war score';
-  const entries=roster?[...roster.values()]:[],ready=entries.filter(p=>p.status==='ready').length,soon=entries.filter(p=>p.status==='hospital'&&fsHospitalRadar(p,now).tier==='soon').length,unknown=entries.filter(p=>p.status==='unknown').length;
-  fsLiveRadar.textContent=entries.length?(unknown===entries.length?'Opponent status unknown':ready+' ready | '+soon+' H \u22645m'+(unknown?' | '+unknown+' unknown':'')):'Opponent status unknown';
-  fsLiveRadar.title=entries.length?'Recent official or member-safe CoreStaxx roster: '+entries.length+' members. Not verified favourable matches.':'No usable opponent roster';
+  fsLiveScore.title=view?(view.source==='native'?'Verified native scoreboard':view.source==='CoreStaxx'?'Recent official score captured by CoreStaxx':'Latest official API score'):'Waiting for a consistent war score';
+  const nativeRows=/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'')?[...document.querySelectorAll('.faction-war ul.members-list > li.enemy')]:[];
+  const entries=nativeRows.length?nativeRows.map(row=>{const id=Number(row.getAttribute('data-player_id'))||fsCombatPlayerId(row.querySelector('a[href*="profiles.php" i]')),status=fsNativeStatus(row.querySelector('div.status')?.textContent),p=roster?.get(id);return {...(p?.status===status?p:{}),status};}):roster?[...roster.values()]:[];
+  const ready=entries.filter(p=>p.status==='ready').length,soon=entries.filter(p=>p.status==='hospital'&&fsHospitalRadar(p,now).tier==='soon').length,unknown=entries.filter(p=>p.status==='unknown').length;
+  const uncertainTimers=entries.filter(p=>p.status==='hospital'&&!Number.isFinite(p.until)).length;
+  fsLiveRadar.textContent=entries.length?(unknown===entries.length?'Opponent status unknown':ready+' ready | '+(uncertainTimers&&soon===0?'?':uncertainTimers?'>='+soon:soon)+' H \u22645m'+(unknown?' | '+unknown+' unknown':'')):'Opponent status unknown';
+  fsLiveRadar.title=entries.length?'Visible Torn status or recent official/CoreStaxx observation: '+entries.length+' members. Not verified favourable matches.':'No usable opponent roster';
  }
 
  function fsNativeStatus(text){
@@ -10200,7 +10209,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
     const setChip=(key,value,variant='',title='')=>{const chip=bar.querySelector('[data-fsnw-chip="'+key+'"]');const cls='fsnw-chip '+variant;if(chip.className!==cls)chip.className=cls;if(chip.textContent!==value)chip.textContent=value;chip.title=title;};
     const place=fsNativePlace(p),tag=status==='ready'?'READY':status==='hospital'?'H ?':status==='away'?(place.country==='Unknown'?'AWAY':place.phase==='flight'?'TO '+place.country:'IN '+place.country):status==='unavailable'?'UNAVAILABLE':'UNKNOWN';
     const last=p?.lastAt&&p.lastAt<=now?Math.floor((now-p.lastAt)/60000):null,online=p?.lastStatus?.toLowerCase()==='online'&&last!==null&&last<15;
-    const presence=online?'ONLINE':last===null?'Seen ?':last<1?'Seen now':last<60?'Seen '+last+'m':last<1440?'Seen '+Math.floor(last/60)+'h':'Seen '+Math.floor(last/1440)+'d';
+    const presence=online?'ONLINE':last===null?'Seen unavailable':last<1?'Seen now':last<60?'Seen '+last+'m':last<1440?'Seen '+Math.floor(last/60)+'h':'Seen '+Math.floor(last/1440)+'d';
     const data=enemy&&fsCombatPref('ff')?fsFFEstimate(id,now):null,stale=fsFFStale(data,now),mark=fsFFMark(data,validApiKey(fsFFKey()),fsFFError),impact=enemy?null:impacts?.get(id),earned=fsNativeEarned(row);
     const statusVariant='fsnw-status '+(hospital?'fsnw-hospital '+(hospital.tier==='soon'?'fsnw-soon':hospital.tier==='warning'?'fsnw-warning':''):'');
     const flight=status==='away'?fsNativeFlightCountdown(p,now):null, intel=enemy?enemyIntel?.get(id):null;const skullSignal=enemy?fsNativeSkullSignal(intel,status,now):null;if(skullSignal?.turtle)skullOnline++;row.classList.toggle('fsnw-skull-online',!!skullSignal?.turtle);row.classList.toggle('fsnw-skull-protected',!!skullSignal?.blocked);if(enemy)fsNativeSkullBadge(row,a,skullSignal);
