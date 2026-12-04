@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.179
+// @version      0.5.180
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.179: Shared war orders, mobile telemetry, medical and war shortcuts, simplified target controls.
+// Release 0.5.180: Compact live-war status bar, single-row shortcuts and expandable secondary telemetry.
 (function(){
 'use strict';
-const fsVersion='0.5.179';
+const fsVersion='0.5.180';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -107,18 +107,18 @@ barCompCell.onclick=()=>{if(!allowedFeature('competitions'))return;open(true);vo
 const barHint=make('div','',barHost,'fs-top-hint');
 const fsLiveWarStrip=make('div',null,barHost,'fs-live-war-strip');fsLiveWarStrip.hidden=true;
 const fsLiveScore=make('div',null,fsLiveWarStrip,'fs-war-score');
- make('small','WAR SCORE',fsLiveScore,'fs-war-metric-label');
+ make('small','Score',fsLiveScore,'fs-war-metric-label');
  const fsScoreNumbers=make('div',null,fsLiveScore,'fs-war-numbers');
  const fsScoreUs=make('strong','?',fsScoreNumbers,'fs-war-us'),fsScoreLead=make('strong','?',fsScoreNumbers,'fs-war-lead'),fsScoreThem=make('strong','?',fsScoreNumbers,'fs-war-them');
  const fsScoreMeter=make('div',null,fsLiveScore,'fs-live-energy-meter');fsScoreMeter.hidden=true;fsScoreMeter.setAttribute('aria-hidden','true');
  const fsScoreUsFill=make('span',null,fsScoreMeter,'fs-live-energy-us'),fsScoreThemFill=make('span',null,fsScoreMeter,'fs-live-energy-them');
 const fsChainCell=make('div',null,barData,'fs-top-cell fs-war-only-cell');fsChainCell.hidden=true;make('span','Chain',fsChainCell,'fs-top-label');
  const fsLiveChain=make('strong','Unknown',fsChainCell,'fs-top-value');
-const fsFinishCell=make('div',null,barData,'fs-top-cell fs-war-only-cell');fsFinishCell.hidden=true;make('span','Est. war end',fsFinishCell,'fs-top-label');
+const fsFinishCell=make('div',null,barData,'fs-top-cell fs-war-only-cell');fsFinishCell.hidden=true;make('span','End',fsFinishCell,'fs-top-label');
  const fsLiveFinish=make('strong','Unknown',fsFinishCell,'fs-top-value');
 const fsLiveMomentum=make('small','Measuring pace',fsLiveWarStrip);fsLiveMomentum.classList.add('fs-live-momentum');
-const fsLiveEnergy=make('strong',null,fsLiveWarStrip,'fs-live-energy');fsLiveEnergy.style.gridColumn='1/-1';
- make('small','RECORDED WAR ATTACK ENERGY',fsLiveEnergy,'fs-war-metric-label');
+const fsLiveEnergy=make('div',null,fsLiveWarStrip,'fs-live-energy');fsLiveEnergy.style.gridColumn='1/-1';
+ make('small','Attack E',fsLiveEnergy,'fs-war-metric-label');
  const fsEnergyNumbers=make('div',null,fsLiveEnergy,'fs-war-numbers');
  const fsLiveEnergyText=make('span','Us ?',fsEnergyNumbers,'fs-war-us');
  const fsEnergyThemText=make('span','Them ?',fsEnergyNumbers,'fs-war-them');
@@ -129,12 +129,14 @@ const fsCombatControls=make('div',null,barHost,'fs-combat-controls');
 const fsNativeToggle=button('War list',fsCombatControls,()=>fsSetCombatToggle('native'));
 const fsFFToggle=button('FFS',fsCombatControls,()=>fsSetCombatToggle('ff'));
 const fsFactionPath='https://www.torn.com/factions.php?step=your&type=1';
- const fsMedicalJump=button('Medical items',fsCombatControls,()=>{location.href=fsFactionPath+'#/tab=armoury&start=0&sub=medical';});
- fsMedicalJump.classList.add('fs-medical-jump');
- const fsWarJump=button('Faction war',fsCombatControls,()=>{location.href=fsFactionPath+'#/war';});
- fsWarJump.classList.add('fs-war-jump');
+ const fsMedicalJump=button('Meds',fsCombatControls,()=>{location.href=fsFactionPath+'#/tab=armoury&start=0&sub=medical';});
+ fsMedicalJump.classList.add('fs-medical-jump');fsMedicalJump.title='Faction medical armoury';fsMedicalJump.setAttribute('aria-label','Faction medical items');
+ const fsWarJump=button('War',fsCombatControls,()=>{location.href=fsFactionPath+'#/war';});
+ fsWarJump.classList.add('fs-war-jump');fsWarJump.title='Open faction war';fsWarJump.setAttribute('aria-label','Open faction war');
 fsCombatControls.hidden=true;
-const barHide=button('\u00d7',bar,()=>{barHost.hidden=true;syncLauncher();try{localStorage.setItem('factionstaxx-bar-hidden','1')}catch{}});
+const fsWarDetails=button('\u2304',bar,()=>{const expanded=barHost.dataset.warDetails!=='true';barHost.dataset.warDetails=String(expanded);fsWarDetails.textContent=expanded?'\u2303':'\u2304';fsWarDetails.setAttribute('aria-expanded',String(expanded));});
+ fsWarDetails.classList.add('fs-war-details-toggle');fsWarDetails.hidden=true;fsWarDetails.title='Show or hide additional war information';fsWarDetails.setAttribute('aria-label','Additional war information');fsWarDetails.setAttribute('aria-expanded','false');
+ const barHide=button('\u00d7',bar,()=>{barHost.hidden=true;syncLauncher();try{localStorage.setItem('factionstaxx-bar-hidden','1')}catch{}});
 barHide.setAttribute('aria-label','Hide FactionStaxx status bar');
 function barEnabled(){try{return localStorage.getItem('factionstaxx-bar-hidden')!=='1'}catch{return true}}
 // Mount inside Torn's content, not above or over its native sticky header.
@@ -209,7 +211,7 @@ function setWarBarCell(key,label,value,hidden=false){
 }
 function restoreNormalBar(){
  if(!barData.classList.contains('fs-war-bar'))return;
- barData.classList.remove('fs-war-bar');fsLiveWarStrip.hidden=true;fsChainCell.hidden=true;fsFinishCell.hidden=true;
+ barData.classList.remove('fs-war-bar');fsLiveWarStrip.hidden=true;fsChainCell.hidden=true;fsFinishCell.hidden=true;barHost.classList.remove('fs-active-war');fsWarDetails.hidden=true;
  setWarBarCell('drug','Drug cooldown','\u2014');setWarBarCell('objectives','Objectives','\u2014');setWarBarCell('reset','Daily reset','\u2014');
 }
 let personalWarAdvice=null,warAdviceAt=0,warAdvicePending=null,warAdviceKey='',fsLocalWarDecision=null;
@@ -258,8 +260,8 @@ function paintWarBar(mode,now){
  const advice=mode==='war'?fsSharedWarDecision(currentWarAdvice(now),stack.energy,now):null;
  barText.textContent=mode==='preparing'?'Preparing':mode==='stacking'?'Stacking':adviceLabel(advice.order);barText.style.color=advice?adviceColor(advice.order):phaseColor(mode==='preparing'?'preparation':mode);
  barPlan.textContent=mode==='war'?'Ranked war #'+w.warId:'Starts in '+warTime(w.startAt,now);barPlan.style.color=barText.style.color;
- barData.classList.add('fs-war-bar');
- setWarBarCell('drug','Drug cooldown',stack.drug,mode==='preparing');
+ barData.classList.add('fs-war-bar');barHost.classList.toggle('fs-active-war',mode==='war');fsWarDetails.hidden=mode!=='war';
+ setWarBarCell('drug',mode==='war'?'Drug':'Drug cooldown',stack.drug,mode==='preparing');
  setWarBarCell('objectives','Energy remaining',stack.remaining===null?'\u2014':stack.remaining+' E',mode!=='stacking');
  fsChainCell.hidden=mode!=='war';fsFinishCell.hidden=mode!=='war';
  const intel=mode==='war'?currentWarAdvice(now):null;
@@ -272,7 +274,7 @@ function paintWarBar(mode,now){
  const comp=allowedFeature('competitions')&&barCompetition?.competitions?.some(c=>['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)&&c.id===barCompetition.position?.competitionId)?competitionBarSummary(barCompetition,now):null;
  if(comp){barCompCell.hidden=false;barData.classList.add('fs-has-comp');barValues.competition.textContent=comp.text;barValues.competition.style.color=comp.color;barCompCell.title=comp.title;}
  barHint.textContent=mode==='preparing'?'Check medical supplies and equipment':mode==='stacking'?(stack.energy===null?'Energy unknown':stack.energy+' / 1000 E \u00b7 '+(stack.remaining?'Preserve energy':'Stack complete')):advice.reason;
- bar.style.borderBottomColor=barText.style.color;
+ bar.style.borderBottomColor=barText.style.color;barText.title=mode==='war'?advice.reason:'';barHint.title=barHint.textContent;
  fsPaintLiveWarStrip(now);
 }
 function paintStatusBar(){
@@ -9752,7 +9754,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const nativeRows=/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'')?[...document.querySelectorAll('.faction-war ul.members-list > li.enemy')]:[];
   const entries=nativeRows.length?nativeRows.map(row=>{const id=Number(row.getAttribute('data-player_id'))||fsCombatPlayerId(row.querySelector('a[href*="profiles.php" i]')),status=fsNativeStatus(row.querySelector('div.status')?.textContent),p=roster?.get(id);return {...(p?.status===status?p:{}),status};}):roster?[...roster.values()]:[];
   const local=fsLocalWarDecision,live=local&&now>=local.at&&now-local.at<=3000&&local.advice===currentWarAdvice(now)?local:null;
- if(live){fsLiveRadar.textContent=live.ready+' available | '+live.soon+' within 5m | '+live.recommended+' verified matches';fsLiveRadar.title='Shared live native target counts; ? indicates incomplete data';return;}
+ if(live){fsLiveRadar.textContent=live.ready+' ready | '+live.soon+' in 5m | '+live.recommended+' matches';fsLiveRadar.title='Shared live native target counts; ? indicates incomplete data';return;}
  const ready=entries.filter(p=>p.status==='ready').length,soon=entries.filter(p=>p.status==='hospital'&&fsHospitalRadar(p,now).tier==='soon').length,unknown=entries.filter(p=>p.status==='unknown').length;
   const uncertainTimers=entries.filter(p=>p.status==='hospital'&&!Number.isFinite(p.until)).length;
   fsLiveRadar.textContent=entries.length?(unknown===entries.length?'Opponent status unknown':ready+' ready | '+(uncertainTimers&&soon===0?'?':uncertainTimers?'>='+soon:soon)+' H \u22645m'+(unknown?' | '+unknown+' unknown':'')):'Opponent status unknown';
@@ -10383,6 +10385,30 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
 .faction-war li.enemy.fsnw-heavy-target .fsnw-arrival-line{color:#e9d5ff!important;background:#422866!important;font-weight:800}
 .faction-war li.enemy .fsnw-skull-mark{font-size:14px!important;line-height:1.1!important;padding:2px 5px!important}
 .faction-war li.enemy .fsnw-intel .fsnw-chip{font-size:10px;line-height:1.25}
+#factionstaxx-status-host .fs-war-details-toggle[hidden]{display:none!important}
+#factionstaxx-status-host.fs-active-war{margin-bottom:4px}
+#factionstaxx-status-host.fs-active-war .sx-bar{min-height:24px;padding:2px 4px;gap:3px}
+#factionstaxx-status-host.fs-active-war .sx-bar button{min-height:23px;padding:1px 5px;font-size:11px;border-radius:4px}
+#factionstaxx-status-host.fs-active-war .fs-top-phase{font-size:13px}
+#factionstaxx-status-host.fs-active-war .fs-top-plan{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#factionstaxx-status-host.fs-active-war .fs-top-main{flex-wrap:nowrap;gap:3px}
+#factionstaxx-status-host.fs-active-war .fs-top-data{gap:3px;padding:1px 4px 2px}
+#factionstaxx-status-host.fs-active-war .fs-top-cell{flex-direction:row;flex-wrap:wrap;gap:2px 3px;min-height:20px!important;padding:2px!important;border-radius:3px}
+#factionstaxx-status-host.fs-active-war .fs-top-label{font-size:9px;white-space:nowrap}
+#factionstaxx-status-host.fs-active-war .fs-top-value{font-size:11px;line-height:1.1}
+#factionstaxx-status-host.fs-active-war .fs-top-hint,#factionstaxx-status-host.fs-active-war .fs-live-momentum{display:none}
+#factionstaxx-status-host.fs-active-war[data-war-details=true] .fs-top-hint,#factionstaxx-status-host.fs-active-war[data-war-details=true] .fs-live-momentum{display:block;white-space:normal;overflow-wrap:anywhere}
+#factionstaxx-status-host.fs-active-war .fs-live-war-strip{gap:2px;padding:1px 4px}
+#factionstaxx-status-host.fs-active-war .fs-war-score,#factionstaxx-status-host.fs-active-war .fs-live-energy{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;column-gap:5px;row-gap:1px;background:transparent;border:0;border-radius:0;padding:0 2px;text-align:left}
+#factionstaxx-status-host.fs-active-war .fs-war-metric-label{font-size:10px;letter-spacing:0;white-space:nowrap}
+#factionstaxx-status-host.fs-active-war .fs-war-numbers{font-size:12px;padding:0;gap:3px;line-height:1.2}
+#factionstaxx-status-host.fs-active-war .fs-war-lead{font-size:11px}
+#factionstaxx-status-host.fs-active-war .fs-live-energy-meter{grid-column:2;height:3px}
+#factionstaxx-status-host.fs-active-war .fs-live-radar{font-size:10px;line-height:1.2;padding:1px 0}
+#factionstaxx-status-host.fs-active-war .fs-combat-controls:has(.fs-war-jump:not([hidden])){grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:2px 4px 4px}
+#factionstaxx-status-host.fs-active-war .fs-combat-controls button{min-width:0;min-height:27px;padding:2px;font-size:10px;white-space:nowrap;line-height:1.1}
+#factionstaxx-status-host.fs-active-war .fs-war-only-cell [data-tone=good]{color:#4ade80}
+#factionstaxx-status-host.fs-active-war .fs-war-only-cell [data-tone=danger]{color:#f87171}
 `;document.head.append(fsCombatCSS);
  // Keep native roster rendering responsive without increasing API polling.
  // The signature excludes our injected rows and ignores order-only mutations.
