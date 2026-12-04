@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.199
+// @version      0.5.200
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.199: Share chain urgency across tactical views without hiding the next target or overriding orders.
+// Release 0.5.200: Account for coordinated incoming pressure and low-energy defensive recovery.
 (function(){
 'use strict';
-const fsVersion='0.5.199';
+const fsVersion='0.5.200';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -300,9 +300,10 @@ function fsWarBaseDecision(data,energy,state){
 }
 function fsLocalRepeatedThreat(cache,enemyIds,now){
  if(!cache||!Number.isFinite(cache.at)||cache.at>now||now-cache.at>300000||!enemyIds?.size)return false;
+ let hits=0;
  for(const [id,rows] of cache.rows){
   if(!enemyIds.has(id))continue;
-  if(rows.filter(a=>!a.outgoing&&a.win&&Number.isFinite(a.at)&&a.at<=now&&now-a.at<=300000).length>=2)return true;
+  for(const a of rows)if(!a.outgoing&&a.win&&Number.isFinite(a.at)&&a.at<=now&&now-a.at<=300000&&++hits>=2)return true;
  }
  return false;
 }
@@ -361,9 +362,14 @@ function fsSharedWarDecision(data,energy,now){
   if(!routes.defensive.length&&!routes.offensive.length)return {order:'hold',reason:'No eligible routes for selected travel method'};
   return {...base,reason:'Verified travel options - recheck before departure'};
  }
- if(base.order!=='attack')return base;
  const local=fsLocalWarDecision,live=local&&local.advice===data&&now-local.at<=3000&&now>=local.at;
  const age=now-data?.enemyAt;
+ // Low energy blocks attack, but verified repeated pressure may warrant protection.
+ if(base.order==='hold'&&data?.order==='attack'&&Number.isFinite(energy)&&energy<25&&live&&local.repeated&&Number.isFinite(age)&&age>=0&&age<=360000){
+  const defensive=fsLocalDefensiveHold(data,state,true);
+  if(defensive.order==='turtle')return {...defensive,reason:'Repeated enemy hits in 5m; less than 25 E - review protection'};
+ }
+ if(base.order!=='attack')return base;
  if(!Number.isFinite(age)||age<0||age>360000||age>120000&&!live)return {order:'unknown',reason:'Checking recommendations - verify targets in Torn'};
  if(live){
   if(!local.eligible)return fsLocalDefensiveHold(data,state,local.repeated);
