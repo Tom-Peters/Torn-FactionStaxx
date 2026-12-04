@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.174
+// @version      0.5.175
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.174: Show the installed version consistently in Torn and the war toolbar.
+// Release 0.5.175: Show provisional friendly net when earned points exist but given points were not reported.
 (function(){
 'use strict';
-const fsVersion='0.5.174';
+const fsVersion='0.5.175';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -9733,11 +9733,19 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   return raw&&/^[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?$/.test(raw)?Number(raw.replace(/,/g,'')):null;
  }
  function fsNativeImpactNumber(value){return Number.isFinite(value)?Number(value.toFixed(2)).toLocaleString('en-GB',{maximumFractionDigits:2}):'\u2014';}
+ function fsNativeFriendlyNet(row,impact){
+  const earned=fsNativeEarned(row),given=impact?.conceded?.respect,reported=impact?.netRespect;
+  if(Number.isFinite(earned)&&Number.isFinite(given))return {value:earned-given,assumed:false};
+  // Only use the provisional zero-given fallback for a real contribution projection,
+  // never for a status-only roster row with no war contribution evidence.
+  if(Number.isFinite(earned)&&impact?.war)return {value:earned,assumed:true};
+  return {value:Number.isFinite(reported)?reported:null,assumed:false};
+ }
  function fsNativeFriendlyMetric(row,impacts,key=fsNativeFriendlySort,enemyScore=null){
   const p=impacts?.get(fsCombatRows.get(row));
   if(key==='earned')return fsNativeEarned(row);
   if(key==='given')return p?.conceded?.respect;
-  if(key==='net')return p?.netRespect;
+  if(key==='net')return fsNativeFriendlyNet(row,p).value;
   if(key==='incoming')return p?.conceded?.wins;
   if(key==='outgoing')return p?.war?.hits;
   if(key==='share')return Number.isFinite(enemyScore)&&enemyScore>0&&Number.isFinite(p?.conceded?.respect)?100*p.conceded.respect/enemyScore:null;
@@ -10159,7 +10167,8 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
      const skull=impact?.skull===true;row.classList.toggle('fsnw-skull',skull);if(!conflict&&fsNativeSkullsOnly&&!skull)row.classList.add('fs-native-hidden');
      setChip('earned',fsNativeImpactNumber(earned),'','Official native score earned');
      setChip('given',fsNativeImpactNumber(impact?.conceded?.respect),'fsnw-given','Traced incoming respect conceded; not necessarily total score');
-     setChip('net',Number.isFinite(impact?.netRespect)?'~'+fsNativeImpactNumber(impact.netRespect):'\u2014',impact?.netRespect>0?'fsnw-net-up':impact?.netRespect<0?'fsnw-given':'','Net traced respect, not official score');
+     const net=fsNativeFriendlyNet(row,impact);
+     setChip('net',Number.isFinite(net.value)?'~'+fsNativeImpactNumber(net.value)+(net.assumed?'*':''):'\u2014',net.value>0?'fsnw-net-up':net.value<0?'fsnw-given':'',net.assumed?'Provisional net: earned points assuming no given points; conceded data is incomplete':'Earned points minus traced given where available; not an official net score');
      const share=fsNativeFriendlyMetric(row,impacts,'share',fsLiveValue('score',now,120000)?.theirs);
      setChip('share',Number.isFinite(share)?fsNativeImpactNumber(share)+'%':'\u2014','','Traced conceded respect / official opponent score; may exceed 100%');
      setChip('incoming',fsNativeImpactNumber(impact?.conceded?.wins),'','Captured successful enemy attacks');
@@ -10167,7 +10176,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
     }
     const detail=bar.querySelector('.fsnw-expanded-detail');detail.hidden=!expanded;
     if(expanded){const name=detail.querySelector('.fsnw-name'),facts=detail.querySelector('.fsnw-facts'),nameText=(a?.textContent||'Player').trim()+' ['+id+']';if(name.textContent!==nameText)name.textContent=nameText;
-     const factsText=[p?.description||'Status detail unavailable','Location: '+place.country+(place.phase==='flight'?' (destination)':''),flight?'Travel timer: '+flight:'',last===null?'Last action unknown':'Last action '+last+'m ago',...(enemy?[fsPersonalHistoryText(history,personal),reservation?.detail||'',match?.label||'',data?.total!=null?'Estimated total '+data.total.toLocaleString('en-GB'):'Stats unknown',data?.ff!=null?'Personal FF '+data.ff.toFixed(2)+(stale?' (stale)':''):'FF unknown',arrival,intel?.heavy==='assigned'?'Black Skull assigned':intel?.heavy==='potential'?'Potential heavy target':'',Number.isFinite(intel?.recentHits)?intel.recentHits+' captured hits / 5m':'']:['Official earned: '+fsNativeImpactNumber(earned),'Traced given: '+fsNativeImpactNumber(impact?.conceded?.respect),'Traced net: '+fsNativeImpactNumber(impact?.netRespect),impact?'Captured encounters only':'Contribution unavailable or permission restricted'])].filter(Boolean).join(' | ');if(facts.textContent!==factsText)facts.textContent=factsText;
+     const factsText=[p?.description||'Status detail unavailable','Location: '+place.country+(place.phase==='flight'?' (destination)':''),flight?'Travel timer: '+flight:'',last===null?'Last action unknown':'Last action '+last+'m ago',...(enemy?[fsPersonalHistoryText(history,personal),reservation?.detail||'',match?.label||'',data?.total!=null?'Estimated total '+data.total.toLocaleString('en-GB'):'Stats unknown',data?.ff!=null?'Personal FF '+data.ff.toFixed(2)+(stale?' (stale)':''):'FF unknown',arrival,intel?.heavy==='assigned'?'Black Skull assigned':intel?.heavy==='potential'?'Potential heavy target':'',Number.isFinite(intel?.recentHits)?intel.recentHits+' captured hits / 5m':'']:['Official earned: '+fsNativeImpactNumber(earned),'Traced given: '+fsNativeImpactNumber(impact?.conceded?.respect),'Net: '+fsNativeImpactNumber(fsNativeFriendlyNet(row,impact).value)+(fsNativeFriendlyNet(row,impact).assumed?' (provisional, assumes no given points)':''),impact?'Captured encounters only':'Contribution unavailable or permission restricted'])].filter(Boolean).join(' | ');if(facts.textContent!==factsText)facts.textContent=factsText;
      detail.querySelector('[data-action="profile"]').href='profiles.php?XID='+id;const attack=detail.querySelector('[data-action="attack"]');attack.href='loader.php?sid=attack&user2ID='+id;attack.hidden=!enemy||status!=='ready'||warMode(verified.war)!=='war'||reservation?.blocked===true;row.style.setProperty('--fsnw-expanded-height',Math.max(90,36+Math.ceil(bar.scrollHeight)+5)+'px');
     }else row.style.removeProperty('--fsnw-expanded-height');
     const rect=row.getBoundingClientRect();if(enemy&&fsCombatTarget(id)&&rect.height>0&&rect.bottom>=-300&&rect.top<window.innerHeight+600)visibleIds.push(id);
