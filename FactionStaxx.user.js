@@ -326,8 +326,17 @@ function fsRecheckTravelRoutes(travel,enemyAt,now,roster){
  }
  return {defensive,offensive,reason:defensive.length||offensive.length?'Routes clear at latest verified scan':'No currently verified clear destination'};
 }
+function fsTravelNativeConflict(rows,roster){
+ if(!roster)return false;
+ for(const row of rows){const id=Number(row.getAttribute('data-player_id'))||fsCombatPlayerId(row.querySelector('a[href*="profiles.php" i]'));if(!id)continue;
+  const status=fsNativeStatus(row.querySelector('div.status')?.textContent),known=roster.get(id);
+  if(status!=='unknown'&&(!known||status!==known.status))return true;
+ }
+ return false;
+}
 function fsTravelProjection(data,now){
  const roster=fsLiveValue('roster',now,90000),sample=fsLiveReads.roster.observedAt;
+ if(roster&&/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'')&&fsTravelNativeConflict(document.querySelectorAll('.faction-war ul.members-list > li.enemy'),roster))return {defensive:[],offensive:[],reason:'Enemy status changed - awaiting updated locations'};
  // Only use a complete official roster from a newer scan as a second check.
  const newer=roster&&Number.isFinite(sample)&&sample>=data?.enemyAt?roster:null;
  return fsRecheckTravelRoutes(data?.travel,data?.enemyAt,now,newer);
@@ -3711,7 +3720,9 @@ function renderWarProtection(parent,data){
   if(method.value===''){make('p','Select your actual travel method and book status for eligible flight durations.',list,'sx-caption');return;}
   const index=Number(method.value),minutes=r=>Number((book.checked?r.bookMinutes:r.minutes)?.[index]);
   const desired=Number(goal.value),rank=(a,b)=>desired?Math.abs(minutes(a)*2-desired)-Math.abs(minutes(b)*2-desired):minutes(a)-minutes(b);
-  const projection=fsTravelProjection(data,Date.now()),eligible=fsEligibleTravelRoutes(projection,{method:index,book:book.checked});
+  const now=Date.now(),state=fsOwnWarAvailability(now);
+  if(fsOwnWarBlock(state)||state==='abroad'){make('p','Travel unavailable from your current status.',list,'sx-caption');return;}
+  const projection=fsTravelProjection(data,now),eligible=fsEligibleTravelRoutes(projection,{method:index,book:book.checked});
   const defensive=eligible.defensive.sort(rank);
   const offensive=eligible.offensive.sort((a,b)=>minutes(a)-minutes(b));
   function route(r,attack){
@@ -3799,7 +3810,7 @@ function renderPersonalWarAdvice(parent){
   else if(data.targets.length&&advice.order==='attack')make('p','No fresh eligible allocation. Refresh or check the live native war roster.',body,'sx-caption');
   const reference=shownOrder==='attack'?projection.other:[...projection.primary,...projection.other];if(reference.length){const more=disclosure('reference','Other favourable observations ('+reference.length+')');fsLazyDetails(more,()=>body.isConnected&&currentWarAdvice()===data,()=>reference.forEach(t=>targetRow(t,false,more,false)));}
   if(data.upcoming.length){const upcoming=data.upcoming.filter(t=>Number.isSafeInteger(t?.id)&&t.id>0&&Number.isFinite(t.availableAt)&&t.availableAt>now).sort((a,b)=>a.availableAt-b.availableAt);if(upcoming.length){make('small','Next observed release: '+String(upcoming[0].name||upcoming[0].id)+' | '+warTime(upcoming[0].availableAt,now),body,'sx-caption');const more=disclosure('releases','Hospital release details ('+upcoming.length+')');fsLazyDetails(more,()=>body.isConnected&&currentWarAdvice()===data,()=>upcoming.forEach(t=>targetRow(t,true,more)));}}
-  const protection=disclosure('protection','Defence, revives and travel',advice.order==='turtle'||advice.order==='travel'||(data.repeatedAttackers?.length??0)>0);fsLazyDetails(protection,()=>body.isConnected&&currentWarAdvice()===data,()=>renderWarProtection(protection,data));
+  const protection=disclosure('protection','Defence, revives and travel',advice.order==='turtle'||data.order==='travel'||(data.repeatedAttackers?.length??0)>0);fsLazyDetails(protection,()=>body.isConnected&&currentWarAdvice()===data,()=>renderWarProtection(protection,data));
   make('p','History and dated stat estimates inform advice; neither proves a win. Modelled FF is not win probability. Check Torn before acting.',body,'sx-caption');
  }
  draw();void pollWarAdvice();
