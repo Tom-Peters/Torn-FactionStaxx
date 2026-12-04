@@ -27,7 +27,13 @@ test('native row, sorting and expanded detail use one net calculation',()=>{
  assert.match(src,/if\(key==='net'\)return fsNativeFriendlyNet\(row,p\)\.value/);
  assert.match(src,/const net=fsNativeFriendlyNet\(row,impact\)/);
  assert.match(src,/net\.assumed\?'\*'/);
- assert.match(src,/Net: '\+fsNativeImpactNumber\(fsNativeFriendlyNet\(row,impact\)\.value\)/);
+ assert.match(src,/net:enemy\?null:fsNativeFriendlyNet\(row,impact\)/);
+ const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
+ const summary=new Function(part('function fsNativeImpactNumber(','function fsNativeFriendlyNet(')+part('function fsExpandedCombatSummary(','function fsRenderExpandedCombat(')+'return fsExpandedCombatSummary')();
+ const row={earned:21},impact={war:{hits:9},conceded:{respect:null}};
+ const m=summary({enemy:false,earned:row.earned,impact,net:friendlyNet(row,impact),place:{country:'Torn'},last:null});
+ assert.equal(m.metrics.find(x=>x[0]==='Net')[1],'21*');
+ assert.match(m.note,/Provisional/);
  assert.doesNotThrow(()=>new Function(src));
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
