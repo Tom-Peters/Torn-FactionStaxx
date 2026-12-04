@@ -25,11 +25,11 @@ test('a candidate gets a purple question-mark skull by the name, not a DO NOT HI
  const document={createElement(){return {setAttribute(k,v){this[k]=v},remove(){badge=null;}}}};
  const mark=new Function('document',helper+'return fsNativeSkullBadge')(document);
  mark(row,anchor,{kind:'potential',blocked:null});
- assert.equal(badge.textContent,'\\u2620?');
+ assert.equal(badge.textContent,'\u2620?');
  assert.equal(badge['data-fsnw-kind'],'potential');
  assert.match(badge.title,/not assigned or reserved/);
  mark(row,anchor,{kind:'assigned',blocked:true});
- assert.equal(badge.textContent,'\\u2620');
+ assert.equal(badge.textContent,'\u2620');
  assert.match(badge.title,/do not hit/i);
  mark(row,anchor,null);
  assert.equal(badge,null);
