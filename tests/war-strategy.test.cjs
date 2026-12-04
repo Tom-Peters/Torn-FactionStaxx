@@ -53,7 +53,7 @@ test('tactical radar displays dated and uncertain windows separately',()=>{
 });
 
 test('leadership command is decision-first with detailed panels still accessible',()=>{
- for(const marker of ['fs-command-decision','Member recommendations and readiness','Score, momentum and efficiency','Target allocation | ','Assessment reasoning and data sources','decision.append(review)','extraTools.append(shortcuts)'])assert.ok(src.includes(marker),marker);
+ for(const marker of ['fs-command-decision','Member recommendations and readiness','Full score, momentum and efficiency','Target allocation | ','Assessment reasoning and data sources','decision.append(review)','extraTools.append(shortcuts)'])assert.ok(src.includes(marker),marker);
  assert.ok(src.includes("mode==='war'&&commandAllowed||mode!=='war'&&readinessAllowed?'command':'mine'"));
 });
 test('personal queue projects only fresh allocation roles, with other observations separate',()=>{
