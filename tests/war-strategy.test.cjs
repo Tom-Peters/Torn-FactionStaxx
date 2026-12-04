@@ -69,7 +69,7 @@ test('Inner Circle command is action-first but keeps authorization, filters and 
  const w=src.slice(src.indexOf('function renderLiveWarCommand('),src.indexOf('function warLoadError('));
  for(const marker of [
   "'War command'",'fs-command-focus-scores','Our score','Enemy score','Difference',
-  "'Needs attention'",'Under repeated attack','Unmatched hitters',
+  "'Needs attention'",'Under repeated attack','Unmatched hitters',"['Unmatched hitters',data.allocation?.unmatched,'unmatched']",
   "'Reason: '+d.reasons[0]",'risk'+(d.risks.length',
   "membersSection=make('details'",'membersSummary.textContent=',
   "membersSection.open=true", 'prefs.membersOpen=true',
@@ -81,4 +81,9 @@ test('Inner Circle command is action-first but keeps authorization, filters and 
  ])assert.ok(w.includes(marker),marker);
  assert.ok(!w.includes('decision.append(shortcuts)'));
  assert.ok(!w.includes("make('small','Specialist coverage gaps',tile"));
+});
+
+test('unmatched hitter tile filters only verified unallocated attackers',()=>{
+ const block=src.slice(src.indexOf('function renderLiveWarCommand('),src.indexOf('function warLoadError('));
+ for(const term of ["const unmatched=m=>data?.allocation?.ready===true", "filter==='unmatched'&&unmatched(m)","unmatched:data.members.filter(unmatched).length", "tile.disabled=true;tile.title='Allocation has not been verified"]){assert.ok(block.includes(term),term);}
 });
