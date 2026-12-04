@@ -14,3 +14,17 @@ test('personal assignments and live reservations override recommendations withou
  assert.equal(p.reservation(null,3,false,now).blocked,null);
  assert.equal(p.reservation({reservation:false,claim:{mine:false,expires:500}},3,false,now).blocked,false);
 });
+
+test('Black Skull protection blocks personal recommendations even when reservation fields are incomplete',()=>{
+ const q=new Function(src.slice(src.indexOf('function fsNativeReservation('),src.indexOf('function fsPulseEnemy('))+'return {reservation:fsNativeReservation,signal:fsNativeSkullSignal,protect:fsNativeProtectedReservation,match:fsNativeAssignmentMatch}')();
+ const now=200000,rec={label:'Proven target',recommended:true,tone:'good'};
+ for(const intel of [{heavy:'assigned'},{skullTarget:'manual'},{skullTarget:'claimed',reservation:false,claim:{mine:true,expires:now-1}},{skullTarget:'assigned',reservation:false,assignmentRole:'primary',claim:{mine:false,expires:now+1000}}]){
+  const r=q.protect(q.reservation(intel,1,false,now),q.signal(intel,'ready',now));
+  assert.equal(r.blocked,true);assert.equal(q.match(rec,r).recommended,false);
+ }
+ for(const intel of [{skullTarget:'potential'},{skullTarget:'assigned',reservation:false,assignmentRole:'primary'},{skullTarget:'claimed',reservation:false,claim:{mine:true,expires:now+1000}}]){
+  const r=q.protect(q.reservation(intel,1,false,now),q.signal(intel,'ready',now));
+  assert.notEqual(r.blocked,true);assert.equal(q.match(rec,r).recommended,true);
+ }
+ assert.match(src,/reservation=enemy\?fsNativeProtectedReservation\(fsNativeReservation\(intel,[^\n]+skullSignal\):null,match=enemy\?/);
+});
