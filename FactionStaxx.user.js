@@ -5576,7 +5576,7 @@ function renderWarWorkspace(mode){
   for(const [id,v,label] of pinned){const control=button(label,main,()=>show(id,v));addNavigationIcon(control,({mine:'personal',command:'reports',enemy:'stats_all',skulls:'case_management'})[id],label);buttons.set(id+':'+v,control);}
   const more=make('details',null,main,'fs-war-more');moreSummary=make('summary','More',more);moreSummary.setAttribute('aria-label','More war tools');
   const menu=make('div',null,more,'fs-war-more-list');menu.style.cssText='display:flex;flex-wrap:wrap;gap:6px;max-height:320px;overflow:auto;padding:8px 0';
-  for(const section of sections)for(const [view,label] of section.views){if(pinnedKeys.has(section.id+':'+view))continue;button(section.label+' · '+label,menu,()=>{more.open=false;show(section.id,view)});}
+  for(const section of sections)for(const [view,label] of section.views){if(pinnedKeys.has(section.id+':'+view))continue;button(section.label+' - '+label,menu,()=>{more.open=false;show(section.id,view)});}
   if(allowedFeature('reports'))button('Combat history',menu,()=>{usualWarView=true;renderFeatureAccess();void selectFeature('reports')});
  }else{
   for(const section of sections){const control=button(section.label,main,()=>show(section.id));addNavigationIcon(control,({mine:'personal',command:'reports',enemy:'stats_all',skulls:'case_management',contribution:'leaderboard'})[section.id],section.label);buttons.set(section.id,control);}
