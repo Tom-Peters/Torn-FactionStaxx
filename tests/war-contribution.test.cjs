@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
 test('contribution view keeps official scores and traced respect distinct and gates leadership access',()=>{
  const code=src.slice(src.indexOf('function renderWarContribution('),src.indexOf('function periodButtons('));
- for(const t of ["v3('war-contribution'+(all?'?scope=all':'')","canViewWarReadiness(verified)","r?.phase?.warId!==warId","Points & attacks","Energy & flights","Same-faction attack E","Official minus traced","warViewNodes.contributionAll?.tick()","unknown values sorted last"])assert.ok(code.includes(t),t);
+ for(const t of ["v3('war-contribution'+(memberScope?'?scope=members':all?'?scope=all':'')","canViewWarReadiness(verified)","r?.phase?.warId!==warId","Points & attacks","Energy & flights","Same-faction attack E","Official minus traced","warViewNodes.contributionAll?.tick()","unknown values sorted last"])assert.ok(code.includes(t),t);
  assert.doesNotThrow(()=>new Function(src));assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
 
@@ -17,7 +17,9 @@ test('ordinary war members have just My War and Contribution with no More dropdo
  assert.deepEqual(sections.map(s=>s.id),['mine','contribution']);
  const block=src.slice(src.indexOf('function renderWarWorkspace('),src.indexOf('function refreshWarResources('));
  assert.ok(block.includes("const memberWar=!readinessAllowed&&!commandAllowed"));
- assert.ok(block.includes("['contribution','myContribution','Contribution']"));
+ assert.deepEqual(sections[1].views.map(v=>v[0]),['memberContribution','myContribution']);
+ assert.ok(block.includes("['contribution',contributionView,'Contribution']"));
+ assert.ok(block.includes("view[0]==='memberContribution'&&personal&&mode==='war'"));
  assert.ok(block.includes("if(secondary.length||!memberWar&&allowedFeature('reports'))"));
  assert.ok(block.includes("main.dataset.memberWar='true'"));
  assert.ok(src.includes('grid-template-columns:repeat(2,minmax(0,1fr))!important'));
