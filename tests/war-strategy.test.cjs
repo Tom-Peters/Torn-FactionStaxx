@@ -18,3 +18,13 @@ test('live command prioritises official scores and chain, and expands member det
  assert.match(w,/!confirm.checked\|\|!order.value\|\|!reason.value.trim\(\)/);
  assert.match(w,/if\(!live\(\)\|\|mutating\|\|busy\|\|!data\?\.summary\)return/);
 });
+
+test('live strategy distinguishes immediate distinct command-ready coverage and blocks unverified push drafts',()=>{
+ const block=src.slice(src.indexOf('function drawStrategy(){'),src.indexOf('function updateChainClock(){'));
+ assert.ok(block.includes("['Push-ready matches',o.commandDistinct]"));
+ assert.ok(block.includes("Immediate targets: "));
+ assert.ok(block.includes("Distinct immediate matches: "));
+ assert.ok(block.includes("Number.isSafeInteger(o.commandDistinct)&&o.commandDistinct>=3"));
+ assert.ok(block.includes("Number.isSafeInteger(data.strategy.opportunities?.commandDistinct)&&data.strategy.opportunities.commandDistinct>=3"));
+ assert.ok(block.includes("Push coverage not verified"));
+});
