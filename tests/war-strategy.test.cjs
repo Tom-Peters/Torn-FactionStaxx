@@ -47,3 +47,7 @@ test('leadership shows contention and post-attack rechecks as distinct metrics',
 test('chain coverage shows advisory shortlist and suppresses expired intelligence',()=>{
  for(const marker of ['fs-chain-coverage','Regular hitters with distinct targets','No milestone ownership or order is assigned','data.allocation.asOf>60000','Median '])assert.ok(src.includes(marker),marker);
 });
+
+test('tactical radar displays dated and uncertain windows separately',()=>{
+ for(const marker of ['Upcoming opportunity radar','Strongest dated review window','Uncertain arrivals','Historical activity context','Each 15-minute bucket is independent','Future enemy movements unknown','Upcoming dated opportunities'])assert.ok(src.includes(marker),marker);
+});
