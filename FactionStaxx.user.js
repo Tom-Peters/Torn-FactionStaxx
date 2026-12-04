@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.188
+// @version      0.5.189
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.188: Distinguish pace and held-lead forecasts, show remaining lead and recover inferred targets.
+// Release 0.5.189: Recover inferred opening targets when confirmed war data becomes available.
 (function(){
 'use strict';
-const fsVersion='0.5.188';
+const fsVersion='0.5.189';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -9687,6 +9687,19 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   if(net===null&&score&&Math.abs(score.gap)===shown.lead){net=score.gap;ours=score.ours;theirs=score.theirs;}
   return {net,ours,theirs,target:shown.target,lead:shown.lead,nativeSigned};
  }
+ function fsFinishOpeningChoice(opening,confirmed,nativeTarget,apiTarget,steps,factor){
+  const valid=n=>Number.isFinite(n)&&n>0;
+  if(steps===0){
+   if(valid(nativeTarget))return {opening:nativeTarget,confirmed:true};
+   if(valid(apiTarget))return {opening:apiTarget,confirmed:true};
+  }
+  if(confirmed||!valid(nativeTarget)||!(factor>0))return {opening,confirmed};
+  if(valid(apiTarget)&&Math.abs(apiTarget*factor-nativeTarget)<=1)return {opening:apiTarget,confirmed:true};
+  // An inferred opening target can drift as Torn rounds subsequent reductions.
+  // Re-anchor only estimates, never an already confirmed opening target.
+  if(!valid(opening)||Math.abs(opening*factor-nativeTarget)>1)return {opening:nativeTarget/factor,confirmed:false};
+  return {opening,confirmed:false};
+ }
  function fsFinishForecast(score,now){
   const w=verified?.war,key=fsLiveContext(),start=score?.start>0?score.start*1000:w?.startAt;
   if(!key||!Number.isFinite(start)||start<=0||now<start)return {text:'Awaiting war start'};
@@ -9702,13 +9715,8 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   fsFinishPaceSamples=fsWarPaceSamples(fsFinishPaceSamples,snapshot,sampleAt,now);
   const shared=fsFinishSharedMomentum.key===fsNativeCombatKey()?fsSharedWarPace(fsFinishSharedMomentum.data,now,snapshot,fsFinishPaceSamples):null;
   const pace=fsWarPace(fsFinishPaceSamples,now,snapshot)??shared;
-  if(native){
-   if(steps===0){fsFinishOpening=native.target;fsFinishOpeningConfirmed=true;}
-   else if(factor>0&&!fsFinishOpening){
-    if(score?.target>0&&Math.abs(score.target*factor-native.target)<=1){fsFinishOpening=score.target;fsFinishOpeningConfirmed=true;}
-    else {fsFinishOpening=native.target/factor;fsFinishOpeningConfirmed=false;}
-   }
-  }else if(steps===0&&score?.target>0){fsFinishOpening=score.target;fsFinishOpeningConfirmed=true;}
+  const opening=fsFinishOpeningChoice(fsFinishOpening,fsFinishOpeningConfirmed,native?.target,score?.target,steps,factor);
+  fsFinishOpening=opening.opening;fsFinishOpeningConfirmed=opening.confirmed;
   const result={snapshot,pace,target:native?.target??(fsFinishOpening?fsFinishOpening*factor:null),nextDecay:steps<100?start+(24+steps)*fsFinishHour:null};
   if(Number.isFinite(result.target)&&snapshot){result.oursNeeded=Math.max(0,Math.ceil(result.target-snapshot.gap));result.theirsNeeded=Math.max(0,Math.ceil(result.target+snapshot.gap));}
   if(native&&fsFinishOpening&&Math.abs(fsFinishOpening*factor-native.target)>1)return {...result,text:'Check war rules'};
