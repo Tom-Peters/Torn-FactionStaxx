@@ -53,7 +53,7 @@ test('tactical radar displays dated and uncertain windows separately',()=>{
 });
 
 test('leadership command is decision-first with detailed panels still accessible',()=>{
- for(const marker of ['fs-command-decision','Member recommendations and readiness','Score, momentum and efficiency','Target allocation | ','Assessment reasoning and data sources','decision.append(review)','decision.append(shortcuts)'])assert.ok(src.includes(marker),marker);
+ for(const marker of ['fs-command-decision','Member recommendations and readiness','Score, momentum and efficiency','Target allocation | ','Assessment reasoning and data sources','decision.append(review)','extraTools.append(shortcuts)'])assert.ok(src.includes(marker),marker);
  assert.ok(src.includes("mode==='war'&&commandAllowed||mode!=='war'&&readinessAllowed?'command':'mine'"));
 });
 test('personal queue projects only fresh allocation roles, with other observations separate',()=>{
@@ -63,4 +63,22 @@ test('personal queue projects only fresh allocation roles, with other observatio
  assert.equal(queue(data,now+61000).primary.length,0);assert.equal(queue(data,now+121000).fresh,false);
  assert.equal(queue({...data,allocation:null},now).primary.length,3);
  assert.ok(src.includes("allowAttack&&shownOrder==='attack'&&projection.fresh"));
+});
+
+test('Inner Circle command is action-first but keeps authorization, filters and confirmation',()=>{
+ const w=src.slice(src.indexOf('function renderLiveWarCommand('),src.indexOf('function warLoadError('));
+ for(const marker of [
+  "'War command'",'fs-command-focus-scores','Our score','Enemy score','Difference',
+  "'Needs attention'",'Under repeated attack','Unmatched hitters',
+  "'Reason: '+d.reasons[0]",'risk'+(d.risks.length',
+  "membersSection=make('details'",'membersSummary.textContent=',
+  "membersSection.open=true", 'prefs.membersOpen=true',
+  'if(!data?.summary||!membersSection.open)return',
+  "const extraTools=detail('tools','Other war tools')",
+  "if(d.chainPlan?.urgency==='critical')chainDetail.open=true",
+  "strategyBox.after(orderStatus)",
+  'confirm.checked=false', 'if(!confirm.checked||!order.value||!reason.value.trim()'
+ ])assert.ok(w.includes(marker),marker);
+ assert.ok(!w.includes('decision.append(shortcuts)'));
+ assert.ok(!w.includes("make('small','Specialist coverage gaps',tile"));
 });
