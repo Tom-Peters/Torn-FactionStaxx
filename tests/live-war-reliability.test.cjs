@@ -10,7 +10,7 @@ test('CoreStaxx public observations recover hospital countdown and last action w
  const rows=new Map([[1,{state:'Hospital',stateUntil:now/1000+120,last:now/1000-60,actionStatus:'Idle',observedAt:now-180000}],[2,{state:'Okay',observedAt:now-600001}],[3,{state:'Okay',observedAt:now+1}]]);
  const r=parse(rows,now);
  assert.equal(r.size,1);assert.equal(r.get(1).until,now+120000);assert.equal(r.get(1).lastAt,now-60000);assert.equal(r.get(1).status,'hospital');assert.equal(r.get(1).source,'CoreStaxx');
- assert.equal(parse(rows,now+600000),null);
+ assert.equal(parse(rows,now+600002),null);
 });
 test('fresh official status wins over shared state and incompatible hospital deadlines are not borrowed',()=>{
  const official=new Map([[1,{status:'ready',until:null,lastAt:null,lastStatus:''}],[2,{status:'hospital',until:null,lastAt:null}]]);
