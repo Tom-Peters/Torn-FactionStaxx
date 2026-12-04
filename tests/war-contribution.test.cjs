@@ -36,15 +36,26 @@ test('ordinary members receive rankable native squad figures without leadership 
  assert.ok(src.includes('allScope=Boolean(fsNativeMemberData(now))||canViewWarReadiness(verified)||Boolean(impacts?.size)'));
 });
 
-test('fresh permission-filtered member tallies take precedence over the native roster cache',()=>{
+test('fresh member-safe contribution rows merge missing roster players without overwriting trusted figures',()=>{
  const a=src.indexOf('function fsNativeImpactRows('),b=src.indexOf('async function fsPollNativeImpact(',a);
- const native=new Map([[1,{name:'fallback'}]]),shared=()=>({friendly:native}),key=()=> 'war:members';
- const map=new Map([[1,{conceded:{respect:19},netRespect:8,war:{hits:4}}]]);
  const make=new Function('fsNativeMemberData','fsNativeImpactKey','fsNativeImpact',src.slice(a,b)+'return fsNativeImpactRows');
- const live=make(shared,key,{key:'war:members',at:100000,rows:map});
- assert.equal(live(100100),map);
- const old=make(shared,key,{key:'war:members',at:100000,rows:map});
- assert.equal(old(230001),native);
- const none=make(()=>null,key,{key:'war:members',at:100000,rows:new Map()});
- assert.equal(none(100100),null);
+ const native=new Map([[1,{name:'older 1',war:{hits:1}}],[2,{name:'missing from projection',war:{hits:3}}]]);
+ const projected=new Map([[1,{name:'fresh 1',conceded:{respect:19},netRespect:8,war:{hits:4}}]]);
+ const shared=()=>({friendly:native}),key=()=> 'war:members';
+ const live=make(shared,key,{key:'war:members',at:100000,rows:projected});
+ const rows=live(100100);
+ assert.deepEqual([...rows.keys()],[1,2]);
+ assert.equal(rows.get(1),projected.get(1),'fresh contribution must win on overlapping IDs');
+ assert.equal(rows.get(2),native.get(2),'missing player must remain in the comparison');
+ assert.equal(native.get(1).war.hits,1,'shared roster cache must not be mutated');
+ const expired=make(shared,key,{key:'war:members',at:100000,rows:projected});
+ assert.equal(expired(230001),native,'expired projection cannot be used');
+ const wrongScope=make(shared,key,{key:'war:all',at:100000,rows:projected});
+ assert.equal(wrongScope(100100),native,'wrong permission scope cannot leak values');
+ const noShared=make(()=>null,key,{key:'war:members',at:100000,rows:projected});
+ assert.equal(noShared(100100),projected,'projection must work when roster is unavailable');
+ const empty=make(shared,key,{key:'war:members',at:100000,rows:new Map()});
+ assert.equal(empty(100100),native,'empty projection must not remove roster data');
+ const missing=make(()=>null,key,{key:'war:members',at:100000,rows:new Map()});
+ assert.equal(missing(100100),null,'unknown evidence must not be reported as zero');
 });
