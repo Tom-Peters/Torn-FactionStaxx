@@ -35,3 +35,13 @@ test('toolbar distinguishes pace from unchanged-lead scenarios and does not show
  assert.equal(short({side:'Win',end:start-1},start).mode,'unknown');
  assert.equal(short({text:'Tied'},start).text,'Tied');
 });
+
+test('inferred opening target can recover confirmation and rounding drift without overwriting confirmed target',()=>{
+ const choice=new Function(src.slice(src.indexOf('function fsFinishOpeningChoice('),src.indexOf('function fsFinishForecast('))+'return fsFinishOpeningChoice')();
+ assert.deepEqual(choice(null,false,5000,null,50,.5),{opening:10000,confirmed:false});
+ assert.deepEqual(choice(10000,false,4900,10000,51,.49),{opening:10000,confirmed:true});
+ assert.deepEqual(choice(10000,false,4802,null,52,.48),{opening:4802/.48,confirmed:false});
+ assert.deepEqual(choice(10000,true,4802,null,52,.48),{opening:10000,confirmed:true});
+ assert.deepEqual(choice(null,false,null,10000,0,1),{opening:10000,confirmed:true});
+ assert.deepEqual(choice(10000,false,1,null,100,0),{opening:10000,confirmed:false});
+});
