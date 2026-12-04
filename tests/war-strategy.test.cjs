@@ -51,3 +51,16 @@ test('chain coverage shows advisory shortlist and suppresses expired intelligenc
 test('tactical radar displays dated and uncertain windows separately',()=>{
  for(const marker of ['Upcoming opportunity radar','Strongest dated review window','Uncertain arrivals','Historical activity context','Each 15-minute bucket is independent','Future enemy movements unknown','Upcoming dated opportunities'])assert.ok(src.includes(marker),marker);
 });
+
+test('leadership command is decision-first with detailed panels still accessible',()=>{
+ for(const marker of ['fs-command-decision','Member recommendations and readiness','Score, momentum and efficiency','Target allocation | ','Assessment reasoning and data sources','decision.append(review)','decision.append(shortcuts)'])assert.ok(src.includes(marker),marker);
+ assert.ok(src.includes("mode==='war'&&commandAllowed||mode!=='war'&&readinessAllowed?'command':'mine'"));
+});
+test('personal queue projects only fresh allocation roles, with other observations separate',()=>{
+ const start=src.indexOf('function fsPersonalQueue('),end=src.indexOf('function renderPersonalWarAdvice(',start),queue=new Function(src.slice(start,end)+'return fsPersonalQueue')();
+ const now=2000000000000,data={enemyAt:now,targets:[{id:1},{id:2},{id:3}],allocation:{source:'coordinated',asOf:now,primary:{id:3},backups:[{id:2}]}};
+ assert.deepEqual(queue(data,now).primary.map(t=>[t.id,t.queueRole]),[[3,'Primary'],[2,'Backup']]);assert.deepEqual(queue(data,now).other.map(t=>t.id),[1]);
+ assert.equal(queue(data,now+61000).primary.length,0);assert.equal(queue(data,now+121000).fresh,false);
+ assert.equal(queue({...data,allocation:null},now).primary.length,3);
+ assert.ok(src.includes("allowAttack&&shownOrder==='attack'&&projection.fresh"));
+});

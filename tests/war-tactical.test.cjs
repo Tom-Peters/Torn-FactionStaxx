@@ -12,7 +12,7 @@ test('tactical windows keep a focused summary, chronological events and per-wind
  assert.match(w,/openByWindow.set\(displayed,new Set/);
  assert.match(w,/openByWindow.get\(selected\)/);
  assert.match(w,/\[\.\.\.w.events\].sort\(\(a,b\)=>\(a.earliest\?\?Infinity\)-\(b.earliest\?\?Infinity\)\)/);
- assert.match(w,/events.open=w.eventCount>0/);
+ assert.match(w,/events.open=false/);assert.ok(w.includes('Compare horizons and target coverage'));
  assert.match(w,/Detailed energy and activity coverage/);
  assert.match(w,/warEvidenceNote\(r\)/);
 });
