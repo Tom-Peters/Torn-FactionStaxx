@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.175
+// @version      0.5.176
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.175: Show provisional friendly net when earned points exist but given points were not reported.
+// Release 0.5.176: Display server-classified potential Black Skull targets to Members, distinctly from reserved targets.
 (function(){
 'use strict';
-const fsVersion='0.5.175';
+const fsVersion='0.5.176';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -10005,8 +10005,9 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  // Black Skull targets are protected for ordinary members; the online
  // turtle warning requires a fresh observation plus Torn's ready status.
  function fsNativeSkullSignal(intel,status,now){
-  const kind=['assigned','manual','claimed'].includes(intel?.skullTarget)?intel.skullTarget:intel?.heavy==='assigned'?'assigned':null;
+  const kind=['assigned','manual','claimed','potential'].includes(intel?.skullTarget)?intel.skullTarget:intel?.heavy==='assigned'?'assigned':intel?.heavy==='potential'?'potential':null;
   if(!kind)return null;
+  if(kind==='potential')return {kind,turtle:false,blocked:null,label:'POTENTIAL BLACK SKULL - NOT RESERVED'};
   const authorised=intel?.reservation===false&&(intel?.assignmentRole==='primary'||intel?.claim?.mine===true);
   const fresh=Number.isFinite(intel?.observedAt)&&intel.observedAt<=now&&now-intel.observedAt<=90000;
   const turtle=fresh&&intel?.actionStatus==='Online'&&status==='ready'&&!authorised;
@@ -10017,8 +10018,9 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const existing=row.querySelector('.fsnw-skull-mark');
   if(!signal||!anchor){existing?.remove();return;}
   const badge=existing||document.createElement('span');
-  if(!existing){badge.className='fsnw-skull-mark';badge.textContent='\u2620';anchor.insertAdjacentElement('afterend',badge);}
-  const label=signal.blocked?'Black Skull protected target - do not hit':'Black Skull - your authorised target';
+  if(!existing){badge.className='fsnw-skull-mark';anchor.insertAdjacentElement('afterend',badge);}
+  const candidate=signal.kind==='potential';badge.textContent=candidate?'\u2620?':'\u2620';badge.setAttribute('data-fsnw-kind',signal.kind);
+  const label=candidate?'Potential Black Skull target (strength evidence only; not assigned or reserved)':signal.blocked?'Black Skull protected target - do not hit':'Black Skull - your authorised target';
   if(badge.title!==label)badge.title=label;
   badge.setAttribute('aria-label',label);
  }
@@ -10158,7 +10160,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
     if(enemy){setChip('presence',presence,online?'fsnw-online':'fsnw-presence','Last reported action');
     setChip('bss',fsCombatPref('ff')?'FFS '+(data?.total!=null?'~'+fsCombatTotal(data.total)+(stale?'*':''):mark):'BSE OFF',stale?'fsnw-stale':'','Estimated total battle stats, not BSS'+(stale?' (stale)':''));
     setChip('ff',fsCombatPref('ff')?'FF '+(data?.ff!=null?data.ff.toFixed(2)+(stale?'*':data.ff>3?' !':''):mark):'FF OFF',stale?'fsnw-stale':data?.ff>4.5?'fsnw-ff-danger':data?.ff>3?'fsnw-ff-risk':'','Personal uncapped FFScouter estimate');
-     const heavy=intel?.heavy==='assigned'||intel?.heavy==='potential';row.classList.toggle('fsnw-heavy-target',heavy);
+     const heavy=Boolean(intel?.skullTarget)||intel?.heavy==='assigned'||intel?.heavy==='potential';row.classList.toggle('fsnw-heavy-target',heavy);
      const enemyScore=fsLiveValue('score',now,120000)?.theirs;row.classList.toggle('fsnw-scorer',Number.isFinite(earned)&&Number.isFinite(enemyScore)&&enemyScore>0&&earned>=enemyScore*.12);
      setChip('points',fsNativeImpactNumber(earned),'','Official native war points');
      setChip('recent',fsNativeImpactNumber(intel?.outgoing),intel?.recentHits>0?'fsnw-given':'','Captured current-war attacks; red indicates recent successful hits');
