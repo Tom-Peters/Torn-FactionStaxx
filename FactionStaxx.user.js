@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.180
+// @version      0.5.181
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.180: Compact live-war status bar, single-row shortcuts and expandable secondary telemetry.
+// Release 0.5.181: Restore live flight countdowns and member-safe estimated arrival windows.
 (function(){
 'use strict';
-const fsVersion='0.5.180';
+const fsVersion='0.5.181';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -9398,8 +9398,8 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   if(!official)return shared;if(!shared)return official;
   const result=new Map(shared);
   for(const [id,p] of official){
-   const fallback=shared.get(id);
-   result.set(id,{...p,until:p.until??(p.status===fallback?.status?fallback.until:null),lastAt:p.lastAt??fallback?.lastAt??null,lastStatus:p.lastStatus||fallback?.lastStatus||'',location:p.location||fallback?.location||'',destination:p.destination||fallback?.destination||''});
+   const fallback=shared.get(id),same=p.status===fallback?.status,place=fsNativePlace(p),other=fsNativePlace(fallback),compatible=same&&(p.status!=='away'||(place.country===other.country&&place.phase===other.phase));
+   result.set(id,{...p,until:p.until??(compatible?fallback.until:null),lastAt:p.lastAt??fallback?.lastAt??null,lastStatus:p.lastStatus||fallback?.lastStatus||'',location:p.location||(same?fallback?.location:'')||'',destination:p.destination||(compatible?fallback?.destination:'')||''});
   }
   return result;
  }
@@ -9983,10 +9983,15 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   }catch{if(fsNativeEnemyKey()===key){fsNativeEnemyIntel.fresh=false;fsNativeEnemyIntel.rows=new Map();}}
   finally{fsNativeEnemyBusy=false;if(fsNativeEnemyKey()===key)fsSyncNativeCombat();}
  }
- function fsNativeArrival(intel,place,now){
-  const a=intel?.arrival,destination=fsCountryName(intel?.destination);
-  if(place.phase!=='flight'||!destination||destination!==place.country||!Number.isFinite(a?.earliest)||!Number.isFinite(a?.latest)||a.earliest<=0||a.latest<a.earliest||a.latest<=now||a.latest>8640000000000000||!Number.isFinite(a.at)||a.at>now||now-a.at>12*3600000)return '';
-  const clock=t=>new Date(t).toISOString().slice(11,16);
+ function fsNativeArrivalWindow(intel,place,now){
+   const a=intel?.arrival,destination=fsCountryName(intel?.destination);
+   if(place.phase!=='flight'||!destination||destination!==place.country||!Number.isFinite(a?.earliest)||!Number.isFinite(a?.latest)||a.earliest<=0||a.latest<a.earliest||a.latest<=now||a.latest>8640000000000000||!Number.isFinite(a.at)||a.at>now||now-a.at>360000)return null;
+   return a;
+  }
+  function fsNativeArrival(intel,place,now){
+   const a=fsNativeArrivalWindow(intel,place,now),destination=fsCountryName(intel?.destination);
+   if(!a)return '';
+   const clock=t=>new Date(t).toISOString().slice(11,16);
   const nextDay=new Date(a.latest).toISOString().slice(0,10)!==new Date(a.earliest).toISOString().slice(0,10);
   return 'To '+destination+' | Est. lands '+clock(a.earliest)+(a.latest===a.earliest?'':'\u2013'+clock(a.latest)+(nextDay?' (+day)':''))+' TCT';
  }
@@ -10176,14 +10181,17 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   }
   list.prepend(legend);
  }
- function fsNativeFlightCountdown(p,now){
-  if(fsNativePlace(p).phase!=='flight'||!Number.isFinite(p?.until)||p.until<=0)return null;
-  const minutes=Math.ceil((p.until-now)/60000);
-  if(minutes<=0)return 'Due / refresh';
-  const h=Math.floor(minutes/60),m=minutes%60;
-  return '~'+(h?h+'h ':'')+m+'m';
- }
- function fsAvailabilityCountryGroups(entries,own,original){
+ function fsNativeFlightCountdown(p,now,intel=null){
+   const place=fsNativePlace(p);
+   if(place.phase!=='flight')return null;
+   const duration=at=>{const minutes=Math.max(0,Math.ceil((at-now)/60000)),h=Math.floor(minutes/60),m=minutes%60;return (h?h+'h ':'')+m+'m';};
+   const a=fsNativeArrivalWindow(intel,place,now);
+   if(a)return '~'+duration(a.earliest)+(Math.max(0,Math.ceil((a.earliest-now)/60000))!==Math.ceil((a.latest-now)/60000)?'-'+duration(a.latest):'');
+   if(!Number.isFinite(p?.until)||p.until<=0)return null;
+   if(p.until<=now)return 'Due / refresh';
+   return '~'+duration(p.until);
+  }
+  function fsAvailabilityCountryGroups(entries,own,original){
   const ranked=entries.slice().sort((a,b)=>fsAvailabilityCompare(a.live,b.live,original.get(a.row)-original.get(b.row)));
   const away=ranked.filter(e=>e.live.status==='away');
   const countryCompare=(a,b)=>a===b?0:a===own?-1:b===own?1:a==='Unknown'?1:b==='Unknown'?-1:a.localeCompare(b);
@@ -10275,9 +10283,9 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
     const presence=online?'ONLINE':last===null?'Seen unavailable':last<1?'Seen now':last<60?'Seen '+last+'m':last<1440?'Seen '+Math.floor(last/60)+'h':'Seen '+Math.floor(last/1440)+'d';
     const data=enemy&&fsCombatPref('ff')?fsFFEstimate(id,now):null,stale=fsFFStale(data,now),mark=fsFFMark(data,validApiKey(fsFFKey()),fsFFError),impact=enemy?null:impacts?.get(id),earned=fsNativeEarned(row);
     const statusVariant='fsnw-status '+(hospital?'fsnw-hospital '+(hospital.tier==='soon'?'fsnw-soon':hospital.tier==='warning'?'fsnw-warning':''):'');
-    const flight=status==='away'?fsNativeFlightCountdown(p,now):null, intel=enemy?enemyIntel?.get(id):null;const skullSignal=enemy?fsNativeSkullSignal(intel,status,now):null;if(skullSignal?.turtle)skullOnline++;row.classList.toggle('fsnw-skull-online',!!skullSignal?.turtle);row.classList.toggle('fsnw-skull-protected',!!skullSignal?.blocked);if(enemy)fsNativeSkullBadge(row,a,skullSignal);
-    const arrival=enemy&&status==='away'?fsNativeArrival(intel,place,now):'';
-    setChip('status',skullSignal?.turtle?'TURTLE':skullSignal?.blocked?'NO HIT':hospital?(expanded&&hospital.seconds>0?'H '+fsLiveClock(hospital.seconds):hospital.text):flight||(!enemy&&status==='ready'?presence:tag),statusVariant,hospital?.seconds>0?'Hospital release in '+fsLiveClock(hospital.seconds)+(hospital.source==='native'?' (native Torn timer)':' (API estimate)')+'; verify availability before acting':flight?'API status timer for '+place.country+'; arrival not guaranteed':'Native Torn status; verify availability before acting');
+    const intel=enemy?enemyIntel?.get(id):null,flight=status==='away'?fsNativeFlightCountdown(p,now,intel):null;const skullSignal=enemy?fsNativeSkullSignal(intel,status,now):null;if(skullSignal?.turtle)skullOnline++;row.classList.toggle('fsnw-skull-online',!!skullSignal?.turtle);row.classList.toggle('fsnw-skull-protected',!!skullSignal?.blocked);if(enemy)fsNativeSkullBadge(row,a,skullSignal);
+    const arrival=enemy&&status==='away'&&place.phase==='flight'?(flight?'ETA '+flight:'ETA unknown'):'';const arrivalDetail=enemy&&status==='away'?fsNativeArrival(intel,place,now):'';
+    setChip('status',skullSignal?.turtle?'TURTLE':skullSignal?.blocked?'NO HIT':hospital?(expanded&&hospital.seconds>0?'H '+fsLiveClock(hospital.seconds):hospital.text):flight||(!enemy&&status==='ready'?presence:tag),statusVariant,hospital?.seconds>0?'Hospital release in '+fsLiveClock(hospital.seconds)+(hospital.source==='native'?' (native Torn timer)':' (API estimate)')+'; verify availability before acting':flight?'Estimated flight timer for '+place.country+'; arrival not guaranteed'+(arrivalDetail?' | '+arrivalDetail:''):'Native Torn status; verify availability before acting');
     if(enemy){setChip('presence',presence,online?'fsnw-online':'fsnw-presence','Last reported action');
     setChip('bss',fsCombatPref('ff')?'FFS '+(data?.total!=null?'~'+fsCombatTotal(data.total)+(stale?'*':''):mark):'BSE OFF',stale?'fsnw-stale':'','Estimated total battle stats, not BSS'+(stale?' (stale)':''));
     setChip('ff',fsCombatPref('ff')?'FF '+(data?.ff!=null?data.ff.toFixed(2)+(stale?'*':data.ff>3?' !':''):mark):'FF OFF',stale?'fsnw-stale':data?.ff>4.5?'fsnw-ff-danger':data?.ff>3?'fsnw-ff-risk':'','Personal uncapped FFScouter estimate');
@@ -10286,7 +10294,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
      setChip('points',fsNativeImpactNumber(earned),'','Official native war points');
      setChip('recent',fsNativeImpactNumber(intel?.outgoing),intel?.recentHits>0?'fsnw-given':'','Captured current-war attacks; red indicates recent successful hits');
      const evidence=fsNativeEvidenceTone(match,history,data,stale,reservation,skullSignal);if(evidence)row.dataset.fsEvidenceTone=evidence;else delete row.dataset.fsEvidenceTone;
-      const line=bar.querySelector('.fsnw-arrival-line'),summary=[skullSignal?.kind==='potential'?'Potential Black Skull':skullSignal?.label,skullSignal?null:reservation.label,match.label||((evidence==='danger'||evidence==='review')&&Number.isFinite(data?.ff)&&data.ff>3&&!stale?'High FF estimate':''),history&&(history.wins||history.losses||history.draws)?history.wins+'W/'+history.losses+'L/'+history.draws+'S':'',arrival].filter(Boolean).join(' | ');line.hidden=!summary;if(line.textContent!==summary)line.textContent=summary;line.dataset.tone=evidence||reservation.tone||match.tone;row.classList.toggle('fsnw-arriving',Boolean(summary));
+      const line=bar.querySelector('.fsnw-arrival-line'),summary=[arrival,skullSignal?.kind==='potential'?'Potential Black Skull':skullSignal?.label,skullSignal?null:reservation.label,match.label||((evidence==='danger'||evidence==='review')&&Number.isFinite(data?.ff)&&data.ff>3&&!stale?'High FF estimate':''),history&&(history.wins||history.losses||history.draws)?history.wins+'W/'+history.losses+'L/'+history.draws+'S':''].filter(Boolean).join(' | ');line.hidden=!summary;if(line.textContent!==summary)line.textContent=summary;line.dataset.tone=evidence||reservation.tone||match.tone;row.classList.toggle('fsnw-arriving',Boolean(summary));
     }else{
      const skull=impact?.skull===true;row.classList.toggle('fsnw-skull',skull);if(!conflict&&fsNativeSkullsOnly&&!skull)row.classList.add('fs-native-hidden');
      setChip('earned',fsNativeImpactNumber(earned),'','Official native score earned');
@@ -10300,7 +10308,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
     }
     const detail=bar.querySelector('.fsnw-expanded-detail');detail.hidden=!expanded;
     if(expanded){const name=detail.querySelector('.fsnw-name'),facts=detail.querySelector('.fsnw-facts'),nameText=(a?.textContent||'Player').trim()+' ['+id+']';if(name.textContent!==nameText)name.textContent=nameText;
-     const factsText=[p?.description||'Status detail unavailable','Location: '+place.country+(place.phase==='flight'?' (destination)':''),flight?'Travel timer: '+flight:'',last===null?'Last action unknown':'Last action '+last+'m ago',...(enemy?[fsPersonalHistoryText(history,personal),reservation?.detail||'',match?.label||'',data?.total!=null?'Estimated total '+data.total.toLocaleString('en-GB'):'Stats unknown',data?.ff!=null?'Personal FF '+data.ff.toFixed(2)+(stale?' (stale)':''):'FF unknown',arrival,intel?.heavy==='assigned'?'Black Skull assigned':intel?.heavy==='potential'?'Potential heavy target':'',Number.isFinite(intel?.recentHits)?intel.recentHits+' captured hits / 5m':'']:['Official earned: '+fsNativeImpactNumber(earned),'Traced given: '+fsNativeImpactNumber(impact?.conceded?.respect),'Net: '+fsNativeImpactNumber(fsNativeFriendlyNet(row,impact).value)+(fsNativeFriendlyNet(row,impact).assumed?' (provisional, assumes no given points)':''),impact?'Captured encounters only':'Contribution unavailable or permission restricted'])].filter(Boolean).join(' | ');if(facts.textContent!==factsText)facts.textContent=factsText;
+     const factsText=[p?.description||'Status detail unavailable','Location: '+place.country+(place.phase==='flight'?' (destination)':''),flight?'Travel timer: '+flight:'',last===null?'Last action unknown':'Last action '+last+'m ago',...(enemy?[fsPersonalHistoryText(history,personal),reservation?.detail||'',match?.label||'',data?.total!=null?'Estimated total '+data.total.toLocaleString('en-GB'):'Stats unknown',data?.ff!=null?'Personal FF '+data.ff.toFixed(2)+(stale?' (stale)':''):'FF unknown',arrivalDetail||arrival,intel?.heavy==='assigned'?'Black Skull assigned':intel?.heavy==='potential'?'Potential heavy target':'',Number.isFinite(intel?.recentHits)?intel.recentHits+' captured hits / 5m':'']:['Official earned: '+fsNativeImpactNumber(earned),'Traced given: '+fsNativeImpactNumber(impact?.conceded?.respect),'Net: '+fsNativeImpactNumber(fsNativeFriendlyNet(row,impact).value)+(fsNativeFriendlyNet(row,impact).assumed?' (provisional, assumes no given points)':''),impact?'Captured encounters only':'Contribution unavailable or permission restricted'])].filter(Boolean).join(' | ');if(facts.textContent!==factsText)facts.textContent=factsText;
      detail.querySelector('[data-action="profile"]').href='profiles.php?XID='+id;const attack=detail.querySelector('[data-action="attack"]');attack.href='loader.php?sid=attack&user2ID='+id;attack.hidden=!enemy||status!=='ready'||warMode(verified.war)!=='war'||reservation?.blocked===true;row.style.setProperty('--fsnw-expanded-height',Math.max(90,36+Math.ceil(bar.scrollHeight)+5)+'px');
     }else row.style.removeProperty('--fsnw-expanded-height');
     const rect=row.getBoundingClientRect();if(enemy&&fsCombatTarget(id)&&rect.height>0&&rect.bottom>=-300&&rect.top<window.innerHeight+600)visibleIds.push(id);
