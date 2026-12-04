@@ -10,3 +10,28 @@ test('contribution view keeps official scores and traced respect distinct and ga
 test('energy mix preserves unknown categories and known zero values',()=>{
  const i=src.indexOf('function fsContributionEnergyMix('),j=src.indexOf('\nfunction renderWarContribution(',i);const mix=new Function(src.slice(i,j)+';return fsContributionEnergyMix')();const p={war:{energy:100},outside:{energy:0},friendly:{energy:25},unknown:{energy:null}};const r=mix(p);assert.equal(r.total,125);assert.equal(r.complete,false);assert.equal(r.known.length,3);assert.equal(mix({}).known.length,0);assert.equal(mix({...p,unknown:{energy:0}}).complete,true);
 });
+
+test('ordinary war members have just My War and Contribution with no More dropdown',()=>{
+ const index=src.indexOf('function warWorkspaceSections('),end=src.indexOf('let warWorkspaceSelection',index);
+ const sections=new Function(src.slice(index,end)+'return warWorkspaceSections')()('war',true,false,false);
+ assert.deepEqual(sections.map(s=>s.id),['mine','contribution']);
+ const block=src.slice(src.indexOf('function renderWarWorkspace('),src.indexOf('function refreshWarResources('));
+ assert.ok(block.includes("const memberWar=!readinessAllowed&&!commandAllowed"));
+ assert.ok(block.includes("['contribution','myContribution','Contribution']"));
+ assert.ok(block.includes("if(secondary.length||!memberWar&&allowedFeature('reports'))"));
+ assert.ok(block.includes("main.dataset.memberWar='true'"));
+ assert.ok(src.includes('grid-template-columns:repeat(2,minmax(0,1fr))!important'));
+});
+test('ordinary members receive rankable native squad figures without leadership access',()=>{
+ const start=src.indexOf('function fsNativeImpactKey('),end=src.indexOf('function fsNativeImpactRows(',start);
+ const factory=new Function('fsLiveContext','verified','session','canViewWarReadiness',src.slice(start,end)+'return fsNativeImpactKey');
+ const context=()=> '57819:99',verified={permissions:['war']},session={token:'test'};
+ assert.match(factory(context,verified,session,()=>false)(),/:members$/);
+ assert.match(factory(context,verified,session,()=>true)(),/:all$/);
+ assert.equal(factory(context,{permissions:[]},session,()=>false)(),'');
+ const block=src.slice(src.indexOf('async function fsPollNativeImpact('),src.indexOf('function fsNativeEarned('));
+ assert.ok(block.includes("all?'?scope=all':'?scope=members'"));
+ assert.ok(block.includes('response.contribution.rows.filter(p=>validId(Number(p.id)))'));
+ assert.ok(!block.includes('Number(p.id)===Number(owner)'));
+ assert.ok(src.includes('allScope=Boolean(fsNativeMemberData(now))||canViewWarReadiness(verified)||Boolean(impacts?.size)'));
+});
