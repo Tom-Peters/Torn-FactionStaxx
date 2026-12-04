@@ -32,9 +32,9 @@ test('war navigation exposes only phase and role permitted destinations',()=>{
  const sections=new Function(code+';return warWorkspaceSections')();
  const keys=(...args)=>sections(...args).flatMap(s=>s.views.map(v=>v[0]));
  assert.deepEqual(keys('preparing',true,false,false),['mine']);
- assert.deepEqual(keys('war',true,false,false),['mine','myContribution']);
+ assert.deepEqual(keys('war',true,false,false),['mine','memberContribution','myContribution']);
  assert.deepEqual(keys('stacking',true,true,false),['mine','prepDashboard','stacking','attendance','opening','tactical','comparison','enemies','matchups','activity','opponentHistory','factionTargets','skulls']);
- assert.deepEqual(keys('war',true,true,true),['mine','live','attendance','tactical','comparison','enemies','matchups','activity','opponentHistory','factionTargets','skulls','myContribution','factionContribution']);
+ assert.deepEqual(keys('war',true,true,true),['mine','live','attendance','tactical','comparison','enemies','matchups','activity','opponentHistory','factionTargets','skulls','factionContribution','myContribution']);
  assert.deepEqual(keys('war',false,false,false),['mine']);
 });
 test('war workspace mounts only the selected view, clears stale state and keeps personal actions first',()=>{
@@ -100,4 +100,21 @@ test('opening strategy prioritises actions and retains collapsible evidence stat
  assert.match(w,/querySelectorAll\('details\[data-opening-section\]'\)/);
  assert.match(w,/Detailed readiness and coverage/);
  assert.match(w,/Data sources and limitations/);
+});
+
+test('active war pins contribution and keeps targets and More reachable without widening permissions',()=>{
+ const w=src.slice(src.indexOf('function renderWarWorkspace(mode)'),src.indexOf('let warResourceAttempt='));
+ assert.ok(w.includes("['contribution',contributionView,'Contribution']"));
+ assert.ok(w.includes("nav.insertBefore(more,sub)"));
+ assert.ok(w.includes("grid-template-columns:repeat(2,minmax(0,1fr))"));
+ assert.ok(w.includes("section.id==='enemy'||section.id==='skulls'"));
+ assert.ok(w.includes("moreSummary.parentElement.open=false"));
+ assert.ok(w.includes("view[0]==='memberContribution'&&personal&&mode==='war'"));
+ assert.ok(w.includes("view[0]==='factionContribution'&&commandAllowed&&readinessAllowed"));
+ const c=src.slice(src.indexOf('function renderWarContribution('),src.indexOf('// A war workspace is one task at a time.'));
+ assert.ok(c.includes("memberScope?'?scope=members':all?'?scope=all':''"));
+ assert.ok(c.includes("Charts & score reconciliation"));
+ assert.ok(c.includes("About these figures"));
+ assert.ok(c.includes("sort:all?'net':'earned'"));
+ assert.doesNotThrow(()=>new Function(src));
 });
