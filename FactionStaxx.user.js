@@ -3673,7 +3673,7 @@ function renderLiveWarCommand(parent,navigate){
  const expandedMembers=prefs.expanded,expandedStrategy=prefs.strategy;membersSection.open=Boolean(prefs.membersOpen);
  const allocationRow=id=>data?.allocation?.rows?.find(r=>r.hitter===id)||null;
  const yieldLabel=t=>Number.isFinite(t?.efficiency?.medianPer25)&&t.efficiency.attempts>=3?' | Median '+t.efficiency.medianPer25.toFixed(2)+' R/25 E ('+t.efficiency.attempts+' ranked attempts)':'';
- for(const [k,l] of [['all','All'],['attack','Attack'],['turtle','Turtle'],['travel','Travel'],['hold','Hold'],['unknown','Unknown'],['exposed','Exposed']]){
+ for(const [k,l] of [['all','All'],['attack','Attack'],['turtle','Turtle'],['travel','Travel'],['hold','Hold'],['unknown','Unknown'],['exposed','Exposed'],['unmatched','Unmatched']]){
   const b=button(l,filters,()=>{filter=k;limit=25;drawMembers()});filterButtons.push([k,b]);
  }
  const search=make('input',null,controls);search.type='search';search.placeholder='Find member';search.style.width='100%';search.setAttribute('aria-label','Find war member');search.value=query;const searchUI=fsSearchControl(search);fsDebouncedSearch(search,()=>{query=search.value.toLowerCase().trim();limit=25;drawMembers()},()=>live());
@@ -3688,10 +3688,11 @@ function renderLiveWarCommand(parent,navigate){
   list.replaceChildren();controls.hidden=!data?.summary;if(!data?.summary||!membersSection.open)return;
   const rank={turtle:0,attack:1,travel:2,hold:3,unknown:4};
   const exposed=m=>m.repeatedAttackers?.length>0&&['okay','abroad'].includes(String(m.state).toLowerCase());
-  const filterCounts={all:data.members.length,exposed:data.members.filter(exposed).length,...data.summary.orders};
+   const unmatched=m=>data?.allocation?.ready===true&&m.order==='attack'&&data.allocation.rows?.some(r=>r.hitter===m.id&&!r.primary);
+  const filterCounts={all:data.members.length,exposed:data.members.filter(exposed).length,unmatched:data.members.filter(unmatched).length,...data.summary.orders};
   for(const [k,tile] of actionTiles){tile.disabled=false;tile.setAttribute('aria-pressed',String(filter===k));}
-  for(const [k,b] of filterButtons){b.setAttribute('aria-pressed',String(filter===k));b.textContent=({all:'All',attack:'Attack',turtle:'Turtle',travel:'Travel',hold:'Hold',unknown:'Unknown',exposed:'Exposed'})[k]+' ('+(filterCounts[k]??0)+')';}
-  const members=data.members.filter(m=>(!query||String(m.name).toLowerCase().includes(query)||String(m.id).includes(query))&&(filter==='all'||filter==='exposed'&&exposed(m)||filter===m.order)).sort((a,b)=>Number(exposed(b))-Number(exposed(a))||Number(b.online)-Number(a.online)||(rank[a.order]??9)-(rank[b.order]??9)||(b.energy??-1)-(a.energy??-1));
+  for(const [k,b] of filterButtons){b.setAttribute('aria-pressed',String(filter===k));b.textContent=({all:'All',attack:'Attack',turtle:'Turtle',travel:'Travel',hold:'Hold',unknown:'Unknown',exposed:'Exposed',unmatched:'Unmatched'})[k]+' ('+(filterCounts[k]??0)+')';}
+  const members=data.members.filter(m=>(!query||String(m.name).toLowerCase().includes(query)||String(m.id).includes(query))&&(filter==='all'||filter==='exposed'&&exposed(m)||filter==='unmatched'&&unmatched(m)||filter===m.order)).sort((a,b)=>Number(exposed(b))-Number(exposed(a))||Number(b.online)-Number(a.online)||(rank[a.order]??9)-(rank[b.order]??9)||(b.energy??-1)-(a.energy??-1));
   prefs.filter=filter;prefs.query=query;prefs.limit=limit;count.textContent=members.length+' of '+data.members.length+' members';
   for(const m of members.slice(0,limit)){
    const card=make('details',null,list,'sx-card fs-war-target fs-command-member');fsRememberRow(card,m.id,expandedMembers);
@@ -3748,7 +3749,7 @@ function renderLiveWarCommand(parent,navigate){
    make('small',d.score?.at?'Official score observed '+stamp(d.score.at):'Official score unavailable; verify in Torn.',decision,'sx-caption');
   make('h3','Needs attention',decision,'fs-command-focus-label');
    const decisionGrid=make('div',null,decision,'sx-grid fs-command-focus-actions');const jumpMember=(k)=>{if(!live()||!data?.summary)return;filter=k;query='';search.value='';searchUI.update();limit=25;membersSection.open=true;prefs.membersOpen=true;drawMembers();membersSection.scrollIntoView({block:'nearest'});};
-  const urgent=[['Attack ready',d.opportunities?.attackReady,'attack'],['Under repeated attack',d.opportunities?.exposed,'exposed'],['Unmatched hitters',data.allocation?.unmatched,'attack']];for(const [label,value,k] of urgent){const tile=button('',decisionGrid,()=>jumpMember(k),'sx-card fs-command-action-tile');make('small',label,tile,'sx-caption');make('strong',n(value),tile,'sx-number').style.color=k==='exposed'&&value>0?'#f87171':k==='attack'?'#4ade80':'#94a3b8';}
+  const urgent=[['Attack ready',d.opportunities?.attackReady,'attack'],['Under repeated attack',d.opportunities?.exposed,'exposed'],['Unmatched hitters',data.allocation?.unmatched,'unmatched']];for(const [label,value,k] of urgent){const tile=button('',decisionGrid,()=>jumpMember(k),'sx-card fs-command-action-tile');make('small',label,tile,'sx-caption');make('strong',n(value),tile,'sx-number').style.color=k==='exposed'&&value>0?'#f87171':k==='attack'?'#4ade80':'#94a3b8';if(k==='unmatched'&&data?.allocation?.ready!==true){tile.disabled=true;tile.title='Allocation has not been verified; refresh command intelligence.';}}
   
   if(d.reasons?.length)make('p','Reason: '+d.reasons[0],decision,'fs-command-focus-reason');if(d.risks?.length)make('p',d.risks.length+' risk'+(d.risks.length===1?'':'s')+' need review',decision,'fs-command-risk-count');
   const reasoning=make('ul',null,strategyBox,'fs-command-reasons fs-decision-list');for(const reason of d.reasons)make('li',reason,reasoning);
