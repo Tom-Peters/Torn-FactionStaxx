@@ -994,7 +994,7 @@ async function keyProof(){
 }
 function saveResume(d){
  if(!identityKeyProof||!session?.token||d?.id!==identity?.id)return;
- writeSession(resumeCache,{id:d.id,proof:identityKeyProof,at:Date.now(),lastSync:lastSessionAttempt,bar:d.permissions.includes('status_bar'),warId:d.war?.warId,opponentId:d.war?.opponentId,activeWar:warMode(d.war)==='war'});
+ writeSession(resumeCache,{id:d.id,proof:identityKeyProof,at:Date.now(),lastSync:lastSessionAttempt,bar:d.permissions.includes('status_bar'),personal:d.permissions.includes('personal'),warId:d.war?.warId,opponentId:d.war?.opponentId,activeWar:d.permissions.includes('war')&&warMode(d.war)==='war'});
 }
 function scheduleSessionSync(){
  if(sessionSyncTimer)return;
@@ -8104,7 +8104,7 @@ async function selectFeature(k,force=false){
   const data=k==='objectives'&&rawData?{...rawData,fields:Array.isArray(rawData.fields)?rawData.fields.map(field=>({...field})):[]}:rawData;
   if(!fresh())return;
   if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Invalid faction access');
-  const changed=accessSignature(me)!==accessSignature(verified);verified=me;updateBriefingNotice();if(changed){saveResume(me);fsRestoreNavSnapshot(me);}
+  const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
   if(changed){clearPageCache();clearProfile();if(!me.permissions.includes('status_bar'))hideBar();if(!me.permissions.includes('war')){clearOrders('War access changed.');metrics.hidden=true;refresh.hidden=true;}drawIdentity();renderFeatureAccess();return}
   if(innerCircleMember(me)&&k!=='circle_member'){
    const choices=featureDefs.filter(([key])=>allowedFeature(key));
@@ -8830,7 +8830,7 @@ function syncProfile(){
   try{
    const me=await v3('me','GET',auth);if(!fresh())return;
    if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Unverified profile session');
-   const changed=accessSignature(me)!==accessSignature(verified);verified=me;updateBriefingNotice();if(changed){saveResume(me);fsRestoreNavSnapshot(me);}
+   const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
    if(changed){clearProfile();renderFeatureAccess();syncProfile();return}
    const data=await v3('profile?player='+player+'&days='+profileDays,'GET',auth);if(!fresh())return;
    if(data?.id!==player||!Array.isArray(data.sections))throw Error('Invalid profile evidence');
@@ -9653,6 +9653,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const next=fsNavFresh({at,value},now,maxAge),prior=fsNavFresh(old,now,maxAge);
   return next&&(!prior||next.at>=prior.at)?next:prior;
  }
+ function fsNavWarChanged(a,b){return a?.warId!==b?.warId||a?.opponentId!==b?.opponentId||warMode(a)!==warMode(b);}
  function fsNavForVerified(){
   const r=fsNavRecord,w=verified?.war;
   return statusBarAllowed()&&verified.permissions.includes('war')&&warMode(w)==='war'&&r?.id===identity.id&&r.warId===w.warId&&r.opponentId===w.opponentId&&r.expires===session.expires?r:null;
@@ -9663,6 +9664,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   fsNavRecord=fsReadNavSnapshot(d.id,session,readSession(resumeCache),now);
   fsNavHydrated={score:false,chain:false};fsNavSerial='';
   if(!fsNavRecord){writeSession(fsNavSlot,null);return;}
+  if(!d.permissions.includes('personal')&&fsNavRecord.drug){fsNavRecord.drug=null;writeSession(fsNavSlot,fsNavRecord);}
   // Only official public reads with their original timestamps enter live state.
   // Cached aggregate energy, enemy counts and personal cooldown stay display-only.
   fsResetLiveContext();
@@ -9681,7 +9683,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
    if(barHost.classList.contains('fs-active-war')){restoreNormalBar();barText.textContent='Connecting...';barPlan.textContent='Checking faction server';barHint.textContent='Restoring verified status';}
    return false;
   }
-  const score=fsNavScore(r.score,now)?.value,chain=fsNavChain(r.chain,now),energy=fsNavEnergy(r.energy,now)?.value,drug=fsNavFresh(r.drug,now,180000),end=fsNavFresh(r.finish,now,120000)?.value,radar=fsNavRadar(r.radar,now);
+  const score=fsNavScore(r.score,now)?.value,chain=fsNavChain(r.chain,now),energy=fsNavEnergy(r.energy,now)?.value,drug=resume.personal===true?fsNavFresh(r.drug,now,180000):null,end=fsNavFresh(r.finish,now,120000)?.value,radar=fsNavRadar(r.radar,now);
   if(!score&&!chain&&!energy&&!drug&&!radar&&!end){restoreNormalBar();barText.textContent='Connecting...';barPlan.textContent='Checking faction server';return false;}
   barData.classList.add('fs-war-bar');barHost.classList.add('fs-active-war');fsWarDetails.hidden=false;
   fsLiveWarStrip.hidden=false;fsChainCell.hidden=false;fsFinishCell.hidden=false;
