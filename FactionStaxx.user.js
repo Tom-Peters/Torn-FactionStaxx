@@ -3625,9 +3625,11 @@ function renderPersonalWarAdvice(parent){
  const body=make('div',null,card,'fs-war-personal-advice');
  let previous='';
  function draw(){
-  const now=Date.now(),data=currentWarAdvice(now),energy=warStackSummary(freshWarResources(now),now).energy,advice=effectiveWarOrder(data,energy);
+  const now=Date.now(),data=currentWarAdvice(now),energy=warStackSummary(freshWarResources(now),now).energy,advice=fsSharedWarDecision(data,energy,now);
   const projection=fsPersonalQueue(data,now),prefs=fsViewState('war-personal-disclosures',()=>({open:new Set()}));
-  const signature=[data?.receivedAt,advice.order,advice.reason,projection.fresh,projection.planFresh,Math.floor(now/60000)].join('|');
+  const local=fsLocalWarDecision,live=local&&local.advice===data&&now>=local.at&&now-local.at<=3000?local:null;
+  if(live){const excluded=projection.primary.filter(t=>!live.eligibleIds.includes(t.id));projection.primary=projection.primary.filter(t=>live.eligibleIds.includes(t.id));if(projection.primary.length&&projection.planFresh)projection.primary=projection.primary.map((t,i)=>({...t,queueRole:i?'Backup':'Primary'}));projection.other=[...excluded,...projection.other];}
+  const signature=[data?.receivedAt,advice.order,advice.reason,projection.fresh,projection.planFresh,projection.primary.map(t=>t.id).join(','),Math.floor(now/60000)].join('|');
   if(signature===previous)return;previous=signature;
   for(const el of body.querySelectorAll('details[data-personal-section]')){if(el.open)prefs.open.add(el.dataset.personalSection);else prefs.open.delete(el.dataset.personalSection);}
   body.replaceChildren();const disclosure=(key,label,open=false)=>{const d=make('details',null,body,'sx-card');d.dataset.personalSection=key;make('summary',label,d);d.open=prefs.open.has(key)||open;return d;};
@@ -10413,7 +10415,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const plan=adviceFresh?advice.allocation:null,planFresh=plan&&['coordinated','personal'].includes(plan.source)&&Number.isFinite(plan.asOf)&&plan.asOf<=now&&now-plan.asOf<=60000;
   const selection=planFresh?fsNativePlanSelection(plan,personalRows):null;
   const available=fsPulseLabel(fsPulseCount(pulseRows,'ready')),soonCount=fsPulseLabel(fsPulseCount(pulseRows,'soon')),recommended=adviceFresh?fsPulseLabel(fsPulseCount(pulseRows,'recommended')):'?';
- fsLocalWarDecision=personalRows.size?{at:now,advice,eligible:selection?Boolean(selection.primary):pulseRows.some(p=>p.recommended===true),next:selection?.primary||advice?.targets?.find(t=>personalRows.get(Number(t.id))?.match?.recommended),ready:available,soon:soonCount,recommended}:null;
+ fsLocalWarDecision=personalRows.size?{at:now,advice,eligible:selection?Boolean(selection.primary):pulseRows.some(p=>p.recommended===true),next:selection?.primary||advice?.targets?.find(t=>personalRows.get(Number(t.id))?.match?.recommended),eligibleIds:[...personalRows].filter(([,row])=>row.match?.recommended===true).map(([id])=>id),ready:available,soon:soonCount,recommended}:null;
  const decision=fsSharedWarDecision(advice,warStackSummary(freshWarResources(now),now).energy,now),displayOrder=decision.order,actionText=adviceLabel(displayOrder);if(planOrder.textContent!==actionText)planOrder.textContent=actionText;planOrder.style.color=adviceColor(displayOrder);
   const targetText=t=>{if(!t)return 'None';const live=personalRows.get(Number(t.id)),name=String(t.name||t.id);return live?.reservation?.blocked===true?name+' (claimed / reserved)':live?.match?.recommended===true?name: name+' (recheck)';};
   let targetsText=String(decision.reason||'Check war advice');
@@ -10554,16 +10556,17 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   fsTacticalFrame=requestAnimationFrame(()=>{
    fsTacticalFrame=null;const forced=fsTacticalForce;fsTacticalForce=false;
    if(document.hidden)return;
-   fsTickNativeCombat(forced);
-   if(forced){paintStatusBar();if(!panel.hidden)warViewNodes?.personalAdvice?.draw();}
+   const changed=fsTickNativeCombat(forced);
+   if(forced||changed){paintStatusBar();if(!panel.hidden)warViewNodes?.personalAdvice?.draw();}
   });
  }
  function fsTickNativeCombat(force=false){
   if(document.hidden||!fsCombatAllowed()||!fsCombatPref('native')||!/^\/factions\.php$/i.test(location.pathname)||!/^#\/war(?:\/|$)/i.test(location.hash||'')||document.getElementById('wsnw-toolbar')){fsNativeSignature='';if(fsNativeBar)fsClearNativeCombat();return;}
   const box=document.querySelector('.faction-war');if(!box){fsNativeSignature='';if(fsNativeBar)fsClearNativeCombat();return;}
-  const signature=[...box.querySelectorAll('ul.members-list > li.enemy,ul.members-list > li.your')].map(row=>[row.getAttribute('data-player_id')||row.querySelector('a[href*="profiles.php" i]')?.getAttribute('href')||'',row.querySelector('div.status')?.textContent||'',row.querySelector(':scope > .points')?.textContent||''].join(':')).sort().join('|');
+  const signature=[...box.querySelectorAll('ul.members-list > li.enemy,ul.members-list > li.your')].map(row=>[row.getAttribute('data-player_id')||row.querySelector('a[href*="profiles.php" i]')?.getAttribute('href')||'',row.querySelector('div.status')?.textContent||'',row.querySelector(':scope > .points')?.textContent||'',row.classList.contains('fsnw-enhanced')?'1':'0'].join(':')).sort().join('|');
   const now=Date.now();
-  if(force||signature!==fsNativeSignature||now-fsNativePaintAt>=1000){fsNativeSignature=signature;fsNativePaintAt=now;fsSyncNativeCombat();}
+  if(force||signature!==fsNativeSignature||now-fsNativePaintAt>=1000){fsNativeSignature=signature;fsNativePaintAt=now;fsSyncNativeCombat();return true;}
+  return false;
  }
  const fsTacticalObserver=new MutationObserver(records=>{
   if(!document.hidden&&/^#\/war(?:\/|$)/i.test(location.hash||'')&&records.some(fsNativeTacticalMutation))fsQueueLiveTacticalRefresh(false);
