@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.200
+// @version      0.5.201
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.200: Account for coordinated incoming pressure and low-energy defensive recovery.
+// Release 0.5.201: Keep verified sessions during transient Torn API failures and report API errors accurately.
 (function(){
 'use strict';
-const fsVersion='0.5.200';
+const fsVersion='0.5.201';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -808,6 +808,32 @@ const validId=v=>Number.isSafeInteger(v)&&v>0;
 const verifyButton=button('Check account',identityActions,()=>void recognize(true));
 const connectButton=button('Enable faction connection',identityActions,()=>void enableConnection(),'sx-primary');connectButton.hidden=true;
 const signOut=button('Disconnect',identityActions,()=>void disconnect());signOut.hidden=true;
+// Torn can respond with HTTP 200 and a structured API error. Only actual key or
+// permission failures should revoke a verified account; rate limits and outages
+// must not clear a still-valid, server-authorised faction session.
+function tornApiError(res,body){
+ if(body?.error){
+  const raw=body.error.code,code=raw===undefined||raw===null?null:Number(raw);
+  const apiCode=Number.isInteger(code)?code:null;
+  const reason=String(body.error.error||'Request rejected').replace(/\s+/g,' ').slice(0,90);
+  const retryable=apiCode===null||[0,5,8,9,12,14,15,17].includes(apiCode);
+  const e=new Error(apiCode===5?'Torn rate limit reached (API code 5).':apiCode===14?'Torn daily read limit reached (API code 14).':'Torn API error '+(apiCode??'unknown')+': '+reason);
+  e.apiCode=apiCode;e.retryable=retryable;
+  e.retryDelayMs=apiCode===14?600000:apiCode===5?90000:apiCode===8||apiCode===9?120000:60000;
+  return e;
+ }
+ if(!res?.ok){
+  const status=Number(res?.status),e=new Error('Torn API HTTP '+(Number.isFinite(status)?status:'unknown'));
+  e.status=status;e.retryable=!Number.isFinite(status)||status===408||status===429||status>=500;
+  e.retryDelayMs=status===429?90000:30000;
+  return e;
+ }
+ if(!body||typeof body!=='object'){
+  const e=new Error('Empty or invalid Torn API response');
+  e.retryable=true;e.retryDelayMs=30000;return e;
+ }
+ return null;
+}
 async function tornRead(selection,apiKey=PDA_KEY){
  const url='https://api.torn.com/v2/user/'+selection,headers={Authorization:'ApiKey '+apiKey,Accept:'application/json'};
  let res,body,timer;
@@ -820,8 +846,8 @@ async function tornRead(selection,apiKey=PDA_KEY){
   const native=await workerHttp(url,'GET',headers);
   res=native;body=native.data;
  }finally{clearTimeout(timer)}
- if(!res.ok)throw Error('Torn API HTTP '+res.status);
- if(!body||body.error)throw Error('Torn API rejected the request; check your Torn API key permissions.');
+ const problem=tornApiError(res,body);
+ if(problem)throw problem;
  return body;
 }
 function identityFrom(basic,member){
@@ -859,7 +885,21 @@ async function recognize(force=false){
   identityNote.textContent=result.member?'Faction membership recognised'+(result.position?' \u00b7 '+result.position:'')+'.':'This account is not a current member of this faction.';
   drawIdentity();
   if(result.member&&consentFor(result.id)){chooseDefaultGymSharing(result.id);await connect(force);}
- }catch(e){identity=null;identityCheckedAt=0;identityRetryAt=Date.now()+60000;writeSession(identityCache,null);invalidateConnection();identityNote.textContent=e.message||'Could not verify Torn account.';drawIdentity();}
+ }catch(e){
+  const retryable=e?.retryable!==false;
+  const liveSession=retryable&&identity?.member&&verified?.id===identity.id&&session?.expires>Date.now();
+  identityRetryAt=Date.now()+(retryable?(Number.isFinite(e?.retryDelayMs)?e.retryDelayMs:60000):60000);
+  if(liveSession){
+   // The server has already verified this session. Keep it only until its existing expiry.
+   identityNote.textContent=(e.message||'Torn API temporarily unavailable')+' Your verified faction session remains active; rechecking automatically.';
+  }else{
+   identity=null;identityCheckedAt=0;
+   if(!retryable)writeSession(identityCache,null);
+   invalidateConnection();
+   identityNote.textContent=(e.message||'Could not verify Torn account.')+(retryable?' Retrying automatically.':'');
+  }
+  drawIdentity();
+ }
  finally{recognizing=false;drawIdentity();}
 }
 async function enableConnection(){
@@ -8770,7 +8810,9 @@ async function resumeOrRecognize(){
  if(canResume&&identityKeyProof&&identityKeyProof===resume.proof){
   identity=saved;identityCheckedAt=saved.at;
   if(resume.bar&&barEnabled()){barResuming=true;barHost.hidden=false;barText.textContent='Connecting...';barPlan.textContent='Checking faction server';barHint.textContent='Restoring verified status';mountStatusBar();paintStatusBar();}
-  drawIdentity();if(recent)await connect();else await recognize();return;
+  // Restore server-authorised access before a fresh Torn API check, so a
+  // rate-limited Torn response cannot strand an otherwise valid session.
+  drawIdentity();await connect();if(!recent)void recognize();return;
  }
  // If the key has changed, don't use the old session. Full recognition
  // remains the fallback when there is no resume record.
