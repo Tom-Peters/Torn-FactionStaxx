@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.185
+// @version      0.5.186
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.185: Move status bar visibility to account settings and remove the close button.
+// Release 0.5.186: Like-for-like recorded war attack energy and evidence freshness.
 (function(){
 'use strict';
-const fsVersion='0.5.185';
+const fsVersion='0.5.186';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -118,7 +118,7 @@ const fsFinishCell=make('div',null,barData,'fs-top-cell fs-war-only-cell');fsFin
  const fsLiveFinish=make('strong','Unknown',fsFinishCell,'fs-top-value');
 const fsLiveMomentum=make('small','Measuring pace',fsLiveWarStrip);fsLiveMomentum.classList.add('fs-live-momentum');
 const fsLiveEnergy=make('div',null,fsLiveWarStrip,'fs-live-energy');fsLiveEnergy.style.gridColumn='1/-1';
- make('small','Attack E',fsLiveEnergy,'fs-war-metric-label');
+ make('small','War E',fsLiveEnergy,'fs-war-metric-label');
  const fsEnergyNumbers=make('div',null,fsLiveEnergy,'fs-war-numbers');
  const fsLiveEnergyText=make('span','Us ?',fsEnergyNumbers,'fs-war-us');
  const fsEnergyThemText=make('span','Them ?',fsEnergyNumbers,'fs-war-them');
@@ -9916,21 +9916,29 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const pct=Math.floor(c.checkedMs/c.matureMs*100);
   return 'Archive '+pct+'% checked (older history)'+(Number.isSafeInteger(c.gaps)&&c.gaps>0?' | '+c.gaps+' unchecked '+(c.gaps===1?'gap':'gaps'):'')+' | Recent tail unchecked';
  }
- function fsNativeCombatStatus(now){const d=fsNativeCombatData(now);return d?d.source+' | '+(Number.isFinite(d.energy?.ours)||Number.isFinite(d.energy?.theirs)?'Recorded attacks':'No captured attacks')+(d.source==='CoreStaxx'?' | '+fsNativeArchiveStatus(d.coverage):''):fsNativeCombatFeed.data?'Feed stale | '+fsNativeCombatFeed.status:fsNativeCombatFeed.status;}
- function fsNativeDirectCombat(body,our,enemy,start,now){
+ function fsNativeCombatStatus(now){const d=fsNativeCombatData(now);const age=at=>Number.isFinite(at)&&at<=now?Math.floor((now-at)/60000)+'m ago':'unknown';return d?d.source+' | '+(Number.isFinite(d.energy?.ours)||Number.isFinite(d.energy?.theirs)?'Recorded war attacks':'No captured war attacks')+(d.lastRecorded?' | Last recorded war attack: us '+age(d.lastRecorded.ours)+', them '+age(d.lastRecorded.theirs):'')+(d.source==='CoreStaxx'?' | '+fsNativeArchiveStatus(d.coverage):''):fsNativeCombatFeed.data?'Feed stale | '+fsNativeCombatFeed.status:fsNativeCombatFeed.status;}
+ function fsWarEnergyFromSummary(r){
+   const sum=rows=>{const total=(Array.isArray(rows)?rows:[]).reduce((n,p)=>n+(Number.isSafeInteger(p?.outgoing)&&p.outgoing>=0?p.outgoing:0),0);return total>0?total*25:null;};
+   if(r?.warEnergy&&Object.hasOwn(r.warEnergy,'ours')&&Object.hasOwn(r.warEnergy,'theirs')){
+    const valid=n=>Number.isFinite(n)&&n>=0?n:null;
+    return {ours:valid(r.warEnergy.ours),theirs:valid(r.warEnergy.theirs)};
+   }
+   return {ours:sum(r?.friendly),theirs:sum(r?.rows)};
+  }
+  function fsNativeDirectCombat(body,our,enemy,start,now){
   if(!Array.isArray(body?.attacks))throw Error('Attack log unavailable');
-  const seen=new Set(),friendly=new Map(),enemies=new Map(),defenders=new Set();let ours=0,theirs=0;
+  const seen=new Set(),friendly=new Map(),enemies=new Map(),defenders=new Set();let ours=0,theirs=0,lastOurs=null,lastTheirs=null;
   for(const a of body.attacks){const id=Number(a.id??a.attack_id),at=Number(a.timestamp_ended??a.ended)*1000,af=Number(a.attacker?.faction?.id??a.attacker_faction_id??a.attacker_faction),df=Number(a.defender?.faction?.id??a.defender_faction_id??a.defender_faction),attacker=Number(a.attacker?.id??a.attacker_id),defender=Number(a.defender?.id??a.defender_id);
    if(!validId(id)||seen.has(id)||!Number.isFinite(at)||at<start||at>now||![our,enemy].includes(af)||af!==our&&df!==our)continue;seen.add(id);
-   if(af===our)ours++;else theirs++;
+   if(af===our&&df===enemy){ours++;lastOurs=Math.max(lastOurs??0,at);}else if(af===enemy&&df===our){theirs++;lastTheirs=Math.max(lastTheirs??0,at);}
    if(!validId(attacker))continue;
    const map=af===our?friendly:enemies,p=map.get(attacker)||{id:attacker,outgoing:0,recentHits:0},cross=af===our?df===enemy:df===our;
    if(cross){p.outgoing++;if(now-at<=300000&&/^(attacked|mugged|hospitali[sz]ed)$/i.test(String(a.result||''))){p.recentHits++;if(af===enemy&&validId(defender))defenders.add(defender);}}
    map.set(attacker,p);
   }
-  return {energy:{ours:ours?ours*25:null,theirs:theirs?theirs*25:null},underFire:theirs?defenders.size:null,friendly,enemies,source:'Torn API (latest 100, partial)'};
+  return {energy:{ours:ours?ours*25:null,theirs:theirs?theirs*25:null},lastRecorded:{ours:lastOurs,theirs:lastTheirs},underFire:theirs?defenders.size:null,friendly,enemies,source:'Torn API (latest 100, partial)'};
  }
- const fsNativeEnergyTitle='Estimated recorded attack energy since war start: 25 E per captured outgoing attempt. Losses and stalemates count. Enemy attacks outside our faction may be missing; not total energy used.';
+ const fsNativeEnergyTitle='Estimated recorded attacks between these two factions only: 25 E per captured attempt, including losses and stalemates. Lower bounds, not total energy spent. Missing records may undercount.';
  async function fsPollNativeCombatFeed(){
   const key=fsNativeCombatKey(),now=Date.now();
   if(key!==fsNativeCombatFeed.key){fsNativeCombatFeed={key,attempt:0,at:0,data:null,status:'Connecting'};fsFinishSharedMomentum={key,data:null};}
@@ -9943,7 +9951,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
    if(r?.phase?.warId!==verified.war.warId||!Array.isArray(r.rows)||!Array.isArray(r.friendly)||!r.energy)throw Error('Combat summary unavailable');
    fsFinishSharedMomentum={key,data:r.momentum??null};
    if(!Number.isFinite(r.energy.ours)&&!Number.isFinite(r.energy.theirs))throw Error('Worker archive empty');
-   cache.data={energy:r.energy,underFire:r.underFire,coverage:r.coverage??null,enemies:new Map(r.rows.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),source:'CoreStaxx'};
+   cache.data={energy:fsWarEnergyFromSummary(r),lastRecorded:r.lastRecorded??null,underFire:r.underFire,coverage:r.coverage??null,enemies:new Map(r.rows.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),source:'CoreStaxx'};
    cache.at=Date.now();cache.status='Connected';
   }catch(e){
    failure=Number.isInteger(e?.status)?'Worker HTTP '+e.status:e?.message==='Worker archive empty'?'Worker archive empty':'Worker unavailable';
