@@ -27,3 +27,11 @@ test('only confirmed opening target is persisted and native/API conflict blocks 
  assert.match(src,/Object\.hasOwn\(finish,'snapshot'\)\?finish\.snapshot/);
  assert.match(src,/fsFinishOpeningConfirmed=false/);
 });
+
+test('toolbar distinguishes pace from unchanged-lead scenarios and does not show a past finish',()=>{
+ const short=new Function(src.slice(src.indexOf('function fsFinishShort('),src.indexOf('function fsPaintWarFinish('))+'return fsFinishShort')();
+ assert.deepEqual(short({side:'Win',end:start+73*H},start),{text:'Win ~73h 00m held',side:'Win',mode:'held'});
+ assert.deepEqual(short({side:'Win',end:start+73*H,projected:{side:'Loss',end:start+2*H}},start),{text:'Loss ~2h 00m pace',side:'Loss',mode:'pace'});
+ assert.equal(short({side:'Win',end:start-1},start).mode,'unknown');
+ assert.equal(short({text:'Tied'},start).text,'Tied');
+});

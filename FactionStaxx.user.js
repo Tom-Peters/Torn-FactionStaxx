@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.187
+// @version      0.5.188
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.187: Reconcile live target status with tactical advice and preserve chain urgency.
+// Release 0.5.188: Distinguish pace and held-lead forecasts, show remaining lead and recover inferred targets.
 (function(){
 'use strict';
-const fsVersion='0.5.187';
+const fsVersion='0.5.188';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -9706,10 +9706,11 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
    if(steps===0){fsFinishOpening=native.target;fsFinishOpeningConfirmed=true;}
    else if(factor>0&&!fsFinishOpening){
     if(score?.target>0&&Math.abs(score.target*factor-native.target)<=1){fsFinishOpening=score.target;fsFinishOpeningConfirmed=true;}
-    else if(score?.target===native.target){fsFinishOpening=native.target/factor;fsFinishOpeningConfirmed=false;}
+    else {fsFinishOpening=native.target/factor;fsFinishOpeningConfirmed=false;}
    }
   }else if(steps===0&&score?.target>0){fsFinishOpening=score.target;fsFinishOpeningConfirmed=true;}
   const result={snapshot,pace,target:native?.target??(fsFinishOpening?fsFinishOpening*factor:null),nextDecay:steps<100?start+(24+steps)*fsFinishHour:null};
+  if(Number.isFinite(result.target)&&snapshot){result.oursNeeded=Math.max(0,Math.ceil(result.target-snapshot.gap));result.theirsNeeded=Math.max(0,Math.ceil(result.target+snapshot.gap));}
   if(native&&fsFinishOpening&&Math.abs(fsFinishOpening*factor-native.target)>1)return {...result,text:'Check war rules'};
   if(fsFinishOpening&&fsFinishOpeningConfirmed){try{const k='fs-war-opening:'+faction+':'+w.warId,v=JSON.stringify({start,target:fsFinishOpening});if(localStorage.getItem(k)!==v)localStorage.setItem(k,v);}catch{}}
   if(!fsFinishOpening)return {...result,text:'Awaiting lead target'};
@@ -9735,24 +9736,33 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const day=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'}).format(d);
   return day+' '+d.toISOString().slice(11,16)+' TCT';
  }
+ function fsFinishShort(result,now){
+  const duration=end=>{const m=Math.max(0,Math.ceil((end-now)/60000));return m>=60?Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m':m+'m';};
+  const p=result.projected;
+  if(p&&Number.isFinite(p.end)&&p.end>now)return {text:p.side+' ~'+duration(p.end)+' pace',side:p.side,mode:'pace'};
+  if(Number.isFinite(result.end)&&result.end>now)return {text:result.side+' ~'+duration(result.end)+' held',side:result.side,mode:'held'};
+  return {text:result.text==='Tied'?'Tied':result.text==='Checking result'?'Checking':'Unknown',side:null,mode:'unknown'};
+ }
  function fsPaintWarFinish(score,now){
   const result=fsFinishForecast(score,now),minutes=result.end?Math.max(0,Math.ceil((result.end-now)/60000)):0;
   const duration=minutes>=60?Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m':minutes+'m';
   const p=result.projected,pm=p?Math.max(0,Math.ceil((p.end-now)/60000)):0,pd=pm>=60?Math.floor(pm/60)+'h '+String(pm%60).padStart(2,'0')+'m':pm+'m';
   const date=fsWarFinishDate(p?.end??result.end);
   const line=p?p.side+' ~'+pd+' | '+date+' (pace)':result.end?result.side+' ~'+duration+' | '+date+' (if held)':'War end: '+result.text;
-  const shortLine=p?p.side+' ~'+pd:result.end?result.side+' ~'+duration:'Unknown';if(fsLiveFinish.textContent!==shortLine)fsLiveFinish.textContent=shortLine;
-  const side=p?.side??result.side;
+  const short=fsFinishShort(result,now);if(fsLiveFinish.textContent!==short.text)fsLiveFinish.textContent=short.text;
+  const side=short.side;fsLiveFinish.dataset.forecast=short.mode;
   fsLiveFinish.dataset.tone=side==='Win'?'good':side==='Loss'?'danger':'normal';
   const pace=result.pace,trend=pace?pace.net>0?'Gaining':pace.net<0?'Losing ground':'Steady':'Measuring pace';
   const momentum=pace?'Us '+Math.round(pace.ours)+'/h | Them '+Math.round(pace.theirs)+'/h':trend+' (10m)';
   if(fsLiveMomentum.textContent!==momentum)fsLiveMomentum.textContent=momentum;
   fsLiveMomentum.dataset.tone=pace?pace.net>0?'good':pace.net<0?'danger':'normal':'normal';
   fsLiveMomentum.title=pace?trend+' | Official score changes over '+pace.minutes+' minutes; rates are respect-score points per hour, not attack counts. '+(pace.source==='CoreStaxx'?'Shared CoreStaxx history, sampled '+Math.floor((now-pace.at)/60000)+'m ago.':'Live browser score history.'):'Requires fresh official samples over at least ten minutes; resets after a long gap or score correction.';
-  const details=[result.target>0?'Current lead target: '+fmt(Math.ceil(result.target)):null,result.nextDecay>now?'Next target reduction: '+Math.ceil((result.nextDecay-now)/60000)+'m':null,result.estimatedOpening?'Opening target inferred; estimate only.':null].filter(Boolean).join(' \u00b7 ');
+  const details=[result.target>0?'Current lead target: '+fmt(Math.ceil(result.target)):null,Number.isFinite(result.oursNeeded)?'Us need '+fmt(result.oursNeeded)+' / Them need '+fmt(result.theirsNeeded)+' lead points at current opposing score':null,result.nextDecay>now?'Next target reduction: '+Math.ceil((result.nextDecay-now)/60000)+'m':null,result.estimatedOpening?'Opening target inferred; estimate only.':null].filter(Boolean).join(' \u00b7 ');
   fsLiveFinish.title=line+' | '+(result.end?'Standard ranked war estimate; 1% of opening target per hour from hour 24. '+(result.source==='native'?'Native scoreboard.':'Latest API score.')+' Special war templates may differ. Estimated finish: '+new Date(result.end).toLocaleString():'Standard war estimate unavailable; check Torn war rules and score.')+(details?' \u00b7 '+details:'');
   if(p)fsLiveFinish.title+=' | Pace projection: '+new Date(p.end).toLocaleString()+' (constant recent rate, maximum six-hour horizon).';
   else if(pace&&!result.estimatedOpening)fsLiveFinish.title+=' | No pace crossing within six hours; any shown finish is the fixed-score scenario.';
+  if(result.end)fsLiveFinish.title+=' | Held-lead scenario: '+result.side+' '+duration+' if neither side changes the net lead.';
+  if(p&&result.side&&p.side!==result.side)fsLiveFinish.title+=' | Recent scoring reverses the current lead; outcome uncertain.';
   return result;
  }
 
