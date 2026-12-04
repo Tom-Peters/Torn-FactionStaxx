@@ -29,7 +29,7 @@ test('cached orders retain timestamp but expire normally and never survive auth 
 });
 test('stale war-command snapshot is read only until a successful refresh',()=>{
  assert.match(src,/if\(data&&temporaryWorkerError\(e\)\)\{dataStale=true;issue\.disabled=true/);
- assert.match(src,/if\(!live\(\)\|\|mutating\|\|busy\|\|dataStale/);
+ assert.match(src,/if\(dataStale\)return/); assert.match(src,/if\(!live\(\)\|\|mutating\|\|busy\|\|!data\?\.summary\)return/);
  assert.match(src,/function mutateIssue\(\)\{\s*if\(dataStale\)return/);
  assert.match(src,/data=r;dataStale=false;lastGood=Date\.now\(\);draw\(\)/);
  assert.doesNotThrow(()=>new Function(src));
