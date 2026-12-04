@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.192
+// @version      0.5.193
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.192: Read live native energy for tactical advice with verified API fallback.
+// Release 0.5.193: Guard tactical advice with live personal availability and repeated enemy hits.
 (function(){
 'use strict';
-const fsVersion='0.5.192';
+const fsVersion='0.5.193';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -264,14 +264,59 @@ function effectiveWarOrder(data,energy){
  if(data.order==='attack'&&(!Number.isFinite(energy)||energy<25))return {order:'hold',reason:Number.isFinite(energy)?'Less than 25 E available':'Check your current energy before attacking'};
  return {order:data.order,reason:data.reason};
 }
+function fsOwnAvailabilityState(text){
+ const s=String(text||'').trim().toLowerCase();
+ if(/hospital/.test(s))return 'hospital';
+ if(/jail|federal/.test(s))return 'unavailable';
+ if(/travel|flying|returning|in flight|on flight/.test(s))return 'travelling';
+ if(/\babroad\b/.test(s))return 'abroad';
+ if(/\bokay\b/.test(s))return 'ready';
+ return 'unknown';
+}
+function fsOwnWarAvailability(now){
+ if(!adviceContext())return 'unknown';
+ const owner=Number(identity.id),official=fsLiveValue('friendly',now,120000)?.get(owner);
+ const native=new Set();
+ if(/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'')){
+  for(const row of document.querySelectorAll('.faction-war ul.members-list > li.your')){
+   const id=Number(row.getAttribute('data-player_id'))||fsCombatPlayerId(row.querySelector('a[href*="profiles.php" i]'));
+   if(id!==owner)continue;
+   const state=fsOwnAvailabilityState(row.querySelector('div.status')?.textContent);
+   if(state!=='unknown')native.add(state);
+  }
+ }
+ if(native.size>1)return 'conflict';
+ if(native.size===1)return native.values().next().value;
+ return fsOwnAvailabilityState(official?.rawState||official?.description);
+}
+function fsOwnWarBlock(state){
+ return {hospital:'You are in hospital',travelling:'You are travelling',unavailable:'You are unavailable',conflict:'Your Torn status is inconsistent - recheck'}[state]||null;
+}
+function fsWarBaseDecision(data,energy,state){
+ const base=effectiveWarOrder(data,energy),block=fsOwnWarBlock(state);
+ if(block&&data&&['attack','travel','turtle'].includes(data.order))return {order:'hold',reason:block+' - wait until available'};
+ return base;
+}
+function fsLocalRepeatedThreat(cache,enemyIds,now){
+ if(!cache||!Number.isFinite(cache.at)||cache.at>now||now-cache.at>300000||!enemyIds?.size)return false;
+ for(const [id,rows] of cache.rows){
+  if(!enemyIds.has(id))continue;
+  if(rows.filter(a=>!a.outgoing&&a.win&&Number.isFinite(a.at)&&a.at<=now&&now-a.at<=300000).length>=2)return true;
+ }
+ return false;
+}
+function fsLocalDefensiveHold(data,state,repeated){
+ if(repeated&&['ready','abroad'].includes(state)&&!data?.override&&data?.defence?.activeDuty===false)return {order:'turtle',reason:'Repeated enemy hits in 5m; no live eligible target - review protection'};
+ return {order:'hold',reason:'No live eligible target - hold / recheck'};
+}
 function fsSharedWarDecision(data,energy,now){
- const base=effectiveWarOrder(data,energy);
+ const state=fsOwnWarAvailability(now),base=fsWarBaseDecision(data,energy,state);
  if(base.order!=='attack')return base;
  const local=fsLocalWarDecision,live=local&&local.advice===data&&now-local.at<=3000&&now>=local.at;
  const age=now-data?.enemyAt;
  if(!Number.isFinite(age)||age<0||age>360000||age>120000&&!live)return {order:'unknown',reason:'Checking recommendations - verify targets in Torn'};
  if(live){
-  if(!local.eligible)return {order:'hold',reason:'No live eligible target - hold / recheck'};
+  if(!local.eligible)return fsLocalDefensiveHold(data,state,local.repeated);
   return {...base,next:local.next,reason:'Live target confirmed - '+String(local.next?.name||local.next?.id||'check war list')};
  }
  return base;
@@ -10372,7 +10417,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const now=Date.now(),official=fsEffectiveEnemyRoster(now),friendly=fsLiveValue('friendly',now,120000),impacts=fsNativeImpactRows(now),baseIntel=fsNativeEnemyRows(now),combat=fsNativeCombatData(now),enemyIntel=combat?new Map([...new Set([...(baseIntel?.keys()||[]),...combat.enemies.keys()])].map(id=>[id,{...baseIntel?.get(id),...combat.enemies.get(id)}])):baseIntel,visibleIds=[];
   const energyLine=fsNativeBar.querySelector('.fsnw-energy'),energyText=fsNativeEnergyLabel(now);if(energyLine.textContent!==energyText)energyLine.textContent=energyText;energyLine.hidden=!barHost.hidden&&!fsLiveWarStrip.hidden;energyLine.style.display=energyLine.hidden?'none':'block';const feedLine=fsNativeBar.querySelector('.fsnw-feed-status'),feedText=fsNativeCombatStatus(now);feedLine.title=feedText;if(feedLine.textContent!==feedText)feedLine.textContent=feedText;feedLine.hidden=!canViewWarReadiness(verified);feedLine.style.display=feedLine.hidden?'none':'block';
   const nativeHospital=fsNativeHospitalSources(lists.flatMap(list=>[...list.children].filter(row=>row.matches('li.enemy,li.your')&&fsNativeStatus(row.querySelector('div.status')?.textContent)==='hospital'))),availability=new Map();
-  const personal=fsPersonalFightState(now),advice=currentWarAdvice(now),order=effectiveWarOrder(advice,fsWarEnergy(now)).order;
+  const personal=fsPersonalFightState(now),advice=currentWarAdvice(now),ownState=fsOwnWarAvailability(now),order=fsWarBaseDecision(advice,fsWarEnergy(now),ownState).order;
   let skullOnline=0;const seen=new Set(),pulseRows=[],personalRows=new Map(),counts={all:0,ready:0,hospital:0,soon:0,away:0,unknown:0,unavailable:0,active5:0,active60:0,offline:0,recommended:0,heavy:0,scorers:0,recent:0};
   for(const list of fsNativeOrders.keys())if(!lists.includes(list))fsNativeOrders.delete(list);
   for(const list of lists){const conflict=list.getAttribute('data-ffscouter-active-filter')==='true'||list.getAttribute('data-twse-active-sort')==='true'||Boolean(list.querySelector('[data-ffscouter-active-sort="true"],[data-twse-active-sort="true"]'));
@@ -10428,7 +10473,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
     const detail=bar.querySelector('.fsnw-expanded-detail');detail.hidden=!expanded;
     if(expanded){const name=detail.querySelector('.fsnw-name'),nameText=(a?.textContent||'Player').trim()+' ['+id+']';if(name.textContent!==nameText)name.textContent=nameText;
       fsRenderExpandedCombat(detail,fsExpandedCombatSummary({enemy,history,personal,impact,earned,net:enemy?null:fsNativeFriendlyNet(row,impact),share:enemy?null:fsNativeFriendlyMetric(row,impacts,'share',fsLiveValue('score',now,120000)?.theirs),outgoing:combat?.friendly.get(id)?.outgoing??impact?.war?.hits,incoming:impact?.conceded?.wins,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}));
-      detail.querySelector('[data-action="profile"]').href='profiles.php?XID='+id;const attack=detail.querySelector('[data-action="attack"]');attack.href='loader.php?sid=attack&user2ID='+id;attack.hidden=!enemy||status!=='ready'||warMode(verified.war)!=='war'||reservation?.blocked===true;const inset=fsExpandedRightInset(row,list,box)+'px';if(row.style.getPropertyValue('--fsnw-expanded-inset')!==inset)row.style.setProperty('--fsnw-expanded-inset',inset);row.style.setProperty('--fsnw-expanded-height',Math.max(90,36+Math.ceil(bar.scrollHeight)+5)+'px');
+      detail.querySelector('[data-action="profile"]').href='profiles.php?XID='+id;const attack=detail.querySelector('[data-action="attack"]');attack.href='loader.php?sid=attack&user2ID='+id;attack.hidden=!enemy||status!=='ready'||warMode(verified.war)!=='war'||reservation?.blocked===true||Boolean(fsOwnWarBlock(ownState));const inset=fsExpandedRightInset(row,list,box)+'px';if(row.style.getPropertyValue('--fsnw-expanded-inset')!==inset)row.style.setProperty('--fsnw-expanded-inset',inset);row.style.setProperty('--fsnw-expanded-height',Math.max(90,36+Math.ceil(bar.scrollHeight)+5)+'px');
     }else{row.style.removeProperty('--fsnw-expanded-height');row.style.removeProperty('--fsnw-expanded-inset');}
     const rect=row.getBoundingClientRect();if(enemy&&fsCombatTarget(id)&&rect.height>0&&rect.bottom>=-300&&rect.top<window.innerHeight+600)visibleIds.push(id);
    }
@@ -10447,7 +10492,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const plan=adviceFresh?advice.allocation:null,planFresh=plan&&['coordinated','personal'].includes(plan.source)&&Number.isFinite(plan.asOf)&&plan.asOf<=now&&now-plan.asOf<=60000;
   const selection=planFresh?fsNativePlanSelection(plan,personalRows):null;
   const available=fsPulseLabel(fsPulseCount(pulseRows,'ready')),soonCount=fsPulseLabel(fsPulseCount(pulseRows,'soon')),recommended=adviceFresh?fsPulseLabel(fsPulseCount(pulseRows,'recommended')):'?';
- fsLocalWarDecision=personalRows.size?{at:now,advice,eligible:selection?Boolean(selection.primary):pulseRows.some(p=>p.recommended===true),next:selection?.primary||advice?.targets?.find(t=>personalRows.get(Number(t.id))?.match?.recommended),eligibleIds:[...personalRows].filter(([,row])=>row.match?.recommended===true).map(([id])=>id),ready:available,soon:soonCount,recommended}:null;
+ fsLocalWarDecision=personalRows.size?{at:now,advice,eligible:selection?Boolean(selection.primary):pulseRows.some(p=>p.recommended===true),next:selection?.primary||advice?.targets?.find(t=>personalRows.get(Number(t.id))?.match?.recommended),eligibleIds:[...personalRows].filter(([,row])=>row.match?.recommended===true).map(([id])=>id),repeated:fsLocalRepeatedThreat(personal,new Set(personalRows.keys()),now),ready:available,soon:soonCount,recommended}:null;
  const decision=fsSharedWarDecision(advice,fsWarEnergy(now),now),displayOrder=decision.order,actionText=adviceLabel(displayOrder);if(planOrder.textContent!==actionText)planOrder.textContent=actionText;planOrder.style.color=adviceColor(displayOrder);
   const targetText=t=>{if(!t)return 'None';const live=personalRows.get(Number(t.id)),name=String(t.name||t.id);return live?.reservation?.blocked===true?name+' (claimed / reserved)':live?.match?.recommended===true?name: name+' (recheck)';};
   let targetsText=String(decision.reason||'Check war advice');
