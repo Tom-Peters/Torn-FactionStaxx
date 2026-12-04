@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
-const p=new Function(src.slice(src.indexOf('function fsPersonalAttackRows('),src.indexOf('function fsPersonalFightState('))+src.slice(src.indexOf('function fsPersonalAllocationRole('),src.indexOf('function fsPersonalHistoryText('))+';return {parse:fsPersonalAttackRows,summary:fsPersonalFightSummary,target:fsNativePersonalTarget}')();
+const p=new Function(src.slice(src.indexOf('function fsPersonalAttackRows('),src.indexOf('function fsPersonalFightState('))+src.slice(src.indexOf('function fsPersonalAllocationRole('),src.indexOf('function fsPersonalHistoryText('))+';return {parse:fsPersonalAttackRows,summary:fsPersonalFightSummary,target:fsNativePersonalTarget,select:fsNativePlanSelection}')();
 const now=1700000000000;
 test('personal records distinguish outgoing wins and losses from incoming and unrelated fights',()=>{
  const attack=(id,attacker_id,defender_id,result,respect_gain)=>({id,attacker_id,defender_id,result,respect_gain,ended:1699999999-id});
@@ -38,4 +38,16 @@ test('personal coordinated allocation labels primary and backups, not every favo
 });
 test('native personal summary respects live claim and hospital status',()=>{
  for(const marker of ['fsnw-personal-plan','Primary: ','Next release: ','claimed / reserved','Personal only','coordinated allocation unavailable','personalRows.set(id','reservation?.blocked!==true'])assert.ok(src.includes(marker),marker);
+});
+
+test('native backup promotion excludes hospitalised or claimed targets and holds when none remain',()=>{
+ const plan={primary:{id:20},backups:[{id:21},{id:22}]},ready={status:'ready',match:{recommended:true},reservation:{blocked:false}};
+ const rows=new Map([[20,{...ready,status:'hospital'}],[21,ready],[22,{...ready,reservation:{blocked:true}}]]);
+ const r=p.select(plan,rows);assert.equal(r.primary.id,21);assert.equal(r.promoted,true);assert.deepEqual(r.backups,[]);assert.equal(r.blocked,true);
+ rows.delete(21);assert.equal(p.select(plan,rows).primary,null);
+ rows.set(20,ready);assert.equal(p.select(plan,rows).primary.id,20);assert.equal(p.select(plan,rows).promoted,false);
+});
+test('a recent personal win after the advice scan requires a status recheck',()=>{
+ const a={enemyAt:now-1000,targets:[{id:20,classification:'proven'}],upcoming:[]};
+ const r=p.target(20,'ready',{last:{win:true,at:now-500}},a,now,'attack');assert.equal(r.recommended,false);assert.match(r.label,/recheck/);
 });

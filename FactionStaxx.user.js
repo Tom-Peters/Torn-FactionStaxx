@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.161
+// @version      0.5.162
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.161: Personal coordinated targets and release radar in native ranked war.
+// Release 0.5.162: Live backup promotion, post-attack rechecks and contested target coverage.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -83,7 +83,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.161';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.162';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','FactionStaxx');
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -3755,8 +3755,8 @@ function renderLiveWarCommand(parent,navigate){
   const allocation=data?.allocation;
   const allocationCard=make('section',null,strategyBox,'sx-card');make('h3','Target allocation',allocationCard);
   if(allocation&&Array.isArray(allocation.rows)){
-   const tiles=make('div',null,allocationCard,'sx-grid');for(const [label,value] of [['Primary targets',allocation.matched],['Backups',allocation.backupCount],['Unmatched hitters',allocation.unmatched]])fsMetricCard(tiles,label,n(value),{labelTag:'small'});
-   make('small','Effective attack-ready members only | '+stamp(allocation.asOf),allocationCard,'sx-caption');
+   const tiles=make('div',null,allocationCard,'sx-grid');for(const [label,value] of [['Primary targets',allocation.matched],['Backups',allocation.backupCount],['Unmatched hitters',allocation.unmatched],['Contested targets',allocation.contested],['Awaiting recheck',allocation.recentChanges]])fsMetricCard(tiles,label,n(value),{labelTag:'small'});
+   make('small','Effective attack-ready members only | '+stamp(allocation.asOf),allocationCard,'sx-caption');make('small','Contested = multiple eligible hitters before allocation; not duplicate assignments. Awaiting recheck = successful attacks newer than the roster observation.',allocationCard,'sx-caption');
    const see=button('Review member targets',allocationCard,()=>{if(!live()||!data?.summary)return;filter='attack';query='';search.value='';searchUI.update();limit=25;drawMembers();controls.scrollIntoView({block:'nearest'});});see.disabled=!allocation.ready;
    const details=make('details',null,allocationCard);make('summary','Allocation rules',details);make('p',allocation.method,details,'sx-caption');
   }else make('small','Allocation unavailable: fresh complete roster and updated shared worker required.',allocationCard,'sx-caption');
@@ -9801,12 +9801,18 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   if(!a||!['coordinated','personal'].includes(a.source)||!Number.isFinite(a.asOf)||a.asOf>now||now-a.asOf>60000)return null;
   return {source:a.source,role:Number(a.primary?.id)===id?'Primary':(a.backups||[]).some(t=>Number(t.id)===id)?'Backup':null};
  }
+ function fsNativePlanSelection(plan,rows){
+  const viable=t=>{const row=t&&rows.get(Number(t.id));return row?.status==='ready'&&row.match?.recommended===true&&row.reservation?.blocked!==true;};
+  const available=[plan?.primary,...(plan?.backups||[])].filter(viable),primary=available[0]||null;
+  return {primary,backups:available.slice(1,3),promoted:Boolean(primary&&Number(primary.id)!==Number(plan?.primary?.id)),blocked:!!plan?.primary&&!viable(plan.primary)};
+ }
  function fsNativePersonalTarget(id,status,history,advice,now,order){
   const fresh=advice&&Number.isFinite(advice.enemyAt)&&now>=advice.enemyAt&&now-advice.enemyAt<=120000;
   const t=fresh?[...(advice.targets||[]),...(advice.upcoming||[])].find(x=>Number(x.id)===id):null;
   const losses=Math.max(history?.losses??0,Number.isFinite(t?.losses)?t.losses:0);
   if(losses>=3||history?.lossStreak>=2)return {label:'Avoid - losses',tone:'avoid',recommended:false,target:t};
   if(losses>0)return {label:'Review - prior loss',tone:'review',recommended:false,target:t};
+  if(t&&history?.last?.win&&Number.isFinite(history.last.at)&&history.last.at>advice.enemyAt&&history.last.at<=now&&now-history.last.at<=120000)return {label:'Recent win - recheck status',tone:'review',recommended:false,target:t};
   if(t&&['proven','possible','estimated'].includes(t.classification)){
    const label={proven:'Proven',possible:'Observed win',estimated:'Estimated'}[t.classification],plan=fsPersonalAllocationRole(id,advice,now);
    if(status==='ready'&&order==='attack'&&(advice.targets||[]).some(x=>Number(x.id)===id)){
@@ -9942,7 +9948,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   if(!box||document.getElementById('wsnw-toolbar')){fsClearNativeCombat();return;}
   const lists=[...box.querySelectorAll('ul.members-list')];if(!lists.length){fsClearNativeCombat();return;}
   if(!fsNativeBar||!fsNativeBar.isConnected){fsNativeBar=document.createElement('section');fsNativeBar.className='fs-native-war-controls';box.before(fsNativeBar);
-   const title=make('strong','FACTIONSTAXX 0.5.161 | Ranked war',fsNativeBar);const energy=make('strong','Attack E: Us ? | Them ?',fsNativeBar,'fsnw-energy');energy.style.cssText='display:block;font-size:12px;margin:4px 0;color:#d0efff;font-variant-numeric:tabular-nums';energy.title=fsNativeEnergyTitle;const feed=make('small','Connecting',fsNativeBar,'fsnw-feed-status');feed.style.cssText='display:block;color:#a9c7db;font-size:10px';const personalPlan=make('div',null,fsNativeBar,'fsnw-personal-plan');make('strong','CHECK WAR',personalPlan,'fsnw-personal-order');make('small','Waiting for personal advice',personalPlan,'fsnw-personal-targets');make('small','',personalPlan,'fsnw-personal-release');const pulse=make('div',null,fsNativeBar,'fsnw-pulse');pulse.setAttribute('aria-label','Live tactical pulse');for(const [key,label] of [['ready','Ready'],['recommended','Targets'],['soon','H <=5m'],['heavy','Heavy ready'],['scorers','Scorers'],['recent','Recent hits']]){const b=button('',pulse,()=>{fsNativeFilter=fsNativeFilter===key?'all':key;fsSyncNativeCombat();});b.dataset.pulse=key;make('strong','?',b);make('small',label,b);}const quick=make('div',null,fsNativeBar,'fs-native-buttons');const chainToggle=button('Chain bubble',quick,()=>fsSetCombatToggle('chain'));chainToggle.dataset.nativeChain='1';const filterToggle=button('Sort / filters',quick,()=>{const host=fsNativeBar.querySelector('.fsnw-filter-controls');host.hidden=!host.hidden;filterToggle.setAttribute('aria-expanded',String(!host.hidden));});filterToggle.setAttribute('aria-expanded','false');const clear=button('Clear filter',quick,()=>{fsNativeFilter='all';fsSyncNativeCombat();});clear.dataset.pulseClear='1';clear.hidden=true;const ffButton=button('FFS',quick,()=>fsSetCombatToggle('ff'));ffButton.dataset.nativeFf='1';button('Turn off',quick,()=>fsSetCombatToggle('native'));const buttons=make('div',null,fsNativeBar,'fs-native-buttons fsnw-filter-controls');buttons.hidden=true;
+   const title=make('strong','FACTIONSTAXX 0.5.162 | Ranked war',fsNativeBar);const energy=make('strong','Attack E: Us ? | Them ?',fsNativeBar,'fsnw-energy');energy.style.cssText='display:block;font-size:12px;margin:4px 0;color:#d0efff;font-variant-numeric:tabular-nums';energy.title=fsNativeEnergyTitle;const feed=make('small','Connecting',fsNativeBar,'fsnw-feed-status');feed.style.cssText='display:block;color:#a9c7db;font-size:10px';const personalPlan=make('div',null,fsNativeBar,'fsnw-personal-plan');make('strong','CHECK WAR',personalPlan,'fsnw-personal-order');make('small','Waiting for personal advice',personalPlan,'fsnw-personal-targets');make('small','',personalPlan,'fsnw-personal-release');const pulse=make('div',null,fsNativeBar,'fsnw-pulse');pulse.setAttribute('aria-label','Live tactical pulse');for(const [key,label] of [['ready','Ready'],['recommended','Targets'],['soon','H <=5m'],['heavy','Heavy ready'],['scorers','Scorers'],['recent','Recent hits']]){const b=button('',pulse,()=>{fsNativeFilter=fsNativeFilter===key?'all':key;fsSyncNativeCombat();});b.dataset.pulse=key;make('strong','?',b);make('small',label,b);}const quick=make('div',null,fsNativeBar,'fs-native-buttons');const chainToggle=button('Chain bubble',quick,()=>fsSetCombatToggle('chain'));chainToggle.dataset.nativeChain='1';const filterToggle=button('Sort / filters',quick,()=>{const host=fsNativeBar.querySelector('.fsnw-filter-controls');host.hidden=!host.hidden;filterToggle.setAttribute('aria-expanded',String(!host.hidden));});filterToggle.setAttribute('aria-expanded','false');const clear=button('Clear filter',quick,()=>{fsNativeFilter='all';fsSyncNativeCombat();});clear.dataset.pulseClear='1';clear.hidden=true;const ffButton=button('FFS',quick,()=>fsSetCombatToggle('ff'));ffButton.dataset.nativeFf='1';button('Turn off',quick,()=>fsSetCombatToggle('native'));const buttons=make('div',null,fsNativeBar,'fs-native-buttons fsnw-filter-controls');buttons.hidden=true;
    for(const [key,label] of [['all','All'],['ready','Okay'],['hospital','Hospital'],['soon','Hospital <=5m'],['away','Travelling / abroad'],['active5','Active 5m'],['active60','Active 1h'],['offline','Offline'],['heavy','Heavy ready'],['scorers','Scorers'],['recent','Recent hits'],['recommended','Targets'],['reserved','Reserved'],['assigned','Assigned']]){const b=button(label,buttons,()=>{fsNativeFilter=key;fsSyncNativeCombat();});b.dataset.filter=key;}
    const sort=make('select',null,buttons);sort.setAttribute('aria-label','Sort enemy roster');for(const [value,label] of [['torn','Torn order'],['ready','Available first'],['release','Hospital release first'],['fflow','FFS lowest first'],['ffhigh','FFS highest first'],['bse','BSE highest first']]){const o=make('option',label,sort);o.value=value;}sort.value=fsNativeSort;sort.onchange=()=>{fsNativeSort=sort.value;fsSyncNativeCombat();};
    const countryButton=button('Countries',buttons,()=>fsSetCombatToggle('countries'));countryButton.dataset.nativeCountries='1';button('War room',buttons,()=>open(true));make('small','',fsNativeBar,'fs-native-count');const errorButton=button('FFScouter settings',fsNativeBar,()=>{open(true);showAccountSettings(true);fsCombatSettings.scrollIntoView({block:'start'});});errorButton.classList.add('fsnw-ff-error');errorButton.hidden=true;
@@ -10019,10 +10025,15 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const adviceFresh=advice&&Number.isFinite(advice.enemyAt)&&now>=advice.enemyAt&&now-advice.enemyAt<=120000;
   const planHost=fsNativeBar.querySelector('.fsnw-personal-plan'),planOrder=planHost.querySelector('.fsnw-personal-order'),planTargets=planHost.querySelector('.fsnw-personal-targets'),planRelease=planHost.querySelector('.fsnw-personal-release');
   const plan=adviceFresh?advice.allocation:null,planFresh=plan&&['coordinated','personal'].includes(plan.source)&&Number.isFinite(plan.asOf)&&plan.asOf<=now&&now-plan.asOf<=60000;
-  const displayOrder=adviceFresh?order:'unknown',actionText=adviceLabel(displayOrder);if(planOrder.textContent!==actionText)planOrder.textContent=actionText;planOrder.style.color=adviceColor(displayOrder);
+  const selection=planFresh?fsNativePlanSelection(plan,personalRows):null;
+  const displayOrder=adviceFresh?(order==='attack'&&selection&&!selection.primary?'hold':order):'unknown',actionText=adviceLabel(displayOrder);if(planOrder.textContent!==actionText)planOrder.textContent=actionText;planOrder.style.color=adviceColor(displayOrder);
   const targetText=t=>{if(!t)return 'None';const live=personalRows.get(Number(t.id)),name=String(t.name||t.id);return live?.reservation?.blocked===true?name+' (claimed / reserved)':live?.match?.recommended===true?name: name+' (recheck)';};
   let targetsText=adviceFresh?String(effectiveWarOrder(advice,warStackSummary(freshWarResources(now),now).energy).reason||'Check war advice'):'Waiting for fresh personal advice';
-  if(displayOrder==='attack'&&planFresh)targetsText=(plan.source==='coordinated'?'Coordinated':'Personal only')+' | Primary: '+targetText(plan.primary)+' | Backups: '+((plan.backups||[]).map(targetText).join(', ')||'None');
+  if(order==='attack'&&planFresh){
+   const prefix=plan.source==='coordinated'?'Coordinated':'Personal only';
+   targetsText=selection.primary?prefix+' | Primary: '+targetText(selection.primary)+(selection.promoted||plan.promoted?' (backup promoted)':'')+' | Backups: '+(selection.backups.map(targetText).join(', ')||'None'):prefix+' | No live eligible suggestion - hold / recheck';
+   if(selection.blocked)targetsText+=' | Previous primary: '+targetText(plan.primary);
+  }
   else if(displayOrder==='attack'&&adviceFresh)targetsText='Favourable targets available; coordinated allocation unavailable.';
   if(planTargets.textContent!==targetsText)planTargets.textContent=targetsText;
   const upcoming=adviceFresh?(advice.upcoming||[]).map(t=>({t,row:personalRows.get(Number(t.id))})).filter(x=>x.row?.status==='hospital'&&x.row.reservation?.blocked!==true&&x.row.match?.tone==='upcoming'&&Number.isFinite(x.row.hospital?.seconds)&&x.row.hospital.seconds>0).sort((a,b)=>a.row.hospital.seconds-b.row.hospital.seconds)[0]:null;
@@ -10072,7 +10083,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  setInterval(()=>fsSyncCombat(),3000);
  window.addEventListener('hashchange',()=>fsSyncCombat());
 
-console.info('[FactionStaxx 0.5.161] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.5.162] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice()},1000);
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});

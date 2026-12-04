@@ -37,3 +37,9 @@ test('command allocations are advisory, separate from existing personal targets,
  assert.ok(block.includes("Top '+m.targets.length+' favourable targets"));
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
+
+test('leadership shows contention and post-attack rechecks as distinct metrics',()=>{
+ assert.ok(src.includes("['Contested targets',allocation.contested]"));
+ assert.ok(src.includes("['Awaiting recheck',allocation.recentChanges]"));
+ assert.ok(src.includes('not duplicate assignments'));
+});
