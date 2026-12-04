@@ -4147,7 +4147,8 @@ function renderLiveWarCommand(parent,navigate){
   finally{busy=false;refresh.disabled=false;}
  }
  async function mutate(payload){
-  if(!live()||mutating||busy||dataStale||!data?.summary)return;mutating=true;issue.disabled=true;
+  if(dataStale)return;
+  if(!live()||mutating||busy||!data?.summary)return;mutating=true;issue.disabled=true;
   try{await v3('war-overrides','PUT',auth,{warId,...payload});if(!live())return;message.textContent='Order saved. Members receive the change on their next refresh.';confirm.checked=false;data=null;void pollWarAdvice(true);}
   catch(e){if(live())message.textContent=e.message||'Order not saved';}
   finally{mutating=false;issue.disabled=!data?.summary;if(live())void load();}
