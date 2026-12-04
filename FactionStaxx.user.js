@@ -438,7 +438,7 @@ function paintWarBar(mode,now){
  barText.textContent=mode==='preparing'?'Preparing':mode==='stacking'?'Stacking':adviceLabel(advice.order);barText.style.color=advice?adviceColor(advice.order):phaseColor(mode==='preparing'?'preparation':mode);
  barPlan.textContent=mode==='war'?'Ranked war #'+w.warId:'Starts in '+warTime(w.startAt,now);barPlan.style.color=barText.style.color;
  barData.classList.add('fs-war-bar');barHost.classList.toggle('fs-active-war',mode==='war');fsWarDetails.hidden=mode!=='war';
- const cachedDrug=mode==='war'&&stack.drug==='Unknown'&&verified.permissions.includes('personal')?fsNavFresh(fsNavRecord?.drug,now,180000):null;
+ const cachedDrug=mode==='war'&&stack.drug==='Unknown'&&verified.permissions.includes('personal')?fsNavFresh(fsNavForVerified()?.drug,now,180000):null;
   setWarBarCell('drug',mode==='war'?'Drug':'Drug cooldown',cachedDrug?warStackSummary({drugReadyAt:cachedDrug.value},now).drug:stack.drug,mode==='preparing');
   barValues.drug.title=cachedDrug?'Cached cooldown; awaiting Torn':'Drug cooldown';
  setWarBarCell('objectives','Energy remaining',stack.remaining===null?'\u2014':stack.remaining+' E',mode!=='stacking');
@@ -893,7 +893,7 @@ function drawIdentity(){
  verifyButton.disabled=recognizing||connecting;
  resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';activitySharing.hidden=resourceSharing.hidden;sharingSection.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';for(const [control,enabled] of [[resourceSharing,resourceConsentFor(identity?.id)],[activitySharing,activityConsentFor(identity?.id)]]){control.dataset.sharing=enabled?'on':'off';control.title=enabled?'Sharing enabled locally; select to disable':'Sharing disabled locally; select to enable'}refreshSharingNotice();refreshAdoptionNotice();refreshPreferences();
 }
-function invalidateConnection(){fsClearNavSnapshot();setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
+function invalidateConnection(){setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
 async function recognize(force=false){
  if(recognizing||connecting||(!force&&Date.now()<identityRetryAt))return;
  if(!validApiKey(PDA_KEY)){identityName.textContent='API key required';identityNote.textContent='Add your Torn API key in Account settings, or configure it in Torn PDA.';current.textContent='Set up FactionStaxx';note.textContent='Enter your Torn API key to connect.';updateConnectionStatus();if(!panel.hidden)showAccountSettings(true);return;}
@@ -8104,7 +8104,7 @@ async function selectFeature(k,force=false){
   const data=k==='objectives'&&rawData?{...rawData,fields:Array.isArray(rawData.fields)?rawData.fields.map(field=>({...field})):[]}:rawData;
   if(!fresh())return;
   if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Invalid faction access');
-  const changed=accessSignature(me)!==accessSignature(verified);verified=me;updateBriefingNotice();
+  const changed=accessSignature(me)!==accessSignature(verified);verified=me;updateBriefingNotice();if(changed){saveResume(me);fsRestoreNavSnapshot(me);}
   if(changed){clearPageCache();clearProfile();if(!me.permissions.includes('status_bar'))hideBar();if(!me.permissions.includes('war')){clearOrders('War access changed.');metrics.hidden=true;refresh.hidden=true;}drawIdentity();renderFeatureAccess();return}
   if(innerCircleMember(me)&&k!=='circle_member'){
    const choices=featureDefs.filter(([key])=>allowedFeature(key));
@@ -8830,7 +8830,7 @@ function syncProfile(){
   try{
    const me=await v3('me','GET',auth);if(!fresh())return;
    if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Unverified profile session');
-   const changed=accessSignature(me)!==accessSignature(verified);verified=me;updateBriefingNotice();
+   const changed=accessSignature(me)!==accessSignature(verified);verified=me;updateBriefingNotice();if(changed){saveResume(me);fsRestoreNavSnapshot(me);}
    if(changed){clearProfile();renderFeatureAccess();syncProfile();return}
    const data=await v3('profile?player='+player+'&days='+profileDays,'GET',auth);if(!fresh())return;
    if(data?.id!==player||!Array.isArray(data.sections))throw Error('Invalid profile evidence');
@@ -9653,6 +9653,10 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const next=fsNavFresh({at,value},now,maxAge),prior=fsNavFresh(old,now,maxAge);
   return next&&(!prior||next.at>=prior.at)?next:prior;
  }
+ function fsNavForVerified(){
+  const r=fsNavRecord,w=verified?.war;
+  return statusBarAllowed()&&verified.permissions.includes('war')&&warMode(w)==='war'&&r?.id===identity.id&&r.warId===w.warId&&r.opponentId===w.opponentId&&r.expires===session.expires?r:null;
+ }
  function fsRestoreNavSnapshot(d){
   const now=Date.now(),w=d.war;
   if(!statusBarAllowed()||!d.permissions.includes('war')||warMode(w)!=='war'||!validId(w.warId)||!validId(w.opponentId)){fsClearNavSnapshot();return;}
@@ -9662,7 +9666,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   // Only official public reads with their original timestamps enter live state.
   // Cached aggregate energy, enemy counts and personal cooldown stay display-only.
   fsResetLiveContext();
-  for(const [kind,x,interval] of [['score',fsNavScore(fsNavRecord.score,now),60000],['chain',fsNavChain(fsNavRecord.chain,now),30000]]){
+  for(const [kind,x] of [['score',fsNavScore(fsNavRecord.score,now)],['chain',fsNavChain(fsNavRecord.chain,now)]]){
    if(!x||x.value.source==='CoreStaxx')continue;
    const item=fsLiveReads[kind];
    if(item.value&&item.observedAt>=x.at)continue;
@@ -9710,7 +9714,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const drug=verified.permissions.includes('personal')&&resourceCache?.player===identity.id&&Number.isFinite(resourceCache.drugReadyAt)?resourceCache:null;
   r.drug=verified.permissions.includes('personal')?fsNavSample(r.drug,drug?.drugReadyAt,drug?.at,now,180000):null;
   const snap=finish?.snapshot;
-  const sameScore=score&&snap&&score.ours===snap.ours&&score.theirs===snap.theirs;
+  const sameScore=score&&snap&&score.ours===snap.ours&&score.theirs===snap.theirs&&Number.isFinite(scoreAt);
   const end=sameScore?{end:finish.end,side:finish.side,text:finish.text,projected:finish.projected?{end:finish.projected.end,side:finish.projected.side}:null}:null;
   r.finish=fsNavSample(r.finish,end,scoreAt,now,120000);
   if(officialRoster){
@@ -10160,14 +10164,14 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const finish=fsPaintWarFinish(score,now),view=Object.hasOwn(finish,'snapshot')?finish.snapshot:fsFinishScoreChoice(score,null);
   fsScoreUs.textContent=view?'Us '+fmt(view.ours):'Us ?';fsScoreThem.textContent=view?'Them '+fmt(view.theirs):'Them ?';fsScoreLead.textContent=view?(view.gap>0?'+':'')+fmt(view.gap):score?'Updating':'Unknown';
  const scoreSplit=fsNativeEnergySplit(view);fsScoreMeter.hidden=!scoreSplit;if(scoreSplit){fsScoreUsFill.style.width=scoreSplit.ours+'%';fsScoreThemFill.style.width=scoreSplit.theirs+'%';}
-  const liveEnergy=fsNativeCombatData(now)?.energy,cachedEnergy=(!liveEnergy&&verified.permissions.includes('war'))?fsNavEnergy(fsNavRecord?.energy,now)?.value:null,energy=liveEnergy||cachedEnergy,split=fsNativeEnergySplit(energy),showEnergy=n=>Number.isFinite(n)&&n>=0?'~'+fmt(n)+' E':'?';fsLiveEnergyText.textContent='Us '+showEnergy(energy?.ours);fsEnergyThemText.textContent='Them '+showEnergy(energy?.theirs);fsLiveEnergyMeter.hidden=!split;if(split){fsLiveEnergyUs.style.width=split.ours+'%';fsLiveEnergyThem.style.width=split.theirs+'%';}fsLiveEnergy.title=fsNativeEnergyTitle+' | '+(cachedEnergy?'Cached aggregate; awaiting fresh feed':fsNativeCombatStatus(now));
+  const liveEnergy=fsNativeCombatData(now)?.energy,cachedEnergy=(!liveEnergy&&verified.permissions.includes('war'))?fsNavEnergy(fsNavForVerified()?.energy,now)?.value:null,energy=liveEnergy||cachedEnergy,split=fsNativeEnergySplit(energy),showEnergy=n=>Number.isFinite(n)&&n>=0?'~'+fmt(n)+' E':'?';fsLiveEnergyText.textContent='Us '+showEnergy(energy?.ours);fsEnergyThemText.textContent='Them '+showEnergy(energy?.theirs);fsLiveEnergyMeter.hidden=!split;if(split){fsLiveEnergyUs.style.width=split.ours+'%';fsLiveEnergyThem.style.width=split.theirs+'%';}fsLiveEnergy.title=fsNativeEnergyTitle+' | '+(cachedEnergy?'Cached aggregate; awaiting fresh feed':fsNativeCombatStatus(now));
   fsLiveScore.dataset.tone=view?view.gap>0?'good':view.gap<0?'danger':'normal':'unknown';
   fsLiveScore.title=view?(view.source==='native'?'Verified native scoreboard':view.source==='CoreStaxx'?'Recent official score captured by CoreStaxx':'Latest official API score'):'Waiting for a consistent war score';
   const nativeRows=/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'')?[...document.querySelectorAll('.faction-war ul.members-list > li.enemy')]:[];
   const entries=nativeRows.length?nativeRows.map(row=>{const id=Number(row.getAttribute('data-player_id'))||fsCombatPlayerId(row.querySelector('a[href*="profiles.php" i]')),status=fsNativeStatus(row.querySelector('div.status')?.textContent),p=roster?.get(id);return {...(p?.status===status?p:{}),status};}):roster?[...roster.values()]:[];
   fsRememberNav(now,score,finish,fsLiveValue('roster',now,90000));
-  const cachedRadar=!entries.length&&verified.permissions.includes('war')?fsNavRadar(fsNavRecord?.radar,now):null;
-  const cachedDrug=verified.permissions.includes('personal')&&!Number.isFinite(freshWarResources(now)?.drugReadyAt)&&fsNavFresh(fsNavRecord?.drug,now,180000);
+  const cachedRadar=!entries.length&&verified.permissions.includes('war')?fsNavRadar(fsNavForVerified()?.radar,now):null;
+  const cachedDrug=verified.permissions.includes('personal')&&!Number.isFinite(freshWarResources(now)?.drugReadyAt)&&fsNavFresh(fsNavForVerified()?.drug,now,180000);
   fsNavMark.hidden=!(cachedEnergy||cachedRadar||cachedDrug||fsNavHydrated.score&&fsLiveValue('score',now,120000)||fsNavHydrated.chain&&fsLiveValue('chain',now,90000));
   const local=fsLocalWarDecision,live=local&&now>=local.at&&now-local.at<=3000&&local.advice===currentWarAdvice(now)?local:null;
  if(live){fsLiveRadar.textContent=live.ready+' ready | '+live.soon+' in 5m | '+live.recommended+' matches';fsLiveRadar.title='Shared live native target counts; ? indicates incomplete data';return;}
