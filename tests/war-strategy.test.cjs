@@ -70,7 +70,7 @@ test('Inner Circle command is action-first but keeps authorization, filters and 
  for(const marker of [
   "'War command'",'fs-command-focus-scores','Our score','Enemy score','Difference',
   "'Needs attention'",'Under repeated attack','Unmatched hitters',"['Unmatched hitters',data.allocation?.unmatched,'unmatched']",
-  "'Reason: '+d.reasons[0]",'risk'+(d.risks.length',
+  "'Reason: '+d.reasons[0]","d.risks.length+' risk'",
   "membersSection=make('details'",'membersSummary.textContent=',
   "membersSection.open=true", 'prefs.membersOpen=true',
   'if(!data?.summary||!membersSection.open)return',
