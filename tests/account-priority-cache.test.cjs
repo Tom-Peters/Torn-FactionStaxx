@@ -10,7 +10,7 @@ test('live war, session validation and resources bypass background queue',()=>{
 test('background reporting stays within one lane during war',()=>{
  assert.match(src,/method==='GET'&&warWorkspaceActive\(\)&&!tacticalWorkerRoute\(route\)/);
  assert.match(src,/if\(background\)await beginBackgroundWorkerRead\(\)/);
- assert.match(src,/finally\{if\(background\)finishBackgroundWorkerRead\(\)\}/);
+ assert.match(src,/finally\{if\(background\)finishBackgroundWorkerRead\(\);?\}/);
  assert.match(src,/if\(backgroundWorkerReads<1\)/);
 });
 test('a temporary API fault shows a subtle reconnect warning only for an unexpired matching session',()=>{
