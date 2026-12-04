@@ -61,3 +61,12 @@ test('native chain advice honours effective order and only uses active observed 
  assert.equal(p.chain({...c,cooldown:1},'attack',{id:20}),'');
  assert.equal(p.chain({...c,count:30,remaining:180},'attack',{id:20}),'');
 });
+
+test('older roster advice requires independent live confirmation and expires at six minutes',()=>{
+ const a={enemyAt:now-240000,targets:[{id:20,classification:'proven'}],upcoming:[],allocation:{source:'coordinated',asOf:now,primary:{id:20},backups:[]}};
+ assert.equal(p.target(20,'ready',null,a,now,'attack').recommended,false);
+ assert.equal(p.target(20,'ready',null,a,now,'attack',true).recommended,true);
+ assert.equal(p.target(20,'ready',null,{...a,enemyAt:now-360001},now,'attack',true).recommended,false);
+ assert.equal(p.target(20,'hospital',null,a,now,'attack',true).recommended,false);
+ assert.equal(p.target(20,'ready',{losses:1},a,now,'attack',true).recommended,false);
+});
