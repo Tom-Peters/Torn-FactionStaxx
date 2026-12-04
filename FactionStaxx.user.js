@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.197
+// @version      0.5.198
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.197: Keep the shared ATTACK order and target name consistent when native roster confirmation is unavailable.
+// Release 0.5.198: Recheck exhausted coordinated target allocations on a bounded live refresh schedule.
 (function(){
 'use strict';
-const fsVersion='0.5.197';
+const fsVersion='0.5.198';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -252,7 +252,7 @@ function restoreNormalBar(){
  setWarBarCell('drug','Drug cooldown','\u2014');setWarBarCell('objectives','Objectives','\u2014');setWarBarCell('reset','Daily reset','\u2014');
 }
 let personalWarAdvice=null,warAdviceAt=0,warAdvicePending=null,warAdviceKey='',fsLocalWarDecision=null;
-let fsReleaseRefresh={key:'',advice:null,seen:new Set(),due:0};
+let fsReleaseRefresh={key:'',advice:null,seen:new Set(),due:0,blockedAllocation:''};
 function adviceContext(){
  return verified?.permissions?.includes('war')&&verified?.id===identity?.id&&session?.token&&session.expires>Date.now()&&warMode(verified.war)==='war'?verified.id+':'+verified.war.warId+':'+session.token:null;
 }
@@ -376,13 +376,28 @@ function fsSharedWarDecision(data,energy,now){
  const adviceLabel=order=>({attack:'ATTACK',turtle:'TURTLE',travel:'TRAVEL',hold:'HOLD',unknown:'CHECK WAR'})[order]||'CHECK WAR';
 const adviceColor=order=>({attack:'#4ade80',turtle:'#f87171',travel:'#60a5fa',hold:'#fbbf24',unknown:'#94a3b8'})[order]||'#94a3b8';
 function fsObserveTargetReleases(cache,key,data,rows,now){
- if(cache.key!==key){cache.key=key;cache.advice=null;cache.seen=new Set();cache.due=0;}
+ if(cache.key!==key){cache.key=key;cache.advice=null;cache.seen=new Set();cache.due=0;cache.blockedAllocation='';}
  if(cache.advice!==data){cache.advice=data;cache.seen=new Set();}
  if(!data||!Number.isFinite(data.enemyAt)||data.enemyAt>now||now-data.enemyAt>120000)return;
  for(const t of data.upcoming||[]){
   const id=Number(t.id),row=rows.get(id);
   if(row?.status==='ready'&&row.reservation?.blocked===false&&!cache.seen.has(id)){cache.seen.add(id);cache.due=now+120000;}
  }
+}
+// Only expedite a fresh allocation when every assigned target is observably blocked.
+function fsObserveAllocationLoss(cache,key,data,rows,now,order){
+ if(cache.key!==key||order!=='attack'||!Number.isFinite(data?.enemyAt)||data.enemyAt>now||now-data.enemyAt>120000)return;
+ const plan=data.allocation;
+ if(!plan||!['coordinated','personal'].includes(plan.source)||!Number.isFinite(plan.asOf)||plan.asOf>now||now-plan.asOf>60000)return;
+ const ids=[...new Set([plan.primary,...(plan.backups||[])].map(t=>Number(t?.id)).filter(id=>Number.isSafeInteger(id)&&id>0))].sort((a,b)=>a-b);
+ if(!ids.length)return;
+ const observed=ids.map(id=>rows.get(id)),signature=ids.join(',');
+ if(observed.some(row=>row?.status==='ready'&&row.match?.recommended===true&&row.reservation?.blocked!==true)){
+  cache.blockedAllocation='';return;
+ }
+ if(!observed.every(row=>row&&(row.reservation?.blocked===true||['hospital','away','unavailable'].includes(row.status))))return;
+ if(cache.blockedAllocation===signature)return;
+ cache.blockedAllocation=signature;cache.due=Math.max(cache.due||0,now+120000);
 }
 function fsWarAdviceInterval(cache,key,now){
  return cache.key===key&&cache.due>=now&&cache.due>0?30000:60000;
@@ -10578,7 +10593,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const plan=adviceFresh?advice.allocation:null,planFresh=plan&&['coordinated','personal'].includes(plan.source)&&Number.isFinite(plan.asOf)&&plan.asOf<=now&&now-plan.asOf<=60000;
   const selection=planFresh?fsNativePlanSelection(plan,personalRows):null;
   const queue=selection?[selection.primary,...selection.backups].filter(Boolean):advice?.allocation?[]:(advice?.targets||[]).filter(t=>personalRows.get(Number(t.id))?.match?.recommended===true).slice(0,3);
-  const adviceKey=adviceContext();if(adviceKey&&order==='attack'||adviceKey&&['hold','travel','turtle'].includes(order)){fsObserveTargetReleases(fsReleaseRefresh,adviceKey,advice,personalRows,now);}
+  const adviceKey=adviceContext();if(adviceKey&&['attack','hold','travel','turtle'].includes(order)){fsObserveTargetReleases(fsReleaseRefresh,adviceKey,advice,personalRows,now);fsObserveAllocationLoss(fsReleaseRefresh,adviceKey,advice,personalRows,now,order);}
   const available=fsPulseLabel(fsPulseCount(pulseRows,'ready')),soonCount=fsPulseLabel(fsPulseCount(pulseRows,'soon')),recommended=adviceFresh?fsPulseLabel(fsPulseCount(pulseRows,'recommended')):'?';
  fsLocalWarDecision=personalRows.size?{at:now,advice,eligible:queue.length>0,next:queue[0],queueIds:queue.map(t=>Number(t.id)),eligibleIds:[...personalRows].filter(([,row])=>row.match?.recommended===true).map(([id])=>id),repeated:fsLocalRepeatedThreat(personal,new Set(personalRows.keys()),now),ready:available,soon:soonCount,recommended}:null;
  const decision=fsSharedWarDecision(advice,fsWarEnergy(now),now),displayOrder=decision.order,actionText=adviceLabel(displayOrder);if(planOrder.textContent!==actionText)planOrder.textContent=actionText;planOrder.style.color=adviceColor(displayOrder);
