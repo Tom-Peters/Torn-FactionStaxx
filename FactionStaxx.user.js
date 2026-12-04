@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.196
+// @version      0.5.197
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.196: Share the live target queue and recheck newly released opponents with bounded advice refreshes.
+// Release 0.5.197: Keep the shared ATTACK order and target name consistent when native roster confirmation is unavailable.
 (function(){
 'use strict';
-const fsVersion='0.5.196';
+const fsVersion='0.5.197';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -369,7 +369,9 @@ function fsSharedWarDecision(data,energy,now){
   if(!local.eligible)return fsLocalDefensiveHold(data,state,local.repeated);
   return {...base,next:local.next,reason:'Live target confirmed - '+String(local.next?.name||local.next?.id||'check war list')};
  }
- return base;
+ const projection=fsPersonalQueue(data,now);
+ if(!projection.primary.length)return {order:'hold',reason:data?.allocation&&!projection.planFresh?'Allocation expired - awaiting refresh':'No eligible allocation - hold / recheck'};
+ return {...base,next:projection.primary[0]};
  }
  const adviceLabel=order=>({attack:'ATTACK',turtle:'TURTLE',travel:'TRAVEL',hold:'HOLD',unknown:'CHECK WAR'})[order]||'CHECK WAR';
 const adviceColor=order=>({attack:'#4ade80',turtle:'#f87171',travel:'#60a5fa',hold:'#fbbf24',unknown:'#94a3b8'})[order]||'#94a3b8';
@@ -413,7 +415,7 @@ function paintWarBar(mode,now){
  const intel=mode==='war'?currentWarAdvice(now):null;
  if(mode==='war'){
   setWarBarCell('reset','Verified matches',intel?String(intel.targets.length):'Unknown',true);
-  const first=advice.next||intel?.targets?.[0],next=intel?.upcoming?.[0];
+  const first=advice.next,next=intel?.upcoming?.[0];
   barPlan.textContent=first&&advice.order==='attack'?'Next: '+String(first.name||first.id):next&&Number.isFinite(next.availableAt)?'Release: '+warTime(next.availableAt,now):'Ranked war #'+w.warId;
  }else setWarBarCell('reset','War starts',warTime(w.startAt,now));
  barCompCell.hidden=true;barData.classList.remove('fs-has-comp');
