@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.153
+// @version      0.5.154
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.153: Show independently checked archive coverage without treating partial attack totals as complete.
+// Release 0.5.154: Add official score momentum and bounded pace-based war finish forecast.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -83,7 +83,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.153';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.154';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','FactionStaxx');
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -108,6 +108,7 @@ const fsLiveWarStrip=make('div',null,barHost,'fs-live-war-strip');fsLiveWarStrip
 const fsLiveScore=make('strong','Score unknown',fsLiveWarStrip);
 const fsLiveChain=make('strong','Chain unknown',fsLiveWarStrip);
 const fsLiveFinish=make('strong','War end: awaiting score',fsLiveWarStrip);fsLiveFinish.style.gridColumn='1/-1';
+const fsLiveMomentum=make('small','Measuring pace',fsLiveWarStrip);fsLiveMomentum.style.gridColumn='1/-1';
 const fsLiveEnergy=make('strong','Attack E: Us ? | Them ?',fsLiveWarStrip);fsLiveEnergy.style.gridColumn='1/-1';
 const fsLiveRadar=make('small','',fsLiveWarStrip);
 const fsCombatControls=make('div',null,barHost,'fs-combat-controls');
@@ -9294,6 +9295,47 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const needed=Math.max(steps+1,Math.ceil((opening-gap)*100/opening-1e-9));
   return {side:net>0?'Win':'Loss',end:start+(23+needed)*fsFinishHour};
  }
+ // Rate evidence comes from timestamped official scores, never repaint ticks.
+ function fsWarPaceSamples(samples,score,at,now){
+  const H=3600000;
+  let rows=samples.filter(p=>p.at>=now-30*60000&&p.at<=now);
+  if(!score||!Number.isFinite(at)||at>now||now-at>120000||![score.ours,score.theirs].every(v=>Number.isFinite(v)&&v>=0))return rows;
+  const prev=rows.at(-1);
+  if(prev&&at<=prev.at)return rows;
+  if(prev&&(at-prev.at>5*60000||score.ours<prev.ours||score.theirs<prev.theirs))rows=[];
+  return [...rows,{at,ours:score.ours,theirs:score.theirs}].slice(-32);
+ }
+ function fsWarPace(samples,now,snapshot){
+  const a=samples[0],b=samples.at(-1);
+  if(!a||!b||samples.length<3||b.at-a.at<10*60000||now<b.at||now-b.at>120000||!snapshot||snapshot.ours<b.ours||snapshot.theirs<b.theirs)return null;
+  const hours=(b.at-a.at)/3600000,ours=(b.ours-a.ours)/hours,theirs=(b.theirs-a.theirs)/hours;
+  if(![ours,theirs].every(Number.isFinite))return null;
+  return {ours,theirs,net:ours-theirs,minutes:Math.floor((b.at-a.at)/60000)};
+ }
+ // Find the earliest signed lead crossing on continuous score growth with
+ // discrete hourly target reductions. Six hours limits long extrapolations.
+ function fsPaceWarFinish(start,net,opening,now,rate){
+  const H=3600000;
+  if(![start,net,opening,now,rate].every(Number.isFinite)||start<=0||now<start||opening<=0)return null;
+  const limit=now+6*H;
+  const gap=t=>net+rate*(t-now)/H;
+  const target=t=>opening*Math.max(0,100-Math.max(0,Math.floor((t-start)/H)-23))/100;
+  if(Math.abs(net)>=target(now)&&net!==0)return null;
+  let cursor=now;
+  while(cursor<=limit){
+   const g=gap(cursor),threshold=target(cursor);
+   if(g!==0&&Math.abs(g)>=threshold)return {side:g>0?'Win':'Loss',end:Math.ceil(cursor)};
+   const next=Math.max(start+24*H,start+(Math.floor((cursor-start)/H)+1)*H);
+   const until=Math.min(limit,next);
+   if(rate!==0){
+    const sign=Math.sign(rate),cross=cursor+(sign*threshold-g)*H/rate;
+    if(cross>=cursor&&cross<=until&&Math.abs(gap(cross))>0)return {side:sign>0?'Win':'Loss',end:Math.ceil(cross)};
+   }
+   if(until===limit)break;
+   cursor=until;
+  }
+  return null;
+ }
  function fsFinishElapsed(node){
   const t=node?.textContent?.trim()||'';if(!t||t.length>45)return null;
   let m=t.match(/^(\d{1,3})\s*:\s*(\d{1,2})\s*:\s*(\d{2})\s*:\s*(\d{2})$/);
@@ -9301,7 +9343,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   if(!m&&/^\d{8}$/.test(t)&&/time|duration|elapsed/i.test(node.className||node.parentElement?.className||''))m=t.match(/^(\d{2})(\d{2})(\d{2})(\d{2})$/);
   if(!m)return null;const [d,h,min,sec]=m.slice(1).map(Number);return h<24&&min<60&&sec<60?((d*24+h)*60+min)*60+sec:null;
  }
- let fsFinishAnchor=null,fsFinishSearchAt=0,fsFinishPage='',fsFinishKey='',fsFinishOpening=null,fsFinishOpeningConfirmed=false;
+ let fsFinishAnchor=null,fsFinishSearchAt=0,fsFinishPage='',fsFinishKey='',fsFinishOpening=null,fsFinishOpeningConfirmed=false,fsFinishPaceSamples=[];
  function fsFindFinishAnchor(start,now){
   const page=location.pathname+location.search+location.hash;
   if(page!==fsFinishPage){fsFinishPage=page;fsFinishAnchor=null;fsFinishSearchAt=0;}
@@ -9351,12 +9393,14 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const w=verified?.war,key=fsLiveContext(),start=score?.start>0?score.start*1000:w?.startAt;
   if(!key||!Number.isFinite(start)||start<=0||now<start)return {text:'Awaiting war start'};
   if(key!==fsFinishKey){
-   fsFinishKey=key;fsFinishOpening=null;fsFinishOpeningConfirmed=false;fsFinishAnchor=null;fsFinishSearchAt=0;
+   fsFinishKey=key;fsFinishOpening=null;fsFinishOpeningConfirmed=false;fsFinishAnchor=null;fsFinishSearchAt=0;fsFinishPaceSamples=[];
    try{const saved=JSON.parse(localStorage.getItem('fs-war-opening:'+faction+':'+w.warId)||'null');if(saved?.start===start&&Number.isFinite(saved.target)&&saved.target>0){fsFinishOpening=saved.target;fsFinishOpeningConfirmed=true;}}catch{}
   }
   const steps=Math.max(0,Math.floor((now-start)/fsFinishHour)-23),factor=Math.max(0,100-steps)/100;
   const native=fsReadFinishNative(fsFindFinishAnchor(start,now),score);
   const snapshot=fsFinishScoreChoice(score,native);
+  fsFinishPaceSamples=fsWarPaceSamples(fsFinishPaceSamples,score,fsLiveReads.score.observedAt,now);
+  const pace=fsWarPace(fsFinishPaceSamples,now,snapshot);
   if(native){
    if(steps===0){fsFinishOpening=native.target;fsFinishOpeningConfirmed=true;}
    else if(factor>0&&!fsFinishOpening){
@@ -9364,12 +9408,14 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
     else if(score?.target===native.target){fsFinishOpening=native.target/factor;fsFinishOpeningConfirmed=false;}
    }
   }else if(steps===0&&score?.target>0){fsFinishOpening=score.target;fsFinishOpeningConfirmed=true;}
-  const result={snapshot,target:native?.target??(fsFinishOpening?fsFinishOpening*factor:null),nextDecay:steps<100?start+(24+steps)*fsFinishHour:null};
+  const result={snapshot,pace,target:native?.target??(fsFinishOpening?fsFinishOpening*factor:null),nextDecay:steps<100?start+(24+steps)*fsFinishHour:null};
   if(native&&fsFinishOpening&&Math.abs(fsFinishOpening*factor-native.target)>1)return {...result,text:'Check war rules'};
   if(fsFinishOpening&&fsFinishOpeningConfirmed){try{const k='fs-war-opening:'+faction+':'+w.warId,v=JSON.stringify({start,target:fsFinishOpening});if(localStorage.getItem(k)!==v)localStorage.setItem(k,v);}catch{}}
   if(!fsFinishOpening)return {...result,text:'Awaiting lead target'};
   if(!snapshot)return {...result,text:'Checking score'};
-  return {...result,...fsFixedWarFinish(start,snapshot.gap,fsFinishOpening,now),source:snapshot.source,estimatedOpening:!fsFinishOpeningConfirmed};
+  const fixed=fsFixedWarFinish(start,snapshot.gap,fsFinishOpening,now);
+  const projected=pace&&fsFinishOpeningConfirmed&&fixed.text!=='Checking result'?fsPaceWarFinish(start,snapshot.gap,fsFinishOpening,now,pace.net):null;
+  return {...result,...fixed,projected,source:snapshot.source,estimatedOpening:!fsFinishOpeningConfirmed};
  }
  function fsFinishScoreChoice(score,native){
   if(native?.nativeSigned&&Number.isFinite(native.ours)&&Number.isFinite(native.theirs)&&Number.isFinite(native.net))return {ours:native.ours,theirs:native.theirs,gap:native.net,source:'native'};
@@ -9379,11 +9425,20 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  function fsPaintWarFinish(score,now){
   const result=fsFinishForecast(score,now),minutes=result.end?Math.max(0,Math.ceil((result.end-now)/60000)):0;
   const duration=minutes>=60?Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m':minutes+'m';
-  const line=result.end?result.side+' in ~'+duration+' \u00b7 if scores hold':'War end: '+result.text;
+  const p=result.projected,pm=p?Math.max(0,Math.ceil((p.end-now)/60000)):0,pd=pm>=60?Math.floor(pm/60)+'h '+String(pm%60).padStart(2,'0')+'m':pm+'m';
+  const line=p?p.side+' in ~'+pd+' \u00b7 at recent pace':result.end?result.side+' in ~'+duration+' \u00b7 if scores hold':'War end: '+result.text;
   if(fsLiveFinish.textContent!==line)fsLiveFinish.textContent=line;
-  fsLiveFinish.dataset.tone=result.side==='Win'?'good':result.side==='Loss'?'danger':'normal';
+  const side=p?.side??result.side;
+  fsLiveFinish.dataset.tone=side==='Win'?'good':side==='Loss'?'danger':'normal';
+  const pace=result.pace,trend=pace?pace.net>0?'Gaining':pace.net<0?'Losing ground':'Steady':'Measuring pace';
+  const momentum=pace?trend+' | Us '+Math.round(pace.ours)+'/h | Them '+Math.round(pace.theirs)+'/h':trend+' (10m min)';
+  if(fsLiveMomentum.textContent!==momentum)fsLiveMomentum.textContent=momentum;
+  fsLiveMomentum.dataset.tone=pace?pace.net>0?'good':pace.net<0?'danger':'normal':'normal';
+  fsLiveMomentum.title=pace?'Official score changes over '+pace.minutes+' minutes; rates are respect-score points per hour, not attack counts.':'Requires fresh official samples over at least ten minutes; resets after a long gap or score correction.';
   const details=[result.target>0?'Current lead target: '+fmt(Math.ceil(result.target)):null,result.nextDecay>now?'Next target reduction: '+Math.ceil((result.nextDecay-now)/60000)+'m':null,result.estimatedOpening?'Opening target inferred; estimate only.':null].filter(Boolean).join(' \u00b7 ');
   fsLiveFinish.title=(result.end?'Standard ranked war estimate; 1% of opening target per hour from hour 24. '+(result.source==='native'?'Native scoreboard.':'Latest API score.')+' Special war templates may differ. Estimated finish: '+new Date(result.end).toLocaleString():'Standard war estimate unavailable; check Torn war rules and score.')+(details?' \u00b7 '+details:'');
+  if(p)fsLiveFinish.title+=' | Pace projection: '+new Date(p.end).toLocaleString()+' (constant recent rate, maximum six-hour horizon).';
+  else if(pace&&!result.estimatedOpening)fsLiveFinish.title+=' | No pace crossing within six hours; any shown finish is the fixed-score scenario.';
   return result;
  }
 
@@ -9798,7 +9853,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   if(!box||document.getElementById('wsnw-toolbar')){fsClearNativeCombat();return;}
   const lists=[...box.querySelectorAll('ul.members-list')];if(!lists.length){fsClearNativeCombat();return;}
   if(!fsNativeBar||!fsNativeBar.isConnected){fsNativeBar=document.createElement('section');fsNativeBar.className='fs-native-war-controls';box.before(fsNativeBar);
-   const title=make('strong','FACTIONSTAXX 0.5.153 | Ranked war',fsNativeBar);const energy=make('strong','Attack E: Us ? | Them ?',fsNativeBar,'fsnw-energy');energy.style.cssText='display:block;font-size:12px;margin:4px 0;color:#d0efff;font-variant-numeric:tabular-nums';energy.title=fsNativeEnergyTitle;const feed=make('small','Connecting',fsNativeBar,'fsnw-feed-status');feed.style.cssText='display:block;color:#a9c7db;font-size:10px';const pulse=make('div',null,fsNativeBar,'fsnw-pulse');pulse.setAttribute('aria-label','Live tactical pulse');for(const [key,label] of [['ready','Ready'],['recommended','Targets'],['soon','H <=5m'],['heavy','Heavy ready'],['scorers','Scorers'],['recent','Recent hits']]){const b=button('',pulse,()=>{fsNativeFilter=fsNativeFilter===key?'all':key;fsSyncNativeCombat();});b.dataset.pulse=key;make('strong','?',b);make('small',label,b);}const quick=make('div',null,fsNativeBar,'fs-native-buttons');const chainToggle=button('Chain bubble',quick,()=>fsSetCombatToggle('chain'));chainToggle.dataset.nativeChain='1';const filterToggle=button('Sort / filters',quick,()=>{const host=fsNativeBar.querySelector('.fsnw-filter-controls');host.hidden=!host.hidden;filterToggle.setAttribute('aria-expanded',String(!host.hidden));});filterToggle.setAttribute('aria-expanded','false');const clear=button('Clear filter',quick,()=>{fsNativeFilter='all';fsSyncNativeCombat();});clear.dataset.pulseClear='1';clear.hidden=true;const ffButton=button('FFS',quick,()=>fsSetCombatToggle('ff'));ffButton.dataset.nativeFf='1';button('Turn off',quick,()=>fsSetCombatToggle('native'));const buttons=make('div',null,fsNativeBar,'fs-native-buttons fsnw-filter-controls');buttons.hidden=true;
+   const title=make('strong','FACTIONSTAXX 0.5.154 | Ranked war',fsNativeBar);const energy=make('strong','Attack E: Us ? | Them ?',fsNativeBar,'fsnw-energy');energy.style.cssText='display:block;font-size:12px;margin:4px 0;color:#d0efff;font-variant-numeric:tabular-nums';energy.title=fsNativeEnergyTitle;const feed=make('small','Connecting',fsNativeBar,'fsnw-feed-status');feed.style.cssText='display:block;color:#a9c7db;font-size:10px';const pulse=make('div',null,fsNativeBar,'fsnw-pulse');pulse.setAttribute('aria-label','Live tactical pulse');for(const [key,label] of [['ready','Ready'],['recommended','Targets'],['soon','H <=5m'],['heavy','Heavy ready'],['scorers','Scorers'],['recent','Recent hits']]){const b=button('',pulse,()=>{fsNativeFilter=fsNativeFilter===key?'all':key;fsSyncNativeCombat();});b.dataset.pulse=key;make('strong','?',b);make('small',label,b);}const quick=make('div',null,fsNativeBar,'fs-native-buttons');const chainToggle=button('Chain bubble',quick,()=>fsSetCombatToggle('chain'));chainToggle.dataset.nativeChain='1';const filterToggle=button('Sort / filters',quick,()=>{const host=fsNativeBar.querySelector('.fsnw-filter-controls');host.hidden=!host.hidden;filterToggle.setAttribute('aria-expanded',String(!host.hidden));});filterToggle.setAttribute('aria-expanded','false');const clear=button('Clear filter',quick,()=>{fsNativeFilter='all';fsSyncNativeCombat();});clear.dataset.pulseClear='1';clear.hidden=true;const ffButton=button('FFS',quick,()=>fsSetCombatToggle('ff'));ffButton.dataset.nativeFf='1';button('Turn off',quick,()=>fsSetCombatToggle('native'));const buttons=make('div',null,fsNativeBar,'fs-native-buttons fsnw-filter-controls');buttons.hidden=true;
    for(const [key,label] of [['all','All'],['ready','Okay'],['hospital','Hospital'],['soon','Hospital <=5m'],['away','Travelling / abroad'],['active5','Active 5m'],['active60','Active 1h'],['offline','Offline'],['heavy','Heavy ready'],['scorers','Scorers'],['recent','Recent hits'],['recommended','Targets'],['reserved','Reserved'],['assigned','Assigned']]){const b=button(label,buttons,()=>{fsNativeFilter=key;fsSyncNativeCombat();});b.dataset.filter=key;}
    const sort=make('select',null,buttons);sort.setAttribute('aria-label','Sort enemy roster');for(const [value,label] of [['torn','Torn order'],['ready','Available first'],['release','Hospital release first'],['fflow','FFS lowest first'],['ffhigh','FFS highest first'],['bse','BSE highest first']]){const o=make('option',label,sort);o.value=value;}sort.value=fsNativeSort;sort.onchange=()=>{fsNativeSort=sort.value;fsSyncNativeCombat();};
    const countryButton=button('Countries',buttons,()=>fsSetCombatToggle('countries'));countryButton.dataset.nativeCountries='1';button('War room',buttons,()=>open(true));make('small','',fsNativeBar,'fs-native-count');const errorButton=button('FFScouter settings',fsNativeBar,()=>{open(true);showAccountSettings(true);fsCombatSettings.scrollIntoView({block:'start'});});errorButton.classList.add('fsnw-ff-error');errorButton.hidden=true;
@@ -9918,7 +9973,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  setInterval(()=>fsSyncCombat(),3000);
  window.addEventListener('hashchange',()=>fsSyncCombat());
 
-console.info('[FactionStaxx 0.5.153] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.5.154] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice()},1000);
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
