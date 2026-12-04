@@ -9812,6 +9812,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
    if(status==='ready'&&order==='attack'&&(advice.targets||[]).some(x=>Number(x.id)===id)){
     if(plan?.role)return {label:plan.role+' - '+label,tone:'good',recommended:true,target:t,role:plan.role};
     if(plan)return {label:label+' - unallocated',tone:'review',recommended:false,target:t};
+    if(advice.allocation)return {label:label+' - refresh plan',tone:'review',recommended:false,target:t};
     return {label:label+' target',tone:'good',recommended:true,target:t};
    }
    if(status==='hospital'&&(advice.upcoming||[]).some(x=>Number(x.id)===id))return {label:label+' - release',tone:'upcoming',recommended:false,target:t};

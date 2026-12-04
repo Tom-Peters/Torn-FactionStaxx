@@ -34,6 +34,7 @@ test('personal coordinated allocation labels primary and backups, not every favo
  assert.equal(p.target(20,'ready',{losses:1},a,now,'attack').recommended,false);
  assert.equal(p.target(20,'ready',null,a,now,'hold').recommended,false);
  assert.equal(p.target(20,'ready',null,{...a,allocation:{...a.allocation,asOf:now-61000}},now,'attack').role,undefined);
+ assert.equal(p.target(20,'ready',null,{...a,allocation:{...a.allocation,asOf:now-61000}},now,'attack').recommended,false);
 });
 test('native personal summary respects live claim and hospital status',()=>{
  for(const marker of ['fsnw-personal-plan','Primary: ','Next release: ','claimed / reserved','Personal only','coordinated allocation unavailable','personalRows.set(id','reservation?.blocked!==true'])assert.ok(src.includes(marker),marker);
