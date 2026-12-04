@@ -35,3 +35,16 @@ test('ordinary members receive rankable native squad figures without leadership 
  assert.ok(!block.includes('Number(p.id)===Number(owner)'));
  assert.ok(src.includes('allScope=Boolean(fsNativeMemberData(now))||canViewWarReadiness(verified)||Boolean(impacts?.size)'));
 });
+
+test('fresh permission-filtered member tallies take precedence over the native roster cache',()=>{
+ const a=src.indexOf('function fsNativeImpactRows('),b=src.indexOf('async function fsPollNativeImpact(',a);
+ const native=new Map([[1,{name:'fallback'}]]),shared=()=>({friendly:native}),key=()=> 'war:members';
+ const map=new Map([[1,{conceded:{respect:19},netRespect:8,war:{hits:4}}]]);
+ const make=new Function('fsNativeMemberData','fsNativeImpactKey','fsNativeImpact',src.slice(a,b)+'return fsNativeImpactRows');
+ const live=make(shared,key,{key:'war:members',at:100000,rows:map});
+ assert.equal(live(100100),map);
+ const old=make(shared,key,{key:'war:members',at:100000,rows:map});
+ assert.equal(old(230001),native);
+ const none=make(()=>null,key,{key:'war:members',at:100000,rows:new Map()});
+ assert.equal(none(100100),null);
+});
