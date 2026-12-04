@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.189
+// @version      0.5.190
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.189: Recover inferred opening targets when confirmed war data becomes available.
+// Release 0.5.190: Apply Black Skull protection consistently across personal tactical recommendations.
 (function(){
 'use strict';
-const fsVersion='0.5.189';
+const fsVersion='0.5.190';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -10159,7 +10159,8 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const kind=['assigned','manual','claimed','potential'].includes(intel?.skullTarget)?intel.skullTarget:intel?.heavy==='assigned'?'assigned':intel?.heavy==='potential'?'potential':null;
   if(!kind)return null;
   if(kind==='potential')return {kind,turtle:false,blocked:null,label:'POTENTIAL BLACK SKULL - NOT RESERVED'};
-  const authorised=intel?.reservation===false&&(intel?.assignmentRole==='primary'||intel?.claim?.mine===true);
+  const claim=intel?.claim,activeClaim=Number.isFinite(claim?.expires)&&claim.expires>now;
+  const authorised=intel?.reservation===false&&!(activeClaim&&claim.mine===false)&&(intel?.assignmentRole==='primary'||(activeClaim&&claim.mine===true));
   const fresh=Number.isFinite(intel?.observedAt)&&intel.observedAt<=now&&now-intel.observedAt<=90000;
   const turtle=fresh&&intel?.actionStatus==='Online'&&status==='ready'&&!authorised;
   return {kind,turtle,blocked:!authorised,label:turtle?'BLACK SKULL ONLINE - TURTLE':authorised?'BLACK SKULL - YOUR TARGET':kind==='manual'?'BLACK SKULL MANUAL - DO NOT HIT':'BLACK SKULL RESERVED - DO NOT HIT'};
@@ -10174,6 +10175,10 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   const label=candidate?'Potential Black Skull target (strength evidence only; not assigned or reserved)':signal.blocked?'Black Skull protected target - do not hit':'Black Skull - your authorised target';
   if(badge.title!==label)badge.title=label;
   badge.setAttribute('aria-label',label);
+ }
+ function fsNativeProtectedReservation(reservation,signal){
+  if(!signal?.blocked)return reservation;
+  return {...reservation,blocked:true,assigned:true,tone:'reserved',label:signal.label,detail:signal.label};
  }
  function fsNativeAssignmentMatch(match,reservation){
   if(reservation.blocked===true)return {...match,label:match.role?match.role+' - unavailable':match.label,recommended:false,tone:'reserved'};
@@ -10342,7 +10347,8 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
    if(isFriendly&&(!impacts||ownRows.some(row=>!impacts.has(fsCombatRows.get(row)))))fsNativeSkullsOnly=false;
    for(const row of rows){seen.add(row);const a=row.querySelector('a[href*="profiles.php" i]'),raw=Number(row.getAttribute('data-player_id')),id=validId(raw)?raw:a?fsCombatPlayerId(a):null;if(!id)continue;
     const enemy=row.matches('li.enemy'),status=fsNativeStatus(row.querySelector('div.status')?.textContent),p=(enemy?official:friendly)?.get(id),hospital=fsNativeHospitalRadar(id,status,p,nativeHospital.get(id),now);availability.set(row,{status,hospital});
-    const history=enemy&&personal?fsPersonalFightSummary(personal.rows.get(id)||[]):null,reservation=enemy?fsNativeReservation(enemyIntel?.get(id),Number(identity.id),verified.permissions.includes('skulls'),now):null,match=enemy?fsNativeAssignmentMatch(fsNativePersonalTarget(id,status,history,advice,now,order,fsLiveTargetConfirmed(friendly?.get(Number(identity.id)),fsLiveValue('roster',now,90000)?.get(id),status)&&Boolean(baseIntel?.has(id))&&reservation.blocked!==true),reservation):null;
+    const intel=enemy?enemyIntel?.get(id):null;const skullSignal=enemy?fsNativeSkullSignal(intel,status,now):null;
+    const history=enemy&&personal?fsPersonalFightSummary(personal.rows.get(id)||[]):null,reservation=enemy?fsNativeProtectedReservation(fsNativeReservation(intel,Number(identity.id),verified.permissions.includes('skulls'),now),skullSignal):null,match=enemy?fsNativeAssignmentMatch(fsNativePersonalTarget(id,status,history,advice,now,order,fsLiveTargetConfirmed(friendly?.get(Number(identity.id)),fsLiveValue('roster',now,90000)?.get(id),status)&&Boolean(baseIntel?.has(id))&&reservation.blocked!==true),reservation):null;
     const pulse=enemy?{...fsPulseEnemy(status,hospital,enemyIntel?.get(id),fsNativeEarned(row),match),reserved:reservation.blocked,assigned:reservation.assigned}:null;
     if(enemy&&!personalRows.has(id)){personalRows.set(id,{status,hospital,match,reservation});pulseRows.push({...pulse,away:status==='away'?true:status==='unknown'?null:false});for(const k of ['heavy','scorers','recent'])if(pulse[k]===true)counts[k]++;counts.all++;counts[status]++;if(match.recommended)counts.recommended++;if(hospital?.tier==='soon')counts.soon++;if(p?.lastAt&&now>=p.lastAt){if(now-p.lastAt<=300000)counts.active5++;if(now-p.lastAt<=3600000)counts.active60++;}if(p?.lastStatus?.toLowerCase()==='offline')counts.offline++;}
     row.classList.toggle('fs-native-hidden',enemy&&!conflict&&fsNativeFilter!=='all'&&(['recommended','heavy','scorers','recent','soon','reserved','assigned'].includes(fsNativeFilter)?pulse?.[fsNativeFilter]!==true:fsNativeFilter==='active5'?!(p?.lastAt&&now>=p.lastAt&&now-p.lastAt<=300000):fsNativeFilter==='active60'?!(p?.lastAt&&now>=p.lastAt&&now-p.lastAt<=3600000):fsNativeFilter==='offline'?p?.lastStatus?.toLowerCase()!=='offline':fsNativeFilter!==status));
@@ -10362,7 +10368,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
     const presence=online?'ONLINE':last===null?'Seen unavailable':last<1?'Seen now':last<60?'Seen '+last+'m':last<1440?'Seen '+Math.floor(last/60)+'h':'Seen '+Math.floor(last/1440)+'d';
     const data=enemy&&fsCombatPref('ff')?fsFFEstimate(id,now):null,stale=fsFFStale(data,now),mark=fsFFMark(data,validApiKey(fsFFKey()),fsFFError),impact=enemy?null:impacts?.get(id),earned=fsNativeEarned(row);
     const statusVariant='fsnw-status '+(hospital?'fsnw-hospital '+(hospital.tier==='soon'?'fsnw-soon':hospital.tier==='warning'?'fsnw-warning':''):'');
-    const intel=enemy?enemyIntel?.get(id):null,flight=status==='away'?fsNativeFlightCountdown(p,now,intel):null;const skullSignal=enemy?fsNativeSkullSignal(intel,status,now):null;if(skullSignal?.turtle)skullOnline++;row.classList.toggle('fsnw-skull-online',!!skullSignal?.turtle);row.classList.toggle('fsnw-skull-protected',!!skullSignal?.blocked);if(enemy)fsNativeSkullBadge(row,a,skullSignal);
+    const flight=status==='away'?fsNativeFlightCountdown(p,now,intel):null;if(skullSignal?.turtle)skullOnline++;row.classList.toggle('fsnw-skull-online',!!skullSignal?.turtle);row.classList.toggle('fsnw-skull-protected',!!skullSignal?.blocked);if(enemy)fsNativeSkullBadge(row,a,skullSignal);
     const arrival=enemy&&status==='away'&&place.phase==='flight'?(flight?'ETA '+flight:'ETA unknown'):'';const arrivalDetail=enemy&&status==='away'?fsNativeArrival(intel,place,now):'';
     setChip('status',skullSignal?.turtle?'TURTLE':skullSignal?.blocked?'NO HIT':hospital?(expanded&&hospital.seconds>0?'H '+fsLiveClock(hospital.seconds):hospital.text):flight||(!enemy&&status==='ready'?presence:tag),statusVariant,hospital?.seconds>0?'Hospital release in '+fsLiveClock(hospital.seconds)+(hospital.source==='native'?' (native Torn timer)':' (API estimate)')+'; verify availability before acting':flight?'Estimated flight timer for '+place.country+'; arrival not guaranteed'+(arrivalDetail?' | '+arrivalDetail:''):'Native Torn status; verify availability before acting');
     if(enemy){setChip('presence',presence,online?'fsnw-online':'fsnw-presence','Last reported action');
