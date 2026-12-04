@@ -15,7 +15,7 @@ test('CoreStaxx public observations recover hospital countdown and last action w
 test('fresh official status wins over shared state and incompatible hospital deadlines are not borrowed',()=>{
  const official=new Map([[1,{status:'ready',until:null,lastAt:null,lastStatus:''}],[2,{status:'hospital',until:null,lastAt:null}]]);
  const rows=new Map([[1,{state:'Hospital',stateUntil:now/1000+120,last:now/1000-60,observedAt:now-1000}],[2,{state:'Hospital',stateUntil:now/1000+90,observedAt:now-1000}]]);
- const effective=new Function('fsLiveValue','fsNativeMemberData',status+shared+'return fsEffectiveEnemyRoster')(()=>official,()=>({enemies:rows}));
+ const effective=new Function('fsLiveValue','fsNativeMemberData',status+part('const fsCountryPatterns=','function fsClearCountryHeadings(')+shared+'return fsEffectiveEnemyRoster')(()=>official,()=>({enemies:rows}));
  const r=effective(now);assert.equal(r.get(1).status,'ready');assert.equal(r.get(1).until,null);assert.equal(r.get(1).lastAt,now-60000);assert.equal(r.get(2).until,now+90000);
 });
 test('score orientation can be recovered from the visible verified opponent header without an API score',()=>{

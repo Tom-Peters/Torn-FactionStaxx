@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.182
+// @version      0.5.183
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.182: Move Black Skull badges to the right edge of enemy rows.
+// Release 0.5.183: Compact structured expanded member and enemy combat summaries.
 (function(){
 'use strict';
-const fsVersion='0.5.182';
+const fsVersion='0.5.183';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -10240,7 +10240,34 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   for(const [list,original] of fsNativeOrders){list.querySelector(':scope > .fsnw-friendly-legend')?.remove();list.querySelector(':scope > .fsnw-friendly-summary')?.remove();list.querySelector(':scope > .fsnw-enemy-legend')?.remove();fsClearCountryHeadings(list);if(list.isConnected&&list.getAttribute('data-ffscouter-active-filter')!=='true'&&list.getAttribute('data-twse-active-sort')!=='true'&&!document.getElementById('wsnw-toolbar'))fsRestoreNativeOrder(list,original);}fsNativeOrders.clear();
   for(const row of fsCombatRows.keys())fsClearNativeRow(row);fsCombatRows.clear();fsHospitalNativeCache.clear();fsNativeBar?.remove();fsNativeBar=null;fsLocalWarDecision=null;
  }
- function fsSyncNativeCombat(){
+ function fsExpandedCombatSummary({enemy,history,personal,impact,earned,net,share,outgoing,incoming,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}){
+   const num=n=>Number.isFinite(n)?fsNativeImpactNumber(n):'Unknown',n=history&&personal?history:null;
+   const metrics=enemy?[
+    ['Wins',num(n?.wins),'good'],['Losses',num(n?.losses),n?.losses>0?'danger':''],['Stalemates',num(n?.draws),''],['Avg respect',num(n?.average),'']
+   ]:[['Earned',num(earned),'good'],['Given',num(impact?.conceded?.respect),'danger'],['Net',num(net?.value)+(net?.assumed?'*':''),net?.value>0?'good':net?.value<0?'danger':''],['Attacks out',num(outgoing),'']];
+   const extra=[['Location',place.country+(place.phase==='flight'?' (destination)':'')],['Status',p?.description||status],['Last seen',last===null?'Unknown':last+'m ago']];
+   if(enemy){
+    extra.push(['Incoming encounters',num(n?.incoming)],['Other outgoing',num(n?.other)],['Last outgoing',n?.last&&Number.isFinite(n.last.at)?n.last.result+' / '+new Date(n.last.at).toISOString().slice(0,16).replace('T',' ')+' TCT':'Unknown'],['Estimated battle stats',num(data?.total)+(stale&&Number.isFinite(data?.total)?' (stale)':'')],['Personal FF',Number.isFinite(data?.ff)?data.ff.toFixed(2)+(stale?' (stale)':''):'Unknown'],['Captured hits / 5m',num(intel?.recentHits)]);
+    if(arrivalDetail||flight)extra.push(['Estimated arrival',arrivalDetail||flight]);
+    if(reservation?.detail)extra.push(['Assignment',reservation.detail]);
+    if(match?.label)extra.push(['Match evidence',match.label]);
+   }else{
+    extra.push(['Incoming hits',num(incoming)],['Share of enemy score',Number.isFinite(share)?num(share)+'%':'Unknown'],['Evidence',impact?'Captured encounters only':'Contribution unavailable or permission restricted']);
+    if(net?.assumed)extra.push(['Net calculation','Provisional; assumes no given points']);
+   }
+   const note=enemy?(personal?num(personal.count)+' recent personal records checked (not lifetime)':'Personal history unavailable'):net?.assumed?'* Provisional net; incomplete given data':'Captured contribution; not necessarily complete';
+   return {metrics,extra,note};
+  }
+  function fsRenderExpandedCombat(detail,model){
+   const grid=detail.querySelector('.fsnw-detail-metrics'),facts=detail.querySelector('.fsnw-facts'),note=detail.querySelector('.fsnw-detail-note');
+   const signature=JSON.stringify(model);
+   if(detail.dataset.combatSummary===signature)return;
+   detail.dataset.combatSummary=signature;grid.replaceChildren();facts.replaceChildren();
+   for(const [label,value,tone] of model.metrics){const cell=make('div',null,grid,'fsnw-detail-metric');make('small',label,cell);const number=make('strong',value,cell);number.dataset.tone=tone;}
+   for(const [label,value] of model.extra){const line=make('div',null,facts,'fsnw-detail-pair');make('small',label,line);make('span',value,line);}
+   note.textContent=model.note;
+  }
+  function fsSyncNativeCombat(){
   const active=fsCombatAllowed()&&fsCombatPref('native')&&/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'')&&warWorkspaceActive();
   const box=active?document.querySelector('.faction-war'):null;
   if(!box||document.getElementById('wsnw-toolbar')){fsClearNativeCombat();return;}
@@ -10274,7 +10301,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
      bar.onclick=e=>{if(!e.target.closest('a,button'))toggle();};bar.onkeydown=e=>{if(e.target===bar&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggle();}};
      for(const key of enemy?['status','presence','bss','ff','points','recent']:['status','earned','given','net','share','incoming','outgoing']){const chip=make('span','',bar,'fsnw-chip');chip.dataset.fsnwChip=key;}
      if(enemy)make('small','',bar,'fsnw-arrival-line').hidden=true;
-     const details=make('div',null,bar,'fsnw-expanded-detail');make('strong','',details,'fsnw-name');make('small','',details,'fsnw-facts');const links=make('div',null,details,'fsnw-actions');const profile=make('a','Profile',links);profile.dataset.action='profile';const attack=make('a','Attack manually',links);attack.dataset.action='attack';
+     const details=make('div',null,bar,'fsnw-expanded-detail');make('strong','',details,'fsnw-name');make('div',null,details,'fsnw-detail-metrics');const links=make('div',null,details,'fsnw-actions');const profile=make('a','Profile',links);profile.dataset.action='profile';const attack=make('a','Attack manually',links);attack.dataset.action='attack';const more=button('More details',links,()=>{const shown=details.dataset.more!=='true';details.dataset.more=String(shown);more.textContent=shown?'Less detail':'More details';more.setAttribute('aria-expanded',String(shown));fsSyncNativeCombat();});more.className='fsnw-detail-more';more.setAttribute('aria-expanded','false');make('div',null,details,'fsnw-facts');make('small','',details,'fsnw-detail-note');
     }
     const expanded=bar.dataset.expanded==='true';row.classList.toggle('fsnw-expanded',expanded);
     const setChip=(key,value,variant='',title='')=>{const chip=bar.querySelector('[data-fsnw-chip="'+key+'"]');const cls='fsnw-chip '+variant;if(chip.className!==cls)chip.className=cls;if(chip.textContent!==value)chip.textContent=value;chip.title=title;};
@@ -10307,9 +10334,9 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
      setChip('outgoing',fsNativeImpactNumber(combat?.friendly.get(id)?.outgoing??impact?.war?.hits),'','Captured outgoing attacks against the war opponent');
     }
     const detail=bar.querySelector('.fsnw-expanded-detail');detail.hidden=!expanded;
-    if(expanded){const name=detail.querySelector('.fsnw-name'),facts=detail.querySelector('.fsnw-facts'),nameText=(a?.textContent||'Player').trim()+' ['+id+']';if(name.textContent!==nameText)name.textContent=nameText;
-     const factsText=[p?.description||'Status detail unavailable','Location: '+place.country+(place.phase==='flight'?' (destination)':''),flight?'Travel timer: '+flight:'',last===null?'Last action unknown':'Last action '+last+'m ago',...(enemy?[fsPersonalHistoryText(history,personal),reservation?.detail||'',match?.label||'',data?.total!=null?'Estimated total '+data.total.toLocaleString('en-GB'):'Stats unknown',data?.ff!=null?'Personal FF '+data.ff.toFixed(2)+(stale?' (stale)':''):'FF unknown',arrivalDetail||arrival,intel?.heavy==='assigned'?'Black Skull assigned':intel?.heavy==='potential'?'Potential heavy target':'',Number.isFinite(intel?.recentHits)?intel.recentHits+' captured hits / 5m':'']:['Official earned: '+fsNativeImpactNumber(earned),'Traced given: '+fsNativeImpactNumber(impact?.conceded?.respect),'Net: '+fsNativeImpactNumber(fsNativeFriendlyNet(row,impact).value)+(fsNativeFriendlyNet(row,impact).assumed?' (provisional, assumes no given points)':''),impact?'Captured encounters only':'Contribution unavailable or permission restricted'])].filter(Boolean).join(' | ');if(facts.textContent!==factsText)facts.textContent=factsText;
-     detail.querySelector('[data-action="profile"]').href='profiles.php?XID='+id;const attack=detail.querySelector('[data-action="attack"]');attack.href='loader.php?sid=attack&user2ID='+id;attack.hidden=!enemy||status!=='ready'||warMode(verified.war)!=='war'||reservation?.blocked===true;row.style.setProperty('--fsnw-expanded-height',Math.max(90,36+Math.ceil(bar.scrollHeight)+5)+'px');
+    if(expanded){const name=detail.querySelector('.fsnw-name'),nameText=(a?.textContent||'Player').trim()+' ['+id+']';if(name.textContent!==nameText)name.textContent=nameText;
+      fsRenderExpandedCombat(detail,fsExpandedCombatSummary({enemy,history,personal,impact,earned,net:enemy?null:fsNativeFriendlyNet(row,impact),share:enemy?null:fsNativeFriendlyMetric(row,impacts,'share',fsLiveValue('score',now,120000)?.theirs),outgoing:combat?.friendly.get(id)?.outgoing??impact?.war?.hits,incoming:impact?.conceded?.wins,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}));
+      detail.querySelector('[data-action="profile"]').href='profiles.php?XID='+id;const attack=detail.querySelector('[data-action="attack"]');attack.href='loader.php?sid=attack&user2ID='+id;attack.hidden=!enemy||status!=='ready'||warMode(verified.war)!=='war'||reservation?.blocked===true;row.style.setProperty('--fsnw-expanded-height',Math.max(90,36+Math.ceil(bar.scrollHeight)+5)+'px');
     }else row.style.removeProperty('--fsnw-expanded-height');
     const rect=row.getBoundingClientRect();if(enemy&&fsCombatTarget(id)&&rect.height>0&&rect.bottom>=-300&&rect.top<window.innerHeight+600)visibleIds.push(id);
    }
@@ -10394,6 +10421,27 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
 .faction-war li.enemy.fsnw-enhanced > .fsnw-skull-mark{position:absolute!important;right:4px!important;top:18px!important;transform:translateY(-50%)!important;margin:0!important;padding:1px 4px!important;min-width:17px!important;max-width:27px!important;height:18px!important;font-size:13px!important;line-height:1!important;z-index:3!important;pointer-events:none!important}
 .faction-war li.enemy.fsnw-enhanced.fsnw-heavy-target .fsnw-status:before{content:none!important}
 .faction-war li.enemy .fsnw-intel .fsnw-chip{font-size:10px;line-height:1.25}
+.faction-war ul.members-list li.fsnw-expanded > .fsnw-intel{display:grid!important;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.15fr) minmax(0,.85fr) minmax(0,.75fr) minmax(0,.65fr)!important;gap:3px 2px!important;padding:3px 4px!important}
+.faction-war ul.members-list li.fsnw-friendly.fsnw-expanded > .fsnw-intel{grid-template-columns:minmax(0,1.5fr) repeat(6,minmax(0,1fr))!important}
+.faction-war ul.members-list li.fsnw-expanded .fsnw-intel .fsnw-chip{min-width:0!important;min-height:17px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;justify-content:center}
+.fsnw-expanded-detail{grid-column:1/-1;gap:5px;padding:3px 1px;font:11px/1.25 system-ui}
+.fsnw-expanded-detail .fsnw-name{font-size:11px;color:#b5d0e1}
+.fsnw-detail-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+.fsnw-detail-metric{background:#142b41;border:1px solid #31536b;border-radius:4px;padding:4px 2px;text-align:center;min-width:0}
+.fsnw-detail-metric small,.fsnw-detail-metric strong{display:block;overflow-wrap:anywhere}
+.fsnw-detail-metric small{font:600 10px/1.2 system-ui;color:#b5d0e1}
+.fsnw-detail-metric strong{font:800 15px/1.2 system-ui;color:#e8f6ff;font-variant-numeric:tabular-nums}
+.fsnw-detail-metric strong[data-tone=good]{color:#80efb3}.fsnw-detail-metric strong[data-tone=danger]{color:#ff9a9a}
+.fsnw-expanded-detail .fsnw-actions{display:flex;align-items:center;gap:4px}
+.fsnw-expanded-detail .fsnw-actions a,.fsnw-expanded-detail .fsnw-detail-more{padding:5px 8px;border:1px solid #386783;border-radius:4px;background:#14405d;color:#c6eaff;font:700 11px system-ui;min-height:25px;box-sizing:border-box}
+.fsnw-detail-more{margin-left:auto;cursor:pointer}
+.fsnw-expanded-detail .fsnw-facts{display:none}
+.fsnw-expanded-detail[data-more=true] .fsnw-facts{display:grid;gap:1px}
+.fsnw-detail-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:5px;padding:4px 2px;border-bottom:1px solid #244359;align-items:start;white-space:normal;overflow-wrap:anywhere}
+.fsnw-detail-pair small{color:#a9c7db;font:600 10px system-ui}
+.fsnw-detail-pair span{font:600 11px system-ui;text-align:right}
+.fsnw-detail-note{font:10px/1.25 system-ui;color:#9bb5c7;white-space:normal}
+
 #factionstaxx-status-host .fs-war-details-toggle[hidden]{display:none!important}
 #factionstaxx-status-host.fs-active-war{margin-bottom:4px}
 #factionstaxx-status-host.fs-active-war .sx-bar{min-height:24px;padding:2px 4px;gap:3px}
