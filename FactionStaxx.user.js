@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.184
+// @version      0.5.185
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.184: Fit expanded combat details inside the visible native roster.
+// Release 0.5.185: Move status bar visibility to account settings and remove the close button.
 (function(){
 'use strict';
-const fsVersion='0.5.184';
+const fsVersion='0.5.185';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -136,9 +136,14 @@ const fsFactionPath='https://www.torn.com/factions.php?step=your&type=1';
 fsCombatControls.hidden=true;
 const fsWarDetails=button('\u2304',bar,()=>{const expanded=barHost.dataset.warDetails!=='true';barHost.dataset.warDetails=String(expanded);fsWarDetails.textContent=expanded?'\u2303':'\u2304';fsWarDetails.setAttribute('aria-expanded',String(expanded));});
  fsWarDetails.classList.add('fs-war-details-toggle');fsWarDetails.hidden=true;fsWarDetails.title='Show or hide additional war information';fsWarDetails.setAttribute('aria-label','Additional war information');fsWarDetails.setAttribute('aria-expanded','false');
- const barHide=button('\u00d7',bar,()=>{barHost.hidden=true;syncLauncher();try{localStorage.setItem('factionstaxx-bar-hidden','1')}catch{}});
-barHide.setAttribute('aria-label','Hide FactionStaxx status bar');
+ 
+
 function barEnabled(){try{return localStorage.getItem('factionstaxx-bar-hidden')!=='1'}catch{return true}}
+ function setBarEnabled(enabled){
+  try{if(enabled)localStorage.removeItem('factionstaxx-bar-hidden');else localStorage.setItem('factionstaxx-bar-hidden','1');}catch{return false}
+  if(!enabled)hideBar();else updateBar();
+  return true;
+ }
 // Mount inside Torn's content, not above or over its native sticky header.
 // If Torn replaces the content during navigation, reattach to the new host.
 function statusBarAnchor(doc=document){
@@ -468,7 +473,7 @@ const identityBox=make('section',null,panel,'fs-account');identityBox.id='fs-acc
 const accountHead=make('div',null,identityBox,'sx-row fs-settings-head');const accountTitle=make('strong','Account settings',accountHead);accountTitle.id='fs-account-title';identityBox.setAttribute('aria-labelledby',accountTitle.id);
 const accountDone=button('Done',accountHead,()=>showAccountSettings(false));
 head.after(identityBox);
-function showAccountSettings(show){identityBox.hidden=!show;settingsButton.setAttribute('aria-expanded',String(show));if(!show){keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
+function showAccountSettings(show){identityBox.hidden=!show;settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
 function updateConnectionStatus(){
  const live=!!(verified&&session?.expires>Date.now()&&identity?.id===verified.id);
  const state=live?'connected':recognizing||connecting?'pending':identity?.member?'disconnected':'unverified';
@@ -501,7 +506,15 @@ const keyInput=make('input',null,fsApiLabel);
 keyInput.type='password';keyInput.autocomplete='off';keyInput.spellcheck=false;keyInput.maxLength=64;keyInput.placeholder='Paste your 16-character Torn API key';keyInput.setAttribute('autocapitalize','none');
 make('p','Stored in your userscript manager on this browser. The key is checked with Torn before saving. Faction server access still requires your consent.',keyForm,'sx-caption');
 const keyActions=make('div',null,keyForm,'sx-tabs');
-const fsCombatSettings=make('section',null,identityBox,'fs-settings-section');
+const fsDisplaySettings=make('section',null,identityBox,'fs-settings-section');
+ identityBox.insertBefore(fsDisplaySettings,keySection);
+ make('h3','Display',fsDisplaySettings);
+ const fsStatusBarRow=make('label',null,fsDisplaySettings,'fs-setting-row'),fsStatusBarCopy=make('span',null,fsStatusBarRow,'fs-pref-copy');
+ make('strong','Status bar',fsStatusBarCopy);make('small','Show the FactionStaxx toolbar on Torn pages. The FS launcher remains available when disabled.',fsStatusBarCopy,'sx-caption');
+ const fsStatusBarSetting=make('input',null,fsStatusBarRow);fsStatusBarSetting.type='checkbox';fsStatusBarSetting.setAttribute('role','switch');fsStatusBarSetting.checked=barEnabled();
+ const fsStatusBarNotice=make('p','',fsDisplaySettings,'sx-caption');fsStatusBarNotice.setAttribute('role','status');
+ fsStatusBarSetting.onchange=()=>{const enabled=fsStatusBarSetting.checked,saved=setBarEnabled(enabled);fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent=saved?'Preference saved on this device.':'Preference could not be saved.';};
+ const fsCombatSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Combat enhancements',fsCombatSettings);
 const fsCombatSettingsControls=make('div',null,fsCombatSettings,'sx-tabs');
 const fsSettingsNative=button('War list',fsCombatSettingsControls,()=>fsSetCombatToggle('native'));
@@ -804,7 +817,7 @@ function clearOrders(reason){
 const refresh=button('Refresh my orders',panel,()=>void load(),'sx-primary');refresh.style.width='100%';
 const status=make('p','Enter your war ID and member token.',panel,'sx-status');status.setAttribute('role','status');
 const results=make('div',null,panel);
-const nav=make('nav',null,panel,'sx-tabs');button('Show status bar',nav,()=>{try{localStorage.removeItem('factionstaxx-bar-hidden')}catch{};if(verified?.permissions?.includes('status_bar')&&barText.textContent){barHost.hidden=false;mountStatusBar();}else status.textContent='Reconnect to restore the verified status bar.';});link('Faction / war','factions.php?step=your&type=1',nav);make('span','\u00b7',nav);link('Gym','gym.php',nav);
+const nav=make('nav',null,panel,'sx-tabs');link('Faction / war','factions.php?step=your&type=1',nav);make('span','\u00b7',nav);link('Gym','gym.php',nav);
 war.oninput=()=>clearOrders('War ID changed. Refresh to verify.');token.oninput=()=>clearOrders('Credential changed. Refresh to verify.');
 function show(data){
  if(data.schema!==1||!Number.isSafeInteger(data.member)||!Array.isArray(data.targets))throw Error('Invalid member response');
