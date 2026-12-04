@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.150
+// @version      0.5.151
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.150: Shared combat attack counts and recorded energy comparison.
+// Release 0.5.151: Visible combat feed status and version; bounded faction attack fallback.
 (function(){
 'use strict';
 if(window.top!==window.self)return;
@@ -83,7 +83,7 @@ const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=nu
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
-const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.150';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
+const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx 0.5.151';toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','FactionStaxx');
 const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
 const bar=make('div',null,barHost,'sx-bar');
@@ -9393,7 +9393,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   fsPaintChainClock(now);
   const finish=fsPaintWarFinish(score,now),view=Object.hasOwn(finish,'snapshot')?finish.snapshot:fsFinishScoreChoice(score,null);
   fsLiveScore.textContent=view?'Us '+fmt(view.ours)+' | Them '+fmt(view.theirs)+' ('+(view.gap>0?'+':'')+fmt(view.gap)+')':score?'Score updating':'Score unknown';
-  fsLiveEnergy.textContent=fsNativeEnergyLabel(now);fsLiveEnergy.title=fsNativeEnergyTitle;
+  fsLiveEnergy.textContent=fsNativeEnergyLabel(now);fsLiveEnergy.title=fsNativeEnergyTitle+' | '+fsNativeCombatStatus(now);
   fsLiveScore.dataset.tone=view?view.gap>0?'good':view.gap<0?'danger':'normal':'unknown';
   fsLiveScore.title=view?(view.source==='native'?'Verified native scoreboard':'Latest official API score'):'Waiting for a consistent war score';
   const entries=roster?[...roster.values()]:[],ready=entries.filter(p=>p.status==='ready').length,soon=entries.filter(p=>p.status==='hospital'&&fsHospitalRadar(p,now).tier==='soon').length,unknown=entries.filter(p=>p.status==='unknown').length;
@@ -9520,23 +9520,50 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  // Enemy command intelligence remains scoped to the existing server-side permissions.
  let fsNativeEnemyIntel={key:'',at:0,fresh:false,rows:new Map()},fsNativeEnemyBusy=false;
  let fsNativeMember={key:'',at:0,data:null},fsNativeMemberBusy=false;
- let fsNativeCombatFeed={key:'',attempt:0,at:0,data:null},fsNativeCombatBusy=false;
+ let fsNativeCombatFeed={key:'',attempt:0,at:0,data:null,status:'Connecting'},fsNativeCombatBusy=false;
  function fsNativeCombatKey(){return fsLiveContext()&&verified?.permissions?.includes('war')?fsLiveContext()+':'+session.token:'';}
  function fsNativeCombatData(now){const key=fsNativeCombatKey();return key&&key===fsNativeCombatFeed.key&&now-fsNativeCombatFeed.at<=180000?fsNativeCombatFeed.data:null;}
  function fsNativeEnergyLabel(now){const e=fsNativeCombatData(now)?.energy;const show=n=>Number.isFinite(n)&&n>=0?'~'+n.toLocaleString('en-GB')+' E':'?';return 'Attack E: Us '+show(e?.ours)+' | Them '+show(e?.theirs);}
+ function fsNativeCombatStatus(now){const d=fsNativeCombatData(now);return d?d.source+' | '+(Number.isFinite(d.energy?.ours)||Number.isFinite(d.energy?.theirs)?'Recorded attacks':'No captured attacks'):fsNativeCombatFeed.status;}
+ function fsNativeDirectCombat(body,our,enemy,start,now){
+  if(!Array.isArray(body?.attacks))throw Error('Attack log unavailable');
+  const seen=new Set(),friendly=new Map(),enemies=new Map(),defenders=new Set();let ours=0,theirs=0;
+  for(const a of body.attacks){const id=Number(a.id??a.attack_id),at=Number(a.timestamp_ended??a.ended)*1000,af=Number(a.attacker?.faction?.id??a.attacker_faction_id??a.attacker_faction),df=Number(a.defender?.faction?.id??a.defender_faction_id??a.defender_faction),attacker=Number(a.attacker?.id??a.attacker_id),defender=Number(a.defender?.id??a.defender_id);
+   if(!validId(id)||seen.has(id)||!Number.isFinite(at)||at<start||at>now||![our,enemy].includes(af)||af!==our&&df!==our)continue;seen.add(id);
+   if(af===our)ours++;else theirs++;
+   if(!validId(attacker))continue;
+   const map=af===our?friendly:enemies,p=map.get(attacker)||{id:attacker,outgoing:0,recentHits:0},cross=af===our?df===enemy:df===our;
+   if(cross){p.outgoing++;if(now-at<=300000&&/^(attacked|mugged|hospitali[sz]ed)$/i.test(String(a.result||''))){p.recentHits++;if(af===enemy&&validId(defender))defenders.add(defender);}}
+   map.set(attacker,p);
+  }
+  return {energy:{ours:ours?ours*25:null,theirs:theirs?theirs*25:null},underFire:theirs?defenders.size:null,friendly,enemies,source:'Torn API (latest 100, partial)'};
+ }
  const fsNativeEnergyTitle='Estimated recorded attack energy since war start: 25 E per captured outgoing attempt. Losses and stalemates count. Enemy attacks outside our faction may be missing; not total energy used.';
  async function fsPollNativeCombatFeed(){
   const key=fsNativeCombatKey(),now=Date.now();
-  if(key!==fsNativeCombatFeed.key)fsNativeCombatFeed={key,attempt:0,at:0,data:null};
+  if(key!==fsNativeCombatFeed.key)fsNativeCombatFeed={key,attempt:0,at:0,data:null,status:'Connecting'};
   if(!key||document.hidden||fsNativeCombatBusy||now-fsNativeCombatFeed.attempt<60000)return;
   fsNativeCombatBusy=true;fsNativeCombatFeed.attempt=now;
+  const cache=fsNativeCombatFeed;let failure='Worker unavailable';
   try{
    const r=await v3('war-native-combat','GET',session.token);
    if(fsNativeCombatKey()!==key)return;
    if(r?.phase?.warId!==verified.war.warId||!Array.isArray(r.rows)||!Array.isArray(r.friendly)||!r.energy)throw Error('Combat summary unavailable');
-   fsNativeCombatFeed.data={energy:r.energy,underFire:r.underFire,enemies:new Map(r.rows.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p]))};
-   fsNativeCombatFeed.at=Date.now();
-  }catch{/* Retain the last successful sample until it expires. */}
+   if(!Number.isFinite(r.energy.ours)&&!Number.isFinite(r.energy.theirs))throw Error('Worker archive empty');
+   cache.data={energy:r.energy,underFire:r.underFire,enemies:new Map(r.rows.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),source:'CoreStaxx'};
+   cache.at=Date.now();cache.status='Connected';
+  }catch(e){
+   failure=Number.isInteger(e?.status)?'Worker HTTP '+e.status:e?.message==='Worker archive empty'?'Worker archive empty':'Worker unavailable';
+   if(fsNativeCombatKey()!==key||cache!==fsNativeCombatFeed)return;
+   cache.status=failure;
+   const w=verified?.war,start=Number(w?.startAt),opponent=Number(w?.opponentId);
+   if(Number.isFinite(start)&&start>0&&start<=now&&validId(opponent))try{
+    const b=await fsOfficialFactionRead(faction,'attacks?limit=100&sort=DESC&from='+Math.floor(start/1000));
+    if(fsNativeCombatKey()!==key||cache!==fsNativeCombatFeed)return;
+    const d=fsNativeDirectCombat(b,faction,opponent,start,now);
+    if(Number.isFinite(d.energy.ours)||Number.isFinite(d.energy.theirs)){if(!cache.data||cache.data.source!=='CoreStaxx'||now-cache.at>180000){cache.data=d;cache.at=Date.now();}}else cache.status=failure+' / Torn log empty';
+   }catch{if(cache===fsNativeCombatFeed)cache.status=failure+' / Torn log unavailable';}
+  }
   finally{fsNativeCombatBusy=false;if(fsNativeCombatKey()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}
  }
  function fsNativeMemberKey(){return fsLiveContext()&&verified?.permissions?.includes('war')?fsLiveContext()+':'+session.token:'';}
@@ -9765,13 +9792,13 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   if(!box||document.getElementById('wsnw-toolbar')){fsClearNativeCombat();return;}
   const lists=[...box.querySelectorAll('ul.members-list')];if(!lists.length){fsClearNativeCombat();return;}
   if(!fsNativeBar||!fsNativeBar.isConnected){fsNativeBar=document.createElement('section');fsNativeBar.className='fs-native-war-controls';box.before(fsNativeBar);
-   const title=make('strong','FACTIONSTAXX | Ranked war',fsNativeBar);const energy=make('strong','Attack E: Us ? | Them ?',fsNativeBar,'fsnw-energy');energy.style.cssText='display:block;font-size:12px;margin:4px 0;color:#d0efff;font-variant-numeric:tabular-nums';energy.title=fsNativeEnergyTitle;const pulse=make('div',null,fsNativeBar,'fsnw-pulse');pulse.setAttribute('aria-label','Live tactical pulse');for(const [key,label] of [['ready','Ready'],['recommended','Targets'],['soon','H <=5m'],['heavy','Heavy ready'],['scorers','Scorers'],['recent','Recent hits']]){const b=button('',pulse,()=>{fsNativeFilter=fsNativeFilter===key?'all':key;fsSyncNativeCombat();});b.dataset.pulse=key;make('strong','?',b);make('small',label,b);}const quick=make('div',null,fsNativeBar,'fs-native-buttons');const chainToggle=button('Chain bubble',quick,()=>fsSetCombatToggle('chain'));chainToggle.dataset.nativeChain='1';const filterToggle=button('Sort / filters',quick,()=>{const host=fsNativeBar.querySelector('.fsnw-filter-controls');host.hidden=!host.hidden;filterToggle.setAttribute('aria-expanded',String(!host.hidden));});filterToggle.setAttribute('aria-expanded','false');const clear=button('Clear filter',quick,()=>{fsNativeFilter='all';fsSyncNativeCombat();});clear.dataset.pulseClear='1';clear.hidden=true;const ffButton=button('FFS',quick,()=>fsSetCombatToggle('ff'));ffButton.dataset.nativeFf='1';button('Turn off',quick,()=>fsSetCombatToggle('native'));const buttons=make('div',null,fsNativeBar,'fs-native-buttons fsnw-filter-controls');buttons.hidden=true;
+   const title=make('strong','FACTIONSTAXX 0.5.151 | Ranked war',fsNativeBar);const energy=make('strong','Attack E: Us ? | Them ?',fsNativeBar,'fsnw-energy');energy.style.cssText='display:block;font-size:12px;margin:4px 0;color:#d0efff;font-variant-numeric:tabular-nums';energy.title=fsNativeEnergyTitle;const feed=make('small','Connecting',fsNativeBar,'fsnw-feed-status');feed.style.cssText='display:block;color:#a9c7db;font-size:10px';const pulse=make('div',null,fsNativeBar,'fsnw-pulse');pulse.setAttribute('aria-label','Live tactical pulse');for(const [key,label] of [['ready','Ready'],['recommended','Targets'],['soon','H <=5m'],['heavy','Heavy ready'],['scorers','Scorers'],['recent','Recent hits']]){const b=button('',pulse,()=>{fsNativeFilter=fsNativeFilter===key?'all':key;fsSyncNativeCombat();});b.dataset.pulse=key;make('strong','?',b);make('small',label,b);}const quick=make('div',null,fsNativeBar,'fs-native-buttons');const chainToggle=button('Chain bubble',quick,()=>fsSetCombatToggle('chain'));chainToggle.dataset.nativeChain='1';const filterToggle=button('Sort / filters',quick,()=>{const host=fsNativeBar.querySelector('.fsnw-filter-controls');host.hidden=!host.hidden;filterToggle.setAttribute('aria-expanded',String(!host.hidden));});filterToggle.setAttribute('aria-expanded','false');const clear=button('Clear filter',quick,()=>{fsNativeFilter='all';fsSyncNativeCombat();});clear.dataset.pulseClear='1';clear.hidden=true;const ffButton=button('FFS',quick,()=>fsSetCombatToggle('ff'));ffButton.dataset.nativeFf='1';button('Turn off',quick,()=>fsSetCombatToggle('native'));const buttons=make('div',null,fsNativeBar,'fs-native-buttons fsnw-filter-controls');buttons.hidden=true;
    for(const [key,label] of [['all','All'],['ready','Okay'],['hospital','Hospital'],['soon','Hospital <=5m'],['away','Travelling / abroad'],['active5','Active 5m'],['active60','Active 1h'],['offline','Offline'],['heavy','Heavy ready'],['scorers','Scorers'],['recent','Recent hits'],['recommended','Targets'],['reserved','Reserved'],['assigned','Assigned']]){const b=button(label,buttons,()=>{fsNativeFilter=key;fsSyncNativeCombat();});b.dataset.filter=key;}
    const sort=make('select',null,buttons);sort.setAttribute('aria-label','Sort enemy roster');for(const [value,label] of [['torn','Torn order'],['ready','Available first'],['release','Hospital release first'],['fflow','FFS lowest first'],['ffhigh','FFS highest first'],['bse','BSE highest first']]){const o=make('option',label,sort);o.value=value;}sort.value=fsNativeSort;sort.onchange=()=>{fsNativeSort=sort.value;fsSyncNativeCombat();};
    const countryButton=button('Countries',buttons,()=>fsSetCombatToggle('countries'));countryButton.dataset.nativeCountries='1';button('War room',buttons,()=>open(true));make('small','',fsNativeBar,'fs-native-count');const errorButton=button('FFScouter settings',fsNativeBar,()=>{open(true);showAccountSettings(true);fsCombatSettings.scrollIntoView({block:'start'});});errorButton.classList.add('fsnw-ff-error');errorButton.hidden=true;
   }
   const now=Date.now(),official=fsLiveValue('roster',now,90000),friendly=fsLiveValue('friendly',now,120000),impacts=fsNativeImpactRows(now),baseIntel=fsNativeEnemyRows(now),combat=fsNativeCombatData(now),enemyIntel=combat?new Map([...new Set([...(baseIntel?.keys()||[]),...combat.enemies.keys()])].map(id=>[id,{...baseIntel?.get(id),...combat.enemies.get(id)}])):baseIntel,visibleIds=[];
-  const energyLine=fsNativeBar.querySelector('.fsnw-energy'),energyText=fsNativeEnergyLabel(now);if(energyLine.textContent!==energyText)energyLine.textContent=energyText;
+  const energyLine=fsNativeBar.querySelector('.fsnw-energy'),energyText=fsNativeEnergyLabel(now);if(energyLine.textContent!==energyText)energyLine.textContent=energyText;const feedLine=fsNativeBar.querySelector('.fsnw-feed-status'),feedText=fsNativeCombatStatus(now);if(feedLine.textContent!==feedText)feedLine.textContent=feedText;
   const nativeHospital=fsNativeHospitalSources(lists.flatMap(list=>[...list.children].filter(row=>row.matches('li.enemy,li.your')&&fsNativeStatus(row.querySelector('div.status')?.textContent)==='hospital'))),availability=new Map();
   const personal=fsPersonalFightState(now),advice=currentWarAdvice(now),order=effectiveWarOrder(advice,warStackSummary(freshWarResources(now),now).energy).order;
   const seen=new Set(),pulseRows=[],counts={all:0,ready:0,hospital:0,soon:0,away:0,unknown:0,unavailable:0,active5:0,active60:0,offline:0,recommended:0,heavy:0,scorers:0,recent:0};
@@ -9885,7 +9912,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  setInterval(()=>fsSyncCombat(),3000);
  window.addEventListener('hashchange',()=>fsSyncCombat());
 
-console.info('[FactionStaxx 0.5.150] Launcher mounted; restoring connection.');
+console.info('[FactionStaxx 0.5.151] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice()},1000);
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
