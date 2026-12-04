@@ -28,3 +28,12 @@ test('live strategy distinguishes immediate distinct command-ready coverage and 
  assert.ok(block.includes("Number.isSafeInteger(data.strategy.opportunities?.commandDistinct)&&data.strategy.opportunities.commandDistinct>=3"));
  assert.ok(block.includes("Push coverage not verified"));
 });
+
+test('command allocations are advisory, separate from existing personal targets, and unavailable without current data',()=>{
+ const block=src.slice(src.indexOf('function renderLiveWarCommand('),src.indexOf('function renderWarComparison('));
+ for(const marker of ['Target allocation','Unmatched hitters','Review member targets','Suggested allocation','No distinct eligible primary','Suggestions only','Allocation unavailable','allocationRow(m.id)'])assert.ok(block.includes(marker),marker);
+ assert.ok(block.includes("alloc?.primary&&m.order==='attack'"));
+ assert.ok(block.includes("if(alloc&&m.order==='attack')"));
+ assert.ok(block.includes("Top '+m.targets.length+' favourable targets"));
+ assert.doesNotMatch(src,/[^\x00-\x7f]/);
+});
