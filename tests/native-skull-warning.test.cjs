@@ -34,5 +34,5 @@ test('native war roster supplies member-safe warnings and preserves existing bat
  assert.ok(src.includes("skullSignal?null:reservation.label"));
  assert.ok(src.includes("skullSignal?.blocked?'NO HIT'"));
  assert.doesNotThrow(()=>new Function(src));
- assert.doesNotMatch(src,/[^\\x00-\\x7f]/);
+ assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
