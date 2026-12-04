@@ -43,3 +43,7 @@ test('leadership shows contention and post-attack rechecks as distinct metrics',
  assert.ok(src.includes("['Awaiting recheck',allocation.recentChanges]"));
  assert.ok(src.includes('not duplicate assignments'));
 });
+
+test('chain coverage shows advisory shortlist and suppresses expired intelligence',()=>{
+ for(const marker of ['fs-chain-coverage','Regular hitters with distinct targets','No milestone ownership or order is assigned','data.allocation.asOf>60000','Median '])assert.ok(src.includes(marker),marker);
+});
