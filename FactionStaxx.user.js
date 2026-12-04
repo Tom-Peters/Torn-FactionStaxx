@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.202
+// @version      0.5.203
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.202: Cached-data warning and live war requests take precedence over background reads.
+// Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.5.202';
+const fsVersion='0.5.203';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -111,7 +111,8 @@ make('span','Competition',barCompCell,'fs-top-label');barValues.competition=make
 barCompCell.onclick=()=>{if(!allowedFeature('competitions'))return;open(true);void selectFeature('competitions')};
 const barHint=make('div','',barHost,'fs-top-hint');
 const barRetryNotice=make('span','',bar,'fs-api-retry-mark');barRetryNotice.hidden=true;barRetryNotice.setAttribute('role','status');
-const fsLiveWarStrip=make('div',null,barHost,'fs-live-war-strip');fsLiveWarStrip.hidden=true;
+const fsNavMark=make('small','Cached',bar,'fs-api-retry-mark');fsNavMark.hidden=true;fsNavMark.title='Recent readings from this session; awaiting a fresh response.';
+ const fsLiveWarStrip=make('div',null,barHost,'fs-live-war-strip');fsLiveWarStrip.hidden=true;
 const fsLiveScore=make('div',null,fsLiveWarStrip,'fs-war-score');
  make('small','Score',fsLiveScore,'fs-war-metric-label');
  const fsScoreNumbers=make('div',null,fsLiveScore,'fs-war-numbers');
@@ -168,7 +169,7 @@ function mountStatusBar(){
  return !!host;
 }
 function syncLauncher(){const visible=!barHost.hidden&&barHost.isConnected&&barEnabled()&&(barResuming||statusBarAllowed());toggle.hidden=visible;toggle.style.display=visible?'none':'block';barOpen.setAttribute('aria-expanded',String(!panel.hidden));}
-function hideBar(){barResuming=false;barCompCell.hidden=true;barData.classList.remove('fs-has-comp');barCompetition=null;barCompetitionAt=0;barHost.hidden=true;barText.textContent='';barPlan.textContent='';barHint.textContent='';for(const v of Object.values(barValues))v.textContent='\u2014';toggle.textContent='FS';toggle.style.borderColor='';syncLauncher()}
+function hideBar(){barResuming=false;fsNavMark.hidden=true;barCompCell.hidden=true;barData.classList.remove('fs-has-comp');barCompetition=null;barCompetitionAt=0;barHost.hidden=true;barText.textContent='';barPlan.textContent='';barHint.textContent='';for(const v of Object.values(barValues))v.textContent='\u2014';toggle.textContent='FS';toggle.style.borderColor='';syncLauncher()}
 let barOrderText='',barObjectives=null,barFetchAt=0,barObjectiveAt=0,barPolling=false,barResuming=false,barCompetition=null,barCompetitionAt=0;
 function statusBarAllowed(){return !!(identity?.member&&verified?.id===identity.id&&session?.expires>Date.now()&&verified.permissions?.includes('status_bar'))}
 function updateBar(text){
@@ -253,6 +254,7 @@ function setWarBarCell(key,label,value,hidden=false){
  const cell=barValues[key].parentElement;cell.hidden=hidden;cell.querySelector('.fs-top-label').textContent=label;cell.setAttribute('aria-label',label);barValues[key].textContent=value;
 }
 function restoreNormalBar(){
+ fsNavMark.hidden=true;
  if(!barData.classList.contains('fs-war-bar'))return;
  barData.classList.remove('fs-war-bar');fsLiveWarStrip.hidden=true;fsChainCell.hidden=true;fsFinishCell.hidden=true;barHost.classList.remove('fs-active-war');fsWarDetails.hidden=true;
  setWarBarCell('drug','Drug cooldown','\u2014');setWarBarCell('objectives','Objectives','\u2014');setWarBarCell('reset','Daily reset','\u2014');
@@ -436,7 +438,9 @@ function paintWarBar(mode,now){
  barText.textContent=mode==='preparing'?'Preparing':mode==='stacking'?'Stacking':adviceLabel(advice.order);barText.style.color=advice?adviceColor(advice.order):phaseColor(mode==='preparing'?'preparation':mode);
  barPlan.textContent=mode==='war'?'Ranked war #'+w.warId:'Starts in '+warTime(w.startAt,now);barPlan.style.color=barText.style.color;
  barData.classList.add('fs-war-bar');barHost.classList.toggle('fs-active-war',mode==='war');fsWarDetails.hidden=mode!=='war';
- setWarBarCell('drug',mode==='war'?'Drug':'Drug cooldown',stack.drug,mode==='preparing');
+ const cachedDrug=mode==='war'&&stack.drug==='Unknown'&&verified.permissions.includes('personal')?fsNavFresh(fsNavForVerified()?.drug,now,180000):null;
+  setWarBarCell('drug',mode==='war'?'Drug':'Drug cooldown',cachedDrug?warStackSummary({drugReadyAt:cachedDrug.value},now).drug:stack.drug,mode==='preparing');
+  barValues.drug.title=cachedDrug?'Cached cooldown; awaiting Torn':'Drug cooldown';
  setWarBarCell('objectives','Energy remaining',stack.remaining===null?'\u2014':stack.remaining+' E',mode!=='stacking');
  fsChainCell.hidden=mode!=='war';fsFinishCell.hidden=mode!=='war';
  const intel=mode==='war'?currentWarAdvice(now):null;
@@ -454,7 +458,7 @@ function paintWarBar(mode,now){
  fsPaintLiveWarStrip(now);
 }
 function paintStatusBar(){
- if(barResuming&&barEnabled()){barValues.reset.textContent=countdownText(tctResetAt(),Date.now()).slice(0,5);return}
+ if(barResuming&&barEnabled()){if(!fsPaintNavResume(Date.now()))barValues.reset.textContent=countdownText(tctResetAt(),Date.now()).slice(0,5);return}
  if(!statusBarAllowed()||!barEnabled()){if(!barHost.hidden)hideBar();return}
  if(barHost.hidden||document.hidden)return;
  const now=Date.now(),phase=verified?.war?.phase||'unknown',reset=tctResetAt(now);
@@ -889,7 +893,7 @@ function drawIdentity(){
  verifyButton.disabled=recognizing||connecting;
  resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';activitySharing.hidden=resourceSharing.hidden;sharingSection.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';for(const [control,enabled] of [[resourceSharing,resourceConsentFor(identity?.id)],[activitySharing,activityConsentFor(identity?.id)]]){control.dataset.sharing=enabled?'on':'off';control.title=enabled?'Sharing enabled locally; select to disable':'Sharing disabled locally; select to enable'}refreshSharingNotice();refreshAdoptionNotice();refreshPreferences();
 }
-function invalidateConnection(){setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
+function invalidateConnection(){setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
 async function recognize(force=false){
  if(recognizing||connecting||(!force&&Date.now()<identityRetryAt))return;
  if(!validApiKey(PDA_KEY)){identityName.textContent='API key required';identityNote.textContent='Add your Torn API key in Account settings, or configure it in Torn PDA.';current.textContent='Set up FactionStaxx';note.textContent='Enter your Torn API key to connect.';updateConnectionStatus();if(!panel.hidden)showAccountSettings(true);return;}
@@ -990,7 +994,7 @@ async function keyProof(){
 }
 function saveResume(d){
  if(!identityKeyProof||!session?.token||d?.id!==identity?.id)return;
- writeSession(resumeCache,{id:d.id,proof:identityKeyProof,at:Date.now(),lastSync:lastSessionAttempt,bar:d.permissions.includes('status_bar')});
+ writeSession(resumeCache,{id:d.id,proof:identityKeyProof,at:Date.now(),lastSync:lastSessionAttempt,bar:d.permissions.includes('status_bar'),personal:d.permissions.includes('personal'),warId:d.war?.warId,opponentId:d.war?.opponentId,activeWar:d.permissions.includes('war')&&warMode(d.war)==='war'});
 }
 function scheduleSessionSync(){
  if(sessionSyncTimer)return;
@@ -1023,7 +1027,7 @@ async function connect(force=false){
   const previous=verified,previousToken=oldSessionToken;const phaseChanged=warMode(previous?.war)!==warMode(d.war)||previous?.war?.warId!==d.war?.warId;
   const sameAccess=previous&&accessSignature(previous)===accessSignature(d);
   if(!sameAccess||previousToken!==session.token)clearPageCache();
-  verified=d;setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);updateBriefingNotice();
+  verified=d;setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);fsRestoreNavSnapshot(d);updateBriefingNotice();
   if(!sameAccess||previousToken!==session.token||phaseChanged||(!activeFeature&&!warViewNodes)){clearProfile();renderFeatureAccess();syncProfile();}
   identityNote.textContent='Server verified \u00b7 '+(Array.isArray(d.groups)?d.groups.join(', '):'Member')+(d.collectionEnabled?' \u00b7 Stat sync enabled':' \u00b7 Stat sync disabled');
   if(d.war?.warId&&d.permissions.includes('war')){war.value=String(d.war.warId);try{sessionStorage.setItem('factionstaxx-war',war.value)}catch{}}
@@ -8100,7 +8104,7 @@ async function selectFeature(k,force=false){
   const data=k==='objectives'&&rawData?{...rawData,fields:Array.isArray(rawData.fields)?rawData.fields.map(field=>({...field})):[]}:rawData;
   if(!fresh())return;
   if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Invalid faction access');
-  const changed=accessSignature(me)!==accessSignature(verified);verified=me;updateBriefingNotice();
+  const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
   if(changed){clearPageCache();clearProfile();if(!me.permissions.includes('status_bar'))hideBar();if(!me.permissions.includes('war')){clearOrders('War access changed.');metrics.hidden=true;refresh.hidden=true;}drawIdentity();renderFeatureAccess();return}
   if(innerCircleMember(me)&&k!=='circle_member'){
    const choices=featureDefs.filter(([key])=>allowedFeature(key));
@@ -8826,7 +8830,7 @@ function syncProfile(){
   try{
    const me=await v3('me','GET',auth);if(!fresh())return;
    if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Unverified profile session');
-   const changed=accessSignature(me)!==accessSignature(verified);verified=me;updateBriefingNotice();
+   const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
    if(changed){clearProfile();renderFeatureAccess();syncProfile();return}
    const data=await v3('profile?player='+player+'&days='+profileDays,'GET',auth);if(!fresh())return;
    if(data?.id!==player||!Array.isArray(data.sections))throw Error('Invalid profile evidence');
@@ -8858,6 +8862,7 @@ async function resumeOrRecognize(){
  }
  if(canResume&&identityKeyProof&&identityKeyProof===resume.proof){
   identity=saved;identityCheckedAt=saved.at;
+  fsNavRecord=fsReadNavSnapshot(saved.id,old,resume,now);
   if(resume.bar&&barEnabled()){barResuming=true;barHost.hidden=false;barText.textContent='Connecting...';barPlan.textContent='Checking faction server';barHint.textContent='Restoring verified status';mountStatusBar();paintStatusBar();}
   // Restore server-authorised access before a fresh Torn API check, so a
   // rate-limited Torn response cannot strand an otherwise valid session.
@@ -8865,6 +8870,7 @@ async function resumeOrRecognize(){
  }
  // If the key has changed, don't use the old session. Full recognition
  // remains the fallback when there is no resume record.
+ fsClearNavSnapshot();
  if(resume&&identityKeyProof!==resume.proof){writeSession(sessionCache,null);writeSession(resumeCache,null)}
  await recognize();
 }
@@ -9610,6 +9616,116 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  // Read only official public faction endpoints with the current member's own key.
  const fsLiveReads={score:{at:0,value:null},chain:{at:0,value:null},roster:{at:0,value:null},friendly:{at:0,value:null}};
  let fsLiveScope='',fsLiveBusy=false;
+
+ // Session-local, display-only navigation snapshot. No keys, tokens, orders,
+ // individual opponent identities or leadership-only data are stored here.
+ const fsNavSlot='factionstaxx-live-nav-v1';
+ let fsNavRecord=null,fsNavSerial='',fsNavHydrated={score:false,chain:false};
+ function fsNavFresh(sample,now,maxAge){
+  return sample&&Number.isFinite(sample.at)&&sample.at>0&&sample.at<=now&&now-sample.at<=maxAge&&sample.value!==null&&sample.value!==undefined?sample:null;
+ }
+ function fsNavMatches(r,id,old,resume,now){
+  return !!(r?.v===1&&old?.id===id&&old.expires>now&&resume?.id===id&&resume.bar===true&&resume.activeWar===true&&Number.isFinite(resume.at)&&resume.at<=now&&now-resume.at<300000&&r.id===id&&r.expires===old.expires&&r.warId===resume.warId&&r.opponentId===resume.opponentId&&Number.isSafeInteger(r.warId)&&r.warId>0&&Number.isSafeInteger(r.opponentId)&&r.opponentId>0);
+ }
+ function fsReadNavSnapshot(id,old,resume,now){
+  const r=readSession(fsNavSlot);return fsNavMatches(r,id,old,resume,now)?r:null;
+ }
+ function fsClearNavSnapshot(){fsNavRecord=null;fsNavSerial='';fsNavHydrated={score:false,chain:false};writeSession(fsNavSlot,null);fsNavMark.hidden=true;}
+ function fsNavScore(sample,now){
+  const x=fsNavFresh(sample,now,120000),v=x?.value;
+  return v&&[v.ours,v.theirs].every(n=>Number.isFinite(n)&&n>=0)&&v.gap===v.ours-v.theirs?x:null;
+ }
+ function fsNavChain(sample,now){
+  const x=fsNavFresh(sample,now,90000),v=x?.value;
+  return v&&Number.isSafeInteger(v.count)&&v.count>=0&&Number.isSafeInteger(v.timeout)&&v.timeout>=0?x:null;
+ }
+ function fsNavEnergy(sample,now){
+  const x=fsNavFresh(sample,now,180000),v=x?.value;
+  return v&&[v.ours,v.theirs].some(n=>Number.isFinite(n)&&n>=0)&&[v.ours,v.theirs].every(n=>n===null||Number.isFinite(n)&&n>=0)?x:null;
+ }
+ function fsNavRadar(sample,now){
+  const x=fsNavFresh(sample,now,90000),v=x?.value;
+  if(!v||!Number.isSafeInteger(v.ready)||v.ready<0||!Number.isSafeInteger(v.unknown)||v.unknown<0||!Array.isArray(v.hosp)||v.hosp.length>1000||!v.hosp.every(n=>n===null||Number.isFinite(n)&&n>0))return null;
+  const soon=v.hosp.filter(at=>at!==null&&at>now&&at-now<=300000).length;
+  return 'Cached: '+v.ready+' ready | '+(v.hosp.includes(null)?(soon?'>='+soon:'?'):soon)+' H <=5m'+(v.unknown?' | '+v.unknown+' unknown':'');
+ }
+ function fsNavSample(old,value,at,now,maxAge){
+  const next=fsNavFresh({at,value},now,maxAge),prior=fsNavFresh(old,now,maxAge);
+  return next&&(!prior||next.at>=prior.at)?next:prior;
+ }
+ function fsNavWarChanged(a,b){return a?.warId!==b?.warId||a?.opponentId!==b?.opponentId||warMode(a)!==warMode(b);}
+ function fsNavForVerified(){
+  const r=fsNavRecord,w=verified?.war;
+  return statusBarAllowed()&&verified.permissions.includes('war')&&warMode(w)==='war'&&r?.id===identity.id&&r.warId===w.warId&&r.opponentId===w.opponentId&&r.expires===session.expires?r:null;
+ }
+ function fsRestoreNavSnapshot(d){
+  const now=Date.now(),w=d.war;
+  if(!statusBarAllowed()||!d.permissions.includes('war')||warMode(w)!=='war'||!validId(w.warId)||!validId(w.opponentId)){fsClearNavSnapshot();return;}
+  fsNavRecord=fsReadNavSnapshot(d.id,session,readSession(resumeCache),now);
+  fsNavHydrated={score:false,chain:false};fsNavSerial='';
+  if(!fsNavRecord){writeSession(fsNavSlot,null);return;}
+  if(!d.permissions.includes('personal')&&fsNavRecord.drug){fsNavRecord.drug=null;writeSession(fsNavSlot,fsNavRecord);}
+  // Only official public reads with their original timestamps enter live state.
+  // Cached aggregate energy, enemy counts and personal cooldown stay display-only.
+  fsResetLiveContext();
+  for(const [kind,x] of [['score',fsNavScore(fsNavRecord.score,now)],['chain',fsNavChain(fsNavRecord.chain,now)]]){
+   if(!x||x.value.source==='CoreStaxx')continue;
+   const item=fsLiveReads[kind];
+   if(item.value&&item.observedAt>=x.at)continue;
+   item.value=x.value;item.observedAt=x.at;
+   item.at=Number.isFinite(x.attempt)&&x.attempt>=x.at&&x.attempt<=now?x.attempt:Math.max(0,x.at);
+   fsNavHydrated[kind]=true;
+  }
+ }
+ function fsPaintNavResume(now){
+  const r=fsNavRecord,old=readSession(sessionCache),resume=readSession(resumeCache);
+  if(!fsNavMatches(r,identity?.id,old,resume,now)||!consentFor(identity?.id)||identityKeyProof!==resume.proof){
+   if(barHost.classList.contains('fs-active-war')){restoreNormalBar();barText.textContent='Connecting...';barPlan.textContent='Checking faction server';barHint.textContent='Restoring verified status';}
+   return false;
+  }
+  const score=fsNavScore(r.score,now)?.value,chain=fsNavChain(r.chain,now),energy=fsNavEnergy(r.energy,now)?.value,drug=resume.personal===true?fsNavFresh(r.drug,now,180000):null,end=fsNavFresh(r.finish,now,120000)?.value,radar=fsNavRadar(r.radar,now);
+  if(!score&&!chain&&!energy&&!drug&&!radar&&!end){restoreNormalBar();barText.textContent='Connecting...';barPlan.textContent='Checking faction server';return false;}
+  barData.classList.add('fs-war-bar');barHost.classList.add('fs-active-war');fsWarDetails.hidden=false;
+  fsLiveWarStrip.hidden=false;fsChainCell.hidden=false;fsFinishCell.hidden=false;
+  barText.textContent='CACHED';barText.style.color='#fbbf24';barText.title='Cached readings only; no live attack advice before verification.';
+  barPlan.textContent='Ranked war #'+r.warId;barPlan.style.color='#fbbf24';
+  barHint.textContent='Checking faction server';barHint.title='Last known readings, not a live target recommendation.';
+  setWarBarCell('drug','Drug',Number.isFinite(drug?.value)?warStackSummary({drugReadyAt:drug.value},now).drug:'Unknown');
+  setWarBarCell('objectives','Energy remaining','Unknown',true);setWarBarCell('reset','Verified matches','Unknown',true);barCompCell.hidden=true;fsCombatControls.hidden=true;
+  fsScoreUs.textContent=score?'Us '+fmt(score.ours):'Us ?';fsScoreThem.textContent=score?'Them '+fmt(score.theirs):'Them ?';fsScoreLead.textContent=score?(score.gap>0?'+':'')+fmt(score.gap):'Unknown';
+  fsScoreMeter.hidden=true;fsLiveEnergyMeter.hidden=true;
+  const show=n=>Number.isFinite(n)&&n>=0?'~'+fmt(n)+' E':'?';fsLiveEnergyText.textContent='Us '+show(energy?.ours);fsEnergyThemText.textContent='Them '+show(energy?.theirs);
+  const c=chain?{...chain.value,remaining:chain.value.timeout-Math.floor((now-chain.at)/1000),source:'api'}:null;
+  fsLiveChain.textContent=fsChainDisplay(c).top.replace(/^Chain /i,'');fsLiveChain.title='Cached API estimate; verify timing in Torn.';
+  fsLiveFinish.textContent=end?fsFinishShort(end,now).text:'Unknown';fsLiveFinish.title='Cached estimate; awaiting fresh score.';
+  fsLiveRadar.textContent=radar||'Opponent status unknown';fsLiveMomentum.textContent='Awaiting live pace';
+  return true;
+ }
+ function fsRememberNav(now,score,finish,officialRoster){
+  const w=verified?.war;
+  if(!statusBarAllowed()||!verified.permissions.includes('war')||warMode(w)!=='war'||!identityKeyProof||!validId(w.warId)||!validId(w.opponentId))return;
+  const r=fsNavRecord&&fsNavRecord.id===identity.id&&fsNavRecord.warId===w.warId&&fsNavRecord.opponentId===w.opponentId&&fsNavRecord.expires===session.expires?fsNavRecord:{v:1,id:identity.id,warId:w.warId,opponentId:w.opponentId,expires:session.expires};
+  const official=fsLiveValue('score',now,120000),scoreAt=official?fsLiveReads.score.observedAt:score?.observedAt;
+  r.score=fsNavSample(r.score,official||score,scoreAt,now,120000);
+  if(official&&r.score?.at===scoreAt)r.score.attempt=fsLiveReads.score.at;
+  const chain=fsLiveValue('chain',now,90000);
+  r.chain=fsNavSample(r.chain,chain,fsLiveReads.chain.observedAt,now,90000);
+  if(chain&&r.chain?.at===fsLiveReads.chain.observedAt)r.chain.attempt=fsLiveReads.chain.at;
+  const data=fsNativeCombatData(now),energy=data?.energy;
+  r.energy=fsNavSample(r.energy,energy,fsNativeCombatFeed.at,now,180000);
+  const drug=verified.permissions.includes('personal')&&resourceCache?.player===identity.id&&Number.isFinite(resourceCache.drugReadyAt)?resourceCache:null;
+  r.drug=verified.permissions.includes('personal')?fsNavSample(r.drug,drug?.drugReadyAt,drug?.at,now,180000):null;
+  const snap=finish?.snapshot;
+  const sameScore=score&&snap&&score.ours===snap.ours&&score.theirs===snap.theirs&&Number.isFinite(scoreAt);
+  const end=sameScore?{end:finish.end,side:finish.side,text:finish.text,projected:finish.projected?{end:finish.projected.end,side:finish.projected.side}:null}:null;
+  r.finish=fsNavSample(r.finish,end,scoreAt,now,120000);
+  if(officialRoster){
+   const rows=[...officialRoster.values()],radar={ready:rows.filter(p=>p.status==='ready').length,unknown:rows.filter(p=>p.status==='unknown').length,hosp:rows.filter(p=>p.status==='hospital').map(p=>Number.isFinite(p.until)&&p.until>0?p.until:null)};
+   r.radar=fsNavSample(r.radar,radar,fsLiveReads.roster.observedAt,now,90000);
+  }else r.radar=fsNavFresh(r.radar,now,90000);
+  fsNavRecord=r;const serial=JSON.stringify(r);if(serial!==fsNavSerial){fsNavSerial=serial;writeSession(fsNavSlot,r);}
+ }
+
  function fsOfficialNumber(v){return v===null||v===undefined||v===''||!Number.isFinite(Number(v))||Number(v)<0?null:Number(v);}
  function fsOfficialRows(v){return Array.isArray(v)?v:v&&typeof v==='object'?Object.entries(v).map(([id,x])=>({...x,id:x?.id??Number(id)})):[];}
  function fsParseOfficialScore(body,warId,ownId,enemyId){
@@ -9658,7 +9774,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
    requests.push([item,id,route,parse]);
   }
   if(!requests.length)return;fsLiveBusy=true;
-  try{await Promise.all(requests.map(async([item,id,route,parse])=>{try{const body=await fsOfficialFactionRead(id,route);if(fsLiveContext()!==key)return;const parsed=parse(body);if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);}}catch{/* Keep only the last successful sample, subject to its original freshness limit. */}finally{if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}}));}
+  try{await Promise.all(requests.map(async([item,id,route,parse])=>{try{const body=await fsOfficialFactionRead(id,route);if(fsLiveContext()!==key)return;const parsed=parse(body);if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);if(item===fsLiveReads.score)fsNavHydrated.score=false;if(item===fsLiveReads.chain)fsNavHydrated.chain=false;}}catch{/* Keep only the last successful sample, subject to its original freshness limit. */}finally{if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}}));}
   finally{fsLiveBusy=false;if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}
  }
  function fsLiveValue(kind,now,maxAge){const item=fsLiveReads[kind];return fsLiveContext()===fsLiveScope&&fsLiveScope&&item.value&&now>=item.observedAt&&now-item.observedAt<=maxAge?item.value:null;}
@@ -9760,6 +9876,7 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
   return {top:status||top+' | '+time,bubble:status||bubble+(mini?'':' | '+time),urgent:Boolean(chain&&!status&&Number.isFinite(chain.remaining)&&chain.remaining>0&&chain.remaining<=90),title:!chain?'No recent chain reading':chain.source==='native'?'Mirrors the visible Torn chain timer.':'API estimate; verify timing in Torn.'};
  }
  function fsPaintChainClock(now=Date.now()){
+  if(barResuming)return;
   const chain=fsChainSnapshot(now),bubble=document.getElementById('fsnw-chain-bubble'),view=fsChainDisplay(chain,bubble?.dataset.mini==='true');
   const short=view.top.replace(/^Chain /i,'');if(fsLiveChain.textContent!==short)fsLiveChain.textContent=short;
   fsLiveChain.title=view.title;fsLiveChain.dataset.tone=view.urgent?'danger':'normal';
@@ -10042,23 +10159,28 @@ compactSkin.textContent+="\n/* Enemy-first battle assignment matrix */\n#faction
  }
 
  function fsPaintLiveWarStrip(now){
+  if(barResuming)return;
   fsLiveWarStrip.hidden=!fsLiveContext()||barHost.hidden;if(fsLiveWarStrip.hidden)return;
   const score=fsLiveValue('score',now,120000)??fsSharedOfficialScore(now),roster=fsEffectiveEnemyRoster(now);
   fsPaintChainClock(now);
   const finish=fsPaintWarFinish(score,now),view=Object.hasOwn(finish,'snapshot')?finish.snapshot:fsFinishScoreChoice(score,null);
   fsScoreUs.textContent=view?'Us '+fmt(view.ours):'Us ?';fsScoreThem.textContent=view?'Them '+fmt(view.theirs):'Them ?';fsScoreLead.textContent=view?(view.gap>0?'+':'')+fmt(view.gap):score?'Updating':'Unknown';
  const scoreSplit=fsNativeEnergySplit(view);fsScoreMeter.hidden=!scoreSplit;if(scoreSplit){fsScoreUsFill.style.width=scoreSplit.ours+'%';fsScoreThemFill.style.width=scoreSplit.theirs+'%';}
-  const energy=fsNativeCombatData(now)?.energy,split=fsNativeEnergySplit(energy),showEnergy=n=>Number.isFinite(n)&&n>=0?'~'+fmt(n)+' E':'?';fsLiveEnergyText.textContent='Us '+showEnergy(energy?.ours);fsEnergyThemText.textContent='Them '+showEnergy(energy?.theirs);fsLiveEnergyMeter.hidden=!split;if(split){fsLiveEnergyUs.style.width=split.ours+'%';fsLiveEnergyThem.style.width=split.theirs+'%';}fsLiveEnergy.title=fsNativeEnergyTitle+' | '+fsNativeCombatStatus(now);
+  const liveEnergy=fsNativeCombatData(now)?.energy,cachedEnergy=(!liveEnergy&&verified.permissions.includes('war'))?fsNavEnergy(fsNavForVerified()?.energy,now)?.value:null,energy=liveEnergy||cachedEnergy,split=fsNativeEnergySplit(energy),showEnergy=n=>Number.isFinite(n)&&n>=0?'~'+fmt(n)+' E':'?';fsLiveEnergyText.textContent='Us '+showEnergy(energy?.ours);fsEnergyThemText.textContent='Them '+showEnergy(energy?.theirs);fsLiveEnergyMeter.hidden=!split;if(split){fsLiveEnergyUs.style.width=split.ours+'%';fsLiveEnergyThem.style.width=split.theirs+'%';}fsLiveEnergy.title=fsNativeEnergyTitle+' | '+(cachedEnergy?'Cached aggregate; awaiting fresh feed':fsNativeCombatStatus(now));
   fsLiveScore.dataset.tone=view?view.gap>0?'good':view.gap<0?'danger':'normal':'unknown';
   fsLiveScore.title=view?(view.source==='native'?'Verified native scoreboard':view.source==='CoreStaxx'?'Recent official score captured by CoreStaxx':'Latest official API score'):'Waiting for a consistent war score';
   const nativeRows=/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'')?[...document.querySelectorAll('.faction-war ul.members-list > li.enemy')]:[];
   const entries=nativeRows.length?nativeRows.map(row=>{const id=Number(row.getAttribute('data-player_id'))||fsCombatPlayerId(row.querySelector('a[href*="profiles.php" i]')),status=fsNativeStatus(row.querySelector('div.status')?.textContent),p=roster?.get(id);return {...(p?.status===status?p:{}),status};}):roster?[...roster.values()]:[];
+  fsRememberNav(now,score,finish,fsLiveValue('roster',now,90000));
+  const cachedRadar=!entries.length&&verified.permissions.includes('war')?fsNavRadar(fsNavForVerified()?.radar,now):null;
+  const cachedDrug=verified.permissions.includes('personal')&&!Number.isFinite(freshWarResources(now)?.drugReadyAt)&&fsNavFresh(fsNavForVerified()?.drug,now,180000);
+  fsNavMark.hidden=!(cachedEnergy||cachedRadar||cachedDrug||fsNavHydrated.score&&fsLiveValue('score',now,120000)||fsNavHydrated.chain&&fsLiveValue('chain',now,90000));
   const local=fsLocalWarDecision,live=local&&now>=local.at&&now-local.at<=3000&&local.advice===currentWarAdvice(now)?local:null;
  if(live){fsLiveRadar.textContent=live.ready+' ready | '+live.soon+' in 5m | '+live.recommended+' matches';fsLiveRadar.title='Shared live native target counts; ? indicates incomplete data';return;}
  const ready=entries.filter(p=>p.status==='ready').length,soon=entries.filter(p=>p.status==='hospital'&&fsHospitalRadar(p,now).tier==='soon').length,unknown=entries.filter(p=>p.status==='unknown').length;
   const uncertainTimers=entries.filter(p=>p.status==='hospital'&&!Number.isFinite(p.until)).length;
-  fsLiveRadar.textContent=entries.length?(unknown===entries.length?'Opponent status unknown':ready+' ready | '+(uncertainTimers&&soon===0?'?':uncertainTimers?'>='+soon:soon)+' H \u22645m'+(unknown?' | '+unknown+' unknown':'')):'Opponent status unknown';
-  fsLiveRadar.title=entries.length?'Visible Torn status or recent official/CoreStaxx observation: '+entries.length+' members. Not verified favourable matches.':'No usable opponent roster';
+  fsLiveRadar.textContent=entries.length?(unknown===entries.length?'Opponent status unknown':ready+' ready | '+(uncertainTimers&&soon===0?'?':uncertainTimers?'>='+soon:soon)+' H \u22645m'+(unknown?' | '+unknown+' unknown':'')):cachedRadar||'Opponent status unknown';
+  fsLiveRadar.title=entries.length?'Visible Torn status or recent official/CoreStaxx observation: '+entries.length+' members. Not verified favourable matches.':cachedRadar?'Cached public roster counts; not live target availability.':'No usable opponent roster';
  }
 
  function fsNativeStatus(text){
