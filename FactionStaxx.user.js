@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.5.194
+// @version      0.5.195
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,10 +17,10 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.5.194: Refresh personal threat evidence on hospital status transitions with bounded API usage.
+// Release 0.5.195: Recheck verified travel routes against newer roster intelligence and selected flight method.
 (function(){
 'use strict';
-const fsVersion='0.5.194';
+const fsVersion='0.5.195';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -309,8 +309,48 @@ function fsLocalDefensiveHold(data,state,repeated){
  if(repeated&&['ready','abroad'].includes(state)&&!data?.override&&data?.defence?.activeDuty===false)return {order:'turtle',reason:'Repeated enemy hits in 5m; no live eligible target - review protection'};
  return {order:'hold',reason:'No live eligible target - hold / recheck'};
 }
+// A newer observation can revoke a route; it cannot create one without worker verification.
+function fsRecheckTravelRoutes(travel,enemyAt,now,roster){
+ const empty={defensive:[],offensive:[],reason:'Travel intelligence unavailable'};
+ if(!travel?.complete||travel.unknownLocations!==0||!Number.isFinite(enemyAt)||enemyAt>now||now-enemyAt>120000)return empty;
+ const fresh=r=>Number.isFinite(r?.observedAt)&&r.observedAt<=now&&now-r.observedAt<=120000&&r.incoming===0&&r.other===0;
+ let defensive=(travel.defensive||[]).filter(r=>fresh(r)&&r.present===0),offensive=(travel.offensive||[]).filter(r=>fresh(r)&&Array.isArray(r.targets)&&r.targets.length>0&&r.present===r.targets.length);
+ if(roster){
+  const places=[...roster].map(([id,p])=>({id,p,place:fsNativePlace(p)}));
+  if(!places.length||places.some(x=>x.place.country==='Unknown'||!['present','flight'].includes(x.place.phase)))return {...empty,reason:'Enemy locations unresolved - recheck travel'};
+  defensive=defensive.filter(r=>!places.some(x=>x.place.country===r.name));
+  offensive=offensive.filter(r=>{
+   const ids=new Set(r.targets.map(t=>Number(t.id))),there=places.filter(x=>x.place.country===r.name);
+   return there.length===ids.size&&there.every(x=>x.place.phase==='present'&&/^abroad$/i.test(x.p.rawState)&&ids.has(x.id));
+  });
+ }
+ return {defensive,offensive,reason:defensive.length||offensive.length?'Routes clear at latest verified scan':'No currently verified clear destination'};
+}
+function fsTravelProjection(data,now){
+ const roster=fsLiveValue('roster',now,90000),sample=fsLiveReads.roster.observedAt;
+ // Only use a complete official roster from a newer scan as a second check.
+ const newer=roster&&Number.isFinite(sample)&&sample>=data?.enemyAt?roster:null;
+ return fsRecheckTravelRoutes(data?.travel,data?.enemyAt,now,newer);
+}
+function fsTravelPreference(){
+ try{const saved=JSON.parse(localStorage.getItem('factionstaxx-travel-preference-v1:'+verified.id)||'null');if(saved&&['0','1','2','3'].includes(saved.method))return {method:Number(saved.method),book:saved.book===true};}catch{}
+ return null;
+}
+function fsEligibleTravelRoutes(projection,preference){
+ const minutes=r=>Number((preference?.book?r.bookMinutes:r.minutes)?.[preference?.method]);
+ return {defensive:projection.defensive.filter(r=>Number.isFinite(minutes(r))&&minutes(r)>30),offensive:projection.offensive.filter(r=>Number.isFinite(minutes(r))&&minutes(r)>0)};
+}
 function fsSharedWarDecision(data,energy,now){
  const state=fsOwnWarAvailability(now),base=fsWarBaseDecision(data,energy,state);
+ if(base.order==='travel'){
+  if(state==='abroad')return {order:'hold',reason:'Already abroad - review current location'};
+  const projection=fsTravelProjection(data,now),pref=fsTravelPreference();
+  if(!projection.defensive.length&&!projection.offensive.length)return {order:'hold',reason:projection.reason};
+  if(!pref)return {order:'hold',reason:'Select travel method to verify eligible routes'};
+  const routes=fsEligibleTravelRoutes(projection,pref);
+  if(!routes.defensive.length&&!routes.offensive.length)return {order:'hold',reason:'No eligible routes for selected travel method'};
+  return {...base,reason:'Verified travel options - recheck before departure'};
+ }
  if(base.order!=='attack')return base;
  const local=fsLocalWarDecision,live=local&&local.advice===data&&now-local.at<=3000&&now>=local.at;
  const age=now-data?.enemyAt;
@@ -3671,8 +3711,9 @@ function renderWarProtection(parent,data){
   if(method.value===''){make('p','Select your actual travel method and book status for eligible flight durations.',list,'sx-caption');return;}
   const index=Number(method.value),minutes=r=>Number((book.checked?r.bookMinutes:r.minutes)?.[index]);
   const desired=Number(goal.value),rank=(a,b)=>desired?Math.abs(minutes(a)*2-desired)-Math.abs(minutes(b)*2-desired):minutes(a)-minutes(b);
-  const defensive=(travel.defensive||[]).filter(r=>Number.isFinite(minutes(r))&&minutes(r)>30).sort(rank);
-  const offensive=(travel.offensive||[]).filter(r=>Number.isFinite(minutes(r))&&minutes(r)>0).sort((a,b)=>minutes(a)-minutes(b));
+  const projection=fsTravelProjection(data,Date.now()),eligible=fsEligibleTravelRoutes(projection,{method:index,book:book.checked});
+  const defensive=eligible.defensive.sort(rank);
+  const offensive=eligible.offensive.sort((a,b)=>minutes(a)-minutes(b));
   function route(r,attack){
    const m=minutes(r),row=make('div',null,list,'sx-card fs-war-target');
    const h=make('div',null,row,'sx-row');make('strong',r.name,h);const badge=make('strong',attack?'Offensive':'Clear at scan',h);badge.style.color=attack?'#60a5fa':'#4ade80';
@@ -3682,7 +3723,7 @@ function renderWarProtection(parent,data){
   const defensiveSection=()=>{make('h4','Defensive destinations (>30 min one way)',list);if(defensive.length)defensive.forEach(r=>route(r,false));else make('p','No eligible clear routes for your selected travel method.',list,'sx-caption');};const offensiveSection=()=>{make('h4','Offensive destinations',list);if(offensive.length)offensive.forEach(r=>route(r,true));else make('p','No verified favourable overseas opportunity.',list,'sx-caption');};if(data.order==='turtle'){defensiveSection();offensiveSection();}else{offensiveSection();defensiveSection();}
   if(offensive.length||defensive.length)link('Open Torn travel agency','travelagency.php',list,'sx-primary');
  }
- function change(){try{localStorage.setItem(key,JSON.stringify({method:method.value,book:book.checked}));}catch{}draw();}
+ function change(){try{localStorage.setItem(key,JSON.stringify({method:method.value,book:book.checked}));}catch{}draw();fsQueueLiveTacticalRefresh();}
  method.onchange=change;book.onchange=change;goal.onchange=draw;draw();
  make('p','Flight times depend on your selected travel method and book. Clear at last scan does not guarantee safety on arrival; enemy movements can change. Travel remains manual.',card,'sx-caption');
 }
@@ -3706,7 +3747,8 @@ function renderPersonalWarAdvice(parent){
   const projection=fsPersonalQueue(data,now),prefs=fsViewState('war-personal-disclosures',()=>({open:new Set()}));
   const local=fsLocalWarDecision,live=local&&local.advice===data&&now>=local.at&&now-local.at<=3000?local:null;
   if(live){const excluded=projection.primary.filter(t=>!live.eligibleIds.includes(t.id));projection.primary=projection.primary.filter(t=>live.eligibleIds.includes(t.id));if(projection.primary.length&&projection.planFresh)projection.primary=projection.primary.map((t,i)=>({...t,queueRole:i?'Backup':'Primary'}));projection.other=[...excluded,...projection.other];}
-  const signature=[data?.receivedAt,advice.order,advice.reason,energy,projection.fresh,projection.planFresh,projection.primary.map(t=>t.id).join(','),Math.floor(now/60000)].join('|');
+  const travelCheck=data?.travel?fsTravelProjection(data,now):null,travelSignature=travelCheck?[travelCheck.reason,travelCheck.defensive.map(r=>r.name).join(','),travelCheck.offensive.map(r=>r.name).join(',')].join(':'):'';
+  const signature=[data?.receivedAt,advice.order,advice.reason,energy,projection.fresh,projection.planFresh,projection.primary.map(t=>t.id).join(','),travelSignature,Math.floor(now/60000)].join('|');
   if(signature===previous)return;previous=signature;
   for(const el of body.querySelectorAll('details[data-personal-section]')){if(el.open)prefs.open.add(el.dataset.personalSection);else prefs.open.delete(el.dataset.personalSection);}
   body.replaceChildren();const disclosure=(key,label,open=false)=>{const d=make('details',null,body,'sx-card');d.dataset.personalSection=key;make('summary',label,d);d.open=prefs.open.has(key)||open;return d;};
