@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.12
+// @version      0.6.13
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.12';
+const fsVersion='0.6.13';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -651,7 +651,7 @@ const accountHead=make('div',null,identityBox,'sx-row fs-settings-head');const a
 const accountDone=button('Done',accountHead,()=>showAccountSettings(false));
 head.after(identityBox);
 const reliabilityNotice=make('p','',null,'fs-reliability-notice');reliabilityNotice.hidden=true;reliabilityNotice.setAttribute('role','status');identityBox.after(reliabilityNotice);
-function showAccountSettings(show){identityBox.hidden=!show;settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
+function showAccountSettings(show){identityBox.hidden=!show;settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
 function updateConnectionStatus(){
  const live=!!(verified&&session?.expires>Date.now()&&identity?.id===verified.id);
  const cooling=fsTornCooldownUntil()>Date.now();
@@ -706,6 +706,38 @@ const fsFFKeyActions=make('div',null,fsCombatSettings,'sx-tabs');
 button('Save FFScouter key',fsFFKeyActions,()=>fsSaveFFKey(false));
 button('Use Torn key',fsFFKeyActions,()=>fsSaveFFKey(true));
 button('Check FFScouter',fsFFKeyActions,()=>void fsCheckFFConnection());
+const fsCPRSettings=make('section',null,identityBox,'fs-settings-section');
+make('h3','Organised crime CPR',fsCPRSettings);
+make('p','Share your own role CPR with the faction. No additional API key. Only rates reported within 24 hours are used for Discord recruitment alerts.',fsCPRSettings,'sx-caption');
+const fsCPRPanel=make('div',null,fsCPRSettings);fsCPRPanel.hidden=true;
+let fsCPRRequest=0;
+async function fsLoadCPR(body=null){
+ const auth=session?.token,epoch=connectionEpoch,request=++fsCPRRequest;
+ const current=()=>!identityBox.hidden&&!fsCPRPanel.hidden&&session?.token===auth&&session?.expires>Date.now()&&connectionEpoch===epoch&&request===fsCPRRequest;
+ fsCPRPanel.replaceChildren();
+ if(!auth||!verified||session.expires<=Date.now()){make('p','Connect to FactionStaxx first.',fsCPRPanel,'sx-warn');return;}
+ make('p',body?'Saving...':'Loading...',fsCPRPanel,'sx-caption');
+ try{
+  const d=await v3('oc-cpr',body?'PUT':'GET',auth,body);
+  if(!current())return;
+  if(d?.source!=='member-reported'||!Array.isArray(d.choices)||!Array.isArray(d.records))throw Error('CPR service requires the updated backend.');
+  fsCPRPanel.replaceChildren();
+  make('p','Check your own displayed rate in Torn Recruiting. Select the matching crime and role below. Do not enter another member’s rate.',fsCPRPanel,'sx-caption');
+  link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',fsCPRPanel);
+  const choices=make('div',null,fsCPRPanel,'fs-admin-fields');
+  const label=make('label','Crime and role',choices,'sx-field'),pick=make('select',null,label);
+  for(const x of d.choices){const opt=make('option',x.crime+' (Lv '+x.level+') — '+x.role,pick);opt.value=x.key;}
+  const percentLabel=make('label','Your checkpoint pass rate (%)',choices,'sx-field'),rate=make('input',null,percentLabel);rate.type='number';rate.min='0';rate.max='100';rate.step='1';rate.placeholder='0–100';
+  const consent=make('label',null,fsCPRPanel,'sx-field'),check=make('input',null,consent);check.type='checkbox';make('span',' I agree to share these rates for faction recruitment. I can delete them at any time.',consent);
+  const notice=make('p',d.choices.length?'Minimum recommended CPR: 60%.':'No current verified open-role list. Try again later.',fsCPRPanel,'sx-caption');
+  const save=button('Share my CPR',fsCPRPanel,()=>{if(!current())return;const n=Number(rate.value);if(!pick.value||!rate.value.trim()||!Number.isInteger(n)||n<0||n>100||!check.checked){notice.textContent='Select a role, enter a valid CPR and confirm sharing.';return;}void fsLoadCPR({type:'share',revision:d.revision,acknowledged:true,records:[{key:pick.value,cpr:n}]});},'sx-primary');save.disabled=!d.choices.length;
+  make('h4','My shared rates',fsCPRPanel);
+  if(!d.records.length)make('p','No rates shared.',fsCPRPanel,'sx-caption');
+  for(const r of d.records){const row=make('div',null,fsCPRPanel,'fs-admin-phase-row');make('strong',r.crime+' / '+r.role,row);make('span',r.cpr+'% · '+(Date.now()/1000-r.at<=86400?'Current':'Expired'),row,r.cpr>=60?'sx-caption':'sx-warn');}
+  if(d.records.length)button('Delete all my shared CPR',fsCPRPanel,()=>{if(current()&&confirm('Delete your shared CPR rates?'))void fsLoadCPR({type:'erase',revision:d.revision});});
+ }catch(e){if(current()){fsCPRPanel.replaceChildren();make('p',e.message||'CPR service unavailable.',fsCPRPanel,'sx-warn');button('Retry',fsCPRPanel,()=>void fsLoadCPR());}}
+}
+button('Manage my CPR',fsCPRSettings,()=>{fsCPRPanel.hidden=!fsCPRPanel.hidden;if(!fsCPRPanel.hidden)void fsLoadCPR();else{fsCPRRequest++;fsCPRPanel.replaceChildren();}});
 const fsDiscordSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Discord',fsDiscordSettings);
 make('p','Manage your own private reminders and optional public recognition.',fsDiscordSettings,'sx-caption');
@@ -1069,7 +1101,7 @@ function drawIdentity(){
  fsPaintIdentityCooldown();
  resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';activitySharing.hidden=resourceSharing.hidden;sharingSection.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';for(const [control,enabled] of [[resourceSharing,resourceConsentFor(identity?.id)],[activitySharing,activityConsentFor(identity?.id)]]){control.dataset.sharing=enabled?'on':'off';control.title=enabled?'Sharing enabled locally; select to disable':'Sharing disabled locally; select to enable'}refreshSharingNotice();refreshAdoptionNotice();refreshPreferences();
 }
-function invalidateConnection(){setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
+function invalidateConnection(){setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
 async function recognize(force=false){
  if(recognizing||connecting)return;
  if(Date.now()<Math.max(identityRetryAt,fsTornCooldownUntil())){fsPaintIdentityCooldown();return;}
@@ -7670,7 +7702,7 @@ function renderLeadership(parent,data,auth,fresh){
    const ocInterval=select(timingFields,'OC notification check interval',[5,10,15,30,60].map(i=>[String(i),i+' minutes']),String(timings.ocInterval??5));
    make('h3','OC recruitment policy',panel);
    make('p','Minimum role checkpoint pass rate: 60%. Only available members not already assigned to an OC are eligible. Unknown CPR or item eligibility is excluded.',panel,'sx-caption');
-   featureCard(panel,'Faction CPR source',data.cprConfigured?'TornStats configured':'Not configured - recruitment alerts paused');
+   featureCard(panel,'Faction CPR source',data.cprSource==='native-member-reported'?'Native member sharing (no extra key)':'CPR source not updated');
    if(!data.timings)make('p','Schedule controls require the updated CoreStaxx backend.',panel,'sx-warn');
    make('h3','Chain alert destination',panel);
    const channel=field(fields,'Discord channel ID (blank = existing channel)','text',p.channel),role=field(fields,'Discord role ID (blank = existing role)','text',p.role);
