@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.7
+// @version      0.6.8
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.7';
+const fsVersion='0.6.8';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -654,9 +654,10 @@ const reliabilityNotice=make('p','',null,'fs-reliability-notice');reliabilityNot
 function showAccountSettings(show){identityBox.hidden=!show;settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
 function updateConnectionStatus(){
  const live=!!(verified&&session?.expires>Date.now()&&identity?.id===verified.id);
- const state=live&&identityWarning?'degraded':live?'connected':recognizing||connecting?'pending':identity?.member?'disconnected':'unverified';
+ const cooling=fsTornCooldownUntil()>Date.now();
+ const state=live&&(identityWarning||cooling)?'degraded':live?'connected':recognizing||connecting?'pending':cooling?'pending':identity?.member?'disconnected':'unverified';
  connectionStatus.dataset.state=state;
- const connectionLabel=state==='degraded'?'Connected \u00b7 retrying':live?'Connected to faction server':state==='pending'?'Connecting\u2026':state==='disconnected'?'Not connected':'Not verified';if(connectionStatus.textContent!==connectionLabel)connectionStatus.textContent=connectionLabel;
+ const connectionLabel=cooling?(live?'Connected \u00b7 API cooldown':'API cooldown'):state==='degraded'?'Connected \u00b7 retrying':live?'Connected to faction server':state==='pending'?'Connecting\u2026':state==='disconnected'?'Not connected':'Not verified';if(connectionStatus.textContent!==connectionLabel)connectionStatus.textContent=connectionLabel;
  connectionStatus.title=live?'Faction server session verified':'Open account settings to check or reconnect';
  settingsButton.dataset.attention=String(!live&&state!=='pending');
 }
@@ -840,6 +841,43 @@ function setReliabilityWarning(text){identityWarning=text||'';updateReliabilityU
 function temporaryWorkerError(e){return e?.status===408||e?.status===429||e?.status>=500||!e?.status&&/unavailable|timed out|cross-origin|transport|network|connection failed/i.test(e?.message||'');}
 const readSession=k=>{try{return JSON.parse(sessionStorage.getItem(k)||'null')}catch{return null}};
 const writeSession=(k,v)=>{try{if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v))}catch{}};
+// Browser-wide cooldown contains timestamps only, never a key or session token.
+const fsTornCooldownSlot='staxx-torn-api-cooldown-v1';
+let fsTornLocalUntil=0;
+const fsTornPending=new Map();
+function fsTornCooldownUntil(){
+ const now=Date.now();let until=fsTornLocalUntil;
+ for(const storage of [()=>localStorage,()=>sessionStorage]){
+  try{const value=Number(storage().getItem(fsTornCooldownSlot));if(Number.isFinite(value)&&value>now&&value<=now+600000)until=Math.max(until,value)}catch{}
+ }
+ return until>now?until:0;
+}
+function fsTornRecordLimit(e){
+ if(e?.apiCode!==5&&e?.apiCode!==14&&e?.status!==429)return;
+ if(e.cooldownActive)return;
+ fsTornLocalUntil=Math.max(fsTornCooldownUntil(),Date.now()+(e.apiCode===14?600000:90000));
+ for(const storage of [()=>localStorage,()=>sessionStorage])try{storage().setItem(fsTornCooldownSlot,String(fsTornLocalUntil))}catch{}
+}
+function fsTornGuard(){
+ const until=fsTornCooldownUntil();if(!until)return;
+ const e=Error('Torn API cooldown');e.retryable=true;e.cooldownActive=true;e.retryDelayMs=Math.max(1,until-Date.now());throw e;
+}
+function fsCooldownLabel(ms){const seconds=Math.max(0,Math.ceil(ms/1000));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');}
+let fsCooldownWasActive=false;
+function fsPaintIdentityCooldown(){
+ const until=Math.max(identityRetryAt,fsTornCooldownUntil()),remaining=until-Date.now();
+ const cooling=remaining>0;
+ verifyButton.disabled=recognizing||connecting||cooling;
+ const label=cooling?'Retry in '+fsCooldownLabel(remaining):'Check account';
+ if(verifyButton.textContent!==label)verifyButton.textContent=label;
+ if(fsTornCooldownUntil()>Date.now()&&!identity&&!recognizing&&!connecting){
+  identityName.textContent='Account verification delayed';
+  identityNote.textContent='Torn API temporarily rate limited. Automatic retry in '+fsCooldownLabel(remaining)+'.';
+ }
+ if(fsCooldownWasActive&&!cooling){updateConnectionStatus();if(!identity&&!recognizing&&!connecting)void recognize();}
+ fsCooldownWasActive=cooling;
+ updateConnectionStatus();
+}
 const consentFor=id=>{try{return localStorage.getItem('factionstaxx-consent-'+id)===SESSION_POLICY}catch{return false}};
 const gymChoice=id=>{try{return localStorage.getItem('factionstaxx-gym-consent-'+id)}catch{return null}};
 const gymConsentFor=id=>gymChoice(id)==='1';
@@ -946,8 +984,20 @@ function tornApiError(res,body){
  }
  return null;
 }
-async function tornRead(selection,apiKey=PDA_KEY){
- const url='https://api.torn.com/v2/user/'+selection,headers={Authorization:'ApiKey '+apiKey,Accept:'application/json'};
+function tornRead(selection,apiKey=PDA_KEY){
+ const url='https://api.torn.com/v2/user/'+selection;
+ return fsReadTornUrl(url,apiKey);
+}
+async function fsReadTornUrl(url,apiKey=PDA_KEY){
+ fsTornGuard();
+ const key=apiKey+'|'+url;
+ if(fsTornPending.has(key))return fsTornPending.get(key);
+ const task=fsFetchTornUrl(url,apiKey);
+ fsTornPending.set(key,task);
+ try{return await task}finally{if(fsTornPending.get(key)===task)fsTornPending.delete(key)}
+}
+async function fsFetchTornUrl(url,apiKey){
+ const headers={Authorization:'ApiKey '+apiKey,Accept:'application/json'};
  let res,body,timer;
  const controller=new AbortController();
  try{
@@ -959,7 +1009,7 @@ async function tornRead(selection,apiKey=PDA_KEY){
   res=native;body=native.data;
  }finally{clearTimeout(timer)}
  const problem=tornApiError(res,body);
- if(problem)throw problem;
+ if(problem){fsTornRecordLimit(problem);throw problem;}
  return body;
 }
 function identityFrom(basic,member){
@@ -975,20 +1025,21 @@ function drawIdentity(){
  settings.hidden=!!verified;
  refresh.hidden=!!verified&&(!verified.permissions.includes('war')||!verified.war?.warId);
  if(verified){token.value='';settings.open=false;}
- identityName.textContent=identity?'Welcome, '+identity.name:'Account not verified';
+ identityName.textContent=identity?'Welcome, '+identity.name:fsTornCooldownUntil()>Date.now()?'Account verification delayed':'Account not verified';
  updateConnectionStatus();updateReliabilityUI();
  connectButton.hidden=!identity?.member||!!verified||connecting;
  signOut.hidden=!identity?.member||!consentFor(identity.id);
- verifyButton.disabled=recognizing||connecting;
+ fsPaintIdentityCooldown();
  resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';activitySharing.hidden=resourceSharing.hidden;sharingSection.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';for(const [control,enabled] of [[resourceSharing,resourceConsentFor(identity?.id)],[activitySharing,activityConsentFor(identity?.id)]]){control.dataset.sharing=enabled?'on':'off';control.title=enabled?'Sharing enabled locally; select to disable':'Sharing disabled locally; select to enable'}refreshSharingNotice();refreshAdoptionNotice();refreshPreferences();
 }
 function invalidateConnection(){setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
 async function recognize(force=false){
- if(recognizing||connecting||(!force&&Date.now()<identityRetryAt))return;
+ if(recognizing||connecting)return;
+ if(Date.now()<Math.max(identityRetryAt,fsTornCooldownUntil())){fsPaintIdentityCooldown();return;}
  if(!validApiKey(PDA_KEY)){identityName.textContent='API key required';identityNote.textContent='Add your Torn API key in Account settings, or configure it in Torn PDA.';current.textContent='Set up FactionStaxx';note.textContent='Enter your Torn API key to connect.';updateConnectionStatus();if(!panel.hidden)showAccountSettings(true);return;}
  recognizing=true;verifyButton.disabled=true;identityNote.textContent='Checking your account with Torn\u2026';updateConnectionStatus();
  try{
-  const [basic,member]=await Promise.all([tornRead('basic'),tornRead('faction')]);
+  const basic=await tornRead('basic'),member=await tornRead('faction');
   const result=identityFrom(basic,member);if(!result)throw Error('Torn returned an unrecognised identity response.');
   if(identity?.id!==result.id||!result.member){invalidateConnection();}
   identity=result;identityCheckedAt=Date.now();identityRetryAt=0;setReliabilityWarning('');
@@ -1000,7 +1051,7 @@ async function recognize(force=false){
  }catch(e){
   const retryable=e?.retryable!==false;
   const liveSession=retryable&&identity?.member&&verified?.id===identity.id&&session?.expires>Date.now();
-  identityRetryAt=Date.now()+(retryable?(Number.isFinite(e?.retryDelayMs)?e.retryDelayMs:60000):60000);
+  identityRetryAt=Math.max(fsTornCooldownUntil(),Date.now()+(retryable?(Number.isFinite(e?.retryDelayMs)?e.retryDelayMs:60000):60000));
   if(liveSession){
    // The server has already verified this session. Keep it only until its existing expiry.
    setReliabilityWarning(e.message||'Torn API temporarily unavailable');identityNote.textContent='Verified session retained; Torn API retry scheduled.';
@@ -1102,15 +1153,17 @@ async function connect(force=false){
  connecting=true;drawIdentity();identityNote.textContent='Verifying access with faction server\u2026';
  try{
   let d;const old=readSession(sessionCache);
-  if(old?.id===identity.id&&old.expires>Date.now()+300000&&/^[a-f0-9]{64}$/.test(old.token)){
+  if(old?.id===identity.id&&old.expires>Date.now()&&/^[a-f0-9]{64}$/.test(old.token)){
    session=old;try{d=await v3('me')}catch(e){if(e.status!==401)throw e;session=null;}
    if(!live())return;
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
    const liveResourceDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&(resourceConsentFor(memberId)||activityConsentFor(memberId))&&Date.now()-lastSessionAttempt>=5*60000;
-   if(gymWithdrawalPending(memberId)||(force&&Date.now()-lastSessionAttempt>=120000))d=null;
-   else if((overdue||liveResourceDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
+   if(!fsTornCooldownUntil()){
+    if(gymWithdrawalPending(memberId)||old.expires<=Date.now()+300000||(force&&Date.now()-lastSessionAttempt>=120000))d=null;
+    else if((overdue||liveResourceDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
+   }
   }
-  if(!d){lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
+  if(!d){fsTornGuard();lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
   if(!live())return;
   if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
   const previous=verified,previousToken=oldSessionToken;const phaseChanged=warMode(previous?.war)!==warMode(d.war)||previous?.war?.warId!==d.war?.warId;
@@ -1131,7 +1184,7 @@ async function connect(force=false){
   void refreshDevelopmentAlerts();
 
  }catch(e){if(live()){
- if(temporaryWorkerError(e)&&verified?.id===memberId&&session?.expires>Date.now()){setReliabilityWarning('Faction server temporarily unavailable');identityNote.textContent='Existing verified session remains active; reconnecting automatically.';}
+ if((temporaryWorkerError(e)||e.cooldownActive)&&verified?.id===memberId&&session?.expires>Date.now()){setReliabilityWarning('Faction server temporarily unavailable');identityNote.textContent='Existing verified session remains active; reconnecting automatically.';}
  else{invalidateConnection();identityNote.textContent=(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.');}
 }}
  finally{connecting=false;drawIdentity();}
@@ -9078,7 +9131,7 @@ function syncProfile(){
 async function resumeOrRecognize(){
  const saved=readSession(identityCache),old=readSession(sessionCache),resume=readSession(resumeCache),now=Date.now();
  const recent=saved&&validId(saved.id)&&saved.member&&Number.isFinite(saved.at)&&now>=saved.at&&now-saved.at<300000;
- const canResume=saved&&validId(saved.id)&&saved.member&&old?.id===saved.id&&old.expires>now+300000&&/^[a-f0-9]{64}$/.test(old.token||'')&&resume?.id===saved.id&&Number.isFinite(resume.at)&&now>=resume.at&&now-resume.at<300000&&consentFor(saved.id);
+ const canResume=saved&&validId(saved.id)&&saved.member&&old?.id===saved.id&&old.expires>now&&/^[a-f0-9]{64}$/.test(old.token||'')&&resume?.id===saved.id&&Number.isFinite(resume.at)&&now>=resume.at&&Number.isFinite(saved.at)&&saved.at<=now&&consentFor(saved.id);
  if(resume){
   identityKeyProof=await keyProof();
   if(identityKeyProof&&identityKeyProof===resume.proof&&Number.isFinite(resume.lastSync)&&resume.lastSync<=now)lastSessionAttempt=resume.lastSync;
@@ -9089,7 +9142,7 @@ async function resumeOrRecognize(){
   if(resume.bar&&barEnabled()){barResuming=true;barHost.hidden=false;barText.textContent='Connecting...';barPlan.textContent='Checking faction server';barHint.textContent='Restoring verified status';mountStatusBar();paintStatusBar();}
   // Restore server-authorised access before a fresh Torn API check, so a
   // rate-limited Torn response cannot strand an otherwise valid session.
-  drawIdentity();await connect();if(!recent)void recognize();return;
+  drawIdentity();await connect();if(!recent||!verified)void recognize();return;
  }
  // If the key has changed, don't use the old session. Full recognition
  // remains the fallback when there is no resume record.
@@ -9977,15 +10030,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsLiveContext(){const w=verified?.war;return fsCombatAllowed()&&warMode(w)==='war'&&validApiKey(PDA_KEY)&&validId(w.opponentId)?identity.id+':'+w.warId+':'+w.opponentId+':'+connectionEpoch:'';}
  function fsResetLiveContext(){const key=fsLiveContext();if(key!==fsLiveScope){fsLiveScope=key;for(const item of Object.values(fsLiveReads)){item.at=0;item.value=null;item.observedAt=0;}}return key;}
  async function fsOfficialFactionRead(id,route){
-  const url='https://api.torn.com/v2/faction/'+id+'/'+route,headers={Authorization:'ApiKey '+PDA_KEY,Accept:'application/json'};
-  // The Torn API is permitted by Torn CSP; prefer the same direct transport as tornRead.
-  // PDA/GM is a fallback for a failed browser transport, not a second API call on an API error.
-  const controller=new AbortController();let timer,res,data;
-  try{timer=setTimeout(()=>controller.abort(),10000);res=await fetch(url,{headers,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});data=await res.json();}
-  catch{res=await workerHttp(url,'GET',headers);data=res.data;}
-  finally{clearTimeout(timer);}
-  if(!res.ok||!data||data.error)throw Error('Faction API unavailable');
-  return data;
+  return fsReadTornUrl('https://api.torn.com/v2/faction/'+id+'/'+route);
  }
  async function fsPollOfficialWar(){
   const key=fsResetLiveContext();if(!key||fsLiveBusy||document.hidden||barHost.hidden&&!fsCombatPref('native'))return;
@@ -10593,7 +10638,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    cache.status=failure;
    const w=verified?.war,start=Number(w?.startAt),opponent=Number(w?.opponentId);
    if(Number.isFinite(start)&&start>0&&start<=now&&validId(opponent))try{
-    const response=await workerHttp('https://api.torn.com/v2/faction/attacks?limit=100&sort=DESC&from='+Math.floor(start/1000),'GET',{Authorization:'ApiKey '+PDA_KEY,Accept:'application/json'});if(!response.ok||response.data?.error)throw Error('Attack log unavailable');const b=response.data;
+    const b=await fsReadTornUrl('https://api.torn.com/v2/faction/attacks?limit=100&sort=DESC&from='+Math.floor(start/1000));
     if(fsNativeCombatKey()!==key||cache!==fsNativeCombatFeed)return;
     const d=fsNativeDirectCombat(b,faction,opponent,start,now);
     if(Number.isFinite(d.energy.ours)||Number.isFinite(d.energy.theirs)){if(!cache.data||cache.data.source!=='CoreStaxx'||now-cache.at>180000){cache.data=d;cache.at=Date.now();}}else cache.status=failure+' / Torn log empty';
@@ -10700,7 +10745,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const cache=fsPersonalFights;if(!fsPersonalThreatSchedule(cache,fsOwnWarAvailability(now),now))return;
   cache.busy=true;cache.attempt=now;cache.threatDue=0;
   try{
-   const owner=Number(identity.id),r=await workerHttp('https://api.torn.com/v2/user/attacksfull?sort=DESC&limit=1000','GET',{Authorization:'ApiKey '+PDA_KEY,Accept:'application/json'});
+   const owner=Number(identity.id),r={ok:true,data:await fsReadTornUrl('https://api.torn.com/v2/user/attacksfull?sort=DESC&limit=1000')};
    if(cache!==fsPersonalFights||key!==fsPersonalFightKey())return;
    if(!r.ok||r.data?.error)throw Error('History unavailable');
    cache.rows=fsPersonalAttackRows(r.data,owner);cache.count=r.data.attacks.length;cache.at=Date.now();cache.error='';
@@ -11219,7 +11264,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
 
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
-setInterval(()=>{if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice()},1000);
+setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice()},1000);
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
 document.addEventListener('fs:member-evidence',()=>memberCoachView?.draw());
 setInterval(()=>{if(ocReadinessView&&!ocReadinessView.tick())ocReadinessView=null;updatePhaseCountdown();publishFactionActions();tickSeasonalWorkspace();if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
