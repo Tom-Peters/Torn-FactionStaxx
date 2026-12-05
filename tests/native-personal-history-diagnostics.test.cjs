@@ -28,7 +28,7 @@ test('a successful bounded history shows the actual coverage window',()=>{
 });
 test('expanded native war card displays diagnostic information without expanding compact rows',()=>{
  assert.match(source,/fsPersonalFightStatus\(fsPersonalFights,personal\)/);
- assert.match(source,/const note=enemy\?historyStatus/);
+ assert.match(source,/const note=enemy\?\(historyStatus\?\?/);
  assert.match(source,/catch\(e\)\{if\(cache===fsPersonalFights\)\{cache.error=fsPersonalFightError\(e\)/);
  assert.match(source,/li.fsnw-enhanced:not\(\.fsnw-expanded\)\{height:56px/);
  assert.doesNotMatch(source,/[^\x00-\x7f]/);
