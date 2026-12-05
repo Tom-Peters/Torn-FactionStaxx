@@ -9,7 +9,9 @@ test('role navigation never adds features outside the available permission set',
  const result=groups(available,false),keys=result.flatMap(([,rows])=>rows.map(([key])=>key));
  assert.deepEqual([...keys].sort(),available.map(([key])=>key).sort());assert.equal(new Set(keys).size,available.length);
  assert.equal(groups(small,true)[0][0],'Faction');
- assert.ok(segment('renderFeatureAccess').includes('allowedFeature(id)'));
+ const taskGroups=new Function(segment('fsTaskGroups')+';return fsTaskGroups')();
+ const taskKeys=taskGroups(available).flatMap(g=>g[3].map(([k])=>k));assert.deepEqual(taskKeys.sort(),available.map(([k])=>k).sort());
+ const nav=segment('renderFeatureAccess');assert.ok(nav.includes('items.some(([k])=>allowedFeature(k))'));assert.ok(nav.includes('activeFeature!==k&&allowedFeature(k)'));
  assert.ok(src.includes('.fs-feature-nav.fs-grouped-nav[hidden]'));
 });
 test('player summaries preserve unknown values and text status',()=>{

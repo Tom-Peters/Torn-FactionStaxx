@@ -1,0 +1,24 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const groups=new Function(src.slice(src.indexOf('function fsTaskGroups('),src.indexOf('function fsTaskStage('))+';return fsTaskGroups')();
+test('task categories preserve each permitted tool exactly once, including future tools',()=>{
+ const defs=new Function(src.slice(src.indexOf('const featureDefs='),src.indexOf('let featureEpoch='))+';return featureDefs')();
+ for(const available of [defs,defs.filter(([k])=>['personal','objectives','leaderboard','competitions'].includes(k)),[['future','New tool']],[]]){
+  const result=groups(available);assert.ok(result.every(g=>g[3].length));
+  assert.deepEqual(result.flatMap(g=>g[3].map(([k])=>k)).sort(),available.map(([k])=>k).sort());
+ }
+});
+test('dashboard does not automatically mount a category report; leaving invalidates pending private reads',()=>{
+ const access=src.slice(src.indexOf('function renderFeatureAccess('),src.indexOf('function canViewWarReadiness('));
+ const leave=src.slice(src.indexOf('function fsTaskLeaveTool('),src.indexOf('let lastMemberWorkspace='));
+ assert.ok(access.includes('featureDefs.filter(([k])=>allowedFeature(k))'));
+ assert.ok(access.includes('fsTaskLeaveTool(label)'));
+ assert.ok(access.includes('fsTaskStage();'));
+ assert.ok(access.includes('if(previous&&allowedFeature(previous)&&!panel.hidden)void selectFeature(previous)'));
+ assert.ok(!access.includes('void selectFeature(landing'));
+ assert.ok(leave.includes('featureEpoch++;activeFeature=null'));
+ assert.ok(leave.includes('featureBody.replaceChildren()'));
+ assert.ok(src.includes('fsTaskStage(null,k)'));
+ assert.doesNotThrow(()=>new Function(src));
+});
