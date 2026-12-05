@@ -7189,7 +7189,7 @@ function renderOCIntel(parent,data,fresh){
  if(data.partial)make('p','Active crime list may be incomplete. Missing entries are not proof of availability.',parent,'sx-caption');
  const tabs=make('div',null,parent,'sx-tabs fs-operation-tabs fs-oc-nav'),buttons=[],body=make('div',null,parent,'fs-oc-body');
  const go=key=>{if(!fresh()||ocView===key)return;ocView=key;search.value='';draw()};
- for(const [key,label] of [['active','Active crimes'],['ready','Ready'],['open','Open positions'],['blocked','Review'],['members','Members'],['history','History'],['roles','Role history']])buttons.push([key,button(label,tabs,()=>go(key))]);
+ for(const [key,label] of [['active','Active crimes'],['ready','Ready'],['open','Open positions'],['blocked','Review'],['members','Members'],['coverage','CPR coverage'],['history','History'],['roles','Role history']])buttons.push([key,button(label,tabs,()=>go(key))]);
  const tiles=new Map();for(const [label,color,mode] of [['Recruiting','#38bdf8','active'],['Planning','#38bdf8','active'],['Ready to review','#4ade80','ready'],['Open slots','#fbbf24','open'],['Missing items','#fbbf24','blocked'],['Not in OC','#a78bfa','members']]){const t=operationMetric(grid,label,'--',color,()=>go(mode));tiles.set(label,{...t,mode});}
  const ocChart=make('section',null,parent,'fs-oc-charts');parent.insertBefore(ocChart,tabs);const chartBody=make('div',null,ocChart);
  const search=make('input',null,parent);search.type='search';search.placeholder='Crime, role or member';search.autocomplete='off';search.setAttribute('aria-label','Find OC crime, role or member');search.style.width='100%';
@@ -7198,6 +7198,7 @@ function renderOCIntel(parent,data,fresh){
  const memberFilter=caseSelect(parent,'Participation',[['all','Everyone'],['in','In OC'],['out','Not in OC'],['unknown','Unknown']],'all');parent.insertBefore(memberFilter.parentElement,body);
  const count=make('p','',parent,'sx-caption');count.setAttribute('role','status');parent.insertBefore(count,body);
  let historySort='completed',roleSort='lastAt',historyReverse=false,roleReverse=false;const openCrimes=new Set();
+ let cprCoverage=null,cprCoveragePending=false,cprCoverageError='',cprCoverageFilter='all';
  const name=id=>people.get(id)?.name||'#'+id;
  function draw(){
   if(!fresh())return;
@@ -7218,6 +7219,42 @@ function renderOCIntel(parent,data,fresh){
   make('small','Ready crimes may also be counted as planning. Participation does not establish eligibility or suitable CPR.',chart,'sx-caption');
   memberFilter.parentElement.hidden=ocView!=='members';count.textContent='';
   const q=search.value.trim().toLowerCase(),matches=(...v)=>v.some(x=>String(x??'').toLowerCase().includes(q));
+  if(ocView==='coverage'){
+   make('h3','CPR coverage',body);
+   make('p','Coverage measures recently shared role rates, not crime eligibility, opt-in status or historical success. No individual CPR values are displayed.',body,'sx-caption');
+   const load=async()=>{
+    if(cprCoveragePending||!fresh()||!session?.token)return;
+    const auth=session.token,epoch=connectionEpoch;const current=()=>fresh()&&session?.token===auth&&connectionEpoch===epoch;
+    cprCoveragePending=true;cprCoverageError='';draw();
+    try{
+     const report=await v3('oc-cpr?view=coverage','GET',auth);
+     if(!current())return;
+     if(report?.version!==1||!Array.isArray(report.members)||!Number.isFinite(report.asOf))throw Error('CPR coverage requires the updated Worker.');
+     cprCoverage=report;
+    }catch(e){if(current())cprCoverageError=e.message||'Coverage unavailable.';}
+    finally{cprCoveragePending=false;if(current()&&ocView==='coverage')draw();}
+   };
+   button(cprCoveragePending?'Loading...':cprCoverage?'Refresh coverage':'Load coverage',body,()=>void load()).disabled=cprCoveragePending;
+   if(cprCoverageError)make('p',cprCoverageError,body,'sx-warn');
+   if(!cprCoverage){make('p','Load the latest member coverage on demand.',body,'sx-caption');return;}
+   const d=cprCoverage,age=at-d.asOf;
+   make('p','Snapshot: '+when(d.asOf)+(age>300||age<0?' / refresh recommended':''),body,age>300||age<0?'sx-warn':'sx-caption');
+   const totals=make('div',null,body,'fs-member-grid');
+   memberTile(totals,'Current',d.current+' / '+d.total,'#4ade80');memberTile(totals,'Outdated',fmt(d.stale),'#fbbf24');memberTile(totals,'No recent data',fmt(d.noData),'#94a3b8');memberTile(totals,'Unassigned with CPR',d.freeCurrent+' / '+d.free,'#38bdf8');
+   fsOCDistribution(body,'Faction CPR coverage',[['Current',d.current,'#4ade80'],['Outdated',d.stale,'#fbbf24'],['No recent data',d.noData,'#94a3b8']],d.total);
+   const filters=make('div',null,body,'sx-tabs');
+   for(const [key,label] of [['all','Everyone'],['missing','Needs data'],['current','Current'],['free','Unassigned']]){const b=button(label,filters,()=>{if(fresh()){cprCoverageFilter=key;draw();}});b.setAttribute('aria-pressed',String(key===cprCoverageFilter));}
+   const shown=d.members.filter(m=>matches(m.name,m.id)&&(cprCoverageFilter==='all'||cprCoverageFilter==='missing'&&m.status!=='current'||cprCoverageFilter==='current'&&m.status==='current'||cprCoverageFilter==='free'&&m.participation==='free'));
+   count.textContent=shown.length+' / '+d.total+' members';
+   for(const m of shown){
+    const row=make('div',null,body,'sx-row fs-oc-member fs-scan-flat');row.style.setProperty('--fs-scan-colour',m.status==='current'?'#4ade80':m.status==='stale'?'#fbbf24':'#94a3b8');
+    const left=make('div',null,row);link(m.name,'/profiles.php?XID='+m.id,left);
+    make('p',(m.participation==='free'?'Not in OC':m.participation==='assigned'?'In OC':'Participation unknown')+' / Last shared: '+when(m.lastAt),left,'sx-caption');
+    const right=make('div',null,row);make('strong',m.status==='current'?'Current':m.status==='stale'?'Outdated':'No recent data',right,m.status==='current'?'sx-good':m.status==='stale'?'sx-warn':'sx-caption');make('p',fmt(m.currentRoles)+' current role(s)',right,'sx-caption');
+   }
+   if(!shown.length)make('p','No matching members.',body,'sx-caption');
+   make('p','Rates expire after 24 hours. Missing data may mean no recent sharing, deleted records or expired retention. Do not infer that the member opted out.',body,'sx-caption');return;
+  }
   if(ocView==='members'){
    make('h3','Member OC status',body);
    const shown=(data.members||[]).filter(m=>matches(m.name,m.id)&&(memberFilter.value==='all'||(memberFilter.value==='in'?m.oc===true:memberFilter.value==='out'?m.oc===false:m.oc!==true&&m.oc!==false))).sort((a,b)=>Number(b.oc===false)-Number(a.oc===false)||a.name.localeCompare(b.name));
