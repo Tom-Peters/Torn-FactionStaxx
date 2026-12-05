@@ -8540,7 +8540,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
   make('h4','When should the war competition run?',timingBox);
   const timingButtons=make('div',null,timingBox);timingButtons.style.cssText='display:grid;gap:8px';
   let timingPolicy='';
-  const timingChoices=[['now-24h','Start now — 24 hours','Ends after 24 hours, or sooner if the war ends.'],['now-war-end','Start now — until war ends','No fixed deadline. Ends at verified war completion.'],['scheduled','Custom schedule','Choose a future start and duration.']];
+  const timingChoices=[['now-24h','Start now \u2014 24 hours','Ends after 24 hours, or sooner if the war ends.'],['now-war-end','Start now \u2014 until war ends','No fixed deadline. Ends at verified war completion.'],['scheduled','Custom schedule','Choose a future start and duration.']];
   const timingControls=timingChoices.map(([value,label,description])=>{const group=make('div',null,timingButtons);const b=button(label,group,()=>{timingPolicy=value;syncTiming();invalidatePreview();});b.style.cssText='width:100%;min-height:44px;font-weight:700';b.setAttribute('aria-pressed','false');make('p',description,group,'sx-caption');return {value,b};});
   const timingHint=make('p','',timingBox,'sx-caption');
   const date=field('Start date (TCT / UTC)','date',next.slice(0,10)),time=field('Start time (TCT / UTC)','time',next.slice(11,16));
@@ -8586,7 +8586,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
     if(!r||!Array.isArray(r.blockers)||!Array.isArray(r.warnings)||!r.prizes)throw Error('Invalid readiness response');
     notice.textContent='';previewOutput.replaceChildren();previewOutput.hidden=false;
     make('h3',r.blockers.length?'Not ready to start now':r.warnings.length?'Ready with warnings':'Current checks passed',previewOutput);
-    if(payload.timingPolicy)make('p',(payload.timingPolicy==='now-24h'?'Start now — 24 hours (or earlier war end)':'Start now — until war ends')+' | Only eligible attacks after confirmation count.',previewOutput);
+    if(payload.timingPolicy)make('p',(payload.timingPolicy==='now-24h'?'Start now \u2014 24 hours (or earlier war end)':'Start now \u2014 until war ends')+' | Only eligible attacks after confirmation count.',previewOutput);
     const grid=make('div',null,previewOutput,'sx-grid');
     const count=v=>Number.isInteger(v)&&v>=0?String(v):'Unknown';
     featureCard(grid,'Verified roster',count(r.rosterCount));
@@ -8606,7 +8606,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
    try{
     const payload=draft();
     const timing=payload.timingPolicy==='now-24h'?'Start now for 24 hours (ends earlier if the war ends)':payload.timingPolicy==='now-war-end'?'Start now until war ends':'Schedule for '+stamp(payload.startAt)+' / '+competitionDuration(payload.durationMs);
-    const pool=payload.practice?'Practice — no prizes':payload.itemPrizes?.length?competitionItemText(payload.itemPrizes):competitionMoney(payload.prizes.reduce((a,b)=>a+b,0))+' in prizes';
+    const pool=payload.practice?'Practice \u2014 no prizes':payload.itemPrizes?.length?competitionItemText(payload.itemPrizes):competitionMoney(payload.prizes.reduce((a,b)=>a+b,0))+' in prizes';
     if(confirm(timing+'\n'+payload.title+'\n'+competitionChallengeName(payload.metric)+(payload.warId?' | War #'+payload.warId:'')+'\n'+pool+'\n'+(payload.timingPolicy?'Only qualifying attacks after confirmation count.\nStart competition?':'Schedule competition?')))void save(payload,create);
    }catch(e){notice.textContent=e.message;notice.className='sx-warn';}
   },'sx-primary');
