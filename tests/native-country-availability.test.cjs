@@ -29,7 +29,7 @@ test('war enemy rows remain compact and Torn Okay is distinct from recent activi
  assert.ok(src.includes('padding-bottom:calc(105px'));
 });
 test('country headings coexist with default sorting and source stays PDA safe',()=>{
- assert.match(src,/else if\(!conflict&&fsCombatPref\('countries'\)&&official&&enemyRows/);
+ assert.match(src,/else if\(!conflict&&fsCombatPref\('countries'\)&&sortedRoster\?\.size&&enemyRows/);
  assert.match(src,/first:visible\[0\]\?\.row/);
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
  assert.doesNotThrow(()=>new Function(src));
