@@ -7,7 +7,23 @@ test('availability-first preserves global hospital urgency and groups away playe
  const entry=(row,status,country,seconds,phase='present')=>({row,live:{status,hospital:{seconds}},place:{country,phase}});
  const rows=[entry('j1','away','Japan',null,'flight'),entry('slow','hospital','Torn',300),entry('c1','away','Canada'),entry('fast','hospital','Japan',20),entry('ready','ready','Torn'),entry('j2','away','Japan'),entry('return','away','Torn',null,'flight'),entry('unknown','unknown','Unknown')];
  const original=new Map(rows.map((e,i)=>[e.row,i]));
- assert.deepEqual(group(rows,'Torn',original).map(([country,members])=>[country,members.map(e=>e.row)]),[['Torn',['ready']],['Japan',['fast']],['Torn',['slow','return']],['Canada',['c1']],['Japan',['j2','j1']],['Unknown',['unknown']]]);
+ assert.deepEqual(group(rows,'Torn',original).map(([country,members])=>[country,members.map(e=>e.row)]),[['Torn',['ready','slow','return']],['Japan',['fast','j1','j2']],['Canada',['c1']],['Unknown',['unknown']]]);
+});
+test('each country appears once, with Torn first and members ordered by availability',()=>{
+ const entry=(row,status,country,seconds,phase='present')=>({row,live:{status,hospital:{seconds}},place:{country,phase}});
+ const rows=[entry('awayJapan','away','Japan',null,'flight'),entry('readyJapan','ready','Japan'),entry('hTorn','hospital','Torn',110),entry('readyTorn','ready','Torn'),entry('tornFlight','away','Torn',null,'flight'),entry('hJapan','hospital','Japan',20),entry('hTorn2','hospital','Torn',20)];
+ const original=new Map(rows.map((e,i)=>[e.row,i])),groups=group(rows,'Torn',original);
+ assert.equal(groups.length,new Set(groups.map(([country])=>country)).size,'duplicate country heading must never be produced');
+ assert.deepEqual(groups.map(([country])=>country),['Torn','Japan']);
+ assert.deepEqual(groups[0][1].map(e=>e.row),['readyTorn','hTorn2','hTorn','tornFlight']);
+ assert.deepEqual(groups[1][1].map(e=>e.row),['readyJapan','hJapan','awayJapan']);
+});
+test('mobile enemy rows are readable and last action is not confused with Torn Okay status',()=>{
+ assert.match(src,/status==='ready'\\?'OKAY'/);
+ assert.match(src,/ready\\+' okay'/);
+ assert.match(src,/fsnw-presence-stale/);
+ assert.match(src,/grid-template-columns:repeat\\(3,minmax\\(0,1fr\\)\\)!important/);
+ assert.match(src,/padding-bottom:calc\\(105px/);
 });
 test('country headings coexist with default sorting and source stays PDA safe',()=>{
  assert.match(src,/else if\(!conflict&&fsCombatPref\('countries'\)&&official&&enemyRows/);
