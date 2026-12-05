@@ -78,7 +78,10 @@ test('manager preflight uses the authenticated draft endpoint and discards stale
  assert.match(src,/r\.baselineReadyCount/);
  assert.match(src,/r\.prizes\.twoWayFirstTie\.each/);
  assert.match(src,/not current consent or guaranteed eligibility/);
- assert.match(src,/const create=button\('Schedule competition'/);
+ assert.match(src,/const timingChoices=\[\['now-24h'/);
+  assert.match(src,/\['now-war-end'/);
+  assert.match(src,/\['scheduled','Custom schedule'/);
+  assert.match(src,/const create=button\('Review & confirm competition'/);
  assert.doesNotThrow(()=>new Function(src));
 });
 
