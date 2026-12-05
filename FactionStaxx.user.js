@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.35
+// @version      0.6.36
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.36: Restore compact single-line war roster without reverting unique countries or status clarity.
 // Release 0.6.35: Unique country headings, clearer Okay/online distinction, compact mobile war roster.
 // Release 0.6.0: Task-first dashboard, permission-filtered category tiles and clearer heading hierarchy.
 // Release 0.5.204: Full-width grouped war tools and direct contribution reporting.
@@ -11636,8 +11637,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     setChip('ff',fsCombatPref('ff')?'FF '+(data?.ff!=null?data.ff.toFixed(2)+(stale?'*':data.ff>3?' !':''):mark):'FF OFF',stale?'fsnw-stale':data?.ff>4.5?'fsnw-ff-danger':data?.ff>3?'fsnw-ff-risk':'','Personal uncapped FFScouter estimate');
      const heavy=Boolean(intel?.skullTarget)||intel?.heavy==='assigned'||intel?.heavy==='potential';row.classList.toggle('fsnw-heavy-target',heavy);
      const enemyScore=(fsLiveValue('score',now,120000)??fsSharedOfficialScore(now))?.theirs;row.classList.toggle('fsnw-scorer',Number.isFinite(earned)&&Number.isFinite(enemyScore)&&enemyScore>0&&earned>=enemyScore*.12);
-     setChip('points','PTS '+fsNativeImpactNumber(earned),'','Official native war points');
-     setChip('recent','ATK '+fsNativeImpactNumber(intel?.outgoing),intel?.recentHits>0?'fsnw-given':'','Captured current-war attacks; red indicates recent successful hits');
+     setChip('points',fsNativeImpactNumber(earned),'','Official native war points');
+     setChip('recent',fsNativeImpactNumber(intel?.outgoing),intel?.recentHits>0?'fsnw-given':'','Captured current-war attacks; red indicates recent successful hits');
      const evidence=fsNativeEvidenceTone(match,history,data,stale,reservation,skullSignal);if(evidence)row.dataset.fsEvidenceTone=evidence;else delete row.dataset.fsEvidenceTone;
       const line=bar.querySelector('.fsnw-arrival-line'),summary=[arrival,skullSignal?.kind==='potential'?'Potential Black Skull':skullSignal?.label,skullSignal?null:reservation.label,match.label||((evidence==='danger'||evidence==='review')&&Number.isFinite(data?.ff)&&data.ff>3&&!stale?'High FF estimate':''),history&&(history.wins||history.losses||history.draws)?history.wins+'W/'+history.losses+'L/'+history.draws+'S':''].filter(Boolean).join(' | ');line.hidden=!summary;if(line.textContent!==summary)line.textContent=summary;line.dataset.tone=evidence||reservation.tone||match.tone;row.classList.toggle('fsnw-arriving',Boolean(summary));
     }else{
@@ -11796,22 +11797,11 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
 #factionstaxx-status-host.fs-active-war .fs-combat-controls button{min-width:0;min-height:27px;padding:2px;font-size:10px;white-space:nowrap;line-height:1.1}
 #factionstaxx-status-host.fs-active-war .fs-war-only-cell [data-tone=good]{color:#4ade80}
 #factionstaxx-status-host.fs-active-war .fs-war-only-cell [data-tone=danger]{color:#f87171}
-/* Compact war roster: one readable country heading, distinct recent activity,
-   and enough trailing space to scroll the final target clear of PDA controls. */
+/* Compact roster: preserve one-line metrics and original short row heights.
+   The country deduplication, distinct last-seen labels and PDA scroll clearance remain. */
 .faction-war ul.members-list:has(> li.fsnw-enhanced){padding-bottom:calc(105px + env(safe-area-inset-bottom,0px))!important;scroll-padding-bottom:calc(105px + env(safe-area-inset-bottom,0px))}
 .faction-war ul.members-list li.fsnw-country-heading{font-size:13px!important;line-height:1.4!important;letter-spacing:.1px!important}
 .faction-war ul.members-list li .fsnw-intel .fsnw-presence-stale{color:#c1cad6!important;background:#303843!important;border-color:#657184!important}
-.faction-war li.enemy.fsnw-enhanced > .fsnw-skull-mark{right:auto!important;left:68px!important;top:17px!important;transform:translateY(-50%)!important;box-shadow:0 0 0 2px #211534!important}
-@media(max-width:600px){
- .faction-war ul.members-list li.fsnw-enemy-legend{display:none!important}
- .faction-war ul.members-list li.enemy.fsnw-enhanced:not(.fsnw-expanded){height:82px!important;min-height:82px!important}
- .faction-war ul.members-list li.enemy.fsnw-enhanced:not(.fsnw-expanded) > .fsnw-intel{top:36px!important;height:46px!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-template-rows:19px 19px!important;gap:3px!important;padding:2px 4px!important}
- .faction-war ul.members-list li.enemy.fsnw-enhanced .fsnw-intel .fsnw-chip{font-size:10.5px!important;min-height:18px!important;padding:2px 4px!important;justify-content:center!important}
- .faction-war ul.members-list li.enemy.fsnw-arriving.fsnw-enhanced:not(.fsnw-expanded){height:99px!important;min-height:99px!important}
- .faction-war ul.members-list li.enemy.fsnw-arriving.fsnw-enhanced:not(.fsnw-expanded) > .fsnw-intel{height:63px!important;grid-template-rows:19px 19px 17px!important}
- .faction-war ul.members-list li.enemy.fsnw-expanded > .fsnw-intel{grid-template-columns:repeat(3,minmax(0,1fr))!important}
- .faction-war ul.members-list li.enemy .fsnw-arrival-line{font-size:10px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
-}
 
 `;document.head.append(fsCombatCSS);
  // Keep native roster rendering responsive without increasing API polling.
