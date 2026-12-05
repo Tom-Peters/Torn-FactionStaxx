@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.2
+// @version      0.6.3
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.2';
+const fsVersion='0.6.3';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -7470,7 +7470,9 @@ function renderLeadership(parent,data,auth,fresh){
    featureCard(healthGrid,'Chain source',h?.chain||'Unknown');
    if(h?.status&&h.status!=='checked')make('p','Service: '+h.status,panel,'sx-warn');
    button('Refresh health',panel,()=>void load());
-   button('Send test notification',panel,async()=>{if(busy||!current())return;busy=true;try{const r=await v3('admin?view=discord','PUT',auth,{type:'test'});if(current())status.textContent=r.content||'Test outcome unavailable.';}catch(e){if(current())status.textContent=e.message||'Test failed';}finally{busy=false;}},'sx-primary');
+   if(data.testingMode)make('p','Single-channel testing active. New alerts and sample messages stay in the existing Discord channel.',panel,'sx-caption');
+   const sample=select(panel,'Test notification type',[['general','Connectivity'],['chain','Chain alerts'],['war','War preparation'],['skulls','Black Skull threat'],['oc','Organised crime'],['personal','Personal reminder (example only)'],['recognition','Member recognition'],['briefing','Daily briefing']],'general');
+   button('Send test notification',panel,async()=>{if(busy||!current())return;busy=true;try{const r=await v3('admin?view=discord','PUT',auth,{type:'test',sample:sample.value});if(current())status.textContent=r.content||'Test outcome unavailable.';}catch(e){if(current())status.textContent=e.message||'Test failed';}finally{busy=false;}},'sx-primary');
    make('h3','Chain notifications',panel);
    const p=data.policy||{},toggles={};
    for(const [k,label] of [['start','Chain established (10 hits)'],['warning','Early warning'],['urgent','Urgent warning']]){
@@ -7483,6 +7485,7 @@ function renderLeadership(parent,data,auth,fresh){
    make('h3','Chain alert destination',panel);
    const channel=field(fields,'Discord channel ID (blank = existing channel)','text',p.channel),role=field(fields,'Discord role ID (blank = existing role)','text',p.role);
    channel.inputMode=role.inputMode='numeric';channel.maxLength=role.maxLength=22;
+   if(data.testingMode){channel.value='';channel.disabled=true;}
    make('p','Current destination: '+(data.destination?.channel||'Not configured')+' \u00b7 Role: '+(data.destination?.role||'No role ping'),panel,'sx-caption');
    make('p','Custom IDs are verified against the configured Discord server. Save before testing the new destination.',panel,'sx-caption');
    const discovery=make('section',null,panel,'fs-admin-block');
@@ -7499,6 +7502,7 @@ function renderLeadership(parent,data,auth,fresh){
      const options=[['','Use existing default'],...result.channels.filter(x=>x.view&&x.send).map(x=>[x.id,'#'+x.name])];
      if(channel.value&&!options.some(x=>x[0]===channel.value))options.push([channel.value,'Current selection (not verified)']);
      const chooseChannel=select(inventory,'Chain channel',options,channel.value);
+     chooseChannel.disabled=data.testingMode===true;
      chooseChannel.onchange=()=>{channel.value=chooseChannel.value;};
      const roleOptions=[['','Use existing default'],...result.roles.map(x=>[x.id,x.name+(x.mentionable?'':' (restricted ping)')])];
      if(role.value&&!roleOptions.some(x=>x[0]===role.value))roleOptions.push([role.value,'Current role (not verified)']);
@@ -7515,12 +7519,12 @@ function renderLeadership(parent,data,auth,fresh){
       make('strong','#'+item.name,row);
       const label=item.private?'Private - review roles':item.status==='existing'?'Exists':item.status==='ambiguous'?'Duplicate names':'Missing';
       make('span',label,row,'sx-caption');
-      if(!item.private&&item.status==='missing'&&result.guildPermissions.manage)button('Create',row,async()=>{
+      if(!data.testingMode&&!result.testingMode&&!item.private&&item.status==='missing'&&result.guildPermissions.manage)button('Create',row,async()=>{
        if(busy||!current()||!confirm('Create empty #'+item.name+' in the Discord server with default server permissions? No alerts will be routed.'))return;
        busy=true;try{const r=await v3('admin?view=discord-channels','PUT',auth,{name:item.name,confirm:true});if(!current())return;if(!r.created)throw Error(r.error||'Creation not confirmed');status.textContent='Created #'+r.name;await discover();}catch(e){if(current())status.textContent=e.message||'Channel creation failed';}finally{busy=false;}
       });
      }
-     make('p','Private channels require a separate role review. Existing channels and permissions are never changed.',inventory,'sx-caption');
+     make('p',data.testingMode?'Channel creation is disabled during single-channel testing.':'Private channels require a separate role review. Existing channels and permissions are never changed.',inventory,'sx-caption');
     }catch(e){if(current()&&inventory.isConnected){inventory.replaceChildren();make('p',e.message||'Unable to discover channels',inventory,'sx-warn');}}
    }
    button('Discover channels and roles',discovery,()=>void discover(),'sx-primary');
