@@ -7212,7 +7212,7 @@ function renderOCIntel(parent,data,fresh){
  if(data.partial)make('p','Active crime list may be incomplete. Missing entries are not proof of availability.',parent,'sx-caption');
  const tabs=make('div',null,parent,'sx-tabs fs-operation-tabs fs-oc-nav'),buttons=[],body=make('div',null,parent,'fs-oc-body');
  const go=key=>{if(!fresh()||ocView===key)return;ocView=key;search.value='';draw()};
- for(const [key,label] of [['active','Active crimes'],['ready','Ready'],['open','Open positions'],['blocked','Review'],['members','Members'],['coverage','CPR coverage'],['history','History'],['roles','Role history']])buttons.push([key,button(label,tabs,()=>go(key))]);
+ for(const [key,label] of [['active','Active crimes'],['ready','Ready'],['open','Open positions'],['blocked','Review'],['members','Members'],['coverage','CPR coverage'],['plan','OC planner'],['history','History'],['roles','Role history']])buttons.push([key,button(label,tabs,()=>go(key))]);
  const tiles=new Map();for(const [label,color,mode] of [['Recruiting','#38bdf8','active'],['Planning','#38bdf8','active'],['Ready to review','#4ade80','ready'],['Open slots','#fbbf24','open'],['Missing items','#fbbf24','blocked'],['Not in OC','#a78bfa','members']]){const t=operationMetric(grid,label,'--',color,()=>go(mode));tiles.set(label,{...t,mode});}
  const ocChart=make('section',null,parent,'fs-oc-charts');parent.insertBefore(ocChart,tabs);const chartBody=make('div',null,ocChart);
  const search=make('input',null,parent);search.type='search';search.placeholder='Crime, role or member';search.autocomplete='off';search.setAttribute('aria-label','Find OC crime, role or member');search.style.width='100%';
@@ -7222,6 +7222,7 @@ function renderOCIntel(parent,data,fresh){
  const count=make('p','',parent,'sx-caption');count.setAttribute('role','status');parent.insertBefore(count,body);
  let historySort='completed',roleSort='lastAt',historyReverse=false,roleReverse=false;const openCrimes=new Set();
  let cprCoverage=null,cprCoveragePending=false,cprCoverageError='',cprCoverageFilter='all';
+ let ocPlan=null,ocPlanPending=false,ocPlanError='';
  const name=id=>people.get(id)?.name||'#'+id;
  function draw(){
   if(!fresh())return;
@@ -7242,6 +7243,45 @@ function renderOCIntel(parent,data,fresh){
   make('small','Ready crimes may also be counted as planning. Participation does not establish eligibility or suitable CPR.',chart,'sx-caption');
   memberFilter.parentElement.hidden=ocView!=='members';count.textContent='';
   const q=search.value.trim().toLowerCase(),matches=(...v)=>v.some(x=>String(x??'').toLowerCase().includes(q));
+  if(ocView==='plan'){
+   make('h3','Faction OC planner',body);
+   make('p','Find complete crews using current shared CPR of at least 60%. Each member appears at most once. Proposals only; no reservations or automatic joining.',body,'sx-caption');
+   const load=async()=>{
+    if(ocPlanPending||!fresh()||!session?.token)return;
+    const auth=session.token,epoch=connectionEpoch;const current=()=>fresh()&&session?.token===auth&&connectionEpoch===epoch;
+    ocPlanPending=true;ocPlanError='';ocPlan=null;draw();
+    try{
+     const report=await v3('oc-cpr?view=plan','GET',auth);
+     if(!current())return;
+     if(report?.version!==1||!Array.isArray(report.plans)||!Number.isFinite(report.asOf))throw Error('OC planner requires the updated Worker.');
+     ocPlan=report;
+    }catch(e){if(current())ocPlanError=e.message||'Planner unavailable.';}
+    finally{ocPlanPending=false;if(current()&&ocView==='plan')draw();}
+   };
+   button(ocPlanPending?'Calculating...':ocPlan?'Recalculate plan':'Find complete crews',body,()=>void load(),'sx-primary').disabled=ocPlanPending;
+   if(ocPlanError)make('p',ocPlanError,body,'sx-warn');
+   if(!ocPlan){make('p','Calculate on demand from the latest faction snapshot and members’ shared rates.',body,'sx-caption');return;}
+   const d=ocPlan,age=at-d.asOf;
+   if(d.status==='unavailable'){make('p','Current complete OC snapshot unavailable. Recalculate once the collector has refreshed.',body,'sx-warn');return;}
+   make('p','Calculated '+when(d.asOf)+' / OC snapshot '+when(d.snapshotAt),body,'sx-caption');
+   if(age>300||age<0){make('p','Plan is outdated. Recalculate before using any proposals.',body,'sx-warn');return;}
+   const totals=make('div',null,body,'fs-member-grid');
+   memberTile(totals,'Crews completed',fmt(d.plans.length),'#4ade80');memberTile(totals,'Proposed members',fmt(d.used),'#38bdf8');memberTile(totals,'Available with CPR',d.withRates+' / '+d.free,'#38bdf8');memberTile(totals,'Available not used',fmt(d.free-d.used),'#94a3b8');
+   make('p',d.searchComplete?'Search completed: maximum number of fully matched crews among the eligible crimes in this snapshot.':'Search limit reached: best complete crews found so far; more combinations may exist.',body,d.searchComplete?'sx-caption':'sx-warn');
+   if(d.excludedItems)make('p',d.excludedItems+' crime(s) excluded because item availability is unverified or missing.',body,'sx-warn');
+   if(d.excludedNoMatch)make('p',d.excludedNoMatch+' crime(s) lack enough eligible candidates or have an unmatched role.',body,'sx-caption');
+   const shown=d.plans.filter(c=>matches(c.crime,c.crimeId,...c.assignments.flatMap(a=>[a.name,a.role,a.player])));
+   count.textContent=shown.length+' / '+d.plans.length+' proposed crews';
+   for(const c of shown){
+    const card=make('div',null,body,'sx-card'),header=make('div',null,card,'sx-row');
+    make('strong',c.crime+' / Level '+c.level,header);make('strong','Full crew proposed',header,'sx-good');
+    make('p',c.filled+' already filled + '+c.assignments.length+' proposed / '+c.total+' slots / Crime #'+c.crimeId,card,'sx-caption');
+    for(const a of c.assignments){const row=make('div',null,card,'sx-row fs-oc-member');make('strong',a.role,row);link(a.name,'/profiles.php?XID='+a.player,row);}
+   }
+   if(!d.plans.length)make('p','No complete crew can be proposed from the current data.',body,'sx-caption');
+   if(d.plans.length)link('Open Torn organised crimes to verify','/factions.php?step=your#/tab=crimes',body);
+   make('p','Member-reported rates are not guaranteed pass probabilities. Verify current roles, CPR, availability and items before asking members to join. Individual CPR values are not shown.',body,'sx-caption');return;
+  }
   if(ocView==='coverage'){
    make('h3','CPR coverage',body);
    make('p','Coverage measures recently shared role rates, not crime eligibility, opt-in status or historical success. No individual CPR values are displayed.',body,'sx-caption');
