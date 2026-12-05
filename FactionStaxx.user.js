@@ -11654,7 +11654,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   for(const [list,original] of fsNativeOrders){list.querySelector(':scope > .fsnw-friendly-legend')?.remove();list.querySelector(':scope > .fsnw-friendly-summary')?.remove();list.querySelector(':scope > .fsnw-enemy-legend')?.remove();fsClearCountryHeadings(list);if(list.isConnected&&list.getAttribute('data-ffscouter-active-filter')!=='true'&&list.getAttribute('data-twse-active-sort')!=='true'&&!document.getElementById('wsnw-toolbar'))fsRestoreNativeOrder(list,original);}fsNativeOrders.clear();
   for(const row of fsCombatRows.keys())fsClearNativeRow(row);fsCombatRows.clear();fsHospitalNativeCache.clear();fsNativeBar?.remove();fsNativeBar=null;fsLocalWarDecision=null;
  }
- function fsExpandedCombatSummary({enemy,history,personal,historyStatus,impact,earned,net,share,outgoing,incoming,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}){
+ function fsExpandedCombatSummary({enemy,history,personal,historyStatus,previous=[],impact,earned,net,share,outgoing,incoming,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}){
    const num=n=>Number.isFinite(n)?fsNativeImpactNumber(n):'Unknown',n=history&&personal?history:null;
    const metrics=enemy?[
     ['Wins',num(n?.wins),'good'],['Losses',num(n?.losses),n?.losses>0?'danger':''],['Stalemates',num(n?.draws),''],['Avg respect',num(n?.average),'']
@@ -11670,7 +11670,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     if(net?.assumed)extra.push(['Net calculation','Provisional; assumes no given points']);
    }
    const note=enemy?(historyStatus??(personal?num(personal.count)+' recent personal records checked (not lifetime)':'Personal history unavailable')):net?.assumed?'* Provisional net; incomplete given data':'Captured contribution; not necessarily complete';
-   return {metrics,extra,note};
+   return {metrics,extra,note,enemy,previous};
   }
   function fsExpandedRightInset(row,list,box){
    const rect=row.getBoundingClientRect(),scale=row.offsetWidth>0?rect.width/row.offsetWidth:1;
@@ -11679,13 +11679,26 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    return Math.max(6,Math.ceil((rect.right-right)/scale)+6);
   }
   function fsRenderExpandedCombat(detail,model){
-   const grid=detail.querySelector('.fsnw-detail-metrics'),facts=detail.querySelector('.fsnw-facts'),note=detail.querySelector('.fsnw-detail-note');
+   const grid=detail.querySelector('.fsnw-detail-metrics'),facts=detail.querySelector('.fsnw-facts'),note=detail.querySelector('.fsnw-detail-note'),past=detail.querySelector('.fsnw-previous-wars');
    const signature=JSON.stringify(model);
    if(detail.dataset.combatSummary===signature)return;
    detail.dataset.combatSummary=signature;grid.replaceChildren();facts.replaceChildren();
    for(const [label,value,tone] of model.metrics){const cell=make('div',null,grid,'fsnw-detail-metric');make('small',label,cell);const number=make('strong',value,cell);number.dataset.tone=tone;}
    for(const [label,value] of model.extra){const line=make('div',null,facts,'fsnw-detail-pair');make('small',label,line);make('span',value,line);}
    note.textContent=model.note;
+   if(past){
+    past.hidden=!model.enemy;
+    const old=model.previous||[],label=past.querySelector('summary'),list=past.querySelector('.fsnw-previous-list');
+    label.textContent='Previous wars'+(old.length?' ('+old.length+')':'');
+    list.replaceChildren();
+    if(!old.length)make('small','No previous ranked-war fights saved on this device yet.',list);
+    for(const war of old){
+     const line=make('div',null,list,'fsnw-previous-war-row');
+     const date=new Date(war.at).toISOString().slice(0,10),part=war.partial?' (partial)':'';
+     make('strong','War #'+war.warId+' | '+date,line);
+     make('span',war.wins+'W / '+war.losses+'L / '+war.draws+'S'+part,line);
+    }
+   }
   }
   function fsSyncNativeCombat(){
   const active=fsCombatAllowed()&&fsCombatPref('native')&&/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'')&&warWorkspaceActive();
@@ -11723,7 +11736,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
      bar.onclick=e=>{if(!e.target.closest('a,button'))toggle();};bar.onkeydown=e=>{if(e.target===bar&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggle();}};
      for(const key of enemy?['status','presence','bss','ff','points','recent']:['status','earned','given','net','share','incoming','outgoing']){const chip=make('span','',bar,'fsnw-chip');chip.dataset.fsnwChip=key;}
      if(enemy)make('small','',bar,'fsnw-arrival-line').hidden=true;
-     const details=make('div',null,bar,'fsnw-expanded-detail');make('strong','',details,'fsnw-name');make('div',null,details,'fsnw-detail-metrics');const links=make('div',null,details,'fsnw-actions');const profile=make('a','Profile',links);profile.dataset.action='profile';const attack=make('a','Attack manually',links);attack.dataset.action='attack';const more=button('More details',links,()=>{const shown=details.dataset.more!=='true';details.dataset.more=String(shown);more.textContent=shown?'Less detail':'More details';more.setAttribute('aria-expanded',String(shown));fsSyncNativeCombat();});more.className='fsnw-detail-more';more.setAttribute('aria-expanded','false');make('div',null,details,'fsnw-facts');make('small','',details,'fsnw-detail-note');
+     const details=make('div',null,bar,'fsnw-expanded-detail');make('strong','',details,'fsnw-name');make('small','',details,'fsnw-current-war-label');make('div',null,details,'fsnw-detail-metrics');const links=make('div',null,details,'fsnw-actions');const profile=make('a','Profile',links);profile.dataset.action='profile';const attack=make('a','Attack manually',links);attack.dataset.action='attack';const more=button('More details',links,()=>{const shown=details.dataset.more!=='true';details.dataset.more=String(shown);more.textContent=shown?'Less detail':'More details';more.setAttribute('aria-expanded',String(shown));fsSyncNativeCombat();});more.className='fsnw-detail-more';more.setAttribute('aria-expanded','false');make('div',null,details,'fsnw-facts');make('small','',details,'fsnw-detail-note');const past=make('details',null,details,'fsnw-previous-wars');make('summary','Previous wars',past);make('div',null,past,'fsnw-previous-list');
     }
     const expanded=bar.dataset.expanded==='true';row.classList.toggle('fsnw-expanded',expanded);
     const setChip=(key,value,variant='',title='')=>{const chip=bar.querySelector('[data-fsnw-chip="'+key+'"]');const cls='fsnw-chip '+variant;if(chip.className!==cls)chip.className=cls;if(chip.textContent!==value)chip.textContent=value;chip.title=title;};
@@ -11757,7 +11770,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     }
     const detail=bar.querySelector('.fsnw-expanded-detail');detail.hidden=!expanded;
     if(expanded){const name=detail.querySelector('.fsnw-name'),nameText=(a?.textContent||'Player').trim()+' ['+id+']';if(name.textContent!==nameText)name.textContent=nameText;
-      fsRenderExpandedCombat(detail,fsExpandedCombatSummary({enemy,history,personal,historyStatus:fsPersonalFightStatus(fsPersonalFights,personal),impact,earned,net:enemy?null:fsNativeFriendlyNet(row,impact),share:enemy?null:fsNativeFriendlyMetric(row,impacts,'share',fsLiveValue('score',now,120000)?.theirs),outgoing:combat?.friendly.get(id)?.outgoing??impact?.war?.hits,incoming:impact?.conceded?.wins,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}));
+      detail.querySelector('.fsnw-current-war-label').textContent=enemy?'Current ranked war #'+verified.war.warId+' | Personal fights during this war':'';
+      fsRenderExpandedCombat(detail,fsExpandedCombatSummary({enemy,history,personal,historyStatus:fsPersonalFightStatus(fsPersonalFights,personal),previous:enemy?fsWarFightPrevious(Number(identity.id),id,Number(verified.war.warId)):[],impact,earned,net:enemy?null:fsNativeFriendlyNet(row,impact),share:enemy?null:fsNativeFriendlyMetric(row,impacts,'share',fsLiveValue('score',now,120000)?.theirs),outgoing:combat?.friendly.get(id)?.outgoing??impact?.war?.hits,incoming:impact?.conceded?.wins,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}));
       detail.querySelector('[data-action="profile"]').href='profiles.php?XID='+id;const attack=detail.querySelector('[data-action="attack"]');attack.href='loader.php?sid=attack&user2ID='+id;attack.hidden=!enemy||status!=='ready'||warMode(verified.war)!=='war'||reservation?.blocked===true||Boolean(fsOwnWarBlock(ownState));const inset=fsExpandedRightInset(row,list,box)+'px';if(row.style.getPropertyValue('--fsnw-expanded-inset')!==inset)row.style.setProperty('--fsnw-expanded-inset',inset);row.style.setProperty('--fsnw-expanded-height',Math.max(90,36+Math.ceil(bar.scrollHeight)+5)+'px');
     }else{row.style.removeProperty('--fsnw-expanded-height');row.style.removeProperty('--fsnw-expanded-inset');}
     const rect=row.getBoundingClientRect();if(enemy&&fsCombatTarget(id)&&rect.height>0&&rect.bottom>=-300&&rect.top<window.innerHeight+600)visibleIds.push(id);
@@ -11905,6 +11919,16 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
 .faction-war ul.members-list:has(> li.fsnw-enhanced){padding-bottom:calc(105px + env(safe-area-inset-bottom,0px))!important;scroll-padding-bottom:calc(105px + env(safe-area-inset-bottom,0px))}
 .faction-war ul.members-list li.fsnw-country-heading{font-size:13px!important;line-height:1.4!important;letter-spacing:.1px!important}
 .faction-war ul.members-list li .fsnw-intel .fsnw-presence-stale{color:#c1cad6!important;background:#303843!important;border-color:#657184!important}
+
+.fsnw-current-war-label{color:#95cdeb;font:700 10px/1.3 system-ui;margin:1px 0 3px}
+.fsnw-previous-wars{grid-column:1/-1;border:1px solid #335875;border-radius:5px;background:#102b42;color:#dcefff;margin-top:4px;overflow:hidden;font:11px/1.45 system-ui}
+.fsnw-previous-wars[hidden]{display:none!important}
+.fsnw-previous-wars summary{cursor:pointer;padding:6px 8px;font-weight:800;color:#d2ecff;min-height:28px;box-sizing:border-box}
+.fsnw-previous-wars summary::marker{color:#77cfff}
+.fsnw-previous-list{display:grid;gap:2px;padding:2px 7px 7px;color:#c0ddf0}
+.fsnw-previous-war-row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #31516a;padding:5px 0;font-variant-numeric:tabular-nums}
+.fsnw-previous-war-row strong{font-weight:700;color:#e5f3ff}
+.fsnw-previous-war-row span{color:#a8e0ff;text-align:right}
 
 `;document.head.append(fsCombatCSS);
  // Keep native roster rendering responsive without increasing API polling.
