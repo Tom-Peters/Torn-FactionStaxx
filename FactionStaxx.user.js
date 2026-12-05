@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.21
+// @version      0.6.22
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -7127,7 +7127,7 @@ function renderPersonalOC(parent,data,player,fresh){
    memberTile(grid,'Recorded attempts',String(p.attempts),'#38bdf8');
    memberTile(grid,'Successful',String(p.successful),'#4ade80');
    memberTile(grid,'Highest successful level',Number.isInteger(p.highestSuccessful)?'Level '+p.highestSuccessful:'Not recorded','#c084fc');
-   memberTile(grid,'Highest level with shared CPR ≥60%',valid&&Number.isInteger(p.highestQualified)?'Level '+p.highestQualified:'Not verified','#4ade80');
+   memberTile(grid,'Highest level with shared CPR at least 60%',valid&&Number.isInteger(p.highestQualified)?'Level '+p.highestQualified:'Not verified','#4ade80');
    make('p','Last 30 days of captured faction outcomes. '+(p.truncated?'The history read reached its limit; figures may omit older records. ':'History may be incomplete. ')+'This is not a Torn OC XP measurement.',progress,'sx-caption');
    const higher=valid&&Number.isInteger(p.highestSuccessful)&&Array.isArray(p.higherRoles)?p.higherRoles.filter(r=>Number.isInteger(r.cpr)&&r.cpr>=60&&r.cpr<=100&&Number.isInteger(r.level)&&r.level>p.highestSuccessful&&r.level<=10&&typeof r.crime==='string'&&typeof r.role==='string').slice(0,5):[];
    if(higher.length){
