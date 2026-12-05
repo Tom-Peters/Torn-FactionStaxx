@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.30
+// @version      0.6.32
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.30';
+const fsVersion='0.6.32';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -8165,9 +8165,12 @@ const competitionReadinessLabels={
  'ranked-coverage-disabled':'Ranked combat coverage collection disabled',
  'ranked-settlement-disabled':'Ranked prize settlement disabled'
 };
+// Illustrative values never enter create requests, prize tables, settlement or payment accounting.
+const fsPracticeMockPrizes=Object.freeze([5000000,3000000,2000000]);
+function fsCompetitionDisplayPrizes(competition){return competition?.practice===true?fsPracticeMockPrizes.slice():competition?.prizes;}
 function competitionPrizeBreakdown(parent,competition){
- const prizes=competition?.prizes,section=make('section',null,parent,'fs-prize-pool');
- const header=make('div',null,section,'fs-prize-heading');make('h3','Prize pool',header);
+ const simulated=competition?.practice===true,prizes=fsCompetitionDisplayPrizes(competition),section=make('section',null,parent,'fs-prize-pool');
+ const header=make('div',null,section,'fs-prize-heading');make('h3',simulated?'Prize pool (SIMULATED)':'Prize pool',header);
  const ordinal=['1st','2nd','3rd'],place=i=>ordinal[i]||'#'+(i+1);
  if(!competition.practice&&Array.isArray(competition.itemPrizes)&&competition.itemPrizes.some(Boolean)){
   const items=competition.itemPrizes;make('strong',items.filter(Boolean).reduce((n,p)=>n+p.quantity,0).toLocaleString('en-GB')+' items',header,'sx-accent');
@@ -8176,13 +8179,14 @@ function competitionPrizeBreakdown(parent,competition){
   make('p','Ties share whole items equally; indivisible remainders remain unallocated.',section,'sx-caption');return;
  }
  if(!Array.isArray(prizes)||!prizes.every(n=>Number.isSafeInteger(n)&&n>=0)||!Number.isSafeInteger(prizes.reduce((a,b)=>a+b,0))){make('span','Unavailable',header,'sx-caption');return}
- const total=competition.practice?0:prizes.reduce((a,b)=>a+b,0);
- make('strong',total?competitionMoney(total):competition.practice?'Practice - no prizes':'No prizes',header,'sx-accent');
+ const total=prizes.reduce((a,b)=>a+b,0);
+ make('strong',total?competitionMoney(total)+(simulated?' mock':''):'No prizes',header,'sx-accent');
+ if(simulated)make('p','PRACTICE ONLY - pretend Torn dollars. No money is reserved, transferred, owed or added to career earnings.',section,'sx-caption');
  if(!total)return;
  const colours=['#38bdf8','#a78bfa','#94a3b8'],bar=make('div',null,section,'fs-prize-segments');bar.setAttribute('aria-hidden','true');
  const grid=make('div',null,section,'fs-prize-grid');
  for(const [i,n] of prizes.entries()){const colour=colours[i]||'#64748b';const seg=make('span',null,bar);seg.style.background=colour;seg.style.width=(100*n/total)+'%';const cell=make('div',null,grid,'fs-prize-place');cell.style.setProperty('--fs-prize-colour',colour);make('small',place(i),cell);make('strong',competitionMoney(n),cell);}
- make('p','Tied positions share their combined cash prizes.',section,'sx-caption');
+ make('p',simulated?'Example prize positions only; no payouts or settlement.':'Tied positions share their combined cash prizes.',section,'sx-caption');
 }
 function fsCompetitionChallenge(parent,challenge,scoring){
  const grid=make('dl',null,parent,'fs-comp-challenge-grid');
@@ -8248,7 +8252,7 @@ async function renderCompetitionHome(parent,auth,fresh){
    fsCompetitionChallenge(card,competitionChallengeName(current.metric),competitionScoringName(current.mode,current.metric));
    const cash=Array.isArray(current.prizes)&&current.prizes.every(n=>Number.isSafeInteger(n)&&n>=0)?current.prizes.reduce((a,b)=>a+b,0):null;
    const itemCount=Array.isArray(current.itemPrizes)?current.itemPrizes.filter(Boolean).reduce((n,p)=>n+(Number.isSafeInteger(p.quantity)?p.quantity:0),0):0;
-   const prizeLabel=current.practice?'Practice / no prizes':itemCount?fmt(itemCount)+' items':Number.isSafeInteger(cash)?competitionMoney(cash):'Unavailable';
+   const prizeLabel=current.practice?'SIMULATED $10,000,000 - no payouts':itemCount?fmt(itemCount)+' items':Number.isSafeInteger(cash)?competitionMoney(cash):'Unavailable';
    const prizes=make('section',null,card,'fs-competition-prize-visible');prizes.setAttribute('aria-label','Prize pool / '+prizeLabel);competitionPrizeBreakdown(prizes,current);if(prizeLabel==='Unavailable')make('small','Prize allocation unavailable',prizes,'sx-caption');
    if(allowedFeature('competitions')){
     const board=make('div',null,card);make('p','Loading leaderboard\u2026',board,'sx-caption');
@@ -8416,6 +8420,13 @@ function renderChristmasEnrolmentPreview(parent,me,fresh,canManage=false){
  }
 }
 function fsWarCompetitionMetric(metric){return ['ranked_war','ranked_war_respect','ranked_war_energy'].includes(metric)}
+// Creating a new competition must not require its new id to be in the existing competition list.
+// All subsequent mutations still require a verified existing war competition.
+function fsWarCompetitionMutationAllowed(body,competitionIds){
+ if(!body||typeof body!=='object')return false;
+ if(body.type==='create')return fsWarCompetitionMetric(body.metric);
+ return typeof body.id==='string'&&competitionIds.has(body.id);
+}
 function fsWarCompetitionCreateIssue(data,warId){
  if(data?.launch?.ranked!==true)return 'Ranked-war competition pilot is disabled on the server.';
  const issues={
@@ -8452,10 +8463,18 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  let busy=false;
  async function save(body,control){
   if(!fresh()||!canManage||busy)return;
-  if(warOnly&&((body.type==='create'&&!fsWarCompetitionMetric(body.metric))||(body.id&&!competitionIds.has(body.id)))){actionNotice.textContent='Only ranked-war competitions can be managed here.';actionNotice.className='sx-warn';return;}
-  busy=true;control.disabled=true;actionNotice.textContent='Saving...';
-  try{const r=await v3('competitions','PUT',auth,body);if(!fresh())return;if(!r?.competition&&!r?.saved&&!r?.payment)throw Error('Save not confirmed');prefs.tab='overview';if(warOnly)options.onSaved?.();else void selectFeature('competitions',true);}
-  catch(e){if(!fresh())return;actionNotice.textContent=e.message||'Could not save competition';actionNotice.className='sx-warn';}
+  const feedback=body?.type==='create'?host.querySelector('[data-competition-create-status]')||actionNotice:actionNotice;
+  const report=(message,warning=false)=>{feedback.textContent=message;feedback.className=warning?'sx-warn':'sx-caption';};
+  if(warOnly&&!fsWarCompetitionMutationAllowed(body,competitionIds)){report('Only ranked-war competitions can be managed here.',true);return;}
+  busy=true;control.disabled=true;report(body?.type==='create'?'Creating competition on the faction server...':'Saving competition changes...');
+  try{
+   const r=await v3('competitions','PUT',auth,body);
+   if(!fresh())return;
+   if(!r?.competition&&!r?.saved&&!r?.payment)throw Error('Save not confirmed');
+   report(body?.type==='create'?'Competition created. Refreshing the active leaderboard...':'Competition changes saved.');
+   prefs.tab='overview';
+   if(warOnly)options.onSaved?.();else void selectFeature('competitions',true);
+  }catch(e){if(!fresh())return;report(e.message||'Could not save competition',true);}
   finally{busy=false;if(control.isConnected)control.disabled=false;}
  }
  const nav=fsSubnav(host,'Competition sections','sx-tabs fs-period'),body=make('div',null,host,'fs-workspace-surface');
@@ -8480,7 +8499,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     const final=report.status==='finished',ready=report.status==='ready';
     notice.textContent='Checked '+stamp(report.asOf);
     make('h3',final?'Final results':ready?'Verified settlement preview':'Awaiting final verification',result);
-    if(report.practice===true)make('p','Practice competition - no cash prizes or career credit.',result,'sx-caption');
+    if(report.practice===true){make('p','PRACTICE ONLY. The $10,000,000 shown below is pretend and does not create payments or career credit.',result,'sx-caption');competitionPrizeBreakdown(result,{practice:true,prizes:[]});}
     const grid=make('div',null,result,'sx-grid');
     if(report.itemPrizes?.length){competitionPrizeBreakdown(result,{prizes:[],itemPrizes:report.itemPrizes});if(report.unallocatedItems?.length)make('p','Unallocated items: '+competitionItemText(report.unallocatedItems),result,'sx-caption');}else{
     featureCard(grid,'Prize pool',competitionMoney(report.prizePool));
@@ -8492,7 +8511,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
      featureCard(grid,'Recorded paid (visible)',competitionMoney(report.visiblePaid));
      }
      if(report.erasedOutstandingCount>0)make('p','Outstanding includes '+fmt(report.erasedOutstandingCount)+' obligation(s) with erased history. Their identities are not shown here.',result,'sx-caption');
-     make('p','Finalized '+stamp(report.finalizedAt)+'. Transfer prizes in Torn before marking them paid under Prizes.',result,'sx-caption');
+     make('p',report.practice===true?'Finalized '+stamp(report.finalizedAt)+'. Practice complete - nothing to transfer or mark as paid.':'Finalized '+stamp(report.finalizedAt)+'. Transfer prizes in Torn before marking them paid under Prizes.',result,'sx-caption');
     }else{
      featureCard(grid,'Verified scores',fmt(report.ranked)+' / '+fmt(report.eligible));
      make('p',report.cutoffRosterVerified?'Finish roster verified.':'Finish roster not verified.',result,report.cutoffRosterVerified?'sx-caption':'sx-warn');
@@ -8503,7 +8522,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
      const row=make('div',null,result,'sx-row'),left=make('div',null,row);
      make('strong','#'+entry.rank+' '+entry.name,left);
      make('p','Score '+scoreName(entry.score),left,'sx-caption');
-     make('span',entry.items?.length?competitionItemText(entry.items)+(final?(entry.itemPaidAt!=null?' sent':' due'):''):competitionMoney(entry.prize)+(final&&entry.prize>0?(entry.paidAt!=null?' paid':' due'):''),row);
+     make('span',report.practice===true?(fsPracticeMockPrizes[entry.rank-1]?'SIMULATED '+competitionMoney(fsPracticeMockPrizes[entry.rank-1]):'No mock prize')+' - not payable':entry.items?.length?competitionItemText(entry.items)+(final?(entry.itemPaidAt!=null?' sent':' due'):''):competitionMoney(entry.prize)+(final&&entry.prize>0?(entry.paidAt!=null?' paid':' due'):''),row);
     }
     refresh.textContent='Refresh completion report';
    }catch(e){if(fresh()&&host.isConnected){notice.textContent=e.message||'Completion report unavailable';notice.className='sx-warn';}}
@@ -8658,7 +8677,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     featureCard(grid,'Current phase',r.phaseVerified?phaseName(r.phase):'Unknown');
     for(const code of r.blockers)make('p',competitionReadinessLabels[code]||'Readiness check unavailable',previewOutput,'sx-warn');
     for(const code of r.warnings)make('p',competitionReadinessLabels[code]||'Review required',previewOutput,'sx-caption');
-    if(r.itemPrizes?.length)competitionPrizeBreakdown(previewOutput,{prizes:[],itemPrizes:r.itemPrizes});else make('p','Prize pool: '+competitionMoney(r.prizes.total)+' / '+count(r.prizes.positions)+' positions',previewOutput);
+    if(payload.practice){competitionPrizeBreakdown(previewOutput,{practice:true,prizes:[]});make('p','Actual prize funding and payments: $0.',previewOutput,'sx-caption');}else if(r.itemPrizes?.length)competitionPrizeBreakdown(previewOutput,{prizes:[],itemPrizes:r.itemPrizes});else make('p','Prize pool: '+competitionMoney(r.prizes.total)+' / '+count(r.prizes.positions)+' positions',previewOutput);
     if(r.prizes.twoWayFirstTie)make('p','Example: two tied first-place players receive '+competitionMoney(r.prizes.twoWayFirstTie.each)+' each; '+competitionMoney(r.prizes.twoWayFirstTie.unallocated)+' remains unallocated from the tied pool.',previewOutput,'sx-caption');
     make('p','Checked '+stamp(r.asOf)+'. '+(r.ranked?'Ranked contest is tied to the verified match; final coverage is checked separately.':'Recent evidence means verified gym coverage within 24 hours, not current consent or guaranteed eligibility. Baselines and roster are checked again at enrolment.')+' This preview does not allocate prizes.',previewOutput,'sx-caption');
    }catch(e){if(fresh()&&revision===previewRevision&&card.isConnected){notice.textContent=e.message||'Readiness check unavailable';notice.className='sx-warn';}}
@@ -8669,10 +8688,11 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    try{
     const payload=draft();
     const timing=payload.timingPolicy==='now-24h'?'Start now for 24 hours (ends earlier if the war ends)':payload.timingPolicy==='now-war-end'?'Start now until war ends':'Schedule for '+stamp(payload.startAt)+' / '+competitionDuration(payload.durationMs);
-    const pool=payload.practice?'Practice \u2014 no prizes':payload.itemPrizes?.length?competitionItemText(payload.itemPrizes):competitionMoney(payload.prizes.reduce((a,b)=>a+b,0))+' in prizes';
+    const pool=payload.practice?'PRACTICE - SIMULATED $10,000,000 ($5m / $3m / $2m); actual prizes $0':payload.itemPrizes?.length?competitionItemText(payload.itemPrizes):competitionMoney(payload.prizes.reduce((a,b)=>a+b,0))+' in prizes';
     if(confirm(timing+'\n'+payload.title+'\n'+competitionChallengeName(payload.metric)+(payload.warId?' | War #'+payload.warId:'')+'\n'+pool+'\n'+(payload.timingPolicy?'Only qualifying attacks after confirmation count.\nStart competition?':'Schedule competition?')))void save(payload,create);
    }catch(e){notice.textContent=e.message;notice.className='sx-warn';}
   },'sx-primary');
+  const createSaveStatus=make('p','',card,'sx-caption');createSaveStatus.dataset.competitionCreateStatus='1';createSaveStatus.setAttribute('role','status');
  }
  function drawQueue(out){
   make('h3','Scheduled competitions',out);

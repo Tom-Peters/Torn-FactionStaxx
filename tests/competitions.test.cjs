@@ -139,13 +139,13 @@ test('dashboard leaderboard uses the protected competition endpoint and labels p
 });
 
 test('competition prize display includes exact finishing positions and a live preview',()=>{
- const fn=src.slice(src.indexOf('function competitionPrizeBreakdown('),src.indexOf('function competitionHomeLeaderboard('));
+ const fn=src.slice(src.indexOf('const fsPracticeMockPrizes='),src.indexOf('function competitionHomeLeaderboard('));
  const make=(tag,text,parent)=>{const n={tag,text,children:[],style:{setProperty(key,value){this[key]=value}},setAttribute(key,value){this[key]=value}};parent?.children.push(n);return n;};
  const render=new Function('make','competitionMoney',fn+';return competitionPrizeBreakdown')(make,n=>'$'+n.toLocaleString('en-GB'));
  const parent={children:[]};render(parent,{prizes:[600000,300000,100000]});
  const str=JSON.stringify(parent);
  for(const label of ['$1,000,000','$600,000','$300,000','$100,000','1st','2nd','3rd'])assert.ok(str.includes(label),label);
- const practice={children:[]};render(practice,{practice:true,prizes:[]});assert.match(JSON.stringify(practice),/Practice - no prizes/);
+ const practice={children:[]};render(practice,{practice:true,prizes:[]});assert.match(JSON.stringify(practice),/Prize pool \(SIMULATED\)/);assert.match(JSON.stringify(practice),/\$10,000,000 mock/);assert.match(JSON.stringify(practice),/No money is reserved, transferred, owed/);
  assert.match(src,/prizes\.addEventListener\('input',syncPrizePreview\)/);
 });
 

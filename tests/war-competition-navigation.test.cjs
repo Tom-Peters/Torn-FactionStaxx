@@ -31,7 +31,7 @@ test('war manager cannot show gym competitions, gym scoring or gym delivery',()=
  assert.match(manager,/warOnly\?\[\]:\[\['gym_energy'/);
  assert.match(manager,/warOnly\?\[\['standard','Verified ranked-war activity'\]/);
  assert.match(manager,/if\(warOnly&&!fsWarCompetitionMetric\(metric\.value\)\)throw Error/);
- assert.match(manager,/if\(warOnly&&\(\(body\.type==='create'&&!fsWarCompetitionMetric\(body\.metric\)\)/);
+ assert.match(manager,/if\(warOnly&&!fsWarCompetitionMutationAllowed\(body,competitionIds\)\)/);
  assert.match(manager,/if\(warOnly\)\{\s*make\('h3','Ranked-war Discord bot'/);
  assert.match(manager,/if\(warOnly\)\{\s*make\('h3','Completed war competitions'/);
 });
