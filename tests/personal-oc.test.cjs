@@ -17,3 +17,14 @@ test('personal OC renders own id and refuses expired advice or rates below 60',(
  assert.doesNotMatch(body,/\b(fetch|XMLHttpRequest|v3)\s*\(/);
  assert.doesNotThrow(()=>new Function(source));
 });
+
+test('personal progression distinguishes captured history from current eligible roles',()=>{
+ const body=source.slice(source.indexOf('function renderPersonalOC('),source.indexOf('function renderOCIntel('));
+ assert.match(body,/My OC progression/);
+ assert.match(body,/valid&&Number\.isInteger\(p\.highestSuccessful\)/);
+ assert.match(body,/r\.cpr>=60/);
+ assert.match(body,/r\.level>p\.highestSuccessful/);
+ assert.match(body,/not vacant slots or joining recommendations/);
+ assert.match(body,/not a Torn OC XP measurement/);
+ assert.doesNotThrow(()=>new Function(source));
+});

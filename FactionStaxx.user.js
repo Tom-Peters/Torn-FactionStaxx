@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.20
+// @version      0.6.21
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -7119,6 +7119,28 @@ function renderPersonalOC(parent,data,player,fresh){
    const messages={'no-placement':'No safe placement was allocated to you. Other members may be better matched, or roles may require item checks.', 'no-cpr':'Share your own current role CPR to receive suitable allocations. No additional API key.',unavailable:'Wait until you are available in Torn.',unknown:'Check your OC participation and current status in Torn.',stale:'The current OC or roster evidence has expired. Refresh before acting.'};
    make('p',messages[status]||'No current verified recommendation. Refresh before acting.',card,'sx-warn');
   }
+  const p=data.progression;
+  if(p&&p.days===30&&Number.isInteger(p.attempts)&&p.attempts>=0&&Number.isInteger(p.successful)&&p.successful>=0&&p.successful<=p.attempts){
+   const progress=make('section',null,body,'sx-card');
+   make('h3','My OC progression',progress);
+   const grid=make('div',null,progress,'fs-member-grid');
+   memberTile(grid,'Recorded attempts',String(p.attempts),'#38bdf8');
+   memberTile(grid,'Successful',String(p.successful),'#4ade80');
+   memberTile(grid,'Highest successful level',Number.isInteger(p.highestSuccessful)?'Level '+p.highestSuccessful:'Not recorded','#c084fc');
+   memberTile(grid,'Highest level with shared CPR ≥60%',valid&&Number.isInteger(p.highestQualified)?'Level '+p.highestQualified:'Not verified','#4ade80');
+   make('p','Last 30 days of captured faction outcomes. '+(p.truncated?'The history read reached its limit; figures may omit older records. ':'History may be incomplete. ')+'This is not a Torn OC XP measurement.',progress,'sx-caption');
+   const higher=valid&&Number.isInteger(p.highestSuccessful)&&Array.isArray(p.higherRoles)?p.higherRoles.filter(r=>Number.isInteger(r.cpr)&&r.cpr>=60&&r.cpr<=100&&Number.isInteger(r.level)&&r.level>p.highestSuccessful&&r.level<=10&&typeof r.crime==='string'&&typeof r.role==='string').slice(0,5):[];
+   if(higher.length){
+    make('h4','Higher-level roles to consider',progress);
+    for(const r of higher){
+     const line=make('div',null,progress,'sx-row');
+     make('strong','Level '+r.level+' / '+r.crime+' / '+r.role,line);
+     make('span',r.cpr+'% CPR',line,'sx-good');
+    }
+    make('p','Shared CPR only. These are progression indicators, not vacant slots or joining recommendations. Follow your current faction allocation.',progress,'sx-caption');
+   }else if(valid)make('p',p.highestSuccessful===null?'No successful level recorded yet; more captured outcomes are needed for a level comparison.':'No higher-level role with current shared CPR of at least 60% was recorded.',progress,'sx-caption');
+   else make('p','Refresh for current higher-level suitability.',progress,'sx-warn');
+  }else if(p===null)make('p','Personal OC history is temporarily unavailable. Current advice is unaffected.',body,'sx-caption');
   const actions=make('div',null,body,'sx-tabs');
   link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',actions);
   button('Manage my CPR',actions,go);
