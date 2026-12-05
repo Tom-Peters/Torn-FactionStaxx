@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.11
+// @version      0.6.12
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.11';
+const fsVersion='0.6.12';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -7658,7 +7658,20 @@ function renderLeadership(parent,data,auth,fresh){
    const fields=make('div',null,panel,'fs-admin-fields');
    const early=field(fields,'Early warning (seconds)','number',p.warningSeconds),urgent=field(fields,'Urgent warning (seconds)','number',p.urgentSeconds);
    early.min='90';early.max='240';urgent.min='30';urgent.max='120';early.step=urgent.step='1';
-   make('p','Checks run every minute. Warning thresholds must be at least 60 seconds apart.',panel,'sx-caption');
+   make('p','Checks run every minute, accelerating near active-chain warnings. Warning thresholds must be at least 60 seconds apart.',panel,'sx-caption');
+   make('h3','Notification schedules (TCT)',panel);
+   const timings=data.timings||{},scheduleToggles={};
+   for(const [k,label] of [['briefingEnabled','Daily faction briefing'],['ocRecruitment','OC recruitment (eligible members only)'],['ocAttention','OC attention and ready timers'],['ocCompleted','OC completion results']]){
+    const l=make('label',null,panel,'sx-field'),i=make('input',null,l);i.type='checkbox';i.checked=timings[k]!==false;make('span',' '+label,l);scheduleToggles[k]=i;
+   }
+   const timingFields=make('div',null,panel,'fs-admin-fields');
+   const briefingHour=select(timingFields,'Briefing hour (TCT)',Array.from({length:24},(_,i)=>[String(i),String(i).padStart(2,'0')]),String(timings.briefingHour??8));
+   const briefingMinute=select(timingFields,'Briefing minute',Array.from({length:12},(_,i)=>[String(i*5),String(i*5).padStart(2,'0')]),String(timings.briefingMinute??0));
+   const ocInterval=select(timingFields,'OC notification check interval',[5,10,15,30,60].map(i=>[String(i),i+' minutes']),String(timings.ocInterval??5));
+   make('h3','OC recruitment policy',panel);
+   make('p','Minimum role checkpoint pass rate: 60%. Only available members not already assigned to an OC are eligible. Unknown CPR or item eligibility is excluded.',panel,'sx-caption');
+   featureCard(panel,'Faction CPR source',data.cprConfigured?'TornStats configured':'Not configured - recruitment alerts paused');
+   if(!data.timings)make('p','Schedule controls require the updated CoreStaxx backend.',panel,'sx-warn');
    make('h3','Chain alert destination',panel);
    const channel=field(fields,'Discord channel ID (blank = existing channel)','text',p.channel),role=field(fields,'Discord role ID (blank = existing role)','text',p.role);
    channel.inputMode=role.inputMode='numeric';channel.maxLength=role.maxLength=22;
@@ -7709,7 +7722,7 @@ function renderLeadership(parent,data,auth,fresh){
     if(busy||!current())return;const w=Number(early.value),u=Number(urgent.value),c=channel.value.trim(),r=role.value.trim();
     if(!Number.isInteger(w)||!Number.isInteger(u)||w<90||w>240||u<30||u>120||w-u<60||[c,r].some(v=>v&&!/^[0-9]{15,22}$/.test(v))){status.textContent='Check warning times and Discord IDs.';return;}
     busy=true;status.textContent='Saving\u2026';
-    try{const saved=await v3('admin?view=discord','PUT',auth,{revision:data.revision,policy:{start:toggles.start.checked,warning:toggles.warning.checked,urgent:toggles.urgent.checked,warningSeconds:w,urgentSeconds:u,channel:c,role:r}});if(!current())return;if(!saved?.saved)throw Error(saved?.error||'Save not confirmed');await load();if(current())status.textContent='Notification settings saved.';}
+    try{const saved=await v3('admin?view=discord','PUT',auth,{revision:data.revision,policy:{start:toggles.start.checked,warning:toggles.warning.checked,urgent:toggles.urgent.checked,warningSeconds:w,urgentSeconds:u,channel:c,role:r,...(data.timings?{timings:{briefingEnabled:scheduleToggles.briefingEnabled.checked,briefingHour:Number(briefingHour.value),briefingMinute:Number(briefingMinute.value),ocInterval:Number(ocInterval.value),ocRecruitment:scheduleToggles.ocRecruitment.checked,ocAttention:scheduleToggles.ocAttention.checked,ocCompleted:scheduleToggles.ocCompleted.checked}}:{})}});if(!current())return;if(!saved?.saved)throw Error(saved?.error||'Save not confirmed');await load();if(current())status.textContent='Notification settings saved.';}
     catch(e){if(current())status.textContent=e.message||'Unable to save settings';}finally{busy=false;}
    },'sx-primary');
   }
