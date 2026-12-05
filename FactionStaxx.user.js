@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.3
+// @version      0.6.4
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.3';
+const fsVersion='0.6.4';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -651,7 +651,7 @@ const accountHead=make('div',null,identityBox,'sx-row fs-settings-head');const a
 const accountDone=button('Done',accountHead,()=>showAccountSettings(false));
 head.after(identityBox);
 const reliabilityNotice=make('p','',null,'fs-reliability-notice');reliabilityNotice.hidden=true;reliabilityNotice.setAttribute('role','status');identityBox.after(reliabilityNotice);
-function showAccountSettings(show){identityBox.hidden=!show;settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
+function showAccountSettings(show){identityBox.hidden=!show;settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
 function updateConnectionStatus(){
  const live=!!(verified&&session?.expires>Date.now()&&identity?.id===verified.id);
  const state=live&&identityWarning?'degraded':live?'connected':recognizing||connecting?'pending':identity?.member?'disconnected':'unverified';
@@ -705,6 +705,46 @@ const fsFFKeyActions=make('div',null,fsCombatSettings,'sx-tabs');
 button('Save FFScouter key',fsFFKeyActions,()=>fsSaveFFKey(false));
 button('Use Torn key',fsFFKeyActions,()=>fsSaveFFKey(true));
 button('Check FFScouter',fsFFKeyActions,()=>void fsCheckFFConnection());
+const fsDiscordSettings=make('section',null,identityBox,'fs-settings-section');
+make('h3','Discord',fsDiscordSettings);
+make('p','Manage your own private reminders and optional public recognition.',fsDiscordSettings,'sx-caption');
+const fsDiscordPanel=make('div',null,fsDiscordSettings);fsDiscordPanel.hidden=true;
+let fsDiscordBusy=false,fsDiscordRequest=0;
+function fsDiscordCurrent(auth,epoch,request){return !identityBox.hidden&&!fsDiscordPanel.hidden&&session?.token===auth&&session?.expires>Date.now()&&connectionEpoch===epoch&&request===fsDiscordRequest;}
+async function fsLoadDiscordSettings(body=null){
+ if(fsDiscordBusy)return;
+ const auth=session?.token,epoch=connectionEpoch,request=++fsDiscordRequest;
+ fsDiscordPanel.replaceChildren();
+ if(!auth||!verified||session.expires<=Date.now()){make('p','Connect to FactionStaxx first.',fsDiscordPanel,'sx-warn');return;}
+ fsDiscordBusy=true;
+ make('p',body?'Saving...':'Loading...',fsDiscordPanel,'sx-caption');
+ try{
+  const data=await v3('discord-personal',body?'PUT':'GET',auth,body);
+  if(!fsDiscordCurrent(auth,epoch,request))return;
+  if(typeof data?.linked!=='boolean')throw Error('Discord settings unavailable; the backend may still be updating.');
+  fsDiscordPanel.replaceChildren();
+  const status=make('p',data.linked?'Torn Discord account linked':'Discord not linked',fsDiscordPanel,'sx-caption');
+  if(!data.enabled)make('p','Personal Discord service is currently disabled.',fsDiscordPanel,'sx-warn');
+  if(!data.linked){
+   make('p','Link Discord in Torn first. FactionStaxx verifies your own account; no manual Discord ID is needed.',fsDiscordPanel,'sx-caption');
+   if(data.enabled)button('Verify and link my Discord',fsDiscordPanel,()=>void fsLoadDiscordSettings({type:'link'}),'sx-primary');
+  }else{
+   const preferences={};
+   for(const [key,title,description] of [['energy','Energy reminder','Private DM when recorded energy reaches 90% capacity.'],['drug','Drug cooldown','Private DM when the recorded cooldown is due.'],['recognition','Public recognition','Allow your Torn name in the daily faction briefing. Optional; off by default.']]){
+    const row=make('label',null,fsDiscordPanel,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong',title,copy);make('small',description,copy,'sx-caption');
+    const input=make('input',null,row);input.type='checkbox';input.setAttribute('role','switch');input.checked=data[key]===true;
+    input.disabled=!data.enabled||(key!=='recognition'&&!data.resourceRemindersAvailable&&!input.checked);
+    preferences[key]=input;
+   }
+   if(!data.resourceRemindersAvailable||!resourceConsentFor(identity?.id))make('p','Energy and cooldown reminders need resource sharing enabled and fresh readings. They may not arrive while you are offline.',fsDiscordPanel,'sx-warn');
+   if(data.enabled)button('Save Discord preferences',fsDiscordPanel,()=>void fsLoadDiscordSettings({type:'preferences',revision:data.revision,energy:preferences.energy.checked,drug:preferences.drug.checked,recognition:preferences.recognition.checked}),'sx-primary');
+   button('Unlink Discord',fsDiscordPanel,()=>{if(confirm('Remove your Discord link, personal reminders and recognition consent?'))void fsLoadDiscordSettings({type:'unlink'});});
+  }
+  if(body)status.textContent=data.linked?'Discord settings saved.':'Discord account is not linked.';
+ }catch(e){if(fsDiscordCurrent(auth,epoch,request)){fsDiscordPanel.replaceChildren();make('p',e.message||'Discord settings unavailable.',fsDiscordPanel,'sx-warn');button('Reload settings',fsDiscordPanel,()=>void fsLoadDiscordSettings());}}
+ finally{fsDiscordBusy=false;}
+}
+const fsDiscordOpen=button('Manage Discord notifications',fsDiscordSettings,()=>{fsDiscordPanel.hidden=!fsDiscordPanel.hidden;if(!fsDiscordPanel.hidden)void fsLoadDiscordSettings();else{fsDiscordRequest++;fsDiscordPanel.replaceChildren();}});
 const keySave=button('Validate & save',keyActions,()=>void saveBrowserKey(),'sx-primary');
 const keyRemove=button('Remove saved key',keyActions,()=>removeBrowserKey());keyRemove.hidden=!browserKey;
 let keySaving=false;
@@ -895,7 +935,7 @@ function drawIdentity(){
  verifyButton.disabled=recognizing||connecting;
  resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';activitySharing.hidden=resourceSharing.hidden;sharingSection.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';for(const [control,enabled] of [[resourceSharing,resourceConsentFor(identity?.id)],[activitySharing,activityConsentFor(identity?.id)]]){control.dataset.sharing=enabled?'on':'off';control.title=enabled?'Sharing enabled locally; select to disable':'Sharing disabled locally; select to enable'}refreshSharingNotice();refreshAdoptionNotice();refreshPreferences();
 }
-function invalidateConnection(){setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
+function invalidateConnection(){fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
 async function recognize(force=false){
  if(recognizing||connecting||(!force&&Date.now()<identityRetryAt))return;
  if(!validApiKey(PDA_KEY)){identityName.textContent='API key required';identityNote.textContent='Add your Torn API key in Account settings, or configure it in Torn PDA.';current.textContent='Set up FactionStaxx';note.textContent='Enter your Torn API key to connect.';updateConnectionStatus();if(!panel.hidden)showAccountSettings(true);return;}
