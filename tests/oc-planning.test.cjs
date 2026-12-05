@@ -10,3 +10,13 @@ test('OC planning distinguishes captured rewards, conditional scenarios and capa
 });
 
 test('full userscript compiles after planning changes',()=>assert.doesNotThrow(()=>new Function(source)));
+
+test('OC next actions are the default and require fresh complete evidence',()=>{
+ assert.match(source,/ocView='readiness'/);
+ const a=source.indexOf("if(ocView==='readiness')"),b=source.indexOf("if(ocView==='planning')",a);
+ assert.ok(a>=0&&b>a);
+ const body=source.slice(a,b);
+ for(const text of ['!liveSnapshot','!ocPlanFresh','Array.isArray(c.actions)','cpr-low','item-missing','member-unavailable','Expires within 24 hours','Faction allocation first','No automatic joining'])assert.ok(body.includes(text),text);
+ assert.doesNotMatch(body,/v3\(|fetch\(|XMLHttpRequest/);
+ assert.doesNotThrow(()=>new Function(source));
+});
