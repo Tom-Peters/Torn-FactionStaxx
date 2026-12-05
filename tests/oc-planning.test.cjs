@@ -8,3 +8,5 @@ test('OC planning distinguishes captured rewards, conditional scenarios and capa
  assert.match(body,/p.dailyGross===null/);
  assert.doesNotMatch(body,/v3\(|fetch\(|XMLHttpRequest/);
 });
+
+test('full userscript compiles after planning changes',()=>assert.doesNotThrow(()=>new Function(source)));
