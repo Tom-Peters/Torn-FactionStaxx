@@ -838,12 +838,35 @@ async function fsLoadCPR(body=null){
   const consent=make('label',null,fsCPRPanel,'sx-field'),check=make('input',null,consent);check.type='checkbox';make('span',' I agree to share these rates for faction recruitment. I can delete them at any time.',consent);
   const notice=make('p',d.choices.length?'Minimum recommended CPR: 60%.':'No current verified open-role list. Try again later.',fsCPRPanel,'sx-caption');
   const save=button('Share my CPR',fsCPRPanel,()=>{if(!current())return;const n=Number(rate.value);if(!pick.value||!rate.value.trim()||!Number.isInteger(n)||n<0||n>100||!check.checked){notice.textContent='Select a role, enter a valid CPR and confirm sharing.';return;}void fsLoadCPR({type:'share',revision:d.revision,acknowledged:true,records:[{key:pick.value,cpr:n}]});},'sx-primary');save.disabled=!d.choices.length;
-  make('h4','Suitable open roles',fsCPRPanel);
-  const openKeys=new Set(d.choices.map(x=>x.key));
-  const suitable=d.records.filter(r=>openKeys.has(r.key)&&Number.isInteger(r.cpr)&&r.cpr>=60&&Date.now()/1000>=r.at&&Date.now()/1000-r.at<=86400).sort((a,b)=>b.cpr-a.cpr);
-  if(!suitable.length)make('p','No current open roles with a recently shared CPR of 60% or higher.',fsCPRPanel,'sx-caption');
-  else for(const r of suitable.slice(0,10)){const row=make('div',null,fsCPRPanel,'fs-admin-phase-row');make('strong',r.crime+' / '+r.role,row);make('span',r.cpr+'%',row,'sx-caption');}
-  if(suitable.length)make('p','CPR match only. Check participation, required items and your current rate before joining.',fsCPRPanel,'sx-caption');
+  make('h4','My recommended OC roles',fsCPRPanel);
+  const recommendations=make('div',null,fsCPRPanel);
+  make('p','Find your best current role matches. Minimum 60% CPR; higher CPR first, then fewer remaining vacancies and higher difficulty.',recommendations,'sx-caption');
+  const loadRecommendations=async()=>{
+   if(!current())return;
+   recommendButton.disabled=true;recommendations.replaceChildren();make('p','Checking current crimes and your shared rates...',recommendations,'sx-caption');
+   try{
+    const report=await v3('oc-cpr?view=recommendations','GET',auth);
+    if(!current())return;
+    if(report?.version!==1||!Array.isArray(report.recommendations))throw Error('Recommendations require the updated Worker.');
+    recommendations.replaceChildren();
+    const statusText={unavailable:'Current crime data is unavailable or incomplete. Try again later.',assigned:'You are already assigned to an OC.', 'not-available':'Your availability cannot currently be confirmed.', 'no-current-rates':'Share or collect fresh role CPR first.', 'no-match':'No suitable verified open positions at 60% CPR or above.'};
+    if(report.status!=='matched')make('p',statusText[report.status]||'No recommendations available.',recommendations,'sx-caption');
+    for(const [i,r] of report.recommendations.entries()){
+     const card=make('div',null,recommendations,'sx-card');
+     const header=make('div',null,card,'sx-row');make('strong',(i===0?'Best match: ':'')+r.crime+' / '+r.role,header);make('strong',r.cpr+'%',header,'sx-good');
+     make('p','Level '+r.level+' / '+r.filled+' of '+r.total+' filled / Crime #'+r.crimeId,card,'sx-caption');
+     if(r.closesRoster)make('p','Your role would fill the last open slot.',card,'sx-accent');
+     make('p','CPR observed '+stamp(r.observedAt*1000),card,'sx-caption');
+    }
+    if(report.itemChecks>0)make('p',report.itemChecks+' additional role(s) excluded because required item availability is not confirmed.',recommendations,'sx-warn');
+    if(report.recommendations.length){
+     link('Open Torn recruiting to verify and join','/factions.php?step=your#/tab=crimes',recommendations);
+     make('p','Member-reported CPR, not a guaranteed success probability. Check the latest rate and requirements in Torn before joining. No reservation or automatic join.',recommendations,'sx-caption');
+    }
+   }catch(e){if(current()){recommendations.replaceChildren();make('p',e.message||'Recommendations unavailable.',recommendations,'sx-warn');}}
+   finally{if(current())recommendButton.disabled=false;}
+  };
+  const recommendButton=button('Find my best OC roles',fsCPRPanel,()=>void loadRecommendations(),'sx-primary');
   make('h4','My shared rates',fsCPRPanel);
   if(!d.records.length)make('p','No rates shared.',fsCPRPanel,'sx-caption');
   for(const r of d.records){const row=make('div',null,fsCPRPanel,'fs-admin-phase-row');make('strong',r.crime+' / '+r.role,row);make('span',r.cpr+'% \u00b7 '+(Date.now()/1000-r.at<=86400?'Current':'Expired'),row,r.cpr>=60?'sx-caption':'sx-warn');}
