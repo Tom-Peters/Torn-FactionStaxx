@@ -184,7 +184,7 @@ test('pending verification is separated from live competition cards and visible 
  assert.deepEqual(openCompetitionLanes([closed,gym]),[gym,closed]);
  assert.match(src,/const pendingHistory=competitions\.filter\(c=>c.awaitingResults\)/);
  assert.match(src,/openCompetitionLanes\(data.competitions\)\.filter\(c=>!c.awaitingResults\)/);
- assert.match(src,/Scoring complete — verification pending/);
+ assert.ok(src.includes('Scoring complete \\u2014 verification pending'));
  assert.match(src,/View captured scores/);
  assert.doesNotThrow(()=>new Function(src));
 });
