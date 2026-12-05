@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.36
+// @version      0.6.37
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.37: Explain personal attack history loading and API errors in expanded war rows.
 // Release 0.6.36: Restore compact single-line war roster without reverting unique countries or status clarity.
 // Release 0.6.35: Unique country headings, clearer Okay/online distinction, compact mobile war roster.
 // Release 0.6.0: Task-first dashboard, permission-filtered category tiles and clearer heading hierarchy.
@@ -11322,7 +11323,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    if(cache!==fsPersonalFights||key!==fsPersonalFightKey())return;
    if(!r.ok||r.data?.error)throw Error('History unavailable');
    cache.rows=fsPersonalAttackRows(r.data,owner);cache.count=r.data.attacks.length;cache.at=Date.now();cache.error='';
-  }catch{if(cache===fsPersonalFights){cache.error='Personal history unavailable; check Torn key access.';}}
+  }catch(e){if(cache===fsPersonalFights){cache.error=fsPersonalFightError(e);}}
   finally{cache.busy=false;if(cache===fsPersonalFights&&key===fsPersonalFightKey())fsQueueLiveTacticalRefresh();}
  }
  function fsPersonalAllocationRole(id,advice,now){
@@ -11376,6 +11377,18 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   }
   if(history?.wins>0)return {label:'Previously defeated',tone:'history',recommended:false,target:null};
   return {label:'',tone:'',recommended:false,target:null};
+ }
+ function fsPersonalFightError(error){
+  if(error?.apiCode===16)return 'Attack history blocked: Torn PDA key needs Limited access or the custom user/attacksfull permission.';
+  if(error?.apiCode===5||error?.apiCode===14||error?.cooldownActive||/API budget temporarily reserved/i.test(String(error?.message||'')))return 'Torn API temporarily rate-limited; retrying automatically.';
+  if(error?.apiCode===2||error?.apiCode===12||error?.apiCode===13||error?.apiCode===18)return 'Torn API key is unavailable or inactive; review the key configured in Torn PDA.';
+  return 'Unable to load personal fights from Torn; retrying automatically.';
+ }
+ function fsPersonalFightStatus(cache,live){
+  if(live)return live.count+' recent personal records checked (not lifetime; older fights may be outside this window)';
+  if(cache?.busy)return 'Loading personal fight history from Torn...';
+  if(cache?.error&&cache.key===fsPersonalFightKey())return cache.error;
+  return 'Personal fight history has not loaded yet.';
  }
  function fsPersonalHistoryText(history,cache){
   if(!cache)return 'Personal history not available yet.';
@@ -11551,7 +11564,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   for(const [list,original] of fsNativeOrders){list.querySelector(':scope > .fsnw-friendly-legend')?.remove();list.querySelector(':scope > .fsnw-friendly-summary')?.remove();list.querySelector(':scope > .fsnw-enemy-legend')?.remove();fsClearCountryHeadings(list);if(list.isConnected&&list.getAttribute('data-ffscouter-active-filter')!=='true'&&list.getAttribute('data-twse-active-sort')!=='true'&&!document.getElementById('wsnw-toolbar'))fsRestoreNativeOrder(list,original);}fsNativeOrders.clear();
   for(const row of fsCombatRows.keys())fsClearNativeRow(row);fsCombatRows.clear();fsHospitalNativeCache.clear();fsNativeBar?.remove();fsNativeBar=null;fsLocalWarDecision=null;
  }
- function fsExpandedCombatSummary({enemy,history,personal,impact,earned,net,share,outgoing,incoming,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}){
+ function fsExpandedCombatSummary({enemy,history,personal,historyStatus,impact,earned,net,share,outgoing,incoming,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}){
    const num=n=>Number.isFinite(n)?fsNativeImpactNumber(n):'Unknown',n=history&&personal?history:null;
    const metrics=enemy?[
     ['Wins',num(n?.wins),'good'],['Losses',num(n?.losses),n?.losses>0?'danger':''],['Stalemates',num(n?.draws),''],['Avg respect',num(n?.average),'']
@@ -11566,7 +11579,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     extra.push(['Incoming hits',num(incoming)],['Share of enemy score',Number.isFinite(share)?num(share)+'%':'Unknown'],['Evidence',impact?'Captured encounters only':'Contribution unavailable or permission restricted']);
     if(net?.assumed)extra.push(['Net calculation','Provisional; assumes no given points']);
    }
-   const note=enemy?(personal?num(personal.count)+' recent personal records checked (not lifetime)':'Personal history unavailable'):net?.assumed?'* Provisional net; incomplete given data':'Captured contribution; not necessarily complete';
+   const note=enemy?(historyStatus??(personal?num(personal.count)+' recent personal records checked (not lifetime)':'Personal history unavailable')):net?.assumed?'* Provisional net; incomplete given data':'Captured contribution; not necessarily complete';
    return {metrics,extra,note};
   }
   function fsExpandedRightInset(row,list,box){
@@ -11654,7 +11667,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     }
     const detail=bar.querySelector('.fsnw-expanded-detail');detail.hidden=!expanded;
     if(expanded){const name=detail.querySelector('.fsnw-name'),nameText=(a?.textContent||'Player').trim()+' ['+id+']';if(name.textContent!==nameText)name.textContent=nameText;
-      fsRenderExpandedCombat(detail,fsExpandedCombatSummary({enemy,history,personal,impact,earned,net:enemy?null:fsNativeFriendlyNet(row,impact),share:enemy?null:fsNativeFriendlyMetric(row,impacts,'share',fsLiveValue('score',now,120000)?.theirs),outgoing:combat?.friendly.get(id)?.outgoing??impact?.war?.hits,incoming:impact?.conceded?.wins,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}));
+      fsRenderExpandedCombat(detail,fsExpandedCombatSummary({enemy,history,personal,historyStatus:fsPersonalFightStatus(fsPersonalFights,personal),impact,earned,net:enemy?null:fsNativeFriendlyNet(row,impact),share:enemy?null:fsNativeFriendlyMetric(row,impacts,'share',fsLiveValue('score',now,120000)?.theirs),outgoing:combat?.friendly.get(id)?.outgoing??impact?.war?.hits,incoming:impact?.conceded?.wins,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}));
       detail.querySelector('[data-action="profile"]').href='profiles.php?XID='+id;const attack=detail.querySelector('[data-action="attack"]');attack.href='loader.php?sid=attack&user2ID='+id;attack.hidden=!enemy||status!=='ready'||warMode(verified.war)!=='war'||reservation?.blocked===true||Boolean(fsOwnWarBlock(ownState));const inset=fsExpandedRightInset(row,list,box)+'px';if(row.style.getPropertyValue('--fsnw-expanded-inset')!==inset)row.style.setProperty('--fsnw-expanded-inset',inset);row.style.setProperty('--fsnw-expanded-height',Math.max(90,36+Math.ceil(bar.scrollHeight)+5)+'px');
     }else{row.style.removeProperty('--fsnw-expanded-height');row.style.removeProperty('--fsnw-expanded-inset');}
     const rect=row.getBoundingClientRect();if(enemy&&fsCombatTarget(id)&&rect.height>0&&rect.bottom>=-300&&rect.top<window.innerHeight+600)visibleIds.push(id);
