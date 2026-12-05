@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.22
+// @version      0.6.23
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -7141,6 +7141,39 @@ function renderPersonalOC(parent,data,player,fresh){
    }else if(valid)make('p',p.highestSuccessful===null?'No successful level recorded yet; more captured outcomes are needed for a level comparison.':'No higher-level role with current shared CPR of at least 60% was recorded.',progress,'sx-caption');
    else make('p','Refresh for current higher-level suitability.',progress,'sx-warn');
   }else if(p===null)make('p','Personal OC history is temporarily unavailable. Current advice is unaffected.',body,'sx-caption');
+  const money=data.profitability;
+  if(money&&money.days===30&&Number.isInteger(money.attempts)&&Number.isInteger(money.known)&&money.known>=0&&money.known<=money.attempts){
+   const earnings=make('section',null,body,'sx-card');
+   make('h3','My OC profitability',earnings);
+   const cash=v=>Number.isSafeInteger(v)&&v>=0?'
+  link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',actions);
+  button('Manage my CPR',actions,go);
+  if(status==='stale')button('Refresh advice',actions,()=>{if(fresh())void selectFeature('my_oc',true);});
+  make('p','Faction minimum: 60% role CPR. Shared CPR is not an overall crime success probability. No automatic joining, leaving or execution.',body,'sx-caption');
+ }
+ draw();
+ if(data.validUntil>Date.now()/1000)setTimeout(()=>{if(fresh()&&body.isConnected)draw();},Math.max(0,data.validUntil*1000-Date.now()+50));
+}
++v.toLocaleString('en-US'):'Not enough data';
+   const grid=make('div',null,earnings,'fs-member-grid');
+   memberTile(grid,'Estimated gross share (30d)',cash(money.grossShare),'#4ade80');
+   memberTile(grid,'Average per attempt',cash(money.averageShare),'#38bdf8');
+   memberTile(grid,'Per joined day',cash(money.sharePerDay),'#c084fc');
+   memberTile(grid,'Reward records',money.known+' / '+money.attempts,'#38bdf8');
+   make('p','Equal split of captured faction cash rewards before faction cuts, item costs or payout rules. Not actual income or net profit. History may be incomplete'+(money.truncated?' (archive read limit reached).':'.'),earnings,'sx-caption');
+   make('p','Averages need at least five attempts with known rewards; daily rates also need valid joining times for every attempt.',earnings,'sx-caption');
+   const types=Array.isArray(money.types)?money.types.filter(t=>typeof t.name==='string'&&Number.isInteger(t.level)&&t.level>=1&&t.level<=10&&Number.isInteger(t.attempts)&&t.attempts>0).slice(0,10):[];
+   if(types.length){
+    make('h4','My recorded crime types',earnings);
+    for(const t of types){
+     const line=make('div',null,earnings,'sx-row');
+     make('strong',t.name+' / Level '+t.level,line);
+     make('span',t.attempts+' attempts / '+cash(t.sharePerDay)+(Number.isSafeInteger(t.sharePerDay)?' per joined day':''),line,'sx-caption');
+    }
+   }
+   make('p','Historical comparison only. Do not change your faction allocation based on these estimates; minimum 60% current role CPR still applies.',earnings,'sx-caption');
+  }else if(money===null)make('p','Personal OC profitability is temporarily unavailable.',body,'sx-caption');
+  else make('p','Personal OC profitability needs the updated Worker.',body,'sx-caption');
   const actions=make('div',null,body,'sx-tabs');
   link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',actions);
   button('Manage my CPR',actions,go);
