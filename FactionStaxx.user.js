@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.19
+// @version      0.6.20
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.19';
+const fsVersion='0.6.20';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -7186,7 +7186,7 @@ function renderOCIntel(parent,data,fresh){
    make('p','Ranked by observed gross per slot-day where enough evidence exists. Slot-days use crime creation to execution multiplied by filled positions; this is a capacity proxy, not actual time spent by each member. Success rates describe past outcomes, not current CPR.',body,'sx-caption');
    const o=p.opportunities;
    if(!ocPlanFresh(data,at)||!o){make('p','Refresh for current crime priorities and member progression recommendations.',body,'sx-warn');return;}
-   make('h4','Next 24 hours — conditional gross',body);
+   make('h4','Next 24 hours \u2014 conditional gross',body);
    const forecast=make('div',null,body,'fs-member-grid');
    memberTile(forecast,'Currently filled & due',fmt(o.next24h.due),'#38bdf8');memberTile(forecast,'Historical gross scenario',cash(o.next24h.gross),'#4ade80');
    make('p',fmt(o.next24h.valued)+' / '+fmt(o.next24h.due)+' due crimes have sufficient historical reward evidence. Assumes execution within 24 hours; verify conditions in Torn.',body,'sx-caption');
@@ -7200,7 +7200,7 @@ function renderOCIntel(parent,data,fresh){
    make('p','Fillable plan means current recommended placements and recorded checks cover the crime; it is not an instruction to initiate.',body,'sx-caption');
    make('h4','Higher-level development opportunities',body);
    const progression=o.progression.filter(a=>(!a.expires||a.expires>at)&&matches(a.name,a.role,name(a.player),a.player));
-   for(const a of progression){const row=make('div',null,body,'sx-row fs-scan-flat'),left=make('div',null,row);link(name(a.player),'/profiles.php?XID='+a.player,left);make('strong','Level '+a.previousLevel+' → '+a.level+' / '+a.name+' / '+a.role,left);make('span',a.cpr+'%',row,'sx-good');}
+   for(const a of progression){const row=make('div',null,body,'sx-row fs-scan-flat'),left=make('div',null,row);link(name(a.player),'/profiles.php?XID='+a.player,left);make('strong','Level '+a.previousLevel+' \u2192 '+a.level+' / '+a.name+' / '+a.role,left);make('span',a.cpr+'%',row,'sx-good');}
    if(!progression.length)make('p','No current higher-level placements with a captured successful lower-level baseline and suitable shared CPR.',body,'sx-caption');
    make('p','Development suggestions use the selected report period and the shared placement plan. They are not a complete record of member experience.',body,'sx-caption');
    return;
