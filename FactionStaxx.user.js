@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.30
+// @version      0.6.31
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.30';
+const fsVersion='0.6.31';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -8416,6 +8416,13 @@ function renderChristmasEnrolmentPreview(parent,me,fresh,canManage=false){
  }
 }
 function fsWarCompetitionMetric(metric){return ['ranked_war','ranked_war_respect','ranked_war_energy'].includes(metric)}
+// Creating a new competition must not require its new id to be in the existing competition list.
+// All subsequent mutations still require a verified existing war competition.
+function fsWarCompetitionMutationAllowed(body,competitionIds){
+ if(!body||typeof body!=='object')return false;
+ if(body.type==='create')return fsWarCompetitionMetric(body.metric);
+ return typeof body.id==='string'&&competitionIds.has(body.id);
+}
 function fsWarCompetitionCreateIssue(data,warId){
  if(data?.launch?.ranked!==true)return 'Ranked-war competition pilot is disabled on the server.';
  const issues={
@@ -8452,10 +8459,18 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  let busy=false;
  async function save(body,control){
   if(!fresh()||!canManage||busy)return;
-  if(warOnly&&((body.type==='create'&&!fsWarCompetitionMetric(body.metric))||(body.id&&!competitionIds.has(body.id)))){actionNotice.textContent='Only ranked-war competitions can be managed here.';actionNotice.className='sx-warn';return;}
-  busy=true;control.disabled=true;actionNotice.textContent='Saving...';
-  try{const r=await v3('competitions','PUT',auth,body);if(!fresh())return;if(!r?.competition&&!r?.saved&&!r?.payment)throw Error('Save not confirmed');prefs.tab='overview';if(warOnly)options.onSaved?.();else void selectFeature('competitions',true);}
-  catch(e){if(!fresh())return;actionNotice.textContent=e.message||'Could not save competition';actionNotice.className='sx-warn';}
+  const feedback=body?.type==='create'?host.querySelector('[data-competition-create-status]')||actionNotice:actionNotice;
+  const report=(message,warning=false)=>{feedback.textContent=message;feedback.className=warning?'sx-warn':'sx-caption';};
+  if(warOnly&&!fsWarCompetitionMutationAllowed(body,competitionIds)){report('Only ranked-war competitions can be managed here.',true);return;}
+  busy=true;control.disabled=true;report(body?.type==='create'?'Creating competition on the faction server...':'Saving competition changes...');
+  try{
+   const r=await v3('competitions','PUT',auth,body);
+   if(!fresh())return;
+   if(!r?.competition&&!r?.saved&&!r?.payment)throw Error('Save not confirmed');
+   report(body?.type==='create'?'Competition created. Refreshing the active leaderboard...':'Competition changes saved.');
+   prefs.tab='overview';
+   if(warOnly)options.onSaved?.();else void selectFeature('competitions',true);
+  }catch(e){if(!fresh())return;report(e.message||'Could not save competition',true);}
   finally{busy=false;if(control.isConnected)control.disabled=false;}
  }
  const nav=fsSubnav(host,'Competition sections','sx-tabs fs-period'),body=make('div',null,host,'fs-workspace-surface');
@@ -8673,6 +8688,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     if(confirm(timing+'\n'+payload.title+'\n'+competitionChallengeName(payload.metric)+(payload.warId?' | War #'+payload.warId:'')+'\n'+pool+'\n'+(payload.timingPolicy?'Only qualifying attacks after confirmation count.\nStart competition?':'Schedule competition?')))void save(payload,create);
    }catch(e){notice.textContent=e.message;notice.className='sx-warn';}
   },'sx-primary');
+  const createSaveStatus=make('p','',card,'sx-caption');createSaveStatus.dataset.competitionCreateStatus='1';createSaveStatus.setAttribute('role','status');
  }
  function drawQueue(out){
   make('h3','Scheduled competitions',out);
