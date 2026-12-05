@@ -27,6 +27,9 @@ test('competition status bar uses member rank only, expires stale data and handl
  assert.equal(summary({...data,competitions:[]},now),null);
  assert.equal(summary({...data,position:{...data.position,competitionId:'b'}},now),null);
  assert.equal(summary(data,now+600001),null);
- assert.match(src,/barCompCell\.onclick=.*selectFeature\('competitions'\)/);
+ assert.match(src,/barCompCell\.onclick=\(\)=>openCompetitionLeaderboardFromBar\(\)/);
+ assert.match(src,/competitionLeaderboardJump=competitionId\|\|''/);
+ assert.match(src,/void selectFeature\('competitions'\)/);
+ assert.match(src,/host\.querySelector\('\.fs-comp-rank-list'\)\|\|host\.querySelector\('\.fs-competition-feature'\)/);
  assert.match(src,/needComp\?v3\('competition-home','GET',auth\)/);
 });
