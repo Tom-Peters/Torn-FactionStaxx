@@ -176,3 +176,15 @@ test('ranked and suspended ordinary lanes have independently matched standings',
  assert.match(src,/for\(const current of openLanes\)/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('pending verification is separated from live competition cards and visible in history',()=>{
+ const {openCompetitionLanes}=new Function(code+';return {openCompetitionLanes}')();
+ const closed={id:'war',metric:'ranked_war',status:'paused',awaitingResults:true};
+ const gym={id:'gym',metric:'gym_energy',status:'paused'};
+ assert.deepEqual(openCompetitionLanes([closed,gym]),[gym,closed]);
+ assert.match(src,/const pendingHistory=competitions\.filter\(c=>c.awaitingResults\)/);
+ assert.match(src,/openCompetitionLanes\(data.competitions\)\.filter\(c=>!c.awaitingResults\)/);
+ assert.match(src,/Scoring complete — verification pending/);
+ assert.match(src,/View captured scores/);
+ assert.doesNotThrow(()=>new Function(src));
+});

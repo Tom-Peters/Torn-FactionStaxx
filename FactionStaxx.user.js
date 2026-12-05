@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.48
+// @version      0.6.49
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.49: Separate completed scoring from active competition cards; show pending results in History.
 // Release 0.6.48: Show competition entry status and pending captured war scores without claiming final ranks.
 // Release 0.6.47: Compact competition lane selector, gym evidence diagnostics and consent-aware sync.
 // Release 0.6.46: Show affordable gym trains in training mode using active gym energy cost.
@@ -36,7 +37,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.48';
+const fsVersion='0.6.49';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -8315,7 +8316,7 @@ function fsCompetitionTiming(parent,c){
  make('strong',c.awaitingResults?'Scoring complete':c.timingPolicy==='now-war-end'?'Until war ends':Number.isFinite(c.remainingMs)&&c.remainingMs>=0?competitionDuration(c.remainingMs)+' remaining':'Time unavailable',line);
  const total=c.durationMs,left=c.remainingMs;
  if(Number.isFinite(total)&&total>0&&Number.isFinite(left)&&left>=0&&left<=total){const progress=make('div',null,parent,'fs-visual-line fs-comp-time-track');make('span','Scoring window',progress);make('strong',Math.round(100*(total-left)/total)+'% elapsed',progress);fsVisualTrack(progress,total-left,total,paused?'#fbbf24':'#38bdf8');}
- make('small',paused?'Paused at last verified update':'At last verified update',parent,'sx-caption');
+ make('small',c.awaitingResults?'Scoring has ended':paused?'Paused at last verified update':'At last verified update',parent,'sx-caption');
 }
 function competitionHomeLeaderboard(parent,standings,memberId){
  const rows=Array.isArray(standings?.rankings)?standings.rankings.slice(0,5):[];
@@ -8344,7 +8345,7 @@ function competitionStandingsFor(data,id){
  return board?.competitionId===id?board:null;
 }
 function openCompetitionLanes(competitions){
- const priority=c=>c.status==='active'?(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?0:1):(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?2:3);
+ const priority=c=>c.awaitingResults?4:c.status==='active'?(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?0:1):(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?2:3);
  return competitions.filter(c=>['active','paused'].includes(c.status)).sort((a,b)=>priority(a)-priority(b));
 }
 function competitionLaneName(c){return ['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?'Ranked-war competition':'Ordinary competition'}
@@ -8355,7 +8356,9 @@ async function renderCompetitionHome(parent,auth,fresh){
   if(!fresh()||!host.isConnected||!Array.isArray(data?.competitions))return;
   host.hidden=false;const heading=make('div',null,host,'sx-row');make('h3','Faction competitions',heading);
   if(allowedFeature('competitions'))button('View competitions',heading,()=>{if(fresh())void selectFeature('competitions')});
-  const openLanes=openCompetitionLanes(data.competitions);
+  const openLanes=openCompetitionLanes(data.competitions).filter(c=>!c.awaitingResults);
+  const pendingCount=data.competitions.filter(c=>c.awaitingResults).length;
+  if(pendingCount)make('p',pendingCount+' completed competition'+(pendingCount===1?' is':'s are')+' awaiting verification. See History.',host,'sx-caption');
   const queue=data.competitions.filter(c=>c.status==='scheduled');
   // A single authorised standings request serves all active lanes.
   let standingsTask=null;
@@ -8569,9 +8572,10 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  const host=make('section',null,parent,'fs-member-section');
  if(warOnly)make('p','Ranked-war competitions only. Gym and regular competitions remain in the normal dashboard.',host,'sx-caption');
  const openLanes=openCompetitionLanes(competitions);
- const prefs=fsViewState(warOnly?'war-competition-tab':'competition-tab',()=>({tab:'overview',id:null}));let current=openLanes.find(c=>c.id===prefs.id)||openLanes[0]||null;
+ const prefs=fsViewState(warOnly?'war-competition-tab':'competition-tab',()=>({tab:'overview',id:null}));let current=openLanes.find(c=>c.id===prefs.id)||openLanes.find(c=>!c.awaitingResults)||null;
  const queue=competitions.filter(c=>c.status==='scheduled');
  const finished=competitions.filter(c=>c.status==='finished');
+ const pendingHistory=competitions.filter(c=>c.awaitingResults).sort((a,b)=>(b.finishedAt??b.startAt)-(a.finishedAt??a.startAt));
  let standings=current?competitionStandingsFor(data,current.id):null;const career=data.career||{};
  const modeName=competitionScoringName;
  const scoreName=n=>Number.isFinite(n)?n.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked';
@@ -8675,9 +8679,11 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    button('Refresh leaderboard',controls,()=>void requestWarLeaderboard(false,controls.querySelector('button')),'sx-primary');
    make('p','Recalculates verified scores from collected attack logs. Shared 2-minute cooldown; no Torn API calls.',out,'sx-caption');
   }
-  if(openLanes.length>1){
+  if(pendingHistory.length)button('Results pending ('+pendingHistory.length+')',out,()=>show('history'));
+  const visibleLanes=openLanes.filter(c=>!c.awaitingResults||c.id===current?.id);
+  if(visibleLanes.length>1){
    const laneTabs=make('div',null,out,'sx-tabs');laneTabs.setAttribute('aria-label','Select competition');
-   for(const c of openLanes){
+   for(const c of visibleLanes){
     const b=button((fsWarCompetitionMetric(c.metric)?'Ranked war':'Training')+(c.awaitingResults?' · Results pending':c.status==='paused'?' · Paused':''),laneTabs,()=>{if(!fresh())return;current=c;prefs.id=c.id;standings=competitionStandingsFor(data,c.id);show('overview')});
     b.setAttribute('aria-pressed',String(c.id===current?.id));
    }
@@ -8911,9 +8917,20 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   }
  }
  function drawHistory(out){
+  if(pendingHistory.length){
+   make('h3','Scoring complete — verification pending',out);
+   for(const c of pendingHistory){
+    const card=make('section',null,out,'sx-card');make('strong',c.title,card);make('p',c.finishedAt?'Scoring closed '+stamp(c.finishedAt):'Scoring closed; exact finish unavailable',card,'sx-caption');
+    if(c.closeReason==='war-ended-unverified')make('p','War ended; exact finish time is awaiting evidence.',card,'sx-warn');
+    const snapshot=competitionStandingsFor(data,c.id),mine=snapshot?.capturedPending?.find(e=>e.id===me.id)||snapshot?.rankings?.find(e=>e.id===me.id);
+    if(Number.isFinite(mine?.score))make('p','Your captured score: '+scoreName(mine.score),card,'sx-caption');
+    make('p','Not final rankings or prize allocations.',card,'sx-caption');
+    button('View captured scores'+(canManage?' / review':''),card,()=>{if(!fresh())return;current=c;standings=snapshot;show('overview');});
+   }
+  }
   if(warOnly){
    make('h3','Completed war competitions',out);
-   if(!finished.length)emptyState(out,'No completed war competitions','Completed ranked-war competitions will be listed here.');
+   if(!finished.length&&!pendingHistory.length)emptyState(out,'No completed war competitions','Completed ranked-war competitions will be listed here.');
    for(const c of finished){const d=make('details',null,out,'sx-card');make('summary',c.title+' / '+(c.itemPrizes?.length?'Item prizes':competitionMoney(c.allocated)),d);if(canManage)completionCard(d,c);}
    return;
   }
