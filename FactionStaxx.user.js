@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.1
+// @version      0.6.2
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.1';
+const fsVersion='0.6.2';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -7451,7 +7451,7 @@ function renderLeadership(parent,data,auth,fresh){
  async function drawDiscord(){
   const host=make('section',null,body,'fs-admin-block');
   make('h3','Discord Control Centre',host);
-  const status=make('p','Loading Discord settings…',host,'sx-caption');
+  const status=make('p','Loading Discord settings\u2026',host,'sx-caption');
   const panel=make('div',null,host);
   let data=null,busy=false;
   const current=()=>fresh()&&host.isConnected;
@@ -7483,12 +7483,51 @@ function renderLeadership(parent,data,auth,fresh){
    make('h3','Chain alert destination',panel);
    const channel=field(fields,'Discord channel ID (blank = existing channel)','text',p.channel),role=field(fields,'Discord role ID (blank = existing role)','text',p.role);
    channel.inputMode=role.inputMode='numeric';channel.maxLength=role.maxLength=22;
-   make('p','Current destination: '+(data.destination?.channel||'Not configured')+' · Role: '+(data.destination?.role||'No role ping'),panel,'sx-caption');
+   make('p','Current destination: '+(data.destination?.channel||'Not configured')+' \u00b7 Role: '+(data.destination?.role||'No role ping'),panel,'sx-caption');
    make('p','Custom IDs are verified against the configured Discord server. Save before testing the new destination.',panel,'sx-caption');
+   const discovery=make('section',null,panel,'fs-admin-block');
+   make('h3','Server channels',discovery);
+   make('p','Discover channels and roles on demand. Nothing is created or rerouted automatically.',discovery,'sx-caption');
+   const inventory=make('div',null,discovery);
+   async function discover(){
+    inventory.replaceChildren();make('p','Checking Discord server...',inventory,'sx-caption');
+    try{
+     const result=await v3('admin?view=discord-channels','GET',auth);
+     if(!current()||!inventory.isConnected)return;
+     inventory.replaceChildren();
+     if(!result.available){make('p',result.reason||'Discord inventory unavailable',inventory,'sx-warn');return;}
+     const options=[['','Use existing default'],...result.channels.filter(x=>x.view&&x.send).map(x=>[x.id,'#'+x.name])];
+     if(channel.value&&!options.some(x=>x[0]===channel.value))options.push([channel.value,'Current selection (not verified)']);
+     const chooseChannel=select(inventory,'Chain channel',options,channel.value);
+     chooseChannel.onchange=()=>{channel.value=chooseChannel.value;};
+     const roleOptions=[['','Use existing default'],...result.roles.map(x=>[x.id,x.name+(x.mentionable?'':' (restricted ping)')])];
+     if(role.value&&!roleOptions.some(x=>x[0]===role.value))roleOptions.push([role.value,'Current role (not verified)']);
+     const chooseRole=select(inventory,'Chain notification role',roleOptions,role.value);
+     chooseRole.onchange=()=>{role.value=chooseRole.value;};
+     const chosen=()=>result.channels.find(x=>x.id===(channel.value||data.destination?.channel));
+     const note=make('p','',inventory,'sx-caption');
+     const showAccess=()=>{const c=chosen(),r=result.roles.find(x=>x.id===(role.value||data.destination?.role));note.textContent=c?'Bot: '+(c.view&&c.send?'can view and send':'missing view or send permission')+(r&&!r.mentionable&&!c.mention?' | Role ping permission not verified':''):'Default destination not found in inventory.';};
+     chooseChannel.addEventListener('change',showAccess);chooseRole.addEventListener('change',showAccess);showAccess();
+     make('h4','Recommended channels',inventory);
+     make('p',result.guildPermissions.manage?'Bot has Manage Channels permission.':'Bot cannot create channels without Manage Channels permission.',inventory,'sx-caption');
+     for(const item of result.plan){
+      const row=make('div',null,inventory,'fs-admin-phase-row');
+      make('strong','#'+item.name,row);
+      const label=item.private?'Private - review roles':item.status==='existing'?'Exists':item.status==='ambiguous'?'Duplicate names':'Missing';
+      make('span',label,row,'sx-caption');
+      if(!item.private&&item.status==='missing'&&result.guildPermissions.manage)button('Create',row,async()=>{
+       if(busy||!current()||!confirm('Create empty #'+item.name+' in the Discord server with default server permissions? No alerts will be routed.'))return;
+       busy=true;try{const r=await v3('admin?view=discord-channels','PUT',auth,{name:item.name,confirm:true});if(!current())return;if(!r.created)throw Error(r.error||'Creation not confirmed');status.textContent='Created #'+r.name;await discover();}catch(e){if(current())status.textContent=e.message||'Channel creation failed';}finally{busy=false;}
+      });
+     }
+     make('p','Private channels require a separate role review. Existing channels and permissions are never changed.',inventory,'sx-caption');
+    }catch(e){if(current()&&inventory.isConnected){inventory.replaceChildren();make('p',e.message||'Unable to discover channels',inventory,'sx-warn');}}
+   }
+   button('Discover channels and roles',discovery,()=>void discover(),'sx-primary');
    button('Save notification settings',panel,async()=>{
     if(busy||!current())return;const w=Number(early.value),u=Number(urgent.value),c=channel.value.trim(),r=role.value.trim();
     if(!Number.isInteger(w)||!Number.isInteger(u)||w<90||w>240||u<30||u>120||w-u<60||[c,r].some(v=>v&&!/^[0-9]{15,22}$/.test(v))){status.textContent='Check warning times and Discord IDs.';return;}
-    busy=true;status.textContent='Saving…';
+    busy=true;status.textContent='Saving\u2026';
     try{const saved=await v3('admin?view=discord','PUT',auth,{revision:data.revision,policy:{start:toggles.start.checked,warning:toggles.warning.checked,urgent:toggles.urgent.checked,warningSeconds:w,urgentSeconds:u,channel:c,role:r}});if(!current())return;if(!saved?.saved)throw Error(saved?.error||'Save not confirmed');await load();if(current())status.textContent='Notification settings saved.';}
     catch(e){if(current())status.textContent=e.message||'Unable to save settings';}finally{busy=false;}
    },'sx-primary');
