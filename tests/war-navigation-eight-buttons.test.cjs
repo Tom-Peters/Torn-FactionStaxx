@@ -2,6 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
 const nav=src.slice(src.indexOf('function renderWarWorkspace(mode)'),src.indexOf('let warResourceAttempt='));
+const warView=src.slice(src.indexOf('function renderWarCompetitionWorkspace('),src.indexOf('function warWorkspaceSections('));
 const helper=src.slice(src.indexOf('function fsWarCompetitionCreateIssue('),src.indexOf('function renderCompetitions('));
 const createIssue=new Function(helper+';return fsWarCompetitionCreateIssue')();
 const ready={launch:{ranked:true,lifecycle:true,scoring:true},rankedMatch:{phase:'war',warId:54055,opponentId:123,startAt:1800000000000},rankedMatchIssue:null};
@@ -33,6 +34,6 @@ test('war-only create rechecks server verification without routing into normal c
  const manager=src.slice(src.indexOf('function renderCompetitions('),src.indexOf('function featureRoute('));
  assert.match(manager,/fsWarCompetitionCreateIssue\(data,verified\?\.war\?\.warId\)/);
  assert.match(manager,/button\('Recheck war verification',out,\(\)=>options\.onReload\?\.\(\)/);
- assert.match(nav,/renderCompetitions\(host,data,me,auth,fresh,\{warOnly:true,onSaved:\(\)=>void load\(\),onReload:\(\)=>void load\(\)\}\)/);
+ assert.match(warView,/renderCompetitions\(host,data,me,auth,fresh,\{warOnly:true,onSaved:\(\)=>void load\(\),onReload:\(\)=>void load\(\)\}\)/);
  assert.doesNotThrow(()=>new Function(src));
 });
