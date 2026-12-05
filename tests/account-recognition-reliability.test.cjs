@@ -76,6 +76,7 @@ test('rate limits survive reloads, prevent manual bypass and do not extend when 
 });
 test('official faction and attack requests use the shared Torn cooldown and in-flight reads',()=>{
  assert.match(src,/return fsReadTornUrl\('https:\/\/api\.torn\.com\/v2\/faction\/'\+id\+'\/'\+route\)/);
- assert.match(src,/fsReadTornUrl\('https:\/\/api\.torn\.com\/v2\/user\/attacksfull/);
+ assert.match(src,/const url='https:\/\/api\.torn\.com\/v2\/user\/attacksfull\?sort=DESC&limit=1000&from='\+from/);
+ assert.match(src,/await fsReadTornUrl\(url\)/);
  assert.match(src,/if\(fsTornPending\.has\(key\)\)return fsTornPending\.get\(key\)/);
 });
