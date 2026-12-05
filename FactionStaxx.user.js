@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.14
+// @version      0.6.15
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.14';
+const fsVersion='0.6.15';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -711,6 +711,93 @@ make('h3','Organised crime CPR',fsCPRSettings);
 make('p','Share your own role CPR with the faction. No additional API key. Only rates reported within 24 hours are used for Discord recruitment alerts.',fsCPRSettings,'sx-caption');
 const fsCPRPanel=make('div',null,fsCPRSettings);fsCPRPanel.hidden=true;
 let fsCPRRequest=0;
+let fsCPRAutoBusy=false,fsCPRAutoNext=0,fsCPRAutoAccount=null;
+function fsCPRAutoKey(){return 'factionstaxx-auto-cpr-v1-'+identity?.id;}
+function fsCPRAutoEnabled(){
+ if(!identity?.member||verified?.id!==identity.id)return false;
+ try{return localStorage.getItem(fsCPRAutoKey())==='1';}catch{return false;}
+}
+function fsCPRAutoSet(enabled){
+ if(!identity?.member||verified?.id!==identity.id)return false;
+ try{localStorage.setItem(fsCPRAutoKey(),enabled?'1':'0');return fsCPRAutoEnabled()===enabled;}catch{return false;}
+}
+function fsCPRAutoPage(){
+ return !document.hidden&&document.hasFocus()&&location.pathname==='/factions.php'&&new URLSearchParams(location.search).get('step')==='your'&&/(?:tab=crimes|\/crimes(?:\/|$)|faction-crimes)/i.test(location.hash);
+}
+function fsCPRAutoVisible(node){
+ if(!node?.isConnected||!node.getClientRects().length||node.closest('[hidden],[aria-hidden="true"]'))return false;
+ for(let p=node;p&&p!==document.body;p=p.parentElement){
+  const style=getComputedStyle(p);if(style.display==='none'||style.visibility!=='visible'||Number(style.opacity)===0)return false;
+ }
+ return Array.from(node.getClientRects()).some(r=>r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth);
+}
+function fsCPRAutoNumber(value){
+ const m=String(value??'').trim().match(/^(100|[0-9]{1,2})\s*%?$/);
+ return m?Number(m[1]):null;
+}
+function fsCPRAutoMatch(candidates,choices,records,now){
+ const allowed=new Set(choices.map(x=>x.key)),existing=new Map(records.map(x=>[x.key,x])),matched=new Map(),conflicts=new Set();
+ for(const c of candidates){
+  if(!Number.isInteger(c.level)||c.level<1||c.level>10||!Number.isInteger(c.cpr)||c.cpr<0||c.cpr>100)continue;
+  const key=JSON.stringify([String(c.crime).trim().toLowerCase(),c.level,String(c.role).trim().toLowerCase()]);
+  if(!allowed.has(key))continue;
+  if(matched.has(key)&&matched.get(key)!==c.cpr)conflicts.add(key);
+  matched.set(key,c.cpr);
+ }
+ return [...matched].filter(([key,cpr])=>{
+  if(conflicts.has(key))return false;
+  const old=existing.get(key);
+  return !old||old.cpr!==cpr||!Number.isFinite(old.at)||now-old.at>=43200||old.at>now;
+ }).slice(0,50).map(([key,cpr])=>({key,cpr}));
+}
+// Only a visibly joinable native slot is evidence of the current player's CPR.
+// The exact wrapper selectors intentionally fail closed if Torn changes markup.
+// No polling, synthetic actions, hidden page reads, API calls to Torn or interception.
+function fsCPRAutoCandidates(root,visible=fsCPRAutoVisible){
+ const out=[];
+ for(const card of root.querySelectorAll('.wrapper___U2Ap7')){
+  const name=card.querySelector('.panelTitle___aoGuV'),tier=card.querySelector('.levelValue___TE4qC');
+  if(!name||!tier||!visible(name)||!visible(tier))continue;
+  const crime=name.textContent.trim(),level=Number(tier.textContent.trim());
+  if(!crime||!Number.isInteger(level)||level<1||level>10)continue;
+  for(const slot of card.querySelectorAll('.wrapper___Lpz_D')){
+   const role=slot.querySelector('.title___UqFNy'),rate=slot.querySelector('.successChance___ddHsR');
+   if(!role||!rate||!visible(role)||!visible(rate))continue;
+   if(slot.querySelector('.slotMenuItem___vkbGP,a[href*="profiles.php"]'))continue;
+   const join=Array.from(slot.querySelectorAll('button,[role="button"]')).find(b=>/^join$/i.test(b.textContent.trim())&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'&&visible(b));
+   if(!join)continue;
+   const cpr=fsCPRAutoNumber(rate.textContent),roleName=role.textContent.trim().replace(/\s+#\d+$/,'');
+   if(cpr===null||!roleName)continue;
+   out.push({crime,level,role:roleName,cpr});
+   if(out.length>=200)return out;
+  }
+ }
+ return out;
+}
+async function fsCPRAutoInteraction(event){
+ if(!event.isTrusted||!fsCPRAutoPage()||!fsCPRAutoEnabled()||fsCPRAutoBusy||!session?.token||session.expires<=Date.now())return;
+ const root=document.getElementById('faction-crimes-root');
+ if(!root||!root.contains(event.target))return;
+ if(fsCPRAutoAccount!==identity.id){fsCPRAutoAccount=identity.id;fsCPRAutoNext=0;}
+ if(Date.now()<fsCPRAutoNext)return;
+ const candidates=fsCPRAutoCandidates(root);
+ if(!candidates.length)return;
+ const auth=session.token,epoch=connectionEpoch,player=identity.id,started=Date.now();
+ const current=()=>fsCPRAutoPage()&&fsCPRAutoEnabled()&&identity?.id===player&&session?.token===auth&&session.expires>Date.now()&&connectionEpoch===epoch&&Date.now()-started<10000;
+ fsCPRAutoBusy=true;fsCPRAutoNext=started+60000;
+ try{
+  const data=await v3('oc-cpr','GET',auth);
+  if(!current()||data?.source!=='member-reported'||!Array.isArray(data.choices)||!Array.isArray(data.records))return;
+  const records=fsCPRAutoMatch(candidates,data.choices,data.records,Math.floor(Date.now()/1000));
+  if(!records.length)return;
+  const saved=await v3('oc-cpr','PUT',auth,{type:'share',revision:data.revision,acknowledged:true,records});
+  if(current()&&saved?.source==='member-reported')fsCPRAutoStatus.textContent='Automatic collection: last shared '+records.length+' role rate(s) at '+new Date().toISOString().slice(11,16)+' TCT.';
+ }catch(e){if(current())fsCPRAutoStatus.textContent='Automatic collection unavailable; use manual sharing or try another OC interaction later.';if(e?.status===429)fsCPRAutoNext=Date.now()+300000;}
+ finally{fsCPRAutoBusy=false;}
+}
+const fsCPRAutoStatus=make('p','Automatic collection is optional and off by default. Open Manage my CPR to enable it.',fsCPRSettings,'sx-caption');
+fsCPRAutoStatus.setAttribute('role','status');
+for(const type of ['click','wheel','touchend','keyup'])document.addEventListener(type,event=>void fsCPRAutoInteraction(event),{capture:true,passive:true});
 function fsCPRSelectedValue(value){
  const m=String(value??'').trim().match(/^(?:CPR\s*[:=]?\s*|Checkpoint Pass Rate\s*[:=]?\s*)?(100|[0-9]{1,2})\s*%$/i);
  return m?Number(m[1]):null;
@@ -735,7 +822,11 @@ async function fsLoadCPR(body=null){
   if(!current())return;
   if(d?.source!=='member-reported'||!Array.isArray(d.choices)||!Array.isArray(d.records))throw Error('CPR service requires the updated backend.');
   fsCPRPanel.replaceChildren();
-  make('p','Check your own displayed rate in Torn Recruiting. Select the matching crime and role below. Do not enter another member\u2019s rate.',fsCPRPanel,'sx-caption');
+  const autoRow=make('label',null,fsCPRPanel,'fs-setting-row'),autoCopy=make('span',null,autoRow,'fs-pref-copy');
+  make('strong','Automatically share my visible CPR',autoCopy);make('small','Opt in on this device to share your own visible joinable role rates while actively interacting with Torn organised crimes. No extra API key. Turn off at any time; delete rates separately.',autoCopy,'sx-caption');
+  const auto=make('input',null,autoRow);auto.type='checkbox';auto.setAttribute('role','switch');auto.checked=fsCPRAutoEnabled();
+  auto.onchange=()=>{if(!current())return;const enabled=auto.checked;const saved=fsCPRAutoSet(enabled);auto.checked=fsCPRAutoEnabled();fsCPRAutoStatus.textContent=saved?(enabled?'Automatic collection enabled. Interact with your Recruiting page to collect visible rates.':'Automatic collection disabled.'):'Unable to save automatic collection preference.';};
+  make('p','Check your own displayed rate in Torn Recruiting. Select the matching crime and role below if automatic collection misses it. Do not enter another member’s rate.',fsCPRPanel,'sx-caption');
   link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',fsCPRPanel);
   const choices=make('div',null,fsCPRPanel,'fs-admin-fields');
   const label=make('label','Crime and role',choices,'sx-field'),pick=make('select',null,label);
@@ -756,7 +847,7 @@ async function fsLoadCPR(body=null){
   make('h4','My shared rates',fsCPRPanel);
   if(!d.records.length)make('p','No rates shared.',fsCPRPanel,'sx-caption');
   for(const r of d.records){const row=make('div',null,fsCPRPanel,'fs-admin-phase-row');make('strong',r.crime+' / '+r.role,row);make('span',r.cpr+'% \u00b7 '+(Date.now()/1000-r.at<=86400?'Current':'Expired'),row,r.cpr>=60?'sx-caption':'sx-warn');}
-  if(d.records.length)button('Delete all my shared CPR',fsCPRPanel,()=>{if(current()&&confirm('Delete your shared CPR rates?'))void fsLoadCPR({type:'erase',revision:d.revision});});
+  if(d.records.length)button('Delete all my shared CPR',fsCPRPanel,()=>{if(current()&&confirm('Disable automatic collection on this device and delete your shared CPR rates?')){fsCPRAutoSet(false);auto.checked=false;fsCPRAutoStatus.textContent='Automatic collection disabled.';void fsLoadCPR({type:'erase',revision:d.revision});}});
  }catch(e){if(current()){fsCPRPanel.replaceChildren();make('p',e.message||'CPR service unavailable.',fsCPRPanel,'sx-warn');button('Retry',fsCPRPanel,()=>void fsLoadCPR());}}
 }
 button('Manage my CPR',fsCPRSettings,()=>{fsCPRPanel.hidden=!fsCPRPanel.hidden;if(!fsCPRPanel.hidden)void fsLoadCPR();else{fsCPRRequest++;fsCPRPanel.replaceChildren();}});
