@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.28
+// @version      0.6.29
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.28';
+const fsVersion='0.6.29';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -6082,7 +6082,31 @@ function renderPreparationDashboard(parent,navigate){
  countdown.textContent=warTime(verified.war.startAt);void load();
  return {tick:()=>{if(!live())return;countdown.textContent=warTime(verified.war.startAt);if(!dirty&&!mutating&&Date.now()-last>=120000)void load();}};
 }
-function warWorkspaceSections(mode,personal,readiness,command){
+function renderWarCompetitionWorkspace(parent){
+ const shell=make('section',null,parent,'fs-war-competition-workspace');
+ const bar=make('div',null,shell,'sx-row');
+ make('h3','War competitions',bar);
+ const status=make('p','Loading ranked-war competitions...',shell,'sx-caption');status.setAttribute('role','status');
+ const host=make('div',null,shell);
+ const auth=session?.token,player=verified?.id,warId=verified?.war?.warId,epoch=featureEpoch;
+ let loading=false;
+ const fresh=()=>shell.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&featureEpoch===epoch&&session?.token===auth&&session.expires>Date.now()&&verified?.id===player&&verified?.war?.warId===warId&&warMode(verified.war)==='war'&&warWorkspaceActive()&&allowedFeature('competitions')&&verified.groups?.some(g=>g==='leadership'||g==='inner_circle');
+ const refresh=button('Refresh',bar,()=>void load());
+ async function load(){
+  if(!fresh()||loading)return;
+  loading=true;refresh.disabled=true;status.hidden=false;status.textContent='Loading verified war competitions...';status.className='sx-caption';
+  try{
+   const {data,me}=await loadFeatureRead('competitions',auth);
+   if(!fresh())return;
+   if(me?.id!==player||accessSignature(me)!==accessSignature(verified))throw Error('Faction access changed. Reopen war mode to refresh permissions.');
+   host.replaceChildren();renderCompetitions(host,data,me,auth,fresh,{warOnly:true,onSaved:()=>void load()});status.hidden=true;
+  }catch(e){if(fresh()){status.hidden=false;status.textContent=e.message||'Unable to load war competitions';status.className='sx-warn';}}
+  finally{loading=false;if(refresh.isConnected)refresh.disabled=false;}
+ }
+ void load();
+ return {refresh:load};
+}
+function warWorkspaceSections(mode,personal,readiness,command,warCompetitions=false){
  const active=mode==='war',sections=[{id:'mine',label:'My war',views:[['mine','My actions']]}];
  if(readiness||command){
   const views=active?[...(command?[['live','Live command']]:[]),...(readiness?[['attendance','Attendance'],['tactical','Tactical windows']]:[])]:[['prepDashboard','Dashboard'],['stacking','Stacking readiness'],['attendance','Attendance'],['opening','Opening strategy'],['tactical','Tactical windows']];
@@ -6090,6 +6114,7 @@ function warWorkspaceSections(mode,personal,readiness,command){
  }
  if(readiness)sections.push({id:'enemy',label:'Opposition',views:[['comparison','Comparison'],['enemies','Enemy roster'],['matchups','Matchups'],['activity','Activity'],['opponentHistory','Previous wars']]},{id:'skulls',label:'Targets',views:[['factionTargets','Faction assignments'],['skulls','Black Skulls']]});
  if(active&&(personal||command&&readiness))sections.push({id:'contribution',label:'Contribution',views:[...(command&&readiness?[['factionContribution','Faction contribution']]:personal?[['memberContribution','Faction contribution']]:[]),...(personal?[['myContribution','My contribution']]:[])]});
+ if(active&&warCompetitions)sections.push({id:'warCompetitions',label:'War competitions',views:[['warCompetitions','War competitions']]});
  return sections;
 }
 let warWorkspaceSelection=null;
@@ -6098,7 +6123,8 @@ function renderWarWorkspace(mode){
  featureTabs.hidden=true;featureBody.replaceChildren();renderedWarMode=mode;renderedWarId=verified.war.warId;
  const personal=verified.permissions.includes('war');
  const readinessAllowed=canViewWarReadiness(verified),commandAllowed=mode==='war'&&canViewWarCommand(verified);
- const sections=warWorkspaceSections(mode,personal,readinessAllowed,commandAllowed);
+ const warCompetitionAccess=mode==='war'&&allowedFeature('competitions')&&verified.groups?.some(g=>g==='leadership'||g==='inner_circle');
+ const sections=warWorkspaceSections(mode,personal,readinessAllowed,commandAllowed,warCompetitionAccess);
  const key=[verified.id,verified.war.warId,mode].join(':');
  if(warWorkspaceSelection?.key!==key)warWorkspaceSelection={key,section:mode==='war'&&commandAllowed||mode!=='war'&&readinessAllowed?'command':'mine',views:{}};
  const nav=make('nav',null,featureBody,'fs-war-workspace-nav');nav.setAttribute('aria-label','War workspace');
@@ -6165,17 +6191,18 @@ function renderWarWorkspace(mode){
   else if(view[0]==='myContribution'&&personal&&mode==='war')n.contribution=mountLazy(content,renderWarContribution);
   else if(view[0]==='factionContribution'&&commandAllowed&&readinessAllowed)n.contributionAll=mountLazy(content,p=>renderWarContribution(p,true));
   else if(view[0]==='memberContribution'&&personal&&mode==='war')n.contributionAll=mountLazy(content,p=>renderWarContribution(p,true,true));
+  else if(view[0]==='warCompetitions'&&warCompetitionAccess)n.warCompetitions=renderWarCompetitionWorkspace(content);
   ordersBox.open=mode==='war'&&view[0]==='mine';ordersBox.hidden=!ordersBox.open;
   if(scroll)panel.scrollTop=0;content.dataset.workspaceState='ready';
   tickWarWorkspace();
  }
  if(mode==='war'){
-  const memberWar=!readinessAllowed&&!commandAllowed;
+  const memberWar=!readinessAllowed&&!commandAllowed&&!warCompetitionAccess;
   if(memberWar)main.dataset.memberWar='true';
   const contributionView=sections.find(s=>s.id==='contribution')?.views[0]?.[0];
-  const pinned=(memberWar?[['mine','mine','My War'],['contribution',contributionView,'Contribution']]:[['mine','mine','My war'],['command','live','Command'],['enemy','enemies','Enemies'],['contribution',contributionView,'Contribution']]).filter(([id,v])=>sections.some(s=>s.id===id&&s.views.some(row=>row[0]===v)));
+  const pinned=(memberWar?[['mine','mine','My War'],['contribution',contributionView,'Contribution']]:[['mine','mine','My war'],['command','live','Command'],['enemy','enemies','Enemies'],['contribution',contributionView,'Contribution'],...(warCompetitionAccess?[['warCompetitions','warCompetitions','War competitions']]:[])]).filter(([id,v])=>sections.some(s=>s.id===id&&s.views.some(row=>row[0]===v)));
   const pinnedKeys=new Set(pinned.map(([id,v])=>id+':'+v));
-  for(const [id,v,label] of pinned){const control=button(label,main,()=>show(id,v));addNavigationIcon(control,({mine:'personal',command:'reports',enemy:'stats_all',skulls:'case_management',contribution:'leaderboard'})[id],label);buttons.set(id+':'+v,control);}
+  for(const [id,v,label] of pinned){const control=button(label,main,()=>show(id,v));addNavigationIcon(control,({mine:'personal',command:'reports',enemy:'stats_all',skulls:'case_management',contribution:'leaderboard',warCompetitions:'competitions'})[id],label);buttons.set(id+':'+v,control);}
   const secondary=sections.filter(section=>section.id!=='contribution'&&section.id!=='skulls').flatMap(section=>section.views.filter(([view])=>!pinnedKeys.has(section.id+':'+view)).map(([view,label])=>({section,view,label})));
   if(secondary.length||!memberWar&&allowedFeature('reports')){
    const more=make('details',null,nav,'fs-war-more');nav.insertBefore(more,sub);moreSummary=make('summary','More tools',more);moreSummary.setAttribute('aria-label','More war tools');
@@ -8377,14 +8404,19 @@ function renderChristmasEnrolmentPreview(parent,me,fresh,canManage=false){
   make('p','You will be able to review the actual challenge, rules, prize pool and privacy controls once enrolment is enabled.',card,'sx-caption');
  }
 }
-function renderCompetitions(parent,data,me,auth,fresh){
+function fsWarCompetitionMetric(metric){return ['ranked_war','ranked_war_respect','ranked_war_energy'].includes(metric)}
+function renderCompetitions(parent,data,me,auth,fresh,options={}){
  if(!Array.isArray(data?.competitions)||!Array.isArray(data.history))throw Error('Invalid competition response');
  const canManage=data.manage===true&&['inner_circle','leadership'].some(r=>me.groups?.includes(r))&&['reports','targets'].every(p=>me.permissions?.includes(p));
+ const warOnly=options.warOnly===true;
+ const competitions=warOnly?data.competitions.filter(c=>fsWarCompetitionMetric(c.metric)):data.competitions;
+ const competitionIds=new Set(competitions.map(c=>c.id));
  const host=make('section',null,parent,'fs-member-section');
- const openLanes=openCompetitionLanes(data.competitions);
- const prefs=fsViewState('competition-tab',()=>({tab:'overview',id:null}));let current=openLanes.find(c=>c.id===prefs.id)||openLanes[0]||null;
- const queue=data.competitions.filter(c=>c.status==='scheduled');
- const finished=data.competitions.filter(c=>c.status==='finished');
+ if(warOnly)make('p','Ranked-war competitions only. Gym and regular competitions remain in the normal dashboard.',host,'sx-caption');
+ const openLanes=openCompetitionLanes(competitions);
+ const prefs=fsViewState(warOnly?'war-competition-tab':'competition-tab',()=>({tab:'overview',id:null}));let current=openLanes.find(c=>c.id===prefs.id)||openLanes[0]||null;
+ const queue=competitions.filter(c=>c.status==='scheduled');
+ const finished=competitions.filter(c=>c.status==='finished');
  let standings=current?competitionStandingsFor(data,current.id):null;const career=data.career||{};
  const modeName=competitionScoringName;
  const scoreName=n=>Number.isFinite(n)?n.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked';
@@ -8393,13 +8425,14 @@ function renderCompetitions(parent,data,me,auth,fresh){
  let busy=false;
  async function save(body,control){
   if(!fresh()||!canManage||busy)return;
+  if(warOnly&&((body.type==='create'&&!fsWarCompetitionMetric(body.metric))||(body.id&&!competitionIds.has(body.id)))){actionNotice.textContent='Only ranked-war competitions can be managed here.';actionNotice.className='sx-warn';return;}
   busy=true;control.disabled=true;actionNotice.textContent='Saving...';
-  try{const r=await v3('competitions','PUT',auth,body);if(!fresh())return;if(!r?.competition&&!r?.saved&&!r?.payment)throw Error('Save not confirmed');prefs.tab='overview';void selectFeature('competitions',true);}
+  try{const r=await v3('competitions','PUT',auth,body);if(!fresh())return;if(!r?.competition&&!r?.saved&&!r?.payment)throw Error('Save not confirmed');prefs.tab='overview';if(warOnly)options.onSaved?.();else void selectFeature('competitions',true);}
   catch(e){if(!fresh())return;actionNotice.textContent=e.message||'Could not save competition';actionNotice.className='sx-warn';}
   finally{busy=false;if(control.isConnected)control.disabled=false;}
  }
  const nav=fsSubnav(host,'Competition sections','sx-tabs fs-period'),body=make('div',null,host,'fs-workspace-surface');
- const seasonalVisible=fsSeasonalContext().phase!=='off-season'&&!warWorkspaceActive();
+ const seasonalVisible=!warOnly&&fsSeasonalContext().phase!=='off-season'&&!warWorkspaceActive();
  const tabs=[['overview','Overview',drawOverview],...(seasonalVisible?[['christmas','Christmas',drawChristmas]]:[]),...(canManage?[['create','Create',drawCreate],['queue','Queue',drawQueue],['prizes','Prizes',drawPrizes],['delivery','Discord',drawDelivery]]:[]),['history','History',drawHistory]];
  function show(key){if(!fresh())return;const tab=tabs.find(t=>t[0]===key)||tabs[0];prefs.tab=tab[0];prefs.id=current?.id??null;body.replaceChildren();fsSelectTab(nav,tab[0]);tab[2](body);}
  for(const [key,label] of tabs){const b=button(label,nav,()=>show(key));b.dataset.tab=key;}
@@ -8465,7 +8498,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
     }else make('p','Full leaderboard shown below',lane,'sx-caption');
    }
   }
-  if(!current){emptyState(out,'No active competition',queue.length?'Next scheduled: '+queue[0].title+' / '+stamp(queue[0].startAt):'The Inner Circle has not scheduled a competition.');if(canManage)button('Create competition',out,()=>show('create'),'sx-primary');}
+  if(!current){emptyState(out,warOnly?'No active war competition':'No active competition',queue.length?'Next scheduled: '+queue[0].title+' / '+stamp(queue[0].startAt):warOnly?'No ranked-war competition has been started.':'The Inner Circle has not scheduled a competition.');if(canManage)button(warOnly?'Create war competition':'Create competition',out,()=>show('create'),'sx-primary');}
   else{
    const card=make('section',null,out,'sx-action fs-competition-feature');make('span',competitionLaneName(current),card,'sx-caption');make('h3',current.title,card,'fs-competition-title');
    fsCompetitionChallenge(card,competitionChallengeName(current.metric),modeName(current.mode,current.metric));
@@ -8528,13 +8561,15 @@ function renderCompetitions(parent,data,me,auth,fresh){
   renderChristmasEnrolmentPreview(out,me,fresh,canManage);
  }
  function drawCreate(out){
-  if(fsSeasonalContext().phase!=='off-season'&&!warWorkspaceActive())renderChristmasCompetitionPlanner(out,me,fresh,canManage);
-  const card=make('div',null,out,'sx-card');const heading=make('h3','Schedule a competition',card);
-  make('p','Choose the challenge separately from how scores are calculated. Training challenges pause when ranked war is matched.',card,'sx-caption');
+  if(warOnly&&!(data.launch?.ranked===true&&Number.isSafeInteger(data.rankedMatch?.warId)&&data.rankedMatch?.phase==='war')){emptyState(out,'No verified active ranked war','War competition creation requires an active verified ranked war and enabled ranked scoring.');return;}
+  if(!warOnly&&fsSeasonalContext().phase!=='off-season'&&!warWorkspaceActive())renderChristmasCompetitionPlanner(out,me,fresh,canManage);
+  const card=make('div',null,out,'sx-card');const heading=make('h3',warOnly?'Create War Competition':'Schedule a competition',card);
+  make('p',warOnly?'Only attacks in the current ranked war count. Gym and regular competitions are managed separately.':'Choose the challenge separately from how scores are calculated. Training challenges pause when ranked war is matched.',card,'sx-caption');
   const field=(label,type,value)=>{const l=make('label',label,card,'sx-field'),n=make('input',null,l);n.type=type;n.value=value;return n;};
-  const kind=caseSelect(card,'Competition type',[['practice','Practice - no cash prizes'],['regular','Regular competition']],'practice');
-  const title=field('Competition name','text','');title.maxLength=89;title.placeholder='Weekly Training Challenge';
-  fsReadableNotes(card,'Practice competitions',['Use actual member gym evidence and occupy the normal competition slot.','May post labelled Discord announcements.','Results do not count towards competitive career totals.']);
+  const kind=caseSelect(card,'Competition type',warOnly?[['practice','Practice - no cash prizes'],['regular','War competition with prizes']]:[['practice','Practice - no cash prizes'],['regular','Regular competition']],'practice');
+  const title=field('Competition name','text','');title.maxLength=89;title.placeholder=warOnly?'Ranked War Challenge':'Weekly Training Challenge';
+  if(warOnly)fsReadableNotes(card,'Ranked war competitions',['Only verified ranked-war combat evidence counts.','Discord announcements use the FactionStaxx bot, not gym competition webhooks.','Practice results do not count towards competitive career totals.']);
+  else fsReadableNotes(card,'Practice competitions',['Use actual member gym evidence and occupy the normal competition slot.','May post labelled Discord announcements.','Results do not count towards competitive career totals.']);
   const next=new Date(Math.ceil((Date.now()+60000)/3600000)*3600000).toISOString();
   const timingBox=make('section',null,card);timingBox.hidden=true;
   make('h4','When should the war competition run?',timingBox);
@@ -8547,10 +8582,10 @@ function renderCompetitions(parent,data,me,auth,fresh){
   const duration=caseSelect(card,'Duration',[['1','Daily - 1 day'],['7','Weekly - 7 days'],['30','Monthly - 30 days'],['custom','Custom']], '7');
   const custom=field('Custom duration (days)','number','7');custom.min='1';custom.max='90';custom.parentElement.hidden=true;duration.onchange=()=>syncTiming();
   const rankedEnabled=data.launch?.ranked===true&&Number.isSafeInteger(data.rankedMatch?.warId);
-  const metric=caseSelect(card,'Challenge',[['gym_energy','Energy used at the gym'],...(rankedEnabled?[['ranked_war','Successful ranked-war attacks'],['ranked_war_respect','Recorded ranked-war respect'],['ranked_war_energy','Ranked-war energy spent']]:[])],'gym_energy');
+  const metric=caseSelect(card,'Challenge',[...(warOnly?[]:[['gym_energy','Energy used at the gym']]),...(rankedEnabled?[['ranked_war','Successful ranked-war attacks'],['ranked_war_respect','Recorded ranked-war respect'],['ranked_war_energy','Ranked-war energy spent']]:[])],warOnly?'ranked_war':'gym_energy');
   const challengeHint=make('p','Counts energy actually spent on gym training from timestamped gym logs. Energy gained, attacking and refills do not count.',card,'sx-caption');
   const matchHint=make('p','',card,'sx-caption');matchHint.hidden=true;
-  const mode=caseSelect(card,'Scoring method',[['standard','Total energy trained (E)'],['handicap','Gym energy with automatic handicap'],['percentage','Percentage of expected gym energy'],['improvement','Improvement against gym baseline']], 'standard');
+  const mode=caseSelect(card,'Scoring method',warOnly?[['standard','Verified ranked-war activity']]:[['standard','Total energy trained (E)'],['handicap','Gym energy with automatic handicap'],['percentage','Percentage of expected gym energy'],['improvement','Improvement against gym baseline']], 'standard');
   const scoringHint=make('p','Adjusted modes require a verified 30-day baseline. Missing baselines remain unranked.',card,'sx-caption');
   const label=make('label','Prizes by finishing position (whole dollars, one per line)',card,'sx-field'),prizes=make('textarea',null,label);prizes.rows=4;prizes.placeholder='50000000\n30000000\n20000000';prizes.style.cssText='width:100%;background:var(--sx-card);color:inherit;padding:8px;border:1px solid var(--sx-border);border-radius:8px';
   const prizeType=caseSelect(card,'Prize type',data.itemPrizesEnabled===true?[['cash','Cash'],['items','Items']]:[['cash','Cash']],'cash');
@@ -8570,6 +8605,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
   const previewOutput=make('div',null,card,'sx-card');previewOutput.hidden=true;previewOutput.setAttribute('role','status');
   const draft=()=>{
    if(!requestId)requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+   if(warOnly&&!fsWarCompetitionMetric(metric.value))throw Error('Only ranked-war competitions can be created in war mode.');
    return competitionCreateBody({id:requestId,title:title.value,date:date.value,time:time.value,duration:duration.value,customDays:custom.value,metric:metric.value,mode:mode.value,timingPolicy:isRanked()&&data.launch?.rankedImmediateTiming===true?timingPolicy:'scheduled',warId:isRanked()?data.rankedMatch.warId:null,practice:kind.value==='practice',prizes:kind.value==='practice'?'':(prizeType.value==='items'?'':prizes.value),itemText:kind.value==='regular'&&prizeType.value==='items'?itemInput.value:''});
   };
   function invalidatePreview(){previewRevision++;previewOutput.hidden=true;previewOutput.replaceChildren();notice.textContent='';}
@@ -8619,7 +8655,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
  }
  function drawPrizes(out){
   make('h3','Outstanding prize payments',out);
-  const pending=Array.isArray(data.outstandingPrizes)?data.outstandingPrizes:[];
+  const pending=(Array.isArray(data.outstandingPrizes)?data.outstandingPrizes:[]).filter(p=>!warOnly||competitionIds.has(p.competition));
   featureCard(out,'Outstanding total (listed)',competitionMoney(pending.reduce((a,b)=>a+b.prize,0)));
   make('p','Send money in Torn separately. Mark paid only after confirming the transfer.',out,'sx-caption');
   if(!pending.length)emptyState(out,'No outstanding prizes','Verified prize obligations will appear here.');
@@ -8628,6 +8664,17 @@ function renderCompetitions(parent,data,me,auth,fresh){
  }
  function drawDelivery(out){
   if(!canManage)return;
+  if(warOnly){
+   make('h3','Ranked-war Discord bot',out);
+   make('p','Ranked-war announcements, leaderboards and final results use the FactionStaxx Discord bot. Gym competition webhooks remain separate.',out,'sx-caption');
+   const items=(Array.isArray(data.outstandingItems)?data.outstandingItems:[]).filter(p=>competitionIds.has(p.competition));
+   if(items.length){make('h3','Outstanding war item prizes',out);for(const p of items){const card=make('div',null,out,'sx-card');make('strong',p.title,card);link('Player '+p.player,'profiles.php?XID='+p.player,card);make('p',competitionItemText(p.items),card);const b=button('Mark items sent',card,()=>{if(fresh()&&confirm('Confirm items sent to player '+p.player+'?'))void save({type:'mark_item_paid',id:p.competition,player:p.player},b);},'sx-primary');}}
+   const issues=(Array.isArray(data.deliveryIssues)?data.deliveryIssues:[]).filter(i=>competitionIds.has(i.competition));
+   make('h3','War competition delivery review',out);
+   if(!issues.length)emptyState(out,'No unresolved bot deliveries','Uncertain sends are not retried automatically.');
+   for(const issue of issues){const card=make('div',null,out,'sx-card');make('strong',issue.title,card);make('p',issue.eventKey+' / '+issue.state+' / '+stamp(issue.updatedAt),card,'sx-caption');const actions=make('div',null,card,'sx-tabs');for(const [decision,label,question] of [['retry','Retry','I checked Discord and confirmed this message was not posted. Retry?'],['skip','Skip','Close this delivery without sending another message?']]){const b=button(label,actions,()=>{if(fresh()&&confirm(question))void save({type:'resolve_delivery',id:issue.competition,eventKey:issue.eventKey,decision,confirmed:true,expectedUpdatedAt:issue.updatedAt},b);});}}
+   return;
+  }
   const launch=data.launch;
   const setup=make('div',null,out,'sx-card');make('h3','Competition launch controls',setup);
   if(!launch)make('p','Launch configuration is not reported by this Worker version.',setup,'sx-warn');
@@ -8654,6 +8701,12 @@ function renderCompetitions(parent,data,me,auth,fresh){
   }
  }
  function drawHistory(out){
+  if(warOnly){
+   make('h3','Completed war competitions',out);
+   if(!finished.length)emptyState(out,'No completed war competitions','Completed ranked-war competitions will be listed here.');
+   for(const c of finished){const d=make('details',null,out,'sx-card');make('summary',c.title+' / '+(c.itemPrizes?.length?'Item prizes':competitionMoney(c.allocated)),d);if(canManage)completionCard(d,c);}
+   return;
+  }
   make('h3','Your competition career',out);
   make('p','Practice results remain in history but are excluded from career totals.',out,'sx-caption');
   const grid=make('div',null,out,'sx-grid');
