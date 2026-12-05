@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.32
+// @version      0.6.33
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.32';
+const fsVersion='0.6.33';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -8477,6 +8477,28 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   }catch(e){if(!fresh())return;report(e.message||'Could not save competition',true);}
   finally{busy=false;if(control.isConnected)control.disabled=false;}
  }
+ // Manual requests recalculate only existing captured attack evidence; no
+ // direct Torn API calls, invented winners, or modifications to prize records.
+ async function requestWarLeaderboard(post,control){
+  if(!fresh()||!warOnly||!canManage||!current||current.status!=='active'||busy)return;
+  busy=true;control.disabled=true;actionNotice.textContent=post?'Requesting a fresh leaderboard and Discord post...':'Recalculating from captured war attacks...';actionNotice.className='sx-caption';
+  try{
+   const response=await v3('competitions','PUT',auth,{type:'refresh_leaderboard',id:current.id,post});
+   if(!fresh())return;
+   const result=response?.leaderboardRefresh;
+   if(!result)throw Error('Leaderboard refresh was not confirmed');
+   if(result.status==='no-evidence'){actionNotice.textContent='No captured war-attack standings yet. Check evidence collection.';actionNotice.className='sx-warn';return;}
+   if(result.status!=='ok'||result.competitionId!==current.id)throw Error('The active war competition changed. Refresh the page.');
+   const previous=competitionStandingsFor(data,current.id)||{};
+   const preview={...previous,asOf:result.asOf,rankings:result.rankings,unrankedCount:result.unrankedCount,provisionalIds:result.rankings.filter(r=>r.partial).map(r=>r.id),mine:result.rankings.find(r=>r.id===me.id)||null};
+   data.standingsByCompetition??={};data.standingsByCompetition[current.id]=preview;standings=preview;
+   const outcome=post?(result.queued?'Discord leaderboard post queued.':result.postCooldownSeconds?'Already requested. Next Discord post in '+result.postCooldownSeconds+' seconds.':'Discord post could not be queued.'):'Leaderboard loaded.';
+   actionNotice.textContent=outcome+' Snapshot '+stamp(result.asOf)+'. '+(result.refreshed?'Recalculated from captured evidence.':'Recent snapshot reused (2-minute cooldown).')+' Torn collection may lag.';
+   actionNotice.className=post&&!result.queued?'sx-warn':'sx-good';
+   if(!post)show('overview');
+  }catch(e){if(fresh()){actionNotice.textContent=e.message||'Leaderboard request failed';actionNotice.className='sx-warn';}}
+  finally{busy=false;if(control.isConnected)control.disabled=false;}
+ }
  const nav=fsSubnav(host,'Competition sections','sx-tabs fs-period'),body=make('div',null,host,'fs-workspace-surface');
  const seasonalVisible=!warOnly&&fsSeasonalContext().phase!=='off-season'&&!warWorkspaceActive();
  const tabs=[['overview','Overview',drawOverview],...(seasonalVisible?[['christmas','Christmas',drawChristmas]]:[]),...(canManage?[['create','Create',drawCreate],['queue','Queue',drawQueue],['prizes','Prizes',drawPrizes],['delivery','Discord',drawDelivery]]:[]),['history','History',drawHistory]];
@@ -8530,6 +8552,11 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   });
  }
  function drawOverview(out){
+  if(warOnly&&canManage&&current?.status==='active'){
+   const controls=make('div',null,out,'sx-tabs');
+   button('Refresh leaderboard',controls,()=>void requestWarLeaderboard(false,controls.querySelector('button')),'sx-primary');
+   make('p','Recalculates verified scores from collected attack logs. Shared 2-minute cooldown; no Torn API calls.',out,'sx-caption');
+  }
   if(openLanes.length>1){
    make('h3','Competition lanes',out);
    for(const c of openLanes){
@@ -8714,6 +8741,11 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   if(warOnly){
    make('h3','Ranked-war Discord bot',out);
    make('p','Ranked-war announcements, leaderboards and final results use the FactionStaxx Discord bot. Gym competition webhooks remain separate.',out,'sx-caption');
+   if(current?.status==='active'){
+    const controls=make('div',null,out,'sx-tabs');
+    const post=button('Refresh and post leaderboard',controls,()=>{if(fresh()&&confirm('Post the latest ranked-war leaderboard in the faction Discord channel?'))void requestWarLeaderboard(true,post);},'sx-primary');
+    make('p','Posts a verified-evidence snapshot, not live Torn API scores. 2-minute shared cooldown; older manual posts are replaced.',out,'sx-caption');
+   }
    const items=(Array.isArray(data.outstandingItems)?data.outstandingItems:[]).filter(p=>competitionIds.has(p.competition));
    if(items.length){make('h3','Outstanding war item prizes',out);for(const p of items){const card=make('div',null,out,'sx-card');make('strong',p.title,card);link('Player '+p.player,'profiles.php?XID='+p.player,card);make('p',competitionItemText(p.items),card);const b=button('Mark items sent',card,()=>{if(fresh()&&confirm('Confirm items sent to player '+p.player+'?'))void save({type:'mark_item_paid',id:p.competition,player:p.player},b);},'sx-primary');}}
    const issues=(Array.isArray(data.deliveryIssues)?data.deliveryIssues:[]).filter(i=>competitionIds.has(i.competition));
