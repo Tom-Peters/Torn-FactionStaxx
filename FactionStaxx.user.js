@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.39
+// @version      0.6.40
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,8 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.40: Space-aware, out-of-flow page FFScouter badges; compact and minimal fallbacks.
+// Release 0.6.39: Clarify war-wide fight history and stabilize enemy sorting.
 // Release 0.6.38: War-specific locally saved personal fight history with incremental markers and previous-war recall.
 // Release 0.6.37: Explain personal attack history loading and API errors in expanded war rows.
 // Release 0.6.36: Restore compact single-line war roster without reverting unique countries or status clarity.
@@ -26,7 +28,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.39';
+const fsVersion='0.6.40';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -10445,24 +10447,131 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   }catch(e){if(live()){fsFFError=fsFFSafeError(e);fsFFNext=Date.now()+300000;}}
   finally{fsFFBusy=false;if(fsCombatAllowed()&&fsCombatPref('ff'))fsSyncCombat(false);}
  }
- function fsClearFFBadges(){for(const b of fsFFBadges.values())b.node.remove();fsFFBadges.clear();}
+ // Page badges are overlays in verified free space, not extra native row content.
+ // The dedicated war list retains its own FFS/BSE chips.
+ function fsPageBadgeGap(anchor,right,obstacles,top,bottom){
+  const left=anchor.right+4;
+  for(const r of obstacles){
+   if(r.bottom<=top||r.top>=bottom||r.right<=left||r.width<=0||r.height<=0)continue;
+   right=Math.min(right,r.left<=left?left:r.left-3);
+  }
+  return Math.max(0,Math.floor(right-left));
+ }
+ function fsPageBadgeFit(space,full,compact){
+  if(space>=full)return {mode:'full',width:full};
+  if(space>=compact)return {mode:'compact',width:compact};
+  if(space>=16)return {mode:'minimal',width:16};
+  return null;
+ }
+ function fsPageBadgeBounds(a,rect,vw,vh,styles){
+  let right=vw-4,topLimit=0,bottomLimit=vh;const obstacles=[];
+  for(let child=a,parent=a.parentElement;parent&&parent!==document.body;child=parent,parent=parent.parentElement){
+   const p=parent.getBoundingClientRect();
+   let style=styles.get(parent);if(!style){style=getComputedStyle(parent);styles.set(parent,style);}
+   const clipX=/hidden|clip|scroll|auto/.test(style.overflowX),clipY=/hidden|clip|scroll|auto/.test(style.overflowY);
+   if(clipX)right=Math.min(right,p.right-2);
+   if(clipY){topLimit=Math.max(topLimit,p.top);bottomLimit=Math.min(bottomLimit,p.bottom);}
+   // A non-inline containing box is a conservative column boundary.
+   if(!/^(inline|contents)$/.test(style.display)&&p.width>rect.width+2&&p.right>=rect.right-1)right=Math.min(right,p.right-2);
+   if(right<=rect.right+4)break;
+   for(const sibling of parent.children){
+    if(sibling===child||sibling.classList.contains('fs-page-bse'))continue;
+    const r=sibling.getBoundingClientRect();
+    if(r.bottom>rect.top&&r.top<rect.bottom&&r.right>rect.right)obstacles.push(r);
+   }
+   // Direct text is native content too (e.g. a score after the player name).
+   for(const n of parent.childNodes)if(n.nodeType===3&&n.textContent.trim()){
+    const range=document.createRange();range.selectNodeContents(n);
+    for(const r of range.getClientRects())if(r.bottom>rect.top&&r.top<rect.bottom&&r.right>rect.right)obstacles.push(r);
+   }
+  }
+  return {right,topLimit,bottomLimit,obstacles};
+ }
+ let fsPageBadgeFrame=null,fsPageBadgeOpen=null,fsPageBadgeMeasure=null;
+ function fsPageBadgeWidths(view){
+  if(!fsPageBadgeMeasure)fsPageBadgeMeasure=document.createElement('canvas').getContext('2d');
+  const measure=(t,bold)=>{if(!fsPageBadgeMeasure)return t.length*8;fsPageBadgeMeasure.font=(bold?'700 ':'400 ')+'11px system-ui';return fsPageBadgeMeasure.measureText(t).width;};
+  const compact=view.fair.replace(/^FFS /,'');
+  return {compact,fullWidth:Math.ceil(measure(view.fair,true)+measure(view.total,false))+22,compactWidth:Math.max(24,Math.ceil(measure(compact,true))+12)};
+ }
+ function fsClosePageBadge(){
+  if(!fsPageBadgeOpen)return;
+  fsPageBadgeOpen.detail.hidden=true;fsPageBadgeOpen.control.setAttribute('aria-expanded','false');fsPageBadgeOpen=null;
+ }
+ function fsRemovePageBadge(b){
+  if(fsPageBadgeOpen===b)fsClosePageBadge();
+  b.node.remove();
+ }
+ function fsClearFFBadges(){fsClosePageBadge();for(const b of fsFFBadges.values())fsRemovePageBadge(b);fsFFBadges.clear();}
+ function fsPageBadgePopup(b){
+  if(b.node.hidden)return;
+  const r=b.node.getBoundingClientRect(),vw=document.documentElement.clientWidth,vh=window.innerHeight;
+  const width=Math.min(280,vw-16);if(width<40)return;
+  b.detail.style.width=width+'px';
+  b.detail.style.maxHeight=Math.max(48,Math.min(260,vh-24))+'px';
+  b.detail.style.left=Math.max(8,Math.min(r.left,vw-width-8))+'px';
+  const height=b.detail.getBoundingClientRect().height;
+  b.detail.style.top=Math.max(8,Math.min(r.bottom+6+height<=vh-8?r.bottom+6:r.top-height-6,vh-height-8))+'px';
+ }
+ function fsLayoutPageBadges(){
+  if(document.hidden)return;
+  const vw=document.documentElement.clientWidth,vh=window.innerHeight,styles=new Map(),placed=[],plans=[];
+  for(const [a,b] of fsFFBadges){
+   if(!a.isConnected||!fsCombatTarget(fsCombatPlayerId(a))||fsCombatPlayerId(a)!==b.id||a.closest('.faction-war li.your,.wsnw-enhanced,.fsnw-enhanced')){plans.push({b});continue;}
+   const r=a.getBoundingClientRect();
+   if(!b.view||r.width<=0||r.height<12||r.left<0||r.right>=vw||r.top<0||r.bottom>vh){plans.push({b});continue;}
+   const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+   if(!hit||(!a.contains(hit)&&!hit.contains(a))){plans.push({b});continue;}
+   const h=Math.min(24,Math.floor(r.height)),top=r.top+(r.height-h)/2,bottom=top+h;
+   const bounds=fsPageBadgeBounds(a,r,vw,vh,styles);
+   if(top<bounds.topLimit||bottom>bounds.bottomLimit){plans.push({b});continue;}
+   const space=fsPageBadgeGap(r,bounds.right,[...bounds.obstacles,...placed],top,bottom);
+   const widths=b.widths,fit=fsPageBadgeFit(space,widths.fullWidth,widths.compactWidth);
+   if(!fit){plans.push({b});continue;}
+   const left=r.right+4;
+   const rect={left,top,right:left+fit.width,bottom,width:fit.width,height:h};
+   // Refuse a gap that is occupied by a different topmost native element,
+   // including floating overlays or a second absolutely positioned player.
+   const gapHit=document.elementFromPoint(left+fit.width/2,top+h/2);
+   if(gapHit&&!gapHit.closest('.fs-page-bse')&&!gapHit.contains(a)&&!a.parentElement?.contains(gapHit)){plans.push({b});continue;}
+   placed.push(rect);plans.push({b,rect,fit});
+  }
+  // Read first, then write: no native layout churn during scroll or refresh.
+  for(const {b,rect,fit} of plans){
+   if(!fit){if(fsPageBadgeOpen===b)fsClosePageBadge();b.node.hidden=true;continue;}
+   b.node.dataset.layout=fit.mode;
+   const fair=fit.mode==='full'?b.view.fair:fit.mode==='compact'?b.widths.compact:'F';
+   if(b.ffs.textContent!==fair)b.ffs.textContent=fair;
+   b.node.style.left=rect.left+'px';b.node.style.top=rect.top+'px';b.node.style.width=rect.width+'px';b.node.style.height=rect.height+'px';
+   b.node.hidden=false;
+  }
+  if(fsPageBadgeOpen)fsPageBadgePopup(fsPageBadgeOpen);
+ }
+ function fsQueuePageBadgeLayout(){
+  if(fsPageBadgeFrame!==null||document.hidden||!fsFFBadges.size)return;
+  fsPageBadgeFrame=requestAnimationFrame(()=>{fsPageBadgeFrame=null;fsLayoutPageBadges();});
+ }
  function fsSyncFFBadges(fetchData){
   if(!fsCombatAllowed()||!fsCombatPref('ff')||document.getElementById('ws-page-bse-style')){fsClearFFBadges();return;}
   const attack=/^\/attack(?:\.php)?$/i.test(location.pathname)||(new URLSearchParams(location.search).get('sid')||'').toLowerCase().startsWith('attack');
   const links=attack?[]:[...document.querySelectorAll('a[href*="profiles.php" i]')].filter(a=>fsCombatTarget(fsCombatPlayerId(a))&&fsCombatName(a)&&a.getClientRects().length&&!a.nextElementSibling?.classList.contains('ws-page-bse')&&!a.closest('.faction-war li.your,.wsnw-enhanced,.fsnw-enhanced')).slice(0,1000);
   const live=new Set(links),ids=[];
-  for(const [a,b] of fsFFBadges)if(!live.has(a)||!fsCombatTarget(b.id)||fsCombatPlayerId(a)!==b.id){b.node.remove();fsFFBadges.delete(a);}
+  for(const [a,b] of fsFFBadges)if(!live.has(a)||!fsCombatTarget(b.id)||fsCombatPlayerId(a)!==b.id){fsRemovePageBadge(b);fsFFBadges.delete(a);}
   for(const a of links){const id=fsCombatPlayerId(a);if(!fsCombatTarget(id))continue;let b=fsFFBadges.get(a);
    if(!b){const node=document.createElement('span'),control=document.createElement('button'),detail=document.createElement('small'),ffs=document.createElement('span'),total=document.createElement('span');
-    node.className='fs-page-bse';ffs.className='fs-page-ffs';total.className='fs-page-total';control.type='button';control.append(ffs,total);control.setAttribute('aria-expanded','false');detail.hidden=true;
-    control.onclick=e=>{e.preventDefault();e.stopPropagation();detail.hidden=!detail.hidden;control.setAttribute('aria-expanded',String(!detail.hidden));};
-    node.append(control,detail);a.insertAdjacentElement('afterend',node);b={node,id,control,detail,ffs,total};fsFFBadges.set(a,b);}
+    node.className='fs-page-bse';node.hidden=true;ffs.className='fs-page-ffs';total.className='fs-page-total';control.type='button';control.append(ffs,total);control.setAttribute('aria-expanded','false');detail.hidden=true;
+    b={node,id,control,detail,ffs,total};fsFFBadges.set(a,b);
+    control.onclick=e=>{e.preventDefault();e.stopPropagation();if(!a.isConnected||fsCombatPlayerId(a)!==b.id||!fsCombatTarget(b.id)){fsRemovePageBadge(b);fsFFBadges.delete(a);return;}const wasOpen=fsPageBadgeOpen===b;fsClosePageBadge();if(!wasOpen){fsPageBadgeOpen=b;detail.hidden=false;control.setAttribute('aria-expanded','true');fsPageBadgePopup(b);}};
+    node.append(control,detail);document.body.append(node);}
    const view=fsFFPresentation(fsFFEstimate(id),Date.now(),validApiKey(fsFFKey()),fsFFError);
-   if(b.ffs.textContent!==view.fair)b.ffs.textContent=view.fair;if(b.total.textContent!==view.total)b.total.textContent=view.total;b.ffs.dataset.band=view.band;b.node.dataset.stale=String(view.stale);
-   if(b.detail.textContent!==view.detail)b.detail.textContent=view.detail;b.control.setAttribute('aria-label',view.fair+' / '+view.total+' for '+a.textContent.trim()+'. '+view.band+'. Tap for details.');
-   if(b.node.previousElementSibling!==a)a.insertAdjacentElement('afterend',b.node);
+   if(!b.view||b.view.fair!==view.fair||b.view.total!==view.total)b.widths=fsPageBadgeWidths(view);
+   b.view=view;
+   if(b.total.textContent!==view.total)b.total.textContent=view.total;b.ffs.dataset.band=view.band;b.node.dataset.stale=String(view.stale);
+   const info=view.fair+' | '+view.total+'. '+view.detail;
+   if(b.detail.textContent!==info)b.detail.textContent=info;b.control.setAttribute('aria-label',view.fair+' / '+view.total+' for '+a.textContent.trim()+'. '+view.band+'. Tap for details.');
    const rect=a.getBoundingClientRect();if(rect.bottom>=-300&&rect.top<window.innerHeight+600)ids.push(id);
   }
+  fsQueuePageBadgeLayout();
   if(fetchData)void fsFetchCombatFF(ids);
  }
 
@@ -11969,7 +12078,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
 .fsnw-previous-war-row strong{font-weight:700;color:#e5f3ff}
 .fsnw-previous-war-row span{color:#a8e0ff;text-align:right}
 
-`;document.head.append(fsCombatCSS);
+ `;fsCombatCSS.textContent+='\n.fs-page-bse{position:fixed!important;display:block!important;float:none!important;margin:0!important;padding:0!important;max-width:none!important;box-sizing:border-box!important;z-index:5;pointer-events:none;font:11px/1.2 system-ui!important}.fs-page-bse[hidden]{display:none!important}.fs-page-bse>button{position:static!important;display:flex!important;align-items:stretch!important;box-sizing:border-box!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:100%!important;margin:0!important;padding:0!important;overflow:hidden!important;white-space:nowrap;pointer-events:auto;touch-action:manipulation}.fs-page-bse .fs-page-ffs,.fs-page-bse .fs-page-total{display:flex!important;align-items:center;justify-content:center;min-width:0;box-sizing:border-box;padding:0 3px!important;line-height:1!important;white-space:nowrap}.fs-page-bse .fs-page-ffs{flex:1 0 auto}.fs-page-bse .fs-page-total{flex:1 0 auto}.fs-page-bse[data-layout=compact] .fs-page-total,.fs-page-bse[data-layout=minimal] .fs-page-total{display:none!important}.fs-page-bse[data-layout=compact] .fs-page-ffs,.fs-page-bse[data-layout=minimal] .fs-page-ffs{border-right:0!important;padding:0 2px!important}.fs-page-bse[data-layout=minimal] .fs-page-ffs{font-size:10px}.fs-page-bse small:not([hidden]){position:fixed!important;z-index:6;box-sizing:border-box;max-width:calc(100vw - 16px);overflow:auto;border:1px solid #416584;border-radius:6px;box-shadow:0 4px 14px #0009;pointer-events:auto;font:12px/1.45 system-ui!important}.fs-page-bse small[hidden]{display:none!important}';document.head.append(fsCombatCSS);
  // Keep native roster rendering responsive without increasing API polling.
  // The signature excludes our injected rows and ignores order-only mutations.
  let fsNativeSignature='',fsNativePaintAt=0,fsTacticalFrame=null,fsTacticalForce=false;
@@ -12009,8 +12118,15 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  fsTacticalObserver.observe(document.body,{childList:true,subtree:true,characterData:true});
  setInterval(()=>{if(!document.hidden){fsSyncChainBubble();fsPaintChainClock(Date.now());}},1000);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){fsDisconnectNativeChain();fsNativeChainSearchAt=0;}else{fsNativeChainSearchAt=0;fsPaintChainClock(Date.now());fsQueueLiveTacticalRefresh();void pollWarAdvice();}});
- const fsCombatLinkObserver=new MutationObserver(records=>{for(const record of records){const a=record.target,b=fsFFBadges.get(a);if(b&&(!fsCombatTarget(fsCombatPlayerId(a))||fsCombatPlayerId(a)!==b.id)){b.node.remove();fsFFBadges.delete(a);}}});
+ const fsCombatLinkObserver=new MutationObserver(records=>{for(const record of records){const a=record.target,b=fsFFBadges.get(a);if(b&&(!fsCombatTarget(fsCombatPlayerId(a))||fsCombatPlayerId(a)!==b.id)){fsRemovePageBadge(b);fsFFBadges.delete(a);}}});
  fsCombatLinkObserver.observe(document.body,{subtree:true,attributes:true,attributeFilter:['href']});
+ window.addEventListener('scroll',fsQueuePageBadgeLayout,{capture:true,passive:true});
+ window.addEventListener('resize',fsQueuePageBadgeLayout,{passive:true});
+ window.visualViewport?.addEventListener('resize',fsQueuePageBadgeLayout,{passive:true});
+ document.addEventListener('pointerdown',e=>{if(fsPageBadgeOpen&&!fsPageBadgeOpen.node.contains(e.target))fsClosePageBadge();},true);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')fsClosePageBadge();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)fsClosePageBadge();else fsQueuePageBadgeLayout();});
+
  setInterval(fsTickNativeCombat,500);
  setInterval(()=>fsSyncCombat(),3000);
  window.addEventListener('hashchange',()=>{fsSyncCombat();fsQueueLiveTacticalRefresh();});
