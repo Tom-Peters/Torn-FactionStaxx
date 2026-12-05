@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.8
+// @version      0.6.9
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.8';
+const fsVersion='0.6.9';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -808,14 +808,14 @@ async function saveBrowserKey(){
  if(typeof GM_setValue!=='function'||typeof GM_getValue!=='function'){keyStatus.textContent='Private userscript storage unavailable. Check Tampermonkey permissions or update your userscript manager.';return}
  keySaving=true;keySave.disabled=true;keyRemove.disabled=true;keyInput.disabled=true;keyStatus.textContent='Checking your account with Torn\u2026';
  try{
-  const [basic,member]=await Promise.all([tornRead('basic',candidate),tornRead('faction',candidate)]);
+  const basic=await tornRead('basic',candidate),member=await tornRead('faction',candidate);
   const result=identityFrom(basic,member);
   if(!result){keyStatus.textContent='Torn account could not be verified. Check your key permissions.';return}
   if(!result.member){keyStatus.textContent='This API key does not belong to a current member of this faction.';return}
   try{GM_setValue(browserKeySlot,candidate);if(readBrowserKey()!==candidate)throw Error('Storage verification failed')}catch{keyStatus.textContent='Could not save your key in private userscript storage.';return}
   keyInput.value='';keyStatus.textContent='API key verified and saved. Reconnecting\u2026';
   resetBrowserSession();location.reload();
- }catch{keyStatus.textContent='Could not verify the API key. Check its permissions and try again.'}
+ }catch(e){keyStatus.textContent=e?.cooldownActive||e?.apiCode===5||e?.apiCode===14||e?.status===429?'Torn API temporarily rate limited. Retry after the cooldown.':'Could not verify the API key. Check its permissions and try again.'}
  finally{keySaving=false;keySave.disabled=false;keyRemove.disabled=false;keyInput.disabled=false}
 }
 function removeBrowserKey(){
@@ -831,9 +831,10 @@ let identityWarning='',lastWarDataAt=0,ordersLastAt=0;
 function lastWarUpdateLabel(){return lastWarDataAt>0?new Date(lastWarDataAt).toISOString().slice(11,16)+' TCT':'unknown';}
 function updateReliabilityUI(){
  const valid=identity?.member&&verified?.id===identity.id&&session?.expires>Date.now();
- const show=!!(identityWarning&&valid),war=show&&warWorkspaceActive();
+ const cooling=fsTornCooldownUntil()>Date.now();
+ const show=!!((identityWarning||cooling)&&valid),war=show&&warWorkspaceActive();
  reliabilityNotice.hidden=!show;barRetryNotice.hidden=!show;
- reliabilityNotice.textContent=show?'Temporary API issue: '+identityWarning+'. '+(war?'Cached war information last verified '+lastWarUpdateLabel()+'. Not live; target availability may have changed.':'Existing verified session remains valid.')+' Retrying automatically.':'';
+ reliabilityNotice.textContent=show?'Temporary API issue: '+(identityWarning||'Torn API cooldown')+'. '+(war?'Cached war information last verified '+lastWarUpdateLabel()+'. Not live; target availability may have changed.':'Existing verified session remains valid.')+' Retrying automatically.':'';
  barRetryNotice.textContent=show?(war?'Cached '+lastWarUpdateLabel():'Retrying'):'';
  barRetryNotice.title=reliabilityNotice.textContent;
 }
@@ -874,9 +875,10 @@ function fsPaintIdentityCooldown(){
   identityName.textContent='Account verification delayed';
   identityNote.textContent='Torn API temporarily rate limited. Automatic retry in '+fsCooldownLabel(remaining)+'.';
  }
- if(fsCooldownWasActive&&!cooling){updateConnectionStatus();if(!identity&&!recognizing&&!connecting)void recognize();}
+ const ended=fsCooldownWasActive&&!cooling;
  fsCooldownWasActive=cooling;
- updateConnectionStatus();
+ updateConnectionStatus();updateReliabilityUI();
+ if(ended&&!recognizing&&!connecting&&(!identity||!verified||Date.now()-identityCheckedAt>=300000||gymWithdrawalPending(identity.id)))void recognize();
 }
 const consentFor=id=>{try{return localStorage.getItem('factionstaxx-consent-'+id)===SESSION_POLICY}catch{return false}};
 const gymChoice=id=>{try{return localStorage.getItem('factionstaxx-gym-consent-'+id)}catch{return null}};
@@ -1120,7 +1122,7 @@ async function v3Request(route,method,auth,body){
  try{
   const res=await workerHttp(V3+route,method,{Authorization:(route==='session'?'ApiKey ':'Bearer ')+auth,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},body?JSON.stringify(body):undefined);
   const data=res.data;
-  if(!res.ok){const e=Error(data?.error||'Faction service unavailable');e.status=res.status;throw e}
+  if(!res.ok){const e=Error(data?.error||'Faction service unavailable');e.status=res.status;if(route==='session'&&(e.status===429||/rate limit|too many requests/i.test(e.message))){e.apiCode=5;fsTornRecordLimit(e);}throw e}
   if(method==='GET'&&/^war-/.test(route)&&session?.token===auth&&verified?.war?.warId){lastWarDataAt=Date.now();if(identityWarning)updateReliabilityUI();}
   return data;
  }finally{if(background)finishBackgroundWorkerRead();}
@@ -1159,7 +1161,7 @@ async function connect(force=false){
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
    const liveResourceDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&(resourceConsentFor(memberId)||activityConsentFor(memberId))&&Date.now()-lastSessionAttempt>=5*60000;
    if(!fsTornCooldownUntil()){
-    if(gymWithdrawalPending(memberId)||old.expires<=Date.now()+300000||(force&&Date.now()-lastSessionAttempt>=120000))d=null;
+    if(gymWithdrawalPending(memberId)||(force&&Date.now()-lastSessionAttempt>=120000)||old.expires<=Date.now()+300000)d=null;
     else if((overdue||liveResourceDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
    }
   }
