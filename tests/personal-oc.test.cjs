@@ -28,3 +28,14 @@ test('personal progression distinguishes captured history from current eligible 
  assert.match(body,/not a Torn OC XP measurement/);
  assert.doesNotThrow(()=>new Function(source));
 });
+
+test('personal profitability is explicitly hypothetical, private and does not override the allocation',()=>{
+ const body=source.slice(source.indexOf('function renderPersonalOC('),source.indexOf('function renderOCIntel('));
+ assert.match(body,/My OC profitability/);
+ assert.match(body,/data\.profitability/);
+ assert.match(body,/Not actual income or net profit/);
+ assert.match(body,/minimum 60% current role CPR still applies/);
+ assert.match(body,/Reward records/);
+ assert.doesNotMatch(body,/\b(fetch|XMLHttpRequest|v3)\s*\(/);
+ assert.doesNotThrow(()=>new Function(source));
+});
