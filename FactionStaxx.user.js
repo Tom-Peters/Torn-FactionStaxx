@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.43
+// @version      0.6.44
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.44: Show remaining respect to win in the compact ranked-war score bar.
 // Release 0.6.43: Compact dual FFS/BSE values and native inline badges in prose and events.
 // Release 0.6.42: Anchor page badges to native scrolling rows and retain placement during scroll.
 // Release 0.6.41: Recover FFS badges in narrow name cells using actual content and multi-direction placement.
@@ -31,7 +32,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.43';
+const fsVersion='0.6.44';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -10783,7 +10784,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   barHint.textContent='Checking faction server';barHint.title='Last known readings, not a live target recommendation.';
   setWarBarCell('drug','Drug',Number.isFinite(drug?.value)?warStackSummary({drugReadyAt:drug.value},now).drug:'Unknown');
   setWarBarCell('objectives','Energy remaining','Unknown',true);setWarBarCell('reset','Verified matches','Unknown',true);barCompCell.hidden=true;fsWarCompetitionPosition.hidden=true;fsCombatControls.hidden=true;
-  fsScoreUs.textContent=score?'Us '+fmt(score.ours):'Us ?';fsScoreThem.textContent=score?'Them '+fmt(score.theirs):'Them ?';fsScoreLead.textContent=score?(score.gap>0?'+':'')+fmt(score.gap):'Unknown';
+  fsScoreUs.textContent=score?'Us '+fmt(score.ours):'Us ?';fsScoreThem.textContent=score?'Them '+fmt(score.theirs):'Them ?';fsPaintScoreNeeded(score,end&&end.ours===score?.ours&&end.theirs===score?.theirs&&(end.nextDecay===null||end.nextDecay>now)?end:null,true);
   fsScoreMeter.hidden=true;fsLiveEnergyMeter.hidden=true;
   const show=n=>Number.isFinite(n)&&n>=0?'~'+fmt(n)+' E':'?';fsLiveEnergyText.textContent='Us '+show(energy?.ours);fsEnergyThemText.textContent='Them '+show(energy?.theirs);
   const c=chain?{...chain.value,remaining:chain.value.timeout-Math.floor((now-chain.at)/1000),source:'api'}:null;
@@ -10808,7 +10809,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   r.drug=verified.permissions.includes('personal')?fsNavSample(r.drug,drug?.drugReadyAt,drug?.at,now,180000):null;
   const snap=finish?.snapshot;
   const sameScore=score&&snap&&score.ours===snap.ours&&score.theirs===snap.theirs&&Number.isFinite(scoreAt);
-  const end=sameScore?{end:finish.end,side:finish.side,text:finish.text,projected:finish.projected?{end:finish.projected.end,side:finish.projected.side}:null}:null;
+  const end=sameScore?{end:finish.end,side:finish.side,text:finish.text,projected:finish.projected?{end:finish.projected.end,side:finish.projected.side}:null,ours:snap.ours,theirs:snap.theirs,target:finish.target,targetIsEstimated:finish.targetIsEstimated,nextDecay:finish.nextDecay}:null;
   r.finish=fsNavSample(r.finish,end,scoreAt,now,120000);
   if(officialRoster){
    const rows=[...officialRoster.values()],radar={ready:rows.filter(p=>p.status==='ready').length,unknown:rows.filter(p=>p.status==='unknown').length,hosp:rows.filter(p=>p.status==='hospital').map(p=>Number.isFinite(p.until)&&p.until>0?p.until:null)};
@@ -11184,7 +11185,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const pace=fsWarPace(fsFinishPaceSamples,now,snapshot)??shared;
   const opening=fsFinishOpeningChoice(fsFinishOpening,fsFinishOpeningConfirmed,native?.target,score?.target,steps,factor);
   fsFinishOpening=opening.opening;fsFinishOpeningConfirmed=opening.confirmed;
-  const result={snapshot,pace,target:native?.target??(fsFinishOpening?fsFinishOpening*factor:null),nextDecay:steps<100?start+(24+steps)*fsFinishHour:null};
+  const result={snapshot,pace,target:native?.target??(fsFinishOpening?fsFinishOpening*factor:null),targetIsEstimated:native?.target==null&&steps>0,nextDecay:steps<100?start+(24+steps)*fsFinishHour:null};
   if(Number.isFinite(result.target)&&snapshot){result.oursNeeded=Math.max(0,Math.ceil(result.target-snapshot.gap));result.theirsNeeded=Math.max(0,Math.ceil(result.target+snapshot.gap));}
   if(native&&fsFinishOpening&&Math.abs(fsFinishOpening*factor-native.target)>1)return {...result,text:'Check war rules'};
   if(fsFinishOpening&&fsFinishOpeningConfirmed){try{const k='fs-war-opening:'+faction+':'+w.warId,v=JSON.stringify({start,target:fsFinishOpening});if(localStorage.getItem(k)!==v)localStorage.setItem(k,v);}catch{}}
@@ -11241,13 +11242,23 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   return result;
  }
 
+ function fsScoreNeededText(view,finish){
+  if(!view||!Number.isFinite(view.gap)||!Number.isFinite(finish?.target)||finish.target<0)return 'Target ?';
+  const needed=Math.max(0,Math.ceil(Math.max(1,finish.target)-view.gap));
+  if(!needed)return 'Checking win';
+  return (finish.targetIsEstimated?'~':'')+fmt(needed)+' to win';
+ }
+ function fsPaintScoreNeeded(view,finish,cached=false){
+  fsScoreLead.textContent=fsScoreNeededText(view,finish);
+  fsScoreLead.title=(cached?'Cached reading; awaiting verification. ':'')+(Number.isFinite(finish?.target)&&view?'Current lead: '+fmt(view.gap)+' / target: '+fmt(Math.ceil(finish.target))+(finish.targetIsEstimated?' (estimated decay)':'')+'. Additional respect-score points needed at the current opposing score; victory requires Torn confirmation.':'Waiting for a consistent score and current lead target.');
+ }
  function fsPaintLiveWarStrip(now){
   if(barResuming)return;
   fsLiveWarStrip.hidden=!fsLiveContext()||barHost.hidden;if(fsLiveWarStrip.hidden)return;
   const score=fsLiveValue('score',now,120000)??fsSharedOfficialScore(now),roster=fsEffectiveEnemyRoster(now);
   fsPaintChainClock(now);
   const finish=fsPaintWarFinish(score,now),view=Object.hasOwn(finish,'snapshot')?finish.snapshot:fsFinishScoreChoice(score,null);
-  fsScoreUs.textContent=view?'Us '+fmt(view.ours):'Us ?';fsScoreThem.textContent=view?'Them '+fmt(view.theirs):'Them ?';fsScoreLead.textContent=view?(view.gap>0?'+':'')+fmt(view.gap):score?'Updating':'Unknown';
+  fsScoreUs.textContent=view?'Us '+fmt(view.ours):'Us ?';fsScoreThem.textContent=view?'Them '+fmt(view.theirs):'Them ?';fsPaintScoreNeeded(view,finish);
  const scoreSplit=fsNativeEnergySplit(view);fsScoreMeter.hidden=!scoreSplit;if(scoreSplit){fsScoreUsFill.style.width=scoreSplit.ours+'%';fsScoreThemFill.style.width=scoreSplit.theirs+'%';}
   const liveEnergy=fsNativeCombatData(now)?.energy,cachedEnergy=(!liveEnergy&&verified.permissions.includes('war'))?fsNavEnergy(fsNavForVerified()?.energy,now)?.value:null,energy=liveEnergy||cachedEnergy,split=fsNativeEnergySplit(energy),showEnergy=n=>Number.isFinite(n)&&n>=0?'~'+fmt(n)+' E':'?';fsLiveEnergyText.textContent='Us '+showEnergy(energy?.ours);fsEnergyThemText.textContent='Them '+showEnergy(energy?.theirs);fsLiveEnergyMeter.hidden=!split;if(split){fsLiveEnergyUs.style.width=split.ours+'%';fsLiveEnergyThem.style.width=split.theirs+'%';}fsLiveEnergy.title=fsNativeEnergyTitle+' | '+(cachedEnergy?'Cached aggregate; awaiting fresh feed':fsNativeCombatStatus(now));
   fsLiveScore.dataset.tone=view?view.gap>0?'good':view.gap<0?'danger':'normal':'unknown';
@@ -12122,7 +12133,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
 #factionstaxx-status-host .fs-war-score,#factionstaxx-status-host .fs-live-energy{background:#14243a;border:1px solid #34516b;border-radius:6px;padding:5px 7px;text-align:center}
 #factionstaxx-status-host .fs-war-metric-label{display:block;color:#b5d0e1;font:700 10px system-ui;letter-spacing:.45px}
 #factionstaxx-status-host .fs-war-numbers{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 0;font:800 15px system-ui;font-variant-numeric:tabular-nums}
-#factionstaxx-status-host .fs-war-us{color:#4ade80}#factionstaxx-status-host .fs-war-them{color:#f87171}#factionstaxx-status-host .fs-war-lead{font-size:13px}
+#factionstaxx-status-host .fs-war-us{color:#4ade80}#factionstaxx-status-host .fs-war-them{color:#f87171}#factionstaxx-status-host .fs-war-lead{font-size:13px;color:#fbbf24;white-space:nowrap}
 #factionstaxx-status-host .fs-live-energy-meter{display:flex;height:6px;overflow:hidden;border-radius:4px;width:100%}
 #factionstaxx-status-host .fs-live-energy-meter[hidden]{display:none!important}
 #factionstaxx-status-host .fs-combat-controls:has(.fs-war-jump:not([hidden])){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px 6px}
