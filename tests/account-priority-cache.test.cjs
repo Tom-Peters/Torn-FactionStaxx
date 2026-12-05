@@ -16,7 +16,7 @@ test('background reporting stays within one lane during war',()=>{
 test('a temporary API fault shows a subtle reconnect warning only for an unexpired matching session',()=>{
  assert.match(src,/const valid=identity\?\.member&&verified\?\.id===identity\.id&&session\?\.expires>Date\.now\(\)/);
  assert.match(src,/connectionStatus\.dataset\.state=state/);
- assert.match(src,/const state=live&&identityWarning\?'degraded'/);
+ assert.match(src,/const state=live&&\(identityWarning\|\|cooling\)\?'degraded'/);
  assert.match(src,/barRetryNotice\.hidden=!show/);
  assert.match(src,/lastWarUpdateLabel\(\)/);
  assert.match(src,/setReliabilityWarning\(e\.message\|\|'Torn API temporarily unavailable'\)/);
