@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.9
+// @version      0.6.10
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.9';
+const fsVersion='0.6.10';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -5563,15 +5563,15 @@ function renderWarContribution(parent,all=false,memberScope=false){
  function select(label,options){const el=make('select',null,filters);el.setAttribute('aria-label',label);for(const [v,t] of options){const o=make('option',t,el);o.value=v;}return el;}
  const mode=select('Contribution view',[['points','Points & attacks'],['energy','Energy & flights']]);
  const scope=select('Member group',[['all','All members'],['skulls','Black Skulls'],['regular','Regular members']]);scope.hidden=!all;
- const sort=select('Sort contribution',[['earned','Traced respect earned'],['conceded','Traced respect conceded'],['net','Net traced respect'],['hits','Ranked attacks'],['losses','Ranked losses'],['efficiency','Respect per 100 E'],['war','Ranked energy'],['outside','Outside energy'],['friendly','Same-faction energy'],['flights','Flights'],['name','Name']]);sort.hidden=!all;
+ const sort=select('Sort contribution',[['earned','Traced respect earned'],['conceded','Traced respect conceded'],['net','Net traced respect'],['hits','Successful hits'],['losses','Defeats received'],['failed','Failed attacks'],['efficiency','Respect per 100 E'],['war','Ranked energy'],['outside','Outside energy'],['friendly','Same-faction energy'],['flights','Flights'],['name','Name']]);sort.hidden=!all;
  const search=make('input',null,box);search.type='search';search.placeholder='Find member';search.style.width='100%';search.hidden=!all;
  const content=make('div',null,box),info=fsVisualDetails(box,'About these figures'),note=make('p','',info,'sx-caption');loadingState(content,'Reading captured contribution',true);
  const auth=session.token,id=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  const prefs=fsViewState(memberScope?'war-contribution-members':all?'war-contribution-all':'war-contribution-own',()=>({limit:20,query:'',sort:all?'net':'earned',expanded:new Set(),reconciliation:false}));const expanded=prefs.expanded;let data=null,busy=false,last=0,serial=0,limit=prefs.limit,summaryData=null;
- search.value=prefs.query;fsBindSelects(prefs,{mode,scope,sort});if(!memberScope)fsWarSegmented(mode,[['points','Points & attacks'],['energy','Energy & flights']],'Contribution view');else{mode.value='points';mode.hidden=true;for(const o of [...sort.options])if(!['earned','conceded','net','hits','losses','efficiency','name'].includes(o.value))o.remove();if(!sort.value)sort.value='net';}if(all){fsWarSegmented(scope,[['all','All'],['skulls','Black Skulls'],['regular','Regulars']],'Member group');fsSearchControl(search);}
+ search.value=prefs.query;fsBindSelects(prefs,{mode,scope,sort});if(!memberScope)fsWarSegmented(mode,[['points','Points & attacks'],['energy','Energy & flights']],'Contribution view');else{mode.value='points';mode.hidden=true;for(const o of [...sort.options])if(!['earned','conceded','net','hits','losses','failed','efficiency','name'].includes(o.value))o.remove();if(!sort.value)sort.value='net';}if(all){fsWarSegmented(scope,[['all','All'],['skulls','Black Skulls'],['regular','Regulars']],'Member group');fsSearchControl(search);}
  const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===id&&verified?.war?.warId===warId&&featureEpoch===epoch&&verified.permissions.includes('war')&&(!all||memberScope||canViewWarReadiness(verified)&&canViewWarCommand(verified))&&warMode(verified.war)==='war';
  const n=v=>Number.isFinite(v)?new Intl.NumberFormat('en-GB',{maximumFractionDigits:2}).format(v):'Unknown';
- const rank={earned:p=>p.war.respect,conceded:p=>p.conceded.respect,net:p=>p.netRespect,hits:p=>p.war.hits,losses:p=>p.war.losses,efficiency:p=>p.war.efficiency,war:p=>p.war.energy,outside:p=>p.outside.energy,friendly:p=>p.friendly.energy,flights:p=>p.flights};
+ const rank={earned:p=>p.war.respect,conceded:p=>p.conceded.respect,net:p=>p.netRespect,hits:p=>p.war.wins,losses:p=>p.conceded.wins,failed:p=>p.war.losses,efficiency:p=>p.war.efficiency,war:p=>p.war.energy,outside:p=>p.outside.energy,friendly:p=>p.friendly.energy,flights:p=>p.flights};
  function tile(host,label,value){return fsMetricCard(host,label,String(value),{labelTag:'small'}).card;}
  function draw(){
   fsCaptureRows(content,expanded);content.replaceChildren();note.textContent='';if(!data){totals.replaceChildren();score.replaceChildren();summaryData=null;return;}
@@ -5599,7 +5599,7 @@ function renderWarContribution(parent,all=false,memberScope=false){
    make('small',rows.length+' members | Captured values only; unknown values sorted last.',content,'sx-caption');
    if(rank[k]){
     const ranked=rows.filter(p=>Number.isFinite(rank[k](p))).slice(0,5),title='Top '+ranked.length+' by '+sort.options[sort.selectedIndex].textContent.toLowerCase();
-    if(ranked.length){const top=fsVisualDetails(content,title);top.open=!!prefs.topOpen;top.addEventListener('toggle',()=>{if(top.isConnected)prefs.topOpen=top.open;});const bars=ranked.map(p=>[p.name,rank[k](p),k==='conceded'||k==='losses'?'#f87171':k==='net'&&rank[k](p)<0?'#f87171':'#38bdf8']);if(k==='net')fsSignedBars(top,title,bars,n);else fsVisualBars(top,title,bars,n);}
+    if(ranked.length){const top=fsVisualDetails(content,title);top.open=!!prefs.topOpen;top.addEventListener('toggle',()=>{if(top.isConnected)prefs.topOpen=top.open;});const bars=ranked.map(p=>[p.name,rank[k](p),k==='conceded'||k==='losses'||k==='failed'?'#f87171':k==='net'&&rank[k](p)<0?'#f87171':'#38bdf8']);if(k==='net')fsSignedBars(top,title,bars,n);else fsVisualBars(top,title,bars,n);}
    }
   }
   if(mode.value==='energy')chartKey(content,[['Ranked war','#38bdf8'],['Outside faction','#a78bfa'],['Same faction','#fbbf24'],['Unclassified','#94a3b8']]);
@@ -5607,12 +5607,12 @@ function renderWarContribution(parent,all=false,memberScope=false){
    const card=make('details',null,content,'sx-card fs-war-contribution-member');if(all)fsRememberRow(card,p.id,expanded);else card.open=true;
    card.classList.add('fs-player-card');
    const w=p.war,c=p.conceded;
-   const summary=fsPlayerSummary(card,p.name+(p.skull?' [Skull]':''),mode.value==='points'?'Traced contribution':'Captured activity',mode.value==='points'?n(w.respect)+' earned':n(w.energy)+' ranked E',mode.value==='points'?n(c.respect)+' conceded':n(p.flights)+' flights','neutral');const strip=make('span',null,summary,'fs-war-contrib-strip');const values=mode.value==='points'?[['Hits',w.hits],['Net',p.netRespect],['Losses',w.losses]]:[['Outside E',p.outside.energy],['Same-faction E',p.friendly.energy],['Unclassified E',p.unknown.energy]];for(const [label,v] of values){const cell=make('span',null,strip);make('small',label,cell,'sx-caption');const value=make('strong',n(v),cell);if(label==='Net'&&Number.isFinite(v))value.style.color=v<0?'#f87171':v>0?'#4ade80':'#e8f6ff';}
+   const summary=fsPlayerSummary(card,p.name+(p.skull?' [Skull]':''),mode.value==='points'?'Traced contribution':'Captured activity',mode.value==='points'?n(w.respect)+' earned':n(w.energy)+' ranked E',mode.value==='points'?n(c.respect)+' conceded':n(p.flights)+' flights','neutral');const strip=make('span',null,summary,'fs-war-contrib-strip');if(mode.value==='points')strip.style.gridTemplateColumns='repeat(4,minmax(0,1fr))';const values=mode.value==='points'?[['Hits',w.wins],['Defeats',c.wins],['Failed',w.losses],['Net',p.netRespect]]:[['Outside E',p.outside.energy],['Same-faction E',p.friendly.energy],['Unclassified E',p.unknown.energy]];for(const [label,v] of values){const cell=make('span',null,strip);make('small',label,cell,'sx-caption');const value=make('strong',n(v),cell);if(label==='Net'&&Number.isFinite(v))value.style.color=v<0?'#f87171':v>0?'#4ade80':'#e8f6ff';else if((label==='Defeats'||label==='Failed')&&Number.isFinite(v)&&v>0)value.style.color='#f87171';}
    if(mode.value==='energy'){const mix=fsContributionEnergyMix(p),visual=make('span',null,summary,'fs-contrib-energy-mix');if(mix.total>0){const track=make('span',null,visual,'fs-contrib-energy-track');track.setAttribute('aria-hidden','true');for(const [,value,colour] of mix.known){if(value>0){const segment=make('span',null,track);segment.style.width=(100*value/mix.total)+'%';segment.style.background=colour;}}}make('small',mix.known.length?n(mix.total)+' E captured'+(mix.complete?'':' / incomplete categories'):'Energy evidence unavailable',visual,'sx-caption');}else{const evidence=make('small',Number.isFinite(w.efficiency)?n(w.efficiency)+' respect / 100 E':'Efficiency unknown',summary,'sx-caption fs-contrib-efficiency');}
    fsLazyDetails(card,live,()=>{const grid=make('div',null,card,'sx-grid');
-   const fields=memberScope?[['Traced earned respect',w.respect],['Traced conceded respect',c.respect],['Net traced respect',p.netRespect],['Ranked attacks',w.hits],['Wins',w.wins],['Losses',w.losses],['Stalemates',w.stalemates],['Successful enemy attacks',c.wins],['Traced respect per 100 E',w.efficiency]]:mode.value==='points'?[['Traced earned respect',w.respect],['Traced conceded respect',c.respect],['Net traced respect',p.netRespect],['Ranked attacks',w.hits],['Wins',w.wins],['Losses',w.losses],['Stalemates',w.stalemates],['Successful enemy attacks',c.wins],['Average observed FF',w.ff],['Traced respect per 100 E',w.efficiency]]:[['Ranked attack E',w.energy],['Outside attack E',p.outside.energy],['Same-faction attack E',p.friendly.energy],['Unclassified attack E',p.unknown.energy],['Ranked unknown-cost attacks',w.energyUnknown],['Outside unknown-cost attacks',p.outside.energyUnknown],['Same-faction unknown-cost attacks',p.friendly.energyUnknown],['Logged flights',p.flights]];
+   const fields=memberScope?[['Traced earned respect',w.respect],['Traced conceded respect',c.respect],['Net traced respect',p.netRespect],['Ranked attacks',w.hits],['Wins',w.wins],['Failed attacks',w.losses],['Stalemates',w.stalemates],['Defeats received',c.wins],['Traced respect per 100 E',w.efficiency]]:mode.value==='points'?[['Traced earned respect',w.respect],['Traced conceded respect',c.respect],['Net traced respect',p.netRespect],['Ranked attacks',w.hits],['Wins',w.wins],['Failed attacks',w.losses],['Stalemates',w.stalemates],['Defeats received',c.wins],['Average observed FF',w.ff],['Traced respect per 100 E',w.efficiency]]:[['Ranked attack E',w.energy],['Outside attack E',p.outside.energy],['Same-faction attack E',p.friendly.energy],['Unclassified attack E',p.unknown.energy],['Ranked unknown-cost attacks',w.energyUnknown],['Outside unknown-cost attacks',p.outside.energyUnknown],['Same-faction unknown-cost attacks',p.friendly.energyUnknown],['Logged flights',p.flights]];
    for(const [l,v] of fields)tile(grid,l,n(v));
-   if(mode.value==='points')fsVisualBars(card,'Ranked attack outcomes',[['Wins',w.wins,'#4ade80'],['Losses',w.losses,'#f87171'],['Stalemates',w.stalemates,'#fbbf24']],n);
+   if(mode.value==='points')fsVisualBars(card,'Ranked attack outcomes',[['Wins',w.wins,'#4ade80'],['Failed attacks',w.losses,'#f87171'],['Stalemates',w.stalemates,'#fbbf24']],n);
    if(!memberScope)make('p','Respect coverage: '+w.respectKnown+' / '+n(w.wins)+' captured wins | Incoming '+c.respectKnown+' / '+n(c.wins)+' successful hits | FF '+w.ffKnown+' / '+n(w.wins)+' wins.',card,'sx-caption');
    if(!memberScope)make('p',p.flightSync?'Flight log sync: '+p.flightSync.status+' | '+stamp(p.flightSync.at):'Flight log evidence unavailable.',card,'sx-caption');
    if(all)link('Torn profile','profiles.php?XID='+p.id,card);
@@ -5620,7 +5620,7 @@ function renderWarContribution(parent,all=false,memberScope=false){
   }
   fsMoreRows(content,rows.length,limit,()=>{limit+=20;draw();});
   if(!rows.length)make('p','No matching members.',content,'sx-caption');
-  note.textContent=data.method||'Captured attack respect can differ from official war scores. Unknown values are not treated as zero.';
+  note.textContent=(data.method||'Captured attack respect can differ from official war scores. Unknown values are not treated as zero.')+' Hits are successful outgoing attacks; defeats are successful incoming attacks; failed attacks are outgoing losses. Counts are captured evidence only.';
  }
  async function load(force=false){
   if(!live()||!parent.open||busy&&!force)return;const token=++serial;busy=true;last=Date.now();refresh.disabled=true;
@@ -6425,16 +6425,16 @@ function renderCompletedWarArchive(parent,auth,fresh){
   const members=make('section',null,content,'sx-card fs-archive-members');make('h3','Historical member performance ('+c.rows.length+')',members);
   const search=make('input',null,members);search.type='search';search.placeholder='Search member';search.style.width='100%';
   const sort=make('select',null,members);sort.setAttribute('aria-label','Sort historical members');
-  for(const [v,l] of [['earned','Traced respect earned'],['conceded','Traced respect conceded'],['energy','Ranked energy'],['efficiency','Respect per 100 E'],['losses','Losses'],['name','Name']]){const o=make('option',l,sort);o.value=v;}
-  const list=make('div',null,members),rank={earned:p=>p.war.respect,conceded:p=>p.conceded.respect,energy:p=>p.war.energy,efficiency:p=>p.war.efficiency,losses:p=>p.war.losses};
+  for(const [v,l] of [['earned','Traced respect earned'],['conceded','Traced respect conceded'],['energy','Ranked energy'],['efficiency','Respect per 100 E'],['losses','Defeats received'],['failed','Failed attacks'],['name','Name']]){const o=make('option',l,sort);o.value=v;}
+  const list=make('div',null,members),rank={earned:p=>p.war.respect,conceded:p=>p.conceded.respect,energy:p=>p.war.energy,efficiency:p=>p.war.efficiency,losses:p=>p.conceded.wins,failed:p=>p.war.losses};
   function drawMembers(){
    list.replaceChildren();const q=search.value.trim().toLowerCase(),k=sort.value;
    const rows=c.rows.filter(p=>!q||p.name.toLowerCase().includes(q)||String(p.id).includes(q)).sort((a,b)=>{if(k==='name')return a.name.localeCompare(b.name);const x=rank[k](a),y=rank[k](b);return Number(Number.isFinite(y))-Number(Number.isFinite(x))||(Number.isFinite(x)&&Number.isFinite(y)?y-x:0)||a.name.localeCompare(b.name);});
-   if(rank[k]){const top=rows.filter(p=>Number.isFinite(rank[k](p))&&rank[k](p)>=0).slice(0,5);if(top.length)fsVisualBars(list,'Top '+top.length+' / '+sort.options[sort.selectedIndex].textContent,top.map(p=>[p.name,rank[k](p),k==='conceded'||k==='losses'?'#f87171':'#38bdf8']),n);}
-   for(const p of rows.slice(0,limit)){const t=make('details',null,list,'sx-card fs-player-card fs-archive-member');const primary=k==='name'?'earned':k;const labels={earned:'Respect earned',conceded:'Respect conceded',energy:'Ranked energy',efficiency:'Respect / 100 E',losses:'Losses'};
-    const head=fsPlayerSummary(t,p.name+(p.skull?' [Skull]':''),labels[primary],n(rank[primary](p)),n(p.war.wins)+' W / '+n(p.war.losses)+' L','neutral');const stats=make('div',null,head,'fs-player-secondary fs-scan-metrics');
+   if(rank[k]){const top=rows.filter(p=>Number.isFinite(rank[k](p))&&rank[k](p)>=0).slice(0,5);if(top.length)fsVisualBars(list,'Top '+top.length+' / '+sort.options[sort.selectedIndex].textContent,top.map(p=>[p.name,rank[k](p),k==='conceded'||k==='losses'||k==='failed'?'#f87171':'#38bdf8']),n);}
+   for(const p of rows.slice(0,limit)){const t=make('details',null,list,'sx-card fs-player-card fs-archive-member');const primary=k==='name'?'earned':k;const labels={earned:'Respect earned',conceded:'Respect conceded',energy:'Ranked energy',efficiency:'Respect / 100 E',losses:'Defeats received',failed:'Failed attacks'};
+    const head=fsPlayerSummary(t,p.name+(p.skull?' [Skull]':''),labels[primary],n(rank[primary](p)),n(p.war.wins)+' hits / '+n(p.conceded.wins)+' defeats','neutral');const stats=make('div',null,head,'fs-player-secondary fs-scan-metrics');
     for(const [label,value] of [['Earned',p.war.respect],['Conceded',p.conceded.respect],['Ranked E',p.war.energy]]){const cell=make('div',null,stats);make('small',label,cell,'sx-caption');make('strong',n(value),cell);}
-    const details=make('div',null,t,'sx-grid');for(const [label,value] of [['Wins',p.war.wins],['Losses',p.war.losses],['Stalemates',p.war.stalemates],['Average FF',p.war.ff],['Respect / 100 E',p.war.efficiency]])tile(details,label,n(value));link('Torn profile','profiles.php?XID='+p.id,t);
+    const details=make('div',null,t,'sx-grid');for(const [label,value] of [['Wins',p.war.wins],['Failed attacks',p.war.losses],['Defeats received',p.conceded.wins],['Stalemates',p.war.stalemates],['Average FF',p.war.ff],['Respect / 100 E',p.war.efficiency]])tile(details,label,n(value));link('Torn profile','profiles.php?XID='+p.id,t);
    }
    if(rows.length>limit)button('Show more ('+(rows.length-limit)+')',list,()=>{limit+=20;drawMembers();});
    if(!rows.length)make('p','No matching observed members.',list,'sx-caption');
