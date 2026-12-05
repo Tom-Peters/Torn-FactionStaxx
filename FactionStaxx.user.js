@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.26
+// @version      0.6.27
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -7179,6 +7179,47 @@ function renderPersonalOC(parent,data,player,fresh){
    make('p','Historical comparison only. Do not change your faction allocation based on these estimates; minimum 60% current role CPR still applies.',earnings,'sx-caption');
   }else if(money===null)make('p','Personal OC profitability is temporarily unavailable.',body,'sx-caption');
   else make('p','Personal OC profitability needs the updated Worker.',body,'sx-caption');
+  const dev=data.development;
+  if(valid&&dev?.minimum===60&&Array.isArray(dev.targets)){
+   const section=make('section',null,body,'sx-card');make('h3','My OC development plan',section);
+   make('p','Faction needs first: improve the roles below while continuing your safe current allocation.',section,'sx-caption');
+   const tips={
+    muscle:'Train Strength and Defence in the gym.',enforcer:'Train Strength and Defence in the gym.',
+    negotiator:'Build Hustling and Scamming skills in Crimes 2.0; consider Intelligence work stat.',
+    impersonator:'Develop Hustling and Scamming in Crimes 2.0; consider Intelligence work stat.',
+    hustler:'Build Hustling and Scamming skills in Crimes 2.0.',
+    hacker:'Develop the Cracking crime skill in Crimes 2.0.',techie:'Develop the Cracking crime skill in Crimes 2.0.',
+    thief:'Develop Shoplifting and Burglary skills in Crimes 2.0; train Dexterity.',
+    picklock:'Develop theft-related crime skills in Crimes 2.0; train Dexterity.',
+    robber:'Develop theft-related crime skills in Crimes 2.0; train Speed.',
+    driver:'Build Racing skill through Torn races.',hijacker:'Build Racing skill through Torn races.',
+    reviver:'Build Reviving skill through in-game revives.',
+    assassin:'Build Hunting skill in Torn.',sniper:'Train Speed in the gym.',
+    engineer:'Develop the Forgery crime skill in Crimes 2.0.',bomber:'Develop the Forgery crime skill in Crimes 2.0.',
+    arsonist:'Develop the Arson crime skill in Crimes 2.0.'
+   };
+   const targets=dev.targets.filter(t=>typeof t.name==='string'&&typeof t.role==='string'&&Number.isInteger(t.level)&&t.level>=1&&t.level<=10&&(t.cpr===null||Number.isInteger(t.cpr)&&t.cpr>=0&&t.cpr<60)).slice(0,5);
+   for(const t of targets){
+    const card=make('div',null,section,'sx-card'),row=make('div',null,card,'sx-row');
+    make('strong',t.name+' / Level '+t.level+' / '+t.role,row);
+    make('span',t.cpr===null?'CPR unknown':t.cpr+'% / 60%',row,'sx-warn');
+    if(t.currentReview)make('p','Current role below guidance: review with OC leadership, do not leave automatically.',card,'sx-warn');
+    else if(t.shortages>0)make('p',t.shortages+' faction vacancies without a free member with suitable known CPR.',card,'sx-caption');
+    if(t.cpr===null)make('p','Check and share your current CPR before choosing a training target.',card,'sx-warn');
+    else make('p',(60-t.cpr)+' percentage points needed to reach faction minimum.',card,'sx-caption');
+    const role=t.role.trim().toLowerCase().replace(/\s*#?\d+$/,'').trim(),tip=Object.prototype.hasOwnProperty.call(tips,role)?tips[role]:null;
+    make('strong','How to improve',card);
+    make('p','Build general crime experience through successful in-game crimes and suitable OCs.',card);
+    if(tip)make('p',tip,card);
+    else make('p','No reliable role-specific skill mapping recorded yet.',card,'sx-caption');
+    if(tip)make('small',role==='arsonist'?'Role skill link confirmed in Torn staff update, 11 Aug 2026.':'Community-researched role factors; exact scaling unconfirmed.',card,'sx-caption');
+    make('p','Recheck your displayed CPR in Torn and share the updated value. Never join below 60%.',card,'sx-caption');
+   }
+   if(!targets.length)make('p','No current personal development targets identified. Continue your faction allocation and keep CPR up to date.',section,'sx-caption');
+   link('Role CPR research','https://www.torn.com/forums.php?p=threads&t=16438960',section);
+   link('Arsonist CPR staff update','https://www.torn.com/forums.php?f=2&p=threads&start=5440&t=16428538',section);
+   make('p','Training guidance is not a guaranteed CPR increase or a joining recommendation. No predicted gains or training times.',section,'sx-caption');
+  }else if(!valid)make('p','Refresh for current faction development priorities.',body,'sx-caption');
   const actions=make('div',null,body,'sx-tabs');
   link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',actions);
   button('Manage my CPR',actions,go);
