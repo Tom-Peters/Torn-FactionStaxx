@@ -7119,9 +7119,16 @@ function renderPersonalOC(parent,data,player,fresh){
    const ctx=a.personalContext;
    if(ctx&&Number.isInteger(ctx.samples)&&ctx.samples>=0){
     make('h4','What this means for you',card);
-    const moneyText=v=>Number.isSafeInteger(v)&&v>=0?'
+    const moneyText=v=>Number.isSafeInteger(v)&&v>=0?'$'+v.toLocaleString('en-US'):'Not enough data';
+    const grid=make('div',null,card,'fs-member-grid');
+    memberTile(grid,'Estimated share per attempt',moneyText(ctx.averageShare),'#38bdf8');
+    memberTile(grid,'Estimated share per joined day',moneyText(ctx.sharePerDay),'#c084fc');
+    if(ctx.higherLevel===true)make('p','Higher level than your recorded successful OCs.',card,'sx-good');
+    make('p',ctx.samples+' recorded attempts of this crime type. Equal-share estimates, not actual payout. History may be incomplete.',card,'sx-caption');
+   }
+   make('p','Faction needs come first. Personal earnings and progression explain this allocation, not replace it. Verify your current CPR, vacancy and eligibility in Torn before joining.',card,'sx-caption');
   }else{
-   const messages={'no-placement':'No safe faction placement was allocated to you. Wait for a suitable role; other members may be better matched, or roles may require item checks.', 'no-cpr':'Share your own current role CPR to receive suitable allocations. No additional API key.',unavailable:'Wait until you are available in Torn.',unknown:'Check your OC participation and current status in Torn.',stale:'The current OC or roster evidence has expired. Refresh before acting.'};
+   const messages={'no-placement':'No safe placement was allocated to you. Other members may be better matched, or roles may require item checks.', 'no-cpr':'Share your own current role CPR to receive suitable allocations. No additional API key.',unavailable:'Wait until you are available in Torn.',unknown:'Check your OC participation and current status in Torn.',stale:'The current OC or roster evidence has expired. Refresh before acting.'};
    make('p',messages[status]||'No current verified recommendation. Refresh before acting.',card,'sx-warn');
   }
   const p=data.progression;
@@ -7150,16 +7157,7 @@ function renderPersonalOC(parent,data,player,fresh){
   if(money&&money.days===30&&Number.isInteger(money.attempts)&&Number.isInteger(money.known)&&money.known>=0&&money.known<=money.attempts){
    const earnings=make('section',null,body,'sx-card');
    make('h3','My OC profitability',earnings);
-   const cash=v=>Number.isSafeInteger(v)&&v>=0?'
-  link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',actions);
-  button('Manage my CPR',actions,go);
-  if(status==='stale')button('Refresh advice',actions,()=>{if(fresh())void selectFeature('my_oc',true);});
-  make('p','Faction minimum: 60% role CPR. Shared CPR is not an overall crime success probability. No automatic joining, leaving or execution.',body,'sx-caption');
- }
- draw();
- if(data.validUntil>Date.now()/1000)setTimeout(()=>{if(fresh()&&body.isConnected)draw();},Math.max(0,data.validUntil*1000-Date.now()+50));
-}
-+v.toLocaleString('en-US'):'Not enough data';
+   const cash=v=>Number.isSafeInteger(v)&&v>=0?'$'+v.toLocaleString('en-US'):'Not enough data';
    const grid=make('div',null,earnings,'fs-member-grid');
    memberTile(grid,'Estimated gross share (30d)',cash(money.grossShare),'#4ade80');
    memberTile(grid,'Average per attempt',cash(money.averageShare),'#38bdf8');
@@ -7229,82 +7227,7 @@ function renderPersonalOC(parent,data,player,fresh){
  draw();
  if(data.validUntil>Date.now()/1000)setTimeout(()=>{if(fresh()&&body.isConnected)draw();},Math.max(0,data.validUntil*1000-Date.now()+50));
 }
-+v.toLocaleString('en-US'):'Not enough data';
-    const grid=make('div',null,card,'fs-member-grid');
-    memberTile(grid,'Estimated share per attempt',moneyText(ctx.averageShare),'#38bdf8');
-    memberTile(grid,'Estimated share per joined day',moneyText(ctx.sharePerDay),'#c084fc');
-    if(ctx.higherLevel===true)make('p','Higher level than your recorded successful OCs.',card,'sx-good');
-    make('p',ctx.samples+' recorded attempts of this crime type. Equal-share estimates, not actual payout. History may be incomplete.',card,'sx-caption');
-   }
-   make('p','Faction needs come first. Personal earnings and progression explain this allocation, not replace it. Verify your current CPR, vacancy and eligibility in Torn before joining.',card,'sx-caption');
-  }else{
-   const messages={'no-placement':'No safe placement was allocated to you. Other members may be better matched, or roles may require item checks.', 'no-cpr':'Share your own current role CPR to receive suitable allocations. No additional API key.',unavailable:'Wait until you are available in Torn.',unknown:'Check your OC participation and current status in Torn.',stale:'The current OC or roster evidence has expired. Refresh before acting.'};
-   make('p',messages[status]||'No current verified recommendation. Refresh before acting.',card,'sx-warn');
-  }
-  const p=data.progression;
-  if(p&&p.days===30&&Number.isInteger(p.attempts)&&p.attempts>=0&&Number.isInteger(p.successful)&&p.successful>=0&&p.successful<=p.attempts){
-   const progress=make('section',null,body,'sx-card');
-   make('h3','My OC progression',progress);
-   const grid=make('div',null,progress,'fs-member-grid');
-   memberTile(grid,'Recorded attempts',String(p.attempts),'#38bdf8');
-   memberTile(grid,'Successful',String(p.successful),'#4ade80');
-   memberTile(grid,'Highest successful level',Number.isInteger(p.highestSuccessful)?'Level '+p.highestSuccessful:'Not recorded','#c084fc');
-   memberTile(grid,'Highest level with shared CPR at least 60%',valid&&Number.isInteger(p.highestQualified)?'Level '+p.highestQualified:'Not verified','#4ade80');
-   make('p','Last 30 days of captured faction outcomes. '+(p.truncated?'The history read reached its limit; figures may omit older records. ':'History may be incomplete. ')+'This is not a Torn OC XP measurement.',progress,'sx-caption');
-   const higher=valid&&Number.isInteger(p.highestSuccessful)&&Array.isArray(p.higherRoles)?p.higherRoles.filter(r=>Number.isInteger(r.cpr)&&r.cpr>=60&&r.cpr<=100&&Number.isInteger(r.level)&&r.level>p.highestSuccessful&&r.level<=10&&typeof r.crime==='string'&&typeof r.role==='string').slice(0,5):[];
-   if(higher.length){
-    make('h4','Higher-level roles to consider',progress);
-    for(const r of higher){
-     const line=make('div',null,progress,'sx-row');
-     make('strong','Level '+r.level+' / '+r.crime+' / '+r.role,line);
-     make('span',r.cpr+'% CPR',line,'sx-good');
-    }
-    make('p','Shared CPR only. These are progression indicators, not vacant slots or joining recommendations. Follow your current faction allocation.',progress,'sx-caption');
-   }else if(valid)make('p',p.highestSuccessful===null?'No successful level recorded yet; more captured outcomes are needed for a level comparison.':'No higher-level role with current shared CPR of at least 60% was recorded.',progress,'sx-caption');
-   else make('p','Refresh for current higher-level suitability.',progress,'sx-warn');
-  }else if(p===null)make('p','Personal OC history is temporarily unavailable. Current advice is unaffected.',body,'sx-caption');
-  const money=data.profitability;
-  if(money&&money.days===30&&Number.isInteger(money.attempts)&&Number.isInteger(money.known)&&money.known>=0&&money.known<=money.attempts){
-   const earnings=make('section',null,body,'sx-card');
-   make('h3','My OC profitability',earnings);
-   const cash=v=>Number.isSafeInteger(v)&&v>=0?'
-  link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',actions);
-  button('Manage my CPR',actions,go);
-  if(status==='stale')button('Refresh advice',actions,()=>{if(fresh())void selectFeature('my_oc',true);});
-  make('p','Faction minimum: 60% role CPR. Shared CPR is not an overall crime success probability. No automatic joining, leaving or execution.',body,'sx-caption');
- }
- draw();
- if(data.validUntil>Date.now()/1000)setTimeout(()=>{if(fresh()&&body.isConnected)draw();},Math.max(0,data.validUntil*1000-Date.now()+50));
-}
-+v.toLocaleString('en-US'):'Not enough data';
-   const grid=make('div',null,earnings,'fs-member-grid');
-   memberTile(grid,'Estimated gross share (30d)',cash(money.grossShare),'#4ade80');
-   memberTile(grid,'Average per attempt',cash(money.averageShare),'#38bdf8');
-   memberTile(grid,'Per joined day',cash(money.sharePerDay),'#c084fc');
-   memberTile(grid,'Reward records',money.known+' / '+money.attempts,'#38bdf8');
-   make('p','Equal split of captured faction cash rewards before faction cuts, item costs or payout rules. Not actual income or net profit. History may be incomplete'+(money.truncated?' (archive read limit reached).':'.'),earnings,'sx-caption');
-   make('p','Averages need at least five attempts with known rewards; daily rates also need valid joining times for every attempt.',earnings,'sx-caption');
-   const types=Array.isArray(money.types)?money.types.filter(t=>typeof t.name==='string'&&Number.isInteger(t.level)&&t.level>=1&&t.level<=10&&Number.isInteger(t.attempts)&&t.attempts>0).slice(0,10):[];
-   if(types.length){
-    make('h4','My recorded crime types',earnings);
-    for(const t of types){
-     const line=make('div',null,earnings,'sx-row');
-     make('strong',t.name+' / Level '+t.level,line);
-     make('span',t.attempts+' attempts / '+cash(t.sharePerDay)+(Number.isSafeInteger(t.sharePerDay)?' per joined day':''),line,'sx-caption');
-    }
-   }
-   make('p','Historical comparison only. Do not change your faction allocation based on these estimates; minimum 60% current role CPR still applies.',earnings,'sx-caption');
-  }else if(money===null)make('p','Personal OC profitability is temporarily unavailable.',body,'sx-caption');
-  else make('p','Personal OC profitability needs the updated Worker.',body,'sx-caption');
-  const actions=make('div',null,body,'sx-tabs');
-  link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',actions);
-  button('Manage my CPR',actions,go);
-  if(status==='stale')button('Refresh advice',actions,()=>{if(fresh())void selectFeature('my_oc',true);});
-  make('p','Faction minimum: 60% role CPR. Shared CPR is not an overall crime success probability. No automatic joining, leaving or execution.',body,'sx-caption');
- }
- draw();
- if(data.validUntil>Date.now()/1000)setTimeout(()=>{if(fresh()&&body.isConnected)draw();},Math.max(0,data.validUntil*1000-Date.now()+50));
-}
+
 function renderOCIntel(parent,data,fresh){
  if(data?.version!==1||!Array.isArray(data.crimes)){make('p','OC reporting requires the updated Worker.',parent,'sx-caption');return}
  const summary=data.summary||{},people=new Map((data.members||[]).map(m=>[m.id,m])),when=n=>Number.isFinite(n)?stamp(n*1000):'Unknown';
