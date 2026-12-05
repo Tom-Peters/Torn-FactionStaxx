@@ -471,7 +471,7 @@ function paintWarBar(mode,now){
  const comp=allowedFeature('competitions')?competitionBarSummary(barCompetition,now):null;
  fsWarCompetitionPosition.hidden=!comp;
  if(comp){
-  fsWarCompetitionPosition.textContent='Comp · '+(competitionOrdinal(comp.rank)||comp.text);
+  fsWarCompetitionPosition.textContent='Comp \u00b7'+(competitionOrdinal(comp.rank)||comp.text);
   fsWarCompetitionPosition.title=comp.title+'; open competition leaderboard';
   fsWarCompetitionPosition.setAttribute('aria-label',comp.title+'; open competition leaderboard');
   fsWarCompetitionPosition.dataset.rank=comp.rank===1?'first':comp.rank?'ranked':'unranked';
@@ -8823,7 +8823,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  show(prefs.tab);
  if(!warOnly&&competitionLeaderboardJump!==null){
   const wanted=competitionLeaderboardJump;competitionLeaderboardJump=null;
-  const target=current?.id===wanted?host.querySelector('.fs-comp-rank-list, .fs-competition-feature'):null;
+  const target=current?.id===wanted?host.querySelector('.fs-comp-rank-list')||host.querySelector('.fs-competition-feature'):null;
   if(target){target.setAttribute('tabindex','-1');target.scrollIntoView({block:'start'});}
  }
 }
