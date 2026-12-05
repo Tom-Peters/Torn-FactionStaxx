@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.48
+// @version      0.6.49
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.49: Separate completed scoring from active competition cards; show pending results in History.
 // Release 0.6.48: Show competition entry status and pending captured war scores without claiming final ranks.
 // Release 0.6.47: Compact competition lane selector, gym evidence diagnostics and consent-aware sync.
 // Release 0.6.46: Show affordable gym trains in training mode using active gym energy cost.
@@ -36,7 +37,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.48';
+const fsVersion='0.6.49';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -566,7 +567,7 @@ function fsPaintGymTrains(now,phase){
  const value=count===null?'\u2014':String(count);
  if(barValues.trains.textContent!==value)barValues.trains.textContent=value;
  barValues.trains.style.color=count===null||count===0?'#94a3b8':'#4ade80';
- barTrainCell.title=gym?gym.name+' · '+gym.cost+' E per train'+(count===null?' · energy unavailable':' · '+count+' available'):'Active gym not verified yet';
+ barTrainCell.title=gym?gym.name+' \u00b7 '+gym.cost+' E per train'+(count===null?' \u00b7 energy unavailable':' \u00b7 '+count+' available'):'Active gym not verified yet';
  barTrainCell.setAttribute('aria-label','Open gym; '+barTrainCell.title);
 }
 function paintStatusBar(){
@@ -8315,7 +8316,7 @@ function fsCompetitionTiming(parent,c){
  make('strong',c.awaitingResults?'Scoring complete':c.timingPolicy==='now-war-end'?'Until war ends':Number.isFinite(c.remainingMs)&&c.remainingMs>=0?competitionDuration(c.remainingMs)+' remaining':'Time unavailable',line);
  const total=c.durationMs,left=c.remainingMs;
  if(Number.isFinite(total)&&total>0&&Number.isFinite(left)&&left>=0&&left<=total){const progress=make('div',null,parent,'fs-visual-line fs-comp-time-track');make('span','Scoring window',progress);make('strong',Math.round(100*(total-left)/total)+'% elapsed',progress);fsVisualTrack(progress,total-left,total,paused?'#fbbf24':'#38bdf8');}
- make('small',paused?'Paused at last verified update':'At last verified update',parent,'sx-caption');
+ make('small',c.awaitingResults?'Scoring has ended':paused?'Paused at last verified update':'At last verified update',parent,'sx-caption');
 }
 function competitionHomeLeaderboard(parent,standings,memberId){
  const rows=Array.isArray(standings?.rankings)?standings.rankings.slice(0,5):[];
@@ -8344,7 +8345,7 @@ function competitionStandingsFor(data,id){
  return board?.competitionId===id?board:null;
 }
 function openCompetitionLanes(competitions){
- const priority=c=>c.status==='active'?(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?0:1):(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?2:3);
+ const priority=c=>c.awaitingResults?4:c.status==='active'?(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?0:1):(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?2:3);
  return competitions.filter(c=>['active','paused'].includes(c.status)).sort((a,b)=>priority(a)-priority(b));
 }
 function competitionLaneName(c){return ['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?'Ranked-war competition':'Ordinary competition'}
@@ -8355,7 +8356,9 @@ async function renderCompetitionHome(parent,auth,fresh){
   if(!fresh()||!host.isConnected||!Array.isArray(data?.competitions))return;
   host.hidden=false;const heading=make('div',null,host,'sx-row');make('h3','Faction competitions',heading);
   if(allowedFeature('competitions'))button('View competitions',heading,()=>{if(fresh())void selectFeature('competitions')});
-  const openLanes=openCompetitionLanes(data.competitions);
+  const openLanes=openCompetitionLanes(data.competitions).filter(c=>!c.awaitingResults);
+  const pendingCount=data.competitions.filter(c=>c.awaitingResults).length;
+  if(pendingCount)make('p',pendingCount+' completed competition'+(pendingCount===1?' is':'s are')+' awaiting verification. See History.',host,'sx-caption');
   const queue=data.competitions.filter(c=>c.status==='scheduled');
   // A single authorised standings request serves all active lanes.
   let standingsTask=null;
@@ -8569,9 +8572,10 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  const host=make('section',null,parent,'fs-member-section');
  if(warOnly)make('p','Ranked-war competitions only. Gym and regular competitions remain in the normal dashboard.',host,'sx-caption');
  const openLanes=openCompetitionLanes(competitions);
- const prefs=fsViewState(warOnly?'war-competition-tab':'competition-tab',()=>({tab:'overview',id:null}));let current=openLanes.find(c=>c.id===prefs.id)||openLanes[0]||null;
+ const prefs=fsViewState(warOnly?'war-competition-tab':'competition-tab',()=>({tab:'overview',id:null}));let current=openLanes.find(c=>c.id===prefs.id)||openLanes.find(c=>!c.awaitingResults)||null;
  const queue=competitions.filter(c=>c.status==='scheduled');
  const finished=competitions.filter(c=>c.status==='finished');
+ const pendingHistory=competitions.filter(c=>c.awaitingResults).sort((a,b)=>(b.finishedAt??b.startAt)-(a.finishedAt??a.startAt));
  let standings=current?competitionStandingsFor(data,current.id):null;const career=data.career||{};
  const modeName=competitionScoringName;
  const scoreName=n=>Number.isFinite(n)?n.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked';
@@ -8638,7 +8642,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     const final=report.status==='finished',ready=report.status==='ready';
     notice.textContent='Checked '+stamp(report.asOf);
     make('h3',final?'Final results':ready?'Verified settlement preview':'Awaiting final verification',result);
-    if(report.practice===true)make('p','Practice result only — no payouts or career credit.',result,'sx-caption');
+    if(report.practice===true)make('p','Practice result only \u2014 no payouts or career credit.',result,'sx-caption');
     const grid=make('div',null,result,'sx-grid');
     if(report.practice===true){}else if(report.itemPrizes?.length){competitionPrizeBreakdown(result,{prizes:[],itemPrizes:report.itemPrizes});if(report.unallocatedItems?.length)make('p','Unallocated items: '+competitionItemText(report.unallocatedItems),result,'sx-caption');}else{
     featureCard(grid,'Prize pool',competitionMoney(report.prizePool));
@@ -8656,7 +8660,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
      make('p',report.cutoffRosterVerified?'Finish roster verified.':'Finish roster not verified.',result,report.cutoffRosterVerified?'sx-caption':'sx-warn');
      make('p',ready?'Preview only. No payment obligations exist until the server finalizes the competition.':'No prize allocations until all remaining scores and the finish roster are verified.',result,ready?'sx-caption':'sx-warn');
      const pending=new Map((report.capturedPending||[]).map(e=>[e.id,e.score]));
-     for(const entry of report.unranked||[]){const row=make('div',null,result,'sx-row');make('strong',entry.name,row);make('span',pending.has(entry.id)?scoreName(pending.get(entry.id))+' captured · unverified':entry.reason==='baseline-unavailable'?'Baseline unavailable':'Awaiting logs',row,'sx-caption');}
+     for(const entry of report.unranked||[]){const row=make('div',null,result,'sx-row');make('strong',entry.name,row);make('span',pending.has(entry.id)?scoreName(pending.get(entry.id))+' captured \u00b7 unverified':entry.reason==='baseline-unavailable'?'Baseline unavailable':'Awaiting logs',row,'sx-caption');}
     }
     for(const entry of report.results){
      const row=make('div',null,result,'sx-row'),left=make('div',null,row);
@@ -8675,10 +8679,12 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    button('Refresh leaderboard',controls,()=>void requestWarLeaderboard(false,controls.querySelector('button')),'sx-primary');
    make('p','Recalculates verified scores from collected attack logs. Shared 2-minute cooldown; no Torn API calls.',out,'sx-caption');
   }
-  if(openLanes.length>1){
+  if(pendingHistory.length)button('Results pending ('+pendingHistory.length+')',out,()=>show('history'));
+  const visibleLanes=openLanes.filter(c=>!c.awaitingResults||c.id===current?.id);
+  if(visibleLanes.length>1){
    const laneTabs=make('div',null,out,'sx-tabs');laneTabs.setAttribute('aria-label','Select competition');
-   for(const c of openLanes){
-    const b=button((fsWarCompetitionMetric(c.metric)?'Ranked war':'Training')+(c.awaitingResults?' · Results pending':c.status==='paused'?' · Paused':''),laneTabs,()=>{if(!fresh())return;current=c;prefs.id=c.id;standings=competitionStandingsFor(data,c.id);show('overview')});
+   for(const c of visibleLanes){
+    const b=button((fsWarCompetitionMetric(c.metric)?'Ranked war':'Training')+(c.awaitingResults?' \u00b7 Results pending':c.status==='paused'?' \u00b7 Paused':''),laneTabs,()=>{if(!fresh())return;current=c;prefs.id=c.id;standings=competitionStandingsFor(data,c.id);show('overview')});
     b.setAttribute('aria-pressed',String(c.id===current?.id));
    }
   }
@@ -8709,7 +8715,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     make('strong','Gym score synchronisation',diag);
     const descriptions={disabled:'Server gym collection is disabled.',permission_disabled:'Your faction role does not permit gym-log collection.',not_attempted:'No gym-log sync has been recorded.',key_restricted:'Your Torn API key cannot read the required gym logs.',selection_denied:'Torn denied access to gym logs.',rate_limited:'Torn API rate limit reached; retry after cooldown.',timeout:'The last Torn request timed out.',request_failed:'The last gym-log request failed.',captured:'Gym logs captured; standings may need the next collector update.',history_pending:'Recent gym logs captured; older pages are still being checked.',pagination_blocked:'Torn log pagination blocked complete coverage.',partial:'Some logs or history are incomplete.'};
     make('p',!sharing?'Gym-log sharing is off. It is separate from general activity sharing.':descriptions[health?.status]||'Gym sync status not yet available from the server.',diag,'sx-caption');
-    if(Number.isFinite(health?.at))make('small','Last sync attempt: '+stamp(health.at)+(health.unparsed?' · '+health.unparsed+' unparsed records':''),diag,'sx-caption');
+    if(Number.isFinite(health?.at))make('small','Last sync attempt: '+stamp(health.at)+(health.unparsed?' \u00b7 '+health.unparsed+' unparsed records':''),diag,'sx-caption');
     const sync=button(sharing?'Sync my gym logs':'Enable gym-log sharing',diag,async()=>{
      if(!fresh()||connecting)return;sync.disabled=true;
      try{
@@ -8720,7 +8726,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     sync.disabled=sharing&&(verified?.collectionEnabled===false||!verified?.permissions?.includes('stats_sync')||!verified?.permissions?.includes('personal'));
    }
    make('h3','Leaderboard',out);
-   if(current.awaitingResults&&standings?.capturedPending?.length){const pending=make('section',null,out,'sx-card');make('strong','Captured scores — verification pending',pending);make('p','Not final rankings or prize allocations.',pending,'sx-caption');for(const e of standings.capturedPending){const line=make('div',null,pending,'sx-row');make('strong',e.name,line);make('span',scoreName(e.score),line);}}
+   if(current.awaitingResults&&standings?.capturedPending?.length){const pending=make('section',null,out,'sx-card');make('strong','Captured scores \u2014 verification pending',pending);make('p','Not final rankings or prize allocations.',pending,'sx-caption');for(const e of standings.capturedPending){const line=make('div',null,pending,'sx-row');make('strong',e.name,line);make('span',scoreName(e.score),line);}}
    if(!standings?.rankings?.length)emptyState(out,'Awaiting verified evidence',competitionLaneName(current)==='Ranked-war competition'?'Scores will appear when ranked-war combat evidence is collected. Missing evidence does not count as zero.':'Captured energy will appear after member gym log synchronisation. Missing logs do not count as zero.');
    else{
     make('p','Updated '+stamp(standings.asOf),out,'sx-caption');
@@ -8911,9 +8917,20 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   }
  }
  function drawHistory(out){
+  if(pendingHistory.length){
+   make('h3','Scoring complete \u2014 verification pending',out);
+   for(const c of pendingHistory){
+    const card=make('section',null,out,'sx-card');make('strong',c.title,card);make('p',c.finishedAt?'Scoring closed '+stamp(c.finishedAt):'Scoring closed; exact finish unavailable',card,'sx-caption');
+    if(c.closeReason==='war-ended-unverified')make('p','War ended; exact finish time is awaiting evidence.',card,'sx-warn');
+    const snapshot=competitionStandingsFor(data,c.id),mine=snapshot?.capturedPending?.find(e=>e.id===me.id)||snapshot?.rankings?.find(e=>e.id===me.id);
+    if(Number.isFinite(mine?.score))make('p','Your captured score: '+scoreName(mine.score),card,'sx-caption');
+    make('p','Not final rankings or prize allocations.',card,'sx-caption');
+    button('View captured scores'+(canManage?' / review':''),card,()=>{if(!fresh())return;current=c;standings=snapshot;show('overview');});
+   }
+  }
   if(warOnly){
    make('h3','Completed war competitions',out);
-   if(!finished.length)emptyState(out,'No completed war competitions','Completed ranked-war competitions will be listed here.');
+   if(!finished.length&&!pendingHistory.length)emptyState(out,'No completed war competitions','Completed ranked-war competitions will be listed here.');
    for(const c of finished){const d=make('details',null,out,'sx-card');make('summary',c.title+' / '+(c.itemPrizes?.length?'Item prizes':competitionMoney(c.allocated)),d);if(canManage)completionCard(d,c);}
    return;
   }
