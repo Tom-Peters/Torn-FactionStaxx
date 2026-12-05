@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.0
+// @version      0.6.1
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.0';
+const fsVersion='0.6.1';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -7448,7 +7448,54 @@ function renderLeadership(parent,data,auth,fresh){
  button('Save routine',host,()=>void save({type:'routine',id:Number(who.value),phase:phase.value,instructions:input.value}),'sx-primary');
  try{const result=await v3('admin?view=routines','GET',auth);if(fresh()&&host.isConnected){rows=result.routines||[];draw()}}catch(e){if(fresh()&&host.isConnected)make('p','Routines require the updated Worker.',host,'sx-warn')}
  }
- const tabs=[['Home',drawHome],['Routines',drawRoutines],['Development',drawDevelopment],['Members',drawMembers],['Schedule',drawSchedule],['Objectives',drawTargets],['Goals',drawGoals],['Faction goals',drawFactionGoals],['Monthly',drawMonthly]];
+ async function drawDiscord(){
+  const host=make('section',null,body,'fs-admin-block');
+  make('h3','Discord Control Centre',host);
+  const status=make('p','Loading Discord settings…',host,'sx-caption');
+  const panel=make('div',null,host);
+  let data=null,busy=false;
+  const current=()=>fresh()&&host.isConnected;
+  const date=at=>at?new Date(at).toISOString().slice(0,16).replace('T',' ')+' TCT':'Not confirmed';
+  async function load(){
+   try{data=await v3('admin?view=discord','GET',auth);if(!current())return;draw();}
+   catch(e){if(current()){status.textContent=e.message||'Discord settings unavailable. The backend may still be updating.';status.className='sx-warn';button('Retry',panel,()=>void load());}}
+  }
+  function draw(){
+   panel.replaceChildren();status.textContent=data.configured?'Bot destination configured':'Bot configuration incomplete';status.className=data.configured?'sx-caption':'sx-warn';
+   const h=data.health,healthGrid=make('div',null,panel,'sx-grid');
+   const healthy=h&&Date.now()-h.checkedAt<=180000&&h.status==='checked'&&['active','inactive'].includes(h.chain)&&!h.failures;
+   featureCard(healthGrid,'Alert service',healthy?'Healthy':h?'Needs attention':'Not checked');
+   featureCard(healthGrid,'Last check',date(h?.checkedAt));
+   featureCard(healthGrid,'Last accepted alert',date(h?.deliveredAt));
+   featureCard(healthGrid,'Chain source',h?.chain||'Unknown');
+   if(h?.status&&h.status!=='checked')make('p','Service: '+h.status,panel,'sx-warn');
+   button('Refresh health',panel,()=>void load());
+   button('Send test notification',panel,async()=>{if(busy||!current())return;busy=true;try{const r=await v3('admin?view=discord','PUT',auth,{type:'test'});if(current())status.textContent=r.content||'Test outcome unavailable.';}catch(e){if(current())status.textContent=e.message||'Test failed';}finally{busy=false;}},'sx-primary');
+   make('h3','Chain notifications',panel);
+   const p=data.policy||{},toggles={};
+   for(const [k,label] of [['start','Chain established (10 hits)'],['warning','Early warning'],['urgent','Urgent warning']]){
+    const l=make('label',null,panel,'sx-field'),i=make('input',null,l);i.type='checkbox';i.checked=p[k]===true;make('span',' '+label,l);toggles[k]=i;
+   }
+   const fields=make('div',null,panel,'fs-admin-fields');
+   const early=field(fields,'Early warning (seconds)','number',p.warningSeconds),urgent=field(fields,'Urgent warning (seconds)','number',p.urgentSeconds);
+   early.min='90';early.max='240';urgent.min='30';urgent.max='120';early.step=urgent.step='1';
+   make('p','Checks run every minute. Warning thresholds must be at least 60 seconds apart.',panel,'sx-caption');
+   make('h3','Chain alert destination',panel);
+   const channel=field(fields,'Discord channel ID (blank = existing channel)','text',p.channel),role=field(fields,'Discord role ID (blank = existing role)','text',p.role);
+   channel.inputMode=role.inputMode='numeric';channel.maxLength=role.maxLength=22;
+   make('p','Current destination: '+(data.destination?.channel||'Not configured')+' · Role: '+(data.destination?.role||'No role ping'),panel,'sx-caption');
+   make('p','Custom IDs are verified against the configured Discord server. Save before testing the new destination.',panel,'sx-caption');
+   button('Save notification settings',panel,async()=>{
+    if(busy||!current())return;const w=Number(early.value),u=Number(urgent.value),c=channel.value.trim(),r=role.value.trim();
+    if(!Number.isInteger(w)||!Number.isInteger(u)||w<90||w>240||u<30||u>120||w-u<60||[c,r].some(v=>v&&!/^[0-9]{15,22}$/.test(v))){status.textContent='Check warning times and Discord IDs.';return;}
+    busy=true;status.textContent='Saving…';
+    try{const saved=await v3('admin?view=discord','PUT',auth,{revision:data.revision,policy:{start:toggles.start.checked,warning:toggles.warning.checked,urgent:toggles.urgent.checked,warningSeconds:w,urgentSeconds:u,channel:c,role:r}});if(!current())return;if(!saved?.saved)throw Error(saved?.error||'Save not confirmed');await load();if(current())status.textContent='Notification settings saved.';}
+    catch(e){if(current())status.textContent=e.message||'Unable to save settings';}finally{busy=false;}
+   },'sx-primary');
+  }
+  await load();
+ }
+ const tabs=[['Home',drawHome],['Routines',drawRoutines],['Development',drawDevelopment],['Members',drawMembers],['Schedule',drawSchedule],['Objectives',drawTargets],['Goals',drawGoals],['Faction goals',drawFactionGoals],['Monthly',drawMonthly],['Discord',drawDiscord]];
  const prefs=fsViewState('leadership-tab',()=>({tab:'Home'}));const show=(name,draw)=>{if(!fresh())return;prefs.tab=name;body.replaceChildren();section.hidden=name==='Home';fsSelectTab(nav,name);draw()};
  for(const [name,draw] of tabs){const b=button(name,nav,()=>show(name,draw));b.dataset.tab=name;}show(...(tabs.find(t=>t[0]===prefs.tab)||tabs[0]));
 }
