@@ -11579,7 +11579,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     extra.push(['Incoming hits',num(incoming)],['Share of enemy score',Number.isFinite(share)?num(share)+'%':'Unknown'],['Evidence',impact?'Captured encounters only':'Contribution unavailable or permission restricted']);
     if(net?.assumed)extra.push(['Net calculation','Provisional; assumes no given points']);
    }
-   const note=enemy?historyStatus:net?.assumed?'* Provisional net; incomplete given data':'Captured contribution; not necessarily complete';
+   const note=enemy?(historyStatus??(personal?num(personal.count)+' recent personal records checked (not lifetime)':'Personal history unavailable')):net?.assumed?'* Provisional net; incomplete given data':'Captured contribution; not necessarily complete';
    return {metrics,extra,note};
   }
   function fsExpandedRightInset(row,list,box){
