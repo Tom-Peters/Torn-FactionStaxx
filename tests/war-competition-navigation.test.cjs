@@ -14,7 +14,7 @@ test('war competition metric whitelist excludes gym and other ordinary challenge
 test('war competition tab is visible only during ranked war for permitted leadership',()=>{
  assert.match(warNav,/mode==='war'&&allowedFeature\('competitions'\)&&verified\.groups\?\.some\(g=>g==='leadership'\|\|g==='inner_circle'\)/);
  assert.match(warNav,/if\(active&&warCompetitions\)sections\.push/);
- assert.match(warNav,/warCompetitionAccess\?\[\['warCompetitions','warCompetitions','War competitions'\]\]:\[\]/);
+ assert.match(warNav,/warCompetitionAccess\?\[\['warCompetitions','warCompetitions','War comps'\]/);
  assert.match(warNav,/memberWar=!readinessAllowed&&!commandAllowed&&!warCompetitionAccess/);
  assert.match(warNav,/renderWarCompetitionWorkspace\(content\)/);
  assert.match(warView,/featureEpoch===epoch/);
