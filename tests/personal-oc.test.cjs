@@ -39,3 +39,11 @@ test('personal profitability is explicitly hypothetical, private and does not ov
  assert.doesNotMatch(body,/\b(fetch|XMLHttpRequest|v3)\s*\(/);
  assert.doesNotThrow(()=>new Function(source));
 });
+
+test('personal recommendation explains faction priority before individual returns',()=>{
+ const body=source.slice(source.indexOf('function renderPersonalOC('),source.indexOf('function renderOCIntel('));
+ assert.match(body,/a\.priority==='final-vacancy'/);
+ assert.ok(body.indexOf('Faction priority')<body.indexOf('What this means for you'));
+ assert.match(body,/Personal earnings and progression explain this allocation, not replace it/);
+ assert.doesNotThrow(()=>new Function(source));
+});
