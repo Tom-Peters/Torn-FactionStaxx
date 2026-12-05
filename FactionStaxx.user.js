@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.34
+// @version      0.6.35
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.35: Unique country headings, clearer Okay/online distinction, compact mobile war roster.
 // Release 0.6.0: Task-first dashboard, permission-filtered category tiles and clearer heading hierarchy.
 // Release 0.5.204: Full-width grouped war tools and direct contribution reporting.
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
@@ -11493,14 +11494,22 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    return '~'+duration(p.until);
   }
   function fsAvailabilityCountryGroups(entries,own,original){
-  const ranked=entries.slice().sort((a,b)=>fsAvailabilityCompare(a.live,b.live,original.get(a.row)-original.get(b.row)));
-  const away=ranked.filter(e=>e.live.status==='away');
-  const countryCompare=(a,b)=>a===b?0:a===own?-1:b===own?1:a==='Unknown'?1:b==='Unknown'?-1:a.localeCompare(b);
-  away.sort((a,b)=>countryCompare(a.place.country,b.place.country)||Number(a.place.phase==='flight')-Number(b.place.phase==='flight')||original.get(a.row)-original.get(b.row));
-  let cursor=0;const ordered=ranked.map(e=>e.live.status==='away'?away[cursor++]:e);
-  const groups=[];
-  for(const e of ordered){const key=e.place.country,last=groups[groups.length-1];if(last&&last[0]===key)last[1].push(e);else groups.push([key,[e]]);}
-  return groups;
+  // Country headings must be unique. Availability-first now sorts players
+  // inside each country instead of creating repeated non-contiguous headings.
+  const grouped=new Map(),rank={ready:0,hospital:1,away:2,unavailable:3,unknown:4};
+  for(const entry of entries){
+   const key=entry.place.country;
+   if(!grouped.has(key))grouped.set(key,[]);
+   grouped.get(key).push(entry);
+  }
+  const best=rows=>Math.min(...rows.map(e=>rank[e.live.status]??4));
+  return [...grouped].sort(([a,ar],[b,br])=>
+   a===b?0:a===own?-1:b===own?1:a==='Unknown'?1:b==='Unknown'?-1:
+   best(ar)-best(br)||a.localeCompare(b)
+  ).map(([country,rows])=>[country,rows.sort((a,b)=>
+   fsAvailabilityCompare(a.live,b.live,original.get(a.row)-original.get(b.row))||
+   Number(a.place.phase==='flight')-Number(b.place.phase==='flight')
+  )]);
  }
  function fsGroupNativeCountries(list,rows,source,friendly,now,isFriendly=false,impacts=null,availability=null,original=null){
   const self=fsNativePlace(friendly?.get(Number(identity?.id))),own=self.phase==='present'&&self.country!=='Unknown'?self.country:null;
@@ -11523,7 +11532,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const visible=entries.filter(e=>!e.row.classList.contains('fs-native-hidden'));
    const ready=visible.filter(e=>e.live.status==='ready'&&e.place.phase!=='flight').length;
    const inbound=visible.filter(e=>e.place.phase==='flight').length;
-   const label=key+(key===own?' | YOU ARE HERE':'')+' \u00b7 '+visible.length+(visible.length!==entries.length?'/'+entries.length:'')+' players'+(ready?' \u00b7 '+ready+' ready':'')+(inbound?' \u00b7 '+inbound+' inbound':'');
+   const label=key+(key===own?' | YOU ARE HERE':'')+' \u00b7 '+visible.length+(visible.length!==entries.length?'/'+entries.length:'')+' players'+(ready?' \u00b7 '+ready+' okay':'')+(inbound?' \u00b7 '+inbound+' inbound':'');
    return {key,first:visible[0]?.row,shown:visible.length,label,own:key===own};
   }).filter(g=>g.shown>0);
   const existing=[...list.querySelectorAll(':scope > .fsnw-country-heading')];
@@ -11614,21 +11623,21 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     }
     const expanded=bar.dataset.expanded==='true';row.classList.toggle('fsnw-expanded',expanded);
     const setChip=(key,value,variant='',title='')=>{const chip=bar.querySelector('[data-fsnw-chip="'+key+'"]');const cls='fsnw-chip '+variant;if(chip.className!==cls)chip.className=cls;if(chip.textContent!==value)chip.textContent=value;chip.title=title;};
-    const place=fsNativePlace(p),tag=status==='ready'?'READY':status==='hospital'?'H ?':status==='away'?(place.country==='Unknown'?'AWAY':place.phase==='flight'?'TO '+place.country:'IN '+place.country):status==='unavailable'?'UNAVAILABLE':'UNKNOWN';
+    const place=fsNativePlace(p),tag=status==='ready'?'OKAY':status==='hospital'?'H ?':status==='away'?(place.country==='Unknown'?'AWAY':place.phase==='flight'?'TO '+place.country:'IN '+place.country):status==='unavailable'?'UNAVAILABLE':'UNKNOWN';
     const last=p?.lastAt&&p.lastAt<=now?Math.floor((now-p.lastAt)/60000):null,online=p?.lastStatus?.toLowerCase()==='online'&&last!==null&&last<15;
     const presence=online?'ONLINE':last===null?'Seen unavailable':last<1?'Seen now':last<60?'Seen '+last+'m':last<1440?'Seen '+Math.floor(last/60)+'h':'Seen '+Math.floor(last/1440)+'d';
     const data=enemy&&fsCombatPref('ff')?fsFFEstimate(id,now):null,stale=fsFFStale(data,now),mark=fsFFMark(data,validApiKey(fsFFKey()),fsFFError),impact=enemy?null:impacts?.get(id),earned=fsNativeEarned(row);
     const statusVariant='fsnw-status '+(hospital?'fsnw-hospital '+(hospital.tier==='soon'?'fsnw-soon':hospital.tier==='warning'?'fsnw-warning':''):'');
     const flight=status==='away'?fsNativeFlightCountdown(p,now,intel):null;if(skullSignal?.turtle)skullOnline++;row.classList.toggle('fsnw-skull-online',!!skullSignal?.turtle);row.classList.toggle('fsnw-skull-protected',!!skullSignal?.blocked);if(enemy)fsNativeSkullBadge(row,a,skullSignal);
     const arrival=enemy&&status==='away'&&place.phase==='flight'?(flight?'ETA '+flight:'ETA unknown'):'';const arrivalDetail=enemy&&status==='away'?fsNativeArrival(intel,place,now):'';
-    setChip('status',skullSignal?.turtle?'TURTLE':skullSignal?.blocked?'NO HIT':hospital?(expanded&&hospital.seconds>0?'H '+fsLiveClock(hospital.seconds):hospital.text):flight||(!enemy&&status==='ready'?presence:tag),statusVariant,hospital?.seconds>0?'Hospital release in '+fsLiveClock(hospital.seconds)+(hospital.source==='native'?' (native Torn timer)':' (API estimate)')+'; verify availability before acting':flight?'Estimated flight timer for '+place.country+'; arrival not guaranteed'+(arrivalDetail?' | '+arrivalDetail:''):'Native Torn status; verify availability before acting');
-    if(enemy){setChip('presence',presence,online?'fsnw-online':'fsnw-presence','Last reported action');
+    setChip('status',skullSignal?.turtle?'TURTLE':skullSignal?.blocked?'NO HIT':hospital?(expanded&&hospital.seconds>0?'H '+fsLiveClock(hospital.seconds):hospital.text):flight||(!enemy&&status==='ready'?presence:tag),statusVariant,hospital?.seconds>0?'Hospital release in '+fsLiveClock(hospital.seconds)+(hospital.source==='native'?' (native Torn timer)':' (API estimate)')+'; verify availability before acting':flight?'Estimated flight timer for '+place.country+'; arrival not guaranteed'+(arrivalDetail?' | '+arrivalDetail:''):status==='ready'?'Native Torn condition: Okay; may be attackable even when inactive. Seen/online is separate.':'Native Torn status; verify availability before acting');
+    if(enemy){setChip('presence',presence,online?'fsnw-online':last!==null&&last>=1440?'fsnw-presence-stale':'fsnw-presence','Last reported Torn action; Okay status does not mean online');
     setChip('bss',fsCombatPref('ff')?'FFS '+(data?.total!=null?'~'+fsCombatTotal(data.total)+(stale?'*':''):mark):'BSE OFF',stale?'fsnw-stale':'','Estimated total battle stats, not BSS'+(stale?' (stale)':''));
     setChip('ff',fsCombatPref('ff')?'FF '+(data?.ff!=null?data.ff.toFixed(2)+(stale?'*':data.ff>3?' !':''):mark):'FF OFF',stale?'fsnw-stale':data?.ff>4.5?'fsnw-ff-danger':data?.ff>3?'fsnw-ff-risk':'','Personal uncapped FFScouter estimate');
      const heavy=Boolean(intel?.skullTarget)||intel?.heavy==='assigned'||intel?.heavy==='potential';row.classList.toggle('fsnw-heavy-target',heavy);
      const enemyScore=(fsLiveValue('score',now,120000)??fsSharedOfficialScore(now))?.theirs;row.classList.toggle('fsnw-scorer',Number.isFinite(earned)&&Number.isFinite(enemyScore)&&enemyScore>0&&earned>=enemyScore*.12);
-     setChip('points',fsNativeImpactNumber(earned),'','Official native war points');
-     setChip('recent',fsNativeImpactNumber(intel?.outgoing),intel?.recentHits>0?'fsnw-given':'','Captured current-war attacks; red indicates recent successful hits');
+     setChip('points','PTS '+fsNativeImpactNumber(earned),'','Official native war points');
+     setChip('recent','ATK '+fsNativeImpactNumber(intel?.outgoing),intel?.recentHits>0?'fsnw-given':'','Captured current-war attacks; red indicates recent successful hits');
      const evidence=fsNativeEvidenceTone(match,history,data,stale,reservation,skullSignal);if(evidence)row.dataset.fsEvidenceTone=evidence;else delete row.dataset.fsEvidenceTone;
       const line=bar.querySelector('.fsnw-arrival-line'),summary=[arrival,skullSignal?.kind==='potential'?'Potential Black Skull':skullSignal?.label,skullSignal?null:reservation.label,match.label||((evidence==='danger'||evidence==='review')&&Number.isFinite(data?.ff)&&data.ff>3&&!stale?'High FF estimate':''),history&&(history.wins||history.losses||history.draws)?history.wins+'W/'+history.losses+'L/'+history.draws+'S':''].filter(Boolean).join(' | ');line.hidden=!summary;if(line.textContent!==summary)line.textContent=summary;line.dataset.tone=evidence||reservation.tone||match.tone;row.classList.toggle('fsnw-arriving',Boolean(summary));
     }else{
@@ -11787,6 +11796,23 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
 #factionstaxx-status-host.fs-active-war .fs-combat-controls button{min-width:0;min-height:27px;padding:2px;font-size:10px;white-space:nowrap;line-height:1.1}
 #factionstaxx-status-host.fs-active-war .fs-war-only-cell [data-tone=good]{color:#4ade80}
 #factionstaxx-status-host.fs-active-war .fs-war-only-cell [data-tone=danger]{color:#f87171}
+/* Compact war roster: one readable country heading, distinct recent activity,
+   and enough trailing space to scroll the final target clear of PDA controls. */
+.faction-war ul.members-list:has(> li.fsnw-enhanced){padding-bottom:calc(105px + env(safe-area-inset-bottom,0px))!important;scroll-padding-bottom:calc(105px + env(safe-area-inset-bottom,0px))}
+.faction-war ul.members-list li.fsnw-country-heading{font-size:13px!important;line-height:1.4!important;letter-spacing:.1px!important}
+.faction-war ul.members-list li .fsnw-intel .fsnw-presence-stale{color:#c1cad6!important;background:#303843!important;border-color:#657184!important}
+.faction-war li.enemy.fsnw-enhanced > .fsnw-skull-mark{right:auto!important;left:68px!important;top:17px!important;transform:translateY(-50%)!important;box-shadow:0 0 0 2px #211534!important}
+@media(max-width:600px){
+ .faction-war ul.members-list li.fsnw-enemy-legend{display:none!important}
+ .faction-war ul.members-list li.enemy.fsnw-enhanced:not(.fsnw-expanded){height:82px!important;min-height:82px!important}
+ .faction-war ul.members-list li.enemy.fsnw-enhanced:not(.fsnw-expanded) > .fsnw-intel{top:36px!important;height:46px!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-template-rows:19px 19px!important;gap:3px!important;padding:2px 4px!important}
+ .faction-war ul.members-list li.enemy.fsnw-enhanced .fsnw-intel .fsnw-chip{font-size:10.5px!important;min-height:18px!important;padding:2px 4px!important;justify-content:center!important}
+ .faction-war ul.members-list li.enemy.fsnw-arriving.fsnw-enhanced:not(.fsnw-expanded){height:99px!important;min-height:99px!important}
+ .faction-war ul.members-list li.enemy.fsnw-arriving.fsnw-enhanced:not(.fsnw-expanded) > .fsnw-intel{height:63px!important;grid-template-rows:19px 19px 17px!important}
+ .faction-war ul.members-list li.enemy.fsnw-expanded > .fsnw-intel{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ .faction-war ul.members-list li.enemy .fsnw-arrival-line{font-size:10px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+}
+
 `;document.head.append(fsCombatCSS);
  // Keep native roster rendering responsive without increasing API polling.
  // The signature excludes our injected rows and ignores order-only mutations.
