@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.14
+// @version      0.6.15
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.14';
+const fsVersion='0.6.15';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -708,7 +708,7 @@ button('Use Torn key',fsFFKeyActions,()=>fsSaveFFKey(true));
 button('Check FFScouter',fsFFKeyActions,()=>void fsCheckFFConnection());
 const fsCPRSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Organised crime CPR',fsCPRSettings);
-make('p','Share your own role CPR with the faction. No additional API key. Only rates reported within 24 hours are used for Discord recruitment alerts.',fsCPRSettings,'sx-caption');
+make('p','Share your own role CPR with the faction. No additional API key. Only rates reported within 24 hours are used for recruitment alerts and leadership placement recommendations.',fsCPRSettings,'sx-caption');
 const fsCPRPanel=make('div',null,fsCPRSettings);fsCPRPanel.hidden=true;
 let fsCPRRequest=0;
 function fsCPRSelectedValue(value){
@@ -744,7 +744,7 @@ async function fsLoadCPR(body=null){
   const capture=button('Read selected CPR from Torn',fsCPRPanel,()=>{if(!current())return;const n=fsReadVisibleCPR();if(n===null){captureNote.textContent='Select only your displayed CPR percentage on the active OC page first, or enter it manually.';return;}rate.value=String(n);captureNote.textContent='Captured '+n+'%. Confirm the matching crime and role before sharing.';});
   capture.addEventListener('mousedown',e=>e.preventDefault());
   const captureNote=make('p','On the OC page, select your visible percentage (for example 72%) and use Read selected CPR. Nothing is sent until you confirm.',fsCPRPanel,'sx-caption');
-  const consent=make('label',null,fsCPRPanel,'sx-field'),check=make('input',null,consent);check.type='checkbox';make('span',' I agree to share these rates for faction recruitment. I can delete them at any time.',consent);
+  const consent=make('label',null,fsCPRPanel,'sx-field'),check=make('input',null,consent);check.type='checkbox';make('span',' I agree to share these rates for faction recruitment and leadership placement recommendations. I can delete them at any time.',consent);
   const notice=make('p',d.choices.length?'Minimum recommended CPR: 60%.':'No current verified open-role list. Try again later.',fsCPRPanel,'sx-caption');
   const save=button('Share my CPR',fsCPRPanel,()=>{if(!current())return;const n=Number(rate.value);if(!pick.value||!rate.value.trim()||!Number.isInteger(n)||n<0||n>100||!check.checked){notice.textContent='Select a role, enter a valid CPR and confirm sharing.';return;}void fsLoadCPR({type:'share',revision:d.revision,acknowledged:true,records:[{key:pick.value,cpr:n}]});},'sx-primary');save.disabled=!d.choices.length;
   make('h4','Suitable open roles',fsCPRPanel);
@@ -7080,7 +7080,8 @@ function ocReadiness(crime,data,now=Date.now()/1000){
  const state=!fresh?'stale':expired?'expired':ready?'ready':open?'open':missing?'missing':unknown||unknownItems||!slots.length?'unknown':status==='planning'&&Number.isFinite(crime.ready)&&crime.ready>now?'waiting':'review';
  return {state,ready,open,occupied,unknown,missing,unknownItems,slots:slots.length,blocked:fresh&&!expired&&(missing>0||unknown>0||unknownItems>0||!slots.length)};
 }
-function ocReadinessSignature(data,now=Date.now()/1000){return JSON.stringify([ocSnapshotFresh(data,now),...(data.crimes||[]).map(c=>ocReadiness(c,data,now).state)]);}
+function ocPlanFresh(data,now=Date.now()/1000){const p=data?.optimisation;return p?.status==='ok'&&Number.isFinite(p.asOf)&&Number.isFinite(p.validUntil)&&now>=p.asOf&&now<p.validUntil;}
+function ocReadinessSignature(data,now=Date.now()/1000){return JSON.stringify([ocSnapshotFresh(data,now),ocPlanFresh(data,now),...(data.crimes||[]).map(c=>ocReadiness(c,data,now).state)]);}
 function ocSuccessRate(row){return Number.isSafeInteger(row.completed)&&row.completed>0&&Number.isSafeInteger(row.success)&&row.success>=0&&row.success<=row.completed?row.success/row.completed:null;}
 function ocHistoryCompare(a,b,key,reverse=false){const metric=r=>key==='rate'?ocSuccessRate(r):r[key],x=metric(a),y=metric(b),ax=Number.isFinite(x),by=Number.isFinite(y);return ax!==by?(ax?-1:1):ax&&x!==y?(reverse?x-y:y-x):String(a.name).localeCompare(String(b.name));}
 function fsOCDistribution(parent,label,entries,total){
@@ -7098,7 +7099,7 @@ function renderOCIntel(parent,data,fresh){
  if(data.partial)make('p','Active crime list may be incomplete. Missing entries are not proof of availability.',parent,'sx-caption');
  const tabs=make('div',null,parent,'sx-tabs fs-operation-tabs fs-oc-nav'),buttons=[],body=make('div',null,parent,'fs-oc-body');
  const go=key=>{if(!fresh()||ocView===key)return;ocView=key;search.value='';draw()};
- for(const [key,label] of [['active','Active crimes'],['ready','Ready'],['open','Open positions'],['blocked','Review'],['members','Members'],['history','History'],['roles','Role history']])buttons.push([key,button(label,tabs,()=>go(key))]);
+ for(const [key,label] of [['optimise','Optimise'],['active','Active crimes'],['ready','Ready'],['open','Open positions'],['blocked','Review'],['members','Members'],['history','History'],['roles','Role history']])buttons.push([key,button(label,tabs,()=>go(key))]);
  const tiles=new Map();for(const [label,color,mode] of [['Recruiting','#38bdf8','active'],['Planning','#38bdf8','active'],['Ready to review','#4ade80','ready'],['Open slots','#fbbf24','open'],['Missing items','#fbbf24','blocked'],['Not in OC','#a78bfa','members']]){const t=operationMetric(grid,label,'--',color,()=>go(mode));tiles.set(label,{...t,mode});}
  const ocChart=make('section',null,parent,'fs-oc-charts');parent.insertBefore(ocChart,tabs);const chartBody=make('div',null,ocChart);
  const search=make('input',null,parent);search.type='search';search.placeholder='Crime, role or member';search.autocomplete='off';search.setAttribute('aria-label','Find OC crime, role or member');search.style.width='100%';
@@ -7127,6 +7128,33 @@ function renderOCIntel(parent,data,fresh){
   make('small','Ready crimes may also be counted as planning. Participation does not establish eligibility or suitable CPR.',chart,'sx-caption');
   memberFilter.parentElement.hidden=ocView!=='members';count.textContent='';
   const q=search.value.trim().toLowerCase(),matches=(...v)=>v.some(x=>String(x??'').toLowerCase().includes(q));
+  if(ocView==='optimise'){
+   make('h3','Faction-wide OC placement plan',body);
+   const plan=data.optimisation;
+   if(!ocPlanFresh(data,at)){
+    make('p',!plan?'Optimisation requires the updated Worker.':plan.status==='capacity'?'Allocation exceeds the current safe processing limit.':plan.status==='unavailable'?'CPR data unavailable.': 'Refresh the OC report for a current complete allocation.',body,'sx-warn');return;
+   }
+   const g=make('div',null,body,'fs-member-grid');
+   memberTile(g,'Recommended placements',fmt(plan.covered),'#4ade80');memberTile(g,'Free members',fmt(plan.free),'#38bdf8');memberTile(g,'Open positions',fmt(plan.open),'#fbbf24');memberTile(g,'CPR coverage',fmt(plan.reported)+' / '+fmt(plan.free),'#a78bfa');
+   make('p','One role per member. Maximise positions filled first, then combined role CPR. Minimum 60%. Member-reported rates; verify in Torn before joining.',body,'sx-caption');
+   make('h4','Recommended placements',body);
+   const assignments=(plan.assignments||[]).filter(a=>(!a.expires||a.expires>at)&&matches(a.name,a.role,name(a.player),a.player,a.crime));
+   count.textContent=assignments.length+' recommended placement(s)';
+   for(const a of assignments){
+    const row=make('div',null,body,'sx-row fs-scan-flat');row.style.setProperty('--fs-scan-colour','#4ade80');
+    const left=make('div',null,row);link(name(a.player),'/profiles.php?XID='+a.player,left);
+    make('strong',a.name+' / '+a.role,left);make('p','Level '+a.level+' / Crime #'+a.crime+' / Slot '+(a.slot+1),left,'sx-caption');
+    make('strong',a.cpr+'%',row,'sx-good');
+   }
+   if(!assignments.length)make('p','No matching recommended placements. Unreported CPR is not evidence of eligibility.',body,'sx-caption');
+   const reasons={'item-verification':'Verify required item in Torn','no-eligible-cpr':'No free member with known suitable CPR','member-allocated-elsewhere':'Suitable members allocated to other roles'};
+   const gaps=(plan.unmatched||[]).filter(a=>(!a.expires||a.expires>at)&&matches(a.name,a.role,a.crime));
+   make('h4','Unfilled positions / review',body);
+   for(const a of gaps){const row=make('div',null,body,'sx-row fs-scan-flat'),left=make('div',null,row);make('strong',a.name+' / '+a.role,left);make('p','Level '+a.level+' / Crime #'+a.crime+' / Slot '+(a.slot+1),left,'sx-caption');make('span',reasons[a.reason]||'Review',row,'sx-warn');}
+   if(!gaps.length)make('p','No matching unresolved positions.',body,'sx-caption');
+   link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',body);
+   return;
+  }
   if(ocView==='members'){
    make('h3','Member OC status',body);
    const shown=(data.members||[]).filter(m=>matches(m.name,m.id)&&(memberFilter.value==='all'||(memberFilter.value==='in'?m.oc===true:memberFilter.value==='out'?m.oc===false:m.oc!==true&&m.oc!==false))).sort((a,b)=>Number(b.oc===false)-Number(a.oc===false)||a.name.localeCompare(b.name));
