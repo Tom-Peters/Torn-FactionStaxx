@@ -8171,20 +8171,22 @@ function parseCompetitionItemPrizes(text){
  const items=rows.map(row=>{row=row.trim();if(row==='-'||!row)return null;const m=row.match(/^(\d+)\s*[xX]\s*([A-Za-z0-9][A-Za-z0-9 .&'()+/-]{0,79})$/);if(!m||!Number.isSafeInteger(Number(m[1]))||Number(m[1])<1||Number(m[1])>1000000)throw Error('Use quantity x item name, e.g. 10 x Xanax.');return {name:m[2].trim(),quantity:Number(m[1])};});
  while(items.length&&items.at(-1)===null)items.pop();return items;
 }
-function competitionCreateBody({id,title,date,time,duration,customDays,mode,prizes,practice=false,metric='gym_energy',itemText='',warId=null},now=Date.now()){
+function competitionCreateBody({id,title,date,time,duration,customDays,mode,prizes,practice=false,metric='gym_energy',itemText='',warId=null,timingPolicy='scheduled'},now=Date.now()){
  const ranked=['ranked_war','ranked_war_respect','ranked_war_energy'].includes(metric);
  if(metric!=='gym_energy'&&!ranked)throw Error('This challenge is not yet supported by verified scoring.');
  if(ranked&&(!Number.isSafeInteger(warId)||warId<=0||mode!=='standard'))throw Error('Choose a verified ranked war and raw scoring.');
+ const immediate=timingPolicy==='now-24h'||timingPolicy==='now-war-end';
+ if(timingPolicy!=='scheduled'&&(!ranked||!immediate))throw Error('Choose a competition timing option.');
  const startAt=Date.parse(date+'T'+time+':00Z'),days=duration==='custom'?Number(customDays):Number(duration);
  const values=prizes.trim()?prizes.split(/[\n,]/).map(x=>x.trim()):[],itemPrizes=parseCompetitionItemPrizes(itemText);
  if(itemPrizes.length&&(practice||values.some(v=>Number(v)!==0)))throw Error('Item prizes require a regular competition with no cash prizes.');
  if(typeof id!=='string'||!/^[a-f0-9]{32}$/.test(id)||!title.trim()||title.trim().length>100)throw Error('Enter a competition title of 1-100 characters.');
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}$/.test(time)||!Number.isFinite(startAt)||new Date(startAt).toISOString().slice(0,16)!==date+'T'+time||startAt<now||startAt>now+365*86400000)throw Error('Choose a future TCT start date within one year.');
- if(!['1','7','30','custom'].includes(duration)||!Number.isInteger(days)||days<1||days>90)throw Error('Choose 1-90 whole days.');
+ if(!immediate&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}$/.test(time)||!Number.isFinite(startAt)||new Date(startAt).toISOString().slice(0,16)!==date+'T'+time||startAt<now||startAt>now+365*86400000))throw Error('Choose a future TCT start date within one year.');
+ if(!immediate&&(!['1','7','30','custom'].includes(duration)||!Number.isInteger(days)||days<1||days>90))throw Error('Choose 1-90 whole days.');
  if(!['standard','handicap','percentage','improvement'].includes(mode))throw Error('Choose a scoring mode.');
  if(values.length>20||values.some(v=>!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v)))||!Number.isSafeInteger(values.reduce((n,v)=>n+Number(v),0)))throw Error('Enter up to 20 whole-dollar prizes, one per line, without currency symbols or thousands separators.');
  if(typeof practice!=='boolean'||(practice&&(title.trim().length>89||values.some(v=>Number(v)!==0))))throw Error('Practice competitions require a title of up to 89 characters and no cash prizes.');
- return {type:'create',id,title:title.trim(),metric,mode,startAt,durationMs:days*86400000,...(ranked?{warId}:{}),prizes:practice?[]:values.map(Number),...(practice?{practice:true}:{}),...(itemPrizes.length?{itemPrizes}:{})};
+ return {type:'create',id,title:title.trim(),metric,mode,...(immediate?{timingPolicy}:{startAt,durationMs:days*86400000}),...(ranked?{warId}:{}),prizes:practice?[]:values.map(Number),...(practice?{practice:true}:{}),...(itemPrizes.length?{itemPrizes}:{})};
 }
 const competitionReadinessLabels={
  'lifecycle-disabled':'Automatic competition lifecycle is disabled',
@@ -8228,7 +8230,7 @@ function fsCompetitionChallenge(parent,challenge,scoring){
 function fsCompetitionTiming(parent,c){
  const line=make('div',null,parent,'fs-competition-timing');const paused=c.status==='paused';
  const state=make('strong',c.awaitingResults?'Awaiting verification':paused?'Paused':'Active',line,'fs-competition-state');state.dataset.state=c.awaitingResults?'pending':c.status;
- make('strong',c.awaitingResults?'Scoring complete':Number.isFinite(c.remainingMs)&&c.remainingMs>=0?competitionDuration(c.remainingMs)+' remaining':'Time unavailable',line);
+ make('strong',c.awaitingResults?'Scoring complete':c.timingPolicy==='now-war-end'?'Until war ends':Number.isFinite(c.remainingMs)&&c.remainingMs>=0?competitionDuration(c.remainingMs)+' remaining':'Time unavailable',line);
  const total=c.durationMs,left=c.remainingMs;
  if(Number.isFinite(total)&&total>0&&Number.isFinite(left)&&left>=0&&left<=total){const progress=make('div',null,parent,'fs-visual-line fs-comp-time-track');make('span','Scoring window',progress);make('strong',Math.round(100*(total-left)/total)+'% elapsed',progress);fsVisualTrack(progress,total-left,total,paused?'#fbbf24':'#38bdf8');}
  make('small',paused?'Paused at last verified update':'At last verified update',parent,'sx-caption');
@@ -8532,7 +8534,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
     const lane=make('div',null,out,'sx-card');const header=make('div',null,lane,'sx-row');
     make('strong',competitionLaneName(c),header);make('span',statusName(c),header,c.status==='paused'?'sx-warn':'sx-accent');
     make('p',c.title,lane);
-    make('p',c.awaitingResults?'Awaiting final evidence':competitionDuration(c.remainingMs)+' remaining'+(c.status==='paused'?' when resumed':''),lane,'sx-caption');
+    make('p',c.awaitingResults?'Awaiting final evidence':c.timingPolicy==='now-war-end'?'Until war ends':competitionDuration(c.remainingMs)+' remaining'+(c.status==='paused'?' when resumed':''),lane,'sx-caption');
     const board=competitionStandingsFor(data,c.id);
     if(c.id!==current?.id){
      competitionPrizeBreakdown(lane,c);competitionHomeLeaderboard(lane,board,me.id);
@@ -8604,16 +8606,23 @@ function renderCompetitions(parent,data,me,auth,fresh){
  }
  function drawCreate(out){
   if(fsSeasonalContext().phase!=='off-season'&&!warWorkspaceActive())renderChristmasCompetitionPlanner(out,me,fresh,canManage);
-  const card=make('div',null,out,'sx-card');make('h3','Schedule a competition',card);
+  const card=make('div',null,out,'sx-card');const heading=make('h3','Schedule a competition',card);
   make('p','Choose the challenge separately from how scores are calculated. Training challenges pause when ranked war is matched.',card,'sx-caption');
   const field=(label,type,value)=>{const l=make('label',label,card,'sx-field'),n=make('input',null,l);n.type=type;n.value=value;return n;};
   const kind=caseSelect(card,'Competition type',[['practice','Practice - no cash prizes'],['regular','Regular competition']],'practice');
   const title=field('Competition name','text','');title.maxLength=89;title.placeholder='Weekly Training Challenge';
   fsReadableNotes(card,'Practice competitions',['Use actual member gym evidence and occupy the normal competition slot.','May post labelled Discord announcements.','Results do not count towards competitive career totals.']);
   const next=new Date(Math.ceil((Date.now()+60000)/3600000)*3600000).toISOString();
+  const timingBox=make('section',null,card);timingBox.hidden=true;
+  make('h4','When should the war competition run?',timingBox);
+  const timingButtons=make('div',null,timingBox);timingButtons.style.cssText='display:grid;gap:8px';
+  let timingPolicy='';
+  const timingChoices=[['now-24h','Start now — 24 hours','Ends after 24 hours, or sooner if the war ends.'],['now-war-end','Start now — until war ends','No fixed deadline. Ends at verified war completion.'],['scheduled','Custom schedule','Choose a future start and duration.']];
+  const timingControls=timingChoices.map(([value,label,description])=>{const group=make('div',null,timingButtons);const b=button(label,group,()=>{timingPolicy=value;syncTiming();invalidatePreview();});b.style.cssText='width:100%;min-height:44px;font-weight:700';b.setAttribute('aria-pressed','false');make('p',description,group,'sx-caption');return {value,b};});
+  const timingHint=make('p','',timingBox,'sx-caption');
   const date=field('Start date (TCT / UTC)','date',next.slice(0,10)),time=field('Start time (TCT / UTC)','time',next.slice(11,16));
   const duration=caseSelect(card,'Duration',[['1','Daily - 1 day'],['7','Weekly - 7 days'],['30','Monthly - 30 days'],['custom','Custom']], '7');
-  const custom=field('Custom duration (days)','number','7');custom.min='1';custom.max='90';custom.parentElement.hidden=true;duration.onchange=()=>{custom.parentElement.hidden=duration.value!=='custom'};
+  const custom=field('Custom duration (days)','number','7');custom.min='1';custom.max='90';custom.parentElement.hidden=true;duration.onchange=()=>syncTiming();
   const rankedEnabled=data.launch?.ranked===true&&Number.isSafeInteger(data.rankedMatch?.warId);
   const metric=caseSelect(card,'Challenge',[['gym_energy','Energy used at the gym'],...(rankedEnabled?[['ranked_war','Successful ranked-war attacks'],['ranked_war_respect','Recorded ranked-war respect'],['ranked_war_energy','Ranked-war energy spent']]:[])],'gym_energy');
   const challengeHint=make('p','Counts energy actually spent on gym training from timestamped gym logs. Energy gained, attacking and refills do not count.',card,'sx-caption');
@@ -8629,7 +8638,8 @@ function renderCompetitions(parent,data,me,auth,fresh){
   const isRanked=()=>metric.value!=='gym_energy';
   const syncKind=()=>{if(isRanked()&&!(data.launch?.rankedCoverage&&data.launch?.rankedSettlement))kind.value='practice';const practice=kind.value==='practice';const items=prizeType.value==='items';prizeType.disabled=practice;prizes.disabled=practice||items;label.hidden=practice||items;itemLabel.hidden=practice||!items;itemInput.disabled=practice||!items;title.maxLength=practice?89:100;syncPrizePreview();};
   prizes.addEventListener('input',syncPrizePreview);itemInput.addEventListener('input',syncPrizePreview);prizeType.addEventListener('change',syncKind);
-  const syncMetric=()=>{const ranked=isRanked();kind.disabled=ranked&&!(data.launch?.rankedCoverage&&data.launch?.rankedSettlement);mode.disabled=ranked;if(ranked){mode.value='standard';const earliest=Math.max(Date.now()+60000,data.rankedMatch.startAt);const chosen=Date.parse(date.value+'T'+time.value+':00Z');if(chosen<earliest){const iso=new Date(Math.ceil(earliest/60000)*60000).toISOString();date.value=iso.slice(0,10);time.value=iso.slice(11,16);}matchHint.textContent='Bound to '+(data.rankedMatch.opponentName||'opponent '+data.rankedMatch.opponentId)+' | war #'+data.rankedMatch.warId+' | Starts '+stamp(data.rankedMatch.startAt)+(kind.disabled?' | Practice only during verification':'');challengeHint.textContent=metric.value==='ranked_war'?'One point per successful attack against the matched opponent.':metric.value==='ranked_war_respect'?'Recorded respect earned from successful attacks, not official individual score.':'25 E per recognised ranked attack, including losses and stalemates.';scoringHint.textContent='Raw scoring only. Ends at the earlier of configured duration or war completion.';}else{challengeHint.textContent='Counts energy actually spent on gym training. Attacking and refills do not count.';scoringHint.textContent='Adjusted modes require a verified 30-day baseline.';}matchHint.hidden=!ranked;syncKind();};
+  function syncTiming(){const enabled=isRanked()&&data.launch?.rankedImmediateTiming===true;const active=enabled&&data.rankedMatch?.phase==='war';timingBox.hidden=!enabled;heading.textContent=isRanked()?'Create War Competition':'Schedule a competition';for(const {value,b} of timingControls){b.disabled=value!=='scheduled'&&!active;b.setAttribute('aria-pressed',String(timingPolicy===value));b.style.outline=timingPolicy===value?'2px solid #38bdf8':'';}timingHint.textContent=active?(timingPolicy?'Selected: '+timingChoices.find(x=>x[0]===timingPolicy)[1]:'Choose one timing option to continue.'):'Immediate starts require an active verified ranked war. Choose Custom schedule.';const show=!enabled||timingPolicy==='scheduled';for(const el of [date,time])el.parentElement.hidden=!show;const durationParent=duration.closest('label')||duration.parentElement;if(durationParent)durationParent.hidden=!show;custom.parentElement.hidden=!show||duration.value!=='custom';}
+  const syncMetric=()=>{const ranked=isRanked();kind.disabled=ranked&&!(data.launch?.rankedCoverage&&data.launch?.rankedSettlement);mode.disabled=ranked;if(ranked){mode.value='standard';const earliest=Math.max(Date.now()+60000,data.rankedMatch.startAt);const chosen=Date.parse(date.value+'T'+time.value+':00Z');if(chosen<earliest){const iso=new Date(Math.ceil(earliest/60000)*60000).toISOString();date.value=iso.slice(0,10);time.value=iso.slice(11,16);}matchHint.textContent='Bound to '+(data.rankedMatch.opponentName||'opponent '+data.rankedMatch.opponentId)+' | war #'+data.rankedMatch.warId+' | Starts '+stamp(data.rankedMatch.startAt)+(kind.disabled?' | Practice only during verification':'');challengeHint.textContent=metric.value==='ranked_war'?'One point per successful attack against the matched opponent.':metric.value==='ranked_war_respect'?'Recorded respect earned from successful attacks, not official individual score.':'25 E per recognised ranked attack, including losses and stalemates.';scoringHint.textContent='Raw scoring only. Ends at the earlier of configured duration or war completion.';}else{challengeHint.textContent='Counts energy actually spent on gym training. Attacking and refills do not count.';scoringHint.textContent='Adjusted modes require a verified 30-day baseline.';}matchHint.hidden=!ranked;syncKind();syncTiming();};
   syncMetric();metric.addEventListener('change',syncMetric);kind.addEventListener('change',syncKind);
   let requestId=null,previewRevision=0;
   const notice=make('p','',card,'sx-caption');notice.setAttribute('role','status');
@@ -8637,7 +8647,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
   const previewOutput=make('div',null,card,'sx-card');previewOutput.hidden=true;previewOutput.setAttribute('role','status');
   const draft=()=>{
    if(!requestId)requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-   return competitionCreateBody({id:requestId,title:title.value,date:date.value,time:time.value,duration:duration.value,customDays:custom.value,metric:metric.value,mode:mode.value,warId:isRanked()?data.rankedMatch.warId:null,practice:kind.value==='practice',prizes:kind.value==='practice'?'':(prizeType.value==='items'?'':prizes.value),itemText:kind.value==='regular'&&prizeType.value==='items'?itemInput.value:''});
+   return competitionCreateBody({id:requestId,title:title.value,date:date.value,time:time.value,duration:duration.value,customDays:custom.value,metric:metric.value,mode:mode.value,timingPolicy:isRanked()&&data.launch?.rankedImmediateTiming===true?timingPolicy:'scheduled',warId:isRanked()?data.rankedMatch.warId:null,practice:kind.value==='practice',prizes:kind.value==='practice'?'':(prizeType.value==='items'?'':prizes.value),itemText:kind.value==='regular'&&prizeType.value==='items'?itemInput.value:''});
   };
   function invalidatePreview(){previewRevision++;previewOutput.hidden=true;previewOutput.replaceChildren();notice.textContent='';}
   for(const control of [kind,title,date,time,duration,custom,metric,mode,prizes,prizeType,itemInput]){control.addEventListener('input',invalidatePreview);control.addEventListener('change',invalidatePreview);}
@@ -8653,6 +8663,7 @@ function renderCompetitions(parent,data,me,auth,fresh){
     if(!r||!Array.isArray(r.blockers)||!Array.isArray(r.warnings)||!r.prizes)throw Error('Invalid readiness response');
     notice.textContent='';previewOutput.replaceChildren();previewOutput.hidden=false;
     make('h3',r.blockers.length?'Not ready to start now':r.warnings.length?'Ready with warnings':'Current checks passed',previewOutput);
+    if(payload.timingPolicy)make('p',(payload.timingPolicy==='now-24h'?'Start now — 24 hours (or earlier war end)':'Start now — until war ends')+' | Only eligible attacks after confirmation count.',previewOutput);
     const grid=make('div',null,previewOutput,'sx-grid');
     const count=v=>Number.isInteger(v)&&v>=0?String(v):'Unknown';
     featureCard(grid,'Verified roster',count(r.rosterCount));
@@ -8667,11 +8678,13 @@ function renderCompetitions(parent,data,me,auth,fresh){
    }catch(e){if(fresh()&&revision===previewRevision&&card.isConnected){notice.textContent=e.message||'Readiness check unavailable';notice.className='sx-warn';}}
    finally{busy=false;if(preview.isConnected)preview.disabled=false;if(create.isConnected)create.disabled=false;}
   });
-  const create=button('Schedule competition',actions,()=>{
+  const create=button('Review & confirm competition',actions,()=>{
    if(!fresh()||!canManage||busy)return;
    try{
     const payload=draft();
-    if(confirm(payload.practice?'Schedule practice competition '+payload.title+'? No prizes; actual challenge evidence and its designated competition slot.':'Schedule '+payload.title+' with '+(payload.itemPrizes?.length?competitionItemText(payload.itemPrizes):competitionMoney(payload.prizes.reduce((a,b)=>a+b,0)))+' in prizes?'))void save(payload,create);
+    const timing=payload.timingPolicy==='now-24h'?'Start now for 24 hours (ends earlier if the war ends)':payload.timingPolicy==='now-war-end'?'Start now until war ends':'Schedule for '+stamp(payload.startAt)+' / '+competitionDuration(payload.durationMs);
+    const pool=payload.practice?'Practice — no prizes':payload.itemPrizes?.length?competitionItemText(payload.itemPrizes):competitionMoney(payload.prizes.reduce((a,b)=>a+b,0))+' in prizes';
+    if(confirm(timing+'\n'+payload.title+'\n'+competitionChallengeName(payload.metric)+(payload.warId?' | War #'+payload.warId:'')+'\n'+pool+'\n'+(payload.timingPolicy?'Only qualifying attacks after confirmation count.\nStart competition?':'Schedule competition?')))void save(payload,create);
    }catch(e){notice.textContent=e.message;notice.className='sx-warn';}
   },'sx-primary');
  }
