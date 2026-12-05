@@ -18,11 +18,14 @@ test('each country appears once, with Torn first and members ordered by availabi
  assert.deepEqual(groups[0][1].map(e=>e.row),['readyTorn','hTorn2','hTorn','tornFlight']);
  assert.deepEqual(groups[1][1].map(e=>e.row),['readyJapan','hJapan','awayJapan']);
 });
-test('mobile enemy rows are readable and Torn Okay is distinct from recent activity',()=>{
+test('war enemy rows remain compact and Torn Okay is distinct from recent activity',()=>{
  assert.ok(src.includes("status==='ready'?'OKAY'"));
  assert.ok(src.includes("ready+' okay'"));
  assert.ok(src.includes('fsnw-presence-stale'));
- assert.ok(src.includes('grid-template-columns:repeat(3,minmax(0,1fr))!important'));
+ assert.ok(src.includes('grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.15fr) minmax(0,.85fr) minmax(0,.75fr) minmax(0,.65fr)!important'));
+ assert.doesNotMatch(src,/\.faction-war ul\.members-list li\.enemy\.fsnw-enhanced:not\(\.fsnw-expanded\)\{height:82px!important/);
+ assert.ok(src.includes('li.fsnw-enhanced:not(.fsnw-expanded){height:56px!important'));
+ assert.ok(src.includes("setChip('points',fsNativeImpactNumber(earned)"));
  assert.ok(src.includes('padding-bottom:calc(105px'));
 });
 test('country headings coexist with default sorting and source stays PDA safe',()=>{
