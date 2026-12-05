@@ -47,3 +47,9 @@ test('personal recommendation explains faction priority before individual return
  assert.match(body,/Personal earnings and progression explain this allocation, not replace it/);
  assert.doesNotThrow(()=>new Function(source));
 });
+
+test('CPR development guidance is role-specific, freshness-gated and advisory',()=>{
+ const body=source.slice(source.indexOf('function renderPersonalOC('),source.indexOf('function renderOCIntel('));
+ for(const label of ['My OC development plan','valid&&dev?.minimum===60','Train Strength and Defence','Cracking crime skill','Racing skill','Arson crime skill','CPR unknown','Never join below 60%','No predicted gains or training times','Community-researched role factors'])assert.ok(body.includes(label),label);
+ assert.doesNotThrow(()=>new Function(source));
+});
