@@ -9,7 +9,7 @@ function section(from,to){
  assert.ok(a>=0&&b>a,'Required auth source section must exist');
  return src.slice(a,b);
 }
-const classify=new Function(section('function tornApiError(res,body){','async function tornRead(selection,apiKey=PDA_KEY){')+'return tornApiError')();
+const classify=new Function(section('function tornApiError(res,body){','function tornRead(selection,apiKey=PDA_KEY){')+'return tornApiError')();
 
 test('Torn 200 + API error 5 is a rate limit, not invalid permissions',()=>{
  const e=classify({ok:true,status:200},{error:{code:5,error:'Too many requests'}});
@@ -43,11 +43,39 @@ test('a temporary failure retains only an existing unexpired verified server ses
  assert.match(verify,/if\(liveSession\)/);
  assert.match(verify,/if\(!retryable\)writeSession\(identityCache,null\)/);
  assert.match(verify,/invalidateConnection\(\)/);
- assert.match(verify,/identityRetryAt=Date\.now\(\)/);
+ assert.match(verify,/identityRetryAt=Math\.max\(fsTornCooldownUntil\(\),Date\.now\(\)/);
 });
 test('resume restores server-authorised access before rechecking stale Torn identity',()=>{
  const resume=section('async function resumeOrRecognize(){','compactSkin.textContent+=');
  assert.match(resume,/identityKeyProof===resume\.proof/);
- assert.match(resume,/await connect\(\);if\(!recent\)void recognize\(\)/);
+ assert.match(resume,/await connect\(\);if\(!recent\|\|!verified\)void recognize\(\)/);
  assert.doesNotThrow(()=>new Function(src));
+});
+
+test('rate limits survive reloads, prevent manual bypass and do not extend when locally blocked',()=>{
+ let now=1000000;
+ const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+ const build=new Function('Date','localStorage','sessionStorage',section('const fsTornCooldownSlot=','const consentFor=')+'return {fsTornCooldownUntil,fsTornRecordLimit,fsTornGuard}');
+ const clock={now:()=>now},first=build(clock,storage,storage);
+ assert.equal(first.fsTornCooldownUntil(),0);
+ first.fsTornRecordLimit({apiCode:5});
+ assert.equal(first.fsTornCooldownUntil(),1090000);
+ const reopened=build(clock,storage,storage);
+ assert.equal(reopened.fsTornCooldownUntil(),1090000);
+ assert.throws(()=>reopened.fsTornGuard(),e=>e.cooldownActive===true);
+ now+=10000;
+ reopened.fsTornRecordLimit({apiCode:5,cooldownActive:true});
+ assert.equal(reopened.fsTornCooldownUntil(),1090000);
+ now+=80001;
+ assert.doesNotThrow(()=>reopened.fsTornGuard());
+ reopened.fsTornRecordLimit({apiCode:14});
+ assert.equal(reopened.fsTornCooldownUntil(),now+600000);
+ const verify=section('async function recognize(force=false){','async function enableConnection(){');
+ assert.match(verify,/Date\.now\(\)<Math\.max\(identityRetryAt,fsTornCooldownUntil\(\)\)/);
+ assert.doesNotMatch(verify,/!force&&Date\.now\(\)<identityRetryAt/);
+});
+test('official faction and attack requests use the shared Torn cooldown and in-flight reads',()=>{
+ assert.match(src,/return fsReadTornUrl\('https:\/\/api\.torn\.com\/v2\/faction\/'\+id\+'\/'\+route\)/);
+ assert.match(src,/fsReadTornUrl\('https:\/\/api\.torn\.com\/v2\/user\/attacksfull/);
+ assert.match(src,/if\(fsTornPending\.has\(key\)\)return fsTornPending\.get\(key\)/);
 });
