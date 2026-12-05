@@ -37,6 +37,6 @@ test('renderer measures content, ignores its own overlay in hit testing, and nev
  assert.match(src,/fsPageBadgeAnchor\(a,styles,inkCache\)/);
  assert.match(src,/fsPageBadgeCandidates\(r,bounds,b.widths,placed/);
  assert.match(src,/document\.elementsFromPoint/);
- assert.match(src,/document\.body\.append\(node\)/);
+ assert.match(src,/fsPageBadgeAttach\(a,b\)/);
  assert.doesNotThrow(()=>new Function(src));
 });

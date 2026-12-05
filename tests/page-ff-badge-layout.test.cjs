@@ -24,7 +24,7 @@ test('clipped containers and already placed badges prevent overflow; separate ro
 });
 test('page badges never insert inline content next to a Torn player link',()=>{
  const renderer=src.slice(src.indexOf('function fsSyncFFBadges('),src.indexOf('// Read only official public faction endpoints'));
- assert.match(renderer,/document\.body\.append\(node\)/);
+ assert.match(renderer,/fsPageBadgeAttach\(a,b\)/);
  assert.doesNotMatch(renderer,/insertAdjacentElement/);
  assert.match(renderer,/\.fsnw-enhanced/);
  assert.match(src,/\.fs-page-bse\[hidden\]\{display:none!important\}/);

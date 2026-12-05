@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.41
+// @version      0.6.42
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.42: Anchor page badges to native scrolling rows and retain placement during scroll.
 // Release 0.6.41: Recover FFS badges in narrow name cells using actual content and multi-direction placement.
 // Release 0.6.40: Space-aware, out-of-flow page FFScouter badges; compact and minimal fallbacks.
 // Release 0.6.39: Clarify war-wide fight history and stabilize enemy sorting.
@@ -29,7 +30,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.41';
+const fsVersion='0.6.42';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -10535,7 +10536,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  }
  function fsPageBadgeHit(x,y){
   const hits=document.elementsFromPoint?document.elementsFromPoint(x,y):[document.elementFromPoint(x,y)];
-  return hits.find(el=>el&&!el.closest('.fs-page-bse'))||null;
+  return hits.find(el=>el&&!el.closest('.fs-page-bse,.fs-page-bse-popup'))||null;
  }
  function fsPageBadgeClearPoint(a,x,y){
   const hit=fsPageBadgeHit(x,y);if(!hit)return false;
@@ -10544,7 +10545,49 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const common=a.parentElement?.closest('li,tr,[role="row"]')||a.parentElement?.parentElement;
   return Boolean(common?.contains(hit));
  }
- let fsPageBadgeFrame=null,fsPageBadgeOpen=null,fsPageBadgeMeasure=null;
+ // Native-row attachment lets the browser scroll the name and badge together.
+ const fsPageBadgeHosts=new Map();
+ let fsPageBadgeFrame=null,fsPageBadgeOpen=null,fsPageBadgeMeasure=null,fsPageBadgeScrollAt=0,fsPageBadgeScrollTimer=null;
+ function fsPageBadgeLocalRect(rect,host){
+  const sx=host.scaleX||1,sy=host.scaleY||1;
+  return {left:(rect.left-host.left)/sx-host.clientLeft+host.scrollLeft,top:(rect.top-host.top)/sy-host.clientTop+host.scrollTop,width:rect.width/sx,height:rect.height/sy};
+ }
+ function fsPageBadgeHost(a){
+  const cell=a.closest('td,th');if(cell)return cell;
+  const row=a.closest('li,[role="row"]');
+  if(row&&!row.matches('a,button'))return row;
+  for(let p=a.parentElement;p&&p!==document.body;p=p.parentElement){
+   if(!p.matches('a,button,select,ul,ol,table,tbody,thead,tfoot,tr')&&getComputedStyle(p).display!=='contents')return p;
+  }
+  return null;
+ }
+ function fsPageBadgeRelease(b){
+  const host=b.host;if(!host)return;
+  b.host=null;const state=fsPageBadgeHosts.get(host);if(!state)return;
+  if(--state.count<=0){if(state.added)host.classList.remove('fs-page-badge-host');fsPageBadgeHosts.delete(host);}
+ }
+ function fsPageBadgeAttach(a,b){
+  const host=fsPageBadgeHost(a);if(!host)return false;
+  if(b.host===host&&b.node.parentElement===host)return true;
+  if(b.host!==host){
+   fsPageBadgeRelease(b);
+   let state=fsPageBadgeHosts.get(host);
+   if(!state){const added=getComputedStyle(host).position==='static';if(added)host.classList.add('fs-page-badge-host');state={count:0,added};fsPageBadgeHosts.set(host,state);}
+   state.count++;b.host=host;b.placed=false;b.node.hidden=true;
+  }
+  host.append(b.node);return true;
+ }
+ function fsPageBadgeHostBox(host){
+  const r=host.getBoundingClientRect();
+  return {left:r.left,top:r.top,scaleX:host.offsetWidth?r.width/host.offsetWidth:1,scaleY:host.offsetHeight?r.height/host.offsetHeight:1,clientLeft:host.clientLeft,clientTop:host.clientTop,scrollLeft:host.scrollLeft,scrollTop:host.scrollTop};
+ }
+ function fsPageBadgeScroll(){
+  fsPageBadgeScrollAt=Date.now();fsClosePageBadge();
+  fsQueuePageBadgeLayout();
+  clearTimeout(fsPageBadgeScrollTimer);
+  fsPageBadgeScrollTimer=setTimeout(()=>{fsPageBadgeScrollTimer=null;fsQueuePageBadgeLayout();},180);
+ }
+
  function fsPageBadgeWidths(view){
   if(!fsPageBadgeMeasure)fsPageBadgeMeasure=document.createElement('canvas').getContext('2d');
   const measure=(t,bold)=>{if(!fsPageBadgeMeasure)return t.length*8;fsPageBadgeMeasure.font=(bold?'700 ':'400 ')+'11px system-ui';return fsPageBadgeMeasure.measureText(t).width;};
@@ -10557,7 +10600,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  }
  function fsRemovePageBadge(b){
   if(fsPageBadgeOpen===b)fsClosePageBadge();
-  b.node.remove();
+  b.node.remove();b.detail.remove();fsPageBadgeRelease(b);
  }
  function fsClearFFBadges(){fsClosePageBadge();for(const b of fsFFBadges.values())fsRemovePageBadge(b);fsFFBadges.clear();}
  function fsPageBadgePopup(b){
@@ -10572,28 +10615,33 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  }
  function fsLayoutPageBadges(){
   if(document.hidden)return;
-  const vw=document.documentElement.clientWidth,vh=window.innerHeight,styles=new Map(),inkCache=new Map(),placed=[],plans=[];
+  const vw=document.documentElement.clientWidth,vh=window.innerHeight,styles=new Map(),inkCache=new Map(),placed=[],plans=[],scrolling=Date.now()-fsPageBadgeScrollAt<160;
+  if(scrolling)for(const [a,b] of fsFFBadges)if(b.placed&&!b.node.hidden&&a.isConnected&&b.host?.contains(a)&&b.node.parentElement===b.host)placed.push(b.node.getBoundingClientRect());
   for(const [a,b] of fsFFBadges){
    if(!a.isConnected||!fsCombatTarget(fsCombatPlayerId(a))||fsCombatPlayerId(a)!==b.id||a.closest('.faction-war li.your,.wsnw-enhanced,.fsnw-enhanced')){plans.push({b});continue;}
+   if(!b.host?.contains(a)||b.node.parentElement!==b.host){plans.push({b});continue;}
+   if(scrolling&&b.placed&&!b.node.hidden)continue;
    const outer=a.getBoundingClientRect();
-   if(!b.view||outer.width<=0||outer.height<=0||outer.right<=0||outer.left>=vw||outer.bottom<=0||outer.top>=vh){plans.push({b});continue;}
+   if(!b.view||outer.width<=0||outer.height<=0){plans.push({b});continue;}
+   if(outer.right<=0||outer.left>=vw||outer.bottom<=0||outer.top>=vh)continue;
    const r=fsPageBadgeAnchor(a,styles,inkCache),hit=fsPageBadgeHit(r.left+r.width/2,r.top+r.height/2);
    if(!hit||(!a.contains(hit)&&!hit.contains(a))){plans.push({b});continue;}
    const bounds=fsPageBadgeBounds(a,r,vw,vh,styles,inkCache);
    const candidate=fsPageBadgeCandidates(r,bounds,b.widths,placed,box=>[
     [box.left+1,box.top+1],[box.right-1,box.top+1],[box.left+1,box.bottom-1],[box.right-1,box.bottom-1],[box.left+box.width/2,box.top+box.height/2]
    ].every(([x,y])=>fsPageBadgeClearPoint(a,x,y)));
-   if(!candidate){plans.push({b});continue;}
-   placed.push(candidate.rect);plans.push({b,...candidate});
+   if(!candidate){if(!b.placed||!scrolling&&outer.top>=24&&outer.bottom<=vh-24)plans.push({b});continue;}
+   const local=fsPageBadgeLocalRect(candidate.rect,fsPageBadgeHostBox(b.host));
+   placed.push(candidate.rect);plans.push({b,...candidate,local});
   }
-  // Read first, then write: no native layout churn during scroll or refresh.
-  for(const {b,rect,fit} of plans){
-   if(!fit){if(fsPageBadgeOpen===b)fsClosePageBadge();b.node.hidden=true;continue;}
+  // Write native-relative coordinates; scrolling never moves an existing badge in JS.
+  for(const {b,local,fit} of plans){
+   if(!fit){if(fsPageBadgeOpen===b)fsClosePageBadge();b.node.hidden=true;b.placed=false;continue;}
    b.node.dataset.layout=fit.mode;
    const fair=fit.mode==='full'?b.view.fair:fit.mode==='compact'?b.widths.compact:'F';
    if(b.ffs.textContent!==fair)b.ffs.textContent=fair;
-   b.node.style.left=rect.left+'px';b.node.style.top=rect.top+'px';b.node.style.width=rect.width+'px';b.node.style.height=rect.height+'px';
-   b.node.hidden=false;
+   for(const key of ['left','top','width','height']){const value=local[key]+'px';if(b.node.style[key]!==value)b.node.style[key]=value;}
+   b.node.hidden=false;b.placed=true;
   }
   if(fsPageBadgeOpen)fsPageBadgePopup(fsPageBadgeOpen);
  }
@@ -10609,10 +10657,11 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   for(const [a,b] of fsFFBadges)if(!live.has(a)||!fsCombatTarget(b.id)||fsCombatPlayerId(a)!==b.id){fsRemovePageBadge(b);fsFFBadges.delete(a);}
   for(const a of links){const id=fsCombatPlayerId(a);if(!fsCombatTarget(id))continue;let b=fsFFBadges.get(a);
    if(!b){const node=document.createElement('span'),control=document.createElement('button'),detail=document.createElement('small'),ffs=document.createElement('span'),total=document.createElement('span');
-    node.className='fs-page-bse';node.hidden=true;ffs.className='fs-page-ffs';total.className='fs-page-total';control.type='button';control.append(ffs,total);control.setAttribute('aria-expanded','false');detail.hidden=true;
+    node.className='fs-page-bse';node.hidden=true;ffs.className='fs-page-ffs';total.className='fs-page-total';control.type='button';control.append(ffs,total);control.setAttribute('aria-expanded','false');detail.className='fs-page-bse-popup';detail.hidden=true;
     b={node,id,control,detail,ffs,total};fsFFBadges.set(a,b);
     control.onclick=e=>{e.preventDefault();e.stopPropagation();if(!a.isConnected||fsCombatPlayerId(a)!==b.id||!fsCombatTarget(b.id)){fsRemovePageBadge(b);fsFFBadges.delete(a);return;}const wasOpen=fsPageBadgeOpen===b;fsClosePageBadge();if(!wasOpen){fsPageBadgeOpen=b;detail.hidden=false;control.setAttribute('aria-expanded','true');fsPageBadgePopup(b);}};
-    node.append(control,detail);document.body.append(node);}
+    node.append(control);document.body.append(detail);}
+   if(!fsPageBadgeAttach(a,b)){fsRemovePageBadge(b);fsFFBadges.delete(a);continue;}
    const view=fsFFPresentation(fsFFEstimate(id),Date.now(),validApiKey(fsFFKey()),fsFFError);
    if(!b.view||b.view.fair!==view.fair||b.view.total!==view.total)b.widths=fsPageBadgeWidths(view);
    b.view=view;
@@ -12128,7 +12177,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
 .fsnw-previous-war-row strong{font-weight:700;color:#e5f3ff}
 .fsnw-previous-war-row span{color:#a8e0ff;text-align:right}
 
- `;fsCombatCSS.textContent+='\n.fs-page-bse{position:fixed!important;display:block!important;float:none!important;margin:0!important;padding:0!important;max-width:none!important;box-sizing:border-box!important;z-index:2147482000;pointer-events:none;font:11px/1.2 system-ui!important}.fs-page-bse[hidden]{display:none!important}.fs-page-bse>button{position:static!important;display:flex!important;align-items:stretch!important;box-sizing:border-box!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:100%!important;margin:0!important;padding:0!important;overflow:hidden!important;white-space:nowrap;pointer-events:auto;touch-action:manipulation}.fs-page-bse .fs-page-ffs,.fs-page-bse .fs-page-total{display:flex!important;align-items:center;justify-content:center;min-width:0;box-sizing:border-box;padding:0 3px!important;line-height:1!important;white-space:nowrap}.fs-page-bse .fs-page-ffs{flex:1 0 auto}.fs-page-bse .fs-page-total{flex:1 0 auto}.fs-page-bse[data-layout=compact] .fs-page-total,.fs-page-bse[data-layout=minimal] .fs-page-total{display:none!important}.fs-page-bse[data-layout=compact] .fs-page-ffs,.fs-page-bse[data-layout=minimal] .fs-page-ffs{border-right:0!important;padding:0 2px!important}.fs-page-bse[data-layout=minimal] .fs-page-ffs{font-size:9px;padding:0!important}.fs-page-bse small:not([hidden]){position:fixed!important;z-index:6;box-sizing:border-box;max-width:calc(100vw - 16px);overflow:auto;border:1px solid #416584;border-radius:6px;box-shadow:0 4px 14px #0009;pointer-events:auto;font:12px/1.45 system-ui!important}.fs-page-bse small[hidden]{display:none!important}';document.head.append(fsCombatCSS);
+ `;fsCombatCSS.textContent+='\n.fs-page-badge-host{position:relative!important}.fs-page-bse{position:absolute!important;display:block!important;float:none!important;margin:0!important;padding:0!important;max-width:none!important;box-sizing:border-box!important;z-index:5;pointer-events:none;font:11px/1.2 system-ui!important}.fs-page-bse[hidden]{display:none!important}.fs-page-bse>button{position:static!important;display:flex!important;align-items:stretch!important;box-sizing:border-box!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:100%!important;margin:0!important;padding:0!important;overflow:hidden!important;white-space:nowrap;pointer-events:auto;touch-action:manipulation}.fs-page-bse .fs-page-ffs,.fs-page-bse .fs-page-total{display:flex!important;align-items:center;justify-content:center;min-width:0;box-sizing:border-box;padding:0 3px!important;line-height:1!important;white-space:nowrap}.fs-page-bse .fs-page-ffs{flex:1 0 auto}.fs-page-bse .fs-page-total{flex:1 0 auto}.fs-page-bse[data-layout=compact] .fs-page-total,.fs-page-bse[data-layout=minimal] .fs-page-total{display:none!important}.fs-page-bse[data-layout=compact] .fs-page-ffs,.fs-page-bse[data-layout=minimal] .fs-page-ffs{border-right:0!important;padding:0 2px!important}.fs-page-bse[data-layout=minimal] .fs-page-ffs{font-size:9px;padding:0!important}.fs-page-bse-popup:not([hidden]){position:fixed!important;display:block!important;z-index:2147482001;box-sizing:border-box;max-width:calc(100vw - 16px);overflow:auto;border:1px solid #416584;border-radius:6px;box-shadow:0 4px 14px #0009;pointer-events:auto;font:12px/1.45 system-ui!important;padding:7px;background:#10283f;color:#eaf6ff;white-space:normal}.fs-page-bse-popup[hidden]{display:none!important}';document.head.append(fsCombatCSS);
  // Keep native roster rendering responsive without increasing API polling.
  // The signature excludes our injected rows and ignores order-only mutations.
  let fsNativeSignature='',fsNativePaintAt=0,fsTacticalFrame=null,fsTacticalForce=false;
@@ -12170,10 +12219,10 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  document.addEventListener('visibilitychange',()=>{if(document.hidden){fsDisconnectNativeChain();fsNativeChainSearchAt=0;}else{fsNativeChainSearchAt=0;fsPaintChainClock(Date.now());fsQueueLiveTacticalRefresh();void pollWarAdvice();}});
  const fsCombatLinkObserver=new MutationObserver(records=>{for(const record of records){const a=record.target,b=fsFFBadges.get(a);if(b&&(!fsCombatTarget(fsCombatPlayerId(a))||fsCombatPlayerId(a)!==b.id)){fsRemovePageBadge(b);fsFFBadges.delete(a);}}});
  fsCombatLinkObserver.observe(document.body,{subtree:true,attributes:true,attributeFilter:['href']});
- window.addEventListener('scroll',fsQueuePageBadgeLayout,{capture:true,passive:true});
+ window.addEventListener('scroll',fsPageBadgeScroll,{capture:true,passive:true});
  window.addEventListener('resize',fsQueuePageBadgeLayout,{passive:true});
  window.visualViewport?.addEventListener('resize',fsQueuePageBadgeLayout,{passive:true});
- document.addEventListener('pointerdown',e=>{if(fsPageBadgeOpen&&!fsPageBadgeOpen.node.contains(e.target))fsClosePageBadge();},true);
+ document.addEventListener('pointerdown',e=>{if(fsPageBadgeOpen&&!fsPageBadgeOpen.node.contains(e.target)&&!fsPageBadgeOpen.detail.contains(e.target))fsClosePageBadge();},true);
  document.addEventListener('keydown',e=>{if(e.key==='Escape')fsClosePageBadge();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)fsClosePageBadge();else fsQueuePageBadgeLayout();});
 
