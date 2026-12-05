@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.42
+// @version      0.6.43
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.43: Compact dual FFS/BSE values and native inline badges in prose and events.
 // Release 0.6.42: Anchor page badges to native scrolling rows and retain placement during scroll.
 // Release 0.6.41: Recover FFS badges in narrow name cells using actual content and multi-direction placement.
 // Release 0.6.40: Space-aware, out-of-flow page FFScouter badges; compact and minimal fallbacks.
@@ -30,7 +31,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.42';
+const fsVersion='0.6.43';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -10552,6 +10553,18 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const sx=host.scaleX||1,sy=host.scaleY||1;
   return {left:(rect.left-host.left)/sx-host.clientLeft+host.scrollLeft,top:(rect.top-host.top)/sy-host.clientTop+host.scrollTop,width:rect.width/sx,height:rect.height/sy};
  }
+ // Text events have genuine inline flow: reserve space by letting prose wrap,
+ // instead of searching for an empty overlay gap between words.
+ function fsPageBadgeProse(a){
+  const parent=a.parentElement;if(!parent||parent.matches('a,button,select,ul,ol,table,tbody,thead,tfoot,tr')||a.querySelector('img,svg,canvas'))return false;
+  const style=getComputedStyle(parent),link=getComputedStyle(a);
+  if(/flex|grid|table-row/.test(style.display)||!/^(inline|inline-block|inline-flex|contents)$/.test(link.display)||link.backgroundImage!=='none')return false;
+  const text=[...parent.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(' ');
+  return /[A-Za-z]{2,}/.test(text);
+ }
+ function fsPageBadgeShortTotal(value){
+  return String(value||'BSE ?').replace(/^BSE\s+/,'').replace(/^~/,'');
+ }
  function fsPageBadgeHost(a){
   const cell=a.closest('td,th');if(cell)return cell;
   const row=a.closest('li,[role="row"]');
@@ -10567,6 +10580,13 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(--state.count<=0){if(state.added)host.classList.remove('fs-page-badge-host');fsPageBadgeHosts.delete(host);}
  }
  function fsPageBadgeAttach(a,b){
+  const prose=fsPageBadgeProse(a);
+  if(prose){
+   fsPageBadgeRelease(b);b.inline=true;b.placed=true;
+   if(b.node.parentElement!==a.parentElement||b.node.previousElementSibling!==a)a.after(b.node);
+   b.node.dataset.layout='inline';return true;
+  }
+  if(b.inline){b.inline=false;b.placed=false;b.node.hidden=true;delete b.node.dataset.layout;}
   const host=fsPageBadgeHost(a);if(!host)return false;
   if(b.host===host&&b.node.parentElement===host)return true;
   if(b.host!==host){
@@ -10591,8 +10611,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsPageBadgeWidths(view){
   if(!fsPageBadgeMeasure)fsPageBadgeMeasure=document.createElement('canvas').getContext('2d');
   const measure=(t,bold)=>{if(!fsPageBadgeMeasure)return t.length*8;fsPageBadgeMeasure.font=(bold?'700 ':'400 ')+'11px system-ui';return fsPageBadgeMeasure.measureText(t).width;};
-  const compact=view.fair.replace(/^FFS /,'');
-  return {compact,fullWidth:Math.ceil(measure(view.fair,true)+measure(view.total,false))+22,compactWidth:Math.max(22,Math.ceil(measure(compact,true))+6)};
+  const compact=view.fair.replace(/^FFS /,''),shortTotal=fsPageBadgeShortTotal(view.total);
+  return {compact,shortTotal,fullWidth:Math.ceil(measure(view.fair,true)+measure(view.total,false))+22,compactWidth:Math.max(34,Math.ceil(measure(compact,true)+measure(shortTotal,false))+13)};
  }
  function fsClosePageBadge(){
   if(!fsPageBadgeOpen)return;
@@ -10616,9 +10636,10 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsLayoutPageBadges(){
   if(document.hidden)return;
   const vw=document.documentElement.clientWidth,vh=window.innerHeight,styles=new Map(),inkCache=new Map(),placed=[],plans=[],scrolling=Date.now()-fsPageBadgeScrollAt<160;
-  if(scrolling)for(const [a,b] of fsFFBadges)if(b.placed&&!b.node.hidden&&a.isConnected&&b.host?.contains(a)&&b.node.parentElement===b.host)placed.push(b.node.getBoundingClientRect());
+  if(scrolling)for(const [a,b] of fsFFBadges)if(!b.inline&&b.placed&&!b.node.hidden&&a.isConnected&&b.host?.contains(a)&&b.node.parentElement===b.host)placed.push(b.node.getBoundingClientRect());
   for(const [a,b] of fsFFBadges){
    if(!a.isConnected||!fsCombatTarget(fsCombatPlayerId(a))||fsCombatPlayerId(a)!==b.id||a.closest('.faction-war li.your,.wsnw-enhanced,.fsnw-enhanced')){plans.push({b});continue;}
+   if(b.inline)continue;
    if(!b.host?.contains(a)||b.node.parentElement!==b.host){plans.push({b});continue;}
    if(scrolling&&b.placed&&!b.node.hidden)continue;
    const outer=a.getBoundingClientRect();
@@ -10640,6 +10661,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    b.node.dataset.layout=fit.mode;
    const fair=fit.mode==='full'?b.view.fair:fit.mode==='compact'?b.widths.compact:'F';
    if(b.ffs.textContent!==fair)b.ffs.textContent=fair;
+   const total=fit.mode==='full'?b.view.total:b.widths.shortTotal;if(b.total.textContent!==total)b.total.textContent=total;
    for(const key of ['left','top','width','height']){const value=local[key]+'px';if(b.node.style[key]!==value)b.node.style[key]=value;}
    b.node.hidden=false;b.placed=true;
   }
@@ -10665,7 +10687,15 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const view=fsFFPresentation(fsFFEstimate(id),Date.now(),validApiKey(fsFFKey()),fsFFError);
    if(!b.view||b.view.fair!==view.fair||b.view.total!==view.total)b.widths=fsPageBadgeWidths(view);
    b.view=view;
-   if(b.total.textContent!==view.total)b.total.textContent=view.total;b.ffs.dataset.band=view.band;b.node.dataset.stale=String(view.stale);
+   if(b.inline){
+    if(b.ffs.textContent!==b.widths.compact)b.ffs.textContent=b.widths.compact;
+    if(b.total.textContent!==b.widths.shortTotal)b.total.textContent=b.widths.shortTotal;
+    b.node.hidden=false;
+   }else if(b.placed){
+    const mode=b.node.dataset.layout,fair=mode==='full'?view.fair:mode==='compact'?b.widths.compact:'F',total=mode==='full'?view.total:b.widths.shortTotal;
+    if(b.ffs.textContent!==fair)b.ffs.textContent=fair;if(b.total.textContent!==total)b.total.textContent=total;
+   }
+   b.ffs.dataset.band=view.band;b.node.dataset.stale=String(view.stale);
    const info=view.fair+' | '+view.total+'. '+view.detail;
    if(b.detail.textContent!==info)b.detail.textContent=info;b.control.setAttribute('aria-label',view.fair+' / '+view.total+' for '+a.textContent.trim()+'. '+view.band+'. Tap for details.');
    const rect=a.getBoundingClientRect();if(rect.bottom>=-300&&rect.top<window.innerHeight+600)ids.push(id);
@@ -12177,7 +12207,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
 .fsnw-previous-war-row strong{font-weight:700;color:#e5f3ff}
 .fsnw-previous-war-row span{color:#a8e0ff;text-align:right}
 
- `;fsCombatCSS.textContent+='\n.fs-page-badge-host{position:relative!important}.fs-page-bse{position:absolute!important;display:block!important;float:none!important;margin:0!important;padding:0!important;max-width:none!important;box-sizing:border-box!important;z-index:5;pointer-events:none;font:11px/1.2 system-ui!important}.fs-page-bse[hidden]{display:none!important}.fs-page-bse>button{position:static!important;display:flex!important;align-items:stretch!important;box-sizing:border-box!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:100%!important;margin:0!important;padding:0!important;overflow:hidden!important;white-space:nowrap;pointer-events:auto;touch-action:manipulation}.fs-page-bse .fs-page-ffs,.fs-page-bse .fs-page-total{display:flex!important;align-items:center;justify-content:center;min-width:0;box-sizing:border-box;padding:0 3px!important;line-height:1!important;white-space:nowrap}.fs-page-bse .fs-page-ffs{flex:1 0 auto}.fs-page-bse .fs-page-total{flex:1 0 auto}.fs-page-bse[data-layout=compact] .fs-page-total,.fs-page-bse[data-layout=minimal] .fs-page-total{display:none!important}.fs-page-bse[data-layout=compact] .fs-page-ffs,.fs-page-bse[data-layout=minimal] .fs-page-ffs{border-right:0!important;padding:0 2px!important}.fs-page-bse[data-layout=minimal] .fs-page-ffs{font-size:9px;padding:0!important}.fs-page-bse-popup:not([hidden]){position:fixed!important;display:block!important;z-index:2147482001;box-sizing:border-box;max-width:calc(100vw - 16px);overflow:auto;border:1px solid #416584;border-radius:6px;box-shadow:0 4px 14px #0009;pointer-events:auto;font:12px/1.45 system-ui!important;padding:7px;background:#10283f;color:#eaf6ff;white-space:normal}.fs-page-bse-popup[hidden]{display:none!important}';document.head.append(fsCombatCSS);
+ `;fsCombatCSS.textContent+='\n.fs-page-badge-host{position:relative!important}.fs-page-bse{position:absolute!important;display:block!important;float:none!important;margin:0!important;padding:0!important;max-width:none!important;box-sizing:border-box!important;z-index:5;pointer-events:none;font:11px/1.2 system-ui!important}.fs-page-bse[hidden]{display:none!important}.fs-page-bse>button{position:static!important;display:flex!important;align-items:stretch!important;box-sizing:border-box!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;max-width:100%!important;margin:0!important;padding:0!important;overflow:hidden!important;white-space:nowrap;pointer-events:auto;touch-action:manipulation}.fs-page-bse .fs-page-ffs,.fs-page-bse .fs-page-total{display:flex!important;align-items:center;justify-content:center;min-width:0;box-sizing:border-box;padding:0 3px!important;line-height:1!important;white-space:nowrap}.fs-page-bse .fs-page-ffs{flex:1 0 auto}.fs-page-bse .fs-page-total{flex:1 0 auto}.fs-page-bse[data-layout=minimal] .fs-page-total{display:none!important}.fs-page-bse[data-layout=compact] .fs-page-ffs,.fs-page-bse[data-layout=compact] .fs-page-total,.fs-page-bse[data-layout=inline] .fs-page-ffs,.fs-page-bse[data-layout=inline] .fs-page-total{padding:0 2px!important}.fs-page-bse[data-layout=minimal] .fs-page-ffs{border-right:0!important;padding:0 2px!important}.fs-page-bse[data-layout=inline]{position:static!important;display:inline-flex!important;vertical-align:baseline!important;width:auto!important;height:auto!important;max-width:100%!important;margin:0 3px!important;line-height:1!important;z-index:auto!important;white-space:nowrap!important}.fs-page-bse[data-layout=inline]>button{width:auto!important;height:15px!important;max-width:100%!important;vertical-align:baseline!important}.fs-page-bse[data-layout=inline] .fs-page-ffs,.fs-page-bse[data-layout=inline] .fs-page-total{flex:0 0 auto!important}.fs-page-bse[data-layout=inline][hidden]{display:none!important}.fs-page-bse[data-layout=minimal] .fs-page-ffs{font-size:9px;padding:0!important}.fs-page-bse-popup:not([hidden]){position:fixed!important;display:block!important;z-index:2147482001;box-sizing:border-box;max-width:calc(100vw - 16px);overflow:auto;border:1px solid #416584;border-radius:6px;box-shadow:0 4px 14px #0009;pointer-events:auto;font:12px/1.45 system-ui!important;padding:7px;background:#10283f;color:#eaf6ff;white-space:normal}.fs-page-bse-popup[hidden]{display:none!important}';document.head.append(fsCombatCSS);
  // Keep native roster rendering responsive without increasing API polling.
  // The signature excludes our injected rows and ignores order-only mutations.
  let fsNativeSignature='',fsNativePaintAt=0,fsTacticalFrame=null,fsTacticalForce=false;
