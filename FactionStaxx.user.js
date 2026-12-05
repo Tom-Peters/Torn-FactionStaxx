@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.6
+// @version      0.6.7
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.6';
+const fsVersion='0.6.7';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -762,6 +762,29 @@ async function fsLoadDiscordSettings(body=null){
     finally{opsBusy=false;}
    }
    button('Manage OC and war reminders',opsHost,()=>void loadOps());
+   const warHost=make('section',null,fsDiscordPanel,'fs-settings-section');
+   make('h4','Personal war reminders',warHost);
+   const warBody=make('div',null,warHost);let warBusy=false;
+   async function loadWarPrefs(body=null){
+    if(warBusy||!fsDiscordCurrent(auth,epoch,request)||!warHost.isConnected)return;
+    warBusy=true;warBody.replaceChildren();make('p',body?'Saving...':'Loading...',warBody,'sx-caption');
+    try{
+     const war=await v3('discord-personal?view=war',body?'PUT':'GET',auth,body);
+     if(!fsDiscordCurrent(auth,epoch,request)||!warHost.isConnected)return;
+     warBody.replaceChildren();
+     if(!war?.linked||!war.enabled){make('p','War reminders unavailable.',warBody,'sx-warn');return;}
+     const controls={};
+     for(const [key,title,description] of [['stacking','Stacking forecast','Notify me when my stack is ready or the forecast becomes tight or at risk.'],['targets','Assigned primary target','Notify me when fresh verified data suggests my assigned primary is available in my location.']]){
+      const row=make('label',null,warBody,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong',title,copy);make('small',description,copy,'sx-caption');
+      const input=make('input',null,row);input.type='checkbox';input.setAttribute('role','switch');input.checked=war[key]===true;input.disabled=!war.warAllowed&&!input.checked;controls[key]=input;
+     }
+     make('p','Requires current war access, consented resource data and fresh evidence. Target alerts do not guarantee availability or a successful attack.',warBody,'sx-caption');
+     button('Save war reminders',warBody,()=>void loadWarPrefs({revision:war.revision,stacking:controls.stacking.checked,targets:controls.targets.checked}),'sx-primary');
+     if(body)make('p','War reminders saved.',warBody,'sx-caption');
+    }catch(e){if(fsDiscordCurrent(auth,epoch,request)&&warHost.isConnected){warBody.replaceChildren();make('p',e.message||'War reminders unavailable.',warBody,'sx-warn');button('Retry',warBody,()=>void loadWarPrefs());}}
+    finally{warBusy=false;}
+   }
+   button('Manage personal war reminders',warHost,()=>void loadWarPrefs());
    button('Unlink Discord',fsDiscordPanel,()=>{if(confirm('Remove your Discord link, personal reminders and recognition consent?'))void fsLoadDiscordSettings({type:'unlink'});});
   }
   if(body)status.textContent=data.linked?'Discord settings saved.':'Discord account is not linked.';
