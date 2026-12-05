@@ -14,3 +14,12 @@ test('OC optimiser presents advisory placements and unresolved positions',()=>{
  assert.match(body,/ocPlanFresh/);assert.match(body,/verify in Torn before joining/);
  assert.doesNotMatch(body,/v3\(|fetch\(|XMLHttpRequest/);
 });
+
+test('OC signature retains old format for reports without optimisation and detects plan expiry',()=>{
+ const body=source.slice(source.indexOf('function ocPlanFresh('),source.indexOf('function renderOCIntel('));
+ const end=body.indexOf('\n',body.indexOf('function ocReadinessSignature('));
+ const sig=new Function('const ocSnapshotFresh=()=>true;const ocReadiness=()=>({state:"ready"});'+body.slice(0,end)+';return ocReadinessSignature')();
+ assert.equal(sig({crimes:[{}]},150),'[true,"ready"]');
+ const data={crimes:[{}],optimisation:{status:'ok',asOf:100,validUntil:200}};
+ assert.notEqual(sig(data,150),sig(data,200));
+});

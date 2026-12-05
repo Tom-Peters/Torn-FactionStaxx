@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.15
+// @version      0.6.16
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.15';
+const fsVersion='0.6.16';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -7081,7 +7081,7 @@ function ocReadiness(crime,data,now=Date.now()/1000){
  return {state,ready,open,occupied,unknown,missing,unknownItems,slots:slots.length,blocked:fresh&&!expired&&(missing>0||unknown>0||unknownItems>0||!slots.length)};
 }
 function ocPlanFresh(data,now=Date.now()/1000){const p=data?.optimisation;return p?.status==='ok'&&Number.isFinite(p.asOf)&&Number.isFinite(p.validUntil)&&now>=p.asOf&&now<p.validUntil;}
-function ocReadinessSignature(data,now=Date.now()/1000){return JSON.stringify([ocSnapshotFresh(data,now),ocPlanFresh(data,now),...(data.crimes||[]).map(c=>ocReadiness(c,data,now).state)]);}
+function ocReadinessSignature(data,now=Date.now()/1000){return JSON.stringify([ocSnapshotFresh(data,now),...(data.optimisation?[ocPlanFresh(data,now)]:[]),...(data.crimes||[]).map(c=>ocReadiness(c,data,now).state)]);}
 function ocSuccessRate(row){return Number.isSafeInteger(row.completed)&&row.completed>0&&Number.isSafeInteger(row.success)&&row.success>=0&&row.success<=row.completed?row.success/row.completed:null;}
 function ocHistoryCompare(a,b,key,reverse=false){const metric=r=>key==='rate'?ocSuccessRate(r):r[key],x=metric(a),y=metric(b),ax=Number.isFinite(x),by=Number.isFinite(y);return ax!==by?(ax?-1:1):ax&&x!==y?(reverse?x-y:y-x):String(a.name).localeCompare(String(b.name));}
 function fsOCDistribution(parent,label,entries,total){
