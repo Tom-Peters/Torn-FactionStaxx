@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.5
+// @version      0.6.6
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -22,7 +22,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.5';
+const fsVersion='0.6.6';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -738,6 +738,30 @@ async function fsLoadDiscordSettings(body=null){
    }
    if(!data.resourceRemindersAvailable||!resourceConsentFor(identity?.id))make('p','Energy and cooldown reminders need resource sharing enabled and fresh readings. They may not arrive while you are offline.',fsDiscordPanel,'sx-warn');
    if(data.enabled)button('Save Discord preferences',fsDiscordPanel,()=>void fsLoadDiscordSettings({type:'preferences',revision:data.revision,energy:preferences.energy.checked,drug:preferences.drug.checked,recognition:preferences.recognition.checked}),'sx-primary');
+   const opsHost=make('section',null,fsDiscordPanel,'fs-settings-section');
+   make('h4','Operational reminders',opsHost);
+   const opsBody=make('div',null,opsHost);
+   let opsBusy=false;
+   async function loadOps(body=null){
+    if(opsBusy||!fsDiscordCurrent(auth,epoch,request)||!opsHost.isConnected)return;
+    opsBusy=true;opsBody.replaceChildren();make('p',body?'Saving...':'Loading...',opsBody,'sx-caption');
+    try{
+     const ops=await v3('discord-personal?view=operations',body?'PUT':'GET',auth,body);
+     if(!fsDiscordCurrent(auth,epoch,request)||!opsHost.isConnected)return;
+     opsBody.replaceChildren();
+     if(!ops?.linked||!ops.enabled){make('p','Operational reminders unavailable.',opsBody,'sx-warn');return;}
+     const controls={};
+     for(const [key,title,description] of [['oc','My organised crime','Notify me when my OC timer is complete and slots are filled.'],['orders','Leadership instructions','Notify me when a new applicable war order is recorded.']]){
+      const row=make('label',null,opsBody,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong',title,copy);make('small',description,copy,'sx-caption');
+      const input=make('input',null,row);input.type='checkbox';input.setAttribute('role','switch');input.checked=ops[key]===true;
+      input.disabled=key==='orders'&&!ops.warAllowed&&!input.checked;controls[key]=input;
+     }
+     button('Save operational reminders',opsBody,()=>void loadOps({revision:ops.revision,oc:controls.oc.checked,orders:controls.orders.checked}),'sx-primary');
+     if(body)make('p','Operational reminders saved.',opsBody,'sx-caption');
+    }catch(e){if(fsDiscordCurrent(auth,epoch,request)&&opsHost.isConnected){opsBody.replaceChildren();make('p',e.message||'Operational reminders unavailable.',opsBody,'sx-warn');button('Retry',opsBody,()=>void loadOps());}}
+    finally{opsBusy=false;}
+   }
+   button('Manage OC and war reminders',opsHost,()=>void loadOps());
    button('Unlink Discord',fsDiscordPanel,()=>{if(confirm('Remove your Discord link, personal reminders and recognition consent?'))void fsLoadDiscordSettings({type:'unlink'});});
   }
   if(body)status.textContent=data.linked?'Discord settings saved.':'Discord account is not linked.';
