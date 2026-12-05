@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.25
+// @version      0.6.26
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -7272,7 +7272,7 @@ function renderOCIntel(parent,data,fresh){
  if(data.partial)make('p','Active crime list may be incomplete. Missing entries are not proof of availability.',parent,'sx-caption');
  const tabs=make('div',null,parent,'sx-tabs fs-operation-tabs fs-oc-nav'),buttons=[],body=make('div',null,parent,'fs-oc-body');
  const go=key=>{if(!fresh()||ocView===key)return;ocView=key;search.value='';draw()};
- for(const [key,label] of [['readiness','Next actions'],['optimise','Optimise'],['planning','Planning'],['active','Active crimes'],['ready','Ready'],['open','Open positions'],['blocked','Review'],['members','Members'],['history','History'],['roles','Role history']])buttons.push([key,button(label,tabs,()=>go(key))]);
+ for(const [key,label] of [['readiness','Next actions'],['bottlenecks','Bottlenecks'],['optimise','Optimise'],['planning','Planning'],['active','Active crimes'],['ready','Ready'],['open','Open positions'],['blocked','Review'],['members','Members'],['history','History'],['roles','Role history']])buttons.push([key,button(label,tabs,()=>go(key))]);
  const tiles=new Map();for(const [label,color,mode] of [['Recruiting','#38bdf8','active'],['Planning','#38bdf8','active'],['Ready to review','#4ade80','ready'],['Open slots','#fbbf24','open'],['Missing items','#fbbf24','blocked'],['Not in OC','#a78bfa','members']]){const t=operationMetric(grid,label,'--',color,()=>go(mode));tiles.set(label,{...t,mode});}
  const ocChart=make('section',null,parent,'fs-oc-charts');parent.insertBefore(ocChart,tabs);const chartBody=make('div',null,ocChart);
  const search=make('input',null,parent);search.type='search';search.placeholder='Crime, role or member';search.autocomplete='off';search.setAttribute('aria-label','Find OC crime, role or member');search.style.width='100%';
@@ -7342,6 +7342,52 @@ function renderOCIntel(parent,data,fresh){
    make('p','Faction allocation first. All actions are advisory; verify availability, items and CPR in Torn. No automatic joining, leaving or execution.',body,'sx-caption');
    link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',body);
    return;
+  }
+  if(ocView==='bottlenecks'){
+   make('h3','OC bottlenecks',body);
+   const intel=data.planning?.opportunities?.bottlenecks;
+   if(!liveSnapshot||!ocPlanFresh(data,at)||!intel||!Array.isArray(intel.roles)||!Array.isArray(intel.types)||!Array.isArray(intel.risks)){
+    make('p','Refresh for current bottleneck intelligence. Updated Worker required.',body,'sx-warn');return;
+   }
+   const duration=n=>Number.isFinite(n)&&n>=0?(n>=86400?(n/86400).toFixed(1)+'d':(n/3600).toFixed(1)+'h'):'Not enough data';
+   const risks=intel.risks.filter(c=>c.expires>at),roles=intel.roles;
+   const grid=make('div',null,body,'fs-member-grid');
+   memberTile(grid,'Expiry warnings',fmt(risks.length),'#fbbf24');
+   memberTile(grid,'Vacancies without eligible CPR',fmt(roles.reduce((n,r)=>n+r.noEligible,0)),'#fbbf24');
+   memberTile(grid,'Allocation competition',fmt(roles.reduce((n,r)=>n+r.allocatedElsewhere,0)),'#38bdf8');
+   memberTile(grid,'Item checks',fmt(roles.reduce((n,r)=>n+r.itemChecks,0)),'#a78bfa');
+   make('p',intel.days+'-day captured history. '+(intel.historyPartial?'History may be incomplete. ':'')+'At least '+intel.minimumSamples+' valid completed-crime samples are needed for historical timing estimates.',body,'sx-caption');
+   const riskLabels={'timer-conflict':'Scheduled ready time conflicts with expiry','blocked-within-24h':'Unresolved blockers and expiry within 24 hours','shorter-than-typical-assembly':'Remaining time shorter than historical full assembly median'};
+   make('h4','Expiry warnings',body);
+   const shown=risks.filter(c=>matches(c.name,c.level,c.crime,...c.reasons.map(r=>riskLabels[r])));
+   for(const c of shown){
+    const card=make('section',null,body,'sx-card');
+    make('strong',c.name+' / Level '+c.level,card);
+    make('p','Crime #'+c.crime+' / Expires '+when(c.expires),card,'sx-caption');
+    for(const r of c.reasons)make('p',riskLabels[r]||'Review in Torn',card,'sx-warn');
+    if(Number.isFinite(c.typicalAssembly))make('p','Historical full assembly median: '+duration(c.typicalAssembly)+' ('+c.samples+' records)',card,'sx-caption');
+   }
+   if(!shown.length)make('p','No matching expiry warnings in the current snapshot.',body,'sx-caption');
+   make('p','Warnings are comparisons, not predicted failure probabilities or estimated remaining recruitment time.',body,'sx-caption');
+   make('h4','Role development priorities',body);
+   const roleRows=roles.filter(r=>matches(r.name,r.level,r.role));
+   for(const r of roleRows){
+    const card=make('section',null,body,'sx-card');
+    make('strong',r.name+' / Level '+r.level+' / '+r.role,card);
+    if(r.open)make('p',r.open+' open / '+r.noEligible+' without eligible CPR / '+r.allocatedElsewhere+' allocated elsewhere / '+r.itemChecks+' item checks',card,r.noEligible?'sx-warn':'sx-caption');
+    if(r.noEligible)make('p','Prioritise developing or collecting current CPR for this role. Do not join below 60%.',card,'sx-warn');
+    make('p','Historical median joining delay: '+duration(r.medianJoinDelay)+' / '+r.samples+' valid records',card,'sx-caption');
+    if(Number.isInteger(r.lastJoins))make('p','Last joining role in '+r.lastJoins+' of '+r.samples+' observed crimes (ties included)',card,'sx-caption');
+   }
+   if(!roleRows.length)make('p','No matching role evidence.',body,'sx-caption');
+   make('h4','Crime assembly times',body);
+   for(const t of intel.types.filter(t=>matches(t.name,t.level))){
+    const row=make('div',null,body,'sx-row fs-scan-flat'),left=make('div',null,row);
+    make('strong',t.name+' / Level '+t.level,left);make('p',t.samples+' / '+t.observed+' captured records with valid joining times',left,'sx-caption');
+    make('strong',duration(t.medianAssembly),row);
+   }
+   make('p','Assembly uses creation to last recorded join. Replacements and missing records may affect timing; this is not a vacancy history. Faction allocation remains first.',body,'sx-caption');
+   link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',body);return;
   }
   if(ocView==='planning'){
    make('h3','OC income & progression planning',body);
