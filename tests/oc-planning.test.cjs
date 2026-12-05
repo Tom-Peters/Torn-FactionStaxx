@@ -20,3 +20,12 @@ test('OC next actions are the default and require fresh complete evidence',()=>{
  assert.doesNotMatch(body,/v3\(|fetch\(|XMLHttpRequest/);
  assert.doesNotThrow(()=>new Function(source));
 });
+
+test('OC bottlenecks distinguish current shortages from historical evidence and expiry warnings',()=>{
+ const a=source.indexOf("if(ocView==='bottlenecks')"),b=source.indexOf("if(ocView==='planning')",a);
+ assert.ok(a>=0&&b>a);
+ const body=source.slice(a,b);
+ for(const text of ['!liveSnapshot','!ocPlanFresh','Vacancies without eligible CPR','Role development priorities','not predicted failure probabilities','not a vacancy history','Do not join below 60%','minimumSamples'])assert.ok(body.includes(text),text);
+ assert.doesNotMatch(body,/v3\(|fetch\(|XMLHttpRequest/);
+ assert.doesNotThrow(()=>new Function(source));
+});
