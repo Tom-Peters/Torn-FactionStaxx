@@ -6631,7 +6631,7 @@ function renderStrategicWar(host,auth,fresh){
  void load();
 }
 
-function renderWarComparison(parent,auth,fresh){
+function renderHistoricalWarComparison(parent,auth,fresh){
  const panel=make('details',null,parent,'sx-card fs-war-comparison');
  make('summary','War intelligence / compare all wars',panel);
  const header=make('div',null,panel,'sx-row'),range=make('select',null,header);
@@ -6863,7 +6863,7 @@ function renderWarIntel(output,data,auth,fresh){
   panel.ontoggle=()=>void load();
   if(auto){panel.open=true;void load()}
  };
- if(canViewWarReadiness(verified))renderWarComparison(output,auth,fresh);
+ if(canViewWarReadiness(verified))renderHistoricalWarComparison(output,auth,fresh);
  if(strategic){
   const phase=make('div',null,output,'sx-card fs-circle-phase'),main=make('div',null,phase);phase.style.setProperty('--fs-tile-accent',phaseColor(data.phase?.phase));make('p','CURRENT FACTION PHASE',main,'sx-caption');const state=make('strong',phaseName(data.phase?.phase),main,'sx-number');state.style.color=phaseColor(data.phase?.phase);make('div',data.phase?.warId?'Ranked war #'+data.phase.warId:'No verified active ranked war',phase,'sx-caption');
   if(canViewWarReadiness(verified))renderCompletedWarArchive(output,auth,fresh);
