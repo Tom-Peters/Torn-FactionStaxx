@@ -6693,10 +6693,10 @@ function renderWarComparison(parent,auth,fresh){
   function drawRankings(){
    results.replaceChildren();const rows=ranked();
    make('h3','Member rankings',results);
-   const t=table(results,['Member','Attacks','Earned','Given','Net','Neg. wars','Net data']);
+   const t=table(results,['Member','Attacks','Earned','Given','Net','Conceded wars','Neg. wars','Net data']);
    for(const p of rows){
     const tr=make('tr',null,t),td=cell(tr,'');const b=button(p.name+(p.skull?' [Skull]':''),td,()=>showMember(p));b.style.cssText='padding:2px 4px;white-space:nowrap';
-    cell(tr,num(p.stats.hits.value));cell(tr,num(p.stats.earned.value));const given=cell(tr,num(p.stats.given.value));if(p.stats.given.value>0)given.style.color='#f87171';tone(cell(tr,signed(p.stats.net.value)),p.stats.net.value);cell(tr,p.stats.net.known?String(p.negative):'—');cell(tr,p.stats.net.known+'/'+p.byWar.size);
+    cell(tr,num(p.stats.hits.value));cell(tr,num(p.stats.earned.value));const given=cell(tr,num(p.stats.given.value));if(p.stats.given.value>0)given.style.color='#f87171';tone(cell(tr,signed(p.stats.net.value)),p.stats.net.value);cell(tr,p.stats.given.known?String(p.concededWars):'—');cell(tr,p.stats.net.known?String(p.negative):'—');cell(tr,p.stats.net.known+'/'+p.byWar.size);
    }
    if(!rows.length)make('p','No matching members.',results,'sx-caption');
    make('p','Totals are sums of known values only; net data shows wars with known net / observed roster wars. Sort by conceded to review repeat defensive exposure.',results,'sx-caption');
@@ -6863,9 +6863,10 @@ function renderWarIntel(output,data,auth,fresh){
   panel.ontoggle=()=>void load();
   if(auto){panel.open=true;void load()}
  };
+ if(canViewWarReadiness(verified))renderWarComparison(output,auth,fresh);
  if(strategic){
   const phase=make('div',null,output,'sx-card fs-circle-phase'),main=make('div',null,phase);phase.style.setProperty('--fs-tile-accent',phaseColor(data.phase?.phase));make('p','CURRENT FACTION PHASE',main,'sx-caption');const state=make('strong',phaseName(data.phase?.phase),main,'sx-number');state.style.color=phaseColor(data.phase?.phase);make('div',data.phase?.warId?'Ranked war #'+data.phase.warId:'No verified active ranked war',phase,'sx-caption');
-  if(canViewWarReadiness(verified)){renderWarComparison(output,auth,fresh);renderCompletedWarArchive(output,auth,fresh);}
+  if(canViewWarReadiness(verified))renderCompletedWarArchive(output,auth,fresh);
   renderStrategicWar(output,auth,fresh);
  }
  make('h3','Leadership briefing',output);
