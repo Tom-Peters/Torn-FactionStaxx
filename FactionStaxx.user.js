@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.62
+// @version      0.6.63
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.63: Preserve ASCII userscript compatibility in reminder status text.
 // Release 0.6.62: Automatic competition reminders and manager per-player reminder buttons.
 // Release 0.6.61: Opt-in private competition gym-log reminders.
 // Release 0.6.60: Correct displayed version to match installed userscript.
@@ -49,7 +50,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.62';
+const fsVersion='0.6.63';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -8921,7 +8922,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    try{
     const r=await v3('competitions','PUT',auth,{type:'send_sync_reminder',id:competition.id,player:entry.id});
     if(!fresh()||!row.isConnected)return;
-    const result=r?.reminder,notes={'sent':'Discord reminder sent.','not-linked':'Player has not linked Discord in FactionStaxx.','identity-unverified':'Player’s Discord identity could not be reverified.','dm-unavailable':'Discord could not deliver the private message.','rate-limited':'Discord rate limit reached. Try again later.','delivery-unconfirmed':'Delivery could not be confirmed.','not-pending':'Player or competition no longer awaiting verification.','not-due':'No current missing-log evidence. Refresh report.','roster-unavailable':'Faction roster is not current. Try again after refresh.','not-member':'Player is no longer in the faction.','changed-or-cooldown':'Evidence changed or another reminder was requested.','disabled':'Competition reminders are disabled.','configuration':'Discord reminder service unavailable.'};
+    const result=r?.reminder,notes={'sent':'Discord reminder sent.','not-linked':'Player has not linked Discord in FactionStaxx.','identity-unverified':'Player\u2019s Discord identity could not be reverified.','dm-unavailable':'Discord could not deliver the private message.','rate-limited':'Discord rate limit reached. Try again later.','delivery-unconfirmed':'Delivery could not be confirmed.','not-pending':'Player or competition no longer awaiting verification.','not-due':'No current missing-log evidence. Refresh report.','roster-unavailable':'Faction roster is not current. Try again after refresh.','not-member':'Player is no longer in the faction.','changed-or-cooldown':'Evidence changed or another reminder was requested.','disabled':'Competition reminders are disabled.','configuration':'Discord reminder service unavailable.'};
     status.textContent=result?.status==='cooldown'?'Reminder cooldown: '+Math.max(1,Math.ceil((result.retryAfterSeconds||0)/60))+' min remaining.':notes[result?.status]||'Reminder not confirmed.';
     status.className=result?.status==='sent'?'sx-good':'sx-caption';
    }catch(e){if(fresh()&&row.isConnected)status.textContent=e.message||'Reminder failed.';}
