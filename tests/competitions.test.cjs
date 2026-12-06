@@ -203,9 +203,18 @@ test('per-player competition reminders are restricted to pending gym verificatio
  assert.match(src,/function competitionSyncReminderButton/);
  assert.match(src,/type:'send_sync_reminder',id:competition.id,player:entry.id/);
  assert.match(src,/entry.reason!=='awaiting-logs'/);
- assert.match(src,/competitionSyncReminderButton\(row,competition,entry\)/);
+ assert.match(src,/competitionSyncReminderButton\(line,competition,entry,row\)/);
+ assert.match(src,/competitionSyncReminderButton\(card,current,r,info\)/);
  assert.match(src,/Individual Discord reminders share a 30-minute cooldown/);
  assert.match(src,/Competition verification reminders are automatic/);
  assert.doesNotMatch(src,/type:'competition_reminders'/);
+ assert.doesNotThrow(()=>new Function(src));
+});
+
+test('ranked war rows retry shared combat evidence rather than DM individual players',()=>{
+ assert.match(src,/button\('Retry shared logs',line,\(\)=>void loadReport\(true\)\)/);
+ assert.match(src,/Retry the shared faction combat evidence for all players/);
+ assert.match(src,/Combat coverage is shared across all players/);
+ assert.match(src,/for\(const b of playerRetries\)b.disabled=true/);
  assert.doesNotThrow(()=>new Function(src));
 });
