@@ -8477,7 +8477,7 @@ function renderLeadership(parent,data,auth,fresh){
       for(const row of response.rows.slice(0,50)){
        if(!Object.hasOwn(labels,row?.state)||!Object.hasOwn(topics,row?.topic)||!Number.isInteger(row.priority)||row.priority<0||row.priority>3)continue;
        const card=make('div',null,results,'sx-card');
-       make('strong',topics[row.topic]+' — '+labels[row.state],card);
+       make('strong',topics[row.topic]+' - '+labels[row.state],card);
        make('p',priorities[row.priority]+' | Attempts: '+count(row.attempts)+' | '+date(row.updatedAt),card,'sx-caption');
        if(row.state==='pending')make('p','Due: '+date(row.dueAt)+' | Expires: '+date(row.expiresAt),card,'sx-caption');
        if(Object.hasOwn(reasons,row.reason))make('p',reasons[row.reason],card,['failed','uncertain'].includes(row.state)?'sx-warn':'sx-caption');
@@ -8487,6 +8487,58 @@ function renderLeadership(parent,data,auth,fresh){
      finally{reading=false;}
     }
     button('Refresh queue',diagnostics,()=>void refreshQueue(),'sx-primary');
+    const routing=make('section',null,diagnostics,'fs-admin-block');
+    make('h3','Notification routing drafts',routing);
+    make('p','Configure future delivery settings per notification type. Saving a draft does not enable or alter live delivery. Private channels require independent access review.',routing,'sx-caption');
+    const routeStatus=make('p','Load routing settings to begin.',routing,'sx-caption');
+    const routeForm=make('div',null,routing);
+    let routingBusy=false;
+    const routeActive=()=>valid()&&routing.isConnected;
+    async function loadRouting(){
+     if(routingBusy||!routeActive())return;
+     routingBusy=true;routeForm.replaceChildren();routeStatus.textContent='Loading routing drafts...';
+     try{
+      const result=await v3('admin?view=discord-notification-routes','GET',auth);
+      if(!routeActive())return;
+      if(result?.available!==true||result.mode!=='draft-only'||result.live!==false||!Array.isArray(result.routes)||!result.routes.length)throw Error('Routing drafts unavailable.');
+      const inventory=await v3('admin?view=discord-channels','GET',auth);
+      if(!routeActive())return;
+      if(inventory?.available!==true||!Array.isArray(inventory.channels))throw Error('Channel discovery unavailable.');
+      const routes=result.routes.filter(r=>typeof r.route==='string'&&/^[a-z]+\.[a-z]+$/.test(r.route)&&Number.isSafeInteger(r.revision)&&r.revision>=0);
+      if(!routes.length)throw Error('No supported routing types.');
+      const choose=select(routeForm,'Notification type',routes.map(r=>[r.route,r.route.replace('.',' / ')]),routes[0].route);
+      const editor=make('div',null,routeForm);
+      function drawRoute(){
+       editor.replaceChildren();
+       const row=routes.find(r=>r.route===choose.value);if(!row)return;
+       const label=make('label',null,editor,'sx-field'),enabled=make('input',null,label);enabled.type='checkbox';enabled.checked=row.enabled===true;make('span',' Enable in future routing policy',label);
+       const options=[['','No destination'],...inventory.channels.filter(c=>c.view&&c.send&&(!result.testingMode||c.id===data.destination?.channel)).map(c=>[c.id,'#'+c.name])];
+       if(row.channel&&!options.some(o=>o[0]===row.channel))options.push([row.channel,'Saved channel - requires review']);
+       make('p','Destination',editor,'sx-caption');
+       const destination=select(editor,'Notification destination',options,row.channel||'');
+       const priority=select(editor,'Priority',[['0','Critical'],['1','High'],['2','Normal'],['3','Low']],String(row.priority));
+       const interval=field(editor,'Minimum interval (seconds)','number',row.interval),ttl=field(editor,'Expiry (seconds)','number',row.ttl);
+       interval.min='0';interval.max='86400';interval.step='1';ttl.min='30';ttl.max='86400';ttl.step='1';
+       if(row.route.startsWith('chain.')){priority.disabled=true;interval.disabled=true;}
+       make('p','Draft revision '+row.revision+' | Mentions and private delivery are not active.',editor,'sx-caption');
+       button('Save routing draft',editor,async()=>{
+        if(routingBusy||!routeActive()||!editor.isConnected)return;
+        if(!interval.value.trim()||!ttl.value.trim()||!confirm('Save future routing settings for '+row.route+'? No live messages will change.'))return;
+        routingBusy=true;routeStatus.textContent='Validating and saving draft...';
+        try{
+         const saved=await v3('admin?view=discord-notification-routes','PUT',auth,{route:row.route,revision:row.revision,confirm:true,settings:{enabled:enabled.checked,channel:destination.value,priority:Number(priority.value),interval:Number(interval.value),ttl:Number(ttl.value)}});
+         if(!routeActive())return;
+         if(saved?.saved!==true||saved.mode!=='draft-only'||saved.live!==false||saved.route!==row.route||saved.revision!==row.revision+1)throw Error(saved?.error||'Draft save not confirmed.');
+         Object.assign(row,saved);routeStatus.textContent='Draft saved. Live publishers unchanged.';drawRoute();
+        }catch(e){if(routeActive())routeStatus.textContent=e.message||'Unable to save route; reload before retrying.';}finally{routingBusy=false;}
+       },'sx-primary');
+      }
+      choose.onchange=()=>{if(!routingBusy)drawRoute();};drawRoute();
+      routeStatus.textContent=result.testingMode?'Single-channel testing applies to drafts.':'Routing drafts loaded. No live changes.';
+     }catch(e){if(routeActive())routeStatus.textContent=e.message||'Routing drafts unavailable.';}finally{routingBusy=false;}
+    }
+    button('Load routing settings',routing,()=>void loadRouting(),'sx-primary');
+
    }
 
    if(data.testingMode)make('p','Single-channel testing active. New alerts and sample messages stay in the existing Discord channel.',panel,'sx-caption');
