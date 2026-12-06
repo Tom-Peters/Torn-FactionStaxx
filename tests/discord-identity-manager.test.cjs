@@ -60,3 +60,13 @@ test('individual approval requires server opt-in, saved mapping and valid previe
  assert.match(ui,/result\.mode!=='record-only'/);
  assert.doesNotMatch(ui,/discord-identity-apply/);
 });
+
+test('execution diagnostics and policy check remain owner-only read operations',()=>{
+ const ui=src.slice(src.indexOf(' async function drawDiscord(){'),src.indexOf(' const tabs=',src.indexOf(' async function drawDiscord(){')));
+ assert.match(ui,/if\(identityOwner\)\{/);
+ assert.match(ui,/v3\('admin\?view=discord-identity-executions','GET',auth\)/);
+ assert.match(ui,/v3\('admin\?view=discord-identity-policy','GET',auth\)/);
+ assert.match(ui,/result.executionEnabled!==false/);
+ assert.doesNotMatch(ui,/discord-identity-executions[^\n]*'PUT'/);
+ assert.doesNotMatch(ui,/discord-identity-apply/);
+});
