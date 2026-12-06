@@ -36,3 +36,13 @@ test('identity UI is owner-only, on demand and read-only; stable userscript vers
  assert.match(src,/^\/\/ @version\s+0\.6\.65$/m);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('identity role map save uses a confirmed revisioned configuration route, never the member apply route',()=>{
+ const ui=src.slice(src.indexOf(' async function drawDiscord(){'),src.indexOf(' const tabs=',src.indexOf(' async function drawDiscord(){')));
+ assert.match(ui,/v3\('admin\?view=discord-identity-map','GET',auth\)/);
+ assert.match(ui,/v3\('admin\?view=discord-identity-map','PUT',auth,\{revision:mappingRevision,roleMap,confirm:true\}\)/);
+ assert.match(ui,/if\(!confirm\('Save this preview-only role map\?/);
+ assert.match(ui,/mappingRevision=result.revision/);
+ assert.match(ui,/report.replaceChildren\(\);cursor=0/);
+ assert.doesNotMatch(ui,/discord-identity-apply/);
+});
