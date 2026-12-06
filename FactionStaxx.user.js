@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.53
+// @version      0.6.54
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -6670,7 +6670,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
   tile('Archived wars',list.length);tile('Official member reports',list.filter(w=>w.officialReportReady).length+'/'+list.length);tile('Captured reports',ready.length+'/'+list.length);
   tile('Final score W / L',victories+' / '+defeats);tile('Final score coverage',official.length+'/'+list.length);
   tile('Traced earned',num(sums(ready.map(w=>({v:w.trace?.earned})),'v').value));tile('Traced conceded',num(sums(ready.map(w=>({v:w.trace?.conceded})),'v').value));
-  make('p','Official attacks and scores come from Torn's completed war reports. Given and net are captured attack-log respect only, not official individual scores. Unknown values are not zero.',body,'sx-caption');
+  make('p','Official attacks and scores come from completed Torn war reports. Given and net are captured attack-log respect only, not official individual scores. Unknown values are not zero.',body,'sx-caption');
   const controls=make('div',null,body,'sx-row'),search=make('input',null,controls);search.type='search';search.placeholder='Search member';search.value=query;search.style.minWidth='0';search.style.flex='1';
   const order=make('select',null,controls);order.setAttribute('aria-label','Sort war comparison');
   for(const [v,l] of [['officialScore','Official score'],['officialHits','Official attacks'],['net','Captured net'],['hits','Captured attacks'],['wins','Captured wins'],['earned','Traced respect earned'],['given','Points conceded'],['negative','Negative wars'],['concededWars','Wars conceding'],['defeats','Defensive losses'],['losses','Failed attacks'],['active','Wars with attacks'],['name','Name']]){const o=make('option',l,order);o.value=v;}order.value=sortKey;
