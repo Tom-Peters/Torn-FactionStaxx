@@ -8540,10 +8540,10 @@ function renderLeadership(parent,data,auth,fresh){
     const identity=make('section',null,panel,'fs-admin-block');
     make('h3','Discord Identity Manager',identity);
     make('p','Owner preview only. No account links, nicknames, roles or Discord messages will be changed. Each batch checks up to five linked members against fresh evidence.',identity,'sx-caption');
-    const notice=make('p','Preview requires the separately enabled CoreStaxx identity service and an approved server role map.',identity,'sx-caption');
+    const notice=make('p','Preview requires the separately enabled CoreStaxx identity service and an approved server role map. Saving the mapping does not change Discord roles.',identity,'sx-caption');
     const mapping=make('div',null,identity);
     const report=make('div',null,identity);
-    let cursor=0,loading=false,roleNames=new Map();
+    let cursor=0,loading=false,roleNames=new Map(),mappingRevision=null;
     const active=()=>current()&&identity.isConnected;
     const labelFor=player=>{const m=members.find(x=>x.id===player);return (m?.name||'Player')+' ['+player+']';};
     const roleFor=id=>roleNames.get(id)||('Role '+id);
@@ -8555,21 +8555,35 @@ function renderLeadership(parent,data,auth,fresh){
      try{
       const inventory=await v3('admin?view=discord-channels','GET',auth);
       if(!active())return;
+      const saved=await v3('admin?view=discord-identity-map','GET',auth);
+      if(!active())return;
+      mappingRevision=saved?.available===true&&Number.isSafeInteger(saved.revision)&&saved.revision>=0?saved.revision:null;
       if(inventory?.available!==true||!Array.isArray(inventory.roles))throw Error('Discord role inventory unavailable.');
       roleNames=new Map(inventory.roles.filter(r=>typeof r.id==='string'&&typeof r.name==='string').map(r=>[r.id,r.name]));
       make('h4','Role mapping draft',mapping);
-      make('p','Choose distinct existing server roles. This is a local draft, not a saved or approved role configuration. Leadership is currently a single CoreStaxx rank; Black Skulls and Developer are additional roles.',mapping,'sx-caption');
+      make('p','Choose distinct existing server roles. This is a local draft, not a saved or approved role configuration until confirmed. Leadership is currently a single CoreStaxx rank; Black Skulls and Developer are additional roles.',mapping,'sx-caption');
       const keys=[['member','Member'],['verified','Verified'],['leadership','Leadership'],['inner_circle','Inner Circle'],['officer','Officer'],['skull','Black Skulls'],['developer','Developer (optional)']];
       const fields={};
-      for(const [key,label] of keys)fields[key]=select(mapping,label,[['','Select role'],...inventory.roles.filter(r=>roleNames.has(r.id)).map(r=>[r.id,r.name])],'');
+      for(const [key,label] of keys)fields[key]=select(mapping,label,[['','Select role'],...inventory.roles.filter(r=>roleNames.has(r.id)).map(r=>[r.id,r.name])],saved?.roleMap?.[key]||'');
+      if(mappingRevision!==null)make('p','Current configuration revision: '+mappingRevision,mapping,'sx-caption');
+      else make('p','Saving is unavailable until the CoreStaxx preview is enabled.',mapping,'sx-warn');
       const draft=make('textarea',null,mapping);draft.readOnly=true;draft.rows=5;draft.style.width='100%';draft.setAttribute('aria-label','Role mapping configuration draft');
       const note=make('p','Select each required role once.',mapping,'sx-caption');
       const build=()=>{
        const value=discordIdentityRoleDraft(Object.fromEntries(keys.map(([key])=>[key,fields[key].value])),inventory.roles);
        draft.value=value?JSON.stringify(value):'';
-       note.textContent=value?'Draft only: owner must validate role permissions and configure this JSON in the private Worker before the preview can use it.':'Select distinct existing roles for all six required mappings.';
+       note.textContent=value?'Draft only until confirmed. Review the Discord channel permissions for each role before saving.':'Select distinct existing roles for all six required mappings.';
       };
       for(const el of Object.values(fields))el.onchange=build;build();
+      if(mappingRevision!==null)button('Save role mapping',mapping,async()=>{
+       if(loading||!active())return;
+       const roleMap=discordIdentityRoleDraft(Object.fromEntries(keys.map(([key])=>[key,fields[key].value])),inventory.roles);
+       if(!roleMap){notice.textContent='Choose distinct valid roles before saving.';return;}
+       if(!confirm('Save this preview-only role map? Confirm that you reviewed the Discord channel permissions. No member roles will change.'))return;
+       loading=true;notice.textContent='Validating role mapping...';report.replaceChildren();cursor=0;
+       try{const result=await v3('admin?view=discord-identity-map','PUT',auth,{revision:mappingRevision,roleMap,confirm:true});if(!active())return;if(result?.saved!==true||!Number.isSafeInteger(result.revision))throw Error(result?.error||'Mapping save not confirmed.');mappingRevision=result.revision;notice.textContent='Role map saved (revision '+mappingRevision+'). Run a fresh preview. No roles changed.';}
+       catch(e){if(active())notice.textContent=e.message||'Role mapping save failed; reload before retrying.';}finally{loading=false;}
+      },'sx-primary');
       notice.textContent='Role inventory loaded. No settings changed.';
      }catch(e){if(active())notice.textContent=e.message||'Role discovery failed.';}finally{loading=false;}
     });
