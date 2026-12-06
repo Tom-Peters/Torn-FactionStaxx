@@ -64,6 +64,16 @@ test('migration centre is owner-only, read-only and does not imply live readines
  assert.match(migration,/data.mode!=='migration-readiness'\|\|data.live!==false\|\|data.rollbackAvailable!==false/);
  assert.match(migration,/entry.liveReady!==false/);
  assert.match(migration,/Local database evidence only/);
- assert.match(migration,/Actual producer shadow runs and safe rollback are not available yet/);
+ assert.match(migration,/Other producer shadow runs and safe rollback are not available yet/);
  assert.ok(ui.indexOf('   if(notificationOwner){')<ui.indexOf("    const migration=make('section'"));
+});
+
+test('competition shadow view reports metadata only and distinguishes disabled or missing evidence',()=>{
+ const migration=ui.slice(ui.indexOf("    const migration=make('section'"),ui.indexOf('   if(data.testingMode)'));
+ assert.match(migration,/data.competitionShadowEnabled!==true/);
+ assert.match(migration,/data.competitionShadow.mode!=='format-compatibility'/);
+ assert.match(migration,/Confirmed legacy deliveries only/);
+ assert.match(migration,/No observations yet/);
+ assert.match(migration,/Format shadow adapter available/);
+ assert.doesNotMatch(migration,/'PUT'|'POST'|'DELETE'/);
 });

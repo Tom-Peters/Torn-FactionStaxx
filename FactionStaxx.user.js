@@ -8657,11 +8657,26 @@ function renderLeadership(parent,data,auth,fresh){
        if(!Object.hasOwn(moduleNames,entry?.id)||entry.liveReady!==false)continue;
        const card=make('div',null,migrationRows,'sx-card');
        make('strong',moduleNames[entry.id],card);
-       make('p',entry.testAdapter===true?'Test adapter available | Not live ready':'Adapter outstanding | Not live ready',card,'sx-caption');
+       make('p',entry.testAdapter===true?'Test adapter available | Not live ready':entry.shadowAdapter===true?'Format shadow adapter available | Not live ready':'Adapter outstanding | Not live ready',card,'sx-caption');
        migrationReasons(card,entry.blockers);
       }
       make('h4','Shadow comparison and rollback',migrationRows);
-      make('p','Offline comparison foundation only. Actual producer shadow runs and safe rollback are not available yet.',migrationRows,'sx-caption');
+      make('p','Competition format shadow compares confirmed legacy leaderboard payloads without sending a second message. This does not verify scoring, channel access or safe rollback.',migrationRows,'sx-caption');
+      const shadow=make('div',null,migrationRows,'sx-card');
+      make('strong','Ranked leaderboard compatibility',shadow);
+      if(data.competitionShadowEnabled!==true)make('p','Shadow observation disabled. No extra Discord or Torn requests.',shadow,'sx-caption');
+      else if(data.competitionShadow?.available!==true||data.competitionShadow.mode!=='format-compatibility'||data.competitionShadow.live!==false||!Array.isArray(data.competitionShadow.rows))make('p','No confirmed shadow evidence available yet.',shadow,'sx-caption');
+      else{
+       make('p','Last 30 UTC days | Confirmed legacy deliveries only',shadow,'sx-caption');
+       for(const entry of data.competitionShadow.rows.slice(0,2)){
+        if(!['manual','hourly'].includes(entry?.kind))continue;
+        make('h4',entry.kind==='manual'?'Manual updates':'Four-hour updates',shadow);
+        const grid=make('div',null,shadow,'sx-grid');
+        for(const [key,label] of [['matched','Compatible'],['mismatched','Mismatch'],['unsupported','Unsupported']])featureCard(grid,label,String(count(entry[key])));
+        make('p',Number.isSafeInteger(entry.lastAt)&&entry.lastAt>0?'Last observed: '+date(entry.lastAt):'No observations yet',shadow,'sx-caption');
+       }
+      }
+      make('p','Other producer shadow runs and safe rollback are not available yet.',migrationRows,'sx-caption');
       make('h4','Recent test adoption history',migrationRows);
       if(!data.history.length)make('p','No test adoption records.',migrationRows,'sx-caption');
       for(const entry of data.history.slice(0,50)){
