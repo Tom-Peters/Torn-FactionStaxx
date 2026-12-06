@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.60
+// @version      0.6.61
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.61: Opt-in private competition gym-log reminders.
 // Release 0.6.60: Correct displayed version to match installed userscript.
 // Release 0.6.59: Manager verification retry, coverage diagnostics and provisional ranking labels.
 // Release 0.6.58: Mobile-readable historical war reports, explicit contrast and separate timeline views.
@@ -47,7 +48,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.60';
+const fsVersion='0.6.61';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -979,11 +980,16 @@ async function fsLoadDiscordSettings(body=null){
       input.disabled=key==='orders'&&!ops.warAllowed&&!input.checked;controls[key]=input;
      }
      button('Save operational reminders',opsBody,()=>void loadOps({revision:ops.revision,oc:controls.oc.checked,orders:controls.orders.checked}),'sx-primary');
+     if(typeof ops.competition==='boolean'){
+      const row=make('label',null,opsBody,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong','Competition verification',copy);make('small','Private DM if your gym logs are still needed 15 minutes after scoring ends. One reminder per competition.',copy,'sx-caption');
+      const input=make('input',null,row);input.type='checkbox';input.setAttribute('role','switch');input.checked=ops.competition;
+      input.onchange=()=>void loadOps({type:'competition_reminders',enabled:input.checked,revision:ops.competitionRevision});
+     }
      if(body)make('p','Operational reminders saved.',opsBody,'sx-caption');
     }catch(e){if(fsDiscordCurrent(auth,epoch,request)&&opsHost.isConnected){opsBody.replaceChildren();make('p',e.message||'Operational reminders unavailable.',opsBody,'sx-warn');button('Retry',opsBody,()=>void loadOps());}}
     finally{opsBusy=false;}
    }
-   button('Manage OC and war reminders',opsHost,()=>void loadOps());
+   button('Manage OC, war and competition reminders',opsHost,()=>void loadOps());
    const warHost=make('section',null,fsDiscordPanel,'fs-settings-section');
    make('h4','Personal war reminders',warHost);
    const warBody=make('div',null,warHost);let warBusy=false;
