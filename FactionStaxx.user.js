@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.54
+// @version      0.6.55
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.55: Historical import progress and clearer official versus captured evidence coverage.
 // Release 0.6.53: Show imported official ranked-war scores and attacks alongside captured evidence.
 // Release 0.6.52: Dedicated historical ranked war reports under Reports.
 // Release 0.6.51: Leadership-only cross-war comparisons, member timelines and captured evidence coverage.
@@ -6640,12 +6641,22 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
  const header=make('div',null,panel,'sx-row'),range=make('select',null,header);
  range.setAttribute('aria-label','Compare wars');for(const [v,l] of [['5','Last 5 wars'],['10','Last 10 wars'],['all','All archived wars']]){const o=make('option',l,range);o.value=v;}range.value='10';
  const refresh=button('Refresh',header,()=>void load(true));
- const status=make('p','Open to load the completed war comparison.',panel,'sx-caption'),body=make('div',null,panel);
+ const status=make('p','Open to load the completed war comparison.',panel,'sx-caption'),syncInfo=make('div',null,panel),body=make('div',null,panel);
  const id=verified.id,live=()=>fresh()&&panel.isConnected&&panel.open&&session?.token===auth&&verified?.id===id&&canViewWarReadiness(verified);
  let wars=[],cursor=null,started=false,serial=0,loading=false,selected=null,sortKey='officialScore',query='',metric='officialScore';
  const finite=Number.isFinite,num=v=>finite(v)?new Intl.NumberFormat('en-GB',{maximumFractionDigits:1}).format(v):'\u2014';
  const signed=v=>finite(v)?(v>0?'+':'')+num(v):'\u2014';
  const day=t=>finite(t)?new Date(t*1000).toISOString().slice(0,10):'Unknown';
+ function drawSync(sync){
+  syncInfo.replaceChildren();if(!sync||!finite(sync.discovered))return;
+  const box=make('section',null,syncInfo,'sx-card');make('h4','Historical import',box);
+  const tiles=make('div',null,box,'sx-grid');fsMetricCard(tiles,'Wars discovered',num(sync.discovered),{labelTag:'small'});fsMetricCard(tiles,'Official reports',num(sync.officialReports)+' / '+num(sync.discovered),{labelTag:'small'});fsMetricCard(tiles,'Wars with attack evidence',num(sync.capturedWars)+' / '+num(sync.discovered),{labelTag:'small'});
+  if(sync.discovered>0&&finite(sync.officialReports))fsVisualTrack(box,sync.officialReports,sync.discovered, '#38bdf8');
+  make('p',sync.discoveryComplete?'History list scanned; new wars checked regularly.':'Discovering older wars'+(sync.nextOffset?' / '+num(sync.nextOffset)+' list entries checked':'')+'.',box,'sx-caption');
+  make('p',num(sync.checkedWars)+' war windows independently checked. Attack-feed checks do not guarantee complete historical records.',box,'sx-caption');
+  if(finite(sync.lastDiscoveryAt))make('small','Last list update '+new Date(sync.lastDiscoveryAt*1000).toISOString().slice(0,16).replace('T',' ')+' TCT',box,'sx-caption');
+  if(sync.lastError&&finite(sync.lastErrorAt)){const d=make('details',null,box);make('summary','Last import issue',d);make('p',String(sync.lastError)+' / '+new Date(sync.lastErrorAt*1000).toISOString().slice(0,16).replace('T',' ')+' TCT. Automatic retry enabled.',d,'sx-caption');}
+ }
  const opponent=w=>w.opponentName||'Faction #'+w.opponent;
  const visible=()=>[...wars].sort((a,b)=>(b.start||0)-(a.start||0)||b.warId-a.warId).slice(0,range.value==='all'?undefined:Number(range.value));
  const sums=(rows,key)=>{const known=rows.map(p=>p[key]).filter(finite);return {value:known.length?known.reduce((a,b)=>a+b,0):null,known:known.length};};
@@ -6656,7 +6667,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
  function draw(){
   if(!live())return;body.replaceChildren();const list=visible();
   if(!list.length){make('p','No completed war archives available.',body,'sx-caption');return;}
-  const ready=list.filter(w=>w.reportReady),official=list.filter(w=>w.finalScore&&finite(w.finalScore.ours)&&finite(w.finalScore.theirs));
+  const ready=list.filter(w=>w.reportReady&&finite(w.coverage?.count)&&w.coverage.count>0),official=list.filter(w=>w.finalScore&&finite(w.finalScore.ours)&&finite(w.finalScore.theirs));
   const victories=list.filter(w=>w.officialResult==='win'||!w.officialResult&&w.finalScore&&finite(w.finalScore.ours)&&finite(w.finalScore.theirs)&&w.finalScore.ours>w.finalScore.theirs).length;
   const defeats=list.filter(w=>w.officialResult==='loss'||!w.officialResult&&w.finalScore&&finite(w.finalScore.ours)&&finite(w.finalScore.theirs)&&w.finalScore.ours<w.finalScore.theirs).length;
   const people=new Map();
@@ -6667,7 +6678,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
   });
   const grid=make('div',null,body,'sx-grid');
   const tile=(label,value)=>fsMetricCard(grid,label,String(value),{labelTag:'small'});
-  tile('Archived wars',list.length);tile('Official member reports',list.filter(w=>w.officialReportReady).length+'/'+list.length);tile('Captured reports',ready.length+'/'+list.length);
+  tile('Archived wars',list.length);tile('Official member reports',list.filter(w=>w.officialReportReady).length+'/'+list.length);tile('Wars with captured evidence',ready.length+'/'+list.length);
   tile('Final score W / L',victories+' / '+defeats);tile('Final score coverage',official.length+'/'+list.length);
   tile('Traced earned',num(sums(ready.map(w=>({v:w.trace?.earned})),'v').value));tile('Traced conceded',num(sums(ready.map(w=>({v:w.trace?.conceded})),'v').value));
   make('p','Official attacks and scores come from completed Torn war reports. Given and net are captured attack-log respect only, not official individual scores. Unknown values are not zero.',body,'sx-caption');
@@ -6724,30 +6735,30 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
   const chosen=members.find(p=>p.id===selected?.id);if(chosen)showMember(chosen,selected.warId);
   const history=make('section',null,body,'sx-card');make('h3','War timeline',history);
   for(const w of list){const row=make('div',null,history,'sx-row');row.style.flexWrap='wrap';make('strong',day(w.start)+' \u00b7 '+opponent(w),row);
-   const score=w.finalScore;make('span',score?num(score.ours)+' \u2013 '+num(score.theirs)+' final score':'Final score unknown',row,'sx-caption');make('span',w.officialReportReady?'Official member report ready':'Official member report pending',row,'sx-caption');make('span',w.reportReady?num(w.coverage?.count)+' captured encounters':'Captured report pending',row,'sx-caption');
+   const score=w.finalScore;make('span',score?num(score.ours)+' \u2013 '+num(score.theirs)+' final score':'Final score unknown',row,'sx-caption');make('span',w.officialReportReady?'Official member report ready':'Official member report pending',row,'sx-caption');make('span',w.reportReady&&w.coverage?.count>0?num(w.coverage.count)+' captured encounters':w.reportReady?'No retained encounters':'Captured report pending',row,'sx-caption');if(w.combatBackfillComplete)make('span','Attack-feed windows checked',row,'sx-caption');
    if(finite(w.end)&&finite(w.start))make('span',num((w.end-w.start)/3600)+'h',row,'sx-caption');
   }
  }
  async function load(reset=false){
   if(!live()||loading)return;loading=true;refresh.disabled=true;range.disabled=true;const token=++serial;
-  if(reset){wars=[];cursor=null;started=false;selected=null;body.replaceChildren();}
+  if(reset){wars=[];cursor=null;started=false;selected=null;body.replaceChildren();syncInfo.replaceChildren();}
   status.textContent='Loading archived war comparisons\u2026';
   try{
    const need=range.value==='all'?Infinity:Number(range.value);
    while((!started||cursor!==null&&wars.length<need)&&live()&&token===serial){
     const response=await v3('war-archive?compare=1'+(cursor!==null?'&before='+encodeURIComponent(cursor):''),'GET',auth);
     if(!live()||token!==serial)return;
-    const data=response?.comparison;if(!Array.isArray(data?.wars))throw Error('Updated comparison worker required');
+    const data=response?.comparison;if(!Array.isArray(data?.wars))throw Error('Updated comparison worker required');if(data.sync)drawSync(data.sync);
     const previous=cursor,seen=new Set(wars.map(w=>w.warId));for(const w of data.wars)if(!seen.has(w.warId)){wars.push(w);seen.add(w.warId);}
     cursor=data.nextBefore??null;started=true;
     if(cursor!==null&&(!Number.isSafeInteger(cursor)||cursor<=0||previous!==null&&cursor>=previous||!data.wars.length))throw Error('Invalid archive cursor');
     status.textContent=wars.length+' archived wars loaded'+(cursor!==null?' \u00b7 more available':'');
    }
    if(live()&&token===serial){draw();status.textContent=visible().length+' wars shown'+(cursor!==null?' \u00b7 older wars available via All':'')+' \u00b7 archived evidence only';}
-  }catch(e){if(live()&&token===serial){if(e.status===401||e.status===403){wars=[];body.replaceChildren();invalidateConnection();drawIdentity();return;}if(wars.length)draw();status.textContent=String(e.message||'Unable to load war comparison')+' \u2014 refresh to retry.';}}
+  }catch(e){if(live()&&token===serial){if(e.status===401||e.status===403){wars=[];body.replaceChildren();syncInfo.replaceChildren();invalidateConnection();drawIdentity();return;}if(wars.length)draw();status.textContent=String(e.message||'Unable to load war comparison')+' \u2014 refresh to retry.';}}
   finally{if(token===serial){loading=false;refresh.disabled=false;range.disabled=false;}}
  }
- range.onchange=()=>void load();panel.ontoggle=()=>{if(panel.open)void load();else{serial++;loading=false;refresh.disabled=false;range.disabled=false;wars=[];cursor=null;started=false;selected=null;body.replaceChildren();status.textContent='Open to load the completed war comparison.';}};
+ range.onchange=()=>void load();panel.ontoggle=()=>{if(panel.open)void load();else{serial++;loading=false;refresh.disabled=false;range.disabled=false;wars=[];cursor=null;started=false;selected=null;body.replaceChildren();syncInfo.replaceChildren();status.textContent='Open to load the completed war comparison.';}};
  if(auto){panel.open=true;void load();}
 }
 
