@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.63
+// @version      0.6.64
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.64: Compact per-player competition verification actions and shared combat retry.
 // Release 0.6.63: Preserve ASCII userscript compatibility in reminder status text.
 // Release 0.6.62: Automatic competition reminders and manager per-player reminder buttons.
 // Release 0.6.61: Opt-in private competition gym-log reminders.
@@ -50,7 +51,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.63';
+const fsVersion='0.6.64';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -8913,21 +8914,22 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  const tabs=[['overview','Overview',drawOverview],...(seasonalVisible?[['christmas','Christmas',drawChristmas]]:[]),...(canManage?[['create','Create',drawCreate],['queue','Queue',drawQueue],['prizes','Prizes',drawPrizes],['delivery','Discord',drawDelivery]]:[]),['history','History',drawHistory]];
  function show(key){if(!fresh())return;const tab=tabs.find(t=>t[0]===key)||tabs[0];prefs.tab=tab[0];prefs.id=current?.id??null;body.replaceChildren();fsSelectTab(nav,tab[0]);tab[2](body);}
  for(const [key,label] of tabs){const b=button(label,nav,()=>show(key));b.dataset.tab=key;}
- function competitionSyncReminderButton(parent,competition,entry){
+ function competitionSyncReminderButton(parent,competition,entry,feedbackParent=parent){
   if(!canManage||!competition.awaitingResults||competition.metric!=='gym_energy'||entry.reason!=='awaiting-logs')return;
-  const row=make('div',null,parent,'sx-row'),status=make('span','',row,'sx-caption');status.setAttribute('role','status');
-  const send=button('Send reminder',row,async()=>{
+  const status=make('p','',feedbackParent,'sx-caption');status.setAttribute('role','status');
+  const send=button('Send reminder',parent,async()=>{
    if(!fresh()||busy||!send.isConnected)return;
    send.disabled=true;status.textContent='Sending Discord reminder...';
    try{
     const r=await v3('competitions','PUT',auth,{type:'send_sync_reminder',id:competition.id,player:entry.id});
-    if(!fresh()||!row.isConnected)return;
+    if(!fresh()||!status.isConnected)return;
     const result=r?.reminder,notes={'sent':'Discord reminder sent.','not-linked':'Player has not linked Discord in FactionStaxx.','identity-unverified':'Player\u2019s Discord identity could not be reverified.','dm-unavailable':'Discord could not deliver the private message.','rate-limited':'Discord rate limit reached. Try again later.','delivery-unconfirmed':'Delivery could not be confirmed.','not-pending':'Player or competition no longer awaiting verification.','not-due':'No current missing-log evidence. Refresh report.','roster-unavailable':'Faction roster is not current. Try again after refresh.','not-member':'Player is no longer in the faction.','changed-or-cooldown':'Evidence changed or another reminder was requested.','disabled':'Competition reminders are disabled.','configuration':'Discord reminder service unavailable.'};
     status.textContent=result?.status==='cooldown'?'Reminder cooldown: '+Math.max(1,Math.ceil((result.retryAfterSeconds||0)/60))+' min remaining.':notes[result?.status]||'Reminder not confirmed.';
     status.className=result?.status==='sent'?'sx-good':'sx-caption';
-   }catch(e){if(fresh()&&row.isConnected)status.textContent=e.message||'Reminder failed.';}
+   }catch(e){if(fresh()&&status.isConnected)status.textContent=e.message||'Reminder failed.';}
    finally{if(send.isConnected)send.disabled=false;}
   });
+  send.style.cssText='flex:0 0 auto;white-space:nowrap';send.setAttribute('aria-label','Send Discord sync reminder to '+entry.name);
  }
  function completionCard(parent,competition){
   if(!canManage)return;
@@ -8937,9 +8939,10 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   const notice=make('p','',host,'sx-caption');notice.setAttribute('role','status');
   const refresh=button('View completion report',controls,()=>void loadReport(false));
   const retry=competition.awaitingResults?button('Retry verification',controls,()=>void loadReport(true),'sx-primary'):null;
+  const playerRetries=[];
   async function loadReport(recover){
    if(!fresh()||!canManage||busy)return;
-   busy=true;refresh.disabled=true;if(retry)retry.disabled=true;result.replaceChildren();notice.textContent=recover?'Recovering missing evidence and recalculating...':'Checking final evidence...';notice.className='sx-caption';
+   busy=true;refresh.disabled=true;if(retry)retry.disabled=true;for(const b of playerRetries)b.disabled=true;playerRetries.length=0;result.replaceChildren();notice.textContent=recover?'Recovering missing evidence and recalculating...':'Checking final evidence...';notice.className='sx-caption';
    try{
     const response=recover?await v3('competitions','PUT',auth,{type:'retry_verification',id:competition.id}):await v3('competitions','PUT',auth,{type:'completion_report',id:competition.id});
     if(!fresh()||!host.isConnected)return;
@@ -8981,9 +8984,12 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
        if(v.missingRecords>0)make('p','Some captured entries have incomplete scoring details.',row,'sx-warn');
        if(!fsWarCompetitionMetric(competition.metric)&&v.verifiedMs<v.requiredMs)make('p','Member action: sync personal gym logs.',row,'sx-caption');
       }else make('p','Awaiting complete scoring evidence.',row,'sx-caption');
-      competitionSyncReminderButton(row,competition,entry);
+      if(fsWarCompetitionMetric(competition.metric)&&competition.awaitingResults&&report.status==='awaiting-verification'&&entry.reason==='awaiting-logs'){
+       const retryPlayer=button('Retry shared logs',line,()=>void loadReport(true));retryPlayer.style.cssText='flex:0 0 auto;white-space:nowrap';retryPlayer.title='Retry the shared faction combat evidence for all players';retryPlayer.setAttribute('aria-label','Retry shared combat evidence for all players');playerRetries.push(retryPlayer);
+      }else competitionSyncReminderButton(line,competition,entry,row);
      }
      if(competition.metric==='gym_energy')make('p','Individual Discord reminders share a 30-minute cooldown per player.',result,'sx-caption');
+     if(fsWarCompetitionMetric(competition.metric)&&report.unranked?.length)make('p','Combat coverage is shared across all players. Retry shared logs recovers faction evidence; no member Discord reminder is needed.',result,'sx-caption');
      if(retry)make('p','Retry is shared across leadership (2-minute cooldown). It cannot bypass verification or award unverified prizes.',result,'sx-caption');
     }
     for(const entry of report.results){
@@ -9083,7 +9089,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     };
     for(const r of unranked){
      const card=make('div',null,d,'sx-row'),info=make('div',null,card);make('strong',r.name,info);make('p',r.reason==='baseline-unavailable'?'Baseline unavailable':'Awaiting logs',info,'sx-caption');
-     competitionSyncReminderButton(info,current,r);
+     competitionSyncReminderButton(card,current,r,info);
      if(current.reviewAvailable&&current.cutoffRosterVerified&&standings?.rankings?.length){const b=button('Exclude',card,()=>sendReview('exclude_unverified',b,r.id));}
     }
     const cancel=button('Cancel competition without prizes',d,()=>sendReview('cancel_open',cancel));cancel.style.marginTop='8px';
