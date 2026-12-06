@@ -6635,6 +6635,62 @@ function renderStrategicWar(host,auth,fresh){
  void load();
 }
 
+// Read-only Staxx AI pilot. No model calls until the user explicitly submits a question.
+function renderStaxxAIPilot(parent,auth,fresh){
+ const panel=make('details',null,parent,'sx-card fs-ai-pilot');
+ make('summary','Staxx AI | War analysis (pilot)',panel);
+ const permitted=()=>fresh()&&panel.isConnected&&panel.open&&session?.token===auth&&
+  verified?.permissions?.includes('reports')&&(verified?.groups?.includes('inner_circle')||verified?.groups?.includes('leadership'))&&canViewWarReadiness(verified);
+ const content=make('div',null,panel);let serial=0;
+ const mount=async()=>{
+  const ticket=++serial;content.replaceChildren();
+  const live=()=>ticket===serial&&permitted();
+  make('p','Read-only advice from archived reports. Missing or incomplete combat evidence stays unknown. Questions and approved report data are sent to Cloudflare AI.',content,'sx-caption');
+  const status=make('p','Loading available wars...',content,'sx-caption');
+  try{
+   const result=await v3('war-archive','GET',auth);if(!live())return;
+   const wars=Array.isArray(result?.archive)?result.archive.filter(a=>validId(a.warId)&&(a.officialReportReady||Number.isFinite(a.reportAt))):[];
+   if(!wars.length){status.textContent='No completed war reports available for AI analysis.';return}
+   status.textContent='Pilot: up to 5 questions per member per UTC day, subject to the shared free allowance.';
+   const field=make('label','Choose a completed war',content,'sx-field'),select=make('select',null,field);
+   for(const a of wars){const day=Number.isFinite(a.start)?new Date(a.start*1000).toISOString().slice(0,10):'Unknown date';const opt=make('option',(a.opponentName||'Faction #'+a.opponent)+' | '+day,select);opt.value=String(a.warId)}
+   const qfield=make('label','Your question',content,'sx-field'),input=make('textarea',null,qfield);
+   input.rows=3;input.maxLength=400;input.placeholder='Ask about activity, points, or improvement';
+   input.style.cssText='width:100%;box-sizing:border-box;resize:vertical;min-height:64px';
+   const suggestions=make('div',null,content,'sx-grid');
+   for(const q of ['Who contributed the most?','Who conceded the most points?','What should we improve next war?','How complete is the combat evidence?']){
+    button(q,suggestions,()=>{if(live()&&!input.disabled){input.value=q;input.focus()}});
+   }
+   const feedback=make('p','',content,'sx-caption'),answer=make('div',null,content,'sx-card');answer.hidden=true;
+   answer.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45';
+   const ask=button('Ask Staxx AI',content,async()=>{
+    if(!live()||ask.disabled)return;
+    const question=input.value.trim(),warId=Number(select.value);
+    if(!question||question.length>400||!validId(warId)){feedback.textContent='Choose a war and enter a question.';return}
+    ask.disabled=true;input.disabled=true;select.disabled=true;answer.hidden=true;answer.textContent='';
+    feedback.textContent='Analysing selected war...';
+    try{
+     const data=await v3('ai-war-report','PUT',auth,{warId,question});
+     if(!live())return;
+     if(data?.warId!==warId||data.advisory!==true||typeof data.answer!=='string')throw Error('Invalid AI response');
+     answer.textContent=data.answer.slice(0,4000);answer.hidden=false;
+     feedback.textContent='Advisory answer | Verify important figures against the original report.';
+    }catch(e){
+     if(!live())return;
+     if(e.status===401||e.status===403){content.replaceChildren();invalidateConnection();drawIdentity();return}
+     feedback.textContent=e.status===429?'Daily AI allowance reached. Try after midnight TCT.':e.status===503?'Staxx AI is unavailable or not enabled yet. No automatic retry.':e.status===413?'This report exceeds the pilot context limit.':'AI request unsuccessful. No automatic retry.';
+    }finally{if(live()){ask.disabled=false;input.disabled=false;select.disabled=false}}
+   },'sx-primary');
+   select.onchange=()=>{answer.hidden=true;answer.textContent='';feedback.textContent=''};
+  }catch(e){
+   if(!live())return;
+   if(e.status===401||e.status===403){content.replaceChildren();invalidateConnection();drawIdentity();return}
+   status.textContent='Unable to load war list. Close and reopen to retry.';
+  }
+ };
+ panel.ontoggle=()=>{if(panel.open&&permitted())void mount();else{serial++;content.replaceChildren()}};
+}
+
 function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
  const panel=make('details',null,parent,'sx-card fs-war-comparison');
  make('summary','War intelligence / compare all wars',panel);
@@ -9171,7 +9227,7 @@ async function selectFeature(k,force=false){
  const headingFocused=previousFeature===k&&restoreWorkspaceRefreshFocus;restoreWorkspaceRefreshFocus=false;
  if(headingFocused)refreshControl.focus({preventScroll:true});
  if(k==='seasonal'){renderSeasonalPreparation(featureBody,fresh);return}
- if(k==='war_history'){renderHistoricalWarComparison(featureBody,auth,fresh,true);renderCompletedWarArchive(featureBody,auth,fresh);return}
+ if(k==='war_history'){if(verified?.permissions?.includes('reports')&&(verified?.groups?.includes('inner_circle')||verified?.groups?.includes('leadership')))renderStaxxAIPilot(featureBody,auth,fresh);renderHistoricalWarComparison(featureBody,auth,fresh,true);renderCompletedWarArchive(featureBody,auth,fresh);return}
  syncChristmasDashboardHint();
  if(k==='circle_member'){
   const controls=make('div',null,featureBody,'sx-card fs-member-lookup');
