@@ -8576,6 +8576,56 @@ function renderLeadership(parent,data,auth,fresh){
      }catch(e){if(routeActive())routeStatus.textContent=e.message||'Routing drafts unavailable.';}finally{routingBusy=false;}
     }
     button('Load routing settings',routing,()=>void loadRouting(),'sx-primary');
+    const recovery=make('section',null,diagnostics,'fs-admin-block');
+    make('h3','Notification recovery and audit',recovery);
+    make('p','Isolated test queue only. Confirmed rejections may be requeued; uncertain sends cannot be retried. No immediate Discord message is sent.',recovery,'sx-caption');
+    const recoveryStatus=make('p','Load recovery records to begin.',recovery,'sx-caption');
+    const recoveryRows=make('div',null,recovery);
+    let recoveryBusy=false;
+    const recoveryActive=()=>valid()&&recovery.isConnected;
+    async function loadRecovery(){
+     if(recoveryBusy||!recoveryActive())return;
+     recoveryBusy=true;recoveryRows.replaceChildren();recoveryStatus.textContent='Loading recovery records...';
+     try{
+      const data=await v3('admin?view=discord-notification-recovery','GET',auth);
+      if(!recoveryActive())return;
+      if(data?.available!==true||data.mode!=='isolated-test-queue'||data.live!==false||!Array.isArray(data.candidates)||!Array.isArray(data.audit)){recoveryStatus.textContent='Isolated test recovery is disabled or unavailable.';return;}
+      recoveryStatus.textContent='Recovery snapshot | Isolated test queue only';
+      make('h4','Eligible rejected notifications',recoveryRows);
+      if(!data.candidates.length)make('p','No eligible records. Unknown sends, expired records and blocked slots are excluded.',recoveryRows,'sx-caption');
+      for(const entry of data.candidates.slice(0,50)){
+       if(!Object.hasOwn(topics,entry?.topic)||!/^[a-f0-9]{64}$/.test(entry.handle)||![1,2].includes(entry.attempts)||!Number.isSafeInteger(entry.expiresAt)||entry.expiresAt<=Date.now())continue;
+       const card=make('div',null,recoveryRows,'sx-card');
+       make('strong',topics[entry.topic]+' - Confirmed rejection',card);
+       make('p','Attempts: '+entry.attempts+' / 3 | Updated: '+date(entry.updatedAt)+' | Expires: '+date(entry.expiresAt),card,'sx-caption');
+       button('Requeue test notification',card,async()=>{
+        if(recoveryBusy||!recoveryActive()||!card.isConnected)return;
+        if(!confirm('Requeue this rejected test notification? This does not send a Discord message immediately.'))return;
+        recoveryBusy=true;recoveryStatus.textContent='Submitting recovery request...';
+        let success=false;
+        try{
+         const result=await v3('admin?view=discord-notification-recovery','PUT',auth,{handle:entry.handle,confirm:true});
+         if(!recoveryActive())return;
+         if(result?.ok!==true||result.state!=='pending'||result.live!==false)throw Error('Recovery not confirmed.');
+         success=true;
+        }catch(e){if(recoveryActive()){recoveryRows.replaceChildren();recoveryStatus.textContent='Recovery not confirmed. Refresh before any further attempt.';}}
+        finally{recoveryBusy=false;}
+        if(success&&recoveryActive()){await loadRecovery();if(recoveryActive())make('p','Recovery request accepted. Notification requeued, not sent.',recoveryRows,'sx-caption');}
+       },'sx-primary');
+      }
+      make('h4','Recent recovery audit',recoveryRows);
+      if(!data.audit.length)make('p','No recovery actions recorded.',recoveryRows,'sx-caption');
+      for(const entry of data.audit.slice(0,50)){
+       if(!Object.hasOwn(topics,entry?.topic)||entry.action!=='retry-rejected'||!['owner','internal-operator'].includes(entry.actor))continue;
+       const card=make('div',null,recoveryRows,'sx-card');
+       make('strong',topics[entry.topic]+' - Requeued',card);
+       make('p',(entry.actor==='owner'?'Authenticated owner':'Internal operator')+' | '+date(entry.at)+' | Previous attempts: '+count(entry.attempts),card,'sx-caption');
+      }
+     }catch(e){if(recoveryActive())recoveryStatus.textContent='Recovery records unavailable. Existing publishers are unaffected.';}
+     finally{recoveryBusy=false;}
+    }
+    button('Load recovery and audit',recovery,()=>void loadRecovery(),'sx-primary');
+
 
    }
 

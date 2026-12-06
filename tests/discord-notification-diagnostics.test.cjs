@@ -42,3 +42,16 @@ test('advanced delivery preview is local and chain controls cannot defer alerts'
  assert.doesNotMatch(preview,/v3\(|fetch\(/);
  assert.match(routing,/if\(!saved\.delivery\)throw Error/);
 });
+
+test('recovery controls are owner-only and use confirmed opaque test queue references',()=>{
+ const recovery=ui.slice(ui.indexOf("    const recovery=make('section'"),ui.indexOf('   if(data.testingMode)'));
+ assert.ok(recovery.length>100);
+ assert.match(recovery,/v3\('admin\?view=discord-notification-recovery','GET',auth\)/);
+ assert.match(recovery,/v3\('admin\?view=discord-notification-recovery','PUT',auth,\{handle:entry.handle,confirm:true\}\)/);
+ assert.match(recovery,/data.mode!=='isolated-test-queue'\|\|data.live!==false/);
+ assert.match(recovery,/confirm\('Requeue this rejected test notification/);
+ assert.match(recovery,/result.state!=='pending'\|\|result.live!==false/);
+ assert.match(recovery,/Refresh before any further attempt/);
+ assert.doesNotMatch(recovery,/eventKey:|messageId:|actor:|channelId:/);
+ assert.ok(ui.indexOf('   if(notificationOwner){')<ui.indexOf("    const recovery=make('section'"));
+});
