@@ -46,3 +46,17 @@ test('identity role map save uses a confirmed revisioned configuration route, ne
  assert.match(ui,/report.replaceChildren\(\);cursor=0/);
  assert.doesNotMatch(ui,/discord-identity-apply/);
 });
+
+test('individual approval requires server opt-in, saved mapping and valid preview fingerprint',()=>{
+ const p={...page(),approvalEnabled:true,mappingRevision:1};
+ assert.equal(discordIdentityPage(p,0),null);
+ p.rows[0].approvalFingerprint='a'.repeat(64);
+ assert.equal(discordIdentityPage(p,0).approvalEnabled,true);
+ assert.equal(discordIdentityPage({...p,mappingRevision:0},0).approvalEnabled,false);
+ assert.equal(discordIdentityPage({...p,approvalEnabled:false},0).approvalEnabled,false);
+ const ui=src.slice(src.indexOf(' async function drawDiscord(){'),src.indexOf(' const tabs=',src.indexOf(' async function drawDiscord(){')));
+ assert.match(ui,/data\.approvalEnabled&&r\.status==='change-review'/);
+ assert.match(ui,/v3\('admin\?view=discord-identity-approval','PUT',auth,\{player:r.player,mappingRevision:data.mappingRevision,fingerprint:r.approvalFingerprint,confirm:true\}\)/);
+ assert.match(ui,/result\.mode!=='record-only'/);
+ assert.doesNotMatch(ui,/discord-identity-apply/);
+});
