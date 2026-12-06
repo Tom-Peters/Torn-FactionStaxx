@@ -86,8 +86,8 @@ style.textContent+=`
 #factionstaxx-root .fs-history-toolbar,#factionstaxx-root .fs-history-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:6px 0}
 #factionstaxx-root .fs-history-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 #factionstaxx-root .fs-history-controls :is(input,select),#factionstaxx-root .fs-history-toolbar select{width:100%!important;min-width:0;font-size:13px!important;color:#e8f6ff!important;background:#10263e!important}
-#factionstaxx-root .fs-history-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:10px 0 5px}
-#factionstaxx-root .fs-history-tabs button{min-width:0;min-height:36px!important;font-size:12px!important;padding:5px!important;white-space:normal!important;color:#dbeafe!important;border:1px solid #36526c!important;background:#142b43!important}
+#factionstaxx-root .fs-history-tabs{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0 5px}
+#factionstaxx-root .fs-history-tabs button{flex:1 1 22%;min-width:0;min-height:36px!important;font-size:12px!important;padding:5px!important;white-space:normal!important;color:#dbeafe!important;border:1px solid #36526c!important;background:#142b43!important}
 #factionstaxx-root .fs-history-tabs button[aria-pressed=true]{background:#155a82!important;color:#fff!important;border-color:#7dd3fc!important}
 #factionstaxx-root .fs-history-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0}
 #factionstaxx-root .fs-history-kpis .fs-metric-card{padding:8px 6px!important;border:1px solid #36526c!important;background:#10263e!important;text-align:center}
@@ -101,13 +101,13 @@ style.textContent+=`
 #factionstaxx-root .fs-history-table :is(td,th){padding:7px 6px!important;white-space:nowrap;text-align:right!important;line-height:1.35!important;color:#edf5ff!important;background:#14283d!important;border:0!important;border-bottom:1px solid #2d455e!important;text-shadow:none!important;font-size:12px!important;vertical-align:middle!important}
 #factionstaxx-root .fs-history-table thead th{background:#203b53!important;color:#f0f9ff!important;font-size:11px!important;font-weight:750!important}
 #factionstaxx-root .fs-history-table tbody tr:nth-child(even) td{background:#1b3249!important}
-#factionstaxx-root .fs-history-table :is(td,th):first-child{position:sticky;left:0;z-index:1;text-align:left!important;box-shadow:1px 0 0 #36526c}
+#factionstaxx-root .fs-history-table :is(td,th):first-child{max-width:120px;white-space:normal;overflow-wrap:anywhere;position:sticky;left:0;z-index:1;text-align:left!important;box-shadow:1px 0 0 #36526c}
 #factionstaxx-root .fs-history-table [data-tone=positive]{color:#86efac!important}
 #factionstaxx-root .fs-history-table [data-tone=negative]{color:#fda4af!important}
 #factionstaxx-root .fs-history-table [data-tone=unknown]{color:#aab9cb!important}
 #factionstaxx-root .fs-history-name{display:block!important;max-width:112px!important;min-width:0!important;min-height:30px!important;padding:3px 4px!important;border:0!important;background:transparent!important;color:#e8f6ff!important;font-size:12px!important;font-weight:700!important;white-space:normal!important;overflow-wrap:anywhere!important;text-align:left!important}
 #factionstaxx-root .fs-history-timeline-cell{min-width:52px!important;min-height:30px!important;padding:4px!important;color:#f0f9ff!important;font-size:12px!important;font-weight:650!important}
-#factionstaxx-root .fs-history-detail:empty{display:none}
+#factionstaxx-root .fs-history-timeline-unknown{background:transparent!important;border-color:#36526c!important;color:#aab9cb!important}\n#factionstaxx-root .fs-history-detail:empty{display:none}
 #factionstaxx-root .fs-history-detail-head,#factionstaxx-root .fs-history-war-head{display:flex;justify-content:space-between;align-items:center;gap:6px}
 #factionstaxx-root .fs-history-war-row{padding:9px 8px;margin:5px 0;border:1px solid #36526c;border-radius:8px;background:#10263e;color:#edf5ff!important}
 #factionstaxx-root .fs-history-war-row>.sx-caption{display:inline-block;margin-right:9px}
@@ -6745,7 +6745,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
  make('summary','War comparison report',panel);
  const header=make('div',null,panel,'sx-row fs-history-toolbar'),range=make('select',null,header);
  range.setAttribute('aria-label','Compare wars');for(const [v,l] of [['5','Last 5 wars'],['6','Last 6 wars'],['10','Last 10 wars'],['all','All archived wars']]){const o=make('option',l,range);o.value=v;}range.value='10';
- const refresh=button('Refresh',header,()=>void load(true));
+ const refresh=button('Refresh',header,()=>void load(true));if(auto)refresh.hidden=true;
  const status=make('p','Open to load the completed war comparison.',panel,'sx-caption'),syncInfo=make('div',null,panel),body=make('div',null,panel);
  const id=verified.id,live=()=>fresh()&&panel.isConnected&&panel.open&&session?.token===auth&&verified?.id===id&&canViewWarReadiness(verified);
  let wars=[],cursor=null,started=false,serial=0,loading=false,selected=null,sortKey='officialScore',query='',metric='officialScore',view='overview',timelinePage=0,trendFilter='all';
@@ -6807,7 +6807,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
     cell(tr,day(w.start)+' '+opponent(w));cell(tr,num(r?.officialHits));cell(tr,num(r?.officialScore));cell(tr,num(r?.hits));cell(tr,num(r?.wins));cell(tr,num(r?.earned));cell(tr,num(r?.given));tone(cell(tr,signed(r?.net)),r?.net);cell(tr,num(r?.defeats));
    }
    make('p','Missing roster observation or combat evidence is shown as \u2014. Conceded points alone do not establish avoidable exposure.',card,'sx-caption');
-   link('Torn profile','profiles.php?XID='+p.id,card);
+   link('Torn profile','profiles.php?XID='+p.id,card);detail.scrollIntoView({block:'nearest'});
   }
   function drawRankings(){
    results.replaceChildren();const rows=ranked();
@@ -6865,13 +6865,13 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
    for(const [v,l] of [['officialScore','Official score'],['officialHits','Official attacks'],['net','Captured net'],['hits','Captured attacks'],['given','Points conceded'],['earned','Points earned']]){const o=make('option',l,mode);o.value=v;}mode.value=metric;
    const chart=make('div',null,results);
    function drawTimeline(){
-    chart.replaceChildren();const all=[...list].reverse(),pageSize=10,pages=Math.max(1,Math.ceil(all.length/pageSize));timelinePage=Math.max(0,Math.min(timelinePage,pages-1));const chronological=all.slice(timelinePage*pageSize,(timelinePage+1)*pageSize);const nav=make('div',null,chart,'sx-row');const prev=button('Earlier',nav,()=>{timelinePage--;drawTimeline()});prev.disabled=timelinePage===0;make('span','Wars '+(timelinePage*pageSize+1)+'-'+Math.min(all.length,(timelinePage+1)*pageSize)+' of '+all.length,nav,'sx-caption');const next=button('Later',nav,()=>{timelinePage++;drawTimeline()});next.disabled=timelinePage>=pages-1;const t=table(chart,['Member',...chronological.map(w=>day(w.start).slice(5)+' #'+w.warId)]);
+    chart.replaceChildren();const all=[...list].reverse(),pageSize=10,pages=Math.max(1,Math.ceil(all.length/pageSize));timelinePage=Math.max(0,Math.min(timelinePage,pages-1));const chronological=all.slice(timelinePage*pageSize,(timelinePage+1)*pageSize);const nav=make('div',null,chart,'sx-row');const prev=button('Earlier',nav,()=>{timelinePage--;drawTimeline()});prev.disabled=timelinePage===0;make('span','Wars '+(timelinePage*pageSize+1)+'-'+Math.min(all.length,(timelinePage+1)*pageSize)+' of '+all.length,nav,'sx-caption');const next=button('Later',nav,()=>{timelinePage++;drawTimeline()});next.disabled=timelinePage>=pages-1;const t=table(chart,['Member',...chronological.map(w=>day(w.start).slice(5))]);const th=t.previousElementSibling?.querySelectorAll('th');chronological.forEach((w,i)=>{if(th?.[i+1])th[i+1].title=opponent(w)+' #'+w.warId+' / '+day(w.start)});
     for(const p of rows){const tr=make('tr',null,t),name=cell(tr,p.name);name.style.fontWeight='600';
-     for(const w of chronological){const r=p.byWar.get(w.warId),v=r?.[metric],td=cell(tr,'');const b=button(metric==='net'?signed(v):num(v),td,()=>{showMember(p,w.warId);detail.scrollIntoView({block:'nearest'})});b.classList.add('fs-history-timeline-cell');
+     for(const w of chronological){const r=p.byWar.get(w.warId),v=r?.[metric],td=cell(tr,'');const b=button(metric==='net'?signed(v):num(v),td,()=>showMember(p,w.warId));b.classList.add('fs-history-timeline-cell');
       b.title=opponent(w)+' | '+day(w.start)+' | '+(!r?'Roster not observed':!finite(v)?'Evidence unavailable':metric+': '+num(v));
       if(finite(v)){const good=metric==='net'?v>0:metric==='given'?false:v>0,bad=metric==='net'?v<0:metric==='given'?v>0:false;
        if(good||bad){b.style.background=good?'#17653d':'#8a3030';b.style.color='#fff';}}
-      else b.dataset.tone='unknown';
+      else{b.dataset.tone='unknown';b.classList.add('fs-history-timeline-unknown');}
      }
     }
    }
