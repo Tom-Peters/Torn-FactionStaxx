@@ -8660,6 +8660,33 @@ function renderLeadership(parent,data,auth,fresh){
        make('p',entry.testAdapter===true?'Test adapter available | Not live ready':entry.shadowAdapter===true?'Format shadow adapter available | Not live ready':'Adapter outstanding | Not live ready',card,'sx-caption');
        migrationReasons(card,entry.blockers);
       }
+      make('h4','Competition migration status',migrationRows);
+      const ownership=make('div',null,migrationRows,'sx-card');
+      const status=data.competitionMigration;
+      if(status?.available!==true||status.mode!=='isolated-competition-readiness'||status.live!==false||status.controlsAvailable!==false)make('p','Isolated competition ownership evidence unavailable or disabled.',ownership,'sx-caption');
+      else{
+       const ownerLabels={legacy:'Legacy publisher',reserved:'Reserved for isolated test adapter',uninitialized:'Test fence not initialized'};
+       make('strong',Object.hasOwn(ownerLabels,status.ownership)?ownerLabels[status.ownership]:'Unknown ownership',ownership);
+       make('p',status.editEnabled===true?'Explicit test editing enabled':'Explicit test editing disabled',ownership,'sx-caption');
+       if(status.contestStatus&&['active','paused','finished','cancelled','scheduled'].includes(status.contestStatus))make('p','Competition: '+status.contestStatus,ownership,'sx-caption');
+       if(Number.isSafeInteger(status.reservedAt)&&status.reservedAt>0)make('p','Reserved: '+date(status.reservedAt),ownership,'sx-caption');
+       if(status.evidence){
+        const grid=make('div',null,ownership,'sx-grid');
+        for(const [key,label] of [['unresolved','Unresolved receipts'],['pending','Pending events'],['redactions','Pending privacy deletions']])featureCard(grid,label,String(count(status.evidence[key])));
+        featureCard(grid,'Publisher lease',status.evidence.busy===true?'Held':'Free');
+        featureCard(grid,'Receipt binding',status.evidence.bound===true?'Recorded':'Not verified locally');
+        featureCard(grid,'Rate limit',status.evidence.pausedUntil>Date.now()?'Paused':'No recorded pause');
+       }
+       make('p',status.rollbackReady===true?'Rollback: local preflight passed':'Rollback: local preflight blocked',ownership,'sx-caption');
+       make('p',status.closedReleaseReady===true?'Closed competition release: local preflight passed':'Closed competition release: local preflight blocked',ownership,'sx-caption');
+       const labels={'no-reservation':'No active test reservation','publisher-busy':'Publisher lease is held','unresolved-deliveries':'Unresolved delivery receipts','pending-redactions':'Privacy deletions outstanding','practice-contest-required':'Practice competition required','message-redacted':'Original message redacted','receipt-not-bound':'Receipt binding missing','contest-not-active':'Contest is not active','test-fence-not-initialized':'Test fence not initialized','pending-deliveries':'Pending competition events','rate-limit-pause':'Discord rate-limit pause'};
+       if(Array.isArray(status.blockers))for(const reason of status.blockers)make('p',Object.hasOwn(labels,reason)?labels[reason]:'Additional review required',ownership,'sx-caption');
+       make('p','Local evidence only; actual rollback requires remote message verification. No browser actions are enabled.',ownership,'sx-caption');
+       make('h4','Recent competition releases',ownership);
+       const history=Array.isArray(status.history)?status.history.slice(0,50):[];
+       if(!history.length)make('p','No recorded releases.',ownership,'sx-caption');
+       for(const entry of history)if(entry?.action==='released'&&Number.isSafeInteger(entry.at))make('p','Released '+date(entry.at),ownership,'sx-caption');
+      }
       make('h4','Shadow comparison and rollback',migrationRows);
       make('p','Competition format shadow compares confirmed legacy leaderboard payloads without sending a second message. This does not verify scoring, channel access or safe rollback.',migrationRows,'sx-caption');
       const shadow=make('div',null,migrationRows,'sx-card');

@@ -77,3 +77,13 @@ test('competition shadow view reports metadata only and distinguishes disabled o
  assert.match(migration,/Format shadow adapter available/);
  assert.doesNotMatch(migration,/'PUT'|'POST'|'DELETE'/);
 });
+
+test('competition ownership status is isolated and informational only',()=>{
+ const migration=ui.slice(ui.indexOf("    const migration=make('section'"),ui.indexOf('   if(data.testingMode)'));
+ assert.match(migration,/status.mode!=='isolated-competition-readiness'/);
+ assert.match(migration,/status.controlsAvailable!==false/);
+ assert.match(migration,/status.rollbackReady===true/);
+ assert.match(migration,/status.closedReleaseReady===true/);
+ assert.match(migration,/No browser actions are enabled/);
+ assert.doesNotMatch(migration,/'PUT'|'POST'|'DELETE'/);
+});
