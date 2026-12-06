@@ -8341,7 +8341,9 @@ function discordIdentityPage(result,after){
  if(rows.some((r,i)=>!validIdentityPlayer(r?.player)||r.player<=(i?rows[i-1].player:after)||!statuses.includes(r.status)||!Array.isArray(r.add)||!Array.isArray(r.remove)||![...r.add,...r.remove].every(roleId)||!(r.nickname===null||typeof r.nickname==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(r.nickname))||(!['change-review','departed-review'].includes(r.status)&&(r.add.length||r.remove.length||r.nickname!==null))))return null;
  if(!result.unlinked.every(validIdentityPlayer)||new Set(result.unlinked).size!==result.unlinked.length)return null;
  if(result.nextAfter!==null&&(!rows.length||rows.length!==5||result.nextAfter!==rows[rows.length-1].player))return null;
- return {rows,unlinked:result.unlinked,totalLinked:result.totalLinked,rosterAt:result.rosterAt,nextAfter:result.nextAfter};
+ const approvalEnabled=result.approvalEnabled===true&&Number.isSafeInteger(result.mappingRevision)&&result.mappingRevision>0;
+ if(approvalEnabled&&rows.some(r=>r.status==='change-review'&&!/^[a-f0-9]{64}$/.test(r.approvalFingerprint||'')))return null;
+ return {rows,unlinked:result.unlinked,totalLinked:result.totalLinked,rosterAt:result.rosterAt,nextAfter:result.nextAfter,approvalEnabled,mappingRevision:approvalEnabled?result.mappingRevision:null};
 }
 function validIdentityPlayer(v){return Number.isSafeInteger(v)&&v>0&&v<=9999999999}
 function renderLeadership(parent,data,auth,fresh){
@@ -8608,6 +8610,18 @@ function renderLeadership(parent,data,auth,fresh){
        if(r.add.length)make('p','Add: '+r.add.map(roleFor).join(', '),card,'sx-caption');
        if(r.remove.length)make('p','Remove: '+r.remove.map(roleFor).join(', '),card,'sx-caption');
        if(r.nickname!==null)make('p','Proposed nickname: '+r.nickname,card,'sx-caption');
+       if(data.approvalEnabled&&r.status==='change-review')button('Record approval',card,async()=>{
+        if(loading||!active()||!card.isConnected)return;
+        if(!confirm('Approve this exact proposal for '+labelFor(r.player)+'? This records your decision only. No Discord changes will be applied.'))return;
+        loading=true;notice.textContent='Rechecking the selected member...';
+        try{
+         const result=await v3('admin?view=discord-identity-approval','PUT',auth,{player:r.player,mappingRevision:data.mappingRevision,fingerprint:r.approvalFingerprint,confirm:true});
+         if(!active()||!card.isConnected)return;
+         if(result?.approved!==true||result.mode!=='record-only'||result.player!==r.player)throw Error(result?.error||'Approval not confirmed.');
+         card.replaceChildren();make('strong',labelFor(r.player),card);make('p','Approval recorded. No Discord roles or nicknames changed.',card,'sx-caption');
+         notice.textContent='Decision recorded. Fresh evidence will be required before any future execution.';
+        }catch(e){if(active()){notice.textContent=e.message||'Approval unavailable. Run a fresh preview.';report.replaceChildren();cursor=0;}}finally{loading=false;}
+       },'sx-primary');
       }
       if(!data.rows.length)make('p','No linked records in this batch.',report,'sx-caption');
       if(data.unlinked.length){
@@ -8620,6 +8634,25 @@ function renderLeadership(parent,data,auth,fresh){
      }catch(e){if(active())notice.textContent=e.message||'Identity preview failed.';}finally{loading=false;}
     }
     button('Run identity preview',identity,()=>{if(!loading){cursor=0;void preview(0);}},'sx-primary');
+    button('Approval history',identity,async()=>{
+     if(loading||!active())return;loading=true;report.replaceChildren();cursor=0;notice.textContent='Reading approval history...';
+     try{
+      const result=await v3('admin?view=discord-identity-approval','GET',auth);
+      if(!active())return;
+      if(result?.available!==true||result.mode!=='record-only'||!Array.isArray(result.rows)){notice.textContent='Approval history unavailable or disabled.';return;}
+      notice.textContent='Recorded decisions only - no Discord changes have been executed.';
+      make('h4','Recent approvals',report);
+      for(const r of result.rows.slice(0,50)){
+       if(!validIdentityPlayer(r?.player)||!Number.isFinite(r.approvedAt)||!Number.isSafeInteger(r.mappingRevision))continue;
+       const card=make('div',null,report,'sx-card');make('strong',labelFor(r.player),card);make('p',date(r.approvedAt)+' | Mapping revision '+r.mappingRevision,card,'sx-caption');
+       const p=r.proposal;if(!p)continue;
+       if(Array.isArray(p.add)&&p.add.length)make('p','Add: '+p.add.map(roleFor).join(', '),card,'sx-caption');
+       if(Array.isArray(p.remove)&&p.remove.length)make('p','Remove: '+p.remove.map(roleFor).join(', '),card,'sx-caption');
+       if(typeof p.nickname==='string')make('p','Proposed nickname: '+p.nickname,card,'sx-caption');
+      }
+      if(!result.rows.length)make('p','No approvals recorded.',report,'sx-caption');
+     }catch(e){if(active())notice.textContent=e.message||'Approval history unavailable.';}finally{loading=false;}
+    });
    }
    button('Save notification settings',panel,async()=>{
     if(busy||!current())return;const w=Number(early.value),u=Number(urgent.value),c=channel.value.trim(),r=role.value.trim();
