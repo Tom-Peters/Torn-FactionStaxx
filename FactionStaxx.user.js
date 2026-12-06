@@ -8520,17 +8520,55 @@ function renderLeadership(parent,data,auth,fresh){
        const interval=field(editor,'Minimum interval (seconds)','number',row.interval),ttl=field(editor,'Expiry (seconds)','number',row.ttl);
        interval.min='0';interval.max='86400';interval.step='1';ttl.min='30';ttl.max='86400';ttl.step='1';
        if(row.route.startsWith('chain.')){priority.disabled=true;interval.disabled=true;}
+       const delivery=row.delivery||{roleIds:[],individual:false,quiet:null,escalation:null};
+       const advanced=make('div',null,editor,'sx-card');
+       make('strong','Advanced delivery (draft only)',advanced);
+       make('p','Explicit mentionable roles only. Private delivery still requires an audience review.',advanced,'sx-caption');
+       const roleOptions=[['','No role'],...(Array.isArray(inventory.roles)?inventory.roles:[]).filter(r=>r.mentionable===true&&/^[0-9]{15,22}$/.test(r.id)).map(r=>[r.id,r.name])];
+       for(const id of [...(delivery.roleIds||[]),delivery.escalation?.roleId].filter(Boolean))if(!roleOptions.some(o=>o[0]===id))roleOptions.push([id,'Saved role - requires review']);
+       const roleFields=Array.from({length:3},(_,i)=>{make('p','Mention role '+(i+1),advanced,'sx-caption');return select(advanced,'Mention role '+(i+1),roleOptions,delivery.roleIds?.[i]||'');});
+       function toggleDelivery(label,value){const l=make('label',null,advanced,'sx-field'),i=make('input',null,l);i.type='checkbox';i.checked=value===true;make('span',' '+label,l);return i;}
+       const individual=toggleDelivery('Notify verified eligible individual',delivery.individual);
+       const quiet=toggleDelivery('Quiet hours (TCT / UTC)',!!delivery.quiet);
+       const formatMinute=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+       const quietStart=field(advanced,'Quiet start (TCT)','time',formatMinute(delivery.quiet?.startMinute??1320));
+       const quietEnd=field(advanced,'Quiet end (TCT)','time',formatMinute(delivery.quiet?.endMinute??420));
+       const escalate=toggleDelivery('Escalate unacknowledged notification once',!!delivery.escalation);
+       const escalationDelay=field(advanced,'Escalation delay (minutes)','number',(delivery.escalation?.afterSeconds??900)/60);
+       escalationDelay.min='5';escalationDelay.max='1440';escalationDelay.step='any';
+       make('p','Escalation role',advanced,'sx-caption');
+       const escalationRole=select(advanced,'Escalation role',roleOptions,delivery.escalation?.roleId||'');
+       const isChain=row.route.startsWith('chain.');
+       if(isChain){for(const el of [individual,quiet,quietStart,quietEnd,escalate,escalationDelay,escalationRole])el.disabled=true;make('p','Critical chain alerts always bypass quiet hours and escalation.',advanced,'sx-caption');}
+       const minute=value=>/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value)?Number(value.slice(0,2))*60+Number(value.slice(3)):NaN;
+       function readDelivery(){
+        const roleIds=roleFields.map(f=>f.value).filter(Boolean);
+        if(new Set(roleIds).size!==roleIds.length)throw Error('Choose different mention roles.');
+        const startMinute=minute(quietStart.value),endMinute=minute(quietEnd.value),afterSeconds=Math.round(Number(escalationDelay.value)*60);
+        if(!isChain&&quiet.checked&&(!Number.isInteger(startMinute)||!Number.isInteger(endMinute)||startMinute===endMinute))throw Error('Choose different valid quiet-hour times.');
+        if(!isChain&&escalate.checked&&(!escalationRole.value||!escalationDelay.value.trim()||!Number.isInteger(afterSeconds)||afterSeconds<300||afterSeconds>86400))throw Error('Choose an escalation role and delay between 5 and 1440 minutes.');
+        if((roleIds.length||!isChain&&escalate.checked)&&!destination.value)throw Error('Choose a destination for role mentions.');
+        return {roleIds,individual:!isChain&&individual.checked,quiet:!isChain&&quiet.checked?{startMinute,endMinute}:null,escalation:!isChain&&escalate.checked?{afterSeconds,roleId:escalationRole.value}:null};
+       }
+       const preview=make('p','Preview only. Nothing will be sent.',advanced,'sx-caption');
+       button('Preview delivery settings',advanced,()=>{
+        try{const draft=readDelivery(),names=ids=>ids.map(id=>roleOptions.find(o=>o[0]===id)?.[1]||'Unknown role').join(', ')||'None';
+         preview.textContent='Draft preview | '+(enabled.checked?'Enabled':'Disabled')+' | Destination: '+(options.find(o=>o[0]===destination.value)?.[1]||'None')+' | Roles: '+names(draft.roleIds)+' | Individual: '+(draft.individual?'Verified eligible member only':'Off')+' | Quiet hours: '+(draft.quiet?formatMinute(draft.quiet.startMinute)+' - '+formatMinute(draft.quiet.endMinute)+' TCT':'Off')+' | Escalation: '+(draft.escalation?draft.escalation.afterSeconds+' seconds to '+names([draft.escalation.roleId]):'Off')+'. No message sent.';
+        }catch(e){preview.textContent=e.message||'Invalid draft.';}
+       },'sx-primary');
        make('p','Draft revision '+row.revision+' | Mentions and private delivery are not active.',editor,'sx-caption');
        button('Save routing draft',editor,async()=>{
         if(routingBusy||!routeActive()||!editor.isConnected)return;
         if(!interval.value.trim()||!ttl.value.trim()||!confirm('Save future routing settings for '+row.route+'? No live messages will change.'))return;
-        routingBusy=true;routeStatus.textContent='Validating and saving draft...';
+        let advancedDraft;try{advancedDraft=readDelivery();}catch(e){routeStatus.textContent=e.message;return;}
+        routingBusy=true;choose.disabled=true;routeStatus.textContent='Validating and saving draft...';
         try{
-         const saved=await v3('admin?view=discord-notification-routes','PUT',auth,{route:row.route,revision:row.revision,confirm:true,settings:{enabled:enabled.checked,channel:destination.value,priority:Number(priority.value),interval:Number(interval.value),ttl:Number(ttl.value)}});
+         const saved=await v3('admin?view=discord-notification-routes','PUT',auth,{route:row.route,revision:row.revision,confirm:true,settings:{enabled:enabled.checked,channel:destination.value,priority:Number(priority.value),interval:Number(interval.value),ttl:Number(ttl.value),delivery:advancedDraft}});
          if(!routeActive())return;
          if(saved?.saved!==true||saved.mode!=='draft-only'||saved.live!==false||saved.route!==row.route||saved.revision!==row.revision+1)throw Error(saved?.error||'Draft save not confirmed.');
+         if(!saved.delivery)throw Error('Advanced settings not confirmed.');
          Object.assign(row,saved);routeStatus.textContent='Draft saved. Live publishers unchanged.';drawRoute();
-        }catch(e){if(routeActive())routeStatus.textContent=e.message||'Unable to save route; reload before retrying.';}finally{routingBusy=false;}
+        }catch(e){if(routeActive())routeStatus.textContent=e.message||'Unable to save route; reload before retrying.';}finally{routingBusy=false;choose.disabled=false;}
        },'sx-primary');
       }
       choose.onchange=()=>{if(!routingBusy)drawRoute();};drawRoute();

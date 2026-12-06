@@ -29,3 +29,16 @@ test('routing drafts are owner-only, explicitly confirmed and never activate liv
  assert.match(routing,/row\.route\.startsWith\('chain\.'\)/);
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
+
+test('advanced delivery preview is local and chain controls cannot defer alerts',()=>{
+ const routing=ui.slice(ui.indexOf('    const routing='),ui.indexOf('   if(data.testingMode)'));
+ assert.match(routing,/r\.mentionable===true/);
+ assert.match(routing,/length:3/);
+ assert.match(routing,/delivery:advancedDraft/);
+ assert.match(routing,/quiet:!isChain&&quiet\.checked/);
+ assert.match(routing,/escalation:!isChain&&escalate\.checked/);
+ const preview=routing.slice(routing.indexOf("button('Preview delivery settings'"),routing.indexOf("button('Save routing draft'"));
+ assert.match(preview,/No message sent/);
+ assert.doesNotMatch(preview,/v3\(|fetch\(/);
+ assert.match(routing,/if\(!saved\.delivery\)throw Error/);
+});
