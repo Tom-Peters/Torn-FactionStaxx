@@ -57,7 +57,7 @@ test('recovery controls are owner-only and use confirmed opaque test queue refer
 });
 
 test('migration centre is owner-only, read-only and does not imply live readiness',()=>{
- const migration=ui.slice(ui.indexOf("    const migration=make('section'"),ui.indexOf('   if(data.testingMode)'));
+ const migration=ui.slice(ui.indexOf("    const migration=make('section'"),ui.indexOf("    const migrationControls=make('section'"));
  assert.ok(migration.length>100);
  assert.match(migration,/v3\('admin\?view=discord-notification-migration','GET',auth\)/);
  assert.doesNotMatch(migration,/'PUT'|'POST'|'DELETE'/);
@@ -69,7 +69,7 @@ test('migration centre is owner-only, read-only and does not imply live readines
 });
 
 test('competition shadow view reports metadata only and distinguishes disabled or missing evidence',()=>{
- const migration=ui.slice(ui.indexOf("    const migration=make('section'"),ui.indexOf('   if(data.testingMode)'));
+ const migration=ui.slice(ui.indexOf("    const migration=make('section'"),ui.indexOf("    const migrationControls=make('section'"));
  assert.match(migration,/data.competitionShadowEnabled!==true/);
  assert.match(migration,/data.competitionShadow.mode!=='format-compatibility'/);
  assert.match(migration,/Confirmed legacy deliveries only/);
@@ -79,11 +79,23 @@ test('competition shadow view reports metadata only and distinguishes disabled o
 });
 
 test('competition ownership status is isolated and informational only',()=>{
- const migration=ui.slice(ui.indexOf("    const migration=make('section'"),ui.indexOf('   if(data.testingMode)'));
+ const migration=ui.slice(ui.indexOf("    const migration=make('section'"),ui.indexOf("    const migrationControls=make('section'"));
  assert.match(migration,/status.mode!=='isolated-competition-readiness'/);
  assert.match(migration,/status.controlsAvailable!==false/);
  assert.match(migration,/status.rollbackReady===true/);
  assert.match(migration,/status.closedReleaseReady===true/);
  assert.match(migration,/No browser actions are enabled/);
  assert.doesNotMatch(migration,/'PUT'|'POST'|'DELETE'/);
+});
+
+test('isolated competition controls require an explicit confirmation and signed action handle',()=>{
+ const controls=ui.slice(ui.indexOf("    const migrationControls=make('section'"),ui.indexOf('   if(data.testingMode)'));
+ assert.match(controls,/v3\('admin\?view=discord-competition-migration-controls','GET',auth\)/);
+ assert.match(controls,/data.mode!=='isolated-competition-controls'\|\|data.live!==false/);
+ assert.match(controls,/confirm\(label\+/);
+ assert.match(controls,/v3\('admin\?view=discord-competition-migration-controls','PUT',auth,\{action:entry.action,handle:entry.handle,confirm:true\}\)/);
+ assert.match(controls,/result.live!==false\|\|result.state!==successState\[entry.action\]/);
+ assert.match(controls,/Do not retry automatically/);
+ assert.doesNotMatch(controls,/competitionId:|messageId:|channelId:|actor:/);
+ assert.ok(ui.indexOf('   if(notificationOwner){')<ui.indexOf("    const migrationControls=make('section'"));
 });

@@ -8627,7 +8627,7 @@ function renderLeadership(parent,data,auth,fresh){
     button('Load recovery and audit',recovery,()=>void loadRecovery(),'sx-primary');
     const migration=make('section',null,diagnostics,'fs-admin-block');
     make('h3','Migration Control Centre',migration);
-    make('p','Read-only migration readiness. No module can be activated or rolled back here. Existing live publishers remain unchanged.',migration,'sx-caption');
+    make('p','Read-only migration readiness. Production activation and rollback remain disabled. Separate isolated test actions require explicit authorisation.',migration,'sx-caption');
     const migrationStatus=make('p','Load migration readiness to begin.',migration,'sx-caption');
     const migrationRows=make('div',null,migration);
     let migrationBusy=false;
@@ -8681,7 +8681,7 @@ function renderLeadership(parent,data,auth,fresh){
        make('p',status.closedReleaseReady===true?'Closed competition release: local preflight passed':'Closed competition release: local preflight blocked',ownership,'sx-caption');
        const labels={'no-reservation':'No active test reservation','publisher-busy':'Publisher lease is held','unresolved-deliveries':'Unresolved delivery receipts','pending-redactions':'Privacy deletions outstanding','practice-contest-required':'Practice competition required','message-redacted':'Original message redacted','receipt-not-bound':'Receipt binding missing','contest-not-active':'Contest is not active','test-fence-not-initialized':'Test fence not initialized','pending-deliveries':'Pending competition events','rate-limit-pause':'Discord rate-limit pause'};
        if(Array.isArray(status.blockers))for(const reason of status.blockers)make('p',Object.hasOwn(labels,reason)?labels[reason]:'Additional review required',ownership,'sx-caption');
-       make('p','Local evidence only; actual rollback requires remote message verification. No browser actions are enabled.',ownership,'sx-caption');
+       make('p','Local evidence only; actual active-contest rollback requires remote message verification. No browser actions are enabled in this evidence panel.',ownership,'sx-caption');
        make('h4','Recent competition releases',ownership);
        const history=Array.isArray(status.history)?status.history.slice(0,50):[];
        if(!history.length)make('p','No recorded releases.',ownership,'sx-caption');
@@ -8716,6 +8716,52 @@ function renderLeadership(parent,data,auth,fresh){
      finally{migrationBusy=false;}
     }
     button('Load migration readiness',migration,()=>void loadMigration(),'sx-primary');
+    const migrationControls=make('section',null,diagnostics,'fs-admin-block');
+    make('h3','Isolated competition test actions',migrationControls);
+    make('p','Owner only. Synthetic practice competitions in the separately configured test environment. These actions never enable production migration.',migrationControls,'sx-caption');
+    const controlStatus=make('p','Load available actions to begin.',migrationControls,'sx-caption');
+    const controlRows=make('div',null,migrationControls);
+    let controlsBusy=false;
+    const controlsActive=()=>valid()&&migrationControls.isConnected;
+    const actionInfo={
+     reserve:['Reserve existing test leaderboard','Temporarily stop legacy publication of test competition messages. Preserve the existing message ID and privacy deletion processing.'],
+     'test-edit':['Run one test leaderboard edit','Edit the verified existing test leaderboard from a fresh queued event. No replacement message will be posted.'],
+     rollback:['Return to legacy test publisher','Return the active test contest to the original publisher after verification and outstanding work checks.'],
+     'release-closed':['Release closed test competition','Return ownership for a finished or cancelled practice contest and retire obsolete queued leaderboard events. Preserve final notices.']
+    };
+    const successState={reserve:'reserved','test-edit':'edited',rollback:'rolled-back','release-closed':'closed-released'};
+    async function loadCompetitionActions(){
+     if(controlsBusy||!controlsActive())return;
+     controlsBusy=true;controlRows.replaceChildren();controlStatus.textContent='Checking eligible isolated actions...';
+     try{
+      const data=await v3('admin?view=discord-competition-migration-controls','GET',auth);
+      if(!controlsActive())return;
+      if(data?.available!==true||data.mode!=='isolated-competition-controls'||data.live!==false||!Array.isArray(data.actions)){controlStatus.textContent='Isolated owner controls disabled or unavailable.';return;}
+      controlStatus.textContent='Authorisations expire within two minutes. Refresh before performing an action.';
+      if(!data.actions.length)make('p','No eligible test actions. Check the migration evidence above.',controlRows,'sx-caption');
+      for(const entry of data.actions.slice(0,4)){
+       if(!Object.hasOwn(actionInfo,entry?.action)||typeof entry.handle!=='string'||!/^[a-f0-9]{64}$/.test(entry.handle))continue;
+       const [label,description]=actionInfo[entry.action],card=make('div',null,controlRows,'sx-card');
+       make('strong',label,card);make('p',description,card,'sx-caption');
+       button(label,card,async()=>{
+        if(controlsBusy||!controlsActive()||!card.isConnected)return;
+        if(!confirm(label+'? '+description+' This is an isolated test action, not a production change.'))return;
+        controlsBusy=true;controlRows.replaceChildren();controlStatus.textContent='Submitting confirmed test action...';
+        try{
+         const result=await v3('admin?view=discord-competition-migration-controls','PUT',auth,{action:entry.action,handle:entry.handle,confirm:true});
+         if(!controlsActive())return;
+         if(result?.ok!==true||result.live!==false||result.state!==successState[entry.action])throw Error('Action not confirmed');
+         controlStatus.textContent='Test action confirmed. Reload available actions for the next step.';
+         if(migrationActive())await loadMigration();
+        }catch(e){if(controlsActive())controlStatus.textContent='Test action not confirmed. Refresh evidence before another attempt. Do not retry automatically.';}
+        finally{controlsBusy=false;}
+       },'sx-primary');
+      }
+     }catch(e){if(controlsActive())controlStatus.textContent='Test action availability could not be verified.';}
+     finally{controlsBusy=false;}
+    }
+    button('Load available test actions',migrationControls,()=>void loadCompetitionActions(),'sx-primary');
+
 
 
 
