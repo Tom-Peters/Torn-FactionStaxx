@@ -8320,6 +8320,32 @@ function renderMemberDevelopment(parent,data,leadership=false){
  }
  if(search)search.oninput=draw;if(filter)filter.onchange=draw;draw();
 }
+// Discord identity manager preview: pure validation before displaying server evidence.
+function discordIdentityRoleDraft(selection,roles){
+ const required=['member','verified','leadership','inner_circle','officer','skull'];
+ const available=new Set((Array.isArray(roles)?roles:[]).map(r=>r.id).filter(v=>typeof v==='string'&&/^[0-9]{15,22}$/.test(v)));
+ const map={};
+ for(const key of [...required,'developer']){
+  const value=selection?.[key];
+  if(key==='developer'&&!value)continue;
+  if(!available.has(value)||Object.values(map).includes(value))return null;
+  map[key]=value;
+ }
+ return map;
+}
+function discordIdentityPage(result,after){
+ if(result?.ready!==true||result.mode!=='preview-only'||result.partial!==true||!Array.isArray(result.rows)||result.rows.length>5||!Array.isArray(result.unlinked)||!Number.isSafeInteger(result.totalLinked)||result.totalLinked<result.rows.length||!Number.isFinite(result.rosterAt)||result.rosterAt<=0)return null;
+ const roleId=v=>typeof v==='string'&&/^[0-9]{15,22}$/.test(v);
+ const statuses=['change-review','unchanged','departed-review','departed-no-change','not-in-guild','guild-evidence-unavailable','official-link-missing','identity-unavailable','identity-conflict','permission-evidence-unavailable','permission-conflict','nickname-evidence-unavailable','target-hierarchy-blocked'];
+ const rows=result.rows;
+ if(rows.some((r,i)=>!validIdentityPlayer(r?.player)||r.player<=(i?rows[i-1].player:after)||!statuses.includes(r.status)||!Array.isArray(r.add)||!Array.isArray(r.remove)||![...r.add,...r.remove].every(roleId)||!(r.nickname===null||typeof r.nickname==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(r.nickname))||(!['change-review','departed-review'].includes(r.status)&&(r.add.length||r.remove.length||r.nickname!==null))))return null;
+ if(!result.unlinked.every(validIdentityPlayer)||new Set(result.unlinked).size!==result.unlinked.length)return null;
+ if(result.nextAfter!==null&&(!rows.length||rows.length!==5||result.nextAfter!==rows[rows.length-1].player))return null;
+ const approvalEnabled=result.approvalEnabled===true&&Number.isSafeInteger(result.mappingRevision)&&result.mappingRevision>0;
+ if(approvalEnabled&&rows.some(r=>r.status==='change-review'&&!/^[a-f0-9]{64}$/.test(r.approvalFingerprint||'')))return null;
+ return {rows,unlinked:result.unlinked,totalLinked:result.totalLinked,rosterAt:result.rosterAt,nextAfter:result.nextAfter,approvalEnabled,mappingRevision:approvalEnabled?result.mappingRevision:null};
+}
+function validIdentityPlayer(v){return Number.isSafeInteger(v)&&v>0&&v<=9999999999}
 function renderLeadership(parent,data,auth,fresh){
  if(data?.access!=='leadership'&&data?.access!=='owner'){make('p','Management access unavailable.',parent,'sx-warn');return}
  parent.classList.add('fs-visual-admin');
@@ -8419,6 +8445,7 @@ function renderLeadership(parent,data,auth,fresh){
  try{const result=await v3('admin?view=routines','GET',auth);if(fresh()&&host.isConnected){rows=result.routines||[];draw()}}catch(e){if(fresh()&&host.isConnected)make('p','Routines require the updated Worker.',host,'sx-warn')}
  }
  async function drawDiscord(){
+  const identityOwner=data.access==='owner';
   const host=make('section',null,body,'fs-admin-block');
   make('h3','Discord Control Centre',host);
   const status=make('p','Loading Discord settings\u2026',host,'sx-caption');
@@ -8511,6 +8538,153 @@ function renderLeadership(parent,data,auth,fresh){
     }catch(e){if(current()&&inventory.isConnected){inventory.replaceChildren();make('p',e.message||'Unable to discover channels',inventory,'sx-warn');}}
    }
    button('Discover channels and roles',discovery,()=>void discover(),'sx-primary');
+   if(identityOwner){
+    const identity=make('section',null,panel,'fs-admin-block');
+    make('h3','Discord Identity Manager',identity);
+    make('p','Owner preview only. No account links, nicknames, roles or Discord messages will be changed. Each batch checks up to five linked members against fresh evidence.',identity,'sx-caption');
+    const notice=make('p','Preview requires the separately enabled CoreStaxx identity service and an approved server role map. Saving the mapping does not change Discord roles.',identity,'sx-caption');
+    const mapping=make('div',null,identity);
+    const report=make('div',null,identity);
+    let cursor=0,loading=false,roleNames=new Map(),mappingRevision=null;
+    const active=()=>current()&&identity.isConnected;
+    const labelFor=player=>{const m=members.find(x=>x.id===player);return (m?.name||'Player')+' ['+player+']';};
+    const roleFor=id=>roleNames.get(id)||('Role '+id);
+    const messages={'preview-disabled':'Identity preview is disabled on CoreStaxx. No checks were made.','role-map-invalid':'An approved role map is missing or invalid. Prepare a mapping below.','role-hierarchy-unavailable':'The bot cannot safely manage the mapped roles or nicknames. Check Discord role positions and permissions.','rate-limited':'An API rate limit was reached. No preview is available for this batch. Try again later.','roster-unavailable':'A complete fresh faction roster could not be verified. No changes proposed.','faction-mismatch':'The collector belongs to a different faction.','evidence-unavailable':'Evidence could not be verified. No changes proposed.','configuration-unavailable':'Discord or Torn service configuration is incomplete.','permission-evidence-invalid':'Stored permission evidence is invalid.','link-evidence-invalid':'Saved account links need review.'};
+    const states={'change-review':'Changes proposed','unchanged':'In sync','departed-review':'Departed - role removal proposed','departed-no-change':'Departed - no mapped roles','not-in-guild':'Not in Discord server','guild-evidence-unavailable':'Guild evidence unavailable','official-link-missing':'Official Torn link missing','identity-unavailable':'Identity not verified','identity-conflict':'Identity conflict','permission-evidence-unavailable':'Permission evidence unavailable','permission-conflict':'Permission override conflicts with rank','nickname-evidence-unavailable':'Nickname evidence unavailable','target-hierarchy-blocked':'Protected by Discord role hierarchy'};
+    const mappingButton=button('Prepare role mapping draft',identity,async()=>{
+     if(loading||!active())return;
+     loading=true;notice.textContent='Reading server roles...';mapping.replaceChildren();report.replaceChildren();cursor=0;
+     try{
+      const inventory=await v3('admin?view=discord-channels','GET',auth);
+      if(!active())return;
+      const saved=await v3('admin?view=discord-identity-map','GET',auth);
+      if(!active())return;
+      mappingRevision=saved?.available===true&&Number.isSafeInteger(saved.revision)&&saved.revision>=0?saved.revision:null;
+      if(inventory?.available!==true||!Array.isArray(inventory.roles))throw Error('Discord role inventory unavailable.');
+      roleNames=new Map(inventory.roles.filter(r=>typeof r.id==='string'&&typeof r.name==='string').map(r=>[r.id,r.name]));
+      make('h4','Role mapping draft',mapping);
+      make('p','Choose distinct existing server roles. This is a local draft, not a saved or approved role configuration until confirmed. Leadership is currently a single CoreStaxx rank; Black Skulls and Developer are additional roles.',mapping,'sx-caption');
+      const keys=[['member','Member'],['verified','Verified'],['leadership','Leadership'],['inner_circle','Inner Circle'],['officer','Officer'],['skull','Black Skulls'],['developer','Developer (optional)']];
+      const fields={};
+      for(const [key,label] of keys)fields[key]=select(mapping,label,[['','Select role'],...inventory.roles.filter(r=>roleNames.has(r.id)).map(r=>[r.id,r.name])],saved?.roleMap?.[key]||'');
+      if(mappingRevision!==null)make('p','Current configuration revision: '+mappingRevision,mapping,'sx-caption');
+      else make('p','Saving is unavailable until the CoreStaxx preview is enabled.',mapping,'sx-warn');
+      const draft=make('textarea',null,mapping);draft.readOnly=true;draft.rows=5;draft.style.width='100%';draft.setAttribute('aria-label','Role mapping configuration draft');
+      const note=make('p','Select each required role once.',mapping,'sx-caption');
+      const build=()=>{
+       const value=discordIdentityRoleDraft(Object.fromEntries(keys.map(([key])=>[key,fields[key].value])),inventory.roles);
+       draft.value=value?JSON.stringify(value):'';
+       note.textContent=value?'Draft only until confirmed. Review the Discord channel permissions for each role before saving.':'Select distinct existing roles for all six required mappings.';
+      };
+      for(const el of Object.values(fields))el.onchange=build;build();
+      if(mappingRevision!==null)button('Save role mapping',mapping,async()=>{
+       if(loading||!active())return;
+       const roleMap=discordIdentityRoleDraft(Object.fromEntries(keys.map(([key])=>[key,fields[key].value])),inventory.roles);
+       if(!roleMap){notice.textContent='Choose distinct valid roles before saving.';return;}
+       if(!confirm('Save this preview-only role map? Confirm that you reviewed the Discord channel permissions. No member roles will change.'))return;
+       loading=true;notice.textContent='Validating role mapping...';report.replaceChildren();cursor=0;
+       try{const result=await v3('admin?view=discord-identity-map','PUT',auth,{revision:mappingRevision,roleMap,confirm:true});if(!active())return;if(result?.saved!==true||!Number.isSafeInteger(result.revision))throw Error(result?.error||'Mapping save not confirmed.');mappingRevision=result.revision;notice.textContent='Role map saved (revision '+mappingRevision+'). Run a fresh preview. No roles changed.';}
+       catch(e){if(active())notice.textContent=e.message||'Role mapping save failed; reload before retrying.';}finally{loading=false;}
+      },'sx-primary');
+      notice.textContent='Role inventory loaded. No settings changed.';
+     }catch(e){if(active())notice.textContent=e.message||'Role discovery failed.';}finally{loading=false;}
+    });
+    async function preview(after){
+     if(loading||!active())return;
+     loading=true;report.replaceChildren();notice.textContent='Checking current linked members...';
+     try{
+      const response=await v3('admin?view=discord-identity-preview&after='+after,'GET',auth);
+      if(!active())return;
+      if(response?.ready!==true){notice.textContent=messages[response?.reason]||'Identity preview unavailable. The backend may still be updating.';return;}
+      const data=discordIdentityPage(response,after);
+      if(!data){notice.textContent='Incomplete or unsupported preview response. No proposed changes displayed.';return;}
+      cursor=data.nextAfter;
+      notice.textContent='Preview only - '+date(data.rosterAt)+'. This batch is not an approved change list.';
+      const overview=make('div',null,report,'sx-grid');
+      featureCard(overview,'Linked records',String(data.totalLinked));featureCard(overview,'Unlinked roster members',String(data.unlinked.length));
+      featureCard(overview,'In sync (batch)',String(data.rows.filter(r=>r.status==='unchanged').length));featureCard(overview,'Changes proposed (batch)',String(data.rows.filter(r=>['change-review','departed-review'].includes(r.status)).length));
+      for(const r of data.rows){
+       const card=make('div',null,report,'sx-card');
+       make('strong',labelFor(r.player),card);
+       make('p',states[r.status]||'Requires review',card,r.status==='unchanged'?'sx-caption':'sx-warn');
+       if(r.add.length)make('p','Add: '+r.add.map(roleFor).join(', '),card,'sx-caption');
+       if(r.remove.length)make('p','Remove: '+r.remove.map(roleFor).join(', '),card,'sx-caption');
+       if(r.nickname!==null)make('p','Proposed nickname: '+r.nickname,card,'sx-caption');
+       if(data.approvalEnabled&&r.status==='change-review')button('Record approval',card,async()=>{
+        if(loading||!active()||!card.isConnected)return;
+        if(!confirm('Approve this exact proposal for '+labelFor(r.player)+'? This records your decision only. No Discord changes will be applied.'))return;
+        loading=true;notice.textContent='Rechecking the selected member...';
+        try{
+         const result=await v3('admin?view=discord-identity-approval','PUT',auth,{player:r.player,mappingRevision:data.mappingRevision,fingerprint:r.approvalFingerprint,confirm:true});
+         if(!active()||!card.isConnected)return;
+         if(result?.approved!==true||result.mode!=='record-only'||result.player!==r.player)throw Error(result?.error||'Approval not confirmed.');
+         card.replaceChildren();make('strong',labelFor(r.player),card);make('p','Approval recorded. No Discord roles or nicknames changed.',card,'sx-caption');
+         notice.textContent='Decision recorded. Fresh evidence will be required before any future execution.';
+        }catch(e){if(active()){notice.textContent=e.message||'Approval unavailable. Run a fresh preview.';report.replaceChildren();cursor=0;}}finally{loading=false;}
+       },'sx-primary');
+      }
+      if(!data.rows.length)make('p','No linked records in this batch.',report,'sx-caption');
+      if(data.unlinked.length){
+       const details=make('details',null,report);make('summary','Unlinked members ('+data.unlinked.length+')',details);
+       for(const player of data.unlinked)make('p',labelFor(player),details,'sx-caption');
+       make('p','Unlinked records are not automatically linked or granted roles by this preview.',details,'sx-caption');
+      }
+      if(cursor!==null)button('Check next 5 members',report,()=>void preview(cursor),'sx-primary');
+      else make('p','End of linked records. Each batch has independent evidence; this is not a complete guild role audit.',report,'sx-caption');
+     }catch(e){if(active())notice.textContent=e.message||'Identity preview failed.';}finally{loading=false;}
+    }
+    button('Run identity preview',identity,()=>{if(!loading){cursor=0;void preview(0);}},'sx-primary');
+    button('Execution diagnostics',identity,async()=>{
+     if(loading||!active())return;loading=true;report.replaceChildren();cursor=0;notice.textContent='Reading execution diagnostics...';
+     try{
+      const result=await v3('admin?view=discord-identity-executions','GET',auth);
+      if(!active())return;
+      if(result?.available!==true||result.mode!=='prepare-only'||!Array.isArray(result.rows)||result.executionEnabled!==false){notice.textContent='Execution diagnostics unavailable.';return;}
+      notice.textContent='Execution is not enabled. Held locks require investigation; expiry does not unlock them.';
+      const overview=make('div',null,report,'sx-grid');featureCard(overview,'Held locks',String(Number.isSafeInteger(result.held)?result.held:0));featureCard(overview,'Recent records',String(result.rows.length));
+      for(const r of result.rows.slice(0,50)){
+       if(!validIdentityPlayer(r?.player)||!['pending','expired','held','completed','blocked'].includes(r.state))continue;
+       const card=make('div',null,report,'sx-card');make('strong',labelFor(r.player),card);
+       make('p',r.state==='held'?'Held - investigation required':r.state,card,r.state==='held'?'sx-warn':'sx-caption');
+       if(Number.isFinite(r.issuedAt))make('p','Issued: '+date(r.issuedAt),card,'sx-caption');
+       if(Number.isFinite(r.expiresAt))make('p','Authorization expiry: '+date(r.expiresAt),card,'sx-caption');
+       if(typeof r.lastEvent==='string')make('p','Last recorded event: '+r.lastEvent,card,'sx-caption');
+      }
+      if(!result.rows.length)make('p','No execution records.',report,'sx-caption');
+     }catch(e){if(active())notice.textContent=e.message||'Execution diagnostics unavailable.';}finally{loading=false;}
+    });
+    button('Check Discord permission policy',identity,async()=>{
+     if(loading||!active())return;loading=true;report.replaceChildren();cursor=0;notice.textContent='Reading Discord role and channel policy...';
+     try{
+      const result=await v3('admin?view=discord-identity-policy','GET',auth);
+      if(!active())return;
+      if(result?.available!==true||result.mode!=='review-only'||!/^[a-f0-9]{64}$/.test(result.digest||'')){notice.textContent='Discord permission policy unavailable or disabled.';return;}
+      notice.textContent=result.reviewed===true?'Current snapshot matches the configured reviewed policy.':'Permission snapshot requires independent review.';
+      make('p','Role and channel overwrite fingerprint only. Private threads, integrations and effective access still require review. No permissions have changed.',report,'sx-caption');
+      const value=make('textarea',null,report);value.readOnly=true;value.rows=2;value.style.width='100%';value.value=result.digest;value.setAttribute('aria-label','Discord permission policy fingerprint');
+      make('p','Roles: '+String(result.roleCount)+' | Channels: '+String(result.channelCount),report,'sx-caption');
+     }catch(e){if(active())notice.textContent=e.message||'Permission policy unavailable.';}finally{loading=false;}
+    });
+    button('Approval history',identity,async()=>{
+     if(loading||!active())return;loading=true;report.replaceChildren();cursor=0;notice.textContent='Reading approval history...';
+     try{
+      const result=await v3('admin?view=discord-identity-approval','GET',auth);
+      if(!active())return;
+      if(result?.available!==true||result.mode!=='record-only'||!Array.isArray(result.rows)){notice.textContent='Approval history unavailable or disabled.';return;}
+      notice.textContent='Recorded decisions only - no Discord changes have been executed.';
+      make('h4','Recent approvals',report);
+      for(const r of result.rows.slice(0,50)){
+       if(!validIdentityPlayer(r?.player)||!Number.isFinite(r.approvedAt)||!Number.isSafeInteger(r.mappingRevision))continue;
+       const card=make('div',null,report,'sx-card');make('strong',labelFor(r.player),card);make('p',date(r.approvedAt)+' | Mapping revision '+r.mappingRevision,card,'sx-caption');
+       const p=r.proposal;if(!p)continue;
+       if(Array.isArray(p.add)&&p.add.length)make('p','Add: '+p.add.map(roleFor).join(', '),card,'sx-caption');
+       if(Array.isArray(p.remove)&&p.remove.length)make('p','Remove: '+p.remove.map(roleFor).join(', '),card,'sx-caption');
+       if(typeof p.nickname==='string')make('p','Proposed nickname: '+p.nickname,card,'sx-caption');
+      }
+      if(!result.rows.length)make('p','No approvals recorded.',report,'sx-caption');
+     }catch(e){if(active())notice.textContent=e.message||'Approval history unavailable.';}finally{loading=false;}
+    });
+   }
    button('Save notification settings',panel,async()=>{
     if(busy||!current())return;const w=Number(early.value),u=Number(urgent.value),c=channel.value.trim(),r=role.value.trim();
     if(!Number.isInteger(w)||!Number.isInteger(u)||w<90||w>240||u<30||u>120||w-u<60||[c,r].some(v=>v&&!/^[0-9]{15,22}$/.test(v))){status.textContent='Check warning times and Discord IDs.';return;}
