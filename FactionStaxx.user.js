@@ -1289,7 +1289,7 @@ async function enableConnection(){
 async function workerHttp(url,method,headers,body){
  // Torn's connect-src CSP blocks the faction Worker from page fetch even with CORS.
  // Use the PDA native bridge or userscript manager for cross-origin requests.
- const timeout=url===V3+'session'?30000:12000;
+ const timeout=url===V3+'session'||url===V3+'ai-war-report'?30000:12000;
  const parse=r=>{const status=Number(r?.status);if(!Number.isFinite(status)||status<100)throw Error('Worker native transport returned no HTTP status');let data;try{data=JSON.parse(String(r.responseText??''))}catch{data=null}return {status,ok:status>=200&&status<300,data}};
  const nativeGet=typeof PDA_httpGet==='function'?PDA_httpGet:window.PDA_httpGet;
  const nativePut=typeof PDA_httpPut==='function'?PDA_httpPut:window.PDA_httpPut;
@@ -6670,7 +6670,7 @@ function renderStaxxAIPilot(parent,auth,fresh){
     ask.disabled=true;input.disabled=true;select.disabled=true;answer.hidden=true;answer.textContent='';
     feedback.textContent='Analysing selected war...';
     try{
-     const data=await v3('ai-war-report','PUT',auth,{warId,question});
+     const data=await v3Request('ai-war-report','PUT',auth,{warId,question});
      if(!live())return;
      if(data?.warId!==warId||data.advisory!==true||typeof data.answer!=='string')throw Error('Invalid AI response');
      answer.textContent=data.answer.slice(0,4000);answer.hidden=false;
