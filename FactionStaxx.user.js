@@ -8419,6 +8419,7 @@ function renderLeadership(parent,data,auth,fresh){
  try{const result=await v3('admin?view=routines','GET',auth);if(fresh()&&host.isConnected){rows=result.routines||[];draw()}}catch(e){if(fresh()&&host.isConnected)make('p','Routines require the updated Worker.',host,'sx-warn')}
  }
  async function drawDiscord(){
+  const notificationOwner=data.access==='owner';
   const host=make('section',null,body,'fs-admin-block');
   make('h3','Discord Control Centre',host);
   const status=make('p','Loading Discord settings\u2026',host,'sx-caption');
@@ -8440,6 +8441,54 @@ function renderLeadership(parent,data,auth,fresh){
    featureCard(healthGrid,'Chain source',h?.chain||'Unknown');
    if(h?.status&&h.status!=='checked')make('p','Service: '+h.status,panel,'sx-warn');
    button('Refresh health',panel,()=>void load());
+   if(notificationOwner){
+    const diagnostics=make('section',null,panel,'fs-admin-block');
+    make('h3','Shared notification queue',diagnostics);
+    make('p','Development queue only. Existing war, chain, competition and OC publishers are not included. Read-only; no messages will be sent or retried.',diagnostics,'sx-caption');
+    const filters=[['all','All records'],['pending','Pending'],['sending','Sending'],['sent','Delivered'],['uncertain','Uncertain'],['failed','Failed'],['expired','Expired'],['superseded','Superseded']];
+    const state=select(diagnostics,'Notification history',filters,'all');
+    const info=make('p','Select refresh to inspect the shared queue.',diagnostics,'sx-caption');
+    const results=make('div',null,diagnostics);
+    let reading=false;
+    const valid=()=>current()&&diagnostics.isConnected;
+    const labels={pending:'Pending',sending:'Sending',sent:'Delivered',uncertain:'Uncertain',failed:'Failed',expired:'Expired',superseded:'Superseded'};
+    const topics={chain:'Chain',war:'War',oc:'Organised crime',competition:'Competition',personal:'Personal',leadership:'Leadership',orders:'Orders',calendar:'Calendar',system:'System'};
+    const priorities=['Critical','High','Normal','Low'];
+    const count=n=>Number.isSafeInteger(n)&&n>=0?n:0;
+    const reasons={'newer-slot-event':'Superseded by a newer notification','lease-expired':'Delivery lease expired; review required','deadline-passed':'Delivery deadline passed','rate-limited':'Discord rate limit','rate-limit-invalid':'Invalid rate-limit response','rejected':'Discord rejected request','delivery-unconfirmed':'Delivery not confirmed'};
+    async function refreshQueue(){
+     if(reading||!valid())return;
+     reading=true;results.replaceChildren();info.textContent='Reading notification queue...';
+     const selected=state.value;
+     try{
+      const response=await v3('admin?view=discord-notification-diagnostics&state='+encodeURIComponent(selected),'GET',auth);
+      if(!valid())return;
+      if(response?.available!==true){info.textContent=response?.reason==='queue-not-initialized'?'Shared queue not yet initialized. Existing notifications continue unchanged.':'Shared queue diagnostics unavailable.';return;}
+      if(response.mode!=='isolated-test-queue'||response.live!==false||response.filter!==selected||!response.totals||!Array.isArray(response.rows)||!Array.isArray(response.slots)){info.textContent='Unsupported notification diagnostics response.';return;}
+      if(state.value!==selected){info.textContent='Filter changed; refresh again.';return;}
+      info.textContent='Snapshot: '+date(response.asOf)+' | Development queue only';
+      const grid=make('div',null,results,'sx-grid');
+      for(const k of ['pending','sending','sent','failed','uncertain'])featureCard(grid,labels[k],String(count(response.totals[k])));
+      featureCard(grid,'Needs review',String(count(response.needsReview)));
+      featureCard(grid,'Rate limit',Number.isFinite(response.pausedUntil)&&response.pausedUntil>Date.now()?'Paused until '+date(response.pausedUntil):'No recorded pause');
+      const slots=make('details',null,results);make('summary','Tracked message slots',slots);
+      for(const entry of response.slots)if(Object.hasOwn(topics,entry?.topic))featureCard(slots,topics[entry.topic],String(count(entry.count)));
+      make('h4','Recent notification records',results);
+      for(const row of response.rows.slice(0,50)){
+       if(!Object.hasOwn(labels,row?.state)||!Object.hasOwn(topics,row?.topic)||!Number.isInteger(row.priority)||row.priority<0||row.priority>3)continue;
+       const card=make('div',null,results,'sx-card');
+       make('strong',topics[row.topic]+' — '+labels[row.state],card);
+       make('p',priorities[row.priority]+' | Attempts: '+count(row.attempts)+' | '+date(row.updatedAt),card,'sx-caption');
+       if(row.state==='pending')make('p','Due: '+date(row.dueAt)+' | Expires: '+date(row.expiresAt),card,'sx-caption');
+       if(Object.hasOwn(reasons,row.reason))make('p',reasons[row.reason],card,['failed','uncertain'].includes(row.state)?'sx-warn':'sx-caption');
+      }
+      if(!response.rows.length)make('p','No records in this filter.',results,'sx-caption');
+     }catch(e){if(valid())info.textContent='Shared queue diagnostics unavailable. Existing publishers are unaffected.';}
+     finally{reading=false;}
+    }
+    button('Refresh queue',diagnostics,()=>void refreshQueue(),'sx-primary');
+   }
+
    if(data.testingMode)make('p','Single-channel testing active. New alerts and sample messages stay in the existing Discord channel.',panel,'sx-caption');
    const sample=select(panel,'Test notification type',[['general','Connectivity'],['chain','Chain alerts'],['war','War preparation'],['skulls','Black Skull threat'],['oc','Organised crime'],['personal','Personal reminder (example only)'],['recognition','Member recognition'],['briefing','Daily briefing']],'general');
    button('Send test notification',panel,async()=>{if(busy||!current())return;busy=true;try{const r=await v3('admin?view=discord','PUT',auth,{type:'test',sample:sample.value});if(current())status.textContent=r.content||'Test outcome unavailable.';}catch(e){if(current())status.textContent=e.message||'Test failed';}finally{busy=false;}},'sx-primary');
