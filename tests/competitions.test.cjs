@@ -198,3 +198,14 @@ test('manager completion cards expose a bounded recovery action and evidence cov
  assert.match(src,/Verified scores only - positions may change/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('per-player competition reminders are restricted to pending gym verification',()=>{
+ assert.match(src,/function competitionSyncReminderButton/);
+ assert.match(src,/type:'send_sync_reminder',id:competition.id,player:entry.id/);
+ assert.match(src,/entry.reason!=='awaiting-logs'/);
+ assert.match(src,/competitionSyncReminderButton\(row,competition,entry\)/);
+ assert.match(src,/Individual Discord reminders share a 30-minute cooldown/);
+ assert.match(src,/Competition verification reminders are automatic/);
+ assert.doesNotMatch(src,/type:'competition_reminders'/);
+ assert.doesNotThrow(()=>new Function(src));
+});
