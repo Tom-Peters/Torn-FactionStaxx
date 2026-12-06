@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.49
+// @version      0.6.50
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.50: Hide empty leaderboard notice when captured results exist.
 // Release 0.6.49: Separate completed scoring from active competition cards; show pending results in History.
 // Release 0.6.48: Show competition entry status and pending captured war scores without claiming final ranks.
 // Release 0.6.47: Compact competition lane selector, gym evidence diagnostics and consent-aware sync.
@@ -37,7 +38,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.49';
+const fsVersion='0.6.50';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -8727,7 +8728,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    }
    make('h3','Leaderboard',out);
    if(current.awaitingResults&&standings?.capturedPending?.length){const pending=make('section',null,out,'sx-card');make('strong','Captured scores \u2014 verification pending',pending);make('p','Not final rankings or prize allocations.',pending,'sx-caption');for(const e of standings.capturedPending){const line=make('div',null,pending,'sx-row');make('strong',e.name,line);make('span',scoreName(e.score),line);}}
-   if(!standings?.rankings?.length)emptyState(out,'Awaiting verified evidence',competitionLaneName(current)==='Ranked-war competition'?'Scores will appear when ranked-war combat evidence is collected. Missing evidence does not count as zero.':'Captured energy will appear after member gym log synchronisation. Missing logs do not count as zero.');
+   if(!standings?.rankings?.length){if(!standings?.capturedPending?.length)emptyState(out,'Awaiting verified evidence',competitionLaneName(current)==='Ranked-war competition'?'Scores will appear when ranked-war combat evidence is collected. Missing evidence does not count as zero.':'Captured energy will appear after member gym log synchronisation. Missing logs do not count as zero.');}
    else{
     make('p','Updated '+stamp(standings.asOf),out,'sx-caption');
     const changes=new Map((standings.dailyTop10||[]).map(r=>[r.id,r.change]));
