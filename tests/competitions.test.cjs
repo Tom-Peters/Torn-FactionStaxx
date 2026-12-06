@@ -188,3 +188,13 @@ test('pending verification is separated from live competition cards and visible 
  assert.match(src,/View captured scores/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('manager completion cards expose a bounded recovery action and evidence coverage',()=>{
+ assert.match(src,/button\('Retry verification'/);
+ assert.match(src,/type:'retry_verification',id:competition.id/);
+ assert.match(src,/if\(!fresh\(\)\|\|!canManage\|\|busy\)return/);
+ assert.match(src,/Member action: sync personal gym logs/);
+ assert.match(src,/Your provisional rank/);
+ assert.match(src,/Verified scores only - positions may change/);
+ assert.doesNotThrow(()=>new Function(src));
+});
