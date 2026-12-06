@@ -8634,6 +8634,37 @@ function renderLeadership(parent,data,auth,fresh){
      }catch(e){if(active())notice.textContent=e.message||'Identity preview failed.';}finally{loading=false;}
     }
     button('Run identity preview',identity,()=>{if(!loading){cursor=0;void preview(0);}},'sx-primary');
+    button('Execution diagnostics',identity,async()=>{
+     if(loading||!active())return;loading=true;report.replaceChildren();cursor=0;notice.textContent='Reading execution diagnostics...';
+     try{
+      const result=await v3('admin?view=discord-identity-executions','GET',auth);
+      if(!active())return;
+      if(result?.available!==true||result.mode!=='prepare-only'||!Array.isArray(result.rows)||result.executionEnabled!==false){notice.textContent='Execution diagnostics unavailable.';return;}
+      notice.textContent='Execution is not enabled. Held locks require investigation; expiry does not unlock them.';
+      const overview=make('div',null,report,'sx-grid');featureCard(overview,'Held locks',String(Number.isSafeInteger(result.held)?result.held:0));featureCard(overview,'Recent records',String(result.rows.length));
+      for(const r of result.rows.slice(0,50)){
+       if(!validIdentityPlayer(r?.player)||!['pending','expired','held','completed','blocked'].includes(r.state))continue;
+       const card=make('div',null,report,'sx-card');make('strong',labelFor(r.player),card);
+       make('p',r.state==='held'?'Held - investigation required':r.state,card,r.state==='held'?'sx-warn':'sx-caption');
+       if(Number.isFinite(r.issuedAt))make('p','Issued: '+date(r.issuedAt),card,'sx-caption');
+       if(Number.isFinite(r.expiresAt))make('p','Authorization expiry: '+date(r.expiresAt),card,'sx-caption');
+       if(typeof r.lastEvent==='string')make('p','Last recorded event: '+r.lastEvent,card,'sx-caption');
+      }
+      if(!result.rows.length)make('p','No execution records.',report,'sx-caption');
+     }catch(e){if(active())notice.textContent=e.message||'Execution diagnostics unavailable.';}finally{loading=false;}
+    });
+    button('Check Discord permission policy',identity,async()=>{
+     if(loading||!active())return;loading=true;report.replaceChildren();cursor=0;notice.textContent='Reading Discord role and channel policy...';
+     try{
+      const result=await v3('admin?view=discord-identity-policy','GET',auth);
+      if(!active())return;
+      if(result?.available!==true||result.mode!=='review-only'||!/^[a-f0-9]{64}$/.test(result.digest||'')){notice.textContent='Discord permission policy unavailable or disabled.';return;}
+      notice.textContent=result.reviewed===true?'Current snapshot matches the configured reviewed policy.':'Permission snapshot requires independent review.';
+      make('p','Role and channel overwrite fingerprint only. Private threads, integrations and effective access still require review. No permissions have changed.',report,'sx-caption');
+      const value=make('textarea',null,report);value.readOnly=true;value.rows=2;value.style.width='100%';value.value=result.digest;value.setAttribute('aria-label','Discord permission policy fingerprint');
+      make('p','Roles: '+String(result.roleCount)+' | Channels: '+String(result.channelCount),report,'sx-caption');
+     }catch(e){if(active())notice.textContent=e.message||'Permission policy unavailable.';}finally{loading=false;}
+    });
     button('Approval history',identity,async()=>{
      if(loading||!active())return;loading=true;report.replaceChildren();cursor=0;notice.textContent='Reading approval history...';
      try{
