@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
 const start=src.indexOf(' async function drawDiscord(){');
 const ui=src.slice(start,src.indexOf(' const tabs=',start));
-const section=ui.slice(ui.indexOf('   if(notificationOwner){'),ui.indexOf('   if(data.testingMode)'));
+const section=ui.slice(ui.indexOf('   if(notificationOwner){'),ui.indexOf('    const routing='));
 test('shared notification diagnostics is owner-only and on demand',()=>{
  assert.match(ui,/const notificationOwner=data\.access==='owner'/);
  assert.match(section,/button\('Refresh queue'/);
@@ -18,4 +18,14 @@ test('diagnostics explicitly separates development queue and existing live deliv
  assert.match(section,/response\.rows\.slice\(0,50\)/);
  assert.doesNotThrow(()=>new Function(src));
  assert.match(src,/^\/\/ @version\s+0\.6\.65$/m);
+});
+
+test('routing drafts are owner-only, explicitly confirmed and never activate live delivery',()=>{
+ const routing=ui.slice(ui.indexOf('    const routing='),ui.indexOf('   if(data.testingMode)'));
+ assert.match(routing,/v3\('admin\?view=discord-notification-routes','GET',auth\)/);
+ assert.match(routing,/v3\('admin\?view=discord-notification-routes','PUT',auth,/);
+ assert.match(routing,/confirm\('Save future routing settings/);
+ assert.match(routing,/saved\.mode!=='draft-only'\|\|saved\.live!==false/);
+ assert.match(routing,/row\.route\.startsWith\('chain\.'\)/);
+ assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
