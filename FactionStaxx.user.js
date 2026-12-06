@@ -6640,8 +6640,8 @@ function renderWarComparison(parent,auth,fresh){
  const status=make('p','Open to load the completed war comparison.',panel,'sx-caption'),body=make('div',null,panel);
  const id=verified.id,live=()=>fresh()&&panel.isConnected&&panel.open&&session?.token===auth&&verified?.id===id&&canViewWarReadiness(verified);
  let wars=[],cursor=null,started=false,serial=0,loading=false,selected=null,sortKey='net',query='',metric='net';
- const finite=Number.isFinite,num=v=>finite(v)?new Intl.NumberFormat('en-GB',{maximumFractionDigits:1}).format(v):'—';
- const signed=v=>finite(v)?(v>0?'+':'')+num(v):'—';
+ const finite=Number.isFinite,num=v=>finite(v)?new Intl.NumberFormat('en-GB',{maximumFractionDigits:1}).format(v):'\u2014';
+ const signed=v=>finite(v)?(v>0?'+':'')+num(v):'\u2014';
  const day=t=>finite(t)?new Date(t*1000).toISOString().slice(0,10):'Unknown';
  const opponent=w=>w.opponentName||'Faction #'+w.opponent;
  const visible=()=>[...wars].sort((a,b)=>(b.start||0)-(a.start||0)||b.warId-a.warId).slice(0,range.value==='all'?undefined:Number(range.value));
@@ -6679,7 +6679,7 @@ function renderWarComparison(parent,auth,fresh){
   });
   function showMember(p,warId=null){
    selected={id:p.id,warId};detail.replaceChildren();const card=make('section',null,detail,'sx-card');
-   make('h4',p.name+' — war history',card);const hdr=make('div',null,card,'sx-row');make('span',p.active+' wars with captured attacks / '+p.byWar.size+' roster observations',hdr,'sx-caption');
+   make('h4',p.name+' \u2014 war history',card);const hdr=make('div',null,card,'sx-row');make('span',p.active+' wars with captured attacks / '+p.byWar.size+' roster observations',hdr,'sx-caption');
    make('p',p.negative+' negative wars / '+p.stats.net.known+' with known net; '+p.concededWars+' wars with traced conceded points.',card,'sx-caption');
    const t=table(card,['War','Attacks','Wins','Earned','Given','Net','Defeats']);
    for(const w of [...list].reverse()){
@@ -6687,7 +6687,7 @@ function renderWarComparison(parent,auth,fresh){
     if(w.warId===warId)tr.style.background='rgba(56,189,248,.12)';
     cell(tr,day(w.start)+' '+opponent(w));cell(tr,num(r?.hits));cell(tr,num(r?.wins));cell(tr,num(r?.earned));cell(tr,num(r?.given));tone(cell(tr,signed(r?.net)),r?.net);cell(tr,num(r?.defeats));
    }
-   make('p','Missing roster observation or combat evidence is shown as —. Conceded points alone do not establish avoidable exposure.',card,'sx-caption');
+   make('p','Missing roster observation or combat evidence is shown as \u2014. Conceded points alone do not establish avoidable exposure.',card,'sx-caption');
    link('Torn profile','profiles.php?XID='+p.id,card);
   }
   function drawRankings(){
@@ -6696,7 +6696,7 @@ function renderWarComparison(parent,auth,fresh){
    const t=table(results,['Member','Attacks','Earned','Given','Net','Conceded wars','Neg. wars','Net data']);
    for(const p of rows){
     const tr=make('tr',null,t),td=cell(tr,'');const b=button(p.name+(p.skull?' [Skull]':''),td,()=>showMember(p));b.style.cssText='padding:2px 4px;white-space:nowrap';
-    cell(tr,num(p.stats.hits.value));cell(tr,num(p.stats.earned.value));const given=cell(tr,num(p.stats.given.value));if(p.stats.given.value>0)given.style.color='#f87171';tone(cell(tr,signed(p.stats.net.value)),p.stats.net.value);cell(tr,p.stats.given.known?String(p.concededWars):'—');cell(tr,p.stats.net.known?String(p.negative):'—');cell(tr,p.stats.net.known+'/'+p.byWar.size);
+    cell(tr,num(p.stats.hits.value));cell(tr,num(p.stats.earned.value));const given=cell(tr,num(p.stats.given.value));if(p.stats.given.value>0)given.style.color='#f87171';tone(cell(tr,signed(p.stats.net.value)),p.stats.net.value);cell(tr,p.stats.given.known?String(p.concededWars):'\u2014');cell(tr,p.stats.net.known?String(p.negative):'\u2014');cell(tr,p.stats.net.known+'/'+p.byWar.size);
    }
    if(!rows.length)make('p','No matching members.',results,'sx-caption');
    make('p','Totals are sums of known values only; net data shows wars with known net / observed roster wars. Sort by conceded to review repeat defensive exposure.',results,'sx-caption');
@@ -6715,20 +6715,20 @@ function renderWarComparison(parent,auth,fresh){
     }
    }
    mode.onchange=()=>{metric=mode.value;drawTimeline();};drawTimeline();
-   make('p','Oldest → newest. Select a timeline cell to inspect that member and war. — = missing evidence; it does not mean inactive.',results,'sx-caption');
+   make('p','Oldest \u2192 newest. Select a timeline cell to inspect that member and war. \u2014 = missing evidence; it does not mean inactive.',results,'sx-caption');
   }
   search.oninput=()=>{query=search.value.trim().toLowerCase();drawRankings();};order.onchange=()=>{sortKey=order.value;drawRankings();};drawRankings();
   const chosen=members.find(p=>p.id===selected?.id);if(chosen)showMember(chosen,selected.warId);
   const history=make('section',null,body,'sx-card');make('h3','War timeline',history);
-  for(const w of list){const row=make('div',null,history,'sx-row');row.style.flexWrap='wrap';make('strong',day(w.start)+' · '+opponent(w),row);
-   const score=w.finalScore;make('span',score?num(score.ours)+' – '+num(score.theirs)+' final score':'Final score unknown',row,'sx-caption');make('span',w.reportReady?num(w.coverage?.count)+' captured encounters':'Report pending',row,'sx-caption');
+  for(const w of list){const row=make('div',null,history,'sx-row');row.style.flexWrap='wrap';make('strong',day(w.start)+' \u00b7 '+opponent(w),row);
+   const score=w.finalScore;make('span',score?num(score.ours)+' \u2013 '+num(score.theirs)+' final score':'Final score unknown',row,'sx-caption');make('span',w.reportReady?num(w.coverage?.count)+' captured encounters':'Report pending',row,'sx-caption');
    if(finite(w.end)&&finite(w.start))make('span',num((w.end-w.start)/3600)+'h',row,'sx-caption');
   }
  }
  async function load(reset=false){
   if(!live()||loading)return;loading=true;refresh.disabled=true;range.disabled=true;const token=++serial;
   if(reset){wars=[];cursor=null;started=false;selected=null;body.replaceChildren();}
-  status.textContent='Loading archived war comparisons…';
+  status.textContent='Loading archived war comparisons\u2026';
   try{
    const need=range.value==='all'?Infinity:Number(range.value);
    while((!started||cursor!==null&&wars.length<need)&&live()&&token===serial){
@@ -6738,10 +6738,10 @@ function renderWarComparison(parent,auth,fresh){
     const previous=cursor,seen=new Set(wars.map(w=>w.warId));for(const w of data.wars)if(!seen.has(w.warId)){wars.push(w);seen.add(w.warId);}
     cursor=data.nextBefore??null;started=true;
     if(cursor!==null&&(!Number.isSafeInteger(cursor)||cursor<=0||previous!==null&&cursor>=previous||!data.wars.length))throw Error('Invalid archive cursor');
-    status.textContent=wars.length+' archived wars loaded'+(cursor!==null?' · more available':'');
+    status.textContent=wars.length+' archived wars loaded'+(cursor!==null?' \u00b7 more available':'');
    }
-   if(live()&&token===serial){draw();status.textContent=visible().length+' wars shown'+(cursor!==null?' · older wars available via All':'')+' · archived evidence only';}
-  }catch(e){if(live()&&token===serial){if(e.status===401||e.status===403){wars=[];body.replaceChildren();invalidateConnection();drawIdentity();return;}if(wars.length)draw();status.textContent=String(e.message||'Unable to load war comparison')+' — refresh to retry.';}}
+   if(live()&&token===serial){draw();status.textContent=visible().length+' wars shown'+(cursor!==null?' \u00b7 older wars available via All':'')+' \u00b7 archived evidence only';}
+  }catch(e){if(live()&&token===serial){if(e.status===401||e.status===403){wars=[];body.replaceChildren();invalidateConnection();drawIdentity();return;}if(wars.length)draw();status.textContent=String(e.message||'Unable to load war comparison')+' \u2014 refresh to retry.';}}
   finally{if(token===serial){loading=false;refresh.disabled=false;range.disabled=false;}}
  }
  range.onchange=()=>void load();panel.ontoggle=()=>{if(panel.open)void load();else{serial++;loading=false;refresh.disabled=false;range.disabled=false;wars=[];cursor=null;started=false;selected=null;body.replaceChildren();status.textContent='Open to load the completed war comparison.';}};
