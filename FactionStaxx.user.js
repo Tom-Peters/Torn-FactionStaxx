@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.64
+// @version      0.6.65
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.65: Match ranked verification actions to the backend evidence reason.
 // Release 0.6.64: Compact per-player competition verification actions and shared combat retry.
 // Release 0.6.63: Preserve ASCII userscript compatibility in reminder status text.
 // Release 0.6.62: Automatic competition reminders and manager per-player reminder buttons.
@@ -51,7 +52,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.64';
+const fsVersion='0.6.65';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -8829,6 +8830,7 @@ function renderChristmasEnrolmentPreview(parent,me,fresh,canManage=false){
  }
 }
 function fsWarCompetitionMetric(metric){return ['ranked_war','ranked_war_respect','ranked_war_energy'].includes(metric)}
+function fsCanRetryRankedEvidence(competition,report,entry){return fsWarCompetitionMetric(competition?.metric)&&competition.awaitingResults===true&&report?.status==='awaiting-verification'&&entry?.reason==='awaiting-ranked-evidence'}
 // Creating a new competition must not require its new id to be in the existing competition list.
 // All subsequent mutations still require a verified existing war competition.
 function fsWarCompetitionMutationAllowed(body,competitionIds){
@@ -8984,8 +8986,8 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
        if(v.missingRecords>0)make('p','Some captured entries have incomplete scoring details.',row,'sx-warn');
        if(!fsWarCompetitionMetric(competition.metric)&&v.verifiedMs<v.requiredMs)make('p','Member action: sync personal gym logs.',row,'sx-caption');
       }else make('p','Awaiting complete scoring evidence.',row,'sx-caption');
-      if(fsWarCompetitionMetric(competition.metric)&&competition.awaitingResults&&report.status==='awaiting-verification'&&entry.reason==='awaiting-logs'){
-       const retryPlayer=button('Retry shared logs',line,()=>void loadReport(true));retryPlayer.style.cssText='flex:0 0 auto;white-space:nowrap';retryPlayer.title='Retry the shared faction combat evidence for all players';retryPlayer.setAttribute('aria-label','Retry shared combat evidence for all players');playerRetries.push(retryPlayer);
+      if(fsCanRetryRankedEvidence(competition,report,entry)){
+       const retryPlayer=button('Retry shared logs',line,()=>void loadReport(true));line.style.flexWrap='wrap';retryPlayer.style.cssText='flex:0 0 auto;white-space:nowrap';retryPlayer.title='Retry the shared faction combat evidence for all players';retryPlayer.setAttribute('aria-label','Retry shared combat evidence for all players');playerRetries.push(retryPlayer);
       }else competitionSyncReminderButton(line,competition,entry,row);
      }
      if(competition.metric==='gym_energy')make('p','Individual Discord reminders share a 30-minute cooldown per player.',result,'sx-caption');

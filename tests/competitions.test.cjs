@@ -218,3 +218,17 @@ test('ranked war rows retry shared combat evidence rather than DM individual pla
  assert.match(src,/for\(const b of playerRetries\)b.disabled=true/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('ranked retry visibility matches actual backend awaiting-ranked-evidence reason',()=>{
+ const {fsCanRetryRankedEvidence}=new Function(code+';return {fsCanRetryRankedEvidence}')();
+ const c={metric:'ranked_war',awaitingResults:true},r={status:'awaiting-verification'},e={reason:'awaiting-ranked-evidence',verification:{requiredMs:100,verifiedMs:81}};
+ assert.equal(fsCanRetryRankedEvidence(c,r,e),true);
+ assert.equal(fsCanRetryRankedEvidence({...c,metric:'ranked_war_respect'},r,e),true);
+ assert.equal(fsCanRetryRankedEvidence({...c,metric:'ranked_war_energy'},r,e),true);
+ assert.equal(fsCanRetryRankedEvidence({...c,metric:'gym_energy'},r,e),false);
+ assert.equal(fsCanRetryRankedEvidence(c,r,{reason:'awaiting-logs'}),false);
+ assert.equal(fsCanRetryRankedEvidence(c,r,{reason:'unsupported-war-scoring'}),false);
+ assert.equal(fsCanRetryRankedEvidence({...c,awaitingResults:false},r,e),false);
+ assert.equal(fsCanRetryRankedEvidence(c,{status:'finished'},e),false);
+ assert.match(src,/if\(fsCanRetryRankedEvidence\(competition,report,entry\)\)/);
+});
