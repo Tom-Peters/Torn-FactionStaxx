@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.50
+// @version      0.6.51
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.51: Leadership-only cross-war comparisons, member timelines and captured evidence coverage.
 // Release 0.6.50: Hide empty leaderboard notice when captured results exist.
 // Release 0.6.49: Separate completed scoring from active competition cards; show pending results in History.
 // Release 0.6.48: Show competition entry status and pending captured war scores without claiming final ranks.
@@ -6629,6 +6630,123 @@ function renderStrategicWar(host,auth,fresh){
  }
  void load();
 }
+
+function renderWarComparison(parent,auth,fresh){
+ const panel=make('details',null,parent,'sx-card fs-war-comparison');
+ make('summary','War intelligence / compare all wars',panel);
+ const header=make('div',null,panel,'sx-row'),range=make('select',null,header);
+ range.setAttribute('aria-label','Compare wars');for(const [v,l] of [['5','Last 5 wars'],['10','Last 10 wars'],['all','All archived wars']]){const o=make('option',l,range);o.value=v;}range.value='10';
+ const refresh=button('Refresh',header,()=>void load(true));
+ const status=make('p','Open to load the completed war comparison.',panel,'sx-caption'),body=make('div',null,panel);
+ const id=verified.id,live=()=>fresh()&&panel.isConnected&&panel.open&&session?.token===auth&&verified?.id===id&&canViewWarReadiness(verified);
+ let wars=[],cursor=null,started=false,serial=0,loading=false,selected=null,sortKey='net',query='',metric='net';
+ const finite=Number.isFinite,num=v=>finite(v)?new Intl.NumberFormat('en-GB',{maximumFractionDigits:1}).format(v):'—';
+ const signed=v=>finite(v)?(v>0?'+':'')+num(v):'—';
+ const day=t=>finite(t)?new Date(t*1000).toISOString().slice(0,10):'Unknown';
+ const opponent=w=>w.opponentName||'Faction #'+w.opponent;
+ const visible=()=>[...wars].sort((a,b)=>(b.start||0)-(a.start||0)||b.warId-a.warId).slice(0,range.value==='all'?undefined:Number(range.value));
+ const sums=(rows,key)=>{const known=rows.map(p=>p[key]).filter(finite);return {value:known.length?known.reduce((a,b)=>a+b,0):null,known:known.length};};
+ const tone=(el,value)=>{if(finite(value))el.style.color=value>0?'#4ade80':value<0?'#f87171':'';};
+ function scroll(host){const box=make('div',null,host);box.style.overflowX='auto';box.style.maxWidth='100%';return box;}
+ function table(host,labels){const t=make('table',null,scroll(host));t.style.borderCollapse='collapse';t.style.width='100%';const tr=make('tr',null,make('thead',null,t));for(const label of labels){const th=make('th',label,tr);th.style.cssText='padding:5px 6px;text-align:left;white-space:nowrap;border-bottom:1px solid #555;font-size:11px';}return make('tbody',null,t);}
+ function cell(tr,value){const td=make('td',String(value),tr);td.style.cssText='padding:5px 6px;white-space:nowrap;border-bottom:1px solid rgba(128,128,128,.22);font-size:12px';return td;}
+ function draw(){
+  if(!live())return;body.replaceChildren();const list=visible();
+  if(!list.length){make('p','No completed war archives available.',body,'sx-caption');return;}
+  const ready=list.filter(w=>w.reportReady),official=list.filter(w=>w.finalScore&&finite(w.finalScore.ours)&&finite(w.finalScore.theirs));
+  const victories=official.filter(w=>w.finalScore.ours>w.finalScore.theirs).length;
+  const defeats=official.filter(w=>w.finalScore.ours<w.finalScore.theirs).length;
+  const people=new Map();
+  for(const w of list){for(const row of w.rows||[]){if(!people.has(row.id))people.set(row.id,{id:row.id,name:row.name,skull:row.skull,byWar:new Map()});people.get(row.id).byWar.set(w.warId,row);}}
+  const members=[...people.values()].map(p=>{const rows=[...p.byWar.values()],stats={};
+   for(const key of ['hits','wins','losses','defeats','earned','given','net'])stats[key]=sums(rows,key);
+   return {...p,stats,negative:rows.filter(r=>finite(r.net)&&r.net<0).length,concededWars:rows.filter(r=>finite(r.given)&&r.given>0).length,active:rows.filter(r=>finite(r.hits)&&r.hits>0).length};
+  });
+  const grid=make('div',null,body,'sx-grid');
+  const tile=(label,value)=>fsMetricCard(grid,label,String(value),{labelTag:'small'});
+  tile('Archived wars',list.length);tile('Reports ready',ready.length+'/'+list.length);
+  tile('Final score W / L',victories+' / '+defeats);tile('Final score coverage',official.length+'/'+list.length);
+  tile('Traced earned',num(sums(ready.map(w=>({v:w.trace?.earned})),'v').value));tile('Traced conceded',num(sums(ready.map(w=>({v:w.trace?.conceded})),'v').value));
+  make('p','Captured evidence only, not official individual war scores. Unknown values are not zero. Wars without a retained report are shown as pending.',body,'sx-caption');
+  const controls=make('div',null,body,'sx-row'),search=make('input',null,controls);search.type='search';search.placeholder='Search member';search.value=query;search.style.minWidth='0';search.style.flex='1';
+  const order=make('select',null,controls);order.setAttribute('aria-label','Sort war comparison');
+  for(const [v,l] of [['net','Net points'],['hits','Activity / attacks'],['wins','Successful hits'],['earned','Points earned'],['given','Points conceded'],['negative','Negative wars'],['concededWars','Wars conceding'],['defeats','Defensive losses'],['losses','Failed attacks'],['active','Wars with attacks'],['name','Name']]){const o=make('option',l,order);o.value=v;}order.value=sortKey;
+  const results=make('div',null,body),detail=make('div',null,body);
+  const ranked=()=>members.filter(p=>!query||p.name.toLowerCase().includes(query)||String(p.id).includes(query)).sort((a,b)=>{
+   if(sortKey==='name')return a.name.localeCompare(b.name);
+   const v=p=>p.stats[sortKey]?.value??(typeof p[sortKey]==='number'?p[sortKey]:null),x=v(a),y=v(b);
+   return Number(finite(y))-Number(finite(x))||(finite(x)&&finite(y)?y-x:0)||a.name.localeCompare(b.name);
+  });
+  function showMember(p,warId=null){
+   selected={id:p.id,warId};detail.replaceChildren();const card=make('section',null,detail,'sx-card');
+   make('h4',p.name+' — war history',card);const hdr=make('div',null,card,'sx-row');make('span',p.active+' wars with captured attacks / '+p.byWar.size+' roster observations',hdr,'sx-caption');
+   make('p',p.negative+' negative wars / '+p.stats.net.known+' with known net; '+p.concededWars+' wars with traced conceded points.',card,'sx-caption');
+   const t=table(card,['War','Attacks','Wins','Earned','Given','Net','Defeats']);
+   for(const w of [...list].reverse()){
+    const r=p.byWar.get(w.warId),tr=make('tr',null,t);
+    if(w.warId===warId)tr.style.background='rgba(56,189,248,.12)';
+    cell(tr,day(w.start)+' '+opponent(w));cell(tr,num(r?.hits));cell(tr,num(r?.wins));cell(tr,num(r?.earned));cell(tr,num(r?.given));tone(cell(tr,signed(r?.net)),r?.net);cell(tr,num(r?.defeats));
+   }
+   make('p','Missing roster observation or combat evidence is shown as —. Conceded points alone do not establish avoidable exposure.',card,'sx-caption');
+   link('Torn profile','profiles.php?XID='+p.id,card);
+  }
+  function drawRankings(){
+   results.replaceChildren();const rows=ranked();
+   make('h3','Member rankings',results);
+   const t=table(results,['Member','Attacks','Earned','Given','Net','Neg. wars','Net data']);
+   for(const p of rows){
+    const tr=make('tr',null,t),td=cell(tr,'');const b=button(p.name+(p.skull?' [Skull]':''),td,()=>showMember(p));b.style.cssText='padding:2px 4px;white-space:nowrap';
+    cell(tr,num(p.stats.hits.value));cell(tr,num(p.stats.earned.value));const given=cell(tr,num(p.stats.given.value));if(p.stats.given.value>0)given.style.color='#f87171';tone(cell(tr,signed(p.stats.net.value)),p.stats.net.value);cell(tr,p.stats.net.known?String(p.negative):'—');cell(tr,p.stats.net.known+'/'+p.byWar.size);
+   }
+   if(!rows.length)make('p','No matching members.',results,'sx-caption');
+   make('p','Totals are sums of known values only; net data shows wars with known net / observed roster wars. Sort by conceded to review repeat defensive exposure.',results,'sx-caption');
+   const line=make('div',null,results,'sx-row');make('h3','Member timeline',line);const mode=make('select',null,line);mode.setAttribute('aria-label','Timeline metric');
+   for(const [v,l] of [['net','Net points'],['hits','Attacks'],['given','Points conceded'],['earned','Points earned']]){const o=make('option',l,mode);o.value=v;}mode.value=metric;
+   const chart=make('div',null,results);
+   function drawTimeline(){
+    chart.replaceChildren();const chronological=[...list].reverse(),t=table(chart,['Member',...chronological.map(w=>day(w.start).slice(5)+' #'+w.warId)]);
+    for(const p of rows){const tr=make('tr',null,t),name=cell(tr,p.name);name.style.fontWeight='600';
+     for(const w of chronological){const r=p.byWar.get(w.warId),v=r?.[metric],td=cell(tr,'');const b=button(metric==='net'?signed(v):num(v),td,()=>showMember(p,w.warId));b.style.cssText='min-width:48px;padding:4px;white-space:nowrap;border-radius:4px';
+      b.title=opponent(w)+' | '+day(w.start)+' | '+(!r?'Roster not observed':!finite(v)?'Evidence unavailable':metric+': '+num(v));
+      if(finite(v)){const good=metric==='net'?v>0:metric==='given'?false:v>0,bad=metric==='net'?v<0:metric==='given'?v>0:false;
+       if(good||bad){b.style.background=good?'#17653d':'#8a3030';b.style.color='#fff';}}
+      else b.style.opacity='.6';
+     }
+    }
+   }
+   mode.onchange=()=>{metric=mode.value;drawTimeline();};drawTimeline();
+   make('p','Oldest → newest. Select a timeline cell to inspect that member and war. — = missing evidence; it does not mean inactive.',results,'sx-caption');
+  }
+  search.oninput=()=>{query=search.value.trim().toLowerCase();drawRankings();};order.onchange=()=>{sortKey=order.value;drawRankings();};drawRankings();
+  const chosen=members.find(p=>p.id===selected?.id);if(chosen)showMember(chosen,selected.warId);
+  const history=make('section',null,body,'sx-card');make('h3','War timeline',history);
+  for(const w of list){const row=make('div',null,history,'sx-row');row.style.flexWrap='wrap';make('strong',day(w.start)+' · '+opponent(w),row);
+   const score=w.finalScore;make('span',score?num(score.ours)+' – '+num(score.theirs)+' final score':'Final score unknown',row,'sx-caption');make('span',w.reportReady?num(w.coverage?.count)+' captured encounters':'Report pending',row,'sx-caption');
+   if(finite(w.end)&&finite(w.start))make('span',num((w.end-w.start)/3600)+'h',row,'sx-caption');
+  }
+ }
+ async function load(reset=false){
+  if(!live()||loading)return;loading=true;refresh.disabled=true;range.disabled=true;const token=++serial;
+  if(reset){wars=[];cursor=null;started=false;selected=null;body.replaceChildren();}
+  status.textContent='Loading archived war comparisons…';
+  try{
+   const need=range.value==='all'?Infinity:Number(range.value);
+   while((!started||cursor!==null&&wars.length<need)&&live()&&token===serial){
+    const response=await v3('war-archive?compare=1'+(cursor!==null?'&before='+encodeURIComponent(cursor):''),'GET',auth);
+    if(!live()||token!==serial)return;
+    const data=response?.comparison;if(!Array.isArray(data?.wars))throw Error('Updated comparison worker required');
+    const previous=cursor,seen=new Set(wars.map(w=>w.warId));for(const w of data.wars)if(!seen.has(w.warId)){wars.push(w);seen.add(w.warId);}
+    cursor=data.nextBefore??null;started=true;
+    if(cursor!==null&&(!Number.isSafeInteger(cursor)||cursor<=0||previous!==null&&cursor>=previous||!data.wars.length))throw Error('Invalid archive cursor');
+    status.textContent=wars.length+' archived wars loaded'+(cursor!==null?' · more available':'');
+   }
+   if(live()&&token===serial){draw();status.textContent=visible().length+' wars shown'+(cursor!==null?' · older wars available via All':'')+' · archived evidence only';}
+  }catch(e){if(live()&&token===serial){if(e.status===401||e.status===403){wars=[];body.replaceChildren();invalidateConnection();drawIdentity();return;}if(wars.length)draw();status.textContent=String(e.message||'Unable to load war comparison')+' — refresh to retry.';}}
+  finally{if(token===serial){loading=false;refresh.disabled=false;range.disabled=false;}}
+ }
+ range.onchange=()=>void load();panel.ontoggle=()=>{if(panel.open)void load();else{serial++;loading=false;refresh.disabled=false;range.disabled=false;wars=[];cursor=null;started=false;selected=null;body.replaceChildren();status.textContent='Open to load the completed war comparison.';}};
+}
+
 function renderCompletedWarArchive(parent,auth,fresh){
  const box=make('details',null,parent,'sx-card fs-war-archive');make('summary','Completed wars / post-war review',box);
  const header=make('div',null,box,'sx-row'),select=make('select',null,header);select.setAttribute('aria-label','Completed ranked war');select.style.maxWidth='100%';
@@ -6747,7 +6865,7 @@ function renderWarIntel(output,data,auth,fresh){
  };
  if(strategic){
   const phase=make('div',null,output,'sx-card fs-circle-phase'),main=make('div',null,phase);phase.style.setProperty('--fs-tile-accent',phaseColor(data.phase?.phase));make('p','CURRENT FACTION PHASE',main,'sx-caption');const state=make('strong',phaseName(data.phase?.phase),main,'sx-number');state.style.color=phaseColor(data.phase?.phase);make('div',data.phase?.warId?'Ranked war #'+data.phase.warId:'No verified active ranked war',phase,'sx-caption');
-  if(canViewWarReadiness(verified))renderCompletedWarArchive(output,auth,fresh);
+  if(canViewWarReadiness(verified)){renderWarComparison(output,auth,fresh);renderCompletedWarArchive(output,auth,fresh);}
   renderStrategicWar(output,auth,fresh);
  }
  make('h3','Leadership briefing',output);
