@@ -8419,6 +8419,7 @@ function renderLeadership(parent,data,auth,fresh){
  try{const result=await v3('admin?view=routines','GET',auth);if(fresh()&&host.isConnected){rows=result.routines||[];draw()}}catch(e){if(fresh()&&host.isConnected)make('p','Routines require the updated Worker.',host,'sx-warn')}
  }
  async function drawDiscord(){
+  const notificationOwner=data.access==='owner';
   const host=make('section',null,body,'fs-admin-block');
   make('h3','Discord Control Centre',host);
   const status=make('p','Loading Discord settings\u2026',host,'sx-caption');
@@ -8440,6 +8441,332 @@ function renderLeadership(parent,data,auth,fresh){
    featureCard(healthGrid,'Chain source',h?.chain||'Unknown');
    if(h?.status&&h.status!=='checked')make('p','Service: '+h.status,panel,'sx-warn');
    button('Refresh health',panel,()=>void load());
+   if(notificationOwner){
+    const diagnostics=make('section',null,panel,'fs-admin-block');
+    make('h3','Shared notification queue',diagnostics);
+    make('p','Development queue only. Existing war, chain, competition and OC publishers are not included. Read-only; no messages will be sent or retried.',diagnostics,'sx-caption');
+    const filters=[['all','All records'],['pending','Pending'],['sending','Sending'],['sent','Delivered'],['uncertain','Uncertain'],['failed','Failed'],['expired','Expired'],['superseded','Superseded']];
+    const state=select(diagnostics,'Notification history',filters,'all');
+    const info=make('p','Select refresh to inspect the shared queue.',diagnostics,'sx-caption');
+    const results=make('div',null,diagnostics);
+    let reading=false;
+    const valid=()=>current()&&diagnostics.isConnected;
+    const labels={pending:'Pending',sending:'Sending',sent:'Delivered',uncertain:'Uncertain',failed:'Failed',expired:'Expired',superseded:'Superseded'};
+    const topics={chain:'Chain',war:'War',oc:'Organised crime',competition:'Competition',personal:'Personal',leadership:'Leadership',orders:'Orders',calendar:'Calendar',system:'System'};
+    const priorities=['Critical','High','Normal','Low'];
+    const count=n=>Number.isSafeInteger(n)&&n>=0?n:0;
+    const reasons={'newer-slot-event':'Superseded by a newer notification','lease-expired':'Delivery lease expired; review required','deadline-passed':'Delivery deadline passed','rate-limited':'Discord rate limit','rate-limit-invalid':'Invalid rate-limit response','rejected':'Discord rejected request','delivery-unconfirmed':'Delivery not confirmed'};
+    async function refreshQueue(){
+     if(reading||!valid())return;
+     reading=true;results.replaceChildren();info.textContent='Reading notification queue...';
+     const selected=state.value;
+     try{
+      const response=await v3('admin?view=discord-notification-diagnostics&state='+encodeURIComponent(selected),'GET',auth);
+      if(!valid())return;
+      if(response?.available!==true){info.textContent=response?.reason==='queue-not-initialized'?'Shared queue not yet initialized. Existing notifications continue unchanged.':'Shared queue diagnostics unavailable.';return;}
+      if(response.mode!=='isolated-test-queue'||response.live!==false||response.filter!==selected||!response.totals||!Array.isArray(response.rows)||!Array.isArray(response.slots)){info.textContent='Unsupported notification diagnostics response.';return;}
+      if(state.value!==selected){info.textContent='Filter changed; refresh again.';return;}
+      info.textContent='Snapshot: '+date(response.asOf)+' | Development queue only';
+      const grid=make('div',null,results,'sx-grid');
+      for(const k of ['pending','sending','sent','failed','uncertain'])featureCard(grid,labels[k],String(count(response.totals[k])));
+      featureCard(grid,'Needs review',String(count(response.needsReview)));
+      featureCard(grid,'Rate limit',Number.isFinite(response.pausedUntil)&&response.pausedUntil>Date.now()?'Paused until '+date(response.pausedUntil):'No recorded pause');
+      const slots=make('details',null,results);make('summary','Tracked message slots',slots);
+      for(const entry of response.slots)if(Object.hasOwn(topics,entry?.topic))featureCard(slots,topics[entry.topic],String(count(entry.count)));
+      make('h4','Recent notification records',results);
+      for(const row of response.rows.slice(0,50)){
+       if(!Object.hasOwn(labels,row?.state)||!Object.hasOwn(topics,row?.topic)||!Number.isInteger(row.priority)||row.priority<0||row.priority>3)continue;
+       const card=make('div',null,results,'sx-card');
+       make('strong',topics[row.topic]+' - '+labels[row.state],card);
+       make('p',priorities[row.priority]+' | Attempts: '+count(row.attempts)+' | '+date(row.updatedAt),card,'sx-caption');
+       if(row.state==='pending')make('p','Due: '+date(row.dueAt)+' | Expires: '+date(row.expiresAt),card,'sx-caption');
+       if(Object.hasOwn(reasons,row.reason))make('p',reasons[row.reason],card,['failed','uncertain'].includes(row.state)?'sx-warn':'sx-caption');
+      }
+      if(!response.rows.length)make('p','No records in this filter.',results,'sx-caption');
+     }catch(e){if(valid())info.textContent='Shared queue diagnostics unavailable. Existing publishers are unaffected.';}
+     finally{reading=false;}
+    }
+    button('Refresh queue',diagnostics,()=>void refreshQueue(),'sx-primary');
+    const routing=make('section',null,diagnostics,'fs-admin-block');
+    make('h3','Notification routing drafts',routing);
+    make('p','Configure future delivery settings per notification type. Saving a draft does not enable or alter live delivery. Private channels require independent access review.',routing,'sx-caption');
+    const routeStatus=make('p','Load routing settings to begin.',routing,'sx-caption');
+    const routeForm=make('div',null,routing);
+    let routingBusy=false;
+    const routeActive=()=>valid()&&routing.isConnected;
+    async function loadRouting(){
+     if(routingBusy||!routeActive())return;
+     routingBusy=true;routeForm.replaceChildren();routeStatus.textContent='Loading routing drafts...';
+     try{
+      const result=await v3('admin?view=discord-notification-routes','GET',auth);
+      if(!routeActive())return;
+      if(result?.available!==true||result.mode!=='draft-only'||result.live!==false||!Array.isArray(result.routes)||!result.routes.length)throw Error('Routing drafts unavailable.');
+      const inventory=await v3('admin?view=discord-channels','GET',auth);
+      if(!routeActive())return;
+      if(inventory?.available!==true||!Array.isArray(inventory.channels))throw Error('Channel discovery unavailable.');
+      const routes=result.routes.filter(r=>typeof r.route==='string'&&/^[a-z]+\.[a-z]+$/.test(r.route)&&Number.isSafeInteger(r.revision)&&r.revision>=0);
+      if(!routes.length)throw Error('No supported routing types.');
+      const choose=select(routeForm,'Notification type',routes.map(r=>[r.route,r.route.replace('.',' / ')]),routes[0].route);
+      const editor=make('div',null,routeForm);
+      function drawRoute(){
+       editor.replaceChildren();
+       const row=routes.find(r=>r.route===choose.value);if(!row)return;
+       const label=make('label',null,editor,'sx-field'),enabled=make('input',null,label);enabled.type='checkbox';enabled.checked=row.enabled===true;make('span',' Enable in future routing policy',label);
+       const options=[['','No destination'],...inventory.channels.filter(c=>c.view&&c.send&&(!result.testingMode||c.id===data.destination?.channel)).map(c=>[c.id,'#'+c.name])];
+       if(row.channel&&!options.some(o=>o[0]===row.channel))options.push([row.channel,'Saved channel - requires review']);
+       make('p','Destination',editor,'sx-caption');
+       const destination=select(editor,'Notification destination',options,row.channel||'');
+       const priority=select(editor,'Priority',[['0','Critical'],['1','High'],['2','Normal'],['3','Low']],String(row.priority));
+       const interval=field(editor,'Minimum interval (seconds)','number',row.interval),ttl=field(editor,'Expiry (seconds)','number',row.ttl);
+       interval.min='0';interval.max='86400';interval.step='1';ttl.min='30';ttl.max='86400';ttl.step='1';
+       if(row.route.startsWith('chain.')){priority.disabled=true;interval.disabled=true;}
+       const delivery=row.delivery||{roleIds:[],individual:false,quiet:null,escalation:null};
+       const advanced=make('div',null,editor,'sx-card');
+       make('strong','Advanced delivery (draft only)',advanced);
+       make('p','Explicit mentionable roles only. Private delivery still requires an audience review.',advanced,'sx-caption');
+       const roleOptions=[['','No role'],...(Array.isArray(inventory.roles)?inventory.roles:[]).filter(r=>r.mentionable===true&&/^[0-9]{15,22}$/.test(r.id)).map(r=>[r.id,r.name])];
+       for(const id of [...(delivery.roleIds||[]),delivery.escalation?.roleId].filter(Boolean))if(!roleOptions.some(o=>o[0]===id))roleOptions.push([id,'Saved role - requires review']);
+       const roleFields=Array.from({length:3},(_,i)=>{make('p','Mention role '+(i+1),advanced,'sx-caption');return select(advanced,'Mention role '+(i+1),roleOptions,delivery.roleIds?.[i]||'');});
+       function toggleDelivery(label,value){const l=make('label',null,advanced,'sx-field'),i=make('input',null,l);i.type='checkbox';i.checked=value===true;make('span',' '+label,l);return i;}
+       const individual=toggleDelivery('Notify verified eligible individual',delivery.individual);
+       const quiet=toggleDelivery('Quiet hours (TCT / UTC)',!!delivery.quiet);
+       const formatMinute=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+       const quietStart=field(advanced,'Quiet start (TCT)','time',formatMinute(delivery.quiet?.startMinute??1320));
+       const quietEnd=field(advanced,'Quiet end (TCT)','time',formatMinute(delivery.quiet?.endMinute??420));
+       const escalate=toggleDelivery('Escalate unacknowledged notification once',!!delivery.escalation);
+       const escalationDelay=field(advanced,'Escalation delay (minutes)','number',(delivery.escalation?.afterSeconds??900)/60);
+       escalationDelay.min='5';escalationDelay.max='1440';escalationDelay.step='any';
+       make('p','Escalation role',advanced,'sx-caption');
+       const escalationRole=select(advanced,'Escalation role',roleOptions,delivery.escalation?.roleId||'');
+       const isChain=row.route.startsWith('chain.');
+       if(isChain){for(const el of [individual,quiet,quietStart,quietEnd,escalate,escalationDelay,escalationRole])el.disabled=true;make('p','Critical chain alerts always bypass quiet hours and escalation.',advanced,'sx-caption');}
+       const minute=value=>/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value)?Number(value.slice(0,2))*60+Number(value.slice(3)):NaN;
+       function readDelivery(){
+        const roleIds=roleFields.map(f=>f.value).filter(Boolean);
+        if(new Set(roleIds).size!==roleIds.length)throw Error('Choose different mention roles.');
+        const startMinute=minute(quietStart.value),endMinute=minute(quietEnd.value),afterSeconds=Math.round(Number(escalationDelay.value)*60);
+        if(!isChain&&quiet.checked&&(!Number.isInteger(startMinute)||!Number.isInteger(endMinute)||startMinute===endMinute))throw Error('Choose different valid quiet-hour times.');
+        if(!isChain&&escalate.checked&&(!escalationRole.value||!escalationDelay.value.trim()||!Number.isInteger(afterSeconds)||afterSeconds<300||afterSeconds>86400))throw Error('Choose an escalation role and delay between 5 and 1440 minutes.');
+        if((roleIds.length||!isChain&&escalate.checked)&&!destination.value)throw Error('Choose a destination for role mentions.');
+        return {roleIds,individual:!isChain&&individual.checked,quiet:!isChain&&quiet.checked?{startMinute,endMinute}:null,escalation:!isChain&&escalate.checked?{afterSeconds,roleId:escalationRole.value}:null};
+       }
+       const preview=make('p','Preview only. Nothing will be sent.',advanced,'sx-caption');
+       button('Preview delivery settings',advanced,()=>{
+        try{const draft=readDelivery(),names=ids=>ids.map(id=>roleOptions.find(o=>o[0]===id)?.[1]||'Unknown role').join(', ')||'None';
+         preview.textContent='Draft preview | '+(enabled.checked?'Enabled':'Disabled')+' | Destination: '+(options.find(o=>o[0]===destination.value)?.[1]||'None')+' | Roles: '+names(draft.roleIds)+' | Individual: '+(draft.individual?'Verified eligible member only':'Off')+' | Quiet hours: '+(draft.quiet?formatMinute(draft.quiet.startMinute)+' - '+formatMinute(draft.quiet.endMinute)+' TCT':'Off')+' | Escalation: '+(draft.escalation?draft.escalation.afterSeconds+' seconds to '+names([draft.escalation.roleId]):'Off')+'. No message sent.';
+        }catch(e){preview.textContent=e.message||'Invalid draft.';}
+       },'sx-primary');
+       make('p','Draft revision '+row.revision+' | Mentions and private delivery are not active.',editor,'sx-caption');
+       button('Save routing draft',editor,async()=>{
+        if(routingBusy||!routeActive()||!editor.isConnected)return;
+        if(!interval.value.trim()||!ttl.value.trim()||!confirm('Save future routing settings for '+row.route+'? No live messages will change.'))return;
+        let advancedDraft;try{advancedDraft=readDelivery();}catch(e){routeStatus.textContent=e.message;return;}
+        routingBusy=true;choose.disabled=true;routeStatus.textContent='Validating and saving draft...';
+        try{
+         const saved=await v3('admin?view=discord-notification-routes','PUT',auth,{route:row.route,revision:row.revision,confirm:true,settings:{enabled:enabled.checked,channel:destination.value,priority:Number(priority.value),interval:Number(interval.value),ttl:Number(ttl.value),delivery:advancedDraft}});
+         if(!routeActive())return;
+         if(saved?.saved!==true||saved.mode!=='draft-only'||saved.live!==false||saved.route!==row.route||saved.revision!==row.revision+1)throw Error(saved?.error||'Draft save not confirmed.');
+         if(!saved.delivery)throw Error('Advanced settings not confirmed.');
+         Object.assign(row,saved);routeStatus.textContent='Draft saved. Live publishers unchanged.';drawRoute();
+        }catch(e){if(routeActive())routeStatus.textContent=e.message||'Unable to save route; reload before retrying.';}finally{routingBusy=false;choose.disabled=false;}
+       },'sx-primary');
+      }
+      choose.onchange=()=>{if(!routingBusy)drawRoute();};drawRoute();
+      routeStatus.textContent=result.testingMode?'Single-channel testing applies to drafts.':'Routing drafts loaded. No live changes.';
+     }catch(e){if(routeActive())routeStatus.textContent=e.message||'Routing drafts unavailable.';}finally{routingBusy=false;}
+    }
+    button('Load routing settings',routing,()=>void loadRouting(),'sx-primary');
+    const recovery=make('section',null,diagnostics,'fs-admin-block');
+    make('h3','Notification recovery and audit',recovery);
+    make('p','Isolated test queue only. Confirmed rejections may be requeued; uncertain sends cannot be retried. No immediate Discord message is sent.',recovery,'sx-caption');
+    const recoveryStatus=make('p','Load recovery records to begin.',recovery,'sx-caption');
+    const recoveryRows=make('div',null,recovery);
+    let recoveryBusy=false;
+    const recoveryActive=()=>valid()&&recovery.isConnected;
+    async function loadRecovery(){
+     if(recoveryBusy||!recoveryActive())return;
+     recoveryBusy=true;recoveryRows.replaceChildren();recoveryStatus.textContent='Loading recovery records...';
+     try{
+      const data=await v3('admin?view=discord-notification-recovery','GET',auth);
+      if(!recoveryActive())return;
+      if(data?.available!==true||data.mode!=='isolated-test-queue'||data.live!==false||!Array.isArray(data.candidates)||!Array.isArray(data.audit)){recoveryStatus.textContent='Isolated test recovery is disabled or unavailable.';return;}
+      recoveryStatus.textContent='Recovery snapshot | Isolated test queue only';
+      make('h4','Eligible rejected notifications',recoveryRows);
+      if(!data.candidates.length)make('p','No eligible records. Unknown sends, expired records and blocked slots are excluded.',recoveryRows,'sx-caption');
+      for(const entry of data.candidates.slice(0,50)){
+       if(!Object.hasOwn(topics,entry?.topic)||!/^[a-f0-9]{64}$/.test(entry.handle)||![1,2].includes(entry.attempts)||!Number.isSafeInteger(entry.expiresAt)||entry.expiresAt<=Date.now())continue;
+       const card=make('div',null,recoveryRows,'sx-card');
+       make('strong',topics[entry.topic]+' - Confirmed rejection',card);
+       make('p','Attempts: '+entry.attempts+' / 3 | Updated: '+date(entry.updatedAt)+' | Expires: '+date(entry.expiresAt),card,'sx-caption');
+       button('Requeue test notification',card,async()=>{
+        if(recoveryBusy||!recoveryActive()||!card.isConnected)return;
+        if(!confirm('Requeue this rejected test notification? This does not send a Discord message immediately.'))return;
+        recoveryBusy=true;recoveryStatus.textContent='Submitting recovery request...';
+        let success=false;
+        try{
+         const result=await v3('admin?view=discord-notification-recovery','PUT',auth,{handle:entry.handle,confirm:true});
+         if(!recoveryActive())return;
+         if(result?.ok!==true||result.state!=='pending'||result.live!==false)throw Error('Recovery not confirmed.');
+         success=true;
+        }catch(e){if(recoveryActive()){recoveryRows.replaceChildren();recoveryStatus.textContent='Recovery not confirmed. Refresh before any further attempt.';}}
+        finally{recoveryBusy=false;}
+        if(success&&recoveryActive()){await loadRecovery();if(recoveryActive())make('p','Recovery request accepted. Notification requeued, not sent.',recoveryRows,'sx-caption');}
+       },'sx-primary');
+      }
+      make('h4','Recent recovery audit',recoveryRows);
+      if(!data.audit.length)make('p','No recovery actions recorded.',recoveryRows,'sx-caption');
+      for(const entry of data.audit.slice(0,50)){
+       if(!Object.hasOwn(topics,entry?.topic)||entry.action!=='retry-rejected'||!['owner','internal-operator'].includes(entry.actor))continue;
+       const card=make('div',null,recoveryRows,'sx-card');
+       make('strong',topics[entry.topic]+' - Requeued',card);
+       make('p',(entry.actor==='owner'?'Authenticated owner':'Internal operator')+' | '+date(entry.at)+' | Previous attempts: '+count(entry.attempts),card,'sx-caption');
+      }
+     }catch(e){if(recoveryActive())recoveryStatus.textContent='Recovery records unavailable. Existing publishers are unaffected.';}
+     finally{recoveryBusy=false;}
+    }
+    button('Load recovery and audit',recovery,()=>void loadRecovery(),'sx-primary');
+    const migration=make('section',null,diagnostics,'fs-admin-block');
+    make('h3','Migration Control Centre',migration);
+    make('p','Read-only migration readiness. Production activation and rollback remain disabled. Separate isolated test actions require explicit authorisation.',migration,'sx-caption');
+    const migrationStatus=make('p','Load migration readiness to begin.',migration,'sx-caption');
+    const migrationRows=make('div',null,migration);
+    let migrationBusy=false;
+    const migrationActive=()=>valid()&&migration.isConnected;
+    const migrationBlockers={'live-handoff-not-implemented':'Production handoff not implemented','rollback-not-implemented':'Safe rollback not implemented','independent-publisher-adapter-required':'Independent publisher adapter required','isolated-test-configuration-required':'Isolated test configuration required','test-storage-not-initialized':'Test storage not initialized','test-adoption-configuration-incomplete':'Test adoption configuration incomplete','no-legacy-test-slots':'No existing test card slots','active-or-unresolved-publisher-lease':'Active or unresolved publisher lease','uncertain-deliveries':'Uncertain deliveries need review','pending-deliveries':'Pending deliveries must drain','rate-limit-pause':'Discord rate-limit pause','adoption-registry-mismatch':'Adoption registry mismatch','readiness-unavailable':'Readiness unavailable'};
+    const moduleNames={'shared-cards':'Shared legacy cards',war:'Ranked war',competition:'Competitions',oc:'Organised crime',chain:'Chain and tactical',personal:'Personal notifications',leadership:'Leadership and daily briefings',orders:'Orders and reminders',system:'System and recognition'};
+    function migrationReasons(host,items){if(!Array.isArray(items))return;for(const reason of items)make('p',migrationBlockers[reason]||'Additional review required',host,'sx-caption');}
+    async function loadMigration(){
+     if(migrationBusy||!migrationActive())return;
+     migrationBusy=true;migrationRows.replaceChildren();migrationStatus.textContent='Reading migration evidence...';
+     try{
+      const data=await v3('admin?view=discord-notification-migration','GET',auth);
+      if(!migrationActive())return;
+      if(data?.available!==true||data.mode!=='migration-readiness'||data.live!==false||data.rollbackAvailable!==false||!Array.isArray(data.modules)||!Array.isArray(data.history)){migrationStatus.textContent='Migration readiness unavailable or unsupported.';return;}
+      migrationStatus.textContent='Snapshot: '+date(data.asOf)+' | Production migration disabled';
+      const preflight=make('div',null,migrationRows,'sx-card');
+      make('strong',data.testReady===true?'Local test preflight passed':'Test preflight blocked',preflight);
+      make('p','Local database evidence only. Remote message ownership, channel permissions and format still require verification.',preflight,'sx-caption');
+      if(data.evidence&&data.storage==='initialized'){
+       const grid=make('div',null,preflight,'sx-grid');
+       for(const [key,label] of [['legacySlots','Legacy test slots'],['legacyLeases','Legacy leases'],['sending','Sending'],['pending','Pending'],['uncertain','Uncertain'],['adopted','Adopted'],['matched','Matched bindings']])featureCard(grid,label,String(count(data.evidence[key])));
+       featureCard(grid,'Rate limit',Number.isFinite(data.evidence.pausedUntil)&&data.evidence.pausedUntil>Date.now()?'Paused until '+date(data.evidence.pausedUntil):'No recorded pause');
+      }
+      migrationReasons(preflight,data.blockers);
+      make('h4','Module readiness',migrationRows);
+      for(const entry of data.modules.slice(0,12)){
+       if(!Object.hasOwn(moduleNames,entry?.id)||entry.liveReady!==false)continue;
+       const card=make('div',null,migrationRows,'sx-card');
+       make('strong',moduleNames[entry.id],card);
+       make('p',entry.testAdapter===true?'Test adapter available | Not live ready':entry.shadowAdapter===true?'Format shadow adapter available | Not live ready':'Adapter outstanding | Not live ready',card,'sx-caption');
+       migrationReasons(card,entry.blockers);
+      }
+      make('h4','Competition migration status',migrationRows);
+      const ownership=make('div',null,migrationRows,'sx-card');
+      const status=data.competitionMigration;
+      if(status?.available!==true||status.mode!=='isolated-competition-readiness'||status.live!==false||status.controlsAvailable!==false)make('p','Isolated competition ownership evidence unavailable or disabled.',ownership,'sx-caption');
+      else{
+       const ownerLabels={legacy:'Legacy publisher',reserved:'Reserved for isolated test adapter',uninitialized:'Test fence not initialized'};
+       make('strong',Object.hasOwn(ownerLabels,status.ownership)?ownerLabels[status.ownership]:'Unknown ownership',ownership);
+       make('p',status.editEnabled===true?'Explicit test editing enabled':'Explicit test editing disabled',ownership,'sx-caption');
+       if(status.contestStatus&&['active','paused','finished','cancelled','scheduled'].includes(status.contestStatus))make('p','Competition: '+status.contestStatus,ownership,'sx-caption');
+       if(Number.isSafeInteger(status.reservedAt)&&status.reservedAt>0)make('p','Reserved: '+date(status.reservedAt),ownership,'sx-caption');
+       if(status.evidence){
+        const grid=make('div',null,ownership,'sx-grid');
+        for(const [key,label] of [['unresolved','Unresolved receipts'],['pending','Pending events'],['redactions','Pending privacy deletions']])featureCard(grid,label,String(count(status.evidence[key])));
+        featureCard(grid,'Publisher lease',status.evidence.busy===true?'Held':'Free');
+        featureCard(grid,'Receipt binding',status.evidence.bound===true?'Recorded':'Not verified locally');
+        featureCard(grid,'Rate limit',status.evidence.pausedUntil>Date.now()?'Paused':'No recorded pause');
+       }
+       make('p',status.rollbackReady===true?'Rollback: local preflight passed':'Rollback: local preflight blocked',ownership,'sx-caption');
+       make('p',status.closedReleaseReady===true?'Closed competition release: local preflight passed':'Closed competition release: local preflight blocked',ownership,'sx-caption');
+       const labels={'no-reservation':'No active test reservation','publisher-busy':'Publisher lease is held','unresolved-deliveries':'Unresolved delivery receipts','pending-redactions':'Privacy deletions outstanding','practice-contest-required':'Practice competition required','message-redacted':'Original message redacted','receipt-not-bound':'Receipt binding missing','contest-not-active':'Contest is not active','test-fence-not-initialized':'Test fence not initialized','pending-deliveries':'Pending competition events','rate-limit-pause':'Discord rate-limit pause'};
+       if(Array.isArray(status.blockers))for(const reason of status.blockers)make('p',Object.hasOwn(labels,reason)?labels[reason]:'Additional review required',ownership,'sx-caption');
+       make('p','Local evidence only; actual active-contest rollback requires remote message verification. No browser actions are enabled in this evidence panel.',ownership,'sx-caption');
+       make('h4','Recent competition releases',ownership);
+       const history=Array.isArray(status.history)?status.history.slice(0,50):[];
+       if(!history.length)make('p','No recorded releases.',ownership,'sx-caption');
+       for(const entry of history)if(entry?.action==='released'&&Number.isSafeInteger(entry.at))make('p','Released '+date(entry.at),ownership,'sx-caption');
+      }
+      make('h4','Shadow comparison and rollback',migrationRows);
+      make('p','Competition format shadow compares confirmed legacy leaderboard payloads without sending a second message. This does not verify scoring, channel access or safe rollback.',migrationRows,'sx-caption');
+      const shadow=make('div',null,migrationRows,'sx-card');
+      make('strong','Ranked leaderboard compatibility',shadow);
+      if(data.competitionShadowEnabled!==true)make('p','Shadow observation disabled. No extra Discord or Torn requests.',shadow,'sx-caption');
+      else if(data.competitionShadow?.available!==true||data.competitionShadow.mode!=='format-compatibility'||data.competitionShadow.live!==false||!Array.isArray(data.competitionShadow.rows))make('p','No confirmed shadow evidence available yet.',shadow,'sx-caption');
+      else{
+       make('p','Last 30 UTC days | Confirmed legacy deliveries only',shadow,'sx-caption');
+       for(const entry of data.competitionShadow.rows.slice(0,2)){
+        if(!['manual','hourly'].includes(entry?.kind))continue;
+        make('h4',entry.kind==='manual'?'Manual updates':'Four-hour updates',shadow);
+        const grid=make('div',null,shadow,'sx-grid');
+        for(const [key,label] of [['matched','Compatible'],['mismatched','Mismatch'],['unsupported','Unsupported']])featureCard(grid,label,String(count(entry[key])));
+        make('p',Number.isSafeInteger(entry.lastAt)&&entry.lastAt>0?'Last observed: '+date(entry.lastAt):'No observations yet',shadow,'sx-caption');
+       }
+      }
+      make('p','Other producer shadow runs and safe rollback are not available yet.',migrationRows,'sx-caption');
+      make('h4','Recent test adoption history',migrationRows);
+      if(!data.history.length)make('p','No test adoption records.',migrationRows,'sx-caption');
+      for(const entry of data.history.slice(0,50)){
+       if(!Object.hasOwn(topics,entry?.topic)||entry.action!=='adopted')continue;
+       const card=make('div',null,migrationRows,'sx-card');
+       make('strong',topics[entry.topic]+' - Test message adopted',card);
+       make('p',date(entry.at),card,'sx-caption');
+      }
+     }catch(e){if(migrationActive())migrationStatus.textContent='Migration readiness unavailable. Existing publishers are unaffected.';}
+     finally{migrationBusy=false;}
+    }
+    button('Load migration readiness',migration,()=>void loadMigration(),'sx-primary');
+    const migrationControls=make('section',null,diagnostics,'fs-admin-block');
+    make('h3','Isolated competition test actions',migrationControls);
+    make('p','Owner only. Synthetic practice competitions in the separately configured test environment. These actions never enable production migration.',migrationControls,'sx-caption');
+    const controlStatus=make('p','Load available actions to begin.',migrationControls,'sx-caption');
+    const controlRows=make('div',null,migrationControls);
+    let controlsBusy=false;
+    const controlsActive=()=>valid()&&migrationControls.isConnected;
+    const actionInfo={
+     reserve:['Reserve existing test leaderboard','Temporarily stop legacy publication of test competition messages. Preserve the existing message ID and privacy deletion processing.'],
+     'test-edit':['Run one test leaderboard edit','Edit the verified existing test leaderboard from a fresh queued event. No replacement message will be posted.'],
+     rollback:['Return to legacy test publisher','Return the active test contest to the original publisher after verification and outstanding work checks.'],
+     'release-closed':['Release closed test competition','Return ownership for a finished or cancelled practice contest and retire obsolete queued leaderboard events. Preserve final notices.']
+    };
+    const successState={reserve:'reserved','test-edit':'edited',rollback:'rolled-back','release-closed':'closed-released'};
+    async function loadCompetitionActions(){
+     if(controlsBusy||!controlsActive())return;
+     controlsBusy=true;controlRows.replaceChildren();controlStatus.textContent='Checking eligible isolated actions...';
+     try{
+      const data=await v3('admin?view=discord-competition-migration-controls','GET',auth);
+      if(!controlsActive())return;
+      if(data?.available!==true||data.mode!=='isolated-competition-controls'||data.live!==false||!Array.isArray(data.actions)){controlStatus.textContent='Isolated owner controls disabled or unavailable.';return;}
+      controlStatus.textContent='Authorisations expire within two minutes. Refresh before performing an action.';
+      if(!data.actions.length)make('p','No eligible test actions. Check the migration evidence above.',controlRows,'sx-caption');
+      for(const entry of data.actions.slice(0,4)){
+       if(!Object.hasOwn(actionInfo,entry?.action)||typeof entry.handle!=='string'||!/^[a-f0-9]{64}$/.test(entry.handle))continue;
+       const [label,description]=actionInfo[entry.action],card=make('div',null,controlRows,'sx-card');
+       make('strong',label,card);make('p',description,card,'sx-caption');
+       button(label,card,async()=>{
+        if(controlsBusy||!controlsActive()||!card.isConnected)return;
+        if(!confirm(label+'? '+description+' This is an isolated test action, not a production change.'))return;
+        controlsBusy=true;controlRows.replaceChildren();controlStatus.textContent='Submitting confirmed test action...';
+        try{
+         const result=await v3('admin?view=discord-competition-migration-controls','PUT',auth,{action:entry.action,handle:entry.handle,confirm:true});
+         if(!controlsActive())return;
+         if(result?.ok!==true||result.live!==false||result.state!==successState[entry.action])throw Error('Action not confirmed');
+         controlStatus.textContent='Test action confirmed. Reload available actions for the next step.';
+         if(migrationActive())await loadMigration();
+        }catch(e){if(controlsActive())controlStatus.textContent='Test action not confirmed. Refresh evidence before another attempt. Do not retry automatically.';}
+        finally{controlsBusy=false;}
+       },'sx-primary');
+      }
+     }catch(e){if(controlsActive())controlStatus.textContent='Test action availability could not be verified.';}
+     finally{controlsBusy=false;}
+    }
+    button('Load available test actions',migrationControls,()=>void loadCompetitionActions(),'sx-primary');
+
+
+
+
+   }
+
    if(data.testingMode)make('p','Single-channel testing active. New alerts and sample messages stay in the existing Discord channel.',panel,'sx-caption');
    const sample=select(panel,'Test notification type',[['general','Connectivity'],['chain','Chain alerts'],['war','War preparation'],['skulls','Black Skull threat'],['oc','Organised crime'],['personal','Personal reminder (example only)'],['recognition','Member recognition'],['briefing','Daily briefing']],'general');
    button('Send test notification',panel,async()=>{if(busy||!current())return;busy=true;try{const r=await v3('admin?view=discord','PUT',auth,{type:'test',sample:sample.value});if(current())status.textContent=r.content||'Test outcome unavailable.';}catch(e){if(current())status.textContent=e.message||'Test failed';}finally{busy=false;}},'sx-primary');
