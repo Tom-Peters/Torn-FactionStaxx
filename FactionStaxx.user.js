@@ -8625,6 +8625,56 @@ function renderLeadership(parent,data,auth,fresh){
      finally{recoveryBusy=false;}
     }
     button('Load recovery and audit',recovery,()=>void loadRecovery(),'sx-primary');
+    const migration=make('section',null,diagnostics,'fs-admin-block');
+    make('h3','Migration Control Centre',migration);
+    make('p','Read-only migration readiness. No module can be activated or rolled back here. Existing live publishers remain unchanged.',migration,'sx-caption');
+    const migrationStatus=make('p','Load migration readiness to begin.',migration,'sx-caption');
+    const migrationRows=make('div',null,migration);
+    let migrationBusy=false;
+    const migrationActive=()=>valid()&&migration.isConnected;
+    const migrationBlockers={'live-handoff-not-implemented':'Production handoff not implemented','rollback-not-implemented':'Safe rollback not implemented','independent-publisher-adapter-required':'Independent publisher adapter required','isolated-test-configuration-required':'Isolated test configuration required','test-storage-not-initialized':'Test storage not initialized','test-adoption-configuration-incomplete':'Test adoption configuration incomplete','no-legacy-test-slots':'No existing test card slots','active-or-unresolved-publisher-lease':'Active or unresolved publisher lease','uncertain-deliveries':'Uncertain deliveries need review','pending-deliveries':'Pending deliveries must drain','rate-limit-pause':'Discord rate-limit pause','adoption-registry-mismatch':'Adoption registry mismatch','readiness-unavailable':'Readiness unavailable'};
+    const moduleNames={'shared-cards':'Shared legacy cards',war:'Ranked war',competition:'Competitions',oc:'Organised crime',chain:'Chain and tactical',personal:'Personal notifications',leadership:'Leadership and daily briefings',orders:'Orders and reminders',system:'System and recognition'};
+    function migrationReasons(host,items){if(!Array.isArray(items))return;for(const reason of items)make('p',migrationBlockers[reason]||'Additional review required',host,'sx-caption');}
+    async function loadMigration(){
+     if(migrationBusy||!migrationActive())return;
+     migrationBusy=true;migrationRows.replaceChildren();migrationStatus.textContent='Reading migration evidence...';
+     try{
+      const data=await v3('admin?view=discord-notification-migration','GET',auth);
+      if(!migrationActive())return;
+      if(data?.available!==true||data.mode!=='migration-readiness'||data.live!==false||data.rollbackAvailable!==false||!Array.isArray(data.modules)||!Array.isArray(data.history)){migrationStatus.textContent='Migration readiness unavailable or unsupported.';return;}
+      migrationStatus.textContent='Snapshot: '+date(data.asOf)+' | Production migration disabled';
+      const preflight=make('div',null,migrationRows,'sx-card');
+      make('strong',data.testReady===true?'Local test preflight passed':'Test preflight blocked',preflight);
+      make('p','Local database evidence only. Remote message ownership, channel permissions and format still require verification.',preflight,'sx-caption');
+      if(data.evidence&&data.storage==='initialized'){
+       const grid=make('div',null,preflight,'sx-grid');
+       for(const [key,label] of [['legacySlots','Legacy test slots'],['legacyLeases','Legacy leases'],['sending','Sending'],['pending','Pending'],['uncertain','Uncertain'],['adopted','Adopted'],['matched','Matched bindings']])featureCard(grid,label,String(count(data.evidence[key])));
+       featureCard(grid,'Rate limit',Number.isFinite(data.evidence.pausedUntil)&&data.evidence.pausedUntil>Date.now()?'Paused until '+date(data.evidence.pausedUntil):'No recorded pause');
+      }
+      migrationReasons(preflight,data.blockers);
+      make('h4','Module readiness',migrationRows);
+      for(const entry of data.modules.slice(0,12)){
+       if(!Object.hasOwn(moduleNames,entry?.id)||entry.liveReady!==false)continue;
+       const card=make('div',null,migrationRows,'sx-card');
+       make('strong',moduleNames[entry.id],card);
+       make('p',entry.testAdapter===true?'Test adapter available | Not live ready':'Adapter outstanding | Not live ready',card,'sx-caption');
+       migrationReasons(card,entry.blockers);
+      }
+      make('h4','Shadow comparison and rollback',migrationRows);
+      make('p','Offline comparison foundation only. Actual producer shadow runs and safe rollback are not available yet.',migrationRows,'sx-caption');
+      make('h4','Recent test adoption history',migrationRows);
+      if(!data.history.length)make('p','No test adoption records.',migrationRows,'sx-caption');
+      for(const entry of data.history.slice(0,50)){
+       if(!Object.hasOwn(topics,entry?.topic)||entry.action!=='adopted')continue;
+       const card=make('div',null,migrationRows,'sx-card');
+       make('strong',topics[entry.topic]+' - Test message adopted',card);
+       make('p',date(entry.at),card,'sx-caption');
+      }
+     }catch(e){if(migrationActive())migrationStatus.textContent='Migration readiness unavailable. Existing publishers are unaffected.';}
+     finally{migrationBusy=false;}
+    }
+    button('Load migration readiness',migration,()=>void loadMigration(),'sx-primary');
+
 
 
    }

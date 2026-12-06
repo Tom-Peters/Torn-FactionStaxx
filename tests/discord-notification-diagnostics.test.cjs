@@ -55,3 +55,15 @@ test('recovery controls are owner-only and use confirmed opaque test queue refer
  assert.doesNotMatch(recovery,/eventKey:|messageId:|actor:|channelId:/);
  assert.ok(ui.indexOf('   if(notificationOwner){')<ui.indexOf("    const recovery=make('section'"));
 });
+
+test('migration centre is owner-only, read-only and does not imply live readiness',()=>{
+ const migration=ui.slice(ui.indexOf("    const migration=make('section'"),ui.indexOf('   if(data.testingMode)'));
+ assert.ok(migration.length>100);
+ assert.match(migration,/v3\('admin\?view=discord-notification-migration','GET',auth\)/);
+ assert.doesNotMatch(migration,/'PUT'|'POST'|'DELETE'/);
+ assert.match(migration,/data.mode!=='migration-readiness'\|\|data.live!==false\|\|data.rollbackAvailable!==false/);
+ assert.match(migration,/entry.liveReady!==false/);
+ assert.match(migration,/Local database evidence only/);
+ assert.match(migration,/Actual producer shadow runs and safe rollback are not available yet/);
+ assert.ok(ui.indexOf('   if(notificationOwner){')<ui.indexOf("    const migration=make('section'"));
+});
