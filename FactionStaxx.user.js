@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.51
+// @version      0.6.52
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.52: Dedicated historical ranked war reports under Reports.
 // Release 0.6.51: Leadership-only cross-war comparisons, member timelines and captured evidence coverage.
 // Release 0.6.50: Hide empty leaderboard notice when captured results exist.
 // Release 0.6.49: Separate completed scoring from active competition cards; show pending results in History.
@@ -3221,7 +3222,7 @@ function tickSeasonalWorkspace(){
  }
 }
 const featureDefs=[
- ['circle_home','Overview'],['manage_faction','Overview'],['stats_all','Members'],['circle_member','Member intel'],['circle_summary','Faction reports'],['circle_development','Growth & review'],['circle_resources','Resources'],['circle_oc','OC intel'],['my_oc','My OC'],['objectives','Today'],['personal','My activity'],['development','My growth'],['leaderboard','Rankings'],['competitions','Competitions'],['seasonal','Christmas'],['reports','War intel'],['case_management','Cases']
+ ['circle_home','Overview'],['manage_faction','Overview'],['stats_all','Members'],['circle_member','Member intel'],['circle_summary','Faction reports'],['war_history','War comparisons'],['circle_development','Growth & review'],['circle_resources','Resources'],['circle_oc','OC intel'],['my_oc','My OC'],['objectives','Today'],['personal','My activity'],['development','My growth'],['leaderboard','Rankings'],['competitions','Competitions'],['seasonal','Christmas'],['reports','War intel'],['case_management','Cases']
 ];
 let featureEpoch=0,activeFeature=null,historyDays=1,historyYesterday=false,rosterDays=1,objectivePeriod='today',rankPeriod='yesterday';let restoreWorkspaceRefreshFocus=false;
 let casePlayer=null,caseFilter='open',caseQuery='',intelPlayer='';
@@ -3239,6 +3240,7 @@ function allowedFeature(k){
  if(k==='inbox')return false; // Retired messaging surface; old routes must stay inaccessible.
  if(!session?.token||session.expires<=Date.now())return false;
  if(k==='my_oc')return verified?.permissions?.includes('personal')===true;
+ if(k==='war_history')return canViewWarReadiness(verified);
  if(k==='circle_summary')return innerCircleMember(verified)&&['stats_all','activity_all','reports','review'].every(p=>verified.permissions?.includes(p));
  if(k==='circle_member')return innerCircleMember(verified)&&verified.permissions?.includes('stats_all')&&verified.permissions?.includes('activity_all');
  if(k==='circle_home')return innerCircleMember(verified)&&verified.permissions?.includes('stats_all')&&verified.permissions?.includes('activity_all');
@@ -4038,7 +4040,7 @@ function fsTaskGroups(available){
  ['Warfare','reports','#f87171',['reports']],
  ['Organised crime','circle_oc','#c084fc',['my_oc','circle_oc']],
  ['Competitions & events','competitions','#fbbf24',['competitions','seasonal']],
- ['Reports','circle_summary','#2dd4bf',['circle_summary']],
+ ['Reports','circle_summary','#2dd4bf',['circle_summary','war_history']],
  ['Management','manage_faction','#a5b4fc',['manage_faction','case_management']]
  ];
  const groups=definitions.map(([label,icon,colour,keys])=>[label,icon,colour,keys.filter(k=>byKey.has(k)).map(k=>{used.add(k);return [k,byKey.get(k)]})]).filter(g=>g[3].length);
@@ -6631,7 +6633,7 @@ function renderStrategicWar(host,auth,fresh){
  void load();
 }
 
-function renderHistoricalWarComparison(parent,auth,fresh){
+function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
  const panel=make('details',null,parent,'sx-card fs-war-comparison');
  make('summary','War intelligence / compare all wars',panel);
  const header=make('div',null,panel,'sx-row'),range=make('select',null,header);
@@ -6745,6 +6747,7 @@ function renderHistoricalWarComparison(parent,auth,fresh){
   finally{if(token===serial){loading=false;refresh.disabled=false;range.disabled=false;}}
  }
  range.onchange=()=>void load();panel.ontoggle=()=>{if(panel.open)void load();else{serial++;loading=false;refresh.disabled=false;range.disabled=false;wars=[];cursor=null;started=false;selected=null;body.replaceChildren();status.textContent='Open to load the completed war comparison.';}};
+ if(auto){panel.open=true;void load();}
 }
 
 function renderCompletedWarArchive(parent,auth,fresh){
@@ -6863,10 +6866,8 @@ function renderWarIntel(output,data,auth,fresh){
   panel.ontoggle=()=>void load();
   if(auto){panel.open=true;void load()}
  };
- if(canViewWarReadiness(verified))renderHistoricalWarComparison(output,auth,fresh);
  if(strategic){
   const phase=make('div',null,output,'sx-card fs-circle-phase'),main=make('div',null,phase);phase.style.setProperty('--fs-tile-accent',phaseColor(data.phase?.phase));make('p','CURRENT FACTION PHASE',main,'sx-caption');const state=make('strong',phaseName(data.phase?.phase),main,'sx-number');state.style.color=phaseColor(data.phase?.phase);make('div',data.phase?.warId?'Ranked war #'+data.phase.warId:'No verified active ranked war',phase,'sx-caption');
-  if(canViewWarReadiness(verified))renderCompletedWarArchive(output,auth,fresh);
   renderStrategicWar(output,auth,fresh);
  }
  make('h3','Leadership briefing',output);
@@ -9157,6 +9158,7 @@ async function selectFeature(k,force=false){
  const headingFocused=previousFeature===k&&restoreWorkspaceRefreshFocus;restoreWorkspaceRefreshFocus=false;
  if(headingFocused)refreshControl.focus({preventScroll:true});
  if(k==='seasonal'){renderSeasonalPreparation(featureBody,fresh);return}
+ if(k==='war_history'){renderHistoricalWarComparison(featureBody,auth,fresh,true);renderCompletedWarArchive(featureBody,auth,fresh);return}
  syncChristmasDashboardHint();
  if(k==='circle_member'){
   const controls=make('div',null,featureBody,'sx-card fs-member-lookup');
