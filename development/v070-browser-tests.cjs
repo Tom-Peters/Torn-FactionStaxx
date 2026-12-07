@@ -6,6 +6,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require('playwright');
 const source=fs.readFileSync(path.join(__dirname,'FactionStaxx-0.7.0-candidate.js'),'utf8');
+const version=source.match(/^\/\/ @version\s+(\S+)$/m)?.[1];assert(version,'candidate metadata version');assert(source.includes("const fsVersion='"+version+"';"),'visible version must match metadata');
 function extract(a,b){const i=source.indexOf(a),j=source.indexOf(b,i+1);assert(i>=0&&j>i,'Missing candidate section '+a);return source.slice(i,j);}
 const shell=extract('// FactionStaxx 0.7.0 candidate UI shell.','function canViewWarReadiness(member){');
 const permissions=extract('function allowedFeature(k){','function openCircleMember(')+extract('function canViewWarReadiness(member){','function renderStackingCommand(')+extract('function innerCircleMember(member){','function innerCircleStart(')+extract('function warMode(w,now=Date.now()){','function freshWarResources(');
@@ -37,9 +38,41 @@ permissions,shell,
 "window.addEventListener('popstate',fsUiPop);",
 "window.fixture={setRole:(groups,grants,active=false)=>{verified={id:123,groups,permissions:grants,competitionsEnabled:true,war:{warId:7,opponentId:9,phase:active?'war':'recovery'}};fsUiSyncOwner();return fsUiGo(fsUiLanding(null),true);},openHistory:fsUiEnterHistory,route:()=>fsUiRoute?.key,allowed:fsUiAllowed,seed:()=>fsUiIndexRows('circle_member',[{id:987,name:'Private Fixture Member'}]),matches:q=>fsUiSearchMatches(q),stack:()=>fsUiStack.length,marker:()=>fsUiMarker,go:r=>fsUiGo(r),cprReads:()=>cprReads,settings:()=>({cpr:!fsCPRPanel.hidden,discord:!fsDiscordPanel.hidden,tab:fsUiRoute?.tab,cprReads,discordReads,fsCPRRequest,fsDiscordRequest}),phase:(phase,startAt,warId=7)=>{verified.war={warId,opponentId:9,phase,startAt};return fsUiTickPhase();}};"
 ].join('\n');
+async function testWholeScript(browser){
+ const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+ try{
+  const page=await context.newPage(),errors=[],outbound=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>{if(r.request().url()==='https://fixture.invalid/torn')return r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main>Offline Torn fixture</main>'});outbound.push(r.request().url());return r.abort();});
+  await page.addInitScript(()=>{window.GM_getValue=(k,d)=>d;window.GM_setValue=()=>{};window.GM_deleteValue=()=>{};window.GM_xmlhttpRequest=()=>{throw new Error('Unexpected GM network request in disconnected fixture');};});
+  await page.goto('https://fixture.invalid/torn');
+  await page.addScriptTag({content:source});
+  const root=page.locator('#factionstaxx-root');
+  await root.waitFor({state:'attached'});
+  const launcher=root.locator('.sx-launch');
+  assert.equal(await launcher.getAttribute('title'),'FactionStaxx '+version);
+  await launcher.click();
+  const panel=root.locator('.sx-panel');
+  await panel.waitFor({state:'visible'});
+  await root.getByText('API key required',{exact:true}).waitFor({state:'visible'});
+  const key=root.locator('input[placeholder="Paste your 16-character Torn API key"]');
+  await key.waitFor({state:'visible'});
+  assert.equal(await key.inputValue(),'','no key in disconnected fixture');
+  assert.equal(await root.locator('.fs-ui-nav').count(),0,'no verified navigation in disconnected fixture');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>document.querySelector('#factionstaxx-root .sx-panel').hidden);
+  await page.addScriptTag({content:source});
+  assert.equal(await root.count(),1,'duplicate mount prevented');
+  await page.waitForTimeout(1200);
+  assert.deepEqual(errors,[],'whole userscript boot errors');
+  assert.deepEqual(outbound,[],'unexpected outbound requests');
+  console.log('PASS whole userscript '+version+' disconnected boot, visible version, setup, Escape and duplicate-mount protection');
+ }finally{await context.close();}
+}
 async function run(){
  const browser=await chromium.launch({headless:true});
  try{
+ await testWholeScript(browser);
  for(const viewport of [{width:320,height:700},{width:390,height:844},{width:1200,height:900}]){
   const mobile=viewport.width<760,context=await browser.newContext({viewport,hasTouch:mobile,isMobile:mobile});
   const page=await context.newPage();
