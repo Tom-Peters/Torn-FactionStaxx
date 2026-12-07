@@ -111,3 +111,33 @@ assert(s.includes("input.setAttribute('aria-label','Search FactionStaxx')"));
 assert(s.includes("results.setAttribute('aria-live','polite')"));
 assert(s.includes("if(!live()||!fsUiRouteAllowed(r))return;"));
 console.log('PASS directory scope, responsive rows, selected state, semantic heading and search safeguards');
+
+// Beta 42: direct action access without automatic background reads and compact phase-aware shortcuts.
+const quickSource=extract('function fsUiQuickRoutes(', 'function fsUiPaintNav(');
+const quickRoutes=new Function('fsUiAllowed','innerCircleMember','verified',quickSource+';return fsUiQuickRoutes();');
+let allowed=new Set(['objectives','my_oc','development','seasonal','competitions','personal']);
+assert.equal(quickRoutes(k=>allowed.has(k),()=>false,{}).join(','),'objectives,my_oc,development,seasonal');
+allowed=new Set(['@war','personal','stats_all','competitions','my_oc','objectives']);
+assert.equal(quickRoutes(k=>allowed.has(k),()=>true,{}).join(','),'@war,personal,stats_all,competitions');
+assert.equal(quickRoutes(()=>false,()=>false,{}).length,0);
+const homeSource=extract('function fsUiDrawHome(', 'function fsUiShowSettingsTab(');
+const homeCheck=new Function(homeSource+String.raw`
+const featureBody={children:[],replaceChildren(){this.children=[]}};
+const verified={war:{}},fsUiRoute={key:'@home'},fsUiLabels={};let valid=true,opened=0,navigated=0;
+const fsUiPhaseLabel=()=> 'Normal',fsUiPhaseTiming=()=> 'No change',phaseColor=()=> '',warMode=()=> 'normal',fsUiValid=()=>valid,fsUiAllowed=k=>valid&&k==='my_oc',fsUiQuickRoutes=()=>['my_oc'],fsUiGo=()=>navigated++,fsUiActions=()=>opened++;
+function make(tag,text,parent,cls){const n={tag,text,cls,children:[],attrs:{},style:{},dataset:{},setAttribute(k,v){this.attrs[k]=v}};parent.children.push(n);return n;}
+function button(text,parent,action,cls){const b=make('button',text,parent,cls);b.action=action;return b;}
+function link(text,url,parent){return make('a',text,parent);}
+fsUiDrawHome();
+const action=featureBody.children.find(n=>n.cls==='fs-ui-home-action'),grid=featureBody.children.find(n=>n.cls?.includes('fs-ui-quick-list'));
+if(opened||!action||action.attrs['aria-label']!=='Open Action Centre')throw Error('Action Centre must be directly accessible, not auto-loaded');
+action.action();if(opened!==1)throw Error('Action Centre shortcut failed');
+grid.children[0].action();if(navigated!==1)throw Error('Quick route failed');
+valid=false;action.action();grid.children[0].action();if(opened!==1||navigated!==1)throw Error('Revoked access must block home shortcuts');
+return true;
+`);
+assert(homeCheck());
+const homeStyle=JSON.parse(s.match(/\/\/ Beta 42: action-first home[^\n]*\nfsUiTypography\.textContent\+=("(?:[^"\\]|\\.)*");/)[1]);
+assert(homeStyle.split('\n').every(l=>l.startsWith('#factionstaxx-root[data-open=true] .sx-panel ')));
+assert(homeStyle.includes('min-height:64px!important'));
+console.log('PASS home shortcut ordering, direct Action Centre, permission rechecks and scoped styling');
