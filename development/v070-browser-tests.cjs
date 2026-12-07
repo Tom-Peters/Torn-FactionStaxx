@@ -166,6 +166,17 @@ async function run(){
   assert.equal(await page.evaluate(()=>window.fixture.route()),'personal','overlay back retains workspace');
   assert.equal(await page.locator('#workspace').isVisible(),true,'workspace visible again on Back');
   assert.equal(await page.locator('.fs-ui-related-strip').isVisible(),true,'related tools restored after search');
+  const relatedGrowth=page.locator('.fs-ui-related-strip').getByRole('button',{name:'Open My growth'});
+  if(await relatedGrowth.count()){
+   await relatedGrowth.click();await page.waitForFunction(()=>window.fixture.route()==='development');
+   assert.equal(await page.evaluate(()=>window.fixture.stack()),2,'related link records one workspace');
+   await page.goBack();await page.waitForFunction(()=>window.fixture.route()==='personal');
+   assert.equal(await page.evaluate(()=>window.fixture.stack()),1,'native Back restores related link origin');
+  }
+  await page.getByRole('button',{name:'All tools',exact:true}).click();
+  await all.getByRole('button',{name:'My activity',exact:true}).click();
+  assert.equal(await page.locator('.fs-ui-overlay').count(),0,'current workspace selection only dismisses directory');
+  assert.equal(await page.evaluate(()=>window.fixture.stack()),1,'current workspace selection adds no history');
   await page.locator('#workspace').evaluate(n=>{const d=document.createElement('dl');d.className='fs-readable-metrics';const c=document.createElement('div');c.innerHTML='<dt>Recorded evidence</dt><dd>Unknown</dd>';d.append(c);n.append(d);});
   assert.equal(await page.locator('.fs-readable-metrics>div').evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)','evidence uses flat metrics without nested tiles');
   assert.equal(await page.locator('.fs-readable-metrics dd').textContent(),'Unknown','unknown evidence remains explicit');

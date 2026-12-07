@@ -51,3 +51,6 @@ for(const token of ['fs-comp-personal-summary','Competition standings','fs-oc-fi
 
 // Beta 35: scoped navigation and grouped administrative controls.
 for(const token of ['fs-settings-jump','Settings sections','fs-discord-link-status','Discord service health','fs-discord-destination-fields','fs-management-workspace','fs-seasonal-overview-metrics'])assert(s.includes(token),'Missing workspace component '+token);
+
+// Beta 36: all competition navigation entry points share the same permission and history checks.
+for(const token of ["function navigateCompetition(key)","!tabs.some(t=>t[0]===key)","()=>navigateCompetition('history')","()=>navigateCompetition('create')","fsUiSame(fsUiSnapshot(),r)"])assert(s.includes(token),'Missing navigation guard '+token);
