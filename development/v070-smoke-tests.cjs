@@ -4,6 +4,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const s=fs.readFileSync(path.join(__dirname,'FactionStaxx-0.7.0-candidate.js'),'utf8');
 new Function(s);
+const explainStart=s.indexOf('function fsUiExplain('),explainEnd=s.indexOf('function fsReadableNotes(',explainStart);
+const makeNote=(tag,text,parent,cls)=>{const n={tag,text,cls,children:[]};parent?.children.push(n);return n;};const explain=new Function('make',s.slice(explainStart,explainEnd)+';return fsUiExplain;')(makeNote);const noteRoot={children:[]};const explained=explain(noteRoot,'Method','Important limitation',['Rule 1','Rule 2']);if(explained.note.text!=='Important limitation'||explained.detail.tag!=='details'||explained.detail.children[1].children.length!==2)throw Error('Explanation structure');console.log('PASS visible evidence summary and expandable methodology');
 const typography=JSON.parse(s.match(/fsUiTypography\.textContent=("(?:[^"\\]|\\.)*");/)[1]);
 if(!typography.includes('font-size:20px!important')||!typography.includes('font-size:12px!important')||!typography.includes('font-variant-numeric:tabular-nums')||!typography.includes('.fs-metric-note:empty'))throw Error('Typography hierarchy missing');
 if(typography.split('\n').filter(l=>l.trim().startsWith('#')).some(l=>!l.trim().startsWith('#factionstaxx-root[data-open=true] .sx-panel')))throw Error('Typography leaked outside application');
