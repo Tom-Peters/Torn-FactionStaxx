@@ -149,3 +149,14 @@ const workspaceStyle=JSON.parse(s.match(/\/\/ Beta 43: flat shared workspace hea
 assert(workspaceStyle.split('\n').every(l=>l.startsWith('#factionstaxx-root[data-open=true] .sx-panel ')));
 for(const token of ['.fs-workspace-toolbar>[role=heading]','.fs-toolbar-actions>button','.fs-ui-workspace-picker>select','[aria-current=page]',':focus-visible','min-height:44px!important','min-width:0'])assert(workspaceStyle.includes(token),token);
 console.log('PASS restored personal shortcut and scoped responsive workspace controls');
+
+// Beta 44: opt-in information density, without flattening interactive cards.
+const evidenceStyle=JSON.parse(s.match(/\/\/ Beta 44: compact read-only evidence groups[^\n]*\nfsUiTypography\.textContent\+=("(?:[^"\\]|\\.)*");/)[1]);
+assert(evidenceStyle.split('\n').every(l=>l.startsWith('#factionstaxx-root[data-open=true] .sx-panel ')));
+assert(evidenceStyle.includes('.fs-ui-evidence-grid>.fs-metric-card:not(button)'));
+assert(evidenceStyle.includes('.fs-ui-evidence-grid>button.fs-metric-card{min-height:44px!important'));
+assert(evidenceStyle.includes('.fs-ui-evidence-grid>.fs-ui-status{grid-column:1/-1}'));
+assert(evidenceStyle.includes('minmax(min(100%,132px),1fr)'));
+for(const label of ['Seasonal archive summary','Member evidence summary','Historical report coverage','War comparison evidence','Captured combat totals','Captured organised crime totals'])assert(s.includes("setAttribute('aria-label','"+label+"')"),label);
+assert(s.includes("'fs-ui-evidence-row'"));
+console.log('PASS scoped compact evidence grids, accessible group labels, full-width statuses and separate interactive cards');
