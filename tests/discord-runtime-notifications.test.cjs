@@ -56,3 +56,29 @@ test('automatic controls are visible above chain settings and safely disabled wi
  assert.equal(partial.runtimeControls.activityEnabled.checked,true);
  assert.equal(partial.runtimeControls.activityEnabled.disabled,true);
 });
+
+test('extended Discord controls only save supported fields and preserve member opt-in explanations',()=>{
+ const start=panel.indexOf("   const extendedPanel=make('section',null,panel,'fs-admin-block');");
+ const end=panel.indexOf("   make('h3','Notification schedules (TCT)',panel);",start);
+ assert.ok(start>=0&&end>start);
+ const run=new Function('data','timings','deployment','panel','make',panel.slice(start,end)+'\nreturn {extendedControls,extendedValues};');
+ const keys=['inactivityEnabled','membershipEnabled','defenceEnabled','capFollowupEnabled','finalStackingEnabled'];
+ const flags=['inactivity','membership','defence','capFollowup','finalStacking'];
+ const render=data=>{
+  const nodes=[];
+  const make=(tag,text,parent,cls)=>{const n={tag,text,parent,cls,addEventListener(){}};nodes.push(n);return n};
+  return {...run(data,data.timings||{},data.priorityDeployment,{},make),nodes};
+ };
+ const old=render({});
+ assert.deepEqual(old.extendedValues(),{});
+ for(const k of keys){assert.equal(old.extendedControls[k].disabled,true);assert.equal(old.extendedControls[k].indeterminate,true);}
+ const partial=render({timings:{inactivityEnabled:false},extendedDeployment:{inactivity:true},priorityDeployment:{routeApproved:true}});
+ assert.deepEqual(partial.extendedValues(),{inactivityEnabled:false});
+ const current=render({timings:Object.fromEntries(keys.map(k=>[k,true])),extendedDeployment:Object.fromEntries(flags.map(k=>[k,true])),priorityDeployment:{routeApproved:false}});
+ assert.ok(current.nodes.some(n=>n.text==='Enabled - channel approval required'));
+ assert.ok(current.nodes.some(n=>n.text==='Enabled - delivery not verified'));
+ assert.ok(current.nodes.some(n=>n.text?.includes('each member to opt in')));
+ current.extendedControls.capFollowupEnabled.checked=false;
+ assert.deepEqual(current.extendedValues(),Object.fromEntries(keys.map(k=>[k,k!=='capFollowupEnabled'])));
+ assert.ok(panel.includes('...extendedValues()'));
+});
