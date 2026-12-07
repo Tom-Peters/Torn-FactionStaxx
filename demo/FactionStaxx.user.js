@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Demo
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.44
+// @version      0.7.0-beta.45
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.44';
+const fsVersion='0.7.0-beta.45';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -4575,6 +4575,19 @@ function fsUiDrawHome(){
  const action=button(null,featureBody,()=>{if(fsUiValid()&&fsUiRoute?.key==='@home')fsUiActions();},'fs-ui-home-action');
  const actionText=make('span',null,action);make('strong','Action Centre',actionText);make('small','Outstanding tasks, verification and reminders',actionText);make('span','Open',action,'fs-ui-home-action-open');
  action.setAttribute('aria-label','Open Action Centre');
+
+ // Show only already captured, permission-verified priorities; no new requests from Home.
+ const briefing=fsUiBriefingRows();
+ if(briefing.length){
+  make('h3','Faction briefing',featureBody,'fs-ui-home-section');
+  const known=briefing.filter(r=>Number.isFinite(r.value?.n)),urgent=known.filter(r=>r.value.n>0);
+  for(const r of urgent.slice(0,3)){
+   const b=button(null,featureBody,()=>{if(fsUiValid()&&fsUiRoute?.key==='@home'&&fsUiAllowed(r.key)&&fsUiActionValue(r.source,r.id)?.n>0)void fsUiGo({key:r.key,tab:r.tab,prepare:r.prepare});},'fs-ui-action-row');
+   const left=make('span',null,b);make('strong',r.label,left);make('small',r.value.note,left,'sx-caption');make('strong',fmt(r.value.n),b,'sx-warn');
+  }
+  const detail=urgent.length>3?(urgent.length-3)+' more priority categories in Action Centre.':urgent.length?'Open Action Centre for the complete review.':known.length===briefing.length?'No outstanding actions in the captured checks.':'Open Action Centre to check outstanding actions.';
+  make('p',detail+(known.length<briefing.length?' Some checks are not verified.':''),featureBody,'sx-caption');
+ }
  const routes=fsUiQuickRoutes();
  if(routes.length){
   make('h3','Quick tools',featureBody,'fs-ui-home-section');
@@ -4584,6 +4597,19 @@ function fsUiDrawHome(){
  }
  make('h3','Open in Torn',featureBody,'fs-ui-home-section');
  const quick=make('div',null,featureBody,'fs-ui-native-links');link('Gym','gym.php',quick);link('Faction','factions.php?step=your&type=1',quick);
+}
+
+function fsUiBriefingRows(now=Date.now()){
+ const defs=[
+  {id:'cases-due',label:'Leadership cases due',source:'case_management',key:'case_management',prepare:()=>{caseFilter='due';caseQuery='';}},
+  {id:'oc-ready',label:'OC ready for review',source:'circle_oc',key:'circle_oc',tab:'ready'},
+  {id:'oc-open',label:'Unfilled OC positions',source:'circle_oc',key:'circle_oc',tab:'open'},
+  {id:'comp-pending',label:'Competitions awaiting verification',source:'competitions',key:'competitions',tab:'history'},
+  {id:'member-review',label:'Members needing review',source:'circle_development',key:'circle_development',prepare:()=>{circleReviewMode='attention';circleReviewQuery='';}},
+  {id:'member-gaps',label:'Member evidence gaps',source:'circle_development',key:'circle_development',prepare:()=>{circleReviewMode='gaps';circleReviewQuery='';}},
+  {id:'discord',label:'My Discord verification',source:'discord-personal',key:'@settings',tab:'discord'}
+ ];
+ return defs.filter(r=>fsUiAllowed(r.key)&&fsUiActionSourceAllowed(r.source)).map(r=>({...r,value:fsUiActionValue(r.source,r.id,now)}));
 }
 
 function fsUiShowSettingsTab(tab,restore=false){

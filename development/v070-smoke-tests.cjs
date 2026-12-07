@@ -174,3 +174,14 @@ assert.equal(briefingModel(()=>false,()=>true,()=>{throw Error('Unauthorised cac
 assert(homeSource.includes('urgent.slice(0,3)'));
 assert(!homeSource.includes('fsUiReadActionSource('));
 console.log('PASS cached briefing permission gates and unknown evidence');
+
+// Beta 46: decision-first war comparison, explicitly retaining evidence coverage and ties.
+const focusSource=extract('function fsUiWarFocus(', 'function renderHistoricalWarComparison(');
+const warFocus=new Function(focusSource+';return fsUiWarFocus;')();
+const focusMember=(id,name,hits,score,given,known=2)=>({id,name,stats:{officialHits:{value:hits,known},officialScore:{value:score,known},given:{value:given,known}}});
+const focusRows=warFocus([focusMember(1,'Zed',12,40,null),focusMember(2,'Ada',12,30,3),focusMember(3,'Unknown',null,null,null,0)]);
+assert.equal(focusRows[0].member.id,2);assert.equal(focusRows[0].ties,2);assert.equal(focusRows[0].known,2);assert.equal(focusRows[0].total,3);
+assert.equal(focusRows[1].member.id,1);assert.equal(focusRows[2].member.id,2);assert.equal(focusRows[2].known,1);
+assert.equal(warFocus([])[0].member,null);assert.equal(warFocus([focusMember(4,'Zero',0,0,0)])[2].member,null);
+assert(s.includes("if(view==='overview'&&!query)"));assert(s.includes("if(live())showMember(p);"));
+console.log('PASS war overview captured priorities, ties and incomplete evidence');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.45
+// @version      0.7.0-beta.46
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.45';
+const fsVersion='0.7.0-beta.46';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -7261,6 +7261,17 @@ function fsHistoricalWarTrends(byWar,wars){
  if(complete(given)&&given.filter(v=>v>0).length>=2)flags.push('Repeated captured concessions');
  return {attackTrend,scoreTrend,flags,officialKnown:known(hits),scoreKnown:known(scores),netKnown:known(net),givenKnown:known(given),recentCount:recent.length,comparisonCount:recent.length+prior.length};
 }
+// Rank only finite captured observations; retain coverage and ties rather than inventing a winner.
+function fsUiWarFocus(members){
+ const defs=[['officialHits','Most official attacks'],['officialScore','Highest official score'],['given','Most captured points conceded']];
+ return defs.map(([key,label])=>{
+  const known=members.filter(p=>Number.isFinite(p.stats?.[key]?.value)&&p.stats[key].known>0);
+  if(!known.length)return {key,label,member:null,ties:0,known:0,total:members.length};
+  const max=Math.max(...known.map(p=>p.stats[key].value));
+  const leaders=known.filter(p=>p.stats[key].value===max).sort((a,b)=>a.name.localeCompare(b.name)||a.id-b.id);
+  return {key,label,member:max>0?leaders[0]:null,value:max,ties:max>0?leaders.length:0,known:known.length,total:members.length};
+ });
+}
 function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
  const panel=make('details',null,parent,'sx-card fs-war-comparison fs-history-report');
  make('summary','War comparison report',panel);
@@ -7364,6 +7375,21 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
    }
    if(view==='wars'){drawWarHistory(results);return;}
    if(view!=='timeline'){
+   if(view==='overview'&&!query){
+    make('h3','Performance at a glance',results);
+    const focus=make('div',null,results,'fs-history-war-list');
+    for(const row of fsUiWarFocus(members)){
+     const card=make('div',null,focus,'fs-history-war-row');
+     const heading=make('div',null,card,'fs-history-war-head');make('strong',row.label,heading);make('small',row.known+'/'+row.total+' members with data',heading,'sx-caption');
+     if(row.member){
+      const p=row.member,metric=p.stats[row.key],b=button(null,card,()=>{if(live())showMember(p);},'fs-ui-action-row');
+      const left=make('span',null,b);make('strong',p.name+(row.ties>1?' (+'+(row.ties-1)+' tied)':''),left);make('small',metric.known+'/'+list.length+' wars with evidence',left,'sx-caption');
+      make('strong',num(row.value),b,row.key==='given'?'sx-warn':'');
+      b.setAttribute('aria-label','Open '+p.name+' war history');
+     }else make('p',row.known?'No positive recorded total':'Evidence unavailable',card,'sx-caption');
+    }
+    make('p','Ranked by known totals in the selected wars, not equal coverage. Captured concessions are a review prompt, not proof of avoidable exposure.',results,'sx-caption');
+   }
    make('h3','Member rankings',results);
    const columns={
     overview:[['officialHits','Hits'],['officialScore','Score'],['given','Given'],['net','Net']],
