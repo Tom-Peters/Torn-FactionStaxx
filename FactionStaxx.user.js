@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.68
+// @version      0.6.69
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.69: Decision-focused member intelligence overview and readable detail views.
 // Release 0.6.68: Search and select current faction members directly in Member intel.
 // Release 0.6.67: Show automatic Discord controls and missing-backend diagnostics.
 // Release 0.6.66: Discord activity and priority notification settings.
@@ -55,7 +56,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.68';
+const fsVersion='0.6.69';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -9494,7 +9495,7 @@ async function selectFeature(k,force=false){
    if(allowedFeature('reports'))button('Combat history',actions,()=>{if(fresh()){intelPlayer=String(player);void selectFeature('reports')}});
    if(allowedFeature('circle_development'))button('Growth review',actions,()=>{if(fresh()){circleReviewMode='all';circleReviewQuery=String(player);void selectFeature('circle_development')}});
    if(allowedFeature('case_management'))button('Cases',actions,()=>{if(fresh()){caseFilter='all';caseQuery=String(player);void selectFeature('case_management')}});
-   renderProfileSections(output,data,me,player,circleMemberDays,()=>{if(fresh()){caseFilter='all';caseQuery=String(player);void selectFeature('case_management')}});
+   renderProfileSections(output,data,me,player,circleMemberDays,()=>{if(fresh()){caseFilter='all';caseQuery=String(player);void selectFeature('case_management')}},true);
    return;
   }
   if(k==='circle_summary'){
@@ -10105,9 +10106,97 @@ function fsProfileEvidenceNotes(parent,items){
  const section=make('section',null,parent,'fs-profile-evidence-notes');make('h4','Evidence notes',section);
  const list=make('ul',null,section);for(const item of items)make('li',item,list);return section;
 }
-function renderProfileSections(output,data,me,player,daysRange,openCases){
+memberPolish.textContent+=`
+#factionstaxx-root .fs-intel-dashboard{display:block;min-width:0;color:#e8f6ff}
+#factionstaxx-root .fs-intel-dashboard [hidden]{display:none!important}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-tabs{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:5px!important;margin:8px 0!important;padding:0!important}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-tabs button{font-size:13px!important;min-height:42px!important;white-space:normal;line-height:1.2!important}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-tabs button[aria-pressed=true]{background:#154c69!important;border-color:#38bdf8!important;color:#fff!important}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:7px 0 12px}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-metric{background:#132a40;border:1px solid #35516a;border-radius:8px;padding:10px;min-width:0}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-metric span{display:block;font-size:12px;color:#c5d8e8;line-height:1.3}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong{display:block;font-size:21px;line-height:1.2;margin:5px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;color:#f0f8ff}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong[data-tone=good]{color:#6ee7a0}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong[data-tone=unknown]{color:#b5c6d5}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-metric small{display:block;font-size:11px;color:#b5c6d5;line-height:1.3}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-view h3{font-size:17px!important;color:#f0f8ff!important;margin:14px 0 6px!important;line-height:1.3}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-view h4{font-size:14px!important}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-view .sx-caption{font-size:12px!important;color:#b8cddd!important;line-height:1.35!important}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-focus{background:#142c42;border:1px solid #3b5971;border-left:3px solid #38bdf8;border-radius:7px;padding:9px 10px;margin:7px 0}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-focus[data-tone=warn]{border-left-color:#fbbf24}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-focus strong{font-size:14px;color:#f0f8ff}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-focus p{font-size:13px;line-height:1.4;margin:4px 0!important;color:#d4e4ef}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-focus button{font-size:12px!important;margin-top:4px}
+#factionstaxx-root .fs-intel-dashboard .fs-profile-facts dt,#factionstaxx-root .fs-intel-dashboard .fs-profile-compare :is(th,td){font-size:12px!important;line-height:1.35!important}
+#factionstaxx-root .fs-intel-dashboard .fs-profile-facts dd{font-size:15px!important;line-height:1.3}
+#factionstaxx-root .fs-intel-dashboard .fs-profile-fold>summary{font-size:13px!important;min-height:36px!important}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-day-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:7px 0}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-day{padding:5px 2px;border:1px solid #486176;border-radius:5px;text-align:center;font-size:11px;line-height:1.3;color:#c5d8e8;background:#172b3d}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-day[data-state=trained]{background:#163b30;border-color:#4b9c77;color:#9af2ba}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-day[data-state=zero]{background:#362f23;border-color:#94763c;color:#f5d58a}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-day strong{display:block;font-size:13px}
+@media(max-width:359px){#factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong{font-size:18px}#factionstaxx-root .fs-intel-dashboard .fs-intel-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+`;
+function fsIntelOverview(parent,data,daysRange,access,go){
+ const metricGrid=make('div',null,parent,'fs-intel-grid');
+ const tile=(label,value,note,tone='normal')=>{const c=make('div',null,metricGrid,'fs-intel-metric');make('span',label,c);const v=make('strong',value,c);v.dataset.tone=tone;make('small',note,c)};
+ const focus=[];
+ const today=Math.floor(Date.now()/86400000)*86400;
+ if(access.activity){
+  const days=Array.isArray(data.activity)?data.activity:[],pattern=trainingPattern(days,today,daysRange),coverage=trainingCoverage(days,today,daysRange);
+  const totals=key=>{const known=fsProfileDailyRows(days,today,daysRange,key).filter(r=>Number.isFinite(r.value));return {n:known.length,total:known.reduce((sum,r)=>sum+r.value,0)}};
+  const gym=totals('gym'),hits=totals('hits'),xanax=totals('xanax'),war=totals('warE');
+  tile('Gym energy',gym.n?fmt(gym.total)+' E':'Unknown',gym.n+' / '+daysRange+' days observed',gym.n?'good':'unknown');
+  tile('Days trained',pattern.observed?pattern.trained+' / '+pattern.observed:'Unknown','Observed days, not all days',pattern.observed?'normal':'unknown');
+  tile('Hits recorded',hits.n?fmt(hits.total):'Unknown',hits.n+' / '+daysRange+' days observed',hits.n?'normal':'unknown');
+  tile('Xanax recorded',xanax.n?fmt(xanax.total):'Unknown',xanax.n+' / '+daysRange+' days observed',xanax.n?'normal':'unknown');
+  tile('War energy',war.n?fmt(war.total)+' E':'Unknown',war.n+' / '+daysRange+' days observed',war.n?'normal':'unknown');
+  tile('Training evidence',(coverage.completed-coverage.unknown)+' / '+coverage.completed,'Completed days with evidence',coverage.unknown?'unknown':'normal');
+  if(coverage.unknown)focus.push(['Training evidence incomplete',coverage.unknown+' completed day(s) have insufficient evidence. Check sync before assessing inactivity.','training','warn']);
+  if(coverage.zeroRun>=2)focus.push(['Check recent training',coverage.zeroRun+' consecutive completed days with no increase in both gym counters. Confirm context before taking action.','training','warn']);
+  make('h3','Last 7 days of training',parent);
+  const strip=make('div',null,parent,'fs-intel-day-strip');
+  for(let day=today-6*86400;day<=today;day+=86400){
+   const samples=days.filter(d=>d?.recorded&&d.day===day);
+   const state=samples.some(d=>d.gym>0||d.trains>0)?'trained':samples.some(d=>d.gym===0&&d.trains===0)?'zero':'unknown';
+   const cell=make('div',null,strip,'fs-intel-day');cell.dataset.state=state;const label=new Date(day*1000).toISOString().slice(8,10);make('span',day===today?'Today':label,cell);make('strong',state==='trained'?'Yes':state==='zero'?'0':'?',cell);cell.setAttribute('aria-label',new Date(day*1000).toISOString().slice(0,10)+': '+(state==='trained'?'Training observed':state==='zero'?'Counters unchanged':'Insufficient evidence'));
+  }
+  make('p','Yes = trained · 0 = counters unchanged · ? = unknown. Today is partial.',parent,'sx-caption');
+ }
+ if(access.stats){
+  const model=profileStatModel(data.stats,data.gymGains),health=gymHealthLabel(data.gymGains?.health);
+  tile('Battle stats',Number.isFinite(model.total)?fmt(model.total):'Unknown',model.evidence.label,model.total===null?'unknown':'normal');
+  tile('Logged stat gains',Number.isFinite(model.gain)?'+'+fmt(model.gain):'Unknown',health.label,model.gain===null?'unknown':'good');
+  if(model.evidence.key==='unknown'||model.evidence.key==='stale')focus.push(['Battle stat reading '+(model.evidence.key==='unknown'?'unavailable':'out of date'),model.evidence.label+'. Check the member’s verified stat sync.','training','warn']);
+  if(health.key!=='captured')focus.push(['Gym log sync',health.label+'. Check log sharing and sync status before comparing growth.','training','warn']);
+ }
+ if(access.objectives){
+  const o=data.objectives||{},fields=o.phase!=='war'&&Array.isArray(o.fields)?o.fields.filter(f=>Number.isFinite(f.target)&&f.target>0):[],met=fields.filter(f=>f.met===true).length;
+  tile('Today’s targets',o.phase==='war'?'Paused':fields.length?met+' / '+fields.length:'Unknown',o.phase==='war'?'Ranked war':fields.length?'Recorded as met':'No eligible targets available',fields.length&&met===fields.length?'good':'normal');
+  if(o.absent&&showAbsenceApprovals)focus.push(['Approved absence','Consider the approved absence when reviewing contribution.','today','normal']);
+ }
+ if(!metricGrid.children.length)metricGrid.hidden=true;
+ make('h3','Leadership focus',parent);
+ if(!focus.length)make('p','No specific evidence or sync warnings identified here. Review the available activity before assessing performance.',parent,'sx-caption');
+ for(const [title,detail,tab,tone] of focus){const row=make('div',null,parent,'fs-intel-focus');row.dataset.tone=tone;make('strong',title,row);make('p',detail,row);button(tab==='training'?'View training':'View today',row,()=>go(tab))}
+ make('p','Selected period: '+daysRange+' days. Totals are captured evidence only; unknown does not mean zero.',parent,'sx-caption');
+}
+function fsIntelViews(parent,data,me,player,daysRange,sections){
+ const own=me.id===player,perm=me.permissions,access={stats:sections.has('stats')&&(own?perm.includes('personal'):perm.includes('stats_all')),activity:sections.has('activity')&&perm.includes('activity_all'),objectives:sections.has('objectives')&&(own?perm.includes('objectives'):perm.includes('review')),cases:sections.has('cases')&&perm.includes('case_management')};
+ parent.classList.add('fs-intel-dashboard');
+ const nav=make('div',null,parent,'sx-tabs fs-intel-tabs');nav.setAttribute('role','group');nav.setAttribute('aria-label','Member intelligence views');
+ const views={},buttons={};
+ const go=key=>{if(!views[key])return;for(const [id,view] of Object.entries(views)){view.hidden=id!==key;buttons[id].setAttribute('aria-pressed',String(id===key))}};
+ for(const [key,label,enabled] of [['overview','Overview',true],['training','Training',access.stats||access.activity],['activity','Activity',access.activity],['today','Today',access.objectives],['cases','Cases',access.cases]])if(enabled){
+  buttons[key]=button(label,nav,()=>go(key));views[key]=make('section',null,parent,'fs-intel-view');views[key].setAttribute('aria-label',label);
+ }
+ fsIntelOverview(views.overview,data,daysRange,access,go);go('overview');return views;
+}
+function renderProfileSections(output,data,me,player,daysRange,openCases,workspace=false){
    const sections=new Set(data.sections),perm=me.permissions,own=me.id===player,compact=innerCircleMember(me);
    output=make('div',null,output,'fs-profile-sections'+(compact?' fs-profile-compact':''));
+   const views=workspace&&compact?fsIntelViews(output,data,me,player,daysRange,sections):null,base=output;
+   if(views?.training)output=views.training;
    if(sections.has('stats')&&(own?perm.includes('personal'):perm.includes('stats_all'))){
     if(compact)compactProfileStats(output,data,daysRange);
     else{make('h3','Verified battle stats',output);showStats(output,data.stats);renderLoggedGains(output,data.gymGains);}
@@ -10116,6 +10205,7 @@ function renderProfileSections(output,data,me,player,daysRange,openCases){
     if(Number.isFinite(growth?.gain)){const c=featureCard(comparison,'Observed '+daysRange+'d net change',(growth.gain>0?'+':'')+fmt(growth.gain));make('p',stamp(growth.firstAt)+' \u2192 '+stamp(growth.lastAt),c,'sx-caption')}
     else make('p','Insufficient verified readings for net comparison.',comparison,'sx-caption');
    }
+   output=views?.today||base;
    if(sections.has('objectives')&&(own?perm.includes('objectives'):perm.includes('review'))){
     make('h3','Today\u2019s objectives',output);const o=data.objectives||{};
     fsProfileFacts(output,[['Phase',phaseName(o.phase)],...(o.absent&&showAbsenceApprovals?[['Absence','Approved']]:[])]);
@@ -10128,6 +10218,7 @@ function renderProfileSections(output,data,me,player,daysRange,openCases){
      if(Number.isFinite(f.target)&&f.target>0)fsVisualTrack(row,f.actual,f.target,f.met?'#4ade80':'#38bdf8');
     }
    }
+   output=views?.activity||base;
    if(sections.has('activity')&&perm.includes('activity_all')){
     make('h3','Recorded faction contribution',output);
     const days=Array.isArray(data.activity)?data.activity.slice().sort((a,b)=>b.day-a.day):[];
@@ -10136,13 +10227,15 @@ function renderProfileSections(output,data,me,player,daysRange,openCases){
     fsProfileContributionChart(output,days,nowDay,daysRange);
     const pattern=trainingPattern(days,nowDay,daysRange);
     const coverage=trainingCoverage(days,nowDay,daysRange);
+    output=views?.training||base;
     const summary=make('details',null,output,compact?'fs-profile-fold':'sx-card');
-    summary.open=!compact;
+    summary.open=!!views||!compact;
     make('summary','Training \u00b7 '+pattern.trained+' of '+pattern.observed+' observed days'+(compact?' / '+pattern.streak+'d streak':''),summary);
     const trainingGrid=make('div',null,summary,'fs-profile-training');
     fsProfileFacts(trainingGrid,[['Training streak',pattern.streak+'d','sx-good'],['No increase observed',coverage.zeroRun+'d',coverage.zeroRun>=2?'sx-warn':''],['Unchanged days',fmt(coverage.zero)],['Insufficient evidence',coverage.unknown+' / '+coverage.completed],['Last recorded training',pattern.last?new Date(pattern.last*1000).toISOString().slice(0,10):'None in this period']]);
     const coverageLine=make('div',null,trainingGrid,'fs-visual-line');make('span','Completed days with evidence',coverageLine);make('strong',(coverage.completed-coverage.unknown)+' / '+coverage.completed,coverageLine);fsVisualTrack(coverageLine,coverage.completed-coverage.unknown,coverage.completed,'#38bdf8');
     fsProfileEvidenceNotes(summary,['Unchanged days count completed days with both gym counters unchanged; they do not prove inactivity.','Today is excluded from inactivity checks.','The confirmed streak counts consecutive TCT days; missing days interrupt confirmation.']);
+    output=views?.activity||base;
     const history=compact?make('details',null,output,'fs-profile-fold'):output;
     if(compact)make('summary','Daily contribution history / '+daysRange+'d',history);else make('h4','Daily contribution history / '+daysRange+'d',history);
     const wrap=mobileTableWrap(history,'Recorded member contribution history');
@@ -10158,8 +10251,10 @@ function renderProfileSections(output,data,me,player,daysRange,openCases){
     if(!days.length)make('p','No observed activity history in this range.',history,'sx-caption');
     make('p','Observed contributions only. Incomplete logs and counters may undercount; \u2014 is unavailable.',output,'sx-caption');
    }
+   output=views?.cases||base;
    if(sections.has('cases')&&perm.includes('case_management')){
     const caseHost=compact?make('details',null,output,'fs-profile-fold'):output;
+    if(views&&compact)caseHost.open=true;
     make(compact?'summary':'h3','Leadership cases \u00b7 latest 3 entries',caseHost);
     for(const e of Array.isArray(data.cases)?data.cases:[]){
      const c=make('article',null,caseHost,'sx-card fs-profile-case');
@@ -10170,7 +10265,7 @@ function renderProfileSections(output,data,me,player,daysRange,openCases){
     if(!data.cases?.length)make('p','No case entries recorded.',caseHost,'sx-caption');
     button('Open leadership cases',caseHost,openCases);
    }
-   if(!sections.size)make('p','No authorised intelligence sections are available.',output,'sx-caption');
+   if(!sections.size)make('p','No authorised intelligence sections are available.',views?.overview||base,'sx-caption');
 }
 function syncProfile(){
  const player=profileId();
