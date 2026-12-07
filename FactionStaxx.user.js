@@ -10161,18 +10161,18 @@ function fsIntelOverview(parent,data,daysRange,access,go){
    const state=samples.some(d=>d.gym>0||d.trains>0)?'trained':samples.some(d=>d.gym===0&&d.trains===0)?'zero':'unknown';
    const cell=make('div',null,strip,'fs-intel-day');cell.dataset.state=state;const label=new Date(day*1000).toISOString().slice(8,10);make('span',day===today?'Today':label,cell);make('strong',state==='trained'?'Yes':state==='zero'?'0':'?',cell);cell.setAttribute('aria-label',new Date(day*1000).toISOString().slice(0,10)+': '+(state==='trained'?'Training observed':state==='zero'?'Counters unchanged':'Insufficient evidence'));
   }
-  make('p','Yes = trained · 0 = counters unchanged · ? = unknown. Today is partial.',parent,'sx-caption');
+  make('p','Yes = trained \u00b7 0 = counters unchanged \u00b7 ? = unknown. Today is partial.',parent,'sx-caption');
  }
  if(access.stats){
   const model=profileStatModel(data.stats,data.gymGains),health=gymHealthLabel(data.gymGains?.health);
   tile('Battle stats',Number.isFinite(model.total)?fmt(model.total):'Unknown',model.evidence.label,model.total===null?'unknown':'normal');
   tile('Logged stat gains',Number.isFinite(model.gain)?'+'+fmt(model.gain):'Unknown',health.label,model.gain===null?'unknown':'good');
-  if(model.evidence.key==='unknown'||model.evidence.key==='stale')focus.push(['Battle stat reading '+(model.evidence.key==='unknown'?'unavailable':'out of date'),model.evidence.label+'. Check the member’s verified stat sync.','training','warn']);
+  if(model.evidence.key==='unknown'||model.evidence.key==='stale')focus.push(['Battle stat reading '+(model.evidence.key==='unknown'?'unavailable':'out of date'),model.evidence.label+'. Check the member\u2019s verified stat sync.','training','warn']);
   if(health.key!=='captured')focus.push(['Gym log sync',health.label+'. Check log sharing and sync status before comparing growth.','training','warn']);
  }
  if(access.objectives){
   const o=data.objectives||{},fields=o.phase!=='war'&&Array.isArray(o.fields)?o.fields.filter(f=>Number.isFinite(f.target)&&f.target>0):[],met=fields.filter(f=>f.met===true).length;
-  tile('Today’s targets',o.phase==='war'?'Paused':fields.length?met+' / '+fields.length:'Unknown',o.phase==='war'?'Ranked war':fields.length?'Recorded as met':'No eligible targets available',fields.length&&met===fields.length?'good':'normal');
+  tile('Today\u2019s targets',o.phase==='war'?'Paused':fields.length?met+' / '+fields.length:'Unknown',o.phase==='war'?'Ranked war':fields.length?'Recorded as met':'No eligible targets available',fields.length&&met===fields.length?'good':'normal');
   if(o.absent&&showAbsenceApprovals)focus.push(['Approved absence','Consider the approved absence when reviewing contribution.','today','normal']);
  }
  if(!metricGrid.children.length)metricGrid.hidden=true;
@@ -10229,7 +10229,7 @@ function renderProfileSections(output,data,me,player,daysRange,openCases,workspa
     const coverage=trainingCoverage(days,nowDay,daysRange);
     output=views?.training||base;
     const summary=make('details',null,output,compact?'fs-profile-fold':'sx-card');
-    summary.open=!!views||!compact;
+    summary.open=!compact;if(views)summary.open=true;
     make('summary','Training \u00b7 '+pattern.trained+' of '+pattern.observed+' observed days'+(compact?' / '+pattern.streak+'d streak':''),summary);
     const trainingGrid=make('div',null,summary,'fs-profile-training');
     fsProfileFacts(trainingGrid,[['Training streak',pattern.streak+'d','sx-good'],['No increase observed',coverage.zeroRun+'d',coverage.zeroRun>=2?'sx-warn':''],['Unchanged days',fmt(coverage.zero)],['Insufficient evidence',coverage.unknown+' / '+coverage.completed],['Last recorded training',pattern.last?new Date(pattern.last*1000).toISOString().slice(0,10):'None in this period']]);
