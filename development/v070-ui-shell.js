@@ -211,21 +211,21 @@ function fsUiSearchMatches(query,now=Date.now()){
 }
 function fsUiSearch(){
  if(!fsUiValid())return;
- const o=fsUiOpenOverlay('Search FactionStaxx'),input=make('input',null,o);input.type='search';input.placeholder='Members, tools, reports, events...';input.setAttribute('aria-label','Search FactionStaxx');
- fsSearchControl(input);const note=make('p','Search tools and recently loaded records.',o,'sx-caption'),results=make('div',null,o);results.setAttribute('aria-live','polite');
+ const o=fsUiOpenOverlay('All tools'),input=make('input',null,o);input.type='search';input.placeholder='Find a tool, member or report…';input.setAttribute('aria-label','Search FactionStaxx');
+ fsSearchControl(input);const note=make('p','',o,'sx-caption'),results=make('div',null,o);note.hidden=true;results.setAttribute('aria-live','polite');
  const live=()=>fsUiOverlay===o&&o.isConnected&&fsUiValid()&&fsUiOwner===accessSignature(verified)+'|'+connectionEpoch;
  function draw(){
-  if(!live())return;const focused=results.contains(document.activeElement)?document.activeElement.closest('button[data-fs-ui-result]')?.dataset.fsUiResult:null;results.replaceChildren();const q=input.value.trim(),rows=q?fsUiSearchMatches(q):fsUiRecent.filter(fsUiRouteAllowed);
-  make('p',q?rows.length+' matches':'Recently viewed',results,'sx-caption');
+  if(!live())return;const focused=results.contains(document.activeElement)?document.activeElement.closest('button[data-fs-ui-result]')?.dataset.fsUiResult:null;results.replaceChildren();const q=input.value.trim();note.hidden=!q;if(!q){fsUiDrawDirectory(results,o);if(focused){const target=[...results.querySelectorAll('button[data-fs-ui-result]')].find(b=>b.dataset.fsUiResult===focused);(target||input).focus({preventScroll:true});}return;}const rows=fsUiSearchMatches(q);
+  make('p',rows.length+' matches',results,'sx-caption');
   for(const r of rows.slice(0,30)){
-   const b=button(null,results,()=>{if(!live()||!fsUiRouteAllowed(r))return;if(r.key==='circle_member'&&r.id!=null)fsUiPreview(r.id,fsUiName(r));else void fsUiGo(r)},'fs-ui-result');
+   const b=button(null,results,()=>{if(!live()||!fsUiRouteAllowed(r))return;void fsUiGo(r)},'fs-ui-result');
    b.dataset.fsUiResult=JSON.stringify([r.key,r.id??null,r.tab??null]);make('strong',r.label||fsUiName(r),b);make('small',fsUiGroup(r.key)+(r.id!=null?' / Record':' / Tool'),b,'sx-caption');
   }
   if(!rows.length){if(q&&pending)fsUiStatus(results,'loading','Checking available records','More results may appear when the authorised lookup completes.');else fsUiStatus(results,'empty',q?'No matches':'No recent pages',q?'Try a player ID, shorter name or another search term.':'Search to find a tool or record.');}
   if(rows.length>30)make('p','Showing 30 of '+rows.length+'. Refine your search to narrow results.',results,'sx-caption');
   if(focused){const target=[...results.querySelectorAll('button[data-fs-ui-result]')].find(b=>b.dataset.fsUiResult===focused);(target||input).focus({preventScroll:true});}
  }
- let requested=false,pending=false;input.oninput=()=>{if(!requested&&input.value.trim().length>=2){requested=true;pending=true;fsUiLoadSearchRecords(live,()=>{pending=false;draw();},note);}draw();};draw();input.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key==='ArrowDown')&&live()){const first=results.querySelector('button');if(first){e.preventDefault();if(e.key==='Enter')first.click();else first.focus();}}});results.addEventListener('keydown',e=>{if(!live()||!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;const buttons=[...results.querySelectorAll('button[data-fs-ui-result]')],index=buttons.indexOf(document.activeElement);if(index<0)return;e.preventDefault();if(e.key==='ArrowUp'&&index===0){input.focus();return;}const next=e.key==='Home'?0:e.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,index+(e.key==='ArrowDown'?1:-1)));buttons[next]?.focus();});input.focus();
+ let requested=false,pending=false;input.oninput=()=>{if(!requested&&input.value.trim().length>=2){requested=true;pending=true;fsUiLoadSearchRecords(live,()=>{pending=false;draw();},note);}draw();};draw();input.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key==='ArrowDown')&&live()){const first=results.querySelector('button');if(first){e.preventDefault();if(e.key==='Enter')first.click();else first.focus();}}});results.addEventListener('keydown',e=>{if(!live()||!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;const buttons=[...results.querySelectorAll('button[data-fs-ui-result]')],index=buttons.indexOf(document.activeElement);if(index<0)return;e.preventDefault();if(e.key==='ArrowUp'&&index===0){input.focus();return;}const next=e.key==='Home'?0:e.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,index+(e.key==='ArrowDown'?1:-1)));buttons[next]?.focus();});
 }
 
 function fsUiActionSourceAllowed(key){return key==='discord-personal'?fsUiAllowed('@settings'):fsUiAllowed(key);}
@@ -323,16 +323,25 @@ function fsUiShowRelated(){
  const o=fsUiOpenOverlay('Related workspaces');
  for(const r of routes){const b=button(null,o,()=>{if(fsUiOverlay===o&&fsUiAllowed(r.key))void fsUiGo(r)},'fs-ui-result');make('strong',fsUiRelatedLabel(r),b);make('small',fsUiGroup(r.key),b,'sx-caption');}
 }
-function fsUiOpenAllTools(){
- const o=fsUiOpenOverlay('All tools');
- const related=fsUiRelatedRoutes(fsUiRoute);
- if(related.length){make('h4','Related to this page',o);for(const r of related){const b=button(fsUiRelatedLabel(r),o,()=>{if(fsUiOverlay===o&&fsUiRouteAllowed(r))void fsUiGo(r)},'fs-ui-category-link');}}
- const action=button('Needs attention',o,()=>fsUiActions(),'fs-ui-category-link');
- for(const [name,keys] of fsUiOptions()){if(!keys.length)continue;make('h4',name==='Home'?'Overview':name,o);for(const key of keys){const b=button(fsUiLabels[key],o,()=>{if(fsUiOverlay===o&&fsUiAllowed(key))void fsUiGo({key});},'fs-ui-category-link');}}
+function fsUiDrawDirectory(parent,o){
+ const related=fsUiRelatedRoutes(fsUiRoute).filter(r=>r.id!=null);
+ const row=(label,r)=>{
+  const b=button(label,parent,()=>{if(fsUiOverlay===o&&fsUiRouteAllowed(r))void fsUiGo(r)},'fs-ui-category-link');
+  b.dataset.fsUiResult=JSON.stringify([r.key,r.id??null,r.tab??null]);
+ };
+ if(related.length){make('h4','Related to this member',parent);for(const r of related)row(fsUiRelatedLabel(r),r);}
+ const action=button('Needs attention',parent,()=>{if(fsUiOverlay===o&&fsUiValid())fsUiActions()},'fs-ui-category-link');
+ action.dataset.fsUiResult='actions';
+ for(const [name,keys] of fsUiOptions()){
+  if(!keys.length)continue;
+  make('h4',name==='Home'?'Overview':name,parent);
+  for(const key of keys)if(fsUiAllowed(key))row(fsUiLabels[key],{key});
+ }
 }
+function fsUiOpenAllTools(){fsUiSearch();}
 function fsUiQuickRoutes(){
- const keys=['@war','objectives','my_oc','personal','stats_all','competitions','seasonal','development'];
- return keys.filter(fsUiAllowed).slice(0,6);
+ const keys=['@war','personal','my_oc',innerCircleMember(verified)?'stats_all':'development','seasonal','objectives','competitions','development'];
+ return [...new Set(keys.filter(fsUiAllowed))].slice(0,4);
 }
 
 function fsUiPaintNav(){
@@ -341,8 +350,7 @@ function fsUiPaintNav(){
  const tools=make('div',null,featureTabs,'fs-ui-tools fs-ui-simple-tools');tools.setAttribute('role','navigation');tools.setAttribute('aria-label','Main navigation');
  const back=button('Back',tools,fsUiBack);back.setAttribute('aria-label','Back within FactionStaxx');
  const home=button('Home',tools,()=>{if(fsUiRoute?.key!=='@home')void fsUiGo({key:'@home'});});home.setAttribute('aria-current',fsUiRoute?.key==='@home'?'page':'false');
- const search=button('Search',tools,fsUiSearch);fsControlIcon(search,'search');
- if(fsUiRoute?.key!=='@home')button('All tools',tools,fsUiOpenAllTools);
+ const search=button('All tools',tools,fsUiOpenAllTools);fsControlIcon(search,'search');
  if(hadFocus)([...tools.querySelectorAll('button')].find(b=>b.textContent.trim()===label)||home).focus({preventScroll:true});
 }
 function fsUiPhaseTiming(w=verified?.war,now=Date.now()){
@@ -371,7 +379,6 @@ function fsUiDrawHome(){
  const grid=make('div',null,featureBody,'fs-ui-category-grid fs-ui-quick-list');grid.setAttribute('role','group');grid.setAttribute('aria-label','Quick tools');
  const labels={'@war':'War room',objectives:'Today',my_oc:'My OC',personal:'My activity',stats_all:'Faction members',competitions:'Competitions',seasonal:'Christmas Town',development:'My training'};
  for(const key of fsUiQuickRoutes()){const b=button(labels[key]||fsUiLabels[key],grid,()=>{if(fsUiAllowed(key))void fsUiGo({key});},'fs-ui-direct-tool');b.dataset.feature=key;}
- const more=button('All tools',featureBody,fsUiOpenAllTools,'fs-ui-all-tools');
  const quick=make('div',null,featureBody,'fs-ui-native-links');link('Gym','gym.php',quick);link('Faction','factions.php?step=your&type=1',quick);
 }
 
