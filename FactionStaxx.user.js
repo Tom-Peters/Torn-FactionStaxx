@@ -10207,7 +10207,7 @@ function fsIntelAssessment(parent,data,range,access,go){
   metric('Ranked attacks',Number.isFinite(combat?.rankedAttacks)?fmt(combat.rankedAttacks):'Unknown','Captured archive only');
   metric('Organised crimes',oc?.completed?oc.successful+' / '+oc.completed:'Unknown','Successful / captured completed');
  }
- if(access.objectives){const fields=data.objectives?.phase!=='war'&&Array.isArray(data.objectives?.fields)?data.objectives.fields.filter(f=>Number.isFinite(f.target)&&f.target>0):[];metric('Today’s targets',fields.length?fields.filter(f=>f.met===true).length+' / '+fields.length:'Unknown','Recorded as met; not a period score');}
+ if(access.objectives){const fields=data.objectives?.phase!=='war'&&Array.isArray(data.objectives?.fields)?data.objectives.fields.filter(f=>Number.isFinite(f.target)&&f.target>0):[];metric('Today\u2019s targets',fields.length?fields.filter(f=>f.met===true).length+' / '+fields.length:'Unknown','Recorded as met; not a period score');}
  make('p',!access.activity?'Activity evidence is not accessible.':e.absent?'Approved absence: defer inactivity escalation.':e.age>=48?'Check planned absence or contact the member before escalating. Review captured training and contribution separately.':e.age===null?'Check current Torn activity before assessing performance.':'Review training and contribution against available evidence; missing data is not poor performance.',card,'sx-caption');
 }
 function fsIntelEstimateHistory(parent,data,range){
