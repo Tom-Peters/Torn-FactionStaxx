@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.7
+// @version      0.7.0-beta.8
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.7';
+const fsVersion='0.7.0-beta.8';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -4154,11 +4154,14 @@ function fsUiOptions(){return fsUiGroups.map(([n,keys])=>[n,keys.filter(fsUiAllo
 function fsUiSame(a,b){return !!(a&&b&&a.key===b.key&&String(a.id??'')===String(b.id??'')&&String(a.tab??'')===String(b.tab??''));}
 const fsUiActionCache=new Map(),fsUiActionPending=new Map();
 function fsUiOcPreferences(){return fsViewState('ui-oc-filters',()=>({query:'',participation:'all',historySort:'completed',roleSort:'lastAt',historyReverse:false,roleReverse:false}));}
+function fsUiRosterPrefs(){return fsViewState('member-roster',()=>({expanded:new Set(),limit:25,query:'',sort:'total',filter:'all',reversed:false,layout:'comparison',compareView:'overview',tableScroll:0}));}
+function fsUiWarReportPrefs(){return fsViewState('ui-war-report',()=>({range:'10',sortKey:'officialScore',query:'',metric:'officialScore',view:'overview',timelinePage:0,trendFilter:'all',selected:null}));}
+function fsUiMemberPrefs(id){return fsViewState('ui-member-view:'+id,()=>({tab:'overview',timelineType:'all'}));}
 function fsUiSnapshot(){
  if(!fsUiRoute)return null;
  const r={...fsUiRoute,scroll:panel.scrollTop,memberDays:circleMemberDays,memberFrom:circleMemberFrom,combat:intelPlayer,war:fsUiRoute.key==='@war'&&warWorkspaceSelection?{...warWorkspaceSelection,views:{...warWorkspaceSelection.views}}:null};
- if(r.key==='circle_member'&&validId(Number(r.id)))r.tab=fsViewState('ui-member-view:'+r.id,()=>({tab:'overview'})).tab;
- if(r.key==='stats_all')Object.assign(r,{rosterDays,rosterActivityView});
+ if(r.key==='circle_member'&&validId(Number(r.id))){const p=fsUiMemberPrefs(r.id);r.tab=p.tab;r.timelineType=p.timelineType||'all';}
+ if(r.key==='stats_all'){const p=fsUiRosterPrefs();Object.assign(r,{rosterDays,rosterActivityView,rosterQueries:{...circleRosterQueries},rosterPrefs:{...p,expanded:new Set(p.expanded)}});}
  if(r.key==='circle_summary')r.circleSummaryPeriod=circleSummaryPeriod;
  if(r.key==='personal')Object.assign(r,{historyDays,historyYesterday});
  if(r.key==='objectives')r.objectivePeriod=objectivePeriod;
@@ -4171,7 +4174,7 @@ function fsUiSnapshot(){
  if(r.key==='competitions'){const p=fsViewState('competition-tab',()=>({tab:'overview',id:null}));r.tab=p.tab;r.id=p.tab==='history'?p.archiveId??null:p.id;r.historyQuery=p.historyQuery||'';}
  if(r.key==='seasonal')r.tab=fsViewState('christmas-workspace',()=>({view:'overview',year:fsSeasonalContext().event.year})).view;
  if(r.key==='circle_oc'){r.tab=ocView;r.ocFilters={...fsUiOcPreferences()};}
- if(r.key==='war_history'){const p=fsViewState('ui-war-archive',()=>({id:null}));r.id=p.id;}
+ if(r.key==='war_history'){const p=fsViewState('ui-war-archive',()=>({id:null})),w=fsUiWarReportPrefs();r.id=p.id;r.warReport={...w,selected:w.selected?{...w.selected}:null};}
  return r;
 }
 // Single opaque browser sentinel; in-app history is bounded, in-memory and account scoped.
@@ -4390,12 +4393,14 @@ async function fsUiGo(r,restore=false,force=false){
  if(k==='reports')intelPlayer=restore?(r.combat||''):r.id!=null?String(r.id):'';
  if(restore){if(k==='stats_all'){rosterDays=r.rosterDays??rosterDays;rosterActivityView=r.rosterActivityView??rosterActivityView;}if(k==='circle_summary')circleSummaryPeriod=r.circleSummaryPeriod??circleSummaryPeriod;if(k==='personal'){historyDays=r.historyDays??historyDays;historyYesterday=r.historyYesterday??historyYesterday;}if(k==='objectives')objectivePeriod=r.objectivePeriod??objectivePeriod;if(k==='leaderboard')rankPeriod=r.rankPeriod??rankPeriod;if(k==='circle_oc')ocDays=r.ocDays??ocDays;if(k==='circle_resources')resourcePeriod=r.resourcePeriod??resourcePeriod;if(k==='circle_development'){circleReviewMode=r.circleReviewMode??circleReviewMode;circleReviewQuery=r.circleReviewQuery??circleReviewQuery;circleReviewSort=r.circleReviewSort??circleReviewSort;circleReviewLayout=r.circleReviewLayout??circleReviewLayout;circleReviewReverse=r.circleReviewReverse??circleReviewReverse;}if(k==='case_management'){caseFilter=r.caseFilter??caseFilter;caseQuery=r.caseQuery??caseQuery;}}
  if(k==='manage_faction'&&r.tab)fsViewState('leadership-tab',()=>({tab:'Home'})).tab=r.tab;
- if(k==='circle_member'&&r.tab)fsViewState('ui-member-view:'+circleMemberId,()=>({tab:'overview'})).tab=r.tab;
+ if(k==='circle_member'&&validId(circleMemberId)){const p=fsUiMemberPrefs(circleMemberId);if(r.tab)p.tab=r.tab;if(restore)p.timelineType=r.timelineType||'all';}
  if(k==='competitions'&&r.tab){const p=fsViewState('competition-tab',()=>({tab:'overview',id:null}));p.tab=r.tab;if(r.tab==='history'){p.archiveId=r.id??null;p.historyQuery=r.historyQuery??'';}else p.id=r.id??null;}
  if(k==='seasonal'&&r.tab)fsViewState('christmas-workspace',()=>({view:'overview',year:fsSeasonalContext().event.year})).view=r.tab;
  if(k==='circle_oc'&&r.tab&&['readiness','bottlenecks','optimise','planning','active','ready','open','blocked','members','history','roles'].includes(r.tab))ocView=r.tab;
  if(k==='circle_oc'&&restore&&r.ocFilters)Object.assign(fsUiOcPreferences(),r.ocFilters);
  if(k==='war_history'&&(r.id||restore))fsViewState('ui-war-archive',()=>({id:null})).id=validId(Number(r.id))?Number(r.id):null;
+ if(restore&&k==='stats_all'){if(r.rosterQueries)Object.assign(circleRosterQueries,r.rosterQueries);if(r.rosterPrefs)Object.assign(fsUiRosterPrefs(),r.rosterPrefs,{expanded:new Set(r.rosterPrefs.expanded)});}
+ if(restore&&k==='war_history'&&r.warReport)Object.assign(fsUiWarReportPrefs(),r.warReport,{selected:r.warReport.selected?{...r.warReport.selected}:null});
  if(k==='@war'&&restore&&r.war)warWorkspaceSelection=r.war;
  usualWarView=k!=='@war';warViewNodes=null;warReadinessView=null;featureHost.hidden=false;featureBody.hidden=false;root.classList.toggle('fs-war-focused',k==='@war');nav.hidden=k==='@war';notices.hidden=k==='@war';ordersBox.hidden=false;
  if(k!=='@settings')showAccountSettings(false);
@@ -7024,11 +7029,12 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
  const panel=make('details',null,parent,'sx-card fs-war-comparison fs-history-report');
  make('summary','War comparison report',panel);
  const header=make('div',null,panel,'sx-row fs-history-toolbar'),range=make('select',null,header);
- range.setAttribute('aria-label','Compare wars');for(const [v,l] of [['5','Last 5 wars'],['6','Last 6 wars'],['10','Last 10 wars'],['all','All archived wars']]){const o=make('option',l,range);o.value=v;}range.value='10';
+ range.setAttribute('aria-label','Compare wars');for(const [v,l] of [['5','Last 5 wars'],['6','Last 6 wars'],['10','Last 10 wars'],['all','All archived wars']]){const o=make('option',l,range);o.value=v;}const prefs=fsUiWarReportPrefs();range.value=prefs.range;
  const refresh=button('Refresh',header,()=>void load(true));if(auto)refresh.hidden=true;
  const status=make('p','Open to load the completed war comparison.',panel,'sx-caption'),syncInfo=make('div',null,panel),body=make('div',null,panel);
  const id=verified.id,live=()=>fresh()&&panel.isConnected&&panel.open&&session?.token===auth&&verified?.id===id&&canViewWarReadiness(verified);
- let wars=[],cursor=null,started=false,serial=0,loading=false,selected=null,sortKey='officialScore',query='',metric='officialScore',view='overview',timelinePage=0,trendFilter='all';
+ let wars=[],cursor=null,started=false,serial=0,loading=false,selected=prefs.selected?{...prefs.selected}:null,{sortKey,query,metric,view,timelinePage,trendFilter}=prefs;
+ const remember=()=>Object.assign(prefs,{range:range.value,sortKey,query,metric,view,timelinePage,trendFilter,selected:selected?{...selected}:null});
  const finite=Number.isFinite,num=v=>finite(v)?new Intl.NumberFormat('en-GB',{maximumFractionDigits:1}).format(v):'\u2014';
  const signed=v=>finite(v)?(v>0?'+':'')+num(v):'\u2014';
  const day=t=>finite(t)?new Date(t*1000).toISOString().slice(0,10):'Unknown';
@@ -7075,8 +7081,8 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
    return Number(finite(y))-Number(finite(x))||(finite(x)&&finite(y)?y-x:0)||a.name.localeCompare(b.name);
   });
   function showMember(p,warId=null){
-   selected={id:p.id,warId};detail.replaceChildren();const card=make('section',null,detail,'sx-card');
-   const top=make('div',null,card,'fs-history-detail-head');make('h4',p.name+' \u2014 war history',top);button('Close',top,()=>{selected=null;detail.replaceChildren()});const hdr=make('div',null,card,'sx-row');make('span',num(p.stats.active.value)+' / '+p.stats.active.known+' official attack observations; '+p.byWar.size+' roster observations',hdr,'sx-caption');make('p','Official score coverage '+p.stats.officialScore.known+'/'+p.byWar.size+' | Net coverage '+p.stats.net.known+'/'+p.byWar.size,card,'sx-caption');
+   selected={id:p.id,warId};remember();detail.replaceChildren();const card=make('section',null,detail,'sx-card');
+   const top=make('div',null,card,'fs-history-detail-head');make('h4',p.name+' \u2014 war history',top);button('Close',top,()=>{selected=null;remember();detail.replaceChildren()});const hdr=make('div',null,card,'sx-row');make('span',num(p.stats.active.value)+' / '+p.stats.active.known+' official attack observations; '+p.byWar.size+' roster observations',hdr,'sx-caption');make('p','Official score coverage '+p.stats.officialScore.known+'/'+p.byWar.size+' | Net coverage '+p.stats.net.known+'/'+p.byWar.size,card,'sx-caption');
    make('p',num(p.stats.negative.value)+' negative wars / '+p.stats.net.known+' with known net; '+num(p.stats.concededWars.value)+' wars with traced conceded points.',card,'sx-caption');
    const g=make('div',null,card,'sx-grid');for(const [l,k] of [['Attacks / war','hitsPerWar'],['Score / war','scorePerWar'],['Attacks / 24h','hitsPerDay'],['Score / 24h','scorePerDay'],['Given / known war','givenPerWar'],['Net / known war','netPerWar']])fsMetricCard(g,l,num(p.stats[k].value),{labelTag:'small'});
    const flags=p.trends.flags;make('p',flags.length?'Recent patterns: '+flags.join(' / '):'No qualifying recent pattern or insufficient evidence.',card,'sx-caption');
@@ -7116,7 +7122,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
      }
      if(!selectedRows.length)make('p','No matching members.',host,'sx-caption');
     }
-    filter.onchange=()=>{trendFilter=filter.value;drawTrends()};drawTrends();
+    filter.onchange=()=>{trendFilter=filter.value;remember();drawTrends()};drawTrends();
     make('p','Recognition requires three known recent official attack and score records. Defence flags require three known values from independently checked war windows, which still may not reflect the full Torn attack history. A flag is a review prompt, not a disciplinary recommendation. Full match duration is not member online time.',results,'sx-caption');
     return;
    }
@@ -7145,7 +7151,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
    for(const [v,l] of [['officialScore','Official score'],['officialHits','Official attacks'],['net','Captured net'],['hits','Captured attacks'],['given','Points conceded'],['earned','Points earned']]){const o=make('option',l,mode);o.value=v;}mode.value=metric;
    const chart=make('div',null,results);
    function drawTimeline(){
-    chart.replaceChildren();const all=[...list].reverse(),pageSize=10,pages=Math.max(1,Math.ceil(all.length/pageSize));timelinePage=Math.max(0,Math.min(timelinePage,pages-1));const chronological=all.slice(timelinePage*pageSize,(timelinePage+1)*pageSize);const nav=make('div',null,chart,'sx-row');const prev=button('Earlier',nav,()=>{timelinePage--;drawTimeline()});prev.disabled=timelinePage===0;make('span','Wars '+(timelinePage*pageSize+1)+'-'+Math.min(all.length,(timelinePage+1)*pageSize)+' of '+all.length,nav,'sx-caption');const next=button('Later',nav,()=>{timelinePage++;drawTimeline()});next.disabled=timelinePage>=pages-1;const t=table(chart,['Member',...chronological.map(w=>day(w.start).slice(5))]);const th=t.previousElementSibling?.querySelectorAll('th');chronological.forEach((w,i)=>{if(th?.[i+1])th[i+1].title=opponent(w)+' #'+w.warId+' / '+day(w.start)});
+    chart.replaceChildren();const all=[...list].reverse(),pageSize=10,pages=Math.max(1,Math.ceil(all.length/pageSize));timelinePage=Math.max(0,Math.min(timelinePage,pages-1));const chronological=all.slice(timelinePage*pageSize,(timelinePage+1)*pageSize);const nav=make('div',null,chart,'sx-row');const prev=button('Earlier',nav,()=>{timelinePage--;remember();drawTimeline()});prev.disabled=timelinePage===0;make('span','Wars '+(timelinePage*pageSize+1)+'-'+Math.min(all.length,(timelinePage+1)*pageSize)+' of '+all.length,nav,'sx-caption');const next=button('Later',nav,()=>{timelinePage++;remember();drawTimeline()});next.disabled=timelinePage>=pages-1;const t=table(chart,['Member',...chronological.map(w=>day(w.start).slice(5))]);const th=t.previousElementSibling?.querySelectorAll('th');chronological.forEach((w,i)=>{if(th?.[i+1])th[i+1].title=opponent(w)+' #'+w.warId+' / '+day(w.start)});
     for(const p of rows){const tr=make('tr',null,t),name=cell(tr,p.name);name.style.fontWeight='600';
      for(const w of chronological){const r=p.byWar.get(w.warId),v=r?.[metric],td=cell(tr,'');const b=button(metric==='net'?signed(v):num(v),td,()=>showMember(p,w.warId));b.classList.add('fs-history-timeline-cell');
       b.title=opponent(w)+' | '+day(w.start)+' | '+(!r?'Roster not observed':!finite(v)?'Evidence unavailable':metric+': '+num(v));
@@ -7155,11 +7161,11 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
      }
     }
    }
-   mode.onchange=()=>{metric=mode.value;drawTimeline();};drawTimeline();
+   mode.onchange=()=>{metric=mode.value;remember();drawTimeline();};drawTimeline();
    make('p','Oldest \u2192 newest. Select a timeline cell to inspect that member and war. \u2014 = missing evidence; it does not mean inactive.',results,'sx-caption');
   }
-  for(const [key,label,sort] of [['overview','Overview','officialScore'],['activity','Activity','hitsPerWar'],['defence','Defence','givenPerWar'],['efficiency','Efficiency','scorePerDay'],['trends','Trends','officialScore'],['timeline','Timeline','officialScore'],['wars','Wars','officialScore']]){const b=button(label,views,()=>{view=key;sortKey=sort;order.value=sort;controls.hidden=key==='wars';selected=null;detail.replaceChildren();for(const [id,control] of viewButtons)control.setAttribute('aria-pressed',String(id===view));drawRankings()});b.setAttribute('aria-pressed',String(key===view));viewButtons.push([key,b]);}
-  controls.hidden=view==='wars';search.oninput=()=>{query=search.value.trim().toLowerCase();drawRankings();};order.onchange=()=>{sortKey=order.value;drawRankings();};drawRankings();
+  for(const [key,label,sort] of [['overview','Overview','officialScore'],['activity','Activity','hitsPerWar'],['defence','Defence','givenPerWar'],['efficiency','Efficiency','scorePerDay'],['trends','Trends','officialScore'],['timeline','Timeline','officialScore'],['wars','Wars','officialScore']]){const b=button(label,views,()=>{view=key;sortKey=sort;order.value=sort;controls.hidden=key==='wars';selected=null;remember();detail.replaceChildren();for(const [id,control] of viewButtons)control.setAttribute('aria-pressed',String(id===view));drawRankings()});b.setAttribute('aria-pressed',String(key===view));viewButtons.push([key,b]);}
+  controls.hidden=view==='wars';search.oninput=()=>{query=search.value.trim().toLowerCase();remember();drawRankings();};order.onchange=()=>{sortKey=order.value;remember();drawRankings();};drawRankings();
   const chosen=members.find(p=>p.id===selected?.id);if(chosen)showMember(chosen,selected.warId);
   function drawWarHistory(host){const history=make('section',null,host,'fs-history-war-list');make('h3','Completed wars',history);
   for(const w of list){const row=make('article',null,history,'fs-history-war-row');const top=make('div',null,row,'fs-history-war-head');make('strong',opponent(w),top);make('small',day(w.start),top,'sx-caption');
@@ -7186,7 +7192,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
   }catch(e){if(live()&&token===serial){if(e.status===401||e.status===403){wars=[];body.replaceChildren();syncInfo.replaceChildren();invalidateConnection();drawIdentity();return;}if(wars.length)draw();status.textContent=String(e.message||'Unable to load war comparison')+' \u2014 refresh to retry.';}}
   finally{if(token===serial){loading=false;refresh.disabled=false;range.disabled=false;}}
  }
- range.onchange=()=>{timelinePage=0;void load()};panel.ontoggle=()=>{if(panel.open)void load();else{serial++;loading=false;refresh.disabled=false;range.disabled=false;wars=[];cursor=null;started=false;selected=null;body.replaceChildren();syncInfo.replaceChildren();status.textContent='Open to load the completed war comparison.';}};
+ range.onchange=()=>{timelinePage=0;remember();void load()};panel.ontoggle=()=>{if(panel.open)void load();else{serial++;loading=false;refresh.disabled=false;range.disabled=false;wars=[];cursor=null;started=false;selected=null;body.replaceChildren();syncInfo.replaceChildren();status.textContent='Open to load the completed war comparison.';}};
  if(auto){panel.open=true;void load();}
 }
 
@@ -9908,12 +9914,12 @@ if(!fresh())return;
    const filterFields=make('div',null,filterPanel,'fs-filter-fields');const sortLabel=make('label','Sort by',filterFields,'sx-field'),sort=make('select',null,sortLabel);
    for(const [key,label] of [['total','Total stats'],['strength','Strength'],['defense','Defense'],['speed','Speed'],['dexterity','Dexterity'],['at','Latest reading'],['gymGain','Actual gym gains'],['name','Name A-Z']]){const o=make('option',label,sort);o.value=key}
    if(canReadRosterResources)for(const [key,label] of ROSTER_LIVE_COLUMNS.filter(([key])=>key!=='status')){const o=make('option',label,sort);o.value=key}
-   const rosterPrefs=fsViewState('member-roster',()=>({expanded:new Set(),limit:25,query:'',sort:'total',filter:'all',reversed:false,layout:'comparison',compareView:'overview',tableScroll:0}));const expanded=rosterPrefs.expanded,activityReads=new Map();let rosterLimit=rosterPrefs.limit;let reversed=rosterPrefs.reversed,rosterLayout=rosterPrefs.layout,compareView=rosterPrefs.compareView;const filterTools=make('div',null,filterPanel,'fs-filter-tools');
+   const rosterPrefs=fsUiRosterPrefs();const expanded=rosterPrefs.expanded,activityReads=new Map();let rosterLimit=rosterPrefs.limit;let reversed=rosterPrefs.reversed,rosterLayout=rosterPrefs.layout,compareView=rosterPrefs.compareView;const filterTools=make('div',null,filterPanel,'fs-filter-tools');
    const direction=button('Highest first',filterTools,()=>{reversed=!reversed;rememberView()});
    const filterLabel=make('label','Evidence',filterFields,'sx-field'),filter=make('select',null,filterLabel);
    for(const [key,label] of [['all','All members'],['known','Any verified stats'],['fresh','Fresh (45 minutes)'],['delayed','Delayed (45m to 24h)'],['stale','Stale (over 24h)'],['unknown','No verified stats'],['gym-known','Captured gym gains'],['gym-missing','No gym log gains'],['gym-review','Log sync needs review']]){const o=make('option',label,filter);o.value=key}
    const prefKey='factionstaxx-roster-view-'+me.id;
-   if(circle){
+   if(circle&&!rosterPrefs.initialised){
     try{
      const saved=JSON.parse(localStorage.getItem(prefKey));
      if(saved){
@@ -9924,7 +9930,7 @@ if(!fresh())return;
      }
     }catch{}
    }
-   if(!circle){search.value=rosterPrefs.query;fsRestoreSelect(sort,rosterPrefs.sort);fsRestoreSelect(filter,rosterPrefs.filter);}else if(!search.value)search.value=rosterPrefs.query;
+   if(!circle||rosterPrefs.initialised){search.value=rosterPrefs.query;fsRestoreSelect(sort,rosterPrefs.sort);fsRestoreSelect(filter,rosterPrefs.filter);}else if(!search.value)search.value=rosterPrefs.query;rosterPrefs.initialised=true;
    const layouts=[];
    if(circle){const bar=make('div',null,filterPanel,'sx-tabs fs-roster-quick');for(const [key,label] of [['comparison','Compare table'],['cards','Member cards']])layouts.push([key,button(label,bar,()=>{if(fresh()){rosterLayout=key;rememberView()}})]);}
    const compareModes=circle?make('div',null,output,'sx-tabs fs-roster-quick'):null,compareButtons=[];if(compareModes)for(const [key,label] of [['overview','Overview'],...(canReadRosterResources?[['live','Live resources']]:[]),['attributes','Battle stats'],['evidence','Evidence'],['all','All columns']])compareButtons.push([key,button(label,compareModes,()=>{if(fresh()){compareView=key;rememberView()}})]);
@@ -10558,24 +10564,24 @@ function fsUiTimelineRows(data,access,perm,range,now=Date.now()){
 function fsUiTimelineGroups(rows,type='all'){
  const groups=new Map();for(const r of rows){if(type!=='all'&&r.type!==type)continue;const day=new Date(r.at).toISOString().slice(0,10);if(!groups.has(day))groups.set(day,[]);groups.get(day).push(r);}return [...groups].map(([day,entries])=>({day,entries}));
 }
-function fsUiRenderTimeline(parent,data,access,perm,range){
+function fsUiRenderTimeline(parent,data,access,perm,range,pref){
  make('h3','Recorded member timeline / '+range+'d',parent);
  const rows=fsUiTimelineRows(data,access,perm,range);
  make('p','Captured activity, training, combat, OC and estimates. Competition and seasonal evidence are not included in this source. Dates are TCT.',parent,'sx-caption');
  const nav=fsSubnav(parent,'Timeline evidence filters'),list=make('div',null,parent,'fs-ui-timeline'),types=['all',...new Set(rows.map(r=>r.type))];
- function draw(type){fsSelectTab(nav,type);list.replaceChildren();const groups=fsUiTimelineGroups(rows,type);if(!groups.length)make('p','No dated evidence is available in this period.',list,'sx-caption');for(const group of groups){const section=make('section',null,list,'fs-ui-timeline-day');make('h4',group.day+' TCT',section);for(const r of group.entries){const card=make('div',null,section,'fs-ui-timeline-entry');make('strong',r.type,card);make('small',new Date(r.at).toISOString().slice(11,16)+' TCT',card,'sx-caption');make('div',r.text,card);}}}
- if(types.length>1)for(const type of types){const b=button(type==='all'?'All evidence':type,nav,()=>draw(type));b.dataset.tab=type;}else nav.hidden=true;draw('all');
+ function draw(type){pref.timelineType=type;fsSelectTab(nav,type);list.replaceChildren();const groups=fsUiTimelineGroups(rows,type);if(!groups.length)make('p','No dated evidence is available in this period.',list,'sx-caption');for(const group of groups){const section=make('section',null,list,'fs-ui-timeline-day');make('h4',group.day+' TCT',section);for(const r of group.entries){const card=make('div',null,section,'fs-ui-timeline-entry');make('strong',r.type,card);make('small',new Date(r.at).toISOString().slice(11,16)+' TCT',card,'sx-caption');make('div',r.text,card);}}}
+ if(types.length>1)for(const type of types){const b=button(type==='all'?'All evidence':type,nav,()=>draw(type));b.dataset.tab=type;}else nav.hidden=true;draw(types.includes(pref.timelineType)?pref.timelineType:'all');
 }
 function fsIntelViews(parent,data,me,player,daysRange,sections){
  const own=me.id===player,perm=me.permissions,access={stats:sections.has('stats')&&(own?perm.includes('personal'):perm.includes('stats_all')),activity:sections.has('activity')&&perm.includes('activity_all'),objectives:sections.has('objectives')&&(own?perm.includes('objectives'):perm.includes('review')),cases:sections.has('cases')&&perm.includes('case_management')};
  parent.classList.add('fs-intel-dashboard');
  const nav=fsSubnav(parent,'Member intelligence views','sx-tabs fs-intel-tabs');
- const views={},buttons={},pref=fsViewState('ui-member-view:'+player,()=>({tab:'overview'}));
+ const views={},buttons={},pref=fsUiMemberPrefs(player);
  const go=(key,record=true)=>{if(!views[key])return;if(record&&fsUiRoute?.key==='circle_member'&&fsUiRoute.id===player)fsUiRecord({key:'circle_member',id:player,tab:key},false);pref.tab=key;for(const [id,view] of Object.entries(views))view.hidden=id!==key;fsSelectTab(nav,key);};
  for(const [key,label,enabled] of [['overview','Overview',true],['timeline','Timeline',access.activity||access.stats],['activity','Activity',access.activity],['training','Training',access.stats||access.activity],['combat','Combat',access.activity&&perm.includes('reports')],['oc','Crimes & OC',access.activity&&perm.includes('reports')],['development','Development',access.stats],['resources','Resources',access.activity],['today','Today',access.objectives],['cases','Cases',access.cases]])if(enabled){
   buttons[key]=button(label,nav,()=>go(key));buttons[key].dataset.tab=key;views[key]=make('section',null,parent,'fs-intel-view');views[key].setAttribute('aria-label',label);
  }
- fsIntelOverview(views.overview,data,daysRange,access,go);fsIntelContributionViews(views,data,daysRange);if(views.timeline)fsUiRenderTimeline(views.timeline,data,access,perm,daysRange);go(views[pref.tab]?pref.tab:'overview',false);return views;
+ fsIntelOverview(views.overview,data,daysRange,access,go);fsIntelContributionViews(views,data,daysRange);if(views.timeline)fsUiRenderTimeline(views.timeline,data,access,perm,daysRange,pref);go(views[pref.tab]?pref.tab:'overview',false);return views;
 }
 function renderProfileSections(output,data,me,player,daysRange,openCases,workspace=false){
    const sections=new Set(data.sections),perm=me.permissions,own=me.id===player,compact=innerCircleMember(me);
