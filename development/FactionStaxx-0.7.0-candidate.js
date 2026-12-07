@@ -4254,9 +4254,10 @@ function fsUiOpenOverlay(title){fsUiCloseOverlay();const o=make('section',null,f
 
 function fsUiMemberLink(parent,id,name,fresh,label=null){
  const m=fsUiIndex.get('circle_member:'+String(id));
- if(!fsUiAllowed('circle_member')||!m||Date.now()-m.at>=300000){if(label==='Member preview')return;return make('span',label||name,parent);}
- const b=button(label||name,parent,()=>{if(fresh()&&fsUiAllowed('circle_member'))fsUiPreview(id,m.name)},'fs-ui-member-link');
- b.setAttribute('aria-label','Open member preview for '+m.name);return b;
+ if(!fsUiAllowed('circle_member')||!validId(Number(id))){if(label==='Member preview')return;return make('span',label||name,parent);}
+ const display=m&&Date.now()-m.at<300000?m.name:String(name||id);
+ const b=button(label||display,parent,()=>{if(fresh()&&fsUiAllowed('circle_member'))fsUiPreview(id,display)},'fs-ui-member-link');
+ b.setAttribute('aria-label','Open authorised member preview for '+display);return b;
 }
 function fsUiPreview(id,name){
  if(!fsUiAllowed('circle_member')||!validId(Number(id)))return;
