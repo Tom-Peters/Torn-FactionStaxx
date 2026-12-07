@@ -10301,8 +10301,9 @@ function renderProfileSections(output,data,me,player,daysRange,openCases,workspa
    const views=workspace&&compact?fsIntelViews(output,data,me,player,daysRange,sections):null,base=output;
    if(views?.training)output=views.training;
    if(sections.has('stats')&&(own?perm.includes('personal'):perm.includes('stats_all'))){
-    if(compact){compactProfileStats(output,data,daysRange);if(views&&Number.isFinite(data.scouter?.bse))featureCard(output,'FFScouter estimate (not verified)','~'+fmt(data.scouter.bse));}
+    if(compact)compactProfileStats(output,data,daysRange);
     else{make('h3','Verified battle stats',output);showStats(output,data.stats);renderLoggedGains(output,data.gymGains);}
+    if(views&&Number.isFinite(data.scouter?.bse))featureCard(output,'FFScouter estimate (not verified)','~'+fmt(data.scouter.bse));
     const growth=data.growth,comparison=make('details',null,output,compact?'fs-profile-fold':'sx-card');
     make('summary','Net snapshot comparison',comparison);
     if(Number.isFinite(growth?.gain)){const c=featureCard(comparison,'Observed '+daysRange+'d net change',(growth.gain>0?'+':'')+fmt(growth.gain));make('p',stamp(growth.firstAt)+' \u2192 '+stamp(growth.lastAt),c,'sx-caption')}
