@@ -58,3 +58,14 @@ for(const token of ["function navigateCompetition(key)","!tabs.some(t=>t[0]===ke
 // Beta 37: no speculative background page fetch during war.
 const prefetchCode=s.slice(s.indexOf('function queueFeaturePrefetch('),s.indexOf('async function selectFeatureLegacy('));
 assert((prefetchCode.match(/warWorkspaceActive\(\)/g)||[]).length===2,'Prefetch checks war both before scheduling and before reading');
+
+// Beta 39: unknown evidence is never represented as a cleared action.
+const actionGroupSource=extract('function fsUiActionGroup(', 'function fsUiActions(');
+const classifyAction=new Function(actionGroupSource+'\nreturn fsUiActionGroup;')();
+assert.equal(classifyAction('competitions',{n:3}),'attention');
+assert.equal(classifyAction('competitions',{n:0}),'clear');
+assert.equal(classifyAction('competitions',{n:null}),'unknown');
+assert.equal(classifyAction('competitions',null),'unknown');
+assert.equal(classifyAction(null,null),'shortcuts');
+assert(s.includes("group.dataset.kind=kind"),'Action groups remain distinct');
+assert(!/[^\x00-\x7f]/.test(s),'Candidate must remain ASCII for Torn PDA');
