@@ -322,6 +322,8 @@ function fsUiShowRelated(){
  for(const r of routes){const b=button(null,o,()=>{if(fsUiOverlay===o&&fsUiAllowed(r.key))void fsUiGo(r)},'fs-ui-result');make('strong',fsUiRelatedLabel(r),b);make('small',fsUiGroup(r.key),b,'sx-caption');}
 }
 function fsUiPaintNav(){
+ const active=document.activeElement,hadFocus=!!active&&featureTabs.contains(active),focusArea=hadFocus?(active.closest('.fs-ui-overlay')?'overlay':active.closest('.fs-ui-primary')?'primary':active.closest('.fs-ui-secondary')?'secondary':active.closest('.fs-ui-tools')?'tools':''):'';
+ const focusLabel=focusArea==='tools'?active.textContent.trim():'';
  fsUiPhaseSeen=fsUiPhaseKey();fsUiCloseOverlay(false);featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.dataset.fsUiSeasonal=String(fsUiAllowed('seasonal'));featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
  const tools=make('div',null,featureTabs,'fs-ui-tools');const back=button('Back',tools,fsUiBack);back.setAttribute('aria-label','Back within FactionStaxx');const search=button('Search',tools,fsUiSearch);fsControlIcon(search,'search');button('Actions',tools,()=>fsUiActions());if(fsUiRelatedRoutes(fsUiRoute).length)button('Related',tools,fsUiShowRelated);
  const group=fsUiGroup(fsUiRoute?.key),bar=make('nav',null,featureTabs,'fs-ui-primary');bar.setAttribute('aria-label','Main navigation');
@@ -331,6 +333,7 @@ function fsUiPaintNav(){
  if(!sub.children.length)sub.hidden=true;
  for(const row of [bar,sub]){const selected=row.querySelector('[aria-pressed=true]');if(selected){const left=selected.offsetLeft-row.offsetLeft;row.scrollLeft=Math.max(0,left-(row.clientWidth-selected.offsetWidth)/2);}}
  make('div',group+(fsUiRoute?.key&&fsUiRoute.key!=='@home'?' / '+fsUiName(fsUiRoute):''),featureTabs,'sx-caption fs-ui-crumb');
+ if(hadFocus){const selectedPrimary=bar.querySelector('[aria-current]'),selectedSecondary=sub.querySelector('[aria-current]');const target=focusArea==='tools'?[...tools.querySelectorAll('button')].find(b=>b.textContent.trim()===focusLabel)||back:focusArea==='primary'?selectedPrimary: selectedSecondary||selectedPrimary;target?.focus({preventScroll:true});}
  // Related destinations open on demand, keeping the sticky header compact.
 }
 function fsUiPhaseTiming(w=verified?.war,now=Date.now()){
