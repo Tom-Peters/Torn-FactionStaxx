@@ -116,7 +116,7 @@ test('practice mode defaults to no prizes, validates cash and labels history',()
 
 test('competition homepage uses authenticated summary without requiring manager access',()=>{
  assert.match(src,/v3\('competition-home','GET',auth\)/);
- assert.match(src,/if\(k==='circle_home'\)\{renderCircleHome\(output,data,me,auth,fresh\);void renderCompetitionHome\(output,auth,fresh\);return\}/);assert.match(src,/if\(k==='manage_faction'\)\{renderLeadership\(output,data,auth,fresh\);void renderCompetitionHome\(output,auth,fresh\);return\}/);
+ assert.match(src,/if\(k==='circle_home'\)\{renderCircleHome\(output,data,me,auth,fresh\);void renderCompetitionHome\(output,auth,fresh\);return\}/);if(src.includes('function fsUiOptions(){')){assert.match(src,/if\(k==='manage_faction'\)\{renderLeadership\(output,data,auth,fresh\);if\(!fsUiAllowed\('competitions'\)\)void renderCompetitionHome\(output,auth,fresh\);return\}/);assert.match(src,/manage_faction:\['@settings','case_management','circle_summary'\]/);}else assert.match(src,/if\(k==='manage_faction'\)\{renderLeadership\(output,data,auth,fresh\);void renderCompetitionHome\(output,auth,fresh\);return\}/);
  assert.match(src,/renderActivityDashboard\(activity,historyDays,historyYesterday,fresh,gains\);\s*void renderCompetitionHome\(output,auth,fresh\)/);
  assert.match(src,/renderLiveResources\(liveHost,fresh,data.tomorrow\);\}\s*void renderCompetitionHome\(output,auth,fresh\)/);
  assert.match(src,/Inner Circle practice pilot - not open to general enrolment/);

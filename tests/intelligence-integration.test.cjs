@@ -404,7 +404,7 @@ test('Final visual layer keeps loading, reports and sharing controls explicit',(
  assert.match(src,/loadingState\(output,'Loading verified faction data',true\)/);
  assert.match(src,/card.setAttribute\('role','status'\)/);
  assert.match(src,/grid.setAttribute\('aria-hidden','true'\)/);
- assert.match(src,/addNavigationIcon\(b,k,name\)/);
+ if(src.includes('function fsUiOptions(){'))assert.match(src,/addNavigationIcon\(b,key,fsUiLabels\[key\]\)/);else assert.match(src,/addNavigationIcon\(b,k,name\)/);
  assert.match(src,/sharingSection.hidden=resourceSharing.hidden/);
  assert.match(src,/card.classList.toggle\('fs-report-compact'\)/);
  assert.match(src,/membersBox.hidden=!names.checked/);

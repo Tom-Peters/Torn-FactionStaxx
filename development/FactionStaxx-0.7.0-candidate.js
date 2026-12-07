@@ -4372,7 +4372,7 @@ function fsUiPaintNav(){
  const group=fsUiGroup(fsUiRoute?.key),bar=make('nav',null,featureTabs,'fs-ui-primary');bar.setAttribute('aria-label','Main navigation');
  for(const [name,keys] of fsUiOptions()){const b=button(name,bar,()=>void fsUiGo({key:name==='Home'?'@home':keys[0]}));b.setAttribute('aria-pressed',String(group===name));if(group===name)b.setAttribute('aria-current','true');}
  const sub=make('nav',null,featureTabs,'fs-ui-secondary');sub.setAttribute('aria-label','Workspace navigation');
- for(const key of fsUiOptions().find(g=>g[0]===group)?.[1]||[]){const b=button(fsUiLabels[key],sub,()=>void fsUiGo({key}));b.dataset.feature=key;b.setAttribute('aria-pressed',String(fsUiRoute?.key===key));if(fsUiRoute?.key===key)b.setAttribute('aria-current','page');}
+ for(const key of fsUiOptions().find(g=>g[0]===group)?.[1]||[]){const b=button(fsUiLabels[key],sub,()=>void fsUiGo({key}));addNavigationIcon(b,key,fsUiLabels[key]);b.dataset.feature=key;b.setAttribute('aria-pressed',String(fsUiRoute?.key===key));if(fsUiRoute?.key===key)b.setAttribute('aria-current','page');}
  if(!sub.children.length)sub.hidden=true;
  for(const row of [bar,sub]){const selected=row.querySelector('[aria-pressed=true]');if(selected){const left=selected.offsetLeft-row.offsetLeft;row.scrollLeft=Math.max(0,left-(row.clientWidth-selected.offsetWidth)/2);}}
  make('div',group+(fsUiRoute?.key&&fsUiRoute.key!=='@home'?' / '+fsUiName(fsUiRoute):''),featureTabs,'sx-caption fs-ui-crumb');

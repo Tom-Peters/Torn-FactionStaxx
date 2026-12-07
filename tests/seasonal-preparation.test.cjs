@@ -19,7 +19,7 @@ test('calendar is provisional and rolls across the new year',()=>{
 });
 test('seasonal route returns before the server feature loader and war takes priority',()=>{
  assert.match(src,/if\(k==='seasonal'\)\{renderSeasonalPreparation\(featureBody,fresh\);return\}/);
- assert.ok(src.includes("if(active&&activeFeature==='seasonal'){usualWarView=false;renderFeatureAccess();return;}"));
+ if(src.includes('function fsUiOptions(){')){assert.ok(src.includes("if(active&&activeFeature==='seasonal'){void fsUiGo({key:'@war'});return;}"));assert.ok(src.includes("if(k==='@event_archive')return identity?.member===true&&!warWorkspaceActive()"));}else assert.ok(src.includes("if(active&&activeFeature==='seasonal'){usualWarView=false;renderFeatureAccess();return;}"));
  assert.ok(src.includes('factionstaxx-season-preparation-v1:'));
  assert.doesNotThrow(()=>new Function(src));
  assert.doesNotMatch(src,/[^\x00-\x7f]/);

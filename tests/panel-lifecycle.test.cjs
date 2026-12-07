@@ -15,7 +15,7 @@ test('Faction panel publishes only real transitions and closes other tools befor
  test('Both role views reset scroll on navigation and expose retry controls',()=>{
  assert.match(src,/if\(previousFeature!==k\)panel\.scrollTop=0/);
  assert.match(src,/fsWorkspaceError\(output,.*\(\)=>\{if\(fresh\(\)\)void selectFeature\(k,true\)\},title\)/);
- assert.match(src,/activeFeature==='circle_member'\?circleMemberFrom:activeFeature/);
+ if(src.includes('function fsUiOptions(){')){assert.match(src,/if\(allowedFeature\(circleMemberFrom\)&&circleMemberFrom!=='circle_member'\)button/);assert.match(src,/while\(fsUiStack.length\)\{const r=fsUiStack.pop\(\);if\(fsUiAllowed\(r.key\)\)/);}else assert.match(src,/activeFeature==='circle_member'\?circleMemberFrom:activeFeature/);
  });
  test('Objective overlays are isolated from the server cache and cache respects TCT rollover',()=>{
  const line=src.split('\n').find(l=>l.includes("const data=k==='objectives'&&rawData?"));
@@ -38,7 +38,7 @@ test('war navigation exposes only phase and role permitted destinations',()=>{
  assert.deepEqual(keys('war',false,false,false),['mine']);
 });
 test('war workspace mounts only the selected view, clears stale state and keeps personal actions first',()=>{
- const w=src.slice(src.indexOf('function renderWarWorkspace(mode)'),src.indexOf('function tickWarWorkspace()'));
+ const w=src.slice(src.indexOf('function renderWarWorkspace('),src.indexOf('function tickWarWorkspace()'));
  assert.ok(w.indexOf('renderPersonalWarAdvice(content)')<w.indexOf('renderWarRollCall(content)'));
  assert.match(w,/const readinessAllowed=canViewWarReadiness\(verified\),commandAllowed=mode==='war'&&canViewWarCommand\(verified\)/);
  assert.match(w,/featureEpoch\+\+;warReadinessView=null;warViewNodes=\{\};content.replaceChildren\(\)/);
@@ -103,7 +103,7 @@ test('opening strategy prioritises actions and retains collapsible evidence stat
 });
 
 test('active war pins contribution and keeps targets and More reachable without widening permissions',()=>{
- const w=src.slice(src.indexOf('function renderWarWorkspace(mode)'),src.indexOf('let warResourceAttempt='));
+ const w=src.slice(src.indexOf('function renderWarWorkspace('),src.indexOf('let warResourceAttempt='));
  assert.ok(w.includes("['contribution',contributionView,'Contribution']"));
  assert.ok(w.includes("nav.insertBefore(more,sub)"));
  assert.ok(w.includes("grid-template-columns:repeat(2,minmax(0,1fr))"));

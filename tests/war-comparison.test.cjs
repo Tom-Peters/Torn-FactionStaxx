@@ -37,7 +37,7 @@ test('war readiness reads personal resources while visible independently of the 
  assert.match(w,/epoch===connectionEpoch&&verified\?\.id===id/);
  assert.match(w,/refreshWarResources\(\);/);
  assert.match(w,/Resource refresh failed/);
- assert.match(src,/phase.append\(warViewToggle\)/);
+ if(src.includes('function fsUiOptions(){')){assert.match(src,/button\(name,bar,\(\)=>void fsUiGo\(\{key:name==='Home'\?'@home':keys\[0\]\}\)\)/);assert.match(src,/if\(k==='@war'\).*renderWarWorkspace\(warMode\(verified.war\),r\)/);}else assert.match(src,/phase.append\(warViewToggle\)/);
  assert.match(src,/clearFeatureAccess\(true\);identityBox.after\(warViewToggle\)/);
 });
 

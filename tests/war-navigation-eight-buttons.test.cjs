@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
-const nav=src.slice(src.indexOf('function renderWarWorkspace(mode)'),src.indexOf('let warResourceAttempt='));
+const nav=src.slice(src.indexOf('function renderWarWorkspace('),src.indexOf('let warResourceAttempt='));
 const warView=src.slice(src.indexOf('function renderWarCompetitionWorkspace('),src.indexOf('function warWorkspaceSections('));
 const helper=src.slice(src.indexOf('function fsWarCompetitionCreateIssue('),src.indexOf('function renderCompetitions('));
 const createIssue=new Function(helper+';return fsWarCompetitionCreateIssue')();

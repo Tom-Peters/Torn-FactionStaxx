@@ -12,11 +12,20 @@ test('task categories preserve each permitted tool exactly once, including futur
 test('dashboard does not automatically mount a category report; leaving invalidates pending private reads',()=>{
  const access=src.slice(src.indexOf('function renderFeatureAccess('),src.indexOf('function canViewWarReadiness('));
  const leave=src.slice(src.indexOf('function fsTaskLeaveTool('),src.indexOf('let lastMemberWorkspace='));
- assert.ok(access.includes('featureDefs.filter(([k])=>allowedFeature(k))'));
- assert.ok(access.includes('fsTaskLeaveTool(label)'));
- assert.ok(access.includes('fsTaskStage();'));
- assert.ok(access.includes('if(previous&&allowedFeature(previous)&&!panel.hidden)void selectFeature(previous)'));
- assert.ok(!access.includes('void selectFeature(landing'));
+ if(src.includes('function fsUiOptions(){')){
+  const shell=src.slice(src.indexOf('function fsUiOptions('),src.indexOf('function canViewWarReadiness('));
+  assert.ok(shell.includes('keys.filter(fsUiAllowed)'));
+  assert.ok(access.includes("prior&&fsUiAllowed(prior.key)?prior:"));
+  assert.ok(access.includes("?'@war':'@home'"));
+  assert.ok(shell.includes("if(k==='@home')fsUiDrawHome()"));
+  assert.ok(shell.includes('featureEpoch++;activeFeature=null;featureBody.replaceChildren()'));
+ }else{
+  assert.ok(access.includes('featureDefs.filter(([k])=>allowedFeature(k))'));
+  assert.ok(access.includes('fsTaskLeaveTool(label)'));
+  assert.ok(access.includes('fsTaskStage();'));
+  assert.ok(access.includes('if(previous&&allowedFeature(previous)&&!panel.hidden)void selectFeature(previous)'));
+  assert.ok(!access.includes('void selectFeature(landing'));
+ }
  assert.ok(leave.includes('featureEpoch++;activeFeature=null'));
  assert.ok(leave.includes('featureBody.replaceChildren()'));
  assert.ok(src.includes('fsTaskStage(null,k)'));
