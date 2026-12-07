@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.1
+// @version      0.7.0-beta.2
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.1';
+const fsVersion='0.7.0-beta.2';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -1441,7 +1441,7 @@ async function connect(force=false){
   const sameAccess=previous&&accessSignature(previous)===accessSignature(d);
   if(!sameAccess||previousToken!==session.token)clearPageCache();
   verified=d;setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);fsRestoreNavSnapshot(d);updateBriefingNotice();
-  if(!sameAccess||previousToken!==session.token||phaseChanged||(!activeFeature&&!warViewNodes)){clearProfile();renderFeatureAccess();syncProfile();}
+  if(!sameAccess||previousToken!==session.token||phaseChanged||(!fsUiRoute&&!activeFeature&&!warViewNodes)){clearProfile();renderFeatureAccess();syncProfile();}
   identityNote.textContent='Server verified \u00b7 '+(Array.isArray(d.groups)?d.groups.join(', '):'Member')+(d.collectionEnabled?' \u00b7 Stat sync enabled':' \u00b7 Stat sync disabled');
   if(d.war?.warId&&d.permissions.includes('war')){war.value=String(d.war.warId);try{sessionStorage.setItem('factionstaxx-war',war.value)}catch{}}
   clearOrders('Faction connection verified.');
@@ -3267,11 +3267,11 @@ function tickSeasonalWorkspace(){
  if(panel.hidden||document.hidden||!verified||!session?.token||session.expires<=Date.now())return;
  syncChristmasDashboardHint();
  if(warWorkspaceActive()){
-  if(activeFeature==='seasonal'){usualWarView=false;renderFeatureAccess();}
+  if(activeFeature==='seasonal'||fsUiRoute?.key==='@event_archive'){void fsUiGo({key:fsUiAllowed('@war')?'@war':'@home'});}
   return;
  }
- const allowed=allowedFeature('seasonal'),tab=featureTabs.querySelector('[data-feature="seasonal"]');
- if(allowed!==!!tab){renderFeatureAccess();return}
+ const allowed=allowedFeature('seasonal');
+ if(allowed!==(featureTabs.dataset.fsUiSeasonal==='true')){renderFeatureAccess();return}
  if(activeFeature==='seasonal'){
   const workspace=featureBody.querySelector('[data-ct-workspace-year]');if(workspace){const context=fsSeasonalContext();if(workspace.dataset.ctWorkspaceYear!==String(context.event.year)||workspace.dataset.ctWorkspacePhase!==context.phase){void selectFeature('seasonal',true);return;}if(workspace.dataset.ctWorkspaceDay!==fsCtDay()){workspace.dataset.ctWorkspaceDay=fsCtDay();workspace.dispatchEvent(new Event('fs:ct-overview-refresh'));}}
   const daily=featureBody.querySelector('[data-ct-daily-day]');if(daily&&daily.dataset.ctDailyDay!==fsCtDay())daily.dispatchEvent(new Event('fs:ct-day-change'));
@@ -4131,16 +4131,17 @@ const fsUiGroups=[
  ['Members',['stats_all','circle_member','personal','leaderboard']],
  ['Warfare',['@war','reports']],
  ['Development',['development','circle_development','my_oc','circle_oc','circle_resources']],
- ['Events',['competitions','seasonal']],
+ ['Events',['competitions','seasonal','@event_archive']],
  ['Reports',['circle_summary','war_history']],
  ['Management',['manage_faction','case_management','@settings']]
 ];
-const fsUiLabels={'@home':'Command Centre','@war':'War workspace','@settings':'Account & integrations',circle_home:'Faction overview',objectives:'Today',stats_all:'Members',circle_member:'Member profile',personal:'My activity',leaderboard:'Rankings',reports:'Combat history',development:'My growth',circle_development:'Growth & review',my_oc:'My OC',circle_oc:'OC intelligence',circle_resources:'Resources',competitions:'Competitions',seasonal:'Christmas Town',circle_summary:'Faction reports',war_history:'War archive & comparisons',manage_faction:'Faction management',case_management:'Cases'};
+const fsUiLabels={'@home':'Command Centre','@war':'War workspace','@settings':'Account & integrations','@event_archive':'Seasonal event archive',circle_home:'Faction overview',objectives:'Today',stats_all:'Members',circle_member:'Member profile',personal:'My activity',leaderboard:'Rankings',reports:'Combat history',development:'My growth',circle_development:'Growth & review',my_oc:'My OC',circle_oc:'OC intelligence',circle_resources:'Resources',competitions:'Competitions',seasonal:'Christmas Town',circle_summary:'Faction reports',war_history:'War archive & comparisons',manage_faction:'Faction management',case_management:'Cases'};
 let fsUiRoute=null,fsUiStack=[],fsUiRecent=[],fsUiIndex=new Map(),fsUiOwner=null,fsUiOverlay=null,fsUiMarker=null,fsUiURL=null,fsUiSerial=0;
 const fsUiValid=()=>!panel.hidden&&!document.hidden&&!!session?.token&&session.expires>Date.now()&&!!verified&&verified.id===identity?.id;
 function fsUiAllowed(k){
  if(!fsUiValid())return false;
  if(k==='@home'||k==='@settings')return true;
+ if(k==='@event_archive')return identity?.member===true&&!warWorkspaceActive();
  if(k==='@war')return warWorkspaceActive()&&!!(verified.permissions?.includes('war')||canViewWarReadiness(verified));
  return allowedFeature(k);
 }
@@ -4151,7 +4152,20 @@ function fsUiGroup(k){return fsUiGroups.find(g=>g[1].includes(k))?.[0]||'Home';}
 function fsUiOptions(){return fsUiGroups.map(([n,keys])=>[n,keys.filter(fsUiAllowed)]).filter(([n,keys])=>n==='Home'||keys.length);}
 function fsUiSame(a,b){return !!(a&&b&&a.key===b.key&&String(a.id??'')===String(b.id??'')&&String(a.tab??'')===String(b.tab??''));}
 function fsUiSnapshot(){
- return fsUiRoute?{...fsUiRoute,scroll:panel.scrollTop,memberDays:circleMemberDays,memberFrom:circleMemberFrom,combat:intelPlayer,war:fsUiRoute.key==='@war'&&warWorkspaceSelection?{...warWorkspaceSelection,views:{...warWorkspaceSelection.views}}:null}:null;
+ if(!fsUiRoute)return null;
+ const r={...fsUiRoute,scroll:panel.scrollTop,memberDays:circleMemberDays,memberFrom:circleMemberFrom,combat:intelPlayer,war:fsUiRoute.key==='@war'&&warWorkspaceSelection?{...warWorkspaceSelection,views:{...warWorkspaceSelection.views}}:null};
+ if(r.key==='stats_all')Object.assign(r,{rosterDays,rosterActivityView});
+ if(r.key==='circle_summary')r.circleSummaryPeriod=circleSummaryPeriod;
+ if(r.key==='personal')Object.assign(r,{historyDays,historyYesterday});
+ if(r.key==='objectives')r.objectivePeriod=objectivePeriod;
+ if(r.key==='leaderboard')r.rankPeriod=rankPeriod;
+ if(r.key==='circle_oc')r.ocDays=ocDays;
+ if(r.key==='circle_resources')r.resourcePeriod=resourcePeriod;
+ if(r.key==='circle_development')Object.assign(r,{circleReviewMode,circleReviewQuery,circleReviewSort,circleReviewLayout,circleReviewReverse});
+ if(r.key==='case_management')Object.assign(r,{caseFilter,caseQuery});
+ if(r.key==='competitions'){const p=fsViewState('competition-tab',()=>({tab:'overview',id:null}));r.tab=p.tab;r.id=p.id;}
+ if(r.key==='war_history'){const p=fsViewState('ui-war-archive',()=>({id:null}));r.id=p.id;}
+ return r;
 }
 // Single opaque browser sentinel; in-app history is bounded, in-memory and account scoped.
 function fsUiEnterHistory(){
@@ -4165,7 +4179,7 @@ function fsUiExitHistory(){
 }
 function fsUiBack(){
  if(fsUiCloseOverlay())return true;
- if(!identityBox.hidden){showAccountSettings(false);return true}
+ if(!identityBox.hidden&&fsUiRoute?.key!=='@settings'){showAccountSettings(false);return true}
  while(fsUiStack.length){const r=fsUiStack.pop();if(fsUiAllowed(r.key)){void fsUiGo(r,true);return true}}
  if(!panel.hidden)open(false);return false;
 }
@@ -4183,13 +4197,55 @@ function fsUiRecord(r,restore){
 }
 function fsUiIndexRows(key,items){
  fsUiSyncOwner();if(!fsUiAllowed(key)||!Array.isArray(items))return;
+ for(const [id,x] of fsUiIndex)if(x.key===key)fsUiIndex.delete(id);
  for(const x of items){if(x.id==null||!x.name)continue;const id=String(x.id);if(id.length>100)continue;fsUiIndex.set(key+':'+id,{key,id,name:String(x.name).slice(0,120),tab:x.tab??null,at:Date.now()});}
  while(fsUiIndex.size>900)fsUiIndex.delete(fsUiIndex.keys().next().value);
 }
 function fsUiIndexData(k,d){
  if((k==='circle_home'||k==='stats_all')&&fsUiAllowed('circle_member')&&Array.isArray(d?.members))fsUiIndexRows('circle_member',d.members.filter(m=>validId(m.id)).map(m=>({id:m.id,name:m.name})));
- if(k==='competitions'&&Array.isArray(d?.competitions))fsUiIndexRows(k,d.competitions.filter(c=>c.status!=='scheduled'||d.manage===true).map(c=>({id:c.id,name:c.title,tab:c.status==='finished'||c.awaitingResults?'history':c.status==='scheduled'?'queue':'overview'})));
+ if(k==='competitions'&&Array.isArray(d?.competitions)){
+  const manage=d.manage===true&&['inner_circle','leadership'].some(x=>verified.groups?.includes(x))&&['reports','targets'].every(x=>verified.permissions?.includes(x));
+  const mine=Array.isArray(d.history)?d.history:[];
+  fsUiIndexRows(k,d.competitions.filter(c=>c.status!=='scheduled'&&(c.status!=='finished'||manage||mine.some(h=>h.title===c.title))||c.status==='scheduled'&&manage).map(c=>({id:c.id,name:c.title,tab:c.status==='finished'||c.awaitingResults?'history':c.status==='scheduled'?'queue':'overview'})));
+ }
 }
+function fsUiEventYears(now=Date.now()){
+ if(!fsUiAllowed('@event_archive'))return [];
+ const prefix='factionstaxx-christmas-sessions-v1:'+verified.id+':',years=new Set(),current=new Date(now).getUTCFullYear();
+ try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k?.startsWith(prefix))continue;const m=/^(\d{4}):(sessions|daily)$/.exec(k.slice(prefix.length));if(!m)continue;const year=Number(m[1]);if(year>=2000&&year<current)years.add(year);}}catch{}
+ return [...years].sort((a,b)=>b-a);
+}
+function fsUiIndexEvents(){fsUiIndexRows('@event_archive',fsUiEventYears().map(year=>({id:year,name:'Christmas Town '+year})));}
+function fsUiDrawEventArchive(route){
+ featureBody.replaceChildren();make('h2','Seasonal event archive',featureBody);
+ make('p','Completed years with saved personal Christmas Town journal records on this device. This is not a faction-wide archive.',featureBody,'sx-caption');
+ const years=fsUiEventYears();fsUiIndexEvents();
+ if(!years.length){make('p','No earlier seasonal journal records are available on this device.',featureBody,'sx-caption');return;}
+ const pick=make('select',null,featureBody);pick.setAttribute('aria-label','Archived event year');
+ for(const year of years){const o=make('option','Christmas Town '+year,pick);o.value=String(year);}
+ pick.value=String(years.includes(Number(route.id))?Number(route.id):years[0]);
+ pick.onchange=()=>void fsUiGo({key:'@event_archive',id:pick.value});
+ const year=Number(pick.value),keys=fsChristmasBackupKeys(verified.id,year),read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??f}catch{return f}};
+ const summary=fsCtSeasonReview(read(keys.sessions,[]),read(keys.daily,{}),year),j=summary.sessions;
+ const grid=make('div',null,featureBody,'sx-grid');
+ for(const [label,value] of [['Recorded days',summary.recordedDays],['Session days',summary.sessionDays],['Recorded playtime',j.minutes+' min'],['Presents',j.presents],['Chests',j.chests],['Estimated loot',j.valued?'$'+fmt(j.value):'Unknown']])featureCard(grid,label,String(value));
+ make('p','Only saved records are included. Missing days are not treated as failures.',featureBody,'sx-caption');
+ if(fsUiAllowed('seasonal'))button('Current Christmas Town',featureBody,()=>void fsUiGo({key:'seasonal'}));
+ if(fsUiAllowed('competitions'))button('Related competitions',featureBody,()=>void fsUiGo({key:'competitions',tab:'history'}));
+}
+function fsUiLoadSearchRecords(live,draw,note){
+ const auth=session.token,owner=fsUiOwner,valid=()=>live()&&session?.token===auth&&fsUiOwner===owner;
+ const freshIndex=k=>[...fsUiIndex.values()].some(x=>x.key===k&&Date.now()-x.at<300000);
+ const tasks=[];
+ if(fsUiAllowed('circle_member')&&!freshIndex('circle_member'))tasks.push((async()=>{const route=featureRoute('circle_home'),c=readFeatureCache('circle_home',route,auth),r=c?{me:verified,data:c.data}:await fetchFeatureCached('circle_home',route,auth);if(valid()&&accessSignature(r.me)===accessSignature(verified))fsUiIndexData('circle_home',r.data);})());
+ if(fsUiAllowed('competitions')&&!freshIndex('competitions'))tasks.push((async()=>{const r=await fetchFeatureCached('competitions',featureRoute('competitions'),auth);if(valid()&&accessSignature(r.me)===accessSignature(verified))fsUiIndexData('competitions',r.data);})());
+ if(fsUiAllowed('war_history')&&!freshIndex('war_history'))tasks.push((async()=>{const r=await v3('war-archive','GET',auth);if(valid()&&Array.isArray(r?.archive))fsUiIndexRows('war_history',r.archive.map(a=>({id:a.warId,name:a.opponentName||'Faction #'+a.opponent})));})());
+ if(fsUiAllowed('@event_archive'))fsUiIndexEvents();
+ if(!tasks.length){draw();return;}
+ note.textContent='Checking authorised search records...';
+ void Promise.allSettled(tasks).then(results=>{if(valid()){note.textContent=results.some(x=>x.status==='rejected')?'Some records unavailable; available tools and records are shown.':'Search available tools and records.';draw();}});
+}
+
 function fsUiName(r){const e=r.id!=null?fsUiIndex.get(r.key+':'+r.id):null;return e&&Date.now()-e.at<300000?e.name:fsUiLabels[r.key]||r.key;}
 function fsUiOpenOverlay(title){fsUiCloseOverlay();const o=make('section',null,featureTabs,'fs-ui-overlay sx-card');fsUiOverlay=o;const h=make('div',null,o,'sx-row');make('strong',title,h);button('Close',h,fsUiCloseOverlay);return o;}
 function fsUiPreview(id,name){
@@ -4209,11 +4265,7 @@ function fsUiSearch(){
   for(const r of rows.slice(0,30)){const b=button(fsUiName(r)+' - '+fsUiGroup(r.key),results,()=>{if(!live()||!fsUiAllowed(r.key))return;if(r.key==='circle_member'&&r.id!=null)fsUiPreview(r.id,fsUiName(r));else void fsUiGo(r)});b.classList.add('fs-ui-result')}
   if(!rows.length)make('p',q?'No matches in available records.':'No recently viewed pages.',results,'sx-caption');
  }
- input.oninput=draw;draw();input.focus();
- if(fsUiAllowed('circle_member')&&![...fsUiIndex.values()].some(x=>x.key==='circle_member'&&Date.now()-x.at<300000)){
-  const auth=session.token,route=featureRoute('circle_home');note.textContent='Loading authorised roster...';
-  void(async()=>{try{const c=readFeatureCache('circle_home',route,auth),r=c?{me:verified,data:c.data}:await fetchFeatureCached('circle_home',route,auth);if(!live()||session.token!==auth||accessSignature(r.me)!==accessSignature(verified))return;fsUiIndexData('circle_home',r.data);note.textContent='Search available tools and records.';draw()}catch{if(live())note.textContent='Roster unavailable; tool search remains available.'}})();
- }
+ let requested=false;input.oninput=()=>{draw();if(!requested&&input.value.trim().length>=2){requested=true;fsUiLoadSearchRecords(live,draw,note);}};draw();input.focus();
 }
 function fsUiActions(parent){
  const o=parent||fsUiOpenOverlay('Action Centre');if(parent)make('h3','Action Centre',o);
@@ -4222,7 +4274,7 @@ function fsUiActions(parent){
  for(const [label,key,prepare,tab] of rows){if(!fsUiAllowed(key))continue;button(label,o,()=>{if(!fsUiAllowed(key))return;prepare?.();void fsUiGo({key,tab})}).classList.add('fs-ui-result');}
 }
 function fsUiPaintNav(){
- fsUiCloseOverlay();featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
+ fsUiCloseOverlay();featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.dataset.fsUiSeasonal=String(fsUiAllowed('seasonal'));featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
  const tools=make('div',null,featureTabs,'fs-ui-tools');button('Back',tools,fsUiBack);button('Search',tools,fsUiSearch);button('Actions',tools,()=>fsUiActions());button('Settings',tools,()=>void fsUiGo({key:'@settings'}));
  const group=fsUiGroup(fsUiRoute?.key),bar=make('div',null,featureTabs,'fs-ui-primary');bar.setAttribute('aria-label','Main navigation');
  for(const [name,keys] of fsUiOptions()){const b=button(name,bar,()=>void fsUiGo({key:name==='Home'?'@home':keys[0]}));b.setAttribute('aria-pressed',String(group===name));}
@@ -4241,15 +4293,17 @@ async function fsUiGo(r,restore=false,force=false){
  fsUiSyncOwner();if(!fsUiAllowed(r.key))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);
  if(k==='circle_member'){circleMemberId=validId(Number(r.id))?Number(r.id):null;if(restore){circleMemberDays=r.memberDays||7;circleMemberFrom=r.memberFrom||'stats_all';}}
  if(k==='reports'&&restore)intelPlayer=r.combat||'';
+ if(restore){if(k==='stats_all'){rosterDays=r.rosterDays??rosterDays;rosterActivityView=r.rosterActivityView??rosterActivityView;}if(k==='circle_summary')circleSummaryPeriod=r.circleSummaryPeriod??circleSummaryPeriod;if(k==='personal'){historyDays=r.historyDays??historyDays;historyYesterday=r.historyYesterday??historyYesterday;}if(k==='objectives')objectivePeriod=r.objectivePeriod??objectivePeriod;if(k==='leaderboard')rankPeriod=r.rankPeriod??rankPeriod;if(k==='circle_oc')ocDays=r.ocDays??ocDays;if(k==='circle_resources')resourcePeriod=r.resourcePeriod??resourcePeriod;if(k==='circle_development'){circleReviewMode=r.circleReviewMode??circleReviewMode;circleReviewQuery=r.circleReviewQuery??circleReviewQuery;circleReviewSort=r.circleReviewSort??circleReviewSort;circleReviewLayout=r.circleReviewLayout??circleReviewLayout;circleReviewReverse=r.circleReviewReverse??circleReviewReverse;}if(k==='case_management'){caseFilter=r.caseFilter??caseFilter;caseQuery=r.caseQuery??caseQuery;}}
+ if(k==='circle_member'&&r.tab)fsViewState('ui-member-view:'+circleMemberId,()=>({tab:'overview'})).tab=r.tab;
  if(k==='competitions'&&r.tab){const p=fsViewState('competition-tab',()=>({tab:'overview',id:null}));p.tab=r.tab;p.id=r.id??null;}
  if(k==='war_history'&&r.id)fsViewState('ui-war-archive',()=>({id:null})).id=Number(r.id);
  if(k==='@war'&&restore&&r.war)warWorkspaceSelection=r.war;
  usualWarView=k!=='@war';warViewNodes=null;warReadinessView=null;featureHost.hidden=false;featureBody.hidden=false;root.classList.toggle('fs-war-focused',k==='@war');nav.hidden=k==='@war';notices.hidden=k==='@war';ordersBox.hidden=false;
  if(k!=='@settings')showAccountSettings(false);
  fsUiPaintNav();panel.scrollTop=0;
- if(k==='@home'||k==='@settings'){
+ if(k==='@home'||k==='@settings'||k==='@event_archive'){
   featureEpoch++;activeFeature=null;featureBody.replaceChildren();
-  if(k==='@home')fsUiDrawHome();else{make('h2','Account & integrations',featureBody);showAccountSettings(true);button('Home',featureBody,()=>void fsUiGo({key:'@home'}));}
+  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{make('h2','Account & integrations',featureBody);showAccountSettings(true);button('Home',featureBody,()=>void fsUiGo({key:'@home'}));}
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war));featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
  if(restore&&serial===fsUiSerial&&fsUiValid())requestAnimationFrame(()=>{if(serial===fsUiSerial)panel.scrollTop=r.scroll||0;});
@@ -9004,7 +9058,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  const host=make('section',null,parent,'fs-member-section');
  if(warOnly)make('p','Ranked-war competitions only. Gym and regular competitions remain in the normal dashboard.',host,'sx-caption');
  const openLanes=openCompetitionLanes(competitions);
- const prefs=fsViewState(warOnly?'war-competition-tab':'competition-tab',()=>({tab:'overview',id:null}));let current=openLanes.find(c=>c.id===prefs.id)||openLanes.find(c=>!c.awaitingResults)||null;
+ const prefs=fsViewState(warOnly?'war-competition-tab':'competition-tab',()=>({tab:'overview',id:null}));let current=openLanes.find(c=>String(c.id)===String(prefs.id))||openLanes.find(c=>!c.awaitingResults)||null;
  const queue=competitions.filter(c=>c.status==='scheduled');
  const finished=competitions.filter(c=>c.status==='finished');
  const pendingHistory=competitions.filter(c=>c.awaitingResults).sort((a,b)=>(b.finishedAt??b.startAt)-(a.finishedAt??a.startAt));
@@ -9056,7 +9110,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  const seasonalVisible=!warOnly&&fsSeasonalContext().phase!=='off-season'&&!warWorkspaceActive();
  const tabs=[['overview','Overview',drawOverview],...(seasonalVisible?[['christmas','Christmas',drawChristmas]]:[]),...(canManage?[['create','Create',drawCreate],['queue','Queue',drawQueue],['prizes','Prizes',drawPrizes],['delivery','Discord',drawDelivery]]:[]),['history','History',drawHistory]];
  function show(key){if(!fresh())return;const tab=tabs.find(t=>t[0]===key)||tabs[0];prefs.tab=tab[0];prefs.id=current?.id??null;body.replaceChildren();fsSelectTab(nav,tab[0]);tab[2](body);}
- for(const [key,label] of tabs){const b=button(label,nav,()=>show(key));b.dataset.tab=key;}
+ for(const [key,label] of tabs){const b=button(label,nav,()=>{if(!warOnly&&fsUiRoute?.key==='competitions')fsUiRecord({key:'competitions',tab:key,id:current?.id??null},false);show(key);});b.dataset.tab=key;}
  function competitionSyncReminderButton(parent,competition,entry,feedbackParent=parent){
   if(!canManage||!competition.awaitingResults||competition.metric!=='gym_energy'||entry.reason!=='awaiting-logs')return;
   const status=make('p','',feedbackParent,'sx-caption');status.setAttribute('role','status');
@@ -9502,7 +9556,7 @@ async function selectFeatureLegacy(k,force=false){
  if(panel.hidden||document.hidden)return;
  const previousFeature=activeFeature,previousScroll=panel.scrollTop;activeFeature=k;if(!innerCircleMember(verified))lastMemberWorkspace={player:verified.id,key:k};ocReadinessView=null;clearTimeout(featurePrefetchTimer);featurePrefetchTimer=null;const epoch=++featureEpoch,auth=session.token,started=performance.now();
  const fresh=()=>epoch===featureEpoch&&activeFeature===k&&!panel.hidden&&!document.hidden&&allowedFeature(k)&&session.token===auth;
- for(const b of featureTabs.querySelectorAll('button')){const active=b.dataset.feature===k;b.setAttribute('aria-pressed',String(active));if(b.dataset.feature){if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}}
+ for(const b of featureTabs.querySelectorAll('button[data-feature]')){const active=b.dataset.feature===k;b.setAttribute('aria-pressed',String(active));if(b.dataset.feature){if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}}
  if(featureTabs.classList.contains('fs-grouped-nav'))syncCircleSectionNav(k);
  fsTaskStage(null,k);
  if(previousFeature!==k)panel.scrollTop=0;
@@ -10385,16 +10439,30 @@ function fsIntelOverview(parent,data,daysRange,access,go){
  for(const [title,detail,tab,tone] of focus){const row=make('div',null,parent,'fs-intel-focus');row.dataset.tone=tone;make('strong',title,row);make('p',detail,row);button(tab==='training'?'View training':tab==='activity'?'View activity':'View today',row,()=>go(tab))}
  make('p','Selected period: '+daysRange+' days. Totals are captured evidence only; unknown does not mean zero.',parent,'sx-caption');
 }
+function fsUiTimelineRows(data,access,perm,range,now=Date.now()){
+ const rows=[],floor=now-range*86400000,add=(at,type,text)=>{if(Number.isFinite(at)&&at>=floor&&at<=now&&text)rows.push({at,type,text});};
+ if(access.activity)for(const d of Array.isArray(data.activity)?data.activity:[]){if(!d.recorded)continue;const fields=[['gym','Gym E'],['hits','Hits'],['warE','War E'],['xanax','Xanax'],['refills','Refills']].filter(([k])=>Number.isFinite(d[k])&&d[k]>0).map(([k,l])=>l+' '+fmt(d[k]));add(d.day*1000,'Daily contribution',fields.join(' / '));}
+ if(access.activity&&perm.includes('reports'))for(const o of data.contribution?.oc?.roles||[])add(o.at*1000,'Organised crime',String(o.name||'OC')+' / '+String(o.role||'Role unknown')+' / '+(o.success?'Successful':'Failed'));
+ if(access.stats)for(const x of Array.isArray(data.scouterHistory)?data.scouterHistory:[])if(Number.isFinite(x.value)&&x.value>0)add(x.at,'FFScouter estimate','~'+fmt(x.value)+' / '+String(x.source||'Source unknown'));
+ return rows.sort((a,b)=>b.at-a.at||a.type.localeCompare(b.type)).slice(0,150);
+}
+function fsUiRenderTimeline(parent,data,access,perm,range){
+ make('h3','Recorded member timeline / '+range+'d',parent);
+ const rows=fsUiTimelineRows(data,access,perm,range);
+ make('p','Recorded activity, training, combat contribution, OC and available estimates. Competition and event records are not included unless their source provides member evidence.',parent,'sx-caption');
+ if(!rows.length)make('p','No dated evidence is available in this period.',parent,'sx-caption');
+ for(const r of rows){const card=make('div',null,parent,'sx-card');make('small',stamp(r.at)+' / '+r.type,card,'sx-caption');make('div',r.text,card);}
+}
 function fsIntelViews(parent,data,me,player,daysRange,sections){
  const own=me.id===player,perm=me.permissions,access={stats:sections.has('stats')&&(own?perm.includes('personal'):perm.includes('stats_all')),activity:sections.has('activity')&&perm.includes('activity_all'),objectives:sections.has('objectives')&&(own?perm.includes('objectives'):perm.includes('review')),cases:sections.has('cases')&&perm.includes('case_management')};
  parent.classList.add('fs-intel-dashboard');
  const nav=make('div',null,parent,'sx-tabs fs-intel-tabs');nav.setAttribute('role','group');nav.setAttribute('aria-label','Member intelligence views');
- const views={},buttons={};
- const go=key=>{if(!views[key])return;for(const [id,view] of Object.entries(views)){view.hidden=id!==key;buttons[id].setAttribute('aria-pressed',String(id===key))}};
- for(const [key,label,enabled] of [['overview','Overview',true],['activity','Activity',access.activity],['training','Training',access.stats||access.activity],['combat','Combat',access.activity&&perm.includes('reports')],['oc','Crimes & OC',access.activity&&perm.includes('reports')],['development','Development',access.stats],['resources','Resources',access.activity],['today','Today',access.objectives],['cases','Cases',access.cases]])if(enabled){
+ const views={},buttons={},pref=fsViewState('ui-member-view:'+player,()=>({tab:'overview'}));
+ const go=(key,record=true)=>{if(!views[key])return;if(record&&fsUiRoute?.key==='circle_member'&&fsUiRoute.id===player)fsUiRecord({key:'circle_member',id:player,tab:key},false);pref.tab=key;for(const [id,view] of Object.entries(views)){view.hidden=id!==key;buttons[id].setAttribute('aria-pressed',String(id===key))}};
+ for(const [key,label,enabled] of [['overview','Overview',true],['timeline','Timeline',access.activity||access.stats],['activity','Activity',access.activity],['training','Training',access.stats||access.activity],['combat','Combat',access.activity&&perm.includes('reports')],['oc','Crimes & OC',access.activity&&perm.includes('reports')],['development','Development',access.stats],['resources','Resources',access.activity],['today','Today',access.objectives],['cases','Cases',access.cases]])if(enabled){
   buttons[key]=button(label,nav,()=>go(key));views[key]=make('section',null,parent,'fs-intel-view');views[key].setAttribute('aria-label',label);
  }
- fsIntelOverview(views.overview,data,daysRange,access,go);fsIntelContributionViews(views,data,daysRange);go('overview');return views;
+ fsIntelOverview(views.overview,data,daysRange,access,go);fsIntelContributionViews(views,data,daysRange);if(views.timeline)fsUiRenderTimeline(views.timeline,data,access,perm,daysRange);go(views[pref.tab]?pref.tab:'overview',false);return views;
 }
 function renderProfileSections(output,data,me,player,daysRange,openCases,workspace=false){
    const sections=new Set(data.sections),perm=me.permissions,own=me.id===player,compact=innerCircleMember(me);
