@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.22
+// @version      0.7.0-beta.23
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.22';
+const fsVersion='0.7.0-beta.23';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -687,7 +687,7 @@ function open(v){
  v=Boolean(v);const changed=panel.hidden===v;
  if(v&&changed)document.dispatchEvent(new CustomEvent('staxx:closeall'));
  panel.hidden=!v;root.setAttribute('data-open',String(v));toggle.setAttribute('aria-expanded',String(v));syncLauncher();
- if(v){if(priorBodyOverflow===null){priorBodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';}if(changed){usualWarView=false;panel.scrollTop=0;if(verified)renderFeatureAccess();}else if(verified&&featureHost.hidden)renderFeatureAccess();if(!verified||Date.now()-identityCheckedAt>300000)void recognize();}
+ if(v){if(changed)fsUiEnterHistory();if(priorBodyOverflow===null){priorBodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';}if(changed){usualWarView=false;panel.scrollTop=0;if(verified)renderFeatureAccess();}else if(verified&&featureHost.hidden)renderFeatureAccess();if(!verified||Date.now()-identityCheckedAt>300000)void recognize();}
  else{fsUiExitHistory();setCircleExpanded(false);showAccountSettings(false);if(priorBodyOverflow!==null){document.body.style.overflow=priorBodyOverflow;priorBodyOverflow=null;}clearFeatureAccess();}
  if(changed)document.dispatchEvent(new CustomEvent('staxx:panel',{detail:{id:'faction',open:v}}));
  if(v)closeChristmasManualOverlay();else syncChristmasManualOverlay();
@@ -4196,15 +4196,28 @@ function fsUiSnapshot(){
  if(r.key==='war_history'){const p=fsViewState('ui-war-archive',()=>({id:null})),w=fsUiWarReportPrefs();r.id=p.id;r.warReport={...w,selected:w.selected?{...w.selected}:null};}
  return r;
 }
-// Single opaque browser sentinel; in-app history is bounded, in-memory and account scoped.
+// One distinct, same-document history entry while the panel is open.
+// Some native WebViews deduplicate identical URLs. Never change Torn's existing hash or query values.
+function fsUiHistoryURL(base,marker){
+ const hashAt=base.indexOf('#'),page=hashAt<0?base:base.slice(0,hashAt),hash=hashAt<0?'':base.slice(hashAt);
+ return page+(page.includes('?')?'&':'?')+'__factionstaxx_ui='+encodeURIComponent(marker)+hash;
+}
+function fsUiPushHistory(){
+ if(!fsUiMarker||!fsUiURL||panel.hidden)return false;
+ const target=fsUiHistoryURL(fsUiURL,fsUiMarker);
+ if(location.href===target)return true;
+ if(location.href!==fsUiURL)return false;
+ try{history.pushState({...((history.state&&typeof history.state==='object'&&!Array.isArray(history.state))?history.state:{}),__factionStaxxUI:fsUiMarker},'',target);return location.href===target;}catch{return false;}
+}
 function fsUiEnterHistory(){
- if(fsUiMarker||panel.hidden)return;
+ if(panel.hidden)return;
+ if(fsUiMarker){if(location.href===fsUiURL)fsUiPushHistory();return;}
  fsUiURL=location.href;fsUiMarker='fs-'+Date.now()+'-'+(++fsUiSerial);
- try{history.pushState({...((history.state&&typeof history.state==='object'&&!Array.isArray(history.state))?history.state:{}),__factionStaxxUI:fsUiMarker},'',fsUiURL)}catch{fsUiMarker=null;}
+ if(!fsUiPushHistory()){fsUiMarker=null;fsUiURL=null;}
 }
 function fsUiExitHistory(){
  const m=fsUiMarker,u=fsUiURL;fsUiMarker=null;fsUiURL=null;
- if(m&&history.state?.__factionStaxxUI===m&&location.href===u){try{history.back()}catch{}}
+ if(m&&u&&location.href===fsUiHistoryURL(u,m)){try{history.back()}catch{}}
 }
 function fsUiBack(){
  if(fsUiCloseOverlay())return true;
@@ -4212,12 +4225,15 @@ function fsUiBack(){
  while(fsUiStack.length){const r=fsUiStack.pop();if(fsUiRouteAllowed(r)){void fsUiGo(r,true);return true}}
  if(!panel.hidden)open(false);return false;
 }
-function fsUiPop(){
+function fsUiPop(event){
  if(panel.hidden||!fsUiMarker)return;
- if(location.href!==fsUiURL){fsUiMarker=null;fsUiURL=null;open(false);return}
- if(history.state?.__factionStaxxUI===fsUiMarker)return;
+ const active=fsUiHistoryURL(fsUiURL,fsUiMarker);
+ if(location.href===active)return;
+ if(location.href!==fsUiURL){fsUiMarker=null;fsUiURL=null;open(false);return;}
+ // Own same-document traversal only: do not let native page listeners process it as a Torn route.
+ event?.stopImmediatePropagation?.();
  const remain=fsUiBack();
- if(remain&&!panel.hidden&&fsUiMarker){try{history.pushState({...((history.state&&typeof history.state==='object'&&!Array.isArray(history.state))?history.state:{}),__factionStaxxUI:fsUiMarker},'',fsUiURL)}catch{fsUiMarker=null}}
+ if(remain&&!panel.hidden&&fsUiMarker&&!fsUiPushHistory()){fsUiMarker=null;fsUiURL=null;}
 }
 function fsUiRecord(r,restore){
  if(!restore){const old=fsUiSnapshot();if(old&&!fsUiSame(old,r)){fsUiStack.push(old);if(fsUiStack.length>40)fsUiStack.shift()}}
@@ -4336,7 +4352,7 @@ function fsUiSearchMatches(query,now=Date.now()){
 }
 function fsUiSearch(){
  if(!fsUiValid())return;
- const o=fsUiOpenOverlay('All tools'),input=make('input',null,o);input.type='search';input.placeholder='Find a tool, member or report…';input.setAttribute('aria-label','Search FactionStaxx');
+ const o=fsUiOpenOverlay('All tools'),input=make('input',null,o);input.type='search';input.placeholder='Find a tool, member or report...';input.setAttribute('aria-label','Search FactionStaxx');
  fsSearchControl(input);const note=make('p','',o,'sx-caption'),results=make('div',null,o);note.hidden=true;results.setAttribute('aria-live','polite');
  const live=()=>fsUiOverlay===o&&o.isConnected&&fsUiValid()&&fsUiOwner===accessSignature(verified)+'|'+connectionEpoch;
  function draw(){
@@ -13420,7 +13436,7 @@ let barMountQueued=false;
 const barObserver=new MutationObserver(()=>{if(barHost.hidden||barHost.isConnected||barMountQueued||(!barResuming&&!statusBarAllowed()))return;barMountQueued=true;requestAnimationFrame(()=>{barMountQueued=false;if(!barHost.hidden&&(barResuming||statusBarAllowed()))mountStatusBar()})});
 barObserver.observe(document.body,{childList:true,subtree:true});
 featureBody.addEventListener('click',e=>{if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||!fsUiAllowed('circle_member'))return;const a=e.target.closest?.('a[href]');if(!a)return;let u;try{u=new URL(a.href)}catch{return}if(u.hostname!=='www.torn.com'||u.pathname!=='/profiles.php')return;const id=u.searchParams.get('XID'),m=fsUiIndex.get('circle_member:'+id);if(m&&Date.now()-m.at<300000&&a.textContent.trim()===m.name){e.preventDefault();e.stopPropagation();fsUiPreview(id,m.name);}});
-window.addEventListener('popstate',fsUiPop);window.addEventListener('popstate',syncProfile);window.addEventListener('hashchange',syncProfile);
+window.addEventListener('popstate',fsUiPop,true);window.addEventListener('popstate',syncProfile);window.addEventListener('hashchange',syncProfile);
 let lastProfileLocation=location.href;setInterval(()=>{if(location.href!==lastProfileLocation){lastProfileLocation=location.href;clearProfile();syncProfile();syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()}else if(!document.hidden&&profileHost&&!profileHost.isConnected)syncProfile()},1000);
 }
 if(document.body&&document.head)boot();else document.addEventListener('DOMContentLoaded',boot,{once:true});

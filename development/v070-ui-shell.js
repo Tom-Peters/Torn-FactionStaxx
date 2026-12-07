@@ -71,15 +71,28 @@ function fsUiSnapshot(){
  if(r.key==='war_history'){const p=fsViewState('ui-war-archive',()=>({id:null})),w=fsUiWarReportPrefs();r.id=p.id;r.warReport={...w,selected:w.selected?{...w.selected}:null};}
  return r;
 }
-// Single opaque browser sentinel; in-app history is bounded, in-memory and account scoped.
+// One distinct, same-document history entry while the panel is open.
+// Some native WebViews deduplicate identical URLs. Never change Torn's existing hash or query values.
+function fsUiHistoryURL(base,marker){
+ const hashAt=base.indexOf('#'),page=hashAt<0?base:base.slice(0,hashAt),hash=hashAt<0?'':base.slice(hashAt);
+ return page+(page.includes('?')?'&':'?')+'__factionstaxx_ui='+encodeURIComponent(marker)+hash;
+}
+function fsUiPushHistory(){
+ if(!fsUiMarker||!fsUiURL||panel.hidden)return false;
+ const target=fsUiHistoryURL(fsUiURL,fsUiMarker);
+ if(location.href===target)return true;
+ if(location.href!==fsUiURL)return false;
+ try{history.pushState({...((history.state&&typeof history.state==='object'&&!Array.isArray(history.state))?history.state:{}),__factionStaxxUI:fsUiMarker},'',target);return location.href===target;}catch{return false;}
+}
 function fsUiEnterHistory(){
- if(fsUiMarker||panel.hidden)return;
+ if(panel.hidden)return;
+ if(fsUiMarker){if(location.href===fsUiURL)fsUiPushHistory();return;}
  fsUiURL=location.href;fsUiMarker='fs-'+Date.now()+'-'+(++fsUiSerial);
- try{history.pushState({...((history.state&&typeof history.state==='object'&&!Array.isArray(history.state))?history.state:{}),__factionStaxxUI:fsUiMarker},'',fsUiURL)}catch{fsUiMarker=null;}
+ if(!fsUiPushHistory()){fsUiMarker=null;fsUiURL=null;}
 }
 function fsUiExitHistory(){
  const m=fsUiMarker,u=fsUiURL;fsUiMarker=null;fsUiURL=null;
- if(m&&history.state?.__factionStaxxUI===m&&location.href===u){try{history.back()}catch{}}
+ if(m&&u&&location.href===fsUiHistoryURL(u,m)){try{history.back()}catch{}}
 }
 function fsUiBack(){
  if(fsUiCloseOverlay())return true;
@@ -87,12 +100,15 @@ function fsUiBack(){
  while(fsUiStack.length){const r=fsUiStack.pop();if(fsUiRouteAllowed(r)){void fsUiGo(r,true);return true}}
  if(!panel.hidden)open(false);return false;
 }
-function fsUiPop(){
+function fsUiPop(event){
  if(panel.hidden||!fsUiMarker)return;
- if(location.href!==fsUiURL){fsUiMarker=null;fsUiURL=null;open(false);return}
- if(history.state?.__factionStaxxUI===fsUiMarker)return;
+ const active=fsUiHistoryURL(fsUiURL,fsUiMarker);
+ if(location.href===active)return;
+ if(location.href!==fsUiURL){fsUiMarker=null;fsUiURL=null;open(false);return;}
+ // Own same-document traversal only: do not let native page listeners process it as a Torn route.
+ event?.stopImmediatePropagation?.();
  const remain=fsUiBack();
- if(remain&&!panel.hidden&&fsUiMarker){try{history.pushState({...((history.state&&typeof history.state==='object'&&!Array.isArray(history.state))?history.state:{}),__factionStaxxUI:fsUiMarker},'',fsUiURL)}catch{fsUiMarker=null}}
+ if(remain&&!panel.hidden&&fsUiMarker&&!fsUiPushHistory()){fsUiMarker=null;fsUiURL=null;}
 }
 function fsUiRecord(r,restore){
  if(!restore){const old=fsUiSnapshot();if(old&&!fsUiSame(old,r)){fsUiStack.push(old);if(fsUiStack.length>40)fsUiStack.shift()}}
@@ -211,7 +227,7 @@ function fsUiSearchMatches(query,now=Date.now()){
 }
 function fsUiSearch(){
  if(!fsUiValid())return;
- const o=fsUiOpenOverlay('All tools'),input=make('input',null,o);input.type='search';input.placeholder='Find a tool, member or report…';input.setAttribute('aria-label','Search FactionStaxx');
+ const o=fsUiOpenOverlay('All tools'),input=make('input',null,o);input.type='search';input.placeholder='Find a tool, member or report...';input.setAttribute('aria-label','Search FactionStaxx');
  fsSearchControl(input);const note=make('p','',o,'sx-caption'),results=make('div',null,o);note.hidden=true;results.setAttribute('aria-live','polite');
  const live=()=>fsUiOverlay===o&&o.isConnected&&fsUiValid()&&fsUiOwner===accessSignature(verified)+'|'+connectionEpoch;
  function draw(){

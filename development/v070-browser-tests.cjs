@@ -34,7 +34,7 @@ const fixture=[
 "function renderWarWorkspace(){featureBody.textContent='War fixture';}",
 permissions,shell,
 "fsUiLoadSearchRecords=(live,draw)=>{if(live())draw();};",
-"window.addEventListener('popstate',fsUiPop);",
+"window.addEventListener('popstate',fsUiPop,true);",
 "window.fixture={setRole:(groups,grants,active=false)=>{verified={id:123,groups,permissions:grants,competitionsEnabled:true,war:{warId:7,opponentId:9,phase:active?'war':'recovery'}};fsUiSyncOwner();return fsUiGo(fsUiLanding(null),true);},openHistory:fsUiEnterHistory,route:()=>fsUiRoute?.key,allowed:fsUiAllowed,seed:()=>fsUiIndexRows('circle_member',[{id:987,name:'Private Fixture Member'}]),matches:q=>fsUiSearchMatches(q),stack:()=>fsUiStack.length,marker:()=>fsUiMarker,go:r=>fsUiGo(r),cprReads:()=>cprReads,settings:()=>({cpr:!fsCPRPanel.hidden,discord:!fsDiscordPanel.hidden,tab:fsUiRoute?.tab,cprReads,discordReads,fsCPRRequest,fsDiscordRequest}),phase:(phase,startAt,warId=7)=>{verified.war={warId,opponentId:9,phase,startAt};return fsUiTickPhase();}};"
 ].join('\n');
 async function testWholeScript(browser){
@@ -53,6 +53,7 @@ async function testWholeScript(browser){
   await launcher.click();
   const panel=root.locator('.sx-panel');
   await panel.waitFor({state:'visible'});
+  assert(new URL(page.url()).searchParams.has('__factionstaxx_ui'),'history armed before verification');
   await root.getByText('API key required',{exact:true}).waitFor({state:'visible'});
   const key=root.locator('input[placeholder="Paste your 16-character Torn API key"]');
   await key.waitFor({state:'visible'});
@@ -64,6 +65,7 @@ async function testWholeScript(browser){
   assert.equal(await panel.isVisible(),true,'first Escape dismisses account settings only');
   await page.keyboard.press('Escape');
   await panel.waitFor({state:'hidden'});
+  await page.waitForURL('https://fixture.invalid/torn');
   await page.addScriptTag({content:source});
   assert.equal(await root.count(),1,'duplicate mount prevented');
   await page.waitForTimeout(1200);
@@ -81,7 +83,7 @@ async function run(){
   const page=await context.newPage();
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://fixture.invalid/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0}*{box-sizing:border-box}button{font:inherit}#factionstaxx-root{width:100%}.sx-panel{overflow:auto;padding:8px}.sx-row{display:flex}.sx-card{padding:8px}</style><div id="factionstaxx-root" data-open="true"><main class="sx-panel"><div id="host"><div id="tabs"></div><section id="workspace"></section></div></main></div>'}));
-  await page.goto('https://fixture.invalid/previous');await page.goto('https://fixture.invalid/torn');
+  await page.goto('https://fixture.invalid/previous');await page.goto('https://fixture.invalid/torn?step=your&type=1#/war');
   await page.addStyleTag({content:css});await page.addScriptTag({content:fixture});
   const common=['personal','leaderboard','objectives','development'];
   const grants=[...common,'war','stats_all','activity_all','reports','review','targets','manage_faction','case_management'];
@@ -111,7 +113,14 @@ async function run(){
   assert.equal(await page.evaluate(()=>window.fixture.matches('Private Fixture Member').length),1);
   await page.evaluate(p=>window.fixture.setRole([],p,false),common);
   assert.equal(await page.evaluate(()=>window.fixture.matches('Private Fixture Member').length),0,'revoked index cleared');
+  const nativeURL=page.url();
   await page.evaluate(()=>window.fixture.openHistory());
+  const markedURL=new URL(page.url());
+  assert.notEqual(page.url(),nativeURL,'native history entry has a distinct URL');
+  assert.equal(markedURL.searchParams.get('step'),'your');assert.equal(markedURL.searchParams.get('type'),'1');assert.equal(markedURL.hash,'#/war');
+  assert.equal(markedURL.searchParams.get('__factionstaxx_ui'),await page.evaluate(()=>window.fixture.marker()));
+  await page.evaluate(()=>history.replaceState(null,'',location.href)); // host can discard custom history state
+
   assert.equal(await page.locator('.fs-ui-primary,.fs-ui-secondary').count(),0,'no stacked navigation rows');
   assert.equal(await page.locator('.fs-ui-action-list').count(),0,'home has no expanded action list');
   assert.equal(await page.locator('.fs-ui-native-links a').count(),2,'native links remain accessible');
@@ -160,9 +169,9 @@ async function run(){
   settings=await page.evaluate(()=>window.fixture.settings());assert.equal(settings.cpr,true,'Back restores CPR section');assert.equal(settings.discord,false,'Back closes Discord');assert.equal(settings.fsDiscordRequest,1,'old Discord request invalidated');
   await page.goBack();await page.waitForFunction(()=>window.fixture.route()==='personal');
   await page.goBack();await page.waitForFunction(()=>window.fixture.route()==='@home');
-  assert.equal(new URL(page.url()).pathname,'/torn','workspace back retains native URL');
+  assert.equal(page.url(),markedURL.href,'workspace back keeps the single history marker');
   await page.goBack();await page.waitForFunction(()=>document.querySelector('.sx-panel').hidden);
-  assert.equal(new URL(page.url()).pathname,'/torn','root back closes only panel');
+  assert.equal(page.url(),nativeURL,'root back restores the original Torn URL exactly');
   await page.goBack();assert.equal(new URL(page.url()).pathname,'/previous','native history remains usable');
   assert.deepEqual(errors,[],'unexpected browser errors');
   console.log('PASS Chromium '+viewport.width+'px: five fictional role/phase fixtures, touch layout, search, focus, native history');
