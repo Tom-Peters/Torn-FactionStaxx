@@ -148,6 +148,10 @@ async function run(){
   const search=page.getByRole('button',{name:'All tools',exact:true});
   await search.click();
   const input=page.getByRole('searchbox',{name:'Search FactionStaxx'});
+  assert.equal(await all.locator('.fs-ui-directory-context strong').textContent(),'My activity','directory shows current workspace');
+  assert.equal(await all.getByRole('button',{name:'My activity',exact:true}).getAttribute('aria-current'),'page','current directory entry identified');
+  await input.fill('my activity');
+  assert.equal(await all.locator('button[data-fs-ui-result][aria-current=page] strong').textContent(),'My activity','current search result identified');
   assert.equal(await page.locator('#workspace').isVisible(),false,'search replaces active workspace');
   assert.equal(await page.locator('.fs-ui-related-strip').isVisible(),false,'related tools hidden while search is open');
   await input.fill('cpr');
