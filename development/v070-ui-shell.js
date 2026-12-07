@@ -401,10 +401,11 @@ async function fsUiGo(r,restore=false,force=false){
  if(k==='@war'&&restore&&r.war)warWorkspaceSelection=r.war;
  usualWarView=k!=='@war';warViewNodes=null;warReadinessView=null;featureHost.hidden=false;featureBody.hidden=false;root.classList.toggle('fs-war-focused',k==='@war');nav.hidden=true;notices.hidden=k!=='@home';ordersBox.hidden=true;ordersBox.open=false;
  if(k!=='@settings')showAccountSettings(false);
+ if(identityBox.nodeType===1){if(k==='@settings')featureHost.insertBefore(identityBox,featureBody);else panel.querySelector('.sx-header')?.after(identityBox);}
  fsUiPaintNav();panel.scrollTop=0;
  if(k==='@home'||k==='@settings'||k==='@event_archive'){
   featureEpoch++;activeFeature=null;featureBody.replaceChildren();
-  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{make('h2','Account & integrations',featureBody);fsUiShowSettingsTab(r.tab,restore);}
+  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{fsUiShowSettingsTab(r.tab,restore);}
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war),r);featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
  if(restore&&serial===fsUiSerial&&fsUiValid())requestAnimationFrame(()=>{if(serial===fsUiSerial)panel.scrollTop=r.scroll||0;});

@@ -15,7 +15,7 @@ test('role navigation never adds features outside the available permission set',
  if(src.includes('function fsUiOptions(){')){
   if(src.includes('function fsUiLanding(')){assert.ok(nav.includes('fsUiGo(fsUiLanding(prior),true)'));assert.ok(segment('fsUiLanding').includes('fsUiRouteAllowed(prior)'));assert.ok(segment('fsUiRouteAllowed').includes('fsUiAllowed(r.key)'));}else assert.ok(nav.includes('fsUiAllowed(prior.key)'));
   assert.ok(segment('fsUiOptions').includes('keys.filter(fsUiAllowed)'));
-  if(src.includes('function fsUiOpenCategory(')){assert.ok(segment('fsUiDrawHome').includes('fsUiOptions()'));assert.ok(segment('fsUiOpenCategory').includes('fsUiOptions()'));assert.ok(segment('fsUiOpenCategory').includes('fsUiAllowed(key)'));}else assert.ok(segment('fsUiPaintNav').includes('fsUiOptions()'));
+  if(src.includes('function fsUiQuickRoutes(){')){assert.ok(segment('fsUiQuickRoutes').includes('keys.filter(fsUiAllowed)'));assert.ok(segment('fsUiDrawHome').includes('fsUiQuickRoutes()'));assert.ok(segment('fsUiDrawHome').includes('fsUiAllowed(key)'));assert.ok(segment('fsUiOpenAllTools').includes('fsUiOptions()'));assert.ok(segment('fsUiOpenAllTools').includes('fsUiAllowed(key)'));}else if(src.includes('function fsUiOpenCategory(')){assert.ok(segment('fsUiDrawHome').includes('fsUiOptions()'));assert.ok(segment('fsUiOpenCategory').includes('fsUiOptions()'));assert.ok(segment('fsUiOpenCategory').includes('fsUiAllowed(key)'));}else assert.ok(segment('fsUiPaintNav').includes('fsUiOptions()'));
  }else{
   assert.ok(nav.includes('items.some(([k])=>allowedFeature(k))'));assert.ok(nav.includes('activeFeature!==k&&allowedFeature(k)'));
  }

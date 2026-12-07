@@ -119,6 +119,8 @@ async function run(){
   assert((await quick.getByRole('button').count())<=6,'home shows at most six shortcuts');
   await page.getByRole('button',{name:'All tools',exact:true}).click();
   const all=page.getByRole('region',{name:'All tools'});
+  assert.equal(await quick.isVisible(),false,'directory replaces home rather than stacking');
+  assert.equal(await all.isVisible(),true,'directory visible');
   assert.equal(await all.getByRole('button',{name:'Rankings',exact:true}).count(),1,'secondary tools accessible directly');
   assert.equal(await all.getByRole('button',{name:'Member profile',exact:true}).count(),0,'restricted tools hidden');
   await page.goBack();await page.waitForFunction(()=>!document.querySelector('.fs-ui-overlay'));
@@ -129,6 +131,7 @@ async function run(){
   const search=page.getByRole('button',{name:'Search',exact:true});
   await search.click();
   const input=page.getByRole('searchbox',{name:'Search FactionStaxx'});
+  assert.equal(await page.locator('#workspace').isVisible(),false,'search replaces active workspace');
   await input.fill('cpr');
   assert.equal(await page.getByRole('region',{name:'Search FactionStaxx'}).getByRole('button',{name:/My OC/}).count(),1);
   assert.equal(await page.getByRole('region',{name:'Search FactionStaxx'}).getByRole('button',{name:/OC intelligence/}).count(),0);
@@ -140,6 +143,7 @@ async function run(){
   await page.goBack();await page.waitForFunction(()=>!document.querySelector('.fs-ui-overlay'));
   assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Search','overlay returns focus');
   assert.equal(await page.evaluate(()=>window.fixture.route()),'personal','overlay back retains workspace');
+  assert.equal(await page.locator('#workspace').isVisible(),true,'workspace visible again on Back');
   await page.evaluate(()=>window.fixture.go({key:'@settings',tab:'cpr'}));
   assert.equal(await page.evaluate(()=>window.fixture.cprReads()),1,'CPR route opens existing settings loader');
   await page.evaluate(()=>window.fixture.go({key:'@settings',tab:'discord'}));
