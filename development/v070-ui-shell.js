@@ -10,7 +10,7 @@ const fsUiGroups=[
  ['Management',['manage_faction','case_management','@settings']]
 ];
 const fsUiLabels={'@home':'Command Centre','@war':'War workspace','@settings':'Account & integrations','@event_archive':'Seasonal event archive',circle_home:'Faction overview',objectives:'Today',stats_all:'Members',circle_member:'Member profile',personal:'My activity',leaderboard:'Rankings',reports:'Combat history',development:'My growth',circle_development:'Growth & review',my_oc:'My OC',circle_oc:'OC intelligence',circle_resources:'Resources',competitions:'Competitions',seasonal:'Christmas Town',circle_summary:'Faction reports',war_history:'War archive & comparisons',manage_faction:'Faction management',case_management:'Cases'};
-let fsUiRoute=null,fsUiStack=[],fsUiRecent=[],fsUiIndex=new Map(),fsUiOwner=null,fsUiOverlay=null,fsUiMarker=null,fsUiURL=null,fsUiSerial=0;
+let fsUiRoute=null,fsUiStack=[],fsUiRecent=[],fsUiIndex=new Map(),fsUiOwner=null,fsUiOverlay=null,fsUiMarker=null,fsUiURL=null,fsUiSerial=0,fsUiPhaseSeen=null;
 const fsUiValid=()=>!panel.hidden&&!document.hidden&&!!session?.token&&session.expires>Date.now()&&!!verified&&verified.id===identity?.id;
 function fsUiAllowed(k){
  if(!fsUiValid())return false;
@@ -19,8 +19,27 @@ function fsUiAllowed(k){
  if(k==='@war')return warWorkspaceActive()&&!!(verified.permissions?.includes('war')||canViewWarReadiness(verified));
  return allowedFeature(k);
 }
+function fsUiPhaseKey(w=verified?.war){
+ return [w?.warId??'',w?.opponentId??'',w?.phase??'unknown',warMode(w)].join(':');
+}
+function fsUiWarContext(w=verified?.war){
+ return [w?.warId??'',w?.opponentId??'',warMode(w)].join(':');
+}
+function fsUiRouteAllowed(r){
+ return !!r&&fsUiAllowed(r.key)&&(r.key!=='@war'||!r.warContext||r.warContext===fsUiWarContext());
+}
+function fsUiPruneRoutes(){
+ fsUiStack=fsUiStack.filter(fsUiRouteAllowed);fsUiRecent=fsUiRecent.filter(fsUiRouteAllowed);
+}
+function fsUiLanding(prior){
+ if(fsUiRouteAllowed(prior))return prior;
+ return {key:fsUiAllowed('@war')?'@war':'@home'};
+}
+function fsUiPhaseLabel(w=verified?.war){
+ const mode=warMode(w);return mode==='preparing'?'War preparation':mode==='stacking'?'War stacking':mode==='war'?'Ranked war':phaseName(w?.phase);
+}
 function fsUiCloseOverlay(){if(!fsUiOverlay)return false;fsUiOverlay.remove();fsUiOverlay=null;return true;}
-function fsUiReset(){fsUiActionCache.clear();fsUiActionPending.clear();fsUiRoute=null;fsUiStack=[];fsUiRecent=[];fsUiIndex.clear();fsUiOwner=null;fsUiSerial++;fsUiCloseOverlay();}
+function fsUiReset(){fsUiActionCache.clear();fsUiActionPending.clear();fsUiRoute=null;fsUiStack=[];fsUiRecent=[];fsUiIndex.clear();fsUiOwner=null;fsUiPhaseSeen=null;fsUiSerial++;fsUiCloseOverlay();}
 function fsUiSyncOwner(){const owner=fsUiValid()?accessSignature(verified)+'|'+connectionEpoch:null;if(owner!==fsUiOwner){fsUiReset();fsUiOwner=owner;}}
 function fsUiGroup(k){return fsUiGroups.find(g=>g[1].includes(k))?.[0]||'Home';}
 function fsUiOptions(){return fsUiGroups.map(([n,keys])=>[n,keys.filter(fsUiAllowed)]).filter(([n,keys])=>n==='Home'||keys.length);}
@@ -63,7 +82,7 @@ function fsUiExitHistory(){
 function fsUiBack(){
  if(fsUiCloseOverlay())return true;
  if(!identityBox.hidden&&fsUiRoute?.key!=='@settings'){showAccountSettings(false);return true}
- while(fsUiStack.length){const r=fsUiStack.pop();if(fsUiAllowed(r.key)){void fsUiGo(r,true);return true}}
+ while(fsUiStack.length){const r=fsUiStack.pop();if(fsUiRouteAllowed(r)){void fsUiGo(r,true);return true}}
  if(!panel.hidden)open(false);return false;
 }
 function fsUiPop(){
@@ -75,7 +94,7 @@ function fsUiPop(){
 }
 function fsUiRecord(r,restore){
  if(!restore){const old=fsUiSnapshot();if(old&&!fsUiSame(old,r)){fsUiStack.push(old);if(fsUiStack.length>40)fsUiStack.shift()}}
- fsUiRoute={key:r.key,id:r.id??null,tab:r.tab??null};
+ fsUiRoute={key:r.key,id:r.id??null,tab:r.tab??null,...(r.key==='@war'?{warContext:fsUiWarContext()}: {})};
  if(r.key!=='@home')fsUiRecent=[fsUiRoute,...fsUiRecent.filter(x=>!fsUiSame(x,fsUiRoute))].slice(0,12);
 }
 function fsUiIndexRows(key,items){
@@ -187,7 +206,7 @@ function fsUiSearch(){
  fsSearchControl(input);const note=make('p','Search tools and recently loaded records.',o,'sx-caption'),results=make('div',null,o);results.setAttribute('aria-live','polite');
  const live=()=>fsUiOverlay===o&&o.isConnected&&fsUiValid()&&fsUiOwner===accessSignature(verified)+'|'+connectionEpoch;
  function draw(){
-  if(!live())return;results.replaceChildren();const q=input.value.trim(),rows=q?fsUiSearchMatches(q):fsUiRecent.filter(r=>fsUiAllowed(r.key));
+  if(!live())return;results.replaceChildren();const q=input.value.trim(),rows=q?fsUiSearchMatches(q):fsUiRecent.filter(fsUiRouteAllowed);
   make('p',q?rows.length+' matches':'Recently viewed',results,'sx-caption');
   for(const r of rows.slice(0,30)){
    const b=button(null,results,()=>{if(!live()||!fsUiAllowed(r.key))return;if(r.key==='circle_member'&&r.id!=null)fsUiPreview(r.id,fsUiName(r));else void fsUiGo(r)},'fs-ui-result');
@@ -295,7 +314,7 @@ function fsUiShowRelated(){
  for(const r of routes){const b=button(null,o,()=>{if(fsUiOverlay===o&&fsUiAllowed(r.key))void fsUiGo(r)},'fs-ui-result');make('strong',fsUiRelatedLabel(r),b);make('small',fsUiGroup(r.key),b,'sx-caption');}
 }
 function fsUiPaintNav(){
- fsUiCloseOverlay();featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.dataset.fsUiSeasonal=String(fsUiAllowed('seasonal'));featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
+ fsUiPhaseSeen=fsUiPhaseKey();fsUiCloseOverlay();featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.dataset.fsUiSeasonal=String(fsUiAllowed('seasonal'));featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
  const tools=make('div',null,featureTabs,'fs-ui-tools');const back=button('Back',tools,fsUiBack);back.setAttribute('aria-label','Back within FactionStaxx');const search=button('Search',tools,fsUiSearch);fsControlIcon(search,'search');button('Actions',tools,()=>fsUiActions());if(fsUiRelatedRoutes(fsUiRoute).length)button('Related',tools,fsUiShowRelated);
  const group=fsUiGroup(fsUiRoute?.key),bar=make('nav',null,featureTabs,'fs-ui-primary');bar.setAttribute('aria-label','Main navigation');
  for(const [name,keys] of fsUiOptions()){const b=button(name,bar,()=>void fsUiGo({key:name==='Home'?'@home':keys[0]}));b.setAttribute('aria-pressed',String(group===name));if(group===name)b.setAttribute('aria-current','true');}
@@ -306,8 +325,26 @@ function fsUiPaintNav(){
  make('div',group+(fsUiRoute?.key&&fsUiRoute.key!=='@home'?' / '+fsUiName(fsUiRoute):''),featureTabs,'sx-caption fs-ui-crumb');
  // Related destinations open on demand, keeping the sticky header compact.
 }
+function fsUiPhaseTiming(w=verified?.war,now=Date.now()){
+ const mode=warMode(w,now);
+ if((mode==='preparing'||mode==='stacking')&&Number.isFinite(w.startAt))return w.startAt>now?'War starts in '+warTime(w.startAt,now):'Scheduled start passed; awaiting verified phase';
+ if(mode==='war')return 'Active ranked war'+(w.opponentName?' / '+w.opponentName:'');
+ return phaseCountdown(w?.next,now)||'No scheduled phase change verified';
+}
+function fsUiTickPhase(){
+ if(!fsUiValid()||!fsUiRoute)return false;
+ const key=fsUiPhaseKey();
+ if(fsUiPhaseSeen===key){const timing=featureBody.querySelector('[data-fs-ui-phase-timing]');if(timing){const value=fsUiPhaseTiming();if(timing.textContent!==value)timing.textContent=value;}return false;}
+ fsUiPruneRoutes();
+ if(!fsUiRouteAllowed(fsUiRoute)){
+  void fsUiGo(fsUiLanding(null),true);return true;
+ }
+ if(fsUiRoute.key==='@war'||fsUiRoute.key==='@home'){void fsUiGo(fsUiSnapshot(),true);return true;}
+ // Keep the current workspace and its filters; only refresh the navigation.
+ fsUiPaintNav();return false;
+}
 function fsUiDrawHome(){
- featureBody.replaceChildren();const h=make('section',null,featureBody,'sx-card fs-ui-home');make('h2','Command Centre',h);make('strong',phaseName(verified.war?.phase),h);make('p',phaseCountdown(verified.war?.next)||'No scheduled phase change verified',h,'sx-caption');
+ featureBody.replaceChildren();const h=make('section',null,featureBody,'sx-card fs-ui-home');make('h2','Command Centre',h);const phase=make('strong',fsUiPhaseLabel(),h,'fs-ui-phase-label');phase.style.color=phaseColor(warMode(verified.war)==='stacking'?'stacking':verified.war?.phase);const timing=make('p',fsUiPhaseTiming(),h,'sx-caption');timing.dataset.fsUiPhaseTiming='1';
  const options=fsUiOptions();const focus=make('div',null,h,'fs-ui-home-focus');
  for(const key of (fsUiAllowed('@war')?['@war','objectives','personal']:['objectives','personal','my_oc']).filter(fsUiAllowed)){const b=button(fsUiLabels[key],focus,()=>void fsUiGo({key}));addNavigationIcon(b,key,fsUiLabels[key]);}
  fsUiActions(make('section',null,featureBody,'sx-card'));
@@ -318,7 +355,7 @@ function fsUiDrawHome(){
  }
 }
 async function fsUiGo(r,restore=false,force=false){
- fsUiSyncOwner();if(!fsUiAllowed(r.key))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
+ fsUiSyncOwner();if(!fsUiRouteAllowed(r))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
  if(k==='circle_member'){circleMemberId=validId(Number(r.id))?Number(r.id):null;if(restore){circleMemberDays=r.memberDays||7;circleMemberFrom=r.memberFrom||'stats_all';}}
  if(k==='reports')intelPlayer=restore?(r.combat||''):r.id!=null?String(r.id):'';
  if(restore){if(k==='stats_all'){rosterDays=r.rosterDays??rosterDays;rosterActivityView=r.rosterActivityView??rosterActivityView;}if(k==='circle_summary')circleSummaryPeriod=r.circleSummaryPeriod??circleSummaryPeriod;if(k==='personal'){historyDays=r.historyDays??historyDays;historyYesterday=r.historyYesterday??historyYesterday;}if(k==='objectives')objectivePeriod=r.objectivePeriod??objectivePeriod;if(k==='leaderboard')rankPeriod=r.rankPeriod??rankPeriod;if(k==='circle_oc')ocDays=r.ocDays??ocDays;if(k==='circle_resources')resourcePeriod=r.resourcePeriod??resourcePeriod;if(k==='circle_development'){circleReviewMode=r.circleReviewMode??circleReviewMode;circleReviewQuery=r.circleReviewQuery??circleReviewQuery;circleReviewSort=r.circleReviewSort??circleReviewSort;circleReviewLayout=r.circleReviewLayout??circleReviewLayout;circleReviewReverse=r.circleReviewReverse??circleReviewReverse;}if(k==='case_management'){caseFilter=r.caseFilter??caseFilter;caseQuery=r.caseQuery??caseQuery;}}
@@ -352,6 +389,6 @@ function renderFeatureAccess(){
  fsUiSyncOwner();const prior=fsUiSnapshot();clearFeatureAccess(true);identityBox.after(warViewToggle);warViewToggle.hidden=true;
  if(!fsUiValid())return;
  const circle=innerCircleMember(verified);expandCircle.hidden=!circle;featureHost.classList.toggle('fs-circle-workspace',circle);root.classList.toggle('fs-circle-mobile-ready',circle);featureHost.hidden=false;fsUiEnterHistory();
- void fsUiGo(prior&&fsUiAllowed(prior.key)?prior:{key:!usualWarView&&fsUiAllowed('@war')?'@war':'@home'},true);
+ fsUiPruneRoutes();void fsUiGo(fsUiLanding(prior),true);
 }
 

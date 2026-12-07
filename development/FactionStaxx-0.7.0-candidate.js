@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.10
+// @version      0.7.0-beta.11
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.10';
+const fsVersion='0.7.0-beta.11';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -182,7 +182,7 @@ const barValues={};
 for(const [key,label] of [['drug','Drug cooldown'],['objectives','Objectives'],['reset','Daily reset']]){
  const cell=make('button',null,barData,'fs-top-cell');cell.type='button';cell.setAttribute('aria-label',({drug:'Drug cooldown',objectives:'Daily objectives',reset:'Daily reset'})[key]);
  make('span',label,cell,'fs-top-label');barValues[key]=make('strong','\u2014',cell,'fs-top-value');
- cell.onclick=()=>{open(true);if(warWorkspaceActive())return;if(allowedFeature('objectives')){objectivePeriod='today';void selectFeature('objectives')}};
+ cell.onclick=()=>{open(true);if(!fsUiValid())return;if(warWorkspaceActive()&&fsUiAllowed('@war')){void fsUiGo({key:'@war',tab:'mine:mine'});return;}if(key==='drug'&&fsUiAllowed('circle_resources')){void fsUiGo({key:'circle_resources'});return;}if(key!=='drug'&&fsUiAllowed('objectives'))void fsUiGo({key:'objectives',prepare:()=>{objectivePeriod='today';}});};
 }
 const barTrainCell=make('button',null,barData,'fs-top-cell');barTrainCell.type='button';barTrainCell.hidden=true;
 make('span','Trains',barTrainCell,'fs-top-label');barValues.trains=make('strong','\u2014',barTrainCell,'fs-top-value');
@@ -201,9 +201,9 @@ const fsLiveScore=make('div',null,fsLiveWarStrip,'fs-war-score');
  const fsScoreUs=make('strong','?',fsScoreNumbers,'fs-war-us'),fsScoreLead=make('strong','?',fsScoreNumbers,'fs-war-lead'),fsScoreThem=make('strong','?',fsScoreNumbers,'fs-war-them');
  const fsScoreMeter=make('div',null,fsLiveScore,'fs-live-energy-meter');fsScoreMeter.hidden=true;fsScoreMeter.setAttribute('aria-hidden','true');
  const fsScoreUsFill=make('span',null,fsScoreMeter,'fs-live-energy-us'),fsScoreThemFill=make('span',null,fsScoreMeter,'fs-live-energy-them');
-const fsChainCell=make('div',null,barData,'fs-top-cell fs-war-only-cell');fsChainCell.hidden=true;make('span','Chain',fsChainCell,'fs-top-label');
+const fsChainCell=make('button',null,barData,'fs-top-cell fs-war-only-cell');fsChainCell.type='button';fsChainCell.setAttribute('aria-label','Open faction war chain');fsChainCell.onclick=()=>{if(statusBarAllowed()&&warMode(verified?.war)==='war')location.href=fsFactionPath+'#/war';};fsChainCell.hidden=true;make('span','Chain',fsChainCell,'fs-top-label');
  const fsLiveChain=make('strong','Unknown',fsChainCell,'fs-top-value');
-const fsFinishCell=make('div',null,barData,'fs-top-cell fs-war-only-cell');fsFinishCell.hidden=true;make('span','End',fsFinishCell,'fs-top-label');
+const fsFinishCell=make('button',null,barData,'fs-top-cell fs-war-only-cell');fsFinishCell.type='button';fsFinishCell.setAttribute('aria-label','Open current war workspace');fsFinishCell.onclick=()=>{if(!statusBarAllowed())return;open(true);if(fsUiAllowed('@war'))void fsUiGo({key:'@war'});};fsFinishCell.hidden=true;make('span','End',fsFinishCell,'fs-top-label');
  const fsLiveFinish=make('strong','Unknown',fsFinishCell,'fs-top-value');
 const fsLiveMomentum=make('small','Measuring pace',fsLiveWarStrip);fsLiveMomentum.classList.add('fs-live-momentum');
 const fsLiveEnergy=make('div',null,fsLiveWarStrip,'fs-live-energy');fsLiveEnergy.style.gridColumn='1/-1';
@@ -229,7 +229,7 @@ const fsTrainingJumps=[
 ].map(([label,url])=>{const b=button(label,fsCombatControls,()=>{location.href=url;});b.classList.add('fs-training-jump');b.hidden=true;return b;});
 fsCombatControls.hidden=true;
 function fsSyncStatusShortcuts(){
- const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),training=allowed&&!war&&['training','peace'].includes(verified?.war?.phase);
+ const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),training=allowed&&!war&&['training','peace','recovery'].includes(verified?.war?.phase);
  fsCombatControls.hidden=!allowed;
  fsNativeToggle.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;
  fsFFToggle.hidden=!allowed;
@@ -270,9 +270,7 @@ function openCompetitionLeaderboardFromBar(){
  const competitionId=barCompetition?.position?.competitionId||null;
  competitionLeaderboardJump=competitionId||'';
  open(true);
- if(warWorkspaceActive()&&!usualWarView){usualWarView=true;renderFeatureAccess();}
- const prefs=fsViewState('competition-tab',()=>({tab:'overview',id:null}));prefs.tab='overview';if(competitionId)prefs.id=competitionId;
- void selectFeature('competitions');
+ if(fsUiAllowed('competitions'))void fsUiGo({key:'competitions',tab:'overview',id:competitionId});
 }
 function statusBarAllowed(){return !!(identity?.member&&verified?.id===identity.id&&session?.expires>Date.now()&&verified.permissions?.includes('status_bar'))}
 function updateBar(text){
@@ -4137,7 +4135,7 @@ const fsUiGroups=[
  ['Management',['manage_faction','case_management','@settings']]
 ];
 const fsUiLabels={'@home':'Command Centre','@war':'War workspace','@settings':'Account & integrations','@event_archive':'Seasonal event archive',circle_home:'Faction overview',objectives:'Today',stats_all:'Members',circle_member:'Member profile',personal:'My activity',leaderboard:'Rankings',reports:'Combat history',development:'My growth',circle_development:'Growth & review',my_oc:'My OC',circle_oc:'OC intelligence',circle_resources:'Resources',competitions:'Competitions',seasonal:'Christmas Town',circle_summary:'Faction reports',war_history:'War archive & comparisons',manage_faction:'Faction management',case_management:'Cases'};
-let fsUiRoute=null,fsUiStack=[],fsUiRecent=[],fsUiIndex=new Map(),fsUiOwner=null,fsUiOverlay=null,fsUiMarker=null,fsUiURL=null,fsUiSerial=0;
+let fsUiRoute=null,fsUiStack=[],fsUiRecent=[],fsUiIndex=new Map(),fsUiOwner=null,fsUiOverlay=null,fsUiMarker=null,fsUiURL=null,fsUiSerial=0,fsUiPhaseSeen=null;
 const fsUiValid=()=>!panel.hidden&&!document.hidden&&!!session?.token&&session.expires>Date.now()&&!!verified&&verified.id===identity?.id;
 function fsUiAllowed(k){
  if(!fsUiValid())return false;
@@ -4146,8 +4144,27 @@ function fsUiAllowed(k){
  if(k==='@war')return warWorkspaceActive()&&!!(verified.permissions?.includes('war')||canViewWarReadiness(verified));
  return allowedFeature(k);
 }
+function fsUiPhaseKey(w=verified?.war){
+ return [w?.warId??'',w?.opponentId??'',w?.phase??'unknown',warMode(w)].join(':');
+}
+function fsUiWarContext(w=verified?.war){
+ return [w?.warId??'',w?.opponentId??'',warMode(w)].join(':');
+}
+function fsUiRouteAllowed(r){
+ return !!r&&fsUiAllowed(r.key)&&(r.key!=='@war'||!r.warContext||r.warContext===fsUiWarContext());
+}
+function fsUiPruneRoutes(){
+ fsUiStack=fsUiStack.filter(fsUiRouteAllowed);fsUiRecent=fsUiRecent.filter(fsUiRouteAllowed);
+}
+function fsUiLanding(prior){
+ if(fsUiRouteAllowed(prior))return prior;
+ return {key:fsUiAllowed('@war')?'@war':'@home'};
+}
+function fsUiPhaseLabel(w=verified?.war){
+ const mode=warMode(w);return mode==='preparing'?'War preparation':mode==='stacking'?'War stacking':mode==='war'?'Ranked war':phaseName(w?.phase);
+}
 function fsUiCloseOverlay(){if(!fsUiOverlay)return false;fsUiOverlay.remove();fsUiOverlay=null;return true;}
-function fsUiReset(){fsUiActionCache.clear();fsUiActionPending.clear();fsUiRoute=null;fsUiStack=[];fsUiRecent=[];fsUiIndex.clear();fsUiOwner=null;fsUiSerial++;fsUiCloseOverlay();}
+function fsUiReset(){fsUiActionCache.clear();fsUiActionPending.clear();fsUiRoute=null;fsUiStack=[];fsUiRecent=[];fsUiIndex.clear();fsUiOwner=null;fsUiPhaseSeen=null;fsUiSerial++;fsUiCloseOverlay();}
 function fsUiSyncOwner(){const owner=fsUiValid()?accessSignature(verified)+'|'+connectionEpoch:null;if(owner!==fsUiOwner){fsUiReset();fsUiOwner=owner;}}
 function fsUiGroup(k){return fsUiGroups.find(g=>g[1].includes(k))?.[0]||'Home';}
 function fsUiOptions(){return fsUiGroups.map(([n,keys])=>[n,keys.filter(fsUiAllowed)]).filter(([n,keys])=>n==='Home'||keys.length);}
@@ -4190,7 +4207,7 @@ function fsUiExitHistory(){
 function fsUiBack(){
  if(fsUiCloseOverlay())return true;
  if(!identityBox.hidden&&fsUiRoute?.key!=='@settings'){showAccountSettings(false);return true}
- while(fsUiStack.length){const r=fsUiStack.pop();if(fsUiAllowed(r.key)){void fsUiGo(r,true);return true}}
+ while(fsUiStack.length){const r=fsUiStack.pop();if(fsUiRouteAllowed(r)){void fsUiGo(r,true);return true}}
  if(!panel.hidden)open(false);return false;
 }
 function fsUiPop(){
@@ -4202,7 +4219,7 @@ function fsUiPop(){
 }
 function fsUiRecord(r,restore){
  if(!restore){const old=fsUiSnapshot();if(old&&!fsUiSame(old,r)){fsUiStack.push(old);if(fsUiStack.length>40)fsUiStack.shift()}}
- fsUiRoute={key:r.key,id:r.id??null,tab:r.tab??null};
+ fsUiRoute={key:r.key,id:r.id??null,tab:r.tab??null,...(r.key==='@war'?{warContext:fsUiWarContext()}: {})};
  if(r.key!=='@home')fsUiRecent=[fsUiRoute,...fsUiRecent.filter(x=>!fsUiSame(x,fsUiRoute))].slice(0,12);
 }
 function fsUiIndexRows(key,items){
@@ -4314,7 +4331,7 @@ function fsUiSearch(){
  fsSearchControl(input);const note=make('p','Search tools and recently loaded records.',o,'sx-caption'),results=make('div',null,o);results.setAttribute('aria-live','polite');
  const live=()=>fsUiOverlay===o&&o.isConnected&&fsUiValid()&&fsUiOwner===accessSignature(verified)+'|'+connectionEpoch;
  function draw(){
-  if(!live())return;results.replaceChildren();const q=input.value.trim(),rows=q?fsUiSearchMatches(q):fsUiRecent.filter(r=>fsUiAllowed(r.key));
+  if(!live())return;results.replaceChildren();const q=input.value.trim(),rows=q?fsUiSearchMatches(q):fsUiRecent.filter(fsUiRouteAllowed);
   make('p',q?rows.length+' matches':'Recently viewed',results,'sx-caption');
   for(const r of rows.slice(0,30)){
    const b=button(null,results,()=>{if(!live()||!fsUiAllowed(r.key))return;if(r.key==='circle_member'&&r.id!=null)fsUiPreview(r.id,fsUiName(r));else void fsUiGo(r)},'fs-ui-result');
@@ -4422,7 +4439,7 @@ function fsUiShowRelated(){
  for(const r of routes){const b=button(null,o,()=>{if(fsUiOverlay===o&&fsUiAllowed(r.key))void fsUiGo(r)},'fs-ui-result');make('strong',fsUiRelatedLabel(r),b);make('small',fsUiGroup(r.key),b,'sx-caption');}
 }
 function fsUiPaintNav(){
- fsUiCloseOverlay();featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.dataset.fsUiSeasonal=String(fsUiAllowed('seasonal'));featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
+ fsUiPhaseSeen=fsUiPhaseKey();fsUiCloseOverlay();featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.dataset.fsUiSeasonal=String(fsUiAllowed('seasonal'));featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
  const tools=make('div',null,featureTabs,'fs-ui-tools');const back=button('Back',tools,fsUiBack);back.setAttribute('aria-label','Back within FactionStaxx');const search=button('Search',tools,fsUiSearch);fsControlIcon(search,'search');button('Actions',tools,()=>fsUiActions());if(fsUiRelatedRoutes(fsUiRoute).length)button('Related',tools,fsUiShowRelated);
  const group=fsUiGroup(fsUiRoute?.key),bar=make('nav',null,featureTabs,'fs-ui-primary');bar.setAttribute('aria-label','Main navigation');
  for(const [name,keys] of fsUiOptions()){const b=button(name,bar,()=>void fsUiGo({key:name==='Home'?'@home':keys[0]}));b.setAttribute('aria-pressed',String(group===name));if(group===name)b.setAttribute('aria-current','true');}
@@ -4433,8 +4450,26 @@ function fsUiPaintNav(){
  make('div',group+(fsUiRoute?.key&&fsUiRoute.key!=='@home'?' / '+fsUiName(fsUiRoute):''),featureTabs,'sx-caption fs-ui-crumb');
  // Related destinations open on demand, keeping the sticky header compact.
 }
+function fsUiPhaseTiming(w=verified?.war,now=Date.now()){
+ const mode=warMode(w,now);
+ if((mode==='preparing'||mode==='stacking')&&Number.isFinite(w.startAt))return w.startAt>now?'War starts in '+warTime(w.startAt,now):'Scheduled start passed; awaiting verified phase';
+ if(mode==='war')return 'Active ranked war'+(w.opponentName?' / '+w.opponentName:'');
+ return phaseCountdown(w?.next,now)||'No scheduled phase change verified';
+}
+function fsUiTickPhase(){
+ if(!fsUiValid()||!fsUiRoute)return false;
+ const key=fsUiPhaseKey();
+ if(fsUiPhaseSeen===key){const timing=featureBody.querySelector('[data-fs-ui-phase-timing]');if(timing){const value=fsUiPhaseTiming();if(timing.textContent!==value)timing.textContent=value;}return false;}
+ fsUiPruneRoutes();
+ if(!fsUiRouteAllowed(fsUiRoute)){
+  void fsUiGo(fsUiLanding(null),true);return true;
+ }
+ if(fsUiRoute.key==='@war'||fsUiRoute.key==='@home'){void fsUiGo(fsUiSnapshot(),true);return true;}
+ // Keep the current workspace and its filters; only refresh the navigation.
+ fsUiPaintNav();return false;
+}
 function fsUiDrawHome(){
- featureBody.replaceChildren();const h=make('section',null,featureBody,'sx-card fs-ui-home');make('h2','Command Centre',h);make('strong',phaseName(verified.war?.phase),h);make('p',phaseCountdown(verified.war?.next)||'No scheduled phase change verified',h,'sx-caption');
+ featureBody.replaceChildren();const h=make('section',null,featureBody,'sx-card fs-ui-home');make('h2','Command Centre',h);const phase=make('strong',fsUiPhaseLabel(),h,'fs-ui-phase-label');phase.style.color=phaseColor(warMode(verified.war)==='stacking'?'stacking':verified.war?.phase);const timing=make('p',fsUiPhaseTiming(),h,'sx-caption');timing.dataset.fsUiPhaseTiming='1';
  const options=fsUiOptions();const focus=make('div',null,h,'fs-ui-home-focus');
  for(const key of (fsUiAllowed('@war')?['@war','objectives','personal']:['objectives','personal','my_oc']).filter(fsUiAllowed)){const b=button(fsUiLabels[key],focus,()=>void fsUiGo({key}));addNavigationIcon(b,key,fsUiLabels[key]);}
  fsUiActions(make('section',null,featureBody,'sx-card'));
@@ -4445,7 +4480,7 @@ function fsUiDrawHome(){
  }
 }
 async function fsUiGo(r,restore=false,force=false){
- fsUiSyncOwner();if(!fsUiAllowed(r.key))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
+ fsUiSyncOwner();if(!fsUiRouteAllowed(r))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
  if(k==='circle_member'){circleMemberId=validId(Number(r.id))?Number(r.id):null;if(restore){circleMemberDays=r.memberDays||7;circleMemberFrom=r.memberFrom||'stats_all';}}
  if(k==='reports')intelPlayer=restore?(r.combat||''):r.id!=null?String(r.id):'';
  if(restore){if(k==='stats_all'){rosterDays=r.rosterDays??rosterDays;rosterActivityView=r.rosterActivityView??rosterActivityView;}if(k==='circle_summary')circleSummaryPeriod=r.circleSummaryPeriod??circleSummaryPeriod;if(k==='personal'){historyDays=r.historyDays??historyDays;historyYesterday=r.historyYesterday??historyYesterday;}if(k==='objectives')objectivePeriod=r.objectivePeriod??objectivePeriod;if(k==='leaderboard')rankPeriod=r.rankPeriod??rankPeriod;if(k==='circle_oc')ocDays=r.ocDays??ocDays;if(k==='circle_resources')resourcePeriod=r.resourcePeriod??resourcePeriod;if(k==='circle_development'){circleReviewMode=r.circleReviewMode??circleReviewMode;circleReviewQuery=r.circleReviewQuery??circleReviewQuery;circleReviewSort=r.circleReviewSort??circleReviewSort;circleReviewLayout=r.circleReviewLayout??circleReviewLayout;circleReviewReverse=r.circleReviewReverse??circleReviewReverse;}if(k==='case_management'){caseFilter=r.caseFilter??caseFilter;caseQuery=r.caseQuery??caseQuery;}}
@@ -4479,7 +4514,7 @@ function renderFeatureAccess(){
  fsUiSyncOwner();const prior=fsUiSnapshot();clearFeatureAccess(true);identityBox.after(warViewToggle);warViewToggle.hidden=true;
  if(!fsUiValid())return;
  const circle=innerCircleMember(verified);expandCircle.hidden=!circle;featureHost.classList.toggle('fs-circle-workspace',circle);root.classList.toggle('fs-circle-mobile-ready',circle);featureHost.hidden=false;fsUiEnterHistory();
- void fsUiGo(prior&&fsUiAllowed(prior.key)?prior:{key:!usualWarView&&fsUiAllowed('@war')?'@war':'@home'},true);
+ fsUiPruneRoutes();void fsUiGo(fsUiLanding(prior),true);
 }
 
 function canViewWarReadiness(member){
@@ -6728,11 +6763,11 @@ function renderWarWorkspace(mode,route=null){
    function group(id,label){if(!groups.has(id)){const section=make('section',null,menu,'fs-war-more-group');make('strong',label,section,'sx-caption');const grid=make('div',null,section,'fs-war-more-grid');grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0';groups.set(id,grid);}return groups.get(id);}
    function tool(label,host,action){const control=button(label,host,action);control.style.cssText='width:100%;min-width:0;max-width:none;white-space:normal;height:auto;min-height:40px';return control;}
    for(const {section,view,label} of secondary)tool(label,group(section.id,section.id==='enemy'?'Intelligence':section.label),()=>{more.open=false;show(section.id,view)});
-   if(!memberWar&&allowedFeature('reports'))tool('Combat history',group('reports','Reports'),()=>{more.open=false;usualWarView=true;renderFeatureAccess();void selectFeature('reports')});
+   if(!memberWar&&allowedFeature('reports'))tool('Combat history',group('reports','Reports'),()=>{more.open=false;void fsUiGo({key:'reports'})});
   }
  }else{
   for(const section of sections){const control=button(section.label,main,()=>show(section.id));addNavigationIcon(control,({mine:'personal',command:'reports',enemy:'stats_all',skulls:'case_management',contribution:'leaderboard'})[section.id],section.label);buttons.set(section.id,control);}
-  if(allowedFeature('reports')){const history=button('Combat history',main,()=>{usualWarView=true;renderFeatureAccess();void selectFeature('reports')});addNavigationIcon(history,'circle_summary','Combat history');}
+  if(allowedFeature('reports')){const history=button('Combat history',main,()=>void fsUiGo({key:'reports'}));addNavigationIcon(history,'circle_summary','Combat history');}
  }
  const requested=typeof route?.tab==='string'?route.tab.split(':'):[];
  const section=sections.find(x=>x.id===requested[0]&&x.views.some(v=>v[0]===requested[1]));
@@ -6752,7 +6787,8 @@ function refreshWarResources(force=false){
 function tickWarWorkspace(){
  if(panel.hidden||document.hidden||!session?.token||session.expires<=Date.now())return;
  const mode=warMode(verified?.war),active=warWorkspaceActive();
- if(active&&activeFeature==='seasonal'){void fsUiGo({key:'@war'});return;}
+ if(fsUiTickPhase())return;
+ if(active&&activeFeature==='seasonal'){void fsUiGo(fsUiLanding(null),true);return;}
  if(fsUiRoute?.key==='@war'&&active&&(!warViewNodes||mode!==renderedWarMode||verified.war.warId!==renderedWarId)){renderFeatureAccess();return;}
  if(fsUiRoute?.key==='@war'&&!active){void fsUiGo({key:'@home'},true);return;}
  if(!warViewNodes)return;
@@ -13323,7 +13359,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  setInterval(()=>fsSyncCombat(),3000);
  window.addEventListener('hashchange',()=>{fsSyncCombat();fsQueueLiveTacticalRefresh();});
 
-const fsUiSkin=make('style',null,document.head);const fsUiBeta10Style=make('style',null,document.head);fsUiBeta10Style.textContent="#factionstaxx-root .fs-ui-status{display:grid;gap:6px;border:1px solid #45404f;border-left:3px solid #94a3b8;border-radius:8px;background:#1b1a23;padding:10px;margin:6px 0;min-width:0;grid-column:1/-1}\n#factionstaxx-root .fs-ui-status-heading{display:flex;align-items:center;gap:7px;color:#f3efff;line-height:1.35}\n#factionstaxx-root .fs-ui-status p{margin:0;overflow-wrap:anywhere}\n#factionstaxx-root .fs-ui-status[data-state=loading]{border-left-color:#b5a0fa}\n#factionstaxx-root .fs-ui-status[data-state=error]{border-left-color:#fbbf24}\n#factionstaxx-root .fs-ui-status button{justify-self:start;min-height:36px}\n#factionstaxx-root[data-open=true] .fs-loading{background:#1b1a23!important;border-color:#45404f!important}\n#factionstaxx-root[data-open=true] .fs-loading-line{color:#e3ddef!important}\n#factionstaxx-root[data-open=true] .fs-empty{background:#1b1a23!important;border-color:#45404f!important}\n@media(pointer:coarse){#factionstaxx-root .fs-ui-status button{min-height:44px}}";const fsUiBeta9Style=make('style',null,document.head);fsUiBeta9Style.textContent="#factionstaxx-root .fs-ui-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;overflow:visible}\n#factionstaxx-root .fs-ui-tools button{min-width:0;display:flex;align-items:center;justify-content:center;gap:4px;padding:4px!important}\n#factionstaxx-root .fs-ui-result{display:grid;gap:3px;padding:8px!important;line-height:1.35}\n#factionstaxx-root .fs-ui-result small{font-weight:400}\n#factionstaxx-root .fs-ui-home-focus{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}\n#factionstaxx-root .fs-ui-home-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}\n#factionstaxx-root .fs-ui-workspace-card{display:grid;align-content:start;gap:5px;min-width:0;margin:0!important;padding:9px!important}\n#factionstaxx-root .fs-ui-workspace-card h4{margin:0 0 3px;color:#c9b7ff!important;font-size:14px}\n#factionstaxx-root .fs-ui-home-link{display:flex;align-items:center;gap:6px;text-align:left!important;white-space:normal!important;min-width:0;min-height:38px;padding:6px!important;line-height:1.25;overflow-wrap:anywhere}\n#factionstaxx-root .fs-ui-home-link .fs-nav-label{min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root .fs-ui-home-link svg{flex-shrink:0}\n@media(min-width:760px){#factionstaxx-root .fs-ui-home-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}\n@media(max-width:340px){#factionstaxx-root .fs-ui-home-grid{grid-template-columns:1fr}#factionstaxx-root .fs-ui-tools button{font-size:11px!important}}\n@media(pointer:coarse){#factionstaxx-root .fs-ui-tools button,#factionstaxx-root .fs-ui-home-link{min-height:44px!important}}";fsUiSkin.textContent="#factionstaxx-root .fs-ui-nav{position:sticky!important;top:55px;z-index:12;display:block!important;background:#111116!important;border:1px solid #35313f!important;border-radius:9px;padding:6px!important;margin:5px 0 10px!important}\n#factionstaxx-root .fs-ui-tools,#factionstaxx-root .fs-ui-primary,#factionstaxx-root .fs-ui-secondary{display:flex;gap:4px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding:3px 0}\n#factionstaxx-root .fs-ui-nav button{min-height:36px!important;flex:0 0 auto;white-space:nowrap;font-size:12px!important;padding:5px 8px!important;background:#24232c!important;border:1px solid #45404f!important;color:#f3efff!important;border-radius:7px}\n#factionstaxx-root .fs-ui-nav button[aria-pressed=true]{background:#392b57!important;border-color:#a78bfa!important;color:#f3eaff!important}\n#factionstaxx-root .fs-ui-overlay{max-height:45dvh;overflow:auto;overscroll-behavior:contain}\n#factionstaxx-root .fs-ui-overlay input{width:100%}\n#factionstaxx-root .fs-ui-result{display:block;width:100%;text-align:left!important;margin:4px 0;white-space:normal!important;min-height:36px!important}\n#factionstaxx-root .fs-ui-tile{min-height:48px;font-weight:700}\n#factionstaxx-root[data-open=true] .sx-panel{--sx-bg:#111116;--sx-card:#1b1a23;--sx-action:#24232c;--sx-border:#45404f;--sx-accent:#b5a0fa;--sx-text:#f3efff;--sx-muted:#b5b2c3;background:#111116!important}\n#factionstaxx-root .sx-header{background:#111116!important}\n#factionstaxx-root .fs-ui-crumb{overflow-wrap:anywhere;color:#c9c2d9!important}\n#factionstaxx-status-host{--sx-bg:#111116;--sx-card:#1b1a23;--sx-border:#45404f;--sx-accent:#b5a0fa}\n@media(min-width:760px){#factionstaxx-root[data-open=true]:not(.fs-circle-expanded){width:min(900px,calc(100vw - 24px))!important;top:9vh!important}#factionstaxx-root .fs-ui-home .sx-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}\n@media(max-width:759px){#factionstaxx-root[data-open=true]{inset:0!important;width:100%!important;height:100dvh!important;max-width:none!important}#factionstaxx-root[data-open=true] .sx-panel{height:100dvh!important;max-height:100dvh!important;width:100%!important;border-radius:0!important;overflow-x:hidden}#factionstaxx-root .fs-ui-nav{top:52px}}";
+const fsUiSkin=make('style',null,document.head);const fsUiBeta11Style=make('style',null,document.head);fsUiBeta11Style.textContent="#factionstaxx-root .fs-ui-phase-label{font-size:16px;line-height:1.3}#factionstaxx-root .fs-war-workspace-phase{min-width:0;gap:4px}#factionstaxx-root .fs-war-workspace-phase h2{font-size:17px;line-height:1.3;margin:0}#factionstaxx-status-host button.fs-war-only-cell{cursor:pointer;text-align:left}#factionstaxx-status-host button.fs-war-only-cell:focus-visible{outline:2px solid #b5a0fa;outline-offset:2px}";const fsUiBeta10Style=make('style',null,document.head);fsUiBeta10Style.textContent="#factionstaxx-root .fs-ui-status{display:grid;gap:6px;border:1px solid #45404f;border-left:3px solid #94a3b8;border-radius:8px;background:#1b1a23;padding:10px;margin:6px 0;min-width:0;grid-column:1/-1}\n#factionstaxx-root .fs-ui-status-heading{display:flex;align-items:center;gap:7px;color:#f3efff;line-height:1.35}\n#factionstaxx-root .fs-ui-status p{margin:0;overflow-wrap:anywhere}\n#factionstaxx-root .fs-ui-status[data-state=loading]{border-left-color:#b5a0fa}\n#factionstaxx-root .fs-ui-status[data-state=error]{border-left-color:#fbbf24}\n#factionstaxx-root .fs-ui-status button{justify-self:start;min-height:36px}\n#factionstaxx-root[data-open=true] .fs-loading{background:#1b1a23!important;border-color:#45404f!important}\n#factionstaxx-root[data-open=true] .fs-loading-line{color:#e3ddef!important}\n#factionstaxx-root[data-open=true] .fs-empty{background:#1b1a23!important;border-color:#45404f!important}\n@media(pointer:coarse){#factionstaxx-root .fs-ui-status button{min-height:44px}}";const fsUiBeta9Style=make('style',null,document.head);fsUiBeta9Style.textContent="#factionstaxx-root .fs-ui-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;overflow:visible}\n#factionstaxx-root .fs-ui-tools button{min-width:0;display:flex;align-items:center;justify-content:center;gap:4px;padding:4px!important}\n#factionstaxx-root .fs-ui-result{display:grid;gap:3px;padding:8px!important;line-height:1.35}\n#factionstaxx-root .fs-ui-result small{font-weight:400}\n#factionstaxx-root .fs-ui-home-focus{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}\n#factionstaxx-root .fs-ui-home-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}\n#factionstaxx-root .fs-ui-workspace-card{display:grid;align-content:start;gap:5px;min-width:0;margin:0!important;padding:9px!important}\n#factionstaxx-root .fs-ui-workspace-card h4{margin:0 0 3px;color:#c9b7ff!important;font-size:14px}\n#factionstaxx-root .fs-ui-home-link{display:flex;align-items:center;gap:6px;text-align:left!important;white-space:normal!important;min-width:0;min-height:38px;padding:6px!important;line-height:1.25;overflow-wrap:anywhere}\n#factionstaxx-root .fs-ui-home-link .fs-nav-label{min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root .fs-ui-home-link svg{flex-shrink:0}\n@media(min-width:760px){#factionstaxx-root .fs-ui-home-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}\n@media(max-width:340px){#factionstaxx-root .fs-ui-home-grid{grid-template-columns:1fr}#factionstaxx-root .fs-ui-tools button{font-size:11px!important}}\n@media(pointer:coarse){#factionstaxx-root .fs-ui-tools button,#factionstaxx-root .fs-ui-home-link{min-height:44px!important}}";fsUiSkin.textContent="#factionstaxx-root .fs-ui-nav{position:sticky!important;top:55px;z-index:12;display:block!important;background:#111116!important;border:1px solid #35313f!important;border-radius:9px;padding:6px!important;margin:5px 0 10px!important}\n#factionstaxx-root .fs-ui-tools,#factionstaxx-root .fs-ui-primary,#factionstaxx-root .fs-ui-secondary{display:flex;gap:4px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding:3px 0}\n#factionstaxx-root .fs-ui-nav button{min-height:36px!important;flex:0 0 auto;white-space:nowrap;font-size:12px!important;padding:5px 8px!important;background:#24232c!important;border:1px solid #45404f!important;color:#f3efff!important;border-radius:7px}\n#factionstaxx-root .fs-ui-nav button[aria-pressed=true]{background:#392b57!important;border-color:#a78bfa!important;color:#f3eaff!important}\n#factionstaxx-root .fs-ui-overlay{max-height:45dvh;overflow:auto;overscroll-behavior:contain}\n#factionstaxx-root .fs-ui-overlay input{width:100%}\n#factionstaxx-root .fs-ui-result{display:block;width:100%;text-align:left!important;margin:4px 0;white-space:normal!important;min-height:36px!important}\n#factionstaxx-root .fs-ui-tile{min-height:48px;font-weight:700}\n#factionstaxx-root[data-open=true] .sx-panel{--sx-bg:#111116;--sx-card:#1b1a23;--sx-action:#24232c;--sx-border:#45404f;--sx-accent:#b5a0fa;--sx-text:#f3efff;--sx-muted:#b5b2c3;background:#111116!important}\n#factionstaxx-root .sx-header{background:#111116!important}\n#factionstaxx-root .fs-ui-crumb{overflow-wrap:anywhere;color:#c9c2d9!important}\n#factionstaxx-status-host{--sx-bg:#111116;--sx-card:#1b1a23;--sx-border:#45404f;--sx-accent:#b5a0fa}\n@media(min-width:760px){#factionstaxx-root[data-open=true]:not(.fs-circle-expanded){width:min(900px,calc(100vw - 24px))!important;top:9vh!important}#factionstaxx-root .fs-ui-home .sx-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}\n@media(max-width:759px){#factionstaxx-root[data-open=true]{inset:0!important;width:100%!important;height:100dvh!important;max-width:none!important}#factionstaxx-root[data-open=true] .sx-panel{height:100dvh!important;max-height:100dvh!important;width:100%!important;border-radius:0!important;overflow-x:hidden}#factionstaxx-root .fs-ui-nav{top:52px}}";
 fsUiSkin.textContent+="#factionstaxx-root .fs-ui-action-list{display:grid;gap:5px}#factionstaxx-root .fs-ui-action-row{display:flex;align-items:center;justify-content:space-between;text-align:left!important;gap:10px;width:100%;padding:8px!important;background:#1c1b24!important;border:1px solid #45404f!important;border-radius:8px!important}#factionstaxx-root .fs-ui-action-row>span{min-width:0;display:grid;gap:3px}#factionstaxx-root .fs-ui-action-row>strong{flex:0 0 auto;font-variant-numeric:tabular-nums}";
 fsUiSkin.textContent+="#factionstaxx-root .fs-ui-member-link{border:0!important;background:transparent!important;color:#c9b7ff!important;font:inherit!important;text-decoration:underline;text-align:left;min-height:32px!important;padding:2px 4px!important;white-space:normal!important;overflow-wrap:anywhere}#factionstaxx-root .fs-ui-member-link:focus-visible{outline:2px solid #c9b7ff!important}#factionstaxx-root .fs-ui-nav .fs-ui-primary button[aria-pressed=true]{box-shadow:inset 0 -2px #b5a0fa}";
 fsUiSkin.textContent+="#factionstaxx-root .fs-ui-related{display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:thin;padding:3px 0}#factionstaxx-root .fs-ui-related small{flex:0 0 auto;color:#b5b2c3}#factionstaxx-root .fs-ui-related button{min-height:30px!important;font-size:11px!important}#factionstaxx-root .fs-ui-tile{display:grid!important;gap:5px;text-align:left!important;align-content:start;padding:10px!important;white-space:normal!important;min-width:0;overflow-wrap:anywhere}#factionstaxx-root .fs-ui-tile small{font-weight:400;line-height:1.35;color:#c9c2d9!important}#factionstaxx-root[data-open=true] .fs-workspace-surface{min-width:0;overflow-wrap:anywhere}#factionstaxx-root[data-open=true] .sx-card{border-radius:9px}#factionstaxx-root[data-open=true] .sx-caption{line-height:1.4}#factionstaxx-root .fs-ui-nav button:focus-visible,#factionstaxx-root .fs-ui-tile:focus-visible,#factionstaxx-root .fs-ui-action-row:focus-visible{outline:2px solid #c9b7ff!important;outline-offset:1px}#factionstaxx-root .fs-ui-action-row>span>strong{white-space:normal;overflow-wrap:anywhere}@media(max-width:480px){#factionstaxx-root .fs-ui-home .sx-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#factionstaxx-root .fs-ui-tile{padding:8px!important}#factionstaxx-root .fs-ui-action-row{min-height:44px}}";
