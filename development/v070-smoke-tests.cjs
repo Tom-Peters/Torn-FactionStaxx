@@ -124,7 +124,7 @@ const homeSource=extract('function fsUiDrawHome(', 'function fsUiShowSettingsTab
 const homeCheck=new Function(homeSource+String.raw`
 const featureBody={children:[],replaceChildren(){this.children=[]}};
 const verified={war:{}},fsUiRoute={key:'@home'},fsUiLabels={};let valid=true,opened=0,navigated=0;
-const fsUiPhaseLabel=()=> 'Normal',fsUiPhaseTiming=()=> 'No change',phaseColor=()=> '',warMode=()=> 'normal',fsUiValid=()=>valid,fsUiAllowed=k=>valid&&k==='my_oc',fsUiQuickRoutes=()=>['my_oc'],fsUiGo=()=>navigated++,fsUiActions=()=>opened++;
+const fsUiPhaseLabel=()=> 'Normal',fsUiPhaseTiming=()=> 'No change',phaseColor=()=> '',warMode=()=> 'normal',fsUiValid=()=>valid,fsUiAllowed=k=>valid&&k==='my_oc',fsUiQuickRoutes=()=>['my_oc'],fsUiGo=()=>navigated++,fsUiActions=()=>opened++,fsUiActionSourceAllowed=()=>true,fsUiActionValue=()=>null,fmt=String;
 function make(tag,text,parent,cls){const n={tag,text,cls,children:[],attrs:{},style:{},dataset:{},setAttribute(k,v){this.attrs[k]=v}};parent.children.push(n);return n;}
 function button(text,parent,action,cls){const b=make('button',text,parent,cls);b.action=action;return b;}
 function link(text,url,parent){return make('a',text,parent);}
@@ -160,3 +160,17 @@ assert(evidenceStyle.includes('minmax(min(100%,132px),1fr)'));
 for(const label of ['Seasonal archive summary','Member evidence summary','Historical report coverage','War comparison evidence','Captured combat totals','Captured organised crime totals'])assert(s.includes("setAttribute('aria-label','"+label+"')"),label);
 assert(s.includes("'fs-ui-evidence-row'"));
 console.log('PASS scoped compact evidence grids, accessible group labels, full-width statuses and separate interactive cards');
+
+// Beta 45: briefings use authorised captured evidence, not additional reads.
+const briefingSource=extract('function fsUiBriefingRows(', 'function fsUiShowSettingsTab(');
+const briefingModel=new Function('fsUiAllowed','fsUiActionSourceAllowed','fsUiActionValue',briefingSource+';return fsUiBriefingRows(123);');
+let briefingReads=[];
+const briefingRows=briefingModel(k=>['circle_oc','competitions','@settings'].includes(k),k=>k!=='discord-personal',(source,id,now)=>{briefingReads.push([source,id,now]);return id==='oc-open'?{n:2,note:'Captured vacancies'}:null;});
+assert.deepEqual(briefingRows.map(r=>r.id),['oc-ready','oc-open','comp-pending']);
+assert.equal(briefingRows[1].value.n,2);
+assert.equal(briefingRows[0].value,null);
+assert(briefingReads.every(r=>r[2]===123));
+assert.equal(briefingModel(()=>false,()=>true,()=>{throw Error('Unauthorised cache access');}).length,0);
+assert(homeSource.includes('urgent.slice(0,3)'));
+assert(!homeSource.includes('fsUiReadActionSource('));
+console.log('PASS cached briefing permission gates and unknown evidence');
