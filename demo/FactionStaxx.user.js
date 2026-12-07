@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Demo
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.23
+// @version      0.7.0-beta.24
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.23';
+const fsVersion='0.7.0-beta.24';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -4173,6 +4173,7 @@ function fsUiSame(a,b){return !!(a&&b&&a.key===b.key&&String(a.id??'')===String(
 const fsUiActionCache=new Map(),fsUiActionPending=new Map();
 function fsUiOcPreferences(){return fsViewState('ui-oc-filters',()=>({query:'',participation:'all',historySort:'completed',roleSort:'lastAt',historyReverse:false,roleReverse:false}));}
 function fsUiRosterPrefs(){return fsViewState('member-roster',()=>({expanded:new Set(),limit:25,query:'',sort:'total',filter:'all',reversed:false,layout:'comparison',compareView:'overview',tableScroll:0}));}
+function fsUiWarHistoryMode(r){return r?.tab==='archive'||(r?.tab!=='comparison'&&validId(Number(r?.id)))?'archive':'comparison';}
 function fsUiWarReportPrefs(){return fsViewState('ui-war-report',()=>({range:'10',sortKey:'officialScore',query:'',metric:'officialScore',view:'overview',timelinePage:0,trendFilter:'all',selected:null}));}
 function fsUiMemberPrefs(id){return fsViewState('ui-member-view:'+id,()=>({tab:'overview',timelineType:'all'}));}
 function fsUiSnapshot(){
@@ -4193,7 +4194,7 @@ function fsUiSnapshot(){
  if(r.key==='competitions'){const p=fsViewState('competition-tab',()=>({tab:'overview',id:null}));r.tab=p.tab;r.id=p.tab==='history'?p.archiveId??null:p.id;r.historyQuery=p.historyQuery||'';}
  if(r.key==='seasonal')r.tab=fsViewState('christmas-workspace',()=>({view:'overview',year:fsSeasonalContext().event.year})).view;
  if(r.key==='circle_oc'){r.tab=ocView;r.ocFilters={...fsUiOcPreferences()};}
- if(r.key==='war_history'){const p=fsViewState('ui-war-archive',()=>({id:null})),w=fsUiWarReportPrefs();r.id=p.id;r.warReport={...w,selected:w.selected?{...w.selected}:null};}
+ if(r.key==='war_history'){const p=fsViewState('ui-war-archive',()=>({id:null})),w=fsUiWarReportPrefs();r.tab=fsUiWarHistoryMode(r);r.id=r.tab==='archive'?p.id:null;r.warReport={...w,selected:w.selected?{...w.selected}:null};}
  return r;
 }
 // One distinct, same-document history entry while the panel is open.
@@ -4533,7 +4534,7 @@ function fsUiShowSettingsTab(tab,restore=false){
  if(tab==='ffscouter'&&!restore)fsCombatSettings.scrollIntoView({block:'nearest'});
 }
 async function fsUiGo(r,restore=false,force=false){
- fsUiSyncOwner();if(!fsUiRouteAllowed(r))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
+ fsUiSyncOwner();if(!fsUiRouteAllowed(r))return;if(r.key==='war_history')r={...r,tab:fsUiWarHistoryMode(r),id:fsUiWarHistoryMode(r)==='archive'?(r.id??null):null};const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
  if(k==='circle_member'){circleMemberId=validId(Number(r.id))?Number(r.id):null;if(restore){circleMemberDays=r.memberDays||7;circleMemberFrom=r.memberFrom||'stats_all';}}
  if(k==='reports')intelPlayer=String(fsUiCombatId(restore?(r.combat??r.id):r.id)??'');
  if(restore){if(k==='stats_all'){rosterDays=r.rosterDays??rosterDays;rosterActivityView=r.rosterActivityView??rosterActivityView;}if(k==='circle_summary')circleSummaryPeriod=r.circleSummaryPeriod??circleSummaryPeriod;if(k==='personal'){historyDays=r.historyDays??historyDays;historyYesterday=r.historyYesterday??historyYesterday;}if(k==='objectives')objectivePeriod=r.objectivePeriod??objectivePeriod;if(k==='leaderboard')rankPeriod=r.rankPeriod??rankPeriod;if(k==='circle_oc')ocDays=r.ocDays??ocDays;if(k==='circle_resources')resourcePeriod=r.resourcePeriod??resourcePeriod;if(k==='circle_development'){circleReviewMode=r.circleReviewMode??circleReviewMode;circleReviewQuery=r.circleReviewQuery??circleReviewQuery;circleReviewSort=r.circleReviewSort??circleReviewSort;circleReviewLayout=r.circleReviewLayout??circleReviewLayout;circleReviewReverse=r.circleReviewReverse??circleReviewReverse;}if(k==='case_management'){caseFilter=r.caseFilter??caseFilter;caseQuery=r.caseQuery??caseQuery;}}
@@ -4543,7 +4544,7 @@ async function fsUiGo(r,restore=false,force=false){
  if(k==='seasonal'&&r.tab)fsViewState('christmas-workspace',()=>({view:'overview',year:fsSeasonalContext().event.year})).view=r.tab;
  if(k==='circle_oc'&&r.tab&&['readiness','bottlenecks','optimise','planning','active','ready','open','blocked','members','history','roles'].includes(r.tab))ocView=r.tab;
  if(k==='circle_oc'&&restore&&r.ocFilters)Object.assign(fsUiOcPreferences(),r.ocFilters);
- if(k==='war_history'&&(r.id||restore))fsViewState('ui-war-archive',()=>({id:null})).id=validId(Number(r.id))?Number(r.id):null;
+ if(k==='war_history'&&r.tab==='archive'&&(r.id||restore))fsViewState('ui-war-archive',()=>({id:null})).id=validId(Number(r.id))?Number(r.id):null;
  if(restore&&k==='stats_all'){if(r.rosterQueries)Object.assign(circleRosterQueries,r.rosterQueries);if(r.rosterPrefs)Object.assign(fsUiRosterPrefs(),r.rosterPrefs,{expanded:new Set(r.rosterPrefs.expanded)});}
  if(restore&&k==='war_history'&&r.warReport)Object.assign(fsUiWarReportPrefs(),r.warReport,{selected:r.warReport.selected?{...r.warReport.selected}:null});
  if(k==='@war'&&restore&&r.war)warWorkspaceSelection=r.war;
@@ -7177,7 +7178,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
  make('summary','War comparison report',panel);
  const header=make('div',null,panel,'sx-row fs-history-toolbar'),range=make('select',null,header);
  range.setAttribute('aria-label','Compare wars');for(const [v,l] of [['5','Last 5 wars'],['6','Last 6 wars'],['10','Last 10 wars'],['all','All archived wars']]){const o=make('option',l,range);o.value=v;}const prefs=fsUiWarReportPrefs();range.value=prefs.range;
- const refresh=button('Refresh',header,()=>void load(true));if(auto)refresh.hidden=true;
+ const refresh=button('Refresh',header,()=>void load(true));if(auto){refresh.hidden=true;panel.classList.add('fs-ui-single-report');}
  const status=make('p','Open to load the completed war comparison.',panel,'sx-caption'),syncInfo=make('div',null,panel),body=make('div',null,panel);
  const id=verified.id,live=()=>fresh()&&panel.isConnected&&panel.open&&session?.token===auth&&verified?.id===id&&canViewWarReadiness(verified);
  let wars=[],cursor=null,started=false,serial=0,loading=false,selected=prefs.selected?{...prefs.selected}:null,{sortKey,query,metric,view,timelinePage,trendFilter}=prefs;
@@ -7343,8 +7344,8 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
  if(auto){panel.open=true;void load();}
 }
 
-function renderCompletedWarArchive(parent,auth,fresh){
- const box=make('details',null,parent,'sx-card fs-war-archive');make('summary','Completed wars / post-war review',box);
+function renderCompletedWarArchive(parent,auth,fresh,auto=false){
+ const box=make('details',null,parent,'sx-card fs-war-archive');make('summary','Completed wars / post-war review',box);if(auto)box.classList.add('fs-ui-single-report');
  const header=make('div',null,box,'sx-row'),select=make('select',null,header);select.setAttribute('aria-label','Completed ranked war');select.style.maxWidth='100%';
  const refresh=button('Refresh',header,()=>void loadList());
  const meta=make('p','Open to load archived wars.',box,'sx-caption'),content=make('div',null,box);
@@ -7416,7 +7417,7 @@ function renderCompletedWarArchive(parent,auth,fresh){
   }catch(e){if(live()&&token===serial)meta.textContent=e.status===404?'Updated worker required.':'Unable to load archive.';}
   finally{if(box.isConnected)refresh.disabled=false;}
  }
- select.onchange=()=>{const id=Number(select.value);if(fsUiRoute?.key==='war_history')fsUiRecord({key:'war_history',id},false);fsViewState('ui-war-archive',()=>({id:null})).id=id;void loadReport(id);};box.ontoggle=()=>{if(box.open){if(!loaded)void loadList();else if(selectedWar)void loadReport(selectedWar);}else{serial++;report=null;content.replaceChildren();}};if(selectedWar)box.open=true;
+ select.onchange=()=>{const id=Number(select.value);if(fsUiRoute?.key==='war_history')fsUiRecord({key:'war_history',tab:'archive',id},false);fsViewState('ui-war-archive',()=>({id:null})).id=id;void loadReport(id);};box.ontoggle=()=>{if(box.open){if(!loaded)void loadList();else if(selectedWar)void loadReport(selectedWar);}else{serial++;report=null;content.replaceChildren();}};if(auto||selectedWar)box.open=true;
 }
 function renderWarIntel(output,data,auth,fresh){
  const clock=n=>Number.isFinite(n)?new Date(n*1000).toISOString().slice(11,16)+' TCT':'Unknown';
@@ -9828,10 +9829,16 @@ async function selectFeatureLegacy(k,force=false){
  const headingFocused=previousFeature===k&&restoreWorkspaceRefreshFocus;restoreWorkspaceRefreshFocus=false;
  if(headingFocused)refreshControl.focus({preventScroll:true});
  if(k==='seasonal'){renderSeasonalPreparation(featureBody,fresh);return}
- if(k==='war_history'){renderHistoricalWarComparison(featureBody,auth,fresh,true);renderCompletedWarArchive(featureBody,auth,fresh);return}
+ if(k==='war_history'){
+  const mode=fsUiWarHistoryMode(fsUiRoute),tabs=fsSubnav(featureBody,'War report views','sx-tabs fs-ui-report-tabs');
+  for(const [key,label] of [['comparison','Compare wars'],['archive','Single war']]){const b=button(label,tabs,()=>{if(fresh()&&key!==mode)void fsUiGo({key:'war_history',tab:key});});b.dataset.tab=key;}
+  fsSelectTab(tabs,mode);
+  if(mode==='archive')renderCompletedWarArchive(featureBody,auth,fresh,true);else renderHistoricalWarComparison(featureBody,auth,fresh,true);
+  return;
+ }
  syncChristmasDashboardHint();
  if(k==='circle_member'){
-  const controls=make('div',null,featureBody,'sx-card fs-member-lookup');
+  const controls=make('details',null,featureBody,'sx-card fs-member-lookup fs-ui-member-picker');controls.open=!validId(circleMemberId);make('summary',validId(circleMemberId)?'Change member':'Find a member',controls);
   if(allowedFeature(circleMemberFrom)&&circleMemberFrom!=='circle_member')button('Back to '+(featureDefs.find(x=>x[0]===circleMemberFrom)?.[1]||'Members'),controls,()=>{if(fresh())void selectFeature(circleMemberFrom)});
   const label=make('label','Search member',controls,'sx-field'),input=make('input',null,label);
   input.type='search';input.placeholder='Name or player ID';input.autocomplete='off';input.style.width='100%';
@@ -9869,7 +9876,7 @@ async function selectFeatureLegacy(k,force=false){
     if(cached)void backgroundFeatureCheck('circle_home',route,auth);
    }catch(e){if(fresh()){ready=false;pick.disabled=true;pick.replaceChildren();const unavailable=make('option','Roster unavailable',pick);unavailable.value='';note.textContent='Could not load the verified member list. Refresh to try again, or open Member intel from Members.'}}
   })();
-  periodButtons(controls,[[7,'7d'],[14,'14d'],[30,'30d']],circleMemberDays,d=>{if(fresh()){circleMemberDays=d;void selectFeature(k)}});
+  if(validId(circleMemberId))periodButtons(featureBody,[[7,'7d'],[14,'14d'],[30,'30d']],circleMemberDays,d=>{if(fresh()){circleMemberDays=d;void selectFeature(k)}});
   if(!validId(circleMemberId)){make('p','Search or select a current faction member to view their intelligence.',controls,'sx-caption');return}
  }
  if(k==='reports'){
@@ -13425,6 +13432,7 @@ fsUiSkin.textContent+="#factionstaxx-root .fs-ui-native-links{display:flex;justi
 fsUiSkin.textContent+="#factionstaxx-root .fs-ui-quick-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}#factionstaxx-root .fs-ui-direct-tool{min-height:48px!important;font-size:14px!important;font-weight:650;text-align:left!important;padding:10px!important;background:#1b1a23!important;border:1px solid #45404f!important;white-space:normal!important;overflow-wrap:anywhere}#factionstaxx-root .fs-ui-all-tools{width:100%;min-height:44px!important;margin:4px 0 8px!important}#factionstaxx-root .fs-ui-overlay h4{margin:12px 0 4px;color:#b5b2c3;font-size:12px;font-weight:600}#factionstaxx-root .fs-ui-category-link{min-height:44px!important;margin:2px 0!important}#factionstaxx-root .fs-ui-direct-tool:focus-visible{outline:2px solid #b5a0fa!important;outline-offset:1px}";
 fsUiSkin.textContent+="#factionstaxx-root[data-open=true] .sx-panel:has(.fs-ui-nav) .sx-header .sx-title{font-size:18px!important;line-height:1.2!important;margin:0!important}#factionstaxx-root[data-open=true] .sx-panel:has(.fs-ui-nav) .sx-header .sx-caption,#factionstaxx-root[data-open=true] .sx-panel:has(.fs-ui-nav) .fs-welcome,#factionstaxx-root[data-open=true] .sx-panel:has(.fs-ui-nav) .fs-connection[data-state=connected]{display:none!important}#factionstaxx-root[data-open=true] .sx-panel:has(.fs-ui-nav) .fs-welcome-row:not(:has(.fs-connection:not([data-state=connected]))){display:none!important}#factionstaxx-root[data-open=true] .sx-panel:has(.fs-ui-nav) .sx-header{padding:6px 0!important;margin-bottom:4px!important;gap:4px!important}#factionstaxx-root[data-open=true] .sx-panel:has(.fs-ui-overlay) .fs-feature-body,#factionstaxx-root[data-open=true] .sx-panel:has(.fs-ui-overlay) #workspace,#factionstaxx-root[data-open=true] .sx-panel:has(.fs-ui-overlay) .fs-account,#factionstaxx-root[data-open=true] .sx-panel:has(.fs-ui-overlay) .fs-notices{display:none!important}#factionstaxx-root[data-open=true] .fs-ui-nav:has(.fs-ui-overlay){position:static!important}#factionstaxx-root[data-open=true] .fs-ui-nav .fs-ui-overlay{max-height:none!important;overflow:visible!important;box-shadow:none!important;border:0!important;padding:8px 0!important;background:transparent!important}#factionstaxx-root[data-open=true] .fs-ui-nav .fs-ui-overlay-head{position:static!important;background:transparent!important}#factionstaxx-root[data-open=true] .fs-ui-workspace-host>.fs-account{margin-top:4px!important}#factionstaxx-root[data-open=true] .fs-ui-quick-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#factionstaxx-root[data-open=true] .fs-ui-direct-tool{box-shadow:none!important}";
 fsUiSkin.textContent+="#factionstaxx-root .fs-ui-simple-tools{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important}#factionstaxx-root .fs-ui-simple-tools button{width:100%;white-space:normal!important}#factionstaxx-root .fs-ui-overlay input[type=search]{box-sizing:border-box;width:100%;min-height:44px;margin:4px 0 8px}#factionstaxx-root .fs-ui-overlay .fs-ui-category-link{border-radius:6px!important}#factionstaxx-root .fs-ui-overlay h4{margin-top:14px!important}";
+fsUiSkin.textContent+="#factionstaxx-root .fs-ui-report-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 10px}#factionstaxx-root .fs-ui-report-tabs button{min-height:44px;white-space:normal}#factionstaxx-root .fs-ui-single-report{margin:0;border:0;background:transparent;box-shadow:none;padding:0}#factionstaxx-root .fs-ui-single-report>summary{font-size:13px;color:#c5b9dc;margin:4px 0}#factionstaxx-root .fs-ui-member-picker{margin:6px 0;padding:8px}#factionstaxx-root .fs-ui-member-picker>summary{min-height:44px;line-height:44px;font-weight:650;cursor:pointer}#factionstaxx-root .fs-ui-member-picker[open]>summary{margin-bottom:8px}";
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice()},1000);
