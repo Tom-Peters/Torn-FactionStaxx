@@ -356,6 +356,20 @@ function fsUiDrawDirectory(parent,o){
  }
 }
 function fsUiOpenAllTools(){fsUiSearch();}
+function fsUiWorkspacePicker(parent,label,primary,groups,go){
+ parent.classList.add('fs-ui-workspace-picker');
+ const buttons=[];
+ for(const [key,text] of primary){const b=button(text,parent,()=>go(key));b.dataset.tab=key;buttons.push([key,b]);}
+ const keys=new Set(),available=groups.filter(g=>g[1].length);
+ let pick=null;
+ if(available.length){
+  pick=make('select',null,parent,'fs-ui-workspace-select');pick.setAttribute('aria-label',label);
+  const hint=make('option','More views...',pick);hint.value='';hint.disabled=true;
+  for(const [name,rows] of available){const group=make('optgroup',null,pick);group.label=name;for(const [key,text] of rows){const o=make('option',text,group);o.value=key;keys.add(key);}}
+  pick.onchange=()=>{if(keys.has(pick.value))go(pick.value);};
+ }
+ return key=>{for(const [id,b] of buttons){const active=id===key;b.setAttribute('aria-pressed',String(active));if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}if(pick)pick.value=keys.has(key)?key:'';};
+}
 function fsUiQuickRoutes(){
  const keys=['@war','personal','my_oc',innerCircleMember(verified)?'stats_all':'development','seasonal','objectives','competitions','development'];
  return [...new Set(keys.filter(fsUiAllowed))].slice(0,4);
