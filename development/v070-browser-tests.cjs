@@ -79,6 +79,11 @@ async function run(){
   await members.focus();await members.press('Enter');
   await page.waitForFunction(()=>window.fixture.route()==='personal');
   assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Members','keyboard focus restored');
+  const navStack=await page.evaluate(()=>window.fixture.stack());
+  await members.click();
+  await page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'My activity',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.fixture.stack()),navStack,'selected navigation must not add history');
+  assert.equal(await page.evaluate(()=>window.fixture.route()),'personal','selected navigation keeps workspace');
   const search=page.getByRole('button',{name:'Search',exact:true});
   await search.click();
   const input=page.getByRole('searchbox',{name:'Search FactionStaxx'});
@@ -86,6 +91,10 @@ async function run(){
   assert.equal(await page.getByRole('region',{name:'Search FactionStaxx'}).getByRole('button',{name:/My OC/}).count(),1);
   assert.equal(await page.getByRole('region',{name:'Search FactionStaxx'}).getByRole('button',{name:/OC intelligence/}).count(),0);
   assert(await input.evaluate(n=>n.getBoundingClientRect().right<=n.closest('.fs-ui-overlay').getBoundingClientRect().right+1),'search input overflow');
+  await input.press('ArrowDown');
+  assert.equal(await page.evaluate(()=>document.activeElement.matches('button[data-fs-ui-result]')),true,'keyboard enters result list');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await input.evaluate(n=>n===document.activeElement),true,'keyboard returns to search');
   await page.goBack();await page.waitForFunction(()=>!document.querySelector('.fs-ui-overlay'));
   assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Search','overlay returns focus');
   assert.equal(await page.evaluate(()=>window.fixture.route()),'personal','overlay back retains workspace');

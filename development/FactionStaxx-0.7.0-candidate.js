@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.13
+// @version      0.7.0-beta.14
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -4339,16 +4339,17 @@ function fsUiSearch(){
  fsSearchControl(input);const note=make('p','Search tools and recently loaded records.',o,'sx-caption'),results=make('div',null,o);results.setAttribute('aria-live','polite');
  const live=()=>fsUiOverlay===o&&o.isConnected&&fsUiValid()&&fsUiOwner===accessSignature(verified)+'|'+connectionEpoch;
  function draw(){
-  if(!live())return;results.replaceChildren();const q=input.value.trim(),rows=q?fsUiSearchMatches(q):fsUiRecent.filter(fsUiRouteAllowed);
+  if(!live())return;const focused=results.contains(document.activeElement)?document.activeElement.closest('button[data-fs-ui-result]')?.dataset.fsUiResult:null;results.replaceChildren();const q=input.value.trim(),rows=q?fsUiSearchMatches(q):fsUiRecent.filter(fsUiRouteAllowed);
   make('p',q?rows.length+' matches':'Recently viewed',results,'sx-caption');
   for(const r of rows.slice(0,30)){
    const b=button(null,results,()=>{if(!live()||!fsUiRouteAllowed(r))return;if(r.key==='circle_member'&&r.id!=null)fsUiPreview(r.id,fsUiName(r));else void fsUiGo(r)},'fs-ui-result');
-   make('strong',r.label||fsUiName(r),b);make('small',fsUiGroup(r.key)+(r.id!=null?' / Record':' / Tool'),b,'sx-caption');
+   b.dataset.fsUiResult=JSON.stringify([r.key,r.id??null,r.tab??null]);make('strong',r.label||fsUiName(r),b);make('small',fsUiGroup(r.key)+(r.id!=null?' / Record':' / Tool'),b,'sx-caption');
   }
   if(!rows.length){if(q&&pending)fsUiStatus(results,'loading','Checking available records','More results may appear when the authorised lookup completes.');else fsUiStatus(results,'empty',q?'No matches':'No recent pages',q?'Try a player ID, shorter name or another search term.':'Search to find a tool or record.');}
   if(rows.length>30)make('p','Showing 30 of '+rows.length+'. Refine your search to narrow results.',results,'sx-caption');
+  if(focused){const target=[...results.querySelectorAll('button[data-fs-ui-result]')].find(b=>b.dataset.fsUiResult===focused);(target||input).focus({preventScroll:true});}
  }
- let requested=false,pending=false;input.oninput=()=>{if(!requested&&input.value.trim().length>=2){requested=true;pending=true;fsUiLoadSearchRecords(live,()=>{pending=false;draw();},note);}draw();};draw();input.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key==='ArrowDown')&&live()){const first=results.querySelector('button');if(first){e.preventDefault();if(e.key==='Enter')first.click();else first.focus();}}});input.focus();
+ let requested=false,pending=false;input.oninput=()=>{if(!requested&&input.value.trim().length>=2){requested=true;pending=true;fsUiLoadSearchRecords(live,()=>{pending=false;draw();},note);}draw();};draw();input.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key==='ArrowDown')&&live()){const first=results.querySelector('button');if(first){e.preventDefault();if(e.key==='Enter')first.click();else first.focus();}}});results.addEventListener('keydown',e=>{if(!live()||!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;const buttons=[...results.querySelectorAll('button[data-fs-ui-result]')],index=buttons.indexOf(document.activeElement);if(index<0)return;e.preventDefault();if(e.key==='ArrowUp'&&index===0){input.focus();return;}const next=e.key==='Home'?0:e.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,index+(e.key==='ArrowDown'?1:-1)));buttons[next]?.focus();});input.focus();
 }
 
 function fsUiActionSourceAllowed(key){return key==='discord-personal'?fsUiAllowed('@settings'):fsUiAllowed(key);}
@@ -4452,9 +4453,9 @@ function fsUiPaintNav(){
  fsUiPhaseSeen=fsUiPhaseKey();fsUiCloseOverlay(false);featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.dataset.fsUiSeasonal=String(fsUiAllowed('seasonal'));featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
  const tools=make('div',null,featureTabs,'fs-ui-tools');const back=button('Back',tools,fsUiBack);back.setAttribute('aria-label','Back within FactionStaxx');const search=button('Search',tools,fsUiSearch);fsControlIcon(search,'search');button('Actions',tools,()=>fsUiActions());if(fsUiRelatedRoutes(fsUiRoute).length)button('Related',tools,fsUiShowRelated);
  const group=fsUiGroup(fsUiRoute?.key),bar=make('nav',null,featureTabs,'fs-ui-primary');bar.setAttribute('aria-label','Main navigation');
- for(const [name,keys] of fsUiOptions()){const b=button(name,bar,()=>void fsUiGo({key:name==='Home'?'@home':keys[0]}));b.setAttribute('aria-pressed',String(group===name));if(group===name)b.setAttribute('aria-current','true');}
+ for(const [name,keys] of fsUiOptions()){const b=button(name,bar,()=>{const target=name==='Home'?'@home':keys[0];if(name==='Home'?fsUiRoute?.key!=='@home':fsUiGroup(fsUiRoute?.key)!==name)void fsUiGo({key:target});});b.setAttribute('aria-pressed',String(group===name));if(group===name)b.setAttribute('aria-current','true');}
  const sub=make('nav',null,featureTabs,'fs-ui-secondary');sub.setAttribute('aria-label','Workspace navigation');
- for(const key of fsUiOptions().find(g=>g[0]===group)?.[1]||[]){const b=button(fsUiLabels[key],sub,()=>void fsUiGo({key}));addNavigationIcon(b,key,fsUiLabels[key]);b.dataset.feature=key;b.setAttribute('aria-pressed',String(fsUiRoute?.key===key));if(fsUiRoute?.key===key)b.setAttribute('aria-current','page');}
+ for(const key of fsUiOptions().find(g=>g[0]===group)?.[1]||[]){const b=button(fsUiLabels[key],sub,()=>{if(fsUiRoute?.key!==key)void fsUiGo({key});});addNavigationIcon(b,key,fsUiLabels[key]);b.dataset.feature=key;b.setAttribute('aria-pressed',String(fsUiRoute?.key===key));if(fsUiRoute?.key===key)b.setAttribute('aria-current','page');}
  if(!sub.children.length)sub.hidden=true;
  for(const row of [bar,sub]){const selected=row.querySelector('[aria-pressed=true]');if(selected){const left=selected.offsetLeft-row.offsetLeft;row.scrollLeft=Math.max(0,left-(row.clientWidth-selected.offsetWidth)/2);}}
  make('div',group+(fsUiRoute?.key&&fsUiRoute.key!=='@home'?' / '+fsUiName(fsUiRoute):''),featureTabs,'sx-caption fs-ui-crumb');
