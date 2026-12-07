@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.65
+// @version      0.6.66
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.66: Discord activity and priority notification settings.
 // Release 0.6.65: Match ranked verification actions to the backend evidence reason.
 // Release 0.6.64: Compact per-player competition verification actions and shared combat retry.
 // Release 0.6.63: Preserve ASCII userscript compatibility in reminder status text.
@@ -52,7 +53,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.65';
+const fsVersion='0.6.66';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -8461,6 +8462,22 @@ function renderLeadership(parent,data,auth,fresh){
    const briefingHour=select(timingFields,'Briefing hour (TCT)',Array.from({length:24},(_,i)=>[String(i),String(i).padStart(2,'0')]),String(timings.briefingHour??8));
    const briefingMinute=select(timingFields,'Briefing minute',Array.from({length:12},(_,i)=>[String(i*5),String(i*5).padStart(2,'0')]),String(timings.briefingMinute??0));
    const ocInterval=select(timingFields,'OC notification check interval',[5,10,15,30,60].map(i=>[String(i),i+' minutes']),String(timings.ocInterval??5));
+   make('h3','Automatic activity and priority alerts',panel);
+   const runtimeSupported=!!data.priorityDeployment&&typeof timings.activityEnabled==='boolean'&&typeof timings.overdoseEnabled==='boolean'&&typeof timings.retaliationEnabled==='boolean';
+   const runtimeControls={};
+   let activityInterval=null;
+   if(runtimeSupported){
+    make('p','Uses the existing FactionStaxx Discord channel. Urgent alerts are separate from the activity dashboard.',panel,'sx-caption');
+    for(const [k,label] of [['activityEnabled','Activity dashboard'],['overdoseEnabled','Member overdose alerts'],['retaliationEnabled','Retaliation opportunities']]){
+     const l=make('label',null,panel,'sx-field'),i=make('input',null,l);i.type='checkbox';i.checked=timings[k]===true;make('span',' '+label,l);runtimeControls[k]=i;
+    }
+    activityInterval=select(timingFields,'Activity dashboard interval',[['120','Every 2 hours (default)'],['60','Every hour']],String(timings.activityInterval??120));
+    const deployment=data.priorityDeployment;
+    const ready=key=>!timings[key+'Enabled']?'Off':!deployment[key]?'Saved - deployment switch off':!deployment.routeApproved?'Saved - channel approval required':'Saved - live delivery not verified';
+    featureCard(panel,'Overdose alert status',ready('overdose'));
+    featureCard(panel,'Retaliation alert status',ready('retaliation'));
+    make('p','Current collection interval: '+(deployment.collectionMinutes??5)+' minutes. Some retaliation windows may be missed. Saved settings do not confirm delivery.',panel,'sx-caption');
+   }else make('p','Activity and priority controls require the updated CoreStaxx backend.',panel,'sx-warn');
    make('h3','OC recruitment policy',panel);
    make('p','Minimum role checkpoint pass rate: 60%. Only available members not already assigned to an OC are eligible. Unknown CPR or item eligibility is excluded.',panel,'sx-caption');
    featureCard(panel,'Faction CPR source',data.cprSource==='native-member-reported'?'Native member sharing (no extra key)':'CPR source not updated');
@@ -8515,7 +8532,7 @@ function renderLeadership(parent,data,auth,fresh){
     if(busy||!current())return;const w=Number(early.value),u=Number(urgent.value),c=channel.value.trim(),r=role.value.trim();
     if(!Number.isInteger(w)||!Number.isInteger(u)||w<90||w>240||u<30||u>120||w-u<60||[c,r].some(v=>v&&!/^[0-9]{15,22}$/.test(v))){status.textContent='Check warning times and Discord IDs.';return;}
     busy=true;status.textContent='Saving\u2026';
-    try{const saved=await v3('admin?view=discord','PUT',auth,{revision:data.revision,policy:{start:toggles.start.checked,warning:toggles.warning.checked,urgent:toggles.urgent.checked,warningSeconds:w,urgentSeconds:u,channel:c,role:r,...(data.timings?{timings:{briefingEnabled:scheduleToggles.briefingEnabled.checked,briefingHour:Number(briefingHour.value),briefingMinute:Number(briefingMinute.value),ocInterval:Number(ocInterval.value),ocRecruitment:scheduleToggles.ocRecruitment.checked,ocAttention:scheduleToggles.ocAttention.checked,ocCompleted:scheduleToggles.ocCompleted.checked}}:{})}});if(!current())return;if(!saved?.saved)throw Error(saved?.error||'Save not confirmed');await load();if(current())status.textContent='Notification settings saved.';}
+    try{const saved=await v3('admin?view=discord','PUT',auth,{revision:data.revision,policy:{start:toggles.start.checked,warning:toggles.warning.checked,urgent:toggles.urgent.checked,warningSeconds:w,urgentSeconds:u,channel:c,role:r,...(data.timings?{timings:{briefingEnabled:scheduleToggles.briefingEnabled.checked,briefingHour:Number(briefingHour.value),briefingMinute:Number(briefingMinute.value),ocInterval:Number(ocInterval.value),ocRecruitment:scheduleToggles.ocRecruitment.checked,ocAttention:scheduleToggles.ocAttention.checked,ocCompleted:scheduleToggles.ocCompleted.checked,...(runtimeSupported?{activityEnabled:runtimeControls.activityEnabled.checked,activityInterval:Number(activityInterval.value),overdoseEnabled:runtimeControls.overdoseEnabled.checked,retaliationEnabled:runtimeControls.retaliationEnabled.checked}:{})}}:{})}});if(!current())return;if(!saved?.saved)throw Error(saved?.error||'Save not confirmed');await load();if(current())status.textContent='Notification settings saved.';}
     catch(e){if(current())status.textContent=e.message||'Unable to save settings';}finally{busy=false;}
    },'sx-primary');
   }
