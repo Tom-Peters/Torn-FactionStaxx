@@ -2,7 +2,7 @@
 
 Install/update URL: https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/demo/FactionStaxx.user.js
 
-Current demo: 0.7.0-beta.21, built from candidate at c6c9ba754c26d98a475935e9b91b76d2f2ae32be, all automated gates passed (run 47870576446). Exclusive directory/search views, compact header and unified settings.
+Current demo: 0.7.0-beta.23, built from candidate at 14a48f36596b1088fdaea9dedae3948ee0de7b0c, all automated gates passed (run 47879569677). One searchable tools directory, four direct shortcuts, unified settings and distinct native Back history marker. Physical Torn PDA acceptance remains outstanding.
 
 This is an opt-in UI pilot, not a production release. Disable the normal FactionStaxx script before enabling the demo. Never run both simultaneously. The demo uses the existing live faction backend and existing permission checks, not a separate sandbox; do not exercise mutating actions merely to test the interface. The distinct userscript name may require re-entering local userscript-manager preferences, while Torn PDA may inject its own API key. Page-local settings may be shared. No additional privileges.
 
