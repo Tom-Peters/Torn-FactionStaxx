@@ -368,6 +368,7 @@ function fsUiDrawHome(){
  const descriptions={Home:['Today & overview','Objectives and faction overview'],Members:['Members','Profiles, activity and rankings'],Warfare:['Warfare','War room and combat'],Development:['Development','Training, organised crime and resources'],Events:['Events','Competitions and seasonal events'],Reports:['Reports','Faction and war reports'],Management:['Management','Settings and faction admin']};
  for(const [name,keys] of fsUiOptions()){if(!keys.length)continue;const [title,detail]=descriptions[name];const b=button(null,grid,()=>fsUiOpenCategory(name),'fs-ui-category-tile');make('strong',title,b);make('small',detail,b);b.setAttribute('aria-label',title);}
  const actions=button(null,grid,()=>fsUiActions(),'fs-ui-category-tile');make('strong','Actions',actions);make('small','Things needing attention',actions);actions.setAttribute('aria-label','Actions');
+ const quick=make('div',null,featureBody,'fs-ui-native-links');link('Gym','gym.php',quick);link('Faction','factions.php?step=your&type=1',quick);
 }
 function fsUiShowSettingsTab(tab,restore=false){
  showAccountSettings(true);
@@ -393,7 +394,7 @@ async function fsUiGo(r,restore=false,force=false){
  if(restore&&k==='stats_all'){if(r.rosterQueries)Object.assign(circleRosterQueries,r.rosterQueries);if(r.rosterPrefs)Object.assign(fsUiRosterPrefs(),r.rosterPrefs,{expanded:new Set(r.rosterPrefs.expanded)});}
  if(restore&&k==='war_history'&&r.warReport)Object.assign(fsUiWarReportPrefs(),r.warReport,{selected:r.warReport.selected?{...r.warReport.selected}:null});
  if(k==='@war'&&restore&&r.war)warWorkspaceSelection=r.war;
- usualWarView=k!=='@war';warViewNodes=null;warReadinessView=null;featureHost.hidden=false;featureBody.hidden=false;root.classList.toggle('fs-war-focused',k==='@war');nav.hidden=k==='@war';notices.hidden=k==='@war';ordersBox.hidden=false;
+ usualWarView=k!=='@war';warViewNodes=null;warReadinessView=null;featureHost.hidden=false;featureBody.hidden=false;root.classList.toggle('fs-war-focused',k==='@war');nav.hidden=k==='@war';notices.hidden=k!=='@home';ordersBox.hidden=true;ordersBox.open=false;
  if(k!=='@settings')showAccountSettings(false);
  fsUiPaintNav();panel.scrollTop=0;
  if(k==='@home'||k==='@settings'||k==='@event_archive'){

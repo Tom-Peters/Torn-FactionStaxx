@@ -27,7 +27,7 @@ const fixture=[
 "const phaseName=p=>p||'Unknown',phaseColor=()=> '#fff',phaseCountdown=()=>'';",
 "const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;if(parent)parent.append(n);return n;};",
 "const button=(txt,parent,fn,cls)=>{const b=make('button',txt,parent,cls);b.type='button';b.onclick=fn;return b;};",
-"function fsControlIcon(){} function addNavigationIcon(){} function fsSearchControl(){}",
+"function fsControlIcon(){} function addNavigationIcon(){} function fsSearchControl(){} function link(label,href,parent){const a=make('a',label,parent);a.href=href;return a;}",
 "const fsCPRPanel={hidden:true,replaceChildren(){}},fsDiscordPanel={hidden:true,replaceChildren(){}},fsCPRSettings={scrollIntoView(){}},fsDiscordSettings={scrollIntoView(){}},fsCombatSettings={scrollIntoView(){}};let cprReads=0,discordReads=0,fsCPRRequest=0,fsDiscordRequest=0;function fsLoadCPR(){cprReads++;}function fsLoadDiscordSettings(){discordReads++;}",
 "function open(v){panel.hidden=!v;if(!v)fsUiExitHistory();}",
 "function selectFeatureLegacy(k){featureBody.textContent=fsUiLabels[k];return Promise.resolve();}",
@@ -114,6 +114,7 @@ async function run(){
   await page.evaluate(()=>window.fixture.openHistory());
   assert.equal(await page.locator('.fs-ui-primary,.fs-ui-secondary').count(),0,'no stacked navigation rows');
   assert.equal(await page.locator('.fs-ui-action-list').count(),0,'home has no expanded action list');
+  assert.equal(await page.locator('.fs-ui-native-links a').count(),2,'native links remain accessible');
   const members=page.getByRole('group',{name:'Choose a workspace'}).getByRole('button',{name:'Members',exact:true});
   await members.focus();await members.press('Enter');
   const category=page.getByRole('region',{name:'Members'});
