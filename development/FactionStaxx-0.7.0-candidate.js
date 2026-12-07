@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.14
+// @version      0.7.0-beta.15
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -1142,7 +1142,7 @@ async function toggleActivitySharing(){
 let resourceShareMessage=make('p','Live resource sharing is on by default for connected members. Authorised leadership can see the latest energy, nerve, happiness and drug cooldown when server collection is enabled. Disable sharing here at any time.',identityBox,'sx-caption');resourceShareMessage.hidden=true;sharingSection.append(resourceShareMessage,activityNotice);sharingSection.hidden=true;
 const sharingNotice=make('div',null,panel,'fs-sharing-notice');sharingNotice.hidden=true;
 make('span','Live resources and recognised activity sharing default to on. Review or opt out in settings.',sharingNotice,'sx-caption');
-button('Settings',sharingNotice,()=>{showAccountSettings(true);identityBox.scrollIntoView({block:'nearest'})});
+button('Settings',sharingNotice,()=>{if(fsUiAllowed('@settings'))void fsUiGo({key:'@settings'});else{showAccountSettings(true);identityBox.scrollIntoView({block:'nearest'});}});
 button('Dismiss',sharingNotice,()=>{try{localStorage.setItem('factionstaxx-sharing-notice-v2-'+identity.id,'1')}catch{}sharingNotice.hidden=true});
 identityBox.after(sharingNotice);
 const adoptionNotice=make('div',null,panel,'fs-sharing-notice');adoptionNotice.hidden=true;
@@ -4319,7 +4319,7 @@ const fsUiSearchAliases={
  manage_faction:'leadership faction management administration schedule discord',case_management:'member cases review follow up', '@settings':'settings account integrations api connection preferences'
 };
 function fsUiSearchTools(){
- const routes=[{key:'@home'},...fsUiOptions().flatMap(g=>g[1].map(key=>({key}))),{key:'@settings',tab:'discord',label:'My Discord verification',aliases:'discord link verify bot'}];
+ const routes=[{key:'@home'},...fsUiOptions().flatMap(g=>g[1].map(key=>({key}))),{key:'@settings',tab:'discord',label:'My Discord verification',aliases:'discord link verify bot'},{key:'@settings',tab:'cpr',label:'My CPR sharing',aliases:'share CPR role rates organised crime'},{key:'@settings',tab:'ffscouter',label:'FFScouter settings',aliases:'ffs combat score badges'}];
  return routes.filter(r=>fsUiAllowed(r.key));
 }
 function fsUiSearchMatches(query,now=Date.now()){
@@ -4511,7 +4511,7 @@ async function fsUiGo(r,restore=false,force=false){
  fsUiPaintNav();panel.scrollTop=0;
  if(k==='@home'||k==='@settings'||k==='@event_archive'){
   featureEpoch++;activeFeature=null;featureBody.replaceChildren();
-  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{make('h2','Account & integrations',featureBody);showAccountSettings(true);if(r.tab==='discord'){fsDiscordPanel.hidden=false;void fsLoadDiscordSettings();}}
+  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{make('h2','Account & integrations',featureBody);showAccountSettings(true);if(r.tab==='discord'){fsDiscordPanel.hidden=false;void fsLoadDiscordSettings();}else if(r.tab==='cpr'){fsCPRPanel.hidden=false;void fsLoadCPR();fsCPRSettings.scrollIntoView({block:'nearest'});}else if(r.tab==='ffscouter'){fsCombatSettings.scrollIntoView({block:'nearest'});}}
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war),r);featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
  if(restore&&serial===fsUiSerial&&fsUiValid())requestAnimationFrame(()=>{if(serial===fsUiSerial)panel.scrollTop=r.scroll||0;});
@@ -7924,7 +7924,7 @@ function fsOCDistribution(parent,label,entries,total){
 function renderPersonalOC(parent,data,player,fresh){
  if(data?.version!==1||data.player!==player||!Number.isFinite(data.validUntil)){fsUiStatus(parent,'error','My OC unavailable','This feature requires the updated Worker.');return;}
  const body=make('div',null,parent,'fs-member-section');
- const go=()=>{if(!fresh())return;showAccountSettings(true);fsCPRPanel.hidden=false;void fsLoadCPR();fsCPRSettings.scrollIntoView({block:'nearest'});};
+ const go=()=>{if(!fresh())return;void fsUiGo({key:'@settings',tab:'cpr'});};
  function draw(){
   if(!fresh())return;
   body.replaceChildren();
@@ -13089,7 +13089,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const title=make('strong','War targets',fsNativeBar);title.title='FactionStaxx '+fsVersion;const energy=make('strong','Attack E: Us ? | Them ?',fsNativeBar,'fsnw-energy');energy.style.cssText='display:block;font-size:12px;margin:4px 0;color:#d0efff;font-variant-numeric:tabular-nums';energy.title=fsNativeEnergyTitle;const feed=make('small','Connecting',fsNativeBar,'fsnw-feed-status');feed.style.cssText='display:block;color:#a9c7db;font-size:10px';const skullAlert=make('strong','',fsNativeBar,'fsnw-skull-alert');skullAlert.hidden=true;const personalPlan=make('div',null,fsNativeBar,'fsnw-personal-plan');make('strong','CHECK WAR',personalPlan,'fsnw-personal-order');make('small','Waiting for personal advice',personalPlan,'fsnw-personal-targets');make('small','',personalPlan,'fsnw-personal-release');make('small','',personalPlan,'fsnw-personal-chain');make('small','',personalPlan,'fsnw-personal-yield');const pulse=make('div',null,fsNativeBar,'fsnw-pulse');pulse.setAttribute('aria-label','Live tactical pulse');for(const [key,label] of [['ready','Available'],['soon','Within 5m'],['away','Abroad']]){const b=button('',pulse,()=>{fsNativeFilter=fsNativeFilter===key?'all':key;fsSyncNativeCombat();});b.dataset.pulse=key;make('strong','?',b);make('small',label,b);}const quick=make('div',null,fsNativeBar,'fs-native-buttons');const chainToggle=button('Chain bubble',quick,()=>fsSetCombatToggle('chain'));chainToggle.dataset.nativeChain='1';const filterToggle=button('Sort / filters',quick,()=>{const host=fsNativeBar.querySelector('.fsnw-filter-controls');host.hidden=!host.hidden;filterToggle.setAttribute('aria-expanded',String(!host.hidden));});filterToggle.setAttribute('aria-expanded','false');const clear=button('Clear filter',quick,()=>{fsNativeFilter='all';fsSyncNativeCombat();});clear.dataset.pulseClear='1';clear.hidden=true;const ffButton=button('FFS',quick,()=>fsSetCombatToggle('ff'));ffButton.dataset.nativeFf='1';button('Turn off',quick,()=>fsSetCombatToggle('native'));const buttons=make('div',null,fsNativeBar,'fs-native-buttons fsnw-filter-controls');buttons.hidden=true;
    for(const [key,label] of [['all','All'],['ready','Okay'],['hospital','Hospital'],['soon','Hospital <=5m'],['away','Travelling / abroad'],['active5','Active 5m'],['active60','Active 1h'],['offline','Offline'],['heavy','Heavy ready'],['scorers','Scorers'],['recent','Recent hits'],['recommended','Targets'],['reserved','Reserved'],['assigned','Assigned']]){const b=button(label,buttons,()=>{fsNativeFilter=key;fsSyncNativeCombat();});b.dataset.filter=key;}
    const sort=make('select',null,buttons);sort.setAttribute('aria-label','Sort enemy roster');for(const [value,label] of [['torn','Torn order'],['ready','Available first'],['release','Hospital release first'],['fflow','FFS lowest first'],['ffhigh','FFS highest first'],['bse','BSE highest first']]){const o=make('option',label,sort);o.value=value;}sort.value=fsNativeSort;sort.onchange=()=>{fsNativeSort=sort.value;fsSyncNativeCombat();};
-   const countryButton=button('Countries',buttons,()=>fsSetCombatToggle('countries'));countryButton.dataset.nativeCountries='1';button('War room',buttons,()=>open(true));make('small','',fsNativeBar,'fs-native-count');const errorButton=button('FFScouter settings',fsNativeBar,()=>{open(true);showAccountSettings(true);fsCombatSettings.scrollIntoView({block:'start'});});errorButton.classList.add('fsnw-ff-error');errorButton.hidden=true;
+   const countryButton=button('Countries',buttons,()=>fsSetCombatToggle('countries'));countryButton.dataset.nativeCountries='1';button('War room',buttons,()=>open(true));make('small','',fsNativeBar,'fs-native-count');const errorButton=button('FFScouter settings',fsNativeBar,()=>{open(true);if(fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'ffscouter'});else{showAccountSettings(true);fsCombatSettings.scrollIntoView({block:'start'});}});errorButton.classList.add('fsnw-ff-error');errorButton.hidden=true;
   }
   const now=Date.now(),official=fsEffectiveEnemyRoster(now),friendly=fsLiveValue('friendly',now,120000),impacts=fsNativeImpactRows(now),baseIntel=fsNativeEnemyRows(now),combat=fsNativeCombatData(now),enemyIntel=combat?new Map([...new Set([...(baseIntel?.keys()||[]),...combat.enemies.keys()])].map(id=>[id,{...baseIntel?.get(id),...combat.enemies.get(id)}])):baseIntel,visibleIds=[];
   const energyLine=fsNativeBar.querySelector('.fsnw-energy'),energyText=fsNativeEnergyLabel(now);if(energyLine.textContent!==energyText)energyLine.textContent=energyText;energyLine.hidden=!barHost.hidden&&!fsLiveWarStrip.hidden;energyLine.style.display=energyLine.hidden?'none':'block';const feedLine=fsNativeBar.querySelector('.fsnw-feed-status'),feedText=fsNativeCombatStatus(now);feedLine.title=feedText;if(feedLine.textContent!==feedText)feedLine.textContent=feedText;feedLine.hidden=!canViewWarReadiness(verified);feedLine.style.display=feedLine.hidden?'none':'block';

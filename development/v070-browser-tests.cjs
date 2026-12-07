@@ -27,6 +27,7 @@ const fixture=[
 "const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;if(parent)parent.append(n);return n;};",
 "const button=(txt,parent,fn,cls)=>{const b=make('button',txt,parent,cls);b.type='button';b.onclick=fn;return b;};",
 "function fsControlIcon(){} function addNavigationIcon(){} function fsSearchControl(){}",
+"const fsCPRPanel={hidden:true},fsDiscordPanel={hidden:true},fsCPRSettings={scrollIntoView(){}},fsCombatSettings={scrollIntoView(){}};let cprReads=0;function fsLoadCPR(){cprReads++;}function fsLoadDiscordSettings(){}",
 "function open(v){panel.hidden=!v;if(!v)fsUiExitHistory();}",
 "function selectFeatureLegacy(k){featureBody.textContent=fsUiLabels[k];return Promise.resolve();}",
 "function renderWarWorkspace(){featureBody.textContent='War fixture';}",
@@ -34,7 +35,7 @@ permissions,shell,
 "fsUiDrawHome=()=>{featureBody.textContent='Command Centre';};",
 "fsUiLoadSearchRecords=(live,draw)=>{if(live())draw();};",
 "window.addEventListener('popstate',fsUiPop);",
-"window.fixture={setRole:(groups,grants,active=false)=>{verified={id:123,groups,permissions:grants,competitionsEnabled:true,war:{warId:7,opponentId:9,phase:active?'war':'recovery'}};fsUiSyncOwner();return fsUiGo(fsUiLanding(null),true);},openHistory:fsUiEnterHistory,route:()=>fsUiRoute?.key,allowed:fsUiAllowed,seed:()=>fsUiIndexRows('circle_member',[{id:987,name:'Private Fixture Member'}]),matches:q=>fsUiSearchMatches(q),stack:()=>fsUiStack.length,marker:()=>fsUiMarker,go:r=>fsUiGo(r),phase:(phase,startAt,warId=7)=>{verified.war={warId,opponentId:9,phase,startAt};return fsUiTickPhase();}};"
+"window.fixture={setRole:(groups,grants,active=false)=>{verified={id:123,groups,permissions:grants,competitionsEnabled:true,war:{warId:7,opponentId:9,phase:active?'war':'recovery'}};fsUiSyncOwner();return fsUiGo(fsUiLanding(null),true);},openHistory:fsUiEnterHistory,route:()=>fsUiRoute?.key,allowed:fsUiAllowed,seed:()=>fsUiIndexRows('circle_member',[{id:987,name:'Private Fixture Member'}]),matches:q=>fsUiSearchMatches(q),stack:()=>fsUiStack.length,marker:()=>fsUiMarker,go:r=>fsUiGo(r),cprReads:()=>cprReads,phase:(phase,startAt,warId=7)=>{verified.war={warId,opponentId:9,phase,startAt};return fsUiTickPhase();}};"
 ].join('\n');
 async function run(){
  const browser=await chromium.launch({headless:true});
@@ -98,6 +99,9 @@ async function run(){
   await page.goBack();await page.waitForFunction(()=>!document.querySelector('.fs-ui-overlay'));
   assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Search','overlay returns focus');
   assert.equal(await page.evaluate(()=>window.fixture.route()),'personal','overlay back retains workspace');
+  await page.evaluate(()=>window.fixture.go({key:'@settings',tab:'cpr'}));
+  assert.equal(await page.evaluate(()=>window.fixture.cprReads()),1,'CPR route opens existing settings loader');
+  await page.goBack();await page.waitForFunction(()=>window.fixture.route()==='personal');
   await page.goBack();await page.waitForFunction(()=>window.fixture.route()==='@home');
   assert.equal(new URL(page.url()).pathname,'/torn','workspace back retains native URL');
   await page.goBack();await page.waitForFunction(()=>document.querySelector('.sx-panel').hidden);
