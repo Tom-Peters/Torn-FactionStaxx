@@ -12,3 +12,25 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/*.test.cjs
+  candidate:
+    name: v0.7.0 candidate regression
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Candidate smoke and syntax checks
+        run: |
+          node --check development/FactionStaxx-0.7.0-candidate.js
+          node development/v070-smoke-tests.cjs
+      - name: Full regression suite against isolated candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          cp -R tests "$scratch/tests"
+          cp development/FactionStaxx-0.7.0-candidate.js "$scratch/FactionStaxx.user.js"
+          cd "$scratch"
+          node --test tests/*.test.cjs

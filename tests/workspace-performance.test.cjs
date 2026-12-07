@@ -14,7 +14,7 @@ test('lazy details build once, only while connected and authorised',()=>{
  card.open=true;handlers.toggle();assert.equal(render,0);allowed=true;card.isConnected=false;handlers.toggle();assert.equal(render,0);card.isConnected=true;handlers.toggle();handlers.toggle();assert.equal(render,1);
 });
 test('bounded lists preserve all matches and guard refresh against stale access',()=>{
- const roster=segment('selectFeature'),enemy=segment('renderEnemyRoster'),war=segment('renderWarContribution');
+ const roster=segment(src.includes('function selectFeatureLegacy(')?'selectFeatureLegacy':'selectFeature'),enemy=segment('renderEnemyRoster'),war=segment('renderWarContribution');
  assert.ok(roster.includes('filtered.slice(0,rosterLimit)'));assert.ok(roster.includes('fsMoreRows(rows,filtered.length,rosterLimit'));
  assert.ok(roster.includes('activityReads.get(key)'));assert.ok(roster.includes('force&&previousFeature===k&&fresh()'));
  assert.ok(enemy.includes('if(summaryData!==data)'));assert.ok(war.includes('if(summaryData!==data)'));

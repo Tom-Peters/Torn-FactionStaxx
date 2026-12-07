@@ -19,6 +19,6 @@ test('shared toolbar and selected subnavigation preserve actions and accessibili
 });
 test('workspace loading remains access checked and cached pages avoid skeletons',()=>{
  const state=new Function(segment('fsSetWorkspaceState')+'\n;return fsSetWorkspaceState')();const host=make('div');state(host,'loading');assert.equal(host.attrs['aria-busy'],'true');state(host,'ready');assert.equal(host.attrs['aria-busy'],'false');
- const code=segment('selectFeature');assert.ok(code.includes("if(!allowedFeature(k)){clearFeatureAccess();return}"));assert.ok(code.includes("if(!cached)loadingState(output"));assert.ok(code.includes("if(!fresh())return"));assert.ok(code.includes("fsSetWorkspaceState(output,'error')"));assert.ok(code.includes("if(e.status===401||e.status===403)"));
+ const code=segment(src.includes('function selectFeatureLegacy(')?'selectFeatureLegacy':'selectFeature');assert.ok(code.includes("if(!allowedFeature(k)){clearFeatureAccess();return}"));assert.ok(code.includes("if(!cached)loadingState(output"));assert.ok(code.includes("if(!fresh())return"));assert.ok(code.includes("fsSetWorkspaceState(output,'error')"));assert.ok(code.includes("if(e.status===401||e.status===403)"));
  assert.doesNotThrow(()=>new Function(src));assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
