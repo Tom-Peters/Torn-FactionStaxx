@@ -38,3 +38,9 @@ const sections=["\nconst panel={hidden:false,scrollTop:0},document={hidden:false
 const tests=new Function(sections.join('\n'))();
 for(const t of tests)console.log('PASS '+t);
 console.log(tests.length+' smoke checks passed. No DOM or live server integration exercised.');
+
+// Beta 33: preserve the assessment and evidence disclosure in member overview.
+assert(s.includes("fsIntelAssessment(parent,data,daysRange,access,go);"));
+assert(s.includes("fs-intel-evidence-fold"));
+assert(s.includes("parent.append(evidence);"));
+assert(s.includes("fsIntelActivityCalendar(evidence,data,7)"));
