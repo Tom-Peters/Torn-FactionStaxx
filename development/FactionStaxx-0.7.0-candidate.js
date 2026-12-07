@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.39
+// @version      0.7.0-beta.40
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.39';
+const fsVersion='0.7.0-beta.40';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -4455,7 +4455,7 @@ function fsUiActions(parent){
  const o=parent||fsUiOpenOverlay('Action Centre');if(parent)make('h3','Action Centre',o);
  const status=make('p','Review outstanding actions and open the relevant workspace.',o,'sx-caption'),controls=make('div',null,o,'sx-row'),body=make('div',null,o,'fs-ui-action-list');
  const owner=fsUiOwner,live=()=>o.isConnected&&fsUiValid()&&owner===fsUiOwner&&(!parent?fsUiOverlay===o:fsUiRoute?.key==='@home');
- let loading=false;
+ let loading=false,clearExpanded=false;
  const defs=[
  ['member-review','Member review flags','circle_development','circle_development',()=>{circleReviewMode='attention';circleReviewQuery='';}],
  ['member-gaps','Member evidence gaps','circle_development','circle_development',()=>{circleReviewMode='gaps';circleReviewQuery='';}],
@@ -4471,11 +4471,14 @@ function fsUiActions(parent){
  ];
  function visible(row){return fsUiAllowed(row[3])&&(!row[6]||(['inner_circle','leadership'].some(g=>verified.groups?.includes(g))&&['reports','targets'].every(p=>verified.permissions?.includes(p))&&(!fsUiActionCache.has('competitions')||fsUiActionCache.get('competitions').model['comp-prizes'])));}
  function draw(){
-  if(!live())return;body.replaceChildren();
+  if(!live())return;
+  const previousClear=body.querySelector('details[data-kind=clear]');if(previousClear)clearExpanded=previousClear.open;
+  body.replaceChildren();
   const rows=defs.filter(visible).map(row=>({row,value:row[2]?fsUiActionValue(row[2],row[0]):null}));
   for(const [kind,title] of [['attention','Needs attention'],['unknown','Not verified'],['shortcuts','Quick links'],['clear','No outstanding actions']]){
    const items=rows.filter(x=>fsUiActionGroup(x.row[2],x.value)===kind);if(!items.length)continue;
-   const group=make('section',null,body,'fs-ui-action-group');group.dataset.kind=kind;group.setAttribute('aria-label',title);make('h4',title,group);
+   const group=make(kind==='clear'?'details':'section',null,body,'fs-ui-action-group');group.dataset.kind=kind;group.setAttribute('aria-label',title);
+   if(kind==='clear'){group.open=clearExpanded;make('summary',title+' ('+items.length+')',group,'fs-ui-action-clear-heading');}else make('h4',title+' ('+items.length+')',group);
    for(const {row,value:v} of items){const [id,label,source,key,prepare,tab]=row,b=button(null,group,()=>{if(!live()||!visible(row))return;void fsUiGo({key,tab,prepare})},'fs-ui-action-row');const left=make('span',null,b);make('strong',label,left);if(v?.note)make('small',v.note,left,'sx-caption');make('strong',source?(Number.isFinite(v?.n)?(id==='discord'?(v.n?'Link':'Linked'):fmt(v.n)):loading?'Checking':'Unknown'):'Open',b,source&&v?.n>0?'sx-warn':'sx-caption');}
   }
  }
@@ -13514,6 +13517,8 @@ fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel :is(.f
 fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .fs-ui-directory-context{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;margin:0 0 5px;color:var(--fs-type-muted,#b5b2c3);font-size:12px;line-height:1.4;overflow-wrap:anywhere}#factionstaxx-root[data-open=true] .fs-ui-directory-context strong{color:var(--fs-type-title,#f4f1fa);font-size:13px;min-width:0}#factionstaxx-root[data-open=true] .fs-ui-overlay :is(.fs-ui-category-link,.fs-ui-result)[aria-current=page]{color:var(--fs-type-accent,#c9b7ff)!important;background:#292535!important;box-shadow:inset 3px 0 #b5a0fa!important;padding-left:8px!important}#factionstaxx-root[data-open=true] .fs-ui-category-link[aria-current=page]::after{border-color:#c9b7ff}";
 // Beta 39: action-first flat groups instead of repeated bordered cards.
 fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-list{gap:12px}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group{min-width:0;display:grid;gap:0;border-top:1px solid var(--fs-type-divider,#393543)}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group>h4{font-size:13px!important;font-weight:700!important;margin:8px 0 4px!important;color:var(--fs-type-title,#f4f1fa)}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group .fs-ui-action-row{min-height:44px;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:8px 2px!important}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group .fs-ui-action-row+.fs-ui-action-row{border-top:1px solid var(--fs-type-divider,#393543)!important}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group .fs-ui-action-row:focus-visible{background:#292535!important;outline-offset:-2px}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group .fs-ui-action-row>span>small{white-space:normal;overflow-wrap:anywhere}";
+// Beta 40: collapse verified clear actions, retain expansion during refresh and label group counts.
+fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-clear-heading{cursor:pointer;min-height:44px;box-sizing:border-box;padding:12px 2px;font-size:13px!important;font-weight:700;color:var(--fs-type-title,#f4f1fa);overflow-wrap:anywhere}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-clear-heading:focus-visible{outline:2px solid #b5a0fa;outline-offset:-2px}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group[data-kind=clear]:not([open]) .fs-ui-action-row{display:none!important}";
 // Beta 37: avoid overlapping sticky controls on narrow screens.
 fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-ui-nav{position:relative!important;top:auto!important;z-index:auto!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-related-strip{position:relative;min-width:0}\n";
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
