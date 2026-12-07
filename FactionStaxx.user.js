@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.69
+// @version      0.6.70
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.70: Independent Torn activity and cached FFScouter evidence in Member intel.
 // Release 0.6.69: Decision-focused member intelligence overview and readable detail views.
 // Release 0.6.68: Search and select current faction members directly in Member intel.
 // Release 0.6.67: Show automatic Discord controls and missing-backend diagnostics.
@@ -56,7 +57,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.69';
+const fsVersion='0.6.70';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -10117,6 +10118,7 @@ memberPolish.textContent+=`
 #factionstaxx-root .fs-intel-dashboard .fs-intel-metric span{display:block;font-size:12px;color:#c5d8e8;line-height:1.3}
 #factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong{display:block;font-size:21px;line-height:1.2;margin:5px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;color:#f0f8ff}
 #factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong[data-tone=good]{color:#6ee7a0}
+#factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong[data-tone=warn]{color:#fbbf24}
 #factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong[data-tone=unknown]{color:#b5c6d5}
 #factionstaxx-root .fs-intel-dashboard .fs-intel-metric small{display:block;font-size:11px;color:#b5c6d5;line-height:1.3}
 #factionstaxx-root .fs-intel-dashboard .fs-intel-view h3{font-size:17px!important;color:#f0f8ff!important;margin:14px 0 6px!important;line-height:1.3}
@@ -10137,12 +10139,54 @@ memberPolish.textContent+=`
 #factionstaxx-root .fs-intel-dashboard .fs-intel-day strong{display:block;font-size:13px}
 @media(max-width:359px){#factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong{font-size:18px}#factionstaxx-root .fs-intel-dashboard .fs-intel-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 `;
+function fsIntelExternalModel(data,now=Date.now()){
+ const activity=data.externalActivity||{},last=activity.lastAction;
+ const age=Number.isSafeInteger(last)&&last>0&&last*1000<=now?(now-last*1000)/3600000:null;
+ const level=age===null?'Unknown':age<24?'Normal':age<48?'Monitor':age<72?'Inactivity concern':age<168?'Leadership review':'Critical inactivity';
+ const elapsed=age===null?'Unknown':age<1?Math.floor(age*60)+'m ago':age<24?Math.floor(age)+'h ago':Math.floor(age/24)+'d '+Math.floor(age%24)+'h ago';
+ const observed=Number.isFinite(activity.adoption?.lastAt)&&activity.adoption.lastAt>0&&activity.adoption.lastAt<=now;
+ return {activity,age,level,elapsed,observed,absent:data.objectives?.absent===true};
+}
+function fsIntelActivityCalendar(parent,data,range){
+ const {activity}=fsIntelExternalModel(data),days=Array.isArray(activity.days)?activity.days.slice(-range):[];
+ make('h3','Last '+range+' days of Torn activity',parent);
+ if(!days.length){make('p','No external activity history available yet.',parent,'sx-caption');return;}
+ const grid=make('div',null,parent,'fs-intel-day-strip');
+ for(const d of days){
+  if(!Number.isSafeInteger(d.day)||d.day<=0)continue;
+  const date=new Date(d.day*1000),label=date.toISOString().slice(8,10),state=d.active?'trained':'unknown';
+  const cell=make('div',null,grid,'fs-intel-day');cell.dataset.state=state;
+  make('span',label,cell);make('strong',d.active?'Yes':d.observed>0?'-':'?',cell);
+  const detail=date.toISOString().slice(0,10)+': '+(d.active?'Torn activity observed':d.observed>0?'No activity captured':'No samples');
+  cell.title=detail;cell.setAttribute('aria-label',detail);
+ }
+ make('p','Yes = activity observed; - = no activity captured; ? = no samples. Today is partial. No captured activity is not proof of inactivity.',parent,'sx-caption');
+}
+function fsIntelActivityHeatmap(parent,data){
+ fsIntelActivityCalendar(parent,data,30);
+ make('h3','Usual active hours / TCT',parent);
+ const hours=data.externalActivity?.hours;
+ if(!Array.isArray(hours)||!hours.length){make('p','Hourly observations unavailable.',parent,'sx-caption');return;}
+ const grid=make('div',null,parent,'fs-intel-day-strip');grid.style.gridTemplateColumns='repeat(6,minmax(0,1fr))';
+ for(const h of hours){
+  const known=Number.isFinite(h.observed)&&h.observed>0,percent=known?Math.round(100*Math.max(0,Math.min(1,h.recent/h.observed))):null;
+  const cell=make('div',null,grid,'fs-intel-day');cell.dataset.state=percent>0?'trained':'unknown';
+  make('span',String(h.hour).padStart(2,'0')+':00',cell);make('strong',known?percent+'%':'?',cell);
+  cell.title=known?h.recent+' of '+h.observed+' sampled hours had a recent action':'No samples';cell.setAttribute('aria-label',cell.textContent+' '+cell.title);
+  if(percent>0)cell.style.backgroundColor='rgba(34,197,94,'+(0.12+0.5*percent/100)+')';
+ }
+ make('p','Percentage of sampled hours with a Torn action in the previous 15 minutes. Not continuous online time. 30-day window.',parent,'sx-caption');
+}
 function fsIntelOverview(parent,data,daysRange,access,go){
  const metricGrid=make('div',null,parent,'fs-intel-grid');
  const tile=(label,value,note,tone='normal')=>{const c=make('div',null,metricGrid,'fs-intel-metric');make('span',label,c);const v=make('strong',value,c);v.dataset.tone=tone;make('small',note,c)};
  const focus=[];
  const today=Math.floor(Date.now()/86400000)*86400;
  if(access.activity){
+  const ext=fsIntelExternalModel(data);
+  tile('Last active on Torn',ext.elapsed,(ext.activity.status||'Status unknown')+' / '+(ext.absent?'Approved absence':ext.level),ext.age===null?'unknown':ext.age>=48&&!ext.absent?'warn':ext.age<24?'good':'normal');
+  tile('FactionStaxx',ext.observed?'Connected before':'No connection recorded',ext.observed?'Last recorded: '+stamp(ext.activity.adoption.lastAt):'External evidence still available',ext.observed?'good':'unknown');
+  if(ext.age!==null&&ext.age>=24&&!ext.absent)focus.push([ext.level,'Last Torn action '+ext.elapsed+'. Review independently of script installation.','activity','warn']);
   const days=Array.isArray(data.activity)?data.activity:[],pattern=trainingPattern(days,today,daysRange),coverage=trainingCoverage(days,today,daysRange);
   const totals=key=>{const known=fsProfileDailyRows(days,today,daysRange,key).filter(r=>Number.isFinite(r.value));return {n:known.length,total:known.reduce((sum,r)=>sum+r.value,0)}};
   const gym=totals('gym'),hits=totals('hits'),xanax=totals('xanax'),war=totals('warE');
@@ -10152,8 +10196,9 @@ function fsIntelOverview(parent,data,daysRange,access,go){
   tile('Xanax recorded',xanax.n?fmt(xanax.total):'Unknown',xanax.n+' / '+daysRange+' days observed',xanax.n?'normal':'unknown');
   tile('War energy',war.n?fmt(war.total)+' E':'Unknown',war.n+' / '+daysRange+' days observed',war.n?'normal':'unknown');
   tile('Training evidence',(coverage.completed-coverage.unknown)+' / '+coverage.completed,'Completed days with evidence',coverage.unknown?'unknown':'normal');
-  if(coverage.unknown)focus.push(['Training evidence incomplete',coverage.unknown+' completed day(s) have insufficient evidence. Check sync before assessing inactivity.','training','warn']);
+  if(coverage.unknown)focus.push(['Training evidence incomplete',coverage.unknown+' completed day(s) have insufficient training evidence. This does not establish Torn inactivity.','training','warn']);
   if(coverage.zeroRun>=2)focus.push(['Check recent training',coverage.zeroRun+' consecutive completed days with no increase in both gym counters. Confirm context before taking action.','training','warn']);
+  fsIntelActivityCalendar(parent,data,7);
   make('h3','Last 7 days of training',parent);
   const strip=make('div',null,parent,'fs-intel-day-strip');
   for(let day=today-6*86400;day<=today;day+=86400){
@@ -10165,9 +10210,11 @@ function fsIntelOverview(parent,data,daysRange,access,go){
  }
  if(access.stats){
   const model=profileStatModel(data.stats,data.gymGains),health=gymHealthLabel(data.gymGains?.health);
-  tile('Battle stats',Number.isFinite(model.total)?fmt(model.total):'Unknown',model.evidence.label,model.total===null?'unknown':'normal');
+  const estimate=data.scouter,estimated=Number.isFinite(estimate?.bse)&&estimate.bse>0,exact=Number.isFinite(model.total);
+  tile('Battle stats',exact?fmt(model.total):estimated?'~'+fmt(estimate.bse):'Unknown',exact?model.evidence.label:estimated?'FFScouter estimate / '+(Number.isFinite(estimate.bseAt)?stamp(estimate.bseAt):'estimate date unknown'):'No verified reading or estimate',exact||estimated?'normal':'unknown');
+  if(estimated&&exact)tile('FFScouter estimate','~'+fmt(estimate.bse),Number.isFinite(estimate.bseAt)?stamp(estimate.bseAt):'Estimate date unknown');
   tile('Logged stat gains',Number.isFinite(model.gain)?'+'+fmt(model.gain):'Unknown',health.label,model.gain===null?'unknown':'good');
-  if(model.evidence.key==='unknown'||model.evidence.key==='stale')focus.push(['Battle stat reading '+(model.evidence.key==='unknown'?'unavailable':'out of date'),model.evidence.label+'. Check the member\u2019s verified stat sync.','training','warn']);
+  if((model.evidence.key==='unknown'||model.evidence.key==='stale')&&!estimated)focus.push(['Battle stat reading '+(model.evidence.key==='unknown'?'unavailable':'out of date'),model.evidence.label+'. Check the member\u2019s verified stat sync.','training','warn']);
   if(health.key!=='captured')focus.push(['Gym log sync',health.label+'. Check log sharing and sync status before comparing growth.','training','warn']);
  }
  if(access.objectives){
@@ -10178,7 +10225,7 @@ function fsIntelOverview(parent,data,daysRange,access,go){
  if(!metricGrid.children.length)metricGrid.hidden=true;
  make('h3','Leadership focus',parent);
  if(!focus.length)make('p','No specific evidence or sync warnings identified here. Review the available activity before assessing performance.',parent,'sx-caption');
- for(const [title,detail,tab,tone] of focus){const row=make('div',null,parent,'fs-intel-focus');row.dataset.tone=tone;make('strong',title,row);make('p',detail,row);button(tab==='training'?'View training':'View today',row,()=>go(tab))}
+ for(const [title,detail,tab,tone] of focus){const row=make('div',null,parent,'fs-intel-focus');row.dataset.tone=tone;make('strong',title,row);make('p',detail,row);button(tab==='training'?'View training':tab==='activity'?'View activity':'View today',row,()=>go(tab))}
  make('p','Selected period: '+daysRange+' days. Totals are captured evidence only; unknown does not mean zero.',parent,'sx-caption');
 }
 function fsIntelViews(parent,data,me,player,daysRange,sections){
@@ -10220,6 +10267,7 @@ function renderProfileSections(output,data,me,player,daysRange,openCases,workspa
    }
    output=views?.activity||base;
    if(sections.has('activity')&&perm.includes('activity_all')){
+    if(views?.activity)fsIntelActivityHeatmap(output,data);
     make('h3','Recorded faction contribution',output);
     const days=Array.isArray(data.activity)?data.activity.slice().sort((a,b)=>b.day-a.day):[];
     const nowDay=Math.floor(Date.now()/86400000)*86400,today=days.find(d=>d.day===nowDay),grid=make('div',null,output,compact?'fs-profile-activity-grid':'sx-grid');
