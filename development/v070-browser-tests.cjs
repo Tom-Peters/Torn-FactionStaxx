@@ -1,0 +1,94 @@
+'use strict';
+// Real Chromium DOM/history against the candidate shell; fictional roles, no Torn/API calls.
+// Legacy workspace renderers and network are stubbed: this is not full-device validation.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const source=fs.readFileSync(path.join(__dirname,'FactionStaxx-0.7.0-candidate.js'),'utf8');
+function extract(a,b){const i=source.indexOf(a),j=source.indexOf(b,i+1);assert(i>=0&&j>i,'Missing candidate section '+a);return source.slice(i,j);}
+const shell=extract('// FactionStaxx 0.7.0 candidate UI shell.','function canViewWarReadiness(member){');
+const permissions=extract('function allowedFeature(k){','function openCircleMember(')+extract('function canViewWarReadiness(member){','function renderStackingCommand(');
+const styles={};
+for(const m of source.matchAll(/(fsUiSkin|fsUiBeta\d+Style)\.textContent\s*(\+?=)\s*("(?:\\.|[^"\\])*")/g)){
+ styles[m[1]]=(m[2]==='+='?(styles[m[1]]||''):'')+JSON.parse(m[3]);
+}
+assert(styles.fsUiSkin,'Candidate skin missing');
+const css=['fsUiSkin',...Object.keys(styles).filter(k=>k!=='fsUiSkin')].map(k=>styles[k]).join('\n');
+const fixture=[
+"const root=document.querySelector('#factionstaxx-root'),panel=root.querySelector('.sx-panel'),featureTabs=panel.querySelector('#tabs'),featureBody=panel.querySelector('#workspace'),featureHost=panel.querySelector('#host');",
+"const identity={id:123,member:true},identityBox={hidden:true},nav={hidden:false},notices={hidden:false},ordersBox={hidden:false};",
+"let verified,session={token:'fixture-only',expires:Date.now()+600000},connectionEpoch=1,warActive=false;",
+"const accessSignature=x=>JSON.stringify([x?.id,x?.groups,x?.permissions]),validId=x=>Number.isInteger(x)&&x>0,warWorkspaceActive=()=>warActive,innerCircleMember=m=>m.groups.some(g=>g==='inner_circle'||g==='leadership'),fsSeasonalAllowed=()=>!warActive,showAccountSettings=v=>identityBox.hidden=!v,fmt=String;",
+"let circleMemberDays=7,circleMemberFrom='stats_all',intelPlayer='',warWorkspaceSelection=null,rosterDays=7,rosterActivityView=false,historyDays=1,historyYesterday=false,objectivePeriod='today',rankPeriod='today',circleSummaryPeriod=7,ocDays=7,resourcePeriod=1,circleReviewMode='all',circleReviewQuery='',circleReviewSort='attention',circleReviewLayout='cards',circleReviewReverse=false,caseFilter='all',caseQuery='',ocView='readiness';",
+"let usualWarView=true,warViewNodes=null,warReadinessView=null,featureEpoch=0,activeFeature=null;",
+"const circleRosterQueries={details:'',activity:''},prefs=new Map(),fsViewState=(k,f)=>{if(!prefs.has(k))prefs.set(k,f());return prefs.get(k)},fsSeasonalContext=()=>({event:{year:2026}});",
+"const warMode=w=>w?.mode||(warActive?'war':'normal'),phaseName=p=>p||'Unknown',phaseCountdown=()=>'',warTime=()=> '1h';",
+"const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;if(parent)parent.append(n);return n;};",
+"const button=(txt,parent,fn,cls)=>{const b=make('button',txt,parent,cls);b.type='button';b.onclick=fn;return b;};",
+"function fsControlIcon(){} function addNavigationIcon(){} function fsSearchControl(){}",
+"function open(v){panel.hidden=!v;if(!v)fsUiExitHistory();}",
+"function selectFeatureLegacy(k){featureBody.textContent=fsUiLabels[k];return Promise.resolve();}",
+"function renderWarWorkspace(){featureBody.textContent='War fixture';}",
+permissions,shell,
+"fsUiDrawHome=()=>{featureBody.textContent='Command Centre';};",
+"fsUiLoadSearchRecords=(live,draw)=>{if(live())draw();};",
+"window.addEventListener('popstate',fsUiPop);",
+"window.fixture={setRole:(groups,grants,active=false)=>{verified={id:123,groups,permissions:grants,competitionsEnabled:true,war:{warId:7,opponentId:9,mode:active?'war':'normal'}};warActive=active;fsUiSyncOwner();return fsUiGo(fsUiLanding(null),true);},openHistory:fsUiEnterHistory,route:()=>fsUiRoute?.key,allowed:fsUiAllowed,seed:()=>fsUiIndexRows('circle_member',[{id:987,name:'Private Fixture Member'}]),matches:q=>fsUiSearchMatches(q),stack:()=>fsUiStack.length,marker:()=>fsUiMarker};"
+].join('\n');
+async function run(){
+ const browser=await chromium.launch({headless:true});
+ try{
+ for(const viewport of [{width:320,height:700},{width:390,height:844},{width:1200,height:900}]){
+  const mobile=viewport.width<760,context=await browser.newContext({viewport,hasTouch:mobile,isMobile:mobile});
+  const page=await context.newPage();
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('https://fixture.invalid/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0}*{box-sizing:border-box}button{font:inherit}#factionstaxx-root{width:100%}.sx-panel{overflow:auto;padding:8px}.sx-row{display:flex}.sx-card{padding:8px}</style><div id="factionstaxx-root" data-open="true"><main class="sx-panel"><div id="host"><div id="tabs"></div><section id="workspace"></section></div></main></div>'}));
+  await page.goto('https://fixture.invalid/previous');await page.goto('https://fixture.invalid/torn');
+  await page.addStyleTag({content:css});await page.addScriptTag({content:fixture});
+  const common=['personal','leaderboard','objectives','development'];
+  const grants=[...common,'war','stats_all','activity_all','reports','review','targets','manage_faction','case_management'];
+  const roles=[['Member',[],common,false],['Skull',['black_skulls'],[...common,'war'],true],['Officer',['officer'],[...common,'war','reports'],true],['Inner Circle',['inner_circle'],grants,true],['Leadership',['leadership'],grants,false]];
+  for(const [name,groups,p,active] of roles){
+   await page.evaluate(([g,p,a])=>window.fixture.setRole(g,p,a),[groups,p,active]);
+   const privateAllowed=await page.evaluate(()=>window.fixture.allowed('circle_member'));
+   assert.equal(privateAllowed,name==='Inner Circle'||name==='Leadership',name+' private route');
+   assert.equal(await page.evaluate(()=>window.fixture.route()),active?'@war':'@home',name+' landing');
+   if(mobile){
+    const buttons=await page.locator('.fs-ui-primary button,.fs-ui-secondary button:visible,.fs-ui-tools button').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().height));
+    assert(buttons.every(h=>h>=44),name+' minimum touch height '+buttons.join(','));
+   }
+   const overflow=await page.locator('.fs-ui-nav').evaluate(n=>n.scrollWidth-n.clientWidth);
+   assert(overflow<=2,name+' navigation overflows '+overflow+'px');
+  }
+  await page.evaluate(()=>window.fixture.seed());
+  assert.equal(await page.evaluate(()=>window.fixture.matches('Private Fixture Member').length),1);
+  await page.evaluate(p=>window.fixture.setRole([],p,false),common);
+  assert.equal(await page.evaluate(()=>window.fixture.matches('Private Fixture Member').length),0,'revoked index cleared');
+  await page.evaluate(()=>window.fixture.openHistory());
+  const members=page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Members',exact:true});
+  await members.focus();await members.press('Enter');
+  await page.waitForFunction(()=>window.fixture.route()==='personal');
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Members','keyboard focus restored');
+  const search=page.getByRole('button',{name:'Search',exact:true});
+  await search.click();
+  const input=page.getByRole('searchbox',{name:'Search FactionStaxx'});
+  await input.fill('cpr');
+  assert.equal(await page.getByRole('region',{name:'Search FactionStaxx'}).getByRole('button',{name:/My OC/}).count(),1);
+  assert.equal(await page.getByRole('region',{name:'Search FactionStaxx'}).getByRole('button',{name:/OC intelligence/}).count(),0);
+  assert(await input.evaluate(n=>n.getBoundingClientRect().right<=n.closest('.fs-ui-overlay').getBoundingClientRect().right+1),'search input overflow');
+  await page.goBack();await page.waitForFunction(()=>!document.querySelector('.fs-ui-overlay'));
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Search','overlay returns focus');
+  assert.equal(await page.evaluate(()=>window.fixture.route()),'personal','overlay back retains workspace');
+  await page.goBack();await page.waitForFunction(()=>window.fixture.route()==='@home');
+  assert.equal(new URL(page.url()).pathname,'/torn','workspace back retains native URL');
+  await page.goBack();await page.waitForFunction(()=>document.querySelector('.sx-panel').hidden);
+  assert.equal(new URL(page.url()).pathname,'/torn','root back closes only panel');
+  await page.goBack();assert.equal(new URL(page.url()).pathname,'/previous','native history remains usable');
+  assert.deepEqual(errors,[],'unexpected browser errors');
+  console.log('PASS Chromium '+viewport.width+'px: five fictional role/phase fixtures, touch layout, search, focus, native history');
+  await context.close();
+ }
+ }finally{await browser.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});
