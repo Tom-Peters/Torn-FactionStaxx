@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.70
+// @version      0.6.71
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.71: Decision-first member assessment, growth history and contribution tabs.
 // Release 0.6.70: Independent Torn activity and cached FFScouter evidence in Member intel.
 // Release 0.6.69: Decision-focused member intelligence overview and readable detail views.
 // Release 0.6.68: Search and select current faction members directly in Member intel.
@@ -57,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.70';
+const fsVersion='0.6.71';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -10119,6 +10120,9 @@ memberPolish.textContent+=`
 #factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong{display:block;font-size:21px;line-height:1.2;margin:5px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;color:#f0f8ff}
 #factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong[data-tone=good]{color:#6ee7a0}
 #factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong[data-tone=warn]{color:#fbbf24}
+#factionstaxx-root .fs-intel-assessment{border-left:3px solid #38bdf8;padding:10px!important}
+#factionstaxx-root .fs-intel-assessment-head{display:block;font-size:20px;color:#e8f6ff}
+#factionstaxx-root .fs-intel-assessment-head[data-tone=warn]{color:#fbbf24}
 #factionstaxx-root .fs-intel-dashboard .fs-intel-metric strong[data-tone=unknown]{color:#b5c6d5}
 #factionstaxx-root .fs-intel-dashboard .fs-intel-metric small{display:block;font-size:11px;color:#b5c6d5;line-height:1.3}
 #factionstaxx-root .fs-intel-dashboard .fs-intel-view h3{font-size:17px!important;color:#f0f8ff!important;margin:14px 0 6px!important;line-height:1.3}
@@ -10162,8 +10166,8 @@ function fsIntelActivityCalendar(parent,data,range){
  }
  make('p','Yes = activity observed; - = no activity captured; ? = no samples. Today is partial. No captured activity is not proof of inactivity.',parent,'sx-caption');
 }
-function fsIntelActivityHeatmap(parent,data){
- fsIntelActivityCalendar(parent,data,30);
+function fsIntelActivityHeatmap(parent,data,daysRange){
+ fsIntelActivityCalendar(parent,data,daysRange);
  make('h3','Usual active hours / TCT',parent);
  const hours=data.externalActivity?.hours;
  if(!Array.isArray(hours)||!hours.length){make('p','Hourly observations unavailable.',parent,'sx-caption');return;}
@@ -10175,9 +10179,61 @@ function fsIntelActivityHeatmap(parent,data){
   cell.title=known?h.recent+' of '+h.observed+' sampled hours had a recent action':'No samples';cell.setAttribute('aria-label',cell.textContent+' '+cell.title);
   if(percent>0)cell.style.backgroundColor='rgba(34,197,94,'+(0.12+0.5*percent/100)+')';
  }
- make('p','Percentage of sampled hours with a Torn action in the previous 15 minutes. Not continuous online time. 30-day window.',parent,'sx-caption');
+ make('p','Percentage of sampled hours with a Torn action in the previous 15 minutes. Not continuous online time. Selected period.',parent,'sx-caption');
+}
+function fsIntelAssessmentModel(data,range,now=Date.now()){
+ const external=fsIntelExternalModel(data,now),today=Math.floor(now/86400000)*86400,days=Array.isArray(data.activity)?data.activity:[];
+ const pattern=trainingPattern(days,today,range),gym=fsProfileDailyRows(days,today,range,'gym').filter(r=>Number.isFinite(r.value));
+ const active=(external.activity.days||[]).filter(d=>d.active===true).length,observed=(external.activity.days||[]).filter(d=>d.active===true||d.observed>0).length;
+ const avg=gym.length?gym.reduce((n,r)=>n+r.value,0)/gym.length:null;
+ const assessment=external.absent?'Approved absence':external.age!==null&&external.age>=48?'Needs review':external.age!==null&&external.age>=24?'Monitor':external.age===null?'Activity unknown':'Activity current';
+ return {external,pattern,avg,active,observed,assessment,gymDays:gym.length};
+}
+function fsIntelAssessment(parent,data,range,access,go){
+ const m=fsIntelAssessmentModel(data,range),e=m.external,card=make('section',null,parent,'sx-card fs-intel-assessment');
+ make('h3','Leadership assessment',card);
+ const headline=make('strong',access.activity?m.assessment:'Limited evidence',card,'fs-intel-assessment-head');headline.dataset.tone=e.age>=48&&!e.absent?'warn':'normal';
+ const grid=make('div',null,card,'fs-intel-grid');
+ const metric=(label,value,note,tone)=>{const tile=make('div',null,grid,'fs-intel-metric');make('span',label,tile);const v=make('strong',value,tile);v.dataset.tone=tone||'normal';make('small',note,tile)};
+ if(access.activity){
+  metric('Last Torn action',e.elapsed,e.activity.status||'Status unknown',e.age>=48&&!e.absent?'warn':'normal');
+  metric('Active days',m.observed?m.active+' / '+m.observed:'Unknown','Observed days / '+range+'d');
+  metric('Training consistency',m.pattern.observed?Math.round(100*m.pattern.trained/m.pattern.observed)+'%':'Unknown',m.pattern.trained+' / '+m.pattern.observed+' observed days');
+  metric('Average gym energy',m.avg===null?'Unknown':fmt(m.avg)+' E/day',m.gymDays+' observed days');
+ }
+ if(access.stats){const exact=profileStatModel(data.stats,data.gymGains).total,estimate=data.scouter?.bse;metric('Battle stats',Number.isFinite(exact)?fmt(exact):Number.isFinite(estimate)?'~'+fmt(estimate):'Unknown',Number.isFinite(exact)?'Verified snapshot':Number.isFinite(estimate)?'FFScouter estimate':'No reading');}
+ if(access.activity&&data.contribution){
+  const oc=data.contribution.oc,combat=data.contribution.combat;
+  metric('Ranked attacks',Number.isFinite(combat?.rankedAttacks)?fmt(combat.rankedAttacks):'Unknown','Captured archive only');
+  metric('Organised crimes',oc?.completed?oc.successful+' / '+oc.completed:'Unknown','Successful / captured completed');
+ }
+ if(access.objectives){const fields=data.objectives?.phase!=='war'&&Array.isArray(data.objectives?.fields)?data.objectives.fields.filter(f=>Number.isFinite(f.target)&&f.target>0):[];metric('Today’s targets',fields.length?fields.filter(f=>f.met===true).length+' / '+fields.length:'Unknown','Recorded as met; not a period score');}
+ make('p',!access.activity?'Activity evidence is not accessible.':e.absent?'Approved absence: defer inactivity escalation.':e.age>=48?'Check planned absence or contact the member before escalating. Review captured training and contribution separately.':e.age===null?'Check current Torn activity before assessing performance.':'Review training and contribution against available evidence; missing data is not poor performance.',card,'sx-caption');
+}
+function fsIntelEstimateHistory(parent,data,range){
+ const card=make('section',null,parent,'sx-card');make('h3','Estimated battle stat growth',card);
+ const rows=(Array.isArray(data.scouterHistory)?data.scouterHistory:[]).filter(r=>Number.isFinite(r.at)&&Number.isFinite(r.value)&&r.value>0).sort((a,b)=>a.at-b.at);
+ const latest=rows.at(-1),same=latest?rows.filter(r=>r.source===latest.source):[];
+ if(!latest){make('p','No dated FFScouter estimates in this period yet. Daily history is collected automatically.',card,'sx-caption');return;}
+ featureCard(card,'Latest dated estimate','~'+fmt(latest.value));make('p',stamp(latest.at)+' / '+latest.source,card,'sx-caption');
+ if(same.length>=2){const first=same[0],change=latest.value-first.value;featureCard(card,'Estimated change',(change>=0?'+':'')+fmt(change)+' ('+(100*change/first.value).toFixed(1)+'%)');const daily=new Map();for(const r of same)daily.set(Math.floor(r.at/86400000)*86400000,{day:Math.floor(r.at/86400000)*86400000,value:r.value});fsDailyLine(card,'Same-source estimates',[...daily.values()],v=>'~'+fmt(v),'#38bdf8');}
+ else make('p','One comparable estimate so far. Growth requires at least two dated readings from the same source.',card,'sx-caption');
+ make('p','Estimates can change as provider evidence improves. Not verified training gains. '+range+'d selected.',card,'sx-caption');
+}
+function fsIntelContributionViews(views,data,range){
+ if(views.combat){const p=views.combat,combat=data.contribution?.combat;make('h3','Ranked combat / '+range+'d',p);
+ const grid=make('div',null,p,'sx-grid');for(const [label,value] of [['Captured ranked attacks',combat?.rankedAttacks],['Captured respect earned',combat?.earned],['Captured respect conceded',combat?.conceded]])featureCard(grid,label,Number.isFinite(value)?fmt(value):'Unknown');
+ make('p','Captured archive records across the selected period, not certified war totals. Missing records are not zero; use Combat history for individual fights.',p,'sx-caption');}
+ if(views.oc){const p=views.oc,oc=data.contribution?.oc;make('h3','Organised crimes / '+range+'d',p);
+ const grid=make('div',null,p,'sx-grid');featureCard(grid,'Captured completed',oc?.completed?fmt(oc.completed):'Unknown');featureCard(grid,'Successful',oc?.completed?oc.successful+' / '+oc.completed:'Unknown');
+ if(oc?.partial)make('p','OC archive coverage incomplete.',p,'sx-caption');
+ for(const r of oc?.roles||[]){const c=make('div',null,p,'sx-card');make('strong',String(r.name||'OC')+' / '+String(r.role||'Role unknown'),c);make('p',(r.success?'Successful':'Failed')+' / CPR '+(Number.isFinite(r.cpr)?r.cpr+'%':'Unknown')+' / '+stamp(r.at*1000),c,'sx-caption');}
+ if(!oc?.roles?.length)make('p','No captured completed OC records for this period. Personal crime progression is not collected here.',p,'sx-caption');}
+ if(views.development){fsIntelEstimateHistory(views.development,data,range);const g=data.growth;featureCard(views.development,'Verified net stat change',Number.isFinite(g?.gain)?fmt(g.gain):'Unknown');}
+ if(views.resources){const p=views.resources;make('h3','Captured resource usage / '+range+'d',p);const days=Array.isArray(data.activity)?data.activity:[],today=Math.floor(Date.now()/86400000)*86400;for(const [key,label] of [['xanax','Xanax'],['refills','Refills']]){const rows=fsProfileDailyRows(days,today,range,key).filter(d=>Number.isFinite(d.value));featureCard(p,label,rows.length?fmt(rows.reduce((n,d)=>n+d.value,0)):'Unknown');make('p',rows.length+' / '+range+' observed days',p,'sx-caption');}}
 }
 function fsIntelOverview(parent,data,daysRange,access,go){
+ fsIntelAssessment(parent,data,daysRange,access,go);
  const metricGrid=make('div',null,parent,'fs-intel-grid');
  const tile=(label,value,note,tone='normal')=>{const c=make('div',null,metricGrid,'fs-intel-metric');make('span',label,c);const v=make('strong',value,c);v.dataset.tone=tone;make('small',note,c)};
  const focus=[];
@@ -10215,7 +10271,7 @@ function fsIntelOverview(parent,data,daysRange,access,go){
   if(estimated&&exact)tile('FFScouter estimate','~'+fmt(estimate.bse),Number.isFinite(estimate.bseAt)?stamp(estimate.bseAt):'Estimate date unknown');
   tile('Logged stat gains',Number.isFinite(model.gain)?'+'+fmt(model.gain):'Unknown',health.label,model.gain===null?'unknown':'good');
   if((model.evidence.key==='unknown'||model.evidence.key==='stale')&&!estimated)focus.push(['Battle stat reading '+(model.evidence.key==='unknown'?'unavailable':'out of date'),model.evidence.label+'. Check the member\u2019s verified stat sync.','training','warn']);
-  if(health.key!=='captured')focus.push(['Gym log sync',health.label+'. Check log sharing and sync status before comparing growth.','training','warn']);
+  if(health.key!=='captured'&&(!access.activity||data.externalActivity?.adoption))focus.push(['Gym log sync',health.label+'. Check log sharing and sync status before comparing growth.','training','warn']);
  }
  if(access.objectives){
   const o=data.objectives||{},fields=o.phase!=='war'&&Array.isArray(o.fields)?o.fields.filter(f=>Number.isFinite(f.target)&&f.target>0):[],met=fields.filter(f=>f.met===true).length;
@@ -10234,10 +10290,10 @@ function fsIntelViews(parent,data,me,player,daysRange,sections){
  const nav=make('div',null,parent,'sx-tabs fs-intel-tabs');nav.setAttribute('role','group');nav.setAttribute('aria-label','Member intelligence views');
  const views={},buttons={};
  const go=key=>{if(!views[key])return;for(const [id,view] of Object.entries(views)){view.hidden=id!==key;buttons[id].setAttribute('aria-pressed',String(id===key))}};
- for(const [key,label,enabled] of [['overview','Overview',true],['training','Training',access.stats||access.activity],['activity','Activity',access.activity],['today','Today',access.objectives],['cases','Cases',access.cases]])if(enabled){
+ for(const [key,label,enabled] of [['overview','Overview',true],['activity','Activity',access.activity],['training','Training',access.stats||access.activity],['combat','Combat',access.activity&&perm.includes('reports')],['oc','Crimes & OC',access.activity&&perm.includes('reports')],['development','Development',access.stats],['resources','Resources',access.activity],['today','Today',access.objectives],['cases','Cases',access.cases]])if(enabled){
   buttons[key]=button(label,nav,()=>go(key));views[key]=make('section',null,parent,'fs-intel-view');views[key].setAttribute('aria-label',label);
  }
- fsIntelOverview(views.overview,data,daysRange,access,go);go('overview');return views;
+ fsIntelOverview(views.overview,data,daysRange,access,go);fsIntelContributionViews(views,data,daysRange);go('overview');return views;
 }
 function renderProfileSections(output,data,me,player,daysRange,openCases,workspace=false){
    const sections=new Set(data.sections),perm=me.permissions,own=me.id===player,compact=innerCircleMember(me);
@@ -10245,7 +10301,7 @@ function renderProfileSections(output,data,me,player,daysRange,openCases,workspa
    const views=workspace&&compact?fsIntelViews(output,data,me,player,daysRange,sections):null,base=output;
    if(views?.training)output=views.training;
    if(sections.has('stats')&&(own?perm.includes('personal'):perm.includes('stats_all'))){
-    if(compact)compactProfileStats(output,data,daysRange);
+    if(compact){compactProfileStats(output,data,daysRange);if(views&&Number.isFinite(data.scouter?.bse))featureCard(output,'FFScouter estimate (not verified)','~'+fmt(data.scouter.bse));}
     else{make('h3','Verified battle stats',output);showStats(output,data.stats);renderLoggedGains(output,data.gymGains);}
     const growth=data.growth,comparison=make('details',null,output,compact?'fs-profile-fold':'sx-card');
     make('summary','Net snapshot comparison',comparison);
@@ -10267,7 +10323,7 @@ function renderProfileSections(output,data,me,player,daysRange,openCases,workspa
    }
    output=views?.activity||base;
    if(sections.has('activity')&&perm.includes('activity_all')){
-    if(views?.activity)fsIntelActivityHeatmap(output,data);
+    if(views?.activity)fsIntelActivityHeatmap(output,data,daysRange);
     make('h3','Recorded faction contribution',output);
     const days=Array.isArray(data.activity)?data.activity.slice().sort((a,b)=>b.day-a.day):[];
     const nowDay=Math.floor(Date.now()/86400000)*86400,today=days.find(d=>d.day===nowDay),grid=make('div',null,output,compact?'fs-profile-activity-grid':'sx-grid');
