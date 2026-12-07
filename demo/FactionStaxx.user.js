@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Demo
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.37
+// @version      0.7.0-beta.40
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.37';
+const fsVersion='0.7.0-beta.40';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -4367,15 +4367,17 @@ function fsUiSearchMatches(query,now=Date.now()){
 }
 function fsUiSearch(){
  if(!fsUiValid())return;
- const o=fsUiOpenOverlay('All tools'),input=make('input',null,o);input.type='search';input.placeholder='Find a tool, member or report...';input.setAttribute('aria-label','Search FactionStaxx');
+ const o=fsUiOpenOverlay('All tools'),current=fsUiSnapshot();
+ if(fsUiRouteAllowed(current)){const context=make('p',null,o,'fs-ui-directory-context');make('span','Current workspace',context);make('strong',fsUiName(current),context);}
+ const input=make('input',null,o);input.type='search';input.placeholder='Find a tool, member or report...';input.setAttribute('aria-label','Search FactionStaxx');
  fsSearchControl(input);const note=make('p','',o,'sx-caption'),results=make('div',null,o);note.hidden=true;results.setAttribute('aria-live','polite');
  const live=()=>fsUiOverlay===o&&o.isConnected&&fsUiValid()&&fsUiOwner===accessSignature(verified)+'|'+connectionEpoch;
  function draw(){
   if(!live())return;const focused=results.contains(document.activeElement)?document.activeElement.closest('button[data-fs-ui-result]')?.dataset.fsUiResult:null;results.replaceChildren();const q=input.value.trim();note.hidden=!q;if(!q){fsUiDrawDirectory(results,o);if(focused){const target=[...results.querySelectorAll('button[data-fs-ui-result]')].find(b=>b.dataset.fsUiResult===focused);(target||input).focus({preventScroll:true});}return;}const rows=fsUiSearchMatches(q);
-  make('p',rows.length+' matches',results,'sx-caption');
+  make('p',rows.length+' '+(rows.length===1?'match':'matches')+(pending?' - checking records':''),results,'sx-caption');
   for(const r of rows.slice(0,30)){
    const b=button(null,results,()=>{if(!live()||!fsUiRouteAllowed(r))return;if(fsUiSame(fsUiSnapshot(),r)){fsUiCloseOverlay();return;}void fsUiGo(r)},'fs-ui-result');
-   b.dataset.fsUiResult=JSON.stringify([r.key,r.id??null,r.tab??null]);make('strong',r.label||fsUiName(r),b);make('small',fsUiGroup(r.key)+(r.id!=null?' / Record':' / Tool'),b,'sx-caption');
+   b.dataset.fsUiResult=JSON.stringify([r.key,r.id??null,r.tab??null]);const active=fsUiSame(current,r);if(active)b.setAttribute('aria-current','page');make('strong',r.label||fsUiName(r),b);make('small',fsUiGroup(r.key)+(r.id!=null?' / Record':' / Tool')+(active?' / Current workspace':''),b,'sx-caption');
   }
   if(!rows.length){if(q&&pending)fsUiStatus(results,'loading','Checking available records','More results may appear when the authorised lookup completes.');else fsUiStatus(results,'empty',q?'No matches':'No recent pages',q?'Try a player ID, shorter name or another search term.':'Search to find a tool or record.');}
   if(rows.length>30)make('p','Showing 30 of '+rows.length+'. Refine your search to narrow results.',results,'sx-caption');
@@ -4444,11 +4446,16 @@ async function fsUiReadActionSource(key,force=false){
  fsUiActionPending.set(key,task);
  try{await task}finally{if(fsUiActionPending.get(key)===task)fsUiActionPending.delete(key);}
 }
+function fsUiActionGroup(source,value){
+ if(!source)return 'shortcuts';
+ if(!Number.isFinite(value?.n))return 'unknown';
+ return value.n>0?'attention':'clear';
+}
 function fsUiActions(parent){
  const o=parent||fsUiOpenOverlay('Action Centre');if(parent)make('h3','Action Centre',o);
- const status=make('p','Refresh to check verified outstanding actions. No background checks are added.',o,'sx-caption'),controls=make('div',null,o,'sx-row'),body=make('div',null,o,'fs-ui-action-list');
+ const status=make('p','Review outstanding actions and open the relevant workspace.',o,'sx-caption'),controls=make('div',null,o,'sx-row'),body=make('div',null,o,'fs-ui-action-list');
  const owner=fsUiOwner,live=()=>o.isConnected&&fsUiValid()&&owner===fsUiOwner&&(!parent?fsUiOverlay===o:fsUiRoute?.key==='@home');
- let loading=false;
+ let loading=false,clearExpanded=false;
  const defs=[
  ['member-review','Member review flags','circle_development','circle_development',()=>{circleReviewMode='attention';circleReviewQuery='';}],
  ['member-gaps','Member evidence gaps','circle_development','circle_development',()=>{circleReviewMode='gaps';circleReviewQuery='';}],
@@ -4464,8 +4471,16 @@ function fsUiActions(parent){
  ];
  function visible(row){return fsUiAllowed(row[3])&&(!row[6]||(['inner_circle','leadership'].some(g=>verified.groups?.includes(g))&&['reports','targets'].every(p=>verified.permissions?.includes(p))&&(!fsUiActionCache.has('competitions')||fsUiActionCache.get('competitions').model['comp-prizes'])));}
  function draw(){
-  if(!live())return;body.replaceChildren();
-  for(const row of defs.filter(visible)){const [id,label,source,key,prepare,tab]=row,v=source?fsUiActionValue(source,id):null,b=button(null,body,()=>{if(!live()||!visible(row))return;void fsUiGo({key,tab,prepare})},'fs-ui-action-row');const left=make('span',null,b);make('strong',label,left);if(v?.note)make('small',v.note,left,'sx-caption');make('strong',source?(Number.isFinite(v?.n)?(id==='discord'?(v.n?'Link':'Linked'):fmt(v.n)):loading?'...':'Unknown'):'Open',b,source&&v?.n>0?'sx-warn':'sx-caption');}
+  if(!live())return;
+  const previousClear=body.querySelector('details[data-kind=clear]');if(previousClear)clearExpanded=previousClear.open;
+  body.replaceChildren();
+  const rows=defs.filter(visible).map(row=>({row,value:row[2]?fsUiActionValue(row[2],row[0]):null}));
+  for(const [kind,title] of [['attention','Needs attention'],['unknown','Not verified'],['shortcuts','Quick links'],['clear','No outstanding actions']]){
+   const items=rows.filter(x=>fsUiActionGroup(x.row[2],x.value)===kind);if(!items.length)continue;
+   const group=make(kind==='clear'?'details':'section',null,body,'fs-ui-action-group');group.dataset.kind=kind;group.setAttribute('aria-label',title);
+   if(kind==='clear'){group.open=clearExpanded;make('summary',title+' ('+items.length+')',group,'fs-ui-action-clear-heading');}else make('h4',title+' ('+items.length+')',group);
+   for(const {row,value:v} of items){const [id,label,source,key,prepare,tab]=row,b=button(null,group,()=>{if(!live()||!visible(row))return;void fsUiGo({key,tab,prepare})},'fs-ui-action-row');const left=make('span',null,b);make('strong',label,left);if(v?.note)make('small',v.note,left,'sx-caption');make('strong',source?(Number.isFinite(v?.n)?(id==='discord'?(v.n?'Link':'Linked'):fmt(v.n)):loading?'Checking':'Unknown'):'Open',b,source&&v?.n>0?'sx-warn':'sx-caption');}
+  }
  }
  const refresh=button('Refresh action counts',controls,()=>void load(true));
  async function load(force=false){if(!live()||loading)return;loading=true;refresh.disabled=true;draw();status.textContent='Checking authorised action sources...';const sources=[...new Set(defs.filter(visible).map(r=>r[2]).filter(Boolean))];const results=await Promise.allSettled(sources.map(k=>fsUiReadActionSource(k,force)));if(!live())return;loading=false;refresh.disabled=false;status.textContent=results.some(x=>x.status==='rejected')?'Some sources unavailable. Unknown is not zero.':'Checked '+new Date().toISOString().slice(11,16)+' TCT. Counts reflect captured evidence.';draw();}
@@ -4485,12 +4500,13 @@ function fsUiShowRelated(){
  for(const r of routes){const b=button(null,o,()=>{if(fsUiOverlay===o&&fsUiAllowed(r.key))void fsUiGo(r)},'fs-ui-result');make('strong',fsUiRelatedLabel(r),b);make('small',fsUiGroup(r.key),b,'sx-caption');}
 }
 function fsUiDrawDirectory(parent,o){
- const related=fsUiRelatedRoutes(fsUiRoute).filter(r=>r.id!=null);
+ const current=fsUiSnapshot(),related=fsUiRelatedRoutes(fsUiRoute).filter(r=>r.id!=null);
  const layout=make('div',null,parent,'fs-ui-directory-grid');
  const group=(label,wide=false)=>{const g=make('section',null,layout,'fs-ui-directory-group'+(wide?' fs-ui-directory-wide':''));g.setAttribute('aria-label',label);make('h4',label,g);return make('div',null,g,'fs-ui-directory-links');};
  const appendRow=(host,label,r)=>{
   const b=button(label,host,()=>{if(fsUiOverlay===o&&fsUiRouteAllowed(r)){if(fsUiSame(fsUiSnapshot(),r)){fsUiCloseOverlay();return;}void fsUiGo(r)}},'fs-ui-category-link');
   b.dataset.fsUiResult=JSON.stringify([r.key,r.id??null,r.tab??null]);
+  if(fsUiSame(current,r)||(current?.key===r.key&&r.id==null&&r.tab==null))b.setAttribute('aria-current','page');
  };
  if(related.length){const g=group('Related to this member',true);for(const r of related)appendRow(g,fsUiRelatedLabel(r),r);}
  const action=button('Needs attention',group('Actions',true),()=>{if(fsUiOverlay===o&&fsUiValid())fsUiActions()},'fs-ui-category-link');
@@ -13497,6 +13513,12 @@ fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-co
 fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-settings-jump{display:flex;flex-wrap:wrap;gap:5px;padding:4px 0 9px;border-bottom:1px solid var(--fs-type-divider,#393543)}\n#factionstaxx-root[data-open=true] .sx-panel .fs-settings-jump>button{min-height:40px!important;flex:1 1 90px;min-width:0;font-size:12px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-settings-section{border:0!important;border-bottom:1px solid var(--fs-type-divider,#393543)!important;border-radius:0!important;background:transparent!important;padding:10px 0!important;margin:0!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-settings-section>h3{margin:0 0 8px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-setting-row{gap:10px;padding:8px 0!important;border-radius:0!important;min-height:44px;align-items:center}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-pref-copy{min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-link-status{font-weight:650!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-link-status[data-linked=true]{color:#86efac!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-link-status[data-linked=false]{color:#fbbf24!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-management-workspace .fs-admin-fields{gap:8px!important;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-management-workspace .fs-admin-fields :is(input,select){min-width:0;max-width:100%}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-health-grid>.fs-metric-card{background:transparent!important;border:0!important;border-bottom:1px solid var(--fs-type-divider,#393543)!important;border-radius:0!important;box-shadow:none!important;padding:8px 0!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-control-centre .fs-admin-block{min-width:0;margin:10px 0!important;padding:10px!important;border-radius:6px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-control-centre .fs-field input[type=checkbox]{flex:none}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-control-centre label:has(>input[type=checkbox]){display:flex;align-items:center;gap:8px;min-height:40px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-seasonal-hero{background:transparent!important;border-width:0 0 0 3px!important;border-radius:0!important;padding:8px 10px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-seasonal-priorities{background:transparent!important;border:0!important;box-shadow:none!important;padding:4px 0!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-seasonal-overview-metrics{gap:4px 10px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-seasonal-overview-metrics>.sx-card{background:transparent!important;border:0!important;border-bottom:1px solid var(--fs-type-divider,#393543)!important;border-radius:0!important;box-shadow:none!important;padding:8px 0!important}\n@media(pointer:coarse){#factionstaxx-root[data-open=true] .sx-panel .fs-settings-jump>button{min-height:44px!important}}\n";
 // Beta 36: shared navigation and accessible responsive controls.
 fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel :is(.fs-ui-tools,.fs-ui-workspace-picker,.fs-workspace-subnav,.fs-war-main-tabs,.fs-war-sub-tabs){min-width:0;max-width:100%}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-ui-tools,.fs-ui-workspace-picker,.fs-settings-jump) button{overflow-wrap:anywhere;white-space:normal!important}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-ui-result,.fs-ui-category-link,.fs-ui-related-link,.fs-ui-workspace-select):focus-visible{outline:2px solid var(--fs-type-accent,#c9b7ff)!important;outline-offset:-2px}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-ui-result,.fs-ui-category-link){scroll-margin-block:8px}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-feature-body,.fs-account,.fs-ui-overlay) :is(input,select,textarea){min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-ui-directory-group,.fs-workspace-surface,.fs-ui-status)[hidden]{display:none!important}\n";
+// Beta 38: clear current-workspace orientation in the shared directory and search.
+fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .fs-ui-directory-context{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;margin:0 0 5px;color:var(--fs-type-muted,#b5b2c3);font-size:12px;line-height:1.4;overflow-wrap:anywhere}#factionstaxx-root[data-open=true] .fs-ui-directory-context strong{color:var(--fs-type-title,#f4f1fa);font-size:13px;min-width:0}#factionstaxx-root[data-open=true] .fs-ui-overlay :is(.fs-ui-category-link,.fs-ui-result)[aria-current=page]{color:var(--fs-type-accent,#c9b7ff)!important;background:#292535!important;box-shadow:inset 3px 0 #b5a0fa!important;padding-left:8px!important}#factionstaxx-root[data-open=true] .fs-ui-category-link[aria-current=page]::after{border-color:#c9b7ff}";
+// Beta 39: action-first flat groups instead of repeated bordered cards.
+fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-list{gap:12px}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group{min-width:0;display:grid;gap:0;border-top:1px solid var(--fs-type-divider,#393543)}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group>h4{font-size:13px!important;font-weight:700!important;margin:8px 0 4px!important;color:var(--fs-type-title,#f4f1fa)}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group .fs-ui-action-row{min-height:44px;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:8px 2px!important}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group .fs-ui-action-row+.fs-ui-action-row{border-top:1px solid var(--fs-type-divider,#393543)!important}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group .fs-ui-action-row:focus-visible{background:#292535!important;outline-offset:-2px}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group .fs-ui-action-row>span>small{white-space:normal;overflow-wrap:anywhere}";
+// Beta 40: collapse verified clear actions, retain expansion during refresh and label group counts.
+fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-clear-heading{cursor:pointer;min-height:44px;box-sizing:border-box;padding:12px 2px;font-size:13px!important;font-weight:700;color:var(--fs-type-title,#f4f1fa);overflow-wrap:anywhere}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-clear-heading:focus-visible{outline:2px solid #b5a0fa;outline-offset:-2px}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-action-group[data-kind=clear]:not([open]) .fs-ui-action-row{display:none!important}";
 // Beta 37: avoid overlapping sticky controls on narrow screens.
 fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-ui-nav{position:relative!important;top:auto!important;z-index:auto!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-related-strip{position:relative;min-width:0}\n";
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
