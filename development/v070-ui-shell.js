@@ -151,6 +151,7 @@ function fsUiLoadSearchRecords(live,draw,note){
 }
 
 function fsUiName(r,now=Date.now()){
+ if(r.key==='@settings'&&r.tab){const label={cpr:'My CPR sharing',discord:'Discord verification & notifications',ffscouter:'FFScouter settings'}[r.tab];if(label)return label;}
  const e=r.id!=null?fsUiIndex.get(r.key+':'+r.id):null,member=r.id!=null&&['reports','circle_development','case_management'].includes(r.key)?fsUiIndex.get('circle_member:'+r.id):null;
  const label=fsUiLabels[r.key]||r.key;
  if(member&&now-member.at<300000&&fsUiAllowed('circle_member'))return label+' / '+member.name;
@@ -366,6 +367,15 @@ function fsUiDrawHome(){
   for(const key of keys){const b=button(fsUiLabels[key],card,()=>{if(fsUiAllowed(key))void fsUiGo({key})},'fs-ui-home-link');addNavigationIcon(b,key,fsUiLabels[key]);}
  }
 }
+function fsUiShowSettingsTab(tab,restore=false){
+ showAccountSettings(true);
+ const cpr=tab==='cpr',discord=tab==='discord';
+ if(!cpr&&!fsCPRPanel.hidden){fsCPRPanel.hidden=true;fsCPRRequest++;fsCPRPanel.replaceChildren();}
+ if(!discord&&!fsDiscordPanel.hidden){fsDiscordPanel.hidden=true;fsDiscordRequest++;fsDiscordPanel.replaceChildren();}
+ if(cpr){if(fsCPRPanel.hidden){fsCPRPanel.hidden=false;void fsLoadCPR();}if(!restore)fsCPRSettings.scrollIntoView({block:'nearest'});}
+ if(discord){if(fsDiscordPanel.hidden){fsDiscordPanel.hidden=false;void fsLoadDiscordSettings();}if(!restore)fsDiscordSettings.scrollIntoView({block:'nearest'});}
+ if(tab==='ffscouter'&&!restore)fsCombatSettings.scrollIntoView({block:'nearest'});
+}
 async function fsUiGo(r,restore=false,force=false){
  fsUiSyncOwner();if(!fsUiRouteAllowed(r))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
  if(k==='circle_member'){circleMemberId=validId(Number(r.id))?Number(r.id):null;if(restore){circleMemberDays=r.memberDays||7;circleMemberFrom=r.memberFrom||'stats_all';}}
@@ -386,7 +396,7 @@ async function fsUiGo(r,restore=false,force=false){
  fsUiPaintNav();panel.scrollTop=0;
  if(k==='@home'||k==='@settings'||k==='@event_archive'){
   featureEpoch++;activeFeature=null;featureBody.replaceChildren();
-  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{make('h2','Account & integrations',featureBody);showAccountSettings(true);if(r.tab==='discord'){fsDiscordPanel.hidden=false;void fsLoadDiscordSettings();}else if(r.tab==='cpr'){fsCPRPanel.hidden=false;void fsLoadCPR();fsCPRSettings.scrollIntoView({block:'nearest'});}else if(r.tab==='ffscouter'){fsCombatSettings.scrollIntoView({block:'nearest'});}}
+  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{make('h2','Account & integrations',featureBody);fsUiShowSettingsTab(r.tab,restore);}
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war),r);featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
  if(restore&&serial===fsUiSerial&&fsUiValid())requestAnimationFrame(()=>{if(serial===fsUiSerial)panel.scrollTop=r.scroll||0;});

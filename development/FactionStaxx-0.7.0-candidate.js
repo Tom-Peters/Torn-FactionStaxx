@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.15
+// @version      0.7.0-beta.16
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -935,7 +935,7 @@ async function fsLoadCPR(body=null){
   if(d.records.length)button('Delete all my shared CPR',fsCPRPanel,()=>{if(current()&&confirm('Delete your shared CPR rates?'))void fsLoadCPR({type:'erase',revision:d.revision});});
  }catch(e){if(current()){fsCPRPanel.replaceChildren();make('p',e.message||'CPR service unavailable.',fsCPRPanel,'sx-warn');button('Retry',fsCPRPanel,()=>void fsLoadCPR());}}
 }
-button('Manage my CPR',fsCPRSettings,()=>{fsCPRPanel.hidden=!fsCPRPanel.hidden;if(!fsCPRPanel.hidden)void fsLoadCPR();else{fsCPRRequest++;fsCPRPanel.replaceChildren();}});
+button('Manage my CPR',fsCPRSettings,()=>{if(fsUiAllowed('@settings')){void fsUiGo({key:'@settings',tab:fsCPRPanel.hidden?'cpr':null});return;}fsCPRPanel.hidden=!fsCPRPanel.hidden;if(!fsCPRPanel.hidden)void fsLoadCPR();else{fsCPRRequest++;fsCPRPanel.replaceChildren();}});
 const fsDiscordSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Discord',fsDiscordSettings);
 make('p','Manage your own private reminders and optional public recognition.',fsDiscordSettings,'sx-caption');
@@ -1024,7 +1024,7 @@ async function fsLoadDiscordSettings(body=null){
  }catch(e){if(fsDiscordCurrent(auth,epoch,request)){fsDiscordPanel.replaceChildren();make('p',e.message||'Discord settings unavailable.',fsDiscordPanel,'sx-warn');button('Reload settings',fsDiscordPanel,()=>void fsLoadDiscordSettings());}}
  finally{fsDiscordBusy=false;}
 }
-const fsDiscordOpen=button('Manage Discord notifications',fsDiscordSettings,()=>{fsDiscordPanel.hidden=!fsDiscordPanel.hidden;if(!fsDiscordPanel.hidden)void fsLoadDiscordSettings();else{fsDiscordRequest++;fsDiscordPanel.replaceChildren();}});
+const fsDiscordOpen=button('Manage Discord notifications',fsDiscordSettings,()=>{if(fsUiAllowed('@settings')){void fsUiGo({key:'@settings',tab:fsDiscordPanel.hidden?'discord':null});return;}fsDiscordPanel.hidden=!fsDiscordPanel.hidden;if(!fsDiscordPanel.hidden)void fsLoadDiscordSettings();else{fsDiscordRequest++;fsDiscordPanel.replaceChildren();}});
 const keySave=button('Validate & save',keyActions,()=>void saveBrowserKey(),'sx-primary');
 const keyRemove=button('Remove saved key',keyActions,()=>removeBrowserKey());keyRemove.hidden=!browserKey;
 let keySaving=false;
@@ -4276,6 +4276,7 @@ function fsUiLoadSearchRecords(live,draw,note){
 }
 
 function fsUiName(r,now=Date.now()){
+ if(r.key==='@settings'&&r.tab){const label={cpr:'My CPR sharing',discord:'Discord verification & notifications',ffscouter:'FFScouter settings'}[r.tab];if(label)return label;}
  const e=r.id!=null?fsUiIndex.get(r.key+':'+r.id):null,member=r.id!=null&&['reports','circle_development','case_management'].includes(r.key)?fsUiIndex.get('circle_member:'+r.id):null;
  const label=fsUiLabels[r.key]||r.key;
  if(member&&now-member.at<300000&&fsUiAllowed('circle_member'))return label+' / '+member.name;
@@ -4491,6 +4492,15 @@ function fsUiDrawHome(){
   for(const key of keys){const b=button(fsUiLabels[key],card,()=>{if(fsUiAllowed(key))void fsUiGo({key})},'fs-ui-home-link');addNavigationIcon(b,key,fsUiLabels[key]);}
  }
 }
+function fsUiShowSettingsTab(tab,restore=false){
+ showAccountSettings(true);
+ const cpr=tab==='cpr',discord=tab==='discord';
+ if(!cpr&&!fsCPRPanel.hidden){fsCPRPanel.hidden=true;fsCPRRequest++;fsCPRPanel.replaceChildren();}
+ if(!discord&&!fsDiscordPanel.hidden){fsDiscordPanel.hidden=true;fsDiscordRequest++;fsDiscordPanel.replaceChildren();}
+ if(cpr){if(fsCPRPanel.hidden){fsCPRPanel.hidden=false;void fsLoadCPR();}if(!restore)fsCPRSettings.scrollIntoView({block:'nearest'});}
+ if(discord){if(fsDiscordPanel.hidden){fsDiscordPanel.hidden=false;void fsLoadDiscordSettings();}if(!restore)fsDiscordSettings.scrollIntoView({block:'nearest'});}
+ if(tab==='ffscouter'&&!restore)fsCombatSettings.scrollIntoView({block:'nearest'});
+}
 async function fsUiGo(r,restore=false,force=false){
  fsUiSyncOwner();if(!fsUiRouteAllowed(r))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
  if(k==='circle_member'){circleMemberId=validId(Number(r.id))?Number(r.id):null;if(restore){circleMemberDays=r.memberDays||7;circleMemberFrom=r.memberFrom||'stats_all';}}
@@ -4511,7 +4521,7 @@ async function fsUiGo(r,restore=false,force=false){
  fsUiPaintNav();panel.scrollTop=0;
  if(k==='@home'||k==='@settings'||k==='@event_archive'){
   featureEpoch++;activeFeature=null;featureBody.replaceChildren();
-  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{make('h2','Account & integrations',featureBody);showAccountSettings(true);if(r.tab==='discord'){fsDiscordPanel.hidden=false;void fsLoadDiscordSettings();}else if(r.tab==='cpr'){fsCPRPanel.hidden=false;void fsLoadCPR();fsCPRSettings.scrollIntoView({block:'nearest'});}else if(r.tab==='ffscouter'){fsCombatSettings.scrollIntoView({block:'nearest'});}}
+  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{make('h2','Account & integrations',featureBody);fsUiShowSettingsTab(r.tab,restore);}
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war),r);featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
  if(restore&&serial===fsUiSerial&&fsUiValid())requestAnimationFrame(()=>{if(serial===fsUiSerial)panel.scrollTop=r.scroll||0;});

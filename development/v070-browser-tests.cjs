@@ -19,7 +19,7 @@ const fixture=[
 "const root=document.querySelector('#factionstaxx-root'),panel=root.querySelector('.sx-panel'),featureTabs=panel.querySelector('#tabs'),featureBody=panel.querySelector('#workspace'),featureHost=panel.querySelector('#host');",
 "const identity={id:123,member:true},identityBox={hidden:true},nav={hidden:false},notices={hidden:false},ordersBox={hidden:false};",
 "let verified,session={token:'fixture-only',expires:Date.now()+600000},connectionEpoch=1;",
-"const accessSignature=x=>JSON.stringify([x?.id,x?.groups,x?.permissions]),validId=x=>Number.isInteger(x)&&x>0,fsSeasonalAllowed=()=>!warWorkspaceActive(),showAccountSettings=v=>identityBox.hidden=!v,fmt=String;",
+"const accessSignature=x=>JSON.stringify([x?.id,x?.groups,x?.permissions]),validId=x=>Number.isInteger(x)&&x>0,fsSeasonalAllowed=()=>!warWorkspaceActive(),showAccountSettings=v=>{identityBox.hidden=!v;if(!v){fsCPRPanel.hidden=true;fsDiscordPanel.hidden=true;}},fmt=String;",
 "let circleMemberDays=7,circleMemberFrom='stats_all',intelPlayer='',warWorkspaceSelection=null,rosterDays=7,rosterActivityView=false,historyDays=1,historyYesterday=false,objectivePeriod='today',rankPeriod='today',circleSummaryPeriod=7,ocDays=7,resourcePeriod=1,circleReviewMode='all',circleReviewQuery='',circleReviewSort='attention',circleReviewLayout='cards',circleReviewReverse=false,caseFilter='all',caseQuery='',ocView='readiness';",
 "let usualWarView=true,warViewNodes=null,warReadinessView=null,featureEpoch=0,activeFeature=null;",
 "const circleRosterQueries={details:'',activity:''},prefs=new Map(),fsViewState=(k,f)=>{if(!prefs.has(k))prefs.set(k,f());return prefs.get(k)},fsSeasonalContext=()=>({event:{year:2026}});",
@@ -27,7 +27,7 @@ const fixture=[
 "const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;if(parent)parent.append(n);return n;};",
 "const button=(txt,parent,fn,cls)=>{const b=make('button',txt,parent,cls);b.type='button';b.onclick=fn;return b;};",
 "function fsControlIcon(){} function addNavigationIcon(){} function fsSearchControl(){}",
-"const fsCPRPanel={hidden:true},fsDiscordPanel={hidden:true},fsCPRSettings={scrollIntoView(){}},fsCombatSettings={scrollIntoView(){}};let cprReads=0;function fsLoadCPR(){cprReads++;}function fsLoadDiscordSettings(){}",
+"const fsCPRPanel={hidden:true,replaceChildren(){}},fsDiscordPanel={hidden:true,replaceChildren(){}},fsCPRSettings={scrollIntoView(){}},fsDiscordSettings={scrollIntoView(){}},fsCombatSettings={scrollIntoView(){}};let cprReads=0,discordReads=0,fsCPRRequest=0,fsDiscordRequest=0;function fsLoadCPR(){cprReads++;}function fsLoadDiscordSettings(){discordReads++;}",
 "function open(v){panel.hidden=!v;if(!v)fsUiExitHistory();}",
 "function selectFeatureLegacy(k){featureBody.textContent=fsUiLabels[k];return Promise.resolve();}",
 "function renderWarWorkspace(){featureBody.textContent='War fixture';}",
@@ -35,7 +35,7 @@ permissions,shell,
 "fsUiDrawHome=()=>{featureBody.textContent='Command Centre';};",
 "fsUiLoadSearchRecords=(live,draw)=>{if(live())draw();};",
 "window.addEventListener('popstate',fsUiPop);",
-"window.fixture={setRole:(groups,grants,active=false)=>{verified={id:123,groups,permissions:grants,competitionsEnabled:true,war:{warId:7,opponentId:9,phase:active?'war':'recovery'}};fsUiSyncOwner();return fsUiGo(fsUiLanding(null),true);},openHistory:fsUiEnterHistory,route:()=>fsUiRoute?.key,allowed:fsUiAllowed,seed:()=>fsUiIndexRows('circle_member',[{id:987,name:'Private Fixture Member'}]),matches:q=>fsUiSearchMatches(q),stack:()=>fsUiStack.length,marker:()=>fsUiMarker,go:r=>fsUiGo(r),cprReads:()=>cprReads,phase:(phase,startAt,warId=7)=>{verified.war={warId,opponentId:9,phase,startAt};return fsUiTickPhase();}};"
+"window.fixture={setRole:(groups,grants,active=false)=>{verified={id:123,groups,permissions:grants,competitionsEnabled:true,war:{warId:7,opponentId:9,phase:active?'war':'recovery'}};fsUiSyncOwner();return fsUiGo(fsUiLanding(null),true);},openHistory:fsUiEnterHistory,route:()=>fsUiRoute?.key,allowed:fsUiAllowed,seed:()=>fsUiIndexRows('circle_member',[{id:987,name:'Private Fixture Member'}]),matches:q=>fsUiSearchMatches(q),stack:()=>fsUiStack.length,marker:()=>fsUiMarker,go:r=>fsUiGo(r),cprReads:()=>cprReads,settings:()=>({cpr:!fsCPRPanel.hidden,discord:!fsDiscordPanel.hidden,tab:fsUiRoute?.tab,cprReads,discordReads,fsCPRRequest,fsDiscordRequest}),phase:(phase,startAt,warId=7)=>{verified.war={warId,opponentId:9,phase,startAt};return fsUiTickPhase();}};"
 ].join('\n');
 async function run(){
  const browser=await chromium.launch({headless:true});
@@ -101,6 +101,13 @@ async function run(){
   assert.equal(await page.evaluate(()=>window.fixture.route()),'personal','overlay back retains workspace');
   await page.evaluate(()=>window.fixture.go({key:'@settings',tab:'cpr'}));
   assert.equal(await page.evaluate(()=>window.fixture.cprReads()),1,'CPR route opens existing settings loader');
+  await page.evaluate(()=>window.fixture.go({key:'@settings',tab:'discord'}));
+  let settings=await page.evaluate(()=>window.fixture.settings());
+  assert.equal(settings.cpr,false,'CPR closes when switching to Discord');assert.equal(settings.discord,true,'Discord opens');assert.equal(settings.fsCPRRequest,1,'old CPR request invalidated');
+  await page.evaluate(()=>window.fixture.go({key:'@settings',tab:'discord'}));
+  assert.equal(await page.evaluate(()=>window.fixture.settings().discordReads),1,'revisiting open integration does not reload it');
+  await page.goBack();await page.waitForFunction(()=>window.fixture.settings().tab==='cpr');
+  settings=await page.evaluate(()=>window.fixture.settings());assert.equal(settings.cpr,true,'Back restores CPR section');assert.equal(settings.discord,false,'Back closes Discord');assert.equal(settings.fsDiscordRequest,1,'old Discord request invalidated');
   await page.goBack();await page.waitForFunction(()=>window.fixture.route()==='personal');
   await page.goBack();await page.waitForFunction(()=>window.fixture.route()==='@home');
   assert.equal(new URL(page.url()).pathname,'/torn','workspace back retains native URL');
