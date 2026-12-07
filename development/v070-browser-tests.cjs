@@ -165,6 +165,10 @@ async function run(){
   assert.equal(await page.evaluate(()=>document.activeElement.textContent),'All tools','overlay returns focus');
   assert.equal(await page.evaluate(()=>window.fixture.route()),'personal','overlay back retains workspace');
   assert.equal(await page.locator('#workspace').isVisible(),true,'workspace visible again on Back');
+  assert.equal(await page.locator('.fs-ui-related-strip').isVisible(),true,'related tools restored after search');
+  await page.locator('#workspace').evaluate(n=>{const d=document.createElement('dl');d.className='fs-readable-metrics';const c=document.createElement('div');c.innerHTML='<dt>Recorded evidence</dt><dd>Unknown</dd>';d.append(c);n.append(d);});
+  assert.equal(await page.locator('.fs-readable-metrics>div').evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)','evidence uses flat metrics without nested tiles');
+  assert.equal(await page.locator('.fs-readable-metrics dd').textContent(),'Unknown','unknown evidence remains explicit');
   await page.evaluate(()=>window.fixture.go({key:'@settings',tab:'cpr'}));
   assert.equal(await page.evaluate(()=>window.fixture.cprReads()),1,'CPR route opens existing settings loader');
   await page.evaluate(()=>window.fixture.go({key:'@settings',tab:'discord'}));
