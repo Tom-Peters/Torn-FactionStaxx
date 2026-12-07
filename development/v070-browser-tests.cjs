@@ -134,6 +134,9 @@ async function run(){
   assert.equal(await quick.isVisible(),false,'directory replaces home rather than stacking');
   assert.equal(await all.isVisible(),true,'directory visible');
   assert.equal(await all.getByRole('button',{name:'Rankings',exact:true}).count(),1,'secondary tools accessible directly');
+  assert((await all.locator('.fs-ui-directory-group').count())>=2,'directory groups related tools');
+  assert.equal(await all.getByRole('region',{name:'Actions'}).getByRole('button',{name:'Needs attention'}).count(),1,'action remains directly accessible');
+  assert(await all.locator('.fs-ui-directory-grid').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'directory does not overflow');
   assert.equal(await all.getByRole('button',{name:'Member profile',exact:true}).count(),0,'restricted tools hidden');
   await page.goBack();await page.waitForFunction(()=>!document.querySelector('.fs-ui-overlay'));
   const activity=quick.getByRole('button',{name:'My activity',exact:true});

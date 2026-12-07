@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.30
+// @version      0.7.0-beta.31
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.30';
+const fsVersion='0.7.0-beta.31';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -4477,19 +4477,23 @@ function fsUiShowRelated(){
  const o=fsUiOpenOverlay('Related workspaces');
  for(const r of routes){const b=button(null,o,()=>{if(fsUiOverlay===o&&fsUiAllowed(r.key))void fsUiGo(r)},'fs-ui-result');make('strong',fsUiRelatedLabel(r),b);make('small',fsUiGroup(r.key),b,'sx-caption');}
 }
+// Beta 31: grouped, compact tool directory.
+fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .fs-ui-directory-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}\n#factionstaxx-root[data-open=true] .fs-ui-directory-group{min-width:0;border:1px solid var(--fs-type-divider,#393543);border-radius:9px;padding:8px 10px;background:#191820}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-directory-group>h4{margin:0 0 4px!important;padding:0 0 5px;font-weight:700!important;color:var(--fs-type-title,#f4f1fa)}\n#factionstaxx-root[data-open=true] .fs-ui-directory-links{display:grid;gap:0;min-width:0}\n#factionstaxx-root[data-open=true] .fs-ui-directory-links .fs-ui-category-link{box-sizing:border-box;min-height:44px!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;justify-content:space-between;gap:8px;text-align:left!important;padding:7px 3px!important;font-weight:550;white-space:normal!important}\n#factionstaxx-root[data-open=true] .fs-ui-directory-links .fs-ui-category-link+.fs-ui-category-link{border-top:1px solid var(--fs-type-divider,#393543)!important}\n#factionstaxx-root[data-open=true] .fs-ui-directory-links .fs-ui-category-link::after{content:\"\";width:6px;height:6px;flex:0 0 6px;border-right:2px solid #bdb7cb;border-top:2px solid #bdb7cb;transform:rotate(45deg);margin-right:3px}\n#factionstaxx-root[data-open=true] .fs-ui-directory-links .fs-ui-category-link:hover,#factionstaxx-root[data-open=true] .fs-ui-directory-links .fs-ui-category-link:focus-visible{background:#292535!important}\n@media(min-width:760px){#factionstaxx-root[data-open=true] .fs-ui-directory-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}#factionstaxx-root[data-open=true] .fs-ui-directory-wide{grid-column:1/-1}}\n";
 function fsUiDrawDirectory(parent,o){
  const related=fsUiRelatedRoutes(fsUiRoute).filter(r=>r.id!=null);
- const row=(label,r)=>{
-  const b=button(label,parent,()=>{if(fsUiOverlay===o&&fsUiRouteAllowed(r))void fsUiGo(r)},'fs-ui-category-link');
+ const layout=make('div',null,parent,'fs-ui-directory-grid');
+ const group=(label,wide=false)=>{const g=make('section',null,layout,'fs-ui-directory-group'+(wide?' fs-ui-directory-wide':''));g.setAttribute('aria-label',label);make('h4',label,g);return make('div',null,g,'fs-ui-directory-links');};
+ const row=(host,label,r)=>{
+  const b=button(label,host,()=>{if(fsUiOverlay===o&&fsUiRouteAllowed(r))void fsUiGo(r)},'fs-ui-category-link');
   b.dataset.fsUiResult=JSON.stringify([r.key,r.id??null,r.tab??null]);
  };
- if(related.length){make('h4','Related to this member',parent);for(const r of related)row(fsUiRelatedLabel(r),r);}
- const action=button('Needs attention',parent,()=>{if(fsUiOverlay===o&&fsUiValid())fsUiActions()},'fs-ui-category-link');
+ if(related.length){const g=group('Related to this member',true);for(const r of related)row(g,fsUiRelatedLabel(r),r);}
+ const action=button('Needs attention',group('Actions',true),()=>{if(fsUiOverlay===o&&fsUiValid())fsUiActions()},'fs-ui-category-link');
  action.dataset.fsUiResult='actions';
  for(const [name,keys] of fsUiOptions()){
-  if(!keys.length)continue;
-  make('h4',name==='Home'?'Overview':name,parent);
-  for(const key of keys)if(fsUiAllowed(key))row(fsUiLabels[key],{key});
+  const allowed=keys.filter(fsUiAllowed);if(!allowed.length)continue;
+  const g=group(name==='Home'?'Overview':name);
+  for(const key of allowed)row(g,fsUiLabels[key],{key});
  }
 }
 function fsUiOpenAllTools(){fsUiSearch();}
