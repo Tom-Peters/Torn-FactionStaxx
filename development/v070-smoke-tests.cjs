@@ -45,3 +45,6 @@ assert(s.includes("fsIntelAssessment(parent,data,daysRange,access,go);"));
 assert(s.includes("fs-intel-evidence-fold"));
 assert(s.includes("parent.append(evidence);"));
 assert(s.includes("fsIntelActivityCalendar(evidence,data,7)"));
+
+// Beta 34: keep scoped evidence and filters in the correct workspaces.
+for(const token of ['fs-comp-personal-summary','Competition standings','fs-oc-filter-bar','filters.append(search,memberFilter.parentElement,count)','card.dataset.priority=c.state','War comparison filters','Search war comparison members'])assert(s.includes(token),'Missing workspace component '+token);
