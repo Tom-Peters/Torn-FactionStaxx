@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.36
+// @version      0.7.0-beta.37
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.36';
+const fsVersion='0.7.0-beta.37';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -4144,7 +4144,7 @@ const fsUiGroups=[
  ['Management',['manage_faction','case_management','@settings']]
 ];
 const fsUiLabels={'@home':'Command Centre','@war':'War workspace','@settings':'Account & integrations','@event_archive':'Seasonal event archive',circle_home:'Faction overview',objectives:'Today',stats_all:'Members',circle_member:'Member profile',personal:'My activity',leaderboard:'Rankings',reports:'Combat history',development:'My growth',circle_development:'Growth & review',my_oc:'My OC',circle_oc:'OC intelligence',circle_resources:'Resources',competitions:'Competitions',seasonal:'Christmas Town',circle_summary:'Faction reports',war_history:'War archive & comparisons',manage_faction:'Faction management',case_management:'Cases'};
-let fsUiRoute=null,fsUiStack=[],fsUiRecent=[],fsUiIndex=new Map(),fsUiOwner=null,fsUiOverlay=null,fsUiMarker=null,fsUiURL=null,fsUiSerial=0,fsUiPhaseSeen=null,fsUiOverlayReturn=null;
+let fsUiRoute=null,fsUiStack=[],fsUiRecent=[],fsUiIndex=new Map(),fsUiIndexScans=new Map(),fsUiOwner=null,fsUiOverlay=null,fsUiMarker=null,fsUiURL=null,fsUiSerial=0,fsUiPhaseSeen=null,fsUiOverlayReturn=null;
 const fsUiValid=()=>!panel.hidden&&!document.hidden&&!!session?.token&&session.expires>Date.now()&&!!verified&&verified.id===identity?.id;
 function fsUiAllowed(k){
  if(!fsUiValid())return false;
@@ -4173,7 +4173,7 @@ function fsUiPhaseLabel(w=verified?.war){
  const mode=warMode(w);return mode==='preparing'?'War preparation':mode==='stacking'?'War stacking':mode==='war'?'Ranked war':phaseName(w?.phase);
 }
 function fsUiCloseOverlay(restoreFocus=true){if(!fsUiOverlay)return false;const target=fsUiOverlayReturn;fsUiOverlay.remove();fsUiOverlay=null;fsUiOverlayReturn=null;if(restoreFocus&&target?.isConnected&&!panel.hidden)target.focus?.({preventScroll:true});return true;}
-function fsUiReset(){fsUiActionCache.clear();fsUiActionPending.clear();fsUiRoute=null;fsUiStack=[];fsUiRecent=[];fsUiIndex.clear();fsUiOwner=null;fsUiPhaseSeen=null;fsUiSerial++;fsUiCloseOverlay(false);}
+function fsUiReset(){fsUiActionCache.clear();fsUiActionPending.clear();fsUiRoute=null;fsUiStack=[];fsUiRecent=[];fsUiIndex.clear();fsUiIndexScans.clear();fsUiOwner=null;fsUiPhaseSeen=null;fsUiSerial++;fsUiCloseOverlay(false);}
 function fsUiSyncOwner(){const owner=fsUiValid()?accessSignature(verified)+'|'+connectionEpoch:null;if(owner!==fsUiOwner){fsUiReset();fsUiOwner=owner;}}
 function fsUiGroup(k){return fsUiGroups.find(g=>g[1].includes(k))?.[0]||'Home';}
 function fsUiOptions(){return fsUiGroups.map(([n,keys])=>[n,keys.filter(fsUiAllowed)]).filter(([n,keys])=>n==='Home'||keys.length);}
@@ -4252,6 +4252,7 @@ function fsUiRecord(r,restore){
 }
 function fsUiIndexRows(key,items){
  fsUiSyncOwner();if(!fsUiAllowed(key)||!Array.isArray(items))return;
+ fsUiIndexScans.set(key,{at:Date.now(),revision:featureCacheRevision});
  for(const [id,x] of fsUiIndex)if(x.key===key)fsUiIndex.delete(id);
  for(const x of items){if(x.id==null||!x.name)continue;const id=String(x.id);if(id.length>100)continue;fsUiIndex.set(key+':'+id,{key,id,name:String(x.name).slice(0,120),tab:x.tab??null,at:Date.now()});}
  while(fsUiIndex.size>900)fsUiIndex.delete(fsUiIndex.keys().next().value);
@@ -4288,9 +4289,13 @@ function fsUiDrawEventArchive(route){
  if(fsUiAllowed('seasonal'))button('Current Christmas Town',featureBody,()=>void fsUiGo({key:'seasonal'}));
  if(fsUiAllowed('competitions'))button('Related competitions',featureBody,()=>void fsUiGo({key:'competitions',tab:'history'}));
 }
+function fsUiIndexFresh(key,now=Date.now()){
+ const scan=fsUiIndexScans.get(key),age=now-Number(scan?.at);
+ return fsUiAllowed(key)&&!!scan&&scan.revision===featureCacheRevision&&age>=0&&age<300000;
+}
 function fsUiLoadSearchRecords(live,draw,note){
  const auth=session.token,owner=fsUiOwner,valid=()=>live()&&session?.token===auth&&fsUiOwner===owner;
- const freshIndex=k=>[...fsUiIndex.values()].some(x=>x.key===k&&Date.now()-x.at<300000);
+ const freshIndex=fsUiIndexFresh;
  const tasks=[];
  if(fsUiAllowed('circle_member')&&!freshIndex('circle_member'))tasks.push((async()=>{const route=featureRoute('circle_home'),c=readFeatureCache('circle_home',route,auth),r=c?{me:verified,data:c.data}:await fetchFeatureCached('circle_home',route,auth);if(valid()&&accessSignature(r.me)===accessSignature(verified))fsUiIndexData('circle_home',r.data);})());
  if(fsUiAllowed('competitions')&&!freshIndex('competitions'))tasks.push((async()=>{const r=await fetchFeatureCached('competitions',featureRoute('competitions'),auth);if(valid()&&accessSignature(r.me)===accessSignature(verified))fsUiIndexData('competitions',r.data);})());
@@ -4484,7 +4489,7 @@ function fsUiDrawDirectory(parent,o){
  const layout=make('div',null,parent,'fs-ui-directory-grid');
  const group=(label,wide=false)=>{const g=make('section',null,layout,'fs-ui-directory-group'+(wide?' fs-ui-directory-wide':''));g.setAttribute('aria-label',label);make('h4',label,g);return make('div',null,g,'fs-ui-directory-links');};
  const appendRow=(host,label,r)=>{
-  const b=button(label,host,()=>{if(fsUiOverlay!==o||!fsUiRouteAllowed(r))return;if(fsUiSame(fsUiSnapshot(),r)){fsUiCloseOverlay();return;}void fsUiGo(r)},'fs-ui-category-link');
+  const b=button(label,host,()=>{if(fsUiOverlay===o&&fsUiRouteAllowed(r)){if(fsUiSame(fsUiSnapshot(),r)){fsUiCloseOverlay();return;}void fsUiGo(r)}},'fs-ui-category-link');
   b.dataset.fsUiResult=JSON.stringify([r.key,r.id??null,r.tab??null]);
  };
  if(related.length){const g=group('Related to this member',true);for(const r of related)appendRow(g,fsUiRelatedLabel(r),r);}
@@ -9841,10 +9846,10 @@ function backgroundFeatureCheck(k,route,auth){
  });
 }
 function queueFeaturePrefetch(current,auth){
- if(featurePrefetchTimer||!innerCircleMember(verified)||document.hidden||panel.hidden)return;
+ if(featurePrefetchTimer||!innerCircleMember(verified)||document.hidden||panel.hidden||warWorkspaceActive())return;
  featurePrefetchTimer=setTimeout(()=>{
   featurePrefetchTimer=null;
-  if(session?.token!==auth||panel.hidden||document.hidden)return;
+  if(session?.token!==auth||panel.hidden||document.hidden||warWorkspaceActive())return;
   if(activeFeature!==current)return;
   const candidate=['stats_all','circle_home','reports'].find(k=>k!==current&&allowedFeature(k)&&!readFeatureCache(k,featureRoute(k),auth)&&!featurePending.has(featureCacheKey(k,featureRoute(k))));
   if(candidate)void backgroundFeatureCheck(candidate,featureRoute(candidate),auth);
@@ -13492,6 +13497,8 @@ fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-co
 fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-settings-jump{display:flex;flex-wrap:wrap;gap:5px;padding:4px 0 9px;border-bottom:1px solid var(--fs-type-divider,#393543)}\n#factionstaxx-root[data-open=true] .sx-panel .fs-settings-jump>button{min-height:40px!important;flex:1 1 90px;min-width:0;font-size:12px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-settings-section{border:0!important;border-bottom:1px solid var(--fs-type-divider,#393543)!important;border-radius:0!important;background:transparent!important;padding:10px 0!important;margin:0!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-settings-section>h3{margin:0 0 8px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-setting-row{gap:10px;padding:8px 0!important;border-radius:0!important;min-height:44px;align-items:center}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-pref-copy{min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-link-status{font-weight:650!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-link-status[data-linked=true]{color:#86efac!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-link-status[data-linked=false]{color:#fbbf24!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-management-workspace .fs-admin-fields{gap:8px!important;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-management-workspace .fs-admin-fields :is(input,select){min-width:0;max-width:100%}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-health-grid>.fs-metric-card{background:transparent!important;border:0!important;border-bottom:1px solid var(--fs-type-divider,#393543)!important;border-radius:0!important;box-shadow:none!important;padding:8px 0!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-control-centre .fs-admin-block{min-width:0;margin:10px 0!important;padding:10px!important;border-radius:6px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-control-centre .fs-field input[type=checkbox]{flex:none}\n#factionstaxx-root[data-open=true] .sx-panel .fs-discord-control-centre label:has(>input[type=checkbox]){display:flex;align-items:center;gap:8px;min-height:40px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-seasonal-hero{background:transparent!important;border-width:0 0 0 3px!important;border-radius:0!important;padding:8px 10px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-seasonal-priorities{background:transparent!important;border:0!important;box-shadow:none!important;padding:4px 0!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-seasonal-overview-metrics{gap:4px 10px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-seasonal-overview-metrics>.sx-card{background:transparent!important;border:0!important;border-bottom:1px solid var(--fs-type-divider,#393543)!important;border-radius:0!important;box-shadow:none!important;padding:8px 0!important}\n@media(pointer:coarse){#factionstaxx-root[data-open=true] .sx-panel .fs-settings-jump>button{min-height:44px!important}}\n";
 // Beta 36: shared navigation and accessible responsive controls.
 fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel :is(.fs-ui-tools,.fs-ui-workspace-picker,.fs-workspace-subnav,.fs-war-main-tabs,.fs-war-sub-tabs){min-width:0;max-width:100%}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-ui-tools,.fs-ui-workspace-picker,.fs-settings-jump) button{overflow-wrap:anywhere;white-space:normal!important}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-ui-result,.fs-ui-category-link,.fs-ui-related-link,.fs-ui-workspace-select):focus-visible{outline:2px solid var(--fs-type-accent,#c9b7ff)!important;outline-offset:-2px}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-ui-result,.fs-ui-category-link){scroll-margin-block:8px}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-feature-body,.fs-account,.fs-ui-overlay) :is(input,select,textarea){min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-ui-directory-group,.fs-workspace-surface,.fs-ui-status)[hidden]{display:none!important}\n";
+// Beta 37: avoid overlapping sticky controls on narrow screens.
+fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-ui-nav{position:relative!important;top:auto!important;z-index:auto!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-related-strip{position:relative;min-width:0}\n";
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice()},1000);

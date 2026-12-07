@@ -19,7 +19,7 @@ const css=['fsUiSkin',...Object.keys(styles).filter(k=>k!=='fsUiSkin')].map(k=>s
 const fixture=[
 "const root=document.querySelector('#factionstaxx-root'),panel=root.querySelector('.sx-panel'),featureTabs=panel.querySelector('#tabs'),featureBody=panel.querySelector('#workspace'),featureHost=panel.querySelector('#host');",
 "const fsUiRelatedHost=document.createElement('nav');fsUiRelatedHost.className='fs-ui-related-strip';fsUiRelatedHost.hidden=true;featureHost.insertBefore(fsUiRelatedHost,featureBody);const identity={id:123,member:true},identityBox={hidden:true},nav={hidden:false},notices={hidden:false},ordersBox={hidden:false};",
-"let verified,session={token:'fixture-only',expires:Date.now()+600000},connectionEpoch=1;",
+"let verified,session={token:'fixture-only',expires:Date.now()+600000},connectionEpoch=1,featureCacheRevision=0;",
 "const accessSignature=x=>JSON.stringify([x?.id,x?.groups,x?.permissions]),validId=x=>Number.isInteger(x)&&x>0,fsSeasonalAllowed=()=>!warWorkspaceActive(),showAccountSettings=v=>{identityBox.hidden=!v;if(!v){fsCPRPanel.hidden=true;fsDiscordPanel.hidden=true;}},fmt=String;",
 "let circleMemberDays=7,circleMemberFrom='stats_all',intelPlayer='',warWorkspaceSelection=null,rosterDays=7,rosterActivityView=false,historyDays=1,historyYesterday=false,objectivePeriod='today',rankPeriod='today',circleSummaryPeriod=7,ocDays=7,resourcePeriod=1,circleReviewMode='all',circleReviewQuery='',circleReviewSort='attention',circleReviewLayout='cards',circleReviewReverse=false,caseFilter='all',caseQuery='',ocView='readiness';",
 "let usualWarView=true,warViewNodes=null,warReadinessView=null,featureEpoch=0,activeFeature=null;",
