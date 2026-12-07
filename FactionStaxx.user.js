@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.67
+// @version      0.6.68
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.68: Search and select current faction members directly in Member intel.
 // Release 0.6.67: Show automatic Discord controls and missing-backend diagnostics.
 // Release 0.6.66: Discord activity and priority notification settings.
 // Release 0.6.65: Match ranked verification actions to the backend evidence reason.
@@ -54,7 +55,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.67';
+const fsVersion='0.6.68';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -9404,16 +9405,44 @@ async function selectFeature(k,force=false){
  if(k==='circle_member'){
   const controls=make('div',null,featureBody,'sx-card fs-member-lookup');
   if(allowedFeature(circleMemberFrom)&&circleMemberFrom!=='circle_member')button('Back to '+(featureDefs.find(x=>x[0]===circleMemberFrom)?.[1]||'Members'),controls,()=>{if(fresh())void selectFeature(circleMemberFrom)});
-  const lookup=make('div',null,controls,'fs-inline-lookup');const label=make('label','Player ID',lookup,'sx-field'),input=make('input',null,label);input.type='text';input.inputMode='numeric';input.value=circleMemberId||'';input.placeholder='Member ID';
-  button('Find member',lookup,()=>{
-   const v=input.value.trim(),id=Number(v);
-   if(!/^[1-9][0-9]{0,9}$/.test(v)||!validId(id)){input.setCustomValidity('Enter a valid player ID');input.reportValidity();return}
-   openCircleMember(id,circleMemberFrom,fresh);
-  },'sx-primary');
-  input.oninput=()=>input.setCustomValidity('');
-  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const v=input.value.trim();if(/^[1-9][0-9]{0,9}$/.test(v))openCircleMember(Number(v),circleMemberFrom,fresh)}};
+  const label=make('label','Search member',controls,'sx-field'),input=make('input',null,label);
+  input.type='search';input.placeholder='Name or player ID';input.autocomplete='off';input.style.width='100%';
+  const pickLabel=make('label','Select member',controls,'sx-field'),pick=make('select',null,pickLabel);
+  pick.style.cssText='width:100%;min-height:44px';pick.disabled=true;
+  const note=make('p','Loading current faction members...',controls,'sx-caption');note.setAttribute('role','status');
+  let members=[],matches=[],ready=false;
+  function drawMemberChoices(){
+   if(!fresh())return;
+   const query=input.value.trim().toLowerCase();
+   matches=members.filter(m=>m.name.toLowerCase().includes(query)||String(m.id).includes(query));
+   pick.replaceChildren();const placeholder=make('option',ready?(matches.length?'Choose a member...':'No matching members'):'Loading members...',pick);placeholder.value='';
+   for(const m of matches){const option=make('option',m.name+' ['+m.id+']',pick);option.value=String(m.id)}
+   pick.value=matches.some(m=>m.id===circleMemberId)?String(circleMemberId):'';
+   pick.disabled=!ready||!matches.length;
+   if(ready)note.textContent=query?matches.length+' of '+members.length+' members match':members.length+' current faction members / sorted A-Z';
+  }
+  function chooseMember(id){
+   if(fresh()&&ready&&matches.some(m=>m.id===id))openCircleMember(id,circleMemberFrom,fresh);
+  }
+  input.oninput=drawMemberChoices;
+  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(matches.length===1)chooseMember(matches[0].id);else if(!pick.disabled)pick.focus()}};
+  pick.onchange=()=>{if(pick.value)chooseMember(Number(pick.value))};
+  drawMemberChoices();
+  void (async()=>{
+   try{
+    const route=featureRoute('circle_home'),cached=!force?readFeatureCache('circle_home',route,auth):null;
+    const {me,data}=cached?{me:verified,data:cached.data}:await fetchFeatureCached('circle_home',route,auth);
+    if(!fresh())return;
+    if(me?.id!==identity?.id||accessSignature(me)!==accessSignature(verified)||!Array.isArray(data?.members))throw Error('Roster unavailable');
+    const unique=new Map();
+    for(const m of data.members){if(validId(m?.id))unique.set(m.id,{id:m.id,name:String(m.name||m.id)})}
+    members=[...unique.values()].sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'})||a.id-b.id);
+    ready=true;drawMemberChoices();
+    if(cached)void backgroundFeatureCheck('circle_home',route,auth);
+   }catch(e){if(fresh()){ready=false;pick.disabled=true;pick.replaceChildren();const unavailable=make('option','Roster unavailable',pick);unavailable.value='';note.textContent='Could not load the verified member list. Refresh to try again, or open Member intel from Members.'}}
+  })();
   periodButtons(controls,[[7,'7d'],[14,'14d'],[30,'30d']],circleMemberDays,d=>{if(fresh()){circleMemberDays=d;void selectFeature(k)}});
-  if(!validId(circleMemberId)){make('p','Choose Member intel on any member row, or enter a current faction member ID.',controls,'sx-caption');return}
+  if(!validId(circleMemberId)){make('p','Search or select a current faction member to view their intelligence.',controls,'sx-caption');return}
  }
  if(k==='reports'){
   const lookup=make('div',null,featureBody,'fs-inline-lookup fs-combat-lookup');const label=make('label','Combat history / player ID (optional)',lookup,'sx-field');
