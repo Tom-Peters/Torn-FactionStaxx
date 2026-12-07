@@ -40,6 +40,7 @@ for(const t of tests)console.log('PASS '+t);
 console.log(tests.length+' smoke checks passed. No DOM or live server integration exercised.');
 
 // Beta 33: preserve the assessment and evidence disclosure in member overview.
+const assert=require('node:assert/strict');
 assert(s.includes("fsIntelAssessment(parent,data,daysRange,access,go);"));
 assert(s.includes("fs-intel-evidence-fold"));
 assert(s.includes("parent.append(evidence);"));
