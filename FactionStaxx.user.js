@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.6.66
+// @version      0.6.67
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.6.67: Show automatic Discord controls and missing-backend diagnostics.
 // Release 0.6.66: Discord activity and priority notification settings.
 // Release 0.6.65: Match ranked verification actions to the backend evidence reason.
 // Release 0.6.64: Compact per-player competition verification actions and shared combat retry.
@@ -53,7 +54,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.6.66';
+const fsVersion='0.6.67';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -8444,6 +8445,32 @@ function renderLeadership(parent,data,auth,fresh){
    if(data.testingMode)make('p','Single-channel testing active. New alerts and sample messages stay in the existing Discord channel.',panel,'sx-caption');
    const sample=select(panel,'Test notification type',[['general','Connectivity'],['chain','Chain alerts'],['war','War preparation'],['skulls','Black Skull threat'],['oc','Organised crime'],['personal','Personal reminder (example only)'],['recognition','Member recognition'],['briefing','Daily briefing']],'general');
    button('Send test notification',panel,async()=>{if(busy||!current())return;busy=true;try{const r=await v3('admin?view=discord','PUT',auth,{type:'test',sample:sample.value});if(current())status.textContent=r.content||'Test outcome unavailable.';}catch(e){if(current())status.textContent=e.message||'Test failed';}finally{busy=false;}},'sx-primary');
+   const timings=data.timings||{},deployment=data.priorityDeployment;
+   const runtimeMissing=[];
+   for(const k of ['activityEnabled','overdoseEnabled','retaliationEnabled'])if(typeof timings[k]!=='boolean')runtimeMissing.push('timings.'+k);
+   if(![60,120].includes(timings.activityInterval))runtimeMissing.push('timings.activityInterval');
+   for(const k of ['overdose','retaliation','routeApproved'])if(typeof deployment?.[k]!=='boolean')runtimeMissing.push('priorityDeployment.'+k);
+   const runtimeSupported=runtimeMissing.length===0;
+   const priorityPanel=make('section',null,panel,'fs-admin-block');
+   make('h3','Automatic activity and priority alerts',priorityPanel);
+   make('p','Uses the existing FactionStaxx Discord channel. Urgent alerts are separate from the activity dashboard.',priorityPanel,'sx-caption');
+   const runtimeControls={};
+   for(const [k,label] of [['activityEnabled','Activity dashboard'],['overdoseEnabled','Member overdose alerts'],['retaliationEnabled','Retaliation opportunities']]){
+    const l=make('label',null,priorityPanel,'sx-field'),i=make('input',null,l);i.type='checkbox';i.checked=timings[k]===true;i.indeterminate=typeof timings[k]!=='boolean';i.disabled=!runtimeSupported;make('span',' '+label,l);runtimeControls[k]=i;
+   }
+   const activityOptions=[['120','Every 2 hours (default)'],['60','Every hour']];
+   if(![60,120].includes(timings.activityInterval))activityOptions.unshift(['','Not confirmed']);
+   const activityInterval=select(priorityPanel,'Activity dashboard interval',activityOptions,[60,120].includes(timings.activityInterval)?String(timings.activityInterval):'');
+   activityInterval.disabled=!runtimeSupported;
+   const ready=key=>!runtimeSupported?'Not confirmed - settings unavailable':!timings[key+'Enabled']?'Off':!deployment[key]?'Saved - deployment switch off':!deployment.routeApproved?'Saved - channel approval required':'Saved - live delivery not verified';
+   featureCard(priorityPanel,'Overdose alert status',ready('overdose'));
+   featureCard(priorityPanel,'Retaliation alert status',ready('retaliation'));
+   if(!runtimeSupported){
+    make('p','Automatic settings are read-only until CoreStaxx returns the required fields. Missing or invalid: '+runtimeMissing.join(', ')+'.',priorityPanel,'sx-warn');
+    button('Retry automatic settings',priorityPanel,()=>void load());
+   }else{
+    make('p','Current collection interval: '+(Number.isFinite(deployment.collectionMinutes)?deployment.collectionMinutes+' minutes':'Not confirmed')+'. Some retaliation windows may be missed. Saved settings do not confirm delivery.',priorityPanel,'sx-caption');
+   }
    make('h3','Chain notifications',panel);
    const p=data.policy||{},toggles={};
    for(const [k,label] of [['start','Chain established (10 hits)'],['warning','Early warning'],['urgent','Urgent warning']]){
@@ -8454,7 +8481,7 @@ function renderLeadership(parent,data,auth,fresh){
    early.min='90';early.max='240';urgent.min='30';urgent.max='120';early.step=urgent.step='1';
    make('p','Checks run every minute, accelerating near active-chain warnings. Warning thresholds must be at least 60 seconds apart.',panel,'sx-caption');
    make('h3','Notification schedules (TCT)',panel);
-   const timings=data.timings||{},scheduleToggles={};
+   const scheduleToggles={};
    for(const [k,label] of [['briefingEnabled','Daily faction briefing'],['ocRecruitment','OC recruitment (eligible members only)'],['ocAttention','OC attention and ready timers'],['ocCompleted','OC completion results']]){
     const l=make('label',null,panel,'sx-field'),i=make('input',null,l);i.type='checkbox';i.checked=timings[k]!==false;make('span',' '+label,l);scheduleToggles[k]=i;
    }
@@ -8462,22 +8489,6 @@ function renderLeadership(parent,data,auth,fresh){
    const briefingHour=select(timingFields,'Briefing hour (TCT)',Array.from({length:24},(_,i)=>[String(i),String(i).padStart(2,'0')]),String(timings.briefingHour??8));
    const briefingMinute=select(timingFields,'Briefing minute',Array.from({length:12},(_,i)=>[String(i*5),String(i*5).padStart(2,'0')]),String(timings.briefingMinute??0));
    const ocInterval=select(timingFields,'OC notification check interval',[5,10,15,30,60].map(i=>[String(i),i+' minutes']),String(timings.ocInterval??5));
-   make('h3','Automatic activity and priority alerts',panel);
-   const runtimeSupported=!!data.priorityDeployment&&typeof timings.activityEnabled==='boolean'&&typeof timings.overdoseEnabled==='boolean'&&typeof timings.retaliationEnabled==='boolean';
-   const runtimeControls={};
-   let activityInterval=null;
-   if(runtimeSupported){
-    make('p','Uses the existing FactionStaxx Discord channel. Urgent alerts are separate from the activity dashboard.',panel,'sx-caption');
-    for(const [k,label] of [['activityEnabled','Activity dashboard'],['overdoseEnabled','Member overdose alerts'],['retaliationEnabled','Retaliation opportunities']]){
-     const l=make('label',null,panel,'sx-field'),i=make('input',null,l);i.type='checkbox';i.checked=timings[k]===true;make('span',' '+label,l);runtimeControls[k]=i;
-    }
-    activityInterval=select(timingFields,'Activity dashboard interval',[['120','Every 2 hours (default)'],['60','Every hour']],String(timings.activityInterval??120));
-    const deployment=data.priorityDeployment;
-    const ready=key=>!timings[key+'Enabled']?'Off':!deployment[key]?'Saved - deployment switch off':!deployment.routeApproved?'Saved - channel approval required':'Saved - live delivery not verified';
-    featureCard(panel,'Overdose alert status',ready('overdose'));
-    featureCard(panel,'Retaliation alert status',ready('retaliation'));
-    make('p','Current collection interval: '+(deployment.collectionMinutes??5)+' minutes. Some retaliation windows may be missed. Saved settings do not confirm delivery.',panel,'sx-caption');
-   }else make('p','Activity and priority controls require the updated CoreStaxx backend.',panel,'sx-warn');
    make('h3','OC recruitment policy',panel);
    make('p','Minimum role checkpoint pass rate: 60%. Only available members not already assigned to an OC are eligible. Unknown CPR or item eligibility is excluded.',panel,'sx-caption');
    featureCard(panel,'Faction CPR source',data.cprSource==='native-member-reported'?'Native member sharing (no extra key)':'CPR source not updated');
