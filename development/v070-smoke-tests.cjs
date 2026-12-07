@@ -99,3 +99,15 @@ return true;
 `);
 assert(mockActions());
 console.log('PASS Action Centre collapse, visible unknowns, group counts and refresh state');
+
+// Beta 41: directory styling stays inside the open application and preserves navigation semantics.
+const directoryStyle=JSON.parse(s.match(/\/\/ Beta 41: consistent overlay headings[^\n]*\nfsUiTypography\.textContent\+=("(?:[^"\\]|\\.)*");/)[1]);
+assert(directoryStyle.split('\n').every(l=>l.startsWith('#factionstaxx-root[data-open=true] .sx-panel ')));
+for(const selector of ['.fs-ui-overlay-head>strong','.fs-ui-directory-search','.fs-ui-directory-group>h4','.fs-ui-directory-results .fs-ui-result[aria-current=page]','.fs-ui-directory-results .fs-ui-result:focus-visible'])assert(directoryStyle.includes(selector),selector);
+assert(directoryStyle.includes('grid-template-columns:minmax(0,1fr)'));
+assert(directoryStyle.includes('min-height:44px!important'));
+assert(s.includes("heading.setAttribute('role','heading');heading.setAttribute('aria-level','2')"));
+assert(s.includes("input.setAttribute('aria-label','Search FactionStaxx')"));
+assert(s.includes("results.setAttribute('aria-live','polite')"));
+assert(s.includes("if(!live()||!fsUiRouteAllowed(r))return;"));
+console.log('PASS directory scope, responsive rows, selected state, semantic heading and search safeguards');
