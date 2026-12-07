@@ -8962,6 +8962,32 @@ function renderLeadership(parent,data,auth,fresh){
    const early=field(fields,'Early warning (seconds)','number',p.warningSeconds),urgent=field(fields,'Urgent warning (seconds)','number',p.urgentSeconds);
    early.min='90';early.max='240';urgent.min='30';urgent.max='120';early.step=urgent.step='1';
    make('p','Checks run every minute, accelerating near active-chain warnings. Warning thresholds must be at least 60 seconds apart.',panel,'sx-caption');
+   const extendedPanel=make('section',null,panel,'fs-admin-block');
+   make('h3','Additional notifications',extendedPanel);
+   make('p','Faction-wide switches. Private reminders still require each member to opt in and share their resource data.',extendedPanel,'sx-caption');
+   const extendedSpecs=[
+    ['inactivityEnabled','inactivity','Member inactivity','Individual alerts after 48 hours, 5 days and 7 days. Daily briefing is separate.'],
+    ['membershipEnabled','membership','Membership changes','Members joining or leaving. Roster tracking continues when alerts are off.'],
+    ['defenceEnabled','defence','Defensive pressure','Repeated incoming defeats. Aggregate activity reports are separate.'],
+    ['capFollowupEnabled','capFollowup','Extended energy warnings','Private follow-up for repeated full-energy readings during peace.'],
+    ['finalStackingEnabled','finalStacking','Final stacking warning','Private escalation of a tight or at-risk forecast in the final six hours.']
+   ];
+   const extendedControls={};
+   for(const [k,flag,label,detail] of extendedSpecs){
+    const row=make('div',null,extendedPanel,'fs-admin-phase-row');
+    const wrap=make('div',null,row);
+    const l=make('label',null,wrap,'sx-field'),i=make('input',null,l);
+    i.type='checkbox';i.checked=timings[k]===true;i.indeterminate=typeof timings[k]!=='boolean';
+    i.disabled=typeof timings[k]!=='boolean'||typeof data.extendedDeployment?.[flag]!=='boolean';
+    make('span',' '+label,l);
+    make('p',detail,wrap,'sx-caption');
+    const state=()=>i.disabled?'Unavailable - backend update required':!i.checked?'Off':!data.extendedDeployment[flag]?'Enabled - deployment switch off':(['inactivity','membership','defence'].includes(flag)&&deployment?.routeApproved!==true)?'Enabled - channel approval required':'Enabled - delivery not verified';
+    const badge=make('span',state(),row,'sx-caption');
+    i.addEventListener('change',()=>{badge.textContent=state()+' (unsaved)';});
+    extendedControls[k]=i;
+   }
+   if(Object.values(extendedControls).some(i=>i.disabled))make('p','Unavailable controls are excluded from saving. Refresh after the backend is updated.',extendedPanel,'sx-warn');
+   const extendedValues=()=>Object.fromEntries(Object.entries(extendedControls).filter(([,i])=>!i.disabled).map(([k,i])=>[k,i.checked]));
    make('h3','Notification schedules (TCT)',panel);
    const scheduleToggles={};
    for(const [k,label] of [['briefingEnabled','Daily faction briefing'],['ocRecruitment','OC recruitment (eligible members only)'],['ocAttention','OC attention and ready timers'],['ocCompleted','OC completion results']]){
@@ -9026,7 +9052,7 @@ function renderLeadership(parent,data,auth,fresh){
     if(busy||!current())return;const w=Number(early.value),u=Number(urgent.value),c=channel.value.trim(),r=role.value.trim();
     if(!Number.isInteger(w)||!Number.isInteger(u)||w<90||w>240||u<30||u>120||w-u<60||[c,r].some(v=>v&&!/^[0-9]{15,22}$/.test(v))){status.textContent='Check warning times and Discord IDs.';return;}
     busy=true;status.textContent='Saving\u2026';
-    try{const saved=await v3('admin?view=discord','PUT',auth,{revision:data.revision,policy:{start:toggles.start.checked,warning:toggles.warning.checked,urgent:toggles.urgent.checked,warningSeconds:w,urgentSeconds:u,channel:c,role:r,...(data.timings?{timings:{briefingEnabled:scheduleToggles.briefingEnabled.checked,briefingHour:Number(briefingHour.value),briefingMinute:Number(briefingMinute.value),ocInterval:Number(ocInterval.value),ocRecruitment:scheduleToggles.ocRecruitment.checked,ocAttention:scheduleToggles.ocAttention.checked,ocCompleted:scheduleToggles.ocCompleted.checked,...(runtimeSupported?{activityEnabled:runtimeControls.activityEnabled.checked,activityInterval:Number(activityInterval.value),overdoseEnabled:runtimeControls.overdoseEnabled.checked,retaliationEnabled:runtimeControls.retaliationEnabled.checked}:{})}}:{})}});if(!current())return;if(!saved?.saved)throw Error(saved?.error||'Save not confirmed');await load();if(current())status.textContent='Notification settings saved.';}
+    try{const saved=await v3('admin?view=discord','PUT',auth,{revision:data.revision,policy:{start:toggles.start.checked,warning:toggles.warning.checked,urgent:toggles.urgent.checked,warningSeconds:w,urgentSeconds:u,channel:c,role:r,...(data.timings?{timings:{briefingEnabled:scheduleToggles.briefingEnabled.checked,briefingHour:Number(briefingHour.value),briefingMinute:Number(briefingMinute.value),ocInterval:Number(ocInterval.value),ocRecruitment:scheduleToggles.ocRecruitment.checked,ocAttention:scheduleToggles.ocAttention.checked,ocCompleted:scheduleToggles.ocCompleted.checked,...(runtimeSupported?{activityEnabled:runtimeControls.activityEnabled.checked,activityInterval:Number(activityInterval.value),overdoseEnabled:runtimeControls.overdoseEnabled.checked,retaliationEnabled:runtimeControls.retaliationEnabled.checked}:{}),...extendedValues()}}:{})}});if(!current())return;if(!saved?.saved)throw Error(saved?.error||'Save not confirmed');await load();if(current())status.textContent='Notification settings saved.';}
     catch(e){if(current())status.textContent=e.message||'Unable to save settings';}finally{busy=false;}
    },'sx-primary');
   }
