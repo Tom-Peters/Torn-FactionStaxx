@@ -116,7 +116,7 @@ console.log('PASS directory scope, responsive rows, selected state, semantic hea
 const quickSource=extract('function fsUiQuickRoutes(', 'function fsUiPaintNav(');
 const quickRoutes=new Function('fsUiAllowed','innerCircleMember','verified',quickSource+';return fsUiQuickRoutes();');
 let allowed=new Set(['objectives','my_oc','development','seasonal','competitions','personal']);
-assert.equal(quickRoutes(k=>allowed.has(k),()=>false,{}).join(','),'objectives,my_oc,development,seasonal');
+assert.equal(quickRoutes(k=>allowed.has(k),()=>false,{}).join(','),'personal,objectives,my_oc,development');
 allowed=new Set(['@war','personal','stats_all','competitions','my_oc','objectives']);
 assert.equal(quickRoutes(k=>allowed.has(k),()=>true,{}).join(','),'@war,personal,stats_all,competitions');
 assert.equal(quickRoutes(()=>false,()=>false,{}).length,0);
@@ -141,3 +141,11 @@ const homeStyle=JSON.parse(s.match(/\/\/ Beta 42: action-first home[^\n]*\nfsUiT
 assert(homeStyle.split('\n').every(l=>l.startsWith('#factionstaxx-root[data-open=true] .sx-panel ')));
 assert(homeStyle.includes('min-height:64px!important'));
 console.log('PASS home shortcut ordering, direct Action Centre, permission rechecks and scoped styling');
+
+// Beta 43: maintain personal activity access while war remains the highest priority.
+allowed=new Set(['personal','leaderboard','objectives','development']);
+assert.equal(quickRoutes(k=>allowed.has(k),()=>false,{}).join(','),'personal,objectives,development,leaderboard');
+const workspaceStyle=JSON.parse(s.match(/\/\/ Beta 43: flat shared workspace headings[^\n]*\nfsUiTypography\.textContent\+=("(?:[^"\\]|\\.)*");/)[1]);
+assert(workspaceStyle.split('\n').every(l=>l.startsWith('#factionstaxx-root[data-open=true] .sx-panel ')));
+for(const token of ['.fs-workspace-toolbar>[role=heading]','.fs-toolbar-actions>button','.fs-ui-workspace-picker>select','[aria-current=page]',':focus-visible','min-height:44px!important','min-width:0'])assert(workspaceStyle.includes(token),token);
+console.log('PASS restored personal shortcut and scoped responsive workspace controls');
