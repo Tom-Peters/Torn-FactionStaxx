@@ -10,7 +10,7 @@ const fsUiGroups=[
  ['Management',['manage_faction','case_management','@settings']]
 ];
 const fsUiLabels={'@home':'Command Centre','@war':'War workspace','@settings':'Account & integrations','@event_archive':'Seasonal event archive',circle_home:'Faction overview',objectives:'Today',stats_all:'Members',circle_member:'Member profile',personal:'My activity',leaderboard:'Rankings',reports:'Combat history',development:'My growth',circle_development:'Growth & review',my_oc:'My OC',circle_oc:'OC intelligence',circle_resources:'Resources',competitions:'Competitions',seasonal:'Christmas Town',circle_summary:'Faction reports',war_history:'War archive & comparisons',manage_faction:'Faction management',case_management:'Cases'};
-let fsUiRoute=null,fsUiStack=[],fsUiRecent=[],fsUiIndex=new Map(),fsUiOwner=null,fsUiOverlay=null,fsUiMarker=null,fsUiURL=null,fsUiSerial=0,fsUiPhaseSeen=null;
+let fsUiRoute=null,fsUiStack=[],fsUiRecent=[],fsUiIndex=new Map(),fsUiOwner=null,fsUiOverlay=null,fsUiMarker=null,fsUiURL=null,fsUiSerial=0,fsUiPhaseSeen=null,fsUiOverlayReturn=null;
 const fsUiValid=()=>!panel.hidden&&!document.hidden&&!!session?.token&&session.expires>Date.now()&&!!verified&&verified.id===identity?.id;
 function fsUiAllowed(k){
  if(!fsUiValid())return false;
@@ -38,11 +38,12 @@ function fsUiLanding(prior){
 function fsUiPhaseLabel(w=verified?.war){
  const mode=warMode(w);return mode==='preparing'?'War preparation':mode==='stacking'?'War stacking':mode==='war'?'Ranked war':phaseName(w?.phase);
 }
-function fsUiCloseOverlay(){if(!fsUiOverlay)return false;fsUiOverlay.remove();fsUiOverlay=null;return true;}
-function fsUiReset(){fsUiActionCache.clear();fsUiActionPending.clear();fsUiRoute=null;fsUiStack=[];fsUiRecent=[];fsUiIndex.clear();fsUiOwner=null;fsUiPhaseSeen=null;fsUiSerial++;fsUiCloseOverlay();}
+function fsUiCloseOverlay(restoreFocus=true){if(!fsUiOverlay)return false;const target=fsUiOverlayReturn;fsUiOverlay.remove();fsUiOverlay=null;fsUiOverlayReturn=null;if(restoreFocus&&target?.isConnected&&!panel.hidden)target.focus?.({preventScroll:true});return true;}
+function fsUiReset(){fsUiActionCache.clear();fsUiActionPending.clear();fsUiRoute=null;fsUiStack=[];fsUiRecent=[];fsUiIndex.clear();fsUiOwner=null;fsUiPhaseSeen=null;fsUiSerial++;fsUiCloseOverlay(false);}
 function fsUiSyncOwner(){const owner=fsUiValid()?accessSignature(verified)+'|'+connectionEpoch:null;if(owner!==fsUiOwner){fsUiReset();fsUiOwner=owner;}}
 function fsUiGroup(k){return fsUiGroups.find(g=>g[1].includes(k))?.[0]||'Home';}
 function fsUiOptions(){return fsUiGroups.map(([n,keys])=>[n,keys.filter(fsUiAllowed)]).filter(([n,keys])=>n==='Home'||keys.length);}
+function fsUiCombatId(value){const v=String(value??'').trim();return /^[1-9][0-9]{0,9}$/.test(v)?Number(v):null;}
 function fsUiSame(a,b){return !!(a&&b&&a.key===b.key&&String(a.id??'')===String(b.id??'')&&String(a.tab??'')===String(b.tab??''));}
 const fsUiActionCache=new Map(),fsUiActionPending=new Map();
 function fsUiOcPreferences(){return fsViewState('ui-oc-filters',()=>({query:'',participation:'all',historySort:'completed',roleSort:'lastAt',historyReverse:false,roleReverse:false}));}
@@ -54,6 +55,7 @@ function fsUiSnapshot(){
  const r={...fsUiRoute,scroll:panel.scrollTop,memberDays:circleMemberDays,memberFrom:circleMemberFrom,combat:intelPlayer,war:fsUiRoute.key==='@war'&&warWorkspaceSelection?{...warWorkspaceSelection,views:{...warWorkspaceSelection.views}}:null};
  if(r.key==='circle_member'&&validId(Number(r.id))){const p=fsUiMemberPrefs(r.id);r.tab=p.tab;r.timelineType=p.timelineType||'all';}
  if(r.key==='stats_all'){const p=fsUiRosterPrefs();Object.assign(r,{rosterDays,rosterActivityView,rosterQueries:{...circleRosterQueries},rosterPrefs:{...p,expanded:new Set(p.expanded)}});}
+ if(r.key==='reports')r.id=fsUiCombatId(intelPlayer);
  if(r.key==='circle_summary')r.circleSummaryPeriod=circleSummaryPeriod;
  if(r.key==='personal')Object.assign(r,{historyDays,historyYesterday});
  if(r.key==='objectives')r.objectivePeriod=objectivePeriod;
@@ -148,8 +150,14 @@ function fsUiLoadSearchRecords(live,draw,note){
  void Promise.allSettled(tasks).then(results=>{if(valid()){note.textContent=results.some(x=>x.status==='rejected')?'Some records unavailable; available tools and records are shown.':'Search available tools and records.';draw();}});
 }
 
-function fsUiName(r){const e=r.id!=null?fsUiIndex.get(r.key+':'+r.id):null;return e&&Date.now()-e.at<300000?e.name:fsUiLabels[r.key]||r.key;}
-function fsUiOpenOverlay(title){fsUiCloseOverlay();const o=make('section',null,featureTabs,'fs-ui-overlay sx-card');fsUiOverlay=o;o.setAttribute('role','region');o.setAttribute('aria-label',title);const h=make('div',null,o,'sx-row fs-ui-overlay-head');make('strong',title,h);const close=button('Close',h,fsUiCloseOverlay);close.focus({preventScroll:true});return o;}
+function fsUiName(r,now=Date.now()){
+ const e=r.id!=null?fsUiIndex.get(r.key+':'+r.id):null,member=r.id!=null&&['reports','circle_development','case_management'].includes(r.key)?fsUiIndex.get('circle_member:'+r.id):null;
+ const label=fsUiLabels[r.key]||r.key;
+ if(member&&now-member.at<300000&&fsUiAllowed('circle_member'))return label+' / '+member.name;
+ if(e&&now-e.at<300000&&fsUiAllowed(r.key))return e.name;
+ return r.id!=null&&['reports','circle_development','case_management','circle_member'].includes(r.key)?label+' / #'+r.id:label;
+}
+function fsUiOpenOverlay(title){const previous=fsUiOverlay?fsUiOverlayReturn:document.activeElement;fsUiCloseOverlay(false);fsUiOverlayReturn=previous;const o=make('section',null,featureTabs,'fs-ui-overlay sx-card');fsUiOverlay=o;o.setAttribute('role','region');o.setAttribute('aria-label',title);const h=make('div',null,o,'sx-row fs-ui-overlay-head');make('strong',title,h);const close=button('Close',h,()=>fsUiCloseOverlay());close.focus({preventScroll:true});return o;}
 
 function fsUiStatus(parent,state,title,detail,retry=null){
  const card=make('section',null,parent,'fs-ui-status');card.dataset.state=state;
@@ -194,7 +202,7 @@ function fsUiSearchMatches(query,now=Date.now()){
  if(!words.length)return [];
  const tools=fsUiSearchTools(),records=[...fsUiIndex.values()].filter(r=>now-r.at<300000&&fsUiAllowed(r.key));
  const rows=[...tools,...records].map((r,i)=>{
-  const label=(r.label||fsUiName(r)).toLowerCase(),id=String(r.id??''),aliases=r.id==null?(r.aliases||fsUiSearchAliases[r.key]||''):'',hay=[label,fsUiGroup(r.key),id,aliases].join(' ').toLowerCase();
+  const label=(r.label||fsUiName(r,now)).toLowerCase(),id=String(r.id??''),aliases=r.id==null?(r.aliases||fsUiSearchAliases[r.key]||''):'',hay=[label,fsUiGroup(r.key),id,aliases].join(' ').toLowerCase();
   const score=words.every(w=>hay.includes(w))?words.reduce((n,w)=>n+(id===w?12:label===w?10:label.startsWith(w)?6:label.includes(w)?4:1),0):-1;
   return {r,score,i};
  }).filter(x=>x.score>=0).sort((a,b)=>b.score-a.score||a.i-b.i);
@@ -209,13 +217,13 @@ function fsUiSearch(){
   if(!live())return;results.replaceChildren();const q=input.value.trim(),rows=q?fsUiSearchMatches(q):fsUiRecent.filter(fsUiRouteAllowed);
   make('p',q?rows.length+' matches':'Recently viewed',results,'sx-caption');
   for(const r of rows.slice(0,30)){
-   const b=button(null,results,()=>{if(!live()||!fsUiAllowed(r.key))return;if(r.key==='circle_member'&&r.id!=null)fsUiPreview(r.id,fsUiName(r));else void fsUiGo(r)},'fs-ui-result');
+   const b=button(null,results,()=>{if(!live()||!fsUiRouteAllowed(r))return;if(r.key==='circle_member'&&r.id!=null)fsUiPreview(r.id,fsUiName(r));else void fsUiGo(r)},'fs-ui-result');
    make('strong',r.label||fsUiName(r),b);make('small',fsUiGroup(r.key)+(r.id!=null?' / Record':' / Tool'),b,'sx-caption');
   }
-  if(!rows.length)fsUiStatus(results,'empty',q?'No matches':'No recent pages',q?'Try a player ID, shorter name or another search term.':'Search to find a tool or record.');
+  if(!rows.length){if(q&&pending)fsUiStatus(results,'loading','Checking available records','More results may appear when the authorised lookup completes.');else fsUiStatus(results,'empty',q?'No matches':'No recent pages',q?'Try a player ID, shorter name or another search term.':'Search to find a tool or record.');}
   if(rows.length>30)make('p','Showing 30 of '+rows.length+'. Refine your search to narrow results.',results,'sx-caption');
  }
- let requested=false;input.oninput=()=>{draw();if(!requested&&input.value.trim().length>=2){requested=true;fsUiLoadSearchRecords(live,draw,note);}};draw();input.addEventListener('keydown',e=>{if(e.key==='Enter'&&live()){const first=results.querySelector('button');if(first){e.preventDefault();first.click();}}});input.focus();
+ let requested=false,pending=false;input.oninput=()=>{if(!requested&&input.value.trim().length>=2){requested=true;pending=true;fsUiLoadSearchRecords(live,()=>{pending=false;draw();},note);}draw();};draw();input.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key==='ArrowDown')&&live()){const first=results.querySelector('button');if(first){e.preventDefault();if(e.key==='Enter')first.click();else first.focus();}}});input.focus();
 }
 
 function fsUiActionSourceAllowed(key){return key==='discord-personal'?fsUiAllowed('@settings'):fsUiAllowed(key);}
@@ -314,7 +322,7 @@ function fsUiShowRelated(){
  for(const r of routes){const b=button(null,o,()=>{if(fsUiOverlay===o&&fsUiAllowed(r.key))void fsUiGo(r)},'fs-ui-result');make('strong',fsUiRelatedLabel(r),b);make('small',fsUiGroup(r.key),b,'sx-caption');}
 }
 function fsUiPaintNav(){
- fsUiPhaseSeen=fsUiPhaseKey();fsUiCloseOverlay();featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.dataset.fsUiSeasonal=String(fsUiAllowed('seasonal'));featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
+ fsUiPhaseSeen=fsUiPhaseKey();fsUiCloseOverlay(false);featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.dataset.fsUiSeasonal=String(fsUiAllowed('seasonal'));featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
  const tools=make('div',null,featureTabs,'fs-ui-tools');const back=button('Back',tools,fsUiBack);back.setAttribute('aria-label','Back within FactionStaxx');const search=button('Search',tools,fsUiSearch);fsControlIcon(search,'search');button('Actions',tools,()=>fsUiActions());if(fsUiRelatedRoutes(fsUiRoute).length)button('Related',tools,fsUiShowRelated);
  const group=fsUiGroup(fsUiRoute?.key),bar=make('nav',null,featureTabs,'fs-ui-primary');bar.setAttribute('aria-label','Main navigation');
  for(const [name,keys] of fsUiOptions()){const b=button(name,bar,()=>void fsUiGo({key:name==='Home'?'@home':keys[0]}));b.setAttribute('aria-pressed',String(group===name));if(group===name)b.setAttribute('aria-current','true');}
@@ -357,7 +365,7 @@ function fsUiDrawHome(){
 async function fsUiGo(r,restore=false,force=false){
  fsUiSyncOwner();if(!fsUiRouteAllowed(r))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
  if(k==='circle_member'){circleMemberId=validId(Number(r.id))?Number(r.id):null;if(restore){circleMemberDays=r.memberDays||7;circleMemberFrom=r.memberFrom||'stats_all';}}
- if(k==='reports')intelPlayer=restore?(r.combat||''):r.id!=null?String(r.id):'';
+ if(k==='reports')intelPlayer=String(fsUiCombatId(restore?(r.combat??r.id):r.id)??'');
  if(restore){if(k==='stats_all'){rosterDays=r.rosterDays??rosterDays;rosterActivityView=r.rosterActivityView??rosterActivityView;}if(k==='circle_summary')circleSummaryPeriod=r.circleSummaryPeriod??circleSummaryPeriod;if(k==='personal'){historyDays=r.historyDays??historyDays;historyYesterday=r.historyYesterday??historyYesterday;}if(k==='objectives')objectivePeriod=r.objectivePeriod??objectivePeriod;if(k==='leaderboard')rankPeriod=r.rankPeriod??rankPeriod;if(k==='circle_oc')ocDays=r.ocDays??ocDays;if(k==='circle_resources')resourcePeriod=r.resourcePeriod??resourcePeriod;if(k==='circle_development'){circleReviewMode=r.circleReviewMode??circleReviewMode;circleReviewQuery=r.circleReviewQuery??circleReviewQuery;circleReviewSort=r.circleReviewSort??circleReviewSort;circleReviewLayout=r.circleReviewLayout??circleReviewLayout;circleReviewReverse=r.circleReviewReverse??circleReviewReverse;}if(k==='case_management'){caseFilter=r.caseFilter??caseFilter;caseQuery=r.caseQuery??caseQuery;}}
  if(k==='manage_faction'&&r.tab)fsViewState('leadership-tab',()=>({tab:'Home'})).tab=r.tab;
  if(k==='circle_member'&&validId(circleMemberId)){const p=fsUiMemberPrefs(circleMemberId);if(r.tab)p.tab=r.tab;if(restore)p.timelineType=r.timelineType||'all';}
