@@ -129,7 +129,8 @@ test('weekly report preserves missing counts and does not hide excluded days',()
  const make=(tag,text,parent,cls)=>{const n={tag,text,cls,style:{},children:[]};if(parent)parent.children.push(n);return n};
  const fmt=n=>Number.isFinite(n)?String(n):'unknown';
  const helpers=source.slice(source.indexOf('function fsVisualDetails('),source.indexOf('\n',source.indexOf('function fsVisualDetails(')));
- const render=new Function('make','fmt','stamp',helpers+'\n'+fn+'return renderWeeklySummary')(make,fmt,n=>new Date(n).toISOString());
+ const explanation=source.includes('function fsUiExplain(')?source.slice(source.indexOf('function fsUiExplain('),source.indexOf('function fsReadableNotes(')):' ';
+ const render=new Function('make','fmt','stamp',helpers+'\n'+explanation+'\n'+fn+'return renderWeeklySummary')(make,fmt,n=>new Date(n).toISOString());
  const card=render(make('div'),{week:{start:0,end:604800000}},[{name:'Missing',weekly:{}},{name:'Review',weekly:{met:1,missed:2,unknown:1,unverified:1,excluded:3}}]);
  const roster=card.children.find(c=>c.tag==='details');assert.ok(roster);const table=roster.children.find(c=>c.tag==='table');const rows=table.children.find(c=>c.tag==='tbody').children;
  assert.deepEqual(rows[0].children.map(c=>c.text),['Review','1','2','2','3']);
