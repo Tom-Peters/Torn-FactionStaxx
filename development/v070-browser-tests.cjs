@@ -8,7 +8,7 @@ const {chromium}=require('playwright');
 const source=fs.readFileSync(path.join(__dirname,'FactionStaxx-0.7.0-candidate.js'),'utf8');
 function extract(a,b){const i=source.indexOf(a),j=source.indexOf(b,i+1);assert(i>=0&&j>i,'Missing candidate section '+a);return source.slice(i,j);}
 const shell=extract('// FactionStaxx 0.7.0 candidate UI shell.','function canViewWarReadiness(member){');
-const permissions=extract('function allowedFeature(k){','function openCircleMember(')+extract('function canViewWarReadiness(member){','function renderStackingCommand(');
+const permissions=extract('function allowedFeature(k){','function openCircleMember(')+extract('function canViewWarReadiness(member){','function renderStackingCommand(')+extract('function innerCircleMember(member){','function innerCircleStart(')+extract('function warMode(w,now=Date.now()){','function freshWarResources(');
 const styles={};
 for(const m of source.matchAll(/(fsUiSkin|fsUiBeta\d+Style)\.textContent\s*(\+?=)\s*("(?:\\.|[^"\\])*")/g)){
  styles[m[1]]=(m[2]==='+='?(styles[m[1]]||''):'')+JSON.parse(m[3]);
@@ -18,12 +18,12 @@ const css=['fsUiSkin',...Object.keys(styles).filter(k=>k!=='fsUiSkin')].map(k=>s
 const fixture=[
 "const root=document.querySelector('#factionstaxx-root'),panel=root.querySelector('.sx-panel'),featureTabs=panel.querySelector('#tabs'),featureBody=panel.querySelector('#workspace'),featureHost=panel.querySelector('#host');",
 "const identity={id:123,member:true},identityBox={hidden:true},nav={hidden:false},notices={hidden:false},ordersBox={hidden:false};",
-"let verified,session={token:'fixture-only',expires:Date.now()+600000},connectionEpoch=1,warActive=false;",
-"const accessSignature=x=>JSON.stringify([x?.id,x?.groups,x?.permissions]),validId=x=>Number.isInteger(x)&&x>0,warWorkspaceActive=()=>warActive,innerCircleMember=m=>m.groups.some(g=>g==='inner_circle'||g==='leadership'),fsSeasonalAllowed=()=>!warActive,showAccountSettings=v=>identityBox.hidden=!v,fmt=String;",
+"let verified,session={token:'fixture-only',expires:Date.now()+600000},connectionEpoch=1;",
+"const accessSignature=x=>JSON.stringify([x?.id,x?.groups,x?.permissions]),validId=x=>Number.isInteger(x)&&x>0,fsSeasonalAllowed=()=>!warWorkspaceActive(),showAccountSettings=v=>identityBox.hidden=!v,fmt=String;",
 "let circleMemberDays=7,circleMemberFrom='stats_all',intelPlayer='',warWorkspaceSelection=null,rosterDays=7,rosterActivityView=false,historyDays=1,historyYesterday=false,objectivePeriod='today',rankPeriod='today',circleSummaryPeriod=7,ocDays=7,resourcePeriod=1,circleReviewMode='all',circleReviewQuery='',circleReviewSort='attention',circleReviewLayout='cards',circleReviewReverse=false,caseFilter='all',caseQuery='',ocView='readiness';",
 "let usualWarView=true,warViewNodes=null,warReadinessView=null,featureEpoch=0,activeFeature=null;",
 "const circleRosterQueries={details:'',activity:''},prefs=new Map(),fsViewState=(k,f)=>{if(!prefs.has(k))prefs.set(k,f());return prefs.get(k)},fsSeasonalContext=()=>({event:{year:2026}});",
-"const warMode=w=>w?.mode||(warActive?'war':'normal'),phaseName=p=>p||'Unknown',phaseCountdown=()=>'',warTime=()=> '1h';",
+"const phaseName=p=>p||'Unknown',phaseCountdown=()=>'';",
 "const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;if(parent)parent.append(n);return n;};",
 "const button=(txt,parent,fn,cls)=>{const b=make('button',txt,parent,cls);b.type='button';b.onclick=fn;return b;};",
 "function fsControlIcon(){} function addNavigationIcon(){} function fsSearchControl(){}",
@@ -34,7 +34,7 @@ permissions,shell,
 "fsUiDrawHome=()=>{featureBody.textContent='Command Centre';};",
 "fsUiLoadSearchRecords=(live,draw)=>{if(live())draw();};",
 "window.addEventListener('popstate',fsUiPop);",
-"window.fixture={setRole:(groups,grants,active=false)=>{verified={id:123,groups,permissions:grants,competitionsEnabled:true,war:{warId:7,opponentId:9,mode:active?'war':'normal'}};warActive=active;fsUiSyncOwner();return fsUiGo(fsUiLanding(null),true);},openHistory:fsUiEnterHistory,route:()=>fsUiRoute?.key,allowed:fsUiAllowed,seed:()=>fsUiIndexRows('circle_member',[{id:987,name:'Private Fixture Member'}]),matches:q=>fsUiSearchMatches(q),stack:()=>fsUiStack.length,marker:()=>fsUiMarker};"
+"window.fixture={setRole:(groups,grants,active=false)=>{verified={id:123,groups,permissions:grants,competitionsEnabled:true,war:{warId:7,opponentId:9,phase:active?'war':'recovery'}};fsUiSyncOwner();return fsUiGo(fsUiLanding(null),true);},openHistory:fsUiEnterHistory,route:()=>fsUiRoute?.key,allowed:fsUiAllowed,seed:()=>fsUiIndexRows('circle_member',[{id:987,name:'Private Fixture Member'}]),matches:q=>fsUiSearchMatches(q),stack:()=>fsUiStack.length,marker:()=>fsUiMarker,go:r=>fsUiGo(r),phase:(phase,startAt,warId=7)=>{verified.war={warId,opponentId:9,phase,startAt};return fsUiTickPhase();}};"
 ].join('\n');
 async function run(){
  const browser=await chromium.launch({headless:true});
@@ -48,7 +48,7 @@ async function run(){
   await page.addStyleTag({content:css});await page.addScriptTag({content:fixture});
   const common=['personal','leaderboard','objectives','development'];
   const grants=[...common,'war','stats_all','activity_all','reports','review','targets','manage_faction','case_management'];
-  const roles=[['Member',[],common,false],['Skull',['black_skulls'],[...common,'war'],true],['Officer',['officer'],[...common,'war','reports'],true],['Inner Circle',['inner_circle'],grants,true],['Leadership',['leadership'],grants,false]];
+  const roles=[['Member',[],common,false],['Skull',['black_skulls'],[...common,'war'],true],['Officer',['officer'],[...common,'war','reports'],true],['Inner Circle',['inner_circle'],grants,true],['Leadership',['leadership','inner_circle'],grants,false]];
   for(const [name,groups,p,active] of roles){
    await page.evaluate(([g,p,a])=>window.fixture.setRole(g,p,a),[groups,p,active]);
    const privateAllowed=await page.evaluate(()=>window.fixture.allowed('circle_member'));
@@ -60,6 +60,15 @@ async function run(){
    }
    const overflow=await page.locator('.fs-ui-nav').evaluate(n=>n.scrollWidth-n.clientWidth);
    assert(overflow<=2,name+' navigation overflows '+overflow+'px');
+  }
+  // Leadership alone must not imply Inner Circle membership in the existing access policy.
+  await page.evaluate(p=>window.fixture.setRole(['leadership'],p,false),grants);
+  assert.equal(await page.evaluate(()=>window.fixture.allowed('circle_member')),false,'leadership without inner_circle grant');
+  await page.evaluate(p=>window.fixture.setRole(['leadership','inner_circle'],p,false),grants);
+  for(const [phase,hours,expected] of [['preparation',72,'@war'],['preparation',12,'@war'],['war',0,'@war'],['recovery',0,'@home']]){
+   await page.evaluate(([p,h])=>{window.fixture.phase(p,Date.now()+h*3600000);if(p!=='recovery')return window.fixture.go({key:'@war'});},[phase,hours]);
+   await page.waitForFunction(r=>window.fixture.route()===r,expected);
+   assert.equal(await page.evaluate(()=>window.fixture.allowed('@war')),phase!=='recovery','verified phase '+phase);
   }
   await page.evaluate(()=>window.fixture.seed());
   assert.equal(await page.evaluate(()=>window.fixture.matches('Private Fixture Member').length),1);

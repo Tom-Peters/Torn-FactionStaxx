@@ -37,7 +37,8 @@ jobs:
 
   candidate-browser:
     name: v0.7.0 candidate Chromium navigation
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 supports Ubuntu 24.04, not the newer ubuntu-latest image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
