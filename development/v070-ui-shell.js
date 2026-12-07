@@ -40,6 +40,7 @@ function fsUiSnapshot(){
  if(r.key==='circle_resources')r.resourcePeriod=resourcePeriod;
  if(r.key==='circle_development')Object.assign(r,{circleReviewMode,circleReviewQuery,circleReviewSort,circleReviewLayout,circleReviewReverse});
  if(r.key==='case_management')Object.assign(r,{caseFilter,caseQuery});
+ if(r.key==='manage_faction')r.tab=fsViewState('leadership-tab',()=>({tab:'Home'})).tab;
  if(r.key==='competitions'){const p=fsViewState('competition-tab',()=>({tab:'overview',id:null}));r.tab=p.tab;r.id=p.tab==='history'?p.archiveId??null:p.id;r.historyQuery=p.historyQuery||'';}
  if(r.key==='seasonal')r.tab=fsViewState('christmas-workspace',()=>({view:'overview',year:fsSeasonalContext().event.year})).view;
  if(r.key==='circle_oc'){r.tab=ocView;r.ocFilters={...fsUiOcPreferences()};}
@@ -70,7 +71,7 @@ function fsUiPop(){
  if(remain&&!panel.hidden&&fsUiMarker){try{history.pushState({...((history.state&&typeof history.state==='object'&&!Array.isArray(history.state))?history.state:{}),__factionStaxxUI:fsUiMarker},'',fsUiURL)}catch{fsUiMarker=null}}
 }
 function fsUiRecord(r,restore){
- if(!restore&&!fsUiSame(fsUiRoute,r)){const old=fsUiSnapshot();if(old){fsUiStack.push(old);if(fsUiStack.length>40)fsUiStack.shift()}}
+ if(!restore){const old=fsUiSnapshot();if(old&&!fsUiSame(old,r)){fsUiStack.push(old);if(fsUiStack.length>40)fsUiStack.shift()}}
  fsUiRoute={key:r.key,id:r.id??null,tab:r.tab??null};
  if(r.key!=='@home')fsUiRecent=[fsUiRoute,...fsUiRecent.filter(x=>!fsUiSame(x,fsUiRoute))].slice(0,12);
 }
@@ -126,7 +127,7 @@ function fsUiLoadSearchRecords(live,draw,note){
 }
 
 function fsUiName(r){const e=r.id!=null?fsUiIndex.get(r.key+':'+r.id):null;return e&&Date.now()-e.at<300000?e.name:fsUiLabels[r.key]||r.key;}
-function fsUiOpenOverlay(title){fsUiCloseOverlay();const o=make('section',null,featureTabs,'fs-ui-overlay sx-card');fsUiOverlay=o;const h=make('div',null,o,'sx-row');make('strong',title,h);button('Close',h,fsUiCloseOverlay);return o;}
+function fsUiOpenOverlay(title){fsUiCloseOverlay();const o=make('section',null,featureTabs,'fs-ui-overlay sx-card');fsUiOverlay=o;o.setAttribute('role','region');o.setAttribute('aria-label',title);const h=make('div',null,o,'sx-row fs-ui-overlay-head');make('strong',title,h);const close=button('Close',h,fsUiCloseOverlay);close.focus({preventScroll:true});return o;}
 
 function fsUiMemberLink(parent,id,name,fresh,label=null){
  const m=fsUiIndex.get('circle_member:'+String(id));
@@ -230,7 +231,7 @@ function fsUiActions(parent){
  function visible(row){return fsUiAllowed(row[3])&&(!row[6]||(['inner_circle','leadership'].some(g=>verified.groups?.includes(g))&&['reports','targets'].every(p=>verified.permissions?.includes(p))&&(!fsUiActionCache.has('competitions')||fsUiActionCache.get('competitions').model['comp-prizes'])));}
  function draw(){
   if(!live())return;body.replaceChildren();
-  for(const row of defs.filter(visible)){const [id,label,source,key,prepare,tab]=row,v=source?fsUiActionValue(source,id):null,b=button(null,body,()=>{if(!live()||!visible(row))return;prepare?.();void fsUiGo({key,tab})},'fs-ui-action-row');const left=make('span',null,b);make('strong',label,left);if(v?.note)make('small',v.note,left,'sx-caption');make('strong',source?(Number.isFinite(v?.n)?(id==='discord'?(v.n?'Link':'Linked'):fmt(v.n)):loading?'...':'Unknown'):'Open',b,source&&v?.n>0?'sx-warn':'sx-caption');}
+  for(const row of defs.filter(visible)){const [id,label,source,key,prepare,tab]=row,v=source?fsUiActionValue(source,id):null,b=button(null,body,()=>{if(!live()||!visible(row))return;void fsUiGo({key,tab,prepare})},'fs-ui-action-row');const left=make('span',null,b);make('strong',label,left);if(v?.note)make('small',v.note,left,'sx-caption');make('strong',source?(Number.isFinite(v?.n)?(id==='discord'?(v.n?'Link':'Linked'):fmt(v.n)):loading?'...':'Unknown'):'Open',b,source&&v?.n>0?'sx-warn':'sx-caption');}
  }
  const refresh=button('Refresh action counts',controls,()=>void load(true));
  async function load(force=false){if(!live()||loading)return;loading=true;refresh.disabled=true;draw();status.textContent='Checking authorised action sources...';const sources=[...new Set(defs.filter(visible).map(r=>r[2]).filter(Boolean))];const results=await Promise.allSettled(sources.map(k=>fsUiReadActionSource(k,force)));if(!live())return;loading=false;refresh.disabled=false;status.textContent=results.some(x=>x.status==='rejected')?'Some sources unavailable. Unknown is not zero.':'Checked '+new Date().toISOString().slice(11,16)+' TCT. Counts reflect captured evidence.';draw();}
@@ -240,7 +241,7 @@ function fsUiActions(parent){
 
 function fsUiPaintNav(){
  fsUiCloseOverlay();featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.dataset.fsUiSeasonal=String(fsUiAllowed('seasonal'));featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
- const tools=make('div',null,featureTabs,'fs-ui-tools');button('Back',tools,fsUiBack);button('Search',tools,fsUiSearch);button('Actions',tools,()=>fsUiActions());button('Settings',tools,()=>void fsUiGo({key:'@settings'}));
+ const tools=make('div',null,featureTabs,'fs-ui-tools');button('Back',tools,fsUiBack);button('Search',tools,fsUiSearch);button('Actions',tools,()=>fsUiActions());
  const group=fsUiGroup(fsUiRoute?.key),bar=make('nav',null,featureTabs,'fs-ui-primary');bar.setAttribute('aria-label','Main navigation');
  for(const [name,keys] of fsUiOptions()){const b=button(name,bar,()=>void fsUiGo({key:name==='Home'?'@home':keys[0]}));b.setAttribute('aria-pressed',String(group===name));if(group===name)b.setAttribute('aria-current','true');}
  const sub=make('nav',null,featureTabs,'fs-ui-secondary');sub.setAttribute('aria-label','Workspace navigation');
@@ -257,10 +258,11 @@ function fsUiDrawHome(){
  for(const key of ['circle_home','objectives'])if(fsUiAllowed(key))button(fsUiLabels[key],featureBody,()=>void fsUiGo({key}),'sx-primary');
 }
 async function fsUiGo(r,restore=false,force=false){
- fsUiSyncOwner();if(!fsUiAllowed(r.key))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);
+ fsUiSyncOwner();if(!fsUiAllowed(r.key))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore)r.prepare?.();
  if(k==='circle_member'){circleMemberId=validId(Number(r.id))?Number(r.id):null;if(restore){circleMemberDays=r.memberDays||7;circleMemberFrom=r.memberFrom||'stats_all';}}
  if(k==='reports')intelPlayer=restore?(r.combat||''):r.id!=null?String(r.id):'';
  if(restore){if(k==='stats_all'){rosterDays=r.rosterDays??rosterDays;rosterActivityView=r.rosterActivityView??rosterActivityView;}if(k==='circle_summary')circleSummaryPeriod=r.circleSummaryPeriod??circleSummaryPeriod;if(k==='personal'){historyDays=r.historyDays??historyDays;historyYesterday=r.historyYesterday??historyYesterday;}if(k==='objectives')objectivePeriod=r.objectivePeriod??objectivePeriod;if(k==='leaderboard')rankPeriod=r.rankPeriod??rankPeriod;if(k==='circle_oc')ocDays=r.ocDays??ocDays;if(k==='circle_resources')resourcePeriod=r.resourcePeriod??resourcePeriod;if(k==='circle_development'){circleReviewMode=r.circleReviewMode??circleReviewMode;circleReviewQuery=r.circleReviewQuery??circleReviewQuery;circleReviewSort=r.circleReviewSort??circleReviewSort;circleReviewLayout=r.circleReviewLayout??circleReviewLayout;circleReviewReverse=r.circleReviewReverse??circleReviewReverse;}if(k==='case_management'){caseFilter=r.caseFilter??caseFilter;caseQuery=r.caseQuery??caseQuery;}}
+ if(k==='manage_faction'&&r.tab)fsViewState('leadership-tab',()=>({tab:'Home'})).tab=r.tab;
  if(k==='circle_member'&&r.tab)fsViewState('ui-member-view:'+circleMemberId,()=>({tab:'overview'})).tab=r.tab;
  if(k==='competitions'&&r.tab){const p=fsViewState('competition-tab',()=>({tab:'overview',id:null}));p.tab=r.tab;if(r.tab==='history'){p.archiveId=r.id??null;p.historyQuery=r.historyQuery??'';}else p.id=r.id??null;}
  if(k==='seasonal'&&r.tab)fsViewState('christmas-workspace',()=>({view:'overview',year:fsSeasonalContext().event.year})).view=r.tab;
@@ -273,7 +275,7 @@ async function fsUiGo(r,restore=false,force=false){
  fsUiPaintNav();panel.scrollTop=0;
  if(k==='@home'||k==='@settings'||k==='@event_archive'){
   featureEpoch++;activeFeature=null;featureBody.replaceChildren();
-  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{make('h2','Account & integrations',featureBody);showAccountSettings(true);if(r.tab==='discord'){fsDiscordPanel.hidden=false;void fsLoadDiscordSettings();}button('Home',featureBody,()=>void fsUiGo({key:'@home'}));}
+  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{make('h2','Account & integrations',featureBody);showAccountSettings(true);if(r.tab==='discord'){fsDiscordPanel.hidden=false;void fsLoadDiscordSettings();}}
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war),r);featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
  if(restore&&serial===fsUiSerial&&fsUiValid())requestAnimationFrame(()=>{if(serial===fsUiSerial)panel.scrollTop=r.scroll||0;});
