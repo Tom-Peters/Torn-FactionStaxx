@@ -69,3 +69,33 @@ assert.equal(classifyAction('competitions',null),'unknown');
 assert.equal(classifyAction(null,null),'shortcuts');
 assert(s.includes("group.dataset.kind=kind"),'Action groups remain distinct');
 assert(!/[^\x00-\x7f]/.test(s),'Candidate must remain ASCII for Torn PDA');
+
+
+// Beta 40: clear actions collapse without hiding unknown or outstanding work.
+const actionFn=s.slice(s.indexOf('function fsUiActionGroup('),s.indexOf('function fsUiActions('));
+const actionStart=s.indexOf('function fsUiActions(');
+const actionEnd=s.indexOf('\nfunction ',actionStart+1);
+const mockActions=new Function(actionFn+s.slice(actionStart,actionEnd)+String.raw`
+const fsUiOwner='test',fsUiRoute={key:'@home'},fsUiActionCache=new Map(),verified={groups:[],permissions:[]};
+const fsUiValid=()=>true,fsUiAllowed=k=>['circle_development','competitions','my_oc'].includes(k),fmt=String;
+const fsUiActionValue=(source,id)=>id==='member-review'?{n:2}:id==='member-gaps'?{n:0}:null;
+const fsUiGo=()=>{},fsUiReadActionSource=async()=>{};
+function make(tag,text,parent,cls){
+ const n={tag,text,cls,children:[],dataset:{},isConnected:true,open:false,setAttribute(){},replaceChildren(){this.children=[]},querySelector(){return this.children.find(x=>x.tag==='details'&&x.dataset.kind==='clear')}};
+ if(parent)parent.children.push(n);return n;
+}
+function button(text,parent,action,cls){const n=make('button',text,parent,cls);n.action=action;return n;}
+const root=make('div');fsUiActions(root);
+const list=root.children.find(x=>x.cls==='fs-ui-action-list');
+const get=k=>list.children.find(x=>x.dataset.kind===k);
+if(get('attention').children[0].text!=='Needs attention (1)')throw Error('Missing outstanding count');
+if(get('unknown').tag!=='section'||get('unknown').children[0].text!=='Not verified (1)')throw Error('Unknown evidence hidden');
+if(get('clear').tag!=='details'||get('clear').open||get('clear').children[0].tag!=='summary')throw Error('Clear actions must start collapsed');
+if(get('shortcuts').tag!=='section')throw Error('Quick links hidden');
+get('clear').open=true;
+const refresh=root.children.find(x=>x.cls==='sx-row').children[0];refresh.action();
+if(!get('clear').open)throw Error('Refresh lost expanded clear section');
+return true;
+`);
+assert(mockActions());
+console.log('PASS Action Centre collapse, visible unknowns, group counts and refresh state');
