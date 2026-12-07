@@ -24,7 +24,7 @@ const fixture=[
 "let circleMemberDays=7,circleMemberFrom='stats_all',intelPlayer='',warWorkspaceSelection=null,rosterDays=7,rosterActivityView=false,historyDays=1,historyYesterday=false,objectivePeriod='today',rankPeriod='today',circleSummaryPeriod=7,ocDays=7,resourcePeriod=1,circleReviewMode='all',circleReviewQuery='',circleReviewSort='attention',circleReviewLayout='cards',circleReviewReverse=false,caseFilter='all',caseQuery='',ocView='readiness';",
 "let usualWarView=true,warViewNodes=null,warReadinessView=null,featureEpoch=0,activeFeature=null;",
 "const circleRosterQueries={details:'',activity:''},prefs=new Map(),fsViewState=(k,f)=>{if(!prefs.has(k))prefs.set(k,f());return prefs.get(k)},fsSeasonalContext=()=>({event:{year:2026}});",
-"const phaseName=p=>p||'Unknown',phaseCountdown=()=>'';",
+"const phaseName=p=>p||'Unknown',phaseColor=()=> '#fff',phaseCountdown=()=>'';",
 "const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;if(parent)parent.append(n);return n;};",
 "const button=(txt,parent,fn,cls)=>{const b=make('button',txt,parent,cls);b.type='button';b.onclick=fn;return b;};",
 "function fsControlIcon(){} function addNavigationIcon(){} function fsSearchControl(){}",
@@ -33,7 +33,6 @@ const fixture=[
 "function selectFeatureLegacy(k){featureBody.textContent=fsUiLabels[k];return Promise.resolve();}",
 "function renderWarWorkspace(){featureBody.textContent='War fixture';}",
 permissions,shell,
-"fsUiDrawHome=()=>{featureBody.textContent='Command Centre';};",
 "fsUiLoadSearchRecords=(live,draw)=>{if(live())draw();};",
 "window.addEventListener('popstate',fsUiPop);",
 "window.fixture={setRole:(groups,grants,active=false)=>{verified={id:123,groups,permissions:grants,competitionsEnabled:true,war:{warId:7,opponentId:9,phase:active?'war':'recovery'}};fsUiSyncOwner();return fsUiGo(fsUiLanding(null),true);},openHistory:fsUiEnterHistory,route:()=>fsUiRoute?.key,allowed:fsUiAllowed,seed:()=>fsUiIndexRows('circle_member',[{id:987,name:'Private Fixture Member'}]),matches:q=>fsUiSearchMatches(q),stack:()=>fsUiStack.length,marker:()=>fsUiMarker,go:r=>fsUiGo(r),cprReads:()=>cprReads,settings:()=>({cpr:!fsCPRPanel.hidden,discord:!fsDiscordPanel.hidden,tab:fsUiRoute?.tab,cprReads,discordReads,fsCPRRequest,fsDiscordRequest}),phase:(phase,startAt,warId=7)=>{verified.war={warId,opponentId:9,phase,startAt};return fsUiTickPhase();}};"
@@ -113,15 +112,14 @@ async function run(){
   await page.evaluate(p=>window.fixture.setRole([],p,false),common);
   assert.equal(await page.evaluate(()=>window.fixture.matches('Private Fixture Member').length),0,'revoked index cleared');
   await page.evaluate(()=>window.fixture.openHistory());
-  const members=page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Members',exact:true});
+  assert.equal(await page.locator('.fs-ui-primary,.fs-ui-secondary').count(),0,'no stacked navigation rows');
+  assert.equal(await page.locator('.fs-ui-action-list').count(),0,'home has no expanded action list');
+  const members=page.getByRole('group',{name:'Choose a workspace'}).getByRole('button',{name:'Members',exact:true});
   await members.focus();await members.press('Enter');
+  const category=page.getByRole('region',{name:'Members'});
+  await category.getByRole('button',{name:'My activity',exact:true}).click();
   await page.waitForFunction(()=>window.fixture.route()==='personal');
-  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Members','keyboard focus restored');
-  const navStack=await page.evaluate(()=>window.fixture.stack());
-  await members.click();
-  await page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:'My activity',exact:true}).click();
-  assert.equal(await page.evaluate(()=>window.fixture.stack()),navStack,'selected navigation must not add history');
-  assert.equal(await page.evaluate(()=>window.fixture.route()),'personal','selected navigation keeps workspace');
+  assert.equal(await page.evaluate(()=>window.fixture.stack()),1,'category selection adds only the workspace history entry');
   const search=page.getByRole('button',{name:'Search',exact:true});
   await search.click();
   const input=page.getByRole('searchbox',{name:'Search FactionStaxx'});

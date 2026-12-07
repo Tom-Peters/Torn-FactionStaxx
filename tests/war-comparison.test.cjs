@@ -37,7 +37,7 @@ test('war readiness reads personal resources while visible independently of the 
  assert.match(w,/epoch===connectionEpoch&&verified\?\.id===id/);
  assert.match(w,/refreshWarResources\(\);/);
  assert.match(w,/Resource refresh failed/);
- if(src.includes('function fsUiOptions(){')){const nav=src.slice(src.indexOf('function fsUiPaintNav(){'),src.indexOf('function fsUiPhaseTiming('));assert.match(nav,/const target=name==='Home'\?'@home':keys\[0\]/);assert.match(nav,/if\(name==='Home'\?fsUiRoute\?\.key!=='@home':fsUiGroup\(fsUiRoute\?\.key\)!==name\)void fsUiGo\(\{key:target\}\)/);assert.match(src,/if\(k==='@war'\).*renderWarWorkspace\(warMode\(verified.war\),r\)/);}else assert.match(src,/phase.append\(warViewToggle\)/);
+ if(src.includes('function fsUiOptions(){')){const nav=src.slice(src.indexOf('function fsUiOpenCategory('),src.indexOf('function fsUiPhaseTiming('));assert.match(nav,/if\(keys\.length===1\)\{void fsUiGo\(\{key:keys\[0\]\}\)/);assert.match(nav,/if\(fsUiOverlay===o&&fsUiAllowed\(key\)\)void fsUiGo\(\{key\}\)/);assert.match(src,/button\('Open war room',featureBody,\(\)=>void fsUiGo\(\{key:'@war'\}\)/);assert.match(src,/if\(k==='@war'\).*renderWarWorkspace\(warMode\(verified.war\),r\)/);}else assert.match(src,/phase.append\(warViewToggle\)/);
  assert.match(src,/clearFeatureAccess\(true\);identityBox.after\(warViewToggle\)/);
 });
 

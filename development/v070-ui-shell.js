@@ -323,20 +323,22 @@ function fsUiShowRelated(){
  const o=fsUiOpenOverlay('Related workspaces');
  for(const r of routes){const b=button(null,o,()=>{if(fsUiOverlay===o&&fsUiAllowed(r.key))void fsUiGo(r)},'fs-ui-result');make('strong',fsUiRelatedLabel(r),b);make('small',fsUiGroup(r.key),b,'sx-caption');}
 }
+function fsUiOpenCategory(name){
+ const keys=fsUiOptions().find(g=>g[0]===name)?.[1]||[];
+ if(!keys.length)return;
+ if(keys.length===1){void fsUiGo({key:keys[0]});return;}
+ const o=fsUiOpenOverlay(name==='Home'?'Today & overview':name);
+ for(const key of keys){const b=button(fsUiLabels[key],o,()=>{if(fsUiOverlay===o&&fsUiAllowed(key))void fsUiGo({key});},'fs-ui-category-link');addNavigationIcon(b,key,fsUiLabels[key]);}
+}
 function fsUiPaintNav(){
- const active=document.activeElement,hadFocus=!!active&&featureTabs.contains(active),focusArea=hadFocus?(active.closest('.fs-ui-overlay')?'overlay':active.closest('.fs-ui-primary')?'primary':active.closest('.fs-ui-secondary')?'secondary':active.closest('.fs-ui-tools')?'tools':''):'';
- const focusLabel=focusArea==='tools'?active.textContent.trim():'';
+ const active=document.activeElement,hadFocus=!!active&&featureTabs.contains(active),label=hadFocus?active.textContent.trim():'';
  fsUiPhaseSeen=fsUiPhaseKey();fsUiCloseOverlay(false);featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.dataset.fsUiSeasonal=String(fsUiAllowed('seasonal'));featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
- const tools=make('div',null,featureTabs,'fs-ui-tools');const back=button('Back',tools,fsUiBack);back.setAttribute('aria-label','Back within FactionStaxx');const search=button('Search',tools,fsUiSearch);fsControlIcon(search,'search');button('Actions',tools,()=>fsUiActions());if(fsUiRelatedRoutes(fsUiRoute).length)button('Related',tools,fsUiShowRelated);
- const group=fsUiGroup(fsUiRoute?.key),bar=make('nav',null,featureTabs,'fs-ui-primary');bar.setAttribute('aria-label','Main navigation');
- for(const [name,keys] of fsUiOptions()){const b=button(name,bar,()=>{const target=name==='Home'?'@home':keys[0];if(name==='Home'?fsUiRoute?.key!=='@home':fsUiGroup(fsUiRoute?.key)!==name)void fsUiGo({key:target});});b.setAttribute('aria-pressed',String(group===name));if(group===name)b.setAttribute('aria-current','true');}
- const sub=make('nav',null,featureTabs,'fs-ui-secondary');sub.setAttribute('aria-label','Workspace navigation');
- for(const key of fsUiOptions().find(g=>g[0]===group)?.[1]||[]){const b=button(fsUiLabels[key],sub,()=>{if(fsUiRoute?.key!==key)void fsUiGo({key});});addNavigationIcon(b,key,fsUiLabels[key]);b.dataset.feature=key;b.setAttribute('aria-pressed',String(fsUiRoute?.key===key));if(fsUiRoute?.key===key)b.setAttribute('aria-current','page');}
- if(!sub.children.length)sub.hidden=true;
- for(const row of [bar,sub]){const selected=row.querySelector('[aria-pressed=true]');if(selected){const left=selected.offsetLeft-row.offsetLeft;row.scrollLeft=Math.max(0,left-(row.clientWidth-selected.offsetWidth)/2);}}
- make('div',group+(fsUiRoute?.key&&fsUiRoute.key!=='@home'?' / '+fsUiName(fsUiRoute):''),featureTabs,'sx-caption fs-ui-crumb');
- if(hadFocus){const selectedPrimary=bar.querySelector('[aria-current]'),selectedSecondary=sub.querySelector('[aria-current]');const target=focusArea==='tools'?[...tools.querySelectorAll('button')].find(b=>b.textContent.trim()===focusLabel)||back:focusArea==='primary'?selectedPrimary: selectedSecondary||selectedPrimary;target?.focus({preventScroll:true});}
- // Related destinations open on demand, keeping the sticky header compact.
+ const tools=make('div',null,featureTabs,'fs-ui-tools fs-ui-simple-tools');tools.setAttribute('role','navigation');tools.setAttribute('aria-label','Main navigation');
+ const back=button('Back',tools,fsUiBack);back.setAttribute('aria-label','Back within FactionStaxx');
+ const home=button('Home',tools,()=>{if(fsUiRoute?.key!=='@home')void fsUiGo({key:'@home'});});home.setAttribute('aria-current',fsUiRoute?.key==='@home'?'page':'false');
+ const search=button('Search',tools,fsUiSearch);fsControlIcon(search,'search');
+ if(fsUiRelatedRoutes(fsUiRoute).length)button('Related',tools,fsUiShowRelated);
+ if(hadFocus)([...tools.querySelectorAll('button')].find(b=>b.textContent.trim()===label)||home).focus({preventScroll:true});
 }
 function fsUiPhaseTiming(w=verified?.war,now=Date.now()){
  const mode=warMode(w,now);
@@ -357,15 +359,15 @@ function fsUiTickPhase(){
  fsUiPaintNav();return false;
 }
 function fsUiDrawHome(){
- featureBody.replaceChildren();const h=make('section',null,featureBody,'sx-card fs-ui-home');make('h2','Command Centre',h);const phase=make('strong',fsUiPhaseLabel(),h,'fs-ui-phase-label');phase.style.color=phaseColor(warMode(verified.war)==='stacking'?'stacking':verified.war?.phase);const timing=make('p',fsUiPhaseTiming(),h,'sx-caption');timing.dataset.fsUiPhaseTiming='1';
- const options=fsUiOptions();const focus=make('div',null,h,'fs-ui-home-focus');
- for(const key of (fsUiAllowed('@war')?['@war','objectives','personal']:['objectives','personal','my_oc']).filter(fsUiAllowed)){const b=button(fsUiLabels[key],focus,()=>void fsUiGo({key}));addNavigationIcon(b,key,fsUiLabels[key]);}
- fsUiActions(make('section',null,featureBody,'sx-card'));
- make('h3','Workspaces',featureBody);
- const grid=make('div',null,featureBody,'sx-grid fs-ui-home-grid');
- for(const [name,keys] of options){if(!keys.length)continue;const card=make('section',null,grid,'sx-card fs-ui-workspace-card');make('h4',name,card);
-  for(const key of keys){const b=button(fsUiLabels[key],card,()=>{if(fsUiAllowed(key))void fsUiGo({key})},'fs-ui-home-link');addNavigationIcon(b,key,fsUiLabels[key]);}
- }
+ featureBody.replaceChildren();
+ const h=make('div',null,featureBody,'fs-ui-home-summary');make('h2','Home',h);
+ const phase=make('strong',fsUiPhaseLabel(),h,'fs-ui-phase-label');phase.style.color=phaseColor(warMode(verified.war)==='stacking'?'stacking':verified.war?.phase);
+ const timing=make('p',fsUiPhaseTiming(),h,'sx-caption');timing.dataset.fsUiPhaseTiming='1';
+ if(fsUiAllowed('@war')){const b=button('Open war room',featureBody,()=>void fsUiGo({key:'@war'}),'fs-ui-war-shortcut');addNavigationIcon(b,'@war','Open war room');}
+ const grid=make('div',null,featureBody,'fs-ui-category-grid');grid.setAttribute('role','group');grid.setAttribute('aria-label','Choose a workspace');
+ const descriptions={Home:['Today & overview','Objectives and faction overview'],Members:['Members','Profiles, activity and rankings'],Warfare:['Warfare','War room and combat'],Development:['Development','Training, organised crime and resources'],Events:['Events','Competitions and seasonal events'],Reports:['Reports','Faction and war reports'],Management:['Management','Settings and faction admin']};
+ for(const [name,keys] of fsUiOptions()){if(!keys.length)continue;const [title,detail]=descriptions[name];const b=button(null,grid,()=>fsUiOpenCategory(name),'fs-ui-category-tile');make('strong',title,b);make('small',detail,b);b.setAttribute('aria-label',title);}
+ const actions=button(null,grid,()=>fsUiActions(),'fs-ui-category-tile');make('strong','Actions',actions);make('small','Things needing attention',actions);actions.setAttribute('aria-label','Actions');
 }
 function fsUiShowSettingsTab(tab,restore=false){
  showAccountSettings(true);
