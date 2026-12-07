@@ -125,10 +125,6 @@ async function run(){
   assert.equal(await page.locator('.fs-ui-action-list').count(),0,'home has no expanded action list');
   assert.equal(await page.locator('.fs-ui-native-links a').count(),2,'native links remain accessible');
   assert.equal(await page.locator('.fs-ui-related-strip').isVisible(),false,'home does not display unrelated tools');
-  await page.evaluate(()=>window.fixture.go({key:'personal'}));
-  assert.equal(await page.locator('.fs-ui-related-strip').isVisible(),true,'personal workspace exposes related tools');
-  assert.equal(await page.getByRole('button',{name:'Open My training',exact:true}).count()+await page.locator('.fs-ui-related-strip button').count()>0,true,'related tools available');
-  await page.evaluate(()=>window.fixture.go({key:'@home'}));
   const quick=page.getByRole('group',{name:'Quick tools'});
   assert((await quick.getByRole('button').count())<=4,'home shows at most four shortcuts');
   await page.getByRole('button',{name:'All tools',exact:true}).click();
@@ -144,10 +140,13 @@ async function run(){
   await activity.focus();await activity.press('Enter');
   await page.waitForFunction(()=>window.fixture.route()==='personal');
   assert.equal(await page.evaluate(()=>window.fixture.stack()),1,'direct shortcut adds one workspace entry');
+  assert.equal(await page.locator('.fs-ui-related-strip').isVisible(),true,'personal workspace exposes related tools');
+  assert((await page.locator('.fs-ui-related-strip button').count())>0,'related tools available');
   const search=page.getByRole('button',{name:'All tools',exact:true});
   await search.click();
   const input=page.getByRole('searchbox',{name:'Search FactionStaxx'});
   assert.equal(await page.locator('#workspace').isVisible(),false,'search replaces active workspace');
+  assert.equal(await page.locator('.fs-ui-related-strip').isVisible(),false,'related tools hidden while search is open');
   await input.fill('cpr');
   assert.equal(await page.getByRole('region',{name:'All tools'}).getByRole('button',{name:/My OC/}).count(),1);
   assert.equal(await page.getByRole('region',{name:'All tools'}).getByRole('button',{name:/OC intelligence/}).count(),0);
