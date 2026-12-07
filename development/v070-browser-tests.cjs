@@ -59,8 +59,12 @@ async function testWholeScript(browser){
   await key.waitFor({state:'visible'});
   assert.equal(await key.inputValue(),'','no key in disconnected fixture');
   assert.equal(await root.locator('.fs-ui-nav').count(),0,'no verified navigation in disconnected fixture');
+  // Disconnected setup is a transient account panel: first Back closes it, second closes FS.
   await page.keyboard.press('Escape');
-  await page.waitForFunction(()=>document.querySelector('#factionstaxx-root .sx-panel').hidden);
+  await page.waitForFunction(()=>document.querySelector('#fs-account-settings').hidden);
+  assert.equal(await panel.isVisible(),true,'first Escape dismisses account settings only');
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
   await page.addScriptTag({content:source});
   assert.equal(await root.count(),1,'duplicate mount prevented');
   await page.waitForTimeout(1200);
