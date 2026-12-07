@@ -103,7 +103,7 @@ function fsUiDrawEventArchive(route){
  featureBody.replaceChildren();make('h2','Seasonal event archive',featureBody);
  make('p','Completed years with saved personal Christmas Town journal records on this device. This is not a faction-wide archive.',featureBody,'sx-caption');
  const years=fsUiEventYears();fsUiIndexEvents();
- if(!years.length){make('p','No earlier seasonal journal records are available on this device.',featureBody,'sx-caption');return;}
+ if(!years.length){fsUiStatus(featureBody,'empty','No saved event history','No earlier seasonal journal records are available on this device.');return;}
  const pick=make('select',null,featureBody);pick.setAttribute('aria-label','Archived event year');
  for(const year of years){const o=make('option','Christmas Town '+year,pick);o.value=String(year);}
  pick.value=String(years.includes(Number(route.id))?Number(route.id):years[0]);
@@ -132,6 +132,15 @@ function fsUiLoadSearchRecords(live,draw,note){
 function fsUiName(r){const e=r.id!=null?fsUiIndex.get(r.key+':'+r.id):null;return e&&Date.now()-e.at<300000?e.name:fsUiLabels[r.key]||r.key;}
 function fsUiOpenOverlay(title){fsUiCloseOverlay();const o=make('section',null,featureTabs,'fs-ui-overlay sx-card');fsUiOverlay=o;o.setAttribute('role','region');o.setAttribute('aria-label',title);const h=make('div',null,o,'sx-row fs-ui-overlay-head');make('strong',title,h);const close=button('Close',h,fsUiCloseOverlay);close.focus({preventScroll:true});return o;}
 
+function fsUiStatus(parent,state,title,detail,retry=null){
+ const card=make('section',null,parent,'fs-ui-status');card.dataset.state=state;
+ card.setAttribute('role',state==='error'?'alert':'status');card.setAttribute('aria-live',state==='error'?'assertive':'polite');
+ if(state==='loading')card.setAttribute('aria-busy','true');
+ const head=make('div',null,card,'fs-ui-status-heading');fsControlIcon(head,state==='loading'?'refresh':'empty');make('strong',title,head);
+ if(detail)make('p',detail,card,'sx-caption');
+ if(retry&&state==='error'){const b=button('Retry',card,retry);b.setAttribute('aria-label','Retry '+title);fsControlIcon(b,'refresh');}
+ return card;
+}
 function fsUiMemberLink(parent,id,name,fresh,label=null){
  const m=fsUiIndex.get('circle_member:'+String(id));
  if(!fsUiAllowed('circle_member')||!validId(Number(id))){if(label==='Member preview')return;return make('span',label||name,parent);}
@@ -141,9 +150,9 @@ function fsUiMemberLink(parent,id,name,fresh,label=null){
 }
 function fsUiPreview(id,name){
  if(!fsUiAllowed('circle_member')||!validId(Number(id)))return;
- const o=fsUiOpenOverlay('Member preview');make('h3',name+' ['+id+']',o);const evidence=make('div',null,o,'sx-grid');make('p','Loading verified member evidence...',evidence,'sx-caption');
+ const o=fsUiOpenOverlay('Member preview');make('h3',name+' ['+id+']',o);const evidence=make('div',null,o,'sx-grid');fsUiStatus(evidence,'loading','Loading member evidence','Checking the existing verified profile.');
  const auth=session.token,owner=fsUiOwner,live=()=>fsUiOverlay===o&&o.isConnected&&fsUiValid()&&fsUiOwner===owner&&session?.token===auth&&fsUiAllowed('circle_member');
- void(async()=>{try{const d=await v3('profile?player='+Number(id)+'&days=7','GET',auth);if(!live())return;if(d?.id!==Number(id)||!Array.isArray(d.sections))throw Error('Profile unavailable');evidence.replaceChildren();const sections=new Set(d.sections);if(sections.has('activity')&&verified.permissions.includes('activity_all')){const a=fsIntelExternalModel(d);featureCard(evidence,'Last Torn action',a.elapsed);featureCard(evidence,'Recorded activity',a.level);}if(sections.has('stats')&&verified.permissions.includes('stats_all')){const total=profileStatModel(d.stats,d.gymGains).total;featureCard(evidence,'Verified stats',fmt(total));if(Number.isFinite(d.scouter?.bse))featureCard(evidence,'FFScouter estimate','~'+fmt(d.scouter.bse));}if(!evidence.children.length)make('p','No authorised preview metrics available.',evidence,'sx-caption');}catch{if(live()){evidence.replaceChildren();make('p','Preview unavailable. Open the full profile to retry.',evidence,'sx-caption');}}})();
+ void(async()=>{try{const d=await v3('profile?player='+Number(id)+'&days=7','GET',auth);if(!live())return;if(d?.id!==Number(id)||!Array.isArray(d.sections))throw Error('Profile unavailable');evidence.replaceChildren();const sections=new Set(d.sections);if(sections.has('activity')&&verified.permissions.includes('activity_all')){const a=fsIntelExternalModel(d);featureCard(evidence,'Last Torn action',a.elapsed);featureCard(evidence,'Recorded activity',a.level);}if(sections.has('stats')&&verified.permissions.includes('stats_all')){const total=profileStatModel(d.stats,d.gymGains).total;featureCard(evidence,'Verified stats',fmt(total));if(Number.isFinite(d.scouter?.bse))featureCard(evidence,'FFScouter estimate','~'+fmt(d.scouter.bse));}if(!evidence.children.length)fsUiStatus(evidence,'empty','No preview evidence','No authorised preview metrics available.');}catch{if(live()){evidence.replaceChildren();fsUiStatus(evidence,'error','Preview unavailable','Open the full profile or retry this preview.',()=>{if(live())fsUiPreview(id,name)});}}})();
  button('Full member profile',o,()=>void fsUiGo({key:'circle_member',id:Number(id)}),'sx-primary');link('Torn profile','profiles.php?XID='+id,o);
 }
 const fsUiSearchAliases={
@@ -184,17 +193,25 @@ function fsUiSearch(){
    const b=button(null,results,()=>{if(!live()||!fsUiAllowed(r.key))return;if(r.key==='circle_member'&&r.id!=null)fsUiPreview(r.id,fsUiName(r));else void fsUiGo(r)},'fs-ui-result');
    make('strong',r.label||fsUiName(r),b);make('small',fsUiGroup(r.key)+(r.id!=null?' / Record':' / Tool'),b,'sx-caption');
   }
-  if(!rows.length)make('p',q?'No matches in available records.':'No recently viewed pages. Search to find a tool.',results,'sx-caption');
+  if(!rows.length)fsUiStatus(results,'empty',q?'No matches':'No recent pages',q?'Try a player ID, shorter name or another search term.':'Search to find a tool or record.');
   if(rows.length>30)make('p','Showing 30 of '+rows.length+'. Refine your search to narrow results.',results,'sx-caption');
  }
  let requested=false;input.oninput=()=>{draw();if(!requested&&input.value.trim().length>=2){requested=true;fsUiLoadSearchRecords(live,draw,note);}};draw();input.addEventListener('keydown',e=>{if(e.key==='Enter'&&live()){const first=results.querySelector('button');if(first){e.preventDefault();first.click();}}});input.focus();
 }
 
 function fsUiActionSourceAllowed(key){return key==='discord-personal'?fsUiAllowed('@settings'):fsUiAllowed(key);}
+function fsUiContextRoute(r,key){
+ const id=Number(r?.id);return r?.key==='circle_member'&&validId(id)&&['reports','circle_development','case_management'].includes(key)?{key,id}:{key};
+}
+function fsUiApplyMemberContext(r){
+ const id=Number(r.id);if(!validId(id))return;
+ if(r.key==='circle_development'){circleReviewMode='all';circleReviewQuery=String(id);}
+ if(r.key==='case_management'){caseFilter='all';caseQuery=String(id);}
+}
 function fsUiRelatedRoutes(r){
  if(!r)return [];
  const byKey={circle_home:['stats_all','circle_summary'],stats_all:['circle_development','circle_summary'],circle_member:['reports','circle_development','case_management'],personal:['development','objectives','competitions'],leaderboard:['competitions','circle_summary'],reports:['war_history','stats_all'],development:['personal','objectives','my_oc'],circle_development:['stats_all','case_management','circle_summary'],my_oc:['development','objectives'],circle_oc:['circle_resources','stats_all'],circle_resources:['circle_oc','circle_summary'],competitions:['leaderboard','war_history','seasonal'],seasonal:['competitions','@event_archive'], '@event_archive':['seasonal','competitions'],war_history:['reports','competitions','circle_summary'],circle_summary:['stats_all','war_history','circle_resources'],manage_faction:['@settings','case_management','circle_summary'],case_management:['circle_development','stats_all'],'@war':['competitions','war_history'],'@settings':['manage_faction']};
- return (byKey[r.key]||[]).filter(k=>k!==r.key&&fsUiAllowed(k)).map(key=>({key,...(r.key==='circle_member'&&key==='reports'&&validId(Number(r.id))?{id:Number(r.id)}:{})}));
+ return (byKey[r.key]||[]).filter(k=>k!==r.key&&fsUiAllowed(k)).map(key=>fsUiContextRoute(r,key));
 }
 function fsUiActionModel(key,d,now=Date.now(),manage=false){
  const result={},count=(id,n,note)=>{result[id]={n:Number.isFinite(n)&&n>=0?n:null,note};};
@@ -271,7 +288,7 @@ function fsUiActions(parent){
  if(!parent)void load();
 }
 
-function fsUiRelatedLabel(r){return r.key==='reports'&&r.id?'Member combat':fsUiLabels[r.key]||r.key;}
+function fsUiRelatedLabel(r){return r.id&&r.key==='reports'?'Member combat':r.id&&r.key==='circle_development'?'Member growth review':r.id&&r.key==='case_management'?'Member cases':fsUiLabels[r.key]||r.key;}
 function fsUiShowRelated(){
  const routes=fsUiRelatedRoutes(fsUiRoute);if(!routes.length)return;
  const o=fsUiOpenOverlay('Related workspaces');
@@ -301,7 +318,7 @@ function fsUiDrawHome(){
  }
 }
 async function fsUiGo(r,restore=false,force=false){
- fsUiSyncOwner();if(!fsUiAllowed(r.key))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore)r.prepare?.();
+ fsUiSyncOwner();if(!fsUiAllowed(r.key))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
  if(k==='circle_member'){circleMemberId=validId(Number(r.id))?Number(r.id):null;if(restore){circleMemberDays=r.memberDays||7;circleMemberFrom=r.memberFrom||'stats_all';}}
  if(k==='reports')intelPlayer=restore?(r.combat||''):r.id!=null?String(r.id):'';
  if(restore){if(k==='stats_all'){rosterDays=r.rosterDays??rosterDays;rosterActivityView=r.rosterActivityView??rosterActivityView;}if(k==='circle_summary')circleSummaryPeriod=r.circleSummaryPeriod??circleSummaryPeriod;if(k==='personal'){historyDays=r.historyDays??historyDays;historyYesterday=r.historyYesterday??historyYesterday;}if(k==='objectives')objectivePeriod=r.objectivePeriod??objectivePeriod;if(k==='leaderboard')rankPeriod=r.rankPeriod??rankPeriod;if(k==='circle_oc')ocDays=r.ocDays??ocDays;if(k==='circle_resources')resourcePeriod=r.resourcePeriod??resourcePeriod;if(k==='circle_development'){circleReviewMode=r.circleReviewMode??circleReviewMode;circleReviewQuery=r.circleReviewQuery??circleReviewQuery;circleReviewSort=r.circleReviewSort??circleReviewSort;circleReviewLayout=r.circleReviewLayout??circleReviewLayout;circleReviewReverse=r.circleReviewReverse??circleReviewReverse;}if(k==='case_management'){caseFilter=r.caseFilter??caseFilter;caseQuery=r.caseQuery??caseQuery;}}
