@@ -155,8 +155,18 @@ function fsUiSearch(){
  let requested=false;input.oninput=()=>{draw();if(!requested&&input.value.trim().length>=2){requested=true;fsUiLoadSearchRecords(live,draw,note);}};draw();input.focus();
 }
 
+function fsUiActionSourceAllowed(key){return key==='discord-personal'?fsUiAllowed('@settings'):fsUiAllowed(key);}
+function fsUiRelatedRoutes(r){
+ if(!r)return [];
+ const byKey={circle_home:['stats_all','circle_summary'],stats_all:['circle_development','circle_summary'],circle_member:['reports','circle_development','case_management'],personal:['development','objectives','competitions'],leaderboard:['competitions','circle_summary'],reports:['war_history','stats_all'],development:['personal','objectives','my_oc'],circle_development:['stats_all','case_management','circle_summary'],my_oc:['development','objectives'],circle_oc:['circle_resources','stats_all'],circle_resources:['circle_oc','circle_summary'],competitions:['leaderboard','war_history','seasonal'],seasonal:['competitions','@event_archive'], '@event_archive':['seasonal','competitions'],war_history:['reports','competitions','circle_summary'],circle_summary:['stats_all','war_history','circle_resources'],manage_faction:['@settings','case_management','circle_summary'],case_management:['circle_development','stats_all'],'@war':['competitions','war_history'],'@settings':['manage_faction']};
+ return (byKey[r.key]||[]).filter(k=>fsUiAllowed(k)&&fsUiGroup(k)!==fsUiGroup(r.key)).map(key=>({key,...(r.key==='circle_member'&&key==='reports'&&validId(Number(r.id))?{id:Number(r.id)}:{})}));
+}
 function fsUiActionModel(key,d,now=Date.now(),manage=false){
  const result={},count=(id,n,note)=>{result[id]={n:Number.isFinite(n)&&n>=0?n:null,note};};
+ if(key==='discord-personal'){
+  const known=typeof d?.linked==='boolean'&&typeof d?.enabled==='boolean';
+  count('discord',known&&d.enabled?(d.linked?0:1):null,!known?'Link status unavailable':!d.enabled?'Personal Discord service disabled':d.linked?'Your Discord is linked':'Your Discord needs verification');
+ }
  if(key==='circle_development'){
   const rows=Array.isArray(d?.members)&&d.members.every(m=>Array.isArray(m.attention)&&Array.isArray(m.gaps))?d.members:null;
   count('member-review',rows?rows.filter(m=>m.attention.length>0).length:null,d?.paused?'Historical review; training alerts paused':'Members with recorded review flags');
@@ -177,7 +187,7 @@ function fsUiActionModel(key,d,now=Date.now(),manage=false){
 }
 function fsUiCanManageCompetitions(d){return d?.manage===true&&['inner_circle','leadership'].some(g=>verified.groups?.includes(g))&&['reports','targets'].every(p=>verified.permissions?.includes(p));}
 function fsUiActionRemember(key,d){
- if(!fsUiAllowed(key)||!['circle_development','competitions','circle_oc','case_management'].includes(key))return;
+ if(!fsUiActionSourceAllowed(key)||!['circle_development','competitions','circle_oc','case_management','discord-personal'].includes(key))return;
  const at=Date.now(),model=fsUiActionModel(key,d,at,key==='competitions'&&fsUiCanManageCompetitions(d));
  fsUiActionCache.set(key,{owner:fsUiOwner,at,model});
 }
@@ -187,19 +197,19 @@ function fsUiActionValue(source,id,now=Date.now()){
  return row.model[id]||null;
 }
 async function fsUiReadActionSource(key,force=false){
- if(!fsUiAllowed(key))return;
+ if(!fsUiActionSourceAllowed(key))return;
  const auth=session.token,owner=fsUiOwner,existing=fsUiActionCache.get(key);
  if(!force&&existing?.owner===owner&&Date.now()-existing.at<=60000)return;
  if(fsUiActionPending.has(key))return fsUiActionPending.get(key);
- const task=(async()=>{const route=featureRoute(key),c=!force&&readFeatureCache(key,route,auth),r=c?{me:verified,data:c.data}:await fetchFeatureCached(key,route,auth);
- if(!fsUiValid()||fsUiOwner!==owner||session?.token!==auth||!fsUiAllowed(key)||accessSignature(r.me)!==accessSignature(verified))return;
+ const task=(async()=>{const route=key==='discord-personal'?null:featureRoute(key),c=route&&!force&&readFeatureCache(key,route,auth),r=key==='discord-personal'?{me:verified,data:await v3('discord-personal','GET',auth)}:c?{me:verified,data:c.data}:await fetchFeatureCached(key,route,auth);
+ if(!fsUiValid()||fsUiOwner!==owner||session?.token!==auth||!fsUiActionSourceAllowed(key)||accessSignature(r.me)!==accessSignature(verified))return;
  fsUiActionRemember(key,r.data);})();
  fsUiActionPending.set(key,task);
  try{await task}finally{if(fsUiActionPending.get(key)===task)fsUiActionPending.delete(key);}
 }
 function fsUiActions(parent){
  const o=parent||fsUiOpenOverlay('Action Centre');if(parent)make('h3','Action Centre',o);
- const status=make('p','Counts use existing verified source data. No additional background polling.',o,'sx-caption'),controls=make('div',null,o,'sx-row'),body=make('div',null,o,'fs-ui-action-list');
+ const status=make('p','Refresh to check outstanding actions from existing verified sources. No additional background polling.',o,'sx-caption'),controls=make('div',null,o,'sx-row'),body=make('div',null,o,'fs-ui-action-list');
  const owner=fsUiOwner,live=()=>o.isConnected&&fsUiValid()&&owner===fsUiOwner&&(!parent?fsUiOverlay===o:fsUiRoute?.key==='@home');
  let loading=false;
  const defs=[
@@ -210,7 +220,7 @@ function fsUiActions(parent){
  ['oc-open','Unfilled OC positions','circle_oc','circle_oc',null,'open'],
  ['oc-ready','OC ready for review','circle_oc','circle_oc',null,'ready'],
  ['cases-due','Due leadership cases','case_management','case_management',()=>{caseFilter='due';caseQuery='';}],
- ['discord','Discord & account settings',null,'@settings'],
+ ['discord','My Discord verification','discord-personal','@settings',null,'discord'],
  ['season','Current seasonal event',null,'seasonal'],
  ['war','War preparation & orders',null,'@war'],
  ['my-oc','My organised crime',null,'my_oc']
@@ -218,7 +228,7 @@ function fsUiActions(parent){
  function visible(row){return fsUiAllowed(row[3])&&(!row[6]||(['inner_circle','leadership'].some(g=>verified.groups?.includes(g))&&['reports','targets'].every(p=>verified.permissions?.includes(p))&&(!fsUiActionCache.has('competitions')||fsUiActionCache.get('competitions').model['comp-prizes'])));}
  function draw(){
   if(!live())return;body.replaceChildren();
-  for(const row of defs.filter(visible)){const [id,label,source,key,prepare,tab]=row,v=source?fsUiActionValue(source,id):null,b=button(null,body,()=>{if(!live()||!visible(row))return;prepare?.();void fsUiGo({key,tab})},'fs-ui-action-row');const left=make('span',null,b);make('strong',label,left);if(v?.note)make('small',v.note,left,'sx-caption');make('strong',source?(Number.isFinite(v?.n)?fmt(v.n):loading?'...':'Unknown'):'Open',b,source&&v?.n>0?'sx-warn':'sx-caption');}
+  for(const row of defs.filter(visible)){const [id,label,source,key,prepare,tab]=row,v=source?fsUiActionValue(source,id):null,b=button(null,body,()=>{if(!live()||!visible(row))return;prepare?.();void fsUiGo({key,tab})},'fs-ui-action-row');const left=make('span',null,b);make('strong',label,left);if(v?.note)make('small',v.note,left,'sx-caption');make('strong',source?(Number.isFinite(v?.n)?(id==='discord'?(v.n?'Link':'Linked'):fmt(v.n)):loading?'...':'Unknown'):'Open',b,source&&v?.n>0?'sx-warn':'sx-caption');}
  }
  const refresh=button('Refresh action counts',controls,()=>void load(true));
  async function load(force=false){if(!live()||loading)return;loading=true;refresh.disabled=true;draw();status.textContent='Checking authorised action sources...';const sources=[...new Set(defs.filter(visible).map(r=>r[2]).filter(Boolean))];const results=await Promise.allSettled(sources.map(k=>fsUiReadActionSource(k,force)));if(!live())return;loading=false;refresh.disabled=false;status.textContent=results.some(x=>x.status==='rejected')?'Some sources unavailable. Unknown is not zero.':'Checked '+new Date().toISOString().slice(11,16)+' TCT. Counts reflect captured evidence.';draw();}
@@ -235,17 +245,18 @@ function fsUiPaintNav(){
  for(const key of fsUiOptions().find(g=>g[0]===group)?.[1]||[]){const b=button(fsUiLabels[key],sub,()=>void fsUiGo({key}));b.dataset.feature=key;b.setAttribute('aria-pressed',String(fsUiRoute?.key===key));}
  if(!sub.children.length)sub.hidden=true;
  make('div',group+(fsUiRoute?.key&&fsUiRoute.key!=='@home'?' / '+fsUiName(fsUiRoute):''),featureTabs,'sx-caption fs-ui-crumb');
+ const related=fsUiRelatedRoutes(fsUiRoute);if(related.length){const rail=make('div',null,featureTabs,'fs-ui-related');make('small','Related',rail,'sx-caption');for(const r of related)button(r.key==='reports'&&r.id?'Member combat':fsUiLabels[r.key],rail,()=>{if(fsUiAllowed(r.key))void fsUiGo(r)});}
 }
 function fsUiDrawHome(){
  featureBody.replaceChildren();const h=make('section',null,featureBody,'sx-card fs-ui-home');make('h2','Command Centre',h);make('strong',phaseName(verified.war?.phase),h);make('p',phaseCountdown(verified.war?.next)||'No scheduled phase change verified',h,'sx-caption');
- const grid=make('div',null,h,'sx-grid');for(const [name,keys] of fsUiOptions()){if(name!=='Home')button(name,grid,()=>void fsUiGo({key:keys[0]}),'fs-ui-tile');}
+ const grid=make('div',null,h,'sx-grid');for(const [name,keys] of fsUiOptions()){if(name==='Home')continue;const b=button(null,grid,()=>void fsUiGo({key:keys[0]}),'fs-ui-tile');make('strong',name,b);make('small',keys.map(k=>fsUiLabels[k]).join(' / '),b,'sx-caption');}
  fsUiActions(make('section',null,featureBody,'sx-card'));
  for(const key of ['circle_home','objectives'])if(fsUiAllowed(key))button(fsUiLabels[key],featureBody,()=>void fsUiGo({key}),'sx-primary');
 }
 async function fsUiGo(r,restore=false,force=false){
  fsUiSyncOwner();if(!fsUiAllowed(r.key))return;const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);
  if(k==='circle_member'){circleMemberId=validId(Number(r.id))?Number(r.id):null;if(restore){circleMemberDays=r.memberDays||7;circleMemberFrom=r.memberFrom||'stats_all';}}
- if(k==='reports'&&(restore||r.id!=null))intelPlayer=restore?(r.combat||''):String(r.id);
+ if(k==='reports')intelPlayer=restore?(r.combat||''):r.id!=null?String(r.id):'';
  if(restore){if(k==='stats_all'){rosterDays=r.rosterDays??rosterDays;rosterActivityView=r.rosterActivityView??rosterActivityView;}if(k==='circle_summary')circleSummaryPeriod=r.circleSummaryPeriod??circleSummaryPeriod;if(k==='personal'){historyDays=r.historyDays??historyDays;historyYesterday=r.historyYesterday??historyYesterday;}if(k==='objectives')objectivePeriod=r.objectivePeriod??objectivePeriod;if(k==='leaderboard')rankPeriod=r.rankPeriod??rankPeriod;if(k==='circle_oc')ocDays=r.ocDays??ocDays;if(k==='circle_resources')resourcePeriod=r.resourcePeriod??resourcePeriod;if(k==='circle_development'){circleReviewMode=r.circleReviewMode??circleReviewMode;circleReviewQuery=r.circleReviewQuery??circleReviewQuery;circleReviewSort=r.circleReviewSort??circleReviewSort;circleReviewLayout=r.circleReviewLayout??circleReviewLayout;circleReviewReverse=r.circleReviewReverse??circleReviewReverse;}if(k==='case_management'){caseFilter=r.caseFilter??caseFilter;caseQuery=r.caseQuery??caseQuery;}}
  if(k==='circle_member'&&r.tab)fsViewState('ui-member-view:'+circleMemberId,()=>({tab:'overview'})).tab=r.tab;
  if(k==='competitions'&&r.tab){const p=fsViewState('competition-tab',()=>({tab:'overview',id:null}));p.tab=r.tab;if(r.tab==='history'){p.archiveId=r.id??null;p.historyQuery=r.historyQuery??(r.id!=null?fsUiName(r):'');}else p.id=r.id??null;}
@@ -258,7 +269,7 @@ async function fsUiGo(r,restore=false,force=false){
  fsUiPaintNav();panel.scrollTop=0;
  if(k==='@home'||k==='@settings'||k==='@event_archive'){
   featureEpoch++;activeFeature=null;featureBody.replaceChildren();
-  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{make('h2','Account & integrations',featureBody);showAccountSettings(true);button('Home',featureBody,()=>void fsUiGo({key:'@home'}));}
+  if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{make('h2','Account & integrations',featureBody);showAccountSettings(true);if(r.tab==='discord'){fsDiscordPanel.hidden=false;void fsLoadDiscordSettings();}button('Home',featureBody,()=>void fsUiGo({key:'@home'}));}
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war),r);featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
  if(restore&&serial===fsUiSerial&&fsUiValid())requestAnimationFrame(()=>{if(serial===fsUiSerial)panel.scrollTop=r.scroll||0;});
@@ -275,3 +286,4 @@ function renderFeatureAccess(){
  const circle=innerCircleMember(verified);expandCircle.hidden=!circle;featureHost.classList.toggle('fs-circle-workspace',circle);root.classList.toggle('fs-circle-mobile-ready',circle);featureHost.hidden=false;fsUiEnterHistory();
  void fsUiGo(prior&&fsUiAllowed(prior.key)?prior:{key:!usualWarView&&fsUiAllowed('@war')?'@war':'@home'},true);
 }
+
