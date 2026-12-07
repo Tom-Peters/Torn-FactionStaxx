@@ -11,14 +11,14 @@ function extract(a,b){const i=source.indexOf(a),j=source.indexOf(b,i+1);assert(i
 const shell=extract('// FactionStaxx 0.7.0 candidate UI shell.','function canViewWarReadiness(member){');
 const permissions=extract('function allowedFeature(k){','function openCircleMember(')+extract('function canViewWarReadiness(member){','function renderStackingCommand(')+extract('function innerCircleMember(member){','function innerCircleStart(')+extract('function warMode(w,now=Date.now()){','function freshWarResources(');
 const styles={};
-for(const m of source.matchAll(/(fsUiSkin|fsUiBeta\d+Style)\.textContent\s*(\+?=)\s*("(?:\\.|[^"\\])*")/g)){
+for(const m of source.matchAll(/(fsUiSkin|fsUiBeta\d+Style|fsUiTypography)\.textContent\s*(\+?=)\s*("(?:\\.|[^"\\])*")/g)){
  styles[m[1]]=(m[2]==='+='?(styles[m[1]]||''):'')+JSON.parse(m[3]);
 }
 assert(styles.fsUiSkin,'Candidate skin missing');
 const css=['fsUiSkin',...Object.keys(styles).filter(k=>k!=='fsUiSkin')].map(k=>styles[k]).join('\n');
 const fixture=[
 "const root=document.querySelector('#factionstaxx-root'),panel=root.querySelector('.sx-panel'),featureTabs=panel.querySelector('#tabs'),featureBody=panel.querySelector('#workspace'),featureHost=panel.querySelector('#host');",
-"const identity={id:123,member:true},identityBox={hidden:true},nav={hidden:false},notices={hidden:false},ordersBox={hidden:false};",
+"const fsUiRelatedHost=document.createElement('nav');fsUiRelatedHost.className='fs-ui-related-strip';fsUiRelatedHost.hidden=true;featureHost.insertBefore(fsUiRelatedHost,featureBody);const identity={id:123,member:true},identityBox={hidden:true},nav={hidden:false},notices={hidden:false},ordersBox={hidden:false};",
 "let verified,session={token:'fixture-only',expires:Date.now()+600000},connectionEpoch=1;",
 "const accessSignature=x=>JSON.stringify([x?.id,x?.groups,x?.permissions]),validId=x=>Number.isInteger(x)&&x>0,fsSeasonalAllowed=()=>!warWorkspaceActive(),showAccountSettings=v=>{identityBox.hidden=!v;if(!v){fsCPRPanel.hidden=true;fsDiscordPanel.hidden=true;}},fmt=String;",
 "let circleMemberDays=7,circleMemberFrom='stats_all',intelPlayer='',warWorkspaceSelection=null,rosterDays=7,rosterActivityView=false,historyDays=1,historyYesterday=false,objectivePeriod='today',rankPeriod='today',circleSummaryPeriod=7,ocDays=7,resourcePeriod=1,circleReviewMode='all',circleReviewQuery='',circleReviewSort='attention',circleReviewLayout='cards',circleReviewReverse=false,caseFilter='all',caseQuery='',ocView='readiness';",
@@ -124,6 +124,11 @@ async function run(){
   assert.equal(await page.locator('.fs-ui-primary,.fs-ui-secondary').count(),0,'no stacked navigation rows');
   assert.equal(await page.locator('.fs-ui-action-list').count(),0,'home has no expanded action list');
   assert.equal(await page.locator('.fs-ui-native-links a').count(),2,'native links remain accessible');
+  assert.equal(await page.locator('.fs-ui-related-strip').isVisible(),false,'home does not display unrelated tools');
+  await page.evaluate(()=>window.fixture.go({key:'personal'}));
+  assert.equal(await page.locator('.fs-ui-related-strip').isVisible(),true,'personal workspace exposes related tools');
+  assert.equal(await page.getByRole('button',{name:'Open My training',exact:true}).count()+await page.locator('.fs-ui-related-strip button').count()>0,true,'related tools available');
+  await page.evaluate(()=>window.fixture.go({key:'@home'}));
   const quick=page.getByRole('group',{name:'Quick tools'});
   assert((await quick.getByRole('button').count())<=4,'home shows at most four shortcuts');
   await page.getByRole('button',{name:'All tools',exact:true}).click();
