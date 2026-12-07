@@ -15,8 +15,15 @@ test('dashboard does not automatically mount a category report; leaving invalida
  if(src.includes('function fsUiOptions(){')){
   const shell=src.slice(src.indexOf('function fsUiOptions('),src.indexOf('function canViewWarReadiness('));
   assert.ok(shell.includes('keys.filter(fsUiAllowed)'));
-  assert.ok(access.includes("prior&&fsUiAllowed(prior.key)?prior:"));
-  assert.ok(access.includes("?'@war':'@home'"));
+  if(src.includes('function fsUiLanding(')){
+   assert.ok(access.includes('fsUiGo(fsUiLanding(prior),true)'));
+   const landing=src.slice(src.indexOf('function fsUiLanding('),src.indexOf('function fsUiPhaseLabel('));
+   assert.ok(landing.includes('fsUiRouteAllowed(prior)'));
+   assert.ok(landing.includes("fsUiAllowed('@war')?'@war':'@home'"));
+  }else{
+   assert.ok(access.includes("prior&&fsUiAllowed(prior.key)?prior:"));
+   assert.ok(access.includes("?'@war':'@home'"));
+  }
   assert.ok(shell.includes("if(k==='@home')fsUiDrawHome()"));
   assert.ok(shell.includes('featureEpoch++;activeFeature=null;featureBody.replaceChildren()'));
  }else{

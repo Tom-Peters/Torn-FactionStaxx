@@ -15,7 +15,7 @@ test('Faction panel publishes only real transitions and closes other tools befor
  test('Both role views reset scroll on navigation and expose retry controls',()=>{
  assert.match(src,/if\(previousFeature!==k\)panel\.scrollTop=0/);
  assert.match(src,/fsWorkspaceError\(output,.*\(\)=>\{if\(fresh\(\)\)void selectFeature\(k,true\)\},title\)/);
- if(src.includes('function fsUiOptions(){')){assert.match(src,/if\(allowedFeature\(circleMemberFrom\)&&circleMemberFrom!=='circle_member'\)button/);assert.match(src,/while\(fsUiStack.length\)\{const r=fsUiStack.pop\(\);if\(fsUiAllowed\(r.key\)\)/);}else assert.match(src,/activeFeature==='circle_member'\?circleMemberFrom:activeFeature/);
+ if(src.includes('function fsUiOptions(){')){assert.match(src,/if\(allowedFeature\(circleMemberFrom\)&&circleMemberFrom!=='circle_member'\)button/);if(src.includes('function fsUiRouteAllowed(')){assert.match(src,/while\(fsUiStack.length\)\{const r=fsUiStack.pop\(\);if\(fsUiRouteAllowed\(r\)\)/);assert.match(src,/!!r&&fsUiAllowed\(r.key\)/);}else assert.match(src,/while\(fsUiStack.length\)\{const r=fsUiStack.pop\(\);if\(fsUiAllowed\(r.key\)\)/);}else assert.match(src,/activeFeature==='circle_member'\?circleMemberFrom:activeFeature/);
  });
  test('Objective overlays are isolated from the server cache and cache respects TCT rollover',()=>{
  const line=src.split('\n').find(l=>l.includes("const data=k==='objectives'&&rawData?"));

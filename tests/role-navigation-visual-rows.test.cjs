@@ -13,7 +13,7 @@ test('role navigation never adds features outside the available permission set',
  const taskKeys=taskGroups(available).flatMap(g=>g[3].map(([k])=>k));assert.deepEqual(taskKeys.sort(),available.map(([k])=>k).sort());
  const nav=segment('renderFeatureAccess');
  if(src.includes('function fsUiOptions(){')){
-  assert.ok(nav.includes('fsUiAllowed(prior.key)'));
+  if(src.includes('function fsUiLanding(')){assert.ok(nav.includes('fsUiGo(fsUiLanding(prior),true)'));assert.ok(segment('fsUiLanding').includes('fsUiRouteAllowed(prior)'));assert.ok(segment('fsUiRouteAllowed').includes('fsUiAllowed(r.key)'));}else assert.ok(nav.includes('fsUiAllowed(prior.key)'));
   assert.ok(segment('fsUiOptions').includes('keys.filter(fsUiAllowed)'));
   assert.ok(segment('fsUiPaintNav').includes('fsUiOptions()'));
  }else{

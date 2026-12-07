@@ -39,9 +39,21 @@ test('war status row has a single accessible rank button with no new Torn API ca
 test('competition rank opens overview leaderboard even during War Mode',()=>{
  const jump=src.slice(src.indexOf('function openCompetitionLeaderboardFromBar('),src.indexOf('function statusBarAllowed('));
  assert.match(jump,/if\(!allowedFeature\('competitions'\)\)return/);
- assert.match(jump,/if\(warWorkspaceActive\(\)&&!usualWarView\)\{usualWarView=true;renderFeatureAccess\(\);\}/);
- assert.match(jump,/prefs\.tab='overview'/);
- assert.match(jump,/void selectFeature\('competitions'\)/);
+ if(jump.includes('fsUiGo(')){
+  const calls=[],open=v=>calls.push(['open',v]),route=r=>calls.push(['route',r]);
+  const run=new Function('allowedFeature','fsUiAllowed','open','fsUiGo','barCompetition','let competitionLeaderboardJump=null;'+jump+';openCompetitionLeaderboardFromBar();return competitionLeaderboardJump;');
+  const id='a'.repeat(32),bar={position:{competitionId:id}};
+  assert.equal(run(()=>true,()=>true,open,route,bar),id);
+  assert.deepEqual(calls,[['open',true],['route',{key:'competitions',tab:'overview',id}]]);
+  calls.length=0;run(()=>false,()=>true,open,route,bar);assert.deepEqual(calls,[]);
+  run(()=>true,()=>false,open,route,bar);assert.deepEqual(calls,[['open',true]]);
+  assert.ok(src.includes("usualWarView=k!=='@war'"));
+  assert.ok(src.includes("if(k==='competitions'&&r.tab)"));
+ }else{
+  assert.match(jump,/if\(warWorkspaceActive\(\)&&!usualWarView\)\{usualWarView=true;renderFeatureAccess\(\);\}/);
+  assert.match(jump,/prefs\.tab='overview'/);
+  assert.match(jump,/void selectFeature\('competitions'\)/);
+ }
  const navigation=src.slice(src.indexOf('function renderCompetitions('),src.indexOf('function featureRoute('));
  assert.match(navigation,/const wanted=competitionLeaderboardJump/);
  assert.match(navigation,/current\?\.id===wanted\?host\.querySelector\('\.fs-comp-rank-list/);
