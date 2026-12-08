@@ -4801,6 +4801,35 @@ function fsFryingAttackCompliance(attack,body){
  const wrong=hits.filter(x=>Number(x?.attacker?.item?.id)!==FS_FRYING_PAN_ID).map(x=>String(x?.attacker?.item?.name||'Unarmed or unknown damaging hit'));
  return wrong.length?{state:'noncompliant',hits:hits.length,wrong,message:wrong.length+' damaging hit(s) did not use a frying pan.'}:{state:'compliant',hits:hits.length,wrong:[],message:'All recorded damaging hits used a frying pan.'};
 }
+function fsWarPrepEnergyTarget(raw){
+ if(raw==null||String(raw).trim()==='')return 1000;
+ const n=Number(raw);return Number.isSafeInteger(n)&&n>=0&&n<=5000?n:1000;
+}
+function fsWarPrepEquipmentState(kind,equipment,check){
+ if(kind==='unknown')return 'unknown';
+ if(kind!=='frying')return 'na';
+ if(!equipment||equipment.state==='unverified')return 'unknown';
+ if(check==='equipped'||check==='owned')return equipment[check]===true?'ready':equipment[check]===false?'action':'unknown';
+ if(check==='conflicts')return equipment.conflicts.length?'action':'ready';
+ if(check==='temporary')return equipment.temporary.length?'unknown':'ready';
+ return 'unknown';
+}
+async function fsWarPrepOfficialMatch(warId,opponentId){
+ let best=null;
+ for(const route of ['wars','rankedwars?limit=5']){
+  try{
+   const match=fsOfficialMatchedWar(await fsOfficialFactionRead(faction,route),warId,faction,true);
+   if(!match||match.opponentId&&match.opponentId!==Number(opponentId))continue;
+   if(match.template.rules.length)return match;
+   if(!best||match.template.mode&&!best.template.mode)best=match;
+  }catch{/* Try the alternate official endpoint. */}
+ }
+ return best;
+}
+function fsWarPrepSelectTemplate(official,sessionTemplate){
+ const fallback=fsWarTemplate(sessionTemplate,'session');
+ return [official,fallback].find(t=>t?.rules?.length)||[official,fallback].find(t=>t?.mode)||fallback;
+}
 function fsWarPrepSlot(player,warId){return 'factionstaxx-war-prep-v1:'+player+':'+warId;}
 function fsWarPrepManual(player,warId){
  try{const v=JSON.parse(localStorage.getItem(fsWarPrepSlot(player,warId))||'{}');return v&&typeof v==='object'?v:{}}catch{return {}}
@@ -4815,6 +4844,7 @@ async function fsFactionPanInventory(){
  return fsFactionPanStock(rows);
 }
 function fsWarTemplateStrategy(kind,energyTarget){
+ if(kind==='unknown')return ['War template not verified. Confirm the matched war rules before attacking.','Prepare to '+energyTarget+' E unless leadership overrides it.'];
  if(kind==='frying')return ['Only winning attacks where every damaging hit uses a frying pan score.','Keep primary, secondary and damaging temporary attack settings at zero; safest option is to unequip them.','Normal target is halved. Preserve the leadership energy target of '+energyTarget+' E unless Inner Circle changes it.'];
  if(kind==='day')return ['The highest score after 24 hours wins if neither side reaches target.','Prioritise coverage across the full 24-hour window and the strongest observed activity overlap.','Keep '+energyTarget+' E as the preparation target unless leadership overrides it.'];
  if(kind==='reduced')return ['The score requirement is reduced by 50%.','Do not automatically lower energy preparation; opening pace and finish forecasts should use the official target.','Keep '+energyTarget+' E as the preparation target unless leadership overrides it.'];
@@ -4828,13 +4858,13 @@ async function fsPollWarPrepMonitor(){
  const now=Date.now(),m=fsWarPrepMonitor;if(m.busy||now-m.equipmentAt<60000)return;m.busy=true;
  const needInventory=now-m.inventoryAt>=900000,needTemplate=now-m.templateAt>=300000;
  try{
-  const tasks=[tornRead('equipment'),...(needInventory?[tornRead('inventory?cat=Melee&limit=250')]:[]),...(needTemplate?[fsOfficialFactionRead(faction,'wars')]:[])],result=await Promise.allSettled(tasks);
+  const tasks=[tornRead('equipment'),...(needInventory?[tornRead('inventory?cat=Melee&limit=250')]:[]),...(needTemplate?[fsWarPrepOfficialMatch(war.warId,war.opponentId)]:[])],result=await Promise.allSettled(tasks);
   if(fsWarPrepMonitor!==m||m.key!==key)return;let i=0;
   if(result[i].status==='fulfilled'){m.equipmentBody=result[i].value;m.equipmentAt=Date.now();}i++;
   if(needInventory){if(result[i].status==='fulfilled'){m.inventoryBody=result[i].value;m.inventoryAt=Date.now();}i++;}
-  if(needTemplate){if(result[i].status==='fulfilled'){m.template=fsOfficialMatchedWar(result[i].value,war.warId,faction)?.template??null;m.templateAt=Date.now();}}
+  if(needTemplate){if(result[i].status==='fulfilled'){m.template=result[i].value?.template??null;m.templateAt=Date.now();}}
   let override='auto';if(canViewWarReadiness(verified))try{override=localStorage.getItem('factionstaxx-war-template-override-v1:'+verified.id+':'+war.warId)||'auto'}catch{}
-  const effective=fsWarTemplateEffective(m.template??fsWarTemplate(war.template,'session'),override),frying=fsWarTemplateKind(effective)==='frying',equipment=fsWarEquipmentReadiness(m.equipmentBody,m.inventoryBody);
+  const effective=fsWarTemplateEffective(fsWarPrepSelectTemplate(m.template,war.template),override),frying=fsWarTemplateKind(effective)==='frying',equipment=fsWarEquipmentReadiness(m.equipmentBody,m.inventoryBody);
   fsWarPrepBarState={warId:war.warId,frying,state:equipment.state==='ready'?'ready':equipment.state,message:equipment.message};
   if(!barHost.hidden&&frying)paintWarBar(warMode(war),Date.now());
  }finally{m.busy=false;if(!m.equipmentAt)m.equipmentAt=Date.now()-30000;}
@@ -4849,7 +4879,7 @@ function renderWarTemplateReadiness(parent){
  const live=()=>box.isConnected&&fsUiValid()&&!usualWarView&&session.token===auth&&verified.id===player&&verified.war?.warId===warId&&featureEpoch===epoch&&verified.permissions.includes('war');
  const overrideSlot='factionstaxx-war-template-override-v1:'+player+':'+warId,energySlot='factionstaxx-war-energy-target-v1:'+player+':'+warId;
  const readOverride=()=>{if(!leader)return 'auto';try{const value=localStorage.getItem(overrideSlot)||'auto';return value==='auto'||FS_WAR_TEMPLATE_OVERRIDES[value]?value:'auto'}catch{return 'auto'}};
- const readTarget=()=>{try{const n=Number(localStorage.getItem(energySlot));return Number.isSafeInteger(n)&&n>=0&&n<=5000?n:1000}catch{return 1000}};
+ const readTarget=()=>{try{return fsWarPrepEnergyTarget(localStorage.getItem(energySlot))}catch{return 1000}};
  function manualCheck(host,key,label){const row=make('label',null,host,'fs-war-prep-check'),input=make('input',null,row);input.type='checkbox';input.checked=manual[key]===true;make('span',label,row);input.onchange=()=>{manual[key]=input.checked;fsWarPrepSave(player,warId,manual);draw();};return input.checked;}
  function draw(){
   if(!live())return;content.replaceChildren();const effective=fsWarTemplateEffective(template,readOverride()),kind=fsWarTemplateKind(effective),energyTarget=readTarget(),frying=kind==='frying';
@@ -4864,23 +4894,23 @@ function renderWarTemplateReadiness(parent){
    for(const [value,label] of [['auto','Official template (automatic)'],['frying','Frying Pans'],['day','Day War'],['reduced','50% Reduced score'],['standard','Standard ranked war']]){const option=make('option',label,select);option.value=value;}select.value=readOverride();
    select.onchange=()=>{try{if(select.value==='auto')localStorage.removeItem(overrideSlot);else localStorage.setItem(overrideSlot,select.value);}catch{}draw();};
    const energy=make('input',null,controls);energy.type='number';energy.min='0';energy.max='5000';energy.step='25';energy.value=String(energyTarget);energy.setAttribute('aria-label','Leadership energy target');
-   energy.onchange=()=>{const n=Math.max(0,Math.min(5000,Math.round(Number(energy.value)/25)*25));energy.value=String(Number.isFinite(n)?n:1000);try{localStorage.setItem(energySlot,energy.value)}catch{}draw();};
+   energy.onchange=()=>{const n=energy.value.trim()===''?1000:Math.max(0,Math.min(5000,Math.round(Number(energy.value)/25)*25));energy.value=String(Number.isFinite(n)?n:1000);try{localStorage.setItem(energySlot,energy.value)}catch{}draw();};
    make('small','Inner Circle override and energy target on this device. Shared publication needs Worker support.',controls,'sx-caption');
   }
   const checks=make('section',null,content,'fs-war-prep-checklist');make('h3','Mandatory checklist',checks);
-  const auto=(label,state,detail)=>{const row=make('div',null,checks,'fs-war-prep-check');row.dataset.state=state;make('strong',state==='ready'?'\u2713':state==='action'?'!':'?',row);const text=make('span',label,row);if(detail)text.title=detail;return state==='ready';};
-  const relevant=frying;
-  const equipped=auto('Frying pan equipped',!relevant?'ready':equipment?.equipped===true?'ready':equipment?'action':'unknown',equipment?.message);
-  const owned=auto('Frying pan owned',!relevant?'ready':equipment?.owned===true?'ready':equipment?.owned===false?'action':'unknown','Personal Melee inventory is cached by Torn for 15 minutes.');
-  const conflicts=auto('Conflicting damaging weapons removed',!relevant?'ready':equipment&&!equipment.conflicts.length?'ready':equipment?.conflicts?.length?'action':'unknown',equipment?.conflicts?.map(x=>x.name).join(', '));
-  const temporary=auto('Temporary item verified non-damaging',!relevant?'ready':equipment&&!equipment.temporary.length?'ready':equipment?.temporary?.length?'unknown':'unknown',equipment?.temporary?.map(x=>x.name).join(', '));
+  const auto=(label,state,detail)=>{const row=make('div',null,checks,'fs-war-prep-check');row.dataset.state=state;make('strong',state==='ready'?'\u2713':state==='action'?'!':state==='na'?'\u2014':'?',row);const text=make('span',label,row);if(detail)text.title=detail;if(state==='na')make('small','Not applicable',row,'sx-caption');return state==='ready'||state==='na';};
+  const relevant=frying,eqState=check=>fsWarPrepEquipmentState(kind,equipment,check);
+  const equipped=auto('Frying pan equipped',eqState('equipped'),equipment?.message);
+  const owned=auto('Frying pan owned',eqState('owned'),'Personal Melee inventory is cached by Torn for 15 minutes.');
+  const conflicts=auto('Conflicting damaging weapons removed',eqState('conflicts'),equipment?.conflicts?.map(x=>x.name).join(', '));
+  const temporary=auto('Temporary item verified non-damaging',eqState('temporary'),equipment?.temporary?.map(x=>x.name).join(', '));
   const rules=manualCheck(checks,'rules','War rules acknowledged'),medical=manualCheck(checks,'medical','Medical supplies available'),cooldown=manualCheck(checks,'cooldown','Drug cooldown checked'),availability=manualCheck(checks,'availability','War availability confirmed'),discord=manualCheck(checks,'discord','Discord verified');
-  const resources=freshWarResources(),energy=Number(resources?.energy?.current),energyReady=Number.isSafeInteger(energy)&&energy>=0?energy>=energyTarget:null;
-  auto('Energy stacking target reached',energyReady===true?'ready':energyReady===false?'action':'unknown',Number.isSafeInteger(energy)&&energy>=0?energy+' / '+energyTarget+' E':'Fresh shared energy unavailable');
-  const complete=[equipped,owned,conflicts,temporary,rules,medical,cooldown,availability,discord,energyReady===true].every(Boolean),knownEquipment=!relevant||equipment?.state!=='unverified';
+  const resources=freshWarResources(),energy=resources?.energy?.current,energyReady=Number.isSafeInteger(energy)&&energy>=0?energy>=energyTarget:null;
+  auto('Energy stacking target ('+energyTarget+' E)',energyReady===true?'ready':energyReady===false?'action':'unknown',Number.isSafeInteger(energy)&&energy>=0?energy+' / '+energyTarget+' E':'Fresh shared energy unavailable');
+  const complete=kind!=='unknown'&&[equipped,owned,conflicts,temporary,rules,medical,cooldown,availability,discord,energyReady===true].every(Boolean),knownEquipment=kind!=='unknown'&&(!relevant||!!equipment&&equipment.state!=='unverified');
   const summary=make('p',complete?'Ready for this war template':!knownEquipment?'Readiness unverified - refresh equipment':'Preparation incomplete - resolve every warning before attacking',content,complete?'sx-good':'sx-warn');summary.classList.add('fs-war-prep-summary');
   fsWarPrepBarState={warId,frying,state:complete?'ready':knownEquipment?'action':'unknown',message:equipment?.message||'Open War preparation and refresh'};
-  if(equipment){if(equipment.conflicts.length)make('p','Conflicting equipped weapons: '+equipment.conflicts.map(x=>x.name).join(', '),content,'sx-danger');if(equipment.temporary.length)make('p','Temporary item requires manual damage verification: '+equipment.temporary.map(x=>x.name).join(', '),content,'sx-warn');make('p',equipment.message,content,'sx-caption');}
+  if(equipment&&relevant){if(equipment.conflicts.length)make('p','Conflicting equipped weapons: '+equipment.conflicts.map(x=>x.name).join(', '),content,'sx-danger');if(equipment.temporary.length)make('p','Temporary item requires manual damage verification: '+equipment.temporary.map(x=>x.name).join(', '),content,'sx-warn');make('p',equipment.message,content,'sx-caption');}
   const strategy=make('details',null,content,'fs-visual-section');make('summary','Template strategy',strategy);const list=make('ul',null,strategy,'fs-readable-list');for(const item of fsWarTemplateStrategy(kind,energyTarget))make('li',item,list);
   if(leader){
    const armoury=make('section',null,content,'fs-war-prep-armoury');make('h3','Faction armoury',armoury);
@@ -4907,10 +4937,10 @@ function renderWarTemplateReadiness(parent){
  async function load(force=false){
   if(!live()||busy||!force&&Date.now()-last<60000)return;busy=true;refresh.disabled=true;const token=++serial;
   try{
-   const tasks=[fsOfficialFactionRead(faction,'wars'),fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),tornRead('equipment'),tornRead('inventory?cat=Melee&limit=250'),...(leader?[fsFactionPanInventory()]:[])];
+   const tasks=[fsWarPrepOfficialMatch(warId,verified.war.opponentId),fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),tornRead('equipment'),tornRead('inventory?cat=Melee&limit=250'),...(leader?[fsFactionPanInventory()]:[])];
    const result=await Promise.allSettled(tasks);if(!live()||token!==serial)return;
-   official=result[0].status==='fulfilled'?fsOfficialMatchedWar(result[0].value,warId,faction):null;
-   template=official?.template?.mode||official?.template?.rules?.length?official.template:fsWarTemplate(verified.war?.template,'session');
+   official=result[0].status==='fulfilled'?result[0].value:null;
+   template=fsWarPrepSelectTemplate(official?.template,verified.war?.template);
    descriptions=new Map((result[1].status==='fulfilled'?[...(result[1].value?.rankedwartemplates?.modes||[]),...(result[1].value?.rankedwartemplates?.rules||[])]:[]).filter(x=>typeof x?.name==='string').map(x=>[x.name,String(x.description||'')]));
    equipment=fsWarEquipmentReadiness(result[2].status==='fulfilled'?result[2].value:null,result[3].status==='fulfilled'?result[3].value:null);
    if(leader&&result[4]?.status==='fulfilled')stock=result[4].value;
