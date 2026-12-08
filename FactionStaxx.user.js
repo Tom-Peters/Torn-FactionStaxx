@@ -5014,7 +5014,7 @@ function renderStackingCommand(parent){
   for(const el of list.querySelectorAll('details[data-player]')){const id=Number(el.dataset.player);if(el.open)expanded.add(id);else expanded.delete(id);}
   list.replaceChildren();controls.hidden=!data?.summary;
   if(!data?.summary)return;
-  const total=data.summary;
+  const total=data.summary,target=data.energyTarget??1000;
   const counts={all:total.members,risk:total.atRisk,spent:total.spenders,ready:total.ready,unknown:total.unknown};
   for(const [id,b] of filterButtons){b.setAttribute('aria-pressed',String(id===filter));b.textContent=({all:'All',risk:'At risk',spent:'Spent E',ready:'Ready',unknown:'Unknown'})[id]+' ('+counts[id]+')';}
   fields.ready.textContent=total.ready+' / '+total.members;fields.stacked.textContent=total.fullyStacked+' / '+total.members;
@@ -5022,7 +5022,7 @@ function renderStackingCommand(parent){
   energyLine.textContent='Known energy: '+(total.energy===null?'Unknown':fmt(total.energy)+' E');spentLine.textContent='Captured spent: '+(total.spent===null?'Unknown':fmt(total.spent)+' E+');
   attention.textContent=total.atRisk?total.atRisk+' need stacking / cooldown review'+(total.unknown?' | '+total.unknown+' unknown':''):total.unknown?total.unknown+' unknown readiness | No known risk flagged':total.members&&total.ready===total.members?'All observed members ready':'Review readiness before war';
   attention.dataset.tone=total.atRisk?'warn':total.unknown?'warn':total.members&&total.ready===total.members?'good':'neutral';
-  progress.value=total.known?data.members.reduce((n,m)=>n+(Number.isFinite(m.energy)?Math.min(1000,m.energy):0),0)/(1000*total.known):0;
+  progress.value=target===0&&total.known?1:total.known?data.members.reduce((n,m)=>n+(Number.isFinite(m.energy)?Math.min(target,m.energy):0),0)/(Math.max(1,target)*total.known):0;
   progress.hidden=!total.known;
   coverage.textContent='Stacking progress: fresh readings only';
   readinessChart.replaceChildren();fsVisualBars(readinessChart,'Readiness indicators',[['Ready',total.ready,'#4ade80'],['Fully stacked',total.fullyStacked,'#38bdf8'],['At risk / tight',total.atRisk,'#fbbf24'],['Unknown',total.unknown,'#94a3b8']],String,total.members);make('small','Indicators may overlap; bars use the observed roster as denominator.',readinessChart,'sx-caption');coverageChart.replaceChildren();const cov=make('div',null,coverageChart,'fs-visual-line');make('strong','Energy data coverage',cov);make('strong',total.known+' / '+total.members,cov);fsVisualTrack(cov,total.known,total.members,'#38bdf8');make('small',total.spenders+' members with recorded spending',coverageChart,'sx-caption');
@@ -5035,16 +5035,16 @@ function renderStackingCommand(parent){
    const card=make('details',null,list,'sx-card fs-stacking-member fs-scan-player');card.dataset.scanState=m.status||'unknown';card.style.setProperty('--fs-scan-colour',colors[m.status]||colors.unknown);fsRememberRow(card,m.id,expanded);
    const drug=Number.isFinite(m.drugReadyAt)?m.drugReadyAt<=Date.now()?'Ready':warTime(m.drugReadyAt):'Unknown';
    card.classList.add('fs-player-card');
-   const top=fsPlayerSummary(card,String(m.name||m.id),labels[m.status]||'Unknown',Number.isFinite(m.energy)?fmt(m.energy)+' / 1000 E':'Energy unknown','Drug: '+drug,m.status==='at_risk'?'danger':m.status==='tight'?'warn':m.status==='ready'?'good':m.status==='unknown'?'unknown':'neutral');top.classList.add('fs-stacking-row');
+   const top=fsPlayerSummary(card,String(m.name||m.id),labels[m.status]||'Unknown',Number.isFinite(m.energy)?fmt(m.energy)+' / '+target+' E':'Energy unknown','Drug: '+drug,m.status==='at_risk'?'danger':m.status==='tight'?'warn':m.status==='ready'?'good':m.status==='unknown'?'unknown':'neutral');top.classList.add('fs-stacking-row');
    const state=top.querySelector('.fs-player-status');state.style.color=colors[m.status]||colors.unknown;
    const stat=top.querySelector('.fs-war-roster-stat');stat.querySelector('strong').dataset.known=String(Number.isFinite(m.energy));
    stat.querySelector('small').dataset.tone=Number.isFinite(m.drugReadyAt)?m.drugReadyAt<=Date.now()?'good':'warn':'unknown';
    if(Number.isFinite(m.spent)&&m.spent>0){const spent=make('small',fmt(m.spent)+' E+ spent',top.querySelector('.fs-war-roster-identity'),'fs-scan-spent');spent.style.color='#fbbf24';}
-   if(Number.isFinite(m.energy)){const line=make('span',null,stat,'fs-scan-mini-track');fsVisualTrack(line,m.energy,1000,colors[m.status]||colors.unknown);}
-   const bar=make('progress',null,card);bar.max=1000;bar.value=Math.min(1000,m.energy??0);bar.hidden=!Number.isFinite(m.energy);bar.style.cssText='width:100%;accent-color:'+state.style.color;bar.setAttribute('aria-label','Member stacking progress');
+   if(Number.isFinite(m.energy)){const line=make('span',null,stat,'fs-scan-mini-track');fsVisualTrack(line,m.energy,Math.max(1,target),colors[m.status]||colors.unknown);}
+   const bar=make('progress',null,card);bar.max=Math.max(1,target);bar.value=target===0?1:Math.min(target,m.energy??0);bar.hidden=!Number.isFinite(m.energy);bar.style.cssText='width:100%;accent-color:'+state.style.color;bar.setAttribute('aria-label','Member stacking progress');
    const tiles=make('div',null,card,'fs-stacking-grid');
    const tile=(label,value)=>{const t=make('div',null,tiles);make('small',label,t,'sx-caption');make('strong',value,t);};
-   tile('Energy',Number.isFinite(m.energy)?fmt(m.energy)+' / 1000':'Unknown');tile('Drug CD',drug);tile('Xanax needed',m.doses===null?'Unknown':String(m.doses));
+   tile('Energy',Number.isFinite(m.energy)?fmt(m.energy)+' / '+target:'Unknown');tile('Drug CD',drug);tile('Xanax needed',m.doses===null?'Unknown':String(m.doses));
    tile('Gym E',m.gym?.energy==null?'Unknown':fmt(m.gym.energy)+'+');tile('Attack E',m.attack?.energy==null?'Unknown':fmt(m.attack.energy)+'+');tile('Captured E',m.spent==null?'Unknown':fmt(m.spent)+'+');
    if(Number.isFinite(m.cooldownClearBy))make('p','Estimated cooldown clear: '+stamp(m.cooldownClearBy),card,'sx-caption');
    if(m.attack?.missing>0)make('p',m.attack.missing+' attack logs without recorded energy.',card,'sx-caption');
