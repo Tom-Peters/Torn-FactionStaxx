@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.8
+// @version      0.7.9
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.9: Medical item IDs and stock coverage, shared availability evidence.
 // Release 0.7.8: Correct frying pan rules, temporary item guidance, leadership medical stock and local war times.
 // Release 0.7.7: Acquire before equip; shared cached equipment verification.
 // Release 0.7.6: Actionable war preparation and automatic readiness checks.
@@ -61,7 +62,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.8';
+const fsVersion='0.7.9';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -4951,12 +4952,13 @@ async function fsPollWarPrepMonitor(){
 }
 const FS_WAR_BLOOD_TYPES=['O-','O+','A-','A+','B-','B+','AB-','AB+'];
 const FS_WAR_MEDICAL_NAMES=['Ipecac Syrup','Morphine','First Aid Kit','Small First Aid Kit','Empty Blood Bag',...FS_WAR_BLOOD_TYPES.map(t=>'Blood Bag : '+t)];
+const FS_WAR_MEDICAL_IDS={66:'Morphine',67:'First Aid Kit',68:'Small First Aid Kit',731:'Empty Blood Bag',732:'Blood Bag : A+',733:'Blood Bag : A-',734:'Blood Bag : B+',735:'Blood Bag : B-',736:'Blood Bag : AB+',737:'Blood Bag : AB-',738:'Blood Bag : O+',739:'Blood Bag : O-',1363:'Ipecac Syrup'};
 function fsWarMedName(value){return String(value||'').trim().replace(/\s*:\s*/g,' : ').toLowerCase();}
 function fsWarMedicalCounts(rows){
  const totals=Object.fromEntries(FS_WAR_MEDICAL_NAMES.map(n=>[n,0]));
  for(const row of rows){
-  const key=FS_WAR_MEDICAL_NAMES.find(n=>fsWarMedName(n)===fsWarMedName(row?.name??row?.item?.name));
-  if(!key){if(!row?.name&&!row?.item?.name)throw Error('Medical inventory names unavailable');continue;}
+  const id=Number(row?.id??row?.item?.id??row?.item_id),key=FS_WAR_MEDICAL_IDS[id]||FS_WAR_MEDICAL_NAMES.find(n=>fsWarMedName(n)===fsWarMedName(row?.name??row?.item?.name));
+  if(!key){if(!Number.isSafeInteger(id)&&!row?.name&&!row?.item?.name)throw Error('Medical inventory identity unavailable');continue;}
   const n=Number(row?.amount??row?.quantity);if(!Number.isSafeInteger(n)||n<0)throw Error('Medical quantity unavailable');
   totals[key]+=n;
  }
@@ -4977,6 +4979,8 @@ function fsWarBloodCompatible(patient,donor){
  const p=patient.slice(0,-1),d=donor.slice(0,-1);return (d==='O'||p==='AB'||p===d)&&(patient.endsWith('+')||donor.endsWith('-'));
 }
 let fsWarMedicalViewCache=null;
+let fsWarAvailabilityEvidence=null;
+function fsWarAvailabilityState(player,warId){const r=fsWarAvailabilityEvidence;if(!r||r.player!==player||r.warId!==warId||Date.now()-r.at>180000)return 'unknown';return r.mine?.choice&&!r.mine?.stale?'ready':'action';}
 function fsRenderWarMedical(host,player,warId,live){
  const authorized=()=>live()&&canViewWarReadiness(verified);
  if(!authorized())return;
@@ -4992,7 +4996,7 @@ function fsRenderWarMedical(host,player,warId,live){
   if(!c.data){status.textContent=c.error||'Stock not yet verified. Open this panel and check the armoury.';return;}
   const {totals,members}=c.data;status.textContent='Checked '+fsWarLocalTime(c.at)+' · Torn may cache inventory. '+c.error;
   if(totals){const count=members?.length??null;for(const name of FS_WAR_MEDICAL_NAMES){
-   const row=make('div',null,output,'sx-row');make('span',name,row);make('strong',String(totals[name]),row,totals[name]===0?'sx-danger':'sx-good');if(totals[name]===0)make('small','Out of stock',row,'sx-warn');else if(count&&['Ipecac Syrup','Morphine','First Aid Kit','Small First Aid Kit'].includes(name))make('small',(totals[name]/count).toFixed(1)+' per member',row,'sx-caption');
+   const row=make('div',null,output,'sx-row');make('span',name,row);make('strong',String(totals[name]),row,totals[name]===0?'sx-danger':'sx-good');if(totals[name]===0)make('small','Out of stock',row,'sx-warn');else if(count&&['Ipecac Syrup','Morphine','First Aid Kit','Small First Aid Kit'].includes(name)){make('small',(totals[name]/count).toFixed(1)+' per member',row,'sx-caption');if(totals[name]<count)make('small','Less than 1 per member',row,'sx-warn');}
   }}else make('p','Medical stock not verified; quantities are unknown.',output,'sx-warn');
   make('h3','Member blood type coverage',output);
   if(!members){make('p','Faction roster unavailable.',output,'sx-warn');return;}
@@ -5067,7 +5071,7 @@ function renderWarTemplateReadiness(parent){
   add('rules','Read war instructions',manualState('rules'),kind==='unknown'?'Official rules are not verified. Refresh before attacking.':frying?'All damaging hits in a winning attack must use a frying pan.':'Follow the official matched template.',host=>{const ul=make('ul',null,host,'fs-readable-list');for(const text of fsWarTemplateStrategy(kind,energyTarget))make('li',text,ul);},'rules');
   // Medical stock is a leadership responsibility, not a personal readiness gate.
   add('cooldown','Check drug cooldown',stack.drug==='Unknown'?'unknown':'ready',stack.drug==='Unknown'?'Live cooldown unavailable. Refresh personal resources.':'Current drug cooldown: '+stack.drug,host=>{inventory(host);if(verified.permissions.includes('personal'))button('Refresh resources',host,async()=>{await refreshWarResources(true);if(live())draw();});});
-  add('availability','Confirm war availability',manualState('availability'),'War starts '+fsWarLocalTime(verified.war.startAt)+' (your local time) · in '+warTime(verified.war.startAt)+'. Confirm your availability in the shared roll call below.',host=>{button('Open war availability',host,()=>{const target=parent.querySelector('.fs-roll-call');if(target)target.scrollIntoView({block:'start',behavior:'smooth'});else link('Open faction war','factions.php?step=your&type=1',host);});},'availability');
+  add('availability','Confirm war availability',fsWarAvailabilityState(player,warId),'War starts '+fsWarLocalTime(verified.war.startAt)+' (your local time) · in '+warTime(verified.war.startAt)+'. Submit your actual availability in the shared roll call below.',host=>{button('Open war availability',host,()=>{const target=parent.querySelector('.fs-roll-call');if(target)target.scrollIntoView({block:'start',behavior:'smooth'});});});
   add('discord','Verify Discord',discord?.n===0?'ready':discord?.n===1?'action':'unknown',discord?.note||'Discord link status has not been verified.',host=>{if(fsUiAllowed('@settings'))button('Open Discord verification',host,()=>void fsUiGo({key:'@settings',tab:'discord'}));button('Recheck Discord',host,async()=>{try{await fsUiReadActionSource('discord-personal',true);}catch{}if(live())draw();});});
   add('energy','Stack to '+energyTarget+' E',energyReady?'ready':phase==='preparing'?'later':energy===null?'unknown':'action',energy===null?'Live energy unavailable.':energy+' / '+energyTarget+' E'+(phase==='preparing'?' · Stacking starts in '+warTime(verified.war.stackAt):' · '+Math.max(0,energyTarget-energy)+' E remaining'),host=>{inventory(host);if(verified.permissions.includes('personal'))button('Refresh energy',host,async()=>{await refreshWarResources(true);if(live())draw();});});
   const applicable=tasks.filter(t=>t.state!=='na'),done=applicable.filter(t=>t.state==='ready'),todo=applicable.filter(t=>t.state!=='ready'&&t.state!=='later'),later=applicable.filter(t=>t.state==='later');
@@ -5129,7 +5133,7 @@ function renderWarTemplateReadiness(parent){
    last=Date.now();draw();
   }finally{busy=false;refresh.disabled=false;}
  }
- void load(true);return {tick:()=>{if(live()&&Date.now()-last>=60000)void load();}};
+ void load(true);return {updateAvailability:()=>{if(live()&&last)draw();},tick:()=>{if(live()&&Date.now()-last>=60000)void load();}};
 }
 
 function canViewWarReadiness(member){
@@ -6854,7 +6858,8 @@ function renderWarRollCall(parent,leadership=false){
    finally{mutating=false;if(live())save.disabled=!data;}
   }
   function drawMine(){
-   const r=data.mine;if(!dirty){choice.value=r.choice||'';from.value=tctInput(r.from);until.value=tctInput(r.until);windowBox.hidden=choice.value!=='later';}
+   const r=data.mine;fsWarAvailabilityEvidence={player:id,warId,at:Date.now(),mine:r};if(!dirty){choice.value=r.choice||'';from.value=tctInput(r.from);until.value=tctInput(r.until);windowBox.hidden=choice.value!=='later';}
+   warViewNodes?.warPrep?.updateAvailability?.();
    current.textContent=label(r);current.dataset.tone=r.atStart?'good':r.stale||!r.choice?'warn':'neutral';
    meta.textContent='Scheduled start: '+fsWarLocalTime(data.phase.startAt)+' (your local time)'+(r.at?' | Updated '+fsWarLocalTime(r.at):'');
    save.disabled=mutating||!data;
