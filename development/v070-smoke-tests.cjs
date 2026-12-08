@@ -212,3 +212,16 @@ assert.equal(weekProgress([wk(weekStart,3),{...wk(weekStart+weekMs,6),unknown:1}
 assert.equal(weekProgress([],weekStart).delta,null);
 assert(/^[\x00-\x7F]*$/.test(s));
 console.log('PASS consecutive completed weeks, excluded and missing evidence, ASCII compatibility');
+
+
+ // Beta 49: reciprocal member routes preserve identity, never reinterpret competition IDs.
+const contextCode=extract('function fsUiContextRoute(', 'function fsUiActionModel(');
+const memberRoutes=new Function('validId','fsUiAllowed',contextCode+';return fsUiRelatedRoutes;')(x=>Number.isInteger(x)&&x>0,k=>k!=='case_management');
+assert(memberRoutes({key:'reports',id:654}).some(r=>r.key==='circle_member'&&r.id===654));
+assert(memberRoutes({key:'circle_development',id:654}).some(r=>r.key==='circle_member'&&r.id===654));
+assert(memberRoutes({key:'case_management',id:654}).some(r=>r.key==='circle_development'&&r.id===654));
+assert(!memberRoutes({key:'reports',id:null}).some(r=>r.key==='circle_member'));
+assert(!memberRoutes({key:'circle_member',id:654}).some(r=>r.key==='case_management'));
+assert(memberRoutes({key:'competitions',id:654}).every(r=>r.id==null));
+assert(s.includes('fsUiDrawRelatedStrip(fsUiRelatedHost,fsUiSnapshot());'));
+console.log('PASS reciprocal member routes, missing identity, unrelated IDs and permission filtering');
