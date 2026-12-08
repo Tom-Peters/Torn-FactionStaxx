@@ -244,3 +244,25 @@ assert(comparisonSkin.includes('.fs-ui-related-link{min-height:44px!important'))
 assert(comparisonSkin.split('\n').filter(l=>l.startsWith('#')).every(l=>l.startsWith('#factionstaxx-root[data-open=true] .sx-panel ')));
 assert(!comparisonSkin.includes('.fs-war-roster'));
 console.log('PASS shared comparison markup, explicit zero, descriptive changes, narrow screens and scoped controls');
+
+
+ // Beta 51: workspace selector reflects the active route and never activates an unknown choice.
+const pickerSource=extract('function fsUiWorkspacePicker(', 'function fsUiQuickRoutes(');
+const pickerMake=(tag,text,parent,cls)=>{const n={tag,text,cls,children:[],dataset:{},attrs:{},value:'',classList:{add(){}},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];}};if(parent)parent.children.push(n);return n;};
+const pickerButton=(text,parent,action)=>{const b=pickerMake('button',text,parent);b.action=action;return b;};
+const pickerRoot=pickerMake('nav',null,null);let pickerRoute=null;
+const buildPicker=new Function('make','button',pickerSource+';return fsUiWorkspacePicker;')(pickerMake,pickerButton);
+const syncTestPicker=buildPicker(pickerRoot,'Other views',[['home','Overview'],['members','Members'],['discord','Discord']],[['Reports',[['monthly','Monthly']]]],k=>pickerRoute=k);
+const pickerSelect=pickerRoot.children[3];
+assert.equal(pickerRoot.dataset.primaryCount,'3');
+syncTestPicker('monthly');assert.equal(pickerSelect.dataset.active,'true');assert.equal(pickerSelect.value,'monthly');assert.equal(pickerRoot.children[0].attrs['aria-pressed'],'false');
+syncTestPicker('home');assert.equal(pickerSelect.dataset.active,'false');assert.equal(pickerSelect.value,'');assert.equal(pickerRoot.children[0].attrs['aria-current'],'page');
+pickerSelect.value='unknown';pickerSelect.onchange();assert.equal(pickerRoute,null);
+pickerSelect.value='monthly';pickerSelect.onchange();assert.equal(pickerRoute,'monthly');
+const recoverySource=extract('function fsWorkspaceError(', 'function statEvidence(');
+const recovery=new Function('make','button','fsControlIcon',recoverySource+';return fsWorkspaceError;')(pickerMake,pickerButton,()=>{});
+const errorRoot=pickerMake('div',null,null);let retried=false;const errorCard=recovery(errorRoot,'Evidence unavailable',()=>{retried=true;},'member evidence');
+assert.equal(errorCard.attrs.role,'alert');assert.equal(errorCard.dataset.state,'error');assert.equal(errorCard.children[1].text,'Evidence unavailable');assert.equal(errorCard.children[2].attrs['aria-label'],'Retry member evidence');errorCard.children[2].action();assert(retried);
+const controlSkin=JSON.parse(s.match(/\/\/ Beta 51: shared disclosure[^\n]*\nfsUiTypography\.textContent\+=("(?:[^"\\]|\\.)*");/)[1]);
+assert(controlSkin.includes('select[data-active=true]'));assert(controlSkin.includes('data-primary-count="3"'));assert(controlSkin.includes('summary:focus-visible'));assert(controlSkin.includes('data-known=false'));assert(controlSkin.includes('repeating-linear-gradient'));assert(!controlSkin.includes('.fs-war-roster'));assert(controlSkin.split('\n').filter(l=>l.startsWith('#')).every(l=>l.startsWith('#factionstaxx-root[data-open=true] .sx-panel ')));
+console.log('PASS active dropdown state, invalid selection protection, error recovery, accessible disclosure and scoped chart styles');
