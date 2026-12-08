@@ -4838,7 +4838,7 @@ function fsWarPrepSave(player,warId,value){try{localStorage.setItem(fsWarPrepSlo
 async function fsFactionPanInventory(){
  const rows=[];
  for(let offset=0,turn=0;turn<10;turn++,offset+=100){
-  const body=await fsReadTornUrl('https://api.torn.com/v2/faction/inventory?cat=weapons&limit=100&offset='+offset),page=Array.isArray(body?.inventory)?body.inventory:[];
+  const body=await fsReadTornUrl('https://api.torn.com/v2/faction/inventory?cat=weapons&limit=100&offset='+offset);if(!Array.isArray(body?.inventory))throw Error('Unverified armoury inventory response');const page=body.inventory;
   rows.push(...page);const total=Number(body?._metadata?.total);if(page.length<100||Number.isFinite(total)&&rows.length>=total)break;
  }
  return fsFactionPanStock(rows);
@@ -4875,7 +4875,7 @@ function renderWarTemplateReadiness(parent){
  const warId=verified.war.warId,player=verified.id,epoch=featureEpoch,leader=canViewWarReadiness(verified),manual=fsWarPrepManual(player,warId);
  const status=make('p','Checking official war template and your equipment...',box,'sx-caption');status.setAttribute('role','status');
  const content=make('div',null,box),auth=session.token;
- let official=null,template=null,equipment=null,stock=null,descriptions=new Map(),busy=false,last=0,serial=0;
+ let official=null,template=null,equipment=null,stock=null,stockError='',equipmentError='',descriptions=new Map(),busy=false,last=0,serial=0;
  const live=()=>box.isConnected&&fsUiValid()&&!usualWarView&&session.token===auth&&verified.id===player&&verified.war?.warId===warId&&featureEpoch===epoch&&verified.permissions.includes('war');
  const overrideSlot='factionstaxx-war-template-override-v1:'+player+':'+warId,energySlot='factionstaxx-war-energy-target-v1:'+player+':'+warId;
  const readOverride=()=>{if(!leader)return 'auto';try{const value=localStorage.getItem(overrideSlot)||'auto';return value==='auto'||FS_WAR_TEMPLATE_OVERRIDES[value]?value:'auto'}catch{return 'auto'}};
@@ -4908,14 +4908,14 @@ function renderWarTemplateReadiness(parent){
   const resources=freshWarResources(),energy=resources?.energy?.current,energyReady=Number.isSafeInteger(energy)&&energy>=0?energy>=energyTarget:null;
   auto('Energy stacking target ('+energyTarget+' E)',energyReady===true?'ready':energyReady===false?'action':'unknown',Number.isSafeInteger(energy)&&energy>=0?energy+' / '+energyTarget+' E':'Fresh shared energy unavailable');
   const complete=kind!=='unknown'&&[equipped,owned,conflicts,temporary,rules,medical,cooldown,availability,discord,energyReady===true].every(Boolean),knownEquipment=kind!=='unknown'&&(!relevant||!!equipment&&equipment.state!=='unverified');
-  const summary=make('p',complete?'Ready for this war template':!knownEquipment?'Readiness unverified - refresh equipment':'Preparation incomplete - resolve every warning before attacking',content,complete?'sx-good':'sx-warn');summary.classList.add('fs-war-prep-summary');
+  const summary=make('p',complete?'Ready for this war template':kind==='unknown'?'War rules unverified - confirm the matched template':!knownEquipment?'Readiness unverified - refresh equipment':'Preparation incomplete - resolve every warning before attacking',content,complete?'sx-good':'sx-warn');summary.classList.add('fs-war-prep-summary');
   fsWarPrepBarState={warId,frying,state:complete?'ready':knownEquipment?'action':'unknown',message:equipment?.message||'Open War preparation and refresh'};
-  if(equipment&&relevant){if(equipment.conflicts.length)make('p','Conflicting equipped weapons: '+equipment.conflicts.map(x=>x.name).join(', '),content,'sx-danger');if(equipment.temporary.length)make('p','Temporary item requires manual damage verification: '+equipment.temporary.map(x=>x.name).join(', '),content,'sx-warn');make('p',equipment.message,content,'sx-caption');}
+  if(equipment&&relevant){if(equipment.conflicts.length)make('p','Conflicting equipped weapons: '+equipment.conflicts.map(x=>x.name).join(', '),content,'sx-danger');if(equipment.temporary.length)make('p','Temporary item requires manual damage verification: '+equipment.temporary.map(x=>x.name).join(', '),content,'sx-warn');make('p',equipment.message+(equipmentError?' '+equipmentError:''),content,'sx-caption');}
   const strategy=make('details',null,content,'fs-visual-section');make('summary','Template strategy',strategy);const list=make('ul',null,strategy,'fs-readable-list');for(const item of fsWarTemplateStrategy(kind,energyTarget))make('li',item,list);
   if(leader){
    const armoury=make('section',null,content,'fs-war-prep-armoury');make('h3','Faction armoury',armoury);
    if(stock){make('p',stock.available+' available | '+stock.loaned+' loaned | '+stock.total+' observed',armoury);if(stock.loans.length)make('small','Loans: '+stock.loans.map(x=>x.name).join(', '),armoury,'sx-caption');}
-   else make('p','Armoury stock unverified. A Limited key with faction API access is required.',armoury,'sx-caption');
+   else make('p','Armoury stock unverified. '+(stockError||'Faction inventory data unavailable.'),armoury,'sx-caption');
    if(frying){
     const compliance=make('section',null,content,'fs-war-prep-compliance');make('h3','Recorded attack compliance',compliance);const output=make('div',null,compliance);
     const check=button('Check recent qualifying attacks',compliance,async()=>{
@@ -4943,7 +4943,9 @@ function renderWarTemplateReadiness(parent){
    template=fsWarPrepSelectTemplate(official?.template,verified.war?.template);
    descriptions=new Map((result[1].status==='fulfilled'?[...(result[1].value?.rankedwartemplates?.modes||[]),...(result[1].value?.rankedwartemplates?.rules||[])]:[]).filter(x=>typeof x?.name==='string').map(x=>[x.name,String(x.description||'')]));
    equipment=fsWarEquipmentReadiness(result[2].status==='fulfilled'?result[2].value:null,result[3].status==='fulfilled'?result[3].value:null);
-   if(leader&&result[4]?.status==='fulfilled')stock=result[4].value;
+   const failureText=result=>{const e=result?.reason;return Number(e?.apiCode)===16||e?.status===403?'API key lacks required access.':e?.retryable||e?.status===429?'API budget or cooldown; retry later.':Number.isSafeInteger(e?.apiCode)?'Torn API error '+e.apiCode+'.':'No verified response; retry refresh.';};
+   equipmentError=result[2].status==='rejected'?failureText(result[2]):'';
+   if(leader){stock=result[4]?.status==='fulfilled'?result[4].value:null;stockError=stock?'':failureText(result[4]);}
    last=Date.now();draw();
   }finally{busy=false;refresh.disabled=false;}
  }
