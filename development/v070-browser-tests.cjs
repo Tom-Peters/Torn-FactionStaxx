@@ -108,7 +108,7 @@ async function testScouting(browser){
      if(endpoint==='get-stats')return [{player_id:2,bs_estimate:1500000,source:'premium'}];
      if(hold)await new Promise(resolve=>{release=resolve;});
      const type=endpoint.split('/')[1],start=+p.get('start'),end=+p.get('end'),bucket_seconds=+p.get('bucket');
-     return {code:0,meta:{subject_type:type,subject_id:+(p.get('target')||p.get('faction_id')),start,end,bucket_seconds,truncated:false},buckets:[{ts:start+22*3600,activity_score:1},{ts:start+22*3600+bucket_seconds,activity_score:0}]};
+     return {code:0,meta:{subject_type:type,subject_id:+(p.get('target')||p.get('faction_id')),start,end,bucket_seconds,truncated:false},buckets:type==='faction'?[{ts:start+22*3600,active_players:5},{ts:start+22*3600+bucket_seconds,active_players:0}]:[{ts:start+22*3600,activity_score:1},{ts:start+22*3600+bucket_seconds,activity_score:0}]};
     }`,
    extract('function mobileTableWrap(', '// Task launcher:'),
    extract('function fsOfficialRows(', 'function fsParseOfficialScore('),
@@ -131,11 +131,19 @@ async function testScouting(browser){
   await page.getByText('Highest loaded estimate Fern / ~1.5M').waitFor();
   await faction.getByRole('button',{name:'Load FFScouter activity'}).click();
   await faction.getByText('Peak observed hour 22:00 TCT').waitFor();
+  const factionGrid=faction.getByRole('region',{name:'24-hour FFScouter numeric activity'});
+  assert.equal(await factionGrid.locator('button').count(),7*24);
+  assert.equal(await factionGrid.getByRole('button',{name:/5 players observed/}).textContent(),'5');
+  assert.equal(await factionGrid.getByRole('button',{name:/0 players observed/}).textContent(),'0');
   const rowan=page.locator('.fs-ff-activity').filter({hasText:'Rowan activity'});
   await rowan.getByRole('button',{name:'Load FFScouter activity'}).click();
   await rowan.getByText('Peak observed hour 22:00 TCT').waitFor();
-  assert.equal(await rowan.locator('[data-state=seen]').count(),1);
-  const scroller=rowan.getByRole('region',{name:'FFScouter activity heatmap in Torn City Time'});
+  const scroller=rowan.getByRole('region',{name:'24-hour FFScouter numeric activity'});
+  assert.equal(await scroller.locator('button').count(),7*24);
+  const observed=scroller.getByRole('button',{name:/1 sightings in 2 returned slots/});
+  assert.equal(await observed.textContent(),'1');
+  await observed.click();
+  assert.equal(await rowan.locator('.fs-ff-hour-detail [data-state=seen]').count(),1);
   assert(await scroller.evaluate(node=>node.scrollWidth>node.clientWidth),'heatmap is scrollable at phone size');
   assert(await page.locator('main').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'heatmap does not stretch the workspace');
   await page.evaluate(()=>scoutingFixture.hold());
