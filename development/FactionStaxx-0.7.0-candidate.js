@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.52
+// @version      0.7.0-beta.53
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.52';
+const fsVersion='0.7.0-beta.53';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -4231,6 +4231,11 @@ function fsUiRosterPrefs(){return fsViewState('member-roster',()=>({expanded:new
 function fsUiWarHistoryMode(r){return r?.tab==='archive'||(r?.tab!=='comparison'&&validId(Number(r?.id)))?'archive':'comparison';}
 function fsUiWarReportPrefs(){return fsViewState('ui-war-report',()=>({range:'10',sortKey:'officialScore',query:'',metric:'officialScore',view:'overview',timelinePage:0,trendFilter:'all',selected:null}));}
 function fsUiMemberPrefs(id){return fsViewState('ui-member-view:'+id,()=>({tab:'overview',timelineType:'all'}));}
+// Only retain a member context while the corresponding exact member filter is still selected.
+function fsUiFilteredMemberId(id,query){
+ const selected=fsUiCombatId(id);
+ return selected!==null&&selected===fsUiCombatId(query)?selected:null;
+}
 function fsUiSnapshot(){
  if(!fsUiRoute)return null;
  const r={...fsUiRoute,scroll:panel.scrollTop,memberDays:circleMemberDays,memberFrom:circleMemberFrom,combat:intelPlayer,war:fsUiRoute.key==='@war'&&warWorkspaceSelection?{...warWorkspaceSelection,views:{...warWorkspaceSelection.views}}:null};
@@ -4243,8 +4248,8 @@ function fsUiSnapshot(){
  if(r.key==='leaderboard')r.rankPeriod=rankPeriod;
  if(r.key==='circle_oc')r.ocDays=ocDays;
  if(r.key==='circle_resources')r.resourcePeriod=resourcePeriod;
- if(r.key==='circle_development')Object.assign(r,{circleReviewMode,circleReviewQuery,circleReviewSort,circleReviewLayout,circleReviewReverse});
- if(r.key==='case_management')Object.assign(r,{caseFilter,caseQuery});
+ if(r.key==='circle_development')Object.assign(r,{id:fsUiFilteredMemberId(r.id,circleReviewQuery),circleReviewMode,circleReviewQuery,circleReviewSort,circleReviewLayout,circleReviewReverse});
+ if(r.key==='case_management')Object.assign(r,{id:fsUiFilteredMemberId(r.id,caseQuery),caseFilter,caseQuery});
  if(r.key==='manage_faction')r.tab=fsViewState('leadership-tab',()=>({tab:'Home'})).tab;
  if(r.key==='competitions'){const p=fsViewState('competition-tab',()=>({tab:'overview',id:null}));r.tab=p.tab;r.id=p.tab==='history'?p.archiveId??null:p.id;r.historyQuery=p.historyQuery||'';}
  if(r.key==='seasonal')r.tab=fsViewState('christmas-workspace',()=>({view:'overview',year:fsSeasonalContext().event.year})).view;
@@ -4541,12 +4546,12 @@ function fsUiDrawRelatedStrip(host,route,go=fsUiGo,allowed=fsUiRouteAllowed){
  for(const r of routes){const b=button(fsUiRelatedLabel(r),host,()=>{if(allowed(r))void go(r)},'fs-ui-related-link');b.setAttribute('aria-label','Open '+fsUiRelatedLabel(r));}
 }
 function fsUiShowRelated(){
- const routes=fsUiRelatedRoutes(fsUiRoute);if(!routes.length)return;
+ const routes=fsUiRelatedRoutes(fsUiSnapshot());if(!routes.length)return;
  const o=fsUiOpenOverlay('Related workspaces');
  for(const r of routes){const b=button(null,o,()=>{if(fsUiOverlay===o&&fsUiAllowed(r.key))void fsUiGo(r)},'fs-ui-result');make('strong',fsUiRelatedLabel(r),b);make('small',fsUiGroup(r.key),b,'sx-caption');}
 }
 function fsUiDrawDirectory(parent,o){
- const current=fsUiSnapshot(),related=fsUiRelatedRoutes(fsUiRoute).filter(r=>r.id!=null);
+ const current=fsUiSnapshot(),related=fsUiRelatedRoutes(current).filter(r=>r.id!=null);
  const layout=make('div',null,parent,'fs-ui-directory-grid');
  const group=(label,wide=false)=>{const g=make('section',null,layout,'fs-ui-directory-group'+(wide?' fs-ui-directory-wide':''));g.setAttribute('aria-label',label);make('h4',label,g);return make('div',null,g,'fs-ui-directory-links');};
  const appendRow=(host,label,r)=>{
@@ -4586,6 +4591,7 @@ function fsUiQuickRoutes(){
  return [...new Set(keys.filter(fsUiAllowed))].slice(0,4);
 }
 
+function fsUiRefreshRelated(){if(fsUiValid()&&fsUiRoute)fsUiDrawRelatedStrip(fsUiRelatedHost,fsUiSnapshot());}
 function fsUiPaintNav(){
  const active=document.activeElement,hadFocus=!!active&&featureTabs.contains(active),label=hadFocus?active.textContent.trim():'';
  fsUiPhaseSeen=fsUiPhaseKey();fsUiCloseOverlay(false);featureTabs.replaceChildren();featureTabs.hidden=false;featureTabs.dataset.fsUiSeasonal=String(fsUiAllowed('seasonal'));featureTabs.classList.remove('fs-task-nav','fs-circle-nav','fs-grouped-nav','fs-simple-nav');featureTabs.classList.add('fs-ui-nav');
@@ -4692,6 +4698,7 @@ async function fsUiGo(r,restore=false,force=false){
   if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{fsUiShowSettingsTab(r.tab,restore);}
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war),r);featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
+ if(serial===fsUiSerial&&fsUiValid())fsUiRefreshRelated();
  if(restore&&serial===fsUiSerial&&fsUiValid())requestAnimationFrame(()=>{if(serial===fsUiSerial)panel.scrollTop=r.scroll||0;});
 }
 async function selectFeature(k,force=false){
@@ -7055,7 +7062,7 @@ function renderCases(parent,data,auth,fresh){
     if(Number.isFinite(m.case?.due))make('p','Follow-up '+tctDate(m.case.due)+(due(m.case)?' \u00b7 Due / overdue':''),card,due(m.case)?'sx-warn':'sx-caption');
    }
   }
-  search.oninput=()=>{caseQuery=search.value;drawRows()};filter.onchange=()=>{caseFilter=filter.value;drawRows()};drawRows();
+  search.oninput=()=>{if(!fresh())return;caseQuery=search.value;fsUiRefreshRelated();drawRows()};filter.onchange=()=>{caseFilter=filter.value;drawRows()};drawRows();
  }
  async function showCase(m){
   if(!fresh())return;
@@ -8743,7 +8750,7 @@ function renderCircleDevelopment(parent,data,fresh){
  const sort=caseSelect(parent,'Sort by',[['attention','Review priority'],['growth','Captured 28-day gains'],['streak','Gym streak'],['compliance','Verified days met'],['coverage','Objective evidence coverage'],['trend','Weekly trend'],['last','Last Torn action'],['name','Name A-Z']],circleReviewSort);sort.parentElement.classList.add('fs-review-sort');
  const controls=make('div',null,parent,'sx-tabs fs-review-controls'),layouts=[['cards',button('Review cards',controls,()=>{if(fresh()){circleReviewLayout='cards';draw()}})],['table',button('Compare table',controls,()=>{if(fresh()){circleReviewLayout='table';draw()}})]];
  const direction=button('Reverse sort',controls,()=>{if(fresh()){circleReviewReverse=!circleReviewReverse;draw()}});
- const reset=button('Clear filters',controls,()=>{if(!fresh())return;circleReviewMode='all';circleReviewQuery='';search.value='';sort.value=circleReviewSort='attention';circleReviewReverse=false;draw()});
+ const reset=button('Clear filters',controls,()=>{if(!fresh())return;circleReviewMode='all';circleReviewQuery='';search.value='';sort.value=circleReviewSort='attention';circleReviewReverse=false;fsUiRefreshRelated();draw()});
  const options=fsCompactDetails(parent,'More filters & display',[grid,filters,sort.parentElement,controls]);
  const count=make('p','',parent,'sx-caption');count.setAttribute('role','status');
  const results=make('div',null,parent);const prefs=fsViewState('growth-review',()=>({expanded:new Set(),limit:25,filtersOpen:false}));const expanded=prefs.expanded;let limit=prefs.limit;options.open=prefs.filtersOpen;options.addEventListener('toggle',()=>{if(options.isConnected)prefs.filtersOpen=options.open;});
@@ -8814,7 +8821,7 @@ function renderCircleDevelopment(parent,data,fresh){
   results.append(fragment);fsMoreRows(results,shown.length,limit,()=>{limit+=25;draw();});
   if(!shown.length)fsUiStatus(results,'empty','No matching members','Try changing the search or review filters.');
  }
- search.addEventListener('input',()=>{if(fresh())circleReviewQuery=search.value;});fsDebouncedSearch(search,()=>{limit=25;draw();},fresh);sort.onchange=()=>{if(fresh()){limit=25;circleReviewSort=sort.value;circleReviewReverse=false;draw()}};draw();
+ search.addEventListener('input',()=>{if(fresh()){circleReviewQuery=search.value;fsUiRefreshRelated();}});fsDebouncedSearch(search,()=>{limit=25;draw();},fresh);sort.onchange=()=>{if(fresh()){limit=25;circleReviewSort=sort.value;circleReviewReverse=false;draw()}};draw();
  make('p','Review flags use recorded evidence, not proof of misconduct. Streaks count eligible days; unknown evidence interrupts a streak.',parent,'sx-caption');
 }
 function renderOwnDevelopment(parent,data,player){
