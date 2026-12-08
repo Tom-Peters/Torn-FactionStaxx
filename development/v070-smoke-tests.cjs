@@ -185,3 +185,16 @@ assert.equal(focusRows[1].member.id,1);assert.equal(focusRows[2].member.id,2);as
 assert.equal(warFocus([])[0].member,null);assert.equal(warFocus([focusMember(4,'Zero',0,0,0)])[2].member,null);
 assert(s.includes("if(view==='overview'&&!query)"));assert(s.includes("if(live())showMember(p);"));
 console.log('PASS war overview captured priorities, ties and incomplete evidence');
+
+// Beta 47: paired completed-day comparisons use the already fetched daily sheets.
+const dailySource=extract('function fsUiDailyActivityComparison(', 'function fsUiDrawDailyActivityComparison(');
+const dailyCompare=new Function(dailySource+';return fsUiDailyActivityComparison;')();
+const day0=86400*20000,day1=day0+86400,day2=day1+86400;
+const sheet=(players,complete=true)=>({players,attacksComplete:complete});
+const dailySheets=new Map([[day0,sheet([{id:1,gym:100,trains:10,attacks:2},{id:2,gym:200},{id:4,gym:900}])],[day1,sheet([{id:1,gym:150,trains:15,attacks:3},{id:3,gym:100},{id:4,gym:990}],false)],[day2,sheet([{id:1,gym:9999}])]]);
+const daily=dailyCompare(dailySheets,[1,2,3],day2,day2);
+assert.equal(daily.latest,day1);assert.equal(daily.previous,day0);assert.equal(daily.metrics[0].known,1);assert.equal(daily.metrics[0].total,3);assert.equal(daily.metrics[0].before,100);assert.equal(daily.metrics[0].after,150);assert.equal(daily.metrics[0].percent,50);assert.equal(daily.metrics[2].delta,null);
+assert.equal(dailyCompare(new Map(),[1],day2,day2).metrics[0].before,null);
+const zero=dailyCompare(new Map([[day0,sheet([{id:1,gym:0}])],[day1,sheet([{id:1,gym:20}])]]),[1],day1,day2);assert.equal(zero.metrics[0].delta,20);assert.equal(zero.metrics[0].percent,null);
+assert(!dailySource.includes('v3('));
+console.log('PASS paired activity comparisons, completed days, roster scope, incomplete feeds and zero baselines');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.46
+// @version      0.7.0-beta.47
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.46';
+const fsVersion='0.7.0-beta.47';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -3828,6 +3828,40 @@ function rosterLiveCell(member,key,reads,now=Date.now()){
 }
 const ROSTER_LIVE_COLUMNS=[['energy','Energy'],['drug','Drug CD'],['nerve','Nerve'],['status','Status'],['last','Last action'],['resourceAt','Resource age']];
 let rosterActivityView=false;
+// Compare identical current-roster members on two completed TCT days, per metric.
+function fsUiDailyActivityComparison(sheets,memberIds,end,today){
+ const latest=Math.min(end,today-86400),previous=latest-86400;
+ const result={latest,previous,metrics:[]};
+ const ids=new Set(memberIds);
+ for(const [key,label] of [['gym','Gym energy'],['trains','Gym trains'],['attacks','Attacks'],['rankedHits','War hits']]){
+  const a=sheets.get(latest),b=sheets.get(previous),values=(sheet)=>{
+   const rows=new Map();if(!sheet||sheet.hasData===false||!Array.isArray(sheet.players))return rows;
+   // Partial combat totals cannot support a like-for-like attack comparison.
+   if((key==='attacks'||key==='rankedHits')&&sheet.attacksComplete!==true)return rows;
+   for(const p of sheet.players)if(ids.has(p.id)&&Number.isFinite(p[key])&&p[key]>=0)rows.set(p.id,p[key]);
+   return rows;
+  };
+  const x=values(a),y=values(b),paired=[...x.keys()].filter(id=>y.has(id));
+  const before=paired.length?paired.reduce((n,id)=>n+y.get(id),0):null,after=paired.length?paired.reduce((n,id)=>n+x.get(id),0):null;
+  result.metrics.push({key,label,before,after,delta:paired.length?after-before:null,percent:before>0?(after-before)/before*100:null,known:paired.length,total:ids.size});
+ }
+ return result;
+}
+function fsUiDrawDailyActivityComparison(host,comparison){
+ const group=make('section',null,host,'fs-history-war-list');
+ make('h3','Daily activity comparison',group);
+ const date=day=>new Date(day*1000).toISOString().slice(0,10);
+ make('p',date(comparison.previous)+' to '+date(comparison.latest)+' TCT / completed days only',group,'sx-caption');
+ for(const m of comparison.metrics){
+  const row=make('div',null,group,'fs-history-war-row'),top=make('div',null,row,'fs-history-war-head');
+  make('strong',m.label,top);make('small',m.known+'/'+m.total+' paired members',top,'sx-caption');
+  if(!m.known){make('p','Comparable evidence unavailable',row,'sx-caption');continue;}
+  const line=make('div',null,row,'sx-row');make('strong',fmt(m.before)+' → '+fmt(m.after),line);
+  const delta=(m.delta>0?'+':'')+fmt(m.delta),pct=m.percent===null?'': ' ('+(m.percent>0?'+':'')+m.percent.toFixed(1)+'%)';
+  make('span',delta+pct,line,'sx-caption');
+ }
+ make('p','Only members with known values on both days are compared. Changes are descriptive, not performance ratings; incomplete combat feeds are excluded.',group,'sx-caption');
+}
 async function renderRosterActivity(host,members,period,auth,fresh,onReport=null){
  const columns=[['gym','Gym E'],['trains','Trains'],['drugCount','Drugs'],['attacks','Hits'],['mugs','Mugs'],['hitE','Attack E'],['rankedHits','War hits'],['rankedWins','War wins'],['rankedEnergy','War E'],['refills','Refills'],['points','Armory pts'],['meds','Meds'],['cans','Cans'],['boosters','Boosters'],['gain','Gym gain']];
  const metrics=columns.filter(([key])=>key!=='gain');
@@ -3837,9 +3871,11 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
  const end=period==='yesterday'?today-86400:today;
  const status=make('p','Loading faction activity...',host,'sx-caption');
  let failures=0,partialCombat=0,partialArmory=0,read=0,legacy=false;
+ const dailySheets=new Map();
  const addSheet=(sheet,day)=>{
   if(sheet.day!==day||!Array.isArray(sheet.players))throw Error('Activity day unavailable');
   if(sheet.hasData===false){failures++;return}
+  if(day===Math.min(end,today-86400)||day===Math.min(end,today-86400)-86400)dailySheets.set(day,sheet);
   if(sheet.attacksComplete!==true)partialCombat++;
   if(sheet.armoryComplete!==true)partialArmory++;
   for(const p of sheet.players){
@@ -3877,9 +3913,11 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
   offset+=count;read+=count;
   status.textContent='Reading faction activity '+read+' / '+days+' days';
  }
- if(onReport){status.remove();return onReport({rows,days,end,failures,partialCombat,partialArmory,legacy});}
+ const dailyComparison=days>=(end===today?3:2)?fsUiDailyActivityComparison(dailySheets,byId.keys(),end,today):null;
+ if(onReport){status.remove();return onReport({rows,days,end,failures,partialCombat,partialArmory,legacy,dailyComparison});}
  status.textContent=new Date((end-(days-1)*86400)*1000).toISOString().slice(0,10)+(days>1?' to '+new Date(end*1000).toISOString().slice(0,10):'')+' TCT'+(failures?' / '+failures+' days unavailable':'')+(legacy?' / compatibility mode':'');
  make('p','Observed totals, not estimates. * indicates missing member-days. Combat feed partial or unverified: '+partialCombat+' days; armory feed partial or unverified: '+partialArmory+' days. Armory points are not all personal points spent.',host,'sx-caption');
+ if(dailyComparison)fsUiDrawDailyActivityComparison(host,dailyComparison);
  const totals=make('div',null,host,'fs-roster-totals');
  const prefsKey='factionstaxx-activity-columns-'+identity.id;
  const presets={Essential:['gym','trains','gain','attacks','mugs','drugCount'],Training:['gym','trains','gain','drugCount','refills','cans','boosters'],War:['attacks','mugs','hitE','rankedHits','rankedWins','rankedEnergy','meds'],Resources:['drugCount','refills','points','meds','cans','boosters'],All:columns.map(([key])=>key)};
@@ -4023,6 +4061,7 @@ async function renderCircleSummary(host,members,period,auth,fresh){
   const totals=make('div',null,card,'fs-report-metrics');
   const reportMetrics=circleReportTotals(report.rows,report.days);
   for(const t of reportMetrics)memberTile(totals,t.label,fmt(t.value),t.key==='gain'||t.key==='gym'||t.key==='trains'?'#4ade80':t.key.includes('ranked')?'#f87171':'#38bdf8',t.coverage+'/'+t.possible+(t.key==='gain'?' members':' member-days'));
+  if(report.dailyComparison)fsUiDrawDailyActivityComparison(card,report.dailyComparison);
   const totalsByKey=new Map(reportMetrics.map(t=>[t.key,t.value]));
   fsVisualBars(card,'Captured energy',[['Gym',totalsByKey.get('gym'),'#4ade80'],['Attacks',totalsByKey.get('hitE'),'#f87171']],n=>fmt(n)+' E');
   make('p','Unavailable activity days: '+report.failures+' / '+report.days+'; partial combat: '+report.partialCombat+'; partial armory: '+report.partialArmory,card,'sx-caption');
