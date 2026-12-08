@@ -315,3 +315,27 @@ assert(s.includes('const current=fsUiSnapshot(),related=fsUiRelatedRoutes(curren
 assert(s.includes('caseQuery=search.value;fsUiRefreshRelated();drawRows()'));
 assert(s.includes('circleReviewQuery=search.value;fsUiRefreshRelated();'));
 console.log('PASS exact member filter context, cleared or changed filters and related navigation refresh');
+
+
+ // Beta 54: member disclosures remain account-local and scroll callbacks cannot apply to stale routes.
+const memberFoldSource=extract('function fsUiMemberFold(', 'function fsUiWarHistoryMode(');
+const scrollPanel={scrollTop:0},scrollFrames=[];
+const memberUi=new Function('panel','requestAnimationFrame',memberFoldSource+';return {fsUiMemberFold,fsUiScrollValue,fsUiRestoreScroll};')(scrollPanel,fn=>scrollFrames.push(fn));
+const makeFold=()=>({open:false,isConnected:true,addEventListener(name,fn){this[name]=fn;}});
+const foldPrefs={},otherMemberPrefs={};
+const firstFold=memberUi.fsUiMemberFold(makeFold(),foldPrefs,'training',true);
+assert.equal(firstFold.open,true);
+firstFold.open=false;firstFold.toggle();
+assert.equal(memberUi.fsUiMemberFold(makeFold(),foldPrefs,'training',true).open,false);
+assert.equal(memberUi.fsUiMemberFold(makeFold(),otherMemberPrefs,'training',true).open,true);
+firstFold.isConnected=false;firstFold.open=true;firstFold.toggle();assert.equal(foldPrefs.folds.training,false);
+assert.equal(memberUi.fsUiScrollValue(-10),0);assert.equal(memberUi.fsUiScrollValue(Infinity),0);assert.equal(memberUi.fsUiScrollValue(123),123);
+let scrollLive=true;
+memberUi.fsUiRestoreScroll(340,()=>scrollLive);scrollFrames.shift()();assert.equal(scrollPanel.scrollTop,340);
+memberUi.fsUiRestoreScroll(900,()=>scrollLive);scrollLive=false;scrollFrames.shift()();assert.equal(scrollPanel.scrollTop,340);
+assert(s.includes("scrolls[displayed]=fsUiScrollValue(panel.scrollTop)"));
+assert(s.includes("if(!views[key]||displayed===key)return;"));
+assert(s.includes("serial===tabSerial&&parent.isConnected&&fsUiValid()"));
+assert(s.includes("fsUiRestoreScroll(previousScroll,fresh)"));
+for(const key of ['picker','gymLogs','evidence','snapshot','training','dailyHistory','cases'])assert(s.includes("'"+key+"'"),'Missing member disclosure '+key);
+console.log('PASS member-specific disclosures, explicit closed state, detached views, scroll normalization and stale route guards');
