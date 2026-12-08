@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.49
+// @version      0.7.0-beta.50
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.49';
+const fsVersion='0.7.0-beta.50';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -3847,18 +3847,25 @@ function fsUiDailyActivityComparison(sheets,memberIds,end,today){
  }
  return result;
 }
+// Shared read-only comparison layout; preserve explicit unknowns and neutral descriptive deltas.
+function fsUiComparisonValues(parent,beforeLabel,before,afterLabel,after,change,tone='sx-caption'){
+ const grid=make('dl',null,parent,'fs-ui-comparison-values');
+ for(const [label,value,cls] of [[beforeLabel,before,''],[afterLabel,after,''],['Change',change,tone]]){
+  const cell=make('div',null,grid);make('dt',label,cell);make('dd',value,cell,cls);
+ }
+ return grid;
+}
 function fsUiDrawDailyActivityComparison(host,comparison){
- const group=make('section',null,host,'fs-history-war-list');
+ const group=make('section',null,host,'fs-history-war-list fs-ui-comparison');
  make('h3','Daily activity comparison',group);
  const date=day=>new Date(day*1000).toISOString().slice(0,10);
  make('p',date(comparison.previous)+' to '+date(comparison.latest)+' TCT / completed days only',group,'sx-caption');
  for(const m of comparison.metrics){
-  const row=make('div',null,group,'fs-history-war-row'),top=make('div',null,row,'fs-history-war-head');
+  const row=make('div',null,group,'fs-history-war-row fs-ui-comparison-row'),top=make('div',null,row,'fs-history-war-head');
   make('strong',m.label,top);make('small',m.known+'/'+m.total+' paired members',top,'sx-caption');
   if(!m.known){make('p','Comparable evidence unavailable',row,'sx-caption');continue;}
-  const line=make('div',null,row,'sx-row');make('strong',fmt(m.before)+' \u2192 '+fmt(m.after),line);
   const delta=(m.delta>0?'+':'')+fmt(m.delta),pct=m.percent===null?'': ' ('+(m.percent>0?'+':'')+m.percent.toFixed(1)+'%)';
-  make('span',delta+pct,line,'sx-caption');
+  fsUiComparisonValues(row,'Previous day',fmt(m.before),'Latest day',fmt(m.after),delta+pct);
  }
  make('p','Only members with known values on both days are compared. Changes are descriptive, not performance ratings; incomplete combat feeds are excluded.',group,'sx-caption');
 }
@@ -7769,13 +7776,11 @@ function fsUiWeeklyProgress(trends,now=Date.now()){
  return {prior,recent,before,after,delta:before!==null&&after!==null?after-before:null};
 }
 function fsUiDrawWeeklyProgress(parent,model){
- const row=make('div',null,parent,'fs-history-war-row');
+ const row=make('div',null,parent,'fs-history-war-row fs-ui-comparison-row');
  const top=make('div',null,row,'fs-history-war-head');make('strong','Completed-week comparison',top);
  if(model.delta===null){make('p','Two consecutive fully verified weeks required.',row,'sx-caption');return row;}
- const value=make('div',null,row,'sx-row');
- make('strong',Math.round(model.before)+'% to '+Math.round(model.after)+'%',value);
  const delta=Math.round(model.delta*10)/10;
- make('span',(delta>0?'+':'')+delta+' pp',value,delta>0?'sx-good':delta<0?'sx-warn':'sx-caption');
+ fsUiComparisonValues(row,'Previous week',Math.round(model.before)+'%','Latest week',Math.round(model.after)+'%',(delta>0?'+':'')+delta+' pp',delta>0?'sx-good':delta<0?'sx-warn':'sx-caption');
  make('small',tctDate(model.prior.start)+': '+model.prior.met+'/'+model.prior.eligible+' days; '+tctDate(model.recent.start)+': '+model.recent.met+'/'+model.recent.eligible+' days',row,'sx-caption');
  return row;
 }
@@ -13652,6 +13657,8 @@ fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-wo
 fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-ui-evidence-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr))!important;gap:0 12px!important;margin:4px 0 10px!important;min-width:0;align-items:stretch}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-evidence-grid>.fs-metric-card:not(button){display:flex!important;flex-direction:column;align-items:flex-start;justify-content:flex-start;min-width:0;background:transparent!important;border:0!important;border-bottom:1px solid var(--fs-type-divider,#393543)!important;border-radius:0!important;box-shadow:none!important;padding:8px 0!important;margin:0!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-evidence-grid>.fs-metric-card:not(button)>.fs-metric-label{font-size:12px!important;line-height:1.35!important;color:var(--fs-type-muted,#bdb7cb)!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-evidence-grid>.fs-metric-card:not(button)>.fs-metric-value{font-size:clamp(17px,4.3vw,22px)!important;line-height:1.22!important;margin:3px 0 0!important;max-width:100%;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-evidence-grid>.fs-ui-status{grid-column:1/-1}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-evidence-row{min-width:0;padding:8px 0;border-bottom:1px solid var(--fs-type-divider,#393543);overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-evidence-row>strong{display:block;color:var(--fs-type-title,#f4f1fa);font-size:14px;line-height:1.35}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-evidence-row>p{margin:3px 0 0!important;line-height:1.4!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-intel-assessment .fs-intel-metric strong{font-size:clamp(17px,4.3vw,21px)!important;margin:3px 0!important;line-height:1.25!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-evidence-grid>button.fs-metric-card{min-height:44px!important;white-space:normal!important;overflow-wrap:anywhere}";
 // Beta 37: avoid overlapping sticky controls on narrow screens.
 fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-ui-nav{position:relative!important;top:auto!important;z-index:auto!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-related-strip{position:relative;min-width:0}\n";
+// Beta 50: consistent comparison typography, flat evidence rows and wrapping shared toolbar.
+fsUiTypography.textContent+="#factionstaxx-root[data-open=true] .sx-panel .fs-workspace-toolbar{flex-wrap:wrap!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-workspace-toolbar>:is(h3,[role=heading]){flex:1 1 140px;min-width:0;margin:0!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-toolbar-actions:empty{display:none!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-toolbar-actions{flex-shrink:1;justify-content:flex-end}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison{min-width:0;margin:12px 0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison-row{background:transparent!important;box-shadow:none!important;border:0!important;border-bottom:1px solid var(--fs-type-divider,#393543)!important;border-radius:0!important;padding:10px 0!important;margin:0!important;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison-row>.fs-history-war-head{align-items:baseline;flex-wrap:wrap;gap:3px 8px;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison-row>.fs-history-war-head>strong{font-size:14px;line-height:1.35;min-width:0;overflow-wrap:anywhere;color:var(--fs-type-title,#f4f1fa)}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 12px;margin:7px 0 3px;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison-values>div{min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison-values dt{font-size:12px;line-height:1.35;color:var(--fs-type-muted,#bdb7cb);overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison-values dd{font-size:16px;line-height:1.3;font-weight:700;font-variant-numeric:tabular-nums;margin:3px 0 0;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison-values dd.sx-caption{font-size:14px!important;font-weight:650}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison-row>p{margin:5px 0 0!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison-row>small{display:block;margin:5px 0 0!important}\n@media(max-width:360px){#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison-values{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px}#factionstaxx-root[data-open=true] .sx-panel .fs-ui-comparison-values>div:last-child{grid-column:1/-1}}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-related-strip{gap:4px 8px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-related-strip>.fs-ui-related-link{min-height:44px!important;text-decoration:underline;text-underline-offset:3px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-related-strip>.fs-ui-related-label{font-size:12px!important}\n";
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice()},1000);
