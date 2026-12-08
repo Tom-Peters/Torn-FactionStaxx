@@ -318,7 +318,7 @@ console.log('PASS exact member filter context, cleared or changed filters and re
 
 
  // Beta 54: member disclosures remain account-local and scroll callbacks cannot apply to stale routes.
-const memberFoldSource=extract('function fsUiMemberFold(', 'function fsUiWarHistoryMode(');
+const memberFoldSource=extract('function fsUiMemberFold(', '// Only retain a member context');
 const scrollPanel={scrollTop:0},scrollFrames=[];
 const memberUi=new Function('panel','requestAnimationFrame',memberFoldSource+';return {fsUiMemberFold,fsUiScrollValue,fsUiRestoreScroll};')(scrollPanel,fn=>scrollFrames.push(fn));
 const makeFold=()=>({open:false,isConnected:true,addEventListener(name,fn){this[name]=fn;}});
