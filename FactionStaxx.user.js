@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0
+// @version      0.7.1
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0';
+const fsVersion='0.7.1';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -12735,6 +12735,40 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   try{await Promise.all(requests.map(async([item,id,route,parse])=>{try{const body=await fsOfficialFactionRead(id,route);if(fsLiveContext()!==key)return;const parsed=parse(body);if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);if(item===fsLiveReads.score)fsNavHydrated.score=false;if(item===fsLiveReads.chain)fsNavHydrated.chain=false;}}catch{/* Keep only the last successful sample, subject to its original freshness limit. */}finally{if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}}));}
   finally{fsLiveBusy=false;if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}
  }
+ // Public roster reads are also needed in preparation and stacking. Keep
+ // this cache separate from active-war score, chain, advice and combat data.
+ let fsPrewarRosterScope='',fsPrewarRosterBusy=false;
+ const fsPrewarRosterReads={roster:{at:0,value:null,observedAt:0},friendly:{at:0,value:null,observedAt:0}};
+ function fsPrewarRosterContext(){
+  const w=verified?.war;
+  return fsCombatAllowed()&&['preparing','stacking'].includes(warMode(w))&&validApiKey(PDA_KEY)&&validId(w.warId)&&validId(w.opponentId)&&validId(faction)&&fsCombatPref('native')&&/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'')&&!document.getElementById('wsnw-toolbar')?identity.id+':'+faction+':'+w.warId+':'+w.opponentId+':'+connectionEpoch:'';
+ }
+ async function fsPollPrewarRoster(){
+  const key=fsPrewarRosterContext();
+  if(key!==fsPrewarRosterScope){fsPrewarRosterScope=key;for(const item of Object.values(fsPrewarRosterReads)){item.at=0;item.value=null;item.observedAt=0;}}
+  if(!key||fsPrewarRosterBusy||document.hidden)return;
+  const now=Date.now(),requests=[];
+  for(const [kind,id,interval] of [['roster',verified.war.opponentId,30000],['friendly',faction,60000]]){
+   const item=fsPrewarRosterReads[kind];if(now-item.at<interval)continue;
+   item.at=now;requests.push([item,id]);
+  }
+  if(!requests.length)return;fsPrewarRosterBusy=true;
+  try{await Promise.all(requests.map(async([item,id])=>{
+   try{
+    const body=await fsOfficialFactionRead(id,'members');
+    if(fsPrewarRosterContext()!==key||fsPrewarRosterScope!==key)return;
+    const parsed=fsParseOfficialRoster(body);
+    if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);}
+   }catch{/* Keep only fresh successful observations. */}
+  }));}finally{
+   fsPrewarRosterBusy=false;
+   if(fsPrewarRosterContext()===key&&fsPrewarRosterScope===key&&!document.hidden)fsSyncNativeCombat();
+  }
+ }
+ function fsPrewarRosterValue(kind,now,maxAge){
+  const item=fsPrewarRosterReads[kind],key=fsPrewarRosterContext();
+  return key&&key===fsPrewarRosterScope&&item.value&&now>=item.observedAt&&now-item.observedAt<=maxAge?item.value:null;
+ }
  function fsLiveValue(kind,now,maxAge){const item=fsLiveReads[kind];return fsLiveContext()===fsLiveScope&&fsLiveScope&&item.value&&now>=item.observedAt&&now-item.observedAt<=maxAge?item.value:null;}
  // CoreStaxx exposes the same public enemy state with its original observation time.
  // Never promote a stale observation to a new one just because the Worker response is new.
@@ -13865,7 +13899,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const sort=make('select',null,buttons);sort.setAttribute('aria-label','Sort enemy roster');for(const [value,label] of [['torn','Torn order'],['ready','Available first'],['release','Hospital release first'],['fflow','FFS lowest first'],['ffhigh','FFS highest first'],['bse','BSE highest first']]){const o=make('option',label,sort);o.value=value;}sort.value=fsNativeSort;sort.onchange=()=>{fsNativeSort=sort.value;fsSyncNativeCombat();};
    const countryButton=button('Countries',buttons,()=>fsSetCombatToggle('countries'));countryButton.dataset.nativeCountries='1';button('War room',buttons,()=>open(true));make('small','',fsNativeBar,'fs-native-count');const errorButton=button('FFScouter settings',fsNativeBar,()=>{open(true);if(fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'ffscouter'});else{showAccountSettings(true);fsCombatSettings.scrollIntoView({block:'start'});}});errorButton.classList.add('fsnw-ff-error');errorButton.hidden=true;
   }
-  const now=Date.now(),official=fsEffectiveEnemyRoster(now),friendly=fsLiveValue('friendly',now,120000),impacts=fsNativeImpactRows(now),baseIntel=fsNativeEnemyRows(now),combat=fsNativeCombatData(now),enemyIntel=combat?new Map([...new Set([...(baseIntel?.keys()||[]),...combat.enemies.keys()])].map(id=>[id,{...baseIntel?.get(id),...combat.enemies.get(id)}])):baseIntel,visibleIds=[];
+  const now=Date.now(),official=fsEffectiveEnemyRoster(now)??fsPrewarRosterValue('roster',now,90000),friendly=fsLiveValue('friendly',now,120000)??fsPrewarRosterValue('friendly',now,120000),impacts=fsNativeImpactRows(now),baseIntel=fsNativeEnemyRows(now),combat=fsNativeCombatData(now),enemyIntel=combat?new Map([...new Set([...(baseIntel?.keys()||[]),...combat.enemies.keys()])].map(id=>[id,{...baseIntel?.get(id),...combat.enemies.get(id)}])):baseIntel,visibleIds=[];
   const energyLine=fsNativeBar.querySelector('.fsnw-energy'),energyText=fsNativeEnergyLabel(now);if(energyLine.textContent!==energyText)energyLine.textContent=energyText;energyLine.hidden=!barHost.hidden&&!fsLiveWarStrip.hidden;energyLine.style.display=energyLine.hidden?'none':'block';const feedLine=fsNativeBar.querySelector('.fsnw-feed-status'),feedText=fsNativeCombatStatus(now);feedLine.title=feedText;if(feedLine.textContent!==feedText)feedLine.textContent=feedText;feedLine.hidden=!canViewWarReadiness(verified);feedLine.style.display=feedLine.hidden?'none':'block';
   const nativeHospital=fsNativeHospitalSources(lists.flatMap(list=>[...list.children].filter(row=>row.matches('li.enemy,li.your')&&fsNativeStatus(row.querySelector('div.status')?.textContent)==='hospital'))),availability=new Map(),sortAvailability=new Map();
   const personal=fsPersonalFightState(now),advice=currentWarAdvice(now),ownState=fsOwnWarAvailability(now),order=fsWarBaseDecision(advice,fsWarEnergy(now),ownState).order;
@@ -13990,7 +14024,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsSyncCombat(fetchData=true){
   const allowed=fsCombatAllowed(),owner=allowed?identity.id:null;
   if(owner!==fsFFOwner){if(fsFFSessionOwner!==owner){fsFFSessionKey='';fsFFSessionOwner=null;}fsFFOwner=owner;fsCombatEpoch++;fsFFCache.clear();fsFFDeviceScope='';fsFFNext=0;fsFFRegistrationAt=0;fsFFError='';fsPersonalFights={key:'',at:0,attempt:0,busy:false,rows:new Map(),count:0,error:'',ownState:'unknown',threatDue:0};fsClearFFBadges();fsClearNativeCombat();fsNativeFilter='all';fsNativeSort='ready';}
-  fsResetLiveContext();fsPaintLiveWarStrip(Date.now());if(fetchData){void fsPollOfficialWar();void fsPollNativeCombatFeed();void fsPollNativeMember();void fsPollNativeImpact();void fsPollNativeEnemyIntel();void fsPollPersonalFights();}
+  fsResetLiveContext();fsPaintLiveWarStrip(Date.now());if(fetchData){void fsPollOfficialWar();void fsPollPrewarRoster();void fsPollNativeCombatFeed();void fsPollNativeMember();void fsPollNativeImpact();void fsPollNativeEnemyIntel();void fsPollPersonalFights();}
   fsSyncStatusShortcuts();fsCombatSettings.hidden=!allowed;
   for(const [control,key,label] of [[fsNativeToggle,'native','War list'],[fsFFToggle,'ff','FFS'],[fsSettingsNative,'native','War list'],[fsSettingsFF,'ff','FFS']]){const enabled=allowed&&fsCombatPref(key);control.textContent=label+' '+(enabled?'ON':'OFF');control.setAttribute('aria-pressed',String(enabled));}
   fsCombatStatus.textContent=fsFFError||(fsFFRegistrationAt?'FFScouter registered key verified.': 'FFScouter uses your selected registered key. No faction key is shared.');fsFFToggle.title=document.getElementById('ws-page-bse-style')?'WarStaxx is currently providing name badges. Disable WarStaxx to test FactionStaxx badges.':fsFFError||'Toggle FFScouter name badges';fsFFToggle.dataset.error=String(Boolean(fsFFError));
