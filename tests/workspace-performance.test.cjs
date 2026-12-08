@@ -16,7 +16,11 @@ test('lazy details build once, only while connected and authorised',()=>{
 test('bounded lists preserve all matches and guard refresh against stale access',()=>{
  const roster=segment(src.includes('function selectFeatureLegacy(')?'selectFeatureLegacy':'selectFeature'),enemy=segment('renderEnemyRoster'),war=segment('renderWarContribution');
  assert.ok(roster.includes('filtered.slice(0,rosterLimit)'));assert.ok(roster.includes('fsMoreRows(rows,filtered.length,rosterLimit'));
- assert.ok(roster.includes('activityReads.get(key)'));assert.ok(roster.includes('force&&previousFeature===k&&fresh()'));
+ assert.ok(roster.includes('activityReads.get(key)'));if(src.includes('function fsUiRestoreScroll(')){
+  assert.ok(roster.includes("previousFeature===k&&fresh()&&output.dataset.workspaceState==='ready'"));
+  assert.ok(roster.includes('fsUiRestoreScroll(previousScroll,fresh)'));
+  assert.ok(segment('fsUiRestoreScroll').includes('if(live())panel.scrollTop=top'));
+ }else assert.ok(roster.includes('force&&previousFeature===k&&fresh()'));
  assert.ok(enemy.includes('if(summaryData!==data)'));assert.ok(war.includes('if(summaryData!==data)'));
  assert.ok(enemy.includes('fsLazyDetails(item,live'));assert.ok(war.includes('fsLazyDetails(card,live'));
  assert.ok(src.includes("if(!keepUi||!session?.token||session.expires<=Date.now()||fsViewStateOwner!==fsViewOwner())fsClearViewStates()"));
