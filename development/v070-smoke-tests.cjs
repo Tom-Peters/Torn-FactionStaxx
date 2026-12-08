@@ -296,3 +296,22 @@ assert(intelSkin.includes('background:#163b30;border-color'));
 assert(!intelSkin.includes('.fs-war-roster'));
 assert(intelSkin.split('\n').filter(l=>l.startsWith('#')).every(l=>l.startsWith('#factionstaxx-root[data-open=true] .sx-panel .fs-intel-dashboard ')));
 console.log('PASS compact member navigation, permission filtering, unknown assessment tone and scoped member styles');
+
+
+ // Beta 53: member-specific navigation must follow the current exact filter, not stale route identity.
+const filteredMemberSource=extract('function fsUiFilteredMemberId(', 'function fsUiSnapshot(');
+const combatIdSource=extract('function fsUiCombatId(', 'function fsUiSame(');
+const filteredMember=new Function(combatIdSource+filteredMemberSource+';return fsUiFilteredMemberId;')();
+assert.equal(filteredMember(654,'654'),654);
+assert.equal(filteredMember('654',' 654 '),654);
+assert.equal(filteredMember(654,''),null);
+assert.equal(filteredMember(654,'65'),null);
+assert.equal(filteredMember(654,'655'),null);
+assert.equal(filteredMember(654,'member name'),null);
+assert.equal(filteredMember(null,'654'),null);
+assert(s.includes('id:fsUiFilteredMemberId(r.id,circleReviewQuery)'));
+assert(s.includes('id:fsUiFilteredMemberId(r.id,caseQuery)'));
+assert(s.includes('const current=fsUiSnapshot(),related=fsUiRelatedRoutes(current)'));
+assert(s.includes('caseQuery=search.value;fsUiRefreshRelated();drawRows()'));
+assert(s.includes('circleReviewQuery=search.value;fsUiRefreshRelated();'));
+console.log('PASS exact member filter context, cleared or changed filters and related navigation refresh');
