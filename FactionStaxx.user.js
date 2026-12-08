@@ -4927,6 +4927,7 @@ function renderWarTemplateReadiness(parent){
    const energy=make('input',null,controls);energy.type='number';energy.min='0';energy.max='5000';energy.step='25';energy.value=String(energyTarget);energy.setAttribute('aria-label','Leadership energy target');
    const save=button('Publish to faction',controls,async()=>{if(publishing||!live()||!shared)return;publishing=true;save.disabled=select.disabled=energy.disabled=true;try{await fsPublishSharedPrep(select.value,fsWarPrepEnergyTarget(energy.value),revision);publishMessage='Published to faction.';}catch(e){publishMessage=e?.status===409?'Settings changed; review and publish again.':'Publication failed; no change confirmed.';await fsReadSharedPrep(true);}finally{publishing=false;if(live())draw();}});
    select.disabled=energy.disabled=save.disabled=!shared||publishing;
+   const officialRefreshButton=button('Refresh official rules',controls,()=>void load(true,true));officialRefreshButton.disabled=!shared||publishing;
    make('small',publishMessage||(shared?'Automatic official rules are shared with all members. Publish only to override them or change the energy target.':'Shared settings unavailable; publishing disabled.'),controls,'sx-caption');
   }
   if(!fsSharedPrepCurrent())make('p','Shared settings unverified; showing default energy target only.',content,'sx-warn');
