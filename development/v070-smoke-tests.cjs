@@ -225,3 +225,22 @@ assert(!memberRoutes({key:'circle_member',id:654}).some(r=>r.key==='case_managem
 assert(memberRoutes({key:'competitions',id:654}).every(r=>r.id==null));
 assert(s.includes('fsUiDrawRelatedStrip(fsUiRelatedHost,fsUiSnapshot());'));
 console.log('PASS reciprocal member routes, missing identity, unrelated IDs and permission filtering');
+
+
+ // Beta 50: comparison markup is shared, readable and contains no inferred positive/negative tones.
+const comparisonValueSource=extract('function fsUiComparisonValues(', 'function fsUiDrawDailyActivityComparison(');
+const comparisonValues=new Function('make',comparisonValueSource+';return fsUiComparisonValues;')(makeNote);
+const comparisonRoot={children:[]};
+const comparisonGrid=comparisonValues(comparisonRoot,'Previous day','0','Latest day','150','+150');
+assert.equal(comparisonGrid.tag,'dl');
+assert.deepEqual(comparisonGrid.children.map(c=>c.children.map(v=>v.text)),[['Previous day','0'],['Latest day','150'],['Change','+150']]);
+assert.equal(comparisonGrid.children[2].children[1].cls,'sx-caption');
+assert.equal(comparisonValues(comparisonRoot,'Previous week','100%','Latest week','50%','-50 pp','sx-warn').children[2].children[1].cls,'sx-warn');
+const comparisonSkin=JSON.parse(s.match(/\/\/ Beta 50: consistent comparison typography[^\n]*\nfsUiTypography\.textContent\+=("(?:[^"\\]|\\.)*");/)[1]);
+assert(comparisonSkin.includes('.fs-toolbar-actions:empty{display:none!important}'));
+assert(comparisonSkin.includes('.fs-ui-comparison-row{background:transparent!important'));
+assert(comparisonSkin.includes('@media(max-width:360px)'));
+assert(comparisonSkin.includes('.fs-ui-related-link{min-height:44px!important'));
+assert(comparisonSkin.split('\n').filter(l=>l.startsWith('#')).every(l=>l.startsWith('#factionstaxx-root[data-open=true] .sx-panel ')));
+assert(!comparisonSkin.includes('.fs-war-roster'));
+console.log('PASS shared comparison markup, explicit zero, descriptive changes, narrow screens and scoped controls');
