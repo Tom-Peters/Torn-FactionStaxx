@@ -4811,6 +4811,14 @@ async function fsReadSharedPrep(force=false){
  catch(e){if(fsSharedWarPrep===state){state.data=null;state.at=Date.now();state.error=e?.status===404?'Shared settings Worker not yet available':'Shared settings unavailable';}return null;}
  finally{state.busy=false;}
 }
+async function fsRefreshOfficialPrep(){
+ const key=fsSharedPrepKey(),w=verified?.war,state=fsSharedWarPrep;
+ if(!key||!canViewWarReadiness(verified)||!fsSharedPrepCurrent())throw Error('Shared settings unavailable');
+ const data=await v3('war-preparation','PUT',session.token,{warId:w.warId,opponentId:w.opponentId,refresh:true});
+ if(fsSharedPrepKey()!==key||fsSharedWarPrep!==state||!fsSharedPrepValid(data,w))throw Error('War changed');
+ if(!state.data||data.revision>=state.data.revision)state.data=data;
+ state.at=Date.now();state.error='';return state.data;
+}
 async function fsPublishSharedPrep(template,energyTarget,revision){
  const key=fsSharedPrepKey(),w=verified?.war,auth=session.token,state=fsSharedWarPrep;
  if(!key||!canViewWarReadiness(verified)||!fsSharedPrepCurrent()||state.data.revision!==revision)throw Error('Refresh shared settings before publishing');
@@ -4889,7 +4897,7 @@ async function fsPollWarPrepMonitor(){
 }
 function renderWarTemplateReadiness(parent){
  const box=make('section',null,parent,'sx-card fs-war-template-readiness');
- const {actions,refresh}=fsToolbar(box,'War preparation',()=>void load(true),{topLevel:true});
+ const {actions,refresh}=fsToolbar(box,'War preparation',()=>void load(true,true),{topLevel:true});
  const warId=verified.war.warId,player=verified.id,epoch=featureEpoch,leader=canViewWarReadiness(verified),manual=fsWarPrepManual(player,warId);
  const status=make('p','Checking official war template and your equipment...',box,'sx-caption');status.setAttribute('role','status');
  const content=make('div',null,box),auth=session.token;
@@ -4954,10 +4962,11 @@ function renderWarTemplateReadiness(parent){
   }
   status.textContent='Checked '+stamp(last)+(official?.id&&official.id!==warId?' | Official API returned a different current war.':'')+(readOverride()!=='auto'?' | Inner Circle override active.':'');
  }
- async function load(force=false){
-  if(!live()||busy||!force&&Date.now()-last<60000)return;busy=true;refresh.disabled=true;const token=++serial;
+ async function load(force=false,officialRefresh=false){
+  if(!live()||busy||publishing||!force&&Date.now()-last<60000)return;busy=true;refresh.disabled=true;const token=++serial;
   try{
    await fsReadSharedPrep(force);if(!live())return;
+   if(officialRefresh&&leader&&fsSharedPrepCurrent())try{await fsRefreshOfficialPrep();publishMessage='Official rules refreshed for faction.';}catch(e){publishMessage=e?.status===429?'Official rules refresh already requested this minute.':'Official refresh unavailable; existing settings unchanged.';}if(!live())return;
    const shared=fsSharedPrepCurrent();
    const tasks=[shared?Promise.resolve(fsCentralWarTemplate()?{id:warId,template:fsCentralWarTemplate(),opponentName:verified.war.opponentName}:null):fsWarPrepOfficialMatch(warId,verified.war.opponentId),fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),tornRead('equipment'),tornRead('inventory?cat=Melee&limit=250'),...(leader?[fsFactionPanInventory()]:[])];
    const result=await Promise.allSettled(tasks);if(!live()||token!==serial)return;
