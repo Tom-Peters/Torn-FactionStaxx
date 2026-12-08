@@ -266,3 +266,33 @@ assert.equal(errorCard.attrs.role,'alert');assert.equal(errorCard.dataset.state,
 const controlSkin=JSON.parse(s.match(/\/\/ Beta 51: shared disclosure[^\n]*\nfsUiTypography\.textContent\+=("(?:[^"\\]|\\.)*");/)[1]);
 assert(controlSkin.includes('select[data-active=true]'));assert(controlSkin.includes('data-primary-count="3"'));assert(controlSkin.includes('summary:focus-visible'));assert(controlSkin.includes('data-known=false'));assert(controlSkin.includes('repeating-linear-gradient'));assert(!controlSkin.includes('.fs-war-roster'));assert(controlSkin.split('\n').filter(l=>l.startsWith('#')).every(l=>l.startsWith('#factionstaxx-root[data-open=true] .sx-panel ')));
 console.log('PASS active dropdown state, invalid selection protection, error recovery, accessible disclosure and scoped chart styles');
+
+
+ // Beta 52: compact member navigation preserves existing permission boundaries.
+const intelNavigationSource=extract('function fsIntelNavigation(', 'function fsIntelViews(');
+const intelNavigation=new Function(intelNavigationSource+';return fsIntelNavigation;')();
+const memberKeys=n=>[...n.primary,...n.groups.flatMap(g=>g[1])].map(r=>r[0]);
+const allIntel=intelNavigation({activity:true,stats:true,objectives:true,cases:true},['reports']);
+assert.deepEqual(allIntel.primary.map(r=>r[0]),['overview','activity','training']);
+assert.equal(memberKeys(allIntel).length,10);
+assert.deepEqual(memberKeys(intelNavigation({},[])),['overview']);
+assert(!memberKeys(intelNavigation({activity:true},[])).includes('combat'));
+assert(!memberKeys(intelNavigation({activity:true},[])).includes('oc'));
+assert(!memberKeys(intelNavigation({stats:true},['reports'])).includes('activity'));
+assert(memberKeys(intelNavigation({stats:true},[])).includes('timeline'));
+assert(memberKeys(intelNavigation({cases:true},[])).includes('cases'));
+const intelToneSource=extract('function fsIntelAssessmentTone(', 'function fsIntelAssessment(');
+const intelTone=new Function(intelToneSource+';return fsIntelAssessmentTone;')();
+assert.equal(intelTone({age:100,absent:false},false),'unknown');
+assert.equal(intelTone({age:null,absent:false},true),'unknown');
+assert.equal(intelTone({age:48,absent:true},true),'normal');
+assert.equal(intelTone({age:24,absent:false},true),'warn');
+assert.equal(intelTone({age:23,absent:false},true),'normal');
+const intelSkin=JSON.parse(s.match(/\/\/ Beta 52: compact member navigation[^\n]*\nfsUiTypography\.textContent\+=("(?:[^"\\]|\\.)*");/)[1]);
+assert(intelSkin.includes('.fs-intel-assessment{background:transparent!important'));
+assert(intelSkin.includes('data-tone=unknown'));
+assert(intelSkin.includes('data-state=trained'));
+assert(intelSkin.includes('background:#163b30;border-color'));
+assert(!intelSkin.includes('.fs-war-roster'));
+assert(intelSkin.split('\n').filter(l=>l.startsWith('#')).every(l=>l.startsWith('#factionstaxx-root[data-open=true] .sx-panel .fs-intel-dashboard ')));
+console.log('PASS compact member navigation, permission filtering, unknown assessment tone and scoped member styles');
