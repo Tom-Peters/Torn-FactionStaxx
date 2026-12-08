@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.10
+// @version      0.7.11
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.11: Dedicated medical workspace and explicit normal dashboard navigation.
 // Release 0.7.10: Expose leadership medical readiness directly in war preparation.
 // Release 0.7.9: Medical item IDs and stock coverage, shared availability evidence.
 // Release 0.7.8: Correct frying pan rules, temporary item guidance, leadership medical stock and local war times.
@@ -63,7 +64,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.10';
+const fsVersion='0.7.11';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1590,7 +1591,7 @@ const featureTabs=make('nav',null,featureHost,'sx-tabs');
 const fsUiRelatedHost=make('nav',null,featureHost,'fs-ui-related-strip');fsUiRelatedHost.hidden=true;fsUiRelatedHost.setAttribute('aria-label','Related tools');
 const featureBody=make('div',null,featureHost,'fs-feature-body fs-compact-workspace');
  let usualWarView=false,warViewNodes=null,renderedWarMode=null,renderedWarId=null,warReadinessView=null;
- const warViewToggle=button('Show usual dashboard',panel,()=>{usualWarView=!usualWarView;renderFeatureAccess();});warViewToggle.hidden=true;
+ const warViewToggle=button('Show usual dashboard',panel,()=>{if(fsUiValid()&&fsUiAllowed('@war'))void fsUiGo({key:fsUiRoute?.key==='@war'?'@home':'@war'});});warViewToggle.hidden=true;
  featureTabs.classList.add('fs-feature-nav');featureTabs.setAttribute('aria-label','Faction sections');
  const notices=make('div',null,panel,'fs-notices');notices.setAttribute('role','group');notices.setAttribute('aria-label','Faction notifications');briefingButton.dataset.notice='briefing';developmentNotice.dataset.notice='development';notices.append(developmentNotice,briefingButton);identityBox.after(warViewToggle,notices,featureHost);
  const ordersBox=make('details',null,panel,'fs-orders');make('summary','Current orders & shortcuts',ordersBox);ordersBox.append(action,metrics,refresh,status,results,nav);identityBox.append(settings);ordersBox.open=false;
@@ -4222,9 +4223,11 @@ function fsUiRouteAllowed(r){
 function fsUiPruneRoutes(){
  fsUiStack=fsUiStack.filter(fsUiRouteAllowed);fsUiRecent=fsUiRecent.filter(fsUiRouteAllowed);
 }
+let fsUiDashboardChoice=null;
 function fsUiLanding(prior){
  if(fsUiRouteAllowed(prior))return prior;
- return {key:fsUiAllowed('@war')?'@war':'@home'};
+ const context=verified?.id+':'+verified?.war?.warId;
+ return {key:fsUiAllowed('@war')&&!(fsUiDashboardChoice?.context===context&&fsUiDashboardChoice.key==='@home')?'@war':'@home'};
 }
 function fsUiPhaseLabel(w=verified?.war){
  const mode=warMode(w);return mode==='preparing'?'War preparation':mode==='stacking'?'War stacking':mode==='war'?'Ranked war':phaseName(w?.phase);
@@ -4307,6 +4310,7 @@ function fsUiBack(){
  if(fsUiCloseOverlay())return true;
  if(!identityBox.hidden&&fsUiRoute?.key!=='@settings'){showAccountSettings(false);return true}
  while(fsUiStack.length){const r=fsUiStack.pop();if(fsUiRouteAllowed(r)){void fsUiGo(r,true);return true}}
+ if(fsUiRoute?.key==='@war'&&fsUiAllowed('@home')){void fsUiGo({key:'@home'});return true;}
  if(!panel.hidden)open(false);return false;
 }
 function fsUiPop(event){
@@ -4698,7 +4702,7 @@ function fsUiShowSettingsTab(tab,restore=false){
  if(tab==='ffscouter'&&!restore)fsCombatSettings.scrollIntoView({block:'nearest'});
 }
 async function fsUiGo(r,restore=false,force=false){
- fsUiSyncOwner();if(!fsUiRouteAllowed(r))return;if(r.key==='war_history')r={...r,tab:fsUiWarHistoryMode(r),id:fsUiWarHistoryMode(r)==='archive'?(r.id??null):null};const k=r.key,serial=++fsUiSerial;fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
+ fsUiSyncOwner();if(!fsUiRouteAllowed(r))return;if(r.key==='war_history')r={...r,tab:fsUiWarHistoryMode(r),id:fsUiWarHistoryMode(r)==='archive'?(r.id??null):null};const k=r.key,serial=++fsUiSerial;if(!restore&&fsUiAllowed('@war')&&(k==='@home'||k==='@war'))fsUiDashboardChoice={context:verified.id+':'+verified.war.warId,key:k};fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
  if(k==='circle_member'){circleMemberId=validId(Number(r.id))?Number(r.id):null;if(restore){circleMemberDays=r.memberDays||7;circleMemberFrom=r.memberFrom||'stats_all';}}
  if(k==='reports')intelPlayer=String(fsUiCombatId(restore?(r.combat??r.id):r.id)??'');
  if(restore){if(k==='stats_all'){rosterDays=r.rosterDays??rosterDays;rosterActivityView=r.rosterActivityView??rosterActivityView;}if(k==='circle_summary')circleSummaryPeriod=r.circleSummaryPeriod??circleSummaryPeriod;if(k==='personal'){historyDays=r.historyDays??historyDays;historyYesterday=r.historyYesterday??historyYesterday;}if(k==='objectives')objectivePeriod=r.objectivePeriod??objectivePeriod;if(k==='leaderboard')rankPeriod=r.rankPeriod??rankPeriod;if(k==='circle_oc')ocDays=r.ocDays??ocDays;if(k==='circle_resources')resourcePeriod=r.resourcePeriod??resourcePeriod;if(k==='circle_development'){circleReviewMode=r.circleReviewMode??circleReviewMode;circleReviewQuery=r.circleReviewQuery??circleReviewQuery;circleReviewSort=r.circleReviewSort??circleReviewSort;circleReviewLayout=r.circleReviewLayout??circleReviewLayout;circleReviewReverse=r.circleReviewReverse??circleReviewReverse;}if(k==='case_management'){caseFilter=r.caseFilter??caseFilter;caseQuery=r.caseQuery??caseQuery;}}
@@ -4715,7 +4719,7 @@ async function fsUiGo(r,restore=false,force=false){
  usualWarView=k!=='@war';warViewNodes=null;warReadinessView=null;featureHost.hidden=false;featureBody.hidden=false;root.classList.toggle('fs-war-focused',k==='@war');nav.hidden=true;notices.hidden=k!=='@home';ordersBox.hidden=true;ordersBox.open=false;
  if(k!=='@settings')showAccountSettings(false);
  if(identityBox.nodeType===1){if(k==='@settings')featureHost.insertBefore(identityBox,featureBody);else panel.querySelector('.sx-header')?.after(identityBox);}
- fsUiPaintNav();panel.scrollTop=0;
+ fsUiPaintNav();warViewToggle.hidden=!fsUiAllowed('@war');warViewToggle.textContent=k==='@war'?'Show usual dashboard':'Return to war workspace';panel.scrollTop=0;
  if(k==='@home'||k==='@settings'||k==='@event_archive'){
   featureEpoch++;activeFeature=null;featureBody.replaceChildren();
   if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{fsUiShowSettingsTab(r.tab,restore);}
@@ -4982,10 +4986,11 @@ function fsWarBloodCompatible(patient,donor){
 let fsWarMedicalViewCache=null;
 let fsWarAvailabilityEvidence=null;
 function fsWarAvailabilityState(player,warId){const r=fsWarAvailabilityEvidence;if(!r||r.player!==player||r.warId!==warId||Date.now()-r.at>180000)return 'unknown';return r.mine?.choice&&!r.mine?.stale?'ready':'action';}
+function canViewWarMedical(member){return !!member?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&member?.permissions?.includes('war')===true;}
 function fsRenderWarMedical(host,player,warId,live){
- const authorized=()=>live()&&canViewWarReadiness(verified);
+ const auth=session?.token,authorized=()=>live()&&session?.token===auth&&canViewWarMedical(verified);
  if(!authorized())return;
- const key=player+':'+warId;
+ const key=player+':'+warId+':'+connectionEpoch+':'+accessSignature(verified);
  if(fsWarMedicalViewCache?.key!==key)fsWarMedicalViewCache={key,at:0,data:null,pending:null,error:''};
  const c=fsWarMedicalViewCache;
  const section=make('section',null,host,'fs-war-prep-armoury');make('h3','Medical readiness · Inner Circle',section);
@@ -5022,7 +5027,7 @@ function fsRenderWarMedical(host,player,warId,live){
   })();try{await c.pending;}finally{c.pending=null;draw();}
  }
  draw();host.addEventListener('toggle',()=>{if(host.open&&!c.data)void load();});
- if(host.open&&!c.data)void load();
+ if((host.tagName!=='DETAILS'||host.open)&&!c.data)void load();
 }
 function renderWarTemplateReadiness(parent){
  const box=make('section',null,parent,'sx-card fs-war-template-readiness');
@@ -5055,7 +5060,6 @@ function renderWarTemplateReadiness(parent){
    const officialRefreshButton=button('Refresh official rules',controls,()=>void load(true,true));officialRefreshButton.disabled=!shared||publishing;
    make('small',publishMessage||(shared?'Automatic official rules are shared with all members. Publish only to override them or change the energy target.':'Shared settings unavailable; publishing disabled.'),controls,'sx-caption');
   }
-  if(leader){const medical=fold(content,'medical-readiness','Medical readiness · Inner Circle');fsRenderWarMedical(medical,player,warId,live);}
   if(!fsSharedPrepCurrent())make('p','Shared settings unverified; showing default energy target only.',content,'sx-warn');
   const checks=make('section',null,content,'fs-war-prep-checklist');
   const relevant=frying,eqState=check=>fsWarPrepEquipmentState(kind,equipment,check);
@@ -7417,7 +7421,7 @@ function renderWarCompetitionWorkspace(parent){
  void load();
  return {refresh:load};
 }
-function warWorkspaceSections(mode,personal,readiness,command,warCompetitions=false){
+function warWorkspaceSections(mode,personal,readiness,command,warCompetitions=false,medical=false){
  const active=mode==='war',sections=[{id:'mine',label:'My war',views:[['mine','My actions']]}];
  if(readiness||command){
   const views=active?[...(command?[['live','Live command']]:[]),...(readiness?[['attendance','Attendance'],['tactical','Tactical windows']]:[])]:[['prepDashboard','Dashboard'],['stacking','Stacking readiness'],['attendance','Attendance'],['opening','Opening strategy'],['tactical','Tactical windows']];
@@ -7426,6 +7430,7 @@ function warWorkspaceSections(mode,personal,readiness,command,warCompetitions=fa
  if(readiness)sections.push({id:'enemy',label:'Opposition',views:[['comparison','Comparison'],['enemies','Enemy roster'],['matchups','Matchups'],['activity','Activity'],['opponentHistory','Previous wars'],['scouting','Scouting']]},{id:'skulls',label:'Targets',views:[['factionTargets','Faction assignments'],['skulls','Black Skulls']]});
  if(active&&(personal||command&&readiness))sections.push({id:'contribution',label:'Contribution',views:[...(command&&readiness?[['factionContribution','Faction contribution']]:personal?[['memberContribution','Faction contribution']]:[]),...(personal?[['myContribution','My contribution']]:[])]});
  if(active&&warCompetitions)sections.push({id:'warCompetitions',label:'War competitions',views:[['warCompetitions','War competitions']]});
+ if(medical)sections.push({id:'medical',label:'Medical readiness',views:[['medical','Medical readiness']]});
  return sections;
 }
 let warWorkspaceSelection=null;
@@ -7435,7 +7440,8 @@ function renderWarWorkspace(mode,route=null){
  const personal=verified.permissions.includes('war');
  const readinessAllowed=canViewWarReadiness(verified),commandAllowed=mode==='war'&&canViewWarCommand(verified);
  const warCompetitionAccess=mode==='war'&&allowedFeature('competitions')&&verified.groups?.some(g=>g==='leadership'||g==='inner_circle');
- const sections=warWorkspaceSections(mode,personal,readinessAllowed,commandAllowed,warCompetitionAccess);
+ const medicalAllowed=canViewWarMedical(verified);
+ const sections=warWorkspaceSections(mode,personal,readinessAllowed,commandAllowed,warCompetitionAccess,medicalAllowed);
  const key=[verified.id,verified.war.warId,mode].join(':');
  if(warWorkspaceSelection?.key!==key)warWorkspaceSelection={key,section:mode==='war'&&commandAllowed||mode!=='war'&&readinessAllowed?'command':'mine',views:{}};
  const nav=make('nav',null,featureBody,'fs-war-workspace-nav');nav.setAttribute('aria-label','War workspace');
@@ -7443,7 +7449,9 @@ function renderWarWorkspace(mode,route=null){
  const title=make('h2',mode==='preparing'?'War preparation':mode==='stacking'?'War stacking':'Ranked war',phase,'sx-title');
  title.style.color=phaseColor(mode==='preparing'?'preparation':mode);
  const phaseInfo=make('p','vs '+(verified.war.opponentName||'Ranked war #'+verified.war.warId),phase,'fs-war-opponent');
- warViewToggle.hidden=true;
+ const shortcuts=make('div',null,nav,'sx-tabs fs-war-shortcuts');
+ const dashboard=button('Usual dashboard',shortcuts,()=>void fsUiGo({key:'@home'}));dashboard.setAttribute('aria-label','Exit war workspace to usual dashboard');
+ const medicalButton=medicalAllowed?button('Medical readiness',shortcuts,()=>show('medical','medical')):null;
  const main=make('div',null,nav,'fs-war-main-tabs');main.setAttribute('role','group');main.setAttribute('aria-label','War workspace sections');
  const sub=make('div',null,nav,'fs-war-sub-tabs');sub.setAttribute('role','group');sub.setAttribute('aria-label','Selected workspace views');
  const content=make('section',null,featureBody,'fs-war-view fs-workspace-surface');content.setAttribute('aria-label','War workspace content');
@@ -7471,7 +7479,12 @@ function renderWarWorkspace(mode,route=null){
   sub.hidden=subViews.length<2;
   for(const [id,label,dest] of subViews){const control=button(label,sub,()=>show(dest||section.id,id));control.setAttribute('aria-pressed',String(id===view[0]));if(id===view[0])control.setAttribute('aria-current','page');}
   const n=warViewNodes;
-  if(view[0]==='mine'){
+  if(medicalButton){medicalButton.setAttribute('aria-pressed',String(view[0]==='medical'));if(view[0]==='medical')medicalButton.setAttribute('aria-current','page');else medicalButton.removeAttribute('aria-current');}
+  if(view[0]==='medical'&&medicalAllowed){
+   const player=verified.id,warId=verified.war.warId,epoch=featureEpoch,auth=session.token;
+   const live=()=>content.isConnected&&fsUiValid()&&!usualWarView&&session?.token===auth&&verified?.id===player&&verified?.war?.warId===warId&&featureEpoch===epoch&&canViewWarMedical(verified);
+   fsRenderWarMedical(content,player,warId,live);
+  }else if(view[0]==='mine'){
    n.warPrep=renderWarTemplateReadiness(content);
    const card=make('section',null,content,'sx-card fs-war-focus-card fs-war-phase-hero');
    content.insertBefore(card,content.firstElementChild);
@@ -7529,7 +7542,7 @@ function renderWarWorkspace(mode,route=null){
    if(pinned.length===8){control.style.setProperty('min-width','0','important');control.style.setProperty('width','100%','important');control.style.setProperty('min-height','46px','important');control.style.setProperty('white-space','normal','important');control.style.setProperty('overflow-wrap','anywhere');control.style.setProperty('flex','none','important');control.style.setProperty('padding','5px 3px','important');control.style.setProperty('font-size','11px','important');}
    buttons.set(id+':'+v,control);
   }
-  const secondary=sections.filter(section=>section.id!=='contribution'&&section.id!=='skulls').flatMap(section=>section.views.filter(([view])=>!pinnedKeys.has(section.id+':'+view)).map(([view,label])=>({section,view,label})));
+  const secondary=sections.filter(section=>section.id!=='contribution'&&section.id!=='skulls'&&section.id!=='medical').flatMap(section=>section.views.filter(([view])=>!pinnedKeys.has(section.id+':'+view)).map(([view,label])=>({section,view,label})));
   if(secondary.length||!memberWar&&allowedFeature('reports')){
    const more=make('details',null,nav,'fs-war-more');nav.insertBefore(more,sub);moreSummary=make('summary','More tools',more);moreSummary.setAttribute('aria-label','More war tools');
    const menu=make('div',null,more,'fs-war-more-list');menu.style.cssText='display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%;min-width:0;padding:8px 0';
@@ -7540,7 +7553,7 @@ function renderWarWorkspace(mode,route=null){
    if(!memberWar&&allowedFeature('reports'))tool('Combat history',group('reports','Reports'),()=>{more.open=false;void fsUiGo({key:'reports'})});
   }
  }else{
-  for(const section of sections){const control=button(section.label,main,()=>show(section.id));addNavigationIcon(control,({mine:'personal',command:'reports',enemy:'stats_all',skulls:'case_management',contribution:'leaderboard'})[section.id],section.label);buttons.set(section.id,control);}
+  for(const section of sections.filter(s=>s.id!=='medical')){const control=button(section.label,main,()=>show(section.id));addNavigationIcon(control,({mine:'personal',command:'reports',enemy:'stats_all',skulls:'case_management',contribution:'leaderboard'})[section.id],section.label);buttons.set(section.id,control);}
   if(allowedFeature('reports')){const history=button('Combat history',main,()=>void fsUiGo({key:'reports'}));addNavigationIcon(history,'circle_summary','Combat history');}
  }
  const requested=typeof route?.tab==='string'?route.tab.split(':'):[];
