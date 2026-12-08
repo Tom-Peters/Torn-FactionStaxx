@@ -32,6 +32,17 @@ jobs:
           node development/v070-smoke-tests.cjs
           node --test development/v070-ffscouter-tests.cjs
           node --test development/v070-war-template-tests.cjs
+      - name: Verify demo is the exact tested candidate
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const candidate = fs.readFileSync('development/FactionStaxx-0.7.0-candidate.js', 'utf8');
+          const demo = fs.readFileSync('demo/FactionStaxx.user.js', 'utf8');
+          const expected = candidate.replace(/^\/\/ @name\s+.*$/m, '// @name         FactionStaxx - Demo')
+            .replaceAll('/main/FactionStaxx.user.js', '/main/demo/FactionStaxx.user.js');
+          assert.equal(demo, expected, 'Demo source must match tested candidate, apart from install metadata');
+          NODE
       - name: Full regression suite against isolated candidate
         shell: bash
         run: |
