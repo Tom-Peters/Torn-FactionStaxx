@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.7
+// @version      0.7.8
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.8: Correct frying pan rules, temporary item guidance, leadership medical stock and local war times.
 // Release 0.7.7: Acquire before equip; shared cached equipment verification.
 // Release 0.7.6: Actionable war preparation and automatic readiness checks.
 // Release 0.6.71: Decision-first member assessment, growth history and contribution tabs.
@@ -60,7 +61,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.7';
+const fsVersion='0.7.8';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -4779,18 +4780,29 @@ function fsWarTemplateName(template){
  const kind=fsWarTemplateKind(template);
  return ({frying:'Frying Pans',day:'Day War',reduced:'50% Reduced score',standard:template?.mode||'Standard ranked war',unknown:'Template unverified'})[kind];
 }
+const FS_WAR_TEMP_SAFE=['Bolas','Concussion Grenade','Flash Grenade','Pepper Spray','Smoke Grenade','Stygian Darkness','Tear Gas','Epinephrine','Melatonin','Serotonin','Tyrosine','Glitter Bomb','Party Popper'];
+const FS_WAR_TEMP_DAMAGE=['Book','Brick','Claymore Mine','Fireworks','Grenade','HEG','Molotov Cocktail','Nail Bomb','Ninja Star','Snowball','Stick Grenade','Throwing Knife','Trout','Wrench'];
+function fsWarTempClass(name){
+ const key=String(name||'').trim().toLowerCase();
+ return FS_WAR_TEMP_SAFE.some(x=>x.toLowerCase()===key)?'safe':FS_WAR_TEMP_DAMAGE.some(x=>x.toLowerCase()===key)?'damage':'unknown';
+}
 function fsWarEquipmentReadiness(equipmentBody,inventoryBody){
  const equipment=Array.isArray(equipmentBody?.equipment)?equipmentBody.equipment:null;
  const items=Array.isArray(inventoryBody?.inventory?.items)?inventoryBody.inventory.items:null;
- if(!equipment)return {state:'unverified',equipped:null,owned:null,conflicts:[],temporary:[],message:'Equipment could not be verified.'};
  const id=x=>Number(x?.id??x?.item?.id),slot=x=>Number(x?.slot),name=x=>String((x?.name??x?.item?.name)||'Item #'+id(x));
- const pan=equipment.find(x=>id(x)===FS_FRYING_PAN_ID&&slot(x)===3),equipped=!!pan;
- const owned=items?equipped||items.some(x=>id(x)===FS_FRYING_PAN_ID&&Number(x?.amount)>0):equipped?true:null;
- const conflicts=equipment.filter(x=>[1,2].includes(slot(x))||slot(x)===3&&id(x)!==FS_FRYING_PAN_ID).map(x=>({id:id(x),name:name(x),slot:slot(x)}));
- const temporary=equipment.filter(x=>slot(x)===5).map(x=>({id:id(x),name:name(x),slot:5}));
- const state=!equipped||conflicts.length?'action':temporary.length?'verify':'ready';
- const message=!equipped?(owned===false?'No frying pan found in your Melee inventory.':'Equip a frying pan in the melee slot.'):conflicts.length?'Unequip other damaging weapons before attacking.':temporary.length?'Verify the temporary item cannot deal damage, or unequip it.':'Frying-pan equipment verified.';
+ if(!equipment)return {state:'unverified',equipped:null,owned:items?items.some(x=>id(x)===FS_FRYING_PAN_ID&&Number(x?.amount)>0):null,conflicts:[],temporary:[],message:'Equipment could not be verified.'};
+ const equipped=equipment.some(x=>id(x)===FS_FRYING_PAN_ID&&slot(x)===3);
+ const owned=equipped?true:items?items.some(x=>id(x)===FS_FRYING_PAN_ID&&Number(x?.amount)>0):null;
+ const conflicts=equipment.filter(x=>[1,2].includes(slot(x))).map(x=>({id:id(x),name:name(x),slot:slot(x)}));
+ const temporary=equipment.filter(x=>slot(x)===5).map(x=>({id:id(x),name:name(x),slot:5,classification:fsWarTempClass(name(x))}));
+ const unsafe=temporary.some(x=>x.classification==='damage'),unknown=temporary.some(x=>x.classification==='unknown');
+ const state=!equipped||unsafe?'action':unknown?'verify':'ready';
+ const message=!equipped?'Equip a frying pan in the melee slot.':unsafe?'Do not use damaging temporary items in scoring attacks.':unknown?'Temporary item damage is unverified.':'Frying-pan equipment verified. Other weapons may remain equipped for defence.';
  return {state,equipped,owned,conflicts,temporary,message};
+}
+function fsWarLocalTime(at){
+ if(!Number.isFinite(at)||at<=0)return 'Start time unavailable';
+ return new Intl.DateTimeFormat(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(new Date(at));
 }
 function fsFactionPanStock(body){
  const rows=Array.isArray(body)?body:Array.isArray(body?.inventory)?body.inventory:[];
@@ -4839,10 +4851,12 @@ function fsWarPrepEnergyTarget(raw){
 function fsWarPrepEquipmentState(kind,equipment,check){
  if(kind==='unknown')return 'unknown';
  if(kind!=='frying')return 'na';
- if(!equipment||equipment.state==='unverified')return 'unknown';
- if(check==='equipped'||check==='owned')return equipment[check]===true?'ready':equipment[check]===false?'action':'unknown';
- if(check==='conflicts')return equipment.conflicts.length?'action':'ready';
- if(check==='temporary')return equipment.temporary.length?'unknown':'ready';
+ if(!equipment)return 'unknown';
+ if(check==='owned')return equipment.owned===true?'ready':equipment.owned===false?'action':'unknown';
+ if(equipment.state==='unverified')return 'unknown';
+ if(check==='equipped')return equipment.equipped===true?'ready':equipment.equipped===false?'action':'unknown';
+ if(check==='conflicts')return 'na';
+ if(check==='temporary')return equipment.temporary.some(x=>x.classification==='damage')?'action':equipment.temporary.some(x=>x.classification==='unknown')?'unknown':'ready';
  return 'unknown';
 }
 async function fsWarPrepOfficialMatch(warId,opponentId){
@@ -4877,10 +4891,10 @@ async function fsFactionPanInventory(){
 }
 function fsWarTemplateStrategy(kind,energyTarget){
  if(kind==='unknown')return ['War template not verified. Confirm the matched war rules before attacking.','Prepare to '+energyTarget+' E unless leadership overrides it.'];
- if(kind==='frying')return ['Only winning attacks where every damaging hit uses a frying pan score.','Keep primary, secondary and damaging temporary attack settings at zero; safest option is to unequip them.','Normal target is halved. Preserve the leadership energy target of '+energyTarget+' E unless Inner Circle changes it.'];
+ if(kind==='frying')return ['Only winning attacks where every damaging hit uses a frying pan score.','Keep primary and secondary weapons for defence if desired. On attacks you initiate, use only the frying pan for damage; non-damaging temporary items are permitted. Defends do not score.','Normal target is halved. Preserve the leadership energy target of '+energyTarget+' E unless Inner Circle changes it.'];
  if(kind==='day')return ['The highest score after 24 hours wins if neither side reaches target.','Prioritise coverage across the full 24-hour window and the strongest observed activity overlap.','Keep '+energyTarget+' E as the preparation target unless leadership overrides it.'];
  if(kind==='reduced')return ['The score requirement is reduced by 50%.','Do not automatically lower energy preparation; opening pace and finish forecasts should use the official target.','Keep '+energyTarget+' E as the preparation target unless leadership overrides it.'];
- return ['Use the normal ranked-war plan and official target.','Verify equipment, cooldown, medical supplies and attendance before start.','Prepare to '+energyTarget+' E unless leadership overrides it.'];
+ return ['Use the normal ranked-war plan and official target.','Verify equipment, cooldown and attendance before start. Leadership manages medical supplies.','Prepare to '+energyTarget+' E unless leadership overrides it.'];
 }
 let fsWarPrepMonitor={key:'',busy:false,equipmentAt:0,templateAt:0,template:null};
 let fsWarPrepEquipmentCache=null;
@@ -4935,6 +4949,76 @@ async function fsPollWarPrepMonitor(){
   if(!barHost.hidden&&frying)paintWarBar(warMode(war),Date.now());
  }finally{m.busy=false;}
 }
+const FS_WAR_BLOOD_TYPES=['O-','O+','A-','A+','B-','B+','AB-','AB+'];
+const FS_WAR_MEDICAL_NAMES=['Ipecac Syrup','Morphine','First Aid Kit','Small First Aid Kit','Empty Blood Bag',...FS_WAR_BLOOD_TYPES.map(t=>'Blood Bag : '+t)];
+function fsWarMedName(value){return String(value||'').trim().replace(/\s*:\s*/g,' : ').toLowerCase();}
+function fsWarMedicalCounts(rows){
+ const totals=Object.fromEntries(FS_WAR_MEDICAL_NAMES.map(n=>[n,0]));
+ for(const row of rows){
+  const key=FS_WAR_MEDICAL_NAMES.find(n=>fsWarMedName(n)===fsWarMedName(row?.name??row?.item?.name));
+  if(!key){if(!row?.name&&!row?.item?.name)throw Error('Medical inventory names unavailable');continue;}
+  const n=Number(row?.amount??row?.quantity);if(!Number.isSafeInteger(n)||n<0)throw Error('Medical quantity unavailable');
+  totals[key]+=n;
+ }
+ return totals;
+}
+async function fsWarMedicalStock(){
+ const rows=[];
+ for(let offset=0,turn=0;turn<10;turn++,offset+=100){
+  const body=await fsReadTornUrl('https://api.torn.com/v2/faction/inventory?cat=medical&limit=100&offset='+offset);
+  if(!Array.isArray(body?.inventory))throw Error('Medical inventory unavailable');
+  rows.push(...body.inventory);
+  const total=Number(body?._metadata?.total);if(body.inventory.length<100||Number.isFinite(total)&&rows.length>=total)return fsWarMedicalCounts(rows);
+ }
+ throw Error('Medical inventory pagination incomplete');
+}
+function fsWarBloodCompatible(patient,donor){
+ if(!FS_WAR_BLOOD_TYPES.includes(patient)||!FS_WAR_BLOOD_TYPES.includes(donor))return false;
+ const p=patient.slice(0,-1),d=donor.slice(0,-1);return (d==='O'||p==='AB'||p===d)&&(patient.endsWith('+')||donor.endsWith('-'));
+}
+let fsWarMedicalViewCache=null;
+function fsRenderWarMedical(host,player,warId,live){
+ const authorized=()=>live()&&canViewWarReadiness(verified);
+ if(!authorized())return;
+ const key=player+':'+warId;
+ if(fsWarMedicalViewCache?.key!==key)fsWarMedicalViewCache={key,at:0,data:null,pending:null,error:''};
+ const c=fsWarMedicalViewCache;
+ const section=make('section',null,host,'fs-war-prep-armoury');make('h3','Medical readiness · Inner Circle',section);
+ const status=make('p','Read faction medical stock and roster.',section,'sx-caption');
+ const output=make('div',null,section);
+ const controls=make('div',null,section,'sx-tabs');const reload=button('Check medical armoury',controls,()=>void load());link('Open armoury','factions.php?step=your&type=1#/tab=armoury',controls);
+ function draw(){
+  if(!authorized()||!section.isConnected)return;output.replaceChildren();reload.disabled=!!c.pending;
+  if(!c.data){status.textContent=c.error||'Stock not yet verified. Open this panel and check the armoury.';return;}
+  const {totals,members}=c.data;status.textContent='Checked '+fsWarLocalTime(c.at)+' · Torn may cache inventory. '+c.error;
+  if(totals){const count=members?.length??null;for(const name of FS_WAR_MEDICAL_NAMES){
+   const row=make('div',null,output,'sx-row');make('span',name,row);make('strong',String(totals[name]),row,totals[name]===0?'sx-danger':'sx-good');if(totals[name]===0)make('small','Out of stock',row,'sx-warn');else if(count&&['Ipecac Syrup','Morphine','First Aid Kit','Small First Aid Kit'].includes(name))make('small',(totals[name]/count).toFixed(1)+' per member',row,'sx-caption');
+  }}else make('p','Medical stock not verified; quantities are unknown.',output,'sx-warn');
+  make('h3','Member blood type coverage',output);
+  if(!members){make('p','Faction roster unavailable.',output,'sx-warn');return;}
+  const reported=members.filter(m=>FS_WAR_BLOOD_TYPES.includes(m.bloodType));make('p',reported.length+' / '+members.length+' types available. Torn roster API does not normally expose this field. Unknown types must be collected separately.',output,'sx-caption');
+  for(const type of FS_WAR_BLOOD_TYPES){
+   const n=reported.filter(m=>m.bloodType===type).length;const matching=totals?FS_WAR_BLOOD_TYPES.filter(d=>fsWarBloodCompatible(type,d)).reduce((a,d)=>a+totals['Blood Bag : '+d],0):null;
+   const row=make('div',null,output,'sx-row');make('span',type+' · '+n+' known members',row);make('small',matching===null?'Stock unknown':matching+' compatible bags (shared stock)',row,matching===0&&n?'sx-warn':'sx-caption');
+  }
+  const missing=make('details',null,output,'fs-war-prep-fold');make('summary','Unknown blood types ('+(members.length-reported.length)+')',missing);for(const member of members.filter(m=>!FS_WAR_BLOOD_TYPES.includes(m.bloodType)))make('p',member.name+' · not reported',missing,'sx-caption');
+  make('p','Compatible bag totals overlap; do not add them together. Blood bag use also requires Intravenous Therapy. No items are used automatically.',output,'sx-caption');
+ }
+ async function load(){
+  if(!authorized())return;if(c.pending){await c.pending;draw();return;}
+  if(c.data&&Date.now()-c.at<60000){draw();return;}
+  reload.disabled=true;status.textContent='Checking faction medical supplies…';
+  c.pending=(async()=>{const result=await Promise.allSettled([fsWarMedicalStock(),fsOfficialFactionRead(faction,'members')]);if(!authorized())return;
+   const totals=result[0].status==='fulfilled'?result[0].value:null;
+   const raw=result[1].status==='fulfilled'?result[1].value?.members:null;
+   const members=raw&&typeof raw==='object'?fsOfficialRows(raw).filter(m=>validId(Number(m.id))).map(m=>({id:Number(m.id),name:String(m.name||'#'+m.id),bloodType:FS_WAR_BLOOD_TYPES.includes(m.blood_type)?m.blood_type:null})):null;
+   if(totals||members){c.data={totals,members};c.at=Date.now();}
+   c.error=[!totals?'Medical stock unavailable (check API access / cooldown).':'',!members?'Roster unavailable.':''].filter(Boolean).join(' ');
+  })();try{await c.pending;}finally{c.pending=null;draw();}
+ }
+ draw();host.addEventListener('toggle',()=>{if(host.open&&!c.data)void load();});
+ if(host.open&&!c.data)void load();
+}
 function renderWarTemplateReadiness(parent){
  const box=make('section',null,parent,'sx-card fs-war-template-readiness');
  const {actions,refresh}=fsToolbar(box,'Preparation actions',()=>void load(true,false),{topLevel:true});
@@ -4978,12 +5062,12 @@ function renderWarTemplateReadiness(parent){
   const manualState=k=>manual[k]===true?'ready':'action';
   add('owned','Acquire a frying pan',eqState('owned'),equipment?.owned===true?'Frying pan ownership verified.':equipment?.owned===false?'No frying pan found. Check the faction armoury or acquire one.':'Ownership not yet verified. An equipped frying pan also proves ownership for this check.',host=>{inventory(host);link('Open faction','factions.php?step=your&type=1',host);refreshEquipment(host);});
   add('equipped','Equip your frying pan',eqState('equipped'),equipment?.equipped===true?'Frying pan verified in the Melee slot.':equipment?.equipped===false?'Equip your frying pan in the Melee slot.':'Waiting for equipment verification.',itemsAndCheck);
-  add('conflicts','Remove conflicting weapons',eqState('conflicts'),equipment?.conflicts?.length?'Equipped: '+equipment.conflicts.map(x=>x.name).join(', ')+'. Unequip other damaging weapons.':'Check that no other damaging weapons are equipped.',itemsAndCheck);
-  add('temporary','Check temporary item',eqState('temporary'),equipment?.temporary?.length?'Equipped: '+equipment.temporary.map(x=>x.name).join(', ')+'. Damage is unverified. Unequip if unsure.':'Only use temporary items verified as non-damaging.',itemsAndCheck);
+  const temp=equipment?.temporary||[],tempState=eqState('temporary');
+  add('temporary','Temporary item compatibility',tempState,temp.length?temp.map(x=>x.name+' — '+(x.classification==='safe'?'non-damaging / permitted':x.classification==='damage'?'damaging / do not use on scoring attacks':'unverified')).join('; '):equipment?.state==='unverified'?'Equipment verification pending.':'No temporary item equipped; optional.',host=>{itemsAndCheck(host);const guide=make('details',null,host,'fs-war-prep-fold');make('summary','See all temporary items',guide);make('p','Permitted: '+FS_WAR_TEMP_SAFE.join(', '),guide,'sx-good');make('p','Damaging — do not use on scoring attacks: '+FS_WAR_TEMP_DAMAGE.join(', '),guide,'sx-warn');const source=make('a','Torn Wiki: temporary items',guide);source.href='https://wiki.torn.com/wiki/Temporary';});
   add('rules','Read war instructions',manualState('rules'),kind==='unknown'?'Official rules are not verified. Refresh before attacking.':frying?'All damaging hits in a winning attack must use a frying pan.':'Follow the official matched template.',host=>{const ul=make('ul',null,host,'fs-readable-list');for(const text of fsWarTemplateStrategy(kind,energyTarget))make('li',text,ul);},'rules');
-  add('medical','Prepare medical supplies',manualState('medical'),'Check your own stock and faction armoury before confirming.',host=>{inventory(host);link('Open faction','factions.php?step=your&type=1',host);},'medical');
+  // Medical stock is a leadership responsibility, not a personal readiness gate.
   add('cooldown','Check drug cooldown',stack.drug==='Unknown'?'unknown':'ready',stack.drug==='Unknown'?'Live cooldown unavailable. Refresh personal resources.':'Current drug cooldown: '+stack.drug,host=>{inventory(host);if(verified.permissions.includes('personal'))button('Refresh resources',host,async()=>{await refreshWarResources(true);if(live())draw();});});
-  add('availability','Confirm war availability',manualState('availability'),'War starts in '+warTime(verified.war.startAt)+'. Confirm you have checked your schedule and faction instructions.',host=>link('Open faction war','factions.php?step=your&type=1',host),'availability');
+  add('availability','Confirm war availability',manualState('availability'),'War starts '+fsWarLocalTime(verified.war.startAt)+' (your local time) · in '+warTime(verified.war.startAt)+'. Confirm your availability in the shared roll call below.',host=>{button('Open war availability',host,()=>{const target=parent.querySelector('.fs-roll-call');if(target)target.scrollIntoView({block:'start',behavior:'smooth'});else link('Open faction war','factions.php?step=your&type=1',host);});},'availability');
   add('discord','Verify Discord',discord?.n===0?'ready':discord?.n===1?'action':'unknown',discord?.note||'Discord link status has not been verified.',host=>{if(fsUiAllowed('@settings'))button('Open Discord verification',host,()=>void fsUiGo({key:'@settings',tab:'discord'}));button('Recheck Discord',host,async()=>{try{await fsUiReadActionSource('discord-personal',true);}catch{}if(live())draw();});});
   add('energy','Stack to '+energyTarget+' E',energyReady?'ready':phase==='preparing'?'later':energy===null?'unknown':'action',energy===null?'Live energy unavailable.':energy+' / '+energyTarget+' E'+(phase==='preparing'?' · Stacking starts in '+warTime(verified.war.stackAt):' · '+Math.max(0,energyTarget-energy)+' E remaining'),host=>{inventory(host);if(verified.permissions.includes('personal'))button('Refresh energy',host,async()=>{await refreshWarResources(true);if(live())draw();});});
   const applicable=tasks.filter(t=>t.state!=='na'),done=applicable.filter(t=>t.state==='ready'),todo=applicable.filter(t=>t.state!=='ready'&&t.state!=='later'),later=applicable.filter(t=>t.state==='later');
@@ -5006,7 +5090,7 @@ function renderWarTemplateReadiness(parent){
   if(equipmentError)make('p',equipmentError+(equipment?.lastKnown?.equipped===true&&equipment.equipped!==true?' Last verified: frying pan equipped.':''),content,'sx-caption');
   const strategy=make('details',null,content,'fs-visual-section');make('summary','Template strategy',strategy);const list=make('ul',null,strategy,'fs-readable-list');for(const item of fsWarTemplateStrategy(kind,energyTarget))make('li',item,list);
   if(leader){
-   const admin=fold(content,'admin','Leadership tools');const armoury=make('section',null,admin,'fs-war-prep-armoury');make('h3','Faction armoury',armoury);
+   const admin=fold(content,'admin','Leadership tools');fsRenderWarMedical(admin,player,warId,live);const armoury=make('section',null,admin,'fs-war-prep-armoury');make('h3','Faction armoury',armoury);
    if(stock){make('p',stock.available+' available | '+stock.loaned+' loaned | '+stock.total+' observed',armoury);if(stock.loans.length)make('small','Loans: '+stock.loans.map(x=>x.name).join(', '),armoury,'sx-caption');}
    else make('p','Armoury stock unverified. '+(stockError||'Faction inventory data unavailable.'),armoury,'sx-caption');
    if(frying){
@@ -6734,15 +6818,15 @@ function renderWarRollCall(parent,leadership=false){
  const time=n=>Number.isFinite(n)?stamp(n):'Unknown';
  const num=n=>Number.isFinite(n)?new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:2}).format(n):'Unknown';
  const label=r=>r.stale?'Needs reconfirmation':r.atStart?'At war start':r.choice==='later'?(r.expired?'Window elapsed':r.windowKnown?'Joining later':'Later - no dated window'):r.choice==='unavailable'?'Unavailable':'Not reported';
- const tctInput=n=>Number.isFinite(n)?new Date(n).toISOString().slice(0,16):'';
+ const tctInput=n=>Number.isFinite(n)?new Date(n-new Date(n).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
  if(!leadership){
-  make('p','Tell leadership when you expect to be available. TCT is UTC. Update this if your plans change.',content,'sx-caption');
+  make('p','Tell leadership when you expect to be available. Times below use your device time zone. Update this if your plans change.',content,'sx-caption');
   const current=make('div','Awaiting verified response',content,'fs-availability-current');current.setAttribute('role','status');
   choice=make('select',null,content);choice.style.width='100%';choice.setAttribute('aria-label','War availability');
   for(const [v,l] of [['','Select availability'],['at start','Available at war start'],['later','Joining later'],['unavailable','Unavailable']]){const o=make('option',l,choice);o.value=v;}
   const windowBox=make('div',null,content,'sx-grid');windowBox.hidden=true;
   function dateField(label){const l=make('label',label,windowBox,'sx-caption'),e=make('input',null,l);e.type='datetime-local';e.style.width='100%';return e;}
-  from=dateField('Available from (TCT)');until=dateField('Available until (TCT)');
+  from=dateField('Available from (local time)');until=dateField('Available until (local time)');
   const edited=()=>{dirty=true;message.textContent='Unsaved changes';save.disabled=mutating||!data||!choice.value;};
   choice.onchange=()=>{windowBox.hidden=choice.value!=='later';edited();};
   from.oninput=until.oninput=edited;
@@ -6750,13 +6834,13 @@ function renderWarRollCall(parent,leadership=false){
   make('p','Only your own response is editable here. Leadership can view attendance; a declaration does not trigger an attack or change assignments.',content,'sx-caption');
   function submitValues(){
    if(!data||!choice.value)return null;
-   const later=choice.value==='later',a=later?Date.parse(from.value+'Z'):null,b=later?Date.parse(until.value+'Z'):null;
+   const later=choice.value==='later',a=later?Date.parse(from.value):null,b=later?Date.parse(until.value):null;
    if(later&&(!Number.isFinite(a)||!Number.isFinite(b)||a<data.phase.startAt||b<=a||b<=Date.now()))return null;
    return {warId,revision:data.revision,choice:choice.value,from:a,until:b};
   }
   async function submit(){
    if(!live()||busy||mutating||!data)return;const body=submitValues();
-   if(!body){message.textContent='Select availability and, if joining later, enter a valid TCT window after the scheduled start.';return;}
+   if(!body){message.textContent='Select availability and, if joining later, enter a valid local-time window after the scheduled start.';return;}
    mutating=true;save.disabled=true;
    try{
     const r=await v3('war-roll-call','PUT',auth,body);
@@ -6772,7 +6856,7 @@ function renderWarRollCall(parent,leadership=false){
   function drawMine(){
    const r=data.mine;if(!dirty){choice.value=r.choice||'';from.value=tctInput(r.from);until.value=tctInput(r.until);windowBox.hidden=choice.value!=='later';}
    current.textContent=label(r);current.dataset.tone=r.atStart?'good':r.stale||!r.choice?'warn':'neutral';
-   meta.textContent='Scheduled start '+time(data.phase.startAt)+(r.at?' | Updated '+time(r.at):'');
+   meta.textContent='Scheduled start: '+fsWarLocalTime(data.phase.startAt)+' (your local time)'+(r.at?' | Updated '+fsWarLocalTime(r.at):'');
    save.disabled=mutating||!data;
   }
   var draw=drawMine;
@@ -14584,6 +14668,7 @@ fsUiTypography.textContent+="\n#factionstaxx-root[data-open=true] .sx-panel .fs-
 fsUiTypography.textContent+="\n#factionstaxx-root[data-open=true] .fs-war-template-readiness{border:1px solid #4b4457!important;border-left:4px solid #fbbf24!important}\n#factionstaxx-root[data-open=true] .fs-war-template-hero{padding:10px 0;border-bottom:1px solid #45404f}\n#factionstaxx-root[data-open=true] .fs-war-template-hero[data-tone=danger]{border-left:4px solid #f87171;padding-left:10px}\n#factionstaxx-root[data-open=true] .fs-war-template-hero[data-tone=warn]{border-left:4px solid #fbbf24;padding-left:10px}\n#factionstaxx-root[data-open=true] .fs-war-template-warning{font-weight:800;color:#fecaca;line-height:1.45}\n#factionstaxx-root[data-open=true] .fs-war-prep-leadership{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,.35fr);gap:6px;margin:10px 0}\n#factionstaxx-root[data-open=true] .fs-war-prep-leadership small{grid-column:1/-1}\n#factionstaxx-root[data-open=true] .fs-war-prep-checklist{display:grid;gap:0;margin:10px 0}\n#factionstaxx-root[data-open=true] .fs-war-prep-check{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:7px;min-height:42px;padding:7px 0;border-bottom:1px solid #3b3647}\n#factionstaxx-root[data-open=true] label.fs-war-prep-check{cursor:pointer}\n#factionstaxx-root[data-open=true] .fs-war-prep-check[data-state=ready]>strong{color:#86efac}\n#factionstaxx-root[data-open=true] .fs-war-prep-check[data-state=action]>strong{color:#f87171}\n#factionstaxx-root[data-open=true] .fs-war-prep-check[data-state=unknown]>strong{color:#fbbf24}\n#factionstaxx-root[data-open=true] .fs-war-prep-summary{font-size:15px;font-weight:800;padding:9px 0}\n#factionstaxx-root[data-open=true] :is(.fs-war-prep-armoury,.fs-war-prep-compliance){margin-top:10px;padding-top:8px;border-top:1px solid #45404f}\n#factionstaxx-root[data-open=true] .fs-war-prep-attack{display:grid;grid-template-columns:minmax(90px,.3fr) minmax(0,1fr);gap:3px 8px;padding:8px 0;border-bottom:1px solid #3b3647}\n#factionstaxx-root[data-open=true] .fs-war-prep-attack small{grid-column:1/-1}\n#factionstaxx-root[data-open=true] .fs-war-prep-attack[data-state=compliant]>strong{color:#86efac}\n#factionstaxx-root[data-open=true] .fs-war-prep-attack[data-state=noncompliant]>strong{color:#f87171}\n#factionstaxx-root[data-open=true] .fs-war-prep-attack[data-state=unverified]>strong{color:#fbbf24}\n@media(max-width:380px){#factionstaxx-root[data-open=true] .fs-war-prep-leadership{grid-template-columns:minmax(0,1fr)}}\n";
 fsUiTypography.textContent+="\n#factionstaxx-root[data-open=true] .fs-war-prep-fold{margin:6px 0;border:1px solid #3b3647;border-radius:8px;overflow:hidden}\n#factionstaxx-root[data-open=true] .fs-war-prep-fold>summary{cursor:pointer;padding:10px;font-weight:700;min-height:42px;box-sizing:border-box}\n#factionstaxx-root[data-open=true] .fs-war-prep-task>summary{display:grid;grid-template-columns:20px minmax(0,1fr) 14px;gap:8px;align-items:center;list-style:none}\n#factionstaxx-root[data-open=true] .fs-war-prep-task>summary::-webkit-details-marker{display:none}\n#factionstaxx-root[data-open=true] .fs-war-prep-task[open] .fs-war-prep-chevron{transform:rotate(90deg)}\n#factionstaxx-root[data-open=true] .fs-war-prep-task[data-state=ready] .fs-war-prep-task-icon{color:#86efac}\n#factionstaxx-root[data-open=true] .fs-war-prep-task[data-state=action] .fs-war-prep-task-icon{color:#f87171}\n#factionstaxx-root[data-open=true] .fs-war-prep-task[data-state=unknown] .fs-war-prep-task-icon{color:#fbbf24}\n#factionstaxx-root[data-open=true] .fs-war-prep-task-body{padding:0 10px 10px}\n#factionstaxx-root[data-open=true] .fs-war-prep-task-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}\n#factionstaxx-root[data-open=true] .fs-war-prep-task-actions>a{padding:9px 10px;border:1px solid #3b5269;border-radius:6px;text-decoration:none}\n#factionstaxx-root[data-open=true] .fs-war-prep-progress{display:grid;gap:6px;padding:8px 0}\n#factionstaxx-root[data-open=true] .fs-war-prep-progress progress{width:100%;accent-color:#38bdf8}\n#factionstaxx-root[data-open=true] .fs-war-prep-fold>.fs-war-prep-leadership,#factionstaxx-root[data-open=true] .fs-war-prep-fold>.fs-war-prep-armoury,#factionstaxx-root[data-open=true] .fs-war-prep-fold>.fs-war-prep-compliance{margin:8px;padding:4px}\n";
 fsUiTypography.textContent+="\n#factionstaxx-root[data-open=true] .fs-war-prep-fold:not([open])>:not(summary){display:none!important}\n#factionstaxx-root[data-open=true] .fs-war-prep-fold[open]>.fs-war-prep-task-body{display:block!important}\n";
+fsUiTypography.textContent+="\n#factionstaxx-root .fs-war-prep-fold:not([open])>.fs-war-prep-task-body{display:none!important}\n";
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
 setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice();void fsPollWarPrepMonitor();if(!document.hidden&&warWorkspaceActive())void fsReadSharedPrep()},1000);
