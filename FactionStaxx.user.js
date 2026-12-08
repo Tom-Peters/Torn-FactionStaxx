@@ -59,6 +59,7 @@
 (function(){
 'use strict';
 const fsVersion='0.7.4';
+let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -324,7 +325,7 @@ function freshWarResources(now=Date.now()){
 function warStackSummary(data,now=Date.now()){
  const e=Number.isSafeInteger(data?.energy?.current)&&data.energy.current>=0?data.energy.current:null;
  const ready=Number.isFinite(data?.drugReadyAt)?data.drugReadyAt:null;
- return {energy:e,remaining:e===null?null:Math.max(0,1000-e),drug:ready===null?'Unknown':ready<=now?'Ready':warTime(ready,now)};
+ return {energy:e,remaining:e===null?null:Math.max(0,(fsSharedPrepCurrent()?.energyTarget??1000)-e),drug:ready===null?'Unknown':ready<=now?'Ready':warTime(ready,now)};
 }
 // Read the member's own visible Torn sidebar only. Stacked energy may exceed the normal maximum.
 const fsNativeEnergyScope='#sidebarroot,#sidebar',fsNativeEnergyBarSelector='[class*="bar_"][class*="energy_"]',fsNativeEnergyValueSelector='[class*="bar-value"],[class*="barValue"]';
@@ -568,7 +569,7 @@ function paintWarBar(mode,now){
   fsWarCompetitionPosition.dataset.rank=comp.rank===1?'first':comp.rank?'ranked':'unranked';
  }
  const prep=fsWarPrepBarState?.warId===verified?.war?.warId?fsWarPrepBarState:null;
- barHint.textContent=prep?.frying&&prep.state!=='ready'?'FRYING PAN: '+prep.message:mode==='preparing'?'Check medical supplies and equipment':mode==='stacking'?(stack.energy===null?'Energy unknown':stack.energy+' / 1000 E \u00b7 '+(stack.remaining?'Preserve energy':'Stack complete')):advice.reason;
+ barHint.textContent=prep?.frying&&prep.state!=='ready'?'FRYING PAN: '+prep.message:mode==='preparing'?'Check medical supplies and equipment':mode==='stacking'?(stack.energy===null?'Energy unknown':stack.energy+' / '+(fsSharedPrepCurrent()?.energyTarget??1000)+' E \u00b7 '+(stack.remaining?'Preserve energy':'Stack complete')):advice.reason;
  if(mode==='war'){const cue=fsChainTacticalCue(fsChainSnapshot(now),advice.order,advice.next);barPlan.title=barPlan.textContent;if(cue){barHint.textContent=cue.short+' | '+(advice.order==='attack'&&advice.next?'Coordinate chain hit':advice.reason);barPlan.title=barPlan.textContent+' | '+cue.text;}}
  bar.style.borderBottomColor=barText.style.color;barText.title=mode==='war'?advice.reason:'';barHint.title=barHint.textContent;
  fsPaintLiveWarStrip(now);
@@ -4801,6 +4802,25 @@ function fsFryingAttackCompliance(attack,body){
  const wrong=hits.filter(x=>Number(x?.attacker?.item?.id)!==FS_FRYING_PAN_ID).map(x=>String(x?.attacker?.item?.name||'Unarmed or unknown damaging hit'));
  return wrong.length?{state:'noncompliant',hits:hits.length,wrong,message:wrong.length+' damaging hit(s) did not use a frying pan.'}:{state:'compliant',hits:hits.length,wrong:[],message:'All recorded damaging hits used a frying pan.'};
 }
+function fsSharedPrepKey(){const w=verified?.war;return session?.token&&verified?.permissions?.includes('war')&&validId(w?.warId)&&validId(w?.opponentId)?session.token+':'+verified.id+':'+w.warId+':'+w.opponentId:'';}
+function fsSharedPrepValid(data,w){return data?.warId===w?.warId&&data?.opponentId===w?.opponentId&&Number.isSafeInteger(data.revision)&&data.revision>=0&&['auto','frying','day','reduced','standard'].includes(data.template)&&Number.isSafeInteger(data.energyTarget)&&data.energyTarget>=0&&data.energyTarget<=5000;}
+function fsSharedPrepCurrent(){const key=fsSharedPrepKey();return key&&fsSharedWarPrep.key===key&&Date.now()-fsSharedWarPrep.at<=180000?fsSharedWarPrep.data:null;}
+async function fsReadSharedPrep(force=false){
+ const key=fsSharedPrepKey();if(!key)return null;
+ if(fsSharedWarPrep.key!==key)fsSharedWarPrep={key,at:0,data:null,busy:false,error:''};
+ const state=fsSharedWarPrep;if(state.busy||!force&&Date.now()-state.at<60000)return fsSharedPrepCurrent();
+ state.busy=true;const auth=session.token;
+ try{const data=await v3('war-preparation','GET',auth);if(fsSharedPrepKey()!==key||fsSharedWarPrep!==state)return null;if(!fsSharedPrepValid(data,verified.war))throw Error('Invalid shared settings');if(!state.data||data.revision>=state.data.revision)state.data=data;state.at=Date.now();state.error='';return state.data;}
+ catch(e){if(fsSharedWarPrep===state){state.data=null;state.at=Date.now();state.error=e?.status===404?'Shared settings Worker not yet available':'Shared settings unavailable';}return null;}
+ finally{state.busy=false;}
+}
+async function fsPublishSharedPrep(template,energyTarget,revision){
+ const key=fsSharedPrepKey(),w=verified?.war,auth=session.token,state=fsSharedWarPrep;
+ if(!key||!canViewWarReadiness(verified)||!fsSharedPrepCurrent()||state.data.revision!==revision)throw Error('Refresh shared settings before publishing');
+ const data=await v3('war-preparation','PUT',auth,{warId:w.warId,opponentId:w.opponentId,revision,template,energyTarget});
+ if(fsSharedPrepKey()!==key||fsSharedWarPrep!==state||!fsSharedPrepValid(data,w))throw Error('War or account changed');
+ state.data=data;state.at=Date.now();state.error='';return data;
+}
 function fsWarPrepEnergyTarget(raw){
  if(raw==null||String(raw).trim()==='')return 1000;
  const n=Number(raw);return Number.isSafeInteger(n)&&n>=0&&n<=5000?n:1000;
@@ -4863,7 +4883,7 @@ async function fsPollWarPrepMonitor(){
   if(result[i].status==='fulfilled'){m.equipmentBody=result[i].value;m.equipmentAt=Date.now();}i++;
   if(needInventory){if(result[i].status==='fulfilled'){m.inventoryBody=result[i].value;m.inventoryAt=Date.now();}i++;}
   if(needTemplate){if(result[i].status==='fulfilled'){m.template=result[i].value?.template??null;m.templateAt=Date.now();}}
-  let override='auto';if(canViewWarReadiness(verified))try{override=localStorage.getItem('factionstaxx-war-template-override-v1:'+verified.id+':'+war.warId)||'auto'}catch{}
+  const override=fsSharedPrepCurrent()?.template??'auto';
   const effective=fsWarTemplateEffective(fsWarPrepSelectTemplate(m.template,war.template),override),frying=fsWarTemplateKind(effective)==='frying',equipment=fsWarEquipmentReadiness(m.equipmentBody,m.inventoryBody);
   fsWarPrepBarState={warId:war.warId,frying,state:equipment.state==='ready'?'ready':equipment.state,message:equipment.message};
   if(!barHost.hidden&&frying)paintWarBar(warMode(war),Date.now());
@@ -4877,9 +4897,9 @@ function renderWarTemplateReadiness(parent){
  const content=make('div',null,box),auth=session.token;
  let official=null,template=null,equipment=null,stock=null,stockError='',equipmentError='',descriptions=new Map(),busy=false,last=0,serial=0;
  const live=()=>box.isConnected&&fsUiValid()&&!usualWarView&&session.token===auth&&verified.id===player&&verified.war?.warId===warId&&featureEpoch===epoch&&verified.permissions.includes('war');
- const overrideSlot='factionstaxx-war-template-override-v1:'+player+':'+warId,energySlot='factionstaxx-war-energy-target-v1:'+player+':'+warId;
- const readOverride=()=>{if(!leader)return 'auto';try{const value=localStorage.getItem(overrideSlot)||'auto';return value==='auto'||FS_WAR_TEMPLATE_OVERRIDES[value]?value:'auto'}catch{return 'auto'}};
- const readTarget=()=>{try{return fsWarPrepEnergyTarget(localStorage.getItem(energySlot))}catch{return 1000}};
+ const readOverride=()=>fsSharedPrepCurrent()?.template??'auto';
+ const readTarget=()=>fsSharedPrepCurrent()?.energyTarget??1000;
+ let publishing=false,publishMessage='';
  function manualCheck(host,key,label){const row=make('label',null,host,'fs-war-prep-check'),input=make('input',null,row);input.type='checkbox';input.checked=manual[key]===true;make('span',label,row);input.onchange=()=>{manual[key]=input.checked;fsWarPrepSave(player,warId,manual);draw();};return input.checked;}
  function draw(){
   if(!live())return;content.replaceChildren();const effective=fsWarTemplateEffective(template,readOverride()),kind=fsWarTemplateKind(effective),energyTarget=readTarget(),frying=kind==='frying';
@@ -4892,11 +4912,13 @@ function renderWarTemplateReadiness(parent){
   if(leader){
    const controls=make('div',null,content,'fs-war-prep-leadership'),select=make('select',null,controls);select.setAttribute('aria-label','War template override');
    for(const [value,label] of [['auto','Official template (automatic)'],['frying','Frying Pans'],['day','Day War'],['reduced','50% Reduced score'],['standard','Standard ranked war']]){const option=make('option',label,select);option.value=value;}select.value=readOverride();
-   select.onchange=()=>{try{if(select.value==='auto')localStorage.removeItem(overrideSlot);else localStorage.setItem(overrideSlot,select.value);}catch{}draw();};
+   const shared=fsSharedPrepCurrent(),revision=shared?.revision;
    const energy=make('input',null,controls);energy.type='number';energy.min='0';energy.max='5000';energy.step='25';energy.value=String(energyTarget);energy.setAttribute('aria-label','Leadership energy target');
-   energy.onchange=()=>{const n=energy.value.trim()===''?1000:Math.max(0,Math.min(5000,Math.round(Number(energy.value)/25)*25));energy.value=String(Number.isFinite(n)?n:1000);try{localStorage.setItem(energySlot,energy.value)}catch{}draw();};
-   make('small','Inner Circle override and energy target on this device. Shared publication needs Worker support.',controls,'sx-caption');
+   const save=button('Publish to faction',controls,async()=>{if(publishing||!live()||!shared)return;publishing=true;save.disabled=select.disabled=energy.disabled=true;try{await fsPublishSharedPrep(select.value,fsWarPrepEnergyTarget(energy.value),revision);publishMessage='Published to faction.';}catch(e){publishMessage=e?.status===409?'Settings changed; review and publish again.':'Publication failed; no change confirmed.';await fsReadSharedPrep(true);}finally{publishing=false;if(live())draw();}});
+   select.disabled=energy.disabled=save.disabled=!shared||publishing;
+   make('small',publishMessage||(shared?'Shared settings for this ranked war. Changes apply to every member.':'Shared settings unavailable; publishing disabled.'),controls,'sx-caption');
   }
+  make('p',fsSharedPrepCurrent()?'Faction energy target: '+energyTarget+' E'+(readOverride()!=='auto'?' | Leadership template override':' | Automatic template'):'Shared settings unverified; showing default energy target only.',content,'sx-caption');
   const checks=make('section',null,content,'fs-war-prep-checklist');make('h3','Mandatory checklist',checks);
   const auto=(label,state,detail)=>{const row=make('div',null,checks,'fs-war-prep-check');row.dataset.state=state;make('strong',state==='ready'?'\u2713':state==='action'?'!':state==='na'?'\u2014':'?',row);const text=make('span',label,row);if(detail)text.title=detail;if(state==='na')make('small','Not applicable',row,'sx-caption');return state==='ready'||state==='na';};
   const relevant=frying,eqState=check=>fsWarPrepEquipmentState(kind,equipment,check);
@@ -4907,7 +4929,7 @@ function renderWarTemplateReadiness(parent){
   const rules=manualCheck(checks,'rules','War rules acknowledged'),medical=manualCheck(checks,'medical','Medical supplies available'),cooldown=manualCheck(checks,'cooldown','Drug cooldown checked'),availability=manualCheck(checks,'availability','War availability confirmed'),discord=manualCheck(checks,'discord','Discord verified');
   const resources=freshWarResources(),energy=resources?.energy?.current,energyReady=Number.isSafeInteger(energy)&&energy>=0?energy>=energyTarget:null;
   auto('Energy stacking target ('+energyTarget+' E)',energyReady===true?'ready':energyReady===false?'action':'unknown',Number.isSafeInteger(energy)&&energy>=0?energy+' / '+energyTarget+' E':'Fresh shared energy unavailable');
-  const complete=kind!=='unknown'&&[equipped,owned,conflicts,temporary,rules,medical,cooldown,availability,discord,energyReady===true].every(Boolean),knownEquipment=kind!=='unknown'&&(!relevant||!!equipment&&equipment.state!=='unverified');
+  const complete=!!fsSharedPrepCurrent()&&kind!=='unknown'&&[equipped,owned,conflicts,temporary,rules,medical,cooldown,availability,discord,energyReady===true].every(Boolean),knownEquipment=kind!=='unknown'&&(!relevant||!!equipment&&equipment.state!=='unverified');
   const summary=make('p',complete?'Ready for this war template':kind==='unknown'?'War rules unverified - confirm the matched template':!knownEquipment?'Readiness unverified - refresh equipment':'Preparation incomplete - resolve every warning before attacking',content,complete?'sx-good':'sx-warn');summary.classList.add('fs-war-prep-summary');
   fsWarPrepBarState={warId,frying,state:complete?'ready':knownEquipment?'action':'unknown',message:equipment?.message||'Open War preparation and refresh'};
   if(equipment&&relevant){if(equipment.conflicts.length)make('p','Conflicting equipped weapons: '+equipment.conflicts.map(x=>x.name).join(', '),content,'sx-danger');if(equipment.temporary.length)make('p','Temporary item requires manual damage verification: '+equipment.temporary.map(x=>x.name).join(', '),content,'sx-warn');make('p',equipment.message+(equipmentError?' '+equipmentError:''),content,'sx-caption');}
@@ -4937,6 +4959,7 @@ function renderWarTemplateReadiness(parent){
  async function load(force=false){
   if(!live()||busy||!force&&Date.now()-last<60000)return;busy=true;refresh.disabled=true;const token=++serial;
   try{
+   await fsReadSharedPrep(force);if(!live())return;
    const tasks=[fsWarPrepOfficialMatch(warId,verified.war.opponentId),fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),tornRead('equipment'),tornRead('inventory?cat=Melee&limit=250'),...(leader?[fsFactionPanInventory()]:[])];
    const result=await Promise.allSettled(tasks);if(!live()||token!==serial)return;
    official=result[0].status==='fulfilled'?result[0].value:null;
@@ -7292,7 +7315,7 @@ function renderWarWorkspace(mode,route=null){
    if(resourceAllowed){n.resourceRefresh=button('Refresh',heading,()=>refreshWarResources(true));n.resourceRefresh.setAttribute('aria-label','Refresh personal energy and cooldown');}
    const grid=make('div',null,card,'sx-grid');
    const value=label=>fsMetricCard(grid,label,'\u2014',{labelTag:'span'}).value;
-   n.countdown=value(mode==='war'?'War status':'War starts');n.energy=value('Current energy');n.drug=value('Drug cooldown');n.remaining=value('Energy to 1000');
+   n.countdown=value(mode==='war'?'War status':'War starts');n.energy=value('Current energy');n.drug=value('Drug cooldown');n.remaining=value('Energy remaining to target');
    n.track=make('progress',null,card);n.track.max=1000;n.track.style.cssText='width:100%;accent-color:#38bdf8';n.track.setAttribute('aria-label','Energy stacking progress');
    n.advice=make('p','',card,'fs-war-next-action');n.resourceStatus=make('p','',card,'sx-caption');
    const shortcuts=make('div',null,card,'sx-tabs fs-war-shortcuts');link('Faction war','factions.php?step=your&type=1',shortcuts);link('Items','item.php',shortcuts);link('Travel agency','travelagency.php',shortcuts);
@@ -7405,7 +7428,7 @@ function tickWarWorkspace(){
  n.countdown.textContent=mode==='war'?'Active':warTime(w.startAt);
  n.energy.textContent=stack.energy===null?'Unknown':stack.energy+' E';n.drug.textContent=stack.drug;
  n.remaining.textContent=stack.remaining===null?'Unknown':stack.remaining+' E';n.remaining.parentElement.hidden=mode==='war';
- n.track.hidden=mode==='war'||stack.energy===null;if(stack.energy!==null)n.track.value=Math.min(1000,stack.energy);
+ const target=fsSharedPrepCurrent()?.energyTarget??1000;n.track.hidden=mode==='war'||stack.energy===null;n.track.max=Math.max(1,target);if(stack.energy!==null)n.track.value=target===0?1:Math.min(target,stack.energy);
  n.advice.textContent=mode==='stacking'?(stack.remaining===null?'Waiting for live energy data.':stack.remaining===0?'Stack complete. Preserve energy and clear drug cooldown.':stack.drug==='Ready'?'Xanax cooldown is clear. Review your next stack action.':'Preserve energy while drug cooldown clears.'):mode==='preparing'?'Stacking starts in '+warTime(w.stackAt)+'. Check supplies and availability.':'';
 }
 function periodButtons(parent,values,current,change){
@@ -13417,7 +13440,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsNativePanManual(){try{const slot=fsNativePanSlot();return !!slot&&localStorage.getItem(slot)==='1';}catch{return false;}}
  function fsNativeTemplateKind(){
   const w=verified?.war,key=fsNativeTemplateKey();if(!key)return 'unknown';
-  let override='auto';if(canViewWarReadiness(verified))try{override=localStorage.getItem('factionstaxx-war-template-override-v1:'+verified.id+':'+w.warId)||'auto'}catch{}
+  const override=fsSharedPrepCurrent()?.template??'auto';
   if(override!=='auto'&&FS_WAR_TEMPLATE_OVERRIDES[override])return fsWarTemplateKind(FS_WAR_TEMPLATE_OVERRIDES[override]);
   const m=fsWarPrepMonitor,templates=[fsNativeTemplateRead.key===key?fsNativeTemplateRead.template:null,m.key===verified.id+':'+w.warId?m.template:null,fsWarTemplate(w.template,'session')].filter(Boolean);
   // A bare mode is not sufficient to disprove a special condition.
@@ -14486,7 +14509,7 @@ fsUiTypography.textContent+="\n#factionstaxx-root[data-open=true] .sx-panel .fs-
 fsUiTypography.textContent+="\n#factionstaxx-root[data-open=true] .fs-war-template-readiness{border:1px solid #4b4457!important;border-left:4px solid #fbbf24!important}\n#factionstaxx-root[data-open=true] .fs-war-template-hero{padding:10px 0;border-bottom:1px solid #45404f}\n#factionstaxx-root[data-open=true] .fs-war-template-hero[data-tone=danger]{border-left:4px solid #f87171;padding-left:10px}\n#factionstaxx-root[data-open=true] .fs-war-template-hero[data-tone=warn]{border-left:4px solid #fbbf24;padding-left:10px}\n#factionstaxx-root[data-open=true] .fs-war-template-warning{font-weight:800;color:#fecaca;line-height:1.45}\n#factionstaxx-root[data-open=true] .fs-war-prep-leadership{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,.35fr);gap:6px;margin:10px 0}\n#factionstaxx-root[data-open=true] .fs-war-prep-leadership small{grid-column:1/-1}\n#factionstaxx-root[data-open=true] .fs-war-prep-checklist{display:grid;gap:0;margin:10px 0}\n#factionstaxx-root[data-open=true] .fs-war-prep-check{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:7px;min-height:42px;padding:7px 0;border-bottom:1px solid #3b3647}\n#factionstaxx-root[data-open=true] label.fs-war-prep-check{cursor:pointer}\n#factionstaxx-root[data-open=true] .fs-war-prep-check[data-state=ready]>strong{color:#86efac}\n#factionstaxx-root[data-open=true] .fs-war-prep-check[data-state=action]>strong{color:#f87171}\n#factionstaxx-root[data-open=true] .fs-war-prep-check[data-state=unknown]>strong{color:#fbbf24}\n#factionstaxx-root[data-open=true] .fs-war-prep-summary{font-size:15px;font-weight:800;padding:9px 0}\n#factionstaxx-root[data-open=true] :is(.fs-war-prep-armoury,.fs-war-prep-compliance){margin-top:10px;padding-top:8px;border-top:1px solid #45404f}\n#factionstaxx-root[data-open=true] .fs-war-prep-attack{display:grid;grid-template-columns:minmax(90px,.3fr) minmax(0,1fr);gap:3px 8px;padding:8px 0;border-bottom:1px solid #3b3647}\n#factionstaxx-root[data-open=true] .fs-war-prep-attack small{grid-column:1/-1}\n#factionstaxx-root[data-open=true] .fs-war-prep-attack[data-state=compliant]>strong{color:#86efac}\n#factionstaxx-root[data-open=true] .fs-war-prep-attack[data-state=noncompliant]>strong{color:#f87171}\n#factionstaxx-root[data-open=true] .fs-war-prep-attack[data-state=unverified]>strong{color:#fbbf24}\n@media(max-width:380px){#factionstaxx-root[data-open=true] .fs-war-prep-leadership{grid-template-columns:minmax(0,1fr)}}\n";
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void resumeOrRecognize();
-setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice();void fsPollWarPrepMonitor()},1000);
+setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice();void fsPollWarPrepMonitor();if(!document.hidden&&warWorkspaceActive())void fsReadSharedPrep()},1000);
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
 document.addEventListener('fs:member-evidence',()=>memberCoachView?.draw());
 setInterval(()=>{if(ocReadinessView&&!ocReadinessView.tick())ocReadinessView=null;updatePhaseCountdown();publishFactionActions();tickSeasonalWorkspace();if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
