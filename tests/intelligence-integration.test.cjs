@@ -202,7 +202,12 @@ test('Compact member stats separate valid snapshot values from captured log gain
 test('Compact layout uses the shared profile renderer only for Inner Circle and keeps original permissions',()=>{
  const code=src.slice(src.indexOf('function renderProfileSections('),src.indexOf('function syncProfile('));
  assert.match(code,/compact=innerCircleMember\(me\)/);
- assert.match(code,/if\(compact\)compactProfileStats\(output,data,daysRange\)/);
+ // The candidate passes session-local presentation preferences; production retains the original call.
+ assert.match(code,/if\(compact\)compactProfileStats\(output,data,daysRange(?:,prefs)?\)/);
+ if(code.includes('compactProfileStats(output,data,daysRange,prefs)')){
+  assert.match(code,/prefs=views\?fsUiMemberPrefs\(player\):null/);
+  assert.match(code,/views=workspace&&compact\?fsIntelViews\(/);
+ }
  assert.match(code,/sections.has\('stats'\)&&\(own\?perm.includes\('personal'\):perm.includes\('stats_all'\)\)/);
  assert.match(code,/sections.has\('activity'\)&&perm.includes\('activity_all'\)/);
  assert.match(code,/sections.has\('cases'\)&&perm.includes\('case_management'\)/);
