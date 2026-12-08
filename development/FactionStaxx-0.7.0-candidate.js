@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.48
+// @version      0.7.0-beta.49
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.48';
+const fsVersion='0.7.0-beta.49';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -4427,7 +4427,7 @@ function fsUiSearch(){
 
 function fsUiActionSourceAllowed(key){return key==='discord-personal'?fsUiAllowed('@settings'):fsUiAllowed(key);}
 function fsUiContextRoute(r,key){
- const id=Number(r?.id);return r?.key==='circle_member'&&validId(id)&&['reports','circle_development','case_management'].includes(key)?{key,id}:{key};
+ const id=Number(r?.id);const memberViews=['circle_member','reports','circle_development','case_management'];return memberViews.includes(r?.key)&&memberViews.includes(key)&&validId(id)?{key,id}:{key};
 }
 function fsUiApplyMemberContext(r){
  const id=Number(r.id);if(!validId(id))return;
@@ -4436,8 +4436,8 @@ function fsUiApplyMemberContext(r){
 }
 function fsUiRelatedRoutes(r){
  if(!r)return [];
- const byKey={circle_home:['stats_all','circle_summary'],stats_all:['circle_development','circle_summary'],circle_member:['reports','circle_development','case_management'],personal:['development','objectives','competitions'],leaderboard:['competitions','circle_summary'],reports:['war_history','stats_all'],development:['personal','objectives','my_oc'],circle_development:['stats_all','case_management','circle_summary'],my_oc:['development','objectives'],circle_oc:['circle_resources','stats_all'],circle_resources:['circle_oc','circle_summary'],competitions:['leaderboard','war_history','seasonal'],seasonal:['competitions','@event_archive'], '@event_archive':['seasonal','competitions'],war_history:['reports','competitions','circle_summary'],circle_summary:['stats_all','war_history','circle_resources'],manage_faction:['@settings','case_management','circle_summary'],case_management:['circle_development','stats_all'],'@war':['competitions','war_history'],'@settings':['manage_faction']};
- return (byKey[r.key]||[]).filter(k=>k!==r.key&&fsUiAllowed(k)).map(key=>fsUiContextRoute(r,key));
+ const byKey={circle_home:['stats_all','circle_summary'],stats_all:['circle_development','circle_summary'],circle_member:['reports','circle_development','case_management'],personal:['development','objectives','competitions'],leaderboard:['competitions','circle_summary'],reports:['circle_member','war_history','stats_all'],development:['personal','objectives','my_oc'],circle_development:['circle_member','stats_all','case_management','circle_summary'],my_oc:['development','objectives'],circle_oc:['circle_resources','stats_all'],circle_resources:['circle_oc','circle_summary'],competitions:['leaderboard','war_history','seasonal'],seasonal:['competitions','@event_archive'], '@event_archive':['seasonal','competitions'],war_history:['reports','competitions','circle_summary'],circle_summary:['stats_all','war_history','circle_resources'],manage_faction:['@settings','case_management','circle_summary'],case_management:['circle_member','circle_development','stats_all'],'@war':['competitions','war_history'],'@settings':['manage_faction']};
+ return (byKey[r.key]||[]).filter(k=>k!==r.key&&fsUiAllowed(k)&&(k!=='circle_member'||validId(Number(r.id)))).map(key=>fsUiContextRoute(r,key));
 }
 function fsUiActionModel(key,d,now=Date.now(),manage=false){
  const result={},count=(id,n,note)=>{result[id]={n:Number.isFinite(n)&&n>=0?n:null,note};};
@@ -4527,7 +4527,7 @@ function fsUiActions(parent){
  if(!parent)void load();
 }
 
-function fsUiRelatedLabel(r){return r.id&&r.key==='reports'?'Member combat':r.id&&r.key==='circle_development'?'Member growth review':r.id&&r.key==='case_management'?'Member cases':fsUiLabels[r.key]||r.key;}
+function fsUiRelatedLabel(r){return r.id&&r.key==='circle_member'?'Member profile':r.id&&r.key==='reports'?'Member combat':r.id&&r.key==='circle_development'?'Member growth review':r.id&&r.key==='case_management'?'Member cases':fsUiLabels[r.key]||r.key;}
 function fsUiDrawRelatedStrip(host,route,go=fsUiGo,allowed=fsUiRouteAllowed){
  host.replaceChildren();const routes=fsUiRelatedRoutes(route).filter(allowed);host.hidden=!routes.length;if(!routes.length)return;
  make('span','Related',host,'fs-ui-related-label');
@@ -4585,7 +4585,7 @@ function fsUiPaintNav(){
  const back=button('Back',tools,fsUiBack);back.setAttribute('aria-label','Back within FactionStaxx');
  const home=button('Home',tools,()=>{if(fsUiRoute?.key!=='@home')void fsUiGo({key:'@home'});});home.setAttribute('aria-current',fsUiRoute?.key==='@home'?'page':'false');
  const search=button('All tools',tools,fsUiOpenAllTools);fsControlIcon(search,'search');
- fsUiDrawRelatedStrip(fsUiRelatedHost,fsUiRoute);
+ fsUiDrawRelatedStrip(fsUiRelatedHost,fsUiSnapshot());
  if(hadFocus)([...tools.querySelectorAll('button')].find(b=>b.textContent.trim()===label)||home).focus({preventScroll:true});
 }
 function fsUiPhaseTiming(w=verified?.war,now=Date.now()){
