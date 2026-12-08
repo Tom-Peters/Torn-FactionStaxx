@@ -23,6 +23,8 @@ Owner administration is separate in TornStaxx Hub. Never enter an owner token in
 - Permission-gated faction roster with name/ID search, sorting by individual stats or observation time, and verified/unknown evidence filters.
 - Permission-gated shared leadership cases.
 - Optional faction status bar and local Hub launcher bridge.
+- v0.7.0 candidate: official ranked-war template detection, one-minute personal equipment rechecks, a per-war mandatory checklist, frying-pan ownership/equipment/conflict warnings, leadership-local template and energy overrides, faction armoury stock/loan checks when a Limited faction key permits them, and evidence-gated recent attack compliance review.
+- v0.7.0 candidate: official completed-war scouting plus opt-in FFScouter faction/player activity and Premium estimates using each member's own registered key; missing entitlement or readings remain unavailable rather than inferred.
 
 Verified battle-stat snapshots depend on member consent, granted collection permissions, the Worker configuration and available observations. Missing or stale readings must not be treated as zero gains. Private feature data is removed from the panel when closed or hidden. The Worker must be deployed and its roster collector current.
 

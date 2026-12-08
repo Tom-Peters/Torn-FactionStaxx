@@ -30,6 +30,8 @@ jobs:
         run: |
           node --check development/FactionStaxx-0.7.0-candidate.js
           node development/v070-smoke-tests.cjs
+          node --test development/v070-ffscouter-tests.cjs
+          node --test development/v070-war-template-tests.cjs
       - name: Full regression suite against isolated candidate
         shell: bash
         run: |

@@ -74,10 +74,100 @@ async function testWholeScript(browser){
   console.log('PASS whole userscript '+version+' disconnected boot, visible version, setup, Escape and duplicate-mount protection');
  }finally{await context.close();}
 }
+async function testScouting(browser){
+ const page=await browser.newPage({viewport:{width:320,height:760},hasTouch:true,isMobile:true});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><div id="factionstaxx-root" data-open="true"><main class="sx-panel" id="scouting"></main></div>');
+  await page.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}.sx-panel{width:100%;overflow:auto;padding:8px}.sx-row{display:flex;flex-wrap:wrap;gap:4px}'+css});
+  await page.addScriptTag({content:[
+   `const host=document.getElementById('scouting'),validId=x=>Number.isSafeInteger(x)&&x>0;
+    const identity={id:123},session={token:'fixture-only'},PDA_KEY='BrowserFixture01',verified={id:123,war:{warId:80,opponentId:70,opponentName:'Example faction'}};
+    let featureEpoch=1,fsCombatEpoch=1,usualWarView=false,premium=false,direct=true,hold=false,release;
+    const prefs=new Map(),requests=[],fsUiValid=()=>true,canViewWarReadiness=()=>true,fsCombatAllowed=()=>true,fsCombatPref=()=>true,fsFFKey=()=>PDA_KEY,validApiKey=x=>x===PDA_KEY;
+    const make=(tag,text,parent,cls)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;if(cls)node.className=cls;parent?.append(node);return node;};
+    const button=(text,parent,fn)=>{const b=make('button',text,parent);b.type='button';b.onclick=fn;return b;};
+    const fsToolbar=(parent,title,fn)=>{const bar=make('div',null,parent,'sx-row');make('h3',title,bar);const actions=make('div',null,bar);return {actions,refresh:button('Refresh',actions,fn)};};
+    const featureCard=(parent,label,value)=>make('div',label+' '+value,parent);
+    const emptyState=(parent,title,detail)=>make('p',title+' '+detail,parent);
+    const fsViewState=(key,init)=>{if(!prefs.has(key))prefs.set(key,init());return prefs.get(key);};
+    const phase={warId:80,opponentId:70},end=Math.floor(Date.now()/1000)-86400;
+    async function fsOfficialFactionRead(){if(!direct)throw Error('Torn roster unavailable');return {members:[{id:1,name:'Rowan',level:79},{id:2,name:'Fern',level:40}]};}
+    async function v3(route){
+     if(route==='war-enemies')return {phase,roster:{rosterFresh:true,rows:[{id:1,name:'Rowan'},{id:2,name:'Fern'}]}};
+     if(!route.includes('?'))return {phase,history:{opponentId:70,at:Date.now(),wars:[{warId:10,end},{warId:9,end:end-86400},{warId:8,end:end-172800}]}};
+     if(route.endsWith('=8'))throw Error('Non-sensitive test failure');
+     const warId=Number(route.split('=').at(-1));
+     return {phase,report:{opponentId:70,warId,members:warId===10?[{id:1,score:319.3},{id:2,score:0}]:[{id:1,score:279.7}]}};
+    }
+    async function fsFFRequest(route){
+     const [endpoint,query]=route.split('?'),p=new URLSearchParams(query);
+     if(p.get('key')!==PDA_KEY)throw Error('Wrong viewer key');
+     requests.push([endpoint,p.get('target')||p.get('faction_id')||p.get('targets')]);
+     if(endpoint==='check-key')return {is_registered:true,is_premium:premium,policy_update_required:false,premium_entitlement_source:'faction',key:PDA_KEY};
+     if(endpoint==='get-stats')return [{player_id:2,bs_estimate:1500000,source:'premium'}];
+     if(hold)await new Promise(resolve=>{release=resolve;});
+     const type=endpoint.split('/')[1],start=+p.get('start'),end=+p.get('end'),bucket_seconds=+p.get('bucket');
+     return {code:0,meta:{subject_type:type,subject_id:+(p.get('target')||p.get('faction_id')),start,end,bucket_seconds,truncated:false},buckets:type==='faction'?[{ts:start+22*3600,active_players:5},{ts:start+22*3600+bucket_seconds,active_players:0}]:[{ts:start+22*3600,activity_score:1},{ts:start+22*3600+bucket_seconds,activity_score:0}]};
+    }`,
+   extract('function mobileTableWrap(', '// Task launcher:'),
+   extract('function fsOfficialRows(', 'function fsParseOfficialScore('),
+   extract('function fsParseCombatFF(', 'function fsFFSafeError('),
+   extract('function fsScoutingWars(', 'function fsSkullWorkload('),
+   extract('function fsFFExternalLink(', 'function fsIntelActivityHeatmap('),
+   'renderOpponentScouting(host,1);window.scoutingFixture={requests,allow:()=>{premium=true;},fallback:()=>{direct=false;},hold:()=>{hold=true;},release:()=>{hold=false;release();}};'
+  ].join('\n')});
+  await page.getByText('2 of 3 completed reports available.').waitFor();
+  assert.deepEqual(await page.evaluate(()=>scoutingFixture.requests),[],'Premium requests are on demand');
+  assert.equal(await page.getByRole('link',{name:'FFScouter faction profile'}).getAttribute('href'),'https://ffscouter.com/faction-profile/70');
+  const fern=page.locator('.fs-scout-table tbody tr').filter({hasText:'Fern'});
+  assert.deepEqual(await fern.locator('td').allTextContents(),['40','?','0','\u2014','?','0*']);
+  const faction=page.locator('.fs-ff-activity').filter({hasText:'Faction activity / Example faction'});
+  await faction.getByRole('button',{name:'Load FFScouter activity'}).click();
+  await faction.getByText('FFScouter Premium is inactive on this key.',{exact:false}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>scoutingFixture.requests),[['check-key',null]],'denied entitlement stops data fetch');
+  await page.evaluate(()=>scoutingFixture.allow());
+  await page.getByRole('button',{name:'Load FFScouter estimates'}).click();
+  await page.getByText('Highest loaded estimate Fern / ~1.5M').waitFor();
+  await faction.getByRole('button',{name:'Load FFScouter activity'}).click();
+  await faction.getByText('Peak observed hour 22:00 TCT').waitFor();
+  const factionGrid=faction.getByRole('region',{name:'24-hour FFScouter numeric activity'});
+  assert.equal(await factionGrid.locator('button').count(),7*24);
+  assert.equal(await factionGrid.getByRole('button',{name:/5 players observed/}).textContent(),'5');
+  assert.equal(await factionGrid.getByRole('button',{name:/0 players observed/}).textContent(),'0');
+  const rowan=page.locator('.fs-ff-activity').filter({hasText:'Rowan activity'});
+  await rowan.getByRole('button',{name:'Load FFScouter activity'}).click();
+  await rowan.getByText('Peak observed hour 22:00 TCT').waitFor();
+  const scroller=rowan.getByRole('region',{name:'24-hour FFScouter numeric activity'});
+  assert.equal(await scroller.locator('button').count(),7*24);
+  const observed=scroller.getByRole('button',{name:/1 sightings in 2 returned slots/});
+  assert.equal(await observed.textContent(),'1');
+  await observed.click();
+  assert.equal(await rowan.locator('.fs-ff-hour-detail [data-state=seen]').count(),1);
+  assert(await scroller.evaluate(node=>node.scrollWidth>node.clientWidth),'heatmap is scrollable at phone size');
+  assert(await page.locator('main').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'heatmap does not stretch the workspace');
+  await page.evaluate(()=>scoutingFixture.hold());
+  await rowan.getByRole('button',{name:'Refresh FFScouter activity'}).click();
+  await page.waitForFunction(()=>scoutingFixture.requests.filter(x=>x[0]==='activity/player').length===2);
+  await page.getByRole('button',{name:'Scout Fern [#2]',exact:true}).click();
+  await page.evaluate(()=>scoutingFixture.release());
+  const player=page.locator('.fs-ff-activity').filter({hasText:'Fern activity'});
+  assert.equal(await player.locator('table').count(),0,'late Rowan response cannot render for Fern');
+  assert.equal(await player.getByRole('button',{name:'Load FFScouter activity'}).evaluate(n=>n===document.activeElement),true,'row selection moves focus to the player control');
+  await page.evaluate(()=>scoutingFixture.fallback());
+  await page.getByRole('button',{name:'Refresh',exact:true}).click();
+  await page.getByText('Using the recent CoreStaxx roster snapshot.',{exact:false}).waitFor();
+  assert.equal(await fern.locator('td').first().textContent(),'?','fallback never fabricates a level');
+  assert(!await page.locator('body').innerHTML().then(html=>html.includes('BrowserFixture01')),'viewer key absent from rendered HTML');
+  assert.deepEqual(errors,[]);
+  console.log('PASS Chromium 320px scouting: completed reports, partial scores, entitlement, estimates, faction and player heatmaps, bounded scrolling and stale selection');
+ }finally{await page.close();}
+}
 async function run(){
  const browser=await chromium.launch({headless:true});
  try{
  await testWholeScript(browser);
+ await testScouting(browser);
  for(const viewport of [{width:320,height:700},{width:390,height:844},{width:1200,height:900}]){
   const mobile=viewport.width<760,context=await browser.newContext({viewport,hasTouch:mobile,isMobile:mobile});
   const page=await context.newPage();
