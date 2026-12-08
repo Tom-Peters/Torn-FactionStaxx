@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.47
+// @version      0.7.0-beta.48
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.47';
+const fsVersion='0.7.0-beta.48';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -3856,7 +3856,7 @@ function fsUiDrawDailyActivityComparison(host,comparison){
   const row=make('div',null,group,'fs-history-war-row'),top=make('div',null,row,'fs-history-war-head');
   make('strong',m.label,top);make('small',m.known+'/'+m.total+' paired members',top,'sx-caption');
   if(!m.known){make('p','Comparable evidence unavailable',row,'sx-caption');continue;}
-  const line=make('div',null,row,'sx-row');make('strong',fmt(m.before)+' → '+fmt(m.after),line);
+  const line=make('div',null,row,'sx-row');make('strong',fmt(m.before)+' \u2192 '+fmt(m.after),line);
   const delta=(m.delta>0?'+':'')+fmt(m.delta),pct=m.percent===null?'': ' ('+(m.percent>0?'+':'')+m.percent.toFixed(1)+'%)';
   make('span',delta+pct,line,'sx-caption');
  }
@@ -7758,9 +7758,31 @@ function renderGoalCard(parent,g){
  const progress=make('div',null,card,'fs-visual-line');make('span','Goal progress',progress);make('strong',Number.isFinite(g.progress)?g.progress+'%':'Unknown',progress);fsVisualTrack(progress,g.progress,100,g.status==='met'?'#4ade80':'#38bdf8');
  make('p',Number.isFinite(g.eta)?'Captured gym pace scenario: '+fmt(g.eta)+' days remaining':'No reliable ETA',card,'sx-caption');
 }
+// Consecutive completed TCT weeks, using only fully verified eligible-day outcomes.
+function fsUiWeeklyProgress(trends,now=Date.now()){
+ const day=86400000,week=7*day,today=Math.floor(now/day)*day;
+ const rows=Array.isArray(trends)?trends.filter(w=>Number.isSafeInteger(w?.start)&&w.start%day===0&&w.start+week<=today).sort((a,b)=>b.start-a.start):[];
+ const recent=rows[0],prior=rows[1];
+ const rate=w=>w&&Number.isInteger(w.eligible)&&w.eligible>0&&w.eligible<=7&&Number.isInteger(w.met)&&w.met>=0&&Number.isInteger(w.missed)&&w.missed>=0&&w.met+w.missed===w.eligible&&w.unknown===0&&w.unverified===0?100*w.met/w.eligible:null;
+ const consecutive=!!(recent&&prior&&recent.start-prior.start===week);
+ const before=consecutive?rate(prior):null,after=consecutive?rate(recent):null;
+ return {prior,recent,before,after,delta:before!==null&&after!==null?after-before:null};
+}
+function fsUiDrawWeeklyProgress(parent,model){
+ const row=make('div',null,parent,'fs-history-war-row');
+ const top=make('div',null,row,'fs-history-war-head');make('strong','Completed-week comparison',top);
+ if(model.delta===null){make('p','Two consecutive fully verified weeks required.',row,'sx-caption');return row;}
+ const value=make('div',null,row,'sx-row');
+ make('strong',Math.round(model.before)+'% to '+Math.round(model.after)+'%',value);
+ const delta=Math.round(model.delta*10)/10;
+ make('span',(delta>0?'+':'')+delta+' pp',value,delta>0?'sx-good':delta<0?'sx-warn':'sx-caption');
+ make('small',tctDate(model.prior.start)+': '+model.prior.met+'/'+model.prior.eligible+' days; '+tctDate(model.recent.start)+': '+model.recent.met+'/'+model.recent.eligible+' days',row,'sx-caption');
+ return row;
+}
 function renderTrendWeeks(parent,trends){
  if(!Array.isArray(trends)||!trends.length)return;
  const card=make('section',null,parent,'sx-card fs-week-trends');make('h3','Four-week performance trend',card);
+ fsUiDrawWeeklyProgress(card,fsUiWeeklyProgress(trends));
  chartKey(card,[['Met','#4ade80'],['Missed','#fbbf24'],['Unverified / other','#526176']]);
  for(const w of trends){
   const row=make('section',null,card,'fs-trend-week-row'),top=make('div',null,row,'fs-trend-week-head');make('strong',tctDate(w.start),top);
@@ -8764,7 +8786,7 @@ function renderCircleDevelopment(parent,data,fresh){
     const tiles=make('div',null,content,'fs-member-grid');
     memberTile(tiles,'Training coverage',Number.isFinite(c.coverage)?c.coverage+'%':'--','#38bdf8',fmt(c.known)+' / '+fmt(c.eligible)+' eligible days');
     memberTile(tiles,'Longest streak',c.known?fmt(c.longest)+'d':'--','#4ade80','Eligible days');
-    memberTile(tiles,'Weekly trend',Number.isFinite(m.trend)?(m.trend>0?'+':'')+m.trend+' pp':'--',m.trend>0?'#4ade80':m.trend<0?'#fbbf24':'#94a3b8','Completed weeks');
+    fsUiDrawWeeklyProgress(content,fsUiWeeklyProgress(m.trends));
     memberTile(tiles,'Gym efficiency',eff?.comparable?Math.round(eff.ratio*100)+'%':'--','#38bdf8','Against personal baseline');
     memberTile(tiles,'Latest total',fmt(g?.baseline),'#38bdf8',g?.baselineAt?stamp(g.baselineAt):'No fresh reading');
     memberTile(tiles,'Logged gain / total',Number.isFinite(g?.loggedPercent)?g.loggedPercent.toFixed(2)+'%':'--','#4ade80','Gain / latest total; not period growth rate');
@@ -8808,6 +8830,7 @@ function renderOwnDevelopment(parent,data,player){
  const days=make('div',null,calendar,'fs-week-grid'),today=Math.floor(Date.now()/86400000)*86400000;
  for(let offset=7;offset>0;offset--){const at=today-offset*86400000,d=(r.days||[]).find(x=>x.day===at),status=d?.status||'insufficient',cell=make('div',null,days,'fs-week-cell');make('span',new Date(at).toISOString().slice(8,10),cell,'sx-caption');const label=({met:'OK',review:'Review',excluded:'Rest',insufficient:'?',unknown_phase:'?',no_targets:'--'})[status]||'?';const value=make('strong',label,cell);value.style.color=status==='met'?'#4ade80':status==='review'?'#fbbf24':'#94a3b8';calendarCell(cell,status,new Date(at).toISOString().slice(0,10))}
  const comparison=fsVisualDetails(parent,'Weekly performance comparison');
+ fsUiDrawWeeklyProgress(comparison,fsUiWeeklyProgress(m.trends));
  const weeks=(m.trends||[]).slice().sort((a,b)=>b.start-a.start).slice(0,2);
  for(const week of weeks){const row=make('div',null,comparison,'sx-row');make('span',stamp(week.start).slice(0,10),row);make('strong',fmt(week.met)+' / '+fmt(week.eligible)+' eligible days',row,'sx-good')}
  if(!weeks.length)make('p','No completed-week comparison captured.',comparison,'sx-caption');

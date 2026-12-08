@@ -198,3 +198,17 @@ assert.equal(dailyCompare(new Map(),[1],day2,day2).metrics[0].before,null);
 const zero=dailyCompare(new Map([[day0,sheet([{id:1,gym:0}])],[day1,sheet([{id:1,gym:20}])]]),[1],day1,day2);assert.equal(zero.metrics[0].delta,20);assert.equal(zero.metrics[0].percent,null);
 assert(!dailySource.includes('v3('));
 console.log('PASS paired activity comparisons, completed days, roster scope, incomplete feeds and zero baselines');
+
+// Beta 48: only consecutive fully verified completed weeks support a percentage-point comparison.
+const weekProgressSource=extract('function fsUiWeeklyProgress(', 'function fsUiDrawWeeklyProgress(');
+const weekProgress=new Function(weekProgressSource+';return fsUiWeeklyProgress;')();
+const weekMs=7*86400000,weekStart=weekMs*2900;
+const wk=(start,met,eligible=7)=>({start,met,eligible,missed:eligible-met,unknown:0,unverified:0});
+const weekly=weekProgress([wk(weekStart,3,6),wk(weekStart+weekMs,6,6),wk(weekStart+2*weekMs,7)],weekStart+2*weekMs+1000);
+assert.equal(weekly.before,50);assert.equal(weekly.after,100);assert.equal(weekly.delta,50);
+assert.equal(weekProgress([wk(weekStart,3),wk(weekStart+2*weekMs,6)],weekStart+3*weekMs).delta,null);
+assert.equal(weekProgress([wk(weekStart,0,0),wk(weekStart+weekMs,6)],weekStart+2*weekMs).delta,null);
+assert.equal(weekProgress([wk(weekStart,3),{...wk(weekStart+weekMs,6),unknown:1}],weekStart+2*weekMs).delta,null);
+assert.equal(weekProgress([],weekStart).delta,null);
+assert(/^[\x00-\x7F]*$/.test(s));
+console.log('PASS consecutive completed weeks, excluded and missing evidence, ASCII compatibility');
