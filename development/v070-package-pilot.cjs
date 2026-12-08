@@ -2,8 +2,8 @@
 // Manual pilot package only. No deployment; the released file is never changed.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const source=fs.readFileSync(path.join(__dirname,'FactionStaxx-0.7.0-candidate.js'),'utf8');
-const v=source.match(/^\/\/ @version\s+(0\.7\.0-beta\.\d+)$/m)?.[1];
-assert(v,'Expected beta metadata');assert(source.includes("const fsVersion='"+v+"';"),'Version mismatch');
+const v=source.match(/^\/\/ @version\s+(0\.7\.0-(?:beta|rc)\.\d+)$/m)?.[1];
+assert(v,'Expected beta or release-candidate metadata');assert(source.includes("const fsVersion='"+v+"';"),'Version mismatch');
 const update=/^\/\/ @updateURL\s+https:\/\/raw\.githubusercontent\.com\/Tom-Peters\/Torn-FactionStaxx\/main\/FactionStaxx\.user\.js$/m;
 const download=/^\/\/ @downloadURL\s+https:\/\/raw\.githubusercontent\.com\/Tom-Peters\/Torn-FactionStaxx\/main\/FactionStaxx\.user\.js$/m;
 assert(update.test(source)&&download.test(source),'Unexpected candidate update metadata');
