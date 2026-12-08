@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.9
+// @version      0.7.10
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.10: Expose leadership medical readiness directly in war preparation.
 // Release 0.7.9: Medical item IDs and stock coverage, shared availability evidence.
 // Release 0.7.8: Correct frying pan rules, temporary item guidance, leadership medical stock and local war times.
 // Release 0.7.7: Acquire before equip; shared cached equipment verification.
@@ -62,7 +63,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.9';
+const fsVersion='0.7.10';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -5054,6 +5055,7 @@ function renderWarTemplateReadiness(parent){
    const officialRefreshButton=button('Refresh official rules',controls,()=>void load(true,true));officialRefreshButton.disabled=!shared||publishing;
    make('small',publishMessage||(shared?'Automatic official rules are shared with all members. Publish only to override them or change the energy target.':'Shared settings unavailable; publishing disabled.'),controls,'sx-caption');
   }
+  if(leader){const medical=fold(content,'medical-readiness','Medical readiness · Inner Circle');fsRenderWarMedical(medical,player,warId,live);}
   if(!fsSharedPrepCurrent())make('p','Shared settings unverified; showing default energy target only.',content,'sx-warn');
   const checks=make('section',null,content,'fs-war-prep-checklist');
   const relevant=frying,eqState=check=>fsWarPrepEquipmentState(kind,equipment,check);
@@ -5094,7 +5096,7 @@ function renderWarTemplateReadiness(parent){
   if(equipmentError)make('p',equipmentError+(equipment?.lastKnown?.equipped===true&&equipment.equipped!==true?' Last verified: frying pan equipped.':''),content,'sx-caption');
   const strategy=make('details',null,content,'fs-visual-section');make('summary','Template strategy',strategy);const list=make('ul',null,strategy,'fs-readable-list');for(const item of fsWarTemplateStrategy(kind,energyTarget))make('li',item,list);
   if(leader){
-   const admin=fold(content,'admin','Leadership tools');fsRenderWarMedical(admin,player,warId,live);const armoury=make('section',null,admin,'fs-war-prep-armoury');make('h3','Faction armoury',armoury);
+   const admin=fold(content,'admin','Leadership tools');const armoury=make('section',null,admin,'fs-war-prep-armoury');make('h3','Faction armoury',armoury);
    if(stock){make('p',stock.available+' available | '+stock.loaned+' loaned | '+stock.total+' observed',armoury);if(stock.loans.length)make('small','Loans: '+stock.loans.map(x=>x.name).join(', '),armoury,'sx-caption');}
    else make('p','Armoury stock unverified. '+(stockError||'Faction inventory data unavailable.'),armoury,'sx-caption');
    if(frying){
