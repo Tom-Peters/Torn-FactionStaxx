@@ -67,6 +67,8 @@ test('faction activity keeps observed player counts instead of treating them as 
  assert.deepEqual(model.days[0].hours[2].values,[41]);
  assert.deepEqual(model.days[1].hours[2].values,[0]);
  assert.equal(model.hours[2].days,1);
+ assert.deepEqual(model.days[0].hours[3].values,[null]);
+ assert.equal(model.returned,2);
 });
 
 test('entitlement status and provider errors do not surface response secrets',()=>{
