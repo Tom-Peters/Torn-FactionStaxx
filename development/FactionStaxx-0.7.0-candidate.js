@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.0-beta.53
+// @version      0.7.0-beta.54
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -58,7 +58,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.0-beta.53';
+const fsVersion='0.7.0-beta.54';
 if(window.top!==window.self)return;
 function boot(){
 if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;
@@ -4230,7 +4230,19 @@ function fsUiOcPreferences(){return fsViewState('ui-oc-filters',()=>({query:'',p
 function fsUiRosterPrefs(){return fsViewState('member-roster',()=>({expanded:new Set(),limit:25,query:'',sort:'total',filter:'all',reversed:false,layout:'comparison',compareView:'overview',tableScroll:0}));}
 function fsUiWarHistoryMode(r){return r?.tab==='archive'||(r?.tab!=='comparison'&&validId(Number(r?.id)))?'archive':'comparison';}
 function fsUiWarReportPrefs(){return fsViewState('ui-war-report',()=>({range:'10',sortKey:'officialScore',query:'',metric:'officialScore',view:'overview',timelinePage:0,trendFilter:'all',selected:null}));}
-function fsUiMemberPrefs(id){return fsViewState('ui-member-view:'+id,()=>({tab:'overview',timelineType:'all'}));}
+function fsUiMemberPrefs(id){return fsViewState('ui-member-view:'+id,()=>({tab:'overview',timelineType:'all',folds:{},tabScroll:{}}));}
+// Session-local presentation preferences only; no DOM or evidence stored.
+function fsUiMemberFold(card,prefs,key,defaultOpen=false){
+ const folds=prefs.folds??(prefs.folds={});
+ card.open=typeof folds[key]==='boolean'?folds[key]:defaultOpen;
+ card.addEventListener('toggle',()=>{if(card.isConnected)folds[key]=card.open;});
+ return card;
+}
+function fsUiScrollValue(value){return Number.isFinite(value)?Math.max(0,value):0;}
+function fsUiRestoreScroll(value,live){
+ const top=fsUiScrollValue(value);
+ requestAnimationFrame(()=>{if(live())panel.scrollTop=top;});
+}
 // Only retain a member context while the corresponding exact member filter is still selected.
 function fsUiFilteredMemberId(id,query){
  const selected=fsUiCombatId(id);
@@ -4699,7 +4711,7 @@ async function fsUiGo(r,restore=false,force=false){
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war),r);featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
  if(serial===fsUiSerial&&fsUiValid())fsUiRefreshRelated();
- if(restore&&serial===fsUiSerial&&fsUiValid())requestAnimationFrame(()=>{if(serial===fsUiSerial)panel.scrollTop=r.scroll||0;});
+ if(restore&&serial===fsUiSerial&&fsUiValid())fsUiRestoreScroll(r.scroll,()=>serial===fsUiSerial&&fsUiValid()&&!panel.hidden&&!document.hidden);
 }
 async function selectFeature(k,force=false){
  if(!fsUiAllowed(k))return;
@@ -10031,7 +10043,7 @@ async function selectFeatureLegacy(k,force=false){
  }
  syncChristmasDashboardHint();
  if(k==='circle_member'){
-  const controls=make('details',null,featureBody,'sx-card fs-member-lookup fs-ui-member-picker');controls.open=!validId(circleMemberId);make('summary',validId(circleMemberId)?'Change member':'Find a member',controls);
+  const controls=make('details',null,featureBody,'sx-card fs-member-lookup fs-ui-member-picker');controls.open=!validId(circleMemberId);if(validId(circleMemberId))fsUiMemberFold(controls,fsUiMemberPrefs(circleMemberId),'picker');make('summary',validId(circleMemberId)?'Change member':'Find a member',controls);
   if(allowedFeature(circleMemberFrom)&&circleMemberFrom!=='circle_member')button('Back to '+(featureDefs.find(x=>x[0]===circleMemberFrom)?.[1]||'Members'),controls,()=>{if(fresh())void selectFeature(circleMemberFrom)});
   const label=make('label','Search member',controls,'sx-field'),input=make('input',null,label);
   input.type='search';input.placeholder='Name or player ID';input.autocomplete='off';input.style.width='100%';
@@ -10409,7 +10421,7 @@ if(!fresh())return;
   if(!fresh())return;
   if(e.status===401||e.status===403){invalidateConnection();drawIdentity();identityNote.textContent='Faction access changed. Check your account to reconnect.';return}
   output.replaceChildren();fsSetWorkspaceState(output,'error');fsWorkspaceError(output,k==='circle_member'&&e.status===404?'Not a current faction member, or profile service unavailable.':e.message||'Faction data unavailable.',()=>{if(fresh())void selectFeature(k,true)},title);
- }finally{if(force&&previousFeature===k&&fresh()&&output.dataset.workspaceState==='ready')panel.scrollTop=previousScroll;}
+ }finally{if(previousFeature===k&&fresh()&&output.dataset.workspaceState==='ready')fsUiRestoreScroll(previousScroll,fresh);}
 }
 
 // Local DOM bridge exposes only an idempotent UI-open action, never credentials or private data.
@@ -10683,7 +10695,7 @@ function profileStatModel(stats,gym,now=Date.now()){
  const rows=[['strength','STR'],['defense','DEF'],['speed','SPD'],['dexterity','DEX']].map(([key,label])=>({label,current:hasSnapshot?metric(stats[key]):null,gain:metric(gym?.gains?.[key])}));
  return {evidence,total:hasSnapshot?metric(stats.total):null,gain:metric(gym?.total),rows};
 }
-function compactProfileStats(parent,data,daysRange){
+function compactProfileStats(parent,data,daysRange,prefs=null){
  const model=profileStatModel(data.stats,data.gymGains),ev=model.evidence,gym=data.gymGains;
  const heading=make('h3','Battle stats & gym growth',parent);
  const evidence=make('div',null,parent,'fs-profile-evidence');
@@ -10700,7 +10712,7 @@ function compactProfileStats(parent,data,daysRange){
   const gain=make('td',row.gain===null?fmt(null):'+'+fmt(row.gain),tr);gain.dataset.tone=row.gain===null?'unknown':row.gain>0?'good':'normal';
  }
  make('p','Stat changes and logged gym gains are separate. Missing values are unknown.',parent,'sx-caption');
- const detail=make('details',null,parent,'fs-profile-fold');make('summary','Gym logs, efficiency & sync details',detail);renderLoggedGains(detail,gym);
+ const detail=make('details',null,parent,'fs-profile-fold');if(prefs)fsUiMemberFold(detail,prefs,'gymLogs');make('summary','Gym logs, efficiency & sync details',detail);renderLoggedGains(detail,gym);
 }
 function fsProfileDailyRows(days,today,range,key){
  const byDay=new Map();
@@ -10856,7 +10868,7 @@ function fsIntelContributionViews(views,data,range){
 }
 function fsIntelOverview(parent,data,daysRange,access,go){
  fsIntelAssessment(parent,data,daysRange,access,go);
- const evidence=make('details',null,parent,'fs-intel-evidence-fold');make('summary','Detailed activity and stat evidence',evidence);
+ const evidence=make('details',null,parent,'fs-intel-evidence-fold');if(validId(data.id))fsUiMemberFold(evidence,fsUiMemberPrefs(data.id),'evidence');make('summary','Detailed activity and stat evidence',evidence);
  const metricGrid=make('div',null,evidence,'fs-intel-grid');
  const tile=(label,value,note,tone='normal')=>{const c=make('div',null,metricGrid,'fs-intel-metric');make('span',label,c);const v=make('strong',value,c);v.dataset.tone=tone;make('small',note,c)};
  const focus=[];
@@ -10937,8 +10949,16 @@ function fsIntelViews(parent,data,me,player,daysRange,sections){
  const own=me.id===player,perm=me.permissions,access={stats:sections.has('stats')&&(own?perm.includes('personal'):perm.includes('stats_all')),activity:sections.has('activity')&&perm.includes('activity_all'),objectives:sections.has('objectives')&&(own?perm.includes('objectives'):perm.includes('review')),cases:sections.has('cases')&&perm.includes('case_management')};
  parent.classList.add('fs-intel-dashboard');
  const nav=fsSubnav(parent,'Member intelligence views','sx-tabs fs-intel-tabs');
- const views={},pref=fsUiMemberPrefs(player),navigation=fsIntelNavigation(access,perm);
- const go=(key,record=true)=>{if(!views[key])return;if(record&&fsUiRoute?.key==='circle_member'&&fsUiRoute.id===player)fsUiRecord({key:'circle_member',id:player,tab:key},false);pref.tab=key;for(const [id,view] of Object.entries(views))view.hidden=id!==key;syncPicker(key);};
+ const views={},pref=fsUiMemberPrefs(player),navigation=fsIntelNavigation(access,perm),scrolls=pref.tabScroll??(pref.tabScroll={});
+ let displayed=null,tabSerial=0;
+ const go=(key,record=true)=>{
+  if(!views[key]||displayed===key)return;
+  if(record&&displayed)scrolls[displayed]=fsUiScrollValue(panel.scrollTop);
+  if(record&&fsUiRoute?.key==='circle_member'&&fsUiRoute.id===player)fsUiRecord({key:'circle_member',id:player,tab:key},false);
+  displayed=key;pref.tab=key;for(const [id,view] of Object.entries(views))view.hidden=id!==key;syncPicker(key);
+  const serial=++tabSerial;
+  if(record)fsUiRestoreScroll(scrolls[key],()=>serial===tabSerial&&parent.isConnected&&fsUiValid()&&!panel.hidden&&!document.hidden&&fsUiRoute?.key==='circle_member'&&fsUiRoute.id===player&&pref.tab===key);
+ };
  const syncPicker=fsUiWorkspacePicker(nav,'More member views',navigation.primary,navigation.groups,key=>go(key));
  for(const [key,label] of [...navigation.primary,...navigation.groups.flatMap(g=>g[1])]){
   views[key]=make('section',null,parent,'fs-intel-view');views[key].setAttribute('aria-label',label);
@@ -10948,14 +10968,14 @@ function fsIntelViews(parent,data,me,player,daysRange,sections){
 function renderProfileSections(output,data,me,player,daysRange,openCases,workspace=false){
    const sections=new Set(data.sections),perm=me.permissions,own=me.id===player,compact=innerCircleMember(me);
    output=make('div',null,output,'fs-profile-sections'+(compact?' fs-profile-compact':''));
-   const views=workspace&&compact?fsIntelViews(output,data,me,player,daysRange,sections):null,base=output;
+   const views=workspace&&compact?fsIntelViews(output,data,me,player,daysRange,sections):null,base=output,prefs=views?fsUiMemberPrefs(player):null;
    if(views?.training)output=views.training;
    if(sections.has('stats')&&(own?perm.includes('personal'):perm.includes('stats_all'))){
-    if(compact)compactProfileStats(output,data,daysRange);
+    if(compact)compactProfileStats(output,data,daysRange,prefs);
     else{make('h3','Verified battle stats',output);showStats(output,data.stats);renderLoggedGains(output,data.gymGains);}
     if(views&&Number.isFinite(data.scouter?.bse))featureCard(output,'FFScouter estimate (not verified)','~'+fmt(data.scouter.bse));
     const growth=data.growth,comparison=make('details',null,output,compact?'fs-profile-fold':'sx-card');
-    make('summary','Net snapshot comparison',comparison);
+    if(prefs)fsUiMemberFold(comparison,prefs,'snapshot');make('summary','Net snapshot comparison',comparison);
     if(Number.isFinite(growth?.gain)){const c=featureCard(comparison,'Observed '+daysRange+'d net change',(growth.gain>0?'+':'')+fmt(growth.gain));make('p',stamp(growth.firstAt)+' \u2192 '+stamp(growth.lastAt),c,'sx-caption')}
     else make('p','Not enough verified readings to compare stat changes.',comparison,'sx-caption');
    }
@@ -10984,7 +11004,7 @@ function renderProfileSections(output,data,me,player,daysRange,openCases,workspa
     const coverage=trainingCoverage(days,nowDay,daysRange);
     output=views?.training||base;
     const summary=make('details',null,output,compact?'fs-profile-fold':'sx-card');
-    summary.open=!compact;if(views)summary.open=true;
+    summary.open=!compact;if(prefs)fsUiMemberFold(summary,prefs,'training',true);
     make('summary','Training \u00b7 '+pattern.trained+' of '+pattern.observed+' observed days'+(compact?' / '+pattern.streak+'d streak':''),summary);
     const trainingGrid=make('div',null,summary,'fs-profile-training');
     fsProfileFacts(trainingGrid,[['Training streak',pattern.streak+'d','sx-good'],['No increase observed',coverage.zeroRun+'d',coverage.zeroRun>=2?'sx-warn':''],['Unchanged days',fmt(coverage.zero)],['Insufficient evidence',coverage.unknown+' / '+coverage.completed],['Last recorded training',pattern.last?new Date(pattern.last*1000).toISOString().slice(0,10):'None in this period']]);
@@ -10992,7 +11012,7 @@ function renderProfileSections(output,data,me,player,daysRange,openCases,workspa
     fsProfileEvidenceNotes(summary,['Unchanged days count completed days with both gym counters unchanged; they do not prove inactivity.','Today is excluded from inactivity checks.','The confirmed streak counts consecutive TCT days; missing days interrupt confirmation.']);
     output=views?.activity||base;
     const history=compact?make('details',null,output,'fs-profile-fold'):output;
-    if(compact)make('summary','Daily contribution history / '+daysRange+'d',history);else make('h4','Daily contribution history / '+daysRange+'d',history);
+    if(prefs)fsUiMemberFold(history,prefs,'dailyHistory');if(compact)make('summary','Daily contribution history / '+daysRange+'d',history);else make('h4','Daily contribution history / '+daysRange+'d',history);
     const wrap=mobileTableWrap(history,'Recorded member contribution history');
     const table=make('table',null,wrap,'fs-wide-table');table.style.cssText='width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px';
     table.classList.add('fs-profile-history-table');const tr=make('tr',null,make('thead',null,table));
@@ -11009,7 +11029,7 @@ function renderProfileSections(output,data,me,player,daysRange,openCases,workspa
    output=views?.cases||base;
    if(sections.has('cases')&&perm.includes('case_management')){
     const caseHost=compact?make('details',null,output,'fs-profile-fold'):output;
-    if(views&&compact)caseHost.open=true;
+    if(prefs&&compact)fsUiMemberFold(caseHost,prefs,'cases',true);
     make(compact?'summary':'h3','Leadership cases \u00b7 latest 3 entries',caseHost);
     for(const e of Array.isArray(data.cases)?data.cases:[]){
      const c=make('article',null,caseHost,'sx-card fs-profile-case');
