@@ -4804,6 +4804,7 @@ function fsFryingAttackCompliance(attack,body){
 }
 function fsSharedPrepKey(){const w=verified?.war;return session?.token&&verified?.permissions?.includes('war')&&validId(w?.warId)&&validId(w?.opponentId)?session.token+':'+verified.id+':'+w.warId+':'+w.opponentId:'';}
 function fsSharedPrepValid(data,w){return data?.warId===w?.warId&&data?.opponentId===w?.opponentId&&Number.isSafeInteger(data.revision)&&data.revision>=0&&['auto','frying','day','reduced','standard'].includes(data.template)&&Number.isSafeInteger(data.energyTarget)&&data.energyTarget>=0&&data.energyTarget<=5000;}
+function fsCentralWarTemplate(){const d=fsSharedPrepCurrent(),t=d?.officialTemplate;return t&&typeof t.mode==='string'&&t.mode.trim()&&Array.isArray(t.rules)&&t.rules.every(x=>typeof x==='string')&&Number.isFinite(d.templateObserved)&&Date.now()-d.templateObserved<=600000&&d.templateObserved<=Date.now()?t:null;}
 function fsSharedPrepCurrent(){const key=fsSharedPrepKey();return key&&fsSharedWarPrep.key===key&&Date.now()-fsSharedWarPrep.at<=180000?fsSharedWarPrep.data:null;}
 async function fsReadSharedPrep(force=false){
  const key=fsSharedPrepKey();if(!key)return null;
@@ -4847,6 +4848,7 @@ async function fsWarPrepOfficialMatch(warId,opponentId){
  return best;
 }
 function fsWarPrepSelectTemplate(official,sessionTemplate){
+ if(fsSharedPrepCurrent())return fsCentralWarTemplate()??{mode:null,rules:[],source:'Shared official template unverified'};
  const fallback=fsWarTemplate(sessionTemplate,'session');
  return [official,fallback].find(t=>t?.rules?.length)||[official,fallback].find(t=>t?.mode)||fallback;
 }
@@ -4876,7 +4878,7 @@ async function fsPollWarPrepMonitor(){
  if(!key||document.hidden){if(!key)fsWarPrepBarState=null;return;}
  if(fsWarPrepMonitor.key!==key)fsWarPrepMonitor={key,busy:false,equipmentAt:0,inventoryAt:0,templateAt:0,equipmentBody:null,inventoryBody:null,template:null};
  const now=Date.now(),m=fsWarPrepMonitor;if(m.busy||now-m.equipmentAt<60000)return;m.busy=true;
- const needInventory=now-m.inventoryAt>=900000,needTemplate=now-m.templateAt>=300000;
+ const needInventory=now-m.inventoryAt>=900000,needTemplate=!fsSharedPrepCurrent()&&now-m.templateAt>=300000;
  try{
   const tasks=[tornRead('equipment'),...(needInventory?[tornRead('inventory?cat=Melee&limit=250')]:[]),...(needTemplate?[fsWarPrepOfficialMatch(war.warId,war.opponentId)]:[])],result=await Promise.allSettled(tasks);
   if(fsWarPrepMonitor!==m||m.key!==key)return;let i=0;
@@ -4902,7 +4904,7 @@ function renderWarTemplateReadiness(parent){
  let publishing=false,publishMessage='';
  function manualCheck(host,key,label){const row=make('label',null,host,'fs-war-prep-check'),input=make('input',null,row);input.type='checkbox';input.checked=manual[key]===true;make('span',label,row);input.onchange=()=>{manual[key]=input.checked;fsWarPrepSave(player,warId,manual);draw();};return input.checked;}
  function draw(){
-  if(!live())return;content.replaceChildren();const effective=fsWarTemplateEffective(template,readOverride()),kind=fsWarTemplateKind(effective),energyTarget=readTarget(),frying=kind==='frying';
+  if(!live())return;content.replaceChildren();const effective=fsWarTemplateEffective(fsSharedPrepCurrent()?fsWarPrepSelectTemplate(null,null):template,readOverride()),kind=fsWarTemplateKind(effective),energyTarget=readTarget(),frying=kind==='frying';
   const hero=make('section',null,content,'fs-war-template-hero');hero.dataset.tone=kind==='unknown'?'warn':frying?'danger':'neutral';
   make('strong',fsWarTemplateName(effective),hero,'sx-title');
   make('p',(effective?.source||'Template source unavailable')+(official?.id?' | Official war #'+official.id+(official.opponentName?' vs '+official.opponentName:''):' | Current match not independently verified'),hero,'sx-caption');
@@ -4916,7 +4918,7 @@ function renderWarTemplateReadiness(parent){
    const energy=make('input',null,controls);energy.type='number';energy.min='0';energy.max='5000';energy.step='25';energy.value=String(energyTarget);energy.setAttribute('aria-label','Leadership energy target');
    const save=button('Publish to faction',controls,async()=>{if(publishing||!live()||!shared)return;publishing=true;save.disabled=select.disabled=energy.disabled=true;try{await fsPublishSharedPrep(select.value,fsWarPrepEnergyTarget(energy.value),revision);publishMessage='Published to faction.';}catch(e){publishMessage=e?.status===409?'Settings changed; review and publish again.':'Publication failed; no change confirmed.';await fsReadSharedPrep(true);}finally{publishing=false;if(live())draw();}});
    select.disabled=energy.disabled=save.disabled=!shared||publishing;
-   make('small',publishMessage||(shared?'Shared settings for this ranked war. Changes apply to every member.':'Shared settings unavailable; publishing disabled.'),controls,'sx-caption');
+   make('small',publishMessage||(shared?'Automatic official rules are shared with all members. Publish only to override them or change the energy target.':'Shared settings unavailable; publishing disabled.'),controls,'sx-caption');
   }
   make('p',fsSharedPrepCurrent()?'Faction energy target: '+energyTarget+' E'+(readOverride()!=='auto'?' | Leadership template override':' | Automatic template'):'Shared settings unverified; showing default energy target only.',content,'sx-caption');
   const checks=make('section',null,content,'fs-war-prep-checklist');make('h3','Mandatory checklist',checks);
@@ -4960,7 +4962,8 @@ function renderWarTemplateReadiness(parent){
   if(!live()||busy||!force&&Date.now()-last<60000)return;busy=true;refresh.disabled=true;const token=++serial;
   try{
    await fsReadSharedPrep(force);if(!live())return;
-   const tasks=[fsWarPrepOfficialMatch(warId,verified.war.opponentId),fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),tornRead('equipment'),tornRead('inventory?cat=Melee&limit=250'),...(leader?[fsFactionPanInventory()]:[])];
+   const shared=fsSharedPrepCurrent();
+   const tasks=[shared?Promise.resolve(fsCentralWarTemplate()?{id:warId,template:fsCentralWarTemplate(),opponentName:verified.war.opponentName}:null):fsWarPrepOfficialMatch(warId,verified.war.opponentId),fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),tornRead('equipment'),tornRead('inventory?cat=Melee&limit=250'),...(leader?[fsFactionPanInventory()]:[])];
    const result=await Promise.allSettled(tasks);if(!live()||token!==serial)return;
    official=result[0].status==='fulfilled'?result[0].value:null;
    template=fsWarPrepSelectTemplate(official?.template,verified.war?.template);
@@ -13442,6 +13445,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const w=verified?.war,key=fsNativeTemplateKey();if(!key)return 'unknown';
   const override=fsSharedPrepCurrent()?.template??'auto';
   if(override!=='auto'&&FS_WAR_TEMPLATE_OVERRIDES[override])return fsWarTemplateKind(FS_WAR_TEMPLATE_OVERRIDES[override]);
+  if(fsSharedPrepCurrent())return fsWarTemplateKind(fsCentralWarTemplate());
   const m=fsWarPrepMonitor,templates=[fsNativeTemplateRead.key===key?fsNativeTemplateRead.template:null,m.key===verified.id+':'+w.warId?m.template:null,fsWarTemplate(w.template,'session')].filter(Boolean);
   // A bare mode is not sufficient to disprove a special condition.
   const withRules=templates.find(t=>t.rules?.length);
@@ -13452,7 +13456,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const key=fsNativeTemplateKey();
   if(fsNativeTemplateRead.key!==key)fsNativeTemplateRead={key,at:0,busy:false,template:null};
   const state=fsNativeTemplateRead,now=Date.now();
-  if(!key||state.busy||document.hidden||!validApiKey(PDA_KEY)||!fsCombatPref('native')||!/^\/factions\.php$/i.test(location.pathname)||!/^#\/war(?:\/|$)/i.test(location.hash||'')||now-state.at<60000)return;
+  if(!key||state.busy||document.hidden||fsSharedPrepCurrent()||!validApiKey(PDA_KEY)||!fsCombatPref('native')||!/^\/factions\.php$/i.test(location.pathname)||!/^#\/war(?:\/|$)/i.test(location.hash||'')||now-state.at<60000)return;
   state.at=now;state.busy=true;
   const warId=verified.war.warId,opponent=verified.war.opponentId;
   try{
