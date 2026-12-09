@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.18
+// @version      0.7.19
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.19: Progressive Christmas theme, advent calendar and daily activity guide.
 // Release 0.7.18: Supply expenditure estimates, member usage, energy can value and daily logistics.
 // Release 0.7.17: War supplies forecast, reserves, energy cans and refill points.
 // Release 0.7.16: Xanax and Vicodin readiness, shared targets and shortage alerts.
@@ -70,7 +71,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.18';
+const fsVersion='0.7.19';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -171,6 +172,20 @@ style.textContent+=`
 }
 `;
 // END CHRISTMAS MOBILE SKIN
+// BEGIN CHRISTMAS FESTIVE SKIN
+style.textContent+=`
+#factionstaxx-root[data-ct-festive] .sx-panel{box-shadow:inset 0 3px 0 rgba(74,222,128,var(--fs-ct-glow,.2)),inset 0 -3px 0 rgba(248,113,113,var(--fs-ct-glow,.2))}
+#factionstaxx-root[data-ct-festive] .sx-launch,#factionstaxx-status-host[data-ct-festive] .sx-bar{background-image:linear-gradient(90deg,rgba(22,101,52,var(--fs-ct-glow,.2)),rgba(127,29,29,var(--fs-ct-glow,.2)))!important;box-shadow:inset 0 2px 0 rgba(250,204,21,var(--fs-ct-glow,.2))}
+#factionstaxx-root[data-ct-festive] .fs-seasonal-hero{background-image:linear-gradient(135deg,rgba(22,101,52,var(--fs-ct-glow,.2)),rgba(127,29,29,var(--fs-ct-glow,.2)));box-shadow:inset 0 3px 0 rgba(250,204,21,var(--fs-ct-glow,.2))}
+#factionstaxx-root .fs-ct-advent,#factionstaxx-root .fs-ct-route{display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:12px}
+#factionstaxx-root .fs-ct-advent-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+#factionstaxx-root .fs-ct-advent-grid button{min-width:0;min-height:44px;padding:3px}
+#factionstaxx-root .fs-ct-advent-grid button[aria-current=date]{border-color:#facc15!important;font-weight:800}
+#factionstaxx-root .fs-ct-advent-grid button[aria-pressed=true]{background:#166534!important;color:#fff!important}
+#factionstaxx-root .fs-ct-advent-grid button:disabled{opacity:.5}
+#factionstaxx-root .fs-ct-route-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;border-top:1px solid #334155;padding:6px 0}
+`;
+// END CHRISTMAS FESTIVE SKIN
 style.textContent+=`
 #factionstaxx-root .fs-reliability-notice{font-size:11px;line-height:1.35;margin:4px 2px 8px;color:#fbbf24}
 #factionstaxx-status-host .fs-api-retry-mark{font-size:10px;color:#fbbf24;white-space:nowrap}
@@ -649,6 +664,7 @@ function paintStatusBar(){
  if(barResuming&&barEnabled()){fsPaintStatusResume(Date.now());return}
  if(!statusBarAllowed()||!barEnabled()){if(!barHost.hidden)hideBar();return}
  if(barHost.hidden||document.hidden)return;
+ syncChristmasFestive();
  const now=Date.now(),phase=verified?.war?.phase||'unknown',reset=tctResetAt(now);
  const mode=warMode(verified?.war,now);fsStatusLayoutPhase(mode,phase);fsSyncStatusShortcuts();if(['preparing','stacking','war'].includes(mode)){paintWarBar(mode,now);fsRememberStatusLayout(now);return}
  restoreNormalBar();
@@ -2058,6 +2074,106 @@ function fsSeasonalTiming(context){
  if(phase==='review')return 'Event finished';
  return 'Awaiting official confirmation';
 }
+// BEGIN CHRISTMAS FESTIVE COUNTDOWN
+function fsChristmasFestiveDay(now=Date.now(),allowed=true,disabled=false){
+ const d=new Date(now);return allowed&&!disabled&&d.getUTCMonth()===11?Math.min(19,d.getUTCDate()):0;
+}
+function fsChristmasAdventDay(now=Date.now(),year=new Date(now).getUTCFullYear()){
+ const d=new Date(now);return d.getUTCFullYear()===year&&d.getUTCMonth()===11?Math.min(25,d.getUTCDate()):0;
+}
+const fsChristmasAdventTips=Object.freeze([
+ ['Christmas plans','Read the event guide and make a personal plan.','guide'],
+ ['Collection check','Record previously collected snow globes.','collection'],
+ ['Speed matters','Record owned speed ornaments. Each speed upgrade adds 5% walking speed.','collection'],
+ ['Budget your Bucks','Enter saved Christmas Bucks and protect a reserve.','collection'],
+ ['Choose a goal','Pick a personal collection or loot target.','goals'],
+ ['Chest practice','Explore the manual chest combination assistant.','tools'],
+ ['Map planning','Choose a missing snow globe and bookmark its guide.','collection'],
+ ['Plan your sessions','Decide how much time to spend exploring each day.','goals'],
+ ['Prepare your route','Review historical mini-game locations and missing globes.','collection'],
+ ['Save for upgrades','Compare affordable speed upgrades with your reserve.','collection'],
+ ['Check your collection','Check recorded globes and ornaments against your inventory.','collection'],
+ ['Learn the games','Review official mini-game instructions before opening.','guide'],
+ ['Keep your keys','Unused chest keys can carry over to the next event.','tools'],
+ ['Personal event window','Check the Torn calendar and your opening time.','calendar'],
+ ['Set realistic targets','Choose optional goals that fit your available time.','goals'],
+ ['Know your route','Review the map guide; routes may change this year.','guide'],
+ ['Save a backup','Review local Christmas records and backup tools.','goals'],
+ ['Final preparations','Check the official calendar before entering.','calendar'],
+ ['Opening day','Once your event opens, collect daily rewards and explore.','rewards'],
+ ['Daily coupons','When open, aim for five prize coupons from mini-games.','rewards'],
+ ['Snow globe hunt','When open, prioritise a missing globe on an available map.','collection'],
+ ['Chest explorer','Use your own observations in the manual chest assistant.','tools'],
+ ['Compare routes','Review logged sessions to see which maps work best.','rewards'],
+ ['Christmas Eve','Check daily rewards, your Bucks reserve and collection goals.','rewards'],
+ ['Merry Christmas','Enjoy the event at your own pace and celebrate your progress!','goals']
+]);
+function fsChristmasFestiveDisabled(){
+ try{return localStorage.getItem('factionstaxx-christmas-festive-off')==='1'}catch{return false}
+}
+function syncChristmasFestive(){
+ const day=fsChristmasFestiveDay(Date.now(),allowedFeature('seasonal'),fsChristmasFestiveDisabled());
+ for(const node of [root,barHost]){
+  if(!day){if(node.hasAttribute('data-ct-festive')){delete node.dataset.ctFestive;node.style.removeProperty('--fs-ct-glow')}continue}
+  if(node.dataset.ctFestive===String(day))continue;
+  node.dataset.ctFestive=String(day);node.style.setProperty('--fs-ct-glow',(day/19*.45).toFixed(3));
+ }
+}
+function renderChristmasAdvent(parent,year,fresh,show){
+ const today=fsChristmasAdventDay(Date.now(),year);if(!today)return;
+ const card=make('section',null,parent,'sx-card fs-ct-advent');
+ make('h4','\ud83c\udf81 Syndicate Advent Calendar',card).style.margin='0';
+ const heading=make('strong',null,card),tip=make('p',null,card,'sx-caption');tip.style.margin='0';
+ const actions=make('div',null,card,'sx-row'),details=make('details',null,card);
+ make('summary','Open calendar doors ('+today+'/25 available)',details);
+ const grid=make('div',null,details,'fs-ct-advent-grid'),doors=[];
+ function pick(day){
+  if(!fresh()||day<1||day>fsChristmasAdventDay(Date.now(),year))return;
+  const [title,body,view]=fsChristmasAdventTips[day-1];
+  heading.textContent='December '+day+' | '+title;tip.textContent=body;actions.replaceChildren();
+  const live=['active','ending'].includes(fsSeasonalContext().phase);
+  if(view==='guide'||view==='calendar'||(view==='rewards'&&!live)){
+   const link=make('a',view==='guide'?'Christmas Town guide':'Check Torn calendar',actions);
+   link.href=view==='guide'?'https://wiki.torn.com/wiki/Christmas_Town':'https://wiki.torn.com/wiki/Calendar';link.target='_blank';link.rel='noopener noreferrer';
+  }else button('Open '+({collection:'collection',goals:'goals',tools:'tools',rewards:'daily rewards'}[view]),actions,()=>{if(fresh())show(view)});
+  doors.forEach((b,i)=>b.setAttribute('aria-pressed',String(i+1===day)));
+ }
+ for(let day=1;day<=25;day++){
+  const b=button(String(day),grid,()=>pick(day));b.disabled=day>today;b.setAttribute('aria-label','December '+day+(day>today?' - locked':''));
+  if(day===today)b.setAttribute('aria-current','date');doors.push(b);
+ }
+ const label=make('label',null,card,'sx-row'),pref=make('input',null,label);pref.type='checkbox';pref.checked=fsChristmasFestiveDisabled();
+ make('span','Disable festive colours on this device',label);
+ pref.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-festive-off',pref.checked?'1':'0')}catch{pref.checked=fsChristmasFestiveDisabled()}syncChristmasFestive()});
+ pick(today);
+}
+// Historical official-map positions: https://wiki.torn.com/wiki/Christmas_Town#Games.
+const fsChristmasGuideLocations=Object.freeze([
+ ['Present Pick','60, 24'],['Gingerbread Men','68, 28'],['Snowball Shooter','75, 27'],['Hangman','82, 25'],['Spin the Wheel','83, 21'],['Word Fixer','73, 11'],['Typocalypse','70, 4'],['Garland Assemble','76, 6'],['Santa Claws','82, 5'],['Christmas Wreath','97, 6']
+]);
+function renderChristmasDailyGuide(parent,m,context,fresh,show){
+ if(['off-season','review'].includes(context.phase))return;
+ const active=['active','ending'].includes(context.phase),card=make('section',null,parent,'sx-card fs-ct-route');
+ make('h4',active?'Today: where to go & what to collect':'Daily route preview',card).style.margin='0';
+ make('p',active?'Record completed tasks in Daily & loot.':'Historical planning guide. Confirm the 2026 event and your access before playing.',card,'sx-caption');
+ const rows=[
+ ['Find roaming Santa',m.rewards.santa?'Recorded':'Daily gift; location varies'],
+ ['Complete five qualifying games',m.rewards.coupons+'/5 coupons recorded'],
+ ['Spin the Wheel',m.rewards.wheel?'Recorded':'Historical location: 83, 21'],
+ ['Pick a Present',m.rewards.present?'Recorded':'Historical location: 60, 24'],
+ ['Explore and log loot','Optional session; compare maps in your journal'],
+ ['Missing globe',m.globes.next?m.globes.next.map:'No next historical globe suggested'],
+ ['Speed upgrade',m.ornaments.next?m.ornaments.next.name+' | '+m.ornaments.next.cost+' Bucks':'No next speed upgrade suggested']
+ ];
+ for(const [name,detail] of rows){const line=make('div',null,card);make('strong',name,line);make('div',detail,line,'sx-caption')}
+ const locations=make('details',null,card);make('summary','Historical official-map locations',locations);
+ make('p','Suggested visiting order, not a verified walkable route. Coordinates may change in 2026.',locations,'sx-caption');
+ for(const [name,xy] of fsChristmasGuideLocations){const line=make('div',null,locations,'fs-ct-route-line');make('span',name,line);make('strong',xy,line)}
+ const wiki=make('a','Official wiki: games & locations',locations);wiki.href='https://wiki.torn.com/wiki/Christmas_Town#Games';wiki.target='_blank';wiki.rel='noopener noreferrer';
+ if(active){const link=make('a','Open Christmas Town',card);link.href='https://www.torn.com/christmas_town.php';link.target='_blank';link.rel='noopener noreferrer';button('Update daily rewards',card,()=>{if(fresh())show('rewards')})}
+ button('Review collection & upgrades',card,()=>{if(fresh())show('collection')});
+}
+// END CHRISTMAS FESTIVE COUNTDOWN
 // BEGIN CHRISTMAS DASHBOARD HINT
 function fsChristmasHintModel(context,allowed,warActive,feature){
  if(!allowed||warActive||!['objectives','personal','circle_home','manage_faction'].includes(feature))return null;
@@ -2072,6 +2188,7 @@ function fsChristmasHintModel(context,allowed,warActive,feature){
 }
 // END CHRISTMAS DASHBOARD HINT
 function syncChristmasDashboardHint(){
+ syncChristmasFestive();
  const model=fsChristmasHintModel(fsSeasonalContext(),allowedFeature('seasonal'),warWorkspaceActive(),activeFeature);
  let hint=featureBody.querySelector('[data-ct-dashboard-hint]');
  if(!model||panel.hidden||document.hidden){hint?.remove();return}
@@ -3233,6 +3350,9 @@ function renderSeasonalPreparation(parent,fresh){
   section.hidden=false;
   if(key==='overview'){
    section.replaceChildren();const m=fsChristmasOverviewData(member,year);
+   const overviewFresh=()=>current()&&selected==='overview';
+   renderChristmasAdvent(section,year,overviewFresh,show);
+   renderChristmasDailyGuide(section,m,fsSeasonalContext(),overviewFresh,show);
    const priorities=make('section',null,section,'sx-card fs-seasonal-priorities');priorities.style.cssText='display:grid;gap:6px;padding:10px';
    function drawPriorities(){
    priorities.replaceChildren();make('h4','Quick priorities',priorities).style.margin='0';
@@ -3283,6 +3403,7 @@ function renderSeasonalPreparation(parent,fresh){
 }
 // END CHRISTMAS WORKSPACE
 function tickSeasonalWorkspace(){
+ syncChristmasFestive();
  syncChristmasManualOverlay();
  if(panel.hidden||document.hidden||!verified||!session?.token||session.expires<=Date.now())return;
  syncChristmasDashboardHint();
