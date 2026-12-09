@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.26
+// @version      0.7.27
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.27: Optional Christmas event sharing and authorised faction participation dashboard.
 // Release 0.7.26: Server-confirmed event calendar, personal Christmas countdown and generic Event Time display.
 // Release 0.7.25: Event Time display, Christmas top-bar rewards and live manual assistant shortcuts.
 // Release 0.7.24: Personalised remaining reward route, saved globe checkpoints and reserve-aware upgrade priorities.
@@ -78,7 +79,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.26';
+const fsVersion='0.7.27';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -3437,7 +3438,7 @@ function renderChristmasChecklist(parent,fresh,onChange=()=>{}){
  make('p','Manual loot journal available. Christmas competition drafts are available to authorised managers under Competitions; scoring is not yet connected.',card,'sx-caption');
 }
 // BEGIN CHRISTMAS WORKSPACE
-const fsChristmasViews=Object.freeze([['overview','Overview'],['collection','Collection'],['rewards','Daily & loot'],['tools','Tools'],['goals','Goals & review']]);
+const fsChristmasViews=Object.freeze([['overview','Overview'],['collection','Collection'],['rewards','Daily & loot'],['tools','Tools'],['goals','Goals & review'],['sharing','My event sharing'],['leadership','Faction event']]);
 function fsChristmasWorkspaceView(key){return fsChristmasViews.some(v=>v[0]===key)?key:'overview'}
 // BEGIN CHRISTMAS QUICK PRIORITIES
 function fsChristmasQuickPriorities(phase,m){
@@ -3660,6 +3661,80 @@ function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
  }
  renderChristmasBackup(parent,member,year,fresh,onRestore);
 }
+// BEGIN CHRISTMAS PARTICIPATION
+function fsEventLeadership(member){
+ return ['leadership','inner_circle'].some(g=>member?.groups?.includes(g))&&['stats_all','activity_all','reports'].every(p=>member?.permissions?.includes(p));
+}
+function fsEventSharePayload(context,personal,progress){
+ const live=context?.event?.confirmed===true&&['active','ending'].includes(context.phase);
+ return {share:true,rewards:live&&Number.isSafeInteger(progress?.done)&&progress.done>=0&&progress.done<=8?progress.done:null,startAt:personal?.startAt??null,endAt:personal?.endAt??null};
+}
+function fsEventMemberLabel(row){
+ if(!row.sharing)return 'Not shared';
+ if(row.rewards===null)return 'No report today';
+ return row.rewards===8?'Daily complete':row.rewards+'/8 reported';
+}
+// END CHRISTMAS PARTICIPATION
+function renderChristmasParticipation(parent,member,year,fresh){
+ const card=make('section',null,parent,'sx-card'),auth=session?.token;
+ const live=()=>fresh()&&verified?.id===member&&session?.token===auth&&session.expires>Date.now()&&card.isConnected;
+ const route='event-participation?year='+year;
+ make('h4','Share my event progress',card).style.margin='0';
+ make('p','Optional. Shares your entered event times and daily reward total with authorised leadership and Inner Circle only. No loot values or competition scores. Update manually after collecting rewards.',card,'sx-caption');
+ const status=make('p','Select Check shared status to load your record.',card,'sx-caption');status.setAttribute('role','status');
+ const controls=make('div',null,card,'sx-grid');let busy=false;
+ async function run(method,body){
+  if(!live()||busy)return;busy=true;for(const b of controls.querySelectorAll('button'))b.disabled=true;
+  try{
+   const result=await v3(route,method,auth,body);
+   if(!live())return;
+   status.textContent=result?.shared===true?'Shared | last update '+stamp(result.mine?.updated)+' | '+(result.mine?.rewards===null?'No reward count shared':result.mine?.rewards+'/8 rewards'):result?.shared===false?'Not shared.':'No verified sharing response.';
+  }catch{if(live())status.textContent='Event sharing service unavailable. No change confirmed.'}
+  finally{busy=false;if(live())for(const b of controls.querySelectorAll('button'))b.disabled=false;}
+ }
+ button('Check shared status',controls,()=>void run('GET')).style.minHeight='44px';
+ button('Share / update my progress',controls,()=>{if(live())void run('PUT',fsEventSharePayload(fsSeasonalContext(),fsChristmasPersonalRead(member,year),fsChristmasStatusProgress()));}).style.minHeight='44px';
+ button('Stop sharing & remove reports',controls,()=>void run('PUT',{share:false})).style.minHeight='44px';
+}
+function renderChristmasLeadership(parent,year,fresh){
+ const card=make('section',null,parent,'sx-card'),auth=session?.token,member=verified.id;
+ const live=()=>fresh()&&verified?.id===member&&session?.token===auth&&session.expires>Date.now()&&fsEventLeadership(verified)&&card.isConnected;
+ make('h3','Faction event participation',card).style.margin='0';
+ make('p','Voluntary member reports, not verified gameplay or competition standings. No report does not mean a member is inactive.',card,'sx-caption');
+ const status=make('p','',card,'sx-caption');status.setAttribute('role','status');
+ const filters=make('div',null,card,'sx-row'),refresh=button('Refresh',filters,()=>void load());refresh.style.minHeight='44px';
+ const search=make('input',null,filters);search.type='search';search.placeholder='Find member';search.setAttribute('aria-label','Find event member');search.style.minWidth='0';
+ const select=make('select',null,filters);select.setAttribute('aria-label','Filter participation');for(const [value,label] of [['all','Everyone'],['complete','Complete today'],['partial','In progress'],['missing','No report today'],['window','Event window shared']]){const o=make('option',label,select);o.value=value;}
+ const content=make('div',null,card);let data=null,busy=false;
+ function draw(){
+  if(!live()||!data)return;content.replaceChildren();
+  const summary=data.summary,grid=make('div',null,content,'sx-grid');
+  for(const [label,value] of [['Faction members',summary.members],['Sharing',summary.sharing],['Reported today',summary.reported],['Completed today',summary.complete],['Shared event times',summary.windows]]){
+   const tile=make('div',null,grid,'sx-card');make('small',label,tile,'sx-caption');make('strong',String(value),tile,'sx-number');
+  }
+  const track=make('progress',null,content);track.max=Math.max(1,summary.reported);track.value=summary.complete;track.setAttribute('aria-label','Completed among members reporting today');track.style.cssText='width:100%;accent-color:#4ade80';
+  make('p',summary.complete+' of '+summary.reported+' reporting members completed today. '+(summary.members-summary.reported)+' members have no report today.',content,'sx-caption');
+  const query=search.value.trim().toLowerCase(),mode=select.value;
+  const rows=data.members.filter(r=>String(r.name).toLowerCase().includes(query)&&(mode==='all'||mode==='complete'&&r.rewards===8||mode==='partial'&&r.rewards!==null&&r.rewards<8||mode==='missing'&&r.rewards===null||mode==='window'&&r.window));
+  rows.sort((a,b)=>Number(b.rewards!==null)-Number(a.rewards!==null)||(b.rewards??-1)-(a.rewards??-1)||String(a.name).localeCompare(String(b.name)));
+  if(!rows.length)make('p','No matching members.',content,'sx-caption');
+  for(const r of rows){
+   const line=make('div',null,content,'sx-card');const top=make('div',null,line,'sx-row');make('strong',r.name,top);make('span',fsEventMemberLabel(r),top,r.rewards===8?'sx-good':'sx-caption');
+   if(r.rewards!==null){const bar=make('progress',null,line);bar.max=8;bar.value=r.rewards;bar.style.cssText='width:100%;accent-color:#4ade80';bar.setAttribute('aria-label',r.name+' reward progress');}
+   if(r.window)make('p','Entered window: '+stamp(r.window.startAt)+' to '+stamp(r.window.endAt)+' | '+({within:'Within entered window',upcoming:'Upcoming',finished:'Ended'}[r.window.state]||'Unknown'),line,'sx-caption');
+   if(r.updated!==null)make('small','Last shared: '+stamp(r.updated),line,'sx-caption');
+  }
+ }
+ async function load(){
+  if(!live()||busy)return;busy=true;refresh.disabled=true;status.textContent='Loading event reports...';
+  try{const result=await v3('event-participation?year='+year+'&view=leadership','GET',auth);if(!live())return;
+   if(result?.source!=='self-reported'||!Array.isArray(result.members)||!result.summary)throw Error('Invalid event report');
+   data=result;status.textContent='Updated '+stamp(result.asOf);draw();
+  }catch{if(live()){data=null;content.replaceChildren();status.textContent='Event dashboard unavailable. Refresh to retry.'}}
+  finally{busy=false;if(live())refresh.disabled=false;}
+ }
+ search.addEventListener('input',draw);select.addEventListener('change',draw);void load();
+}
 function renderSeasonalPreparation(parent,fresh){
  const context=fsSeasonalContext(),member=verified.id,year=context.event.year;
  const pref=fsViewState('christmas-workspace',()=>({view:'overview',year}));
@@ -3676,9 +3751,9 @@ function renderSeasonalPreparation(parent,fresh){
  const current=()=>fresh()&&fsSeasonalContext().event.year===year&&verified.id===member&&host.isConnected;
  function show(key){
   if(!current())return;
-  key=fsChristmasWorkspaceView(key);const previous=selected;if(previous!==null&&previous!==key&&fsUiRoute?.key==='seasonal')fsUiRecord({key:'seasonal',tab:key},false);selected=key;pref.view=key;fsSelectTab(nav,key);
+  key=fsChristmasWorkspaceView(key);if(key==='leadership'&&!fsEventLeadership(verified))key='overview';const previous=selected;if(previous!==null&&previous!==key&&fsUiRoute?.key==='seasonal')fsUiRecord({key:'seasonal',tab:key},false);selected=key;pref.view=key;fsSelectTab(nav,key);
   // Rebuild manual tools on entry to reflect any changes made in the overlay.
-  if(['tools','goals'].includes(key)&&previous!==key&&views.has(key)){views.get(key).remove();views.delete(key)}
+  if(['tools','goals','sharing','leadership'].includes(key)&&previous!==key&&views.has(key)){views.get(key).remove();views.delete(key)}
   for(const [id,node] of views)node.hidden=id!==key;
   let section=views.get(key);
   if(!section){section=make('section',null,body);section.dataset.ctView=key;views.set(key,section);
@@ -3688,6 +3763,8 @@ function renderSeasonalPreparation(parent,fresh){
     const ornaments=section.querySelector('.fs-seasonal-ornaments');if(ornaments)ornaments.open=true;
    }else if(key==='rewards')renderSeasonalSessions(section,active);
    else if(key==='tools')renderChristmasManualAssistant(section,active);
+   else if(key==='sharing')renderChristmasParticipation(section,member,year,active);
+   else if(key==='leadership'&&fsEventLeadership(verified))renderChristmasLeadership(section,year,active);
    else if(key==='goals')renderChristmasGoals(section,member,year,active,()=>{if(current())void selectFeature('seasonal',true)});
   }
   section.hidden=false;
@@ -3741,10 +3818,10 @@ function renderSeasonalPreparation(parent,fresh){
    const prep=make('details',null,section,'sx-card');const prepTitle=make('summary','Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total,prep);prep.open=false;
    drawPriorities();
    renderChristmasChecklist(prep,()=>current()&&selected==='overview'&&prep.isConnected,()=>{m.prep=fsChristmasOverviewData(member,year).prep;prepTitle.textContent='Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total;drawPriorities()});
-   make('p','Local manual records only. Live scoring, sharing and map highlighting are not enabled.',section,'sx-caption');
+   make('p','Personal records stay local unless you explicitly share event progress. Live competition scoring and map highlighting are not enabled.',section,'sx-caption');
   }
  }
- for(const [key,label] of fsChristmasViews){const b=button(label,nav,()=>show(key));b.dataset.tab=key;b.style.cssText='min-height:44px;white-space:normal'}
+ for(const [key,label] of fsChristmasViews){if(key==='leadership'&&!fsEventLeadership(verified))continue;const b=button(label,nav,()=>show(key));b.dataset.tab=key;b.style.cssText='min-height:44px;white-space:normal'}
  host.addEventListener('fs:ct-overview-refresh',()=>{if(selected==='overview'&&current())show('overview')});
  show(pref.view);
 }
