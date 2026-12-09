@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.14
+// @version      0.7.15
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.15: Shared medical targets, cost estimates and shortage alerts.
 // Release 0.7.14: Actionable blood bank allocation, profile coverage and medical stock refresh.
 // Release 0.7.12: Move dashboard switch to header and medical readiness into Preparation tabs.
 // Release 0.7.11: Dedicated medical workspace and explicit normal dashboard navigation.
@@ -66,7 +67,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.14';
+const fsVersion='0.7.15';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -4992,6 +4993,27 @@ let fsWarMedicalViewCache=null;
 let fsWarAvailabilityEvidence=null;
 function fsWarAvailabilityState(player,warId){const r=fsWarAvailabilityEvidence;if(!r||r.player!==player||r.warId!==warId||Date.now()-r.at>180000)return 'unknown';return r.mine?.choice&&!r.mine?.stale?'ready':'action';}
 function canViewWarMedical(member){return !!member?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&member?.permissions?.includes('war')===true;}
+const FS_MEDICAL_DEFAULTS={blood:10,morphine:10,firstAid:5,smallKit:5,ipecac:1,empty:0,notify:true};
+const FS_MEDICAL_TARGET_FIELDS=[['Blood bags','blood'],['Morphine','morphine'],['First Aid Kit','firstAid'],['Small First Aid Kit','smallKit'],['Ipecac Syrup','ipecac'],['Empty Blood Bag','empty']];
+function fsMedicalBloodFromLogs(logs,allowed){
+ const found=new Set();
+ for(const row of Object.values(logs||{})){
+  if(!allowed.includes(Number(row?.log??row?.type?.id)))continue;
+  for(const raw of [row.data?.item,row.data?.item_id,row.data?.blood_bag,row.data?.blood_type]){
+   const v=raw&&typeof raw==='object'?raw.id??raw.name:raw;
+   const t=FS_WAR_MEDICAL_IDS[Number(v)]?.replace('Blood Bag : ','')??String(v??'').replace(/^Blood Bag\s*:\s*/i,'').trim().toUpperCase();
+   if(FS_WAR_BLOOD_TYPES.includes(t))found.add(t);
+  }
+ }
+ return found.size===1?[...found][0]:null;
+}
+async function fsDetectMedicalBlood(){
+ const catalog=await fsReadTornUrl('https://api.torn.com/torn/?selections=logtypes');
+ const allowed=Object.entries(catalog?.logtypes||{}).filter(([,v])=>/^(?:blood bag (?:fill|filled|withdraw)|(?:fill|filled|withdraw) blood bag|blood (?:withdraw|withdrawal))$/i.test(String(v?.title??v?.name??v).trim())).map(([id])=>Number(id)).filter(Number.isSafeInteger);
+ if(!allowed.length)return null;
+ const logs=await fsReadTornUrl('https://api.torn.com/user/?selections=log&log='+allowed.join(',')+'&limit=100');
+ return fsMedicalBloodFromLogs(logs?.log,allowed);
+}
 function fsRenderPersonalMedical(host,live){
  const auth=session.token,box=make('section',null,host,'sx-card');
  make('h3','Your Torn medical profile',box);
@@ -5003,16 +5025,15 @@ function fsRenderPersonalMedical(host,live){
  const controls=make('div',null,box,'sx-tabs');let busy=false,available=false;
  const save=button('Save and share',controls,()=>void write(true),'sx-primary');
  const remove=button('Remove shared profile',controls,()=>void write(false));
- const detect=button('Check IV education',controls,()=>void checkEducation());
+ const detect=button('Detect from Torn',controls,()=>void checkEducation());
  function enabled(){save.disabled=remove.disabled=busy||!available;detect.disabled=busy||!available;}
  function draw(m){blood.value=FS_WAR_BLOOD_TYPES.includes(m?.bloodType)?m.bloodType:'';iv.value=m?.iv===true?'yes':m?.iv===false?'no':'';status.textContent=m?.updatedAt?'Shared with leadership · '+fsWarLocalTime(m.updatedAt):'No shared profile yet.';}
  async function checkEducation(){
   if(busy||!live())return;busy=true;enabled();status.textContent='Checking your Torn education (read-only)…';
   try{
-   const [mine,catalog]=await Promise.all([fsReadTornUrl('https://api.torn.com/user/?selections=education'),fsReadTornUrl('https://api.torn.com/torn/?selections=education')]);
+   const [mine,catalog,detected]=await Promise.all([fsReadTornUrl('https://api.torn.com/user/?selections=education').catch(()=>null),fsReadTornUrl('https://api.torn.com/torn/?selections=education').catch(()=>null),fsDetectMedicalBlood().catch(()=>null)]);
    if(!live())return;const course=Object.entries(catalog?.education||{}).find(([,c])=>String(c?.name||'').trim().toLowerCase()==='intravenous therapy');
-   if(!course||!Array.isArray(mine?.education_completed))throw Error('Education data unavailable');
-   iv.value=mine.education_completed.map(Number).includes(Number(course[0]))?'yes':'no';status.textContent='Education checked. Review and save to share this result.';
+   if(course&&Array.isArray(mine?.education_completed))iv.value=mine.education_completed.map(Number).includes(Number(course[0]))?'yes':'no';if(detected&&!blood.value)blood.value=detected;status.textContent=(detected?'Blood withdrawal evidence found. ':'Blood type unverified; confirm manually. ')+(course&&Array.isArray(mine?.education_completed)?'Education checked. ':'Education unavailable. ')+'Review and save to share.';
   }catch{if(live())status.textContent='Education could not be verified. You can confirm it manually.';}
   finally{busy=false;if(live())enabled();}
  }
@@ -5022,7 +5043,7 @@ function fsRenderPersonalMedical(host,live){
    if(live()){draw(result.mine);fsWarMedicalViewCache=null;}
   }catch{if(live())status.textContent='Could not save medical profile. Retry later.';}finally{busy=false;if(live())enabled();}
  }
- enabled();void v3('medical-profile','GET',auth).then(r=>{if(live()){available=true;draw(r.mine);enabled();}}).catch(()=>{if(live())status.textContent='Shared medical profiles are not available yet. Retry after the faction server updates.';});
+ enabled();void v3('medical-profile','GET',auth).then(r=>{if(live()){available=true;draw(r.mine);enabled();if(r.mine&&(!blood.value||!iv.value))void checkEducation();}}).catch(()=>{if(live())status.textContent='Shared medical profiles are not available yet. Retry after the faction server updates.';});
 }
 function fsMedicalPlan(totals,members,perMember=10){
  const demand=Object.fromEntries(FS_WAR_BLOOD_TYPES.map(t=>[t,members.filter(m=>m.bloodType===t&&m.iv===true).length*perMember]));
@@ -5053,7 +5074,12 @@ function fsRenderWarMedical(host,player,warId,live){
  function draw(){
   if(!authorized()||!section.isConnected)return;output.replaceChildren();reload.disabled=!!c.pending;
   if(!c.data){status.textContent=c.error||'Stock not yet verified. Open this panel and check the armoury.';return;}
-  const {totals,members}=c.data;status.textContent='Checked '+fsWarLocalTime(c.at)+' · Torn may cache inventory. '+c.error;
+  const {totals,members,overview}=c.data,policy=overview?.policy||FS_MEDICAL_DEFAULTS;status.textContent='Checked '+fsWarLocalTime(c.at)+' · Torn may cache inventory. '+c.error;
+  const settings=make('details',null,output,'fs-war-prep-fold');make('summary','Medical stock targets & alerts',settings);
+  const fields={};for(const [label,key] of FS_MEDICAL_TARGET_FIELDS){const row=make('label',label+' per '+(key==='blood'?'eligible member':'member'),settings,'sx-row');const input=make('input',null,row);input.type='number';input.min='0';input.max='1000';input.value=String(policy[key]);fields[key]=input;}
+  const label=make('label','Discord shortage notifications',settings,'sx-row'),notify=make('input',null,label);notify.type='checkbox';notify.checked=policy.notify;
+  make('p',overview?.discordConfigured?'New shortages notify; routine updates edit.':'Leadership medical Discord destination not configured.',settings,'sx-caption');
+  const save=button('Save faction targets',settings,async()=>{if(!authorized())return;const next=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()===''?NaN:Number(v.value)]));if(Object.values(next).some(n=>!Number.isInteger(n)||n<0||n>1000)){status.textContent='Enter whole numbers from 0 to 1000.';return;}save.disabled=true;try{const result=await v3('medical-readiness','PUT',auth,{...next,notify:notify.checked});if(authorized()){c.data.overview=result;draw();}}catch{if(authorized())status.textContent='Could not save shared medical targets.';}finally{save.disabled=false;}},'sx-primary');save.disabled=!overview;
   const summary=make('div',null,output,'sx-grid');
   const metric=(label,value)=>{const tile=make('div',null,summary,'sx-card');make('small',label,tile,'sx-caption');make('strong',String(value),tile,'sx-number');};
   metric('Blood bags',totals?FS_WAR_BLOOD_TYPES.reduce((n,t)=>n+totals['Blood Bag : '+t],0):'Unknown');
@@ -5064,8 +5090,15 @@ function fsRenderWarMedical(host,player,warId,live){
   metric('IV unknown',members?members.filter(m=>m.iv==null).length:'Unknown');
   metric('Empty blood bags',totals?totals['Empty Blood Bag']:'Unknown');
   if(totals&&members){
-   const plan=fsMedicalPlan(totals,members);make('h3','Provisional war stock targets',output);
-   make('p','Planning assumption: 10 blood bags per reported IV-trained member; 10 morphine, 5 first aid kits, 5 small first aid kits and 1 ipecac per roster member. Adjust policy after observing war usage.',output,'sx-caption');
+   const plan=fsMedicalPlan(totals,members,policy.blood);make('h3','War stock targets',output);
+   make('p',overview?'Shared targets · '+policy.blood+' blood bags per eligible member.':'Default targets only; shared policy unavailable.',output,'sx-caption');
+   const itemTargets=[['Morphine',policy.morphine],['First Aid Kit',policy.firstAid],['Small First Aid Kit',policy.smallKit],['Ipecac Syrup',policy.ipecac],['Empty Blood Bag',policy.empty]];
+   const prices=new Map((overview?.prices?.items||[]).map(p=>[p.id,p.price]));
+   const list=plan.shortages.map(r=>({name:'Blood Bag : '+r.type,quantity:r.missing})).concat(itemTargets.map(([name,n])=>({name,quantity:Math.max(0,n*members.length-totals[name])})).filter(r=>r.quantity));
+   let cost=0,priced=0;const shopping=make('details',null,output,'fs-war-prep-fold');make('summary','Replenishment shopping list ('+list.length+')',shopping);
+   for(const r of list){const p=prices.get(Number(Object.keys(FS_WAR_MEDICAL_IDS).find(id=>FS_WAR_MEDICAL_IDS[id]===r.name)));const known=Number.isSafeInteger(p)&&p>0;if(known){cost+=p*r.quantity;priced++;}const row=make('div',null,shopping,'sx-row');make('span',r.name+' × '+r.quantity,row);make('strong',known?'$'+(p*r.quantity).toLocaleString('en-GB'):'Price unknown',row);}
+   metric('Estimated replenishment',list.length?(priced?'$'+cost.toLocaleString('en-GB')+(priced<list.length?' + unknown':''):'Price unavailable'):'$0 known shortfall');
+   if(overview?.prices?.at)make('p','Torn market values checked '+fsWarLocalTime(overview.prices.at)+'; estimates only.',output,'sx-caption');
    make('p',plan.filled+' / '+plan.required+' blood bags allocatable without double counting; unknown profiles excluded.',output,plan.filled<plan.required?'sx-warn':'sx-caption');
    const incomplete=members.filter(m=>m.iv==null||m.iv===true&&!FS_WAR_BLOOD_TYPES.includes(m.bloodType)).length;
    make('p',incomplete?incomplete+' members have incomplete eligibility data; shortages are a minimum, not full faction readiness.':'Eligibility is known for the entire reported roster.',output,incomplete?'sx-warn':'sx-caption');
@@ -5078,7 +5111,7 @@ function fsRenderWarMedical(host,player,warId,live){
     if(r.donors.length)make('small','Allocated from '+r.donors.map(d=>d.type+' × '+d.quantity).join(', '),card,'sx-caption');
    }
    make('p','Empty bags are unfilled and never count toward recovery stock. Ipecac is tracked separately for in-game self-hospitalisation, not recovery.',output,'sx-caption');
-   for(const [name,n] of [['Morphine',10],['First Aid Kit',5],['Small First Aid Kit',5],['Ipecac Syrup',1]]){const row=make('div',null,output,'sx-row'),target=n*members.length,missing=Math.max(0,target-totals[name]);make('span',name+' · '+totals[name]+' / '+target,row);make('strong',missing?'Short '+missing:'Target met',row,missing?'sx-warn':'sx-good');}
+   for(const [name,n] of itemTargets){const row=make('div',null,output,'sx-row'),target=n*members.length,missing=Math.max(0,target-totals[name]);make('span',name+' · '+totals[name]+' / '+target,row);make('strong',missing?'Short '+missing:'Target met',row,missing?'sx-warn':'sx-good');}
   }
   make('h3','Armoury stock',output);
   if(totals){const count=members?.length??null;for(const name of FS_WAR_MEDICAL_NAMES){
@@ -5101,13 +5134,13 @@ function fsRenderWarMedical(host,player,warId,live){
   if(!authorized())return;if(c.pending){await c.pending;draw();return;}
   if(!force&&c.data&&Date.now()-c.at<60000){draw();return;}
   reload.disabled=true;status.textContent='Checking faction medical supplies…';
-  c.pending=(async()=>{const result=await Promise.allSettled([fsWarMedicalStock(),v3('medical-profile?scope=all','GET',auth),fsOfficialFactionRead(faction,'members')]);if(!authorized())return;
+  c.pending=(async()=>{const result=await Promise.allSettled([fsWarMedicalStock(),v3('medical-profile?scope=all','GET',auth),fsOfficialFactionRead(faction,'members'),v3('medical-readiness','GET',auth)]);if(!authorized())return;
    const totals=result[0].status==='fulfilled'?result[0].value:null;
    const shared=result[1].status==='fulfilled'?result[1].value?.members:null,raw=result[2].status==='fulfilled'?result[2].value?.members:null;
    const profiles=new Map((Array.isArray(shared)?shared:[]).map(m=>[Number(m.id),m]));
    const roster=raw&&typeof raw==='object'?fsOfficialRows(raw):Array.isArray(shared)?shared:null;
    const members=roster?roster.filter(m=>validId(Number(m.id))).map(m=>{const p=profiles.get(Number(m.id));return {id:Number(m.id),name:String(m.name||'#'+m.id),bloodType:FS_WAR_BLOOD_TYPES.includes(p?.bloodType)?p.bloodType:null,iv:typeof p?.iv==='boolean'?p.iv:null,updatedAt:p?.updatedAt??null};}):null;
-   c.data=totals||members?{totals,members}:null;c.at=Date.now();
+   const overview=result[3].status==='fulfilled'?result[3].value:null;c.data=totals||members||overview?{totals,members,overview}:null;c.at=Date.now();
    c.error=[!totals?'Medical stock unavailable (check API access / cooldown).':'',!members?'Roster unavailable.':'',result[1].status!=='fulfilled'?'Shared profiles unavailable; member data not verified.':''].filter(Boolean).join(' ');
   })();try{await c.pending;}finally{c.pending=null;draw();}
  }
@@ -7420,7 +7453,7 @@ function renderPreparationDashboard(parent,navigate){
   if(!t)alert('Stacking data unavailable','Review','command','stacking','unknown');
   if(!d)alert('Opening assessment unavailable','Review','command','opening','unknown');
   if(!validPlan)alert('Assignment coverage unavailable / stale','Review','skulls','skulls','unknown');
-  if(canViewWarMedical(verified))alert('Medical readiness','Review','command','medical','neutral');
+  if(canViewWarMedical(verified)){alert('Medical readiness','Checking','command','medical','neutral');const tile=alertBody.lastElementChild;void v3('medical-readiness','GET',auth).then(r=>{if(!live()||!tile?.isConnected)return;const m=r.summary;tile.querySelector('strong').textContent=!m?'Stock unknown':m.missing.length?m.missing.length+' shortages':m.incomplete?m.incomplete+' profiles missing':'Targets met';tile.dataset.tone=!m?'unknown':m.missing.length||m.incomplete?'warn':'good';}).catch(()=>{if(live()&&tile?.isConnected){tile.querySelector('strong').textContent='Unavailable';tile.dataset.tone='unknown';}});}
  if(!alertBody.childElementCount)make('p','No quick alerts from current evidence. Review detailed intel before war.',alertBody,'sx-good');
   if(d?.label){const b=button(null,alertBody,()=>{if(live())navigate('command','opening')},'fs-prep-dash-posture');make('small','Opening posture',b,'sx-caption');make('strong',d.label,b);make('small','Confidence: '+(d.confidence||'Unknown'),b,'sx-caption');}
  }
