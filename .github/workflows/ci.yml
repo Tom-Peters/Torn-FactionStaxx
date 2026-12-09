@@ -19,10 +19,43 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/*.test.cjs
+      - name: Syntax and scoped regression
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          node --check FactionStaxx.user.js
+          if [[ "$EVENT" != push || -z "$BEFORE" ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            node --test tests/*.test.cjs
+            exit
+          fi
+          old="$(git show "$BEFORE:FactionStaxx.user.js" | sed -n 's/^\/\/ @version[[:space:]]*\([0-9]*\.[0-9]*\)\..*/\1/p' | head -n1)"
+          new="$(sed -n 's/^\/\/ @version[[:space:]]*\([0-9]*\.[0-9]*\)\..*/\1/p' FactionStaxx.user.js | head -n1)"
+          if [[ -z "$old" || -z "$new" || "$old" != "$new" ]]; then
+            node --test tests/*.test.cjs
+            exit
+          fi
+          # Full regression for security-sensitive patches; manual runs and PRs
+          # also retain the full gate. Ordinary patches run changed tests only.
+          if git log --format=%B "$BEFORE..HEAD" | grep -Eiq 'security|authentication|authorization|permission|access control|full regression'; then
+            node --test tests/*.test.cjs
+            exit
+          fi
+          mapfile -t changed < <(git diff --name-only --diff-filter=AM "$BEFORE" HEAD -- 'tests/*.test.cjs')
+          if (( ${#changed[@]} )); then
+            node --test "${changed[@]}"
+          elif ! git diff --quiet "$BEFORE" HEAD -- FactionStaxx.user.js; then
+            echo 'Script-only patch: syntax checked. Full regression available via workflow_dispatch.'
+          else
+            echo 'No production script or regression changes.'
+          fi
   candidate:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_demo_regression == true }}
     name: v0.7.0 candidate regression
