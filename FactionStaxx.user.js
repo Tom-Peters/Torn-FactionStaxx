@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.22
+// @version      0.7.23
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.23: Christmas challenge calendar, personal completion history and provisional date handling.
 // Release 0.7.22: Faction-wide daily practice challenge calendar, competition shortcuts and seasonal regression repairs.
 // Release 0.7.21: Actionable daily Christmas checklist, preparation priorities and consistent daily reward records.
 // Release 0.7.20: Optional snowfall, personal Christmas achievements, local advent prize drafts and API loot valuation.
@@ -74,7 +75,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.22';
+const fsVersion='0.7.23';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -2343,6 +2344,27 @@ function fsChristmasDailyChallenge(context,rewards,sessions){
  const progress=live?values[definition.id]:0;
  return {...definition,day,live,progress,complete:live&&progress>=definition.target};
 }
+
+function fsChristmasChallengeCalendar(context,rewards,sessions){
+ const e=context?.event,now=context?.now,dayMs=86400000;
+ if(!e||!Number.isFinite(now)||!Number.isFinite(e.startMs)||!Number.isFinite(e.endMs)||e.endMs<=e.startMs||!['preparation','awaiting-confirmation','active','ending'].includes(context.phase))return [];
+ const start=Date.parse(fsCtDay(e.startMs)+'T00:00:00Z'),today=Date.parse(fsCtDay(now)+'T00:00:00Z'),last=Date.parse(fsCtDay(e.endMs-1)+'T00:00:00Z');
+ const confirmed=e.confirmed===true,year=new Date(e.startMs).getUTCFullYear();
+ const history=new Map(fsCtRewardHistory(rewards,year,now).map(r=>[r.day,r]));
+ const valid=fsCtSessions(sessions).filter(r=>r.at>=e.startMs&&r.at<e.endMs&&r.at<=now);
+ const out=[];
+ for(let at=start;at<=last&&out.length<62;at+=dayMs){
+  const day=fsCtDay(at),definition=fsChristmasDailyChallenges[Math.round((at-start)/dayMs)%fsChristmasDailyChallenges.length];
+  const state=!confirmed?'provisional':at>today||now<e.startMs?'upcoming':at===today?'today':'past';
+  const recorded=state==='today'||state==='past';
+  const r=history.get(day),daily=fsCtDaily(r,day),rows=valid.filter(x=>fsCtDay(x.at)===day),j=fsCtSummary(rows);
+  const values={coupons:daily.coupons,presents:j.presents,rewards:daily.coupons+[daily.santa,daily.wheel,daily.present].filter(Boolean).length,chests:j.chests,minutes:j.minutes,santa:Number(daily.santa)};
+  const hasRecord=['coupons','rewards','santa'].includes(definition.id)?!!r:rows.length>0;
+  const progress=recorded&&(hasRecord||state==='today')?values[definition.id]:null;
+  out.push({...definition,day,state,progress,complete:progress!==null&&progress>=definition.target});
+ }
+ return out;
+}
 function renderChristmasFactionChallenge(parent,member,context,fresh,show){
  const prefix='factionstaxx-christmas-sessions-v1:'+member+':'+context.event.year;
  const read=(suffix,fallback)=>{try{return JSON.parse(localStorage.getItem(prefix+suffix)||'null')??fallback}catch{return fallback}};
@@ -2357,6 +2379,19 @@ function renderChristmasFactionChallenge(parent,member,context,fresh,show){
   button(challenge.view==='tools'?'Open chest tools':'Open daily rewards & journal',card,()=>{if(fresh())show(challenge.view)}).style.minHeight='44px';
  }else make('p','Challenges begin only when the general event is confirmed open. Check your individual access in Torn.',card,'sx-caption');
  make('p','Same daily challenge for all members (TCT). Your progress is local practice, not verified faction standings, and earns no prizes.',card,'sx-caption');
+
+ const calendar=fsChristmasChallengeCalendar(context,read(':daily',{}),read(':sessions',[]));
+ if(calendar.length){
+  const planned=make('details',null,card);const completed=calendar.filter(d=>d.complete).length,recorded=calendar.filter(d=>d.progress!==null).length;
+  make('summary',calendar.some(d=>d.state==='provisional')?'Preview challenge calendar':'Challenge calendar | '+completed+' completed',planned).style.cssText='cursor:pointer;font-weight:600;min-height:36px';
+  make('p',calendar.some(d=>d.state==='provisional')?'Provisional dates. The schedule follows the confirmed Torn event window once available.':completed+' of '+recorded+' tracked days completed. No entry means no personal record, not a failed challenge.',planned,'sx-caption');
+  for(const d of calendar){
+   const line=make('div',null,planned);line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-top:1px solid #334155;padding:6px 0';
+   const copy=make('div',null,line);make('small',d.day+' TCT'+(d.state==='today'?' | Today':''),copy,'sx-caption');make('strong',d.title,copy).style.display='block';make('div',d.detail,copy,'sx-caption');
+   const label=d.complete?'Completed':d.progress!==null?d.progress+' / '+d.target:d.state==='past'?'Not recorded':d.state==='provisional'?'Planned':'Upcoming';
+   make('span',label,line,d.complete?'sx-good':'sx-caption').style.textAlign='right';
+  }
+ }
  if(allowedFeature('competitions'))button('Christmas competitions & readiness',card,()=>{if(fresh()&&!warWorkspaceActive()&&allowedFeature('competitions')){fsViewState('competition-tab',()=>({tab:'overview',id:null})).tab='christmas';void selectFeature('competitions',true)}}).style.minHeight='44px';
 }
 // END CHRISTMAS DAILY FACTION CHALLENGES
