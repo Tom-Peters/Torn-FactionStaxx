@@ -34,3 +34,10 @@ test('loaned items and invalid quantities cannot inflate stock',()=>{
  assert.throws(()=>fsWarMedicalCounts([{id:66,amount:null}]));
  assert.throws(()=>fsWarMedicalCounts([{id:66,amount:-1}]));
 });
+
+test('drug stock counts separately and never includes other drugs or loaned inventory',()=>{
+ const drugs=fsWarMedicalCounts([{id:206,amount:4},{id:205,amount:3},{id:204,amount:200},{id:205,amount:90,loaned:{id:1}}],['Xanax','Vicodin']);
+ assert.deepEqual(drugs,{Xanax:4,Vicodin:3});
+ assert.throws(()=>fsWarMedicalCounts([{id:206,amount:null}],['Xanax','Vicodin']));
+ assert.deepEqual(fsWarMedicalCounts([],['Xanax','Vicodin']),{Xanax:0,Vicodin:0});
+});
