@@ -1,0 +1,10 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const f=new Function(src.split('// BEGIN CHRISTMAS PERSONALISED ROUTE')[1].split('// END CHRISTMAS PERSONALISED ROUTE')[0]+'return fsChristmasPersonalRoute')();
+const fixture=()=>({rewards:{present:true,coupons:3,wheel:false,santa:true},prep:{done:2,total:4},globes:{next:{id:'a'},rows:[{id:'a',name:'Tree',map:'Map A'},{id:'b',name:'Ship',map:'Map B'},{id:'c',name:'Owned',owned:true},{id:'d',name:'Unavailable',reportedUnavailable:true}]},ornaments:{next:{name:'Upgrade',cost:10},spendable:15,gap:0}});
+test('only unfinished rewards are recommended; resume bookmarked missing globe',()=>{const rows=f('active',fixture(),{b:{checkpoint:'Gate'},c:{inProgress:true},d:{inProgress:true}});assert.deepEqual(rows.map(x=>x.id),['coupons','wheel','speed','globe','journal']);assert.match(rows[3].detail,/Gate/);assert.match(rows[0].detail,/2 left/);});
+test('reserve or unknown balance never generates an affordable purchase suggestion',()=>{const m=fixture();m.ornaments.spendable=0;m.ornaments.gap=10;assert.ok(f('active',m).some(x=>x.id==='budget'));assert.ok(!f('active',m).some(x=>x.id==='speed'));m.ornaments.spendable=null;assert.match(f('active',m).find(x=>x.id==='budget').detail,/Enter your Bucks/);});
+test('preparation and unconfirmed opening have no live reward actions',()=>{for(const phase of ['preparation','awaiting-confirmation'])assert.ok(f(phase,fixture()).every(x=>['prep','speed','globe','budget'].includes(x.id)));assert.deepEqual(f('review',fixture()),[]);});
+test('completed rewards disappear and no extra collection suggestions when fully owned',()=>{const m=fixture();m.rewards={present:true,coupons:5,wheel:true,santa:true};m.globes.rows=[];m.ornaments.next=null;assert.deepEqual(f('active',m).map(x=>x.id),['explore','journal']);});
+test('whole script compiles',()=>assert.doesNotThrow(()=>new Function(src)));

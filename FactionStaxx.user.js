@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.23
+// @version      0.7.24
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.24: Personalised remaining reward route, saved globe checkpoints and reserve-aware upgrade priorities.
 // Release 0.7.23: Christmas challenge calendar, personal completion history and provisional date handling.
 // Release 0.7.22: Faction-wide daily practice challenge calendar, competition shortcuts and seasonal regression repairs.
 // Release 0.7.21: Actionable daily Christmas checklist, preparation priorities and consistent daily reward records.
@@ -75,7 +76,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.23';
+const fsVersion='0.7.24';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -2171,6 +2172,33 @@ function renderChristmasAdvent(parent,year,fresh,show){
 const fsChristmasGuideLocations=Object.freeze([
  ['Present Pick','60, 24'],['Gingerbread Men','68, 28'],['Snowball Shooter','75, 27'],['Hangman','82, 25'],['Spin the Wheel','83, 21'],['Word Fixer','73, 11'],['Typocalypse','70, 4'],['Garland Assemble','76, 6'],['Santa Claws','82, 5'],['Christmas Wreath','97, 6']
 ]);
+// BEGIN CHRISTMAS PERSONALISED ROUTE
+function fsChristmasPersonalRoute(phase,m,bookmarks={}){
+ const active=['active','ending'].includes(phase),rows=[];
+ if(!active&&phase!=='preparation'&&phase!=='awaiting-confirmation')return rows;
+ const add=(id,label,detail,view,url=null)=>rows.push({id,label,detail,view,url});
+ if(active){
+  if(!m.rewards.present)add('present','Pick a Present','Historical official-map location: 60, 24','rewards');
+  if(m.rewards.coupons<5)add('coupons','Collect remaining prize coupons',(5-m.rewards.coupons)+' left. Check the historical games list below; choose qualifying games in Torn.','rewards');
+  if(!m.rewards.wheel)add('wheel','Spin the Wheel','Historical official-map location: 83, 21','rewards');
+  if(!m.rewards.santa)add('santa','Find roaming Santa','Location varies; look while exploring.','rewards');
+  if(!rows.length)add('explore','Daily rewards recorded','Explore for loot or work on your collection.','rewards');
+ }else if(m.prep.done<m.prep.total)add('prep','Complete preparation','Review your remaining preparation checklist.','prep');
+ if(m.ornaments.next&&m.ornaments.spendable!==null&&m.ornaments.gap===0)
+  add('speed','Plan '+m.ornaments.next.name,m.ornaments.next.cost+' Bucks; affordable within your saved reserve. Confirm availability in Torn.','collection');
+ const missing=m.globes.rows.filter(g=>!g.owned&&!g.reportedUnavailable);
+ const saved=missing.find(g=>bookmarks[g.id]?.inProgress||bookmarks[g.id]?.checkpoint);
+ const globe=saved||missing.find(g=>g.id===m.globes.next?.id)||missing[0];
+ if(globe){
+  const checkpoint=bookmarks[globe.id]?.checkpoint;
+  add('globe',(saved?'Resume ':'Plan ')+globe.name+' snow globe',globe.map+(checkpoint?' | Saved checkpoint: '+checkpoint:'')+' | Historical guide; verify current access.','collection',globe.guide||null);
+ }
+ if(m.ornaments.next&&!(m.ornaments.spendable!==null&&m.ornaments.gap===0))
+  add('budget','Plan speed upgrade',m.ornaments.spendable===null?'Enter your Bucks balance and reserve.':'Save '+m.ornaments.gap+' more spendable Bucks for '+m.ornaments.next.name+'.','collection');
+ if(active)add('journal','Record completed exploration','Log actual loot and time after playing.','journal');
+ return rows;
+}
+// END CHRISTMAS PERSONALISED ROUTE
 function renderChristmasDailyGuide(parent,m,context,fresh,show,member,year,openPrep,logSession){
  if(['off-season','review'].includes(context.phase))return;
  const active=['active','ending'].includes(context.phase),card=make('section',null,parent,'sx-card fs-ct-route');
@@ -2220,6 +2248,18 @@ function renderChristmasDailyGuide(parent,m,context,fresh,show,member,year,openP
   const extra=make('div',null,card,'sx-grid');
   button('Log completed loot session',extra,()=>{if(fresh())logSession()}).style.minHeight='44px';
   button('Review collection & upgrades',extra,()=>{if(fresh())show('collection')}).style.minHeight='44px';
+ }
+ const route=make('details',null,card);route.open=true;
+ make('summary',active?'Your remaining route':'Your personal preparation plan',route).style.cssText='cursor:pointer;font-weight:600;min-height:36px';
+ make('p','Priorities use your saved progress. Historical coordinates are a visiting suggestion, not live navigation.',route,'sx-caption');
+ let bookmarks={};try{bookmarks=fsGlobeBookmarks(JSON.parse(localStorage.getItem('factionstaxx-christmas-route-bookmarks-v1:'+member+':'+year)||'null'),year)}catch{}
+ const plan=fsChristmasPersonalRoute(context.phase,m,bookmarks);
+ if(!plan.length)make('p','No outstanding preparation priorities recorded.',route,'sx-caption');
+ for(const [i,step] of plan.entries()){
+  const line=make('div',null,route,'fs-ct-route-line'),copy=make('div',null,line);
+  make('strong',(i+1)+'. '+step.label,copy);make('div',step.detail,copy,'sx-caption');
+  if(step.url)openLink('Historical guide',step.url,copy);
+  button(step.view==='journal'?'Log':step.view==='prep'?'Checklist':'Open',line,()=>{if(!fresh())return;if(step.view==='journal')logSession();else if(step.view==='prep')openPrep();else show(step.view)}).style.minHeight='44px';
  }
  const locations=make('details',null,card);make('summary','Historical official-map locations',locations);
  make('p','Suggested visiting order, not a verified walkable route. Coordinates may change in 2026.',locations,'sx-caption');
