@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.27
+// @version      0.7.28
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.28: Opt-in change-driven event sharing and community completion goals.
 // Release 0.7.27: Optional Christmas event sharing and authorised faction participation dashboard.
 // Release 0.7.26: Server-confirmed event calendar, personal Christmas countdown and generic Event Time display.
 // Release 0.7.25: Event Time display, Christmas top-bar rewards and live manual assistant shortcuts.
@@ -79,7 +80,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.27';
+const fsVersion='0.7.28';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -2290,7 +2291,7 @@ function renderChristmasDailyGuide(parent,m,context,fresh,show,member,year,openP
    if(fsCtDay(live.now)!==m.rewards.day){show('overview');return}
    const next=fsCtRewardChange(read(),key,delta,year,live.now);if(!next)return;
    try{localStorage.setItem(dailyKey,JSON.stringify(next))}catch{notice.textContent='Unable to save on this device.';return}
-   show('overview');
+   fsEventScheduleSync(member,year);show('overview');
   }
   for(const [key,name,detail] of [
    ['santa','Find roaming Santa','Daily gift; location varies'],
@@ -3277,7 +3278,7 @@ function renderSeasonalSessions(parent,fresh){
  function changeDaily(key,delta){
   if(!fresh()||!['active','ending'].includes(fsSeasonalContext().phase))return;
   const live=fsSeasonalContext();if(live.event.year!==context.event.year)return;
-  const archived=fsCtRewardChange(read(dailyKey,{}),key,delta,context.event.year,live.now);if(archived&&save(dailyKey,archived))drawDaily();
+  const archived=fsCtRewardChange(read(dailyKey,{}),key,delta,context.event.year,live.now);if(archived&&save(dailyKey,archived)){fsEventScheduleSync(verified.id,context.event.year);drawDaily();}
  }
  function drawDaily(){
   dayState=fsCtDaily(read(dailyKey,{}),fsCtDay());dayLabel.textContent=dayState.day+' | '+dayState.coupons+'/5 coupons | '+[dayState.santa,dayState.wheel,dayState.present].filter(Boolean).length+'/3 other rewards';
@@ -3513,9 +3514,9 @@ function renderChristmasPersonalWindow(parent,member,year,fresh){
   if(!current())return;
   const next=fsChristmasPersonalWindow({year,start:start.value,end:end.value},year);
   if(!next){notice.textContent='Enter valid December-season UTC times with closing after opening.';return}
-  try{localStorage.setItem(key,JSON.stringify(next));status.textContent=fsChristmasPersonalText(next);notice.textContent='Saved on this device only.'}catch{notice.textContent='Could not save personal times.'}
+  try{localStorage.setItem(key,JSON.stringify(next));status.textContent=fsChristmasPersonalText(next);notice.textContent=fsEventAutoEnabled(member,year)?'Saved locally; automatic sharing queued.':'Saved on this device only.';fsEventScheduleSync(member,year)}catch{notice.textContent='Could not save personal times.'}
  },'sx-primary');
- button('Clear personal times',box,()=>{if(!current())return;try{localStorage.removeItem(key);start.value=end.value='';status.textContent=fsChristmasPersonalText(null);notice.textContent='Cleared.'}catch{notice.textContent='Could not clear personal times.'}});
+ button('Clear personal times',box,()=>{if(!current())return;try{localStorage.removeItem(key);start.value=end.value='';status.textContent=fsChristmasPersonalText(null);notice.textContent='Cleared.';fsEventScheduleSync(member,year)}catch{notice.textContent='Could not clear personal times.'}});
  const guide=make('a','Torn calendar help',box);guide.href='https://wiki.torn.com/wiki/Calendar';guide.target='_blank';guide.rel='noopener noreferrer';
 }
 // BEGIN CHRISTMAS BACKUP
@@ -3675,26 +3676,72 @@ function fsEventMemberLabel(row){
  return row.rewards===8?'Daily complete':row.rewards+'/8 reported';
 }
 // END CHRISTMAS PARTICIPATION
+// Automatic sharing is separately opt-in on this device; no periodic polling.
+const fsEventShareQueue=new Map(),fsEventAutoTimers=new Map(),fsEventAutoSent=new Map();
+function fsEventAutoKey(member,year){return 'factionstaxx-event-auto-v1:'+member+':'+year;}
+function fsEventAutoEnabled(member,year){try{return localStorage.getItem(fsEventAutoKey(member,year))==='1'}catch{return false}}
+function fsEventAutoSet(member,year,on){
+ const key=fsEventAutoKey(member,year);
+ if(!on){clearTimeout(fsEventAutoTimers.get(key));fsEventAutoTimers.delete(key);fsEventAutoSent.delete(key);}
+ try{localStorage.setItem(key,on?'1':'0');return true}catch{return false}
+}
+function fsEventShareCurrent(member,year){
+ return verified?.id===member&&identity?.id===member&&session?.token&&session.expires>Date.now()&&fsSeasonalContext().event.year===year;
+}
+function fsEventShareSerial(member,year,task){
+ const key=fsEventAutoKey(member,year),prior=fsEventShareQueue.get(key)||Promise.resolve();
+ const next=prior.catch(()=>{}).then(task);fsEventShareQueue.set(key,next);
+ const clear=()=>{if(fsEventShareQueue.get(key)===next)fsEventShareQueue.delete(key)};
+ next.then(clear,clear);return next;
+}
+function fsEventCurrentPayload(member,year){
+ const context=fsSeasonalContext(),personal=fsChristmasPersonalRead(member,year);
+ let raw=null;try{raw=JSON.parse(localStorage.getItem('factionstaxx-christmas-sessions-v1:'+member+':'+year+':daily')||'null')}catch{}
+ const progress=raw?.day===fsCtDay(context.now)?fsChristmasStatusProgress(context.now):null;
+ return fsEventSharePayload(context,personal,progress);
+}
+function fsEventScheduleSync(member,year){
+ if(!fsEventShareCurrent(member,year)||!fsEventAutoEnabled(member,year)||warWorkspaceActive())return;
+ const key=fsEventAutoKey(member,year);clearTimeout(fsEventAutoTimers.get(key));
+ fsEventAutoTimers.set(key,setTimeout(()=>{
+  fsEventAutoTimers.delete(key);
+  void fsEventShareSerial(member,year,async()=>{
+   if(!fsEventShareCurrent(member,year)||!fsEventAutoEnabled(member,year)||warWorkspaceActive())return;
+   const auth=session.token,body={...fsEventCurrentPayload(member,year),automatic:true},signature=JSON.stringify([fsCtDay(),body]);
+   if(fsEventAutoSent.get(key)===signature)return;
+   try{
+    const result=await v3('event-participation?year='+year,'PUT',auth,body);
+    if(!fsEventShareCurrent(member,year)||session.token!==auth)return;
+    if(result?.shared===false)fsEventAutoSet(member,year,false);
+    else if(result?.shared===true)fsEventAutoSent.set(key,signature);
+   }catch{/* Keep local records; next actual change or manual update can retry. */}
+  });
+ },1200));
+}
 function renderChristmasParticipation(parent,member,year,fresh){
  const card=make('section',null,parent,'sx-card'),auth=session?.token;
  const live=()=>fresh()&&verified?.id===member&&session?.token===auth&&session.expires>Date.now()&&card.isConnected;
  const route='event-participation?year='+year;
  make('h4','Share my event progress',card).style.margin='0';
- make('p','Optional. Shares your entered event times and daily reward total with authorised leadership and Inner Circle only. No loot values or competition scores. Update manually after collecting rewards.',card,'sx-caption');
+ make('p','Optional. Shares your entered event times and daily reward total with authorised leadership and Inner Circle only. No loot values or competition scores. Enable automatic updates on this device or update manually after collecting rewards.',card,'sx-caption');
  const status=make('p','Select Check shared status to load your record.',card,'sx-caption');status.setAttribute('role','status');
+ const opt=make('label',null,card,'sx-row'),auto=make('input',null,opt);auto.type='checkbox';auto.checked=fsEventAutoEnabled(member,year);make('span','Automatically share changes from this device',opt);
  const controls=make('div',null,card,'sx-grid');let busy=false;
- async function run(method,body){
-  if(!live()||busy)return;busy=true;for(const b of controls.querySelectorAll('button'))b.disabled=true;
+ async function run(method,body,enableAuto=false){
+  if(!live()||busy)return;busy=true;auto.disabled=true;for(const b of controls.querySelectorAll('button'))b.disabled=true;
   try{
-   const result=await v3(route,method,auth,body);
+   const result=await fsEventShareSerial(member,year,()=>{if(!live())throw Error('View closed');return v3(route,method,auth,body)});
    if(!live())return;
+   if(result?.shared===true&&enableAuto){fsEventAutoSet(member,year,true);auto.checked=fsEventAutoEnabled(member,year);}
+   if(result?.shared===false){fsEventAutoSet(member,year,false);auto.checked=false;}
    status.textContent=result?.shared===true?'Shared | last update '+stamp(result.mine?.updated)+' | '+(result.mine?.rewards===null?'No reward count shared':result.mine?.rewards+'/8 rewards'):result?.shared===false?'Not shared.':'No verified sharing response.';
   }catch{if(live())status.textContent='Event sharing service unavailable. No change confirmed.'}
-  finally{busy=false;if(live())for(const b of controls.querySelectorAll('button'))b.disabled=false;}
+  finally{busy=false;if(live()){auto.disabled=false;auto.checked=fsEventAutoEnabled(member,year);for(const b of controls.querySelectorAll('button'))b.disabled=false;}}
  }
+ auto.onchange=()=>{if(!live()||busy){auto.checked=fsEventAutoEnabled(member,year);return;}if(!auto.checked){fsEventAutoSet(member,year,false);status.textContent='Automatic updates off on this device. Existing shared records remain until removed.';return;}auto.disabled=true;void run('PUT',fsEventCurrentPayload(member,year),true);};
  button('Check shared status',controls,()=>void run('GET')).style.minHeight='44px';
- button('Share / update my progress',controls,()=>{if(live())void run('PUT',fsEventSharePayload(fsSeasonalContext(),fsChristmasPersonalRead(member,year),fsChristmasStatusProgress()));}).style.minHeight='44px';
- button('Stop sharing & remove reports',controls,()=>void run('PUT',{share:false})).style.minHeight='44px';
+ button('Share / update my progress',controls,()=>{if(live())void run('PUT',fsEventCurrentPayload(member,year));}).style.minHeight='44px';
+ button('Stop sharing & remove reports',controls,()=>{if(!live())return;fsEventAutoSet(member,year,false);auto.checked=false;void run('PUT',{share:false});}).style.minHeight='44px';
 }
 function renderChristmasLeadership(parent,year,fresh){
  const card=make('section',null,parent,'sx-card'),auth=session?.token,member=verified.id;
@@ -3714,6 +3761,8 @@ function renderChristmasLeadership(parent,year,fresh){
   }
   const track=make('progress',null,content);track.max=Math.max(1,summary.reported);track.value=summary.complete;track.setAttribute('aria-label','Completed among members reporting today');track.style.cssText='width:100%;accent-color:#4ade80';
   make('p',summary.complete+' of '+summary.reported+' reporting members completed today. '+(summary.members-summary.reported)+' members have no report today.',content,'sx-caption');
+  const community=make('section',null,content,'sx-card');make('h4','Community challenge: complete all daily rewards',community).style.margin='0';
+  make('strong',summary.complete+'/'+summary.reported+' reporting members',community);make('p','Optional shared goal, not a mandatory target or competition score.',community,'sx-caption');
   const query=search.value.trim().toLowerCase(),mode=select.value;
   const rows=data.members.filter(r=>String(r.name).toLowerCase().includes(query)&&(mode==='all'||mode==='complete'&&r.rewards===8||mode==='partial'&&r.rewards!==null&&r.rewards<8||mode==='missing'&&r.rewards===null||mode==='window'&&r.window));
   rows.sort((a,b)=>Number(b.rewards!==null)-Number(a.rewards!==null)||(b.rewards??-1)-(a.rewards??-1)||String(a.name).localeCompare(String(b.name)));
@@ -3721,7 +3770,7 @@ function renderChristmasLeadership(parent,year,fresh){
   for(const r of rows){
    const line=make('div',null,content,'sx-card');const top=make('div',null,line,'sx-row');make('strong',r.name,top);make('span',fsEventMemberLabel(r),top,r.rewards===8?'sx-good':'sx-caption');
    if(r.rewards!==null){const bar=make('progress',null,line);bar.max=8;bar.value=r.rewards;bar.style.cssText='width:100%;accent-color:#4ade80';bar.setAttribute('aria-label',r.name+' reward progress');}
-   if(r.window)make('p','Entered window: '+stamp(r.window.startAt)+' to '+stamp(r.window.endAt)+' | '+({within:'Within entered window',upcoming:'Upcoming',finished:'Ended'}[r.window.state]||'Unknown'),line,'sx-caption');
+   if(r.window){const now=Date.now(),countdown=now<r.window.startAt?'Opens in '+warTime(r.window.startAt,now):now<r.window.endAt?'Closes in '+warTime(r.window.endAt,now):'Entered event ended';make('strong',countdown,line);make('p','Entered window: '+stamp(r.window.startAt)+' to '+stamp(r.window.endAt),line,'sx-caption');}
    if(r.updated!==null)make('small','Last shared: '+stamp(r.updated),line,'sx-caption');
   }
  }
@@ -11490,7 +11539,7 @@ if(!fresh())return;
    if(gymWithdrawalPending(identity.id)){make('p','Gym sharing is off locally. Server withdrawal is awaiting confirmation; reconnect to retry.',sync,'sx-warn');button('Retry withdrawal',sync,()=>{lastSessionAttempt=0;void recognize(true)},'sx-primary');}
    button('Erase shared stat history',sync,async()=>{
     if(!fresh()||!confirm('Erase your shared battle-stat history, gym gains, refill flags and competition results, and disconnect? Unpaid prizes remain recorded until paid. Known competition Discord messages will be queued for deletion; unknown or copied messages may remain.'))return;
-    try{await v3('erase','PUT',auth);if(!fresh())return;localStorage.setItem('factionstaxx-gym-consent-'+identity.id,'0');setGymWithdrawalPending(identity.id,false);localStorage.setItem('factionstaxx-resource-consent-'+identity.id,'0');localStorage.setItem('factionstaxx-activity-consent-'+identity.id,'0');await disconnect()}
+    try{fsEventAutoSet(identity.id,fsSeasonalContext().event.year,false);await v3('erase','PUT',auth);if(!fresh())return;localStorage.setItem('factionstaxx-gym-consent-'+identity.id,'0');setGymWithdrawalPending(identity.id,false);localStorage.setItem('factionstaxx-resource-consent-'+identity.id,'0');localStorage.setItem('factionstaxx-activity-consent-'+identity.id,'0');await disconnect()}
     catch(e){if(fresh())make('p','Erase not confirmed: '+String(e.message||'request failed'),sync,'sx-warn')}
    });
    button('Sync now',sync,()=>void recognize(true),'sx-primary');
