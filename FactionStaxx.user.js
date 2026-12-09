@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.13
+// @version      0.7.14
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.14: Actionable blood bank allocation, profile coverage and medical stock refresh.
 // Release 0.7.12: Move dashboard switch to header and medical readiness into Preparation tabs.
 // Release 0.7.11: Dedicated medical workspace and explicit normal dashboard navigation.
 // Release 0.7.10: Expose leadership medical readiness directly in war preparation.
@@ -65,7 +66,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.13';
+const fsVersion='0.7.14';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -4967,7 +4968,8 @@ function fsWarMedicalCounts(rows){
  for(const row of rows){
   const id=Number(row?.id??row?.item?.id??row?.item_id),key=FS_WAR_MEDICAL_IDS[id]||FS_WAR_MEDICAL_NAMES.find(n=>fsWarMedName(n)===fsWarMedName(row?.name??row?.item?.name));
   if(!key){if(!Number.isSafeInteger(id)&&!row?.name&&!row?.item?.name)throw Error('Medical inventory identity unavailable');continue;}
-  const n=Number(row?.amount??row?.quantity);if(!Number.isSafeInteger(n)||n<0)throw Error('Medical quantity unavailable');
+  if(row?.loaned)continue;
+  const amount=row?.amount??row?.quantity;const n=Number(amount);if(amount==null||amount===''||!Number.isSafeInteger(n)||n<0)throw Error('Medical quantity unavailable');
   totals[key]+=n;
  }
  return totals;
@@ -5028,14 +5030,15 @@ function fsMedicalPlan(totals,members,perMember=10){
  const nodes=['s',...FS_WAR_BLOOD_TYPES.map(t=>'d'+t),...FS_WAR_BLOOD_TYPES.map(t=>'p'+t),'z'];
  const cap=new Map(nodes.map(n=>[n,new Map()]));
  const edge=(a,b,c)=>{cap.get(a).set(b,c);cap.get(b).set(a,0);};
- for(const d of FS_WAR_BLOOD_TYPES){edge('s','d'+d,supply[d]);for(const p of FS_WAR_BLOOD_TYPES)if(fsWarBloodCompatible(p,d))edge('d'+d,'p'+p,1000000);}
+ for(const d of [...FS_WAR_BLOOD_TYPES].reverse()){edge('s','d'+d,supply[d]);for(const p of [d,...FS_WAR_BLOOD_TYPES.filter(t=>t!==d)])if(fsWarBloodCompatible(p,d))edge('d'+d,'p'+p,Number.MAX_SAFE_INTEGER);}
  for(const p of FS_WAR_BLOOD_TYPES)edge('p'+p,'z',demand[p]);
  let filled=0;
  for(;;){const seen=new Map([['s',null]]),queue=['s'];for(let i=0;i<queue.length&&!seen.has('z');i++)for(const [v,c] of cap.get(queue[i]))if(c>0&&!seen.has(v)){seen.set(v,queue[i]);queue.push(v);}
   if(!seen.has('z'))break;let amount=Infinity;for(let v='z';v!=='s';v=seen.get(v))amount=Math.min(amount,cap.get(seen.get(v)).get(v));
   for(let v='z';v!=='s';v=seen.get(v)){const u=seen.get(v);cap.get(u).set(v,cap.get(u).get(v)-amount);cap.get(v).set(u,cap.get(v).get(u)+amount);}filled+=amount;
  }
- return {filled,required:Object.values(demand).reduce((a,b)=>a+b,0),shortages:FS_WAR_BLOOD_TYPES.map(t=>({type:t,missing:cap.get('p'+t).get('z')})).filter(r=>r.missing>0)};
+ const coverage=FS_WAR_BLOOD_TYPES.map(t=>({type:t,members:members.filter(m=>m.bloodType===t&&m.iv===true).length,stock:supply[t],target:demand[t],allocated:demand[t]-cap.get('p'+t).get('z'),missing:cap.get('p'+t).get('z'),donors:FS_WAR_BLOOD_TYPES.map(d=>({type:d,quantity:cap.get('p'+t).get('d'+d)||0})).filter(d=>d.quantity>0)}));
+ return {filled,required:Object.values(demand).reduce((a,b)=>a+b,0),coverage,shortages:coverage.filter(r=>r.missing>0).map(({type,missing})=>({type,missing}))};
 }
 function fsRenderWarMedical(host,player,warId,live){
  const auth=session?.token,authorized=()=>live()&&session?.token===auth&&canViewWarMedical(verified);
@@ -5046,7 +5049,7 @@ function fsRenderWarMedical(host,player,warId,live){
  const section=make('section',null,host,'fs-war-prep-armoury');make('h3','Medical readiness · Inner Circle',section);
  const status=make('p','Read faction medical stock and roster.',section,'sx-caption');
  const output=make('div',null,section);
- const controls=make('div',null,section,'sx-tabs');const reload=button('Check medical armoury',controls,()=>void load());link('Open armoury','factions.php?step=your&type=1#/tab=armoury',controls);
+ const controls=make('div',null,section,'sx-tabs');const reload=button('Refresh medical readiness',controls,()=>void load(true));link('Open armoury','factions.php?step=your&type=1#/tab=armoury',controls);
  function draw(){
   if(!authorized()||!section.isConnected)return;output.replaceChildren();reload.disabled=!!c.pending;
   if(!c.data){status.textContent=c.error||'Stock not yet verified. Open this panel and check the armoury.';return;}
@@ -5057,11 +5060,24 @@ function fsRenderWarMedical(host,player,warId,live){
   metric('Blood types reported',members?members.filter(m=>m.bloodType).length+' / '+members.length:'Unknown');
   metric('IV trained',members?members.filter(m=>m.iv===true).length+' / '+members.length:'Unknown');
   metric('Medical profiles',members?members.filter(m=>m.updatedAt).length+' / '+members.length:'Unknown');
+  metric('IV not trained',members?members.filter(m=>m.iv===false).length:'Unknown');
+  metric('IV unknown',members?members.filter(m=>m.iv==null).length:'Unknown');
+  metric('Empty blood bags',totals?totals['Empty Blood Bag']:'Unknown');
   if(totals&&members){
    const plan=fsMedicalPlan(totals,members);make('h3','Provisional war stock targets',output);
    make('p','Planning assumption: 10 blood bags per reported IV-trained member; 10 morphine, 5 first aid kits, 5 small first aid kits and 1 ipecac per roster member. Adjust policy after observing war usage.',output,'sx-caption');
    make('p',plan.filled+' / '+plan.required+' blood bags allocatable without double counting; unknown profiles excluded.',output,plan.filled<plan.required?'sx-warn':'sx-caption');
-   for(const r of plan.shortages)make('p',r.type+' compatible bags short: '+r.missing,output,'sx-warn');
+   const incomplete=members.filter(m=>m.iv==null||m.iv===true&&!FS_WAR_BLOOD_TYPES.includes(m.bloodType)).length;
+   make('p',incomplete?incomplete+' members have incomplete eligibility data; shortages are a minimum, not full faction readiness.':'Eligibility is known for the entire reported roster.',output,incomplete?'sx-warn':'sx-caption');
+   make('h3','Blood bank allocation & shopping list',output);
+   for(const r of plan.coverage){
+    const card=make('div',null,output,'sx-card'),row=make('div',null,card,'sx-row');
+    make('strong',r.type,row);make('span',r.members+' IV trained · '+r.stock+' exact stock',row,'sx-caption');
+    make('p',r.target?r.allocated+' / '+r.target+' allocated · '+(r.missing?'Buy '+r.missing+' '+r.type+' bags':'Target met'):'No known eligible demand',card,r.missing?'sx-warn':r.target?'sx-good':'sx-caption');
+    if(r.target){const bar=make('progress',null,card);bar.max=r.target;bar.value=r.allocated;bar.setAttribute('aria-label',r.type+' allocation');}
+    if(r.donors.length)make('small','Allocated from '+r.donors.map(d=>d.type+' × '+d.quantity).join(', '),card,'sx-caption');
+   }
+   make('p','Empty bags are unfilled and never count toward recovery stock. Ipecac is tracked separately for in-game self-hospitalisation, not recovery.',output,'sx-caption');
    for(const [name,n] of [['Morphine',10],['First Aid Kit',5],['Small First Aid Kit',5],['Ipecac Syrup',1]]){const row=make('div',null,output,'sx-row'),target=n*members.length,missing=Math.max(0,target-totals[name]);make('span',name+' · '+totals[name]+' / '+target,row);make('strong',missing?'Short '+missing:'Target met',row,missing?'sx-warn':'sx-good');}
   }
   make('h3','Armoury stock',output);
@@ -5075,23 +5091,28 @@ function fsRenderWarMedical(host,player,warId,live){
    const n=reported.filter(m=>m.bloodType===type).length;const matching=totals?FS_WAR_BLOOD_TYPES.filter(d=>fsWarBloodCompatible(type,d)).reduce((a,d)=>a+totals['Blood Bag : '+d],0):null;
    const row=make('div',null,output,'sx-row');make('span',type+' · '+n+' known members',row);make('small',matching===null?'Stock unknown':matching+' compatible bags (shared stock)',row,matching===0&&n?'sx-warn':'sx-caption');
   }
-  const missing=make('details',null,output,'fs-war-prep-fold');make('summary','Member medical profiles ('+members.length+')',missing);for(const member of members){const row=make('div',null,missing,'sx-row');make('span',member.name,row);make('strong',(member.bloodType||'Unknown')+' · '+(member.iv===true?'IV trained':member.iv===false?'IV not trained':'IV unknown'),row,member.bloodType&&member.iv===true?'sx-good':'sx-warn');}
+  const missing=make('details',null,output,'fs-war-prep-fold');const needs=members.filter(m=>m.iv==null||m.iv===true&&!FS_WAR_BLOOD_TYPES.includes(m.bloodType));make('summary','Needs medical profile attention ('+needs.length+')',missing);
+  for(const member of needs){const row=make('div',null,missing,'sx-row');link(member.name,'profiles.php?XID='+member.id,row);make('strong',member.iv==null?'Confirm IV education':'Confirm blood type',row,'sx-warn');}
+  const roster=make('details',null,output,'fs-war-prep-fold');make('summary','All member medical profiles ('+members.length+')',roster);
+  for(const member of members){const row=make('div',null,roster,'sx-row');link(member.name,'profiles.php?XID='+member.id,row);make('strong',(member.bloodType||'Unknown')+' · '+(member.iv===true?'IV trained':member.iv===false?'IV not trained':'IV unknown'),row,member.bloodType&&member.iv===true?'sx-good':'sx-caption');}
   make('p','Compatible bag totals overlap; do not add them together. Blood bag use also requires Intravenous Therapy. No items are used automatically.',output,'sx-caption');
  }
- async function load(){
+ async function load(force=false){
   if(!authorized())return;if(c.pending){await c.pending;draw();return;}
-  if(c.data&&Date.now()-c.at<60000){draw();return;}
+  if(!force&&c.data&&Date.now()-c.at<60000){draw();return;}
   reload.disabled=true;status.textContent='Checking faction medical supplies…';
   c.pending=(async()=>{const result=await Promise.allSettled([fsWarMedicalStock(),v3('medical-profile?scope=all','GET',auth),fsOfficialFactionRead(faction,'members')]);if(!authorized())return;
    const totals=result[0].status==='fulfilled'?result[0].value:null;
    const shared=result[1].status==='fulfilled'?result[1].value?.members:null,raw=result[2].status==='fulfilled'?result[2].value?.members:null;
-   const members=Array.isArray(shared)?shared:raw&&typeof raw==='object'?fsOfficialRows(raw).filter(m=>validId(Number(m.id))).map(m=>({id:Number(m.id),name:String(m.name||'#'+m.id),bloodType:null,iv:null})):null;
-   if(totals||members){c.data={totals,members};c.at=Date.now();}
+   const profiles=new Map((Array.isArray(shared)?shared:[]).map(m=>[Number(m.id),m]));
+   const roster=raw&&typeof raw==='object'?fsOfficialRows(raw):Array.isArray(shared)?shared:null;
+   const members=roster?roster.filter(m=>validId(Number(m.id))).map(m=>{const p=profiles.get(Number(m.id));return {id:Number(m.id),name:String(m.name||'#'+m.id),bloodType:FS_WAR_BLOOD_TYPES.includes(p?.bloodType)?p.bloodType:null,iv:typeof p?.iv==='boolean'?p.iv:null,updatedAt:p?.updatedAt??null};}):null;
+   c.data=totals||members?{totals,members}:null;c.at=Date.now();
    c.error=[!totals?'Medical stock unavailable (check API access / cooldown).':'',!members?'Roster unavailable.':'',result[1].status!=='fulfilled'?'Shared profiles unavailable; member data not verified.':''].filter(Boolean).join(' ');
   })();try{await c.pending;}finally{c.pending=null;draw();}
  }
  draw();host.addEventListener('toggle',()=>{if(host.open&&!c.data)void load();});
- if((host.tagName!=='DETAILS'||host.open)&&!c.data)void load();
+ if((host.tagName!=='DETAILS'||host.open)&&(!c.data||Date.now()-c.at>=300000))void load();
 }
 function renderWarTemplateReadiness(parent){
  const box=make('section',null,parent,'sx-card fs-war-template-readiness');
