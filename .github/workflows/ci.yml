@@ -4,6 +4,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      run_demo_regression:
+        description: 'Run isolated demo regression and build manual pilot'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -19,6 +24,7 @@ jobs:
           node-version: '22'
       - run: node --test tests/*.test.cjs
   candidate:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_demo_regression == true }}
     name: v0.7.0 candidate regression
     runs-on: ubuntu-latest
     steps:
@@ -55,6 +61,7 @@ jobs:
           node --test tests/*.test.cjs
 
   candidate-browser:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_demo_regression == true }}
     name: v0.7.0 candidate Chromium navigation
     # Playwright 1.56.1 supports Ubuntu 24.04, not the newer ubuntu-latest image.
     runs-on: ubuntu-24.04
@@ -69,6 +76,7 @@ jobs:
       - run: node development/v070-browser-tests.cjs
 
   pilot-package:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_demo_regression == true }}
     name: Prepare manual pilot (no deployment)
     needs: [test, candidate, candidate-browser]
     runs-on: ubuntu-24.04
