@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.19
+// @version      0.7.20
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.20: Optional snowfall, personal Christmas achievements, local advent prize drafts and API loot valuation.
 // Release 0.7.19: Progressive Christmas theme, advent calendar and daily activity guide.
 // Release 0.7.18: Supply expenditure estimates, member usage, energy can value and daily logistics.
 // Release 0.7.17: War supplies forecast, reserves, energy cans and refill points.
@@ -71,7 +72,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.19';
+const fsVersion='0.7.20';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -186,6 +187,18 @@ style.textContent+=`
 #factionstaxx-root .fs-ct-route-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;border-top:1px solid #334155;padding:6px 0}
 `;
 // END CHRISTMAS FESTIVE SKIN
+// BEGIN CHRISTMAS SNOW SKIN
+style.textContent+=`
+#factionstaxx-root[data-ct-snow] .fs-seasonal-hero{background-image:radial-gradient(circle at 12px 13px,rgba(255,255,255,.5) 1px,transparent 2px),radial-gradient(circle at 36px 29px,rgba(255,255,255,.35) 1px,transparent 2px),linear-gradient(135deg,#163f36,#40252c);background-size:54px 71px,83px 103px,100% 100%;animation:fs-ct-snowfall 10s linear infinite}
+#factionstaxx-status-host[data-ct-snow] .sx-bar{background-image:radial-gradient(circle at 12px 13px,rgba(255,255,255,.45) 1px,transparent 2px),linear-gradient(90deg,#153a2b,#3e232b)!important;background-size:60px 70px,100% 100%;animation:fs-ct-snowbar 12s linear infinite}
+@keyframes fs-ct-snowfall{from{background-position:0 0,0 0,0 0}to{background-position:0 71px,0 103px,0 0}}
+@keyframes fs-ct-snowbar{from{background-position:0 0,0 0}to{background-position:0 70px,0 0}}
+@media(prefers-reduced-motion:reduce){#factionstaxx-root[data-ct-snow] .fs-seasonal-hero,#factionstaxx-status-host[data-ct-snow] .sx-bar{animation:none!important}}
+#factionstaxx-root .fs-ct-achievements{display:grid;gap:6px;padding:10px}
+#factionstaxx-root .fs-ct-achievement{border:1px solid #3e5a59;border-radius:8px;padding:8px;min-width:0}
+#factionstaxx-root .fs-ct-achievement[data-earned=true]{border-color:#d4af37;background:rgba(22,101,52,.22)}
+`;
+// END CHRISTMAS SNOW SKIN
 style.textContent+=`
 #factionstaxx-root .fs-reliability-notice{font-size:11px;line-height:1.35;margin:4px 2px 8px;color:#fbbf24}
 #factionstaxx-status-host .fs-api-retry-mark{font-size:10px;color:#fbbf24;white-space:nowrap}
@@ -2114,6 +2127,7 @@ function fsChristmasFestiveDisabled(){
 function syncChristmasFestive(){
  const day=fsChristmasFestiveDay(Date.now(),allowedFeature('seasonal'),fsChristmasFestiveDisabled());
  for(const node of [root,barHost]){
+  node.toggleAttribute('data-ct-snow',!!day&&fsChristmasSnowEnabled());
   if(!day){if(node.hasAttribute('data-ct-festive')){delete node.dataset.ctFestive;node.style.removeProperty('--fs-ct-glow')}continue}
   if(node.dataset.ctFestive===String(day))continue;
   node.dataset.ctFestive=String(day);node.style.setProperty('--fs-ct-glow',(day/19*.45).toFixed(3));
@@ -2145,6 +2159,9 @@ function renderChristmasAdvent(parent,year,fresh,show){
  const label=make('label',null,card,'sx-row'),pref=make('input',null,label);pref.type='checkbox';pref.checked=fsChristmasFestiveDisabled();
  make('span','Disable festive colours on this device',label);
  pref.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-festive-off',pref.checked?'1':'0')}catch{pref.checked=fsChristmasFestiveDisabled()}syncChristmasFestive()});
+ const snowLabel=make('label',null,card,'sx-row'),snow=make('input',null,snowLabel);snow.type='checkbox';snow.checked=fsChristmasSnowEnabled();
+ make('span','Enable optional snowfall animation',snowLabel);
+ snow.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-snow-on',snow.checked?'1':'0')}catch{snow.checked=fsChristmasSnowEnabled()}syncChristmasFestive()});
  pick(today);
 }
 // Historical official-map positions: https://wiki.torn.com/wiki/Christmas_Town#Games.
@@ -2174,6 +2191,101 @@ function renderChristmasDailyGuide(parent,m,context,fresh,show){
  button('Review collection & upgrades',card,()=>{if(fresh())show('collection')});
 }
 // END CHRISTMAS FESTIVE COUNTDOWN
+// BEGIN CHRISTMAS ACHIEVEMENTS AND LOOT
+function fsChristmasSnowEnabled(){
+ try{return localStorage.getItem('factionstaxx-christmas-snow-on')==='1'}catch{return false}
+}
+function fsChristmasAchievements(m,review){
+ const fullDays=review?.daily?.filter(d=>d.done===8).length??0;
+ const j=review?.sessions??m.journal;
+ return [
+ ['Ready for Christmas','Complete every preparation task',m.prep.done,m.prep.total],
+ ['Globe collector','Record five owned snow globes (all years)',m.globes.owned,5],
+ ['Globe master','Record every historical snow globe (all years)',m.globes.owned,m.globes.total],
+ ['Speed demon','Record all five speed ornaments (all years)',m.ornaments.speed.filter(o=>o.owned).length,5],
+ ['Daily champion','Record all eight daily rewards on one day',fullDays,1],
+ ['Christmas regular','Record seven complete reward days',fullDays,7],
+ ['Present hunter','Record 25 presents this season',j.presents,25],
+ ['Chest explorer','Record 10 opened chests this season',j.chests,10],
+ ['Loot millionaire','Record $10m in estimated loot this season',j.valued?j.value:0,10000000],
+ ['Dedicated explorer','Log 300 minutes this season',j.minutes,300]
+ ].map(([title,description,value,target])=>({title,description,value,target,earned:target>0&&value>=target}));
+}
+function renderChristmasAchievements(parent,m,member,year){
+ const prefix='factionstaxx-christmas-sessions-v1:'+member+':'+year;
+ const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}};
+ const review=fsCtSeasonReview(read(prefix+':sessions',[]),read(prefix+':daily',{}),year);
+ const badges=fsChristmasAchievements(m,review);
+ const card=make('details',null,parent,'sx-card fs-ct-achievements');
+ make('summary','Christmas achievements | '+badges.filter(b=>b.earned).length+'/'+badges.length,card);
+ make('p','Personal badges based on your local records, not verified competition results or faction prizes.',card,'sx-caption');
+ const grid=make('div',null,card,'sx-grid');
+ for(const b of badges){const tile=make('div',null,grid,'fs-ct-achievement');tile.dataset.earned=String(b.earned);
+  make('strong',(b.earned?'\u2605 ':'\u2606 ')+b.title,tile);make('div',b.description,tile,'sx-caption');
+  const p=make('progress',null,tile);p.max=Math.max(1,b.target);p.value=Math.min(b.target,b.value);p.style.cssText='width:100%;accent-color:#d4af37';p.setAttribute('aria-label',b.title+' progress');
+  make('small',b.earned?'Earned':b.value.toLocaleString('en-GB')+' / '+b.target.toLocaleString('en-GB'),tile,'sx-caption');
+ }
+}
+function fsChristmasPrizeDraft(raw,year){
+ if(!raw||raw.year!==year||!Number.isInteger(raw.day)||raw.day<1||raw.day>25)return null;
+ const title=typeof raw.title==='string'?raw.title.trim().slice(0,100):'',reward=typeof raw.reward==='string'?raw.reward.trim().slice(0,160):'';
+ if(!title||!reward)return null;
+ return {year,day:raw.day,title,reward,status:'draft'};
+}
+function renderChristmasPrizeDraft(parent,year,member,fresh){
+ const canManage=()=>fresh()&&verified?.id===member&&(innerCircleMember(verified)||verified?.groups?.includes('leadership'))&&allowedFeature('manage_faction');
+ if(!canManage())return;
+ const key='factionstaxx-christmas-advent-drafts-v1:'+member+':'+year,read=()=>{try{const rows=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(rows)?rows.map(r=>fsChristmasPrizeDraft(r,year)).filter(Boolean).slice(0,25):[]}catch{return []}};
+ const card=make('details',null,parent,'sx-card');make('summary','Leadership: advent prize drafts',card);
+ make('p','Private planning only. Drafts are not published to members, do not reserve faction funds and do not award prizes.',card,'sx-caption');
+ const field=(label,type)=>{const l=make('label',label,card,'sx-field'),input=make('input',null,l);input.type=type;return input};
+ const day=field('December door (1-25)','number');day.min='1';day.max='25';day.value=String(Math.max(1,fsChristmasAdventDay(Date.now(),year)));
+ const title=field('Challenge or gift','text'),reward=field('Proposed cash or item prize','text');title.maxLength=100;reward.maxLength=160;
+ const note=make('p','',card,'sx-caption'),list=make('div',null,card);
+ function draw(){list.replaceChildren();for(const row of read().sort((a,b)=>a.day-b.day)){const line=make('div',null,list,'sx-row');make('span','Dec '+row.day+' | '+row.title+' | '+row.reward,line);button('Edit',line,()=>{if(canManage()){day.value=String(row.day);title.value=row.title;reward.value=row.reward}});button('Remove',line,()=>{if(!canManage())return;try{localStorage.setItem(key,JSON.stringify(read().filter(x=>x.day!==row.day)));draw()}catch{note.textContent='Unable to save draft.'}})}}
+ button('Save local draft',card,()=>{if(!canManage())return;const row=fsChristmasPrizeDraft({year,day:Number(day.value),title:title.value,reward:reward.value},year);if(!row){note.textContent='Enter a valid day, challenge and proposed prize.';return}try{localStorage.setItem(key,JSON.stringify([...read().filter(x=>x.day!==row.day),row]));note.textContent='Saved locally; not published.';draw()}catch{note.textContent='Unable to save draft.'}});
+ draw();
+}
+function fsChristmasMarketCatalog(raw){
+ const items=raw?.items;if(!items||typeof items!=='object'||Array.isArray(items))return [];
+ return Object.entries(items).filter(([id,r])=>/^[1-9][0-9]{0,8}$/.test(id)&&typeof r?.name==='string'&&r.name.trim()).map(([id,r])=>({id:Number(id),name:r.name.trim(),price:Number.isSafeInteger(r.market_value)&&r.market_value>0?r.market_value:null}));
+}
+function fsChristmasLootEstimate(lines,catalog){
+ const byName=new Map(),byId=new Map(catalog.map(x=>[String(x.id),x]));
+ for(const i of catalog){const k=i.name.toLowerCase();byName.set(k,byName.has(k)?null:i)}
+ let total=0,priced=0,unknown=0;const rows=[];
+ for(const line of String(lines??'').split('\n').map(x=>x.trim()).filter(Boolean).slice(0,100)){
+  const match=line.match(/^(\d{1,5})\s*[xX]\s*(.{1,120})$/);if(!match){unknown++;continue}
+  const quantity=Number(match[1]),name=match[2].trim(),item=byId.get(name)||byName.get(name.toLowerCase());
+  if(!quantity||!item||item.price===null||!Number.isSafeInteger(quantity*item.price)||!Number.isSafeInteger(total+quantity*item.price)){unknown++;rows.push({name,quantity,subtotal:null});continue}
+  const subtotal=quantity*item.price;total+=subtotal;priced++;rows.push({name:item.name,quantity,subtotal});
+ }
+ return {total,priced,unknown,rows,complete:priced>0&&unknown===0&&String(lines??'').split('\n').filter(x=>x.trim()).length<=100};
+}
+let fsChristmasPriceCache=null,fsChristmasPricePending=null;
+async function fsChristmasLoadPrices(){
+ if(fsChristmasPriceCache&&Date.now()-fsChristmasPriceCache.at<3600000)return fsChristmasPriceCache;
+ if(!fsChristmasPricePending)fsChristmasPricePending=(async()=>{const raw=await fsReadTornUrl('https://api.torn.com/torn/?selections=items');const items=fsChristmasMarketCatalog(raw);if(!items.length)throw Error('Item market values unavailable');return fsChristmasPriceCache={at:Date.now(),items}})().finally(()=>{fsChristmasPricePending=null});
+ return fsChristmasPricePending;
+}
+function renderChristmasLootValuation(parent,value,fresh){
+ const card=make('details',null,parent,'sx-card');make('summary','Estimate loot from Torn market values',card);
+ make('p','Enter only items collected in this session. One line per item: quantity x exact item name (or item ID). Fetches official market-value estimates; does not read inventory, buy or sell items.',card,'sx-caption');
+ const label=make('label','Collected items',card,'sx-field'),input=make('textarea',null,label);input.rows=4;input.maxLength=12000;input.placeholder='2 x Energy Drink Name\n1 x Item ID';input.style.cssText='width:100%;box-sizing:border-box';
+ const note=make('p','',card,'sx-caption'),result=make('div',null,card);
+ let estimate=null,snapshot=null;
+ function draw(){result.replaceChildren();estimate=snapshot?fsChristmasLootEstimate(input.value,snapshot.items):null;apply.disabled=!estimate?.complete||estimate.total>100000000000;
+  if(!estimate)return;
+  note.textContent='Market estimate: '+estimate.priced+' priced lines, '+estimate.unknown+' unknown or invalid. Prices fetched '+new Date(snapshot.at).toISOString().slice(11,16)+' TCT.';
+  for(const row of estimate.rows){const l=make('div',null,result,'sx-row');make('span',row.quantity+' x '+row.name,l);make('strong',row.subtotal===null?'Unknown':'$'+row.subtotal.toLocaleString('en-GB'),l)}
+  make('strong','Priced total: $'+estimate.total.toLocaleString('en-GB'),result);
+ }
+ const load=button('Calculate from Torn prices',card,async()=>{if(!fresh())return;load.disabled=true;note.textContent='Reading official item prices...';try{snapshot=await fsChristmasLoadPrices();if(fresh())draw()}catch{if(fresh())note.textContent='Prices unavailable. Check API access or enter a manual estimate.'}finally{if(fresh())load.disabled=false}});
+ const apply=button('Use complete estimate for session',card,()=>{if(fresh()&&estimate?.complete&&estimate.total<=100000000000){value.value=String(estimate.total);note.textContent='Estimate copied into the session. Save the session to record it.'}});apply.disabled=true;
+ input.addEventListener('input',()=>{if(fresh()&&snapshot)draw()});
+ return ()=>{input.value='';estimate=null;snapshot=null;result.replaceChildren();note.textContent='';apply.disabled=true;card.open=false;};
+}
+// END CHRISTMAS ACHIEVEMENTS AND LOOT
 // BEGIN CHRISTMAS DASHBOARD HINT
 function fsChristmasHintModel(context,allowed,warActive,feature){
  if(!allowed||warActive||!['objectives','personal','circle_home','manage_faction'].includes(feature))return null;
@@ -2960,6 +3072,7 @@ function renderSeasonalSessions(parent,fresh){
  }
  const map=field('Map name','map','text',80,'Christmas Town'),minutes=field('Minutes played','minutes','number',1440),presents=field('Presents found','presents','number',10000,'0'),chests=field('Chests opened','chests','number',10000,'0'),bucks=field('Bucks earned','bucks','number',100000,'0'),coupons=field('Coupons earned','coupons','number',10000,'0'),value=field('Estimated loot value ($)','value','number',100000000000),cost=field('Session cost ($)','cost','number',100000000000);
  make('p','Leave value or cost blank if unknown. Enter each completed session once; estimated net value is not realised sale profit.',add,'sx-caption');
+ const clearValuation=renderChristmasLootValuation(add,value,fresh);
  const inputs={map,minutes,presents,chests,bucks,coupons,value,cost};
  function drawShortcuts(){
   shortcuts.replaceChildren();
@@ -2981,12 +3094,12 @@ function renderSeasonalSessions(parent,fresh){
  drawShortcuts();
  function resetEditor(){
   editing=null;addTitle.textContent='Log completed session';saveButton.textContent='Save session';cancel.hidden=true;
-  minutes.value=value.value=cost.value='';presents.value=chests.value=bucks.value=coupons.value='0';add.open=false;
+  minutes.value=value.value=cost.value='';presents.value=chests.value=bucks.value=coupons.value='0';clearValuation();add.open=false;
  }
  function editSession(row){
   if(!fresh())return;
   if(editing&&editing.id!==row.id&&!window.confirm('Discard the unsaved session correction?'))return;
-  editing=row;for(const [key,input] of Object.entries(inputs))input.value=row[key]??'';
+  editing=row;clearValuation();for(const [key,input] of Object.entries(inputs))input.value=row[key]??'';
   addTitle.textContent='Correct session | '+fsCtDay(row.at);saveButton.textContent='Save correction';cancel.hidden=false;add.open=true;
   add.scrollIntoView({block:'nearest'});map.focus({preventScroll:true});
  }
@@ -3352,6 +3465,8 @@ function renderSeasonalPreparation(parent,fresh){
    section.replaceChildren();const m=fsChristmasOverviewData(member,year);
    const overviewFresh=()=>current()&&selected==='overview';
    renderChristmasAdvent(section,year,overviewFresh,show);
+   renderChristmasAchievements(section,m,member,year);
+   renderChristmasPrizeDraft(section,year,member,overviewFresh);
    renderChristmasDailyGuide(section,m,fsSeasonalContext(),overviewFresh,show);
    const priorities=make('section',null,section,'sx-card fs-seasonal-priorities');priorities.style.cssText='display:grid;gap:6px;padding:10px';
    function drawPriorities(){
