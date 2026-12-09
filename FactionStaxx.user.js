@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.25
+// @version      0.7.26
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.26: Server-confirmed event calendar, personal Christmas countdown and generic Event Time display.
 // Release 0.7.25: Event Time display, Christmas top-bar rewards and live manual assistant shortcuts.
 // Release 0.7.24: Personalised remaining reward route, saved globe checkpoints and reserve-aware upgrade priorities.
 // Release 0.7.23: Christmas challenge calendar, personal completion history and provisional date handling.
@@ -77,7 +78,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.25';
+const fsVersion='0.7.26';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -278,7 +279,7 @@ const fsChristmasJump=button('Christmas',fsCombatControls,()=>fsOpenChristmasSta
 fsCombatControls.hidden=true;
 function fsSyncStatusShortcuts(){
  if(barResuming)return;
- const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),event=allowed&&!war?fsChristmasDisplayMode():null,training=allowed&&!war&&event!=='event'&&['training','peace','recovery'].includes(verified?.war?.phase);
+ const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),event=allowed&&!war?fsChristmasDisplayMode():null,other=allowed&&!war?fsOtherActiveEvent():null,training=allowed&&!war&&event!=='event'&&!other&&['training','peace','recovery'].includes(verified?.war?.phase);
  fsCombatControls.hidden=!allowed;
  fsNativeToggle.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;
  fsFFToggle.hidden=!allowed;
@@ -643,7 +644,7 @@ function fsGymReadingFor(owner,now){
  return g?.owner===owner&&Number.isFinite(g.at)&&g.at<=now&&now-g.at<600000&&Number.isSafeInteger(g.cost)&&g.cost>0?g:null;
 }
 async function fsRefreshGymReading(now){
- if(!statusBarAllowed()||!verified.permissions.includes('personal')||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||!['training','peace'].includes(verified.war?.phase))return;
+ if(!statusBarAllowed()||!verified.permissions.includes('personal')||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||fsOtherActiveEvent(now)||!['training','peace'].includes(verified.war?.phase))return;
  const owner=identity.id,epoch=connectionEpoch,reading=fsGymReadingFor(owner,now),onGym=location.pathname==='/gym.php';
  const interval=onGym?60000:300000;
  if(fsGymRequest||reading&&now-reading.at<interval||fsGymAttempt.owner===owner&&now-fsGymAttempt.at<60000)return;
@@ -686,7 +687,7 @@ function paintStatusBar(){
  if(barHost.hidden||document.hidden)return;
  syncChristmasFestive();
  const now=Date.now(),phase=verified?.war?.phase||'unknown',reset=tctResetAt(now);
- const mode=warMode(verified?.war,now),eventMode=fsChristmasDisplayMode(now);fsStatusLayoutPhase(mode,eventMode==='event'?'event':phase);fsSyncStatusShortcuts();if(['preparing','stacking','war'].includes(mode)){paintWarBar(mode,now);fsRememberStatusLayout(now);return}
+ const mode=warMode(verified?.war,now),eventMode=fsChristmasDisplayMode(now),otherEvent=fsOtherActiveEvent(now);fsStatusLayoutPhase(mode,eventMode==='event'||otherEvent?'event':phase);fsSyncStatusShortcuts();if(['preparing','stacking','war'].includes(mode)){paintWarBar(mode,now);fsRememberStatusLayout(now);return}
  restoreNormalBar();
  // Restore ordinary labels after leaving event time without a war transition.
  setWarBarCell('objectives','Objectives',barValues.objectives.textContent);
@@ -702,7 +703,7 @@ function paintStatusBar(){
  barValues.objectives.parentElement.hidden=hidePausedObjectives;barData.classList.toggle('fs-no-objectives',hidePausedObjectives);
  barValues.objectives.textContent=progress?.text||'\u2014';barValues.objectives.style.color=progress?.remaining===0?'#4ade80':'#38bdf8';
  barValues.reset.textContent=countdownText(reset,now).slice(0,5);
- if(eventMode==='event'){barTrainCell.hidden=true;barData.classList.remove('fs-has-trains');}else fsPaintGymTrains(now,phase);
+ if(eventMode==='event'||otherEvent){barTrainCell.hidden=true;barData.classList.remove('fs-has-trains');}else fsPaintGymTrains(now,phase);
  const comp=allowedFeature('competitions')?competitionBarSummary(barCompetition,now):null;
  barCompCell.hidden=!comp;barData.classList.toggle('fs-has-comp',!!comp);
  if(comp){barValues.competition.textContent=comp.text;barValues.competition.style.color=comp.color;barCompCell.title=comp.title;barCompCell.setAttribute('aria-label',comp.title+'; open competitions');}
@@ -713,10 +714,13 @@ function paintStatusBar(){
  if(eventMode==='event'){
   const context=fsSeasonalContext(now),p=fsChristmasStatusProgress(now);
   barText.textContent='Event Time';barText.style.color='#a7f3d0';
-  barPlan.textContent='Christmas Town | '+fsSeasonalTiming(context);barPlan.style.color='#fbbf24';
+  barPlan.textContent='Christmas Town | '+fsChristmasIndividualTiming(context);barPlan.style.color='#fbbf24';
   setWarBarCell('objectives','Christmas rewards',p.done+'/8');
   barValues.objectives.style.color=p.complete?'#4ade80':'#fbbf24';barData.classList.remove('fs-no-objectives');
   barHint.textContent=(p.complete?'Daily rewards recorded | ':'Next: ')+p.next;
+ }else if(otherEvent){
+  barText.textContent='Event Time';barText.style.color='#a7f3d0';barPlan.textContent=otherEvent.name+' | '+fsEventDateLabel(otherEvent);barPlan.style.color='#fbbf24';
+  setWarBarCell('objectives','Daily objectives','Paused');barValues.objectives.style.color='#a7f3d0';barData.classList.remove('fs-no-objectives');barHint.textContent='Normal training targets paused. Check your event details in Torn.';
  }else if(eventMode==='preview'){
   const context=fsSeasonalContext(now);
   barHint.textContent='Christmas Town | '+fsSeasonalTiming(context)+(barHint.textContent?' | '+barHint.textContent:'');
@@ -759,8 +763,8 @@ function open(v){
  if(v)closeChristmasManualOverlay();else syncChristmasManualOverlay();
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();fsUiBack()}});
-const phaseName=p=>({training:'Training',peace:'Peacetime',preparation:'War preparation',war:'Ranked war',recovery:'Recovery',unknown:'Unknown'})[p]||'Unknown';
-const phaseColor=p=>({training:'#4ade80',peace:'#38bdf8',preparation:'#60a5fa',stacking:'#fbbf24',war:'#f87171',recovery:'#a78bfa',unknown:'#94a3b8'})[p]||'#94a3b8';
+const phaseName=p=>({event:'Event Time',training:'Training',peace:'Peacetime',preparation:'War preparation',war:'Ranked war',recovery:'Recovery',unknown:'Unknown'})[p]||'Unknown';
+const phaseColor=p=>({event:'#a7f3d0',training:'#4ade80',peace:'#38bdf8',preparation:'#60a5fa',stacking:'#fbbf24',war:'#f87171',recovery:'#a78bfa',unknown:'#94a3b8'})[p]||'#94a3b8';
 function phaseCountdown(next,now=Date.now()){
  if(!next||!Number.isFinite(next.at)||next.at<=now)return '';
  const minutes=Math.ceil((next.at-now)/60000),days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60),mins=minutes%60;
@@ -2084,6 +2088,24 @@ function createSeasonalEngine(){
 // END SEASONAL ENGINE
 const fsSeasonalEngine=createSeasonalEngine();
 const fsConfirmedChristmasWindows=Object.freeze({});
+function fsOfficialChristmasWindow(year){
+ const rows=Array.isArray(verified?.eventCalendar)?verified.eventCalendar:[];
+ const w=rows.find(w=>w?.id==='christmas'&&w.confirmed===true&&Number.isSafeInteger(w.startAt)&&Number.isSafeInteger(w.endAt)&&w.startAt>=Date.UTC(year,11,1)&&w.startAt<Date.UTC(year+1,0,1)&&w.endAt<=Date.UTC(year+1,0,15)&&w.endAt-w.startAt>=86400000);
+ if(!w)return fsConfirmedChristmasWindows[year];
+ return {start:new Date(w.startAt).toISOString().replace('.000Z','Z'),end:new Date(w.endAt).toISOString().replace('.000Z','Z')};
+}
+function fsOtherActiveEvent(now=Date.now(),w=verified?.war){
+ if(!fsCombatAllowed()||!['training','peace','recovery'].includes(w?.phase)||['preparing','stacking','war'].includes(warMode(w,now)))return null;
+ const rows=Array.isArray(verified?.eventCalendar)?verified.eventCalendar:[];
+ return rows.find(e=>e?.id!=='christmas'&&e.confirmed===true&&typeof e.name==='string'&&e.name.length<=60&&Number.isSafeInteger(e.startAt)&&Number.isSafeInteger(e.endAt)&&e.startAt<=now&&now<e.endAt)||null;
+}
+function fsEventDateLabel(e){
+ return new Date(e.startAt).toISOString().slice(0,10)+' to '+new Date(e.endAt-1).toISOString().slice(0,10)+' TCT';
+}
+function fsChristmasIndividualTiming(context){
+ const personal=fsChristmasPersonalRead(verified.id,context.event.year);
+ return personal?fsChristmasPersonalText(personal,context.now):'Check your personal event times in Torn';
+}
 const fsSeasonalObjectives=Object.freeze([
  {id:'review-guide',label:'Review Christmas Town rules and guide'},
  {id:'review-globes',label:'Review missing snow globes'},
@@ -2092,8 +2114,8 @@ const fsSeasonalObjectives=Object.freeze([
 ]);
 function fsSeasonalContext(now=Date.now()){
  const year=new Date(now).getUTCFullYear();
- const prior=fsSeasonalEngine.christmasTown(year-1,fsConfirmedChristmasWindows[year-1]);
- const current=fsSeasonalEngine.christmasTown(year,fsConfirmedChristmasWindows[year]);
+ const prior=fsSeasonalEngine.christmasTown(year-1,fsOfficialChristmasWindow(year-1));
+ const current=fsSeasonalEngine.christmasTown(year,fsOfficialChristmasWindow(year));
  const event=fsSeasonalEngine.phase(prior,now)!=='off-season'?prior:current;
  return {event,phase:fsSeasonalEngine.phase(event,now),now};
 }
@@ -4664,7 +4686,7 @@ function fsUiAllowed(k){
  return allowedFeature(k);
 }
 function fsUiPhaseKey(w=verified?.war){
- return [w?.warId??'',w?.opponentId??'',w?.phase??'unknown',warMode(w),fsChristmasDisplayMode(Date.now(),w)??''].join(':');
+ return [w?.warId??'',w?.opponentId??'',w?.phase??'unknown',warMode(w),fsChristmasDisplayMode(Date.now(),w)??'',fsOtherActiveEvent(Date.now(),w)?.id??''].join(':');
 }
 function fsUiWarContext(w=verified?.war){
  return [w?.warId??'',w?.opponentId??'',warMode(w)].join(':');
@@ -4682,7 +4704,7 @@ function fsUiLanding(prior){
  return {key:fsUiAllowed('@war')&&!(fsUiDashboardChoice?.context===context&&fsUiDashboardChoice.key==='@home')?'@war':'@home'};
 }
 function fsUiPhaseLabel(w=verified?.war){
- const mode=warMode(w);return mode==='preparing'?'War preparation':mode==='stacking'?'War stacking':mode==='war'?'Ranked war':fsChristmasDisplayMode(Date.now(),w)==='event'?'Event Time':phaseName(w?.phase);
+ const mode=warMode(w);return mode==='preparing'?'War preparation':mode==='stacking'?'War stacking':mode==='war'?'Ranked war':(fsChristmasDisplayMode(Date.now(),w)==='event'||fsOtherActiveEvent(Date.now(),w))?'Event Time':phaseName(w?.phase);
 }
 function fsUiCloseOverlay(restoreFocus=true){if(!fsUiOverlay)return false;const target=fsUiOverlayReturn;fsUiOverlay.remove();fsUiOverlay=null;fsUiOverlayReturn=null;if(restoreFocus&&target?.isConnected&&!panel.hidden)target.focus?.({preventScroll:true});return true;}
 function fsUiReset(){fsUiActionCache.clear();fsUiActionPending.clear();fsUiRoute=null;fsUiStack=[];fsUiRecent=[];fsUiIndex.clear();fsUiIndexScans.clear();fsUiOwner=null;fsUiPhaseSeen=null;fsUiSerial++;fsUiCloseOverlay(false);}
@@ -5085,7 +5107,7 @@ function fsUiPhaseTiming(w=verified?.war,now=Date.now()){
  const mode=warMode(w,now);
  if((mode==='preparing'||mode==='stacking')&&Number.isFinite(w.startAt))return w.startAt>now?'War starts in '+warTime(w.startAt,now):'Scheduled start passed; awaiting verified phase';
  if(mode==='war')return 'Active ranked war'+(w.opponentName?' / '+w.opponentName:'');
- const eventMode=fsChristmasDisplayMode(now,w);if(eventMode)return 'Christmas Town | '+fsSeasonalTiming(fsSeasonalContext(now))+(eventMode==='preview'?' | Normal faction plan remains in effect':'');
+ const eventMode=fsChristmasDisplayMode(now,w),other=fsOtherActiveEvent(now,w);if(eventMode==='event')return 'Christmas Town | '+fsChristmasIndividualTiming(fsSeasonalContext(now));if(other)return other.name+' | '+fsEventDateLabel(other);if(eventMode==='preview')return 'Christmas Town | '+fsSeasonalTiming(fsSeasonalContext(now))+' | Normal faction plan remains in effect';
  return phaseCountdown(w?.next,now)||'No scheduled phase change verified';
 }
 function fsUiTickPhase(){
@@ -5103,7 +5125,7 @@ function fsUiTickPhase(){
 function fsUiDrawHome(){
  featureBody.replaceChildren();
  const h=make('div',null,featureBody,'fs-ui-home-summary');
- const phase=make('strong',fsUiPhaseLabel(),h,'fs-ui-phase-label');phase.style.color=fsChristmasDisplayMode()==='event'?'#a7f3d0':phaseColor(warMode(verified.war)==='stacking'?'stacking':verified.war?.phase);
+ const phase=make('strong',fsUiPhaseLabel(),h,'fs-ui-phase-label');phase.style.color=fsChristmasDisplayMode()==='event'||fsOtherActiveEvent()?'#a7f3d0':phaseColor(warMode(verified.war)==='stacking'?'stacking':verified.war?.phase);
  const timing=make('p',fsUiPhaseTiming(),h,'sx-caption');timing.dataset.fsUiPhaseTiming='1';
  if(fsChristmasDisplayMode()==='event'){
   const p=fsChristmasStatusProgress();button('Christmas Town | '+p.done+'/8 rewards | '+p.next,h,()=>fsOpenChristmasStatus()).style.minHeight='44px';
