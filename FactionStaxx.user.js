@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.17
+// @version      0.7.18
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.18: Supply expenditure estimates, member usage, energy can value and daily logistics.
 // Release 0.7.17: War supplies forecast, reserves, energy cans and refill points.
 // Release 0.7.16: Xanax and Vicodin readiness, shared targets and shortage alerts.
 // Release 0.7.15: Shared medical targets, cost estimates and shortage alerts.
@@ -69,7 +70,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.17';
+const fsVersion='0.7.18';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -5123,6 +5124,43 @@ function fsRenderWarMedical(host,player,warId,live){
     const card=make('div',null,output,'sx-card');make('strong',name,card);const stock=totals?.[name],target=members?policy[k]*members.length:null;
     make('p',Number.isSafeInteger(stock)?stock+' in armoury'+(target===null?'':' · base target '+target):'Stock unknown',card,'sx-caption');
    }
+  }
+  const log=overview?.logistics;
+  if(log){
+   make('h3','Faction logistics · last 7 completed TCT days',output);
+   make('p','Official faction armoury records include members regardless of script installation. Values are current market replacement estimates, not actual cash expenditure. Partial days are recorded minimums.',output,'sx-caption');
+   const logisticsGrid=make('div',null,output,'sx-grid'),money=n=>'$'+Math.round(n).toLocaleString('en-GB');
+   for(const [label,value] of [['Estimated supplies consumed',log.priceAt?money(log.cost):'Prices unavailable'],['Points used',log.points.toLocaleString('en-GB')],['Recorded consumers',log.players.length],['Complete days',log.completeDays+' / '+log.totalDays]]){
+    const tile=make('div',null,logisticsGrid,'sx-card');make('small',label,tile,'sx-caption');make('strong',String(value),tile,'sx-number');
+   }
+   if(log.unpriced)make('p',log.unpriced+' units have no reliable market price; the estimate excludes their value.',output,'sx-warn');
+   const history=make('details',null,output,'fs-war-prep-fold');make('summary','Daily expenditure estimates',history);
+   for(const d of [...log.daily].reverse()){
+    const row=make('div',null,history,'sx-row');make('span',new Date(d.day*1000).toISOString().slice(0,10)+' · '+(d.complete?'Complete':'Partial')+' · '+d.quantity+' units',row,'sx-caption');make('strong',log.priceAt?money(d.cost)+(d.unpriced?' + unknown':''):'Price unknown',row);
+   }
+   const items=make('details',null,output,'fs-war-prep-fold');make('summary','Supply usage by item',items);
+   for(const x of log.items){const row=make('div',null,items,'sx-row');make('span',x.name+' × '+x.quantity,row);make('strong',log.priceAt?money(x.cost)+(x.unpriced?' + unknown':''):'Price unknown',row);}
+   const people=make('details',null,output,'fs-war-prep-fold');make('summary','Member supply usage · '+log.players.length+' recorded consumers',people);
+   make('p','Ranked by priced replacement value. No log evidence is not proof of zero usage; personal supplies are excluded.',people,'sx-caption');
+   const sort=make('select',null,people);for(const [label,value] of [['Replacement value','cost'],['Units consumed','quantity'],['Points used','points']]){const o=make('option',label,sort);o.value=value;}
+   const membersList=make('div',null,people);const drawConsumers=()=>{
+    membersList.replaceChildren();
+    const sorted=[...log.players].sort((a,b)=>b[sort.value||'cost']-a[sort.value||'cost']||a.id-b.id);
+    for(const [i,m] of sorted.entries()){
+     const details=make('details',null,membersList,'fs-war-prep-fold');make('summary',(i+1)+'. '+m.name+' · '+m.quantity+' units · '+(log.priceAt?money(m.cost)+(m.unpriced?' + unknown':''):'Price unknown'),details);
+     link('Open Torn profile','https://www.torn.com/profiles.php?XID='+m.id,details);
+     make('p',m.points+' faction points used',details,'sx-caption');
+     for(const x of m.items){const row=make('div',null,details,'sx-row');make('span',x.name+' × '+x.quantity,row);make('strong',log.priceAt?money(x.cost)+(x.unpriced?' + unknown':''):'Price unknown',row);}
+    }
+    if(!sorted.length)make('p','No recorded supply consumption in the available history.',membersList,'sx-caption');
+   };sort.addEventListener('change',drawConsumers);drawConsumers();
+   make('h3','Energy can purchase value',output);
+   make('p','Sorted by market cost per base energy. Does not include faction perks, booster cooldown, fees or live listing availability.',output,'sx-caption');
+   const ranked=log.canValue||[];
+   for(const [i,c] of ranked.entries()){
+    const row=make('div',null,output,'sx-row');make('span',c.name+' · '+c.energy+' E'+(i===0&&c.costPerEnergy!==null?' · Best value':''),row);make('strong',c.costPerEnergy===null?'Price unavailable':money(c.costPerEnergy)+'/E · '+money(c.price),row,i===0&&c.costPerEnergy!==null?'sx-good':'');
+   }
+   if(log.priceAt)make('p','Market values checked '+fsWarLocalTime(log.priceAt),output,'sx-caption');
   }
   if(totals&&members){
    const plan=fsMedicalPlan(totals,members,policy.blood);make('h3','War stock targets',output);
