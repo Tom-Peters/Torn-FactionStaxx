@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.21
+// @version      0.7.22
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.22: Faction-wide daily practice challenge calendar, competition shortcuts and seasonal regression repairs.
 // Release 0.7.21: Actionable daily Christmas checklist, preparation priorities and consistent daily reward records.
 // Release 0.7.20: Optional snowfall, personal Christmas achievements, local advent prize drafts and API loot valuation.
 // Release 0.7.19: Progressive Christmas theme, advent calendar and daily activity guide.
@@ -73,7 +74,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.21';
+const fsVersion='0.7.22';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -2208,10 +2209,10 @@ function renderChristmasDailyGuide(parent,m,context,fresh,show,member,year,openP
    const controls=make('div',null,line,'sx-row');
    if(key==='coupons'){
     make('strong',m.rewards.coupons+'/5',copy);
-    const minus=button('−',controls,()=>change(key,-1)),plus=button('+',controls,()=>change(key,1));
+    const minus=button('\u2212',controls,()=>change(key,-1)),plus=button('+',controls,()=>change(key,1));
     minus.setAttribute('aria-label','Remove recorded coupon');plus.setAttribute('aria-label','Add recorded coupon');minus.disabled=m.rewards.coupons===0;plus.disabled=m.rewards.coupons===5;minus.style.minHeight=plus.style.minHeight='44px';
    }else{
-    const done=m.rewards[key],b=button(done?'Done ✓':'Mark done',controls,()=>change(key));b.setAttribute('aria-pressed',String(done));b.setAttribute('aria-label',name+(done?' — undo completion':' — mark complete'));b.style.cssText='min-height:44px;white-space:normal;'+(done?'border-color:#4ade80;background:#193e36;':'');
+    const done=m.rewards[key],b=button(done?'Done \u2713':'Mark done',controls,()=>change(key));b.setAttribute('aria-pressed',String(done));b.setAttribute('aria-label',name+(done?' \u2014 undo completion':' \u2014 mark complete'));b.style.cssText='min-height:44px;white-space:normal;'+(done?'border-color:#4ade80;background:#193e36;':'');
    }
   }
   openLink('Open Christmas Town','https://www.torn.com/christmas_town.php');
@@ -2320,6 +2321,45 @@ function renderChristmasLootValuation(parent,value,fresh){
  return ()=>{input.value='';estimate=null;snapshot=null;result.replaceChildren();note.textContent='';apply.disabled=true;card.open=false;};
 }
 // END CHRISTMAS ACHIEVEMENTS AND LOOT
+// BEGIN CHRISTMAS DAILY FACTION CHALLENGES
+// A common TCT calendar; all progress is personal, manual and never submitted as competition evidence.
+const fsChristmasDailyChallenges=Object.freeze([
+ {id:'coupons',title:'Coupon collector',target:5,detail:'Collect all five daily prize coupons.',view:'rewards'},
+ {id:'presents',title:'Present patrol',target:5,detail:'Find and log five presents from completed sessions.',view:'rewards'},
+ {id:'rewards',title:'Daily champion',target:8,detail:'Record all eight daily rewards.',view:'rewards'},
+ {id:'chests',title:'Chest explorer',target:1,detail:'Open and log one chest using your own observations.',view:'tools'},
+ {id:'minutes',title:'Festive explorer',target:30,detail:'Explore a map and log 30 minutes of completed play.',view:'rewards'},
+ {id:'santa',title:'Santa search',target:1,detail:'Find roaming Santa and collect the daily gift.',view:'rewards'},
+ {id:'presents',title:'Gift hunter',target:10,detail:'Find and log ten presents from completed sessions.',view:'rewards'}
+]);
+function fsChristmasDailyChallenge(context,rewards,sessions){
+ if(!context?.event||!['preparation','awaiting-confirmation','active','ending'].includes(context.phase)||!Number.isFinite(context.now)||!Number.isFinite(context.event.startMs))return null;
+ const start=new Date(context.event.startMs),today=new Date(context.now);
+ const index=Math.max(0,Math.floor((Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate())-Date.UTC(start.getUTCFullYear(),start.getUTCMonth(),start.getUTCDate()))/86400000));
+ const live=['active','ending'].includes(context.phase)&&context.event.confirmed===true;
+ const day=fsCtDay(context.now),definition=fsChristmasDailyChallenges[index%fsChristmasDailyChallenges.length];
+ const r=fsCtDaily(rewards,day),j=fsCtSummary(fsCtJournalFilter(sessions,'today','',context.now));
+ const values={coupons:r.coupons,presents:j.presents,rewards:r.coupons+[r.santa,r.wheel,r.present].filter(Boolean).length,chests:j.chests,minutes:j.minutes,santa:Number(r.santa)};
+ const progress=live?values[definition.id]:0;
+ return {...definition,day,live,progress,complete:live&&progress>=definition.target};
+}
+function renderChristmasFactionChallenge(parent,member,context,fresh,show){
+ const prefix='factionstaxx-christmas-sessions-v1:'+member+':'+context.event.year;
+ const read=(suffix,fallback)=>{try{return JSON.parse(localStorage.getItem(prefix+suffix)||'null')??fallback}catch{return fallback}};
+ const challenge=fsChristmasDailyChallenge(context,read(':daily',{}),read(':sessions',[]));if(!challenge)return;
+ const card=make('section',null,parent,'sx-card fs-ct-faction-challenge');card.style.cssText='display:grid;gap:8px;border:1px solid #477e70;border-radius:12px;padding:10px';
+ make('h4','Syndicate daily challenge',card).style.margin='0';
+ make('strong',challenge.live?challenge.title:'Opening-day preview: '+fsChristmasDailyChallenges[0].title,card);
+ make('p',challenge.live?challenge.detail:fsChristmasDailyChallenges[0].detail,card,'sx-caption');
+ if(challenge.live){
+  make('strong',challenge.progress+' / '+challenge.target+(challenge.complete?' | Completed':''),card,challenge.complete?'sx-good':'');
+  const p=make('progress',null,card);p.max=challenge.target;p.value=Math.min(challenge.progress,challenge.target);p.setAttribute('aria-label','Personal practice challenge progress');p.style.cssText='width:100%;accent-color:#4ade80';
+  button(challenge.view==='tools'?'Open chest tools':'Open daily rewards & journal',card,()=>{if(fresh())show(challenge.view)}).style.minHeight='44px';
+ }else make('p','Challenges begin only when the general event is confirmed open. Check your individual access in Torn.',card,'sx-caption');
+ make('p','Same daily challenge for all members (TCT). Your progress is local practice, not verified faction standings, and earns no prizes.',card,'sx-caption');
+ if(allowedFeature('competitions'))button('Christmas competitions & readiness',card,()=>{if(fresh()&&!warWorkspaceActive()&&allowedFeature('competitions')){fsViewState('competition-tab',()=>({tab:'overview',id:null})).tab='christmas';void selectFeature('competitions',true)}}).style.minHeight='44px';
+}
+// END CHRISTMAS DAILY FACTION CHALLENGES
 // BEGIN CHRISTMAS DASHBOARD HINT
 function fsChristmasHintModel(context,allowed,warActive,feature){
  if(!allowed||warActive||!['objectives','personal','circle_home','manage_faction'].includes(feature))return null;
@@ -3510,6 +3550,7 @@ function renderSeasonalPreparation(parent,fresh){
    const overviewFresh=()=>current()&&selected==='overview';
    renderChristmasAdvent(section,year,overviewFresh,show);
    renderChristmasDailyGuide(section,m,fsSeasonalContext(),overviewFresh,show,member,year,()=>{if(overviewFresh()){prep.open=true;prep.scrollIntoView({block:'nearest'})}},()=>{if(overviewFresh()){show('rewards');views.get('rewards')?.dispatchEvent(new Event('fs:ct-open-session'))}});
+   renderChristmasFactionChallenge(section,member,fsSeasonalContext(),overviewFresh,show);
    renderChristmasAchievements(section,m,member,year);
    renderChristmasPrizeDraft(section,year,member,overviewFresh);
    const priorities=make('section',null,section,'sx-card fs-seasonal-priorities');priorities.style.cssText='display:grid;gap:6px;padding:10px';
@@ -5310,15 +5351,15 @@ function fsRenderPersonalMedical(host,live){
  const blood=make('select',null,box),iv=make('select',null,box);blood.setAttribute('aria-label','In-game blood type');iv.setAttribute('aria-label','Intravenous Therapy completion');
  for(const t of ['',...FS_WAR_BLOOD_TYPES]){const o=make('option',t||'Blood type unknown',blood);o.value=t;}
  for(const [v,l] of [['','IV therapy unknown'],['yes','IV therapy completed'],['no','IV therapy not completed']]){const o=make('option',l,iv);o.value=v;}
- const status=make('p','Checking shared profile…',box,'sx-caption');status.setAttribute('role','status');
+ const status=make('p','Checking shared profile\u2026',box,'sx-caption');status.setAttribute('role','status');
  const controls=make('div',null,box,'sx-tabs');let busy=false,available=false;
  const save=button('Save and share',controls,()=>void write(true),'sx-primary');
  const remove=button('Remove shared profile',controls,()=>void write(false));
  const detect=button('Detect from Torn',controls,()=>void checkEducation());
  function enabled(){save.disabled=remove.disabled=busy||!available;detect.disabled=busy||!available;}
- function draw(m){blood.value=FS_WAR_BLOOD_TYPES.includes(m?.bloodType)?m.bloodType:'';iv.value=m?.iv===true?'yes':m?.iv===false?'no':'';status.textContent=m?.updatedAt?'Shared with leadership · '+fsWarLocalTime(m.updatedAt):'No shared profile yet.';}
+ function draw(m){blood.value=FS_WAR_BLOOD_TYPES.includes(m?.bloodType)?m.bloodType:'';iv.value=m?.iv===true?'yes':m?.iv===false?'no':'';status.textContent=m?.updatedAt?'Shared with leadership \u00b7 '+fsWarLocalTime(m.updatedAt):'No shared profile yet.';}
  async function checkEducation(){
-  if(busy||!live())return;busy=true;enabled();status.textContent='Checking your Torn education (read-only)…';
+  if(busy||!live())return;busy=true;enabled();status.textContent='Checking your Torn education (read-only)\u2026';
   try{
    const [mine,catalog,detected]=await Promise.all([fsReadTornUrl('https://api.torn.com/user/?selections=education').catch(()=>null),fsReadTornUrl('https://api.torn.com/torn/?selections=education').catch(()=>null),fsDetectMedicalBlood().catch(()=>null)]);
    if(!live())return;const course=Object.entries(catalog?.education||{}).find(([,c])=>String(c?.name||'').trim().toLowerCase()==='intravenous therapy');
@@ -5356,14 +5397,14 @@ function fsRenderWarMedical(host,player,warId,live){
  const key=player+':'+warId+':'+connectionEpoch+':'+accessSignature(verified);
  if(fsWarMedicalViewCache?.key!==key)fsWarMedicalViewCache={key,at:0,data:null,pending:null,error:''};
  const c=fsWarMedicalViewCache;
- const section=make('section',null,host,'fs-war-prep-armoury');make('h3','War supplies readiness · Inner Circle',section);
+ const section=make('section',null,host,'fs-war-prep-armoury');make('h3','War supplies readiness \u00b7 Inner Circle',section);
  const status=make('p','Read faction medical stock and roster.',section,'sx-caption');
  const output=make('div',null,section);
  const controls=make('div',null,section,'sx-tabs');const reload=button('Refresh medical readiness',controls,()=>void load(true));link('Open armoury','factions.php?step=your&type=1#/tab=armoury',controls);
  function draw(){
   if(!authorized()||!section.isConnected)return;output.replaceChildren();reload.disabled=!!c.pending;
   if(!c.data){status.textContent=c.error||'Stock not yet verified. Open this panel and check the armoury.';return;}
-  const {totals,members,overview}=c.data,policy={...FS_MEDICAL_DEFAULTS,...overview?.policy};status.textContent='Checked '+fsWarLocalTime(c.at)+' · Torn may cache inventory. '+c.error;
+  const {totals,members,overview}=c.data,policy={...FS_MEDICAL_DEFAULTS,...overview?.policy};status.textContent='Checked '+fsWarLocalTime(c.at)+' \u00b7 Torn may cache inventory. '+c.error;
   const settings=make('details',null,output,'fs-war-prep-fold');make('summary','War supplies targets and alerts',settings);
   const fields={};for(const [label,key] of FS_MEDICAL_TARGET_FIELDS){const row=make('label',label+(['trainingDays','stackingDays','refillDays'].includes(key)?'':key==='blood'?' per eligible member':' per member'),settings,'sx-row');const input=make('input',null,row);input.type='number';input.min='0';input.max='1000';input.value=String(policy[key]);fields[key]=input;}
   const label=make('label','Discord shortage notifications',settings,'sx-row'),notify=make('input',null,label);notify.type='checkbox';notify.checked=policy.notify;
@@ -5390,24 +5431,24 @@ function fsRenderWarMedical(host,player,warId,live){
    for(const r of shared.supply||[]){
     const card=make('div',null,output,'sx-card'),row=make('div',null,card,'sx-row');make('strong',r.name,row);
     make('span',r.stock===null?'Unknown':r.stock.toLocaleString('en-GB')+' in stock',row,'sx-caption');
-    make('p',r.stock===null?'Stock not verified':r.stock+' / '+r.target+' · '+(r.missing?'Short '+r.missing:r.target?'Target met':'Target disabled'),card,r.stock===null||r.missing?'sx-warn':'sx-good');
+    make('p',r.stock===null?'Stock not verified':r.stock+' / '+r.target+' \u00b7 '+(r.missing?'Short '+r.missing:r.target?'Target met':'Target disabled'),card,r.stock===null||r.missing?'sx-warn':'sx-good');
     if(r.target&&r.stock!==null){const bar=make('progress',null,card);bar.max=r.target;bar.value=Math.min(r.stock,r.target);bar.setAttribute('aria-label',r.name+' stock coverage');}
     if(r.name==='Xanax'&&r.trainingAvailable!==null)make('p',r.trainingAvailable+' available after protecting the war reserve.',card,'sx-caption');
-    if(r.name==='Refill points'&&r.stock!==null)make('p',Math.floor(r.stock/30)+' full refills at 30 points each · positive member balances excluded conservatively.',card,'sx-caption');
-    if(r.name!=='Refill points')make('small',r.daily===null?'Insufficient verified consumption history':r.daily.toFixed(1)+' used/day · '+(r.daysLeft===null?'No exhaustion estimate':r.daysLeft.toFixed(1)+' days remaining'),card,'sx-caption');
+    if(r.name==='Refill points'&&r.stock!==null)make('p',Math.floor(r.stock/30)+' full refills at 30 points each \u00b7 positive member balances excluded conservatively.',card,'sx-caption');
+    if(r.name!=='Refill points')make('small',r.daily===null?'Insufficient verified consumption history':r.daily.toFixed(1)+' used/day \u00b7 '+(r.daysLeft===null?'No exhaustion estimate':r.daysLeft.toFixed(1)+' days remaining'),card,'sx-caption');
    }
-   const cans=make('details',null,output,'fs-war-prep-fold');make('summary','Energy can breakdown · '+(shared.energy===null?'Energy unknown':shared.energy+' base energy'),cans);
-   for(const c of shared.canStock||[]){const row=make('div',null,cans,'sx-row');make('span',c.name+' · '+c.energy+' E each',row);make('strong',c.stock===null?'Unknown':String(c.stock),row);}
+   const cans=make('details',null,output,'fs-war-prep-fold');make('summary','Energy can breakdown \u00b7 '+(shared.energy===null?'Energy unknown':shared.energy+' base energy'),cans);
+   for(const c of shared.canStock||[]){const row=make('div',null,cans,'sx-row');make('span',c.name+' \u00b7 '+c.energy+' E each',row);make('strong',c.stock===null?'Unknown':String(c.stock),row);}
   }else{
    make('p','Shared supply forecast is not available yet; showing verified local drug stock only.',output,'sx-warn');
    for(const [name,k] of [['Xanax','xanax'],['Vicodin','vicodin']]){
     const card=make('div',null,output,'sx-card');make('strong',name,card);const stock=totals?.[name],target=members?policy[k]*members.length:null;
-    make('p',Number.isSafeInteger(stock)?stock+' in armoury'+(target===null?'':' · base target '+target):'Stock unknown',card,'sx-caption');
+    make('p',Number.isSafeInteger(stock)?stock+' in armoury'+(target===null?'':' \u00b7 base target '+target):'Stock unknown',card,'sx-caption');
    }
   }
   const log=overview?.logistics;
   if(log){
-   make('h3','Faction logistics · last 7 completed TCT days',output);
+   make('h3','Faction logistics \u00b7 last 7 completed TCT days',output);
    make('p','Official faction armoury records include members regardless of script installation. Values are current market replacement estimates, not actual cash expenditure. Partial days are recorded minimums.',output,'sx-caption');
    const logisticsGrid=make('div',null,output,'sx-grid'),money=n=>'$'+Math.round(n).toLocaleString('en-GB');
    for(const [label,value] of [['Estimated supplies consumed',log.priceAt?money(log.cost):'Prices unavailable'],['Points used',log.points.toLocaleString('en-GB')],['Recorded consumers',log.players.length],['Complete days',log.completeDays+' / '+log.totalDays]]){
@@ -5416,21 +5457,21 @@ function fsRenderWarMedical(host,player,warId,live){
    if(log.unpriced)make('p',log.unpriced+' units have no reliable market price; the estimate excludes their value.',output,'sx-warn');
    const history=make('details',null,output,'fs-war-prep-fold');make('summary','Daily expenditure estimates',history);
    for(const d of [...log.daily].reverse()){
-    const row=make('div',null,history,'sx-row');make('span',new Date(d.day*1000).toISOString().slice(0,10)+' · '+(d.complete?'Complete':'Partial')+' · '+d.quantity+' units',row,'sx-caption');make('strong',log.priceAt?money(d.cost)+(d.unpriced?' + unknown':''):'Price unknown',row);
+    const row=make('div',null,history,'sx-row');make('span',new Date(d.day*1000).toISOString().slice(0,10)+' \u00b7 '+(d.complete?'Complete':'Partial')+' \u00b7 '+d.quantity+' units',row,'sx-caption');make('strong',log.priceAt?money(d.cost)+(d.unpriced?' + unknown':''):'Price unknown',row);
    }
    const items=make('details',null,output,'fs-war-prep-fold');make('summary','Supply usage by item',items);
-   for(const x of log.items){const row=make('div',null,items,'sx-row');make('span',x.name+' × '+x.quantity,row);make('strong',log.priceAt?money(x.cost)+(x.unpriced?' + unknown':''):'Price unknown',row);}
-   const people=make('details',null,output,'fs-war-prep-fold');make('summary','Member supply usage · '+log.players.length+' recorded consumers',people);
+   for(const x of log.items){const row=make('div',null,items,'sx-row');make('span',x.name+' \u00d7 '+x.quantity,row);make('strong',log.priceAt?money(x.cost)+(x.unpriced?' + unknown':''):'Price unknown',row);}
+   const people=make('details',null,output,'fs-war-prep-fold');make('summary','Member supply usage \u00b7 '+log.players.length+' recorded consumers',people);
    make('p','Ranked by priced replacement value. No log evidence is not proof of zero usage; personal supplies are excluded.',people,'sx-caption');
    const sort=make('select',null,people);for(const [label,value] of [['Replacement value','cost'],['Units consumed','quantity'],['Points used','points']]){const o=make('option',label,sort);o.value=value;}
    const membersList=make('div',null,people);const drawConsumers=()=>{
     membersList.replaceChildren();
     const sorted=[...log.players].sort((a,b)=>b[sort.value||'cost']-a[sort.value||'cost']||a.id-b.id);
     for(const [i,m] of sorted.entries()){
-     const details=make('details',null,membersList,'fs-war-prep-fold');make('summary',(i+1)+'. '+m.name+' · '+m.quantity+' units · '+(log.priceAt?money(m.cost)+(m.unpriced?' + unknown':''):'Price unknown'),details);
+     const details=make('details',null,membersList,'fs-war-prep-fold');make('summary',(i+1)+'. '+m.name+' \u00b7 '+m.quantity+' units \u00b7 '+(log.priceAt?money(m.cost)+(m.unpriced?' + unknown':''):'Price unknown'),details);
      link('Open Torn profile','https://www.torn.com/profiles.php?XID='+m.id,details);
      make('p',m.points+' faction points used',details,'sx-caption');
-     for(const x of m.items){const row=make('div',null,details,'sx-row');make('span',x.name+' × '+x.quantity,row);make('strong',log.priceAt?money(x.cost)+(x.unpriced?' + unknown':''):'Price unknown',row);}
+     for(const x of m.items){const row=make('div',null,details,'sx-row');make('span',x.name+' \u00d7 '+x.quantity,row);make('strong',log.priceAt?money(x.cost)+(x.unpriced?' + unknown':''):'Price unknown',row);}
     }
     if(!sorted.length)make('p','No recorded supply consumption in the available history.',membersList,'sx-caption');
    };sort.addEventListener('change',drawConsumers);drawConsumers();
@@ -5438,20 +5479,20 @@ function fsRenderWarMedical(host,player,warId,live){
    make('p','Sorted by market cost per base energy. Does not include faction perks, booster cooldown, fees or live listing availability.',output,'sx-caption');
    const ranked=log.canValue||[];
    for(const [i,c] of ranked.entries()){
-    const row=make('div',null,output,'sx-row');make('span',c.name+' · '+c.energy+' E'+(i===0&&c.costPerEnergy!==null?' · Best value':''),row);make('strong',c.costPerEnergy===null?'Price unavailable':money(c.costPerEnergy)+'/E · '+money(c.price),row,i===0&&c.costPerEnergy!==null?'sx-good':'');
+    const row=make('div',null,output,'sx-row');make('span',c.name+' \u00b7 '+c.energy+' E'+(i===0&&c.costPerEnergy!==null?' \u00b7 Best value':''),row);make('strong',c.costPerEnergy===null?'Price unavailable':money(c.costPerEnergy)+'/E \u00b7 '+money(c.price),row,i===0&&c.costPerEnergy!==null?'sx-good':'');
    }
    if(log.priceAt)make('p','Market values checked '+fsWarLocalTime(log.priceAt),output,'sx-caption');
   }
   if(totals&&members){
    const plan=fsMedicalPlan(totals,members,policy.blood);make('h3','War stock targets',output);
-   make('p',overview?'Shared targets · '+policy.blood+' blood bags per eligible member.':'Default targets only; shared policy unavailable.',output,'sx-caption');
+   make('p',overview?'Shared targets \u00b7 '+policy.blood+' blood bags per eligible member.':'Default targets only; shared policy unavailable.',output,'sx-caption');
    const itemTargets=[['Morphine',policy.morphine],['First Aid Kit',policy.firstAid],['Small First Aid Kit',policy.smallKit],['Ipecac Syrup',policy.ipecac],['Empty Blood Bag',policy.empty]];
    const prices=new Map((overview?.prices?.items||[]).map(p=>[p.id,p.price]));
    const drugTargets=[['Xanax',policy.xanax],['Vicodin',policy.vicodin]];
    const unknownDrugs=targets?(shared.unknown||[]).map(n=>[n]):drugTargets.filter(([name,n])=>n>0&&!Number.isSafeInteger(totals[name]));
    const list=plan.shortages.map(r=>({name:'Blood Bag : '+r.type,quantity:r.missing})).concat([...itemTargets,...(targets?[]:drugTargets)].filter(([name])=>Number.isSafeInteger(totals[name])).map(([name,n])=>({name,quantity:Math.max(0,n*members.length-totals[name])})).filter(r=>r.quantity)).concat(targets?(shared.missing||[]).filter(r=>['Xanax','Vicodin','Energy cans','Refill points'].includes(r.name)):[]);
    let cost=0,priced=0;const shopping=make('details',null,output,'fs-war-prep-fold');make('summary','Replenishment shopping list ('+list.length+')',shopping);
-   for(const r of list){const p=prices.get(Number(Object.keys(FS_WAR_MEDICAL_IDS).find(id=>FS_WAR_MEDICAL_IDS[id]===r.name)));const known=Number.isSafeInteger(p)&&p>0;if(known){cost+=p*r.quantity;priced++;}const row=make('div',null,shopping,'sx-row');make('span',r.name+' × '+r.quantity,row);make('strong',known?'$'+(p*r.quantity).toLocaleString('en-GB'):'Price unknown',row);}
+   for(const r of list){const p=prices.get(Number(Object.keys(FS_WAR_MEDICAL_IDS).find(id=>FS_WAR_MEDICAL_IDS[id]===r.name)));const known=Number.isSafeInteger(p)&&p>0;if(known){cost+=p*r.quantity;priced++;}const row=make('div',null,shopping,'sx-row');make('span',r.name+' \u00d7 '+r.quantity,row);make('strong',known?'$'+(p*r.quantity).toLocaleString('en-GB'):'Price unknown',row);}
    metric('Estimated replenishment',list.length?(priced?'$'+cost.toLocaleString('en-GB')+(priced<list.length||unknownDrugs.length?' + unknown':''):'Price unavailable'):unknownDrugs.length?'Stock unknown':'$0 known shortfall');
    if(unknownDrugs.length)make('p','Shopping list excludes unverified drug stock: '+unknownDrugs.map(([name])=>name).join(', ')+'.',shopping,'sx-warn');
    if(overview?.prices?.at)make('p','Torn market values checked '+fsWarLocalTime(overview.prices.at)+'; estimates only.',output,'sx-caption');
@@ -5461,13 +5502,13 @@ function fsRenderWarMedical(host,player,warId,live){
    make('h3','Blood bank allocation & shopping list',output);
    for(const r of plan.coverage){
     const card=make('div',null,output,'sx-card'),row=make('div',null,card,'sx-row');
-    make('strong',r.type,row);make('span',r.members+' IV trained · '+r.stock+' exact stock',row,'sx-caption');
-    make('p',r.target?r.allocated+' / '+r.target+' allocated · '+(r.missing?'Buy '+r.missing+' '+r.type+' bags':'Target met'):'No known eligible demand',card,r.missing?'sx-warn':r.target?'sx-good':'sx-caption');
+    make('strong',r.type,row);make('span',r.members+' IV trained \u00b7 '+r.stock+' exact stock',row,'sx-caption');
+    make('p',r.target?r.allocated+' / '+r.target+' allocated \u00b7 '+(r.missing?'Buy '+r.missing+' '+r.type+' bags':'Target met'):'No known eligible demand',card,r.missing?'sx-warn':r.target?'sx-good':'sx-caption');
     if(r.target){const bar=make('progress',null,card);bar.max=r.target;bar.value=r.allocated;bar.setAttribute('aria-label',r.type+' allocation');}
-    if(r.donors.length)make('small','Allocated from '+r.donors.map(d=>d.type+' × '+d.quantity).join(', '),card,'sx-caption');
+    if(r.donors.length)make('small','Allocated from '+r.donors.map(d=>d.type+' \u00d7 '+d.quantity).join(', '),card,'sx-caption');
    }
    make('p','Empty bags are unfilled and never count toward recovery stock. Ipecac is tracked separately for in-game self-hospitalisation, not recovery.',output,'sx-caption');
-   for(const [name,n] of itemTargets){const row=make('div',null,output,'sx-row'),target=n*members.length,missing=Math.max(0,target-totals[name]);make('span',name+' · '+totals[name]+' / '+target,row);make('strong',missing?'Short '+missing:'Target met',row,missing?'sx-warn':'sx-good');}
+   for(const [name,n] of itemTargets){const row=make('div',null,output,'sx-row'),target=n*members.length,missing=Math.max(0,target-totals[name]);make('span',name+' \u00b7 '+totals[name]+' / '+target,row);make('strong',missing?'Short '+missing:'Target met',row,missing?'sx-warn':'sx-good');}
   }
   make('h3','Armoury stock',output);
   if(totals){const count=members?.length??null;for(const name of FS_WAR_MEDICAL_NAMES){
@@ -5478,18 +5519,18 @@ function fsRenderWarMedical(host,player,warId,live){
   const reported=members.filter(m=>FS_WAR_BLOOD_TYPES.includes(m.bloodType));make('p',reported.length+' / '+members.length+' types reported by members. IV therapy and blood type may be updated in account settings.',output,'sx-caption');
   for(const type of FS_WAR_BLOOD_TYPES){
    const n=reported.filter(m=>m.bloodType===type).length;const matching=totals?FS_WAR_BLOOD_TYPES.filter(d=>fsWarBloodCompatible(type,d)).reduce((a,d)=>a+totals['Blood Bag : '+d],0):null;
-   const row=make('div',null,output,'sx-row');make('span',type+' · '+n+' known members',row);make('small',matching===null?'Stock unknown':matching+' compatible bags (shared stock)',row,matching===0&&n?'sx-warn':'sx-caption');
+   const row=make('div',null,output,'sx-row');make('span',type+' \u00b7 '+n+' known members',row);make('small',matching===null?'Stock unknown':matching+' compatible bags (shared stock)',row,matching===0&&n?'sx-warn':'sx-caption');
   }
   const missing=make('details',null,output,'fs-war-prep-fold');const needs=members.filter(m=>m.iv==null||m.iv===true&&!FS_WAR_BLOOD_TYPES.includes(m.bloodType));make('summary','Needs medical profile attention ('+needs.length+')',missing);
   for(const member of needs){const row=make('div',null,missing,'sx-row');link(member.name,'profiles.php?XID='+member.id,row);make('strong',member.iv==null?'Confirm IV education':'Confirm blood type',row,'sx-warn');}
   const roster=make('details',null,output,'fs-war-prep-fold');make('summary','All member medical profiles ('+members.length+')',roster);
-  for(const member of members){const row=make('div',null,roster,'sx-row');link(member.name,'profiles.php?XID='+member.id,row);make('strong',(member.bloodType||'Unknown')+' · '+(member.iv===true?'IV trained':member.iv===false?'IV not trained':'IV unknown'),row,member.bloodType&&member.iv===true?'sx-good':'sx-caption');}
+  for(const member of members){const row=make('div',null,roster,'sx-row');link(member.name,'profiles.php?XID='+member.id,row);make('strong',(member.bloodType||'Unknown')+' \u00b7 '+(member.iv===true?'IV trained':member.iv===false?'IV not trained':'IV unknown'),row,member.bloodType&&member.iv===true?'sx-good':'sx-caption');}
   make('p','Compatible bag totals overlap; do not add them together. Blood bag use also requires Intravenous Therapy. No items are used automatically.',output,'sx-caption');
  }
  async function load(force=false){
   if(!authorized())return;if(c.pending){await c.pending;draw();return;}
   if(!force&&c.data&&Date.now()-c.at<60000){draw();return;}
-  reload.disabled=true;status.textContent='Checking faction medical supplies…';
+  reload.disabled=true;status.textContent='Checking faction medical supplies\u2026';
   c.pending=(async()=>{const result=await Promise.allSettled([fsWarMedicalStock(),v3('medical-profile?scope=all','GET',auth),fsOfficialFactionRead(faction,'members'),v3('medical-readiness','GET',auth)]);if(!authorized())return;
    const totals=result[0].status==='fulfilled'?result[0].value:null;
    const shared=result[1].status==='fulfilled'?result[1].value?.members:null,raw=result[2].status==='fulfilled'?result[2].value?.members:null;
@@ -5547,13 +5588,13 @@ function renderWarTemplateReadiness(parent){
   add('owned','Acquire a frying pan',eqState('owned'),equipment?.owned===true?'Frying pan ownership verified.':equipment?.owned===false?'No frying pan found. Check the faction armoury or acquire one.':'Ownership not yet verified. An equipped frying pan also proves ownership for this check.',host=>{inventory(host);link('Open faction','factions.php?step=your&type=1',host);refreshEquipment(host);});
   add('equipped','Equip your frying pan',eqState('equipped'),equipment?.equipped===true?'Frying pan verified in the Melee slot.':equipment?.equipped===false?'Equip your frying pan in the Melee slot.':'Waiting for equipment verification.',itemsAndCheck);
   const temp=equipment?.temporary||[],tempState=eqState('temporary');
-  add('temporary','Temporary item compatibility',tempState,temp.length?temp.map(x=>x.name+' — '+(x.classification==='safe'?'non-damaging / permitted':x.classification==='damage'?'damaging / do not use on scoring attacks':'unverified')).join('; '):equipment?.state==='unverified'?'Equipment verification pending.':'No temporary item equipped; optional.',host=>{itemsAndCheck(host);const guide=make('details',null,host,'fs-war-prep-fold');make('summary','See all temporary items',guide);make('p','Permitted: '+FS_WAR_TEMP_SAFE.join(', '),guide,'sx-good');make('p','Damaging — do not use on scoring attacks: '+FS_WAR_TEMP_DAMAGE.join(', '),guide,'sx-warn');const source=make('a','Torn Wiki: temporary items',guide);source.href='https://wiki.torn.com/wiki/Temporary';});
+  add('temporary','Temporary item compatibility',tempState,temp.length?temp.map(x=>x.name+' \u2014 '+(x.classification==='safe'?'non-damaging / permitted':x.classification==='damage'?'damaging / do not use on scoring attacks':'unverified')).join('; '):equipment?.state==='unverified'?'Equipment verification pending.':'No temporary item equipped; optional.',host=>{itemsAndCheck(host);const guide=make('details',null,host,'fs-war-prep-fold');make('summary','See all temporary items',guide);make('p','Permitted: '+FS_WAR_TEMP_SAFE.join(', '),guide,'sx-good');make('p','Damaging \u2014 do not use on scoring attacks: '+FS_WAR_TEMP_DAMAGE.join(', '),guide,'sx-warn');const source=make('a','Torn Wiki: temporary items',guide);source.href='https://wiki.torn.com/wiki/Temporary';});
   add('rules','Read war instructions',manualState('rules'),kind==='unknown'?'Official rules are not verified. Refresh before attacking.':frying?'All damaging hits in a winning attack must use a frying pan.':'Follow the official matched template.',host=>{const ul=make('ul',null,host,'fs-readable-list');for(const text of fsWarTemplateStrategy(kind,energyTarget))make('li',text,ul);},'rules');
   // Medical stock is a leadership responsibility, not a personal readiness gate.
   add('cooldown','Check drug cooldown',stack.drug==='Unknown'?'unknown':'ready',stack.drug==='Unknown'?'Live cooldown unavailable. Refresh personal resources.':'Current drug cooldown: '+stack.drug,host=>{inventory(host);if(verified.permissions.includes('personal'))button('Refresh resources',host,async()=>{await refreshWarResources(true);if(live())draw();});});
-  add('availability','Confirm war availability',fsWarAvailabilityState(player,warId),'War starts '+fsWarLocalTime(verified.war.startAt)+' (your local time) · in '+warTime(verified.war.startAt)+'. Submit your actual availability in the shared roll call below.',host=>{button('Open war availability',host,()=>{const target=parent.querySelector('.fs-roll-call');if(target)target.scrollIntoView({block:'start',behavior:'smooth'});});});
+  add('availability','Confirm war availability',fsWarAvailabilityState(player,warId),'War starts '+fsWarLocalTime(verified.war.startAt)+' (your local time) \u00b7 in '+warTime(verified.war.startAt)+'. Submit your actual availability in the shared roll call below.',host=>{button('Open war availability',host,()=>{const target=parent.querySelector('.fs-roll-call');if(target)target.scrollIntoView({block:'start',behavior:'smooth'});});});
   add('discord','Verify Discord',discord?.n===0?'ready':discord?.n===1?'action':'unknown',discord?.note||'Discord link status has not been verified.',host=>{if(fsUiAllowed('@settings'))button('Open Discord verification',host,()=>void fsUiGo({key:'@settings',tab:'discord'}));button('Recheck Discord',host,async()=>{try{await fsUiReadActionSource('discord-personal',true);}catch{}if(live())draw();});});
-  add('energy','Stack to '+energyTarget+' E',energyReady?'ready':phase==='preparing'?'later':energy===null?'unknown':'action',energy===null?'Live energy unavailable.':energy+' / '+energyTarget+' E'+(phase==='preparing'?' · Stacking starts in '+warTime(verified.war.stackAt):' · '+Math.max(0,energyTarget-energy)+' E remaining'),host=>{inventory(host);if(verified.permissions.includes('personal'))button('Refresh energy',host,async()=>{await refreshWarResources(true);if(live())draw();});});
+  add('energy','Stack to '+energyTarget+' E',energyReady?'ready':phase==='preparing'?'later':energy===null?'unknown':'action',energy===null?'Live energy unavailable.':energy+' / '+energyTarget+' E'+(phase==='preparing'?' \u00b7 Stacking starts in '+warTime(verified.war.stackAt):' \u00b7 '+Math.max(0,energyTarget-energy)+' E remaining'),host=>{inventory(host);if(verified.permissions.includes('personal'))button('Refresh energy',host,async()=>{await refreshWarResources(true);if(live())draw();});});
   const applicable=tasks.filter(t=>t.state!=='na'),done=applicable.filter(t=>t.state==='ready'),todo=applicable.filter(t=>t.state!=='ready'&&t.state!=='later'),later=applicable.filter(t=>t.state==='later');
   const complete=!!fsSharedPrepCurrent()&&kind!=='unknown'&&applicable.every(t=>t.state==='ready'),knownEquipment=kind!=='unknown'&&(!relevant||!!equipment&&equipment.state!=='unverified');
   const progress=make('div',null,checks,'fs-war-prep-progress');

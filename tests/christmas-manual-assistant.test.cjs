@@ -57,7 +57,7 @@ test('floating toolbar mounts with the main panel closed and is resynced by real
  assert.ok(live.includes("allowedFeature('seasonal')&&!warWorkspaceActive(),!panel.hidden"));
  assert.ok(live.includes("if(!allowed){closeChristmasManualOverlay();return}"));
  assert.ok(live.includes("if(fsChristmasOverlay?.isConnected)return"));
- assert.ok(src.includes("function tickSeasonalWorkspace(){\n syncChristmasManualOverlay();"));
+ assert.match(src,/function tickSeasonalWorkspace\(\)\{\s*(?:syncChristmasFestive\(\);\s*)?syncChristmasManualOverlay\(\);/);
  assert.ok(src.includes("if(v)closeChristmasManualOverlay();else syncChristmasManualOverlay();"));
  assert.ok(src.includes("window.addEventListener('focus',()=>{syncChristmasManualOverlay();"));
  assert.ok(src.includes("lastProfileLocation=location.href;clearProfile();syncProfile();syncChristmasManualOverlay();"));
