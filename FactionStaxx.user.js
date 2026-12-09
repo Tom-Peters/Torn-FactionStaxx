@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.16: Xanax and Vicodin readiness, shared targets and shortage alerts.
 // Release 0.7.15: Shared medical targets, cost estimates and shortage alerts.
 // Release 0.7.14: Actionable blood bank allocation, profile coverage and medical stock refresh.
 // Release 0.7.12: Move dashboard switch to header and medical readiness into Preparation tabs.
@@ -67,7 +68,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.15';
+const fsVersion='0.7.16';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
