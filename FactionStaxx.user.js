@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.30
+// @version      0.7.31
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.31: Secure notification bell and faction message inbox.
 // Release 0.7.30: Personal Discord mute-all and quiet-hour controls.
 // Release 0.7.29: Actionable competition verification diagnostics and exact missing log coverage.
 // Release 0.7.28: Opt-in change-driven event sharing and community completion goals.
@@ -82,7 +83,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.30';
+const fsVersion='0.7.31';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -224,6 +225,7 @@ const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-h
 const bar=make('div',null,barHost,'sx-bar');
 const barOpen=button('FS',bar,()=>open(panel.hidden),'sx-primary');
 barOpen.setAttribute('aria-label','Open FactionStaxx');
+const fsNotificationBell=button('🔔',bar,()=>void fsOpenNotifications());fsNotificationBell.hidden=true;fsNotificationBell.setAttribute('aria-label','Open Notification Centre');fsNotificationBell.style.cssText='flex:0 0 auto;white-space:nowrap;min-width:36px';
 const barText=make('span','',bar,'fs-top-phase');
 const barMain=make('div',null,bar,'fs-top-main');barMain.append(barText);
 const barPlan=make('span','',barMain,'fs-top-plan');
@@ -686,6 +688,7 @@ function fsPaintGymTrains(now,phase){
  barTrainCell.setAttribute('aria-label','Open gym; '+barTrainCell.title);
 }
 function paintStatusBar(){
+ fsPaintNotificationBell();
  if(barResuming&&barEnabled()){fsPaintStatusResume(Date.now());return}
  if(!statusBarAllowed()||!barEnabled()){if(!barHost.hidden)hideBar();return}
  if(barHost.hidden||document.hidden)return;
@@ -1638,6 +1641,7 @@ function publishFactionActions(){
  else if(live)root.setAttribute('data-staxx-action-expires',String(Math.min(session.expires,Date.now()+600000)));
 }
 function updateBriefingNotice(){
+ fsPaintNotificationBell();
  const b=verified?.briefingNotice;
  const allowed=!!(identity?.member&&session?.expires>Date.now()&&verified?.permissions?.includes('reports'));
  const unread=allowed&&briefingDay(b?.day)&&Number.isFinite(b?.asOf)&&seenBriefDay!==identity.id+':'+b.day&&!briefingSeen(b.day);
@@ -5003,6 +5007,51 @@ function fsUiName(r,now=Date.now()){
  if(e&&now-e.at<300000&&fsUiAllowed(r.key))return e.name;
  return r.id!=null&&['reports','circle_development','case_management','circle_member'].includes(r.key)?label+' / #'+r.id:label;
 }
+// Use existing authenticated member session and inbox; do not revive retired routes.
+function fsNotificationsAllowed(){return !!(identity?.member&&verified?.id===identity.id&&session?.token&&session.expires>Date.now()&&verified.permissions?.includes('inbox'));}
+function fsPaintNotificationBell(){
+ const allowed=fsNotificationsAllowed(),count=allowed&&Number.isSafeInteger(verified?.messageNotice?.unread)&&verified.messageNotice.unread>=0?verified.messageNotice.unread:null;
+ fsNotificationBell.hidden=!allowed;
+ const label=count===null?'Open Notification Centre — unread count unavailable':'Open Notification Centre — '+count+' unread';
+ fsNotificationBell.textContent='🔔'+(count>0?' '+(count>99?'99+':count):'');
+ fsNotificationBell.title=label;fsNotificationBell.setAttribute('aria-label',label);
+}
+async function fsOpenNotifications(){
+ if(!fsNotificationsAllowed())return;
+ open(true);if(!fsUiValid()||!fsNotificationsAllowed()||featureHost.hidden)return;
+ const overlay=fsUiOpenOverlay('Notification Centre'),auth=session.token,epoch=connectionEpoch,player=identity.id;
+ const live=()=>fsUiOverlay===overlay&&overlay.isConnected&&fsUiValid()&&fsNotificationsAllowed()&&session.token===auth&&connectionEpoch===epoch&&identity.id===player;
+ const host=make('div',null,overlay);let busy=false;
+ const render=async()=>{
+  if(!live()||busy)return;busy=true;host.replaceChildren();make('p','Loading faction notifications…',host,'sx-caption');
+  try{
+   const data=await v3('inbox','GET',auth);if(!live())return;
+   if(!Array.isArray(data?.messages))throw Error('Invalid inbox');
+   const n=Number.isSafeInteger(data.unreadCount)&&data.unreadCount>=0?data.unreadCount:null;
+   if(n!==null){verified.messageNotice={...verified.messageNotice,unread:n};fsPaintNotificationBell();}
+   host.replaceChildren();make('p',n===null?'Unread count unavailable':n+' unread faction messages',host,'sx-caption');
+   if(!data.messages.length)make('p','No current faction messages.',host,'sx-caption');
+   for(const m of data.messages){
+    if(typeof m.id!=='string'||!/^[a-f0-9]{32}$/.test(m.id))continue;
+    const card=make('section',null,host,'sx-card');
+    make('strong',String(m.title||'Faction message'),card);
+    make('p',(m.acknowledged?'Read':'Unread')+(m.priority==='priority'?' · Priority':'')+' · '+stamp(m.created),card,'sx-caption');
+    const body=make('p',String(m.text||''),card);body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';
+    if(!m.acknowledged)button('Mark as read',card,async()=>{
+     if(!live()||busy)return;busy=true;const status=make('p','Saving…',card,'sx-caption');
+     try{await v3('inbox','PUT',auth,{id:m.id});if(live()){busy=false;await render();}}
+     catch{if(live())status.textContent='Could not mark as read. Please retry.';}
+     finally{busy=false;}
+    });
+   }
+   if(n!==null&&data.messages.length===100)make('p','Showing up to 100 current messages. Unread messages appear first.',host,'sx-caption');
+   button('Refresh notifications',host,()=>void render());
+   if(fsUiAllowed('@settings'))button('Discord notification settings',host,()=>{if(live())void fsUiGo({key:'@settings',tab:'discord'});});
+  }catch{if(live()){host.replaceChildren();make('p','Notifications unavailable. Please retry.',host,'sx-warn');button('Retry',host,()=>void render());}}
+  finally{busy=false;}
+ };
+ await render();
+}
 function fsUiOpenOverlay(title){const previous=fsUiOverlay?fsUiOverlayReturn:document.activeElement;fsUiCloseOverlay(false);fsUiOverlayReturn=previous;const o=make('section',null,featureTabs,'fs-ui-overlay sx-card');fsUiOverlay=o;o.setAttribute('role','region');o.setAttribute('aria-label',title);const h=make('div',null,o,'sx-row fs-ui-overlay-head');const heading=make('strong',title,h);heading.setAttribute('role','heading');heading.setAttribute('aria-level','2');const close=button('Close',h,()=>fsUiCloseOverlay());close.focus({preventScroll:true});return o;}
 
 function fsUiStatus(parent,state,title,detail,retry=null){
@@ -5237,6 +5286,7 @@ function fsUiPaintNav(){
  const back=button('Back',tools,fsUiBack);back.setAttribute('aria-label','Back within FactionStaxx');
  const home=button('Home',tools,()=>{if(fsUiRoute?.key!=='@home')void fsUiGo({key:'@home'});});home.setAttribute('aria-current',fsUiRoute?.key==='@home'?'page':'false');
  const search=button('All tools',tools,fsUiOpenAllTools);fsControlIcon(search,'search');
+ if(fsNotificationsAllowed())button('Notifications',tools,()=>void fsOpenNotifications());
  fsUiDrawRelatedStrip(fsUiRelatedHost,fsUiSnapshot());
  if(hadFocus)([...tools.querySelectorAll('button')].find(b=>b.textContent.trim()===label)||home).focus({preventScroll:true});
 }
