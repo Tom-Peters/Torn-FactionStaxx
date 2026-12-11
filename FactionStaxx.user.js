@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.29
+// @version      0.7.30
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.30: Personal Discord mute-all and quiet-hour controls.
 // Release 0.7.29: Actionable competition verification diagnostics and exact missing log coverage.
 // Release 0.7.28: Opt-in change-driven event sharing and community completion goals.
 // Release 0.7.27: Optional Christmas event sharing and authorised faction participation dashboard.
@@ -81,7 +82,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.29';
+const fsVersion='0.7.30';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1035,6 +1036,15 @@ async function fsLoadDiscordSettings(body=null){
    make('p','Link Discord in Torn first. FactionStaxx verifies your own account; no manual Discord ID is needed.',fsDiscordPanel,'sx-caption');
    if(data.enabled)button('Verify and link my Discord',fsDiscordPanel,()=>void fsLoadDiscordSettings({type:'link'}),'sx-primary');
   }else{
+   if(typeof data.muted==='boolean'){
+    const host=make('section',null,fsDiscordPanel,'fs-settings-section');make('h4','Notification delivery',host);
+    const row=make('label',null,host,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong','Mute all private reminders',copy);make('small','Keep your individual preferences; pause all FactionStaxx reminder DMs, including competition verification.',copy,'sx-caption');
+    const mute=make('input',null,row);mute.type='checkbox';mute.checked=data.muted;mute.disabled=!data.enabled;mute.setAttribute('role','switch');
+    make('p','Quiet hours use Torn City Time (UTC), including overnight periods. Faction channel posts are unaffected.',host,'sx-caption');
+    const hours=make('div',null,host,'sx-grid');function quietSelect(label,value){const field=make('label',label,hours,'sx-field'),s=make('select',null,field);s.setAttribute('aria-label',label);const off=make('option','Off',s);off.value='';for(let h=0;h<24;h++){const o=make('option',String(h).padStart(2,'0')+':00',s);o.value=String(h);}s.value=Number.isInteger(value)?String(value):'';s.disabled=!data.enabled;return s;}
+    const start=quietSelect('Quiet hours start (TCT)',data.quietStart),end=quietSelect('Quiet hours end (TCT)',data.quietEnd),feedback=make('p','',host,'sx-caption');feedback.setAttribute('role','status');
+    if(data.enabled)button('Save delivery settings',host,()=>{const a=start.value===''?null:Number(start.value),b=end.value===''?null:Number(end.value);if((a===null)!==(b===null)||a!==null&&a===b){feedback.textContent='Choose two different hours, or set both to Off.';return;}void fsLoadDiscordSettings({type:'delivery_preferences',muted:mute.checked,quietStart:a,quietEnd:b});},'sx-primary');
+   }
    const preferences={};
    for(const [key,title,description] of [['energy','Energy reminder','Private DM when recorded energy reaches 90% capacity.'],['drug','Drug cooldown','Private DM when the recorded cooldown is due.'],['recognition','Public recognition','Allow your Torn name in the daily faction briefing. Optional; off by default.']]){
     const row=make('label',null,fsDiscordPanel,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong',title,copy);make('small',description,copy,'sx-caption');
@@ -1063,7 +1073,7 @@ async function fsLoadDiscordSettings(body=null){
       input.disabled=key==='orders'&&!ops.warAllowed&&!input.checked;controls[key]=input;
      }
      button('Save operational reminders',opsBody,()=>void loadOps({revision:ops.revision,oc:controls.oc.checked,orders:controls.orders.checked}),'sx-primary');
-     make('p','Competition verification reminders are automatic for enrolled members with a linked Discord account. No separate preference is required.',opsBody,'sx-caption');
+     make('p','Competition verification reminders are automatic for enrolled members with a linked Discord account, subject to mute and quiet hours. Verification itself remains mandatory.',opsBody,'sx-caption');
      if(body)make('p','Operational reminders saved.',opsBody,'sx-caption');
     }catch(e){if(fsDiscordCurrent(auth,epoch,request)&&opsHost.isConnected){opsBody.replaceChildren();make('p',e.message||'Operational reminders unavailable.',opsBody,'sx-warn');button('Retry',opsBody,()=>void loadOps());}}
     finally{opsBusy=false;}
@@ -10955,7 +10965,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    try{
     const r=await v3('competitions','PUT',auth,{type:'send_sync_reminder',id:competition.id,player:entry.id});
     if(!fresh()||!status.isConnected)return;
-    const result=r?.reminder,notes={'sent':'Discord reminder sent.','not-linked':'Player has not linked Discord in FactionStaxx.','identity-unverified':'Player\u2019s Discord identity could not be reverified.','dm-unavailable':'Discord could not deliver the private message.','rate-limited':'Discord rate limit reached. Try again later.','delivery-unconfirmed':'Delivery could not be confirmed.','not-pending':'Player or competition no longer awaiting verification.','not-due':'No current missing-log evidence. Refresh report.','roster-unavailable':'Faction roster is not current. Try again after refresh.','not-member':'Player is no longer in the faction.','changed-or-cooldown':'Evidence changed or another reminder was requested.','disabled':'Competition reminders are disabled.','configuration':'Discord reminder service unavailable.'};
+    const result=r?.reminder,notes={'sent':'Discord reminder sent.','not-linked':'Player has not linked Discord in FactionStaxx.','notifications-paused':'Member has paused private notifications or is within quiet hours.','identity-unverified':'Player\u2019s Discord identity could not be reverified.','dm-unavailable':'Discord could not deliver the private message.','rate-limited':'Discord rate limit reached. Try again later.','delivery-unconfirmed':'Delivery could not be confirmed.','not-pending':'Player or competition no longer awaiting verification.','not-due':'No current missing-log evidence. Refresh report.','roster-unavailable':'Faction roster is not current. Try again after refresh.','not-member':'Player is no longer in the faction.','changed-or-cooldown':'Evidence changed or another reminder was requested.','disabled':'Competition reminders are disabled.','configuration':'Discord reminder service unavailable.'};
     status.textContent=result?.status==='cooldown'?'Reminder cooldown: '+Math.max(1,Math.ceil((result.retryAfterSeconds||0)/60))+' min remaining.':notes[result?.status]||'Reminder not confirmed.';
     status.className=result?.status==='sent'?'sx-good':'sx-caption';
    }catch(e){if(fresh()&&status.isConnected)status.textContent=e.message||'Reminder failed.';}
