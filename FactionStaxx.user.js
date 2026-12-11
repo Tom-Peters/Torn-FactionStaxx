@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.31
+// @version      0.7.32
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.32: Open My War directly from private leadership and assignment notifications.
 // Release 0.7.31: Secure notification bell and faction message inbox.
 // Release 0.7.30: Personal Discord mute-all and quiet-hour controls.
 // Release 0.7.29: Actionable competition verification diagnostics and exact missing log coverage.
@@ -83,7 +84,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.31';
+const fsVersion='0.7.32';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -5037,6 +5038,7 @@ async function fsOpenNotifications(){
     make('strong',String(m.title||'Faction message'),card);
     make('p',(m.acknowledged?'Read':'Unread')+(m.priority==='priority'?' · Priority':'')+' · '+stamp(m.created),card,'sx-caption');
     const body=make('p',String(m.text||''),card);body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';
+    if(m.id.startsWith('a10d3e52')&&fsUiAllowed('@war'))button('Open My War',card,()=>{if(live())void fsUiGo({key:'@war',tab:'mine:mine'});});
     if(!m.acknowledged)button('Mark as read',card,async()=>{
      if(!live()||busy)return;busy=true;const status=make('p','Saving…',card,'sx-caption');
      try{await v3('inbox','PUT',auth,{id:m.id});if(live()){busy=false;await render();}}
