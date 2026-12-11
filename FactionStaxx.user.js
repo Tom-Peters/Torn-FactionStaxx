@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.28
+// @version      0.7.29
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.29: Actionable competition verification diagnostics and exact missing log coverage.
 // Release 0.7.28: Opt-in change-driven event sharing and community completion goals.
 // Release 0.7.27: Optional Christmas event sharing and authorised faction participation dashboard.
 // Release 0.7.26: Server-confirmed event calendar, personal Christmas countdown and generic Event Time display.
@@ -80,7 +81,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.28';
+const fsVersion='0.7.29';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -11002,6 +11003,15 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
      featureCard(grid,'Verified scores',fmt(report.ranked)+' / '+fmt(report.eligible));
      make('p',report.cutoffRosterVerified?'Finish roster verified.':'Finish roster not verified.',result,report.cutoffRosterVerified?'sx-caption':'sx-warn');
      make('p',ready?'Preview only. No payment obligations exist until the server finalizes the competition.':'No prize allocations until all remaining scores and the finish roster are verified.',result,ready?'sx-caption':'sx-warn');
+     const diagnostics=report.diagnostics;
+     const waiting=Array.isArray(diagnostics?.members)?diagnostics.members:[];
+     if(diagnostics&&Array.isArray(diagnostics.blockers)){
+      const labels={'cutoff-roster-unverified':'Finish roster evidence is missing. Retry verification to recover matching saved roster observations.','phase-gap':'A gap in the verified competition phase prevents settlement.','war-end-unverified':'The exact war finish has not been verified.','no-eligible-members':'No eligible participants have a scoring window.','member-evidence-incomplete':waiting.length+' member(s) still require complete scoring evidence.'};
+      const panel=make('div',null,result,'sx-card');make('h4','What is blocking completion?',panel);
+      if(Number.isFinite(diagnostics.percent))make('strong',fmt(diagnostics.verified)+' of '+fmt(diagnostics.eligible)+' members verified ('+diagnostics.percent.toFixed(1)+'%)',panel);
+      for(const reason of diagnostics.blockers)make('p',labels[reason]||'Additional server verification required.',panel,'sx-warn');
+      if(!diagnostics.blockers.length)make('p','All evidence checks passed. Awaiting server finalisation.',panel,'sx-good');
+     }
      const pending=new Map((report.capturedPending||[]).map(e=>[e.id,e.score]));
      if(report.phaseGap||report.closeReason==='war-ended-unverified')make('p','War timing evidence is incomplete. The server must verify the scoring cutoff.',result,'sx-warn');
      for(const entry of report.unranked||[]){
@@ -11012,7 +11022,9 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
        const pct=Math.min(100,Math.floor(v.verifiedMs/v.requiredMs*100));
        make('p',(fsWarCompetitionMetric(competition.metric)?'Combat':'Gym')+' log coverage: '+pct+'% verified',row,'sx-caption');
        fsVisualTrack(row,v.verifiedMs,v.requiredMs,pct===100?'#4ade80':'#fbbf24');
-       if(v.missingRecords>0)make('p','Some captured entries have incomplete scoring details.',row,'sx-warn');
+       const missingMs=Math.max(0,v.requiredMs-v.verifiedMs);
+       if(missingMs>0){const seconds=Math.ceil(missingMs/1000);make('p','Missing verified coverage: '+Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m '+seconds%60+'s.',row,'sx-warn');}
+       if(v.missingRecords>0)make('p',fmt(v.missingRecords)+' captured record(s) have incomplete scoring details.',row,'sx-warn');
        if(!fsWarCompetitionMetric(competition.metric)&&v.verifiedMs<v.requiredMs)make('p','Member action: sync personal gym logs.',row,'sx-caption');
       }else make('p','Awaiting complete scoring evidence.',row,'sx-caption');
       if(fsCanRetryRankedEvidence(competition,report,entry)){
@@ -11033,6 +11045,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    }catch(e){if(fresh()&&host.isConnected){notice.textContent=e.message||'Completion report unavailable';notice.className='sx-warn';}}
    finally{busy=false;if(refresh.isConnected)refresh.disabled=false;if(retry?.isConnected)retry.disabled=false;}
   }
+  if(competition.awaitingResults)void loadReport(false);
  }
  function drawOverview(out){
   if(warOnly&&canManage&&current?.status==='active'){
@@ -11108,7 +11121,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     const unranked=standings?.unranked||[];
     const d=make('details',null,out,'sx-card');make('summary','Competition review ('+unranked.length+' awaiting evidence)',d);
     if(current.awaitingResults&&!current.reviewAvailable)make('p','Allow 48 hours after scoring closes for missing logs to recover.',d,'sx-caption');
-    if(current.awaitingResults&&!current.cutoffRosterVerified)make('p','Finish roster could not be verified. Do not guess eligibility; cancellation is available.',d,'sx-warn');
+    if(current.awaitingResults&&!current.cutoffRosterVerified)make('p','Finish roster evidence is pending. Use Retry verification in the completion report before considering cancellation.',d,'sx-warn');
     make('p','No manual scores. Review actions require an audit reason and cannot be undone here.',d,'sx-caption');
     const label=make('label','Review reason (10-300 characters)',d,'sx-field'),reason=make('textarea',null,label);reason.rows=3;reason.maxLength=300;reason.style.cssText='width:100%;background:var(--sx-card);color:inherit;padding:8px;border:1px solid var(--sx-border);border-radius:8px';
     const sendReview=(type,control,player)=>{
