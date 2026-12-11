@@ -12259,7 +12259,7 @@ async function fsFFPremiumAccess(viewLive){
   if(!live())return null;
   if((basic?.profile||basic?.basic)?.id!==owner)throw Error('owner');
  }
- const status=await fsFFRequest('check-key?'+new URLSearchParams({key}));
+ const status=await fsFFRegistrationRead('check-key?'+new URLSearchParams({key}));
  if(!live())return null;
  if(status?.is_registered!==true)throw Error('unregistered');
  if(status.policy_update_required===true)throw Error('policy');
@@ -13315,7 +13315,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(!fsCombatAllowed()||!fsCombatPref('ff')){fsCombatStatus.textContent='Turn FFS on first to authorise the connection.';return;}
   const key=fsFFKey(),epoch=fsCombatEpoch,owner=identity.id;if(!validApiKey(key)){fsFFError='No valid FFScouter key configured.';fsSyncCombat(false);return;}
   fsFFError='Checking registered key...';fsSyncCombat(false);let result='';
-  try{const r=await fsFFRequest('check-key?key='+encodeURIComponent(key));if(!fsCombatAllowed()||identity.id!==owner||epoch!==fsCombatEpoch||!fsCombatPref('ff'))return;
+  try{const r=await fsFFRegistrationRead('check-key?key='+encodeURIComponent(key));if(!fsCombatAllowed()||identity.id!==owner||epoch!==fsCombatEpoch||!fsCombatPref('ff'))return;
    if(r?.is_registered!==true&&r?.registered!==true){fsFFError='Key not registered with FFScouter.';fsFFRegistrationAt=0;}else{fsFFRegistrationAt=Date.now();fsFFNext=0;fsFFError='';result=r.policy_update_required?'Registered key. Review the updated data policy on FFScouter.':fsFFPremiumLabel(r);}
   }catch(e){if(epoch===fsCombatEpoch)fsFFError=fsFFSafeError(e);}
   if(epoch===fsCombatEpoch){fsSyncCombat();if(!fsFFError)fsCombatStatus.textContent=result;}
@@ -13373,7 +13373,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  }
  function fsFFEstimate(id,now=Date.now()){
   fsFFDeviceLoad();
-  const data=fsFFCache.get(id);return data&&now-data.at<fsFFDeviceRetentionMs?data:null;
+  const data=fsFFCache.get(id);return fsFFDeviceValid(id,data,now)&&now-data.at<fsFFDeviceRetentionMs?data:null;
  }
  function fsFFStale(data,now=Date.now()){return Boolean(data&&(now-data.at>=86400000||data.updatedAt&&now-data.updatedAt>28*86400000));}
  function fsFFMark(data,keyAvailable,error){return !keyAvailable||error?'!':data?'?':'...';}
@@ -13409,6 +13409,16 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   }
   return v;
  }
+ // Share only concurrent registration reads for the same account, epoch and route.
+ let fsFFRegistrationPending=null;
+ async function fsFFRegistrationRead(route){
+  const owner=identity?.id,epoch=fsCombatEpoch;
+  const current=fsFFRegistrationPending;
+  if(current&&current.owner===owner&&current.epoch===epoch&&current.route===route)return JSON.parse(await current.task);
+  const pending={owner,epoch,route,task:fsFFRequest(route).then(value=>JSON.stringify(value))};
+  fsFFRegistrationPending=pending;
+  try{return JSON.parse(await pending.task);}finally{if(fsFFRegistrationPending===pending)fsFFRegistrationPending=null;}
+ }
  async function fsFFRequest(route){
   const url='https://ffscouter.com/api/v1/'+route;
   const native=typeof PDA_httpGet==='function'?PDA_httpGet:window.PDA_httpGet;
@@ -13419,11 +13429,11 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  async function fsFetchCombatFF(ids){
   if(fsFFBusy||Date.now()<fsFFNext||!fsCombatAllowed()||!fsCombatPref('ff')||document.hidden||!validApiKey(fsFFKey()))return;
   fsFFDeviceLoad();
-  const now=Date.now(),needed=[...new Set(ids)].filter(id=>{if(!fsCombatTarget(id))return false;const x=fsFFCache.get(id);return !x||now-x.at>=fsFFDeviceRefreshMs;}).slice(0,205);if(!needed.length)return;
+  const now=Date.now(),needed=[...new Set(ids)].filter(id=>{if(!fsCombatTarget(id))return false;const x=fsFFCache.get(id);return !fsFFDeviceValid(id,x,now)||now-x.at>=fsFFDeviceRefreshMs;}).slice(0,205);if(!needed.length)return;
   const owner=identity.id,epoch=fsCombatEpoch,key=fsFFKey(),live=()=>fsCombatAllowed()&&identity.id===owner&&fsCombatEpoch===epoch&&fsCombatPref('ff')&&fsFFKey()===key;
   fsFFBusy=true;fsFFNext=now+60000;
   try{
-   if(!fsFFRegistrationAt||now-fsFFRegistrationAt>3600000){const registration=await fsFFRequest('check-key?key='+encodeURIComponent(key));if(!live())return;if(registration?.registered!==true&&registration?.is_registered!==true){fsFFError='Register your own API key with FFScouter first.';fsFFNext=Date.now()+300000;return;}fsFFRegistrationAt=Date.now();}
+   if(!fsFFRegistrationAt||now-fsFFRegistrationAt>3600000){const registration=await fsFFRegistrationRead('check-key?key='+encodeURIComponent(key));if(!live())return;if(registration?.registered!==true&&registration?.is_registered!==true){fsFFError='Register your own API key with FFScouter first.';fsFFNext=Date.now()+300000;return;}fsFFRegistrationAt=Date.now();}
    const rows=await fsFFRequest('get-stats?key='+encodeURIComponent(key)+'&targets='+needed.join(','));if(!live())return;
    for(const [id,data] of fsParseCombatFF(rows,needed,Date.now()))fsFFCache.set(id,data);
    while(fsFFCache.size>fsFFDeviceLimit)fsFFCache.delete(fsFFCache.keys().next().value);
