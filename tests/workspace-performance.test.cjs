@@ -117,3 +117,25 @@ test('CoreStaxx request sharing is scoped to permissions and war, with no stale 
  verified.war.warId=11;const d=api.read('war-contribution?scope=members');assert.equal(calls,3);finish({phase:{warId:10,opponentId:20}});await d;
  const e=api.read('war-contribution?scope=members');assert.equal(calls,4);api.clear();finish({phase:{warId:11,opponentId:20}});await e;assert.equal(api.cache.size,0);
 });
+
+test('phase-aware API budget reserves more priority capacity during war and computes correct retry',()=>{
+ const build=new Function(segment('fsTornBudgetLimit')+segment('fsTornBudgetRetry')+'return {limit:fsTornBudgetLimit,retry:fsTornBudgetRetry}')();
+ for(const [mode,limit] of [['normal',20],['preparing',15],['stacking',12],['war',10]]){
+  assert.equal(build.limit(mode),limit);assert.equal(build.limit(mode,true),30);
+ }
+ const now=100000,hits=Array.from({length:20},(_,i)=>now-59000+i*1000);
+ assert.equal(build.retry(hits,10,now),11000);
+ assert.equal(build.retry(hits,20,now),1000);
+ assert.equal(build.retry(hits,30,now),0);
+});
+test('Torn transport never retries a known HTTP cooldown and preserves priority on bridge fallback',async()=>{
+ const i=src.indexOf('async function fsFetchTornUrl('),j=src.indexOf('function identityFrom(',i);
+ const reservations=[],calls=[];let mode='rate';
+ const fetch=async()=>{if(mode==='bridge')throw Error('CSP');return {status:429,ok:false,json:async()=>{throw Error('non-JSON');}};};
+ const worker=async()=>{calls.push('bridge');return {ok:true,status:200,data:{members:[]}};};
+ const error=(res)=>res.ok?null:Object.assign(Error('HTTP '+res.status),{status:res.status});
+ const read=new Function('fetch','workerHttp','fsTornGuard','staxxReserveTorn','tornApiError','fsTornRecordLimit',src.slice(i,j)+'return fsFetchTornUrl')(fetch,worker,()=>{},p=>reservations.push(p),error,e=>calls.push(e.status));
+ await assert.rejects(read('https://api.torn.com/v2/faction/1/members','test',true),/HTTP 429/);
+ assert.deepEqual(calls,[429]);assert.deepEqual(reservations,[]);
+ mode='bridge';assert.deepEqual(await read('https://api.torn.com/v2/faction/1/members','test',true),{members:[]});assert.deepEqual(reservations,[true]);assert.deepEqual(calls,[429,'bridge']);
+});
