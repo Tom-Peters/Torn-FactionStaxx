@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.63
+// @version      0.7.64
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.64: Phase-aware browser API reserves and cooldown-safe transport fallback.
 // Release 0.7.63: Share equivalent CoreStaxx reads and scope short war report caches.
 // Release 0.7.62: Coalesce overlapping FFScouter estimate batches across features.
 // Release 0.7.61: Split hospital clock updates from full tactical roster processing.
@@ -115,7 +116,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.63';
+const fsVersion='0.7.64';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1395,6 +1396,13 @@ function staxxObserveTorn(code,status){
  staxxTornLocalUntil=Math.max(staxxTornUntil(),Date.now()+(code===14?600000:90000));
  for(const storage of [()=>localStorage,()=>sessionStorage])try{storage().setItem(staxxTornSlots.cooldown,String(staxxTornLocalUntil));}catch{}
 }
+function fsTornBudgetLimit(mode,priority=false){
+ if(priority)return 30;
+ return mode==='war'?10:mode==='stacking'?12:mode==='preparing'?15:20;
+}
+function fsTornBudgetRetry(hits,limit,now){
+ return hits.length>=limit?Math.max(1,hits[hits.length-limit]+60000-now):0;
+}
 function staxxReserveTorn(priority=false){
  const now=Date.now(),until=staxxTornUntil();
  const blocked=(delay,cooldownActive=false)=>Object.assign(Error(cooldownActive?'Torn API cooldown':'Staxx API budget temporarily reserved'),{retryable:true,retryDelayMs:Math.max(1,delay),cooldownActive});
@@ -1405,7 +1413,8 @@ function staxxReserveTorn(priority=false){
   if(Array.isArray(raw)){hits=raw;storage=store;break;}
  }catch{}
  hits=hits.filter(t=>Number.isFinite(t)&&t>now-60000&&t<=now).sort((a,b)=>a-b).slice(-60);
- if(hits.length>=(priority?30:20))throw blocked(hits[0]+60000-now);
+ const limit=fsTornBudgetLimit(warMode(verified?.war),priority),retry=fsTornBudgetRetry(hits,limit,now);
+ if(retry)throw blocked(retry);
  hits.push(now);staxxTornLocalHits=hits;
  try{storage?.setItem(staxxTornSlots.budget,JSON.stringify(hits));}catch{}
 }
@@ -1427,21 +1436,22 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY){
  if(ttl&&cached&&now-cached.at<ttl)return JSON.parse(cached.body);
  if(fsTornPending.has(key))return JSON.parse(JSON.stringify(await fsTornPending.get(key)));
  fsTornGuard();
- staxxReserveTorn(/\/v2\/user\/(?:basic|faction|bars|cooldowns)(?:\?|$)|\/v2\/faction\/\d+\/(?:chain|members|rankedwars)(?:\?|$)/.test(url));
- const task=fsFetchTornUrl(url,apiKey);
+ const priority=/\/v2\/user\/(?:basic|faction|bars|cooldowns)(?:\?|$)|\/v2\/faction\/\d+\/(?:chain|members|rankedwars)(?:\?|$)/.test(url);
+ staxxReserveTorn(priority);
+ const task=fsFetchTornUrl(url,apiKey,priority);
  fsTornPending.set(key,task);
  try{const body=await task;if(ttl){const encoded=JSON.stringify(body);if(encoded.length<=500000){fsTornResponseCache.set(key,{at:Date.now(),body:encoded});while(fsTornResponseCache.size>64)fsTornResponseCache.delete(fsTornResponseCache.keys().next().value);}}return body;}finally{if(fsTornPending.get(key)===task)fsTornPending.delete(key)}
 }
-async function fsFetchTornUrl(url,apiKey){
+async function fsFetchTornUrl(url,apiKey,priority=false){
  const headers={Authorization:'ApiKey '+apiKey,Accept:'application/json'};
  let res,body,timer;
  const controller=new AbortController();
  try{
   timer=setTimeout(()=>controller.abort(),10000);
   res=await fetch(url,{headers,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
-  body=await res.json();
+  try{body=await res.json();}catch{body=null;}
  }catch{
-  staxxReserveTorn();const native=await workerHttp(url,'GET',headers);
+  fsTornGuard();staxxReserveTorn(priority);const native=await workerHttp(url,'GET',headers);
   res=native;body=native.data;
  }finally{clearTimeout(timer)}
  const problem=tornApiError(res,body);
@@ -9641,7 +9651,7 @@ function renderApiHealth(parent,auth,valid){
   for(const getStorage of [()=>localStorage,()=>sessionStorage])try{const raw=JSON.parse(getStorage().getItem(staxxTornSlots.budget)||'[]');if(Array.isArray(raw)){hits=raw;shared=true;break;}}catch{}
   const used=hits.filter(t=>Number.isFinite(t)&&t>now-60000&&t<=now).length,scope=fsFFRequestScope(fsFFKey()),ff=scope?fsFFReadCooldown(scope):null;
   fsVisualBars(local,'Torn reserved requests / 60s',[['Recorded',used,'#38bdf8']],String,Math.max(30,used));
-  make('p','Local background / maximum: 20 / 30. '+(shared?'Browser storage budget':'Page-local budget')+'; not your entire Torn account.',local,'sx-caption');
+  make('p','Local background / maximum: '+fsTornBudgetLimit(warMode(verified?.war))+' / 30 ('+warMode(verified?.war)+'). '+(shared?'Browser storage budget':'Page-local budget')+'; not your entire Torn account.',local,'sx-caption');
   make('p','Torn cooldown: '+cooldown(Math.max(fsTornCooldownUntil(),staxxTornUntil()))+' \u00b7 FFScouter: '+(scope?cooldown(ff):'Unavailable'),local,'sx-caption');
  }
  function paint(){
