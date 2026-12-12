@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.52
+// @version      0.7.53
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.53: Persistent display cache and phase-aware public roster polling.
 // Release 0.7.52: Reuse registered-key verification across navigation and stop before provider cooldown.
 // Release 0.7.51: Show separately labelled departure-window estimates when Premium timing is unavailable.
 // Release 0.7.50: Keep dated flight estimates across provider gaps until landing and clear changed trips.
@@ -104,7 +105,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.52';
+const fsVersion='0.7.53';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1586,7 +1587,7 @@ async function connect(force=false){
   if(!sameAccess||previousToken!==session.token)clearPageCache();
   verified=d;setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);fsRestoreNavSnapshot(d);updateBriefingNotice();
   // Hydrate cached native war rows as soon as access is verified, not on the next periodic tick.
-  fsQueueLiveTacticalRefresh();void fsPollNativeMember();
+  fsWarDisplayState();fsQueueLiveTacticalRefresh();void fsPollNativeMember();
   if(!sameAccess||previousToken!==session.token||phaseChanged||(!fsUiRoute&&!activeFeature&&!warViewNodes)){clearProfile();renderFeatureAccess();syncProfile();}
   identityNote.textContent='Server verified \u00b7 '+(Array.isArray(d.groups)?d.groups.join(', '):'Member')+(d.collectionEnabled?' \u00b7 Stat sync enabled':' \u00b7 Stat sync disabled');
   if(d.war?.warId&&d.permissions.includes('war')){war.value=String(d.war.warId);try{sessionStorage.setItem('factionstaxx-war',war.value)}catch{}}
@@ -14212,13 +14213,14 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  async function fsOfficialFactionRead(id,route){
   return fsReadTornUrl('https://api.torn.com/v2/faction/'+id+'/'+route);
  }
+ function fsWarRosterInterval(mode,visible){return mode==='war'?(visible?30000:120000):mode==='stacking'?60000:120000;}
  async function fsPollOfficialWar(){
   const key=fsResetLiveContext();if(!key||fsLiveBusy||document.hidden||barHost.hidden&&!fsCombatPref('native'))return;
-  const w=verified.war,now=Date.now(),requests=[];
+  const w=verified.war,now=Date.now(),requests=[],visible=fsCombatPref('native')&&/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'');
   for(const [kind,interval,id,route,parse] of [
    ['score',60000,faction,'rankedwars?limit=5',b=>fsParseOfficialScore(b,w.warId,faction,w.opponentId)],
    ['chain',30000,faction,'chain',fsParseOfficialChain],
-   ['roster',30000,w.opponentId,'members',fsParseOfficialRoster],
+   ['roster',fsWarRosterInterval('war',visible),w.opponentId,'members',fsParseOfficialRoster],
    ...(fsCombatPref('native')&&/^#\/war(?:\/|$)/i.test(location.hash||'')?[['friendly',60000,faction,'members',fsParseOfficialRoster]]:[])]){
    const item=fsLiveReads[kind];if(now-item.at<interval)continue;item.at=now;
    requests.push([item,id,route,parse]);
@@ -14240,7 +14242,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(key!==fsPrewarRosterScope){fsPrewarRosterScope=key;for(const item of Object.values(fsPrewarRosterReads)){item.at=0;item.value=null;item.observedAt=0;}}
   if(!key||fsPrewarRosterBusy||document.hidden)return;
   const now=Date.now(),requests=[];
-  for(const [kind,id,interval] of [['roster',verified.war.opponentId,30000],['friendly',faction,60000]]){
+  const interval=fsWarRosterInterval(warMode(verified.war),true);
+  for(const [kind,id] of [['roster',verified.war.opponentId],['friendly',faction]]){
    const item=fsPrewarRosterReads[kind];if(now-item.at<interval)continue;
    item.at=now;requests.push([item,id]);
   }
@@ -14276,9 +14279,11 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   return out.size?out:null;
  }
  // Display cache only: never used by attack eligibility, orders or live radar.
- const fsWarDisplaySlot='factionstaxx-war-display-v1',fsWarDisplayMax=1800000,fsWarFlightDisplayMax=6*3600000;
+ const fsWarDisplaySlot='factionstaxx-war-display-v1',fsWarDisplayLocalSlot='factionstaxx-war-display-local-v1',fsWarDisplayMax=1800000,fsWarFlightDisplayMax=6*3600000;
  let fsWarDisplay={key:'',roster:new Map(),friendly:new Map(),flights:new Map()},fsWarDisplayPrunedAt=0;
- function fsClearWarDisplay(){fsWarDisplay={key:'',roster:new Map(),friendly:new Map(),flights:new Map()};fsWarDisplayPrunedAt=0;writeSession(fsWarDisplaySlot,null);}
+ function fsWarDisplayLocalRead(){try{const raw=localStorage.getItem(fsWarDisplayLocalSlot);return raw&&raw.length<=500000?JSON.parse(raw):null;}catch{return null;}}
+ function fsWarDisplayLocalWrite(value){try{if(value){const raw=JSON.stringify(value);if(raw.length<=500000)localStorage.setItem(fsWarDisplayLocalSlot,raw);}else localStorage.removeItem(fsWarDisplayLocalSlot);}catch{}}
+ function fsClearWarDisplay(){fsWarDisplay={key:'',roster:new Map(),friendly:new Map(),flights:new Map()};fsWarDisplayPrunedAt=0;writeSession(fsWarDisplaySlot,null);fsWarDisplayLocalWrite(null);}
  function fsWarDisplayKey(){
   const w=verified?.war;
   return fsCombatAllowed()&&verified.permissions?.includes('war')&&['preparing','stacking','war'].includes(warMode(w))&&validId(w.warId)&&validId(w.opponentId)&&validId(faction)?[identity.id,faction,w.warId,w.opponentId].join(':'):'';
@@ -14287,18 +14292,22 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const key=fsWarDisplayKey();
   if(fsWarDisplay.key!==key){
    fsWarDisplay={key,roster:new Map(),friendly:new Map(),flights:new Map()};fsWarDisplayPrunedAt=0;
-   const r=key?readSession(fsWarDisplaySlot):null;
-   if(r?.key===key&&Number.isFinite(r.at)&&r.at<=now&&now-r.at<=fsWarFlightDisplayMax){
+   // Persist display-only observations across full PDA/browser restarts. Never
+   // restore another identity, faction or match; require current server access.
+   const valid=r=>r?.key===key&&Number.isFinite(r.at)&&r.at<=now&&now-r.at<=fsWarFlightDisplayMax;
+   const r=key?[readSession(fsWarDisplaySlot),fsWarDisplayLocalRead()].filter(valid).sort((a,b)=>b.at-a.at)[0]:null;
+   if(r){
     for(const kind of ['roster','friendly','flights'])if(Array.isArray(r[kind]))for(const [id,p] of r[kind].slice(0,250))if(validId(id)&&Number.isFinite(p?.observedAt)&&p.observedAt<=now&&now-p.observedAt<=(kind==='flights'?fsWarFlightDisplayMax:fsWarDisplayMax))fsWarDisplay[kind].set(id,p);
    }
-   if(!key)writeSession(fsWarDisplaySlot,null);
+   if(!key){writeSession(fsWarDisplaySlot,null);if(verified)fsWarDisplayLocalWrite(null);}
   }
   if(now<fsWarDisplayPrunedAt||now-fsWarDisplayPrunedAt>=1000){fsWarDisplayPrunedAt=now;for(const kind of ['roster','friendly','flights'])for(const [id,p] of fsWarDisplay[kind])if(p.observedAt>now||now-p.observedAt>(kind==='flights'?fsWarFlightDisplayMax:fsWarDisplayMax))fsWarDisplay[kind].delete(id);}
   return fsWarDisplay;
  }
  function fsWarDisplaySave(state,now){
   if(!state.key||state.key!==fsWarDisplayKey())return;
-  writeSession(fsWarDisplaySlot,{key:state.key,at:now,...Object.fromEntries(['roster','friendly','flights'].map(k=>[k,[...state[k]].slice(0,250)]))});
+  const snapshot={key:state.key,at:now,...Object.fromEntries(['roster','friendly','flights'].map(k=>[k,[...state[k]].slice(0,250)]))};
+  writeSession(fsWarDisplaySlot,snapshot);fsWarDisplayLocalWrite(snapshot);
  }
  function fsWarDisplayObserve(kind,rows,at,now=Date.now()){
   const state=fsWarDisplayState(now);if(!state.key||!rows||!Number.isFinite(at)||at>now||now-at>fsWarDisplayMax)return;
