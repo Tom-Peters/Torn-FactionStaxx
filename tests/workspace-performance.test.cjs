@@ -37,7 +37,8 @@ test('persistent leaderboard cache is scoped, short-lived and never stores crede
  const i=src.indexOf('const PAGE_CACHE_MS='),j=src.indexOf('function featureCacheKey(',i),source=src.slice(i,j);
  const store=new Map(),local={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
  const now=Date.now(),session={token:'session-secret',expires:now+100000},identity={id:7},verified={id:7,permissions:['leaderboard']};
- const api=new Function('localStorage','session','identity','verified','faction','allowedFeature','accessSignature',source+'return {load:fsDashboardLocalLoad,save:fsDashboardLocalSave,clear:fsDashboardLocalClear}')(local,session,identity,verified,3,()=>verified.permissions.includes('leaderboard'),v=>JSON.stringify(v.permissions));
+ const cache={get:k=>JSON.parse(store.get(k)||'null'),set:(k,v)=>v?store.set(k,JSON.stringify(v)):store.delete(k)};
+ const api=new Function('fsCacheStorage','session','identity','verified','faction','allowedFeature','accessSignature',source+'return {load:fsDashboardLocalLoad,save:fsDashboardLocalSave,clear:fsDashboardLocalClear}')(cache,session,identity,verified,3,()=>verified.permissions.includes('leaderboard'),v=>JSON.stringify(v.permissions));
  const result={kind:'objective-completion',rows:[{name:'Player',score:2}]};
  api.save('leaderboard','leaderboard?period=today',result,now);
  assert.equal(store.size,1);assert.ok(![...store.values()][0].includes(session.token));
@@ -47,4 +48,18 @@ test('persistent leaderboard cache is scoped, short-lived and never stores crede
  api.save('personal','history',result,now);assert.equal(store.size,1);
  verified.permissions=[];assert.equal(api.load('leaderboard','leaderboard?period=today',session.token,now+1),null);
  api.clear();assert.equal(store.size,0);
+});
+
+test('native cache hydrates and migrates once, batches writes, and clears only owned cache keys',async()=>{
+ const factory=new Function('const start=0;'+src.slice(src.indexOf('function fsCreateCacheStorage('),src.indexOf('const fsCacheStorage='))+'return fsCreateCacheStorage')();
+ const war='factionstaxx-war-display-local-v1',dashboard='factionstaxx-dashboard-cache-v1',old=new Map([[war,JSON.stringify({at:1})],['unrelated','keep']]),db=new Map(),batches=[];
+ const legacy={getItem:k=>old.get(k),setItem:(k,v)=>old.set(k,v),removeItem:k=>old.delete(k)};
+ const native={getMany:async keys=>Object.fromEntries(keys.map(k=>[k,db.get(k)??null])),setMany:async values=>{batches.push(values);for(const [k,v] of Object.entries(values))db.set(k,v);},usage:async()=>({used:50,quota:1000})};
+ const cache=factory(native,null,legacy,10000);await cache.init();assert.deepEqual(cache.get(war),{at:1});assert.equal(old.has(war),true);
+ cache.set(war,{at:2});cache.set(dashboard,{at:3});await cache.flush();
+ assert.equal(batches.length,1);assert.deepEqual(db.get(war),{at:2});assert.deepEqual(db.get(dashboard),{at:3});assert.equal(old.has(war),false);
+ assert.equal((await cache.info()).mode,'PDA native');assert.equal((await cache.info()).usage.quota,1000);
+ const restart=factory(native,null,legacy,10000);await restart.init();assert.deepEqual(restart.get(war),{at:2});restart.set(war,null);await restart.flush();assert.equal(db.get(war),null);assert.equal(old.get('unrelated'),'keep');
+ const desktop=new Map(),gm={get:k=>desktop.get(k),set:(k,v)=>desktop.set(k,v)};
+ const other=factory(null,gm,legacy,10000);await other.init();other.set(war,{at:4});await other.flush();assert.deepEqual(desktop.get(war),{at:4});assert.equal((await other.info()).mode,'Userscript storage');
 });
