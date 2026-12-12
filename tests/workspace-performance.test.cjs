@@ -92,3 +92,28 @@ test('quota failure retains RAM display and pending snapshot for explicit retry'
  assert.deepEqual(cache.get(war),{at:3});assert.equal((await cache.info()).pending,1);assert.equal((await cache.info()).error,'Storage quota exceeded');
  blocked=false;await cache.flush();assert.deepEqual(db.get(war),{at:3});assert.equal((await cache.info()).pending,0);assert.equal((await cache.info()).error,'');
 });
+
+test('CoreStaxx reads share equivalent query order without merging repeated parameters or access envelopes',()=>{
+ const key=new Function(segment('fsWorkerReadKey')+'return fsWorkerReadKey')();
+ assert.equal(key('roster?energy=1&xanax=7'),key('roster?xanax=7&energy=1'));
+ assert.notEqual(key('roster?scope=all&scope=members'),key('roster?scope=members&scope=all'));
+ assert.notEqual(key('leaderboard?withAccess=1'),key('leaderboard'));
+ const ttl=new Function(segment('fsDashboardReadTTL')+'return fsDashboardReadTTL')();
+ assert.equal(ttl('war-contribution?scope=members'),5000);assert.equal(ttl('war-contribution?scope=all'),5000);
+ assert.equal(ttl('war-opponent-history?report=123'),30000);
+ for(const route of ['me','war-native-roster','war-native-combat','war-advice','war-stacking','war-contribution?scope=all&withAccess=1','war-opponent-history?report=123&report=456'])assert.equal(ttl(route),0);
+});
+test('CoreStaxx request sharing is scoped to permissions and war, with no stale response recaching',async()=>{
+ const i=src.indexOf('function fsDashboardReadTTL('),j=src.indexOf('// Reserve the fast lane',i);
+ const verified={id:7,permissions:['war'],war:{warId:10,opponentId:20,mode:'war'}},identity={id:7},session={token:'token',expires:Date.now()+60000};
+ let calls=0,finish;
+ const transport=()=>{calls++;return new Promise(resolve=>{finish=resolve;});};
+ const api=new Function('session','verified','identity','accessSignature','validId','warMode','v3Request','const inFlightReads=new Map(),dashboardReads=new Map();let featureCacheRevision=0;'+src.slice(i,j)+'return {read:v3,cache:dashboardReads,clear:()=>{featureCacheRevision++;inFlightReads.clear();dashboardReads.clear();}}')(session,verified,identity,v=>JSON.stringify(v.permissions),Number.isSafeInteger,w=>w.mode,transport);
+ const a=api.read('roster?energy=1&xanax=7'),b=api.read('roster?xanax=7&energy=1');assert.equal(calls,1);finish({rows:[1]});
+ const [x,y]=await Promise.all([a,b]);assert.notEqual(x,y);x.rows.push(2);assert.deepEqual(y.rows,[1]);
+ assert.deepEqual(await api.read('roster?energy=1&xanax=7'),{rows:[1]});assert.equal(calls,1);
+ const c=api.read('war-contribution?scope=members');finish({phase:{warId:10,opponentId:20},rows:[3]});await c;
+ assert.deepEqual((await api.read('war-contribution?scope=members')).rows,[3]);assert.equal(calls,2);
+ verified.war.warId=11;const d=api.read('war-contribution?scope=members');assert.equal(calls,3);finish({phase:{warId:10,opponentId:20}});await d;
+ const e=api.read('war-contribution?scope=members');assert.equal(calls,4);api.clear();finish({phase:{warId:11,opponentId:20}});await e;assert.equal(api.cache.size,0);
+});
