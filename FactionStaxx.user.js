@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.44
+// @version      0.7.45
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.45: Display durable shared collector request budget and cooldown.
 // Release 0.7.44: Keep chain countdown reads live under API caching.
 // Release 0.7.43: Leadership API health, measured traffic and cooldown diagnostics.
 // Release 0.7.42: Shared FFScouter cooldown and response caching, reserved Torn API capacity.
@@ -96,7 +97,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.44';
+const fsVersion='0.7.45';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -9581,6 +9582,16 @@ function renderApiHealth(parent,auth,valid){
  }
  function paint(){
   if(!live())return;paintLocal();output.replaceChildren();if(!report)return;
+  if(report.sharedBudgetEnabled===true){
+   const b=report.sharedBudget,c=make('section',null,output,'sx-card');
+   make('h4','Shared server collector budget',c);
+   if(b&&Number.isSafeInteger(b.used)&&Number.isSafeInteger(b.totalLimit)&&b.totalLimit>0){
+    fsVisualBars(c,'Reserved requests / rolling minute',[['Used',b.used,'#38bdf8']],String,b.totalLimit);
+    make('p',b.used+' / '+b.totalLimit+' reserved · '+b.backgroundLimit+' background limit · '+Math.max(0,b.totalLimit-Math.max(b.backgroundLimit,b.used))+' priority slots remaining',c,'sx-caption');
+    make('p','Shared Torn cooldown: '+cooldown(b.cooldownUntil),c,'sx-caption');
+    make('p','Collector and Discord jobs share this allowance across Worker executions. Browser and other keys are not included.',c,'sx-caption');
+   }else make('p','Shared budget status unavailable; no zero usage assumed.',c,'sx-warn');
+  }else if(report.sharedBudgetEnabled===false)make('p','Shared collector budget is disabled.',output,'sx-warn');
   const u=report.usage,observed=Number.isFinite(u?.windowStart)&&Number.isFinite(u?.observedAt)?Math.max(0,Math.round((u.observedAt-u.windowStart)/60000)):null;
   make('h4','CoreStaxx observed traffic',output);make('p','Worker isolate / instrumented transport only · '+(observed===null?'window unavailable':observed+' minutes observed')+' · not account-wide totals.',output,'sx-caption');
   const grid=make('div',null,output,'sx-grid');
