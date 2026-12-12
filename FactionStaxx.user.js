@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.32
+// @version      0.7.33
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.33: Show last seen stacking energy separately from current readiness.
 // Release 0.7.32: Open My War directly from private leadership and assignment notifications.
 // Release 0.7.31: Secure notification bell and faction message inbox.
 // Release 0.7.30: Personal Discord mute-all and quiet-hour controls.
@@ -84,7 +85,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.32';
+const fsVersion='0.7.33';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -6057,16 +6058,18 @@ function renderStackingCommand(parent){
    const card=make('details',null,list,'sx-card fs-stacking-member fs-scan-player');card.dataset.scanState=m.status||'unknown';card.style.setProperty('--fs-scan-colour',colors[m.status]||colors.unknown);fsRememberRow(card,m.id,expanded);
    const drug=Number.isFinite(m.drugReadyAt)?m.drugReadyAt<=Date.now()?'Ready':warTime(m.drugReadyAt):'Unknown';
    card.classList.add('fs-player-card');
-   const top=fsPlayerSummary(card,String(m.name||m.id),labels[m.status]||'Unknown',Number.isFinite(m.energy)?fmt(m.energy)+' / '+target+' E':'Energy unknown','Drug: '+drug,m.status==='at_risk'?'danger':m.status==='tight'?'warn':m.status==='ready'?'good':m.status==='unknown'?'unknown':'neutral');top.classList.add('fs-stacking-row');
+   const freshEnergy=Number.isFinite(m.energy),lastSeenEnergy=!freshEnergy&&Number.isFinite(m.lastSeenEnergy)&&Number.isFinite(m.lastSeenEnergyAt),energyLabel=freshEnergy?fmt(m.energy)+' / '+target+' E':lastSeenEnergy?'Last seen: '+fmt(m.lastSeenEnergy)+' / '+target+' E':'Energy unknown';
+   const top=fsPlayerSummary(card,String(m.name||m.id),m.status==='unknown'&&lastSeenEnergy?'Needs refresh':labels[m.status]||'Unknown',energyLabel,(lastSeenEnergy?'Seen '+stamp(m.lastSeenEnergyAt)+' | ':'')+'Drug: '+drug,m.status==='at_risk'?'danger':m.status==='tight'?'warn':m.status==='ready'?'good':m.status==='unknown'?'unknown':'neutral');top.classList.add('fs-stacking-row');
    const state=top.querySelector('.fs-player-status');state.style.color=colors[m.status]||colors.unknown;
-   const stat=top.querySelector('.fs-war-roster-stat');stat.querySelector('strong').dataset.known=String(Number.isFinite(m.energy));
+   const stat=top.querySelector('.fs-war-roster-stat');stat.querySelector('strong').dataset.known=String(freshEnergy||lastSeenEnergy);
+   if(lastSeenEnergy)stat.querySelector('strong').style.color='#fbbf24';
    stat.querySelector('small').dataset.tone=Number.isFinite(m.drugReadyAt)?m.drugReadyAt<=Date.now()?'good':'warn':'unknown';
    if(Number.isFinite(m.spent)&&m.spent>0){const spent=make('small',fmt(m.spent)+' E+ spent',top.querySelector('.fs-war-roster-identity'),'fs-scan-spent');spent.style.color='#fbbf24';}
    if(Number.isFinite(m.energy)){const line=make('span',null,stat,'fs-scan-mini-track');fsVisualTrack(line,m.energy,Math.max(1,target),colors[m.status]||colors.unknown);}
    const bar=make('progress',null,card);bar.max=Math.max(1,target);bar.value=target===0?1:Math.min(target,m.energy??0);bar.hidden=!Number.isFinite(m.energy);bar.style.cssText='width:100%;accent-color:'+state.style.color;bar.setAttribute('aria-label','Member stacking progress');
    const tiles=make('div',null,card,'fs-stacking-grid');
    const tile=(label,value)=>{const t=make('div',null,tiles);make('small',label,t,'sx-caption');make('strong',value,t);};
-   tile('Energy',Number.isFinite(m.energy)?fmt(m.energy)+' / '+target:'Unknown');tile('Drug CD',drug);tile('Xanax needed',m.doses===null?'Unknown':String(m.doses));
+   tile(lastSeenEnergy?'Last seen energy':'Energy',freshEnergy?fmt(m.energy)+' / '+target:lastSeenEnergy?fmt(m.lastSeenEnergy)+' / '+target:'Unknown');if(lastSeenEnergy)tile('Energy observed',stamp(m.lastSeenEnergyAt));tile('Drug CD',drug);tile('Xanax needed',m.doses===null?'Unknown':String(m.doses));
    tile('Gym E',m.gym?.energy==null?'Unknown':fmt(m.gym.energy)+'+');tile('Attack E',m.attack?.energy==null?'Unknown':fmt(m.attack.energy)+'+');tile('Captured E',m.spent==null?'Unknown':fmt(m.spent)+'+');
    if(Number.isFinite(m.cooldownClearBy))make('p','Estimated cooldown clear: '+stamp(m.cooldownClearBy),card,'sx-caption');
    if(m.attack?.missing>0)make('p',m.attack.missing+' attack logs without recorded energy.',card,'sx-caption');
@@ -6088,7 +6091,7 @@ function renderStackingCommand(parent){
   finally{busy=false;refresh.disabled=false;}
  }
  const method=make('details',null,box,'sx-card');make('summary','How readiness is calculated',method);
- make('p','Captured gym and attack energy are minimums, not complete totals. Unknown does not mean zero. Forecast assumes 250 E per Xanax, 6-8 hour cooldowns, no overdoses or passive gains.',method,'sx-caption');
+ make('p','Last seen energy is a historical reading, not live readiness; it is excluded from current totals and forecasts. Unknown does not mean zero. Captured gym and attack energy are minimums, not complete totals. Forecast assumes 250 E per Xanax, 6-8 hour cooldowns, no overdoses or passive gains.',method,'sx-caption');
  warReadinessView={tick:()=>{if(live()&&Date.now()-last>=60000)void load();}};
  void load();
 }
