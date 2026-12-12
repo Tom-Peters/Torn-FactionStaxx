@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.34
+// @version      0.7.35
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.35: Separate live, last seen and unavailable energy coverage and filters.
 // Release 0.7.34: Optional 24-hour last seen energy sharing for stacking readiness.
 // Release 0.7.33: Show last seen stacking energy separately from current readiness.
 // Release 0.7.32: Open My War directly from private leadership and assignment notifications.
@@ -86,7 +87,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.34';
+const fsVersion='0.7.35';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -6027,7 +6028,7 @@ function renderStackingCommand(parent){
  const progress=make('progress',null,overview);progress.max=1;progress.value=0;progress.style.cssText='width:100%;accent-color:#38bdf8';progress.setAttribute('aria-label','Known faction stacking progress');
  const coverage=make('p','',overview,'sx-caption');
  const extra=make('div',null,overview,'sx-row fs-prep-extra');
- const energyLine=make('span','Known energy: --',extra),spentLine=make('span','Captured spent: --',extra);
+ const energyLine=make('span','Live energy: --',extra),lastSeenLine=make('span','Last seen energy: --',extra),spentLine=make('span','Captured spent: --',extra);
  const coverageChart=make('div',null,overview,'fs-scan-coverage');overview.insertBefore(coverageChart,extra);const readinessChart=make('div',null,overview,'fs-war-chart-slot');overview.append(readinessChart);
  const attention=make('p','',overview,'fs-prep-attention');
  const controls=make('div',null,box,'fs-stacking-controls');controls.hidden=true;
@@ -6036,7 +6037,8 @@ function renderStackingCommand(parent){
  const prefs=fsViewState('war-stacking',()=>({filter:'all',query:'',expanded:new Set(),limit:25}));let filter=prefs.filter,query=prefs.query,data=null,last=0,busy=false,limit=prefs.limit;
  const expanded=prefs.expanded;
  const filterButtons=[];
- for(const [id,label] of [['all','All'],['risk','At risk'],['spent','Spent E'],['ready','Ready'],['unknown','Unknown']]){
+ const filterLabels={all:'All',risk:'At risk',spent:'Spent E',ready:'Ready',unknown:'Readiness unknown',live:'Live energy',lastSeen:'Last seen',noEnergy:'No reading'};
+ for(const [id,label] of Object.entries(filterLabels)){
   const b=button(label,filters,()=>{filter=id;limit=25;draw()});filterButtons.push([id,b]);
  }
  const search=make('input',null,controls);search.type='search';search.placeholder='Find member';search.setAttribute('aria-label','Find stacking member');search.style.width='100%';search.value=query;fsDebouncedSearch(search,()=>{query=search.value.toLowerCase().trim();limit=25;draw()},()=>live());
@@ -6050,27 +6052,31 @@ function renderStackingCommand(parent){
   list.replaceChildren();controls.hidden=!data?.summary;
   if(!data?.summary)return;
   const total=data.summary,target=data.energyTarget??1000;
-  const counts={all:total.members,risk:total.atRisk,spent:total.spenders,ready:total.ready,unknown:total.unknown};
-  for(const [id,b] of filterButtons){b.setAttribute('aria-pressed',String(id===filter));b.textContent=({all:'All',risk:'At risk',spent:'Spent E',ready:'Ready',unknown:'Unknown'})[id]+' ('+counts[id]+')';}
+  const hasLive=m=>Number.isFinite(m.energy)&&m.energy>=0;
+  const hasLast=m=>!hasLive(m)&&Number.isFinite(m.lastSeenEnergy)&&m.lastSeenEnergy>=0&&Number.isFinite(m.lastSeenEnergyAt);
+  const energyState=m=>hasLive(m)?'live':hasLast(m)?'lastSeen':'noEnergy';
+  const lastMembers=data.members.filter(hasLast),liveCount=data.members.filter(hasLive).length,noEnergyCount=data.members.length-liveCount-lastMembers.length;
+  const counts={all:total.members,risk:total.atRisk,spent:total.spenders,ready:total.ready,unknown:total.unknown,live:liveCount,lastSeen:lastMembers.length,noEnergy:noEnergyCount};
+  for(const [id,b] of filterButtons){b.setAttribute('aria-pressed',String(id===filter));b.textContent=filterLabels[id]+' ('+counts[id]+')';}
   fields.ready.textContent=total.ready+' / '+total.members;fields.stacked.textContent=total.fullyStacked+' / '+total.members;
   fields.risk.textContent=String(total.atRisk);fields.unknown.textContent=String(total.unknown);
-  energyLine.textContent='Known energy: '+(total.energy===null?'Unknown':fmt(total.energy)+' E');spentLine.textContent='Captured spent: '+(total.spent===null?'Unknown':fmt(total.spent)+' E+');
+  energyLine.textContent='Live energy: '+(liveCount?fmt(data.members.filter(hasLive).reduce((n,m)=>n+m.energy,0))+' E':'—')+' ('+liveCount+' members)';lastSeenLine.textContent='Last seen energy: '+(lastMembers.length?fmt(lastMembers.reduce((n,m)=>n+m.lastSeenEnergy,0))+' E':'—')+' ('+lastMembers.length+' members; historical only)';spentLine.textContent='Captured spent: '+(total.spent===null?'Unknown':fmt(total.spent)+' E+');
   attention.textContent=total.atRisk?total.atRisk+' need stacking / cooldown review'+(total.unknown?' | '+total.unknown+' unknown':''):total.unknown?total.unknown+' unknown readiness | No known risk flagged':total.members&&total.ready===total.members?'All observed members ready':'Review readiness before war';
   attention.dataset.tone=total.atRisk?'warn':total.unknown?'warn':total.members&&total.ready===total.members?'good':'neutral';
   progress.value=target===0&&total.known?1:total.known?data.members.reduce((n,m)=>n+(Number.isFinite(m.energy)?Math.min(target,m.energy):0),0)/(Math.max(1,target)*total.known):0;
   progress.hidden=!total.known;
-  coverage.textContent='Stacking progress: fresh readings only';
-  readinessChart.replaceChildren();fsVisualBars(readinessChart,'Readiness indicators',[['Ready',total.ready,'#4ade80'],['Fully stacked',total.fullyStacked,'#38bdf8'],['At risk / tight',total.atRisk,'#fbbf24'],['Unknown',total.unknown,'#94a3b8']],String,total.members);make('small','Indicators may overlap; bars use the observed roster as denominator.',readinessChart,'sx-caption');coverageChart.replaceChildren();const cov=make('div',null,coverageChart,'fs-visual-line');make('strong','Energy data coverage',cov);make('strong',total.known+' / '+total.members,cov);fsVisualTrack(cov,total.known,total.members,'#38bdf8');make('small',total.spenders+' members with recorded spending',coverageChart,'sx-caption');
+  coverage.textContent='Stacking progress: live readings only. Last seen energy is not included.';
+  readinessChart.replaceChildren();fsVisualBars(readinessChart,'Readiness indicators',[['Ready',total.ready,'#4ade80'],['Fully stacked',total.fullyStacked,'#38bdf8'],['At risk / tight',total.atRisk,'#fbbf24'],['Unknown',total.unknown,'#94a3b8']],String,total.members);make('small','Indicators may overlap; bars use the observed roster as denominator.',readinessChart,'sx-caption');coverageChart.replaceChildren();fsVisualBars(coverageChart,'Energy reading coverage',[['Live energy',liveCount,'#38bdf8'],['Last seen energy',lastMembers.length,'#fbbf24'],['No reading available',noEnergyCount,'#94a3b8']],String,total.members);make('small','These groups are separate. No reading may mean expired, not shared or never captured.',coverageChart,'sx-caption');
   const priorities={at_risk:0,tight:1,ready:2,stacked:3,on_track:4,unknown:5};
   const labels={at_risk:'At risk',tight:'Tight cooldown',unknown:'Unknown',on_track:'On track',stacked:'Stacked / cooldown',ready:'Ready'};
   const colors={at_risk:'#f87171',tight:'#fbbf24',unknown:'#94a3b8',on_track:'#60a5fa',stacked:'#38bdf8',ready:'#4ade80'};
-  const rows=data.members.filter(m=>(!query||String(m.name).toLowerCase().includes(query)||String(m.id).includes(query))&&(filter==='all'||filter==='risk'&&['at_risk','tight'].includes(m.status)||filter==='spent'&&m.spent>0||filter==='ready'&&m.status==='ready'||filter==='unknown'&&m.status==='unknown')).sort((a,b)=>(priorities[a.status]??9)-(priorities[b.status]??9)||(b.spent??-1)-(a.spent??-1)||String(a.name).localeCompare(String(b.name)));
+  const rows=data.members.filter(m=>(!query||String(m.name).toLowerCase().includes(query)||String(m.id).includes(query))&&(filter==='all'||filter==='risk'&&['at_risk','tight'].includes(m.status)||filter==='spent'&&m.spent>0||filter==='ready'&&m.status==='ready'||filter==='unknown'&&m.status==='unknown'||energyState(m)===filter)).sort((a,b)=>(priorities[a.status]??9)-(priorities[b.status]??9)||(b.spent??-1)-(a.spent??-1)||String(a.name).localeCompare(String(b.name)));
   prefs.filter=filter;prefs.query=query;prefs.limit=limit;resultCount.textContent=rows.length+' of '+total.members+' members';
   for(const m of rows.slice(0,limit)){
    const card=make('details',null,list,'sx-card fs-stacking-member fs-scan-player');card.dataset.scanState=m.status||'unknown';card.style.setProperty('--fs-scan-colour',colors[m.status]||colors.unknown);fsRememberRow(card,m.id,expanded);
    const drug=Number.isFinite(m.drugReadyAt)?m.drugReadyAt<=Date.now()?'Ready':warTime(m.drugReadyAt):'Unknown';
    card.classList.add('fs-player-card');
-   const freshEnergy=Number.isFinite(m.energy),lastSeenEnergy=!freshEnergy&&Number.isFinite(m.lastSeenEnergy)&&Number.isFinite(m.lastSeenEnergyAt),energyLabel=freshEnergy?fmt(m.energy)+' / '+target+' E':lastSeenEnergy?'Last seen: '+fmt(m.lastSeenEnergy)+' / '+target+' E':'Energy unknown';
+   const freshEnergy=hasLive(m),lastSeenEnergy=hasLast(m),energyLabel=freshEnergy?fmt(m.energy)+' / '+target+' E':lastSeenEnergy?'Last seen: '+fmt(m.lastSeenEnergy)+' / '+target+' E':'Energy unknown';
    const top=fsPlayerSummary(card,String(m.name||m.id),m.status==='unknown'&&lastSeenEnergy?'Needs refresh':labels[m.status]||'Unknown',energyLabel,(lastSeenEnergy?'Seen '+stamp(m.lastSeenEnergyAt)+' | ':'')+'Drug: '+drug,m.status==='at_risk'?'danger':m.status==='tight'?'warn':m.status==='ready'?'good':m.status==='unknown'?'unknown':'neutral');top.classList.add('fs-stacking-row');
    const state=top.querySelector('.fs-player-status');state.style.color=colors[m.status]||colors.unknown;
    const stat=top.querySelector('.fs-war-roster-stat');stat.querySelector('strong').dataset.known=String(freshEnergy||lastSeenEnergy);
@@ -6099,7 +6105,7 @@ function renderStackingCommand(parent){
    if(result?.phase?.warId!==warId||!result.summary||!Array.isArray(result.members))throw Error('Readiness unavailable for this war');
    data=result;meta.textContent='Updated '+stamp(result.asOf)+(result.to>result.from?' | Captured spending from '+stamp(result.from):' | Stacking window has not started');
    draw();
-  }catch(e){if(live()){if(data&&temporaryWorkerError(e)){meta.textContent='Cached readiness from '+stamp(data.asOf)+' \u00b7 refresh temporarily unavailable; figures may be stale.';return;}data=null;draw();for(const field of Object.values(fields))field.textContent='--';progress.hidden=true;coverage.textContent='';coverageChart.replaceChildren();readinessChart.replaceChildren();emptyState(list,'Readiness unavailable','Refresh to retry.');energyLine.textContent='Known energy: --';spentLine.textContent='Captured spent: --';attention.textContent='';meta.textContent=warLoadError(e);}}
+  }catch(e){if(live()){if(data&&temporaryWorkerError(e)){meta.textContent='Cached readiness from '+stamp(data.asOf)+' \u00b7 refresh temporarily unavailable; figures may be stale.';return;}data=null;draw();for(const field of Object.values(fields))field.textContent='--';progress.hidden=true;coverage.textContent='';coverageChart.replaceChildren();readinessChart.replaceChildren();emptyState(list,'Readiness unavailable','Refresh to retry.');energyLine.textContent='Live energy: --';lastSeenLine.textContent='Last seen energy: --';spentLine.textContent='Captured spent: --';attention.textContent='';meta.textContent=warLoadError(e);}}
   finally{busy=false;refresh.disabled=false;}
  }
  const method=make('details',null,box,'sx-card');make('summary','How readiness is calculated',method);
