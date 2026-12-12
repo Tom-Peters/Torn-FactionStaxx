@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.38
+// @version      0.7.39
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.39: Seven-day energy generation and captured spending comparison.
 // Release 0.7.38: Phase-aware Xanax targets, refill consistency and absence-aware reviews.
 // Release 0.7.37: Compact colour-coded Xanax comparison and daily grid.
 // Release 0.7.36: Faction-wide daily Xanax tracker using public Torn statistics.
@@ -90,7 +91,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.38';
+const fsVersion='0.7.39';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -6060,8 +6061,8 @@ function renderFactionXanax(parent,valid=()=>true){
  const prefs=fsViewState('faction-xanax',()=>({days:7,sort:'yesterday',query:'',filter:'all',layout:'summary',selected:null}));
  const overview=make('div',null,box,'fs-xan-kpis');
  const controls=make('div',null,box,'fs-xan-controls'),periods=[],layouts=[];
- for(const d of [7,14,30])periods.push([d,button(d+'d',controls,()=>{if(live()&&prefs.days!==d){prefs.days=d;void load()}})]);
- for(const [id,label] of [['summary','Summary'],['daily','Daily grid']])layouts.push([id,button(label,controls,()=>{if(live()){prefs.layout=id;draw()}})]);
+ for(const d of [7,14,30])periods.push([d,button(d+'d',controls,()=>{if(live()&&prefs.layout!=='energy'&&prefs.days!==d){prefs.days=d;void load()}})]);
+ for(const [id,label] of [['summary','Summary'],['daily','Daily grid'],['energy','Energy']])layouts.push([id,button(label,controls,()=>{if(!live()||prefs.layout===id)return;const changed=(prefs.layout==='energy')!==(id==='energy');prefs.layout=id;if(changed){data=null;overview.replaceChildren();output.replaceChildren();void load()}else draw()})]);
  const search=make('input',null,box);search.type='search';search.placeholder='Find member';search.setAttribute('aria-label','Find Xanax tracker member');search.value=prefs.query;search.style.width='100%';
  const options=make('div',null,box,'fs-operation-filters');
  const sort=caseSelect(options,'Sort',[['yesterday','Yesterday: lowest first'],['today','Today: lowest first'],['average','Average: lowest first'],['highest','Average: highest first'],['name','Name A-Z']],prefs.sort);
@@ -6075,10 +6076,47 @@ function renderFactionXanax(parent,valid=()=>true){
  const output=make('div',null,box);let data=null,serial=0;
  const dayLabel=d=>new Date(d*1000).toISOString().slice(5,10).split('-').reverse().join('/');
  const kpi=(label,value,note)=>{const c=make('div',null,overview,'fs-xan-kpi');make('small',label,c);make('strong',value,c);make('small',note,c);};
+ function drawEnergy(){
+  const members=data.members,keys=[['xanaxNominal','Xanax E*'],['refills','Refills'],['cans','Cans'],['gym','Gym E'],['attacks','Attack E'],['ranked','War E¹']];
+  const totalDays=members.reduce((n,m)=>n+(m.energy?.eligibleDays||0),0);
+  for(const [key,label] of [['xanaxNominal','Xanax E*'],['gym','Gym E captured'],['attacks','Attack E captured'],['refills','Refills recorded']]){
+   const observed=members.filter(m=>good(m.energy?.[key]?.value)),days=observed.reduce((n,m)=>n+m.energy[key].days,0);
+   kpi(label,observed.length?observed.reduce((n,m)=>n+m.energy[key].value,0).toLocaleString('en-GB'):'—',days+'/'+totalDays+' member-days');
+  }
+  make('p','Last 7 completed TCT days · *250 E per Xanax, nominal only. Refill and can counts are not converted to energy. Gym/attack figures are captured amounts, not complete expenditure. ¹War E is part of Attack E. No net balance is inferred.',output,'sx-caption');
+  const q=prefs.query.trim().toLowerCase(),chosen=prefs.energySort||'gym';
+  const shown=members.filter(m=>!q||String(m.name).toLowerCase().includes(q)||String(m.id).includes(q)).sort((a,b)=>{
+   const x=a.energy?.[chosen]?.value,y=b.energy?.[chosen]?.value;return Number(!good(x))-Number(!good(y))||(good(x)&&good(y)?y-x:0)||String(a.name).localeCompare(String(b.name));
+  });
+  const sortbar=make('div',null,output,'fs-xan-controls');for(const [key,label] of keys){const b=button(label,sortbar,()=>{prefs.energySort=key;draw()});b.setAttribute('aria-pressed',String(chosen===key));}
+  const wrap=make('div',null,output,'fs-xan-scroll');wrap.setAttribute('role','region');wrap.setAttribute('aria-label','Seven-day energy comparison');wrap.tabIndex=0;
+  const table=make('table',null,wrap,'fs-xan-table'),header=make('tr',null,make('thead',null,table));
+  for(const label of ['Member',...keys.map(k=>k[1])]){const th=make('th',label,header);th.scope='col';}
+  const body=make('tbody',null,table),detail=make('section',null,output,'fs-xan-history');detail.hidden=true;
+  const format=v=>good(v)?v.toLocaleString('en-GB'):'—';
+  function select(m){
+   prefs.selected=m?.id??null;detail.replaceChildren();detail.hidden=!m;
+   for(const tr of body.children)tr.dataset.selected=String(!!m&&Number(tr.dataset.player)===m.id);
+   if(!m)return;
+   const h=make('div',null,detail,'sx-row');make('strong',m.name+' · Energy by day',h);button('Close',h,()=>select(null));
+   const w=make('div',null,detail,'fs-xan-scroll'),t=make('table',null,w,'fs-xan-table'),head=make('tr',null,make('thead',null,t));
+   for(const l of ['Date',...keys.map(k=>k[1])])make('th',l,head).scope='col';
+   const b=make('tbody',null,t);for(const d of m.energy?.days||[]){const tr=make('tr',null,b);make('td',dayLabel(d.day),tr);for(const [k] of keys)make('td',format(d[k]),tr);}
+   link('Torn profile','profiles.php?XID='+m.id,detail);
+  }
+  for(const m of shown){
+   const tr=make('tr',null,body);tr.dataset.player=String(m.id);button(m.name,make('td',null,tr),()=>select(prefs.selected===m.id?null:m));
+   for(const [k] of keys){const c=make('td',null,tr),v=m.energy?.[k];make('strong',format(v?.value),c);make('small',(v?.days??0)+'/'+(m.energy?.eligibleDays??0)+'d',c,'sx-caption').style.display='block';}
+  }
+  if(!shown.length)emptyState(output,'No matching members','Try another search.');
+  const selected=shown.find(m=>m.id===prefs.selected);if(selected)select(selected);
+ }
  function draw(){
   if(!live()||!data)return;
   overview.replaceChildren();output.replaceChildren();
   for(const [id,b] of layouts)b.setAttribute('aria-pressed',String((prefs.layout||'summary')===id));
+  const energy=prefs.layout==='energy';options.hidden=energy;filters.hidden=energy;legend.hidden=energy;for(const [,b] of periods)b.hidden=energy;
+  if(energy){if(data.energyDays===7)drawEnergy();else emptyState(output,'Energy comparison unavailable','Refresh after CoreStaxx has updated.');return;}
   const members=data.members,today=members.filter(m=>good(m.today)),prev=members.filter(m=>good(yesterday(m))),known=members.reduce((n,m)=>n+(m.knownDays||0),0);
   const sum=(a,key)=>a.length?a.reduce((n,m)=>n+key(m),0):null;
   kpi('Today',number(sum(today,m=>m.today)),today.length+'/'+members.length+' reported');
@@ -6124,10 +6162,11 @@ function renderFactionXanax(parent,valid=()=>true){
  }
  search.addEventListener('input',()=>{prefs.query=search.value;draw()});sort.onchange=()=>{prefs.sort=sort.value;draw()};
  async function load(){
-  if(!live())return;const token=++serial,days=prefs.days;refresh.disabled=true;
+  if(!live())return;const token=++serial,energy=prefs.layout==='energy',days=energy?7:prefs.days;refresh.disabled=true;
+  for(const [id,b] of layouts)b.setAttribute('aria-pressed',String((prefs.layout||'summary')===id));options.hidden=energy;filters.hidden=energy;legend.hidden=energy;for(const [,b] of periods)b.hidden=energy;
   for(const [d,b] of periods)b.setAttribute('aria-pressed',String(d===days));
   meta.textContent='Reading '+days+' completed TCT days...';
-  try{const result=await v3('roster?xanax='+days,'GET',auth);if(!live()||token!==serial)return;if(!Array.isArray(result?.members)||result.days!==days||!Number.isFinite(result.day))throw Error('Invalid tracker response');data=result;meta.textContent='Report read '+stamp(result.asOf)+' · public readings may lag';draw();}
+  try{const result=await v3('roster?xanax='+days+(energy?'&energy=1':''),'GET',auth);if(!live()||token!==serial)return;if(!Array.isArray(result?.members)||result.days!==days||!Number.isFinite(result.day))throw Error('Invalid tracker response');data=result;meta.textContent='Report read '+stamp(result.asOf)+' · public readings may lag';draw();}
   catch(e){if(live()&&token===serial){meta.textContent=data?'Refresh failed · showing previous report ('+data.days+'d)':'Xanax tracker unavailable; refresh to retry.';if(!data){output.replaceChildren();emptyState(output,'No verified data','Check connection and CoreStaxx deployment.');}}}
   finally{if(token===serial)refresh.disabled=false;}
  }
