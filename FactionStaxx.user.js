@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.55
+// @version      0.7.56
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.56: Restore ASCII-safe source encoding for mobile userscript compatibility.
 // Release 0.7.55: Native-first persistent display cache with batched writes and Cache Manager.
 // Release 0.7.54: Reuse bounded dashboard reads and persist objective leaderboard snapshots.
 // Release 0.7.53: Persistent display cache and phase-aware public roster polling.
@@ -107,7 +108,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.55';
+const fsVersion='0.7.56';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -249,7 +250,7 @@ const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-h
 const bar=make('div',null,barHost,'sx-bar');
 const barOpen=button('FS',bar,()=>open(panel.hidden),'sx-primary');
 barOpen.setAttribute('aria-label','Open FactionStaxx');
-const fsNotificationBell=button('🔔',bar,()=>void fsOpenNotifications());fsNotificationBell.hidden=true;fsNotificationBell.setAttribute('aria-label','Open Notification Centre');fsNotificationBell.style.cssText='flex:0 0 auto;white-space:nowrap;min-width:36px';
+const fsNotificationBell=button('\ud83d\udd14',bar,()=>void fsOpenNotifications());fsNotificationBell.hidden=true;fsNotificationBell.setAttribute('aria-label','Open Notification Centre');fsNotificationBell.style.cssText='flex:0 0 auto;white-space:nowrap;min-width:36px';
 const barText=make('span','',bar,'fs-top-phase');
 const barMain=make('div',null,bar,'fs-top-main');barMain.append(barText);
 const barPlan=make('span','',barMain,'fs-top-plan');
@@ -5098,8 +5099,8 @@ function fsNotificationsAllowed(){return !!(identity?.member&&verified?.id===ide
 function fsPaintNotificationBell(){
  const allowed=fsNotificationsAllowed(),count=allowed&&Number.isSafeInteger(verified?.messageNotice?.unread)&&verified.messageNotice.unread>=0?verified.messageNotice.unread:null;
  fsNotificationBell.hidden=!allowed;
- const label=count===null?'Open Notification Centre — unread count unavailable':'Open Notification Centre — '+count+' unread';
- fsNotificationBell.textContent='🔔'+(count>0?' '+(count>99?'99+':count):'');
+ const label=count===null?'Open Notification Centre \u2014 unread count unavailable':'Open Notification Centre \u2014 '+count+' unread';
+ fsNotificationBell.textContent='\ud83d\udd14'+(count>0?' '+(count>99?'99+':count):'');
  fsNotificationBell.title=label;fsNotificationBell.setAttribute('aria-label',label);
 }
 async function fsOpenNotifications(){
@@ -5109,7 +5110,7 @@ async function fsOpenNotifications(){
  const live=()=>fsUiOverlay===overlay&&overlay.isConnected&&fsUiValid()&&fsNotificationsAllowed()&&session.token===auth&&connectionEpoch===epoch&&identity.id===player;
  const host=make('div',null,overlay);let busy=false;
  const render=async()=>{
-  if(!live()||busy)return;busy=true;host.replaceChildren();make('p','Loading faction notifications…',host,'sx-caption');
+  if(!live()||busy)return;busy=true;host.replaceChildren();make('p','Loading faction notifications\u2026',host,'sx-caption');
   try{
    const data=await v3('inbox','GET',auth);if(!live())return;
    if(!Array.isArray(data?.messages))throw Error('Invalid inbox');
@@ -5121,11 +5122,11 @@ async function fsOpenNotifications(){
     if(typeof m.id!=='string'||!/^[a-f0-9]{32}$/.test(m.id))continue;
     const card=make('section',null,host,'sx-card');
     make('strong',String(m.title||'Faction message'),card);
-    make('p',(m.acknowledged?'Read':'Unread')+(m.priority==='priority'?' · Priority':'')+' · '+stamp(m.created),card,'sx-caption');
+    make('p',(m.acknowledged?'Read':'Unread')+(m.priority==='priority'?' \u00b7 Priority':'')+' \u00b7 '+stamp(m.created),card,'sx-caption');
     const body=make('p',String(m.text||''),card);body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';
     if(m.id.startsWith('a10d3e52')&&fsUiAllowed('@war'))button('Open My War',card,()=>{if(live())void fsUiGo({key:'@war',tab:'mine:mine'});});
     if(!m.acknowledged)button('Mark as read',card,async()=>{
-     if(!live()||busy)return;busy=true;const status=make('p','Saving…',card,'sx-caption');
+     if(!live()||busy)return;busy=true;const status=make('p','Saving\u2026',card,'sx-caption');
      try{await v3('inbox','PUT',auth,{id:m.id});if(live()){busy=false;await render();}}
      catch{if(live())status.textContent='Could not mark as read. Please retry.';}
      finally{busy=false;}
@@ -6124,7 +6125,7 @@ function renderFactionXanax(parent,valid=()=>true){
  #factionstaxx-root .fs-xanax-tracker .fs-xan-history-grid small{display:block;margin-bottom:3px;color:#b9cbdc;font-size:11px}
  @media(max-width:500px){#factionstaxx-root .fs-xanax-tracker .fs-xan-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#factionstaxx-root .fs-xanax-tracker .fs-xan-table td:first-child button{max-width:105px}}
  `;
- make('p','All members · public Torn stats · days reset at 00:00 TCT',box,'sx-caption');
+ make('p','All members \u00b7 public Torn stats \u00b7 days reset at 00:00 TCT',box,'sx-caption');
  const prefs=fsViewState('faction-xanax',()=>({days:7,sort:'yesterday',query:'',filter:'all',layout:'summary',selected:null}));
  const overview=make('div',null,box,'fs-xan-kpis');
  const controls=make('div',null,box,'fs-xan-controls'),periods=[],layouts=[];
@@ -6135,9 +6136,9 @@ function renderFactionXanax(parent,valid=()=>true){
  const options=make('div',null,box,'fs-operation-filters');
  const sort=caseSelect(options,'Sort',[['yesterday','Yesterday: lowest first'],['today','Today: lowest first'],['average','Average: lowest first'],['highest','Average: highest first'],['name','Name A-Z']],prefs.sort);
  const filters=make('div',null,box,'fs-xan-controls'),filterButtons=[];
- for(const [id,label] of [['all','All'],['below','Yesterday 0–1'],['zero','Yesterday 0'],['missing','Missing today'],['review','Needs review'],['leave','On leave']])filterButtons.push([id,label,button(label,filters,()=>{if(live()){prefs.filter=id;draw()}})]);
+ for(const [id,label] of [['all','All'],['below','Yesterday 0\u20131'],['zero','Yesterday 0'],['missing','Missing today'],['review','Needs review'],['leave','On leave']])filterButtons.push([id,label,button(label,filters,()=>{if(live()){prefs.filter=id;draw()}})]);
  const legend=make('div',null,box,'fs-xan-legend');
- const good=v=>Number.isSafeInteger(v)&&v>=0,number=v=>good(v)?String(v):'—',yesterday=m=>m.days?.[0]?.value??null;
+ const good=v=>Number.isSafeInteger(v)&&v>=0,number=v=>good(v)?String(v):'\u2014',yesterday=m=>m.days?.[0]?.value??null;
  const pill=(host,v)=>{const el=make('span',number(v),host,'fs-xan-value');el.dataset.tone=fsXanaxCellTone(v);el.setAttribute('aria-label',good(v)?v+' Xanax':'No reading');return el;};
  for(const v of [3,2,1,0,null])pill(legend,v);make('span','3+ / 2 / 1 / 0 / no reading',legend);
  const meta=make('p','Reading cached public statistics...',box,'sx-caption');meta.setAttribute('role','status');
@@ -6146,14 +6147,14 @@ function renderFactionXanax(parent,valid=()=>true){
  const kpi=(label,value,note)=>{const c=make('div',null,overview,'fs-xan-kpi');make('small',label,c);make('strong',value,c);make('small',note,c);};
  function drawEnergy(funding=false){
   const field=funding?'funding':'energy',sortKey=funding?'fundingSort':'energySort';
-  const members=data.members,keys=funding?[['xanax','Taken'],['factionUsed','Faction used'],['withdrawn','Withdrawn'],['returned','Returned'],['unattributed','Unattributed']]:[['xanaxNominal','Xanax E*'],['refills','Refills'],['cans','Cans'],['gym','Gym E'],['attacks','Attack E'],['ranked','War E¹']];
+  const members=data.members,keys=funding?[['xanax','Taken'],['factionUsed','Faction used'],['withdrawn','Withdrawn'],['returned','Returned'],['unattributed','Unattributed']]:[['xanaxNominal','Xanax E*'],['refills','Refills'],['cans','Cans'],['gym','Gym E'],['attacks','Attack E'],['ranked','War E\u00b9']];
   const totalDays=members.reduce((n,m)=>n+(m[field]?.eligibleDays||0),0);
   for(const [key,label] of (funding?keys.slice(0,4):[['xanaxNominal','Xanax E*'],['gym','Gym E captured'],['attacks','Attack E captured'],['refills','Refills recorded']])){
    const observed=members.filter(m=>good(m[field]?.[key]?.value)),days=observed.reduce((n,m)=>n+m[field][key].days,0);
-   kpi(label,observed.length?observed.reduce((n,m)=>n+m[field][key].value,0).toLocaleString('en-GB'):'—',days+'/'+totalDays+' member-days');
+   kpi(label,observed.length?observed.reduce((n,m)=>n+m[field][key].value,0).toLocaleString('en-GB'):'\u2014',days+'/'+totalDays+' member-days');
   }
-  if(funding){const covered=members.reduce((n,m)=>n+(m.funding?.completeDays||0),0),conflicts=members.reduce((n,m)=>n+(m.funding?.conflictDays||0),0);make('p','Last 7 completed TCT days · armoury coverage '+covered+'/'+totalDays+' member-days · '+conflicts+' mismatched member-days. Taken = public counter. Faction used = recorded consumption. Withdrawn and returned are stock movements, not consumption. Unattributed is NOT confirmed personal supply; earlier withdrawals or other sources may explain it. Incomplete counts are minimums; — means no evidence.',output,'sx-caption');}
-  else make('p','Last 7 completed TCT days · *250 E per Xanax, nominal only. Refill and can counts are not converted to energy. Gym/attack figures are captured amounts, not complete expenditure. ¹War E is part of Attack E. No net balance is inferred.',output,'sx-caption');
+  if(funding){const covered=members.reduce((n,m)=>n+(m.funding?.completeDays||0),0),conflicts=members.reduce((n,m)=>n+(m.funding?.conflictDays||0),0);make('p','Last 7 completed TCT days \u00b7 armoury coverage '+covered+'/'+totalDays+' member-days \u00b7 '+conflicts+' mismatched member-days. Taken = public counter. Faction used = recorded consumption. Withdrawn and returned are stock movements, not consumption. Unattributed is NOT confirmed personal supply; earlier withdrawals or other sources may explain it. Incomplete counts are minimums; \u2014 means no evidence.',output,'sx-caption');}
+  else make('p','Last 7 completed TCT days \u00b7 *250 E per Xanax, nominal only. Refill and can counts are not converted to energy. Gym/attack figures are captured amounts, not complete expenditure. \u00b9War E is part of Attack E. No net balance is inferred.',output,'sx-caption');
   const q=prefs.query.trim().toLowerCase(),chosen=prefs[sortKey]||(funding?'factionUsed':'gym');
   const shown=members.filter(m=>!q||String(m.name).toLowerCase().includes(q)||String(m.id).includes(q)).sort((a,b)=>{
    const x=a[field]?.[chosen]?.value,y=b[field]?.[chosen]?.value;return Number(!good(x))-Number(!good(y))||(good(x)&&good(y)?y-x:0)||String(a.name).localeCompare(String(b.name));
@@ -6163,20 +6164,20 @@ function renderFactionXanax(parent,valid=()=>true){
   const table=make('table',null,wrap,'fs-xan-table'),header=make('tr',null,make('thead',null,table));
   for(const label of ['Member',...keys.map(k=>k[1])]){const th=make('th',label,header);th.scope='col';}
   const body=make('tbody',null,table),detail=make('section',null,output,'fs-xan-history');detail.hidden=true;
-  const format=v=>good(v)?v.toLocaleString('en-GB'):'—';
+  const format=v=>good(v)?v.toLocaleString('en-GB'):'\u2014';
   function select(m){
    prefs.selected=m?.id??null;detail.replaceChildren();detail.hidden=!m;
    for(const tr of body.children)tr.dataset.selected=String(!!m&&Number(tr.dataset.player)===m.id);
    if(!m)return;
-   const h=make('div',null,detail,'sx-row');make('strong',m.name+(funding?' · Xanax supply by day':' · Energy by day'),h);button('Close',h,()=>select(null));
+   const h=make('div',null,detail,'sx-row');make('strong',m.name+(funding?' \u00b7 Xanax supply by day':' \u00b7 Energy by day'),h);button('Close',h,()=>select(null));
    const w=make('div',null,detail,'fs-xan-scroll'),t=make('table',null,w,'fs-xan-table'),head=make('tr',null,make('thead',null,t));
    for(const l of ['Date',...keys.map(k=>k[1])])make('th',l,head).scope='col';
-   if(funding)make('p',(m.funding?.completeDays??0)+'/'+(m.funding?.eligibleDays??0)+' days with complete parsed armoury evidence · '+(m.funding?.conflictDays??0)+' mismatches',detail,'sx-caption');
+   if(funding)make('p',(m.funding?.completeDays??0)+'/'+(m.funding?.eligibleDays??0)+' days with complete parsed armoury evidence \u00b7 '+(m.funding?.conflictDays??0)+' mismatches',detail,'sx-caption');
    const b=make('tbody',null,t);for(const d of m[field]?.days||[]){const tr=make('tr',null,b);const date=make('td',dayLabel(d.day),tr);if(funding&&d.inconsistent){date.textContent+=' !';date.title='Recorded faction use exceeds public count';}for(const [k] of keys)make('td',format(d[k]),tr);}
    link('Torn profile','profiles.php?XID='+m.id,detail);
   }
   for(const m of shown){
-   const tr=make('tr',null,body);tr.dataset.player=String(m.id);const nameCell=make('td',null,tr);button(m.name,nameCell,()=>select(prefs.selected===m.id?null:m));if(funding){const note=make('small',(m.funding?.completeDays??0)+'/'+(m.funding?.eligibleDays??0)+'d armoury'+(m.funding?.conflictDays?' · '+m.funding.conflictDays+' !':''),nameCell,'sx-caption');note.style.display='block';}
+   const tr=make('tr',null,body);tr.dataset.player=String(m.id);const nameCell=make('td',null,tr);button(m.name,nameCell,()=>select(prefs.selected===m.id?null:m));if(funding){const note=make('small',(m.funding?.completeDays??0)+'/'+(m.funding?.eligibleDays??0)+'d armoury'+(m.funding?.conflictDays?' \u00b7 '+m.funding.conflictDays+' !':''),nameCell,'sx-caption');note.style.display='block';}
    for(const [k] of keys){const c=make('td',null,tr),v=m[field]?.[k];make('strong',format(v?.value),c);make('small',(v?.days??0)+'/'+(m[field]?.eligibleDays??0)+'d',c,'sx-caption').style.display='block';}
   }
   if(!shown.length)emptyState(output,'No matching members','Try another search.');
@@ -6192,16 +6193,16 @@ function renderFactionXanax(parent,valid=()=>true){
   const sum=(a,key)=>a.length?a.reduce((n,m)=>n+key(m),0):null;
   kpi('Today',number(sum(today,m=>m.today)),today.length+'/'+members.length+' reported');
   kpi('Yesterday',number(sum(prev,yesterday)),prev.length+'/'+members.length+' reported');
-  kpi(data.days+'d avg / day',known?(members.reduce((n,m)=>n+(m.total??0),0)/known).toFixed(2):'—',known+' observed member-days');
+  kpi(data.days+'d avg / day',known?(members.reduce((n,m)=>n+(m.total??0),0)/known).toFixed(2):'\u2014',known+' observed member-days');
   kpi('No reading today',String(members.length-today.length),'Not zero');
-  if(Number.isFinite(data.target)){const t=make('small',data.target>0?'Current '+(data.phase||'training')+' target: '+data.target+' Xanax / day · 3+ excellent':'Current '+(data.phase||'unknown')+' phase · target paused',overview,'sx-caption');t.style.gridColumn='1 / -1';}
+  if(Number.isFinite(data.target)){const t=make('small',data.target>0?'Current '+(data.phase||'training')+' target: '+data.target+' Xanax / day \u00b7 3+ excellent':'Current '+(data.phase||'unknown')+' phase \u00b7 target paused',overview,'sx-caption');t.style.gridColumn='1 / -1';}
   const matches=(m,id)=>id==='all'||id==='missing'&&!good(m.today)||id==='below'&&good(yesterday(m))&&yesterday(m)<2||id==='zero'&&yesterday(m)===0||id==='review'&&m.performance?.review===true&&!m.todayAbsent||id==='leave'&&m.todayAbsent===true;
   for(const [id,label,b] of filterButtons){b.setAttribute('aria-pressed',String(prefs.filter===id));b.textContent=label+' ('+members.filter(m=>matches(m,id)).length+')';}
   const key=m=>prefs.sort==='today'?m.today:prefs.sort==='yesterday'?yesterday(m):m.average,q=prefs.query.trim().toLowerCase();
   const shown=members.filter(m=>(!q||String(m.name).toLowerCase().includes(q)||String(m.id).includes(q))&&matches(m,prefs.filter)).sort((a,b)=>{
    const x=key(a),y=key(b);return (prefs.sort==='name'?0:Number(!Number.isFinite(x))-Number(!Number.isFinite(y))||(Number.isFinite(x)&&Number.isFinite(y)?(prefs.sort==='highest'?y-x:x-y):0))||String(a.name).localeCompare(String(b.name));
   });
-  make('p',shown.length+' / '+members.length+' members · tap a name for history'+(prefs.layout==='daily'?' · swipe for dates':''),output,'sx-caption');
+  make('p',shown.length+' / '+members.length+' members \u00b7 tap a name for history'+(prefs.layout==='daily'?' \u00b7 swipe for dates':''),output,'sx-caption');
   if(!shown.length){emptyState(output,'No matching members','Try a different filter.');return;}
   const daily=prefs.layout==='daily',dates=Array.from({length:data.days},(_,i)=>data.day-(i+1)*86400);
   const wrap=make('div',null,output,'fs-xan-scroll');wrap.setAttribute('role','region');wrap.setAttribute('aria-label','Xanax comparison table');wrap.tabIndex=0;
@@ -6213,21 +6214,21 @@ function renderFactionXanax(parent,valid=()=>true){
    prefs.selected=m?.id??null;detail.replaceChildren();detail.hidden=!m;
    for(const tr of body.children)tr.dataset.selected=String(!!m&&Number(tr.dataset.player)===m.id);
    if(!m)return;
-   const h=make('div',null,detail,'sx-row');make('strong',m.name+' · daily history',h);button('Close',h,()=>selectMember(null));
-   make('p','Today checked '+(good(m.today)&&Number.isFinite(m.todayAt)?stamp(m.todayAt*1000):'not available')+' · '+m.knownDays+'/'+data.days+' completed days observed',detail,'sx-caption');
-   if(m.performance){const p=m.performance;make('p','Last 7 completed days · '+p.met+'/'+p.known+' observed Xanax target days met · '+p.refillMet+'/'+p.refillKnown+' observed refill days met · '+(p.review?'persistent shortfall':p.known>=3?'no persistent shortfall identified':'insufficient target evidence'),detail,'sx-caption');}
+   const h=make('div',null,detail,'sx-row');make('strong',m.name+' \u00b7 daily history',h);button('Close',h,()=>selectMember(null));
+   make('p','Today checked '+(good(m.today)&&Number.isFinite(m.todayAt)?stamp(m.todayAt*1000):'not available')+' \u00b7 '+m.knownDays+'/'+data.days+' completed days observed',detail,'sx-caption');
+   if(m.performance){const p=m.performance;make('p','Last 7 completed days \u00b7 '+p.met+'/'+p.known+' observed Xanax target days met \u00b7 '+p.refillMet+'/'+p.refillKnown+' observed refill days met \u00b7 '+(p.review?'persistent shortfall':p.known>=3?'no persistent shortfall identified':'insufficient target evidence'),detail,'sx-caption');}
    const g=make('div',null,detail,'fs-xan-history-grid');
    for(const d of [{day:data.day,value:m.today,refills:m.todayRefill,target:m.todayTarget,absent:m.todayAbsent},...(m.days||[])]){const c=make('div',null,g);make('small',d.day===data.day?'Today':dayLabel(d.day),c);pill(c,d.value);if(m.performance){make('small',d.absent?'Leave':Number.isFinite(d.target)&&d.target>0?'Target '+d.target:'Paused / unknown',c);make('small','R: '+number(d.refills),c);}}
    link('Torn profile','profiles.php?XID='+m.id,detail);
   }
   for(const m of shown){
    const tr=make('tr',null,body);tr.dataset.player=String(m.id);
-   const cell=make('td',null,tr),name=button(m.name,cell,()=>selectMember(prefs.selected===m.id?null:m));name.title=m.name+' — daily history';
+   const cell=make('td',null,tr),name=button(m.name,cell,()=>selectMember(prefs.selected===m.id?null:m));name.title=m.name+' \u2014 daily history';
    const t=make('td',null,tr);pill(t,m.today);t.title=good(m.today)&&Number.isFinite(m.todayAt)?'Observed '+stamp(m.todayAt*1000):'No public reading';
    if(daily){const byDay=new Map((m.days||[]).map(d=>[d.day,d.value]));for(const d of dates)pill(make('td',null,tr),byDay.get(d));}
    else pill(make('td',null,tr),yesterday(m));
-   const avg=make('td',null,tr);make('strong',Number.isFinite(m.average)?m.average.toFixed(2):'—',avg);make('small',m.knownDays+'/'+data.days,avg,'sx-caption').style.display='block';avg.title='Completed days observed; missing and approved absence days excluded';
-   if(!daily&&members.some(m=>m.performance)){const p=m.performance,r=make('td',null,tr);make('strong',p?.refillKnown?p.refillMet+'/'+p.refillKnown:'—',r);r.title='Refill target met / observed eligible days in the last 7 completed days';const c=make('td',null,tr);const status=m.todayAbsent?'Leave':p?.review?'Review':p?.known>=3?'OK':'—';const label=make('strong',status,c);label.style.color=m.todayAbsent?'#a9bacc':p?.review?'#fbbf24':p?.known>=3?'#86efac':'#a9bacc';c.title=p?p.missed+' missed of '+p.known+' observed eligible target days':'No performance evidence';}
+   const avg=make('td',null,tr);make('strong',Number.isFinite(m.average)?m.average.toFixed(2):'\u2014',avg);make('small',m.knownDays+'/'+data.days,avg,'sx-caption').style.display='block';avg.title='Completed days observed; missing and approved absence days excluded';
+   if(!daily&&members.some(m=>m.performance)){const p=m.performance,r=make('td',null,tr);make('strong',p?.refillKnown?p.refillMet+'/'+p.refillKnown:'\u2014',r);r.title='Refill target met / observed eligible days in the last 7 completed days';const c=make('td',null,tr);const status=m.todayAbsent?'Leave':p?.review?'Review':p?.known>=3?'OK':'\u2014';const label=make('strong',status,c);label.style.color=m.todayAbsent?'#a9bacc':p?.review?'#fbbf24':p?.known>=3?'#86efac':'#a9bacc';c.title=p?p.missed+' missed of '+p.known+' observed eligible target days':'No performance evidence';}
   }
   const selected=shown.find(m=>m.id===prefs.selected);if(selected)selectMember(selected);else detail.hidden=true;
  }
@@ -6237,8 +6238,8 @@ function renderFactionXanax(parent,valid=()=>true){
   for(const [id,b] of layouts)b.setAttribute('aria-pressed',String((prefs.layout||'summary')===id));options.hidden=energy;filters.hidden=energy;legend.hidden=energy;for(const [,b] of periods)b.hidden=energy;
   for(const [d,b] of periods)b.setAttribute('aria-pressed',String(d===days));
   meta.textContent='Reading '+days+' completed TCT days...';
-  try{const result=await v3('roster?xanax='+days+(energy?'&energy=1':''),'GET',auth);if(!live()||token!==serial)return;if(!Array.isArray(result?.members)||result.days!==days||!Number.isFinite(result.day))throw Error('Invalid tracker response');data=result;meta.textContent='Report read '+stamp(result.asOf)+' · public readings may lag';draw();}
-  catch(e){if(live()&&token===serial){meta.textContent=data?'Refresh failed · showing previous report ('+data.days+'d)':'Xanax tracker unavailable; refresh to retry.';if(!data){output.replaceChildren();emptyState(output,'No verified data','Check connection and CoreStaxx deployment.');}}}
+  try{const result=await v3('roster?xanax='+days+(energy?'&energy=1':''),'GET',auth);if(!live()||token!==serial)return;if(!Array.isArray(result?.members)||result.days!==days||!Number.isFinite(result.day))throw Error('Invalid tracker response');data=result;meta.textContent='Report read '+stamp(result.asOf)+' \u00b7 public readings may lag';draw();}
+  catch(e){if(live()&&token===serial){meta.textContent=data?'Refresh failed \u00b7 showing previous report ('+data.days+'d)':'Xanax tracker unavailable; refresh to retry.';if(!data){output.replaceChildren();emptyState(output,'No verified data','Check connection and CoreStaxx deployment.');}}}
   finally{if(token===serial)refresh.disabled=false;}
  }
  void load();
@@ -6266,7 +6267,7 @@ function renderStackingCommand(parent){
  const prefs=fsViewState('war-stacking',()=>({filter:'all',query:'',expanded:new Set(),limit:25}));let filter=prefs.filter,query=prefs.query,data=null,last=0,busy=false,limit=prefs.limit;
  const expanded=prefs.expanded;
  const cooldownLabels=[];
- function paintCooldowns(){const now=Date.now();for(const c of cooldownLabels){const stale=c.stale||now-c.at>900000,expired=c.expires!==null&&now>c.expires;const label=expired?'Unknown':!Number.isFinite(c.ready)?'Unknown':c.ready<=now?(stale?'Expected ready':'Ready'):warTime(c.ready,now);const prefix=stale&&!expired&&Number.isFinite(c.ready)?'Last seen · ':'';c.summary.textContent=c.energyPrefix+'Drug: '+prefix+label;c.summary.dataset.tone=expired||!Number.isFinite(c.ready)?'unknown':stale?'warn':c.ready<=now?'good':'warn';c.detail.textContent=prefix+label;}}
+ function paintCooldowns(){const now=Date.now();for(const c of cooldownLabels){const stale=c.stale||now-c.at>900000,expired=c.expires!==null&&now>c.expires;const label=expired?'Unknown':!Number.isFinite(c.ready)?'Unknown':c.ready<=now?(stale?'Expected ready':'Ready'):warTime(c.ready,now);const prefix=stale&&!expired&&Number.isFinite(c.ready)?'Last seen \u00b7 ':'';c.summary.textContent=c.energyPrefix+'Drug: '+prefix+label;c.summary.dataset.tone=expired||!Number.isFinite(c.ready)?'unknown':stale?'warn':c.ready<=now?'good':'warn';c.detail.textContent=prefix+label;}}
  const filterButtons=[];
  const filterLabels={all:'All',risk:'At risk',spent:'Spent E',ready:'Ready',unknown:'Readiness unknown',live:'Live energy',lastSeen:'Last seen',noEnergy:'No reading'};
  for(const [id,label] of Object.entries(filterLabels)){
@@ -6291,7 +6292,7 @@ function renderStackingCommand(parent){
   for(const [id,b] of filterButtons){b.setAttribute('aria-pressed',String(id===filter));b.textContent=filterLabels[id]+' ('+counts[id]+')';}
   fields.ready.textContent=total.ready+' / '+total.members;fields.stacked.textContent=total.fullyStacked+' / '+total.members;
   fields.risk.textContent=String(total.atRisk);fields.unknown.textContent=String(total.unknown);
-  energyLine.textContent='Live energy: '+(liveCount?fmt(data.members.filter(hasLive).reduce((n,m)=>n+m.energy,0))+' E':'—')+' ('+liveCount+' members)';lastSeenLine.textContent='Last seen energy: '+(lastMembers.length?fmt(lastMembers.reduce((n,m)=>n+m.lastSeenEnergy,0))+' E':'—')+' ('+lastMembers.length+' members; historical only)';spentLine.textContent='Captured spent: '+(total.spent===null?'Unknown':fmt(total.spent)+' E+');
+  energyLine.textContent='Live energy: '+(liveCount?fmt(data.members.filter(hasLive).reduce((n,m)=>n+m.energy,0))+' E':'\u2014')+' ('+liveCount+' members)';lastSeenLine.textContent='Last seen energy: '+(lastMembers.length?fmt(lastMembers.reduce((n,m)=>n+m.lastSeenEnergy,0))+' E':'\u2014')+' ('+lastMembers.length+' members; historical only)';spentLine.textContent='Captured spent: '+(total.spent===null?'Unknown':fmt(total.spent)+' E+');
   attention.textContent=total.atRisk?total.atRisk+' need stacking / cooldown review'+(total.unknown?' | '+total.unknown+' unknown':''):total.unknown?total.unknown+' unknown readiness | No known risk flagged':total.members&&total.ready===total.members?'All observed members ready':'Review readiness before war';
   attention.dataset.tone=total.atRisk?'warn':total.unknown?'warn':total.members&&total.ready===total.members?'good':'neutral';
   const observed=data.members.filter(m=>hasLive(m)||hasLast(m));
@@ -6307,7 +6308,7 @@ function renderStackingCommand(parent){
   prefs.filter=filter;prefs.query=query;prefs.limit=limit;resultCount.textContent=rows.length+' of '+total.members+' members';
   for(const m of rows.slice(0,limit)){
    const card=make('details',null,list,'sx-card fs-stacking-member fs-scan-player');card.dataset.scanState=m.status||'unknown';card.style.setProperty('--fs-scan-colour',colors[m.status]||colors.unknown);fsRememberRow(card,m.id,expanded);
-   const drugReady=Number.isFinite(m.drugReadyAt)?m.drugReadyAt:m.lastSeenDrugReadyAt,drugAt=m.lastSeenDrugAt??m.resourceAt,drugStale=!Number.isFinite(m.drugReadyAt),drug=Number.isFinite(drugReady)?(drugStale?'Last seen · ':'')+(drugReady<=Date.now()?(drugStale?'Expected ready':'Ready'):warTime(drugReady)):'Unknown';
+   const drugReady=Number.isFinite(m.drugReadyAt)?m.drugReadyAt:m.lastSeenDrugReadyAt,drugAt=m.lastSeenDrugAt??m.resourceAt,drugStale=!Number.isFinite(m.drugReadyAt),drug=Number.isFinite(drugReady)?(drugStale?'Last seen \u00b7 ':'')+(drugReady<=Date.now()?(drugStale?'Expected ready':'Ready'):warTime(drugReady)):'Unknown';
    card.classList.add('fs-player-card');
    const freshEnergy=hasLive(m),lastSeenEnergy=hasLast(m),energyLabel=freshEnergy?fmt(m.energy)+' / '+target+' E':lastSeenEnergy?'Last seen: '+fmt(m.lastSeenEnergy)+' / '+target+' E':'Energy unknown';
    const top=fsPlayerSummary(card,String(m.name||m.id),m.status==='unknown'&&lastSeenEnergy?'Needs refresh':labels[m.status]||'Unknown',energyLabel,(lastSeenEnergy?'Seen '+stamp(m.lastSeenEnergyAt)+' | ':'')+'Drug: '+drug,m.status==='at_risk'?'danger':m.status==='tight'?'warn':m.status==='ready'?'good':m.status==='unknown'?'unknown':'neutral');top.classList.add('fs-stacking-row');
@@ -9606,7 +9607,7 @@ function renderApiHealth(parent,auth,valid){
  const status=make('p','Open to check request usage and provider cooldowns.',card,'sx-caption');status.setAttribute('role','status');
  const actions=make('div',null,card,'sx-row'),refresh=button('Refresh API health',actions,()=>void load(true));
  const local=make('div',null,card,'sx-card'),output=make('div',null,card);let last=0,busy=false,report=null;
- const number=v=>Number.isSafeInteger(v)&&v>=0?v.toLocaleString('en-GB'):'—';
+ const number=v=>Number.isSafeInteger(v)&&v>=0?v.toLocaleString('en-GB'):'\u2014';
  const cooldown=until=>Number.isFinite(until)&&until>Date.now()?warTime(until):'None recorded';
  function paintLocal(){
   local.replaceChildren();make('h4','This browser',local);
@@ -9615,7 +9616,7 @@ function renderApiHealth(parent,auth,valid){
   const used=hits.filter(t=>Number.isFinite(t)&&t>now-60000&&t<=now).length,scope=fsFFRequestScope(fsFFKey()),ff=scope?fsFFReadCooldown(scope):null;
   fsVisualBars(local,'Torn reserved requests / 60s',[['Recorded',used,'#38bdf8']],String,Math.max(30,used));
   make('p','Local background / maximum: 20 / 30. '+(shared?'Browser storage budget':'Page-local budget')+'; not your entire Torn account.',local,'sx-caption');
-  make('p','Torn cooldown: '+cooldown(Math.max(fsTornCooldownUntil(),staxxTornUntil()))+' · FFScouter: '+(scope?cooldown(ff):'Unavailable'),local,'sx-caption');
+  make('p','Torn cooldown: '+cooldown(Math.max(fsTornCooldownUntil(),staxxTornUntil()))+' \u00b7 FFScouter: '+(scope?cooldown(ff):'Unavailable'),local,'sx-caption');
  }
  function paint(){
   if(!live())return;paintLocal();output.replaceChildren();if(!report)return;
@@ -9624,31 +9625,31 @@ function renderApiHealth(parent,auth,valid){
    make('h4','Shared server collector budget',c);
    if(b&&Number.isSafeInteger(b.used)&&Number.isSafeInteger(b.totalLimit)&&b.totalLimit>0){
     fsVisualBars(c,'Reserved requests / rolling minute',[['Used',b.used,'#38bdf8']],String,b.totalLimit);
-    make('p',b.used+' / '+b.totalLimit+' reserved · '+b.backgroundLimit+' background limit · '+Math.max(0,b.totalLimit-Math.max(b.backgroundLimit,b.used))+' priority slots remaining',c,'sx-caption');
+    make('p',b.used+' / '+b.totalLimit+' reserved \u00b7 '+b.backgroundLimit+' background limit \u00b7 '+Math.max(0,b.totalLimit-Math.max(b.backgroundLimit,b.used))+' priority slots remaining',c,'sx-caption');
     make('p','Shared Torn cooldown: '+cooldown(b.cooldownUntil),c,'sx-caption');
     make('p','Collector and Discord jobs share this allowance across Worker executions. Browser and other keys are not included.',c,'sx-caption');
    }else make('p','Shared budget status unavailable; no zero usage assumed.',c,'sx-warn');
   }else if(report.sharedBudgetEnabled===false)make('p','Shared collector budget is disabled.',output,'sx-warn');
   const u=report.usage,observed=Number.isFinite(u?.windowStart)&&Number.isFinite(u?.observedAt)?Math.max(0,Math.round((u.observedAt-u.windowStart)/60000)):null;
-  make('h4','CoreStaxx observed traffic',output);make('p','Worker isolate / instrumented transport only · '+(observed===null?'window unavailable':observed+' minutes observed')+' · not account-wide totals.',output,'sx-caption');
+  make('h4','CoreStaxx observed traffic',output);make('p','Worker isolate / instrumented transport only \u00b7 '+(observed===null?'window unavailable':observed+' minutes observed')+' \u00b7 not account-wide totals.',output,'sx-caption');
   const grid=make('div',null,output,'sx-grid');
   for(const [id,label] of [['torn','Torn API'],['ffscouter','FFScouter']]){
    const p=u?.providers?.[id],c=make('section',null,grid,'sx-card');make('h4',label,c);
    const saved=Number.isSafeInteger(p?.cacheHits)&&Number.isSafeInteger(p?.deduplicated)?p.cacheHits+p.deduplicated:null;
    const metrics=[['Requests',p?.attempted],['Cache hits / joined',saved],['Provider limited',p?.providerLimited],['Local blocks',p?.locallyThrottled],['Failed',p?.failed]];
    for(const [name,value] of metrics){const row=make('div',null,c,'sx-row');make('span',name,row,'sx-caption');const n=make('strong',number(value),row);if((name==='Provider limited'||name==='Failed')&&value>0)n.style.color='#fbbf24';}
-   if(id==='torn')make('p','Worker budget: '+(u?.limits?.torn?.backgroundPerMinute??'—')+' background / '+(u?.limits?.torn?.totalPerMinute??'—')+' max per credential per isolate.',c,'sx-caption');
+   if(id==='torn')make('p','Worker budget: '+(u?.limits?.torn?.backgroundPerMinute??'\u2014')+' background / '+(u?.limits?.torn?.totalPerMinute??'\u2014')+' max per credential per isolate.',c,'sx-caption');
    else make('p','Provider quota: unknown. Shared cooldown: '+(report.ffscouterCooldown?.known?cooldown(report.ffscouterCooldown.until):'Unavailable'),c,'sx-caption');
   }
-  const collector=report.collector;make('p','Collector: '+(collector?(collector.ok?'Last run successful':'Last run incomplete')+' · '+stamp(collector.at):'No status available'),output,'sx-caption');
+  const collector=report.collector;make('p','Collector: '+(collector?(collector.ok?'Last run successful':'Last run incomplete')+' \u00b7 '+stamp(collector.at):'No status available'),output,'sx-caption');
   make('p','Zero observed calls means no calls were recorded here; other isolates, devices and tools may still be using the API.',output,'sx-caption');
  }
  async function load(force=false){
   if(!live()||busy||!force&&last&&Date.now()-last<60000)return;
   if(force&&last&&Date.now()-last<15000){paintLocal();return;}
-  busy=true;last=Date.now();refresh.disabled=true;paintLocal();status.textContent='Reading cached API diagnostics…';
-  try{const r=await v3('api-health','GET',auth);if(!live())return;if(!r?.usage?.providers||!Number.isFinite(r.asOf))throw Error('API health unavailable');report=r;paint();status.textContent='Observed '+stamp(r.asOf)+' · no provider calls triggered.';}
-  catch(e){if(live()){paint();status.textContent=report?'Refresh unavailable · showing previous diagnostics':'Worker diagnostics unavailable · check CoreStaxx deployment. Browser readings are shown above.';}}
+  busy=true;last=Date.now();refresh.disabled=true;paintLocal();status.textContent='Reading cached API diagnostics\u2026';
+  try{const r=await v3('api-health','GET',auth);if(!live())return;if(!r?.usage?.providers||!Number.isFinite(r.asOf))throw Error('API health unavailable');report=r;paint();status.textContent='Observed '+stamp(r.asOf)+' \u00b7 no provider calls triggered.';}
+  catch(e){if(live()){paint();status.textContent=report?'Refresh unavailable \u00b7 showing previous diagnostics':'Worker diagnostics unavailable \u00b7 check CoreStaxx deployment. Browser readings are shown above.';}}
   finally{busy=false;refresh.disabled=false;}
  }
  card.ontoggle=()=>{if(card.open&&live())void load();};
