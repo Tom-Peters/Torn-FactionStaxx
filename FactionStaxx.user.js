@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.58
+// @version      0.7.59
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.59: Separate last-action freshness from country and travel history.
 // Release 0.7.58: Persist roster-derived travel estimates with explicit provenance.
 // Release 0.7.57: Retain failed display-cache writes and retry the newest queued snapshots.
 // Release 0.7.56: Restore ASCII-safe source encoding for mobile userscript compatibility.
@@ -110,7 +111,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.58';
+const fsVersion='0.7.59';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -14437,7 +14438,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const time=v=>Number.isFinite(v)&&v>0?v:null;
    const sample={status:['ready','hospital','away','unavailable','unknown'].includes(p.status)?p.status:'unknown',until:time(p.until),lastAt:time(p.lastAt),lastStatus:text(p.lastStatus),description:text(p.description),details:text(p.details),rawState:text(p.rawState),location:text(p.location),destination:text(p.destination),observedAt};
    // A partial observation must not erase the last action or a compatible country.
-   if(old&&(!sample.lastAt||sample.lastAt<old.lastAt)&&now-(old.lastObservedAt??old.observedAt)<=fsWarDisplayMax){sample.lastAt=old.lastAt;sample.lastStatus=old.lastStatus;sample.lastObservedAt=old.lastObservedAt??old.observedAt;}else sample.lastObservedAt=observedAt;
+   if(old&&(!sample.lastAt||sample.lastAt<old.lastAt)&&now-(old.lastObservedAt??old.observedAt)<=300000){sample.lastAt=old.lastAt;sample.lastStatus=old.lastStatus;sample.lastObservedAt=old.lastObservedAt??old.observedAt;}else sample.lastObservedAt=observedAt;
    const place=fsNativePlace(sample),prior=fsNativePlace(old);
    if(old&&sample.status===old.status&&place.country==='Unknown'&&prior.country!=='Unknown'&&now-(old.placeObservedAt??old.observedAt)<=fsWarDisplayMax){
     for(const field of ['description','details','rawState','location','destination'])sample[field]=old[field];
@@ -14468,10 +14469,12 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const differs=p=>p.country!==nativePlace.country||p.phase!==nativePlace.phase;
   const nativeKnown=compatible(native)&&nativePlace.country!=='Unknown';
   const place=nativeKnown&&((compatible(live)&&livePlace.country!=='Unknown'&&differs(livePlace))||(!compatible(live)||livePlace.country==='Unknown')&&(!compatible(old)||differs(oldPlace)))?native:compatible(live)&&livePlace.country!=='Unknown'?live:compatible(old)&&oldPlace.country!=='Unknown'?old:nativeKnown?native:compatible(live)?live:native;
-  const last=[live,old].filter(p=>Number.isFinite(p?.lastAt)&&p.lastAt<=now&&now-(p.lastObservedAt??p.observedAt??now)<=fsWarDisplayMax).sort((a,b)=>b.lastAt-a.lastAt)[0];
-  const lastSeenCached=!!last&&(last===old||now-(last.lastObservedAt??last.observedAt??now)>90000);
+  // Last action has a shorter evidence lifetime than country or flight history.
+  const observed=p=>p?.lastObservedAt??p?.observedAt;
+  const last=[live,old].filter(p=>Number.isFinite(p?.lastAt)&&p.lastAt<=now&&Number.isFinite(observed(p))&&observed(p)<=now&&now-observed(p)<=300000).sort((a,b)=>b.lastAt-a.lastAt||observed(b)-observed(a))[0];
+  const lastSeenCached=!!last&&(last===old||now-observed(last)>60000);
   const placeCached=!!place&&(place===old||now-(place.placeObservedAt??place.observedAt??now)>90000);
-  return {...(place||{status,rawState:'',description:'',details:'',location:'',destination:'',until:null}),lastAt:last?.lastAt??null,lastStatus:last?.lastStatus??'',lastSeenCached,placeCached};
+  return {...(place||{status,rawState:'',description:'',details:'',location:'',destination:'',until:null}),lastAt:last?.lastAt??null,lastStatus:last?.lastStatus??'',lastObservedAt:last?observed(last):null,lastSeenCached,placeCached};
  }
  function fsWarDisplayArrival(id,p,intel,now,status='unknown'){
   const place=fsNativePlace(p),state=fsWarDisplayState(now),cached=state.flights.get(id);
@@ -14495,8 +14498,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const result=new Map(shared);
   for(const [id,p] of official){
    const fallback=shared.get(id),same=p.status===fallback?.status,place=fsNativePlace(p),other=fsNativePlace(fallback),compatible=same&&(p.status!=='away'||(place.country===other.country&&place.phase===other.phase));
-   const borrowedLast=p.lastAt==null&&fallback?.lastAt!=null,borrowedLocation=!p.location&&same&&Boolean(fallback?.location),borrowedDestination=!p.destination&&compatible&&Boolean(fallback?.destination);
-   result.set(id,{...p,until:p.until??(compatible?fallback.until:null),lastAt:p.lastAt??fallback?.lastAt??null,lastStatus:borrowedLast?fallback.lastStatus||'':p.lastStatus||'',lastObservedAt:borrowedLast?fallback.lastObservedAt??fallback.observedAt:p.lastObservedAt??p.observedAt,location:p.location||(same?fallback?.location:'')||'',destination:p.destination||(compatible?fallback?.destination:'')||'',placeObservedAt:borrowedLocation||borrowedDestination?Math.min(p.placeObservedAt??p.observedAt??now,fallback.placeObservedAt??fallback.observedAt??now):p.placeObservedAt??p.observedAt});
+   const borrowedLast=Number.isFinite(fallback?.lastAt)&&(!Number.isFinite(p.lastAt)||fallback.lastAt>p.lastAt||fallback.lastAt===p.lastAt&&(fallback.lastObservedAt??fallback.observedAt)>(p.lastObservedAt??p.observedAt)),borrowedLocation=!p.location&&same&&Boolean(fallback?.location),borrowedDestination=!p.destination&&compatible&&Boolean(fallback?.destination);
+   result.set(id,{...p,until:p.until??(compatible?fallback.until:null),lastAt:borrowedLast?fallback.lastAt:p.lastAt??null,lastStatus:borrowedLast?fallback.lastStatus||'':p.lastStatus||'',lastObservedAt:borrowedLast?fallback.lastObservedAt??fallback.observedAt:p.lastObservedAt??p.observedAt,location:p.location||(same?fallback?.location:'')||'',destination:p.destination||(compatible?fallback?.destination:'')||'',placeObservedAt:borrowedLocation||borrowedDestination?Math.min(p.placeObservedAt??p.observedAt??now,fallback.placeObservedAt??fallback.observedAt??now):p.placeObservedAt??p.observedAt});
   }
   return result;
  }
@@ -15770,13 +15773,13 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     const setChip=(key,value,variant='',title='')=>{const chip=bar.querySelector('[data-fsnw-chip="'+key+'"]');const cls='fsnw-chip '+variant;if(chip.className!==cls)chip.className=cls;if(chip.textContent!==value)chip.textContent=value;chip.title=title;};
     const place=fsNativePlace(p),tag=status==='ready'?'OKAY':status==='hospital'?'H ?':status==='away'?(place.country==='Unknown'?'AWAY':place.phase==='flight'?'TO '+place.country:'IN '+place.country):status==='unavailable'?'UNAVAILABLE':'UNKNOWN';
     const last=p?.lastAt&&p.lastAt<=now?Math.floor((now-p.lastAt)/60000):null,online=!p?.lastSeenCached&&p?.lastStatus?.toLowerCase()==='online'&&last!==null&&last<15;
-    const presence=online?'ONLINE':last===null?'Seen unavailable':last<1?'Seen now':last<60?'Seen '+last+'m':last<1440?'Seen '+Math.floor(last/60)+'h':'Seen '+Math.floor(last/1440)+'d';
+    const presence=(online?'ONLINE':last===null?'Seen unavailable':last<1?'Seen now':last<60?'Seen '+last+'m':last<1440?'Seen '+Math.floor(last/60)+'h':'Seen '+Math.floor(last/1440)+'d')+(p?.lastSeenCached?'*':'');
     const data=enemy&&fsCombatPref('ff')?fsFFEstimate(id,now):null,stale=fsFFStale(data,now),mark=fsFFMark(data,validApiKey(fsFFKey()),fsFFError),impact=enemy?null:impacts?.get(id),earned=fsNativeEarned(row);
     const statusVariant='fsnw-status '+(hospital?'fsnw-hospital '+(hospital.tier==='soon'?'fsnw-soon':hospital.tier==='warning'?'fsnw-warning':''):'');
     const arrivalIntel=enemy?fsWarDisplayArrival(id,p,intel,now,status):null;const flight=status==='away'?fsNativeFlightCountdown(p,now,arrivalIntel):null;if(skullSignal?.turtle)skullOnline++;row.classList.toggle('fsnw-skull-online',!!skullSignal?.turtle);row.classList.toggle('fsnw-skull-protected',!!skullSignal?.blocked);if(enemy)fsNativeSkullBadge(row,a,skullSignal);
     const arrival=enemy&&status==='away'&&place.phase==='flight'?(flight?'ETA '+flight+(arrivalIntel?.inferredFlight?' (roster estimate)':arrivalIntel?.cachedFlight||p?.placeCached?' (last seen)':''):'ETA unknown'):'';const arrivalDetail=enemy&&status==='away'?fsNativeArrival(arrivalIntel,place,now):'';
     setChip('status',skullSignal?.turtle?'TURTLE':skullSignal?.blocked?'NO HIT':hospital?(expanded&&hospital.seconds>0?'H '+fsLiveClock(hospital.seconds):hospital.text):flight||(!enemy&&status==='ready'?presence:tag),statusVariant,hospital?.seconds>0?'Hospital release in '+fsLiveClock(hospital.seconds)+(hospital.source==='native'?' (native Torn timer)':' (API estimate)')+'; verify availability before acting':flight?'Estimated flight timer for '+place.country+'; arrival not guaranteed'+(arrivalDetail?' | '+arrivalDetail:''):status==='ready'?'Native Torn condition: Okay; may be attackable even when inactive. Seen/online is separate.':'Native Torn status; verify availability before acting');
-    if(enemy){setChip('presence',presence,online?'fsnw-online':p?.lastSeenCached||last!==null&&last>=1440?'fsnw-presence-stale':'fsnw-presence',p?.lastSeenCached?'Last recorded action (cached); not verified online':'Last reported Torn action; Okay status does not mean online');
+    if(enemy){setChip('presence',presence,online?'fsnw-online':p?.lastSeenCached||last!==null&&last>=1440?'fsnw-presence-stale':'fsnw-presence',p?.lastSeenCached?'Last recorded action; sample '+Math.floor((now-p.lastObservedAt)/1000)+'s old (cached); not verified online':'Last reported Torn action; Okay status does not mean online');
     setChip('bss',fsCombatPref('ff')?'FFS '+(data?.total!=null?'~'+fsCombatTotal(data.total)+(stale?'*':''):mark):'BSE OFF',stale?'fsnw-stale':'','Estimated total battle stats, not BSS'+(stale?' (stale)':''));
     setChip('ff',fsCombatPref('ff')?'FF '+(data?.ff!=null?data.ff.toFixed(2)+(stale?'*':data.ff>3?' !':''):mark):'FF OFF',stale?'fsnw-stale':data?.ff>4.5?'fsnw-ff-danger':data?.ff>3?'fsnw-ff-risk':'','Personal uncapped FFScouter estimate');
      const heavy=Boolean(intel?.skullTarget)||intel?.heavy==='assigned'||intel?.heavy==='potential';row.classList.toggle('fsnw-heavy-target',heavy);
