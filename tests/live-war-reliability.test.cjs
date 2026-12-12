@@ -265,3 +265,36 @@ test('FFScouter device locking serializes overlapping reads and never repeats an
  await assert.rejects(lock(waiting,'fixture',()=>{attempts++;},5),/aborted/);assert.equal(attempts,1);
  assert.match(src,/fsFFDeviceLoad\(true\);const remaining=needed\.filter\(missing\)/);
 });
+
+test('Torn cross-tab roster keeps original observation and excludes unrelated API fields',()=>{
+ const code=part(' function fsParseOfficialRoster(',' function fsLiveContext(')+part(' function fsTornRosterProjection(',' async function fsReadWarRoster(');
+ const build=new Function('const fsOfficialRows=v=>Array.isArray(v)?v:[];const fsOfficialNumber=v=>Number(v)||null;const fsNativeStatus=v=>v;'+code+'return {project:fsTornRosterProjection,read:fsTornSharedRoster};')();
+ const raw={timestamp:now-5000,members:[{id:1,secret:'not shared',status:{state:'Hospital',until:now/1000+60,description:'Hospital',details:'x'},last_action:{timestamp:now/1000-30,status:'Idle'},travel:{destination:'Japan'}}],secret:'not shared'};
+ const body=build.project(raw,now);assert.equal(body.timestamp,now-5000);assert.equal(body.members[0].travel.destination,'Japan');assert.equal(body.members[0].status.until,now/1000+60);assert.equal(body.members[0].secret,undefined);assert.equal(body.secret,undefined);
+ const saved=JSON.stringify({v:1,scope:'one',body});
+ assert.equal(build.read(saved,'one',now).timestamp,now-5000);
+ assert.equal(build.read(saved,'other',now),null);assert.equal(build.read(saved,'one',now+5000),null);
+ assert.equal(build.read(JSON.stringify({v:1,scope:'one',body:{...body,timestamp:now+1}}),'one',now),null);
+ const stamp=new Function(part('function fsTornStampRoster(','async function fsFetchTornUrl(')+'return fsTornStampRoster;')();
+ assert.equal(stamp('https://api.torn.com/v2/faction/1/members',{members:[]},now).timestamp,now);
+ assert.equal(stamp('https://api.torn.com/v2/faction/1/members',raw,now).timestamp,now-5000);
+ assert.deepEqual(stamp('https://api.torn.com/v2/faction/1/chain',{chain:{}},now),{chain:{}});
+});
+test('Torn budget locks serialize reservations and do not retry a rejected reservation',async()=>{
+ const lock=new Function(part('async function fsTornBrowserLock(','function fsTornBrowserLocks(')+'return fsTornBrowserLock;')();
+ let tail=Promise.resolve(),calls=0;const locks={request:(name,opts,run)=>{assert.equal(name,'budget');const task=tail.then(run);tail=task.catch(()=>{});return task;}};
+ const reserve=()=>lock(locks,'budget',async()=>{const n=calls;await Promise.resolve();calls=n+1;});
+ await Promise.all([reserve(),reserve(),reserve()]);assert.equal(calls,3);
+ await assert.rejects(lock(locks,'budget',()=>{calls++;throw Error('blocked');}),/blocked/);assert.equal(calls,4);
+ assert.equal(await lock(null,'budget',()=>7),7);
+ const busy={request:(name,opts)=>new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('aborted'))))};
+ await assert.rejects(lock(busy,'budget',()=>{calls++;},5),e=>e.retryable===true);assert.equal(calls,4);
+});
+test('Torn pending reads coalesce before the asynchronous reservation completes',async()=>{
+ const code=part('async function fsReadTornUrl(','async function fsFetchTornUrl(');
+ let release,reservations=0,dispatches=0;const gate=new Promise(resolve=>{release=resolve;});const events=[];
+ const read=new Function('fsTornPending','fsTornResponseCache','fsTornResponseTTL','fsTornGuard','staxxReserveTorn','fsFetchTornUrl','fsApiMetric',code+'return fsReadTornUrl;')(new Map(),new Map(),()=>10000,()=>{},async()=>{reservations++;await gate;},async()=>{dispatches++;return {members:[]};},(provider,kind)=>events.push(kind));
+ const url='https://api.torn.com/v2/faction/1/members';
+ const a=read(url,'fixture'),b=read(url,'fixture');assert.equal(reservations,1);assert.equal(dispatches,0);release();
+ const [x,y]=await Promise.all([a,b]);assert.equal(dispatches,1);assert.equal(x.timestamp,y.timestamp);assert.deepEqual(events,['shared','dispatched']);
+});
