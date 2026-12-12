@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.49
+// @version      0.7.50
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.50: Keep dated flight estimates across provider gaps until landing and clear changed trips.
 // Release 0.7.49: Enable cached shared flight estimates during matched war preparation.
 // Release 0.7.48: Warm shared roster before navigation and batch war-list layout reads.
 // Release 0.7.47: Preserve original roster field observation times and prefer explicit native location changes.
@@ -101,7 +102,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.49';
+const fsVersion='0.7.50';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -14270,7 +14271,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   return out.size?out:null;
  }
  // Display cache only: never used by attack eligibility, orders or live radar.
- const fsWarDisplaySlot='factionstaxx-war-display-v1',fsWarDisplayMax=1800000;
+ const fsWarDisplaySlot='factionstaxx-war-display-v1',fsWarDisplayMax=1800000,fsWarFlightDisplayMax=6*3600000;
  let fsWarDisplay={key:'',roster:new Map(),friendly:new Map(),flights:new Map()},fsWarDisplayPrunedAt=0;
  function fsClearWarDisplay(){fsWarDisplay={key:'',roster:new Map(),friendly:new Map(),flights:new Map()};fsWarDisplayPrunedAt=0;writeSession(fsWarDisplaySlot,null);}
  function fsWarDisplayKey(){
@@ -14282,12 +14283,12 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(fsWarDisplay.key!==key){
    fsWarDisplay={key,roster:new Map(),friendly:new Map(),flights:new Map()};fsWarDisplayPrunedAt=0;
    const r=key?readSession(fsWarDisplaySlot):null;
-   if(r?.key===key&&Number.isFinite(r.at)&&r.at<=now&&now-r.at<=fsWarDisplayMax){
-    for(const kind of ['roster','friendly','flights'])if(Array.isArray(r[kind]))for(const [id,p] of r[kind].slice(0,250))if(validId(id)&&Number.isFinite(p?.observedAt)&&p.observedAt<=now&&now-p.observedAt<=fsWarDisplayMax)fsWarDisplay[kind].set(id,p);
+   if(r?.key===key&&Number.isFinite(r.at)&&r.at<=now&&now-r.at<=fsWarFlightDisplayMax){
+    for(const kind of ['roster','friendly','flights'])if(Array.isArray(r[kind]))for(const [id,p] of r[kind].slice(0,250))if(validId(id)&&Number.isFinite(p?.observedAt)&&p.observedAt<=now&&now-p.observedAt<=(kind==='flights'?fsWarFlightDisplayMax:fsWarDisplayMax))fsWarDisplay[kind].set(id,p);
    }
    if(!key)writeSession(fsWarDisplaySlot,null);
   }
-  if(now<fsWarDisplayPrunedAt||now-fsWarDisplayPrunedAt>=1000){fsWarDisplayPrunedAt=now;for(const kind of ['roster','friendly','flights'])for(const [id,p] of fsWarDisplay[kind])if(p.observedAt>now||now-p.observedAt>fsWarDisplayMax)fsWarDisplay[kind].delete(id);}
+  if(now<fsWarDisplayPrunedAt||now-fsWarDisplayPrunedAt>=1000){fsWarDisplayPrunedAt=now;for(const kind of ['roster','friendly','flights'])for(const [id,p] of fsWarDisplay[kind])if(p.observedAt>now||now-p.observedAt>(kind==='flights'?fsWarFlightDisplayMax:fsWarDisplayMax))fsWarDisplay[kind].delete(id);}
   return fsWarDisplay;
  }
  function fsWarDisplaySave(state,now){
@@ -14318,8 +14319,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsWarDisplayFlights(rows,now=Date.now()){
   const state=fsWarDisplayState(now);if(!state.key)return;let changed=false;
   for(const [id,p] of rows||[]){
-   const a=p?.arrival,destination=fsCountryName(p?.destination);
-   if(!validId(id)||!destination||![a?.at,a?.earliest,a?.latest].every(Number.isFinite)||a.at>now||now-a.at>fsWarDisplayMax||a.earliest<=0||a.latest<a.earliest||a.latest>a.at+86400000)continue;
+   const a=p?.arrival??p?.displayArrival,destination=fsCountryName(p?.destination);
+   if(!validId(id)||!destination||![a?.at,a?.earliest,a?.latest].every(Number.isFinite)||a.at>now||now-a.at>fsWarFlightDisplayMax||a.earliest<=0||a.latest<a.earliest||a.latest>a.at+86400000)continue;
    const old=state.flights.get(id);if(old&&old.observedAt>=a.at)continue;
    state.flights.set(id,{destination,arrival:{at:a.at,earliest:a.earliest,latest:a.latest},observedAt:a.at});changed=true;
   }
@@ -14339,11 +14340,18 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const placeCached=!!place&&(place===old||now-(place.placeObservedAt??place.observedAt??now)>90000);
   return {...(place||{status,rawState:'',description:'',details:'',location:'',destination:'',until:null}),lastAt:last?.lastAt??null,lastStatus:last?.lastStatus??'',lastSeenCached,placeCached};
  }
- function fsWarDisplayArrival(id,p,intel,now){
-  const place=fsNativePlace(p);if(place.phase!=='flight')return null;
+ function fsWarDisplayArrival(id,p,intel,now,status='unknown'){
+  const place=fsNativePlace(p),state=fsWarDisplayState(now),cached=state.flights.get(id);
+  // Confirmed current status/location changes invalidate a previous journey.
+  if(cached&&status!=='unknown'&&((status!=='away')||(place.country!=='Unknown'&&(place.phase!=='flight'||place.country!==cached.destination)))){
+   state.flights.delete(id);fsWarDisplaySave(state,now);
+  }
+  if(place.phase!=='flight')return null;
   if(fsNativeArrivalWindow(intel,place,now))return intel;
-  const cached=fsWarDisplayState(now).flights.get(id);
-  return cached&&cached.destination===place.country?{...cached,cachedFlight:true}:null;
+  const historical=intel?.displayArrival?{destination:intel.destination,arrival:intel.displayArrival,cachedFlight:true}:null;
+  if(fsNativeArrivalWindow(historical,place,now))return historical;
+  const stored=state.flights.get(id);
+  return stored&&stored.destination===place.country?{...stored,cachedFlight:true}:null;
  }
  function fsEffectiveEnemyRoster(now){
   const official=fsLiveValue('roster',now,90000),shared=fsSharedPublicRoster(fsNativeMemberData(now)?.enemies,now);
@@ -15142,7 +15150,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  }
  function fsNativeArrivalWindow(intel,place,now){
    const a=intel?.arrival,destination=fsCountryName(intel?.destination);
-   if(place.phase!=='flight'||!destination||destination!==place.country||!Number.isFinite(a?.earliest)||!Number.isFinite(a?.latest)||a.earliest<=0||a.latest<a.earliest||a.latest<=now||a.latest>8640000000000000||!Number.isFinite(a.at)||a.at>now||now-a.at>(intel?.cachedFlight===true?fsWarDisplayMax:360000))return null;
+   if(place.phase!=='flight'||!destination||destination!==place.country||!Number.isFinite(a?.earliest)||!Number.isFinite(a?.latest)||a.earliest<=0||a.latest<a.earliest||a.latest<=now||a.latest>8640000000000000||!Number.isFinite(a.at)||a.at>now||now-a.at>(intel?.cachedFlight===true?6*3600000:360000))return null;
    return a;
   }
   function fsNativeArrival(intel,place,now){
@@ -15629,7 +15637,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     const presence=online?'ONLINE':last===null?'Seen unavailable':last<1?'Seen now':last<60?'Seen '+last+'m':last<1440?'Seen '+Math.floor(last/60)+'h':'Seen '+Math.floor(last/1440)+'d';
     const data=enemy&&fsCombatPref('ff')?fsFFEstimate(id,now):null,stale=fsFFStale(data,now),mark=fsFFMark(data,validApiKey(fsFFKey()),fsFFError),impact=enemy?null:impacts?.get(id),earned=fsNativeEarned(row);
     const statusVariant='fsnw-status '+(hospital?'fsnw-hospital '+(hospital.tier==='soon'?'fsnw-soon':hospital.tier==='warning'?'fsnw-warning':''):'');
-    const arrivalIntel=enemy?fsWarDisplayArrival(id,p,intel,now):null;const flight=status==='away'?fsNativeFlightCountdown(p,now,arrivalIntel):null;if(skullSignal?.turtle)skullOnline++;row.classList.toggle('fsnw-skull-online',!!skullSignal?.turtle);row.classList.toggle('fsnw-skull-protected',!!skullSignal?.blocked);if(enemy)fsNativeSkullBadge(row,a,skullSignal);
+    const arrivalIntel=enemy?fsWarDisplayArrival(id,p,intel,now,status):null;const flight=status==='away'?fsNativeFlightCountdown(p,now,arrivalIntel):null;if(skullSignal?.turtle)skullOnline++;row.classList.toggle('fsnw-skull-online',!!skullSignal?.turtle);row.classList.toggle('fsnw-skull-protected',!!skullSignal?.blocked);if(enemy)fsNativeSkullBadge(row,a,skullSignal);
     const arrival=enemy&&status==='away'&&place.phase==='flight'?(flight?'ETA '+flight+(arrivalIntel?.cachedFlight||p?.placeCached?' (last seen)':''):'ETA unknown'):'';const arrivalDetail=enemy&&status==='away'?fsNativeArrival(arrivalIntel,place,now):'';
     setChip('status',skullSignal?.turtle?'TURTLE':skullSignal?.blocked?'NO HIT':hospital?(expanded&&hospital.seconds>0?'H '+fsLiveClock(hospital.seconds):hospital.text):flight||(!enemy&&status==='ready'?presence:tag),statusVariant,hospital?.seconds>0?'Hospital release in '+fsLiveClock(hospital.seconds)+(hospital.source==='native'?' (native Torn timer)':' (API estimate)')+'; verify availability before acting':flight?'Estimated flight timer for '+place.country+'; arrival not guaranteed'+(arrivalDetail?' | '+arrivalDetail:''):status==='ready'?'Native Torn condition: Okay; may be attackable even when inactive. Seen/online is separate.':'Native Torn status; verify availability before acting');
     if(enemy){setChip('presence',presence,online?'fsnw-online':p?.lastSeenCached||last!==null&&last>=1440?'fsnw-presence-stale':'fsnw-presence',p?.lastSeenCached?'Last recorded action (cached); not verified online':'Last reported Torn action; Okay status does not mean online');
