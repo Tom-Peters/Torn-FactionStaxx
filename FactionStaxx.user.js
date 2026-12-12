@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.43
+// @version      0.7.44
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.44: Keep chain countdown reads live under API caching.
 // Release 0.7.43: Leadership API health, measured traffic and cooldown diagnostics.
 // Release 0.7.42: Shared FFScouter cooldown and response caching, reserved Torn API capacity.
 // Release 0.7.41: Preserve historical stacking bars and live countdown to last observed drug deadline.
@@ -95,7 +96,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.43';
+const fsVersion='0.7.44';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1382,7 +1383,8 @@ function staxxReserveTorn(priority=false){
 function fsTornResponseTTL(url){
  const u=new URL(url),p=u.pathname;
  if(u.origin!=='https://api.torn.com')return 0;
- if(/^\/v2\/faction\/(?:\d+\/)?(?:chain|members|wars)$/.test(p))return 10000;
+ // Chain countdowns must be sampled live; never replay a relative timer.
+ if(/^\/v2\/faction\/(?:\d+\/)?(?:members|wars)$/.test(p))return 10000;
  if(/^\/v2\/faction\/(?:\d+\/)?rankedwars$/.test(p))return 120000;
  if(/^\/v2\/torn\/(?:gyms|rankedwartemplates)$/.test(p)||p==='/torn/'&&['items','education','logtypes'].includes(u.searchParams.get('selections')))return 3600000;
  if(p==='/v2/torn/attacklog')return 3600000;
