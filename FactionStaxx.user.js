@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.68
+// @version      0.7.69
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.69: Serialize browser Torn budget reservations and reuse short-lived scoped war roster observations.
 // Release 0.7.68: Merge device estimate snapshots and coordinate same-origin FFScouter batches across tabs.
 // Release 0.7.67: Preserve valid FFScouter estimates during empty refreshes with a bounded retry interval.
 // Release 0.7.66: Retain bounded rolling API metrics across same-tab navigation.
@@ -120,7 +121,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.68';
+const fsVersion='0.7.69';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1476,7 +1477,20 @@ function fsTornBudgetLimit(mode,priority=false){
 function fsTornBudgetRetry(hits,limit,now){
  return hits.length>=limit?Math.max(1,hits[hits.length-limit]+60000-now):0;
 }
-function staxxReserveTorn(priority=false){
+// Locks only protect short reservation writes or an explicitly scoped roster read.
+async function fsTornBrowserLock(locks,name,run,timeout=25000){
+ if(!locks||typeof locks.request!=='function'||typeof AbortController!=='function')return run();
+ const abort=new AbortController();let entered=false;
+ const timer=setTimeout(()=>abort.abort(),timeout);
+ try{return await locks.request(name,{mode:'exclusive',signal:abort.signal},async()=>{entered=true;clearTimeout(timer);return run();});}
+ catch(e){if(entered)throw e;if(abort.signal.aborted)throw Object.assign(Error('Staxx API coordination busy'),{retryable:true,retryDelayMs:2000});return run();}
+ finally{clearTimeout(timer);}
+}
+function fsTornBrowserLocks(){try{return navigator.locks}catch{return null}}
+async function staxxReserveTorn(priority=false){
+ return fsTornBrowserLock(fsTornBrowserLocks(),'staxx-torn-api-budget-v1',()=>{fsTornGuard();return staxxReserveTornNow(priority)},2000);
+}
+function staxxReserveTornNow(priority=false){
  const now=Date.now(),until=staxxTornUntil();
  const blocked=(delay,cooldownActive=false)=>Object.assign(Error(cooldownActive?'Torn API cooldown':'Staxx API budget temporarily reserved'),{retryable:true,retryDelayMs:Math.max(1,delay),cooldownActive});
  if(until)throw blocked(until-now,true);
@@ -1510,11 +1524,20 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY){
  if(fsTornPending.has(key)){if(typeof fsApiMetric==='function')fsApiMetric('Torn','shared');return JSON.parse(JSON.stringify(await fsTornPending.get(key)));}
 
  const priority=/\/v2\/user\/(?:basic|faction|bars|cooldowns)(?:\?|$)|\/v2\/faction\/\d+\/(?:chain|members|rankedwars)(?:\?|$)/.test(url);
- try{fsTornGuard();staxxReserveTorn(priority);}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
- if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
- const task=fsFetchTornUrl(url,apiKey,priority);
+ // Publish the pending promise before the asynchronous budget reservation.
+ const task=(async()=>{
+  try{fsTornGuard();await staxxReserveTorn(priority);}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
+  if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
+  const requestedAt=Date.now(),body=await fsFetchTornUrl(url,apiKey,priority);
+  return fsTornStampRoster(url,body,requestedAt);
+ })();
  fsTornPending.set(key,task);
  try{const body=await task;if(ttl){const encoded=JSON.stringify(body);if(encoded.length<=500000){fsTornResponseCache.set(key,{at:Date.now(),body:encoded});while(fsTornResponseCache.size>64)fsTornResponseCache.delete(fsTornResponseCache.keys().next().value);}}return body;}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','failed');throw e;}finally{if(fsTornPending.get(key)===task)fsTornPending.delete(key)}
+}
+function fsTornStampRoster(url,body,requestedAt){
+ if(!/^https:\/\/api\.torn\.com\/v2\/faction\/\d+\/members$/.test(url)||!body?.members)return body;
+ const ts=Number(body.timestamp),at=ts>0?(ts<1e12?ts*1000:ts):0;
+ return {...body,timestamp:Number.isFinite(at)&&at>0&&at<=requestedAt?at:requestedAt};
 }
 async function fsFetchTornUrl(url,apiKey,priority=false){
  const headers={Authorization:'ApiKey '+apiKey,Accept:'application/json'};
@@ -1525,7 +1548,7 @@ async function fsFetchTornUrl(url,apiKey,priority=false){
   res=await fetch(url,{headers,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
   try{body=await res.json();}catch{body=null;}
  }catch{
-  fsTornGuard();staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');const native=await workerHttp(url,'GET',headers);
+  fsTornGuard();await staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');const native=await workerHttp(url,'GET',headers);
   res=native;body=native.data;
  }finally{clearTimeout(timer)}
  const problem=tornApiError(res,body);
@@ -14504,6 +14527,42 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  async function fsOfficialFactionRead(id,route){
   return fsReadTornUrl('https://api.torn.com/v2/faction/'+id+'/'+route);
  }
+ // Only the war-list public status projection is shared; no keys, tokens, private
+ // faction selections or raw API responses are written to browser storage.
+ function fsTornRosterProjection(body,now){
+  const at=fsLiveObservedAt(body,now),rows=fsParseOfficialRoster(body);
+  if(!rows||!Number.isFinite(at)||at<=0||at>now)return null;
+  const members=[...rows].slice(0,250).map(([id,p])=>({id,status:{state:p.rawState,until:p.until?p.until/1000:0,description:p.description.slice(0,200),details:p.details.slice(0,200)},last_action:{timestamp:p.lastAt&&p.lastAt<=now?p.lastAt/1000:0,status:p.lastStatus.slice(0,40)},location:p.location.slice(0,100),travel:{destination:p.destination.slice(0,100)}}));
+  return {timestamp:at,members};
+ }
+ function fsTornSharedRoster(raw,scope,now){
+  try{
+   if(typeof raw!=='string'||raw.length>200000)return null;
+   const saved=JSON.parse(raw),body=saved?.body,at=body?.timestamp;
+   if(saved?.v!==1||saved.scope!==scope||!Number.isFinite(at)||at<=0||at>now||now-at>=10000||!Array.isArray(body.members)||!body.members.length||body.members.length>250)return null;
+   return fsTornRosterProjection(body,now);
+  }catch{return null}
+ }
+ async function fsReadWarRoster(id,live){
+  const w=verified?.war,owner=identity?.id,key=PDA_KEY;
+  const fallback=()=>{if(!live())throw Error('War context changed');return fsOfficialFactionRead(id,'members');};
+  if(!live()||!validId(owner)||!validId(w?.warId)||!validId(id)||!validApiKey(key)||typeof GM_getValue!=='function'||typeof GM_setValue!=='function')return fallback();
+  const locks=fsTornBrowserLocks();
+  if(!locks)return fallback();
+  let scope;try{
+   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode([owner,faction,w.warId,w.opponentId,id,key].join(':')));
+   scope=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
+  }catch{return fallback();}
+  const slot='factionstaxx-war-roster-v1:'+(id===faction?'friendly':'opponent');
+  return fsTornBrowserLock(locks,slot,async()=>{
+   if(!live()||PDA_KEY!==key)throw Error('War context changed');
+   let hit=null;try{hit=fsTornSharedRoster(GM_getValue(slot,''),scope,Date.now());}catch{}
+   if(hit){fsApiMetric('Torn','cached');return hit;}
+   const body=await fallback();
+   if(live()&&PDA_KEY===key){try{const projected=fsTornRosterProjection(body,Date.now());if(projected){const encoded=JSON.stringify({v:1,scope,body:projected});if(encoded.length<=200000)GM_setValue(slot,encoded);}}catch{}}
+   return body;
+  });
+ }
  function fsWarRosterInterval(mode,visible){return mode==='war'?(visible?30000:120000):mode==='stacking'?60000:120000;}
  async function fsPollOfficialWar(){
   const key=fsResetLiveContext();if(!key||fsLiveBusy||document.hidden||barHost.hidden&&!fsCombatPref('native'))return;
@@ -14517,7 +14576,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    requests.push([item,id,route,parse]);
   }
   if(!requests.length)return;fsLiveBusy=true;
-  try{await Promise.all(requests.map(async([item,id,route,parse])=>{try{const body=await fsOfficialFactionRead(id,route);if(fsLiveContext()!==key)return;const parsed=parse(body);if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);if(item===fsLiveReads.roster||item===fsLiveReads.friendly){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(item===fsLiveReads.roster?'roster':'friendly',parsed,item.observedAt);}if(item===fsLiveReads.score)fsNavHydrated.score=false;if(item===fsLiveReads.chain)fsNavHydrated.chain=false;}}catch{/* Keep only the last successful sample, subject to its original freshness limit. */}finally{if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}}));}
+  try{await Promise.all(requests.map(async([item,id,route,parse])=>{try{const body=await (route==='members'?fsReadWarRoster(id,()=>fsLiveContext()===key):fsOfficialFactionRead(id,route));if(fsLiveContext()!==key)return;const parsed=parse(body);if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);if(item===fsLiveReads.roster||item===fsLiveReads.friendly){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(item===fsLiveReads.roster?'roster':'friendly',parsed,item.observedAt);}if(item===fsLiveReads.score)fsNavHydrated.score=false;if(item===fsLiveReads.chain)fsNavHydrated.chain=false;}}catch{/* Keep only the last successful sample, subject to its original freshness limit. */}finally{if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}}));}
   finally{fsLiveBusy=false;if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}
  }
  // Public roster reads are also needed in preparation and stacking. Keep
@@ -14541,7 +14600,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(!requests.length)return;fsPrewarRosterBusy=true;
   try{await Promise.all(requests.map(async([item,id])=>{
    try{
-    const body=await fsOfficialFactionRead(id,'members');
+    const body=await fsReadWarRoster(id,()=>fsPrewarRosterContext()===key&&fsPrewarRosterScope===key);
     if(fsPrewarRosterContext()!==key||fsPrewarRosterScope!==key)return;
     const parsed=fsParseOfficialRoster(body);
     if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(item===fsPrewarRosterReads.roster?'roster':'friendly',parsed,item.observedAt);}
