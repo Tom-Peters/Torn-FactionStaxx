@@ -70,7 +70,7 @@ test('member-safe roster cache can warm away from the war page and immediately a
  assert.match(poll,/now-fsNativeMember.at<60000/);
  assert.doesNotMatch(poll,/location\.hash|querySelector\('\.faction-war/);
  assert.match(poll,/fsWarDisplayObserve\('roster'/);
- assert.match(src,/updateBriefingNotice\(\);\s*\/\/ Hydrate cached native war rows[^\n]*\n\s*fsQueueLiveTacticalRefresh\(\);void fsPollNativeMember\(\);/);
+ assert.match(src,/updateBriefingNotice\(\);\s*\/\/ Hydrate cached native war rows[^\n]*\n\s*fsWarDisplayState\(\);fsQueueLiveTacticalRefresh\(\);void fsPollNativeMember\(\);/);
 });
 test('war list measures FFScouter visibility only after row writes and country grouping',()=>{
  const paint=part('function fsSyncNativeCombat(','function fsSyncChainBubble(');
@@ -88,4 +88,23 @@ test('historical flight estimates survive beyond the general roster expiry but c
  const value=read(1,travelling,{destination:'Japan',displayArrival:old.arrival},now,'away');
  assert.equal(value.cachedFlight,true);assert.equal(value.arrival.at,old.arrival.at);
  assert.equal(read(1,{status:'ready'},null,now,'ready'),null);assert.equal(state.flights.size,0);
+});
+
+test('local war display cache restores across restarts only for the verified match and respects per-field expiry',()=>{
+ const key='1:2:3:4',slot='factionstaxx-war-display-local-v1',data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+ const build=(verified)=>new Function('localStorage','readSession','writeSession','verified','fsCombatAllowed','warMode','validId','identity','faction',part('const fsWarDisplaySlot=','function fsWarDisplayObserve(')+'return {state:fsWarDisplayState,save:fsWarDisplaySave,clear:fsClearWarDisplay}')(storage,()=>null,()=>{},verified,()=>!!verified,()=> 'war',n=>Number.isSafeInteger(n)&&n>0,{id:1},2);
+ const access={permissions:['war'],war:{warId:3,opponentId:4}};
+ const first=build(access),state=first.state(now);
+ state.roster.set(10,{observedAt:now-60000});state.roster.set(11,{observedAt:now-1800001});state.flights.set(12,{observedAt:now-3600000});
+ first.save(state,now);
+ assert.equal(JSON.parse(data.get(slot)).key,key);
+ const restarted=build(access).state(now);assert.ok(restarted.roster.has(10));assert.ok(!restarted.roster.has(11));assert.ok(restarted.flights.has(12));
+ assert.equal(build(null).state(now).roster.size,0);
+ assert.equal(build({...access,war:{warId:5,opponentId:4}}).state(now).roster.size,0);
+ first.clear();assert.equal(data.has(slot),false);
+});
+test('phase-aware roster polling keeps active war page responsive and reduces background reads',()=>{
+ const interval=new Function(part('function fsWarRosterInterval(','async function fsPollOfficialWar(')+'return fsWarRosterInterval')();
+ assert.equal(interval('war',true),30000);assert.equal(interval('war',false),120000);
+ assert.equal(interval('stacking',true),60000);assert.equal(interval('preparing',true),120000);
 });
