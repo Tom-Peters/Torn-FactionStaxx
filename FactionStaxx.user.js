@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.73
+// @version      0.7.74
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.74: Compact five-button war shortcuts with Travel and direct enhanced war-list navigation.
 // Release 0.7.73: Prefer available native transport for fresh war rosters and resume polling on visibility.
 // Release 0.7.72: Independent live roster refresh, fresh shared evidence and native activity recognition.
 // Release 0.7.71: Native presence on first paint and stable friendly country order.
@@ -125,7 +126,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.73';
+const fsVersion='0.7.74';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -311,13 +312,23 @@ const fsLiveEnergy=make('div',null,fsLiveWarStrip,'fs-live-energy');fsLiveEnergy
  const fsLiveEnergyUs=make('span',null,fsLiveEnergyMeter,'fs-live-energy-us'),fsLiveEnergyThem=make('span',null,fsLiveEnergyMeter,'fs-live-energy-them');
 const fsLiveRadar=make('small','',fsLiveWarStrip,'fs-live-radar');
 const fsCombatControls=make('div',null,barHost,'fs-combat-controls');
-const fsNativeToggle=button('War list',fsCombatControls,()=>fsSetCombatToggle('native'));
+const fsNativeToggle=button('War List',fsCombatControls,()=>fsSetCombatToggle('native'));
+fsNativeToggle.setAttribute('aria-pressed','false');fsNativeToggle.title='Toggle enhanced war list';
 const fsFFToggle=button('FFS',fsCombatControls,()=>fsSetCombatToggle('ff'));
+fsFFToggle.setAttribute('aria-pressed','false');
+const fsTravelJump=button('Travel',fsCombatControls,()=>{if(fsCombatAllowed()&&warWorkspaceActive())location.href='https://www.torn.com/travelagency.php';});
+fsTravelJump.classList.add('fs-travel-jump');fsTravelJump.hidden=true;fsTravelJump.title='Open Torn travel agency';fsTravelJump.setAttribute('aria-label','Open Torn travel agency');
 const fsFactionPath='https://www.torn.com/factions.php?step=your&type=1';
  const fsMedicalJump=button('Meds',fsCombatControls,()=>{location.href=fsFactionPath+'#/tab=armoury&start=0&sub=medical';});
  fsMedicalJump.classList.add('fs-medical-jump');fsMedicalJump.title='Faction medical armoury';fsMedicalJump.setAttribute('aria-label','Faction medical items');
- const fsWarJump=button('War',fsCombatControls,()=>{location.href=fsFactionPath+'#/war';});
- fsWarJump.classList.add('fs-war-jump');fsWarJump.title='Open faction war';fsWarJump.setAttribute('aria-label','Open faction war');
+ const fsWarJump=button('War',fsCombatControls,()=>{
+  if(!fsCombatAllowed()||!warWorkspaceActive())return;
+  // Explicit War navigation opens the enhanced list, even after its toggle was disabled.
+  try{localStorage.setItem('fs-combat-'+identity.id+'-native','1');}catch{}
+  const target=fsFactionPath+'#/war';
+  if(location.href===target){fsSyncCombat();fsQueueLiveTacticalRefresh();}else location.href=target;
+ });
+ fsWarJump.classList.add('fs-war-jump');fsWarJump.title='Open enhanced faction war list';fsWarJump.setAttribute('aria-label','Open enhanced faction war list');
 const fsTrainingJumps=[
  ['Faction drugs',fsFactionPath+'#/tab=armoury&start=0&sub=drugs'],
  ['Gym','https://www.torn.com/gym.php'],
@@ -329,7 +340,7 @@ function fsSyncStatusShortcuts(){
  if(barResuming)return;
  const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),event=allowed&&!war?fsChristmasDisplayMode():null,other=allowed&&!war?fsOtherActiveEvent():null,training=allowed&&!war&&event!=='event'&&!other&&['training','peace','recovery'].includes(verified?.war?.phase);
  fsCombatControls.hidden=!allowed;
- fsNativeToggle.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;
+ fsNativeToggle.hidden=fsTravelJump.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;
  fsFFToggle.hidden=!allowed;
  for(const b of fsTrainingJumps)b.hidden=!training;
  fsChristmasJump.hidden=!event;
@@ -14460,7 +14471,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    barHint.textContent=layout?.hint===false?'':'Checking faction server';
   }
   fsWarCompetitionPosition.hidden=!(war&&layout?.warCompetition);if(!fsWarCompetitionPosition.hidden)fsWarCompetitionPosition.textContent='Comp \u00b7 --';
-  fsCombatControls.hidden=!controls;fsNativeToggle.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;fsFFToggle.hidden=!controls;
+  fsCombatControls.hidden=!controls;fsNativeToggle.hidden=fsTravelJump.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;fsFFToggle.hidden=!controls;
   for(const b of fsTrainingJumps)b.hidden=war||!['training','peace','recovery'].includes(phase);
   fsChristmasJump.hidden=true;
  }
@@ -16208,7 +16219,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(owner!==fsFFOwner){if(fsFFSessionOwner!==owner){fsFFSessionKey='';fsFFSessionOwner=null;}fsFFOwner=owner;fsCombatEpoch++;fsFFCache.clear();fsFFDeviceScope='';fsFFNext=0;fsFFRegistrationAt=0;fsFFError='';fsPersonalFights={key:'',at:0,attempt:0,busy:false,rows:new Map(),count:0,error:'',ownState:'unknown',threatDue:0};fsClearFFBadges();fsClearNativeCombat();fsNativeFilter='all';fsNativeSort='ready';}
   fsResetLiveContext();fsPaintLiveWarStrip(Date.now());if(fetchData){void fsPollOfficialWar();void fsPollPrewarRoster();void fsPollNativeTemplate();void fsPollPanAudit();void fsPollNativeCombatFeed();void fsPollNativeMember();void fsPollNativeImpact();void fsPollNativeEnemyIntel();void fsPollPersonalFights();}
   fsSyncStatusShortcuts();fsCombatSettings.hidden=!allowed;
-  for(const [control,key,label] of [[fsNativeToggle,'native','War list'],[fsFFToggle,'ff','FFS'],[fsSettingsNative,'native','War list'],[fsSettingsFF,'ff','FFS']]){const enabled=allowed&&fsCombatPref(key);control.textContent=label+' '+(enabled?'ON':'OFF');control.setAttribute('aria-pressed',String(enabled));}
+  for(const [control,key,label] of [[fsNativeToggle,'native','War List'],[fsFFToggle,'ff','FFS'],[fsSettingsNative,'native','War list'],[fsSettingsFF,'ff','FFS']]){const enabled=allowed&&fsCombatPref(key),shortcut=control===fsNativeToggle||control===fsFFToggle;control.textContent=shortcut?(warWorkspaceActive()?label:label+' '+(enabled?'ON':'OFF')):label+' '+(enabled?'ON':'OFF');control.setAttribute('aria-pressed',String(enabled));if(shortcut)control.setAttribute('aria-label',label+' '+(enabled?'on':'off')+'; toggle');}
   fsCombatStatus.textContent=fsFFError||(fsFFRegistrationAt?'FFScouter registered key verified.': 'FFScouter uses your selected registered key. No faction key is shared.');fsFFToggle.title=document.getElementById('ws-page-bse-style')?'WarStaxx is currently providing name badges. Disable WarStaxx to test FactionStaxx badges.':fsFFError||'Toggle FFScouter name badges';fsFFToggle.dataset.error=String(Boolean(fsFFError));
   if(document.hidden)return;fsSyncNativeCombat();fsSyncFFBadges(fetchData);fsSyncChainBubble();
  }
@@ -16226,7 +16237,11 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
 #factionstaxx-status-host .fs-war-us{color:#4ade80}#factionstaxx-status-host .fs-war-them{color:#f87171}#factionstaxx-status-host .fs-war-lead{font-size:13px;color:#fbbf24;white-space:nowrap}
 #factionstaxx-status-host .fs-live-energy-meter{display:flex;height:6px;overflow:hidden;border-radius:4px;width:100%}
 #factionstaxx-status-host .fs-live-energy-meter[hidden]{display:none!important}
-#factionstaxx-status-host .fs-combat-controls:has(.fs-war-jump:not([hidden])){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px 6px}
+#factionstaxx-status-host .fs-combat-controls:has(.fs-war-jump:not([hidden])){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:4px 6px}
+#factionstaxx-status-host .fs-combat-controls:has(.fs-war-jump:not([hidden]))>button{min-width:0;padding:2px;font-size:10px;white-space:nowrap}
+#factionstaxx-status-host .fs-combat-controls>button[aria-pressed=true]{background:#164360;border-color:#38bdf8;color:#e8f5ff}
+#factionstaxx-status-host .fs-combat-controls>button[aria-pressed=false]{background:#252c37;border-color:#536172;color:#b7c2d0}
+#factionstaxx-status-host .fs-combat-controls .fs-travel-jump{color:#bbf7d0;background:#173c35;border-color:#397d68}
 #factionstaxx-status-host .fs-combat-controls[hidden]{display:none!important}
 #factionstaxx-status-host .fs-combat-controls button{min-height:35px;padding:6px;font-size:12px}
 #factionstaxx-status-host .fs-medical-jump{color:#fecaca;background:#43252b;border-color:#a65c68}
@@ -16288,7 +16303,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
 #factionstaxx-status-host.fs-active-war .fs-war-lead{font-size:11px}
 #factionstaxx-status-host.fs-active-war .fs-live-energy-meter{grid-column:2;height:3px}
 #factionstaxx-status-host.fs-active-war .fs-live-radar{font-size:10px;line-height:1.2;padding:1px 0}
-#factionstaxx-status-host.fs-active-war .fs-combat-controls:has(.fs-war-jump:not([hidden])){grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:2px 4px 4px}
+#factionstaxx-status-host.fs-active-war .fs-combat-controls:has(.fs-war-jump:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:2px 4px 4px}
 #factionstaxx-status-host.fs-active-war .fs-combat-controls button{min-width:0;min-height:27px;padding:2px;font-size:10px;white-space:nowrap;line-height:1.1}
 #factionstaxx-status-host.fs-active-war .fs-war-only-cell [data-tone=good]{color:#4ade80}
 #factionstaxx-status-host.fs-active-war .fs-war-only-cell [data-tone=danger]{color:#f87171}
