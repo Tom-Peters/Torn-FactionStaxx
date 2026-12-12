@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.46
+// @version      0.7.47
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.47: Preserve original roster field observation times and prefer explicit native location changes.
 // Release 0.7.46: Keep display-only country, last action and flight observations across navigation.
 // Release 0.7.45: Display durable shared collector request budget and cooldown.
 // Release 0.7.44: Keep chain countdown reads live under API caching.
@@ -98,7 +99,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.46';
+const fsVersion='0.7.47';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -14213,7 +14214,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    requests.push([item,id,route,parse]);
   }
   if(!requests.length)return;fsLiveBusy=true;
-  try{await Promise.all(requests.map(async([item,id,route,parse])=>{try{const body=await fsOfficialFactionRead(id,route);if(fsLiveContext()!==key)return;const parsed=parse(body);if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);if(item===fsLiveReads.roster||item===fsLiveReads.friendly)fsWarDisplayObserve(item===fsLiveReads.roster?'roster':'friendly',parsed,item.observedAt);if(item===fsLiveReads.score)fsNavHydrated.score=false;if(item===fsLiveReads.chain)fsNavHydrated.chain=false;}}catch{/* Keep only the last successful sample, subject to its original freshness limit. */}finally{if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}}));}
+  try{await Promise.all(requests.map(async([item,id,route,parse])=>{try{const body=await fsOfficialFactionRead(id,route);if(fsLiveContext()!==key)return;const parsed=parse(body);if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);if(item===fsLiveReads.roster||item===fsLiveReads.friendly){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(item===fsLiveReads.roster?'roster':'friendly',parsed,item.observedAt);}if(item===fsLiveReads.score)fsNavHydrated.score=false;if(item===fsLiveReads.chain)fsNavHydrated.chain=false;}}catch{/* Keep only the last successful sample, subject to its original freshness limit. */}finally{if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}}));}
   finally{fsLiveBusy=false;if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}
  }
  // Public roster reads are also needed in preparation and stacking. Keep
@@ -14239,7 +14240,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     const body=await fsOfficialFactionRead(id,'members');
     if(fsPrewarRosterContext()!==key||fsPrewarRosterScope!==key)return;
     const parsed=fsParseOfficialRoster(body);
-    if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);fsWarDisplayObserve(item===fsPrewarRosterReads.roster?'roster':'friendly',parsed,item.observedAt);}
+    if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(item===fsPrewarRosterReads.roster?'roster':'friendly',parsed,item.observedAt);}
    }catch{/* Keep display history separate from fresh observations. */}
   }));}finally{
    fsPrewarRosterBusy=false;
@@ -14325,7 +14326,10 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const native=status==='unknown'?null:{status,rawState:String(nativeText),description:String(nativeText),details:'',location:'',destination:'',until:null,observedAt:now};
   if(!live&&!old&&!native)return null;
   const compatible=p=>p&&(status==='unknown'||p.status===status)&&now-(p.placeObservedAt??p.observedAt??now)<=fsWarDisplayMax;
-  const place=compatible(live)&&fsNativePlace(live).country!=='Unknown'?live:compatible(native)&&fsNativePlace(native).country!=='Unknown'&&(!compatible(old)||fsNativePlace(native).country!==fsNativePlace(old).country)?native:compatible(old)?old:compatible(live)?live:native;
+  const nativePlace=fsNativePlace(native),livePlace=fsNativePlace(live),oldPlace=fsNativePlace(old);
+  const differs=p=>p.country!==nativePlace.country||p.phase!==nativePlace.phase;
+  const nativeKnown=compatible(native)&&nativePlace.country!=='Unknown';
+  const place=nativeKnown&&((compatible(live)&&livePlace.country!=='Unknown'&&differs(livePlace))||(!compatible(live)||livePlace.country==='Unknown')&&(!compatible(old)||differs(oldPlace)))?native:compatible(live)&&livePlace.country!=='Unknown'?live:compatible(old)&&oldPlace.country!=='Unknown'?old:nativeKnown?native:compatible(live)?live:native;
   const last=[live,old].filter(p=>Number.isFinite(p?.lastAt)&&p.lastAt<=now&&now-(p.lastObservedAt??p.observedAt??now)<=fsWarDisplayMax).sort((a,b)=>b.lastAt-a.lastAt)[0];
   const lastSeenCached=!!last&&(last===old||now-(last.lastObservedAt??last.observedAt??now)>90000);
   const placeCached=!!place&&(place===old||now-(place.placeObservedAt??place.observedAt??now)>90000);
@@ -14343,7 +14347,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const result=new Map(shared);
   for(const [id,p] of official){
    const fallback=shared.get(id),same=p.status===fallback?.status,place=fsNativePlace(p),other=fsNativePlace(fallback),compatible=same&&(p.status!=='away'||(place.country===other.country&&place.phase===other.phase));
-   result.set(id,{...p,until:p.until??(compatible?fallback.until:null),lastAt:p.lastAt??fallback?.lastAt??null,lastStatus:p.lastStatus||fallback?.lastStatus||'',location:p.location||(same?fallback?.location:'')||'',destination:p.destination||(compatible?fallback?.destination:'')||''});
+   const borrowedLast=p.lastAt==null&&fallback?.lastAt!=null,borrowedLocation=!p.location&&same&&Boolean(fallback?.location),borrowedDestination=!p.destination&&compatible&&Boolean(fallback?.destination);
+   result.set(id,{...p,until:p.until??(compatible?fallback.until:null),lastAt:p.lastAt??fallback?.lastAt??null,lastStatus:borrowedLast?fallback.lastStatus||'':p.lastStatus||'',lastObservedAt:borrowedLast?fallback.lastObservedAt??fallback.observedAt:p.lastObservedAt??p.observedAt,location:p.location||(same?fallback?.location:'')||'',destination:p.destination||(compatible?fallback?.destination:'')||'',placeObservedAt:borrowedLocation||borrowedDestination?Math.min(p.placeObservedAt??p.observedAt??now,fallback.placeObservedAt??fallback.observedAt??now):p.placeObservedAt??p.observedAt});
   }
   return result;
  }
