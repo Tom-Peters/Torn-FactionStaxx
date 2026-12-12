@@ -132,3 +132,23 @@ test('roster-derived ETA survives loss of worker data and keeps its provenance',
  assert.equal(api.read(1,{status:'away',destination:'Canada'},null,now+130000,'away'),null);
  assert.equal(state.flights.size,0);
 });
+
+test('presence chooses the latest action and newest observation without borrowing status from older data',()=>{
+ const official=new Map([[1,{status:'ready',lastAt:now-90000,lastStatus:'Offline',observedAt:now-30000}],[2,{status:'ready',lastAt:now-60000,lastStatus:'Online',observedAt:now-30000}]]);
+ const rows=new Map([[1,{state:'Okay',last:(now-10000)/1000,actionStatus:'Online',observedAt:now-5000}],[2,{state:'Okay',last:(now-60000)/1000,actionStatus:'Offline',observedAt:now-5000}]]);
+ const effective=new Function('fsLiveValue','fsNativeMemberData',status+part('const fsCountryPatterns=','function fsClearCountryHeadings(')+shared+'return fsEffectiveEnemyRoster')(()=>official,()=>({enemies:rows}));
+ const result=effective(now);
+ assert.equal(result.get(1).lastAt,now-10000);assert.equal(result.get(1).lastStatus,'Online');
+ assert.equal(result.get(2).lastStatus,'Offline');assert.equal(result.get(2).lastObservedAt,now-5000);
+});
+test('last-seen evidence expires independently of country and keeps actual action age',()=>{
+ const old={status:'away',destination:'Japan',observedAt:now-10000,lastObservedAt:now-300001,lastAt:now-3600000,lastStatus:'Online'};
+ const display=new Function('fsWarDisplayState','fsWarDisplayMax',part('const fsCountryPatterns=','function fsClearCountryHeadings(')+part('function fsWarDisplayPlayer(','function fsWarDisplayArrival(')+'return fsWarDisplayPlayer')(()=>({roster:new Map([[1,old]])}),1800000);
+ const expired=display('roster',1,null,'away',now,'Traveling');
+ assert.equal(expired.destination,'Japan');assert.equal(expired.lastAt,null);
+ const fresh={...old,lastObservedAt:now-1000,lastAt:now-3600000,lastStatus:'Offline'};
+ const result=display('roster',1,fresh,'away',now,'Traveling');
+ assert.equal(result.lastAt,now-3600000);assert.equal(result.lastSeenCached,false);
+ const stale=display('roster',1,{...fresh,lastObservedAt:now-60001},'away',now,'Traveling');
+ assert.equal(stale.lastSeenCached,true);
+});
