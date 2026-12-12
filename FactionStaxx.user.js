@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.59
+// @version      0.7.60
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.60: Patch native war chips and country headings in place.
 // Release 0.7.59: Separate last-action freshness from country and travel history.
 // Release 0.7.58: Persist roster-derived travel estimates with explicit provenance.
 // Release 0.7.57: Retain failed display-cache writes and retry the newest queued snapshots.
@@ -111,7 +112,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.59';
+const fsVersion='0.7.60';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -15669,14 +15670,33 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const label=key+(key===own?' | YOU ARE HERE':'')+' \u00b7 '+visible.length+(visible.length!==entries.length?'/'+entries.length:'')+' players'+(ready?' \u00b7 '+ready+' okay':'')+(inbound?' \u00b7 '+inbound+' inbound':'')+(cached?' \u00b7 '+cached+' last seen':'');
    return {key,first:visible[0]?.row,shown:visible.length,label,own:key===own};
   }).filter(g=>g.shown>0);
-  const existing=[...list.querySelectorAll(':scope > .fsnw-country-heading')];
-  if(existing.length===desired.length&&desired.every((g,i)=>existing[i].dataset.country===g.key&&existing[i].nextElementSibling===g.first&&existing[i].textContent===g.label))return;
-  fsClearCountryHeadings(list);
-  for(const g of desired){
-   const h=document.createElement('li');h.className='fsnw-country-heading';h.dataset.country=g.key;h.textContent=g.label;
-   if(g.own){h.style.setProperty('border-left-color','#5bd9b2','important');h.style.setProperty('color','#b4ffe7','important');}
-   list.insertBefore(h,g.first);
+  fsPatchCountryHeadings(list,desired);
+ }
+ // Keep the same heading nodes when counts, locations or visibility change.
+ function fsPatchCountryHeadings(list,desired){
+  const existing=new Map();
+  for(const h of list.querySelectorAll(':scope > .fsnw-country-heading')){
+   if(existing.has(h.dataset.country))h.remove();else existing.set(h.dataset.country,h);
   }
+  for(const g of desired){
+   let h=existing.get(g.key);existing.delete(g.key);
+   if(!h){h=document.createElement('li');h.className='fsnw-country-heading';h.dataset.country=g.key;}
+   if(h.textContent!==g.label)h.textContent=g.label;
+   if(h.dataset.own!==String(g.own)){
+    h.dataset.own=String(g.own);
+    if(g.own){h.style.setProperty('border-left-color','#5bd9b2','important');h.style.setProperty('color','#b4ffe7','important');}
+    else{h.style.removeProperty('border-left-color');h.style.removeProperty('color');}
+   }
+   if(h.parentNode!==list||h.nextElementSibling!==g.first)list.insertBefore(h,g.first);
+  }
+  for(const h of existing.values())h.remove();
+ }
+ function fsPatchNativeChip(chip,value,variant='',title=''){
+  if(!chip)return;
+  const cls='fsnw-chip '+variant;
+  if(chip.className!==cls)chip.className=cls;
+  if(chip.textContent!==value)chip.textContent=value;
+  if(chip.title!==title)chip.title=title;
  }
  function fsClearNativeRow(row){delete row.dataset.fsTargetTone;delete row.dataset.fsEvidenceTone;row.classList.remove('fsnw-pan-columns','fs-native-hidden','fsnw-enhanced','fsnw-expanded','fsnw-friendly','fsnw-skull','fsnw-heavy-target','fsnw-scorer','fsnw-arriving','fsnw-skull-online','fsnw-skull-protected');row.querySelector('.fsnw-skull-mark')?.remove();row.style.removeProperty('--fsnw-expanded-height');row.style.removeProperty('--fsnw-expanded-inset');row.querySelector(':scope > .fsnw-intel')?.remove();row.querySelector(':scope > .fs-native-intel')?.remove();}
  function fsClearNativeCombat(){
@@ -15761,7 +15781,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     if(enemy&&!personalRows.has(id)){personalRows.set(id,{status,hospital,match,reservation});pulseRows.push({...pulse,away:status==='away'?true:status==='unknown'?null:false});for(const k of ['heavy','scorers','recent'])if(pulse[k]===true)counts[k]++;counts.all++;counts[status]++;if(match.recommended)counts.recommended++;if(hospital?.tier==='soon')counts.soon++;if(p?.lastAt&&now>=p.lastAt){if(now-p.lastAt<=300000)counts.active5++;if(now-p.lastAt<=3600000)counts.active60++;}if(!p?.lastSeenCached&&p?.lastStatus?.toLowerCase()==='offline')counts.offline++;}
     row.classList.toggle('fs-native-hidden',enemy&&!conflict&&fsNativeFilter!=='all'&&(['recommended','heavy','scorers','recent','soon','reserved','assigned'].includes(fsNativeFilter)?pulse?.[fsNativeFilter]!==true:fsNativeFilter==='active5'?!(p?.lastAt&&now>=p.lastAt&&now-p.lastAt<=300000):fsNativeFilter==='active60'?!(p?.lastAt&&now>=p.lastAt&&now-p.lastAt<=3600000):fsNativeFilter==='offline'?p?.lastSeenCached||p?.lastStatus?.toLowerCase()!=='offline':fsNativeFilter!==status));
     if(fsCombatRows.has(row)&&(fsCombatRows.get(row)!==id||row.classList.contains('fsnw-friendly')===enemy))fsClearNativeRow(row);
-    fsCombatRows.set(row,id);row.classList.add('fsnw-enhanced');row.classList.toggle('fsnw-friendly',!enemy);if(match?.tone)row.dataset.fsTargetTone=match.tone;else delete row.dataset.fsTargetTone;
+    fsCombatRows.set(row,id);row.classList.add('fsnw-enhanced');row.classList.toggle('fsnw-friendly',!enemy);if(match?.tone){if(row.dataset.fsTargetTone!==match.tone)row.dataset.fsTargetTone=match.tone;}else if('fsTargetTone' in row.dataset)delete row.dataset.fsTargetTone;
     let bar=row.querySelector(':scope > .fsnw-intel');if(!bar){bar=make('div',null,row,'fsnw-intel');bar.dataset.expanded='false';bar.tabIndex=0;bar.setAttribute('role','button');bar.setAttribute('aria-expanded','false');
      const toggle=()=>{const expanded=bar.dataset.expanded!=='true';bar.dataset.expanded=String(expanded);bar.setAttribute('aria-expanded',String(expanded));fsSyncNativeCombat();};
      bar.onclick=e=>{if(!e.target.closest('a,button'))toggle();};bar.onkeydown=e=>{if(e.target===bar&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggle();}};
@@ -15770,7 +15790,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
      const details=make('div',null,bar,'fsnw-expanded-detail');make('strong','',details,'fsnw-name');make('small','',details,'fsnw-current-war-label');make('div',null,details,'fsnw-detail-metrics');const links=make('div',null,details,'fsnw-actions');const profile=make('a','Profile',links);profile.dataset.action='profile';const attack=make('a','Attack manually',links);attack.dataset.action='attack';const more=button('More details',links,()=>{const shown=details.dataset.more!=='true';details.dataset.more=String(shown);more.textContent=shown?'Less detail':'More details';more.setAttribute('aria-expanded',String(shown));fsSyncNativeCombat();});more.className='fsnw-detail-more';more.setAttribute('aria-expanded','false');make('div',null,details,'fsnw-facts');make('small','',details,'fsnw-detail-note');const past=make('details',null,details,'fsnw-previous-wars');make('summary','Previous wars',past);make('div',null,past,'fsnw-previous-list');
     }
     const expanded=bar.dataset.expanded==='true';row.classList.toggle('fsnw-expanded',expanded);
-    const setChip=(key,value,variant='',title='')=>{const chip=bar.querySelector('[data-fsnw-chip="'+key+'"]');const cls='fsnw-chip '+variant;if(chip.className!==cls)chip.className=cls;if(chip.textContent!==value)chip.textContent=value;chip.title=title;};
+    const setChip=(key,value,variant='',title='')=>fsPatchNativeChip(bar.querySelector('[data-fsnw-chip="'+key+'"]'),value,variant,title);
     const place=fsNativePlace(p),tag=status==='ready'?'OKAY':status==='hospital'?'H ?':status==='away'?(place.country==='Unknown'?'AWAY':place.phase==='flight'?'TO '+place.country:'IN '+place.country):status==='unavailable'?'UNAVAILABLE':'UNKNOWN';
     const last=p?.lastAt&&p.lastAt<=now?Math.floor((now-p.lastAt)/60000):null,online=!p?.lastSeenCached&&p?.lastStatus?.toLowerCase()==='online'&&last!==null&&last<15;
     const presence=(online?'ONLINE':last===null?'Seen unavailable':last<1?'Seen now':last<60?'Seen '+last+'m':last<1440?'Seen '+Math.floor(last/60)+'h':'Seen '+Math.floor(last/1440)+'d')+(p?.lastSeenCached?'*':'');
@@ -15786,8 +15806,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
      const enemyScore=(fsLiveValue('score',now,120000)??fsSharedOfficialScore(now))?.theirs;row.classList.toggle('fsnw-scorer',Number.isFinite(earned)&&Number.isFinite(enemyScore)&&enemyScore>0&&earned>=enemyScore*.12);
      setChip('points',fsNativeImpactNumber(earned),'','Official native war points');
      setChip('recent',fsNativeImpactNumber(intel?.outgoing),intel?.recentHits>0?'fsnw-given':'','Captured current-war attacks; red indicates recent successful hits');
-     const evidence=fsNativeEvidenceTone(match,history,data,stale,reservation,skullSignal);if(evidence)row.dataset.fsEvidenceTone=evidence;else delete row.dataset.fsEvidenceTone;
-      const line=bar.querySelector('.fsnw-arrival-line'),summary=[arrival,skullSignal?.kind==='potential'?'Potential Black Skull':skullSignal?.label,skullSignal?null:reservation.label,match.label||((evidence==='danger'||evidence==='review')&&Number.isFinite(data?.ff)&&data.ff>3&&!stale?'High FF estimate':''),history&&(history.wins||history.losses||history.draws)?history.wins+'W/'+history.losses+'L/'+history.draws+'S':''].filter(Boolean).join(' | ');line.hidden=!summary;if(line.textContent!==summary)line.textContent=summary;line.dataset.tone=evidence||reservation.tone||match.tone;row.classList.toggle('fsnw-arriving',Boolean(summary));
+     const evidence=fsNativeEvidenceTone(match,history,data,stale,reservation,skullSignal);if(evidence){if(row.dataset.fsEvidenceTone!==evidence)row.dataset.fsEvidenceTone=evidence;}else if('fsEvidenceTone' in row.dataset)delete row.dataset.fsEvidenceTone;
+      const line=bar.querySelector('.fsnw-arrival-line'),summary=[arrival,skullSignal?.kind==='potential'?'Potential Black Skull':skullSignal?.label,skullSignal?null:reservation.label,match.label||((evidence==='danger'||evidence==='review')&&Number.isFinite(data?.ff)&&data.ff>3&&!stale?'High FF estimate':''),history&&(history.wins||history.losses||history.draws)?history.wins+'W/'+history.losses+'L/'+history.draws+'S':''].filter(Boolean).join(' | ');if(line.hidden!==!summary)line.hidden=!summary;if(line.textContent!==summary)line.textContent=summary;const lineTone=evidence||reservation.tone||match.tone;if(line.dataset.tone!==String(lineTone))line.dataset.tone=lineTone;row.classList.toggle('fsnw-arriving',Boolean(summary));
     }else{
      const skull=impact?.skull===true;row.classList.toggle('fsnw-skull',skull);if(!conflict&&fsNativeSkullsOnly&&!skull)row.classList.add('fs-native-hidden');
      setChip('earned',fsNativeImpactNumber(earned),'','Official native score earned');
@@ -15809,7 +15829,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     if(expanded){const name=detail.querySelector('.fsnw-name'),nameText=(a?.textContent||'Player').trim()+' ['+id+']';if(name.textContent!==nameText)name.textContent=nameText;
       detail.querySelector('.fsnw-current-war-label').textContent=enemy?'Current ranked war #'+verified.war.warId+' | Your fights against this player':'';
       fsRenderExpandedCombat(detail,fsExpandedCombatSummary({enemy,history,personal,historyStatus:fsPersonalFightStatus(fsPersonalFights,personal),previous:enemy?fsWarFightPrevious(Number(identity.id),id,Number(verified.war.warId)):[],impact,earned,net:enemy?null:fsNativeFriendlyNet(row,impact),share:enemy?null:fsNativeFriendlyMetric(row,impacts,'share',fsLiveValue('score',now,120000)?.theirs),outgoing:combat?.friendly.get(id)?.outgoing??impact?.war?.hits,incoming:impact?.conceded?.wins,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}));
-      detail.querySelector('[data-action="profile"]').href='profiles.php?XID='+id;const attack=detail.querySelector('[data-action="attack"]');attack.href='loader.php?sid=attack&user2ID='+id;attack.hidden=!enemy||status!=='ready'||warMode(verified.war)!=='war'||reservation?.blocked===true||Boolean(fsOwnWarBlock(ownState));const inset=fsExpandedRightInset(row,list,box)+'px';if(row.style.getPropertyValue('--fsnw-expanded-inset')!==inset)row.style.setProperty('--fsnw-expanded-inset',inset);row.style.setProperty('--fsnw-expanded-height',Math.max(90,36+Math.ceil(bar.scrollHeight)+5)+'px');
+      detail.querySelector('[data-action="profile"]').href='profiles.php?XID='+id;const attack=detail.querySelector('[data-action="attack"]');attack.href='loader.php?sid=attack&user2ID='+id;attack.hidden=!enemy||status!=='ready'||warMode(verified.war)!=='war'||reservation?.blocked===true||Boolean(fsOwnWarBlock(ownState));const inset=fsExpandedRightInset(row,list,box)+'px';if(row.style.getPropertyValue('--fsnw-expanded-inset')!==inset)row.style.setProperty('--fsnw-expanded-inset',inset);const height=Math.max(90,36+Math.ceil(bar.scrollHeight)+5)+'px';if(row.style.getPropertyValue('--fsnw-expanded-height')!==height)row.style.setProperty('--fsnw-expanded-height',height);
     }else{row.style.removeProperty('--fsnw-expanded-height');row.style.removeProperty('--fsnw-expanded-inset');}
     if(enemy&&fsCombatPref('ff')&&fsCombatTarget(id))ffCandidates.push([id,row]);
    }
