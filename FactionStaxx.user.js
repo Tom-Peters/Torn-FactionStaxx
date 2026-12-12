@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.50
+// @version      0.7.51
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.51: Show separately labelled departure-window estimates when Premium timing is unavailable.
 // Release 0.7.50: Keep dated flight estimates across provider gaps until landing and clear changed trips.
 // Release 0.7.49: Enable cached shared flight estimates during matched war preparation.
 // Release 0.7.48: Warm shared roster before navigation and batch war-list layout reads.
@@ -102,7 +103,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.50';
+const fsVersion='0.7.51';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -14350,8 +14351,10 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(fsNativeArrivalWindow(intel,place,now))return intel;
   const historical=intel?.displayArrival?{destination:intel.destination,arrival:intel.displayArrival,cachedFlight:true}:null;
   if(fsNativeArrivalWindow(historical,place,now))return historical;
-  const stored=state.flights.get(id);
-  return stored&&stored.destination===place.country?{...stored,cachedFlight:true}:null;
+  const stored=state.flights.get(id),previous=stored&&stored.destination===place.country?{...stored,cachedFlight:true}:null;
+  if(fsNativeArrivalWindow(previous,place,now))return previous;
+  const inferred=intel?.inferredArrival?.source==='roster'?{destination:intel.destination,arrival:intel.inferredArrival,cachedFlight:true,inferredFlight:true}:null;
+  return fsNativeArrivalWindow(inferred,place,now)?inferred:previous;
  }
  function fsEffectiveEnemyRoster(now){
   const official=fsLiveValue('roster',now,90000),shared=fsSharedPublicRoster(fsNativeMemberData(now)?.enemies,now);
@@ -15158,7 +15161,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    if(!a)return '';
    const clock=t=>new Date(t).toISOString().slice(11,16);
   const nextDay=new Date(a.latest).toISOString().slice(0,10)!==new Date(a.earliest).toISOString().slice(0,10);
-  return 'To '+destination+' | Est. lands '+clock(a.earliest)+(a.latest===a.earliest?'':'\u2013'+clock(a.latest)+(nextDay?' (+day)':''))+' TCT';
+  return 'To '+destination+' | '+(intel?.inferredFlight?'Roster-derived: ':'')+'Est. lands '+clock(a.earliest)+(a.latest===a.earliest?'':'\u2013'+clock(a.latest)+(nextDay?' (+day)':''))+' TCT';
  }
  // Personal attack records are read using the current member's own Torn key.
  // No attack history or keys are uploaded, and history is scoped to this connection.
@@ -15638,7 +15641,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     const data=enemy&&fsCombatPref('ff')?fsFFEstimate(id,now):null,stale=fsFFStale(data,now),mark=fsFFMark(data,validApiKey(fsFFKey()),fsFFError),impact=enemy?null:impacts?.get(id),earned=fsNativeEarned(row);
     const statusVariant='fsnw-status '+(hospital?'fsnw-hospital '+(hospital.tier==='soon'?'fsnw-soon':hospital.tier==='warning'?'fsnw-warning':''):'');
     const arrivalIntel=enemy?fsWarDisplayArrival(id,p,intel,now,status):null;const flight=status==='away'?fsNativeFlightCountdown(p,now,arrivalIntel):null;if(skullSignal?.turtle)skullOnline++;row.classList.toggle('fsnw-skull-online',!!skullSignal?.turtle);row.classList.toggle('fsnw-skull-protected',!!skullSignal?.blocked);if(enemy)fsNativeSkullBadge(row,a,skullSignal);
-    const arrival=enemy&&status==='away'&&place.phase==='flight'?(flight?'ETA '+flight+(arrivalIntel?.cachedFlight||p?.placeCached?' (last seen)':''):'ETA unknown'):'';const arrivalDetail=enemy&&status==='away'?fsNativeArrival(arrivalIntel,place,now):'';
+    const arrival=enemy&&status==='away'&&place.phase==='flight'?(flight?'ETA '+flight+(arrivalIntel?.inferredFlight?' (roster estimate)':arrivalIntel?.cachedFlight||p?.placeCached?' (last seen)':''):'ETA unknown'):'';const arrivalDetail=enemy&&status==='away'?fsNativeArrival(arrivalIntel,place,now):'';
     setChip('status',skullSignal?.turtle?'TURTLE':skullSignal?.blocked?'NO HIT':hospital?(expanded&&hospital.seconds>0?'H '+fsLiveClock(hospital.seconds):hospital.text):flight||(!enemy&&status==='ready'?presence:tag),statusVariant,hospital?.seconds>0?'Hospital release in '+fsLiveClock(hospital.seconds)+(hospital.source==='native'?' (native Torn timer)':' (API estimate)')+'; verify availability before acting':flight?'Estimated flight timer for '+place.country+'; arrival not guaranteed'+(arrivalDetail?' | '+arrivalDetail:''):status==='ready'?'Native Torn condition: Okay; may be attackable even when inactive. Seen/online is separate.':'Native Torn status; verify availability before acting');
     if(enemy){setChip('presence',presence,online?'fsnw-online':p?.lastSeenCached||last!==null&&last>=1440?'fsnw-presence-stale':'fsnw-presence',p?.lastSeenCached?'Last recorded action (cached); not verified online':'Last reported Torn action; Okay status does not mean online');
     setChip('bss',fsCombatPref('ff')?'FFS '+(data?.total!=null?'~'+fsCombatTotal(data.total)+(stale?'*':''):mark):'BSE OFF',stale?'fsnw-stale':'','Estimated total battle stats, not BSS'+(stale?' (stale)':''));
