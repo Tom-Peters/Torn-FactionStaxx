@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.71
+// @version      0.7.72
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.72: Independent live roster refresh, fresh shared evidence and native activity recognition.
 // Release 0.7.71: Native presence on first paint and stable friendly country order.
 // Release 0.7.70: Active-war fresh roster reads and travel-only display fallback.
 // Release 0.7.69: Serialize browser Torn budget reservations and reuse short-lived scoped war roster observations.
@@ -123,7 +124,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.71';
+const fsVersion='0.7.72';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -14320,7 +14321,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
 
  // Read only official public faction endpoints with the current member's own key.
  const fsLiveReads={score:{at:0,value:null},chain:{at:0,value:null},roster:{at:0,value:null},friendly:{at:0,value:null}};
- let fsLiveScope='',fsLiveBusy=false;
+ let fsLiveScope='',fsLiveVisible=false;
+ const fsLiveInFlight=new Map();
 
  // Session-local, display-only navigation snapshot. No keys, tokens, orders,
  // individual opponent identities or leadership-only data are stored here.
@@ -14526,7 +14528,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  }
  function fsLiveObservedAt(body,requestedAt){const ts=Number(body?.timestamp);const at=ts>0?(ts<1e12?ts*1000:ts):0;return Number.isFinite(at)&&at>0&&at<=requestedAt?at:requestedAt;}
  function fsLiveContext(){const w=verified?.war;return fsCombatAllowed()&&warMode(w)==='war'&&validApiKey(PDA_KEY)&&validId(w.opponentId)?identity.id+':'+w.warId+':'+w.opponentId+':'+connectionEpoch:'';}
- function fsResetLiveContext(){const key=fsLiveContext();if(key!==fsLiveScope){fsLiveScope=key;for(const item of Object.values(fsLiveReads)){item.at=0;item.value=null;item.observedAt=0;}}return key;}
+ function fsResetLiveContext(){const key=fsLiveContext();if(key!==fsLiveScope){fsLiveScope=key;fsLiveVisible=false;fsLiveInFlight.clear();for(const item of Object.values(fsLiveReads)){item.at=0;item.value=null;item.observedAt=0;item.retryAt=0;}}return key;}
  async function fsOfficialFactionRead(id,route){
   return fsReadTornUrl('https://api.torn.com/v2/faction/'+id+'/'+route);
  }
@@ -14568,20 +14570,31 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   });
  }
  function fsWarRosterInterval(mode,visible){return mode==='war'?(visible?30000:120000):mode==='stacking'?60000:120000;}
+ // Active war reads are independent: a slow score/chain or opposing roster
+ // cannot block the other roster. No saved activity snapshot is restored.
  async function fsPollOfficialWar(){
-  const key=fsResetLiveContext();if(!key||fsLiveBusy||document.hidden||barHost.hidden&&!fsCombatPref('native'))return;
+  const key=fsResetLiveContext();if(!key||document.hidden||barHost.hidden&&!fsCombatPref('native'))return;
   const w=verified.war,now=Date.now(),requests=[],visible=fsCombatPref('native')&&/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'');
+  const entered=visible&&!fsLiveVisible;fsLiveVisible=visible;
   for(const [kind,interval,id,route,parse] of [
    ['roster',visible?15000:fsWarRosterInterval('war',visible),w.opponentId,'members',fsParseOfficialRoster],
-   ...(fsCombatPref('native')&&/^#\/war(?:\/|$)/i.test(location.hash||'')?[['friendly',visible?15000:60000,faction,'members',fsParseOfficialRoster]]:[]),
+   ...(fsCombatPref('native')?[['friendly',visible?15000:120000,faction,'members',fsParseOfficialRoster]]:[]),
    ['score',60000,faction,'rankedwars?limit=5',b=>fsParseOfficialScore(b,w.warId,faction,w.opponentId)],
    ['chain',30000,faction,'chain',fsParseOfficialChain]]){
-   const item=fsLiveReads[kind];if(now-item.at<interval)continue;item.at=now;
-   requests.push([item,id,route,parse]);
+   const item=fsLiveReads[kind],roster=route==='members';
+   if(fsLiveInFlight.has(kind)||now<(item.retryAt||0)||!(entered&&roster)&&now-item.at<interval)continue;
+   item.at=now;const ticket={};fsLiveInFlight.set(kind,ticket);
+   requests.push((async()=>{try{
+    const body=await (roster?fsReadWarRoster(id,()=>fsLiveContext()===key,true):fsOfficialFactionRead(id,route));
+    if(fsLiveContext()!==key)return;
+    const parsed=parse(body);if(!parsed){if(roster)item.at=Date.now()-interval+3000;return;}
+    item.value=parsed;item.observedAt=fsLiveObservedAt(body,Date.now());item.retryAt=0;
+    if(roster){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(kind,parsed,item.observedAt,Date.now(),true);}
+    if(kind==='score')fsNavHydrated.score=false;if(kind==='chain')fsNavHydrated.chain=false;
+   }catch(e){if(fsLiveContext()===key&&roster){const delay=Number(e?.retryDelayMs);item.retryAt=Date.now()+(Number.isFinite(delay)&&delay>0?Math.max(3000,delay):3000);item.at=Date.now()-interval;}}
+   finally{if(fsLiveInFlight.get(kind)===ticket)fsLiveInFlight.delete(kind);if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}})());
   }
-  if(!requests.length)return;fsLiveBusy=true;
-  try{await Promise.all(requests.map(async([item,id,route,parse])=>{try{const body=await (route==='members'?fsReadWarRoster(id,()=>fsLiveContext()===key,true):fsOfficialFactionRead(id,route));if(fsLiveContext()!==key)return;const parsed=parse(body);if(parsed){item.value=parsed;item.observedAt=fsLiveObservedAt(body,now);if(item===fsLiveReads.roster||item===fsLiveReads.friendly){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(item===fsLiveReads.roster?'roster':'friendly',parsed,item.observedAt,Date.now(),true);}if(item===fsLiveReads.score)fsNavHydrated.score=false;if(item===fsLiveReads.chain)fsNavHydrated.chain=false;}else if(route==='members'){item.value=null;item.observedAt=0;}}catch{if(fsLiveContext()===key&&route==='members'){item.value=null;item.observedAt=0;}}finally{if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}}));}
-  finally{fsLiveBusy=false;if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}
+  await Promise.all(requests);
  }
  // Public roster reads are also needed in preparation and stacking. Keep
  // this cache separate from active-war score, chain, advice and combat data.
@@ -14703,7 +14716,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const native=status==='unknown'?null:{status,rawState:String(nativeText),description:String(nativeText),details:'',location:'',destination:'',until:null,observedAt:now};
   if(liveOnly){
     const fresh=live&&Number.isFinite(live.observedAt)&&live.observedAt<=now&&now-live.observedAt<=25000?live:null;
-    const base=native||{status:'unknown',rawState:'',description:'',details:'',location:'',destination:'',until:null,observedAt:now};
+    const base=nativeText&&native?native:fresh||native||{status:'unknown',rawState:'',description:'',details:'',location:'',destination:'',until:null,observedAt:now};
     let place=base,cached=false;
     if(status==='away'){
      const current=fsNativePlace(base),direct=fresh?.status==='away'?fsNativePlace(fresh):null,prior=old?.status==='away'&&now-old.observedAt<=fsWarDisplayMax&&old.observedAt<=now?fsNativePlace(old):null;
@@ -14714,7 +14727,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
      else if(!fresh||fresh.status==='hospital')place={...base,location:'Torn',locationProvisional:true};
     }
     const last=fresh&&Number.isFinite(fresh.lastAt)&&fresh.lastAt>0&&fresh.lastAt<=now?fresh:null;
-    return {...place,status,until:status==='hospital'&&fresh?.status==='hospital'?fresh.until:null,lastAt:last?.lastAt??null,lastStatus:last?.lastStatus??'',lastObservedAt:last?.observedAt??null,lastSeenCached:false,placeCached:cached};
+    return {...place,status,until:status==='hospital'&&fresh?.status==='hospital'?fresh.until:null,lastAt:last?.lastAt??null,lastStatus:fresh?.lastStatus??'',lastObservedAt:fresh?.observedAt??null,lastSeenCached:false,placeCached:cached};
    }
    if(!live&&!old&&!native)return null;
   const compatible=p=>p&&(status==='unknown'||p.status===status)&&now-(p.placeObservedAt??p.observedAt??now)<=fsWarDisplayMax;
@@ -14745,8 +14758,18 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(fsNativeArrivalWindow(inferred,place,now)&&(!fsNativeArrivalWindow(previous,place,now)||inferred.arrival.at>=previous.arrival.at))return inferred;
   return previous;
  }
+ // Shared server observations are accepted only within the same live window,
+ // never from persisted display history or by resetting their observation time.
+ function fsFreshWarRoster(kind,now){
+  const direct=fsLiveValue(kind,now,25000),member=fsNativeMemberData(now);
+  const shared=fsSharedPublicRoster(kind==='roster'?member?.enemies:member?.friendly,now,25000);
+  if(!direct)return shared;if(!shared)return direct;
+  const result=new Map(shared);
+  for(const [id,p] of direct){const other=result.get(id);if(!other||p.observedAt>=other.observedAt)result.set(id,p);}
+  return result;
+ }
  function fsEffectiveEnemyRoster(now,liveOnly=false){
-   if(liveOnly)return fsLiveValue('roster',now,25000);
+   if(liveOnly)return fsFreshWarRoster('roster',now);
   const official=fsLiveValue('roster',now,90000),shared=fsSharedPublicRoster(fsNativeMemberData(now)?.enemies,now);
   if(!official)return shared;if(!shared)return official;
   const result=new Map(shared);
@@ -15152,13 +15175,13 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsNativePresence(row){
    const states=new Set(),read=v=>{
     const value=String(v||'').trim().toLowerCase();
-    const m=value.match(/^(?:(?:user|player|activity|last action|online) status\s*:\s*)?(online|idle|offline)$/);
+    const m=value.match(/^(?:(?:user|player|activity|last action|online) status\s*:\s*)?(online|idle|offline)(?: now)?$/);
     if(m)states.add(m[1]);
    };
    for(const el of [row,...row.querySelectorAll('[title],[aria-label],[data-tooltip],[data-status],[data-online-status],[alt],[class*="online"],[class*="offline"],[class*="idle"]')]){
     if(el.closest('.fsnw-intel,.fsnw-skull-mark,.fs-page-bse,.fsnw-country-heading,#factionstaxx-root'))continue;
     for(const key of ['title','aria-label','data-tooltip','data-status','data-online-status','alt'])read(el.getAttribute(key));
-    for(const token of el.classList||[]){const m=token.match(/^(?:(?:user|player|member|activity|status|online-status)[_-])?(online|idle|offline)(?:[_-](?:status|icon))?$/i);if(m)read(m[1]);}
+    for(const token of el.classList||[]){const m=token.match(/^(?:(?:user|player|member|activity|status|online-status)[_-])?(online|idle|offline)(?:[_-](?:status|icon))?(?:___[\w-]+)?$/i);if(m)read(m[1]);}
    }
    return states.size===1?[...states][0]:'';
   }
@@ -16035,7 +16058,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const countryButton=button('Countries',buttons,()=>fsSetCombatToggle('countries'));countryButton.dataset.nativeCountries='1';button('War room',buttons,()=>open(true));make('small','',fsNativeBar,'fs-native-count');const errorButton=button('FFScouter settings',fsNativeBar,()=>{open(true);if(fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'ffscouter'});else{showAccountSettings(true);fsCombatSettings.scrollIntoView({block:'start'});}});errorButton.classList.add('fsnw-ff-error');errorButton.hidden=true;
   }
   const now=Date.now();fsNativePaintAt=now;fsNativeClockRows.clear();fsNativeReleaseClock=null;
-  const activeWar=warMode(verified.war)==='war',official=activeWar?fsEffectiveEnemyRoster(now,true):fsEffectiveEnemyRoster(now)??fsPrewarRosterValue('roster',now,90000),friendly=activeWar?fsLiveValue('friendly',now,25000):fsLiveValue('friendly',now,120000)??fsPrewarRosterValue('friendly',now,120000),displayEnemy=new Map(),displayFriendly=new Map(),impacts=fsNativeImpactRows(now),baseIntel=fsNativeEnemyRows(now),combat=fsNativeCombatData(now),enemyIntel=combat?new Map([...new Set([...(baseIntel?.keys()||[]),...combat.enemies.keys()])].map(id=>[id,{...baseIntel?.get(id),...combat.enemies.get(id)}])):baseIntel,visibleIds=[],ffCandidates=[];
+  const activeWar=warMode(verified.war)==='war',official=activeWar?fsEffectiveEnemyRoster(now,true):fsEffectiveEnemyRoster(now)??fsPrewarRosterValue('roster',now,90000),friendly=activeWar?fsFreshWarRoster('friendly',now):fsLiveValue('friendly',now,120000)??fsPrewarRosterValue('friendly',now,120000),displayEnemy=new Map(),displayFriendly=new Map(),impacts=fsNativeImpactRows(now),baseIntel=fsNativeEnemyRows(now),combat=fsNativeCombatData(now),enemyIntel=combat?new Map([...new Set([...(baseIntel?.keys()||[]),...combat.enemies.keys()])].map(id=>[id,{...baseIntel?.get(id),...combat.enemies.get(id)}])):baseIntel,visibleIds=[],ffCandidates=[];
   const energyLine=fsNativeBar.querySelector('.fsnw-energy'),energyText=fsNativeEnergyLabel(now);if(energyLine.textContent!==energyText)energyLine.textContent=energyText;energyLine.hidden=!barHost.hidden&&!fsLiveWarStrip.hidden;energyLine.style.display=energyLine.hidden?'none':'block';const feedLine=fsNativeBar.querySelector('.fsnw-feed-status'),feedText=fsNativeCombatStatus(now);feedLine.title=feedText;if(feedLine.textContent!==feedText)feedLine.textContent=feedText;feedLine.hidden=!canViewWarReadiness(verified);feedLine.style.display=feedLine.hidden?'none':'block';
   const nativeHospital=fsNativeHospitalSources(lists.flatMap(list=>[...list.children].filter(row=>row.matches('li.enemy,li.your')&&fsNativeStatus(row.querySelector('div.status')?.textContent)==='hospital'))),availability=new Map(),sortAvailability=new Map();
   const personal=fsPersonalFightState(now),advice=currentWarAdvice(now),ownState=fsOwnWarAvailability(now),order=fsWarBaseDecision(advice,fsWarEnergy(now),ownState).order;
@@ -16048,7 +16071,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    if(!isFriendly){list.querySelector(':scope > .fsnw-friendly-legend')?.remove();list.querySelector(':scope > .fsnw-friendly-summary')?.remove();}if(enemyRows.length&&enemyRows.length===rows.length)fsNativeEnemyHeader(list);else list.querySelector(':scope > .fsnw-enemy-legend')?.remove();
    if(isFriendly&&(!impacts||ownRows.some(row=>!impacts.has(fsCombatRows.get(row)))))fsNativeSkullsOnly=false;
    for(const row of rows){seen.add(row);const a=row.querySelector('a[href*="profiles.php" i]'),raw=Number(row.getAttribute('data-player_id')),id=validId(raw)?raw:a?fsCombatPlayerId(a):null;if(!id)continue;
-    const enemy=row.matches('li.enemy'),nativeText=fsNativeConditionText(row),status=fsNativeStatus(nativeText),nativePresence=activeWar?fsNativePresence(row):'',liveP=(enemy?official:friendly)?.get(id),p=fsWarDisplayPlayer(enemy?'roster':'friendly',id,liveP,status,now,nativeText,activeWar),hospital=fsNativeHospitalRadar(id,status,liveP,nativeHospital.get(id),now);if(p)(enemy?displayEnemy:displayFriendly).set(id,p);availability.set(row,{status,hospital});sortAvailability.set(row,activeWar?{status,hospital}:fsNativeSortObservation(sortState.samples,id,status,hospital,now));
+    const enemy=row.matches('li.enemy'),nativeText=fsNativeConditionText(row),nativeStatus=fsNativeStatus(nativeText),nativePresence=activeWar?fsNativePresence(row):'',liveP=(enemy?official:friendly)?.get(id),status=activeWar&&nativeStatus==='unknown'?liveP?.status||'unknown':nativeStatus,p=fsWarDisplayPlayer(enemy?'roster':'friendly',id,liveP,status,now,nativeText,activeWar),hospital=fsNativeHospitalRadar(id,status,liveP,nativeHospital.get(id),now);if(p)(enemy?displayEnemy:displayFriendly).set(id,p);availability.set(row,{status,hospital});sortAvailability.set(row,activeWar?{status,hospital}:fsNativeSortObservation(sortState.samples,id,status,hospital,now));
     const intel=enemy?enemyIntel?.get(id):null;const skullSignal=enemy?fsNativeSkullSignal(intel,status,now):null;
     const history=enemy&&personal?fsPersonalFightSummary(personal.rows.get(id)||[]):null,reservation=enemy?fsNativeProtectedReservation(fsNativeReservation(intel,Number(identity.id),verified.permissions.includes('skulls'),now),skullSignal):null,match=enemy?fsNativeAssignmentMatch(fsNativePersonalTarget(id,status,history,advice,now,order,fsLiveTargetConfirmed(friendly?.get(Number(identity.id)),fsLiveValue('roster',now,90000)?.get(id),status)&&Boolean(baseIntel?.has(id))&&reservation.blocked!==true),reservation):null;
     const pulse=enemy?{...fsPulseEnemy(status,hospital,enemyIntel?.get(id),fsNativeEarned(row),match),reserved:reservation.blocked,assigned:reservation.assigned}:null;
@@ -16066,7 +16089,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     const expanded=bar.dataset.expanded==='true';row.classList.toggle('fsnw-expanded',expanded);
     const setChip=(key,value,variant='',title='')=>fsPatchNativeChip(bar.querySelector('[data-fsnw-chip="'+key+'"]'),value,variant,title);
     const place=fsNativePlace(p),tag=status==='ready'?'OKAY':status==='hospital'?'H ?':status==='away'?(place.country==='Unknown'?'AWAY':place.phase==='flight'?'TO '+place.country:'IN '+place.country):status==='unavailable'?'UNAVAILABLE':'UNKNOWN';
-    const last=p?.lastAt&&p.lastAt<=now?Math.floor((now-p.lastAt)/60000):null,presenceState=nativePresence||p?.lastStatus?.toLowerCase()||'',online=nativePresence?nativePresence==='online':!p?.lastSeenCached&&presenceState==='online'&&last!==null&&last<15;
+    const last=p?.lastAt&&p.lastAt<=now?Math.floor((now-p.lastAt)/60000):null,presenceState=nativePresence||p?.lastStatus?.toLowerCase()||'',online=nativePresence?nativePresence==='online':!p?.lastSeenCached&&presenceState==='online'&&(activeWar||last!==null&&last<15);
     const presence=(online?'ONLINE':last===null?(activeWar?(presenceState==='idle'?'IDLE':presenceState==='offline'?'OFFLINE':'Checking activity...'):'Seen unavailable'):last<1?'Seen now':last<60?'Seen '+last+'m':last<1440?'Seen '+Math.floor(last/60)+'h':'Seen '+Math.floor(last/1440)+'d')+(p?.lastSeenCached?'*':'');
     const livePresence=activeWar&&presenceState==='idle'&&last!==null?'IDLE · '+presence:presence;
      const data=enemy&&fsCombatPref('ff')?fsFFEstimate(id,now):null,stale=fsFFStale(data,now),mark=fsFFMark(data,validApiKey(fsFFKey()),fsFFError),impact=enemy?null:impacts?.get(id),earned=fsNativeEarned(row);
@@ -16329,7 +16352,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(adviceContext()&&records.some(fsNativeEnergyMutation)){fsQueueLiveTacticalRefresh();return;}
   if(/^#\/war(?:\/|$)/i.test(location.hash||'')&&records.some(fsNativeTacticalMutation))fsQueueLiveTacticalRefresh(false);
  });
- fsTacticalObserver.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','data-tooltip','data-status','data-online-status','alt']});
+ fsTacticalObserver.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','data-tooltip','data-status','data-online-status','alt','class']});
  setInterval(()=>{if(!document.hidden){fsSyncChainBubble();fsPaintChainClock(Date.now());}},1000);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){fsDisconnectNativeChain();fsNativeChainSearchAt=0;}else{fsNativeChainSearchAt=0;fsPaintChainClock(Date.now());fsQueueLiveTacticalRefresh();void pollWarAdvice();}});
  const fsCombatLinkObserver=new MutationObserver(records=>{for(const record of records){const a=record.target,b=fsFFBadges.get(a);if(b&&(!fsCombatTarget(fsCombatPlayerId(a))||fsCombatPlayerId(a)!==b.id)){fsRemovePageBadge(b);fsFFBadges.delete(a);}}});
