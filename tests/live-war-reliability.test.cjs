@@ -172,3 +172,28 @@ test('country headings retain node identity on counts and moves, remove only obs
  assert.equal(list.querySelectorAll()[0],t);assert.equal(t.textContent,'Torn 2');
  patch(list,[{key:'Japan',first:a,label:'Japan 2',own:false}]);assert.equal(list.querySelectorAll()[0],j);assert.equal(j.nextElementSibling,a);assert.equal(t.parentNode,null);
 });
+
+test('hospital clock updates preserve countdowns and force tactical processing at threshold crossings',()=>{
+ const clockCode=part('function fsNativeClockStep(','function fsTickNativeClocks(');
+ const hospitalCode=part('function fsHospitalShort(','// Fixed-score forecast');
+ const timeCode=part('function fsLiveClock(','// A single display snapshot');
+ const step=new Function(hospitalCode+timeCode+clockCode+'return fsNativeClockStep')();
+ const clock={until:now+302000,tier:'warning',source:'native',expanded:true};
+ assert.equal(step(clock,now).changed,false);
+ assert.equal(step(clock,now+1000).text,'H 5:01');
+ assert.equal(step(clock,now+2000).changed,true);
+ assert.equal(step(clock,now+2000).tier,'soon');
+ assert.match(step(clock,now+1000).title,/native Torn timer/);
+ assert.equal(step({...clock,tier:'soon'},now+302000).tier,'due');
+});
+test('lightweight clock ticks update only existing chips and invalidate stale row identities',()=>{
+ const code=part('function fsTickNativeClocks(','function fsTickNativeCombat(');
+ const row={isConnected:true},chip={isConnected:true,textContent:'H 0:10',title:''};
+ const rows=new Map([[row,{id:7,chip,blocked:false}]]),ids=new Map([[row,7]]);
+ const tick=new Function('fsNativeClockRows','fsCombatRows','fsNativeClockStep','fsNativeReleaseClock','fsLiveClock',code+'return fsTickNativeClocks')(rows,ids,()=>({changed:false,text:'H 0:09',title:'Timer'}),null,()=> '');
+ assert.equal(tick(now),false);assert.equal(chip.textContent,'H 0:09');
+ rows.get(row).blocked=true;chip.textContent='NO HIT';
+ assert.equal(tick(now),false);assert.equal(chip.textContent,'NO HIT');
+ ids.set(row,8);assert.equal(tick(now),true);
+ assert.match(src,/now-fsNativePaintAt>=3000\|\|fsTickNativeClocks\(now\)/);
+});
