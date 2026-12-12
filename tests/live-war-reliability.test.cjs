@@ -240,3 +240,28 @@ test('FFScouter empty refresh preserves the true age and bounds retry while reje
  assert.match(src,/data\.source,fsFFCheckedAt\(data,now\)\]/);
  assert.match(src,/checkedAt:fsFFCheckedAt\(\{at,checkedAt\},now\)/);
 });
+
+test('FFScouter cross-tab snapshots merge by evidence age, retain known data and keep independent rows',()=>{
+ const merge=new Function('const fsFFDeviceRetentionMs=7*86400000,fsFFDeviceRefreshMs=86400000,fsFFEmptyRetryMs=1800000,fsFFDeviceLimit=1500;const fsCombatTarget=id=>Number.isSafeInteger(id)&&id>0;'+part(' function fsFFDeviceValid(',' function fsFFDeviceSave(')+'return fsFFMergeDeviceSnapshot;')();
+ const cache=new Map([[1,{at:now-2000,ff:2,total:10}],[2,{at:now-1000,ff:3,total:20}],[5,{at:now-8*86400000,ff:3,total:20}]]);
+ const snapshot=rows=>JSON.stringify({v:1,rows});
+ merge(cache,snapshot([[1,null,null,now,null,''],[2,4,30,now-3000,null,''],[3,3,40,now,null,''],[4,2,40,now+1,null,'']]),now);
+ assert.equal(cache.get(1).at,now-2000);assert.equal(cache.get(1).checkedAt,now);
+ assert.equal(cache.get(2).total,20);assert.equal(cache.get(3).total,40);
+ assert.equal(cache.has(4),false);assert.equal(cache.has(5),false);
+ merge(cache,snapshot([[1,4,50,now,null,'']]),now);assert.equal(cache.get(1).total,50);
+ merge(cache,snapshot([[1,2,10,now-2000,null,'',now]]),now);assert.equal(cache.get(1).total,50);
+});
+test('FFScouter device locking serializes overlapping reads and never repeats an entered failing callback',async()=>{
+ const lock=new Function(part('async function fsFFWithDeviceLock(',' // One estimate batch per scope')+'return fsFFWithDeviceLock;')();
+ let queue=Promise.resolve(),calls=0;const shared=new Set();
+ const locks={request:(name,opts,run)=>{assert.equal(name,'factionstaxx-ffs-batch:fixture');const task=queue.then(run);queue=task.catch(()=>{});return task;}};
+ const read=ids=>lock(locks,'fixture',async()=>{const missing=ids.filter(id=>!shared.has(id));if(missing.length){calls++;missing.forEach(id=>shared.add(id));}});
+ await Promise.all([read([1,2]),read([2,3]),read([1,2,3])]);assert.equal(calls,2);
+ let attempts=0;await assert.rejects(lock(locks,'fixture',()=>{attempts++;throw Error('failure');}),/failure/);assert.equal(attempts,1);
+ assert.equal(await lock(null,'fixture',()=>42),42);
+ assert.equal(await lock({request:()=>Promise.reject(Error('unsupported'))},'fixture',()=>43),43);
+ const waiting={request:(name,opts)=>new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('aborted'))))};
+ await assert.rejects(lock(waiting,'fixture',()=>{attempts++;},5),/aborted/);assert.equal(attempts,1);
+ assert.match(src,/fsFFDeviceLoad\(true\);const remaining=needed\.filter\(missing\)/);
+});
