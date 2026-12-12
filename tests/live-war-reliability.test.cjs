@@ -234,7 +234,7 @@ test('FFScouter empty refresh preserves the true age and bounds retry while reje
  assert.equal(needs(1,{...previous,at:now-8*86400000},now),true);
  assert.equal(checked({...previous,checkedAt:now+1},now),0);
  assert.equal(checked({...previous,checkedAt:previous.at-1},now),0);
- assert.equal(needs(1,empty,now),false);assert.equal(needs(1,empty,now+1800000),true);
+ assert.equal(needs(1,empty,now),false);assert.equal(needs(1,empty,now+1800000),false);assert.equal(needs(1,empty,now+86400000),true);
  const fresh={at:now,ff:3,total:12};assert.equal(merge(1,retained,fresh,now),fresh);
  assert.equal(merge(1,{...previous,at:now-8*86400000},empty,now),empty);
  assert.match(src,/data\.source,fsFFCheckedAt\(data,now\)\]/);
