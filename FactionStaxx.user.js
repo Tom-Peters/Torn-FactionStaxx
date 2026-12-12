@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.33
+// @version      0.7.34
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.34: Optional 24-hour last seen energy sharing for stacking readiness.
 // Release 0.7.33: Show last seen stacking energy separately from current readiness.
 // Release 0.7.32: Open My War directly from private leadership and assignment notifications.
 // Release 0.7.31: Secure notification bell and faction message inbox.
@@ -85,7 +86,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.33';
+const fsVersion='0.7.34';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1212,6 +1213,8 @@ function setGymWithdrawalPending(id,pending){try{if(pending)localStorage.setItem
 const activityConsentFor=id=>{try{return validId(id)&&consentFor(id)&&localStorage.getItem('factionstaxx-activity-consent-'+id)!=='0'}catch{return false}};
 const resourceConsentFor=id=>{try{return validId(id)&&consentFor(id)&&localStorage.getItem('factionstaxx-resource-consent-'+id)!=='0'}catch{return false}};
 const resourceSharing=button('Enable resource sharing',sharingControls,()=>void toggleResourceSharing());resourceSharing.hidden=true;
+const stackingEnergyConsentFor=id=>{try{return resourceConsentFor(id)&&localStorage.getItem('factionstaxx-stacking-energy-consent-'+id)==='1'}catch{return false}};
+const stackingEnergySharing=button('Enable 24h last seen energy',sharingControls,()=>void toggleStackingEnergySharing());stackingEnergySharing.hidden=true;
 const activitySharing=button('Disable activity sharing',sharingControls,()=>void toggleActivitySharing());activitySharing.hidden=true;
 const preferenceBox=make('details',null,identityBox,'fs-settings-section fs-member-detail');make('summary','Dashboard preferences',preferenceBox);
 const preferences=[['alerts','Actionable in-app alerts'],['autoRefresh','Automatic activity refresh'],['resources','Show live resource card'],['timeline','Show activity timeline'],['extraActivity','Show detailed activity tiles'],['tomorrow','Show tomorrow briefing']];
@@ -1230,7 +1233,7 @@ async function toggleActivitySharing(){
  if(enabled){try{await v3('activity','PUT',auth,{});activityNotice.textContent='Activity sharing off. Server deletion confirmed.'}catch{activityNotice.textContent='Activity sharing off locally; server deletion not confirmed.'}}
  else{activityNotice.textContent='Activity sharing on. Awaiting server collection.';void recognize(true)}
 }
-let resourceShareMessage=make('p','Live resource sharing is on by default for connected members. Authorised leadership can see the latest energy, nerve, happiness and drug cooldown when server collection is enabled. Disable sharing here at any time.',identityBox,'sx-caption');resourceShareMessage.hidden=true;sharingSection.append(resourceShareMessage,activityNotice);sharingSection.hidden=true;
+let resourceShareMessage=make('p','Live resource sharing is on by default for connected members. Authorised leadership can see the latest energy, nerve, happiness and drug cooldown when server collection is enabled. Disable sharing here at any time.',identityBox,'sx-caption');resourceShareMessage.hidden=true;const stackingEnergyNotice=make('p','Optional: allow authorised war leadership to see your last recorded energy for up to 24 hours. Only the latest energy and its timestamp are kept; other resource visibility remains one hour.',identityBox,'sx-caption');sharingSection.append(resourceShareMessage,stackingEnergyNotice,activityNotice);sharingSection.hidden=true;
 const sharingNotice=make('div',null,panel,'fs-sharing-notice');sharingNotice.hidden=true;
 make('span','Live resources and recognised activity sharing default to on. Review or opt out in settings.',sharingNotice,'sx-caption');
 button('Settings',sharingNotice,()=>{if(fsUiAllowed('@settings'))void fsUiGo({key:'@settings'});else{showAccountSettings(true);identityBox.scrollIntoView({block:'nearest'});}});
@@ -1250,11 +1253,20 @@ function refreshSharingNotice(){
  let seen=false;try{seen=localStorage.getItem('factionstaxx-sharing-notice-v2-'+identity?.id)==='1'}catch{}
  sharingNotice.hidden=!permitted||(!resourceConsentFor(identity?.id)&&!activityConsentFor(identity?.id))||seen;
 }
+async function toggleStackingEnergySharing(){
+ if(!identity?.member||!session?.token||!resourceConsentFor(identity.id))return;
+ const id=identity.id,auth=session.token,enabled=stackingEnergyConsentFor(id);
+ if(!enabled&&!confirm('Allow authorised war leadership to see your last recorded energy for up to 24 hours? This stores only the latest energy and original observation time, not other resources. You can disable it and remove this reading at any time.'))return;
+ try{localStorage.setItem('factionstaxx-stacking-energy-consent-'+id,enabled?'0':'1')}catch{return;}
+ drawIdentity();
+ if(enabled){try{await v3('stacking-energy','PUT',auth,{});stackingEnergyNotice.textContent='24-hour energy sharing off. Extended observation removed.';}catch{stackingEnergyNotice.textContent='24-hour energy sharing off locally; server removal not confirmed. The next sync will retry.';}}
+ else{stackingEnergyNotice.textContent='24-hour energy sharing enabled; awaiting server sync.';lastSessionAttempt=0;void recognize(true);}
+}
 async function toggleResourceSharing(){
  if(!identity?.member||!session?.token)return;
  const id=identity.id,enabled=resourceConsentFor(id),auth=session.token;
  if(!enabled&&!confirm('Share your latest energy, nerve, happiness and drug cooldown with authorised faction leadership? The server reads Torn directly, stores only the latest snapshot for up to one hour of visibility, and never stores your API key. You can switch sharing off here.'))return;
- try{localStorage.setItem('factionstaxx-resource-consent-'+id,enabled?'0':'1')}catch{return}
+ try{localStorage.setItem('factionstaxx-resource-consent-'+id,enabled?'0':'1');if(enabled)localStorage.setItem('factionstaxx-stacking-energy-consent-'+id,'0')}catch{return}
  resourceShareMessage.hidden=false;resourceShareMessage.textContent=enabled?'Removing server snapshot\u2026':'Sharing enabled; waiting for verified server sync.';
  drawIdentity();
  if(enabled){try{await v3('resources','PUT',auth,{});resourceShareMessage.textContent='Sharing disabled; server snapshot removed.'}catch{resourceShareMessage.textContent='Sharing disabled locally; server deletion not confirmed.'}}
@@ -1390,7 +1402,7 @@ function drawIdentity(){
  connectButton.hidden=!identity?.member||!!verified||connecting;
  signOut.hidden=!identity?.member||!consentFor(identity.id);
  fsPaintIdentityCooldown();
- resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';activitySharing.hidden=resourceSharing.hidden;sharingSection.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';for(const [control,enabled] of [[resourceSharing,resourceConsentFor(identity?.id)],[activitySharing,activityConsentFor(identity?.id)]]){control.dataset.sharing=enabled?'on':'off';control.title=enabled?'Sharing enabled locally; select to disable':'Sharing disabled locally; select to enable'}refreshSharingNotice();refreshAdoptionNotice();refreshPreferences();
+ resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';stackingEnergySharing.hidden=resourceSharing.hidden||!resourceConsentFor(identity?.id);stackingEnergySharing.textContent=stackingEnergyConsentFor(identity?.id)?'Disable 24h last seen energy':'Enable 24h last seen energy';stackingEnergySharing.dataset.sharing=stackingEnergyConsentFor(identity?.id)?'on':'off';stackingEnergyNotice.hidden=resourceSharing.hidden;activitySharing.hidden=resourceSharing.hidden;sharingSection.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';for(const [control,enabled] of [[resourceSharing,resourceConsentFor(identity?.id)],[activitySharing,activityConsentFor(identity?.id)]]){control.dataset.sharing=enabled?'on':'off';control.title=enabled?'Sharing enabled locally; select to disable':'Sharing disabled locally; select to enable'}refreshSharingNotice();refreshAdoptionNotice();refreshPreferences();
 }
 function invalidateConnection(){setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
 async function recognize(force=false){
@@ -1524,7 +1536,7 @@ async function connect(force=false){
     else if((overdue||liveResourceDue||gymDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
    }
   }
-  if(!d){fsTornGuard();lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
+  if(!d){fsTornGuard();lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
   if(!live())return;
   if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
   const previous=verified,previousToken=oldSessionToken;const phaseChanged=warMode(previous?.war)!==warMode(d.war)||previous?.war?.warId!==d.war?.warId;
