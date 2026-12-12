@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.67
+// @version      0.7.68
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.68: Merge device estimate snapshots and coordinate same-origin FFScouter batches across tabs.
 // Release 0.7.67: Preserve valid FFScouter estimates during empty refreshes with a bounded retry interval.
 // Release 0.7.66: Retain bounded rolling API metrics across same-tab navigation.
 // Release 0.7.65: Measured local request reuse and API cache diagnostics.
@@ -119,7 +120,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.67';
+const fsVersion='0.7.68';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -13843,7 +13844,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsCombatBand(ff){return !Number.isFinite(ff)||ff<1?'unknown':ff<=2?'easy':ff<=3.5?'moderate':ff<=4.5?'hard':'extreme';}
  function fsCombatTotal(n){if(!Number.isFinite(n)||n<=0)return '?';for(const [d,u] of [[1e12,'t'],[1e9,'b'],[1e6,'m'],[1e3,'k']])if(n>=d){const v=n/d;return Number(v.toFixed(v>=100?0:v>=10?1:2)).toLocaleString('en-GB')+u;}return n.toLocaleString('en-GB');}
  const fsFFDeviceRefreshMs=86400000,fsFFDeviceRetentionMs=7*86400000,fsFFDeviceLimit=1500,fsFFEmptyRetryMs=1800000;
- let fsFFDeviceScope='';
+ let fsFFDeviceScope='',fsFFDeviceReadAt=0;
  // Keep only estimates and timestamps on this device. Never persist the FFScouter API key.
  function fsFFDeviceSlot(owner,key){
   if(!Number.isSafeInteger(Number(owner))||Number(owner)<=0||!validApiKey(key))return '';
@@ -13865,27 +13866,43 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(data.ff!=null||data.total!=null||!fsFFDeviceValid(id,previous,now)||previous.ff==null&&previous.total==null)return data;
   return {...previous,checkedAt:now};
  }
- function fsFFDeviceLoad(){
-  const scope=fsFFDeviceSlot(identity?.id,fsFFKey());
-  if(scope===fsFFDeviceScope)return;
-  fsFFDeviceScope=scope;fsFFCache.clear();
-  if(!scope)return;
+ function fsFFDeviceLoad(force=false){
+  const scope=fsFFDeviceSlot(identity?.id,fsFFKey()),now=Date.now();
+  if(scope!==fsFFDeviceScope){fsFFDeviceScope=scope;fsFFDeviceReadAt=0;fsFFCache.clear();}
+  if(!scope||!force&&fsFFDeviceReadAt&&now>=fsFFDeviceReadAt&&now-fsFFDeviceReadAt<15000)return;
+  fsFFDeviceReadAt=now;
   let raw='';
   try{if(typeof GM_getValue==='function'){const value=GM_getValue(scope,'');if(typeof value==='string')raw=value;}}catch{}
   if(!raw)try{raw=localStorage.getItem(scope)||'';}catch{}
-  let saved;try{saved=JSON.parse(raw);}catch{return;}
+  fsFFMergeDeviceSnapshot(fsFFCache,raw,now);
+ }
+ function fsFFMergeDeviceSnapshot(cache,raw,now){
+  let saved;try{if(typeof raw!=='string'||raw.length>500000)return; saved=JSON.parse(raw);}catch{return;}
   if(saved?.v!==1||!Array.isArray(saved.rows))return;
-  const now=Date.now();
   for(const row of saved.rows.slice(0,fsFFDeviceLimit)){
    if(!Array.isArray(row)||row.length<4)continue;
    const [id,ff,total,at,updatedAt,source,checkedAt]=row;
    if(!fsFFDeviceValid(id,{at},now))continue;
-   fsFFCache.set(Number(id),{ff:Number.isFinite(ff)&&ff>=1?ff:null,total:Number.isFinite(total)&&total>0?total:null,at,updatedAt:Number.isFinite(updatedAt)&&updatedAt>0?updatedAt:null,source:typeof source==='string'?source.slice(0,35):'public estimate',checkedAt:fsFFCheckedAt({at,checkedAt},now)});
+   const incoming={ff:Number.isFinite(ff)&&ff>=1?ff:null,total:Number.isFinite(total)&&total>0?total:null,at,updatedAt:Number.isFinite(updatedAt)&&updatedAt>0&&updatedAt<=now?updatedAt:null,source:typeof source==='string'?source.slice(0,35):'public estimate',checkedAt:fsFFCheckedAt({at,checkedAt},now)};
+   const previous=cache.get(Number(id));
+   if(!fsFFDeviceValid(id,previous,now)){cache.set(Number(id),incoming);continue;}
+   const known=v=>v.ff!=null||v.total!=null;
+   let chosen=incoming.at>previous.at||incoming.at===previous.at&&known(incoming)&&!known(previous)?incoming:previous;
+   const other=chosen===incoming?previous:incoming;
+   if(!known(chosen)&&known(other)){const empty=chosen;chosen={...other,checkedAt:Math.max(fsFFCheckedAt(other,now),empty.at,fsFFCheckedAt(empty,now))};}
+   else if(chosen.at===other.at&&known(chosen)===known(other))chosen={...chosen,checkedAt:Math.max(fsFFCheckedAt(chosen,now),fsFFCheckedAt(other,now))};
+   cache.set(Number(id),chosen);
   }
+  fsFFTrimDeviceCache(cache,now);
+ }
+ function fsFFTrimDeviceCache(cache,now){
+  for(const [id,data] of cache)if(!fsFFDeviceValid(id,data,now))cache.delete(id);
+  if(cache.size>fsFFDeviceLimit){const ordered=[...cache].sort((a,b)=>b[1].at-a[1].at);for(const [id] of ordered.slice(fsFFDeviceLimit))cache.delete(id);}
  }
  function fsFFDeviceSave(){
   const scope=fsFFDeviceSlot(identity?.id,fsFFKey());
   if(!scope||scope!==fsFFDeviceScope)return;
+  fsFFDeviceLoad(true);
   const now=Date.now(),rows=[];
   for(const [id,data] of fsFFCache)if(fsFFDeviceValid(id,data,now))rows.push([id,data.ff,data.total,data.at,data.updatedAt,data.source,fsFFCheckedAt(data,now)]);
   rows.sort((a,b)=>b[3]-a[3]);
@@ -13958,6 +13975,15 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    catch(e){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','failed');if(e?.status===429||e?.apiCode===20)fsFFWriteCooldown(scope,Math.max(fsFFReadCooldown(scope),Date.now()+Math.max(60,e.retryAfter||300)*1000));throw e;}
   })();fsFFRequestPending.set(cacheKey,task);try{return await task;}finally{fsFFRequestPending.delete(cacheKey);}
  }
+ // Same-origin Web Locks are optional; never retry a callback that has already started.
+ async function fsFFWithDeviceLock(locks,scope,run,timeout=25000){
+  if(!locks||typeof locks.request!=='function'||typeof AbortController!=='function')return run();
+  const abort=new AbortController();let entered=false;
+  const timer=setTimeout(()=>abort.abort(),timeout);
+  try{return await locks.request('factionstaxx-ffs-batch:'+scope,{mode:'exclusive',signal:abort.signal},async()=>{entered=true;clearTimeout(timer);return run();});}
+  catch(e){if(entered||abort.signal.aborted)throw e;return run();}
+  finally{clearTimeout(timer);}
+ }
  // One estimate batch per scope, shared by badges and manual scouting.
  const fsFFEstimateBatches=new Map();
  async function fsFFCoalesceEstimates(scope,targets,missing,load,live,observe=()=>{}){
@@ -13982,10 +14008,17 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','playersCached',targets.filter(id=>!missing(id)).length);
   try{
    await fsFFCoalesceEstimates(scope+':'+epoch,targets,missing,async needed=>{
-    const rows=await fsFFRequest('get-stats?'+new URLSearchParams({key,targets:needed.slice().sort((a,b)=>a-b).join(',')}));
-    if(!live())throw Error('Invalid FFScouter response');
-    const observedAt=Date.now();for(const [id,data] of fsParseCombatFF(rows,needed,observedAt))fsFFCache.set(id,fsFFMergeEstimate(id,fsFFCache.get(id),data,observedAt));
-    while(fsFFCache.size>fsFFDeviceLimit)fsFFCache.delete(fsFFCache.keys().next().value);fsFFDeviceSave();
+    let locks=null;try{locks=navigator.locks;}catch{}
+    return fsFFWithDeviceLock(locks,scope,async()=>{
+     if(!live())throw Error('Invalid FFScouter response');
+     fsFFDeviceLoad(true);const remaining=needed.filter(missing);
+     if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','playersShared',needed.length-remaining.length);
+     if(!remaining.length)return;
+     const rows=await fsFFRequest('get-stats?'+new URLSearchParams({key,targets:remaining.slice().sort((a,b)=>a-b).join(',')}));
+     if(!live())throw Error('Invalid FFScouter response');
+     const observedAt=Date.now();for(const [id,data] of fsParseCombatFF(rows,remaining,observedAt))fsFFCache.set(id,fsFFMergeEstimate(id,fsFFCache.get(id),data,observedAt));
+     fsFFTrimDeviceCache(fsFFCache,observedAt);fsFFDeviceSave();
+    });
    },live,n=>{if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','playersShared',n);});
   }catch(e){if(!live()||!targets.some(id=>fsFFEstimate(id)))throw e;fsFFNext=Math.max(fsFFNext,Date.now()+Math.max(300,e.retryAfter||0)*1000);fsFFError=fsFFSafeError(e);}
   if(!live())throw Error('Invalid FFScouter response');
