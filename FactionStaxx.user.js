@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.65
+// @version      0.7.66
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.66: Retain bounded rolling API metrics across same-tab navigation.
 // Release 0.7.65: Measured local request reuse and API cache diagnostics.
 // Release 0.7.64: Phase-aware browser API reserves and cooldown-safe transport fallback.
 // Release 0.7.63: Share equivalent CoreStaxx reads and scope short war report caches.
@@ -117,7 +118,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.65';
+const fsVersion='0.7.66';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1392,16 +1393,63 @@ function fsCreateApiMetrics(now=Date.now()){
  return {add,snapshot};
 }
 const fsApiMetrics=fsCreateApiMetrics();
-function fsApiMetric(provider,field,n=1){fsApiMetrics.add(provider,field,n);}
-function fsPaintApiMetrics(parent){
- parent.replaceChildren();const data=fsApiMetrics.snapshot();
- make('h4','Request reuse - this page',parent);
- make('p','Observed since '+new Date(data.since).toISOString().slice(11,16)+' TCT. Dispatched reads are attempts; reuse is not account-wide API savings. Reload resets counters.',parent,'sx-caption');
- for(const r of data.rows){
-  fsVisualBars(parent,r.provider,[['Dispatched reads',r.dispatched,'#38bdf8'],['Cache hits',r.cached,'#5bd9b2'],['Joined requests',r.shared,'#a78bfa']],String);
-  make('p',r.reused+' reused reads | '+(r.rate===null?'No read samples':r.rate+'% reuse')+' | '+r.blocked+' blocked | '+r.failed+' failed'+(r.fallback?' | '+r.fallback+' bridge retries':''),parent,'sx-caption');
-  if(r.provider==='FFScouter')make('p','Estimate lookups: '+r.playersCached+' cached / '+r.playersShared+' shared in-flight. Player counts are separate from HTTP requests.',parent,'sx-caption');
+// Minute buckets belong to the current browsing tab, not a player or API key.
+// Keep at most 1440 buckets; synchronously flush before navigation.
+function fsCreateApiHistory(storage,clock=Date.now,delay=2000){
+ const slot='factionstaxx-api-metrics-v1',providers=['Torn','CoreStaxx','FFScouter'],fields=['dispatched','cached','shared','blocked','failed','fallback','playersCached','playersShared'],width=providers.length*fields.length;
+ const buckets=new Map();let timer=null,dirty=false,lastMinute=null,error='';
+ const minute=()=>Math.floor(clock()/60000),safe=n=>Number.isSafeInteger(n)&&n>=0;
+ const sum=(a,b)=>Math.min(Number.MAX_SAFE_INTEGER,a+b);
+ function prune(m){if(lastMinute===m)return;lastMinute=m;for(const k of buckets.keys())if(k<m-1439||k>m){buckets.delete(k);dirty=true;}}
+ try{
+  const raw=storage?.getItem(slot);
+  if(raw&&raw.length<=500000){const saved=JSON.parse(raw),m=minute();
+   if(saved?.v===1&&Array.isArray(saved.rows))for(const row of saved.rows.slice(-1440)){
+    if(!Array.isArray(row)||!safe(row[0])||row[0]<m-1439||row[0]>m||!Array.isArray(row[1])||row[1].length!==width||!row[1].every(safe))continue;
+    buckets.set(row[0],row[1].slice());
+   }
+  }
+ }catch{error='History could not be restored';}
+ function flush(){
+  clearTimeout(timer);timer=null;prune(minute());if(!dirty)return;
+  if(!storage){error='Page memory only';return;}
+  try{storage.setItem(slot,JSON.stringify({v:1,rows:[...buckets].sort((a,b)=>a[0]-b[0])}));dirty=false;error='';}catch{error='History could not be saved';}
  }
+ function add(provider,field,n=1){
+  const p=providers.indexOf(provider),k=fields.indexOf(field);if(p<0||k<0||!safe(n)||!n)return;
+  const m=minute();prune(m);let row=buckets.get(m);if(!row){row=Array(width).fill(0);buckets.set(m,row);}
+  const i=p*fields.length+k;row[i]=sum(row[i],n);dirty=true;if(timer===null)timer=setTimeout(flush,delay);
+ }
+ function snapshot(minutes){
+  const m=minute(),window=minutes===60?60:1440;prune(m);
+  const counts=Array(width).fill(0);let first=null;
+  for(const [k,row] of buckets){if(k<m-window+1||k>m)continue;first=first===null?k:Math.min(first,k);for(let i=0;i<width;i++)counts[i]=sum(counts[i],row[i]);}
+  return {since:first===null?null:first*60000,minutes:window,error,rows:providers.map((provider,p)=>{
+   const r=Object.fromEntries(fields.map((k,i)=>[k,counts[p*fields.length+i]])),reused=sum(r.cached,r.shared),total=r.dispatched+reused;
+   return {provider,...r,reused,rate:total?Math.round(100*reused/total):null};
+  })};
+ }
+ return {add,flush,snapshot};
+}
+const fsApiHistory=fsCreateApiHistory((()=>{try{return sessionStorage}catch{return null}})());
+function fsApiMetric(provider,field,n=1){fsApiMetrics.add(provider,field,n);fsApiHistory.add(provider,field,n);}
+function fsPaintApiMetrics(parent){
+ parent.replaceChildren();
+ make('h4','Request reuse',parent);
+ make('p','Local to this tab; no account-wide estimates. History uses one-minute buckets including the current minute. Closing the tab may clear it.',parent,'sx-caption');
+ const picker=make('select',null,parent);picker.setAttribute('aria-label','API statistics period');
+ for(const [value,label] of [['60','Last hour'],['1440','Last 24 hours'],['page','This page']]){const opt=make('option',label,picker);opt.value=value;}
+ const body=make('div',null,parent);
+ function draw(){
+ body.replaceChildren();const data=picker.value==='page'?fsApiMetrics.snapshot():fsApiHistory.snapshot(Number(picker.value));
+ make('p',(data.since===null?'No samples yet':'First observed minute: '+new Date(data.since).toISOString().slice(0,16).replace('T',' ')+' TCT')+'. Dispatched reads are attempts; reused reads are not measured provider savings.'+(data.error?' | '+data.error:''),body,'sx-caption');
+ for(const r of data.rows){
+  fsVisualBars(body,r.provider,[['Dispatched reads',r.dispatched,'#38bdf8'],['Cache hits',r.cached,'#5bd9b2'],['Joined requests',r.shared,'#a78bfa']],String);
+  make('p',r.reused+' reused reads | '+(r.rate===null?'No read samples':r.rate+'% reuse')+' | '+r.blocked+' blocked | '+r.failed+' failed'+(r.fallback?' | '+r.fallback+' bridge retries':''),body,'sx-caption');
+  if(r.provider==='FFScouter')make('p','Estimate lookups: '+r.playersCached+' cached / '+r.playersShared+' shared in-flight. Player counts are separate from HTTP requests.',body,'sx-caption');
+ }
+ }
+ picker.value='60';picker.onchange=draw;draw();
 }
 const staxxTornSlots={cooldown:'staxx-torn-api-cooldown-v1',budget:'staxx-torn-api-budget-v1'};
 let staxxTornLocalUntil=0,staxxTornLocalHits=[];
@@ -16217,12 +16265,12 @@ fsUiTypography.textContent+="\n#factionstaxx-root .fs-war-prep-fold:not([open])>
 fsUiTypography.textContent+="\n#factionstaxx-root .fs-header-actions .fs-dashboard-switch:not([hidden]){display:inline-flex!important;align-items:center;justify-content:center;flex:none;width:36px!important;min-width:36px!important;height:36px!important;padding:5px!important;background:#14243a!important;color:#e2e8f0!important}#factionstaxx-root .fs-header-actions .fs-dashboard-switch[hidden]{display:none!important}#factionstaxx-root .fs-dashboard-switch .fs-control-icon{width:20px!important;height:20px!important;margin:0!important;flex:none}\n";
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void fsCacheStorage.init();void resumeOrRecognize();
-window.addEventListener('pagehide',()=>void fsCacheStorage.flush());
+window.addEventListener('pagehide',()=>{fsApiHistory.flush();void fsCacheStorage.flush();});
 setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice();void fsPollWarPrepMonitor();if(!document.hidden&&warWorkspaceActive())void fsReadSharedPrep()},1000);
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
 document.addEventListener('fs:member-evidence',()=>memberCoachView?.draw());
 setInterval(()=>{if(ocReadinessView&&!ocReadinessView.tick())ocReadinessView=null;updatePhaseCountdown();publishFactionActions();tickSeasonalWorkspace();if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
-window.addEventListener('blur',closeChristmasManualOverlay);document.addEventListener('visibilitychange',()=>{if(document.hidden){void fsCacheStorage.flush();closeChristmasManualOverlay();clearPageCache(false);clearProfile();clearFeatureAccess();return}if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!panel.hidden&&verified)renderFeatureAccess();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});
+window.addEventListener('blur',closeChristmasManualOverlay);document.addEventListener('visibilitychange',()=>{if(document.hidden){fsApiHistory.flush();void fsCacheStorage.flush();closeChristmasManualOverlay();clearPageCache(false);clearProfile();clearFeatureAccess();return}if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!panel.hidden&&verified)renderFeatureAccess();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});
 let barMountQueued=false;
 const barObserver=new MutationObserver(()=>{if(barHost.hidden||barHost.isConnected||barMountQueued||(!barResuming&&!statusBarAllowed()))return;barMountQueued=true;requestAnimationFrame(()=>{barMountQueued=false;if(!barHost.hidden&&(barResuming||statusBarAllowed()))mountStatusBar()})});
 barObserver.observe(document.body,{childList:true,subtree:true});
