@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.57
+// @version      0.7.58
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.58: Persist roster-derived travel estimates with explicit provenance.
 // Release 0.7.57: Retain failed display-cache writes and retry the newest queued snapshots.
 // Release 0.7.56: Restore ASCII-safe source encoding for mobile userscript compatibility.
 // Release 0.7.55: Native-first persistent display cache with batched writes and Cache Manager.
@@ -109,7 +110,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.57';
+const fsVersion='0.7.58';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -14449,10 +14450,12 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsWarDisplayFlights(rows,now=Date.now()){
   const state=fsWarDisplayState(now);if(!state.key)return;let changed=false;
   for(const [id,p] of rows||[]){
-   const a=p?.arrival??p?.displayArrival,destination=fsCountryName(p?.destination);
-   if(!validId(id)||!destination||![a?.at,a?.earliest,a?.latest].every(Number.isFinite)||a.at>now||now-a.at>fsWarFlightDisplayMax||a.earliest<=0||a.latest<a.earliest||a.latest>a.at+86400000)continue;
-   const old=state.flights.get(id);if(old&&old.observedAt>=a.at)continue;
-   state.flights.set(id,{destination,arrival:{at:a.at,earliest:a.earliest,latest:a.latest},observedAt:a.at});changed=true;
+   const confirmed=p?.arrival??p?.displayArrival,inferred=!confirmed&&p?.inferredArrival?.source==='roster',a=confirmed??(inferred?p.inferredArrival:null),destination=fsCountryName(p?.destination);
+   if(!validId(id)||!destination||![a?.at,a?.earliest,a?.latest].every(Number.isFinite)||a.at>now||now-a.at>fsWarFlightDisplayMax||a.earliest<=0||a.latest<a.earliest||a.latest>a.at+86400000||inferred&&a.latest<=now)continue;
+   const old=state.flights.get(id),same=old?.destination===destination;
+   // A current confirmed estimate outranks an inferred window for the same journey.
+   if(old&&(old.observedAt>a.at||same&&inferred&&!old.inferredFlight&&old.arrival.latest>now||same&&old.observedAt===a.at&&(!old.inferredFlight||inferred)))continue;
+   state.flights.set(id,{destination,arrival:{at:a.at,earliest:a.earliest,latest:a.latest},observedAt:a.at,inferredFlight:Boolean(inferred)});changed=true;
   }
   if(changed)fsWarDisplaySave(state,now);
  }
@@ -14481,9 +14484,10 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const historical=intel?.displayArrival?{destination:intel.destination,arrival:intel.displayArrival,cachedFlight:true}:null;
   if(fsNativeArrivalWindow(historical,place,now))return historical;
   const stored=state.flights.get(id),previous=stored&&stored.destination===place.country?{...stored,cachedFlight:true}:null;
-  if(fsNativeArrivalWindow(previous,place,now))return previous;
+  if(!previous?.inferredFlight&&fsNativeArrivalWindow(previous,place,now))return previous;
   const inferred=intel?.inferredArrival?.source==='roster'?{destination:intel.destination,arrival:intel.inferredArrival,cachedFlight:true,inferredFlight:true}:null;
-  return fsNativeArrivalWindow(inferred,place,now)?inferred:previous;
+  if(fsNativeArrivalWindow(inferred,place,now)&&(!fsNativeArrivalWindow(previous,place,now)||inferred.arrival.at>=previous.arrival.at))return inferred;
+  return previous;
  }
  function fsEffectiveEnemyRoster(now){
   const official=fsLiveValue('roster',now,90000),shared=fsSharedPublicRoster(fsNativeMemberData(now)?.enemies,now);
