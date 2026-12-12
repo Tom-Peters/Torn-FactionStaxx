@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.62
+// @version      0.7.63
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.63: Share equivalent CoreStaxx reads and scope short war report caches.
 // Release 0.7.62: Coalesce overlapping FFScouter estimate batches across features.
 // Release 0.7.61: Split hospital clock updates from full tactical roster processing.
 // Release 0.7.60: Patch native war chips and country headings in place.
@@ -114,7 +115,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.62';
+const fsVersion='0.7.63';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1523,7 +1524,7 @@ async function workerHttp(url,method,headers,body){
  if(typeof GM_xmlhttpRequest==='function')return new Promise((resolve,reject)=>GM_xmlhttpRequest({method,url,headers,...(body===undefined?{}:{data:body}),timeout,onload:r=>{try{resolve(parse(r))}catch(e){reject(e)}},onerror:()=>reject(Error('Worker cross-origin connection failed')),ontimeout:()=>reject(Error('Worker request timed out'))}));
  throw Error('Native cross-origin HTTP unavailable. Restart or update Torn PDA, then reconnect.');
 }
-// Coalesce concurrent identical reads; never reuse responses after a request completes.
+// Coalesce equivalent concurrent reads; only bounded report routes reuse completed results.
 const inFlightReads=new Map();
 let accessEnvelopeMode=null;
 const featureCache=new Map(),featurePending=new Map(),dashboardReads=new Map();let featureCacheRevision=0,featurePrefetchTimer=null;
@@ -1537,17 +1538,36 @@ function fsDashboardReadTTL(route){
  if(path==='competition-home'&&!query)return 30000;
  if(path==='roster'&&q.has('xanax')&&[...q.keys()].every(k=>['xanax','energy'].includes(k)))return 15000;
  if(['resource-report','oc-report','leaderboard','development'].includes(path))return 15000;
+ if(path==='war-contribution'&&[...q.keys()].length===1&&['all','members'].includes(q.get('scope')))return 5000;
+ if(path==='war-opponent-history'&&(!query||([...q.keys()].length===1&&/^[1-9][0-9]*$/.test(q.get('report')||''))))return 30000;
  return 0;
 }
-function fsDashboardReadScope(auth){return session?.token&&session.token===auth&&session.expires>Date.now()&&verified?.id===identity?.id&&Array.isArray(verified?.permissions)?accessSignature(verified):'';}
+function fsWorkerReadKey(route){
+ if(typeof route!=='string'||route.includes('#'))return route;
+ const i=route.indexOf('?');if(i<0)return route;
+ const q=new URLSearchParams(route.slice(i+1)),keys=[...q.keys()];
+ if(new Set(keys).size!==keys.length)return route;
+ q.sort();return route.slice(0,i)+(keys.length?'?'+q.toString():'');
+}
+function fsDashboardReadScope(auth,route=''){
+ if(!(session?.token&&session.token===auth&&session.expires>Date.now()&&verified?.id===identity?.id&&Array.isArray(verified?.permissions)))return '';
+ const access=accessSignature(verified);
+ if(!route.startsWith('war-'))return access;
+ const w=verified.war,mode=warMode(w);
+ return validId(w?.warId)&&validId(w?.opponentId)&&['preparing','stacking','war'].includes(mode)?JSON.stringify([access,w.warId,w.opponentId,mode]):'';
+}
+function fsDashboardReadMatches(route,result){
+ if(!route.startsWith('war-'))return true;
+ return result?.phase?.warId===verified?.war?.warId&&result?.phase?.opponentId===verified?.war?.opponentId;
+}
 async function v3(route,method='GET',auth=session?.token,body=null){
  if(method!=='GET'){const purge=route!=='session'||Boolean(verified);clearPageCache(purge);try{return await v3Request(route,method,auth,body)}finally{clearPageCache(purge)}}
- const key=auth+'|'+route,scope=fsDashboardReadScope(auth),ttl=fsDashboardReadTTL(route),now=Date.now(),entry=dashboardReads.get(key);
+ const scope=fsDashboardReadScope(auth,route),key=JSON.stringify([auth,fsWorkerReadKey(route),scope]),ttl=fsDashboardReadTTL(route),now=Date.now(),entry=dashboardReads.get(key);
  if(ttl&&scope&&entry?.scope===scope&&now>=entry.at&&now-entry.at<ttl&&Math.floor(now/86400000)===Math.floor(entry.at/86400000))return JSON.parse(entry.body);
- if(inFlightReads.has(key))return inFlightReads.get(key);
+ if(inFlightReads.has(key))return JSON.parse(JSON.stringify(await inFlightReads.get(key)));
  const revision=featureCacheRevision,request=v3Request(route,method,auth,body);
  inFlightReads.set(key,request);
- try{const result=await request;if(ttl&&scope&&revision===featureCacheRevision&&scope===fsDashboardReadScope(auth)){try{const encoded=JSON.stringify(result);if(encoded.length<=300000){dashboardReads.set(key,{scope,at:Date.now(),body:encoded});while(dashboardReads.size>20)dashboardReads.delete(dashboardReads.keys().next().value);}}catch{}}return result;}finally{if(inFlightReads.get(key)===request)inFlightReads.delete(key)}
+ try{const result=await request;if(ttl&&scope&&revision===featureCacheRevision&&scope===fsDashboardReadScope(auth,route)&&fsDashboardReadMatches(route,result)){try{const encoded=JSON.stringify(result);if(encoded.length<=300000){dashboardReads.set(key,{scope,at:now,body:encoded});while(dashboardReads.size>20)dashboardReads.delete(dashboardReads.keys().next().value);}}catch{}}return result;}finally{if(inFlightReads.get(key)===request)inFlightReads.delete(key)}
 }
 // Reserve the fast lane for live war telemetry and writes. Background reports
 // use one concurrent Worker read during war; outside war there is no extra delay.
