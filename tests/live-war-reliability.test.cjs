@@ -221,3 +221,22 @@ test('FFScouter coalescing denies stale access and does not retry rejected activ
  const results=await Promise.allSettled([a,b]);assert.equal(calls,1);assert.ok(results.every(r=>r.status==='rejected'));
  await assert.rejects(coalesce('scope:2',[1],()=>true,load,()=>false),/Invalid FFScouter/);assert.equal(calls,1);
 });
+
+test('FFScouter empty refresh preserves the true age and bounds retry while rejecting invalid cached observations',()=>{
+ const helper=new Function('const fsFFDeviceRetentionMs=7*86400000,fsFFDeviceRefreshMs=86400000,fsFFEmptyRetryMs=1800000;const fsCombatTarget=id=>Number.isSafeInteger(id)&&id>0;'+part(' function fsFFDeviceValid(',' function fsFFDeviceLoad(')+'return {fsFFNeedsRefresh,fsFFMergeEstimate,fsFFCheckedAt};')();
+ const {fsFFNeedsRefresh:needs,fsFFMergeEstimate:merge,fsFFCheckedAt:checked}=helper;
+ const previous={at:now-86400001,ff:2,total:10,updatedAt:now-90000000},empty={at:now,ff:null,total:null};
+ assert.equal(needs(1,previous,now),true);
+ const retained=merge(1,previous,empty,now);
+ assert.equal(retained.at,previous.at);assert.equal(retained.updatedAt,previous.updatedAt);assert.equal(retained.checkedAt,now);
+ assert.equal(needs(1,retained,now),false);assert.equal(needs(1,retained,now+1800000),true);
+ assert.equal(needs(1,{...previous,at:now+1},now),true);
+ assert.equal(needs(1,{...previous,at:now-8*86400000},now),true);
+ assert.equal(checked({...previous,checkedAt:now+1},now),0);
+ assert.equal(checked({...previous,checkedAt:previous.at-1},now),0);
+ assert.equal(needs(1,empty,now),false);assert.equal(needs(1,empty,now+1800000),true);
+ const fresh={at:now,ff:3,total:12};assert.equal(merge(1,retained,fresh,now),fresh);
+ assert.equal(merge(1,{...previous,at:now-8*86400000},empty,now),empty);
+ assert.match(src,/data\.source,fsFFCheckedAt\(data,now\)\]/);
+ assert.match(src,/checkedAt:fsFFCheckedAt\(\{at,checkedAt\},now\)/);
+});
