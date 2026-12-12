@@ -63,3 +63,32 @@ test('native cache hydrates and migrates once, batches writes, and clears only o
  const desktop=new Map(),gm={get:k=>desktop.get(k),set:(k,v)=>desktop.set(k,v)};
  const other=factory(null,gm,legacy,10000);await other.init();other.set(war,{at:4});await other.flush();assert.deepEqual(desktop.get(war),{at:4});assert.equal((await other.info()).mode,'Userscript storage');
 });
+
+test('failed native cache writes retain newest updates and clears across queued flushes',async()=>{
+ const factory=new Function(src.slice(src.indexOf('function fsCreateCacheStorage('),src.indexOf('const fsCacheStorage='))+'return fsCreateCacheStorage')();
+ const war='factionstaxx-war-display-local-v1',dashboard='factionstaxx-dashboard-cache-v1',db=new Map(),batches=[];
+ let rejectFirst,started;
+ const entered=new Promise(resolve=>{started=resolve;});
+ const native={getMany:async()=>({}),setMany:async values=>{
+  batches.push(values);
+  if(batches.length===1){await new Promise((_,reject)=>{rejectFirst=reject;started();});}
+  for(const [k,v] of Object.entries(values))db.set(k,v);
+ }};
+ const cache=factory(native,null,null,10000);await cache.init();
+ cache.set(war,{at:1});cache.set(dashboard,{at:2});const first=cache.flush();await entered;
+ cache.set(war,null);const second=cache.flush();rejectFirst(Error('Temporary failure'));
+ await first;await second;
+ assert.equal(batches.length,2);assert.equal(db.get(war),null);assert.deepEqual(db.get(dashboard),{at:2});
+ const info=await cache.info();assert.equal(info.pending,0);assert.equal(info.error,'');assert.equal(info.writes,2);
+});
+test('quota failure retains RAM display and pending snapshot for explicit retry',async()=>{
+ const factory=new Function(src.slice(src.indexOf('function fsCreateCacheStorage('),src.indexOf('const fsCacheStorage='))+'return fsCreateCacheStorage')();
+ const war='factionstaxx-war-display-local-v1',db=new Map();let blocked=true;
+ const native={getMany:async()=>({}),setMany:async values=>{
+  if(blocked)throw Object.assign(Error('Full'),{name:'QuotaExceededError'});
+  for(const [k,v] of Object.entries(values))db.set(k,v);
+ }};
+ const cache=factory(native,null,null,10000);await cache.init();cache.set(war,{at:3});await cache.flush();
+ assert.deepEqual(cache.get(war),{at:3});assert.equal((await cache.info()).pending,1);assert.equal((await cache.info()).error,'Storage quota exceeded');
+ blocked=false;await cache.flush();assert.deepEqual(db.get(war),{at:3});assert.equal((await cache.info()).pending,0);assert.equal((await cache.info()).error,'');
+});
