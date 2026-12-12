@@ -79,3 +79,13 @@ test('war list measures FFScouter visibility only after row writes and country g
  assert.ok(paint.indexOf('for(const [id,row] of ffCandidates)')<paint.indexOf('void fsFetchCombatFF(visibleIds)'));
  assert.equal((paint.match(/row\.getBoundingClientRect\(\)/g)||[]).length,1);
 });
+
+test('historical flight estimates survive beyond the general roster expiry but clear on a known arrival',()=>{
+ const old={destination:'Japan',arrival:{at:now-45*60000,earliest:now+60000,latest:now+120000}};
+ const state={flights:new Map([[1,old]])};
+ const read=new Function('fsWarDisplayState','fsWarDisplaySave',part('const fsCountryPatterns=','function fsClearCountryHeadings(')+part('function fsNativeArrivalWindow(','function fsNativeArrival(')+part('function fsWarDisplayArrival(','function fsEffectiveEnemyRoster(')+'return fsWarDisplayArrival')(()=>state,()=>{});
+ const travelling={status:'away',destination:'Japan'};
+ const value=read(1,travelling,{destination:'Japan',displayArrival:old.arrival},now,'away');
+ assert.equal(value.cachedFlight,true);assert.equal(value.arrival.at,old.arrival.at);
+ assert.equal(read(1,{status:'ready'},null,now,'ready'),null);assert.equal(state.flights.size,0);
+});
