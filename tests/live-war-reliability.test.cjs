@@ -38,3 +38,29 @@ test('member layout keeps advisory skull semantics and removes duplicate energy 
  assert.match(src,/\.fsnw-enhanced > \.fsnw-skull-mark\{position:absolute!important;right:4px!important/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('borrowed last action keeps its original observation time and cannot inherit unrelated online status',()=>{
+ const official=new Map([[1,{status:'ready',lastAt:null,lastStatus:'',observedAt:now-1000}],[2,{status:'ready',lastAt:now-1000,lastStatus:'',observedAt:now-1000}]]);
+ const rows=new Map([[1,{state:'Okay',last:now/1000-120,actionStatus:'Online',observedAt:now-120000}],[2,{state:'Okay',last:now/1000-120,actionStatus:'Online',observedAt:now-120000}]]);
+ const effective=new Function('fsLiveValue','fsNativeMemberData',status+part('const fsCountryPatterns=','function fsClearCountryHeadings(')+shared+'return fsEffectiveEnemyRoster')(()=>official,()=>({enemies:rows}));
+ const result=effective(now);
+ assert.equal(result.get(1).lastObservedAt,now-120000);
+ assert.equal(result.get(1).lastStatus,'Online');
+ assert.equal(result.get(2).lastObservedAt,now-1000);
+ assert.equal(result.get(2).lastStatus,'');
+});
+test('explicit native travel destination overrides conflicting cached location; stale presence remains historical',()=>{
+ const old={status:'away',destination:'Japan',observedAt:now-120000,lastAt:now-60000,lastStatus:'Online'};
+ const live={...old,observedAt:now-1000,lastObservedAt:now-120000};
+ const display=new Function('fsWarDisplayState','fsWarDisplayMax',part('const fsCountryPatterns=','function fsClearCountryHeadings(')+part('function fsWarDisplayPlayer(','function fsWarDisplayArrival(')+'return fsWarDisplayPlayer')(()=>({roster:new Map([[1,old]])}),1800000);
+ const result=display('roster',1,live,'away',now,'Traveling to Canada');
+ assert.match(result.description,/Canada/);
+ assert.equal(result.placeCached,false);
+ assert.equal(result.lastSeenCached,true);
+ const fallback=display('roster',1,null,'away',now,'Traveling');
+ assert.equal(fallback.destination,'Japan');
+ assert.equal(fallback.placeCached,true);
+});
+test('official roster observation times are attached once at ingestion, never on repaint',()=>{
+ assert.equal((src.match(/for\(const p of parsed\.values\(\)\)p\.observedAt=item\.observedAt/g)||[]).length,2);
+});
