@@ -152,3 +152,23 @@ test('last-seen evidence expires independently of country and keeps actual actio
  const stale=display('roster',1,{...fresh,lastObservedAt:now-60001},'away',now,'Traveling');
  assert.equal(stale.lastSeenCached,true);
 });
+
+test('unchanged war chips do not write DOM attributes again',()=>{
+ const patch=new Function(part('function fsPatchNativeChip(','function fsClearNativeRow(')+'return fsPatchNativeChip')();
+ let writes=0;const state={className:'fsnw-chip live',textContent:'Seen 2m',title:'Fresh'};
+ const chip=new Proxy(state,{set(o,k,v){writes++;o[k]=v;return true;}});
+ patch(chip,'Seen 2m','live','Fresh');assert.equal(writes,0);
+ patch(chip,'Seen 3m','live','Fresh');assert.equal(writes,1);
+ patch(chip,'Seen 3m','stale','Cached');assert.equal(writes,3);
+});
+test('country headings retain node identity on counts and moves, remove only obsolete groups',()=>{
+ const children=[],list={querySelectorAll:()=>children.filter(n=>n.className==='fsnw-country-heading'),insertBefore(n,b){n.remove();children.splice(children.indexOf(b),0,n);n.parentNode=list;}};
+ const node=()=>({dataset:{},className:'',textContent:'',parentNode:null,style:{setProperty(){},removeProperty(){}},get nextElementSibling(){return children[children.indexOf(this)+1]||null;},remove(){const i=children.indexOf(this);if(i>=0)children.splice(i,1);this.parentNode=null;}});
+ const a=node(),b=node();children.push(a,b);a.parentNode=b.parentNode=list;
+ const patch=new Function('document',part('function fsPatchCountryHeadings(','function fsPatchNativeChip(')+'return fsPatchCountryHeadings')({createElement:node});
+ patch(list,[{key:'Torn',first:a,label:'Torn 1',own:true},{key:'Japan',first:b,label:'Japan 1',own:false}]);
+ const [t,j]=list.querySelectorAll();assert.equal(t.nextElementSibling,a);assert.equal(j.nextElementSibling,b);
+ patch(list,[{key:'Torn',first:a,label:'Torn 2',own:true},{key:'Japan',first:b,label:'Japan 1',own:false}]);
+ assert.equal(list.querySelectorAll()[0],t);assert.equal(t.textContent,'Torn 2');
+ patch(list,[{key:'Japan',first:a,label:'Japan 2',own:false}]);assert.equal(list.querySelectorAll()[0],j);assert.equal(j.nextElementSibling,a);assert.equal(t.parentNode,null);
+});
