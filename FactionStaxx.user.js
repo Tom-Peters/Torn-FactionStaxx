@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.47
+// @version      0.7.48
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.48: Warm shared roster before navigation and batch war-list layout reads.
 // Release 0.7.47: Preserve original roster field observation times and prefer explicit native location changes.
 // Release 0.7.46: Keep display-only country, last action and flight observations across navigation.
 // Release 0.7.45: Display durable shared collector request budget and cooldown.
@@ -99,7 +100,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.47';
+const fsVersion='0.7.48';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1580,6 +1581,8 @@ async function connect(force=false){
   const sameAccess=previous&&accessSignature(previous)===accessSignature(d);
   if(!sameAccess||previousToken!==session.token)clearPageCache();
   verified=d;setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);fsRestoreNavSnapshot(d);updateBriefingNotice();
+  // Hydrate cached native war rows as soon as access is verified, not on the next periodic tick.
+  fsQueueLiveTacticalRefresh();void fsPollNativeMember();
   if(!sameAccess||previousToken!==session.token||phaseChanged||(!fsUiRoute&&!activeFeature&&!warViewNodes)){clearProfile();renderFeatureAccess();syncProfile();}
   identityNote.textContent='Server verified \u00b7 '+(Array.isArray(d.groups)?d.groups.join(', '):'Member')+(d.collectionEnabled?' \u00b7 Stat sync enabled':' \u00b7 Stat sync disabled');
   if(d.war?.warId&&d.permissions.includes('war')){war.value=String(d.war.warId);try{sessionStorage.setItem('factionstaxx-war',war.value)}catch{}}
@@ -14748,7 +14751,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const v=String(text||'').toLowerCase();return /hospital/.test(v)?'hospital':/travel|flying|returning|abroad/.test(v)?'away':/\bokay\b/.test(v)?'ready':/jail|federal/.test(v)?'unavailable':'unknown';
  }
  function fsOrderNativeRows(list,rows){
-  const current=[...list.children].filter(r=>rows.includes(r));if(current.every((r,i)=>r===rows[i]))return;
+  const requested=new Set(rows),current=[...list.children].filter(r=>requested.has(r));if(current.length===rows.length&&current.every((r,i)=>r===rows[i]))return;
   const slots=current.map(r=>{const slot=document.createComment('fs-native-order');list.insertBefore(slot,r);return slot;});slots.forEach((slot,i)=>slot.replaceWith(rows[i]));
  }
  // Sorting evidence is independent of the visible/live status and attack eligibility.
@@ -15100,7 +15103,9 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  async function fsPollNativeMember(){
   const key=fsNativeMemberKey(),now=Date.now();
   if(key!==fsNativeMember.key)fsNativeMember={key,at:0,data:null};
-  if(!key||document.hidden||fsNativeMemberBusy||now-fsNativeMember.at<60000||!fsCombatPref('native')||document.getElementById('wsnw-toolbar')||!/^#\/war(?:\/|$)/i.test(location.hash||'')||!document.querySelector('.faction-war ul.members-list > li'))return;
+  // The member-safe Worker route reads existing D1 snapshots, not upstream Torn/FFS.
+  // Warm the display cache during an active war even before the native list exists.
+  if(!key||document.hidden||fsNativeMemberBusy||now-fsNativeMember.at<60000||!fsCombatPref('native')||document.getElementById('wsnw-toolbar'))return;
   fsNativeMemberBusy=true;fsNativeMember.at=now;
   try{
    const r=await v3('war-native-roster','GET',session.token);
@@ -15588,7 +15593,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const sort=make('select',null,buttons);sort.setAttribute('aria-label','Sort enemy roster');for(const [value,label] of [['torn','Torn order'],['ready','Available first'],['release','Hospital release first'],['fflow','FFS lowest first'],['ffhigh','FFS highest first'],['bse','BSE highest first']]){const o=make('option',label,sort);o.value=value;}sort.value=fsNativeSort;sort.onchange=()=>{fsNativeSort=sort.value;fsSyncNativeCombat();};
    const countryButton=button('Countries',buttons,()=>fsSetCombatToggle('countries'));countryButton.dataset.nativeCountries='1';button('War room',buttons,()=>open(true));make('small','',fsNativeBar,'fs-native-count');const errorButton=button('FFScouter settings',fsNativeBar,()=>{open(true);if(fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'ffscouter'});else{showAccountSettings(true);fsCombatSettings.scrollIntoView({block:'start'});}});errorButton.classList.add('fsnw-ff-error');errorButton.hidden=true;
   }
-  const now=Date.now(),official=fsEffectiveEnemyRoster(now)??fsPrewarRosterValue('roster',now,90000),friendly=fsLiveValue('friendly',now,120000)??fsPrewarRosterValue('friendly',now,120000),displayEnemy=new Map(),displayFriendly=new Map(),impacts=fsNativeImpactRows(now),baseIntel=fsNativeEnemyRows(now),combat=fsNativeCombatData(now),enemyIntel=combat?new Map([...new Set([...(baseIntel?.keys()||[]),...combat.enemies.keys()])].map(id=>[id,{...baseIntel?.get(id),...combat.enemies.get(id)}])):baseIntel,visibleIds=[];
+  const now=Date.now(),official=fsEffectiveEnemyRoster(now)??fsPrewarRosterValue('roster',now,90000),friendly=fsLiveValue('friendly',now,120000)??fsPrewarRosterValue('friendly',now,120000),displayEnemy=new Map(),displayFriendly=new Map(),impacts=fsNativeImpactRows(now),baseIntel=fsNativeEnemyRows(now),combat=fsNativeCombatData(now),enemyIntel=combat?new Map([...new Set([...(baseIntel?.keys()||[]),...combat.enemies.keys()])].map(id=>[id,{...baseIntel?.get(id),...combat.enemies.get(id)}])):baseIntel,visibleIds=[],ffCandidates=[];
   const energyLine=fsNativeBar.querySelector('.fsnw-energy'),energyText=fsNativeEnergyLabel(now);if(energyLine.textContent!==energyText)energyLine.textContent=energyText;energyLine.hidden=!barHost.hidden&&!fsLiveWarStrip.hidden;energyLine.style.display=energyLine.hidden?'none':'block';const feedLine=fsNativeBar.querySelector('.fsnw-feed-status'),feedText=fsNativeCombatStatus(now);feedLine.title=feedText;if(feedLine.textContent!==feedText)feedLine.textContent=feedText;feedLine.hidden=!canViewWarReadiness(verified);feedLine.style.display=feedLine.hidden?'none':'block';
   const nativeHospital=fsNativeHospitalSources(lists.flatMap(list=>[...list.children].filter(row=>row.matches('li.enemy,li.your')&&fsNativeStatus(row.querySelector('div.status')?.textContent)==='hospital'))),availability=new Map(),sortAvailability=new Map();
   const personal=fsPersonalFightState(now),advice=currentWarAdvice(now),ownState=fsOwnWarAvailability(now),order=fsWarBaseDecision(advice,fsWarEnergy(now),ownState).order;
@@ -15658,7 +15663,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
       fsRenderExpandedCombat(detail,fsExpandedCombatSummary({enemy,history,personal,historyStatus:fsPersonalFightStatus(fsPersonalFights,personal),previous:enemy?fsWarFightPrevious(Number(identity.id),id,Number(verified.war.warId)):[],impact,earned,net:enemy?null:fsNativeFriendlyNet(row,impact),share:enemy?null:fsNativeFriendlyMetric(row,impacts,'share',fsLiveValue('score',now,120000)?.theirs),outgoing:combat?.friendly.get(id)?.outgoing??impact?.war?.hits,incoming:impact?.conceded?.wins,place,p,status,flight,arrivalDetail,last,data,stale,reservation,match,intel}));
       detail.querySelector('[data-action="profile"]').href='profiles.php?XID='+id;const attack=detail.querySelector('[data-action="attack"]');attack.href='loader.php?sid=attack&user2ID='+id;attack.hidden=!enemy||status!=='ready'||warMode(verified.war)!=='war'||reservation?.blocked===true||Boolean(fsOwnWarBlock(ownState));const inset=fsExpandedRightInset(row,list,box)+'px';if(row.style.getPropertyValue('--fsnw-expanded-inset')!==inset)row.style.setProperty('--fsnw-expanded-inset',inset);row.style.setProperty('--fsnw-expanded-height',Math.max(90,36+Math.ceil(bar.scrollHeight)+5)+'px');
     }else{row.style.removeProperty('--fsnw-expanded-height');row.style.removeProperty('--fsnw-expanded-inset');}
-    const rect=row.getBoundingClientRect();if(enemy&&fsCombatTarget(id)&&rect.height>0&&rect.bottom>=-300&&rect.top<window.innerHeight+600)visibleIds.push(id);
+    if(enemy&&fsCombatPref('ff')&&fsCombatTarget(id))ffCandidates.push([id,row]);
    }
    if(isFriendly)fsNativeFriendlyHeader(list,ownRows,impacts,now);
    const activeSortIds=new Set(rows.map(row=>fsCombatRows.get(row)));
@@ -15674,7 +15679,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const alert=fsNativeBar.querySelector('.fsnw-skull-alert');if(alert){alert.hidden=skullOnline===0;if(skullOnline)alert.textContent='BLACK SKULL ONLINE - TURTLE | '+skullOnline+' protected '+(skullOnline===1?'enemy':'enemies')+' online and ready';}
    for(const row of fsCombatRows.keys())if(!seen.has(row)){fsClearNativeRow(row);fsCombatRows.delete(row);}
   const activeIds=new Set(fsCombatRows.values());for(const id of fsHospitalNativeCache.keys())if(!activeIds.has(id))fsHospitalNativeCache.delete(id);
-  if(fsCombatPref('ff'))void fsFetchCombatFF(visibleIds);
+  // Finish row writes and country ordering before reading geometry; avoid a forced layout for each row.
+  if(fsCombatPref('ff')){const bottom=window.innerHeight+600;for(const [id,row] of ffCandidates){const rect=row.getBoundingClientRect();if(rect.height>0&&rect.bottom>=-300&&rect.top<bottom)visibleIds.push(id);}void fsFetchCombatFF(visibleIds);}
   for(const b of fsNativeBar.querySelectorAll('[data-filter]')){b.setAttribute('aria-pressed',String(b.dataset.filter===fsNativeFilter));const key=b.dataset.filter,pulse=fsNativeBar.querySelector('[data-pulse="'+key+'"]');const label={all:'All',ready:'Okay',hospital:'Hospital',soon:'H <=5m',away:'Away',active5:'Active 5m',active60:'Active 1h',offline:'Offline',heavy:'Heavy ready',scorers:'Scorers',recent:'Recent hits',recommended:'Targets',reserved:'Reserved',assigned:'Assigned'}[key]+' '+(pulse?pulse.querySelector('strong').textContent:['reserved','assigned'].includes(key)?fsPulseLabel(fsPulseCount(pulseRows,key)):counts[key]);if(b.textContent!==label)b.textContent=label;}
   const panButton=fsNativeBar.querySelector('[data-native-pan]');if(panButton){const automatic=fsNativeTemplateKind()==='frying',manual=fsNativePanManual();panButton.hidden=!fsNativeTemplateKey()||automatic;panButton.textContent=manual?'Pan audit ON':'Pan audit OFF';panButton.setAttribute('aria-pressed',String(manual));panButton.title='Manually show the non-pan audit for this matched war on this device when automatic detection is unavailable';}
   const countryButton=fsNativeBar.querySelector('[data-native-countries]');countryButton.textContent='Countries '+(fsCombatPref('countries')?'ON':'OFF');countryButton.setAttribute('aria-pressed',String(fsCombatPref('countries')));
