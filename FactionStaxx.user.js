@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.56
+// @version      0.7.57
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.57: Retain failed display-cache writes and retry the newest queued snapshots.
 // Release 0.7.56: Restore ASCII-safe source encoding for mobile userscript compatibility.
 // Release 0.7.55: Native-first persistent display cache with batched writes and Cache Manager.
 // Release 0.7.54: Reuse bounded dashboard reads and persist objective leaderboard snapshots.
@@ -108,7 +109,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.56';
+const fsVersion='0.7.57';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -991,7 +992,7 @@ make('p','Native storage is preferred. Only historical display snapshots are sav
 const fsCacheStatus=make('p','Checking storage...',fsCacheSettings,'sx-caption');
 async function fsCacheManagerPaint(){
  const d=await fsCacheStorage.info(),reads=d.hits+d.misses;
- fsCacheStatus.textContent=d.mode+' | '+Math.ceil(d.bytes/1024)+' KB cached | '+d.entries+' datasets | '+(reads?Math.round(100*d.hits/reads)+'% local hit rate':'No reads yet')+' | '+d.writes+' saved'+(d.usage&&Number.isFinite(d.usage.used)&&Number.isFinite(d.usage.quota)?' | '+Math.ceil(d.usage.used/1024)+' / '+Math.ceil(d.usage.quota/1024)+' KB script storage':'')+(d.error?' | '+d.error:'');
+ fsCacheStatus.textContent=d.mode+' | '+Math.ceil(d.bytes/1024)+' KB cached | '+d.entries+' datasets | '+(reads?Math.round(100*d.hits/reads)+'% local hit rate':'No reads yet')+' | '+d.writes+' saved'+(d.pending?' | '+d.pending+' pending':'')+(d.usage&&Number.isFinite(d.usage.used)&&Number.isFinite(d.usage.quota)?' | '+Math.ceil(d.usage.used/1024)+' / '+Math.ceil(d.usage.quota/1024)+' KB script storage':'')+(d.error?' | '+d.error:'');
 }
 const fsCacheControls=make('div',null,fsCacheSettings,'sx-tabs');
 button('Refresh cache status',fsCacheControls,()=>void fsCacheManagerPaint());
@@ -11733,7 +11734,7 @@ async function loadFeatureRead(k,auth,route=featureRoute(k)){
 // Native-first, bounded cache storage. No credentials or access decisions.
 function fsCreateCacheStorage(native,gm,legacy,delay=150){
  const limits={'factionstaxx-war-display-local-v1':500000,'factionstaxx-dashboard-cache-v1':100000},keys=Object.keys(limits),ram=new Map(),dirty=new Map(),touched=new Set();
- let mode='RAM',error='',timer=null,started=false,ready=Promise.resolve(),chain=Promise.resolve(),hits=0,misses=0,writes=0;
+ let mode='RAM',error='',timer=null,started=false,ready=Promise.resolve(),chain=Promise.resolve(),hits=0,misses=0,writes=0,retryCount=0;
  const parse=(key,v)=>{try{if(typeof v==='string')v=JSON.parse(v);return v&&typeof v==='object'&&JSON.stringify(v).length<=limits[key]?v:null;}catch{return null;}};
  const readLegacy=k=>{try{return parse(k,legacy.getItem(k));}catch{return null;}};
  const removeLegacy=k=>{try{legacy.removeItem(k);}catch{}};
@@ -11752,14 +11753,26 @@ function fsCreateCacheStorage(native,gm,legacy,delay=150){
    if(mode!=='Browser storage')for(const k of batch.keys())removeLegacy(k);
    // Retire desktop legacy copies only after native persistence succeeds.
    if(mode==='PDA native'&&gm)for(const k of batch.keys())try{await gm.set(k,null);}catch{}
-  }catch(e){error=e?.code==='QuotaExceeded'?'Storage quota exceeded':'Persistent write unavailable';}
+   retryCount=0;
+  }catch(e){
+   const quota=e?.code==='QuotaExceeded'||e?.name==='QuotaExceededError';
+   error=quota?'Storage quota exceeded':'Persistent write unavailable';
+   // Never resurrect an older snapshot or overwrite a newer queued clear.
+   for(const [k,v] of batch)if(!dirty.has(k))dirty.set(k,v);
+   if(!quota&&retryCount<3){retryCount++;schedule(Math.max(1000,delay)*2**(retryCount-1));}
+  }
  };
  function flush(){
   clearTimeout(timer);timer=null;
-  const batch=new Map(dirty);dirty.clear();
-  chain=chain.then(()=>ready).then(()=>persist(batch));return chain;
+  // Capture at execution time, not enqueue time, so a failed older batch
+  // cannot overwrite a newer update while another flush is waiting.
+  chain=chain.then(()=>ready).then(()=>{
+   clearTimeout(timer);timer=null;
+   const batch=new Map(dirty);dirty.clear();
+   return persist(batch);
+  });return chain;
  }
- function schedule(){if(timer===null)timer=setTimeout(()=>void flush(),delay);}
+ function schedule(wait=delay){if(timer===null)timer=setTimeout(()=>void flush(),wait);}
  function set(k,v){if(!Object.hasOwn(limits,k))return;const safe=parse(k,v);touched.add(k);if(safe)ram.set(k,safe);else{ram.delete(k);removeLegacy(k);}dirty.set(k,safe);schedule();}
  function init(){
   if(started)return ready;started=true;
@@ -11783,7 +11796,7 @@ function fsCreateCacheStorage(native,gm,legacy,delay=150){
   })();return ready;
  }
  function get(k){const v=ram.get(k)||null;if(v)hits++;else misses++;return v;}
- async function info(){await ready;let usage=null;if(mode==='PDA native'&&typeof native.usage==='function')try{usage=await native.usage();}catch{}return {mode,error,hits,misses,writes,entries:ram.size,bytes:keys.reduce((sum,k)=>sum+(ram.has(k)?new TextEncoder().encode(JSON.stringify(ram.get(k))).length:0),0),usage};}
+ async function info(){await ready;let usage=null;if(mode==='PDA native'&&typeof native.usage==='function')try{usage=await native.usage();}catch{}return {mode,error,hits,misses,writes,pending:dirty.size,entries:ram.size,bytes:keys.reduce((sum,k)=>sum+(ram.has(k)?new TextEncoder().encode(JSON.stringify(ram.get(k))).length:0),0),usage};}
  return {init,get,set,flush,info};
 }
 const fsCacheStorage=fsCreateCacheStorage(typeof PDA_storage!=='undefined'?PDA_storage:null,typeof GM_getValue==='function'&&typeof GM_setValue==='function'?{get:GM_getValue,set:GM_setValue}:null,(()=>{try{return localStorage}catch{return null}})());
