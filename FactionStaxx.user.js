@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.48
+// @version      0.7.49
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.49: Enable cached shared flight estimates during matched war preparation.
 // Release 0.7.48: Warm shared roster before navigation and batch war-list layout reads.
 // Release 0.7.47: Preserve original roster field observation times and prefer explicit native location changes.
 // Release 0.7.46: Keep display-only country, last action and flight observations across navigation.
@@ -100,7 +101,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.48';
+const fsVersion='0.7.49';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -15098,7 +15099,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   }
   finally{fsNativeCombatBusy=false;if(fsNativeCombatKey()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}
  }
- function fsNativeMemberKey(){return fsLiveContext()&&verified?.permissions?.includes('war')?fsLiveContext()+':'+session.token:'';}
+ function fsNativeMemberKey(){const key=fsWarDisplayKey();return key&&fsCombatAllowed()?key+':'+connectionEpoch+':'+session.token:'';}
  function fsNativeMemberData(now){const key=fsNativeMemberKey();return key&&key===fsNativeMember.key&&now-fsNativeMember.at<=120000?fsNativeMember.data:null;}
  async function fsPollNativeMember(){
   const key=fsNativeMemberKey(),now=Date.now();
