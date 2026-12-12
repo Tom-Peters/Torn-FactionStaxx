@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.53
+// @version      0.7.54
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.54: Reuse bounded dashboard reads and persist objective leaderboard snapshots.
 // Release 0.7.53: Persistent display cache and phase-aware public roster polling.
 // Release 0.7.52: Reuse registered-key verification across navigation and stop before provider cooldown.
 // Release 0.7.51: Show separately labelled departure-window estimates when Premium timing is unavailable.
@@ -105,7 +106,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.53';
+const fsVersion='0.7.54';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1506,15 +1507,28 @@ async function workerHttp(url,method,headers,body){
 // Coalesce concurrent identical reads; never reuse responses after a request completes.
 const inFlightReads=new Map();
 let accessEnvelopeMode=null;
-const featureCache=new Map(),featurePending=new Map();let featureCacheRevision=0,featurePrefetchTimer=null;
-function clearPageCache(){featureCacheRevision++;featureCache.clear();featurePending.clear();inFlightReads.clear();clearTimeout(featurePrefetchTimer);featurePrefetchTimer=null;}
+const featureCache=new Map(),featurePending=new Map(),dashboardReads=new Map();let featureCacheRevision=0,featurePrefetchTimer=null;
+function clearPageCache(purge=true){featureCacheRevision++;featureCache.clear();featurePending.clear();dashboardReads.clear();inFlightReads.clear();clearTimeout(featurePrefetchTimer);featurePrefetchTimer=null;if(purge)fsDashboardLocalClear();}
+// Only these read-only reports may reuse a completed request; access envelopes,
+// live readiness, commands, permission checks and mutations always go to the server.
+function fsDashboardReadTTL(route){
+ if(typeof route!=='string')return 0;
+ const [path,query='']=route.split('?'),q=new URLSearchParams(query);
+ if(q.has('withAccess'))return 0;
+ if(path==='competition-home'&&!query)return 30000;
+ if(path==='roster'&&q.has('xanax')&&[...q.keys()].every(k=>['xanax','energy'].includes(k)))return 15000;
+ if(['resource-report','oc-report','leaderboard','development'].includes(path))return 15000;
+ return 0;
+}
+function fsDashboardReadScope(auth){return session?.token===auth&&session.expires>Date.now()&&verified?.id===identity?.id&&Array.isArray(verified?.permissions)?accessSignature(verified):'';}
 async function v3(route,method='GET',auth=session?.token,body=null){
  if(method!=='GET'){clearPageCache();try{return await v3Request(route,method,auth,body)}finally{clearPageCache()}}
- const key=auth+'|'+route;
+ const key=auth+'|'+route,scope=fsDashboardReadScope(auth),ttl=fsDashboardReadTTL(route),now=Date.now(),entry=dashboardReads.get(key);
+ if(ttl&&scope&&entry?.scope===scope&&now>=entry.at&&now-entry.at<ttl&&Math.floor(now/86400000)===Math.floor(entry.at/86400000))return JSON.parse(entry.body);
  if(inFlightReads.has(key))return inFlightReads.get(key);
- const request=v3Request(route,method,auth,body);
+ const revision=featureCacheRevision,request=v3Request(route,method,auth,body);
  inFlightReads.set(key,request);
- try{return await request}finally{if(inFlightReads.get(key)===request)inFlightReads.delete(key)}
+ try{const result=await request;if(ttl&&scope&&revision===featureCacheRevision&&scope===fsDashboardReadScope(auth)){try{const encoded=JSON.stringify(result);if(encoded.length<=300000){dashboardReads.set(key,{scope,at:Date.now(),body:encoded});while(dashboardReads.size>20)dashboardReads.delete(dashboardReads.keys().next().value);}}catch{}}return result;}finally{if(inFlightReads.get(key)===request)inFlightReads.delete(key)}
 }
 // Reserve the fast lane for live war telemetry and writes. Background reports
 // use one concurrent Worker read during war; outside war there is no extra delay.
@@ -1584,7 +1598,7 @@ async function connect(force=false){
   if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
   const previous=verified,previousToken=oldSessionToken;const phaseChanged=warMode(previous?.war)!==warMode(d.war)||previous?.war?.warId!==d.war?.warId;
   const sameAccess=previous&&accessSignature(previous)===accessSignature(d);
-  if(!sameAccess||previousToken!==session.token)clearPageCache();
+  if(!sameAccess||previousToken!==session.token)clearPageCache(Boolean(previous));
   verified=d;setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);fsRestoreNavSnapshot(d);updateBriefingNotice();
   // Hydrate cached native war rows as soon as access is verified, not on the next periodic tick.
   fsWarDisplayState();fsQueueLiveTacticalRefresh();void fsPollNativeMember();
@@ -11702,12 +11716,26 @@ async function loadFeatureRead(k,auth,route=featureRoute(k)){
  if(ask&&session?.token===auth)accessEnvelopeMode=false;
  return {data:payload,me:full||await v3('me','GET',auth)};
 }
-const PAGE_CACHE_MS=30000;
+const PAGE_CACHE_MS=30000,fsDashboardLocalSlot='factionstaxx-dashboard-cache-v1';
+// Persistent storage is restricted to objective leaderboard snapshots (no
+// underlying stats, private resources, tokens, or management payloads).
+function fsDashboardLocalClear(){try{localStorage.removeItem(fsDashboardLocalSlot);}catch{}}
+function fsDashboardLocalScope(){return verified?.id===identity?.id&&session?.expires>Date.now()&&allowedFeature('leaderboard')?JSON.stringify([identity.id,faction,accessSignature(verified)]):'';}
+function fsDashboardLocalLoad(k,route,auth,now=Date.now()){
+ if(k!=='leaderboard'||session?.token!==auth)return null;
+ const scope=fsDashboardLocalScope();if(!scope)return null;
+ try{const raw=localStorage.getItem(fsDashboardLocalSlot);if(!raw||raw.length>100000)return null;const saved=JSON.parse(raw),entry=saved?.entries?.[route];if(saved.scope!==scope||!entry||!Number.isFinite(entry.at)||entry.at>now||now-entry.at>=PAGE_CACHE_MS||Math.floor(now/86400000)!==Math.floor(entry.at/86400000)||entry.data?.kind!=='objective-completion'||!Array.isArray(entry.data.rows))return null;return {...entry,auth,signature:accessSignature(verified)};}catch{return null;}
+}
+function fsDashboardLocalSave(k,route,result,now=Date.now()){
+ if(k!=='leaderboard'||result?.kind!=='objective-completion'||!Array.isArray(result.rows))return;
+ const scope=fsDashboardLocalScope();if(!scope)return;
+ try{let saved;try{saved=JSON.parse(localStorage.getItem(fsDashboardLocalSlot)||'null')}catch{}const entries=saved?.scope===scope?saved.entries||{}:{};entries[route]={at:now,data:result};const raw=JSON.stringify({scope,entries});if(raw.length<=100000)localStorage.setItem(fsDashboardLocalSlot,raw);}catch{}
+}
 function featureCacheKey(k,route){return k+'|'+route}
 function accessSignature(a){return JSON.stringify([a?.id,[...(a?.groups||[])].sort(),[...(a?.permissions||[])].sort(),a?.competitionsEnabled===true])}
 function cacheableFeature(k){return ['circle_home','circle_summary','stats_all','circle_development','circle_resources','circle_oc','reports','leaderboard','development','objectives','personal'].includes(k)}
 function readFeatureCache(k,route,auth){
- const entry=featureCache.get(featureCacheKey(k,route)),age=Date.now()-Number(entry?.at);
+ const entry=featureCache.get(featureCacheKey(k,route))||fsDashboardLocalLoad(k,route,auth),age=Date.now()-Number(entry?.at);
   if(entry&&Math.floor(entry.at/86400000)!==Math.floor(Date.now()/86400000))return null;
  if(!entry||!cacheableFeature(k)||entry.auth!==auth||session?.token!==auth||age<0||age>=PAGE_CACHE_MS||entry.signature!==accessSignature(verified)||!allowedFeature(k))return null;
  return entry;
@@ -11719,7 +11747,7 @@ function fetchFeatureCached(k,route,auth){
  const task=(async()=>{
   const result=await loadFeatureRead(k,auth,route);
   if(revision===featureCacheRevision&&requestDay===Math.floor(Date.now()/86400000)&&cacheableFeature(k)&&session?.token===auth&&allowedFeature(k)&&!document.hidden&&accessSignature(result.me)===accessSignature(verified)){
-   featureCache.set(key,{...result,auth,at:Date.now(),signature:accessSignature(result.me)});
+   const at=Date.now();featureCache.set(key,{...result,auth,at,signature:accessSignature(result.me)});fsDashboardLocalSave(k,route,result.data,at);
    if(featureCache.size>12)featureCache.delete(featureCache.keys().next().value);
   }
   return result;
@@ -15978,7 +16006,7 @@ setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
 document.addEventListener('fs:member-evidence',()=>memberCoachView?.draw());
 setInterval(()=>{if(ocReadinessView&&!ocReadinessView.tick())ocReadinessView=null;updatePhaseCountdown();publishFactionActions();tickSeasonalWorkspace();if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
-window.addEventListener('blur',closeChristmasManualOverlay);document.addEventListener('visibilitychange',()=>{if(document.hidden){closeChristmasManualOverlay();clearPageCache();clearProfile();clearFeatureAccess();return}if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!panel.hidden&&verified)renderFeatureAccess();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});
+window.addEventListener('blur',closeChristmasManualOverlay);document.addEventListener('visibilitychange',()=>{if(document.hidden){closeChristmasManualOverlay();clearPageCache(false);clearProfile();clearFeatureAccess();return}if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!panel.hidden&&verified)renderFeatureAccess();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});
 let barMountQueued=false;
 const barObserver=new MutationObserver(()=>{if(barHost.hidden||barHost.isConnected||barMountQueued||(!barResuming&&!statusBarAllowed()))return;barMountQueued=true;requestAnimationFrame(()=>{barMountQueued=false;if(!barHost.hidden&&(barResuming||statusBarAllowed()))mountStatusBar()})});
 barObserver.observe(document.body,{childList:true,subtree:true});
