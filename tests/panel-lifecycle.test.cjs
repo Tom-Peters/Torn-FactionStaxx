@@ -71,8 +71,8 @@ test('stacking readiness renders compact rows, preserves expanded members and re
  const members=[{id:1,name:'Ready member',status:'ready',energy:1000,drugReadyAt:now-1,spent:0,doses:0,resourceState:'fresh'},
  {id:2,name:'Risk member',status:'at_risk',energy:250,drugReadyAt:now+3600000,spent:25,doses:3,resourceState:'fresh'},
  {id:3,name:'Unknown member',status:'unknown',energy:null,drugReadyAt:null,spent:null,doses:null,resourceState:'unknown'},
- {id:4,name:'Stale member',status:'unknown',energy:null,lastSeenEnergy:750,lastSeenEnergyAt:now-7200000,drugReadyAt:null,spent:null,doses:null,resourceState:'unknown'},
- {id:5,name:'Zero member',status:'unknown',energy:null,lastSeenEnergy:0,lastSeenEnergyAt:now-1800000,drugReadyAt:null,spent:null,doses:null,resourceState:'stale'}];
+ {id:4,name:'Stale member',status:'unknown',energy:null,lastSeenEnergy:750,lastSeenEnergyAt:now-7200000,drugReadyAt:null,lastSeenDrugReadyAt:now+3600000,lastSeenDrugAt:now-7200000,lastSeenDrugExpiresAt:now+79200000,spent:null,doses:null,resourceState:'unknown'},
+ {id:5,name:'Zero member',status:'unknown',energy:null,lastSeenEnergy:0,lastSeenEnergyAt:now-1800000,drugReadyAt:null,lastSeenDrugReadyAt:now-1,lastSeenDrugAt:now-1800000,lastSeenDrugExpiresAt:now+1800000,spent:null,doses:null,resourceState:'stale'}];
  const payload={phase:{warId:7},summary:{members:5,known:2,energy:1250,ready:1,fullyStacked:1,atRisk:1,unknown:3,spent:25,spenders:1},members,asOf:now,from:now-1000,to:now};
  let next=()=>Promise.resolve(payload);
  const extract=name=>{const i=src.indexOf('function '+name+'('),j=src.indexOf('\nfunction ',i+1);return src.slice(i,j)+'\n'};
@@ -87,6 +87,17 @@ test('stacking readiness renders compact rows, preserves expanded members and re
  assert.deepEqual(list.children.map(el=>el.dataset.player),['2','1','4','3','5']);
  assert.ok(all.some(el=>el.textContent==='Live energy: 1250 E (2 members)'));
  assert.ok(all.some(el=>el.textContent==='Last seen energy: 750 E (2 members; historical only)'));
+ const stale=list.children.find(el=>el.dataset.player==='4'),zero=list.children.find(el=>el.dataset.player==='5'),unknown=list.children.find(el=>el.dataset.player==='3');
+ assert.equal(stale.querySelector('progress').hidden,false);
+ assert.equal(stale.querySelector('progress').value,750);
+ assert.ok(stale.querySelector('progress').style.cssText.includes('#fbbf24'));
+ assert.equal(stale.querySelector('.fs-visual-track').children[0].style.width,'75%');
+ assert.equal(zero.querySelector('progress').hidden,false);
+ assert.equal(zero.querySelector('progress').value,0);
+ assert.equal(unknown.querySelector('progress').hidden,true);
+ assert.ok(stale.querySelector('.fs-war-roster-stat').querySelector('small').textContent.includes('Drug: Last seen · 1h'));
+ assert.ok(zero.querySelector('.fs-war-roster-stat').querySelector('small').textContent.includes('Expected ready'));
+
  for(const [label,ids] of [['Last seen (2)',['4','5']],['No reading (1)',['3']],['Live energy (2)',['2','1']],['Readiness unknown (3)',['4','3','5']]]){
   all.find(el=>el.tag==='button'&&el.textContent===label).action();assert.deepEqual(list.children.map(el=>el.dataset.player),ids);
  }
