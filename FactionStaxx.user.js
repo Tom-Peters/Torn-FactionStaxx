@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.35
+// @version      0.7.36
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.36: Faction-wide daily Xanax tracker using public Torn statistics.
 // Release 0.7.35: Separate live, last seen and unavailable energy coverage and filters.
 // Release 0.7.34: Optional 24-hour last seen energy sharing for stacking readiness.
 // Release 0.7.33: Show last seen stacking energy separately from current readiness.
@@ -87,7 +88,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.35';
+const fsVersion='0.7.36';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -6014,6 +6015,60 @@ function renderWarTemplateReadiness(parent){
 function canViewWarReadiness(member){
  return !!member?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['war','stats_all','activity_all','reports','review'].every(p=>member.permissions?.includes(p));
 }
+function renderFactionXanax(parent,valid=()=>true){
+ const box=make('section',null,parent,'sx-card fs-xanax-tracker');
+ const {refresh}=fsToolbar(box,'Faction Xanax tracker',()=>void load());
+ const auth=session?.token,player=verified?.id;
+ const live=()=>box.isConnected&&valid()&&!!auth&&session?.token===auth&&verified?.id===player&&session.expires>Date.now()&&verified?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['stats_all','activity_all','reports','review'].every(p=>verified.permissions?.includes(p));
+ make('p','All current members, including those without FactionStaxx. TCT days; public Torn counts may be delayed.',box,'sx-caption');
+ const prefs=fsViewState('faction-xanax',()=>({days:7,sort:'yesterday',query:'',filter:'all'}));
+ const controls=make('div',null,box,'sx-tabs'),periods=[];
+ for(const d of [7,14,30])periods.push([d,button(d+'d',controls,()=>{if(live()){prefs.days=d;void load()}})]);
+ const search=make('input',null,box);search.type='search';search.placeholder='Find faction member';search.setAttribute('aria-label','Find Xanax tracker member');search.value=prefs.query;search.style.width='100%';
+ const options=make('div',null,box,'fs-operation-filters');
+ const sort=caseSelect(options,'Sort by',[['yesterday','Yesterday: lowest first'],['today','Today: lowest first'],['average','Daily average: lowest first'],['highest','Daily average: highest first'],['name','Name A-Z']],prefs.sort);
+ const filter=caseSelect(options,'Show',[['all','All members'],['missing','Missing today'],['below','Yesterday below 2'],['zero','Yesterday zero']],prefs.filter);
+ const meta=make('p','Reading cached public statistics...',box,'sx-caption');meta.setAttribute('role','status');
+ const overview=make('div',null,box,'sx-grid'),output=make('div',null,box);let data=null,serial=0;
+ const good=v=>Number.isSafeInteger(v)&&v>=0,number=v=>good(v)?String(v):'—',yesterday=m=>m.days?.[0]?.value??null;
+ function draw(){
+  if(!live()||!data)return;
+  overview.replaceChildren();output.replaceChildren();
+  const members=data.members,today=members.filter(m=>good(m.today)),prev=members.filter(m=>good(yesterday(m))),known=members.reduce((n,m)=>n+(m.knownDays||0),0);
+  const sum=(a,key)=>a.length?a.reduce((n,m)=>n+key(m),0):null;
+  memberTile(overview,'Today reported',number(sum(today,m=>m.today)),'#38bdf8',today.length+'/'+members.length+' members');
+  memberTile(overview,'Yesterday',number(sum(prev,yesterday)),'#a78bfa',prev.length+'/'+members.length+' members');
+  memberTile(overview,data.days+'d daily average',known?(members.reduce((n,m)=>n+(m.total??0),0)/known).toFixed(2):'—','#4ade80',known+'/'+(members.length*data.days)+' member-days observed');
+  memberTile(overview,'No reading today',String(members.length-today.length),'#94a3b8','Not treated as zero');
+  const key=m=>prefs.sort==='today'?m.today:prefs.sort==='yesterday'?yesterday(m):m.average,q=prefs.query.trim().toLowerCase();
+  const shown=members.filter(m=>(!q||String(m.name).toLowerCase().includes(q)||String(m.id).includes(q))&&(prefs.filter==='all'||prefs.filter==='missing'&&!good(m.today)||prefs.filter==='below'&&good(yesterday(m))&&yesterday(m)<2||prefs.filter==='zero'&&yesterday(m)===0)).sort((a,b)=>{
+   const x=key(a),y=key(b);return (prefs.sort==='name'?0:Number(!Number.isFinite(x))-Number(!Number.isFinite(y))||(Number.isFinite(x)&&Number.isFinite(y)?(prefs.sort==='highest'?y-x:x-y):0))||String(a.name).localeCompare(String(b.name));
+  });
+  make('p',shown.length+' / '+members.length+' members · expand for daily history',output,'sx-caption');
+  for(const m of shown){
+   const card=make('details',null,output,'sx-card fs-member-detail'),head=make('summary',null,card);make('strong',m.name,head);
+   const grid=make('div',null,head,'sx-grid');
+   for(const [label,value] of [['Today',number(m.today)],['Yesterday',number(yesterday(m))],[data.days+'d avg',Number.isFinite(m.average)?m.average.toFixed(2):'—']]){
+    const cell=make('div',null,grid);make('small',label,cell,'sx-caption');const v=make('strong',value,cell);
+    if(label==='Yesterday'&&good(yesterday(m)))v.style.color=yesterday(m)>=3?'#4ade80':yesterday(m)===2?'#38bdf8':yesterday(m)===1?'#fbbf24':'#f87171';
+   }
+   make('small','Today checked '+(good(m.today)&&Number.isFinite(m.todayAt)?stamp(m.todayAt*1000):'not available')+' · '+m.knownDays+'/'+data.days+' completed days observed',card,'sx-caption');
+   const daysGrid=make('div',null,card,'sx-grid');
+   for(const d of m.days||[]){const c=make('div',null,daysGrid);make('small',new Date(d.day*1000).toISOString().slice(5,10),c,'sx-caption');make('strong',number(d.value),c);}
+   link('Torn profile','profiles.php?XID='+m.id,card);
+  }
+  if(!shown.length)emptyState(output,'No matching members','Try a different filter.');
+ }
+ search.addEventListener('input',()=>{prefs.query=search.value;draw()});sort.onchange=()=>{prefs.sort=sort.value;draw()};filter.onchange=()=>{prefs.filter=filter.value;draw()};
+ async function load(){
+  if(!live())return;const token=++serial,days=prefs.days;refresh.disabled=true;data=null;overview.replaceChildren();output.replaceChildren();meta.textContent='Reading '+days+' completed TCT days...';
+  for(const [d,b] of periods)b.setAttribute('aria-pressed',String(d===days));
+  try{const result=await v3('roster?xanax='+days,'GET',auth);if(!live()||token!==serial)return;if(!Array.isArray(result?.members)||result.days!==days)throw Error('Invalid tracker response');data=result;meta.textContent='Report read '+stamp(result.asOf)+' · individual public observations may be older';draw();}
+  catch(e){if(live()&&token===serial){meta.textContent='Xanax tracker unavailable; refresh to retry.';emptyState(output,'No verified data','The updated CoreStaxx worker is required.');}}
+  finally{if(token===serial)refresh.disabled=false;}
+ }
+ void load();
+}
 function renderStackingCommand(parent){
  const box=make('section',null,parent,'fs-stacking-command fs-stacking-polish');
  const {bar:header,refresh}=fsToolbar(box,'Stacking readiness',()=>void load());
@@ -8301,7 +8356,7 @@ function renderWarCompetitionWorkspace(parent){
 function warWorkspaceSections(mode,personal,readiness,command,warCompetitions=false,medical=false){
  const active=mode==='war',sections=[{id:'mine',label:'My war',views:[['mine','My actions']]}];
  if(readiness||command||medical){
-  const views=active?[...(command?[['live','Live command']]:[]),...(readiness?[['attendance','Attendance'],['tactical','Tactical windows']]:[])]:readiness?[['prepDashboard','Dashboard'],['stacking','Stacking readiness'],['attendance','Attendance'],['opening','Opening strategy'],['tactical','Tactical windows']]:[];
+  const views=active?[...(command?[['live','Live command']]:[]),...(readiness?[['attendance','Attendance'],['tactical','Tactical windows'],['xanax','Xanax tracker']]:[])]:readiness?[['prepDashboard','Dashboard'],['stacking','Stacking readiness'],['attendance','Attendance'],['opening','Opening strategy'],['tactical','Tactical windows'],['xanax','Xanax tracker']]:[];
   if(medical)views.push(['medical','War supplies readiness']);
   if(views.length)sections.push({id:'command',label:active?'Command':'Preparation',views});
  }
@@ -8379,6 +8434,7 @@ function renderWarWorkspace(mode,route=null){
   else if(view[0]==='live'&&commandAllowed)n.command=renderLiveWarCommand(content,show);
   else if(view[0]==='opening'&&readinessAllowed)n.opening=mountLazy(content,p=>renderOpeningStrategy(p,show));
   else if(view[0]==='stacking'&&readinessAllowed)renderStackingCommand(content);
+  else if(view[0]==='xanax'&&readinessAllowed)renderFactionXanax(content);
   else if(view[0]==='attendance'&&readinessAllowed)n.rollReport=mountLazy(content,p=>renderWarRollCall(p,true));
   else if(view[0]==='tactical'&&readinessAllowed)n.tactical=mountLazy(content,renderTacticalWindows);
   else if(view[0]==='comparison'&&readinessAllowed)n.comparison=renderWarComparison(content,show);
@@ -10055,6 +10111,7 @@ function renderFactionResources(parent,data,fresh){
  for(const m of members)for(const i of m.items||[]){const a=items.get(i.key)||{key:i.key,label:i.label,personal:0,faction:0,unknown:0};for(const k of ['personal','faction','unknown'])a[k]+=i[k];items.set(i.key,a)}
  const all=[...items.values()].sort((a,b)=>b.faction+b.personal-a.faction-a.personal),money=n=>Number.isFinite(n)?'$'+fmt(n):'--';
  const sumKnown=(key)=>{const known=members.filter(m=>Number.isFinite(m[key]));return known.length?known.reduce((n,m)=>n+m[key],0):null};
+ const xanax=make('details',null,parent,'sx-card');make('summary','Faction Xanax tracker',xanax);xanax.ontoggle=()=>{if(xanax.open&&fresh()&&xanax.children.length===1)renderFactionXanax(xanax,fresh);};
  make('h3','Resource & expenditure intelligence',parent);
  make('p',tctDate(data.from)+' to '+tctDate(data.to)+' TCT',parent,'sx-caption');
  const feedCoverage=make('section',null,parent,'fs-visual-board fs-resource-feed');make('h3','Collection coverage',feedCoverage);
