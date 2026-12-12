@@ -197,3 +197,27 @@ test('lightweight clock ticks update only existing chips and invalidate stale ro
  ids.set(row,8);assert.equal(tick(now),true);
  assert.match(src,/now-fsNativePaintAt>=3000\|\|fsTickNativeClocks\(now\)/);
 });
+
+test('FFScouter overlapping estimate requests fetch each missing player once per active scope',async()=>{
+ const coalesce=new Function(part('const fsFFEstimateBatches=','async function fsFFReadEstimates(')+'return fsFFCoalesceEstimates')();
+ const cache=new Set(),batches=[];let release;
+ const gate=new Promise(resolve=>{release=resolve;});
+ const load=async ids=>{batches.push(ids);if(batches.length===1)await gate;ids.forEach(id=>cache.add(id));};
+ const missing=id=>!cache.has(id),live=()=>true;
+ const a=coalesce('scope:1',[1,2],missing,load,live);
+ const b=coalesce('scope:1',[2,3],missing,load,live);
+ const c=coalesce('scope:1',[1,3],missing,load,live);
+ await Promise.resolve();assert.deepEqual(batches,[[1,2]]);
+ release();await Promise.all([a,b,c]);assert.deepEqual(batches,[[1,2],[3]]);
+ await coalesce('scope:1',[1,2,3],missing,load,live);assert.equal(batches.length,2);
+});
+test('FFScouter coalescing denies stale access and does not retry rejected active batches',async()=>{
+ const coalesce=new Function(part('const fsFFEstimateBatches=','async function fsFFReadEstimates(')+'return fsFFCoalesceEstimates')();
+ let fail,calls=0;const gate=new Promise((_,reject)=>{fail=reject;});
+ const load=async()=>{calls++;await gate;};
+ const a=coalesce('scope:1',[1],()=>true,load,()=>true);
+ const b=coalesce('scope:1',[1,2],()=>true,load,()=>true);
+ await Promise.resolve();fail(Error('cooldown'));
+ const results=await Promise.allSettled([a,b]);assert.equal(calls,1);assert.ok(results.every(r=>r.status==='rejected'));
+ await assert.rejects(coalesce('scope:2',[1],()=>true,load,()=>false),/Invalid FFScouter/);assert.equal(calls,1);
+});
