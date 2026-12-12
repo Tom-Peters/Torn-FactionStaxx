@@ -26,3 +26,25 @@ test('bounded lists preserve all matches and guard refresh against stale access'
  assert.ok(src.includes("if(!keepUi||!session?.token||session.expires<=Date.now()||fsViewStateOwner!==fsViewOwner())fsClearViewStates()"));
  assert.doesNotThrow(()=>new Function(src));assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
+
+test('dashboard request cache excludes access verification, readiness and writes',()=>{
+ const ttl=new Function(segment('fsDashboardReadTTL')+'\nreturn fsDashboardReadTTL')();
+ assert.equal(ttl('competition-home'),30000);
+ assert.equal(ttl('roster?xanax=7&energy=1'),15000);
+ for(const route of ['me','session','war-stacking','medical-readiness','resources','admin','leaderboard?withAccess=1','roster?days=7'])assert.equal(ttl(route),0,route);
+});
+test('persistent leaderboard cache is scoped, short-lived and never stores credentials',()=>{
+ const i=src.indexOf('const PAGE_CACHE_MS='),j=src.indexOf('function featureCacheKey(',i),source=src.slice(i,j);
+ const store=new Map(),local={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ const now=Date.now(),session={token:'session-secret',expires:now+100000},identity={id:7},verified={id:7,permissions:['leaderboard']};
+ const api=new Function('localStorage','session','identity','verified','faction','allowedFeature','accessSignature',source+'return {load:fsDashboardLocalLoad,save:fsDashboardLocalSave,clear:fsDashboardLocalClear}')(local,session,identity,verified,3,()=>verified.permissions.includes('leaderboard'),v=>JSON.stringify(v.permissions));
+ const result={kind:'objective-completion',rows:[{name:'Player',score:2}]};
+ api.save('leaderboard','leaderboard?period=today',result,now);
+ assert.equal(store.size,1);assert.ok(![...store.values()][0].includes(session.token));
+ assert.deepEqual(api.load('leaderboard','leaderboard?period=today',session.token,now+1).data,result);
+ assert.equal(api.load('leaderboard','leaderboard?period=today',session.token,now+30000),null);
+ assert.equal(api.load('leaderboard','leaderboard?period=today','wrong-token',now+1),null);
+ api.save('personal','history',result,now);assert.equal(store.size,1);
+ verified.permissions=[];assert.equal(api.load('leaderboard','leaderboard?period=today',session.token,now+1),null);
+ api.clear();assert.equal(store.size,0);
+});
