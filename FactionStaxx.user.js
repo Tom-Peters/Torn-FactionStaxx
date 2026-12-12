@@ -14300,9 +14300,9 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const time=v=>Number.isFinite(v)&&v>0?v:null;
    const sample={status:['ready','hospital','away','unavailable','unknown'].includes(p.status)?p.status:'unknown',until:time(p.until),lastAt:time(p.lastAt),lastStatus:text(p.lastStatus),description:text(p.description),details:text(p.details),rawState:text(p.rawState),location:text(p.location),destination:text(p.destination),observedAt};
    // A partial observation must not erase the last action or a compatible country.
-   if(old&&(!sample.lastAt||sample.lastAt<old.lastAt)){sample.lastAt=old.lastAt;sample.lastStatus=old.lastStatus;sample.lastObservedAt=old.lastObservedAt??old.observedAt;}else sample.lastObservedAt=observedAt;
+   if(old&&(!sample.lastAt||sample.lastAt<old.lastAt)&&now-(old.lastObservedAt??old.observedAt)<=fsWarDisplayMax){sample.lastAt=old.lastAt;sample.lastStatus=old.lastStatus;sample.lastObservedAt=old.lastObservedAt??old.observedAt;}else sample.lastObservedAt=observedAt;
    const place=fsNativePlace(sample),prior=fsNativePlace(old);
-   if(old&&sample.status===old.status&&place.country==='Unknown'&&prior.country!=='Unknown'){
+   if(old&&sample.status===old.status&&place.country==='Unknown'&&prior.country!=='Unknown'&&now-(old.placeObservedAt??old.observedAt)<=fsWarDisplayMax){
     for(const field of ['description','details','rawState','location','destination'])sample[field]=old[field];
     sample.until=old.until;sample.placeObservedAt=old.placeObservedAt??old.observedAt;
    }else sample.placeObservedAt=observedAt;
@@ -14324,9 +14324,9 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const old=fsWarDisplayState(now)[kind].get(id);
   const native=status==='unknown'?null:{status,rawState:String(nativeText),description:String(nativeText),details:'',location:'',destination:'',until:null,observedAt:now};
   if(!live&&!old&&!native)return null;
-  const compatible=p=>p&&(status==='unknown'||p.status===status);
+  const compatible=p=>p&&(status==='unknown'||p.status===status)&&now-(p.placeObservedAt??p.observedAt??now)<=fsWarDisplayMax;
   const place=compatible(live)&&fsNativePlace(live).country!=='Unknown'?live:compatible(native)&&fsNativePlace(native).country!=='Unknown'&&(!compatible(old)||fsNativePlace(native).country!==fsNativePlace(old).country)?native:compatible(old)?old:compatible(live)?live:native;
-  const last=[live,old].filter(p=>Number.isFinite(p?.lastAt)&&p.lastAt<=now).sort((a,b)=>b.lastAt-a.lastAt)[0];
+  const last=[live,old].filter(p=>Number.isFinite(p?.lastAt)&&p.lastAt<=now&&now-(p.lastObservedAt??p.observedAt??now)<=fsWarDisplayMax).sort((a,b)=>b.lastAt-a.lastAt)[0];
   const lastSeenCached=!!last&&(last===old||now-(last.lastObservedAt??last.observedAt??now)>90000);
   const placeCached=!!place&&(place===old||now-(place.placeObservedAt??place.observedAt??now)>90000);
   return {...(place||{status,rawState:'',description:'',details:'',location:'',destination:'',until:null}),lastAt:last?.lastAt??null,lastStatus:last?.lastStatus??'',lastSeenCached,placeCached};
@@ -14335,7 +14335,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const place=fsNativePlace(p);if(place.phase!=='flight')return null;
   if(fsNativeArrivalWindow(intel,place,now))return intel;
   const cached=fsWarDisplayState(now).flights.get(id);
-  return cached&&cached.destination===place.country&&cached.arrival.latest>now?{...cached,cachedFlight:true}:null;
+  return cached&&cached.destination===place.country?{...cached,cachedFlight:true}:null;
  }
  function fsEffectiveEnemyRoster(now){
   const official=fsLiveValue('roster',now,90000),shared=fsSharedPublicRoster(fsNativeMemberData(now)?.enemies,now);
@@ -15462,6 +15462,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const place=fsNativePlace(p);
    if(place.phase!=='flight')return null;
    const duration=at=>{const minutes=Math.max(0,Math.ceil((at-now)/60000)),h=Math.floor(minutes/60),m=minutes%60;return (h?h+'h ':'')+m+'m';};
+   if(intel?.cachedFlight&&intel.destination===place.country&&intel.arrival.latest<=now)return 'Due / refresh';
    const a=fsNativeArrivalWindow(intel,place,now);
    if(a)return '~'+duration(a.earliest)+(Math.max(0,Math.ceil((a.earliest-now)/60000))!==Math.ceil((a.latest-now)/60000)?'-'+duration(a.latest):'');
    if(!Number.isFinite(p?.until)||p.until<=0)return null;
@@ -15506,8 +15507,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const desired=sorted.map(([key,entries])=>{
    const visible=entries.filter(e=>!e.row.classList.contains('fs-native-hidden'));
    const ready=visible.filter(e=>e.live.status==='ready'&&e.place.phase!=='flight').length;
-   const inbound=visible.filter(e=>e.place.phase==='flight').length;
-   const label=key+(key===own?' | YOU ARE HERE':'')+' \u00b7 '+visible.length+(visible.length!==entries.length?'/'+entries.length:'')+' players'+(ready?' \u00b7 '+ready+' okay':'')+(inbound?' \u00b7 '+inbound+' inbound':'');
+   const inbound=visible.filter(e=>e.place.phase==='flight').length,cached=visible.filter(e=>e.p?.placeCached).length;
+   const label=key+(key===own?' | YOU ARE HERE':'')+' \u00b7 '+visible.length+(visible.length!==entries.length?'/'+entries.length:'')+' players'+(ready?' \u00b7 '+ready+' okay':'')+(inbound?' \u00b7 '+inbound+' inbound':'')+(cached?' \u00b7 '+cached+' last seen':'');
    return {key,first:visible[0]?.row,shown:visible.length,label,own:key===own};
   }).filter(g=>g.shown>0);
   const existing=[...list.querySelectorAll(':scope > .fsnw-country-heading')];
