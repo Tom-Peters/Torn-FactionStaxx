@@ -139,3 +139,26 @@ test('Torn transport never retries a known HTTP cooldown and preserves priority 
  assert.deepEqual(calls,[429]);assert.deepEqual(reservations,[]);
  mode='bridge';assert.deepEqual(await read('https://api.torn.com/v2/faction/1/members','test',true),{members:[]});assert.deepEqual(reservations,[true]);assert.deepEqual(calls,[429,'bridge']);
 });
+
+test('local API metrics distinguish reused reads from player lookups, failures and blocked requests',()=>{
+ const code=src.slice(src.indexOf('function fsCreateApiMetrics('),src.indexOf('const fsApiMetrics='));
+ const create=new Function(code+'return fsCreateApiMetrics')(),m=create(123);
+ m.add('Torn','dispatched',3);m.add('Torn','cached',2);m.add('Torn','shared',1);m.add('Torn','blocked');m.add('Torn','failed');m.add('Torn','fallback');
+ m.add('FFScouter','playersCached',12);m.add('FFScouter','playersShared',4);m.add('FFScouter','dispatched');
+ m.add('Torn','cached',-1);m.add('bad-key','cached',2);m.add('Torn','secret',1);
+ const s=m.snapshot(),t=s.rows[0],f=s.rows[2];
+ assert.equal(s.since,123);assert.equal(t.rate,50);assert.equal(t.reused,3);assert.equal(t.blocked,1);assert.equal(t.failed,1);assert.equal(t.fallback,1);
+ assert.equal(f.reused,0);assert.equal(f.playersCached,12);assert.equal(f.playersShared,4);assert.equal(s.rows[1].rate,null);
+ assert.ok(!JSON.stringify(s).includes('bad-key'));assert.ok(!JSON.stringify(s).includes('secret'));
+ t.cached=999;assert.equal(m.snapshot().rows[0].cached,2);
+});
+test('CoreStaxx telemetry records real reuse and does not count joined failure twice',async()=>{
+ const i=src.indexOf('function fsDashboardReadTTL('),j=src.indexOf('// Reserve the fast lane',i),events=[];
+ const verified={id:7,permissions:['war']},identity={id:7},session={token:'test',expires:Date.now()+60000};
+ let resolve,reject;
+ const api=new Function('session','verified','identity','accessSignature','v3Request','fsApiMetric','const inFlightReads=new Map(),dashboardReads=new Map();let featureCacheRevision=0;'+src.slice(i,j)+'return v3')(session,verified,identity,v=>JSON.stringify(v.permissions),()=>new Promise((a,b)=>{resolve=a;reject=b;}),(p,k)=>events.push([p,k]));
+ const a=api('competition-home'),b=api('competition-home');resolve({rows:[]});await Promise.all([a,b]);await api('competition-home');
+ assert.deepEqual(events.map(x=>x[1]),['dispatched','shared','cached']);
+ const c=api('me'),d=api('me');reject(Error('offline'));await Promise.allSettled([c,d]);
+ assert.deepEqual(events.map(x=>x[1]),['dispatched','shared','cached','dispatched','shared','failed']);
+});
