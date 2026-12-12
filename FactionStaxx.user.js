@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.72
+// @version      0.7.73
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.73: Prefer available native transport for fresh war rosters and resume polling on visibility.
 // Release 0.7.72: Independent live roster refresh, fresh shared evidence and native activity recognition.
 // Release 0.7.71: Native presence on first paint and stable friendly country order.
 // Release 0.7.70: Active-war fresh roster reads and travel-only display fallback.
@@ -124,7 +125,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.72';
+const fsVersion='0.7.73';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1532,7 +1533,7 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false){
  const task=(async()=>{
   try{fsTornGuard();await staxxReserveTorn(priority);}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
   dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
-  const requestedAt=Date.now(),body=await fsFetchTornUrl(url,apiKey,priority);
+  const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/faction\/\d+\/members$/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster);
   return fsTornStampRoster(url,body,requestedAt);
  })();
  fsTornPending.set(key,task);
@@ -1543,15 +1544,23 @@ function fsTornStampRoster(url,body,requestedAt){
  const ts=Number(body.timestamp),at=ts>0?(ts<1e12?ts*1000:ts):0;
  return {...body,timestamp:Number.isFinite(at)&&at>0&&at<=requestedAt?at:requestedAt};
 }
-async function fsFetchTornUrl(url,apiKey,priority=false){
+async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false){
  const headers={Authorization:'ApiKey '+apiKey,Accept:'application/json'};
  let res,body,timer;
  const controller=new AbortController();
- try{
-  timer=setTimeout(()=>controller.abort(),10000);
+ // Prefer an available cross-origin bridge for active-war roster reads,
+ // avoiding a page-fetch timeout before the first native request.
+ const nativeFirst=liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');
+ if(nativeFirst){
+  try{res=await workerHttp(url,'GET',headers);body=res.data;}
+  catch{fsTornGuard();await staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');}
+ }
+ if(!res)try{
+  timer=setTimeout(()=>controller.abort(),liveRoster?4000:10000);
   res=await fetch(url,{headers,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
   try{body=await res.json();}catch{body=null;}
- }catch{
+ }catch(e){
+  if(nativeFirst)throw e;
   fsTornGuard();await staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');const native=await workerHttp(url,'GET',headers);
   res=native;body=native.data;
  }finally{clearTimeout(timer)}
@@ -16354,7 +16363,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  });
  fsTacticalObserver.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','data-tooltip','data-status','data-online-status','alt','class']});
  setInterval(()=>{if(!document.hidden){fsSyncChainBubble();fsPaintChainClock(Date.now());}},1000);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){fsDisconnectNativeChain();fsNativeChainSearchAt=0;}else{fsNativeChainSearchAt=0;fsPaintChainClock(Date.now());fsQueueLiveTacticalRefresh();void pollWarAdvice();}});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){fsDisconnectNativeChain();fsNativeChainSearchAt=0;}else{fsNativeChainSearchAt=0;fsPaintChainClock(Date.now());void fsPollOfficialWar();fsQueueLiveTacticalRefresh();void pollWarAdvice();}});
  const fsCombatLinkObserver=new MutationObserver(records=>{for(const record of records){const a=record.target,b=fsFFBadges.get(a);if(b&&(!fsCombatTarget(fsCombatPlayerId(a))||fsCombatPlayerId(a)!==b.id)){fsRemovePageBadge(b);fsFFBadges.delete(a);}}});
  fsCombatLinkObserver.observe(document.body,{subtree:true,attributes:true,attributeFilter:['href']});
  window.addEventListener('scroll',fsPageBadgeScroll,{capture:true,passive:true});
