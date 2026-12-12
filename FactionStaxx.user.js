@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.64
+// @version      0.7.65
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.65: Measured local request reuse and API cache diagnostics.
 // Release 0.7.64: Phase-aware browser API reserves and cooldown-safe transport fallback.
 // Release 0.7.63: Share equivalent CoreStaxx reads and scope short war report caches.
 // Release 0.7.62: Coalesce overlapping FFScouter estimate batches across features.
@@ -116,7 +117,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.64';
+const fsVersion='0.7.65';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -997,7 +998,9 @@ const fsCacheSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Cache manager',fsCacheSettings);
 make('p','Native storage is preferred. Only historical display snapshots are saved; access and live readiness are always verified separately.',fsCacheSettings,'sx-caption');
 const fsCacheStatus=make('p','Checking storage...',fsCacheSettings,'sx-caption');
+const fsCacheTraffic=make('div',null,fsCacheSettings,'sx-card');
 async function fsCacheManagerPaint(){
+ fsPaintApiMetrics(fsCacheTraffic);
  const d=await fsCacheStorage.info(),reads=d.hits+d.misses;
  fsCacheStatus.textContent=d.mode+' | '+Math.ceil(d.bytes/1024)+' KB cached | '+d.entries+' datasets | '+(reads?Math.round(100*d.hits/reads)+'% local hit rate':'No reads yet')+' | '+d.writes+' saved'+(d.pending?' | '+d.pending+' pending':'')+(d.usage&&Number.isFinite(d.usage.used)&&Number.isFinite(d.usage.quota)?' | '+Math.ceil(d.usage.used/1024)+' / '+Math.ceil(d.usage.quota/1024)+' KB script storage':'')+(d.error?' | '+d.error:'');
 }
@@ -1380,6 +1383,26 @@ function tornRead(selection,apiKey=PDA_KEY){
 
 // Staxx browser request governor. Shared across tools on the same Torn origin;
 // only timestamps are stored. No API keys, URLs or response data are persisted.
+// Aggregate page-local counters only; never record keys, player IDs or request URLs.
+function fsCreateApiMetrics(now=Date.now()){
+ const providers=['Torn','CoreStaxx','FFScouter'],fields=['dispatched','cached','shared','blocked','failed','fallback','playersCached','playersShared'];
+ const rows=Object.fromEntries(providers.map(p=>[p,Object.fromEntries(fields.map(k=>[k,0]))]));
+ function add(provider,field,n=1){if(providers.includes(provider)&&fields.includes(field)&&Number.isSafeInteger(n)&&n>0)rows[provider][field]=Math.min(Number.MAX_SAFE_INTEGER,rows[provider][field]+n);}
+ function snapshot(){return {since:now,rows:providers.map(provider=>{const r={...rows[provider]},reused=r.cached+r.shared,total=r.dispatched+reused;return {provider,...r,reused,rate:total?Math.round(100*reused/total):null};})};}
+ return {add,snapshot};
+}
+const fsApiMetrics=fsCreateApiMetrics();
+function fsApiMetric(provider,field,n=1){fsApiMetrics.add(provider,field,n);}
+function fsPaintApiMetrics(parent){
+ parent.replaceChildren();const data=fsApiMetrics.snapshot();
+ make('h4','Request reuse - this page',parent);
+ make('p','Observed since '+new Date(data.since).toISOString().slice(11,16)+' TCT. Dispatched reads are attempts; reuse is not account-wide API savings. Reload resets counters.',parent,'sx-caption');
+ for(const r of data.rows){
+  fsVisualBars(parent,r.provider,[['Dispatched reads',r.dispatched,'#38bdf8'],['Cache hits',r.cached,'#5bd9b2'],['Joined requests',r.shared,'#a78bfa']],String);
+  make('p',r.reused+' reused reads | '+(r.rate===null?'No read samples':r.rate+'% reuse')+' | '+r.blocked+' blocked | '+r.failed+' failed'+(r.fallback?' | '+r.fallback+' bridge retries':''),parent,'sx-caption');
+  if(r.provider==='FFScouter')make('p','Estimate lookups: '+r.playersCached+' cached / '+r.playersShared+' shared in-flight. Player counts are separate from HTTP requests.',parent,'sx-caption');
+ }
+}
 const staxxTornSlots={cooldown:'staxx-torn-api-cooldown-v1',budget:'staxx-torn-api-budget-v1'};
 let staxxTornLocalUntil=0,staxxTornLocalHits=[];
 function staxxTornUntil(){
@@ -1433,14 +1456,15 @@ function fsTornResponseTTL(url){
 }
 async function fsReadTornUrl(url,apiKey=PDA_KEY){
  const key=apiKey+'|'+url,ttl=fsTornResponseTTL(url),now=Date.now(),cached=fsTornResponseCache.get(key);
- if(ttl&&cached&&now-cached.at<ttl)return JSON.parse(cached.body);
- if(fsTornPending.has(key))return JSON.parse(JSON.stringify(await fsTornPending.get(key)));
- fsTornGuard();
+ if(ttl&&cached&&now-cached.at<ttl){if(typeof fsApiMetric==='function')fsApiMetric('Torn','cached');return JSON.parse(cached.body);}
+ if(fsTornPending.has(key)){if(typeof fsApiMetric==='function')fsApiMetric('Torn','shared');return JSON.parse(JSON.stringify(await fsTornPending.get(key)));}
+
  const priority=/\/v2\/user\/(?:basic|faction|bars|cooldowns)(?:\?|$)|\/v2\/faction\/\d+\/(?:chain|members|rankedwars)(?:\?|$)/.test(url);
- staxxReserveTorn(priority);
+ try{fsTornGuard();staxxReserveTorn(priority);}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
+ if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
  const task=fsFetchTornUrl(url,apiKey,priority);
  fsTornPending.set(key,task);
- try{const body=await task;if(ttl){const encoded=JSON.stringify(body);if(encoded.length<=500000){fsTornResponseCache.set(key,{at:Date.now(),body:encoded});while(fsTornResponseCache.size>64)fsTornResponseCache.delete(fsTornResponseCache.keys().next().value);}}return body;}finally{if(fsTornPending.get(key)===task)fsTornPending.delete(key)}
+ try{const body=await task;if(ttl){const encoded=JSON.stringify(body);if(encoded.length<=500000){fsTornResponseCache.set(key,{at:Date.now(),body:encoded});while(fsTornResponseCache.size>64)fsTornResponseCache.delete(fsTornResponseCache.keys().next().value);}}return body;}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','failed');throw e;}finally{if(fsTornPending.get(key)===task)fsTornPending.delete(key)}
 }
 async function fsFetchTornUrl(url,apiKey,priority=false){
  const headers={Authorization:'ApiKey '+apiKey,Accept:'application/json'};
@@ -1451,7 +1475,7 @@ async function fsFetchTornUrl(url,apiKey,priority=false){
   res=await fetch(url,{headers,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
   try{body=await res.json();}catch{body=null;}
  }catch{
-  fsTornGuard();staxxReserveTorn(priority);const native=await workerHttp(url,'GET',headers);
+  fsTornGuard();staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');const native=await workerHttp(url,'GET',headers);
   res=native;body=native.data;
  }finally{clearTimeout(timer)}
  const problem=tornApiError(res,body);
@@ -1573,11 +1597,12 @@ function fsDashboardReadMatches(route,result){
 async function v3(route,method='GET',auth=session?.token,body=null){
  if(method!=='GET'){const purge=route!=='session'||Boolean(verified);clearPageCache(purge);try{return await v3Request(route,method,auth,body)}finally{clearPageCache(purge)}}
  const scope=fsDashboardReadScope(auth,route),key=JSON.stringify([auth,fsWorkerReadKey(route),scope]),ttl=fsDashboardReadTTL(route),now=Date.now(),entry=dashboardReads.get(key);
- if(ttl&&scope&&entry?.scope===scope&&now>=entry.at&&now-entry.at<ttl&&Math.floor(now/86400000)===Math.floor(entry.at/86400000))return JSON.parse(entry.body);
- if(inFlightReads.has(key))return JSON.parse(JSON.stringify(await inFlightReads.get(key)));
+ if(ttl&&scope&&entry?.scope===scope&&now>=entry.at&&now-entry.at<ttl&&Math.floor(now/86400000)===Math.floor(entry.at/86400000)){if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','cached');return JSON.parse(entry.body);}
+ if(inFlightReads.has(key)){if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','shared');return JSON.parse(JSON.stringify(await inFlightReads.get(key)));}
+ if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','dispatched');
  const revision=featureCacheRevision,request=v3Request(route,method,auth,body);
  inFlightReads.set(key,request);
- try{const result=await request;if(ttl&&scope&&revision===featureCacheRevision&&scope===fsDashboardReadScope(auth,route)&&fsDashboardReadMatches(route,result)){try{const encoded=JSON.stringify(result);if(encoded.length<=300000){dashboardReads.set(key,{scope,at:now,body:encoded});while(dashboardReads.size>20)dashboardReads.delete(dashboardReads.keys().next().value);}}catch{}}return result;}finally{if(inFlightReads.get(key)===request)inFlightReads.delete(key)}
+ try{const result=await request;if(ttl&&scope&&revision===featureCacheRevision&&scope===fsDashboardReadScope(auth,route)&&fsDashboardReadMatches(route,result)){try{const encoded=JSON.stringify(result);if(encoded.length<=300000){dashboardReads.set(key,{scope,at:now,body:encoded});while(dashboardReads.size>20)dashboardReads.delete(dashboardReads.keys().next().value);}}catch{}}return result;}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','failed');throw e;}finally{if(inFlightReads.get(key)===request)inFlightReads.delete(key)}
 }
 // Reserve the fast lane for live war telemetry and writes. Background reports
 // use one concurrent Worker read during war; outside war there is no extra delay.
@@ -9655,7 +9680,7 @@ function renderApiHealth(parent,auth,valid){
   make('p','Torn cooldown: '+cooldown(Math.max(fsTornCooldownUntil(),staxxTornUntil()))+' \u00b7 FFScouter: '+(scope?cooldown(ff):'Unavailable'),local,'sx-caption');
  }
  function paint(){
-  if(!live())return;paintLocal();output.replaceChildren();if(!report)return;
+  if(!live())return;paintLocal();const reuse=make('div',null,local,'sx-card');fsPaintApiMetrics(reuse);output.replaceChildren();if(!report)return;
   if(report.sharedBudgetEnabled===true){
    const b=report.sharedBudget,c=make('section',null,output,'sx-card');
    make('h4','Shared server collector budget',c);
@@ -13864,22 +13889,23 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(u.origin!=='https://ffscouter.com'||!scope||!u.pathname.startsWith('/api/v1/'))throw Error('Invalid FFScouter response');
   u.searchParams.delete('key');u.searchParams.sort();
   const cacheKey=scope+'|'+u.pathname+'?'+u.searchParams,now=Date.now(),ttl=u.pathname.endsWith('/check-key')?3600000:u.pathname.includes('/activity/')?1800000:0,cached=fsFFRequestCache.get(cacheKey);
-  if(ttl&&cached&&now-cached.at<ttl)return JSON.parse(cached.body);
-  if(fsFFRequestPending.has(cacheKey))return JSON.parse(JSON.stringify(await fsFFRequestPending.get(cacheKey)));
-  const until=fsFFReadCooldown(scope);if(until)throw Object.assign(Error('rate'),{status:429,apiCode:20,retryAfter:Math.ceil((until-now)/1000)});
+  if(ttl&&cached&&now-cached.at<ttl){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','cached');return JSON.parse(cached.body);}
+  if(fsFFRequestPending.has(cacheKey)){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','shared');return JSON.parse(JSON.stringify(await fsFFRequestPending.get(cacheKey)));}
+  const until=fsFFReadCooldown(scope);if(until){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','blocked');throw Object.assign(Error('rate'),{status:429,apiCode:20,retryAfter:Math.ceil((until-now)/1000)});}
+  if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','dispatched');
   const task=(async()=>{
    try{const body=await fsFFTransport(route);if(ttl){const encoded=JSON.stringify(body);if(encoded.length<=500000){fsFFRequestCache.set(cacheKey,{at:Date.now(),body:encoded});while(fsFFRequestCache.size>48)fsFFRequestCache.delete(fsFFRequestCache.keys().next().value);}}return body;}
-   catch(e){if(e?.status===429||e?.apiCode===20)fsFFWriteCooldown(scope,Math.max(fsFFReadCooldown(scope),Date.now()+Math.max(60,e.retryAfter||300)*1000));throw e;}
+   catch(e){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','failed');if(e?.status===429||e?.apiCode===20)fsFFWriteCooldown(scope,Math.max(fsFFReadCooldown(scope),Date.now()+Math.max(60,e.retryAfter||300)*1000));throw e;}
   })();fsFFRequestPending.set(cacheKey,task);try{return await task;}finally{fsFFRequestPending.delete(cacheKey);}
  }
  // One estimate batch per scope, shared by badges and manual scouting.
  const fsFFEstimateBatches=new Map();
- async function fsFFCoalesceEstimates(scope,targets,missing,load,live){
+ async function fsFFCoalesceEstimates(scope,targets,missing,load,live,observe=()=>{}){
   const attempted=new Set();
   for(;;){
    if(!live())throw Error('Invalid FFScouter response');
    const active=fsFFEstimateBatches.get(scope);
-   if(active){for(const id of active.ids)attempted.add(id);await active.task;continue;}
+   if(active){observe(active.ids.filter(id=>targets.includes(id)&&!attempted.has(id)&&missing(id)).length);for(const id of active.ids)attempted.add(id);await active.task;continue;}
    const needed=targets.filter(id=>!attempted.has(id)&&missing(id));
    if(!needed.length)return;
    const entry={ids:needed,task:Promise.resolve().then(()=>{if(!live())throw Error('Invalid FFScouter response');return load(needed);})};
@@ -13893,13 +13919,14 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(!live())throw Error('Invalid FFScouter response');
   const targets=[...new Set(ids.filter(fsCombatTarget))].slice(0,205);
   const missing=id=>{const v=fsFFCache.get(id);return !v||Date.now()-v.at>=fsFFDeviceRefreshMs;};
+  if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','playersCached',targets.filter(id=>!missing(id)).length);
   try{
    await fsFFCoalesceEstimates(scope+':'+epoch,targets,missing,async needed=>{
     const rows=await fsFFRequest('get-stats?'+new URLSearchParams({key,targets:needed.slice().sort((a,b)=>a-b).join(',')}));
     if(!live())throw Error('Invalid FFScouter response');
     for(const [id,data] of fsParseCombatFF(rows,needed,Date.now())){const previous=fsFFCache.get(id);if(data.total!==null||data.ff!==null||!previous)fsFFCache.set(id,data);}
     while(fsFFCache.size>fsFFDeviceLimit)fsFFCache.delete(fsFFCache.keys().next().value);fsFFDeviceSave();
-   },live);
+   },live,n=>{if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','playersShared',n);});
   }catch(e){if(!live()||!targets.some(id=>fsFFEstimate(id)))throw e;fsFFNext=Math.max(fsFFNext,Date.now()+Math.max(300,e.retryAfter||0)*1000);fsFFError=fsFFSafeError(e);}
   if(!live())throw Error('Invalid FFScouter response');
   return new Map(targets.map(id=>[id,fsFFEstimate(id)]).filter(([,v])=>v));
