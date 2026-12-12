@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.42
+// @version      0.7.43
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.43: Leadership API health, measured traffic and cooldown diagnostics.
 // Release 0.7.42: Shared FFScouter cooldown and response caching, reserved Torn API capacity.
 // Release 0.7.41: Preserve historical stacking bars and live countdown to last observed drug deadline.
 // Release 0.7.40: Faction Xanax supply comparison with withdrawals and returns.
@@ -94,7 +95,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.42';
+const fsVersion='0.7.43';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -9557,6 +9558,51 @@ function circleEvidenceRows(members,now){
 function circleEvidenceFilter(rows,key){
  return rows.filter(r=>key==='all'||(key==='sync'?r.gym.key!=='captured':key==='aged'?r.stats.key==='delayed'||r.stats.key==='stale':r.stats.key===key));
 }
+function renderApiHealth(parent,auth,valid){
+ const permitted=()=>verified?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['stats_all','activity_all','reports','review'].every(p=>verified.permissions?.includes(p));
+ if(!permitted())return;
+ const card=make('details',null,parent,'sx-card fs-home-evidence fs-api-health');make('summary','API health & caching',card);
+ const live=()=>card.isConnected&&valid()&&session?.token===auth&&session.expires>Date.now()&&permitted();
+ const status=make('p','Open to check request usage and provider cooldowns.',card,'sx-caption');status.setAttribute('role','status');
+ const actions=make('div',null,card,'sx-row'),refresh=button('Refresh API health',actions,()=>void load(true));
+ const local=make('div',null,card,'sx-card'),output=make('div',null,card);let last=0,busy=false,report=null;
+ const number=v=>Number.isSafeInteger(v)&&v>=0?v.toLocaleString('en-GB'):'—';
+ const cooldown=until=>Number.isFinite(until)&&until>Date.now()?warTime(until):'None recorded';
+ function paintLocal(){
+  local.replaceChildren();make('h4','This browser',local);
+  const now=Date.now();let hits=staxxTornLocalHits,shared=false;
+  for(const getStorage of [()=>localStorage,()=>sessionStorage])try{const raw=JSON.parse(getStorage().getItem(staxxTornSlots.budget)||'[]');if(Array.isArray(raw)){hits=raw;shared=true;break;}}catch{}
+  const used=hits.filter(t=>Number.isFinite(t)&&t>now-60000&&t<=now).length,scope=fsFFRequestScope(fsFFKey()),ff=scope?fsFFReadCooldown(scope):null;
+  fsVisualBars(local,'Torn reserved requests / 60s',[['Recorded',used,'#38bdf8']],String,Math.max(30,used));
+  make('p','Local background / maximum: 20 / 30. '+(shared?'Browser storage budget':'Page-local budget')+'; not your entire Torn account.',local,'sx-caption');
+  make('p','Torn cooldown: '+cooldown(Math.max(fsTornCooldownUntil(),staxxTornUntil()))+' · FFScouter: '+(scope?cooldown(ff):'Unavailable'),local,'sx-caption');
+ }
+ function paint(){
+  if(!live())return;paintLocal();output.replaceChildren();if(!report)return;
+  const u=report.usage,observed=Number.isFinite(u?.windowStart)&&Number.isFinite(u?.observedAt)?Math.max(0,Math.round((u.observedAt-u.windowStart)/60000)):null;
+  make('h4','CoreStaxx observed traffic',output);make('p','Worker isolate / instrumented transport only · '+(observed===null?'window unavailable':observed+' minutes observed')+' · not account-wide totals.',output,'sx-caption');
+  const grid=make('div',null,output,'sx-grid');
+  for(const [id,label] of [['torn','Torn API'],['ffscouter','FFScouter']]){
+   const p=u?.providers?.[id],c=make('section',null,grid,'sx-card');make('h4',label,c);
+   const saved=Number.isSafeInteger(p?.cacheHits)&&Number.isSafeInteger(p?.deduplicated)?p.cacheHits+p.deduplicated:null;
+   const metrics=[['Requests',p?.attempted],['Cache hits / joined',saved],['Provider limited',p?.providerLimited],['Local blocks',p?.locallyThrottled],['Failed',p?.failed]];
+   for(const [name,value] of metrics){const row=make('div',null,c,'sx-row');make('span',name,row,'sx-caption');const n=make('strong',number(value),row);if((name==='Provider limited'||name==='Failed')&&value>0)n.style.color='#fbbf24';}
+   if(id==='torn')make('p','Worker budget: '+(u?.limits?.torn?.backgroundPerMinute??'—')+' background / '+(u?.limits?.torn?.totalPerMinute??'—')+' max per credential per isolate.',c,'sx-caption');
+   else make('p','Provider quota: unknown. Shared cooldown: '+(report.ffscouterCooldown?.known?cooldown(report.ffscouterCooldown.until):'Unavailable'),c,'sx-caption');
+  }
+  const collector=report.collector;make('p','Collector: '+(collector?(collector.ok?'Last run successful':'Last run incomplete')+' · '+stamp(collector.at):'No status available'),output,'sx-caption');
+  make('p','Zero observed calls means no calls were recorded here; other isolates, devices and tools may still be using the API.',output,'sx-caption');
+ }
+ async function load(force=false){
+  if(!live()||busy||!force&&last&&Date.now()-last<60000)return;
+  if(force&&last&&Date.now()-last<15000){paintLocal();return;}
+  busy=true;last=Date.now();refresh.disabled=true;paintLocal();status.textContent='Reading cached API diagnostics…';
+  try{const r=await v3('api-health','GET',auth);if(!live())return;if(!r?.usage?.providers||!Number.isFinite(r.asOf))throw Error('API health unavailable');report=r;paint();status.textContent='Observed '+stamp(r.asOf)+' · no provider calls triggered.';}
+  catch(e){if(live()){paint();status.textContent=report?'Refresh unavailable · showing previous diagnostics':'Worker diagnostics unavailable · check CoreStaxx deployment. Browser readings are shown above.';}}
+  finally{busy=false;refresh.disabled=false;}
+ }
+ card.ontoggle=()=>{if(card.open&&live())void load();};
+}
 function renderCircleHome(parent,data,me,auth,live){
  parent=make('section',null,parent,'fs-home-dashboard fs-home-circle');
  const rosterAvailable=Array.isArray(data?.members),members=rosterAvailable?data.members:[],now=Date.now();
@@ -11795,12 +11841,12 @@ if(!fresh())return;
   }
   if(k==='competitions'){renderCompetitions(output,data,me,auth,fresh);return}
   // Render primary workspace controls before optional competitions.
-  if(k==='circle_home'){renderCircleHome(output,data,me,auth,fresh);void renderCompetitionHome(output,auth,fresh);return}
+  if(k==='circle_home'){renderApiHealth(output,auth,fresh);renderCircleHome(output,data,me,auth,fresh);void renderCompetitionHome(output,auth,fresh);return}
   if(k==='circle_development'){renderCircleDevelopment(output,data,fresh);return}
   if(k==='circle_resources'){renderFactionResources(output,data,fresh);return}
   if(k==='circle_oc'){renderOCIntel(output,data,fresh);return}
   if(k==='my_oc'){renderPersonalOC(output,data,me.id,fresh);return}
-  if(k==='manage_faction'){renderLeadership(output,data,auth,fresh);if(!fsUiAllowed('competitions'))void renderCompetitionHome(output,auth,fresh);return}
+  if(k==='manage_faction'){renderApiHealth(output,auth,fresh);renderLeadership(output,data,auth,fresh);if(!fsUiAllowed('competitions'))void renderCompetitionHome(output,auth,fresh);return}
   if(k==='development'){renderOwnDevelopment(output,data,me.id);return}
   if(k==='personal'){
    const activity=make('section',null,output,'fs-member-section');make('h3',historyYesterday?'Yesterday':historyDays===1?'Today':historyDays+' days',activity);
