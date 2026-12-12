@@ -70,8 +70,10 @@ test('stacking readiness renders compact rows, preserves expanded members and re
  const now=Date.now(),session={token:'test',expires:now+600000},verified={id:1,war:{warId:7}};
  const members=[{id:1,name:'Ready member',status:'ready',energy:1000,drugReadyAt:now-1,spent:0,doses:0,resourceState:'fresh'},
  {id:2,name:'Risk member',status:'at_risk',energy:250,drugReadyAt:now+3600000,spent:25,doses:3,resourceState:'fresh'},
- {id:3,name:'Unknown member',status:'unknown',energy:null,drugReadyAt:null,spent:null,doses:null,resourceState:'unknown'}];
- const payload={phase:{warId:7},summary:{members:3,known:2,energy:1250,ready:1,fullyStacked:1,atRisk:1,unknown:1,spent:25,spenders:1},members,asOf:now,from:now-1000,to:now};
+ {id:3,name:'Unknown member',status:'unknown',energy:null,drugReadyAt:null,spent:null,doses:null,resourceState:'unknown'},
+ {id:4,name:'Stale member',status:'unknown',energy:null,lastSeenEnergy:750,lastSeenEnergyAt:now-7200000,drugReadyAt:null,spent:null,doses:null,resourceState:'unknown'},
+ {id:5,name:'Zero member',status:'unknown',energy:null,lastSeenEnergy:0,lastSeenEnergyAt:now-1800000,drugReadyAt:null,spent:null,doses:null,resourceState:'stale'}];
+ const payload={phase:{warId:7},summary:{members:5,known:2,energy:1250,ready:1,fullyStacked:1,atRisk:1,unknown:3,spent:25,spenders:1},members,asOf:now,from:now-1000,to:now};
  let next=()=>Promise.resolve(payload);
  const extract=name=>{const i=src.indexOf('function '+name+'('),j=src.indexOf('\nfunction ',i+1);return src.slice(i,j)+'\n'};
  const helpers=['fsToolbar','fsVisualTrack','fsPlayerSummary','fsRememberRow','fsMoreRows','fsDebouncedSearch','loadingState','fsVisualBars'].map(extract).join('\n');
@@ -82,7 +84,13 @@ test('stacking readiness renders compact rows, preserves expanded members and re
  const list=all.find(el=>el.className.split(' ').includes('fs-stacking-members'));
  const controls=all.find(el=>el.className==='fs-stacking-controls');
  assert.equal(controls.hidden,false);
- assert.deepEqual(list.children.map(el=>el.dataset.player),['2','1','3']);
+ assert.deepEqual(list.children.map(el=>el.dataset.player),['2','1','4','3','5']);
+ assert.ok(all.some(el=>el.textContent==='Live energy: 1250 E (2 members)'));
+ assert.ok(all.some(el=>el.textContent==='Last seen energy: 750 E (2 members; historical only)'));
+ for(const [label,ids] of [['Last seen (2)',['4','5']],['No reading (1)',['3']],['Live energy (2)',['2','1']],['Readiness unknown (3)',['4','3','5']]]){
+  all.find(el=>el.tag==='button'&&el.textContent===label).action();assert.deepEqual(list.children.map(el=>el.dataset.player),ids);
+ }
+ all.find(el=>el.tag==='button'&&el.textContent==='All (5)').action();
  assert.equal(list.children.every(el=>el.tag==='details'&&!el.open),true);
  assert.equal(list.children[0].children[0].tag,'summary');
  list.children[0].open=true;
