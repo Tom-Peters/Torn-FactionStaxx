@@ -1520,19 +1520,20 @@ function fsTornResponseTTL(url){
 }
 async function fsReadTornUrl(url,apiKey=PDA_KEY){
  const key=apiKey+'|'+url,ttl=fsTornResponseTTL(url),now=Date.now(),cached=fsTornResponseCache.get(key);
- if(ttl&&cached&&now-cached.at<ttl){if(typeof fsApiMetric==='function')fsApiMetric('Torn','cached');return JSON.parse(cached.body);}
+ if(ttl&&cached&&Number.isFinite(cached.at)&&cached.at<=now&&now-cached.at<ttl){if(typeof fsApiMetric==='function')fsApiMetric('Torn','cached');return JSON.parse(cached.body);}
  if(fsTornPending.has(key)){if(typeof fsApiMetric==='function')fsApiMetric('Torn','shared');return JSON.parse(JSON.stringify(await fsTornPending.get(key)));}
 
  const priority=/\/v2\/user\/(?:basic|faction|bars|cooldowns)(?:\?|$)|\/v2\/faction\/\d+\/(?:chain|members|rankedwars)(?:\?|$)/.test(url);
  // Publish the pending promise before the asynchronous budget reservation.
+ let dispatched=false;
  const task=(async()=>{
   try{fsTornGuard();await staxxReserveTorn(priority);}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
-  if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
+  dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
   const requestedAt=Date.now(),body=await fsFetchTornUrl(url,apiKey,priority);
   return fsTornStampRoster(url,body,requestedAt);
  })();
  fsTornPending.set(key,task);
- try{const body=await task;if(ttl){const encoded=JSON.stringify(body);if(encoded.length<=500000){fsTornResponseCache.set(key,{at:Date.now(),body:encoded});while(fsTornResponseCache.size>64)fsTornResponseCache.delete(fsTornResponseCache.keys().next().value);}}return body;}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','failed');throw e;}finally{if(fsTornPending.get(key)===task)fsTornPending.delete(key)}
+ try{const body=await task;if(ttl){const encoded=JSON.stringify(body);if(encoded.length<=500000){fsTornResponseCache.set(key,{at:Date.now(),body:encoded});while(fsTornResponseCache.size>64)fsTornResponseCache.delete(fsTornResponseCache.keys().next().value);}}return body;}catch(e){if(dispatched&&typeof fsApiMetric==='function')fsApiMetric('Torn','failed');throw e;}finally{if(fsTornPending.get(key)===task)fsTornPending.delete(key)}
 }
 function fsTornStampRoster(url,body,requestedAt){
  if(!/^https:\/\/api\.torn\.com\/v2\/faction\/\d+\/members$/.test(url)||!body?.members)return body;
@@ -14546,7 +14547,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  async function fsReadWarRoster(id,live){
   const w=verified?.war,owner=identity?.id,key=PDA_KEY;
   const fallback=()=>{if(!live())throw Error('War context changed');return fsOfficialFactionRead(id,'members');};
-  if(!live()||!validId(owner)||!validId(w?.warId)||!validId(id)||!validApiKey(key)||typeof GM_getValue!=='function'||typeof GM_setValue!=='function')return fallback();
+  if(!live()||!validId(owner)||!validId(w?.warId)||!validId(id)||id!==faction&&id!==w.opponentId||!validApiKey(key)||typeof GM_getValue!=='function'||typeof GM_setValue!=='function')return fallback();
   const locks=fsTornBrowserLocks();
   if(!locks)return fallback();
   let scope;try{
