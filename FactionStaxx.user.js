@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.40
+// @version      0.7.41
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.41: Preserve historical stacking bars and live countdown to last observed drug deadline.
 // Release 0.7.40: Faction Xanax supply comparison with withdrawals and returns.
 // Release 0.7.39: Seven-day energy generation and captured spending comparison.
 // Release 0.7.38: Phase-aware Xanax targets, refill consistency and absence-aware reviews.
@@ -92,7 +93,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.40';
+const fsVersion='0.7.41';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1221,6 +1222,8 @@ const resourceConsentFor=id=>{try{return validId(id)&&consentFor(id)&&localStora
 const resourceSharing=button('Enable resource sharing',sharingControls,()=>void toggleResourceSharing());resourceSharing.hidden=true;
 const stackingEnergyConsentFor=id=>{try{return resourceConsentFor(id)&&localStorage.getItem('factionstaxx-stacking-energy-consent-'+id)==='1'}catch{return false}};
 const stackingEnergySharing=button('Enable 24h last seen energy',sharingControls,()=>void toggleStackingEnergySharing());stackingEnergySharing.hidden=true;
+const stackingDrugConsentFor=id=>{try{return resourceConsentFor(id)&&localStorage.getItem('factionstaxx-stacking-drug-consent-'+id)==='1'}catch{return false}};
+const stackingDrugSharing=button('Enable 24h last seen drug cooldown',sharingControls,()=>void toggleStackingDrugSharing());stackingDrugSharing.hidden=true;
 const activitySharing=button('Disable activity sharing',sharingControls,()=>void toggleActivitySharing());activitySharing.hidden=true;
 const preferenceBox=make('details',null,identityBox,'fs-settings-section fs-member-detail');make('summary','Dashboard preferences',preferenceBox);
 const preferences=[['alerts','Actionable in-app alerts'],['autoRefresh','Automatic activity refresh'],['resources','Show live resource card'],['timeline','Show activity timeline'],['extraActivity','Show detailed activity tiles'],['tomorrow','Show tomorrow briefing']];
@@ -1239,7 +1242,7 @@ async function toggleActivitySharing(){
  if(enabled){try{await v3('activity','PUT',auth,{});activityNotice.textContent='Activity sharing off. Server deletion confirmed.'}catch{activityNotice.textContent='Activity sharing off locally; server deletion not confirmed.'}}
  else{activityNotice.textContent='Activity sharing on. Awaiting server collection.';void recognize(true)}
 }
-let resourceShareMessage=make('p','Live resource sharing is on by default for connected members. Authorised leadership can see the latest energy, nerve, happiness and drug cooldown when server collection is enabled. Disable sharing here at any time.',identityBox,'sx-caption');resourceShareMessage.hidden=true;const stackingEnergyNotice=make('p','Optional: allow authorised war leadership to see your last recorded energy for up to 24 hours. Only the latest energy and its timestamp are kept; other resource visibility remains one hour.',identityBox,'sx-caption');sharingSection.append(resourceShareMessage,stackingEnergyNotice,activityNotice);sharingSection.hidden=true;
+let resourceShareMessage=make('p','Live resource sharing is on by default for connected members. Authorised leadership can see the latest energy, nerve, happiness and drug cooldown when server collection is enabled. Disable sharing here at any time.',identityBox,'sx-caption');resourceShareMessage.hidden=true;const stackingEnergyNotice=make('p','Optional: allow authorised war leadership to see your last recorded energy for up to 24 hours. Only the latest energy and its timestamp are kept; other resource visibility remains one hour.',identityBox,'sx-caption');const stackingDrugNotice=make('p','Optional: allow authorised war leadership to see your last observed drug cooldown deadline for up to 24 hours. It is not proof of current drug readiness.',identityBox,'sx-caption');sharingSection.append(resourceShareMessage,stackingEnergyNotice,stackingDrugNotice,activityNotice);sharingSection.hidden=true;
 const sharingNotice=make('div',null,panel,'fs-sharing-notice');sharingNotice.hidden=true;
 make('span','Live resources and recognised activity sharing default to on. Review or opt out in settings.',sharingNotice,'sx-caption');
 button('Settings',sharingNotice,()=>{if(fsUiAllowed('@settings'))void fsUiGo({key:'@settings'});else{showAccountSettings(true);identityBox.scrollIntoView({block:'nearest'});}});
@@ -1268,11 +1271,20 @@ async function toggleStackingEnergySharing(){
  if(enabled){try{await v3('stacking-energy','PUT',auth,{});stackingEnergyNotice.textContent='24-hour energy sharing off. Extended observation removed.';}catch{stackingEnergyNotice.textContent='24-hour energy sharing off locally; server removal not confirmed. The next sync will retry.';}}
  else{stackingEnergyNotice.textContent='24-hour energy sharing enabled; awaiting server sync.';lastSessionAttempt=0;void recognize(true);}
 }
+async function toggleStackingDrugSharing(){
+ if(!identity?.member||!session?.token||!resourceConsentFor(identity.id))return;
+ const id=identity.id,auth=session.token,enabled=stackingDrugConsentFor(id);
+ if(!enabled&&!confirm('Share your last observed drug cooldown deadline and original observation time with authorised war leadership for up to 24 hours? Other resource retention is unchanged. You can disable this at any time.'))return;
+ try{localStorage.setItem('factionstaxx-stacking-drug-consent-'+id,enabled?'0':'1')}catch{return}
+ drawIdentity();
+ if(enabled){try{await v3('stacking-drug','PUT',auth,{});stackingDrugNotice.textContent='Extended drug cooldown sharing off. Server observation removed.';}catch{stackingDrugNotice.textContent='Extended sharing off locally; server removal not confirmed. Next sync will retry.';}}
+ else{stackingDrugNotice.textContent='Extended drug cooldown sharing enabled; awaiting server sync.';lastSessionAttempt=0;void recognize(true);}
+}
 async function toggleResourceSharing(){
  if(!identity?.member||!session?.token)return;
  const id=identity.id,enabled=resourceConsentFor(id),auth=session.token;
  if(!enabled&&!confirm('Share your latest energy, nerve, happiness and drug cooldown with authorised faction leadership? The server reads Torn directly, stores only the latest snapshot for up to one hour of visibility, and never stores your API key. You can switch sharing off here.'))return;
- try{localStorage.setItem('factionstaxx-resource-consent-'+id,enabled?'0':'1');if(enabled)localStorage.setItem('factionstaxx-stacking-energy-consent-'+id,'0')}catch{return}
+ try{localStorage.setItem('factionstaxx-resource-consent-'+id,enabled?'0':'1');if(enabled){localStorage.setItem('factionstaxx-stacking-energy-consent-'+id,'0');localStorage.setItem('factionstaxx-stacking-drug-consent-'+id,'0')}}catch{return}
  resourceShareMessage.hidden=false;resourceShareMessage.textContent=enabled?'Removing server snapshot\u2026':'Sharing enabled; waiting for verified server sync.';
  drawIdentity();
  if(enabled){try{await v3('resources','PUT',auth,{});resourceShareMessage.textContent='Sharing disabled; server snapshot removed.'}catch{resourceShareMessage.textContent='Sharing disabled locally; server deletion not confirmed.'}}
@@ -1408,7 +1420,7 @@ function drawIdentity(){
  connectButton.hidden=!identity?.member||!!verified||connecting;
  signOut.hidden=!identity?.member||!consentFor(identity.id);
  fsPaintIdentityCooldown();
- resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';stackingEnergySharing.hidden=resourceSharing.hidden||!resourceConsentFor(identity?.id);stackingEnergySharing.textContent=stackingEnergyConsentFor(identity?.id)?'Disable 24h last seen energy':'Enable 24h last seen energy';stackingEnergySharing.dataset.sharing=stackingEnergyConsentFor(identity?.id)?'on':'off';stackingEnergyNotice.hidden=resourceSharing.hidden;activitySharing.hidden=resourceSharing.hidden;sharingSection.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';for(const [control,enabled] of [[resourceSharing,resourceConsentFor(identity?.id)],[activitySharing,activityConsentFor(identity?.id)]]){control.dataset.sharing=enabled?'on':'off';control.title=enabled?'Sharing enabled locally; select to disable':'Sharing disabled locally; select to enable'}refreshSharingNotice();refreshAdoptionNotice();refreshPreferences();
+ resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';stackingEnergySharing.hidden=resourceSharing.hidden||!resourceConsentFor(identity?.id);stackingEnergySharing.textContent=stackingEnergyConsentFor(identity?.id)?'Disable 24h last seen energy':'Enable 24h last seen energy';stackingEnergySharing.dataset.sharing=stackingEnergyConsentFor(identity?.id)?'on':'off';stackingEnergyNotice.hidden=resourceSharing.hidden;stackingDrugNotice.hidden=resourceSharing.hidden;stackingDrugSharing.hidden=resourceSharing.hidden||!resourceConsentFor(identity?.id);stackingDrugSharing.textContent=stackingDrugConsentFor(identity?.id)?'Disable 24h last seen drug cooldown':'Enable 24h last seen drug cooldown';stackingDrugSharing.dataset.sharing=stackingDrugConsentFor(identity?.id)?'on':'off';activitySharing.hidden=resourceSharing.hidden;sharingSection.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';for(const [control,enabled] of [[resourceSharing,resourceConsentFor(identity?.id)],[activitySharing,activityConsentFor(identity?.id)]]){control.dataset.sharing=enabled?'on':'off';control.title=enabled?'Sharing enabled locally; select to disable':'Sharing disabled locally; select to enable'}refreshSharingNotice();refreshAdoptionNotice();refreshPreferences();
 }
 function invalidateConnection(){setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
 async function recognize(force=false){
@@ -1542,7 +1554,7 @@ async function connect(force=false){
     else if((overdue||liveResourceDue||gymDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
    }
   }
-  if(!d){fsTornGuard();lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
+  if(!d){fsTornGuard();lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
   if(!live())return;
   if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
   const previous=verified,previousToken=oldSessionToken;const phaseChanged=warMode(previous?.war)!==warMode(d.war)||previous?.war?.warId!==d.war?.warId;
@@ -6199,6 +6211,8 @@ function renderStackingCommand(parent){
  const filters=make('div',null,controls,'sx-tabs');
  const prefs=fsViewState('war-stacking',()=>({filter:'all',query:'',expanded:new Set(),limit:25}));let filter=prefs.filter,query=prefs.query,data=null,last=0,busy=false,limit=prefs.limit;
  const expanded=prefs.expanded;
+ const cooldownLabels=[];
+ function paintCooldowns(){const now=Date.now();for(const c of cooldownLabels){const stale=c.stale||now-c.at>900000,expired=c.expires!==null&&now>c.expires;const label=expired?'Unknown':!Number.isFinite(c.ready)?'Unknown':c.ready<=now?(stale?'Expected ready':'Ready'):warTime(c.ready,now);const prefix=stale&&!expired&&Number.isFinite(c.ready)?'Last seen · ':'';c.summary.textContent=c.energyPrefix+'Drug: '+prefix+label;c.summary.dataset.tone=expired||!Number.isFinite(c.ready)?'unknown':stale?'warn':c.ready<=now?'good':'warn';c.detail.textContent=prefix+label;}}
  const filterButtons=[];
  const filterLabels={all:'All',risk:'At risk',spent:'Spent E',ready:'Ready',unknown:'Readiness unknown',live:'Live energy',lastSeen:'Last seen',noEnergy:'No reading'};
  for(const [id,label] of Object.entries(filterLabels)){
@@ -6212,7 +6226,7 @@ function renderStackingCommand(parent){
  function draw(){
   if(!live())return;
   for(const el of list.querySelectorAll('details[data-player]')){const id=Number(el.dataset.player);if(el.open)expanded.add(id);else expanded.delete(id);}
-  list.replaceChildren();controls.hidden=!data?.summary;
+  list.replaceChildren();cooldownLabels.length=0;controls.hidden=!data?.summary;
   if(!data?.summary)return;
   const total=data.summary,target=data.energyTarget??1000;
   const hasLive=m=>Number.isFinite(m.energy)&&m.energy>=0;
@@ -6226,9 +6240,11 @@ function renderStackingCommand(parent){
   energyLine.textContent='Live energy: '+(liveCount?fmt(data.members.filter(hasLive).reduce((n,m)=>n+m.energy,0))+' E':'—')+' ('+liveCount+' members)';lastSeenLine.textContent='Last seen energy: '+(lastMembers.length?fmt(lastMembers.reduce((n,m)=>n+m.lastSeenEnergy,0))+' E':'—')+' ('+lastMembers.length+' members; historical only)';spentLine.textContent='Captured spent: '+(total.spent===null?'Unknown':fmt(total.spent)+' E+');
   attention.textContent=total.atRisk?total.atRisk+' need stacking / cooldown review'+(total.unknown?' | '+total.unknown+' unknown':''):total.unknown?total.unknown+' unknown readiness | No known risk flagged':total.members&&total.ready===total.members?'All observed members ready':'Review readiness before war';
   attention.dataset.tone=total.atRisk?'warn':total.unknown?'warn':total.members&&total.ready===total.members?'good':'neutral';
-  progress.value=target===0&&total.known?1:total.known?data.members.reduce((n,m)=>n+(Number.isFinite(m.energy)?Math.min(target,m.energy):0),0)/(Math.max(1,target)*total.known):0;
-  progress.hidden=!total.known;
-  coverage.textContent='Stacking progress: live readings only. Last seen energy is not included.';
+  const observed=data.members.filter(m=>hasLive(m)||hasLast(m));
+  progress.value=target===0&&observed.length?1:observed.length?observed.reduce((n,m)=>n+Math.min(target,hasLive(m)?m.energy:m.lastSeenEnergy),0)/(Math.max(1,target)*observed.length):0;
+  progress.hidden=!observed.length;progress.style.accentColor=lastMembers.length?'#fbbf24':'#38bdf8';
+  progress.setAttribute('aria-label','Observed faction stacking progress, including last seen energy');
+  coverage.textContent='Stacking progress: '+liveCount+' live / '+lastMembers.length+' last seen. Amber includes historical readings; readiness totals remain live only.';
   readinessChart.replaceChildren();fsVisualBars(readinessChart,'Readiness indicators',[['Ready',total.ready,'#4ade80'],['Fully stacked',total.fullyStacked,'#38bdf8'],['At risk / tight',total.atRisk,'#fbbf24'],['Unknown',total.unknown,'#94a3b8']],String,total.members);make('small','Indicators may overlap; bars use the observed roster as denominator.',readinessChart,'sx-caption');coverageChart.replaceChildren();fsVisualBars(coverageChart,'Energy reading coverage',[['Live energy',liveCount,'#38bdf8'],['Last seen energy',lastMembers.length,'#fbbf24'],['No reading available',noEnergyCount,'#94a3b8']],String,total.members);make('small','These groups are separate. No reading may mean expired, not shared or never captured.',coverageChart,'sx-caption');
   const priorities={at_risk:0,tight:1,ready:2,stacked:3,on_track:4,unknown:5};
   const labels={at_risk:'At risk',tight:'Tight cooldown',unknown:'Unknown',on_track:'On track',stacked:'Stacked / cooldown',ready:'Ready'};
@@ -6237,27 +6253,28 @@ function renderStackingCommand(parent){
   prefs.filter=filter;prefs.query=query;prefs.limit=limit;resultCount.textContent=rows.length+' of '+total.members+' members';
   for(const m of rows.slice(0,limit)){
    const card=make('details',null,list,'sx-card fs-stacking-member fs-scan-player');card.dataset.scanState=m.status||'unknown';card.style.setProperty('--fs-scan-colour',colors[m.status]||colors.unknown);fsRememberRow(card,m.id,expanded);
-   const drug=Number.isFinite(m.drugReadyAt)?m.drugReadyAt<=Date.now()?'Ready':warTime(m.drugReadyAt):'Unknown';
+   const drugReady=Number.isFinite(m.drugReadyAt)?m.drugReadyAt:m.lastSeenDrugReadyAt,drugAt=m.lastSeenDrugAt??m.resourceAt,drugStale=!Number.isFinite(m.drugReadyAt),drug=Number.isFinite(drugReady)?(drugStale?'Last seen · ':'')+(drugReady<=Date.now()?(drugStale?'Expected ready':'Ready'):warTime(drugReady)):'Unknown';
    card.classList.add('fs-player-card');
    const freshEnergy=hasLive(m),lastSeenEnergy=hasLast(m),energyLabel=freshEnergy?fmt(m.energy)+' / '+target+' E':lastSeenEnergy?'Last seen: '+fmt(m.lastSeenEnergy)+' / '+target+' E':'Energy unknown';
    const top=fsPlayerSummary(card,String(m.name||m.id),m.status==='unknown'&&lastSeenEnergy?'Needs refresh':labels[m.status]||'Unknown',energyLabel,(lastSeenEnergy?'Seen '+stamp(m.lastSeenEnergyAt)+' | ':'')+'Drug: '+drug,m.status==='at_risk'?'danger':m.status==='tight'?'warn':m.status==='ready'?'good':m.status==='unknown'?'unknown':'neutral');top.classList.add('fs-stacking-row');
    const state=top.querySelector('.fs-player-status');state.style.color=colors[m.status]||colors.unknown;
    const stat=top.querySelector('.fs-war-roster-stat');stat.querySelector('strong').dataset.known=String(freshEnergy||lastSeenEnergy);
    if(lastSeenEnergy)stat.querySelector('strong').style.color='#fbbf24';
-   stat.querySelector('small').dataset.tone=Number.isFinite(m.drugReadyAt)?m.drugReadyAt<=Date.now()?'good':'warn':'unknown';
+   const drugLabel=stat.querySelector('small');drugLabel.dataset.tone=Number.isFinite(drugReady)?drugStale?'warn':drugReady<=Date.now()?'good':'warn':'unknown';
    if(Number.isFinite(m.spent)&&m.spent>0){const spent=make('small',fmt(m.spent)+' E+ spent',top.querySelector('.fs-war-roster-identity'),'fs-scan-spent');spent.style.color='#fbbf24';}
-   if(Number.isFinite(m.energy)){const line=make('span',null,stat,'fs-scan-mini-track');fsVisualTrack(line,m.energy,Math.max(1,target),colors[m.status]||colors.unknown);}
-   const bar=make('progress',null,card);bar.max=Math.max(1,target);bar.value=target===0?1:Math.min(target,m.energy??0);bar.hidden=!Number.isFinite(m.energy);bar.style.cssText='width:100%;accent-color:'+state.style.color;bar.setAttribute('aria-label','Member stacking progress');
+   const displayEnergy=freshEnergy?m.energy:lastSeenEnergy?m.lastSeenEnergy:null,barColor=lastSeenEnergy?'#fbbf24':colors[m.status]||colors.unknown;
+   if(Number.isFinite(displayEnergy)){const line=make('span',null,stat,'fs-scan-mini-track');fsVisualTrack(line,displayEnergy,Math.max(1,target),barColor);}
+   const bar=make('progress',null,card);bar.max=Math.max(1,target);bar.value=target===0?1:Math.min(target,displayEnergy??0);bar.hidden=!Number.isFinite(displayEnergy);bar.style.cssText='width:100%;accent-color:'+barColor;bar.setAttribute('aria-label',lastSeenEnergy?'Last seen stacking progress':'Member stacking progress');
    const tiles=make('div',null,card,'fs-stacking-grid');
-   const tile=(label,value)=>{const t=make('div',null,tiles);make('small',label,t,'sx-caption');make('strong',value,t);};
-   tile(lastSeenEnergy?'Last seen energy':'Energy',freshEnergy?fmt(m.energy)+' / '+target:lastSeenEnergy?fmt(m.lastSeenEnergy)+' / '+target:'Unknown');if(lastSeenEnergy)tile('Energy observed',stamp(m.lastSeenEnergyAt));tile('Drug CD',drug);tile('Xanax needed',m.doses===null?'Unknown':String(m.doses));
+   const tile=(label,value)=>{const t=make('div',null,tiles);make('small',label,t,'sx-caption');return make('strong',value,t);};
+   tile(lastSeenEnergy?'Last seen energy':'Energy',freshEnergy?fmt(m.energy)+' / '+target:lastSeenEnergy?fmt(m.lastSeenEnergy)+' / '+target:'Unknown');if(lastSeenEnergy)tile('Energy observed',stamp(m.lastSeenEnergyAt));const drugDetail=tile('Drug CD',drug);if(Number.isFinite(drugReady)&&Number.isFinite(drugAt)){cooldownLabels.push({summary:drugLabel,detail:drugDetail,ready:drugReady,at:drugAt,stale:drugStale,expires:Number.isFinite(m.lastSeenDrugExpiresAt)?m.lastSeenDrugExpiresAt:drugAt+3600000,energyPrefix:lastSeenEnergy?'Seen '+stamp(m.lastSeenEnergyAt)+' | ':''});if(drugStale)tile('Cooldown observed',stamp(drugAt));}tile('Xanax needed',m.doses===null?'Unknown':String(m.doses));
    tile('Gym E',m.gym?.energy==null?'Unknown':fmt(m.gym.energy)+'+');tile('Attack E',m.attack?.energy==null?'Unknown':fmt(m.attack.energy)+'+');tile('Captured E',m.spent==null?'Unknown':fmt(m.spent)+'+');
    if(Number.isFinite(m.cooldownClearBy))make('p','Estimated cooldown clear: '+stamp(m.cooldownClearBy),card,'sx-caption');
    if(m.attack?.missing>0)make('p',m.attack.missing+' attack logs without recorded energy.',card,'sx-caption');
    make('p',(m.resourceState==='stale'?'Resource data stale':m.resourceState==='fresh'?'Resources observed '+stamp(m.resourceAt):'No shared resource data')+' | Activity: '+(m.activityAt?stamp(m.activityAt):'Unknown'),card,'sx-caption');
    link('Torn profile','profiles.php?XID='+m.id,card);
   }
-  fsMoreRows(list,rows.length,limit,()=>{limit+=25;draw();});
+  paintCooldowns();fsMoreRows(list,rows.length,limit,()=>{limit+=25;draw();});
   if(!rows.length)make('p','No members match this filter.',list,'sx-caption');
  }
  async function load(){
@@ -6272,8 +6289,8 @@ function renderStackingCommand(parent){
   finally{busy=false;refresh.disabled=false;}
  }
  const method=make('details',null,box,'sx-card');make('summary','How readiness is calculated',method);
- make('p','Last seen energy is a historical reading, not live readiness; it is excluded from current totals and forecasts. Unknown does not mean zero. Captured gym and attack energy are minimums, not complete totals. Forecast assumes 250 E per Xanax, 6-8 hour cooldowns, no overdoses or passive gains.',method,'sx-caption');
- warReadinessView={tick:()=>{if(live()&&Date.now()-last>=60000)void load();}};
+ make('p','Amber stacking bars show historical energy and do not count as live readiness. Last seen cooldown counts down to its observed deadline; expected ready is not verified ready. Historical readings are excluded from live forecasts. Unknown does not mean zero. Captured gym and attack energy are minimums, not complete totals. Forecast assumes 250 E per Xanax, 6-8 hour cooldowns, no overdoses or passive gains.',method,'sx-caption');
+ warReadinessView={tick:()=>{if(live()){paintCooldowns();if(Date.now()-last>=60000)void load();}}};
  void load();
 }
 function renderWarProtection(parent,data){
