@@ -13857,7 +13857,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsFFCheckedAt(data,now){const at=data?.checkedAt;return Number.isFinite(at)&&at>=data.at&&at<=now?at:0;}
  function fsFFNeedsRefresh(id,data,now){
   if(!fsFFDeviceValid(id,data,now))return true;
-  if(data.ff==null&&data.total==null)return now-data.at>=fsFFEmptyRetryMs;
+  if(data.ff==null&&data.total==null)return now-data.at>=fsFFDeviceRefreshMs;
   if(now-data.at<fsFFDeviceRefreshMs)return false;
   const checkedAt=fsFFCheckedAt(data,now);return !checkedAt||now-checkedAt>=fsFFEmptyRetryMs;
  }
