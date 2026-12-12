@@ -1520,7 +1520,7 @@ function fsDashboardReadTTL(route){
  if(['resource-report','oc-report','leaderboard','development'].includes(path))return 15000;
  return 0;
 }
-function fsDashboardReadScope(auth){return session?.token===auth&&session.expires>Date.now()&&verified?.id===identity?.id&&Array.isArray(verified?.permissions)?accessSignature(verified):'';}
+function fsDashboardReadScope(auth){return session?.token&&session.token===auth&&session.expires>Date.now()&&verified?.id===identity?.id&&Array.isArray(verified?.permissions)?accessSignature(verified):'';}
 async function v3(route,method='GET',auth=session?.token,body=null){
  if(method!=='GET'){clearPageCache();try{return await v3Request(route,method,auth,body)}finally{clearPageCache()}}
  const key=auth+'|'+route,scope=fsDashboardReadScope(auth),ttl=fsDashboardReadTTL(route),now=Date.now(),entry=dashboardReads.get(key);
@@ -11758,6 +11758,10 @@ function fetchFeatureCached(k,route,auth){
  return task;
 }
 function backgroundFeatureCheck(k,route,auth){
+ // A very recent verified dashboard read needs no second immediate request.
+ // Persisted snapshots still receive a fresh access check on first display.
+ const entry=featureCache.get(featureCacheKey(k,route));
+ if(entry&&entry.auth===auth&&entry.signature===accessSignature(verified)&&Date.now()>=entry.at&&Date.now()-entry.at<10000)return Promise.resolve();
  const revision=featureCacheRevision;
  return fetchFeatureCached(k,route,auth).then(({me})=>{
   if(session?.token!==auth||revision!==featureCacheRevision)return;
