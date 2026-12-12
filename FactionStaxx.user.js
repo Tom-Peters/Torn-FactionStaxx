@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.61
+// @version      0.7.62
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.62: Coalesce overlapping FFScouter estimate batches across features.
 // Release 0.7.61: Split hospital clock updates from full tactical roster processing.
 // Release 0.7.60: Patch native war chips and country headings in place.
 // Release 0.7.59: Separate last-action freshness from country and travel history.
@@ -113,7 +114,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.61';
+const fsVersion='0.7.62';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -13841,17 +13842,36 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    catch(e){if(e?.status===429||e?.apiCode===20)fsFFWriteCooldown(scope,Math.max(fsFFReadCooldown(scope),Date.now()+Math.max(60,e.retryAfter||300)*1000));throw e;}
   })();fsFFRequestPending.set(cacheKey,task);try{return await task;}finally{fsFFRequestPending.delete(cacheKey);}
  }
+ // One estimate batch per scope, shared by badges and manual scouting.
+ const fsFFEstimateBatches=new Map();
+ async function fsFFCoalesceEstimates(scope,targets,missing,load,live){
+  const attempted=new Set();
+  for(;;){
+   if(!live())throw Error('Invalid FFScouter response');
+   const active=fsFFEstimateBatches.get(scope);
+   if(active){for(const id of active.ids)attempted.add(id);await active.task;continue;}
+   const needed=targets.filter(id=>!attempted.has(id)&&missing(id));
+   if(!needed.length)return;
+   const entry={ids:needed,task:Promise.resolve().then(()=>{if(!live())throw Error('Invalid FFScouter response');return load(needed);})};
+   fsFFEstimateBatches.set(scope,entry);
+   try{await entry.task;return;}finally{if(fsFFEstimateBatches.get(scope)===entry)fsFFEstimateBatches.delete(scope);}
+  }
+ }
  async function fsFFReadEstimates(key,ids){
-  const scope=fsFFRequestScope(key);fsFFDeviceLoad();
-  if(!scope||scope!==fsFFDeviceScope)throw Error('Invalid FFScouter response');
-  const now=Date.now(),targets=[...new Set(ids.filter(fsCombatTarget))].slice(0,205),needed=targets.filter(id=>{const v=fsFFCache.get(id);return !v||now-v.at>=fsFFDeviceRefreshMs;});
-  if(needed.length){
-   try{const rows=await fsFFRequest('get-stats?'+new URLSearchParams({key,targets:needed.slice().sort((a,b)=>a-b).join(',')}));
-    if(fsFFRequestScope(fsFFKey())!==scope||!fsCombatAllowed()||!fsCombatPref('ff'))throw Error('Invalid FFScouter response');
+  const scope=fsFFRequestScope(key),epoch=fsCombatEpoch;fsFFDeviceLoad();
+  const live=()=>scope&&scope===fsFFDeviceScope&&fsFFRequestScope(fsFFKey())===scope&&fsCombatEpoch===epoch&&fsCombatAllowed()&&fsCombatPref('ff');
+  if(!live())throw Error('Invalid FFScouter response');
+  const targets=[...new Set(ids.filter(fsCombatTarget))].slice(0,205);
+  const missing=id=>{const v=fsFFCache.get(id);return !v||Date.now()-v.at>=fsFFDeviceRefreshMs;};
+  try{
+   await fsFFCoalesceEstimates(scope+':'+epoch,targets,missing,async needed=>{
+    const rows=await fsFFRequest('get-stats?'+new URLSearchParams({key,targets:needed.slice().sort((a,b)=>a-b).join(',')}));
+    if(!live())throw Error('Invalid FFScouter response');
     for(const [id,data] of fsParseCombatFF(rows,needed,Date.now())){const previous=fsFFCache.get(id);if(data.total!==null||data.ff!==null||!previous)fsFFCache.set(id,data);}
     while(fsFFCache.size>fsFFDeviceLimit)fsFFCache.delete(fsFFCache.keys().next().value);fsFFDeviceSave();
-   }catch(e){if(!targets.some(id=>fsFFEstimate(id)))throw e;fsFFNext=Math.max(fsFFNext,Date.now()+Math.max(300,e.retryAfter||0)*1000);fsFFError=fsFFSafeError(e);}
-  }
+   },live);
+  }catch(e){if(!live()||!targets.some(id=>fsFFEstimate(id)))throw e;fsFFNext=Math.max(fsFFNext,Date.now()+Math.max(300,e.retryAfter||0)*1000);fsFFError=fsFFSafeError(e);}
+  if(!live())throw Error('Invalid FFScouter response');
   return new Map(targets.map(id=>[id,fsFFEstimate(id)]).filter(([,v])=>v));
  }
  async function fsFetchCombatFF(ids){
