@@ -109,3 +109,26 @@ test('phase-aware roster polling keeps active war page responsive and reduces ba
  assert.equal(interval('war',true),30000);assert.equal(interval('war',false),120000);
  assert.equal(interval('stacking',true),60000);assert.equal(interval('preparing',true),120000);
 });
+
+test('roster-derived ETA survives loss of worker data and keeps its provenance',()=>{
+ const state={flights:new Map()};let saves=0;
+ const code=part('const fsCountryPatterns=','function fsClearCountryHeadings(')+part('function fsNativeArrivalWindow(','function fsNativeArrival(')+part('function fsWarDisplayFlights(','function fsWarDisplayPlayer(')+part('function fsWarDisplayArrival(','function fsEffectiveEnemyRoster(');
+ const api=new Function('fsWarDisplayState','fsWarDisplaySave','fsWarFlightDisplayMax','validId',code+'return {save:fsWarDisplayFlights,read:fsWarDisplayArrival}')( ()=>state,()=>saves++,6*3600000,id=>Number.isSafeInteger(id)&&id>0);
+ state.key='1:2:3:4';
+ const travel={status:'away',destination:'Japan'};
+ const inferred={at:now-60000,earliest:now+60000,latest:now+180000,source:'roster'};
+ api.save([[1,{destination:'Japan',inferredArrival:inferred}]],now);
+ assert.equal(saves,1);
+ const restored=api.read(1,travel,null,now+1000,'away');
+ assert.equal(restored.inferredFlight,true);assert.equal(restored.cachedFlight,true);assert.equal(restored.arrival.latest,inferred.latest);
+ const confirmed={at:inferred.at,earliest:now+90000,latest:now+120000};
+ api.save([[1,{destination:'Japan',arrival:confirmed}]],now);
+ assert.equal(api.read(1,travel,null,now,'away').inferredFlight,false);
+ api.save([[1,{destination:'Japan',inferredArrival:{...inferred,at:now}}]],now);
+ assert.equal(api.read(1,travel,null,now,'away').arrival.latest,confirmed.latest);
+ const later={at:now+130000,earliest:now+180000,latest:now+240000,source:'roster'};
+ api.save([[1,{destination:'Japan',inferredArrival:later}]],now+130000);
+ assert.equal(api.read(1,travel,null,now+130000,'away').inferredFlight,true);
+ assert.equal(api.read(1,{status:'away',destination:'Canada'},null,now+130000,'away'),null);
+ assert.equal(state.flights.size,0);
+});
