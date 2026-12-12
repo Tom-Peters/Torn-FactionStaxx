@@ -64,3 +64,18 @@ test('explicit native travel destination overrides conflicting cached location; 
 test('official roster observation times are attached once at ingestion, never on repaint',()=>{
  assert.equal((src.match(/for\(const p of parsed\.values\(\)\)p\.observedAt=item\.observedAt/g)||[]).length,2);
 });
+
+test('member-safe roster cache can warm away from the war page and immediately after verification',()=>{
+ const poll=part('async function fsPollNativeMember(','function fsNativeEnemyKey(');
+ assert.match(poll,/now-fsNativeMember.at<60000/);
+ assert.doesNotMatch(poll,/location\.hash|querySelector\('\.faction-war/);
+ assert.match(poll,/fsWarDisplayObserve\('roster'/);
+ assert.match(src,/updateBriefingNotice\(\);\s*\/\/ Hydrate cached native war rows[^\n]*\n\s*fsQueueLiveTacticalRefresh\(\);void fsPollNativeMember\(\);/);
+});
+test('war list measures FFScouter visibility only after row writes and country grouping',()=>{
+ const paint=part('function fsSyncNativeCombat(','function fsSyncChainBubble(');
+ assert.match(paint,/ffCandidates\.push\(\[id,row\]\)/);
+ assert.ok(paint.indexOf('fsGroupNativeCountries(')<paint.indexOf('for(const [id,row] of ffCandidates)'));
+ assert.ok(paint.indexOf('for(const [id,row] of ffCandidates)')<paint.indexOf('void fsFetchCombatFF(visibleIds)'));
+ assert.equal((paint.match(/row\.getBoundingClientRect\(\)/g)||[]).length,1);
+});
