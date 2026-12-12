@@ -162,3 +162,24 @@ test('CoreStaxx telemetry records real reuse and does not count joined failure t
  const c=api('me'),d=api('me');reject(Error('offline'));await Promise.allSettled([c,d]);
  assert.deepEqual(events.map(x=>x[1]),['dispatched','shared','cached','dispatched','shared','failed']);
 });
+
+test('rolling API history survives same-tab reload, expires minute buckets and separates player counts',()=>{
+ const code=src.slice(src.indexOf('function fsCreateApiHistory('),src.indexOf('const fsApiHistory='));
+ const create=new Function(code+'return fsCreateApiHistory')(),db=new Map();
+ const storage={getItem:k=>db.get(k),setItem:(k,v)=>db.set(k,v)};
+ let now=2000*60000;const clock=()=>now;
+ const a=create(storage,clock,10000);a.add('Torn','dispatched',4);a.add('Torn','cached',3);a.add('FFScouter','playersCached',9);a.flush();
+ const b=create(storage,clock,10000);b.add('Torn','shared',1);b.flush();
+ assert.equal(b.snapshot(60).rows[0].rate,50);assert.equal(b.snapshot(1440).rows[2].playersCached,9);
+ now+=60*60000;assert.equal(b.snapshot(60).rows[0].dispatched,0);assert.equal(b.snapshot(1440).rows[0].dispatched,4);
+ now+=1380*60000;assert.equal(b.snapshot(1440).rows[0].dispatched,0);b.flush();
+ assert.deepEqual(JSON.parse([...db.values()][0]).rows,[]);
+});
+test('API history storage failure retains page metrics and rejects malformed persisted records',()=>{
+ const code=src.slice(src.indexOf('function fsCreateApiHistory('),src.indexOf('const fsApiHistory='));
+ const create=new Function(code+'return fsCreateApiHistory')(),now=2000*60000;
+ const invalid={v:1,rows:[[2000,Array(24).fill(-1)],[2001,Array(24).fill(1)],[500,Array(24).fill(1)]]};
+ const h=create({getItem:()=>JSON.stringify(invalid),setItem:()=>{throw Error('quota')}},()=>now,10000);
+ assert.equal(h.snapshot(60).since,null);h.add('CoreStaxx','cached',2);h.add('CoreStaxx','cached',-2);h.flush();
+ assert.equal(h.snapshot(60).rows[1].cached,2);assert.equal(h.snapshot(60).error,'History could not be saved');
+});
