@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.36
+// @version      0.7.37
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.37: Compact colour-coded Xanax comparison and daily grid.
 // Release 0.7.36: Faction-wide daily Xanax tracker using public Torn statistics.
 // Release 0.7.35: Separate live, last seen and unavailable energy coverage and filters.
 // Release 0.7.34: Optional 24-hour last seen energy sharing for stacking readiness.
@@ -88,7 +89,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.36';
+const fsVersion='0.7.37';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -6015,56 +6016,115 @@ function renderWarTemplateReadiness(parent){
 function canViewWarReadiness(member){
  return !!member?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['war','stats_all','activity_all','reports','review'].every(p=>member.permissions?.includes(p));
 }
+function fsXanaxCellTone(value){
+ return !Number.isSafeInteger(value)||value<0?'unknown':value>=3?'good':value===2?'two':value===1?'warn':'zero';
+}
 function renderFactionXanax(parent,valid=()=>true){
  const box=make('section',null,parent,'sx-card fs-xanax-tracker');
- const {refresh}=fsToolbar(box,'Faction Xanax tracker',()=>void load());
+ const {refresh}=fsToolbar(box,'Xanax tracker',()=>void load());
  const auth=session?.token,player=verified?.id;
  const live=()=>box.isConnected&&valid()&&!!auth&&session?.token===auth&&verified?.id===player&&session.expires>Date.now()&&verified?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['stats_all','activity_all','reports','review'].every(p=>verified.permissions?.includes(p));
- make('p','All current members, including those without FactionStaxx. TCT days; public Torn counts may be delayed.',box,'sx-caption');
- const prefs=fsViewState('faction-xanax',()=>({days:7,sort:'yesterday',query:'',filter:'all'}));
- const controls=make('div',null,box,'sx-tabs'),periods=[];
- for(const d of [7,14,30])periods.push([d,button(d+'d',controls,()=>{if(live()){prefs.days=d;void load()}})]);
- const search=make('input',null,box);search.type='search';search.placeholder='Find faction member';search.setAttribute('aria-label','Find Xanax tracker member');search.value=prefs.query;search.style.width='100%';
+ const css=make('style',null,box);css.textContent=`
+ #factionstaxx-root .fs-xanax-tracker{min-width:0;padding:8px!important}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-kpi{padding:8px 4px;text-align:center;border:1px solid #30475e;border-radius:8px;background:#102338;min-width:0}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-kpi strong{font-size:22px;line-height:1.25;display:block;color:#eaf5ff;font-variant-numeric:tabular-nums}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-kpi small{display:block;font-size:11px;color:#b9cbdc;overflow-wrap:anywhere}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-controls{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0;align-items:center}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-controls button{min-height:36px;padding:5px 9px;font-size:12px}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-controls button[aria-pressed=true]{background:#164e63;color:#e0f2fe;border-color:#38bdf8}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-legend{display:flex;gap:5px;flex-wrap:wrap;align-items:center;font-size:11px;margin:8px 0;color:#b9cbdc}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-scroll{overflow-x:auto;max-width:100%;border:1px solid #30475e;border-radius:8px}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:auto;font-variant-numeric:tabular-nums}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-table :is(th,td){padding:6px 4px;text-align:center;border-bottom:1px solid #30475e;white-space:nowrap;font-size:12px}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-table th{background:#102338;color:#c6d7e7;font-weight:700}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-table tbody td{background:#152b40;color:#e6f0fa}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-table tbody tr:nth-child(even) td{background:#1b3249}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-table :is(th,td):first-child{text-align:left;position:sticky;left:0;z-index:1;box-shadow:1px 0 #30475e;min-width:90px}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-table td:first-child button{background:transparent;border:0;color:#d9eeff;font-weight:750;text-align:left;padding:4px;min-height:30px!important;max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-table tr[data-selected=true] td:first-child{box-shadow:inset 3px 0 #38bdf8,1px 0 #30475e}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-value{display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;border:1px solid transparent;border-radius:5px;padding:2px 5px;font-size:14px;font-weight:800;box-sizing:border-box}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-value[data-tone=good]{background:#153f32;color:#86efac;border-color:#27694f}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-value[data-tone=two]{background:#123e58;color:#7dd3fc;border-color:#286a92}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-value[data-tone=warn]{background:#4b3919;color:#fde68a;border-color:#806020}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-value[data-tone=zero]{background:#492735;color:#fda4af;border-color:#854352}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-value[data-tone=unknown]{background:#26384a;color:#a9bacc;border-color:#455b70}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-history{margin-top:8px;padding:8px;border:1px solid #30475e;border-radius:8px}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-history-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(49px,1fr));gap:5px;margin:8px 0}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-history-grid>div{text-align:center}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-history-grid small{display:block;margin-bottom:3px;color:#b9cbdc;font-size:11px}
+ @media(max-width:500px){#factionstaxx-root .fs-xanax-tracker .fs-xan-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#factionstaxx-root .fs-xanax-tracker .fs-xan-table td:first-child button{max-width:105px}}
+ `;
+ make('p','All members · public Torn stats · days reset at 00:00 TCT',box,'sx-caption');
+ const prefs=fsViewState('faction-xanax',()=>({days:7,sort:'yesterday',query:'',filter:'all',layout:'summary',selected:null}));
+ const overview=make('div',null,box,'fs-xan-kpis');
+ const controls=make('div',null,box,'fs-xan-controls'),periods=[],layouts=[];
+ for(const d of [7,14,30])periods.push([d,button(d+'d',controls,()=>{if(live()&&prefs.days!==d){prefs.days=d;void load()}})]);
+ for(const [id,label] of [['summary','Summary'],['daily','Daily grid']])layouts.push([id,button(label,controls,()=>{if(live()){prefs.layout=id;draw()}})]);
+ const search=make('input',null,box);search.type='search';search.placeholder='Find member';search.setAttribute('aria-label','Find Xanax tracker member');search.value=prefs.query;search.style.width='100%';
  const options=make('div',null,box,'fs-operation-filters');
- const sort=caseSelect(options,'Sort by',[['yesterday','Yesterday: lowest first'],['today','Today: lowest first'],['average','Daily average: lowest first'],['highest','Daily average: highest first'],['name','Name A-Z']],prefs.sort);
- const filter=caseSelect(options,'Show',[['all','All members'],['missing','Missing today'],['below','Yesterday below 2'],['zero','Yesterday zero']],prefs.filter);
- const meta=make('p','Reading cached public statistics...',box,'sx-caption');meta.setAttribute('role','status');
- const overview=make('div',null,box,'sx-grid'),output=make('div',null,box);let data=null,serial=0;
+ const sort=caseSelect(options,'Sort',[['yesterday','Yesterday: lowest first'],['today','Today: lowest first'],['average','Average: lowest first'],['highest','Average: highest first'],['name','Name A-Z']],prefs.sort);
+ const filters=make('div',null,box,'fs-xan-controls'),filterButtons=[];
+ for(const [id,label] of [['all','All'],['below','Yesterday 0–1'],['zero','Yesterday 0'],['missing','Missing today']])filterButtons.push([id,label,button(label,filters,()=>{if(live()){prefs.filter=id;draw()}})]);
+ const legend=make('div',null,box,'fs-xan-legend');
  const good=v=>Number.isSafeInteger(v)&&v>=0,number=v=>good(v)?String(v):'—',yesterday=m=>m.days?.[0]?.value??null;
+ const pill=(host,v)=>{const el=make('span',number(v),host,'fs-xan-value');el.dataset.tone=fsXanaxCellTone(v);el.setAttribute('aria-label',good(v)?v+' Xanax':'No reading');return el;};
+ for(const v of [3,2,1,0,null])pill(legend,v);make('span','3+ / 2 / 1 / 0 / no reading',legend);
+ const meta=make('p','Reading cached public statistics...',box,'sx-caption');meta.setAttribute('role','status');
+ const output=make('div',null,box);let data=null,serial=0;
+ const dayLabel=d=>new Date(d*1000).toISOString().slice(5,10).split('-').reverse().join('/');
+ const kpi=(label,value,note)=>{const c=make('div',null,overview,'fs-xan-kpi');make('small',label,c);make('strong',value,c);make('small',note,c);};
  function draw(){
   if(!live()||!data)return;
   overview.replaceChildren();output.replaceChildren();
+  for(const [id,b] of layouts)b.setAttribute('aria-pressed',String((prefs.layout||'summary')===id));
   const members=data.members,today=members.filter(m=>good(m.today)),prev=members.filter(m=>good(yesterday(m))),known=members.reduce((n,m)=>n+(m.knownDays||0),0);
   const sum=(a,key)=>a.length?a.reduce((n,m)=>n+key(m),0):null;
-  memberTile(overview,'Today reported',number(sum(today,m=>m.today)),'#38bdf8',today.length+'/'+members.length+' members');
-  memberTile(overview,'Yesterday',number(sum(prev,yesterday)),'#a78bfa',prev.length+'/'+members.length+' members');
-  memberTile(overview,data.days+'d daily average',known?(members.reduce((n,m)=>n+(m.total??0),0)/known).toFixed(2):'—','#4ade80',known+'/'+(members.length*data.days)+' member-days observed');
-  memberTile(overview,'No reading today',String(members.length-today.length),'#94a3b8','Not treated as zero');
+  kpi('Today',number(sum(today,m=>m.today)),today.length+'/'+members.length+' reported');
+  kpi('Yesterday',number(sum(prev,yesterday)),prev.length+'/'+members.length+' reported');
+  kpi(data.days+'d avg / day',known?(members.reduce((n,m)=>n+(m.total??0),0)/known).toFixed(2):'—',known+' observed member-days');
+  kpi('No reading today',String(members.length-today.length),'Not zero');
+  const matches=(m,id)=>id==='all'||id==='missing'&&!good(m.today)||id==='below'&&good(yesterday(m))&&yesterday(m)<2||id==='zero'&&yesterday(m)===0;
+  for(const [id,label,b] of filterButtons){b.setAttribute('aria-pressed',String(prefs.filter===id));b.textContent=label+' ('+members.filter(m=>matches(m,id)).length+')';}
   const key=m=>prefs.sort==='today'?m.today:prefs.sort==='yesterday'?yesterday(m):m.average,q=prefs.query.trim().toLowerCase();
-  const shown=members.filter(m=>(!q||String(m.name).toLowerCase().includes(q)||String(m.id).includes(q))&&(prefs.filter==='all'||prefs.filter==='missing'&&!good(m.today)||prefs.filter==='below'&&good(yesterday(m))&&yesterday(m)<2||prefs.filter==='zero'&&yesterday(m)===0)).sort((a,b)=>{
+  const shown=members.filter(m=>(!q||String(m.name).toLowerCase().includes(q)||String(m.id).includes(q))&&matches(m,prefs.filter)).sort((a,b)=>{
    const x=key(a),y=key(b);return (prefs.sort==='name'?0:Number(!Number.isFinite(x))-Number(!Number.isFinite(y))||(Number.isFinite(x)&&Number.isFinite(y)?(prefs.sort==='highest'?y-x:x-y):0))||String(a.name).localeCompare(String(b.name));
   });
-  make('p',shown.length+' / '+members.length+' members · expand for daily history',output,'sx-caption');
-  for(const m of shown){
-   const card=make('details',null,output,'sx-card fs-member-detail'),head=make('summary',null,card);make('strong',m.name,head);
-   const grid=make('div',null,head,'sx-grid');
-   for(const [label,value] of [['Today',number(m.today)],['Yesterday',number(yesterday(m))],[data.days+'d avg',Number.isFinite(m.average)?m.average.toFixed(2):'—']]){
-    const cell=make('div',null,grid);make('small',label,cell,'sx-caption');const v=make('strong',value,cell);
-    if(label==='Yesterday'&&good(yesterday(m)))v.style.color=yesterday(m)>=3?'#4ade80':yesterday(m)===2?'#38bdf8':yesterday(m)===1?'#fbbf24':'#f87171';
-   }
-   make('small','Today checked '+(good(m.today)&&Number.isFinite(m.todayAt)?stamp(m.todayAt*1000):'not available')+' · '+m.knownDays+'/'+data.days+' completed days observed',card,'sx-caption');
-   const daysGrid=make('div',null,card,'sx-grid');
-   for(const d of m.days||[]){const c=make('div',null,daysGrid);make('small',new Date(d.day*1000).toISOString().slice(5,10),c,'sx-caption');make('strong',number(d.value),c);}
-   link('Torn profile','profiles.php?XID='+m.id,card);
+  make('p',shown.length+' / '+members.length+' members · tap a name for history'+(prefs.layout==='daily'?' · swipe for dates':''),output,'sx-caption');
+  if(!shown.length){emptyState(output,'No matching members','Try a different filter.');return;}
+  const daily=prefs.layout==='daily',dates=Array.from({length:data.days},(_,i)=>data.day-(i+1)*86400);
+  const wrap=make('div',null,output,'fs-xan-scroll');wrap.setAttribute('role','region');wrap.setAttribute('aria-label','Xanax comparison table');wrap.tabIndex=0;
+  const table=make('table',null,wrap,'fs-xan-table');table.setAttribute('aria-label','Xanax taken by faction member');
+  const header=make('tr',null,make('thead',null,table));
+  for(const label of ['Member','Today',...(daily?dates.map(dayLabel):['Yday']),data.days+'d avg']){const th=make('th',label,header);th.scope='col';}
+  const body=make('tbody',null,table),detail=make('section',null,output,'fs-xan-history');detail.hidden=true;
+  function selectMember(m){
+   prefs.selected=m?.id??null;detail.replaceChildren();detail.hidden=!m;
+   for(const tr of body.children)tr.dataset.selected=String(!!m&&Number(tr.dataset.player)===m.id);
+   if(!m)return;
+   const h=make('div',null,detail,'sx-row');make('strong',m.name+' · daily history',h);button('Close',h,()=>selectMember(null));
+   make('p','Today checked '+(good(m.today)&&Number.isFinite(m.todayAt)?stamp(m.todayAt*1000):'not available')+' · '+m.knownDays+'/'+data.days+' completed days observed',detail,'sx-caption');
+   const g=make('div',null,detail,'fs-xan-history-grid');
+   for(const d of [{day:data.day,value:m.today},...(m.days||[])]){const c=make('div',null,g);make('small',d.day===data.day?'Today':dayLabel(d.day),c);pill(c,d.value);}
+   link('Torn profile','profiles.php?XID='+m.id,detail);
   }
-  if(!shown.length)emptyState(output,'No matching members','Try a different filter.');
+  for(const m of shown){
+   const tr=make('tr',null,body);tr.dataset.player=String(m.id);
+   const cell=make('td',null,tr),name=button(m.name,cell,()=>selectMember(prefs.selected===m.id?null:m));name.title=m.name+' — daily history';
+   const t=make('td',null,tr);pill(t,m.today);t.title=good(m.today)&&Number.isFinite(m.todayAt)?'Observed '+stamp(m.todayAt*1000):'No public reading';
+   if(daily){const byDay=new Map((m.days||[]).map(d=>[d.day,d.value]));for(const d of dates)pill(make('td',null,tr),byDay.get(d));}
+   else pill(make('td',null,tr),yesterday(m));
+   const avg=make('td',null,tr);make('strong',Number.isFinite(m.average)?m.average.toFixed(2):'—',avg);make('small',m.knownDays+'/'+data.days,avg,'sx-caption').style.display='block';avg.title='Completed days observed; missing days excluded';
+  }
+  const selected=shown.find(m=>m.id===prefs.selected);if(selected)selectMember(selected);else detail.hidden=true;
  }
- search.addEventListener('input',()=>{prefs.query=search.value;draw()});sort.onchange=()=>{prefs.sort=sort.value;draw()};filter.onchange=()=>{prefs.filter=filter.value;draw()};
+ search.addEventListener('input',()=>{prefs.query=search.value;draw()});sort.onchange=()=>{prefs.sort=sort.value;draw()};
  async function load(){
-  if(!live())return;const token=++serial,days=prefs.days;refresh.disabled=true;data=null;overview.replaceChildren();output.replaceChildren();meta.textContent='Reading '+days+' completed TCT days...';
+  if(!live())return;const token=++serial,days=prefs.days;refresh.disabled=true;
   for(const [d,b] of periods)b.setAttribute('aria-pressed',String(d===days));
-  try{const result=await v3('roster?xanax='+days,'GET',auth);if(!live()||token!==serial)return;if(!Array.isArray(result?.members)||result.days!==days)throw Error('Invalid tracker response');data=result;meta.textContent='Report read '+stamp(result.asOf)+' · individual public observations may be older';draw();}
-  catch(e){if(live()&&token===serial){meta.textContent='Xanax tracker unavailable; refresh to retry.';emptyState(output,'No verified data','The updated CoreStaxx worker is required.');}}
+  meta.textContent='Reading '+days+' completed TCT days...';
+  try{const result=await v3('roster?xanax='+days,'GET',auth);if(!live()||token!==serial)return;if(!Array.isArray(result?.members)||result.days!==days||!Number.isFinite(result.day))throw Error('Invalid tracker response');data=result;meta.textContent='Report read '+stamp(result.asOf)+' · public readings may lag';draw();}
+  catch(e){if(live()&&token===serial){meta.textContent=data?'Refresh failed · showing previous report ('+data.days+'d)':'Xanax tracker unavailable; refresh to retry.';if(!data){output.replaceChildren();emptyState(output,'No verified data','Check connection and CoreStaxx deployment.');}}}
   finally{if(token===serial)refresh.disabled=false;}
  }
  void load();
