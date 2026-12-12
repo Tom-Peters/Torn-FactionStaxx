@@ -92,7 +92,8 @@ test('historical flight estimates survive beyond the general roster expiry but c
 
 test('local war display cache restores across restarts only for the verified match and respects per-field expiry',()=>{
  const key='1:2:3:4',slot='factionstaxx-war-display-local-v1',data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
- const build=(verified)=>new Function('localStorage','readSession','writeSession','verified','fsCombatAllowed','warMode','validId','identity','faction',part('const fsWarDisplaySlot=','function fsWarDisplayObserve(')+'return {state:fsWarDisplayState,save:fsWarDisplaySave,clear:fsClearWarDisplay}')(storage,()=>null,()=>{},verified,()=>!!verified,()=> 'war',n=>Number.isSafeInteger(n)&&n>0,{id:1},2);
+ const cache={get:k=>JSON.parse(data.get(k)||'null'),set:(k,v)=>v?data.set(k,JSON.stringify(v)):data.delete(k)};
+ const build=(verified)=>new Function('fsCacheStorage','readSession','writeSession','verified','fsCombatAllowed','warMode','validId','identity','faction',part('const fsWarDisplaySlot=','function fsWarDisplayObserve(')+'return {state:fsWarDisplayState,save:fsWarDisplaySave,clear:fsClearWarDisplay}')(cache,()=>null,()=>{},verified,()=>!!verified,()=> 'war',n=>Number.isSafeInteger(n)&&n>0,{id:1},2);
  const access={permissions:['war'],war:{warId:3,opponentId:4}};
  const first=build(access),state=first.state(now);
  state.roster.set(10,{observedAt:now-60000});state.roster.set(11,{observedAt:now-1800001});state.flights.set(12,{observedAt:now-3600000});
