@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.75
+// @version      0.7.76
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.76: Recover failed non-pan attack audits and expose pending coverage.
 // Release 0.7.75: Retain last confirmed action and hospital deadlines during active-war refresh gaps.
 // Release 0.7.74: Compact five-button war shortcuts with Travel and direct enhanced war-list navigation.
 // Release 0.7.73: Prefer available native transport for fresh war rosters and resume polling on visibility.
@@ -127,7 +128,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.75';
+const fsVersion='0.7.76';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -15395,7 +15396,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsPanAttackRow(a,our,enemy,from,now){
   const id=Number(a?.id??a?.attack_id),attacker=Number(a?.attacker?.id??a?.attacker_id),af=Number(a?.attacker?.faction?.id??a?.attacker_faction_id??a?.attacker_faction),df=Number(a?.defender?.faction?.id??a?.defender_faction_id??a?.defender_faction);
   const raw=Number(a?.timestamp_ended??a?.ended),at=raw<1e12?raw*1000:raw;
-  if(!validId(id)||!validId(attacker)||af!==our||df!==enemy||!Number.isFinite(at)||at<from||at>now)return null;
+  if(!validId(id)||!validId(attacker)||af!==Number(our)||df!==Number(enemy)||!Number.isFinite(at)||at<from||at>now)return null;
   return {id,attacker,code:typeof a.code==='string'?a.code:'',at};
  }
  function fsPanHitEvidence(attacker,body){
@@ -15405,9 +15406,10 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   for(const x of entries){
    if(Number(x?.attacker?.id)!==attacker||!['hit','critical hit'].includes(String(x?.action||'').toLowerCase()))continue;
    damaging++;
-   const item=x?.attacker?.item,id=Number(item?.id),name=String(item?.name||'');
+   const item=x?.attacker?.item,id=Number(item?.id),name=String(item?.name||'').trim();
    if(Number.isSafeInteger(id)&&id>0){if(id!==FS_FRYING_PAN_ID)wrong++;}
-   else if(/^(?:fists?|kick|kicks|punch|punches|unarmed)$/i.test(name))wrong++;
+   else if(/^frying pan$/i.test(name)){}
+   else if(/^(?:fists?|kick|kicks|punch|punches|unarmed)$/i.test(name)||(!item&&/\b(?:with (?:their |his |her )?(?:fists?|feet)|punched|kicked)\b/i.test(String(x?.text||''))))wrong++;
    else unknown++;
   }
   // A log with no damaging hits is not positive evidence of compliance.
@@ -15415,11 +15417,11 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  }
  function fsPanAuditLoad(key){
   const records=new Map();
-  try{const rows=JSON.parse(localStorage.getItem('fs-pan-audit-v1:'+key)||'[]');if(Array.isArray(rows))for(const x of rows.slice(-10000))if(Array.isArray(x)&&validId(x[0])&&validId(x[1])&&Number.isSafeInteger(x[2])&&x[2]>=0&&Number.isSafeInteger(x[3])&&x[3]>=0)records.set(x[0],{attacker:x[1],wrong:x[2],unknown:x[3]});}catch{}
+  try{const prior=localStorage.getItem('fs-pan-audit-v2:'+key),rows=JSON.parse(prior||localStorage.getItem('fs-pan-audit-v1:'+key)||'[]');if(Array.isArray(rows))for(const x of rows.slice(-10000))if(Array.isArray(x)&&validId(x[0])&&validId(x[1])&&Number.isSafeInteger(x[2])&&x[2]>=0&&Number.isSafeInteger(x[3])&&x[3]>=0&&(prior!==null||x[3]===0))records.set(x[0],{attacker:x[1],wrong:x[2],unknown:x[3]});}catch{}
   return {key,records,pending:new Map(),headAt:0,logAt:0,cursor:null,complete:false,headOK:false,busy:false,error:''};
  }
  function fsPanAuditSave(s){
-  try{localStorage.setItem('fs-pan-audit-v1:'+s.key,JSON.stringify([...s.records].slice(-10000).map(([id,x])=>[id,x.attacker,x.wrong,x.unknown])));}catch{}
+  try{localStorage.setItem('fs-pan-audit-v2:'+s.key,JSON.stringify([...s.records].slice(-10000).map(([id,x])=>[id,x.attacker,x.wrong,x.unknown])));}catch{}
  }
  function fsPanAuditMember(id,now=Date.now()){
   const key=fsPanAuditKey(),s=fsPanAudit;if(fsNativeFryingWar()&&['preparing','stacking'].includes(warMode(verified.war)))return {wrong:0,attacks:0,checked:0,partial:false};if(!key||s.key!==key)return {wrong:null,attacks:0,checked:0,partial:true};
@@ -15435,13 +15437,14 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const s=fsPanAudit;
   if(!key||s.busy||document.hidden||!fsCombatPref('native')||!/^\/factions\.php$/i.test(location.pathname)||!/^#\/war(?:\/|$)/i.test(location.hash||'')||!document.querySelector('.faction-war li.your'))return;
   const now=Date.now(),w=verified.war,from=Number(w.startAt),head=now-s.headAt>=60000;
-  if(!head&&!s.cursor&&now-s.logAt<10000)return;
+  if(!head&&now-s.logAt<6000)return;
   s.busy=true;
   try{
    // One bounded page or one attack log per poll; all use the shared Torn budget guard.
-   if(head||s.cursor&&now-s.logAt>=10000&&!s.pending.size){
+   const ready=[...s.pending].filter(([,x])=>!x.retryAt||x.retryAt<=now).sort((a,b)=>b[1].at-a[1].at);
+   if(head||s.cursor&&now-s.logAt>=6000&&!ready.length){
     const to=head?null:s.cursor;
-    if(head){s.headAt=now;s.headOK=false;}else s.logAt=now;
+    if(head)s.headAt=now;else s.logAt=now;
     const body=await fsReadTornUrl('https://api.torn.com/v2/faction/attacks?filters=outgoing&limit=100&sort=DESC&from='+Math.floor(from/1000)+(to?'&to='+to:''));
     if(fsPanAudit!==s||fsPanAuditKey()!==key)return;
     if(!Array.isArray(body?.attacks))throw Error('Faction attacks unavailable');
@@ -15457,14 +15460,15 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
      else{s.cursor=null;s.complete=false;}
     }else{s.cursor=null;s.complete=false;}
     s.error='';fsPanAuditSave(s);
-   }else if(now-s.logAt>=10000&&s.pending.size){
-    const [id,x]=s.pending.entries().next().value;s.logAt=now;
+   }else if(now-s.logAt>=6000&&ready.length){
+    const [id,x]=ready[0];s.logAt=now;
     let evidence=null;
     try{const body=await fsReadTornUrl('https://api.torn.com/v2/torn/attacklog?strip_tags=true&log='+encodeURIComponent(x.code));evidence=fsPanHitEvidence(x.attacker,body);}catch(e){s.error='Attack log unavailable';}
     if(fsPanAudit!==s||fsPanAuditKey()!==key)return;
-    s.pending.delete(id);s.records.set(id,{attacker:x.attacker,...(evidence??{wrong:0,unknown:1})});fsPanAuditSave(s);
+    if(evidence===null){x.failures=(x.failures||0)+1;x.retryAt=Date.now()+Math.min(300000,15000*2**Math.min(x.failures-1,5));s.error='Attack log unavailable; retry scheduled';}
+    else{s.pending.delete(id);s.records.set(id,{attacker:x.attacker,...evidence});s.error='';fsPanAuditSave(s);}
    }
-  }catch(e){s.error='Faction attack evidence unavailable';if(head){s.headOK=false;s.headAt=now+240000;}else{s.cursor=null;s.complete=false;}}
+  }catch(e){s.error=e?.apiCode===16||e?.status===403?'Faction attack access required':'Faction attack evidence unavailable; retry scheduled';if(head){s.headOK=false;s.headAt=now;}else{s.cursor=null;s.complete=false;}}
   finally{s.busy=false;}
  }
  function fsNativeFriendlyMetric(row,impacts,key=fsNativeFriendlySort,enemyScore=null){
@@ -15510,7 +15514,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(title.textContent!==label)title.textContent=label;
   const trace=summary.querySelector('.fsnw-friendly-trace'),values=rows.map(row=>impacts?.get(fsCombatRows.get(row))?.conceded?.respect).filter(Number.isFinite);
   const traceText=coverage&&values.length===rows.length?fsNativeImpactNumber(values.reduce((a,b)=>a+b,0))+' traced to defenders':allScope?'Defender attribution incomplete':'Personal contribution only';
-  const auditText=frying?' | NON PAN'+(fsNativeTemplateKind()==='frying'?'':' (manual)')+': '+(warMode(verified.war)!=='war'?'War not started; ':'')+'recorded damaging hits; + means incomplete; dash = unknown'+(fsPanAudit.error?' | '+fsPanAudit.error:''):'';
+  const auditText=frying?' | NON PAN'+(fsNativeTemplateKind()==='frying'?'':' (manual)')+': '+(warMode(verified.war)!=='war'?'War not started; ':'')+'recorded damaging hits; + means incomplete; dash = unknown'+(fsPanAudit.pending.size?' | '+fsPanAudit.pending.size+' logs queued':'')+(fsPanAudit.error?' | '+fsPanAudit.error:''):'';
   if(trace.textContent!==traceText+auditText)trace.textContent=traceText+auditText;
   for(const b of summary.querySelectorAll('button[data-scope]')){
    const skull=b.dataset.scope==='skulls',label=skull?'Skulls '+skullCount:'All '+rows.length;
