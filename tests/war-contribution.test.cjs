@@ -32,7 +32,9 @@ test('ordinary members receive rankable native squad figures without leadership 
  assert.match(factory(context,verified,session,()=>true)(),/:all$/);
  assert.equal(factory(context,{permissions:[]},session,()=>false)(),'');
  const block=src.slice(src.indexOf('async function fsPollNativeImpact('),src.indexOf('function fsNativeEarned('));
- assert.ok(block.includes("all?'?scope=all':'?scope=members'"));
+ assert.ok(block.includes("all?'all':'members'"));
+ assert.ok(block.includes("fsReadOperationalFeed(auth,scope)"));
+ assert.ok(block.includes("v3('war-contribution?scope='+scope,'GET',auth)"));
  assert.ok(block.includes('response.contribution.rows.filter(p=>validId(Number(p.id)))'));
  assert.ok(!block.includes('Number(p.id)===Number(owner)'));
  assert.ok(src.includes('allScope=Boolean(fsNativeMemberData(now))||canViewWarReadiness(verified)||Boolean(impacts?.size)'));
