@@ -3,7 +3,8 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
 const engine=src.slice(src.indexOf('// BEGIN SEASONAL ENGINE\n')+'// BEGIN SEASONAL ENGINE\n'.length,src.indexOf('\nconst fsSeasonalObjectives'));
 const helpers=src.slice(src.indexOf('function fsSeasonalContext('),src.indexOf('function fsSeasonalTiming('));
-const f=new Function(engine+'\n'+helpers+'\nreturn {fsSeasonalContext,fsSeasonalAllowed}')();
+const build=verified=>new Function('verified',engine+'\n'+helpers+'\nreturn {fsSeasonalContext,fsSeasonalAllowed}')(verified);
+const f=build(null);
 test('seasonal access requires verified matching member, unexpired session and no war',()=>{
  const now=Date.parse('2026-12-02T23:00:00Z'),m={id:1},a={id:1,member:true},g={token:'test',expires:now+60000};
  assert.equal(f.fsSeasonalAllowed(m,a,g,false,now),true);
@@ -16,6 +17,13 @@ test('calendar is provisional and rolls across the new year',()=>{
  assert.equal(f.fsSeasonalContext(Date.parse('2026-12-19T00:00:00Z')).phase,'awaiting-confirmation');
  assert.equal(f.fsSeasonalContext(Date.parse('2027-01-05T00:00:00Z')).event.year,2026);
  assert.equal(f.fsSeasonalContext(Date.parse('2027-06-01T00:00:00Z')).phase,'off-season');
+});
+test('only a confirmed valid server calendar activates the event',()=>{
+ const now=Date.parse('2026-12-20T12:00:00Z'),startAt=Date.parse('2026-12-19T00:00:00Z'),endAt=Date.parse('2027-01-01T00:00:00Z');
+ const event={id:'christmas',confirmed:true,startAt,endAt};
+ assert.equal(build({eventCalendar:[event]}).fsSeasonalContext(now).phase,'active');
+ for(const invalid of [{...event,confirmed:false},{...event,endAt:startAt},{...event,startAt:Date.parse('2026-11-01T00:00:00Z')}])
+  assert.equal(build({eventCalendar:[invalid]}).fsSeasonalContext(now).phase,'awaiting-confirmation');
 });
 test('seasonal route returns before the server feature loader and war takes priority',()=>{
  assert.match(src,/if\(k==='seasonal'\)\{renderSeasonalPreparation\(featureBody,fresh\);return\}/);
