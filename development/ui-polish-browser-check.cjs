@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -38,6 +38,11 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await page.locator('#factionstaxx-root .sx-launch').click();
     await page.locator('#factionstaxx-root .sx-panel').waitFor({state:'visible'});
     assert.equal(await page.locator('#factionstaxx-root').count(),1);
+    const settingsControl=page.locator('#factionstaxx-root .fs-settings-button');
+    assert.equal(await settingsControl.getAttribute('aria-label'),'Account settings');
+    assert.equal(await settingsControl.locator('svg.fs-control-icon').count(),1);
+    assert.equal(await settingsControl.locator('svg').getAttribute('aria-hidden'),'true');
+    assert.equal(await settingsControl.locator('svg').getAttribute('viewBox'),'0 0 24 24');
     await page.waitForTimeout(1100);
     assert.deepEqual(errors,[],'Disconnected boot errors at '+width);
     assert.deepEqual(outbound,[],'Unexpected external calls');
@@ -50,6 +55,11 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await feedback.locator('.fs-connection').evaluate(n=>getComputedStyle(n).color),'rgb(251, 191, 36)');
     assert.equal(await feedback.locator('.fs-connection').innerText(),'Connected - retrying');
     assert.equal(await feedback.locator('.fs-settings-button').evaluate(n=>getComputedStyle(n).borderTopColor),'rgb(251, 191, 36)');
+    await feedback.locator('.fs-settings-button').evaluate(n=>{n.dataset.attention='false';n.setAttribute('aria-expanded','true');});
+    assert.equal(await feedback.locator('.fs-settings-button').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(51, 39, 77)');
+    await feedback.locator('.fs-settings-button').evaluate(n=>{n.hidden=true;});
+    assert.equal(await feedback.locator('.fs-settings-button').isVisible(),false);
+    await feedback.locator('.fs-settings-button').evaluate(n=>{n.hidden=false;n.dataset.attention='true';n.setAttribute('aria-expanded','false');});
     assert.equal(await feedback.locator('[data-state=loading]').evaluate(n=>getComputedStyle(n).borderLeftColor),'rgb(197, 180, 255)');
     assert.equal(await feedback.locator('[data-state=loading]').getAttribute('aria-busy'),'true');
     assert.equal(await feedback.locator('[data-state=empty]').innerText(),'No retained evidence');
