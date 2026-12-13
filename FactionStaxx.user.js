@@ -14646,29 +14646,55 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(fsLiveContext()!==key)throw Error('War context changed');
   return fsCoreLiveTelemetryBody(snapshot,kind,w.warId,w.opponentId,Date.now())||fsOfficialFactionRead(id,route);
  }
+ function fsLiveFeedSection(feed,kind,w){
+  return feed?.version===1&&feed.warId===w.warId&&feed.opponentId===w.opponentId&&feed.sections&&typeof feed.sections==='object'?feed.sections[kind]??null:null;
+ }
+ async function fsReadUnifiedLiveFeed(key,auth,kinds){
+  if(!auth||fsLiveContext()!==key||!kinds.length)return null;
+  let timer;
+  try{return await Promise.race([v3('war-native-roster?view=live-feed&sections='+kinds.join(','),'GET',auth),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);}
+  catch{return null;}finally{clearTimeout(timer);}
+ }
  async function fsPollOfficialWar(){
   const key=fsResetLiveContext();if(!key||document.hidden||barHost.hidden&&!fsCombatPref('native'))return;
   const w=verified.war,now=Date.now(),requests=[],visible=fsCombatPref('native')&&/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'');
   const entered=visible&&!fsLiveVisible;fsLiveVisible=visible;
-  // One paired CoreStaxx request, shared by both independent roster consumers.
-  let sharedRosters=null;
+  // Start one combined request for the lanes actually due in this poll.
+  // A missing lane falls back independently; a valid combined response never
+  // triggers a redundant legacy CoreStaxx request.
+  let sharedRosters=null,sharedFeed=null;
   const readRoster=async id=>{
-   sharedRosters??=fsReadCoreLiveRosters(key,session?.token);
-   const snapshot=await sharedRosters;
+   const feed=await sharedFeed;
+   let snapshot=fsLiveFeedSection(feed,'roster',w);
+   if(feed&&feed.version!==1){sharedRosters??=fsReadCoreLiveRosters(key,session?.token);snapshot=await sharedRosters;}
    if(fsLiveContext()!==key)throw Error('War context changed');
    const body=fsCoreLiveRosterSide(snapshot,w.warId,w.opponentId,faction,id,Date.now());
    return body||fsReadWarRoster(id,()=>fsLiveContext()===key,true);
   };
-  for(const [kind,interval,id,route,parse] of [
+  const lanes=[
    ['roster',visible?15000:fsWarRosterInterval('war',visible),w.opponentId,'members',fsParseOfficialRoster],
    ...(fsCombatPref('native')?[['friendly',visible?15000:120000,faction,'members',fsParseOfficialRoster]]:[]),
    ['score',60000,faction,'rankedwars?limit=5',b=>fsParseOfficialScore(b,w.warId,faction,w.opponentId)],
-   ['chain',30000,faction,'chain',fsParseOfficialChain]]){
+   ['chain',30000,faction,'chain',fsParseOfficialChain]].filter(([kind,interval,id,route])=>{
    const item=fsLiveReads[kind],roster=route==='members';
-   if(fsLiveInFlight.has(kind)||now<(item.retryAt||0)||!(entered&&roster)&&now-item.at<interval)continue;
+   return !fsLiveInFlight.has(kind)&&now>=(item.retryAt||0)&&((entered&&roster)||now-item.at>=interval);
+  });
+  const sections=[...new Set(lanes.map(([kind])=>kind==='friendly'?'roster':kind))];
+  if(!sections.length)return;
+  sharedFeed=fsReadUnifiedLiveFeed(key,session?.token,sections);
+  for(const [kind,interval,id,route,parse] of lanes){
+   const item=fsLiveReads[kind],roster=route==='members';
    item.at=now;const ticket={};fsLiveInFlight.set(kind,ticket);
    requests.push((async()=>{try{
-    const body=await (roster?readRoster(id):fsReadCoreLiveTelemetry(kind,w,id,route,key));
+    let body;
+    if(roster)body=await readRoster(id);
+    else{
+     const feed=await sharedFeed;
+     if(fsLiveContext()!==key)throw Error('War context changed');
+     const snapshot=fsLiveFeedSection(feed,kind,w);
+     body=fsCoreLiveTelemetryBody(snapshot,kind,w.warId,w.opponentId,Date.now());
+     if(!body)body=feed&&feed.version!==1?await fsReadCoreLiveTelemetry(kind,w,id,route,key):await fsOfficialFactionRead(id,route);
+    }
     if(fsLiveContext()!==key)return;
     const parsed=parse(body);if(!parsed){if(roster)item.at=Date.now()-interval+3000;return;}
     item.value=parsed;item.observedAt=fsLiveObservedAt(body,Date.now());item.retryAt=0;
