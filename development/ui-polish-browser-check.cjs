@@ -10,7 +10,7 @@ for(const m of src.matchAll(/(fsUiSkin|fsUiBeta\d+Style|fsUiTypography)\.textCon
  styles[m[1]]=(m[2]==='+='?(styles[m[1]]||''):'')+JSON.parse(m[3]);
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
-for(let n=1;n<=8;n++)assert(styles.fsUiTypography.includes('UI polish pass '+n+':'),'Missing pass '+n);
+for(let n=1;n<=15;n++)assert(styles.fsUiTypography.includes('UI polish pass '+n+':'),'Missing pass '+n);
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -44,10 +44,12 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await visual.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}.sx-panel{width:100%;max-width:100%;padding:8px;overflow:auto}'+Object.values(styles).join('\n')});
     const nav=visual.locator('.fs-ui-simple-tools');
     assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<560?2:4);
-    assert.equal(await nav.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(51, 39, 77)');
+    assert.equal(await nav.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(50, 39, 68)');
     assert(await visual.locator('.fs-ui-home-utility').evaluate(n=>n.getBoundingClientRect().height>=44));
     assert(await visual.locator('.fs-ui-native-links>a').first().evaluate(n=>n.getBoundingClientRect().height>=44));
     assert(await visual.locator('.fs-ui-home-section').evaluate(n=>parseFloat(getComputedStyle(n).fontSize)>=15));
+    assert(await visual.locator('.fs-ui-quick-list>.fs-ui-direct-tool').first().evaluate(n=>n.getBoundingClientRect().height>=84));
+    assert(await visual.locator('.fs-ui-phase-label').evaluate(n=>parseFloat(getComputedStyle(n).fontSize)>=23));
     const summary=visual.locator('.fs-ui-workspace-summary').first();
     assert.equal(await summary.locator('.sx-grid').isVisible(),false);
     assert(await summary.locator('summary').evaluate(n=>n.getBoundingClientRect().height>=44));

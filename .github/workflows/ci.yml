@@ -58,7 +58,7 @@ jobs:
             echo 'No production script or regression changes.'
           fi
   ui-polish-review:
-    if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'ui/polish-') }}
+    if: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'ui/polish-') || startsWith(github.head_ref, 'feature/corestaxx-integration-')) }}
     name: UI polish baseline and browser review
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -70,6 +70,9 @@ jobs:
         with:
           node-version: '22'
       - name: Compare full regression against exact production base
+        # CoreStaxx integration intentionally changes existing data contracts;
+        # its current full regression suite remains mandatory in the test job.
+        if: ${{ startsWith(github.head_ref, 'ui/polish-') }}
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
