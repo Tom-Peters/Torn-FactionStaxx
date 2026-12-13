@@ -60,3 +60,14 @@ test('competition rank opens overview leaderboard even during War Mode',()=>{
  assert.match(navigation,/target\.scrollIntoView\(\{block:'start'\}\)/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('captured progress is visible without inventing a rank; provisional rank remains marked',()=>{
+ const now=Date.now(),id='a'.repeat(32),comp={id,title:'War contest',metric:'ranked_war',status:'paused'};
+ const data={position:{competitionId:id,rank:null,score:null,capturedScore:32,scoreStatus:'captured-pending',awaitingResults:true,asOf:now},competitions:[comp],receivedAt:now};
+ const captured=summary(data,now);assert.equal(captured.rank,null);assert.equal(captured.text,'32 captured');assert.match(captured.title,/verification pending; no rank/);
+ assert.equal(summary({...data,position:{...data.position,capturedScore:-1}},now).text,'Pending');
+ assert.equal(summary({...data,position:{...data.position,scoreStatus:undefined}},now).text,'Pending');
+ assert.equal(summary({...data,receivedAt:now+1},now),null);
+ const provisional=summary({...data,position:{...data.position,rank:2,scoreStatus:'provisional',rankedCount:8}},now);
+ assert.equal(provisional.text,'#2 / 8*');assert.equal(provisional.partial,true);
+});

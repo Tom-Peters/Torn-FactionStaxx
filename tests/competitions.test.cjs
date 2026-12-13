@@ -194,7 +194,8 @@ test('manager completion cards expose a bounded recovery action and evidence cov
  assert.match(src,/type:'retry_verification',id:competition.id/);
  assert.match(src,/if\(!fresh\(\)\|\|!canManage\|\|busy\)return/);
  assert.match(src,/Member action: sync personal gym logs/);
- assert.match(src,/Your provisional rank/);
+ assert.match(src,/Your current rank/);
+ assert.match(src,/Verification pending/);
  assert.match(src,/Verified scores only - positions may change/);
  assert.doesNotThrow(()=>new Function(src));
 });
