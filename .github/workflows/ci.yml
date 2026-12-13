@@ -76,12 +76,16 @@ jobs:
         run: |
           set -euo pipefail
           scratch="$(mktemp -d)"
-          trap 'git worktree remove --force "$scratch/base" 2>/dev/null || true; rm -rf "$scratch"' EXIT
+          trap 'git worktree remove --force "$scratch/base" 2>/dev/null || true; git worktree remove --force "$scratch/head" 2>/dev/null || true; rm -rf "$scratch"' EXIT
           git worktree add --detach "$scratch/base" "$BASE_SHA"
+          git worktree add --detach "$scratch/head" HEAD
+          # Compare the same baseline tests on both source revisions; the separate
+          # full regression job runs the current tests, including updated contracts.
+          git -C "$scratch/head" restore --source "$BASE_SHA" --staged --worktree -- tests
           base_status=0
           head_status=0
           (cd "$scratch/base" && node --test tests/*.test.cjs) > "$scratch/base.tap" 2>&1 || base_status=$?
-          node --test tests/*.test.cjs > "$scratch/head.tap" 2>&1 || head_status=$?
+          (cd "$scratch/head" && node --test tests/*.test.cjs) > "$scratch/head.tap" 2>&1 || head_status=$?
           for side in base head; do
             echo "=== $side ==="
             grep -E '^# (tests|pass|fail) [0-9]+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_demo_regression == true }}
