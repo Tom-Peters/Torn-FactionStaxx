@@ -5422,24 +5422,25 @@ function fsUiActionModel(key,d,now=Date.now(),manage=false){
  return result;
 }
 function fsUiCanManageCompetitions(d){return d?.manage===true&&['inner_circle','leadership'].some(g=>verified.groups?.includes(g))&&['reports','targets'].every(p=>verified.permissions?.includes(p));}
-function fsUiActionRemember(key,d){
+function fsUiActionRemember(key,d,at=Date.now()){
+ if(!Number.isFinite(at)||at>Date.now()||Date.now()-at>60000)return;
  if(!fsUiActionSourceAllowed(key)||!['circle_development','competitions','circle_oc','case_management','discord-personal'].includes(key))return;
- const at=Date.now(),model=fsUiActionModel(key,d,at,key==='competitions'&&fsUiCanManageCompetitions(d));
- fsUiActionCache.set(key,{owner:fsUiOwner,at,model});
+ const model=fsUiActionModel(key,d,Date.now(),key==='competitions'&&fsUiCanManageCompetitions(d));
+ fsUiActionCache.set(key,{owner:fsUiOwner,revision:featureCacheRevision,at,model});
 }
 function fsUiActionValue(source,id,now=Date.now()){
  const row=fsUiActionCache.get(source);
- if(!row||row.owner!==fsUiOwner||now-row.at>60000)return null;
+ if(!row||row.owner!==fsUiOwner||row.revision!==featureCacheRevision||!fsUiActionSourceAllowed(source)||!Number.isFinite(row.at)||row.at>now||now-row.at>60000)return null;
  return row.model[id]||null;
 }
 async function fsUiReadActionSource(key,force=false){
  if(!fsUiActionSourceAllowed(key))return;
- const auth=session.token,owner=fsUiOwner,existing=fsUiActionCache.get(key);
- if(!force&&existing?.owner===owner&&Date.now()-existing.at<=60000)return;
+ const auth=session.token,owner=fsUiOwner,revision=featureCacheRevision,existing=fsUiActionCache.get(key);
+ if(!force&&existing?.owner===owner&&existing.revision===revision&&Date.now()>=existing.at&&Date.now()-existing.at<=60000)return;
  if(fsUiActionPending.has(key))return fsUiActionPending.get(key);
  const task=(async()=>{const route=key==='discord-personal'?null:featureRoute(key),c=route&&!force&&readFeatureCache(key,route,auth),r=key==='discord-personal'?{me:verified,data:await v3('discord-personal','GET',auth)}:c?{me:verified,data:c.data}:await fetchFeatureCached(key,route,auth);
- if(!fsUiValid()||fsUiOwner!==owner||session?.token!==auth||!fsUiActionSourceAllowed(key)||accessSignature(r.me)!==accessSignature(verified))return;
- fsUiActionRemember(key,r.data);})();
+ if(!fsUiValid()||fsUiOwner!==owner||session?.token!==auth||revision!==featureCacheRevision||!fsUiActionSourceAllowed(key)||accessSignature(r.me)!==accessSignature(verified))return;
+ fsUiActionRemember(key,r.data,c?.at??Date.now());})();
  fsUiActionPending.set(key,task);
  try{await task}finally{if(fsUiActionPending.get(key)===task)fsUiActionPending.delete(key);}
 }
@@ -5638,6 +5639,7 @@ function fsUiDrawHome(){
  if(briefing.length){
   make('h3','Faction briefing',featureBody,'fs-ui-home-section');
   const known=briefing.filter(r=>Number.isFinite(r.value?.n)),urgent=known.filter(r=>r.value.n>0);
+  make('p',known.length+' of '+briefing.length+' priority checks verified in the last minute.',featureBody,'sx-caption');
   for(const r of urgent.slice(0,3)){
    const b=button(null,featureBody,()=>{if(fsUiValid()&&fsUiRoute?.key==='@home'&&fsUiAllowed(r.key)&&fsUiActionValue(r.source,r.id)?.n>0)void fsUiGo({key:r.key,tab:r.tab,prepare:r.prepare});},'fs-ui-action-row');
    const left=make('span',null,b);make('strong',r.label,left);make('small',r.value.note,left,'sx-caption');make('strong',fmt(r.value.n),b,'sx-warn');
@@ -12219,7 +12221,7 @@ async function selectFeatureLegacy(k,force=false){
   
 if(!fresh())return;
   output.replaceChildren();fsSetWorkspaceState(output,'ready');
-  fsUiIndexData(k,data);fsUiActionRemember(k,data);
+  fsUiIndexData(k,data);fsUiActionRemember(k,data,cached?.at??Date.now());
    const elapsed=Math.round(performance.now()-started);heading.title=(cached?'Recent snapshot':'Verified data')+' loaded in '+elapsed+' ms';console.debug('[FactionStaxx] '+k+' '+(cached?'cached':'verified')+' data '+elapsed+'ms');
   const sourceNote=make('p',cached?'Recent snapshot / '+Math.floor((Date.now()-cached.at)/1000)+'s old / Refresh for latest':'Access verified / '+new Date().toISOString().slice(11,16)+' TCT',output,'sx-caption fs-data-source');
   sourceNote.title=heading.title+(cached?' / Refresh for latest.':'');sourceNote.dataset.source=cached?'cached':'verified';
