@@ -25,7 +25,14 @@ test('cached orders retain timestamp but expire normally and never survive auth 
  assert.match(src,/const cachedOrders=!!\(ordersLastAt&&verified\?\.id===identity\?\.id&&session\?\.expires>Date\.now\(\)/);
  assert.match(src,/cachedOrders&&res\.status!==401&&res\.status!==403/);
  assert.match(src,/clearTimeout\(expiry\);expiry=setTimeout/);
- assert.match(src,/function invalidateConnection\(\)\{setReliabilityWarning\(''\);lastWarDataAt=0;ordersLastAt=0/);
+ const revoke=between('function invalidateConnection(){','async function recognize(');
+ assert.match(revoke,/fsClearWarDisplay\(\)/);
+ assert.match(revoke,/lastWarDataAt=0;ordersLastAt=0/);
+ assert.match(revoke,/session=null;verified=null/);
+ assert.match(revoke,/clearOrders\('Faction access must be verified\.'\)/);
+ const load=between('async function load(currentWar=false){','const briefingButton=');
+ assert.match(load,/Date\.now\(\)-ordersLastAt<60000/);
+ assert.match(load,/if\(verified&&!verified\.permissions\.includes\('war'\)\)/);
 });
 test('stale war-command snapshot is read only until a successful refresh',()=>{
  assert.match(src,/if\(data&&temporaryWorkerError\(e\)\)\{dataStale=true;issue\.disabled=true/);
