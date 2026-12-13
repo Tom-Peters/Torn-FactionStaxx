@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -309,6 +309,45 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await visual.locator('#factionstaxx-status-host .fs-combat-controls button[aria-pressed=false]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(36, 35, 43)');
     assert.equal(await visual.locator('#factionstaxx-status-host .fs-war-comp-rank').evaluate(n=>getComputedStyle(n).color),'rgb(255, 224, 138)');
     assert(await visual.locator('.sx-panel').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Horizontal panel overflow at '+width);
+    // Test the real workspace DOM hierarchy separately from the legacy flat fixture.
+    const adaptive=await context.newPage();
+    await adaptive.setContent("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><div id=\"factionstaxx-root\" data-open=\"true\"><main class=\"sx-panel\"><section class=\"fs-ui-workspace-host\"><nav class=\"fs-ui-nav\"><div class=\"fs-ui-tools fs-ui-simple-tools\"><button>Back</button><button aria-current=\"page\">Home</button><button>All tools</button><button>Notifications</button></div></nav><nav class=\"fs-ui-related-strip\" hidden>Related tools</nav><section class=\"fs-account\" hidden>Account settings</section><div class=\"fs-feature-body\"><div class=\"fs-ui-home-summary\">Faction status</div><button class=\"fs-ui-home-action\">Action Centre</button><div class=\"fs-ui-quick-list\"><button class=\"fs-ui-direct-tool\">My activity</button><button class=\"fs-ui-direct-tool\">Faction members</button><button class=\"fs-ui-direct-tool\">My OC</button><button class=\"fs-ui-direct-tool\" hidden>Restricted</button></div><div class=\"fs-ui-directory-grid\"><section class=\"fs-ui-directory-group\">Tools</section><section class=\"fs-ui-directory-group\">More</section></div></div></section></main></div>");
+    await adaptive.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}.sx-panel{width:100%;padding:8px}.fs-ui-workspace-host [hidden]{display:none!important}'+Object.values(styles).join('\n')});
+    const shell=adaptive.locator('.fs-ui-workspace-host'),panel=adaptive.locator('.sx-panel');
+    const columns=loc=>loc.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').filter(x=>x!=='none').length);
+    const tools=adaptive.locator('.fs-ui-simple-tools'),quick=adaptive.locator('.fs-ui-quick-list'),directory=adaptive.locator('.fs-ui-directory-grid');
+    const checkWidth=async pixels=>{
+     await panel.evaluate((n,w)=>n.style.width=w+'px',pixels);
+     const actual=await panel.evaluate(n=>n.clientWidth-parseFloat(getComputedStyle(n).paddingLeft)-parseFloat(getComputedStyle(n).paddingRight));
+     const sidebar=actual>=940;
+     assert.equal(await shell.evaluate(n=>getComputedStyle(n).display==='grid'),sidebar,'Sidebar at actual panel width '+actual);
+     if(sidebar)assert.equal(await columns(tools),1);
+     else assert.notEqual(await columns(tools),1);
+     assert.equal(await columns(quick),actual>=1180?4:actual>=680?3:2);
+     assert.equal(await columns(directory),actual>=680?2:1);
+     assert.equal(await quick.locator('[hidden]').isVisible(),false);
+     assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Adaptive panel overflow at '+pixels);
+    };
+    await checkWidth(Math.min(width,1040));
+    if(width>=1280){
+     await checkWidth(360);
+     await checkWidth(720);
+     await checkWidth(1040);
+     const account=adaptive.locator('.fs-account');
+     await account.evaluate(n=>n.hidden=false);
+     assert.notEqual(await shell.evaluate(n=>getComputedStyle(n).display),'grid','Visible account stays in DOM flow');
+     assert.equal(await account.isVisible(),true);
+     await account.evaluate(n=>n.hidden=true);
+     assert.equal(await shell.evaluate(n=>getComputedStyle(n).display),'grid');
+     const workspaceNav=adaptive.locator('.fs-ui-nav');
+     await workspaceNav.evaluate(n=>{const o=document.createElement('section');o.className='fs-ui-overlay';o.textContent='All tools';n.append(o);});
+     assert.notEqual(await shell.evaluate(n=>getComputedStyle(n).display),'grid','Overlay uses full-width layout');
+     assert.equal(await adaptive.locator('.fs-feature-body').isVisible(),false);
+     await adaptive.locator('.fs-ui-overlay').evaluate(n=>n.remove());
+     assert.equal(await adaptive.locator('.fs-feature-body').isVisible(),true);
+     await checkWidth(1040);
+    }
+    await adaptive.close();
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
    }finally{await context.close();}
   }
