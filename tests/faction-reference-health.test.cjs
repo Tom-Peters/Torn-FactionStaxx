@@ -6,7 +6,7 @@ const now=1797198500000;
 const entry=(patch={})=>({enabled:true,status:'fresh',observedAt:now-1000,lastAttemptSlotAt:now-60000,collection:'eligible',...patch});
 const get=(patch,t=now)=>rows({factionReferences:{gyms:entry(patch)}},t)[0];
 test('missing old worker projection is unknown, never zero or disabled',()=>{
- assert.equal(rows(null,now).length,3);
+ assert.equal(rows(null,now).length,4);
  for(const r of rows({},now)){assert.equal(r.state,'Unknown');assert.equal(r.ageMs,null);assert.equal(r.lastAttemptSlotAt,null);}
 });
 test('reference state retains observation age, deferral and explicit disablement',()=>{

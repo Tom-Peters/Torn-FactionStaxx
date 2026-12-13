@@ -730,6 +730,10 @@ function fsSharedReferenceData(raw,kind,now){
   if(!data?.education||typeof data.education!=='object'||Array.isArray(data.education))return null;
   const rows=Object.entries(data.education);
   if(!rows.length||rows.length>1000||rows.some(([id,p])=>!/^\d+$/.test(id)||!validId(Number(id))||!name(p?.name)))return null;
+ }else if(kind==='bloodlogtypes'){
+  if(!data?.logtypes||typeof data.logtypes!=='object'||Array.isArray(data.logtypes))return null;
+  const rows=Object.entries(data.logtypes);
+  if(!rows.length||rows.length>100||rows.some(([id,p])=>!/^\d+$/.test(id)||!validId(Number(id))||!name(p?.title)||!fsIsBloodWithdrawalTitle(p.title)))return null;
  }else if(kind==='rankedwartemplates'){
   const r=data?.rankedwartemplates;
   if(!Array.isArray(r?.modes)||!Array.isArray(r?.rules)||!r.modes.length||r.modes.length+r.rules.length>200||[...r.modes,...r.rules].some(p=>!name(p?.name)||typeof p.description!=='string'||p.description.length>4000))return null;
@@ -737,7 +741,7 @@ function fsSharedReferenceData(raw,kind,now){
  return {data,observedAt:raw.observedAt,source:'CoreStaxx'};
 }
 async function fsReadFactionReference(kind,live){
- const urls={gyms:'https://api.torn.com/v2/torn/gyms',education:'https://api.torn.com/torn/?selections=education',rankedwartemplates:'https://api.torn.com/v2/torn/rankedwartemplates'};
+ const urls={gyms:'https://api.torn.com/v2/torn/gyms',education:'https://api.torn.com/torn/?selections=education',rankedwartemplates:'https://api.torn.com/v2/torn/rankedwartemplates',bloodlogtypes:'https://api.torn.com/torn/?selections=logtypes'};
  if(!Object.hasOwn(urls,kind)||!live())throw Error('Reference context unavailable');
  const auth=session?.token,epoch=connectionEpoch,key=PDA_KEY,scope=fsDashboardReadScope(auth);
  const current=()=>live()&&auth===session?.token&&epoch===connectionEpoch&&key===PDA_KEY&&scope===fsDashboardReadScope(auth);
@@ -6032,11 +6036,18 @@ function fsMedicalBloodFromLogs(logs,allowed){
  }
  return found.size===1?[...found][0]:null;
 }
-async function fsDetectMedicalBlood(){
- const catalog=await fsReadTornUrl('https://api.torn.com/torn/?selections=logtypes');
- const allowed=Object.entries(catalog?.logtypes||{}).filter(([,v])=>/^(?:blood bag (?:fill|filled|withdraw)|(?:fill|filled|withdraw) blood bag|blood (?:withdraw|withdrawal))$/i.test(String(v?.title??v?.name??v).trim())).map(([id])=>Number(id)).filter(Number.isSafeInteger);
+function fsIsBloodWithdrawalTitle(value){
+ return /^(?:blood bag (?:fill|filled|withdraw)|(?:fill|filled|withdraw) blood bag|blood (?:withdraw|withdrawal))$/i.test(String(value??'').trim());
+}
+async function fsDetectMedicalBlood(live){
+ const auth=session?.token,epoch=connectionEpoch,key=PDA_KEY,scope=fsDashboardReadScope(auth);
+ const current=()=>live()&&auth===session?.token&&epoch===connectionEpoch&&key===PDA_KEY&&scope===fsDashboardReadScope(auth);
+ const {data:catalog}=await fsReadFactionReference('bloodlogtypes',current);
+ if(!current())throw Error('Medical detection context changed');
+ const allowed=[...new Set(Object.entries(catalog?.logtypes||{}).filter(([,v])=>fsIsBloodWithdrawalTitle(v?.title??v?.name??v)).map(([id])=>Number(id)).filter(id=>Number.isSafeInteger(id)&&id>0))];
  if(!allowed.length)return null;
- const logs=await fsReadTornUrl('https://api.torn.com/user/?selections=log&log='+allowed.join(',')+'&limit=100');
+ const logs=await fsReadTornUrl('https://api.torn.com/user/?selections=log&log='+allowed.join(',')+'&limit=100',key);
+ if(!current())throw Error('Medical detection context changed');
  return fsMedicalBloodFromLogs(logs?.log,allowed);
 }
 function fsRenderPersonalMedical(host,live){
@@ -6056,7 +6067,7 @@ function fsRenderPersonalMedical(host,live){
  async function checkEducation(){
   if(busy||!live())return;busy=true;enabled();status.textContent='Checking your Torn education (read-only)\u2026';
   try{
-   const [mine,catalog,detected]=await Promise.all([fsReadTornUrl('https://api.torn.com/user/?selections=education').catch(()=>null),fsReadFactionReference('education',live).then(r=>r.data).catch(()=>null),fsDetectMedicalBlood().catch(()=>null)]);
+   const [mine,catalog,detected]=await Promise.all([fsReadTornUrl('https://api.torn.com/user/?selections=education').catch(()=>null),fsReadFactionReference('education',live).then(r=>r.data).catch(()=>null),fsDetectMedicalBlood(live).catch(()=>null)]);
    if(!live())return;const course=Object.entries(catalog?.education||{}).find(([,c])=>String(c?.name||'').trim().toLowerCase()==='intravenous therapy');
    if(course&&Array.isArray(mine?.education_completed))iv.value=mine.education_completed.map(Number).includes(Number(course[0]))?'yes':'no';if(detected&&!blood.value)blood.value=detected;status.textContent=(detected?'Blood withdrawal evidence found. ':'Blood type unverified; confirm manually. ')+(course&&Array.isArray(mine?.education_completed)?'Education checked. ':'Education unavailable. ')+'Review and save to share.';
   }catch{if(live())status.textContent='Education could not be verified. You can confirm it manually.';}
@@ -9934,7 +9945,7 @@ function circleEvidenceFilter(rows,key){
 }
 function fsFactionReferenceHealthRows(catalogues,now){
  const refs=catalogues?.factionReferences;
- const kinds=[['gyms','Gym catalogue'],['education','Education catalogue'],['rankedwartemplates','Ranked-war templates']];
+ const kinds=[['gyms','Gym catalogue'],['education','Education catalogue'],['rankedwartemplates','Ranked-war templates'],['bloodlogtypes','Medical log types']];
  const date=value=>Number.isSafeInteger(value)&&value>0&&value<=now?value:null;
  const collectionLabels={'eligible':'Eligible in peacetime','deferred-for-war':'Deferred for war','phase-unverified':'Phase unverified','collector-unconfigured':'Collector not configured','disabled':'Collection disabled'};
  return kinds.map(([kind,label])=>{
