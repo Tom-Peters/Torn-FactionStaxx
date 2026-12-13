@@ -19,7 +19,24 @@ test('both live consumers share the same backend read with bounded wait and dire
  const loop=src.slice(src.indexOf('async function fsPollOfficialWar('),src.indexOf('let fsPrewarRosterScope'));
  assert.ok(loop.includes('sharedRosters??=fsReadCoreLiveRosters'));
  assert.ok(loop.includes('return body||fsReadWarRoster'));
- assert.ok(loop.includes('roster?readRoster(id):fsOfficialFactionRead'));
+ assert.ok(loop.includes('roster?readRoster(id):fsReadCoreLiveTelemetry'));
  assert.ok(src.includes("v3('war-native-roster?view=live'"));
  assert.ok(src.includes('timer=setTimeout(()=>resolve(null),2500)'));
+});
+
+test('shared chain and score preserve freshness independently and reject mismatched war',()=>{
+ const read=new Function('faction','fsParseOfficialChain','fsParseOfficialScore',src.slice(src.indexOf('function fsCoreLiveTelemetryBody('),src.indexOf('async function fsReadCoreLiveTelemetry('))+'return fsCoreLiveTelemetryBody')(1,b=>b.chain,b=>b.rankedwars);
+ const body={timestamp:now-14000,chain:{current:30,timeout:60}};
+ const chain={status:'fresh',kind:'chain',warId:2,opponentId:3,body};
+ assert.equal(read(chain,'chain',2,3,now),body);
+ assert.equal(read(chain,'chain',2,3,now+1000),null);
+ assert.equal(read(chain,'chain',2,4,now),null);
+ assert.equal(read(chain,'score',2,3,now),null);
+ const scoreBody={timestamp:now-29000,rankedwars:[{}]};
+ const score={...chain,kind:'score',body:scoreBody};
+ assert.equal(read(score,'score',2,3,now),scoreBody);
+ assert.equal(read(score,'score',2,3,now+1000),null);
+ assert.equal(read({...score,body:{timestamp:now+1}},'score',2,3,now),null);
+ assert.ok(src.includes("v3('war-native-roster?view=live-telemetry&kind='+kind"));
+ assert.ok(src.includes('||fsOfficialFactionRead(id,route)'));
 });
