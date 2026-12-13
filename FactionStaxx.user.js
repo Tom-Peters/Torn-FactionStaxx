@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.89
+// @version      0.7.91
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.91: Demand-driven shared live polling and bounded direct fallback.
 // Release 0.7.89: Integrate shared CoreStaxx feeds on validated 0.7.88 UI.
 // Release 0.7.88: Refine home hierarchy, responsive navigation and loading readability.
 // Release 0.7.86: Unify navigation, native war-list typography and war readiness; preserve live war geometry and PDA text.
@@ -139,7 +140,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.89';
+const fsVersion='0.7.91';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -14606,7 +14607,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  }
  function fsLiveObservedAt(body,requestedAt){const ts=Number(body?.timestamp);const at=ts>0?(ts<1e12?ts*1000:ts):0;return Number.isFinite(at)&&at>0&&at<=requestedAt?at:requestedAt;}
  function fsLiveContext(){const w=verified?.war;return fsCombatAllowed()&&warMode(w)==='war'&&validApiKey(PDA_KEY)&&validId(w.opponentId)?identity.id+':'+w.warId+':'+w.opponentId+':'+connectionEpoch:'';}
- function fsResetLiveContext(){const key=fsLiveContext();if(key!==fsLiveScope){fsLiveScope=key;fsLiveVisible=false;fsLiveInFlight.clear();for(const item of Object.values(fsLiveReads)){item.at=0;item.value=null;item.observedAt=0;item.retryAt=0;}}return key;}
+ function fsResetLiveContext(){const key=fsLiveContext();if(key!==fsLiveScope){fsLiveScope=key;fsLiveVisible=false;fsLiveInFlight.clear();for(const item of Object.values(fsLiveReads)){item.at=0;item.value=null;item.observedAt=0;item.retryAt=0;item.shared=false;}}return key;}
  async function fsOfficialFactionRead(id,route){
   return fsReadTornUrl('https://api.torn.com/v2/faction/'+id+'/'+route);
  }
@@ -14690,6 +14691,24 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   try{return await Promise.race([v3('war-native-roster?view=live-feed&sections='+kinds.join(','),'GET',auth),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);}
   catch{return null;}finally{clearTimeout(timer);}
  }
+ // Use original observation ages, never the response envelope time.
+ function fsLiveLaneAge(kind){return kind==='score'?30000:15000;}
+ function fsLiveObservationFresh(item,kind,now){
+  return !!item?.value&&Number.isSafeInteger(item.observedAt)&&item.observedAt>0&&item.observedAt<=now&&now-item.observedAt<fsLiveLaneAge(kind);
+ }
+ function fsRetainPendingLive(snapshot,item,kind,w,now){
+  return snapshot?.warId===w.warId&&snapshot.opponentId===w.opponentId&&
+   (kind==='roster'||kind==='friendly'||snapshot.kind===kind)&&
+   ['refreshing','budget-limited'].includes(snapshot.status)&&fsLiveObservationFresh(item,kind,now);
+ }
+ function fsLiveLaneInterval(kind,item,visible,now,normal){
+  if(!visible||!item?.shared||!fsLiveObservationFresh(item,kind,now))return normal;
+  const v=item.value;
+  if(kind==='chain'&&v.count>=10&&v.timeout>0&&v.timeout-(now-item.observedAt)/1000<=90)return 5000;
+  if(kind==='score'&&Number.isFinite(v.target)&&v.target>0&&Number.isFinite(v.gap)&&Math.abs(v.gap)>=v.target*0.9)return 10000;
+  if((kind==='roster'||kind==='friendly')&&v instanceof Map&&[...v.values()].some(p=>String(p.rawState||'').toLowerCase()==='hospital'&&Number.isSafeInteger(p.until)&&p.until>=item.observedAt&&p.until<=now+30000))return 10000;
+  return normal;
+ }
  async function fsPollOfficialWar(){
   const key=fsResetLiveContext();if(!key||document.hidden||barHost.hidden&&!fsCombatPref('native'))return;
   const w=verified.war,now=Date.now(),requests=[],visible=fsCombatPref('native')&&/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'');
@@ -14703,14 +14722,17 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    let snapshot=fsLiveFeedSection(feed,'roster',w);
    if(feed&&feed.version!==1){sharedRosters??=fsReadCoreLiveRosters(key,session?.token);snapshot=await sharedRosters;}
    if(fsLiveContext()!==key)throw Error('War context changed');
+   const kind=id===faction?'friendly':'roster',item=fsLiveReads[kind];
    const body=fsCoreLiveRosterSide(snapshot,w.warId,w.opponentId,faction,id,Date.now());
+   if(!body&&fsRetainPendingLive(snapshot,item,kind,w,Date.now()))return null;
+   item.shared=!!body;
    return body||fsReadWarRoster(id,()=>fsLiveContext()===key,true);
   };
   const lanes=[
    ['roster',visible?15000:fsWarRosterInterval('war',visible),w.opponentId,'members',fsParseOfficialRoster],
    ...(fsCombatPref('native')?[['friendly',visible?15000:120000,faction,'members',fsParseOfficialRoster]]:[]),
    ['score',60000,faction,'rankedwars?limit=5',b=>fsParseOfficialScore(b,w.warId,faction,w.opponentId)],
-   ['chain',30000,faction,'chain',fsParseOfficialChain]].filter(([kind,interval,id,route])=>{
+   ['chain',30000,faction,'chain',fsParseOfficialChain]].map(([kind,interval,...rest])=>[kind,fsLiveLaneInterval(kind,fsLiveReads[kind],visible,now,interval),...rest]).filter(([kind,interval,id,route])=>{
    const item=fsLiveReads[kind],roster=route==='members';
    return !fsLiveInFlight.has(kind)&&now>=(item.retryAt||0)&&((entered&&roster)||now-item.at>=interval);
   });
@@ -14728,9 +14750,18 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
      if(fsLiveContext()!==key)throw Error('War context changed');
      const snapshot=fsLiveFeedSection(feed,kind,w);
      body=fsCoreLiveTelemetryBody(snapshot,kind,w.warId,w.opponentId,Date.now());
-     if(!body)body=feed&&feed.version!==1?await fsReadCoreLiveTelemetry(kind,w,id,route,key):await fsOfficialFactionRead(id,route);
+     if(body)item.shared=true;
+     else if(!fsRetainPendingLive(snapshot,item,kind,w,Date.now())){
+      item.shared=false;
+      body=feed&&feed.version!==1?await fsReadCoreLiveTelemetry(kind,w,id,route,key):await fsOfficialFactionRead(id,route);
+     }
     }
     if(fsLiveContext()!==key)return;
+    if(!body){
+     const snapshot=fsLiveFeedSection(await sharedFeed,kind==='friendly'?'roster':kind,w);
+     if(fsLiveContext()===key&&snapshot?.status==='refreshing')item.at=Date.now()-interval+3000;
+     return;
+    }
     const parsed=parse(body);if(!parsed){if(roster)item.at=Date.now()-interval+3000;return;}
     item.value=parsed;item.observedAt=fsLiveObservedAt(body,Date.now());item.retryAt=0;
     if(roster){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(kind,parsed,item.observedAt,Date.now(),true);}
