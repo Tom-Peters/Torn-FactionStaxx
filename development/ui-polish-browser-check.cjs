@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -24,7 +24,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{
-  for(const width of [320,390,1280]){
+  for(const width of [320,360,390,768,1280]){
    const context=await browser.newContext({viewport:{width,height:850},isMobile:width<720,hasTouch:width<720});
    try{
     const page=await context.newPage(),errors=[],outbound=[];
@@ -69,7 +69,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await unavailable.locator('button[hidden]').isVisible(),false);
     assert.equal(await feedback.locator('.fs-ui-status[hidden]').isVisible(),false);
     const nav=visual.locator('.fs-ui-simple-tools');
-    assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<560?2:4);
+    assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width-16<560?2:4);
     assert.equal(await nav.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(50, 39, 68)');
     assert(await visual.locator('.fs-ui-home-utility').evaluate(n=>n.getBoundingClientRect().height>=44));
     assert(await visual.locator('.fs-ui-native-links>a').first().evaluate(n=>n.getBoundingClientRect().height>=44));
@@ -326,13 +326,17 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     const shell=adaptive.locator('.fs-ui-workspace-host'),panel=adaptive.locator('.sx-panel');
     const columns=loc=>loc.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').filter(x=>x!=='none').length);
     const tools=adaptive.locator('.fs-ui-simple-tools'),quick=adaptive.locator('.fs-ui-quick-list'),directory=adaptive.locator('.fs-ui-directory-grid');
+    // Three primary routes and restricted controls exercise real container widths.
+    await adaptive.locator('.fs-feature-body').evaluate(n=>n.insertAdjacentHTML('beforeend','<nav class="fs-ui-workspace-picker" data-primary-count="3"><button>Overview</button><button>Member evidence</button><button>Medical readiness</button><select hidden><option>Restricted</option></select></nav>'));
+    const pickerAudit=adaptive.locator('.fs-ui-workspace-picker');
     const checkWidth=async pixels=>{
      await panel.evaluate((n,w)=>n.style.width=w+'px',pixels);
      const actual=await panel.evaluate(n=>n.clientWidth-parseFloat(getComputedStyle(n).paddingLeft)-parseFloat(getComputedStyle(n).paddingRight));
      const sidebar=actual>=940;
      assert.equal(await shell.evaluate(n=>getComputedStyle(n).display==='grid'),sidebar,'Sidebar at actual panel width '+actual);
-     if(sidebar)assert.equal(await columns(tools),1);
-     else assert.notEqual(await columns(tools),1);
+     assert.equal(await columns(tools),sidebar?1:actual>=560?4:2,'Main navigation at panel width '+actual);
+     assert.equal(await columns(pickerAudit),actual<=360?2:3,'Workspace picker at panel width '+actual);
+     assert.equal(await pickerAudit.locator('select[hidden]').isVisible(),false);
      assert.equal(await columns(quick),actual>=1180?4:actual>=680?3:2);
      assert.equal(await columns(directory),actual>=680?2:1);
      assert.equal(await quick.locator('[hidden]').isVisible(),false);
@@ -340,8 +344,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     };
     await checkWidth(Math.min(width,1040));
     if(width>=1280){
-     await checkWidth(360);
-     await checkWidth(720);
+     for(const pixels of [360,376,377,575,576,695,696,720,955,956,1040,1195,1196,1240])await checkWidth(pixels);
      await checkWidth(1040);
      const account=adaptive.locator('.fs-account');
      await account.evaluate(n=>n.hidden=false);
