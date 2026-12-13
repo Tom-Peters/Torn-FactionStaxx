@@ -10016,8 +10016,8 @@ function renderApiHealth(parent,auth,valid){
    const ageLabel=age=>age<60000?Math.floor(age/1000)+'s':age<3600000?Math.floor(age/60000)+'m':age<86400000?Math.floor(age/3600000)+'h':Math.floor(age/86400000)+'d';
    for(const p of rows){
     const row=make('div',null,c,'sx-row');make('span',p.label,row);
-    make('strong',p.state+(p.ageMs===null?'':' · '+ageLabel(p.ageMs)+' old'),row,p.state==='Fresh'?'sx-good':['Stale','Unavailable'].includes(p.state)?'sx-warn':'sx-caption');
-    make('small',p.collection+' · Last attempt slot: '+(p.lastAttemptSlotAt===null?'Not recorded':stamp(p.lastAttemptSlotAt)),row,'sx-caption');
+    make('strong',p.state+(p.ageMs===null?'':' \u00b7 '+ageLabel(p.ageMs)+' old'),row,p.state==='Fresh'?'sx-good':['Stale','Unavailable'].includes(p.state)?'sx-warn':'sx-caption');
+    make('small',p.collection+' \u00b7 Last attempt slot: '+(p.lastAttemptSlotAt===null?'Not recorded':stamp(p.lastAttemptSlotAt)),row,'sx-caption');
    }
    make('p','Stored observation timestamps only. Eligible does not guarantee spare API budget or valid data. Unavailable references fall back to the existing personal Torn API reads.',c,'sx-caption');
   }
