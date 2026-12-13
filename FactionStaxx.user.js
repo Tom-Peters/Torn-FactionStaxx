@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.77
+// @version      0.7.78
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.78: Use shared CoreStaxx frying-pan audit; stop per-device attack-log polling.
 // Release 0.7.77: Show per-member non-pan audit coverage and use official attack-log parameters.
 // Release 0.7.76: Recover failed non-pan attack audits and expose pending coverage.
 // Release 0.7.75: Retain last confirmed action and hospital deadlines during active-war refresh gaps.
@@ -129,7 +130,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.77';
+const fsVersion='0.7.78';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -15425,15 +15426,14 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsPanAuditSave(s){
   try{localStorage.setItem('fs-pan-audit-v3:'+s.key,JSON.stringify([...s.records].slice(-10000).map(([id,x])=>[id,x.attacker,x.wrong,x.unknown])));}catch{}
  }
+ function fsSharedPanAudit(now=Date.now()){const key=fsNativeCombatKey(),a=fsNativeCombatFeed.panAudit;return key&&key===fsNativeCombatFeed.key&&a&&now-a.at>=0&&now-a.at<=180000?a:null;}
+ function fsSharedPanAuditStatus(now){if(warMode(verified?.war)!=='war')return '';const a=fsSharedPanAudit(now);if(!a)return ' | Waiting for CoreStaxx audit (verify shared frying-pan rules)';let checked=0,pending=0,missing=0;for(const p of a.rows.values()){checked+=p.checked;pending+=p.pending;}for(const [id,n] of a.outgoing){const p=a.rows.get(id);missing+=Math.max(0,n-(p?.checked??0)-(p?.pending??0));}return ' | CoreStaxx: '+checked+' checked / '+pending+' queued'+(missing?' | '+missing+' awaiting evidence':'');}
  function fsPanAuditMember(id,now=Date.now()){
-  const key=fsPanAuditKey(),s=fsPanAudit;if(fsNativeFryingWar()&&['preparing','stacking'].includes(warMode(verified.war)))return {wrong:0,attacks:0,checked:0,partial:false};if(!key||s.key!==key)return {wrong:null,attacks:0,checked:0,partial:true};
-  let wrong=0,attacks=0,checked=0,unknown=0,pending=0;
-  for(const x of s.records.values())if(x.attacker===id){wrong+=x.wrong;attacks+=Number(x.wrong>0);checked++;unknown+=x.unknown;}
-  for(const x of s.pending.values())if(x.attacker===id)pending++;
-  const outgoing=fsNativeCombatData(now)?.friendly.get(id)?.outgoing??fsNativeImpactRows(now)?.get(id)?.war?.hits;
-  const missing=Number.isFinite(outgoing)?Math.max(0,outgoing-checked-pending):0;
-  const partial=!s.complete||!s.headOK||now-s.headAt>120000||pending>0||unknown>0||missing>0;
-  return {wrong:wrong>0||!partial||checked>0&&unknown===0?wrong:null,attacks,checked,partial,pending,unknown,missing,outgoing};
+  if(fsNativeFryingWar()&&['preparing','stacking'].includes(warMode(verified.war)))return {wrong:0,checked:0,partial:false};
+  const a=fsSharedPanAudit(now),p=a?.rows.get(Number(id)),outgoing=a?.outgoing.get(Number(id))??fsNativeImpactRows(now)?.get(Number(id))?.war?.hits;
+  const checked=p?.checked??0,pending=p?.pending??0,unknown=p?.unknown??0,wrong=p?.wrong??0,missing=Number.isFinite(outgoing)?Math.max(0,outgoing-checked-pending):0;
+  const partial=!a||pending>0||unknown>0||missing>0||!Number.isFinite(outgoing)||checked!==outgoing;
+  return {wrong:wrong>0||checked>0&&unknown===0?wrong:null,checked,partial,pending,unknown,missing,outgoing};
  }
  function fsPanErrorLabel(e){const code=e?.apiCode;if([2,7,10,13,16].includes(code)||e?.status===403)return 'access denied'+(Number.isInteger(code)?' (API '+code+')':'');if(Number.isInteger(code))return 'API error '+code;if(Number.isInteger(e?.status))return 'HTTP '+e.status;return 'unavailable';}
  async function fsPollPanAudit(){
@@ -15519,7 +15519,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(title.textContent!==label)title.textContent=label;
   const trace=summary.querySelector('.fsnw-friendly-trace'),values=rows.map(row=>impacts?.get(fsCombatRows.get(row))?.conceded?.respect).filter(Number.isFinite);
   const traceText=coverage&&values.length===rows.length?fsNativeImpactNumber(values.reduce((a,b)=>a+b,0))+' traced to defenders':allScope?'Defender attribution incomplete':'Personal contribution only';
-  const auditText=frying?' | NON PAN'+(fsNativeTemplateKind()==='frying'?'':' (manual)')+': '+(warMode(verified.war)!=='war'?'War not started; ':'')+'recorded damaging hits; + means incomplete; dash = unknown'+(fsPanAudit.key?' | '+fsPanAudit.records.size+' checked / '+fsPanAudit.pending.size+' queued'+(Number.isFinite(fsPanAudit.lastRows)?' | '+fsPanAudit.lastMatched+'/'+fsPanAudit.lastRows+' attacks matched':''):' | Audit not connected')+(fsPanAudit.error?' | '+fsPanAudit.error:''):'';
+  const auditText=frying?' | NON PAN'+(fsNativeTemplateKind()==='frying'?'':' (manual)')+': '+(warMode(verified.war)!=='war'?'War not started; ':'')+'recorded damaging hits; + means incomplete; dash = unknown'+fsSharedPanAuditStatus(now):'';
   if(trace.textContent!==traceText+auditText)trace.textContent=traceText+auditText;
   for(const b of summary.querySelectorAll('button[data-scope]')){
    const skull=b.dataset.scope==='skulls',label=skull?'Skulls '+skullCount:'All '+rows.length;
@@ -15578,6 +15578,9 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    if(fsNativeCombatKey()!==key)return;
    if(r?.phase?.warId!==verified.war.warId||!Array.isArray(r.rows)||!Array.isArray(r.friendly)||!r.energy)throw Error('Combat summary unavailable');
    fsFinishSharedMomentum={key,data:r.momentum??null};
+   const audit=r.panAudit;
+   if(audit?.source==='CoreStaxx'&&Array.isArray(audit.rows)){const rows=new Map(audit.rows.filter(p=>validId(Number(p.id))&&[p.wrong,p.checked,p.pending,p.unknown].every(n=>Number.isSafeInteger(n)&&n>=0)).map(p=>[Number(p.id),p]));cache.panAudit={at:Date.now(),rows,outgoing:new Map(r.friendly.filter(p=>validId(Number(p.id))&&Number.isSafeInteger(p.outgoing)&&p.outgoing>=0).map(p=>[Number(p.id),p.outgoing]))};}
+   else cache.panAudit=null;
    if(!Number.isFinite(r.energy.ours)&&!Number.isFinite(r.energy.theirs))throw Error('Worker archive empty');
    cache.data={energy:fsWarEnergyFromSummary(r),lastRecorded:r.lastRecorded??null,underFire:r.underFire,coverage:r.coverage??null,enemies:new Map(r.rows.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),source:'CoreStaxx'};
    cache.at=Date.now();cache.status='Connected';
@@ -16177,7 +16180,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
      row.classList.toggle('fsnw-pan-columns',frying);
      if(frying){if(!oldPan){const chip=make('span','',bar,'fsnw-chip');chip.dataset.fsnwChip='nonpan';bar.insertBefore(chip,bar.querySelector('.fsnw-expanded-detail'));}
       const audit=fsPanAuditMember(id,now);
-      setChip('nonpan',audit.wrong===null?(audit.pending?'…':'\u2014'):String(audit.wrong)+(audit.partial?'+':''),audit.wrong>0?'fsnw-given':'','Non-frying-pan damaging hits against this opponent: '+(audit.wrong??'unknown')+'; '+audit.attacks+' attacks with confirmed wrong hits; '+audit.checked+' logs reviewed'+(Number.isFinite(audit.outgoing)?' / '+audit.outgoing+' recorded outgoing attacks':'')+(audit.pending?' | '+audit.pending+' queued':'')+(audit.missing?' | '+audit.missing+' attacks not yet located':'')+(audit.partial?'; incomplete evidence':''));
+      setChip('nonpan',audit.wrong===null?(audit.pending?'…':'\u2014'):String(audit.wrong)+(audit.partial?'+':''),audit.wrong>0?'fsnw-given':'','CoreStaxx: non-frying-pan damaging hits against this opponent: '+(audit.wrong??'unknown')+'; '+audit.checked+' logs reviewed'+(Number.isFinite(audit.outgoing)?' / '+audit.outgoing+' recorded outgoing attacks':'')+(audit.pending?' | '+audit.pending+' queued':'')+(audit.missing?' | '+audit.missing+' attacks not yet located':'')+(audit.partial?'; incomplete evidence':''));
      }else oldPan?.remove();
     }
     const detail=bar.querySelector('.fsnw-expanded-detail');detail.hidden=!expanded;
@@ -16250,7 +16253,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsSyncCombat(fetchData=true){
   const allowed=fsCombatAllowed(),owner=allowed?identity.id:null;
   if(owner!==fsFFOwner){if(fsFFSessionOwner!==owner){fsFFSessionKey='';fsFFSessionOwner=null;}fsFFOwner=owner;fsCombatEpoch++;fsFFCache.clear();fsFFDeviceScope='';fsFFNext=0;fsFFRegistrationAt=0;fsFFError='';fsPersonalFights={key:'',at:0,attempt:0,busy:false,rows:new Map(),count:0,error:'',ownState:'unknown',threatDue:0};fsClearFFBadges();fsClearNativeCombat();fsNativeFilter='all';fsNativeSort='ready';}
-  fsResetLiveContext();fsPaintLiveWarStrip(Date.now());if(fetchData){void fsPollOfficialWar();void fsPollPrewarRoster();void fsPollNativeTemplate();void fsPollPanAudit();void fsPollNativeCombatFeed();void fsPollNativeMember();void fsPollNativeImpact();void fsPollNativeEnemyIntel();void fsPollPersonalFights();}
+  fsResetLiveContext();fsPaintLiveWarStrip(Date.now());if(fetchData){void fsPollOfficialWar();void fsPollPrewarRoster();void fsPollNativeTemplate();void fsPollNativeCombatFeed();void fsPollNativeMember();void fsPollNativeImpact();void fsPollNativeEnemyIntel();void fsPollPersonalFights();}
   fsSyncStatusShortcuts();fsCombatSettings.hidden=!allowed;
   for(const [control,key,label] of [[fsNativeToggle,'native','War List'],[fsFFToggle,'ff','FFS'],[fsSettingsNative,'native','War list'],[fsSettingsFF,'ff','FFS']]){const enabled=allowed&&fsCombatPref(key),shortcut=control===fsNativeToggle||control===fsFFToggle;control.textContent=shortcut?(warWorkspaceActive()?label:label+' '+(enabled?'ON':'OFF')):label+' '+(enabled?'ON':'OFF');control.setAttribute('aria-pressed',String(enabled));if(shortcut)control.setAttribute('aria-label',label+' '+(enabled?'on':'off')+'; toggle');}
   fsCombatStatus.textContent=fsFFError||(fsFFRegistrationAt?'FFScouter registered key verified.': 'FFScouter uses your selected registered key. No faction key is shared.');fsFFToggle.title=document.getElementById('ws-page-bse-style')?'WarStaxx is currently providing name badges. Disable WarStaxx to test FactionStaxx badges.':fsFFError||'Toggle FFScouter name badges';fsFFToggle.dataset.error=String(Boolean(fsFFError));
