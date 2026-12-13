@@ -5622,6 +5622,39 @@ function fsUiTickPhase(){
  // Keep the current workspace and its filters; only refresh the navigation.
  fsUiPaintNav();return false;
 }
+// Home uses existing personal log and objective snapshots only; no new reads.
+function fsHubTodayProgress(log,objectives,now=Date.now()){
+ const day=Math.floor(now/86400000)*86400000;
+ const fresh=(at,max)=>Number.isFinite(at)&&at>=day&&at<=now&&now-at<max;
+ const totals=log?.activity?.totals;
+ const activity=fresh(log?.at,120000)&&totals&&typeof totals==='object'?
+  {at:log.at,metrics:[['Gym energy',totals.gymEnergy],['Attacks',totals.attacks],['Xanax',totals.xanax]].map(([label,n])=>({label,value:Number.isFinite(n)&&n>=0?n:null}))}:null;
+ const data=objectives?.data;
+ let targets=null;
+ if(fresh(objectives?.at,30000)&&data?.day===day&&data.absent!==true&&['peace','training'].includes(data.phase)&&Array.isArray(data.fields)){
+  const active=data.fields.filter(f=>Number.isFinite(f?.target)&&f.target>0);
+  const known=active.filter(f=>Number.isFinite(f.actual)&&f.actual>=0&&typeof f.met==='boolean');
+  targets={at:objectives.at,total:active.length,known:known.length,met:known.filter(f=>f.met).length};
+ }
+ return {activity,targets};
+}
+function fsHubDrawToday(parent,now=Date.now()){
+ if(!fsUiValid()||!fsUiAllowed('personal')||!identity?.member||verified.id!==identity.id||warWorkspaceActive())return;
+ const auth=session.token,day=Math.floor(now/86400000)*86400;
+ const log=ownItemCache.get(identity.id+':'+day+':false');
+ const objectives=fsUiAllowed('objectives')?readFeatureCache('objectives','objectives?period=today',auth):null;
+ const model=fsHubTodayProgress(log,objectives,now);
+ const host=make('section',null,parent,'sx-card');make('h3','My captured progress today',host);
+ const time=at=>new Date(at).toISOString().slice(11,16)+' TCT';
+ if(model.activity){
+  const values=model.activity.metrics.map(m=>[m.label,m.value===null?'Unknown':fmt(m.value)]);
+  fsReadableMetrics(host,values);make('p','Personal logs captured at '+time(model.activity.at)+'. Totals may be incomplete.',host,'sx-caption');
+ }else make('p','No recent personal log snapshot for today.',host,'sx-caption');
+ if(model.targets){const t=model.targets;make('p',t.met+' of '+t.total+' targets confirmed met; '+(t.total-t.known)+' not verified. Snapshot '+time(t.at)+'.',host,'sx-caption');}
+ const actions=make('div',null,host,'sx-tabs'),live=()=>fsUiValid()&&fsUiRoute?.key==='@home'&&session?.token===auth;
+ button('My activity',actions,()=>{if(live()&&fsUiAllowed('personal'))void fsUiGo({key:'personal',prepare:()=>{historyDays=1;historyYesterday=false;}});});
+ if(fsUiAllowed('objectives'))button('Today',actions,()=>{if(live()&&fsUiAllowed('objectives'))void fsUiGo({key:'objectives',prepare:()=>{objectivePeriod='today';}});});
+}
 function fsUiDrawHome(){
  featureBody.replaceChildren();
  const h=make('div',null,featureBody,'fs-ui-home-summary');
@@ -5649,6 +5682,7 @@ function fsUiDrawHome(){
  }
  const homeTools=make('section',null,featureBody);homeTools.dataset.fsHubHomeTools='1';
  fsHubPaintHomeTools();
+ fsHubDrawToday(featureBody);
  if(verified.permissions.includes('war'))button('My medical profile',featureBody,()=>{if(fsUiValid()&&fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'medical'});},'fs-ui-home-utility');
  make('h3','Open in Torn',featureBody,'fs-ui-home-section');
  const quick=make('div',null,featureBody,'fs-ui-native-links');link('Gym','gym.php',quick);link('Faction','factions.php?step=your&type=1',quick);
