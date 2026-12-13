@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -347,6 +347,25 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      assert.equal(await adaptive.locator('.fs-feature-body').isVisible(),true);
      await checkWidth(1040);
     }
+    // Independent exact-value chart fixture: preserve zero, gaps, sign and unknown.
+    await adaptive.locator('.fs-feature-body').evaluate((n,html)=>n.insertAdjacentHTML('beforeend',html),"<section class=\"fs-visual-board fs-daily-line\" data-fixture=\"daily\"><h3>Recorded daily activity</h3><div class=\"fs-chart-topline\"><div class=\"fs-chart-latest\"><small>Latest reading</small><strong>1,234,567</strong></div><small class=\"sx-caption\">2 observed day(s)</small></div><div class=\"fs-chart-topline fs-chart-range\"><small class=\"sx-caption\">Axis max 1,234,567</small><small class=\"sx-caption\">Axis min 0</small></div><svg viewBox=\"0 0 300 112\" role=\"img\" aria-label=\"Two readings, gaps indicate missing readings\"><circle cx=\"14\" cy=\"98\" r=\"2.6\" fill=\"#38bdf8\"></circle><circle cx=\"286\" cy=\"14\" r=\"2.6\" fill=\"#38bdf8\"></circle></svg><small>Observed range | gaps = no reading</small><details class=\"fs-chart-readings\"><summary>Exact readings (2)</summary><dl class=\"fs-chart-readings-list\"><div><dt>12 Dec</dt><dd>0</dd></div><div><dt>13 Dec</dt><dd>1,234,567</dd></div></dl></details></section><section class=\"fs-visual-board fs-signed-board\" data-fixture=\"signed\"><h3>Signed changes</h3><div class=\"fs-visual-line\"><span>Previous recorded change</span><strong>-25</strong><div class=\"fs-signed-track\" data-known=\"true\"><span style=\"background:#f87171;width:25%;left:25%\"></span></div></div><div class=\"fs-visual-line\"><span>Unknown comparison</span><strong>Unknown</strong><div class=\"fs-signed-track\" data-known=\"false\"></div></div></section>");
+    await checkWidth(Math.min(width,360));
+    const trend=adaptive.locator('[data-fixture=daily]'),signed=adaptive.locator('[data-fixture=signed]');
+    assert.equal(await trend.locator('.fs-chart-latest strong').innerText(),'1,234,567');
+    assert.equal(await trend.locator('svg').getAttribute('aria-label'),'Two readings, gaps indicate missing readings');
+    assert.equal(await trend.locator('svg polyline').count(),0);
+    assert.equal(await trend.locator('.fs-chart-readings-list').isVisible(),false);
+    await trend.locator('summary').click();
+    assert.equal(await trend.locator('.fs-chart-readings-list').isVisible(),true);
+    assert.deepEqual(await trend.locator('dd').allTextContents(),['0','1,234,567']);
+    assert.equal(await trend.locator('.fs-chart-range small').first().evaluate(n=>getComputedStyle(n).color),'rgb(193, 189, 204)');
+    assert.equal(await signed.locator('[data-known=true]>span').evaluate(n=>n.style.width),'25%');
+    assert.equal(await signed.locator('[data-known=true]>span').evaluate(n=>n.style.left),'25%');
+    assert.equal(await signed.locator('[data-known=true]>span').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(248, 113, 113)');
+    assert((await signed.locator('[data-known=false]').evaluate(n=>getComputedStyle(n).backgroundImage)).includes('repeating-linear-gradient'));
+    assert.equal(await signed.locator('[data-known=false]>span').count(),0);
+    assert.deepEqual(await signed.locator('.fs-visual-line>strong').allTextContents(),['-25','Unknown']);
+    assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Chart panel overflow');
     await adaptive.close();
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
    }finally{await context.close();}
