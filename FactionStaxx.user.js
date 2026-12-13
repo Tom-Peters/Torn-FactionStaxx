@@ -5910,6 +5910,15 @@ async function fsWarMedicalStock(){
  const drugs=await fsWarMedicalCategory('drugs',FS_WAR_DRUG_NAMES).catch(()=>({Xanax:null,Vicodin:null}));
  return {...medical,...drugs};
 }
+// CoreStaxx owns the faction stock snapshot; missing or expired data is unknown.
+function fsSharedMedicalStock(overview,now=Date.now()){
+ const at=overview?.at,summary=overview?.summary;
+ if(!Number.isSafeInteger(at)||at<=0||at>now||now-at>1200000||!summary)return null;
+ const rows=[...(Array.isArray(summary.medicalStock)?summary.medicalStock:[]),...(Array.isArray(summary.bloodStock)?summary.bloodStock:[]),...(Array.isArray(summary.supply)?summary.supply:[])];
+ const stock=new Map(rows.map(r=>[r.name,r.stock]));
+ if(!FS_WAR_MEDICAL_NAMES.every(n=>Number.isSafeInteger(stock.get(n))&&stock.get(n)>=0))return null;
+ return Object.fromEntries([...FS_WAR_MEDICAL_NAMES,...FS_WAR_DRUG_NAMES].map(n=>[n,Number.isSafeInteger(stock.get(n))&&stock.get(n)>=0?stock.get(n):null]));
+}
 function fsWarBloodCompatible(patient,donor){
  if(!FS_WAR_BLOOD_TYPES.includes(patient)||!FS_WAR_BLOOD_TYPES.includes(donor))return false;
  const p=patient.slice(0,-1),d=donor.slice(0,-1);return (d==='O'||p==='AB'||p===d)&&(patient.endsWith('+')||donor.endsWith('-'));
@@ -5999,7 +6008,7 @@ function fsRenderWarMedical(host,player,warId,live){
  function draw(){
   if(!authorized()||!section.isConnected)return;output.replaceChildren();reload.disabled=!!c.pending;
   if(!c.data){status.textContent=c.error||'Stock not yet verified. Open this panel and check the armoury.';return;}
-  const {totals,members,overview}=c.data,policy={...FS_MEDICAL_DEFAULTS,...overview?.policy};status.textContent='Checked '+fsWarLocalTime(c.at)+' \u00b7 Torn may cache inventory. '+c.error;
+  const {members,overview}=c.data,totals=fsSharedMedicalStock(overview),policy={...FS_MEDICAL_DEFAULTS,...overview?.policy};status.textContent=(totals?'CoreStaxx stock checked '+fsWarLocalTime(overview.at):'Waiting for verified CoreStaxx stock')+' \u00b7 '+c.error;
   const settings=make('details',null,output,'fs-war-prep-fold');make('summary','War supplies targets and alerts',settings);
   const fields={};for(const [label,key] of FS_MEDICAL_TARGET_FIELDS){const row=make('label',label+(['trainingDays','stackingDays','refillDays'].includes(key)?'':key==='blood'?' per eligible member':' per member'),settings,'sx-row');const input=make('input',null,row);input.type='number';input.min='0';input.max='1000';input.value=String(policy[key]);fields[key]=input;}
   const label=make('label','Discord shortage notifications',settings,'sx-row'),notify=make('input',null,label);notify.type='checkbox';notify.checked=policy.notify;
@@ -6015,7 +6024,7 @@ function fsRenderWarMedical(host,player,warId,live){
   metric('IV unknown',members?members.filter(m=>m.iv==null).length:'Unknown');
   metric('Empty blood bags',totals?totals['Empty Blood Bag']:'Unknown');
   make('h3','War supplies readiness',output);
-  const shared=overview?.summary,targets=shared?.targets;
+  const shared=totals?overview?.summary:null,targets=shared?.targets;
   make('p','Shared reserves are planning allocations, not separate armoury inventories.',output,'sx-caption');
   if(targets){
    const stats=make('div',null,output,'sx-grid');
@@ -6035,7 +6044,7 @@ function fsRenderWarMedical(host,player,warId,live){
    const cans=make('details',null,output,'fs-war-prep-fold');make('summary','Energy can breakdown \u00b7 '+(shared.energy===null?'Energy unknown':shared.energy+' base energy'),cans);
    for(const c of shared.canStock||[]){const row=make('div',null,cans,'sx-row');make('span',c.name+' \u00b7 '+c.energy+' E each',row);make('strong',c.stock===null?'Unknown':String(c.stock),row);}
   }else{
-   make('p','Shared supply forecast is not available yet; showing verified local drug stock only.',output,'sx-warn');
+   make('p','Shared supply forecast is not available yet; unknown stock is not treated as zero.',output,'sx-warn');
    for(const [name,k] of [['Xanax','xanax'],['Vicodin','vicodin']]){
     const card=make('div',null,output,'sx-card');make('strong',name,card);const stock=totals?.[name],target=members?policy[k]*members.length:null;
     make('p',Number.isSafeInteger(stock)?stock+' in armoury'+(target===null?'':' \u00b7 base target '+target):'Stock unknown',card,'sx-caption');
@@ -6079,7 +6088,7 @@ function fsRenderWarMedical(host,player,warId,live){
    if(log.priceAt)make('p','Market values checked '+fsWarLocalTime(log.priceAt),output,'sx-caption');
   }
   if(totals&&members){
-   const plan=fsMedicalPlan(totals,members,policy.blood);make('h3','War stock targets',output);
+   const plan=shared?.plan??fsMedicalPlan(totals,members,policy.blood);make('h3','War stock targets',output);
    make('p',overview?'Shared targets \u00b7 '+policy.blood+' blood bags per eligible member.':'Default targets only; shared policy unavailable.',output,'sx-caption');
    const itemTargets=[['Morphine',policy.morphine],['First Aid Kit',policy.firstAid],['Small First Aid Kit',policy.smallKit],['Ipecac Syrup',policy.ipecac],['Empty Blood Bag',policy.empty]];
    const prices=new Map((overview?.prices?.items||[]).map(p=>[p.id,p.price]));
@@ -6126,14 +6135,12 @@ function fsRenderWarMedical(host,player,warId,live){
   if(!authorized())return;if(c.pending){await c.pending;draw();return;}
   if(!force&&c.data&&Date.now()-c.at<60000){draw();return;}
   reload.disabled=true;status.textContent='Checking faction medical supplies\u2026';
-  c.pending=(async()=>{const result=await Promise.allSettled([fsWarMedicalStock(),v3('medical-profile?scope=all','GET',auth),fsOfficialFactionRead(faction,'members'),v3('medical-readiness','GET',auth)]);if(!authorized())return;
-   const totals=result[0].status==='fulfilled'?result[0].value:null;
-   const shared=result[1].status==='fulfilled'?result[1].value?.members:null,raw=result[2].status==='fulfilled'?result[2].value?.members:null;
-   const profiles=new Map((Array.isArray(shared)?shared:[]).map(m=>[Number(m.id),m]));
-   const roster=raw&&typeof raw==='object'?fsOfficialRows(raw):Array.isArray(shared)?shared:null;
-   const members=roster?roster.filter(m=>validId(Number(m.id))).map(m=>{const p=profiles.get(Number(m.id));return {id:Number(m.id),name:String(m.name||'#'+m.id),bloodType:FS_WAR_BLOOD_TYPES.includes(p?.bloodType)?p.bloodType:null,iv:typeof p?.iv==='boolean'?p.iv:null,updatedAt:p?.updatedAt??null};}):null;
-   const overview=result[3].status==='fulfilled'?result[3].value:null;c.data=totals||members||overview?{totals,members,overview}:null;c.at=Date.now();
-   c.error=[!totals?'Medical stock unavailable (check API access / cooldown).':'',!members?'Roster unavailable.':'',result[1].status!=='fulfilled'?'Shared profiles unavailable; member data not verified.':''].filter(Boolean).join(' ');
+  c.pending=(async()=>{const result=await Promise.allSettled([v3('medical-profile?scope=all','GET',auth),v3('medical-readiness','GET',auth)]);if(!authorized())return;
+   const shared=result[0].status==='fulfilled'?result[0].value?.members:null;
+   const members=Array.isArray(shared)?shared.filter(m=>validId(Number(m.id))).map(m=>({id:Number(m.id),name:String(m.name||'#'+m.id),bloodType:FS_WAR_BLOOD_TYPES.includes(m.bloodType)?m.bloodType:null,iv:typeof m.iv==='boolean'?m.iv:null,updatedAt:m.updatedAt??null})):null;
+   const overview=result[1].status==='fulfilled'?result[1].value:null,totals=fsSharedMedicalStock(overview);
+   c.data=members||overview?{members,overview}:null;c.at=Date.now();
+   c.error=[!totals?'Shared stock unavailable or expired; awaiting CoreStaxx.':'',!members?'Shared medical profiles unavailable; member data not verified.':''].filter(Boolean).join(' ');
   })();try{await c.pending;}finally{c.pending=null;draw();}
  }
  draw();host.addEventListener('toggle',()=>{if(host.open&&!c.data)void load();});
