@@ -415,10 +415,13 @@ function statusObjectiveSummary(o,now=Date.now()){
 }
 function competitionBarSummary(data,now=Date.now()){
  const p=data?.position,c=data?.competitions?.find(c=>['active','paused'].includes(c.status)&&c.id===p?.competitionId);
- if(!p||!c||p.competitionId!==c.id||!Number.isFinite(data.receivedAt)||now-data.receivedAt>600000)return null;
+ if(!p||!c||p.competitionId!==c.id||!Number.isFinite(data.receivedAt)||data.receivedAt>now||now-data.receivedAt>600000)return null;
  const rank=Number.isSafeInteger(p.rank)&&p.rank>0?p.rank:null;
  const count=Number.isSafeInteger(p.rankedCount)?p.rankedCount:null;
- return {rank,text:rank?'#'+rank+(count?' / '+count:'')+(p.partial?'*':''):p.awaitingResults?'Pending':'Unranked',title:c.title+' - '+competitionChallengeName(c.metric)+(rank?' - position '+rank+(count?' of '+count+' ranked':''):' - awaiting score')+(p.partial?' (partial logs)':'')+(Number.isFinite(p.asOf)?' - updated '+new Date(p.asOf).toISOString().slice(11,16)+' TCT':''),color:rank===1?'#fbbf24':rank?'#38bdf8':'#94a3b8'};
+ const captured=!rank&&p.scoreStatus==='captured-pending'&&Number.isFinite(p.capturedScore)&&p.capturedScore>0?p.capturedScore:null;
+ const partial=!!rank&&(p.partial===true||p.scoreStatus==='provisional');
+ const capturedLabel=captured===null?'':new Intl.NumberFormat('en-GB',{maximumFractionDigits:2,notation:'compact'}).format(captured)+' captured';
+ return {rank,partial,text:rank?'#'+rank+(count?' / '+count:'')+(partial?'*':''):capturedLabel||(p.awaitingResults?'Pending':'Unranked'),title:c.title+' - '+competitionChallengeName(c.metric)+(rank?' - position '+rank+(count?' of '+count+' ranked':''):captured!==null?' - '+captured+' captured, verification pending; no rank':' - awaiting score')+(partial?' (partial logs)':'')+(Number.isFinite(p.asOf)?' - updated '+new Date(p.asOf).toISOString().slice(11,16)+' TCT':''),color:partial||captured!==null?'#fbbf24':rank===1?'#fbbf24':rank?'#38bdf8':'#94a3b8'};
 }
 function competitionOrdinal(rank){
  if(!Number.isSafeInteger(rank)||rank<1)return null;
@@ -684,7 +687,7 @@ function paintWarBar(mode,now){
  const comp=allowedFeature('competitions')?competitionBarSummary(barCompetition,now):null;
  fsWarCompetitionPosition.hidden=!comp;
  if(comp){
-  fsWarCompetitionPosition.textContent='Comp \u00b7'+(competitionOrdinal(comp.rank)||comp.text);
+  fsWarCompetitionPosition.textContent='Comp \u00b7'+(competitionOrdinal(comp.rank)||comp.text)+(comp.rank&&comp.partial?'*':'');
   fsWarCompetitionPosition.title=comp.title+'; open competition leaderboard';
   fsWarCompetitionPosition.setAttribute('aria-label',comp.title+'; open competition leaderboard');
   fsWarCompetitionPosition.dataset.rank=comp.rank===1?'first':comp.rank?'ranked':'unranked';
@@ -11704,9 +11707,9 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    const entryStatus=standings?.enrollment?.status;
    const entryBlocked=['excluded','not-enrolled'].includes(entryStatus);
    const pendingMine=(standings?.capturedPending||[]).find(e=>e.id===me.id);
-   featureCard(grid,current.awaitingResults?'Your provisional rank':'Your rank',entryStatus==='excluded'?'Excluded':entryStatus==='not-enrolled'?'Not enrolled':standings?.mine?.rank?'#'+standings.mine.rank:'Unranked');
+   featureCard(grid,current.awaitingResults?'Your current rank':'Your rank',entryStatus==='excluded'?'Excluded':entryStatus==='not-enrolled'?'Not enrolled':standings?.mine?.rank?'#'+standings.mine.rank:pendingMine?'Verification pending':'Unranked');
    const partial=new Set(standings?.provisionalIds||[]);
-   featureCard(grid,'Your score',entryBlocked?'Not eligible':pendingMine?scoreName(pendingMine.score)+' (captured)':scoreName(standings?.mine?.score)+(partial.has(me.id)?' (partial)':''));
+   featureCard(grid,pendingMine&&!entryBlocked?'Captured progress':'Your score',entryBlocked?'Not eligible':pendingMine?scoreName(pendingMine.score)+' (verification pending)':scoreName(standings?.mine?.score)+(partial.has(me.id)?' (provisional)':''));
    if(entryBlocked)make('p',entryStatus==='excluded'?'Your entry was excluded on '+(standings.enrollment.excludedAt?stamp(standings.enrollment.excludedAt):'an earlier update')+'. Syncing logs does not restore an excluded entry. Contact leadership before restarting the practice competition.':'No competition entry is recorded for you. Leadership must check enrollment and pilot eligibility.',out,'sx-warn');
    featureCard(grid,'Awaiting evidence',String(standings?.unrankedCount??'--'));
    featureCard(grid,'Ranked members',Array.isArray(standings?.rankings)?fmt(standings.rankings.length):'Unknown');
