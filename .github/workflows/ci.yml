@@ -73,6 +73,8 @@ jobs:
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          OLD_MARKER: "const paint=part('function fsSyncNativeCombat(','function fsSyncChainBubble(');"
+          NEW_MARKER: "const paint=part('function fsSyncNativeCombat(',src.includes('function fsSyncChainBubble(')?'function fsSyncChainBubble(':'function fsSyncCombat(');"
         run: |
           set -euo pipefail
           scratch="$(mktemp -d)"
@@ -82,6 +84,12 @@ jobs:
           # Compare the same baseline tests on both source revisions; the separate
           # full regression job runs the current tests, including updated contracts.
           git -C "$scratch/head" restore --source "$BASE_SHA" --staged --worktree -- tests
+          # The retired floating chain function was a source-extraction marker only.
+          # Apply the exact same marker compatibility change to both historical fixtures.
+          # Keep every original assertion and all other baseline tests unchanged.
+          for side in base head; do
+            FIXTURE="$scratch/$side/tests/live-war-reliability.test.cjs" node -e 'const fs=require("node:fs"),p=process.env.FIXTURE,s=fs.readFileSync(p,"utf8"),old=process.env.OLD_MARKER,next=process.env.NEW_MARKER;if(s.split(old).length!==2)throw Error("Unexpected baseline marker");fs.writeFileSync(p,s.replace(old,next));'
+          done
           base_status=0
           head_status=0
           (cd "$scratch/base" && node --test tests/*.test.cjs) > "$scratch/base.tap" 2>&1 || base_status=$?
