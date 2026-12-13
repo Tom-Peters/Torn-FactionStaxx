@@ -60,7 +60,7 @@ test('FFScouter shows stored older data without treating expired or corrupt reco
  const a=src.indexOf('const fsFFDeviceRefreshMs='),b=src.indexOf('function fsFFStale(',a),code=src.slice(a,b);
  const disk=new Map(),now=2000000000,key='CCCCCCCCCCCCCCCC',owner={id:42};
  const make=()=>new Function('fsFFCache','identity','fsFFKey','validApiKey','fsCombatTarget','GM_getValue','GM_setValue','localStorage','Date',
-  code+';return {slot:fsFFDeviceSlot,save:fsFFDeviceSave,estimate:fsFFEstimate,cache:fsFFCache};')
+  code+';return {slot:fsFFDeviceSlot,save:fsFFDeviceSave,estimate:fsFFEstimate,cache:fsFFCache,needsRefresh:fsFFNeedsRefresh};')
   (new Map(),owner,()=>key,()=>true,id=>Number.isSafeInteger(id)&&id>0,(k,def)=>disk.get(k)??def,(k,v)=>disk.set(k,v),
    {getItem:k=>disk.get(k)??null,setItem:(k,v)=>disk.set(k,v)},{now:()=>now});
  const initial=make();initial.estimate(91,now);
@@ -72,7 +72,13 @@ test('FFScouter shows stored older data without treating expired or corrupt reco
  assert.equal(restored.estimate(92,now),null,'cache must not preserve values beyond retention');
  disk.set(restored.slot(owner.id,key),'{bad-json');
  assert.equal(make().estimate(91,now),null,'corrupt cache is ignored');
- assert.ok(src.includes('now-x.at>=fsFFDeviceRefreshMs'),'refresh interval must be daily');
- assert.ok(src.includes('fsFFDeviceSave();fsFFError'),'successful lookups must be saved');
+ const day=86400000,old={ff:3.4,total:345000,at:now-day};
+ assert.equal(initial.needsRefresh(91,{...old,at:now-day+1},now),false,'fresh estimates must not trigger another request');
+ assert.equal(initial.needsRefresh(91,old,now),true,'refresh becomes due at one day');
+ assert.equal(initial.needsRefresh(91,{...old,checkedAt:now-1},now),false,'recent empty retry is throttled');
+ assert.equal(initial.needsRefresh(91,{...old,at:now+1},now),true,'future-dated record is invalid');
+ const reader=src.slice(src.indexOf('async function fsFFReadEstimates('),src.indexOf('async function fsFetchCombatFF('));
+ assert.ok(reader.length>0);
+ assert.match(reader,/fsFFTrimDeviceCache\(fsFFCache,observedAt\);fsFFDeviceSave\(\)/,'successful lookups must be saved');
  assert.ok(src.includes("fsFFDeviceScope='';fsFFNext=0"),'switching account must reset the cache scope');
 });
