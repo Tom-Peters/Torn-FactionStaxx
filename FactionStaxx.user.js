@@ -5916,6 +5916,17 @@ async function fsWarMedicalStock(){
  return {...medical,...drugs};
 }
 // CoreStaxx owns the faction stock snapshot; missing or expired data is unknown.
+// Batch only requested background sections; never prefetch private reports.
+async function fsReadBackgroundSections(auth,sections){
+ const access=fsDashboardReadScope(auth),revision=featureCacheRevision;
+ if(!access||!sections.length)return null;
+ try{
+  const r=await v3('background-feed?sections='+[...new Set(sections)].sort().join(','),'GET',auth);
+  const now=Date.now();
+  if(access!==fsDashboardReadScope(auth)||revision!==featureCacheRevision||r?.version!==1||!Number.isSafeInteger(r.asOf)||r.asOf>now||now-r.asOf>60000||!r.sections||typeof r.sections!=='object')return null;
+  return r.sections;
+ }catch{return null;}
+}
 function fsSharedMedicalStock(overview,now=Date.now()){
  const at=overview?.at,summary=overview?.summary;
  if(!Number.isSafeInteger(at)||at<=0||at>now||now-at>1200000||!summary)return null;
@@ -6140,7 +6151,10 @@ function fsRenderWarMedical(host,player,warId,live){
   if(!authorized())return;if(c.pending){await c.pending;draw();return;}
   if(!force&&c.data&&Date.now()-c.at<60000){draw();return;}
   reload.disabled=true;status.textContent='Checking faction medical supplies\u2026';
-  c.pending=(async()=>{const result=await Promise.allSettled([v3('medical-profile?scope=all','GET',auth),v3('medical-readiness','GET',auth)]);if(!authorized())return;
+  c.pending=(async()=>{
+   const sections=await fsReadBackgroundSections(auth,['medical','profiles']);if(!authorized())return;
+   const read=(name,route)=>sections?.[name]?.status==='available'?Promise.resolve(sections[name].data):v3(route,'GET',auth);
+   const result=await Promise.allSettled([read('profiles','medical-profile?scope=all'),read('medical','medical-readiness')]);if(!authorized())return;
    const shared=result[0].status==='fulfilled'?result[0].value?.members:null;
    const members=Array.isArray(shared)?shared.filter(m=>validId(Number(m.id))).map(m=>({id:Number(m.id),name:String(m.name||'#'+m.id),bloodType:FS_WAR_BLOOD_TYPES.includes(m.bloodType)?m.bloodType:null,iv:typeof m.iv==='boolean'?m.iv:null,updatedAt:m.updatedAt??null})):null;
    const overview=result[1].status==='fulfilled'?result[1].value:null,totals=fsSharedMedicalStock(overview);
