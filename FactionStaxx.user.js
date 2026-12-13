@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.85
+// @version      0.7.86
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.86: Prefer shared CoreStaxx live war rosters with direct Torn fallback.
 // Release 0.7.85: Reconcile shared pan summary with the member evidence partition.
 // Release 0.7.84: Separate unavailable weapon evidence from pending pan checks.
 // Release 0.7.82: Preserve live official target and decay inputs while using shared member combat.
@@ -136,7 +137,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.85';
+const fsVersion='0.7.86';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -14602,10 +14603,35 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsWarRosterInterval(mode,visible){return mode==='war'?(visible?30000:120000):mode==='stacking'?60000:120000;}
  // Active war reads are independent: a slow score/chain or opposing roster
  // cannot block the other roster. No saved activity snapshot is restored.
+ // The backend returns only both verified public rosters and their original
+ // observation times. Never let a new response timestamp revive old activity.
+ function fsCoreLiveRosterSide(snapshot,war,opponent,own,id,now){
+  if(snapshot?.status!=='fresh'||snapshot.warId!==war||snapshot.opponentId!==opponent||id!==own&&id!==opponent)return null;
+  const body=id===own?snapshot.friendly:snapshot.enemy,at=body?.timestamp;
+  if(!Number.isSafeInteger(at)||at<=0||at>now||now-at>=15000||!Array.isArray(body?.members)||!body.members.length||body.members.length>100)return null;
+  return body;
+ }
+ async function fsReadCoreLiveRosters(key,auth){
+  if(!auth||fsLiveContext()!==key)return null;
+  let timer;
+  try{
+   // A slow or unavailable shared Worker must not delay the direct fallback indefinitely.
+   return await Promise.race([v3('war-native-roster?view=live','GET',auth),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);
+  }catch{return null;}finally{clearTimeout(timer);}
+ }
  async function fsPollOfficialWar(){
   const key=fsResetLiveContext();if(!key||document.hidden||barHost.hidden&&!fsCombatPref('native'))return;
   const w=verified.war,now=Date.now(),requests=[],visible=fsCombatPref('native')&&/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'');
   const entered=visible&&!fsLiveVisible;fsLiveVisible=visible;
+  // One paired CoreStaxx request, shared by both independent roster consumers.
+  let sharedRosters=null;
+  const readRoster=async id=>{
+   sharedRosters??=fsReadCoreLiveRosters(key,session?.token);
+   const snapshot=await sharedRosters;
+   if(fsLiveContext()!==key)throw Error('War context changed');
+   const body=fsCoreLiveRosterSide(snapshot,w.warId,w.opponentId,faction,id,Date.now());
+   return body||fsReadWarRoster(id,()=>fsLiveContext()===key,true);
+  };
   for(const [kind,interval,id,route,parse] of [
    ['roster',visible?15000:fsWarRosterInterval('war',visible),w.opponentId,'members',fsParseOfficialRoster],
    ...(fsCombatPref('native')?[['friendly',visible?15000:120000,faction,'members',fsParseOfficialRoster]]:[]),
@@ -14615,7 +14641,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    if(fsLiveInFlight.has(kind)||now<(item.retryAt||0)||!(entered&&roster)&&now-item.at<interval)continue;
    item.at=now;const ticket={};fsLiveInFlight.set(kind,ticket);
    requests.push((async()=>{try{
-    const body=await (roster?fsReadWarRoster(id,()=>fsLiveContext()===key,true):fsOfficialFactionRead(id,route));
+    const body=await (roster?readRoster(id):fsOfficialFactionRead(id,route));
     if(fsLiveContext()!==key)return;
     const parsed=parse(body);if(!parsed){if(roster)item.at=Date.now()-interval+3000;return;}
     item.value=parsed;item.observedAt=fsLiveObservedAt(body,Date.now());item.retryAt=0;
