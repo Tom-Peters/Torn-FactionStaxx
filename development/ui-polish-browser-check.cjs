@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -400,6 +400,26 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      assert.equal(await columns(api.locator('.sx-grid')),2);
      assert(await api.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'API diagnostics must not overflow at wide panel width');
     }
+    // Pass 44: preserve the scrollable 24-hour grid while harmonising neutral labels.
+    await checkWidth(Math.min(width,360));
+    await adaptive.locator('.fs-feature-body').evaluate(n=>{
+     const region=document.createElement('div');region.className='fs-activity-block fs-full-day';region.dataset.fixture='activity';region.tabIndex=0;region.setAttribute('role','region');region.setAttribute('aria-label','All 24 hourly activity values, TCT');
+     const axis=document.createElement('div');axis.className='fs-activity-grid fs-activity-axis';const line=document.createElement('div');line.className='fs-activity-grid';line.dataset.side='friendly';
+     for(const [container,text] of [[axis,'TCT'],[line,'Ours']]){const label=document.createElement('small');label.textContent=text;container.append(label);}
+     for(let h=0;h<24;h++){const label=document.createElement('small');label.textContent=String(h).padStart(2,'0');axis.append(label);const cell=document.createElement('button');cell.textContent=h===0?'0':h===1?'-':'12';cell.dataset.known=String(h!==1);cell.style.background=h===1?'rgba(56,189,248,0.04)':'rgba(56,189,248,0.4)';line.append(cell);}
+     region.append(axis,line);n.append(region);
+    });
+    const activity=adaptive.locator('[data-fixture=activity]');
+    assert.equal(await activity.locator('button').count(),24);
+    assert.deepEqual((await activity.locator('button').allTextContents()).slice(0,3),['0','-','12']);
+    assert.equal(await activity.locator('button[data-known=false]').count(),1);
+    assert.equal(await activity.locator('.fs-activity-axis>small').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(25, 25, 31)');
+    assert.equal(await activity.locator('.fs-activity-axis>small').first().evaluate(n=>getComputedStyle(n).position),'sticky');
+    assert.equal(await activity.locator('button').first().evaluate(n=>n.style.background),'rgba(56, 189, 248, 0.4)');
+    assert(await activity.evaluate(n=>n.scrollWidth>n.clientWidth),'Full-day chart retains horizontal access to all hours');
+    assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Activity chart must not overflow panel');
+    await activity.evaluate(n=>n.scrollLeft=100);
+    assert(await activity.evaluate(n=>n.scrollLeft>0));
     await adaptive.close();
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
    }finally{await context.close();}
