@@ -15682,6 +15682,9 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   finally{fsNativeCombatBusy=false;if(fsNativeCombatKey()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}
  }
  function fsNativeMemberKey(){const key=fsWarDisplayKey();return key&&fsCombatAllowed()?key+':'+connectionEpoch+':'+session.token:'';}
+ function fsSharedPublicTotal(row,now){
+  return row?.source==='public BSS'&&Number.isFinite(row.total)&&row.total>0&&Number.isSafeInteger(row.at)&&row.at>0&&row.at<=now&&now-row.at<=86400000&&Number.isSafeInteger(row.totalAt)&&row.totalAt>0&&row.totalAt<=now&&now-row.totalAt<=28*86400000?row.total:null;
+ }
  function fsNativeMemberData(now){const key=fsNativeMemberKey();return key&&key===fsNativeMember.key&&now-fsNativeMember.at<=120000?fsNativeMember.data:null;}
  async function fsPollNativeMember(){
   const key=fsNativeMemberKey(),now=Date.now();
@@ -15694,7 +15697,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const r=await v3('war-native-roster','GET',session.token);
    if(fsNativeMemberKey()!==key)return;
    if(r?.phase?.warId!==verified.war.warId||!Array.isArray(r.friendly)||!Array.isArray(r.roster?.rows))throw Error('Native roster unavailable');
-   fsNativeMember.data={friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),enemies:new Map((r.roster.rosterFresh?r.roster.rows:[]).filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p]))};
+   fsNativeMember.data={publicEstimates:r.publicEstimates&&typeof r.publicEstimates==='object'?r.publicEstimates:{},friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),enemies:new Map((r.roster.rosterFresh?r.roster.rows:[]).filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p]))};
    const observed=fsSharedPublicRoster(fsNativeMember.data.enemies,Date.now());if(observed&&warMode(verified.war)!=='war')fsWarDisplayObserve('roster',observed,Date.now());fsWarDisplayFlights(fsNativeMember.data.enemies);
   }catch{if(fsNativeMemberKey()===key)fsNativeMember.data=null;}
   finally{fsNativeMemberBusy=false;if(fsNativeMemberKey()===key)fsSyncNativeCombat();}
@@ -16241,7 +16244,10 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
      if(Number.isFinite(until))fsNativeClockRows.set(row,{id,chip:bar.querySelector('[data-fsnw-chip="status"]'),until,tier:hospital.tier,source:hospital.source,expanded,blocked:Boolean(skullSignal?.turtle||skullSignal?.blocked)});
     }
     if(enemy){setChip('presence',livePresence,online?'fsnw-online':p?.lastSeenCached||last!==null&&last>=1440?'fsnw-presence-stale':'fsnw-presence',nativePresence?'Native Torn activity: '+nativePresence:p?.lastSeenCached?'Last recorded action; sample '+Math.floor((now-p.lastObservedAt)/1000)+'s old (cached); not verified online':'Last reported Torn action; Okay status does not mean online');
-    setChip('bss',fsCombatPref('ff')?'FFS '+(data?.total!=null?'~'+fsCombatTotal(data.total)+(stale?'*':''):mark):'BSE OFF',stale?'fsnw-stale':'','Estimated total battle stats, not BSS'+(stale?' (stale)':''));
+    const sharedTotal=fsSharedPublicTotal(fsNativeMemberData(now)?.publicEstimates?.[id],now);
+    const useShared=sharedTotal!==null&&(data?.total==null||stale);
+    const total=useShared?sharedTotal:data?.total,totalStale=!useShared&&stale;
+    setChip('bss',fsCombatPref('ff')?'FFS '+(total!=null?'~'+fsCombatTotal(total)+(totalStale?'*':''):mark):'BSE OFF',totalStale?'fsnw-stale':'',useShared?'CoreStaxx shared public battle-stat estimate; personal FF is separate':'Estimated total battle stats, not BSS'+(totalStale?' (stale)':''));
     setChip('ff',fsCombatPref('ff')?'FF '+(data?.ff!=null?data.ff.toFixed(2)+(stale?'*':data.ff>3?' !':''):mark):'FF OFF',stale?'fsnw-stale':data?.ff>4.5?'fsnw-ff-danger':data?.ff>3?'fsnw-ff-risk':'','Personal uncapped FFScouter estimate');
      const heavy=Boolean(intel?.skullTarget)||intel?.heavy==='assigned'||intel?.heavy==='potential';row.classList.toggle('fsnw-heavy-target',heavy);
      const enemyScore=fsCoreCombatScore(now)?.theirs;row.classList.toggle('fsnw-scorer',Number.isFinite(earned)&&Number.isFinite(enemyScore)&&enemyScore>0&&earned>=enemyScore*.12);
