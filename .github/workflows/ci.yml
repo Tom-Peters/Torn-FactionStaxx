@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           node --check FactionStaxx.user.js
           if [[ "$EVENT" != push || -z "$BEFORE" ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            node --test tests/*.test.cjs
+            node --test --test-reporter=./tests/compact-reporter.cjs tests/*.test.cjs
             exit
           fi
           old="$(git show "$BEFORE:FactionStaxx.user.js" | sed -n 's/^\/\/ @version[[:space:]]*\([0-9]*\.[0-9]*\)\..*/\1/p' | head -n1)"
