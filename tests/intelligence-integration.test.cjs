@@ -346,11 +346,23 @@ test('Strategic war tables preserve archive caveats, guarded navigation and hist
 
 test('Explicit cache invalidation detaches pending reads and writes invalidate both sides',async()=>{
  const code=src.slice(src.indexOf('function clearPageCache('),src.indexOf('async function v3Request('));
- let calls=[],resolve;
- const run=new Function('v3Request','clearTimeout',`const featureCache=new Map(),featurePending=new Map(),inFlightReads=new Map();let featureCacheRevision=0,featurePrefetchTimer=null; `+code+';return {v3,clearPageCache,revision:()=>featureCacheRevision}')((route,method)=>{calls.push([route,method]);return method==='POST'?new Promise(r=>{resolve=r}):Promise.resolve(calls.length)},()=>{});
- await Promise.all([run.v3('me','GET','a'),run.v3('me','GET','a')]);assert.equal(calls.length,1);
- const write=run.v3('test','POST','a');assert.equal(run.revision(),1);resolve(1);await write;assert.equal(run.revision(),2);
- run.clearPageCache();assert.equal(run.revision(),3);await run.v3('me','GET','a');assert.equal(calls.length,3);
+ const calls=[],pending=[];let purges=0;
+ const session={token:'a',expires:Date.now()+60000},identity={id:42},verified={id:42,permissions:['personal']};
+ const run=new Function('v3Request','clearTimeout','session','identity','verified','accessSignature','fsDashboardLocalClear','URLSearchParams',`const featureCache=new Map(),featurePending=new Map(),inFlightReads=new Map(),dashboardReads=new Map();let featureCacheRevision=0,featurePrefetchTimer=null; `+code+';return {v3,clearPageCache,revision:()=>featureCacheRevision,reads:dashboardReads,inFlight:inFlightReads}')(
+ (route,method,auth)=>{calls.push([route,method,auth]);return new Promise(resolve=>pending.push(resolve))},()=>{},session,identity,verified,v=>JSON.stringify([v.id,v.permissions]),()=>{purges++},URLSearchParams);
+ const first=run.v3('competition-home','GET','a'),joined=run.v3('competition-home','GET','a');
+ assert.equal(calls.length,1);
+ const write=run.v3('test','POST','a');assert.equal(run.revision(),1);assert.equal(run.inFlight.size,0);
+ const during=run.v3('competition-home','GET','a');assert.equal(calls.length,3);
+ pending[0]({old:true});assert.deepEqual(await first,{old:true});assert.deepEqual(await joined,{old:true});
+ assert.equal(run.reads.size,0);assert.equal(run.inFlight.size,1,'old completion cannot detach newer read');
+ pending[1]({ok:true});await write;assert.equal(run.revision(),2);assert.equal(run.inFlight.size,0);
+ pending[2]({during:true});await during;assert.equal(run.reads.size,0,'read started during a write cannot repopulate cache');
+ const fresh=run.v3('competition-home','GET','a');assert.equal(calls.length,4);pending[3]({fresh:true});await fresh;
+ assert.deepEqual(await run.v3('competition-home','GET','a'),{fresh:true});assert.equal(calls.length,4);
+ run.clearPageCache();assert.equal(run.revision(),3);assert.equal(run.reads.size,0);assert.equal(purges,3);
+ const after=run.v3('competition-home','GET','a');assert.equal(calls.length,5);pending[4]({after:true});await after;
+ verified.permissions=[];const changed=run.v3('competition-home','GET','a');assert.equal(calls.length,6);pending[5]({changed:true});await changed;
  assert.match(src,/inFlightReads.clear\(\);clearTimeout\(featurePrefetchTimer\)/);
 });
 test('OC readiness expiry changes the local signature without requesting data',()=>{
@@ -418,7 +430,22 @@ test('Final visual layer keeps loading, reports and sharing controls explicit',(
 
 test('Retired messaging is inaccessible while operational notifications remain',()=>{
  assert.match(src,/if\(k==='inbox'\)return false/);
- assert.doesNotMatch(src,/renderInbox|drawCommunications|inboxNotice|messageNotice|priority-inbox/);
+ assert.doesNotMatch(src,/renderInbox|drawCommunications|inboxNotice|priority-inbox/);
+ const gate=src.slice(src.indexOf('function fsNotificationsAllowed('),src.indexOf('function fsPaintNotificationBell('));
+ const allowed=(identity,verified,session)=>new Function('identity','verified','session',gate+';return fsNotificationsAllowed()')(identity,verified,session);
+ const id={id:42,member:true},v={id:42,permissions:['inbox']},session={token:'a',expires:Date.now()+60000};
+ assert.equal(allowed(id,v,session),true);
+ assert.equal(allowed({...id,member:false},v,session),false);
+ assert.equal(allowed(id,{...v,id:43},session),false);
+ assert.equal(allowed(id,{...v,permissions:[]},session),false);
+ assert.equal(allowed(id,v,{...session,expires:0}),false);
+ assert.equal(allowed(id,v,null),false);
+ const centre=src.slice(src.indexOf('async function fsOpenNotifications('),src.indexOf('function fsUiOpenOverlay('));
+ assert.match(centre,/if\(!fsNotificationsAllowed\(\)\)return/);
+ assert.match(centre,/fsUiOverlay===overlay&&overlay.isConnected&&fsUiValid\(\)&&fsNotificationsAllowed\(\)&&session.token===auth&&connectionEpoch===epoch&&identity.id===player/);
+ assert.match(centre,/await v3\('inbox','GET',auth\);if\(!live\(\)\)return/);
+ assert.match(centre,/if\(!live\(\)\|\|busy\)return;busy=true;const status=/);
+ assert.match(centre,/await v3\('inbox','PUT',auth,\{id:m.id\}\);if\(live\(\)\)/);
  for(const action of ['briefing','development','orders'])assert.ok(src.includes("flags.push('"+action+"')"));
  assert.match(src,/function drawRoutines\(/);
 });

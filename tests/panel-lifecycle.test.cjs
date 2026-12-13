@@ -36,8 +36,13 @@ test('war navigation exposes only phase and role permitted destinations',()=>{
  assert.deepEqual(keys('war',true,false,false),['mine','memberContribution','myContribution']);
  const opposition=['comparison','enemies','matchups','activity','opponentHistory'];
  if(src.includes('function renderOpponentScouting('))opposition.push('scouting');
- assert.deepEqual(keys('stacking',true,true,false),['mine','prepDashboard','stacking','attendance','opening','tactical',...opposition,'factionTargets','skulls']);
- assert.deepEqual(keys('war',true,true,true),['mine','live','attendance','tactical',...opposition,'factionTargets','skulls','factionContribution','myContribution']);
+ assert.deepEqual(keys('stacking',true,true,false),['mine','prepDashboard','stacking','attendance','opening','tactical','xanax',...opposition,'factionTargets','skulls']);
+ assert.deepEqual(keys('war',true,true,true),['mine','live','attendance','tactical','xanax',...opposition,'factionTargets','skulls','factionContribution','myContribution']);
+ assert.deepEqual(keys('war',true,false,false,false,false),['mine','memberContribution','myContribution']);
+ assert.deepEqual(keys('war',true,false,false,true,false),['mine','memberContribution','myContribution','warCompetitions']);
+ assert.deepEqual(keys('war',true,false,false,false,true),['mine','medical','memberContribution','myContribution']);
+ assert.deepEqual(keys('stacking',true,false,false,false,true),['mine','medical']);
+ assert.deepEqual(keys('stacking',true,false,false,true,false),['mine']);
  assert.deepEqual(keys('war',false,false,false),['mine']);
 });
 test('war workspace mounts only the selected view, clears stale state and keeps personal actions first',()=>{

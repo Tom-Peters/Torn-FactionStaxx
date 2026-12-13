@@ -33,7 +33,8 @@ jobs:
           set -euo pipefail
           node --check FactionStaxx.user.js
           if [[ "$EVENT" != push || -z "$BEFORE" ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            node --test tests/*.test.cjs
+            # Retain all assertions and exit status; omit huge source dumps from assertion failures.
+            node --test tests/*.test.cjs | awk '/^not ok |^ok |^TAP version|^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)/ {print;next} /^  (location|failureType|error|code|name|operator):/ {print substr($0,1,400);next} /^    at / {print substr($0,1,300)}'
             exit
           fi
           old="$(git show "$BEFORE:FactionStaxx.user.js" | sed -n 's/^\/\/ @version[[:space:]]*\([0-9]*\.[0-9]*\)\..*/\1/p' | head -n1)"
@@ -56,6 +57,65 @@ jobs:
           else
             echo 'No production script or regression changes.'
           fi
+  ui-polish-review:
+    if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'ui/polish-') }}
+    name: UI polish baseline and browser review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare full regression against exact production base
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          OLD_MARKER: "const paint=part('function fsSyncNativeCombat(','function fsSyncChainBubble(');"
+          NEW_MARKER: "const paint=part('function fsSyncNativeCombat(',src.includes('function fsSyncChainBubble(')?'function fsSyncChainBubble(':'function fsSyncCombat(');"
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          trap 'git worktree remove --force "$scratch/base" 2>/dev/null || true; git worktree remove --force "$scratch/head" 2>/dev/null || true; rm -rf "$scratch"' EXIT
+          git worktree add --detach "$scratch/base" "$BASE_SHA"
+          git worktree add --detach "$scratch/head" HEAD
+          # Compare the same baseline tests on both source revisions; the separate
+          # full regression job runs the current tests, including updated contracts.
+          git -C "$scratch/head" restore --source "$BASE_SHA" --staged --worktree -- tests
+          # The retired floating chain function was a source-extraction marker only.
+          # Apply the exact same marker compatibility change to both historical fixtures.
+          # Keep every original assertion and all other baseline tests unchanged.
+          for side in base head; do
+            FIXTURE="$scratch/$side/tests/live-war-reliability.test.cjs" node -e 'const fs=require("node:fs"),p=process.env.FIXTURE,s=fs.readFileSync(p,"utf8"),old=process.env.OLD_MARKER,next=process.env.NEW_MARKER;if(s.split(old).length!==2)throw Error("Unexpected baseline marker");fs.writeFileSync(p,s.replace(old,next));'
+          done
+          base_status=0
+          head_status=0
+          (cd "$scratch/base" && node --test tests/*.test.cjs) > "$scratch/base.tap" 2>&1 || base_status=$?
+          (cd "$scratch/head" && node --test tests/*.test.cjs) > "$scratch/head.tap" 2>&1 || head_status=$?
+          for side in base head; do
+            echo "=== $side ==="
+            grep -E '^# (tests|pass|fail) [0-9]+$' "$scratch/$side.tap"
+            sed -n 's/^not ok [0-9]* - //p' "$scratch/$side.tap" | sort > "$scratch/$side.fail"
+            cat "$scratch/$side.fail"
+          done
+          [[ "$base_status" -le 1 && "$head_status" -le 1 ]]
+          [[ "$(grep '^# tests ' "$scratch/base.tap")" = "$(grep '^# tests ' "$scratch/head.tap")" ]]
+          echo '=== Existing failures fixed ==='
+          comm -23 "$scratch/base.fail" "$scratch/head.fail"
+          echo '=== Newly failing tests ==='
+          comm -13 "$scratch/base.fail" "$scratch/head.fail" | tee "$scratch/new.fail"
+          test ! -s "$scratch/new.fail"
+          echo 'No newly failing tests; separate full regression gate remains mandatory.'
+      - name: Install isolated Chromium
+        if: ${{ !cancelled() }}
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Exact userscript and responsive fixture checks
+        if: ${{ !cancelled() }}
+        run: node development/ui-polish-browser-check.cjs
   candidate:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_demo_regression == true }}
     name: v0.7.0 candidate regression

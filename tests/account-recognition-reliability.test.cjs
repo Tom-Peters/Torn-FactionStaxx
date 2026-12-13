@@ -78,5 +78,10 @@ test('official faction and attack requests use the shared Torn cooldown and in-f
  assert.match(src,/return fsReadTornUrl\('https:\/\/api\.torn\.com\/v2\/faction\/'\+id\+'\/'\+route\)/);
  assert.match(src,/const url='https:\/\/api\.torn\.com\/v2\/user\/attacksfull\?sort=DESC&limit=1000&from='\+from/);
  assert.match(src,/await fsReadTornUrl\(url\)/);
- assert.match(src,/if\(fsTornPending\.has\(key\)\)return fsTornPending\.get\(key\)/);
+ const read=section('async function fsReadTornUrl(','function fsTornStampRoster(');
+ assert.match(read,/if\(fsTornPending\.has\(key\)\)\{/);
+ assert.match(read,/return JSON\.parse\(JSON\.stringify\(await fsTornPending\.get\(key\)\)\)/);
+ assert.match(read,/fsTornGuard\(\);await staxxReserveTorn\(priority\)/);
+ assert.match(read,/fsTornPending\.set\(key,task\)/);
+ assert.match(read,/finally\{if\(fsTornPending\.get\(key\)===task\)fsTornPending\.delete\(key\)\}/);
 });

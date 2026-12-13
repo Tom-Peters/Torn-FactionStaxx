@@ -73,7 +73,7 @@ test('member-safe roster cache can warm away from the war page and immediately a
  assert.match(src,/updateBriefingNotice\(\);\s*\/\/ Hydrate cached native war rows[^\n]*\n\s*fsWarDisplayState\(\);fsQueueLiveTacticalRefresh\(\);void fsPollNativeMember\(\);/);
 });
 test('war list measures FFScouter visibility only after row writes and country grouping',()=>{
- const paint=part('function fsSyncNativeCombat(','function fsSyncChainBubble(');
+ const paint=part('function fsSyncNativeCombat(',src.includes('function fsSyncChainBubble(')?'function fsSyncChainBubble(':'function fsSyncCombat(');
  assert.match(paint,/ffCandidates\.push\(\[id,row\]\)/);
  assert.ok(paint.indexOf('fsGroupNativeCountries(')<paint.indexOf('for(const [id,row] of ffCandidates)'));
  assert.ok(paint.indexOf('for(const [id,row] of ffCandidates)')<paint.indexOf('void fsFetchCombatFF(visibleIds)'));
