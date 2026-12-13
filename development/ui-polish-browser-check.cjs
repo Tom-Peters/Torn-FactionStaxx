@@ -6,11 +6,15 @@ const path=require('node:path');
 const {chromium}=require('playwright');
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
 const styles={};
-for(const m of src.matchAll(/(fsUiSkin|fsUiBeta\d+Style|fsUiTypography)\.textContent\s*(\+?=)\s*("(?:\\.|[^"\\])*")/g)){
- styles[m[1]]=(m[2]==='+='?(styles[m[1]]||''):'')+JSON.parse(m[3]);
+const stylePattern=/(fsUiSkin|fsUiBeta\d+Style|fsUiTypography)\.textContent\s*(\+?=)\s*("(?:\\.|[^"\\])*"|\[\s*"(?:\\.|[^"\\])*"(?:\s*,\s*"(?:\\.|[^"\\])*")*\s*\])(?=\s*(?:;|\.join\(''\)))/g;
+for(const m of src.matchAll(stylePattern)){
+ const parsed=JSON.parse(m[3]);
+ const css=Array.isArray(parsed)?parsed.join(''):parsed;
+ styles[m[1]]=(m[2]==='+='?(styles[m[1]]||''):'')+css;
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
-for(let n=1;n<=35;n++)assert(styles.fsUiTypography.includes('UI polish pass '+n+':'),'Missing pass '+n);
+const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
+assert.deepEqual(passOrder,Array.from({length:35},(_,i)=>i+1),'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
