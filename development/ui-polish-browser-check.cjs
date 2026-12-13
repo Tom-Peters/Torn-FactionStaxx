@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44,45,46,47],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44,45,46,47,48],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -487,6 +487,27 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      assert.equal(await columns(coverage),4);
      assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Wide dashboard must not overflow panel');
     }
+    // Pass 48: profile tables, exact stats and evidence controls in both hosts.
+    await checkWidth(Math.min(width,360));
+    await adaptive.locator('.fs-feature-body').evaluate((n,html)=>n.insertAdjacentHTML('beforeend',html),"<section class=\"fs-profile-sections fs-profile-compact\" data-fixture=\"profile-comparison\"><table class=\"fs-profile-compare\"><thead><tr><th scope=\"col\">Stat</th><th scope=\"col\">Verified snapshot</th><th scope=\"col\">Gym log gain</th></tr></thead><tbody><tr><th scope=\"row\">Strength</th><td data-tone=\"normal\">1,250,000<div class=\"fs-stat-bar\"><span style=\"width:25%\"></span></div></td><td data-tone=\"good\" style=\"color:#4ade80\">+120</td></tr><tr><th scope=\"row\">Speed</th><td data-tone=\"unknown\">Unknown</td><td data-tone=\"normal\">0</td></tr><tr hidden><th>Restricted</th></tr></tbody></table><div class=\"fs-profile-chart-controls\"><select aria-label=\"Contribution chart metric\"><option value=\"gym\">Gym energy</option><option value=\"hits\">Hits</option></select></div><section class=\"fs-profile-evidence-notes\"><h4>Evidence notes</h4><ul><li>Missing evidence is not zero.</li></ul></section><section class=\"fs-profile-evidence-notes\" hidden>Restricted</section></section>");
+    const comparison=adaptive.locator('[data-fixture=profile-comparison]');
+    const assertProfile=async loc=>{
+     assert.deepEqual(await loc.locator('tbody td').allTextContents(),['1,250,000','+120','Unknown','0']);
+     assert.equal(await loc.locator('thead th').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(42, 38, 52)');
+     assert.equal(await loc.locator('tbody td').first().evaluate(n=>getComputedStyle(n).textAlign),'right');
+     assert.equal(await loc.locator('[data-tone=good]').evaluate(n=>getComputedStyle(n).color),'rgb(74, 222, 128)');
+     assert.equal(await loc.locator('.fs-stat-bar>span').evaluate(n=>n.style.width),'25%');
+     assert.equal(await loc.locator('tr[hidden]').isVisible(),false);
+     assert.equal(await loc.locator('.fs-profile-evidence-notes[hidden]').isVisible(),false);
+     assert(await loc.locator('select').evaluate(n=>n.getBoundingClientRect().height>=44));
+     await loc.locator('select').selectOption('hits');
+     assert.equal(await loc.locator('select').inputValue(),'hits');
+     assert(await loc.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Profile comparison must not overflow');
+    };
+    await assertProfile(comparison);
+    await adaptive.evaluate(html=>{const native=document.createElement('section');native.id='factionstaxx-profile-intel';native.className='staxx-v2';native.style.cssText='width: min(100%, 340px);max-width:100%';native.innerHTML=html;document.body.append(native);},"<section class=\"fs-profile-sections fs-profile-compact\" data-fixture=\"profile-comparison\"><table class=\"fs-profile-compare\"><thead><tr><th scope=\"col\">Stat</th><th scope=\"col\">Verified snapshot</th><th scope=\"col\">Gym log gain</th></tr></thead><tbody><tr><th scope=\"row\">Strength</th><td data-tone=\"normal\">1,250,000<div class=\"fs-stat-bar\"><span style=\"width:25%\"></span></div></td><td data-tone=\"good\" style=\"color:#4ade80\">+120</td></tr><tr><th scope=\"row\">Speed</th><td data-tone=\"unknown\">Unknown</td><td data-tone=\"normal\">0</td></tr><tr hidden><th>Restricted</th></tr></tbody></table><div class=\"fs-profile-chart-controls\"><select aria-label=\"Contribution chart metric\"><option value=\"gym\">Gym energy</option><option value=\"hits\">Hits</option></select></div><section class=\"fs-profile-evidence-notes\"><h4>Evidence notes</h4><ul><li>Missing evidence is not zero.</li></ul></section><section class=\"fs-profile-evidence-notes\" hidden>Restricted</section></section>");
+    await assertProfile(adaptive.locator('#factionstaxx-profile-intel [data-fixture=profile-comparison]'));
+    assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Profile workspace must not overflow panel');
     await adaptive.close();
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
    }finally{await context.close();}
