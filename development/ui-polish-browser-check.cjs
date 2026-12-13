@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -379,6 +379,27 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await signed.locator('[data-known=false]>span').count(),0);
     assert.deepEqual(await signed.locator('.fs-visual-line>strong').allTextContents(),['-25','Unknown']);
     assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Chart panel overflow');
+    // Pass 43: leadership diagnostics preserve exact readings and state semantics.
+    await adaptive.locator('.fs-feature-body').evaluate((n,html)=>n.insertAdjacentHTML('beforeend',html),"<details class=\"sx-card fs-api-health\" data-fixture=\"api\"><summary>API health &amp; caching</summary><div class=\"sx-row\"><button disabled>Refresh API health</button></div><div><section class=\"sx-card\"><h4>Shared faction references</h4><div class=\"sx-row\"><span>Ranked-war templates</span><strong class=\"sx-good\">Fresh | 0s old</strong><small>Eligible in peacetime | Last attempt slot: Not recorded</small></div><div class=\"sx-row\"><span>Medical log types</span><strong class=\"sx-warn\">Stale | 24h old</strong><small>Deferred for war</small></div><div class=\"sx-row\"><span>Education catalogue</span><strong class=\"sx-caption\">Unknown</strong><small>Collection status unknown</small></div><div class=\"sx-row\" hidden><span>Restricted</span></div></section><div class=\"sx-grid\"><section class=\"sx-card\"><h4>Torn API</h4><div class=\"sx-row\"><span>Requests (observed window)</span><strong>0</strong></div><div class=\"sx-row\"><span>Failed</span><strong style=\"color:#fbbf24\">12</strong></div></section><section class=\"sx-card\"><h4>FFScouter</h4><div class=\"sx-row\"><span>Requests</span><strong>Unknown</strong></div></section></div></div></details>");
+    const api=adaptive.locator('[data-fixture=api]');
+    assert.equal(await api.locator('h4').first().isVisible(),false);
+    await api.locator('summary').click();
+    assert(await api.locator('button').isDisabled());
+    assert(await api.locator('button').evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert.equal(await api.locator('.sx-good').evaluate(n=>getComputedStyle(n).color),'rgb(74, 222, 128)');
+    assert.equal(await api.locator('.sx-warn').evaluate(n=>getComputedStyle(n).color),'rgb(251, 191, 36)');
+    assert.equal(await api.locator('strong.sx-caption').innerText(),'Unknown');
+    assert.equal(await api.locator('.sx-card>.sx-row>small').first().evaluate(n=>getComputedStyle(n).gridColumn),'1 / -1');
+    assert.equal(await api.locator('.sx-row[hidden]').isVisible(),false);
+    assert.deepEqual(await api.locator('.sx-grid strong').allTextContents(),['0','12','Unknown']);
+    assert.equal(await api.locator('.sx-grid strong').nth(1).evaluate(n=>getComputedStyle(n).color),'rgb(251, 191, 36)');
+    assert.equal(await columns(api.locator('.sx-grid')),1);
+    assert(await api.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'API diagnostics must not overflow at narrow panel width');
+    if(width>=1280){
+     await checkWidth(1240);
+     assert.equal(await columns(api.locator('.sx-grid')),2);
+     assert(await api.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'API diagnostics must not overflow at wide panel width');
+    }
     await adaptive.close();
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
    }finally{await context.close();}
