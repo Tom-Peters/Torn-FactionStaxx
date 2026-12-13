@@ -2678,11 +2678,36 @@ function fsChristmasLootEstimate(lines,catalog){
  }
  return {total,priced,unknown,rows,complete:priced>0&&unknown===0&&String(lines??'').split('\n').filter(x=>x.trim()).length<=100};
 }
+function fsChristmasSharedPrices(raw,now){
+ if(raw?.version!==1||raw.source!=='Torn market value'||raw.status!=='fresh'||!Number.isSafeInteger(raw.observedAt)||raw.observedAt<=0||raw.observedAt>now||now-raw.observedAt>=86400000||!Array.isArray(raw.items)||!raw.items.length||raw.items.length>3000||!Array.isArray(raw.missing)||raw.missing.length)return null;
+ const seen=new Set(),items=[];
+ for(const r of raw.items){
+  if(!validId(r?.id)||seen.has(r.id)||typeof r.name!=='string'||!r.name.trim()||r.name.length>100||!Number.isSafeInteger(r.price)||r.price<=0)return null;
+  seen.add(r.id);items.push({id:r.id,name:r.name.trim(),price:r.price});
+ }
+ return {at:raw.observedAt,items,source:'CoreStaxx'};
+}
 let fsChristmasPriceCache=null,fsChristmasPricePending=null;
 async function fsChristmasLoadPrices(){
- if(fsChristmasPriceCache&&Date.now()-fsChristmasPriceCache.at<3600000)return fsChristmasPriceCache;
- if(!fsChristmasPricePending)fsChristmasPricePending=(async()=>{const raw=await fsReadTornUrl('https://api.torn.com/torn/?selections=items');const items=fsChristmasMarketCatalog(raw);if(!items.length)throw Error('Item market values unavailable');return fsChristmasPriceCache={at:Date.now(),items}})().finally(()=>{fsChristmasPricePending=null});
- return fsChristmasPricePending;
+ const auth=session?.token,scope=fsDashboardReadScope(auth),revision=featureCacheRevision;
+ const current=()=>revision===featureCacheRevision&&auth===session?.token&&scope===fsDashboardReadScope(auth);
+ const now=Date.now(),old=fsChristmasPriceCache;
+ if(old&&old.scope===scope&&old.auth===auth&&old.revision===revision&&now>=old.checkedAt&&now-old.checkedAt<60000&&now>=old.value.at&&now-old.value.at<86400000)return old.value;
+ if(fsChristmasPricePending&&fsChristmasPricePending.scope===scope&&fsChristmasPricePending.auth===auth&&fsChristmasPricePending.revision===revision)return fsChristmasPricePending.task;
+ const pending={scope,auth,revision,task:null};
+ pending.task=(async()=>{
+  let value=null;
+  if(auth&&scope)try{value=fsChristmasSharedPrices(await v3('item-prices','GET',auth),Date.now());}catch{/* Older Worker or temporarily unavailable. */}
+  if(!current())throw Error('Market price context changed');
+  if(!value){
+   const raw=await fsReadTornUrl('https://api.torn.com/torn/?selections=items'),items=fsChristmasMarketCatalog(raw);
+   if(!items.length)throw Error('Item market values unavailable');
+   value={at:Date.now(),items,source:'Torn API'};
+  }
+  if(!current())throw Error('Market price context changed');
+  fsChristmasPriceCache={scope,auth,revision,checkedAt:Date.now(),value};return value;
+ })().finally(()=>{if(fsChristmasPricePending===pending)fsChristmasPricePending=null});
+ fsChristmasPricePending=pending;return pending.task;
 }
 function renderChristmasLootValuation(parent,value,fresh){
  const card=make('details',null,parent,'sx-card');make('summary','Estimate loot from Torn market values',card);
@@ -2692,7 +2717,7 @@ function renderChristmasLootValuation(parent,value,fresh){
  let estimate=null,snapshot=null;
  function draw(){result.replaceChildren();estimate=snapshot?fsChristmasLootEstimate(input.value,snapshot.items):null;apply.disabled=!estimate?.complete||estimate.total>100000000000;
   if(!estimate)return;
-  note.textContent='Market estimate: '+estimate.priced+' priced lines, '+estimate.unknown+' unknown or invalid. Prices fetched '+new Date(snapshot.at).toISOString().slice(11,16)+' TCT.';
+  note.textContent='Market estimate: '+estimate.priced+' priced lines, '+estimate.unknown+' unknown or invalid. Source: '+(snapshot.source||'Torn API')+'. Observed '+new Date(snapshot.at).toISOString().slice(0,16).replace('T',' ')+' TCT.';
   for(const row of estimate.rows){const l=make('div',null,result,'sx-row');make('span',row.quantity+' x '+row.name,l);make('strong',row.subtotal===null?'Unknown':'$'+row.subtotal.toLocaleString('en-GB'),l)}
   make('strong','Priced total: $'+estimate.total.toLocaleString('en-GB'),result);
  }
