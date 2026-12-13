@@ -19,7 +19,10 @@ test('both live consumers share the same backend read with bounded wait and dire
  const loop=src.slice(src.indexOf('async function fsPollOfficialWar('),src.indexOf('let fsPrewarRosterScope'));
  assert.ok(loop.includes('sharedRosters??=fsReadCoreLiveRosters'));
  assert.ok(loop.includes('return body||fsReadWarRoster'));
- assert.ok(loop.includes('roster?readRoster(id):fsReadCoreLiveTelemetry'));
+ assert.ok(loop.includes('if(roster)body=await readRoster(id)'));
+ assert.ok(loop.includes("fsLiveFeedSection(feed,kind,w)"));
+ assert.ok(loop.includes('fsReadCoreLiveTelemetry(kind,w,id,route,key)'));
+ assert.ok(loop.includes('fsOfficialFactionRead(id,route)'));
  assert.ok(src.includes("v3('war-native-roster?view=live'"));
  assert.ok(src.includes('timer=setTimeout(()=>resolve(null),2500)'));
 });
