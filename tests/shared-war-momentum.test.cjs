@@ -19,5 +19,11 @@ test('score corrections invalidate shared momentum and live pace takes precedenc
  assert.equal(shared(p,now,score,[{at:now,ours:129,theirs:70}]),null);
  assert.equal(shared(p,now,score,[{at:now-10*M,ours:110,theirs:55}]),p);
  assert.match(src,/fsWarPace\(fsFinishPaceSamples,now,snapshot\)\?\?shared/);
- assert.ok(src.indexOf('fsFinishSharedMomentum={key,data:r.momentum??null}')<src.indexOf("throw Error('Worker archive empty')"));
+ const poll=src.slice(src.indexOf('async function fsPollNativeCombatFeed('),src.indexOf('function fsNativeMemberKey('));
+ const reset=poll.indexOf('fsFinishSharedMomentum={key,data:null}');
+ const keyCheck=poll.indexOf('if(fsNativeCombatKey()!==key)return;');
+ const matchCheck=poll.indexOf("if(r?.phase?.warId!==verified.war.warId||!Array.isArray(r.rows)||!Array.isArray(r.friendly)||!r.energy)throw Error('Combat summary unavailable')");
+ const update=poll.indexOf('fsFinishSharedMomentum={key,data:r.momentum??null}');
+ assert.ok(reset>=0&&reset<keyCheck&&keyCheck<matchCheck&&matchCheck<update);
+ assert.ok(update<poll.indexOf('cache.data='));
 });

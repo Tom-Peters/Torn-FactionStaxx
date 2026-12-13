@@ -18,7 +18,14 @@ test('unknown war and unverified equipment never pass; non-pan war is not applic
   assert.equal(fsWarPrepEquipmentState('unknown',null,check),'unknown');
   assert.equal(fsWarPrepEquipmentState('standard',null,check),'na');
   assert.equal(fsWarPrepEquipmentState('frying',{state:'unverified',conflicts:[],temporary:[]},check),'unknown');
-  assert.equal(fsWarPrepEquipmentState('frying',{state:'ready',equipped:true,owned:true,conflicts:[],temporary:[]},check),'ready');
  }
- assert.equal(fsWarPrepEquipmentState('frying',{state:'action',equipped:false,owned:true,conflicts:[1],temporary:[1]},'conflicts'),'action');
+ const verified={state:'ready',equipped:true,owned:true,conflicts:[],temporary:[]};
+ for(const check of ['equipped','owned','temporary'])assert.equal(fsWarPrepEquipmentState('frying',verified,check),'ready');
+ // Defensive weapon slots do not affect outgoing pan-only readiness.
+ assert.equal(fsWarPrepEquipmentState('frying',{...verified,conflicts:[1]},'conflicts'),'na');
+ assert.equal(fsWarPrepEquipmentState('frying',{state:'unverified',owned:true},'owned'),'ready');
+ assert.equal(fsWarPrepEquipmentState('frying',{...verified,equipped:false},'equipped'),'action');
+ assert.equal(fsWarPrepEquipmentState('frying',{...verified,owned:false},'owned'),'action');
+ for(const [classification,expected] of [['damage','action'],['unknown','unknown']])
+  assert.equal(fsWarPrepEquipmentState('frying',{...verified,temporary:[{classification}]},'temporary'),expected);
 });
