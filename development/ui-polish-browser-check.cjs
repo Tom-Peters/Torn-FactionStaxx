@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44,45,46],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44,45,46,47],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -467,6 +467,26 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await xscroll.evaluate(n=>n.scrollLeft=100);
     assert(await xscroll.evaluate(n=>n.scrollLeft>0));
     assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Comparison table must not overflow panel');
+    // Pass 47: exact dashboard readings and coverage proportions.
+    await adaptive.locator('.fs-feature-body').evaluate((n,html)=>n.insertAdjacentHTML('beforeend',html),"<section class=\"fs-home-dashboard\" data-fixture=\"kpis\"><div class=\"sx-card fs-circle-phase\" style=\"--fs-tile-accent:#fbbf24\"><div><p>Current faction phase</p><strong class=\"sx-number\" style=\"color:#fbbf24\">Preparation</strong></div><div>No verified phase change scheduled</div></div><div class=\"fs-overview-grid\"><button class=\"fs-overview-tile\" style=\"--fs-tile-accent:#38bdf8\"><div class=\"fs-objective-label\">Current members</div><strong class=\"fs-member-value\" style=\"color:#38bdf8\">95</strong><div class=\"sx-caption\">Verified roster</div><span class=\"fs-tile-link\">View details</span></button><div class=\"fs-overview-tile\"><div class=\"fs-objective-label\">Recorded gym gains</div><strong class=\"fs-member-value\" style=\"color:#4ade80\">0</strong><div class=\"sx-caption\">Recorded zero</div></div><div class=\"fs-overview-tile\"><strong class=\"fs-member-value\">Unknown</strong></div><button class=\"fs-overview-tile\" hidden>Restricted</button></div><div class=\"sx-card fs-coverage-card\"><h3>Data coverage</h3><div class=\"fs-coverage-bar\" role=\"img\" aria-label=\"Fresh: 75, missing: 25\"><span style=\"width:75%;background:#4ade80\"></span><span style=\"width:25%;background:#94a3b8\"></span></div><div class=\"fs-coverage-grid\"><button><span>Fresh</span><strong style=\"color:#4ade80\">75</strong></button><button><span>Missing stats</span><strong style=\"color:#94a3b8\">25</strong></button><button disabled><span>Unverified</span><strong>Unknown</strong></button><button hidden>Restricted</button></div></div></section>");
+    const kpis=adaptive.locator('[data-fixture=kpis]'),coverage=kpis.locator('.fs-coverage-grid');
+    assert.deepEqual(await kpis.locator('.fs-member-value').allTextContents(),['95','0','Unknown']);
+    assert.equal(await kpis.locator('.fs-overview-tile').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(32, 30, 40)');
+    assert.equal(await kpis.locator('.fs-circle-phase strong').evaluate(n=>getComputedStyle(n).color),'rgb(251, 191, 36)');
+    assert.equal(await kpis.locator('.fs-coverage-bar').getAttribute('aria-label'),'Fresh: 75, missing: 25');
+    assert.deepEqual(await kpis.locator('.fs-coverage-bar>span').evaluateAll(nodes=>nodes.map(n=>n.style.width)),['75%','25%']);
+    assert.equal(await coverage.locator('strong').first().evaluate(n=>getComputedStyle(n).color),'rgb(74, 222, 128)');
+    assert.equal(await columns(coverage),2);
+    assert(await coverage.locator('button').first().evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert(await coverage.locator('button:disabled').isDisabled());
+    assert.equal(await kpis.locator('.fs-overview-tile[hidden]').isVisible(),false);
+    assert.equal(await coverage.locator('button[hidden]').isVisible(),false);
+    assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Dashboard must not overflow panel');
+    if(width>=1280){
+     await checkWidth(1040);
+     assert.equal(await columns(coverage),4);
+     assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Wide dashboard must not overflow panel');
+    }
     await adaptive.close();
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
    }finally{await context.close();}
