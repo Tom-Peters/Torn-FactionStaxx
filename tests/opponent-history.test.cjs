@@ -34,3 +34,15 @@ test('hourly comparisons match exact timestamps and distinguish unknown from zer
  const groups=[{key:'friendly',series:[{hour:0,online:0,period:'war'},{hour:86400,online:60,period:'war'},{hour:3600,online:50,period:'peace'}]},{key:'enemy',series:[{hour:0,online:20,period:'war'},{hour:172800,online:80,period:'war'},{hour:3600,online:10,period:'peace'}]}];
  const rows=compare(groups,'online','war');assert.equal(rows.length,24);assert.deepEqual(rows[0].pair,{count:1,left:0,right:20});assert.equal(rows[1].pair,null);assert.equal(compare(groups,'online','peace')[1].pair.left,50);assert.equal(compare(groups.slice(0,1),'online'),null);
 });
+
+test('scouting accepts only a recent complete matched shared identity roster',()=>{
+ const project=new Function(segment('fsScoutingSharedRoster')+';return fsScoutingSharedRoster')();
+ const now=1000000,phase={warId:1,opponentId:2},scoutingRoster={version:1,warId:1,opponentId:2,observedAt:900000,members:[{id:3,name:'Player',level:50}]};
+ const response={phase,scoutingRoster};
+ assert.deepEqual(project(response,1,2,now),{members:scoutingRoster.members,observedAt:900000,source:'CoreStaxx'});
+ for(const patch of [{observedAt:600000},{observedAt:now+1},{warId:4},{members:[]},{members:[{id:3,name:'Player'}]},{members:[...scoutingRoster.members,...scoutingRoster.members]}])assert.equal(project({...response,scoutingRoster:{...scoutingRoster,...patch}},1,2,now),null);
+ assert.equal(project({...response,phase:{...phase,opponentId:9}},1,2,now),null);
+ assert.equal(project({phase},1,2,now),null);
+ const w=segment('renderOpponentScouting');assert.match(w,/war-opponent-history\?includeRoster=1/);assert.match(w,/fsScoutingSharedRoster\(snapshot,warId,opponentId,Date.now\(\)\)\|\|await fsOfficialFactionRead/);
+ assert.doesNotThrow(()=>new Function(src));
+});

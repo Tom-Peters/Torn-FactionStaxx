@@ -7716,6 +7716,16 @@ function fsScoutingRows(roster,wars,reports){
   return {id:p.id,name:typeof p.name==='string'&&p.name?p.name:'Player #'+p.id,level:p.level,scores,total:known.length?known.reduce((sum,x)=>sum+x.score,0):null,known:known.length,partial:scores.some(x=>x.state==='unavailable'||x.state==='reported'&&x.score===null)};
  });
 }
+function fsScoutingSharedRoster(response,warId,opponentId,now){
+ const r=response?.scoutingRoster;
+ if(response?.phase?.warId!==warId||response.phase.opponentId!==opponentId||r?.version!==1||r.warId!==warId||r.opponentId!==opponentId||!Number.isSafeInteger(r.observedAt)||r.observedAt<=0||r.observedAt>now||now-r.observedAt>360000||!Array.isArray(r.members)||!r.members.length||r.members.length>100)return null;
+ const seen=new Set();
+ for(const p of r.members){
+  if(!Number.isSafeInteger(p?.id)||p.id<=0||seen.has(p.id)||typeof p.name!=='string'||!p.name.trim()||p.name.length>80||!Number.isSafeInteger(p.level)||p.level<1||p.level>100)return null;
+  seen.add(p.id);
+ }
+ return {members:r.members,observedAt:r.observedAt,source:'CoreStaxx'};
+}
 function renderOpponentScouting(parent,targetId){
  const box=make('section',null,parent,'sx-card fs-opponent-scouting');
  const {actions,refresh}=fsToolbar(box,'Opponent scouting',()=>void load());
@@ -7815,7 +7825,14 @@ function renderOpponentScouting(parent,targetId){
   status.textContent='Reading the Torn roster and completed ranked-war reports...';
   const projection=r=>r?.phase?.warId===warId&&r.phase.opponentId===opponentId;
   try{
-   const [roster,history]=await Promise.allSettled([fsOfficialFactionRead(opponentId,'members'),v3('war-opponent-history','GET',auth)]);
+   const historyTask=v3('war-opponent-history?includeRoster=1','GET',auth).catch(()=>null);
+   const rosterTask=(async()=>{
+    let timer,snapshot=null;
+    try{snapshot=await Promise.race([historyTask,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);}finally{clearTimeout(timer);}
+    if(!live())throw Error('War context changed');
+    return fsScoutingSharedRoster(snapshot,warId,opponentId,Date.now())||await fsOfficialFactionRead(opponentId,'members');
+   })();
+   const [roster,history]=await Promise.allSettled([rosterTask,historyTask]);
    if(!live())return;
    const h=history.status==='fulfilled'&&projection(history.value)?history.value.history:null;
    const historyValid=h?.opponentId===opponentId&&Array.isArray(h.wars)&&Number.isFinite(h.at);
@@ -7828,7 +7845,7 @@ function renderOpponentScouting(parent,targetId){
     }catch{/* One missing report leaves an unknown column. */}
    }));
    if(!live())return;
-   let members=roster.status==='fulfilled'?roster.value?.members:null,rosterNote='';
+   let members=roster.status==='fulfilled'?roster.value?.members:null,rosterNote=roster.status==='fulfilled'&&roster.value?.source==='CoreStaxx'?' Using CoreStaxx roster observed '+new Date(roster.value.observedAt).toISOString().slice(11,16)+' TCT.':'';
    if(!members||typeof members!=='object'){
     const fallback=await v3('war-enemies','GET',auth);
     if(!live())return;
