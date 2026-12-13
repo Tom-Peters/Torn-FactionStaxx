@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44,45],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -420,6 +420,34 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Activity chart must not overflow panel');
     await activity.evaluate(n=>n.scrollLeft=100);
     assert(await activity.evaluate(n=>n.scrollLeft>0));
+    // Pass 45: operational filter controls and native evidence disclosure.
+    await adaptive.locator('.fs-feature-body').evaluate((n,html)=>n.insertAdjacentHTML('beforeend',html),"<section data-fixture=\"filters\"><div class=\"fs-operation-filters\"><label>Sort members by<select><option value=\"faction\">Estimated faction cost</option><option value=\"gym\" selected>Captured gym gain</option></select></label><label>Member evidence<select disabled><option value=\"unknown\">Unknown-source use</option></select></label><label hidden>Restricted<select><option>Restricted</option></select></label></div><details class=\"sx-card fs-visual-section\"><summary>Fight history and estimate sources</summary><p>Unknown evidence is not zero.</p></details><details class=\"sx-card fs-visual-section\" hidden><summary>Restricted evidence</summary></details></section>");
+    const filters=adaptive.locator('[data-fixture=filters]'),operational=filters.locator('.fs-operation-filters');
+    const sort=operational.locator('select').first(),disabledFilter=operational.locator('select').nth(1);
+    assert.equal(await columns(operational),1);
+    assert.equal(await sort.inputValue(),'gym');
+    assert(await sort.evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert.equal(await sort.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(25, 25, 31)');
+    assert(await disabledFilter.isDisabled());
+    assert.equal(await disabledFilter.inputValue(),'unknown');
+    assert.equal(await operational.locator('label[hidden]').isVisible(),false);
+    await sort.selectOption('faction');
+    assert.equal(await sort.inputValue(),'faction');
+    const disclosure=filters.locator('details:not([hidden])');
+    assert.equal(await disclosure.locator('p').isVisible(),false);
+    assert(await disclosure.locator('summary').evaluate(n=>n.getBoundingClientRect().height>=44));
+    await disclosure.locator('summary').focus();
+    await disclosure.locator('summary').press('Enter');
+    assert.equal(await disclosure.locator('p').isVisible(),true);
+    assert.equal(await disclosure.locator('summary').evaluate(n=>getComputedStyle(n).borderBottomColor),'rgb(60, 57, 69)');
+    assert.equal(await filters.locator('details[hidden]').isVisible(),false);
+    assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Form controls must not overflow the panel');
+    if(width>=1280){
+     await checkWidth(720);
+     assert.equal(await columns(operational),2);
+     assert.equal(await sort.inputValue(),'faction');
+     assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Wide form controls must not overflow the panel');
+    }
     await adaptive.close();
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
    }finally{await context.close();}
