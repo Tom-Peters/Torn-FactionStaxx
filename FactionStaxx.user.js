@@ -720,6 +720,38 @@ function fsGymReadingFor(owner,now){
  const g=fsGymReading;
  return g?.owner===owner&&Number.isFinite(g.at)&&g.at<=now&&now-g.at<600000&&Number.isSafeInteger(g.cost)&&g.cost>0?g:null;
 }
+function fsSharedReferenceData(raw,kind,now){
+ if(raw?.version!==1||raw.kind!==kind||raw.status!=='fresh'||!Number.isSafeInteger(raw.observedAt)||raw.observedAt<=0||raw.observedAt>now||now-raw.observedAt>=86400000)return null;
+ const data=raw.data,validId=n=>Number.isSafeInteger(n)&&n>0,name=n=>typeof n==='string'&&n.trim()&&n.length<=200;
+ if(kind==='gyms'){
+  if(!Array.isArray(data?.gyms)||!data.gyms.length||data.gyms.length>200||data.gyms.some(p=>!validId(p?.id)||!name(p.name)||!validId(p.energy_cost))||new Set(data.gyms.map(p=>p.id)).size!==data.gyms.length)return null;
+ }else if(kind==='education'){
+  if(!data?.education||typeof data.education!=='object'||Array.isArray(data.education))return null;
+  const rows=Object.entries(data.education);
+  if(!rows.length||rows.length>1000||rows.some(([id,p])=>!/^\d+$/.test(id)||!validId(Number(id))||!name(p?.name)))return null;
+ }else if(kind==='rankedwartemplates'){
+  const r=data?.rankedwartemplates;
+  if(!Array.isArray(r?.modes)||!Array.isArray(r?.rules)||!r.modes.length||r.modes.length+r.rules.length>200||[...r.modes,...r.rules].some(p=>!name(p?.name)||typeof p.description!=='string'||p.description.length>4000))return null;
+ }else return null;
+ return {data,observedAt:raw.observedAt,source:'CoreStaxx'};
+}
+async function fsReadFactionReference(kind,live){
+ const urls={gyms:'https://api.torn.com/v2/torn/gyms',education:'https://api.torn.com/torn/?selections=education',rankedwartemplates:'https://api.torn.com/v2/torn/rankedwartemplates'};
+ if(!Object.hasOwn(urls,kind)||!live())throw Error('Reference context unavailable');
+ const auth=session?.token,epoch=connectionEpoch,key=PDA_KEY,scope=fsDashboardReadScope(auth);
+ const current=()=>live()&&auth===session?.token&&epoch===connectionEpoch&&key===PDA_KEY&&scope===fsDashboardReadScope(auth);
+ let timer,shared=null;
+ if(scope)try{
+  const raw=await Promise.race([v3('reference-data?kind='+kind,'GET',auth),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2000)})]);
+  shared=fsSharedReferenceData(raw,kind,Date.now());
+ }catch{}finally{clearTimeout(timer)}
+ if(!current())throw Error('Reference context changed');
+ if(shared)return shared;
+ const data=await fsReadTornUrl(urls[kind],key);
+ if(!current())throw Error('Reference context changed');
+ const at=fsTornResponseCache.get(key+'|'+urls[kind])?.at;
+ return {data,observedAt:Number.isFinite(at)&&at>0&&at<=Date.now()?at:Date.now(),source:'Torn API'};
+}
 async function fsRefreshGymReading(now){
  if(!statusBarAllowed()||!verified.permissions.includes('personal')||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||fsOtherActiveEvent(now)||!['training','peace'].includes(verified.war?.phase))return;
  const owner=identity.id,epoch=connectionEpoch,reading=fsGymReadingFor(owner,now),onGym=location.pathname==='/gym.php';
@@ -730,10 +762,10 @@ async function fsRefreshGymReading(now){
  const task=(async()=>{
   let catalog=null;try{catalog=fsGymCacheRead(fsGymCatalogKey,localStorage)}catch{}
   if(!catalog||!Number.isFinite(catalog.at)||catalog.at>now||now-catalog.at>=86400000||!Array.isArray(catalog.rows)){
-   const body=await fsReadTornUrl('https://api.torn.com/v2/torn/gyms');
+   const reference=await fsReadFactionReference('gyms',fresh),body=reference.data;
    if(!fresh())return;
    if(!Array.isArray(body?.gyms)&&(!body?.gyms||typeof body.gyms!=='object'))return;
-   catalog={at:Date.now(),rows:Object.values(body.gyms).map(g=>({id:g.id,name:g.name,energy_cost:g.energy_cost}))};
+   catalog={at:reference.observedAt,rows:Object.values(body.gyms).map(g=>({id:g.id,name:g.name,energy_cost:g.energy_cost}))};
    try{fsGymCacheWrite(fsGymCatalogKey,localStorage,catalog)}catch{}
   }
   const body=await tornRead('gym');if(!fresh())return;
@@ -1684,6 +1716,7 @@ function fsDashboardReadTTL(route){
  if(typeof route!=='string')return 0;
  const [path,query='']=route.split('?'),q=new URLSearchParams(query);
  if(q.has('withAccess'))return 0;
+ if(path==='reference-data'&&q.size===1&&['gyms','education','rankedwartemplates'].includes(q.get('kind')))return 60000;
  if(path==='competition-home'&&!query)return 30000;
  if(path==='roster'&&q.has('xanax')&&[...q.keys()].every(k=>['xanax','energy'].includes(k)))return 15000;
  if(['resource-report','oc-report','leaderboard','development'].includes(path))return 15000;
@@ -6022,7 +6055,7 @@ function fsRenderPersonalMedical(host,live){
  async function checkEducation(){
   if(busy||!live())return;busy=true;enabled();status.textContent='Checking your Torn education (read-only)\u2026';
   try{
-   const [mine,catalog,detected]=await Promise.all([fsReadTornUrl('https://api.torn.com/user/?selections=education').catch(()=>null),fsReadTornUrl('https://api.torn.com/torn/?selections=education').catch(()=>null),fsDetectMedicalBlood().catch(()=>null)]);
+   const [mine,catalog,detected]=await Promise.all([fsReadTornUrl('https://api.torn.com/user/?selections=education').catch(()=>null),fsReadFactionReference('education',live).then(r=>r.data).catch(()=>null),fsDetectMedicalBlood().catch(()=>null)]);
    if(!live())return;const course=Object.entries(catalog?.education||{}).find(([,c])=>String(c?.name||'').trim().toLowerCase()==='intravenous therapy');
    if(course&&Array.isArray(mine?.education_completed))iv.value=mine.education_completed.map(Number).includes(Number(course[0]))?'yes':'no';if(detected&&!blood.value)blood.value=detected;status.textContent=(detected?'Blood withdrawal evidence found. ':'Blood type unverified; confirm manually. ')+(course&&Array.isArray(mine?.education_completed)?'Education checked. ':'Education unavailable. ')+'Review and save to share.';
   }catch{if(live())status.textContent='Education could not be verified. You can confirm it manually.';}
@@ -6313,7 +6346,7 @@ function renderWarTemplateReadiness(parent){
    const shared=fsSharedPrepCurrent();
    equipment=await fsReadWarPrepEquipment(player,warId,force);if(!live()||token!==serial)return;
    equipmentError=equipment.error||'';
-   const tasks=[shared?Promise.resolve(fsCentralWarTemplate()?{id:warId,template:fsCentralWarTemplate(),opponentName:verified.war.opponentName}:null):fsWarPrepOfficialMatch(warId,verified.war.opponentId),descriptions.size?Promise.resolve(null):fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),...(leader?[Promise.resolve(fsSharedPanStock(shared))]:[]),fsUiReadActionSource('discord-personal',false)];
+   const tasks=[shared?Promise.resolve(fsCentralWarTemplate()?{id:warId,template:fsCentralWarTemplate(),opponentName:verified.war.opponentName}:null):fsWarPrepOfficialMatch(warId,verified.war.opponentId),descriptions.size?Promise.resolve(null):fsReadFactionReference('rankedwartemplates',live).then(r=>r.data),...(leader?[Promise.resolve(fsSharedPanStock(shared))]:[]),fsUiReadActionSource('discord-personal',false)];
    const result=await Promise.allSettled(tasks);if(!live()||token!==serial)return;
    official=result[0].status==='fulfilled'?result[0].value:null;
    template=fsWarPrepSelectTemplate(official?.template,verified.war?.template);
