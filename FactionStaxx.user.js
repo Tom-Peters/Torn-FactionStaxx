@@ -9831,10 +9831,29 @@ function renderApiHealth(parent,auth,valid){
   for(const [id,label] of [['torn','Torn API'],['ffscouter','FFScouter']]){
    const p=u?.providers?.[id],c=make('section',null,grid,'sx-card');make('h4',label,c);
    const saved=Number.isSafeInteger(p?.cacheHits)&&Number.isSafeInteger(p?.deduplicated)?p.cacheHits+p.deduplicated:null;
-   const metrics=[['Requests',p?.attempted],['Cache hits / joined',saved],['Provider limited',p?.providerLimited],['Local blocks',p?.locallyThrottled],['Failed',p?.failed]];
+   const metrics=[['Requests (observed window)',p?.attempted],['Current minute (partial)',p?.currentMinuteAttempts],['Previous minute',p?.previousMinuteAttempts],['Cache hits',p?.cacheHits],['Joined requests',p?.deduplicated],['Provider limited',p?.providerLimited],['Local blocks',p?.locallyThrottled],['Failed',p?.failed]];
    for(const [name,value] of metrics){const row=make('div',null,c,'sx-row');make('span',name,row,'sx-caption');const n=make('strong',number(value),row);if((name==='Provider limited'||name==='Failed')&&value>0)n.style.color='#fbbf24';}
    if(id==='torn')make('p','Worker budget: '+(u?.limits?.torn?.backgroundPerMinute??'\u2014')+' background / '+(u?.limits?.torn?.totalPerMinute??'\u2014')+' max per credential per isolate.',c,'sx-caption');
    else make('p','Provider quota: unknown. Shared cooldown: '+(report.ffscouterCooldown?.known?cooldown(report.ffscouterCooldown.until):'Unavailable'),c,'sx-caption');
+  }
+  if(report.feedUsage?.rows){
+   const c=make('section',null,output,'sx-card');make('h4','Unified feeds / response times',c);
+   make('p','Last 60 minutes observed in this Worker isolate; not a fleet-wide baseline.',c,'sx-caption');
+   for(const [id,label] of [['live','Live'],['operational','Operational'],['background','Background'],['legacyRoster','Individual roster / telemetry'],['legacyCombat','Individual combat'],['legacyContribution','Individual contribution']]){
+    const p=report.feedUsage.rows[id],row=make('div',null,c,'sx-row');
+    make('span',label,row);make('strong',number(p?.requests)+' requests',row);
+    make('small',number(p?.meanMs)+' ms mean | '+number(p?.maxMs)+' ms max | '+number(p?.failed)+' failed',row,'sx-caption');
+   }
+  }
+  if(report.feedFreshness){
+   const c=make('section',null,output,'sx-card');make('h4','Central data freshness',c);
+   const now=Date.now();
+   for(const [id,label] of [['roster','Live roster'],['chain','Chain'],['score','Ranked score'],['combatTail','Recent combat collection'],['medical','Medical stock'],['armoury','Pan armoury'],['oc','Organised crimes'],['estimates','Friendly stat estimates']]){
+    const p=report.feedFreshness[id],age=Number.isSafeInteger(p?.at)&&p.at>0&&p.at<=now?now-p.at:null;
+    const state=p?.status==='not-applicable'?'Not applicable':age===null||!Number.isFinite(p?.maxAgeMs)?'Unknown':age>=p.maxAgeMs?'Stale':'Fresh';
+    const row=make('div',null,c,'sx-row');make('span',label,row);make('strong',state+(age===null?'':' · '+(age<60000?Math.floor(age/1000)+'s':Math.floor(age/60000)+'m')+' old'),row,state==='Fresh'?'sx-good':state==='Stale'?'sx-warn':'sx-caption');
+   }
+   make('p','Observation age is not proof of full historical coverage. Combat-tail freshness indicates collection, not the last attack.',c,'sx-caption');
   }
   const collector=report.collector;make('p','Collector: '+(collector?(collector.ok?'Last run successful':'Last run incomplete')+' \u00b7 '+stamp(collector.at):'No status available'),output,'sx-caption');
   make('p','Zero observed calls means no calls were recorded here; other isolates, devices and tools may still be using the API.',output,'sx-caption');
