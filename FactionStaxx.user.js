@@ -15474,7 +15474,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(warMode(verified?.war)!=='war')return '';
   const a=fsSharedPanAudit(now);if(!a||Number(a.version)!==2)return ' | Waiting for CoreStaxx audit';
   const t=fsPanSummaryCounts(a);
-  return ' | CoreStaxx: '+t.valid+' valid · '+t.nonPan+' non-pan · '+t.unavailable+' N/A · '+t.awaiting+' pending ('+t.queued+' queued, '+t.recovery+' awaiting recovery)';
+  return ' | CoreStaxx: '+t.valid+' valid \u00b7 '+t.nonPan+' non-pan \u00b7 '+t.unavailable+' N/A \u00b7 '+t.awaiting+' pending ('+t.queued+' queued, '+t.recovery+' awaiting recovery)';
  }
  function fsPanPartition(p,outgoing,supported){
   if(!supported)return {nonPan:null,valid:null,unresolved:null};
@@ -15579,7 +15579,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const title=summary.querySelector('.fsnw-friendly-score'),label=score?'E '+fsNativeImpactNumber(score.ours)+' | G '+fsNativeImpactNumber(score.theirs)+' | NET '+(score.gap>0?'+':'')+fsNativeImpactNumber(score.gap):'War score unavailable';
   if(title.textContent!==label)title.textContent=label;
   const trace=summary.querySelector('.fsnw-friendly-trace'),values=rows.map(row=>fsNativeMemberCombat(fsCombatRows.get(row),false,now)?.given).filter(Number.isFinite);
-  const traceText=coverage&&values.length===rows.length?fsNativeImpactNumber(values.reduce((a,b)=>a+b,0))+' traced to defenders · CoreStaxx':allScope?'CoreStaxx combat evidence incomplete':'Waiting for CoreStaxx contribution';
+  const traceText=coverage&&values.length===rows.length?fsNativeImpactNumber(values.reduce((a,b)=>a+b,0))+' traced to defenders \u00b7 CoreStaxx':allScope?'CoreStaxx combat evidence incomplete':'Waiting for CoreStaxx contribution';
   const auditText=frying?' | NON PAN'+(fsNativeTemplateKind()==='frying'?'':' (manual)')+': '+(warMode(verified.war)!=='war'?'War not started; ':'')+'attacks, not strikes; N/A = evidence unavailable; pending = awaiting review'+fsSharedPanAuditStatus(now):'';
   const scoreNote=' | EARN/GIVEN/NET: recorded respect, not official individual score';if(trace.textContent!==traceText+scoreNote+auditText)trace.textContent=traceText+scoreNote+auditText;
   for(const b of summary.querySelectorAll('button[data-scope]')){
@@ -16203,12 +16203,12 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     const place=fsNativePlace(p),tag=status==='ready'?'OKAY':status==='hospital'?'H ?':status==='away'?(place.country==='Unknown'?'AWAY':place.phase==='flight'?'TO '+place.country:'IN '+place.country):status==='unavailable'?'UNAVAILABLE':'UNKNOWN';
     const last=p?.lastAt&&p.lastAt<=now?Math.floor((now-p.lastAt)/60000):null,presenceState=nativePresence||p?.lastStatus?.toLowerCase()||'',online=nativePresence?nativePresence==='online':!p?.lastSeenCached&&presenceState==='online'&&(activeWar||last!==null&&last<15);
     const presence=(online?'ONLINE':last===null?(activeWar?(presenceState==='idle'?'IDLE':presenceState==='offline'?'OFFLINE':'Checking activity...'):'Seen unavailable'):last<1?'Seen now':last<60?'Seen '+last+'m':last<1440?'Seen '+Math.floor(last/60)+'h':'Seen '+Math.floor(last/1440)+'d')+(p?.lastSeenCached?'*':'');
-    const livePresence=activeWar&&presenceState==='idle'&&last!==null?'IDLE · '+presence:presence;
+    const livePresence=activeWar&&presenceState==='idle'&&last!==null?'IDLE \u00b7 '+presence:presence;
      const data=enemy&&fsCombatPref('ff')?fsFFEstimate(id,now):null,stale=fsFFStale(data,now),mark=fsFFMark(data,validApiKey(fsFFKey()),fsFFError),impact=enemy?null:{...impacts?.get(id),conceded:{respect:fsNativeMemberCombat(id,false,now)?.given,wins:fsNativeMemberCombat(id,false,now)?.incomingWins}},earned=fsNativeEarned(row,id,enemy);
     const statusVariant='fsnw-status '+(hospital?'fsnw-hospital '+(hospital.tier==='soon'?'fsnw-soon':hospital.tier==='warning'?'fsnw-warning':''):'');
     const arrivalIntel=enemy?fsWarDisplayArrival(id,p,intel,now,status):null;const flight=status==='away'?fsNativeFlightCountdown(p,now,arrivalIntel):null;if(skullSignal?.turtle)skullOnline++;row.classList.toggle('fsnw-skull-online',!!skullSignal?.turtle);row.classList.toggle('fsnw-skull-protected',!!skullSignal?.blocked);if(enemy)fsNativeSkullBadge(row,a,skullSignal);
     const arrival=enemy&&status==='away'&&place.phase==='flight'?(flight?'ETA '+flight+(arrivalIntel?.inferredFlight?' (roster estimate)':arrivalIntel?.cachedFlight||p?.placeCached?' (last seen)':''):'ETA unknown'):'';const arrivalDetail=enemy&&status==='away'?fsNativeArrival(arrivalIntel,place,now):'';
-    setChip('status',skullSignal?.turtle?'TURTLE':skullSignal?.blocked?'NO HIT':hospital?(expanded&&hospital.seconds>0?'H '+fsLiveClock(hospital.seconds):hospital.text):flight||(!enemy&&status==='ready'?(activeWar?'OKAY · '+livePresence:presence):tag),statusVariant,hospital?.seconds>0?'Hospital release in '+fsLiveClock(hospital.seconds)+(hospital.source==='native'?' (native Torn timer)':hospital.source==='last-api'?' (last confirmed API deadline; awaiting refresh)':' (API estimate)')+'; verify availability before acting':flight?'Estimated flight timer for '+place.country+'; arrival not guaranteed'+(arrivalDetail?' | '+arrivalDetail:''):status==='ready'?'Native Torn condition: Okay; may be attackable even when inactive. Seen/online is separate.':'Native Torn status; verify availability before acting');
+    setChip('status',skullSignal?.turtle?'TURTLE':skullSignal?.blocked?'NO HIT':hospital?(expanded&&hospital.seconds>0?'H '+fsLiveClock(hospital.seconds):hospital.text):flight||(!enemy&&status==='ready'?(activeWar?'OKAY \u00b7 '+livePresence:presence):tag),statusVariant,hospital?.seconds>0?'Hospital release in '+fsLiveClock(hospital.seconds)+(hospital.source==='native'?' (native Torn timer)':hospital.source==='last-api'?' (last confirmed API deadline; awaiting refresh)':' (API estimate)')+'; verify availability before acting':flight?'Estimated flight timer for '+place.country+'; arrival not guaranteed'+(arrivalDetail?' | '+arrivalDetail:''):status==='ready'?'Native Torn condition: Okay; may be attackable even when inactive. Seen/online is separate.':'Native Torn status; verify availability before acting');
     if(hospital&&Number.isFinite(hospital.seconds)){
      const until=hospital.until;
      if(Number.isFinite(until))fsNativeClockRows.set(row,{id,chip:bar.querySelector('[data-fsnw-chip="status"]'),until,tier:hospital.tier,source:hospital.source,expanded,blocked:Boolean(skullSignal?.turtle||skullSignal?.blocked)});
