@@ -1,0 +1,57 @@
+'use strict';
+// Offline browser checks against the exact PR userscript, not the demo copy.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const styles={};
+for(const m of src.matchAll(/(fsUiSkin|fsUiBeta\d+Style|fsUiTypography)\.textContent\s*(\+?=)\s*("(?:\\.|[^"\\])*")/g)){
+ styles[m[1]]=(m[2]==='+='?(styles[m[1]]||''):'')+JSON.parse(m[3]);
+}
+assert(styles.fsUiTypography,'Missing actual shared typography');
+for(let n=1;n<=6;n++)assert(styles.fsUiTypography.includes('UI polish pass '+n+':'),'Missing pass '+n);
+assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
+assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
+assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
+const version=src.match(/^\/\/ @version\s+(\S+)$/m)?.[1];
+assert(version&&src.includes("const fsVersion='"+version+"';"));
+const fixture='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="factionstaxx-root" data-open="true"><main class="sx-panel"><nav class="fs-ui-tools"><button aria-pressed="true">War</button><button>Training</button></nav><div class="fs-war-workspace-phase"><h2>Ranked war</h2><p class="fs-war-opponent">vs Example faction</p></div><details class="fs-war-prep-fold fs-war-prep-task" data-state="action"><summary>Readiness</summary><div class="fs-war-prep-task-body"><div class="fs-war-prep-task-actions"><button>Confirm completed</button></div></div></details><section class="fs-xanax-tracker"><div class="fs-xan-controls"><button aria-pressed="true">7 days</button></div></section><section class="fs-comp-workspace"><div class="fs-comp-rank-tools"><input type="search"><button>My position</button></div><div class="fs-comp-rank-list"><div class="fs-visual-rank" data-mine="true">#2 Your position</div></div></section><div class="fs-christmas-workspace"><div class="fs-ct-route-line"><div>Daily checklist</div><button>Open</button></div></div><div class="fs-admin-nav"><button aria-pressed="true">Discord</button></div><div class="fs-admin-fields"><label class="sx-field">Channel ID<input type="text"></label></div></main></div>';
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+  for(const width of [320,390,1280]){
+   const context=await browser.newContext({viewport:{width,height:850},isMobile:width<720,hasTouch:width<720});
+   try{
+    const page=await context.newPage(),errors=[],outbound=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',r=>{if(r.request().url()==='https://fixture.invalid/torn')return r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main>Offline fixture</main>'});outbound.push(r.request().url());return r.abort();});
+    await page.addInitScript(()=>{window.GM_getValue=(k,d)=>d;window.GM_setValue=()=>{};window.GM_deleteValue=()=>{};window.GM_xmlhttpRequest=()=>{throw Error('Unexpected network request');};});
+    await page.goto('https://fixture.invalid/torn');
+    await page.addScriptTag({content:src});
+    await page.locator('#factionstaxx-root').waitFor({state:'attached'});
+    assert.equal(await page.locator('#fsnw-chain-bubble').count(),0);
+    await page.locator('#factionstaxx-root .sx-launch').click();
+    await page.locator('#factionstaxx-root .sx-panel').waitFor({state:'visible'});
+    assert.equal(await page.locator('#factionstaxx-root').count(),1);
+    await page.waitForTimeout(1100);
+    assert.deepEqual(errors,[],'Disconnected boot errors at '+width);
+    assert.deepEqual(outbound,[],'Unexpected external calls');
+    // Use the real extracted CSS with representative static markup, independently
+    // of the disconnected application. This is not authenticated live Torn/PDA.
+    const visual=await context.newPage();
+    await visual.setContent(fixture);
+    await visual.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}.sx-panel{width:100%;max-width:100%;padding:8px;overflow:auto}'+Object.values(styles).join('\n')});
+    const selected=visual.locator('.fs-admin-nav>button');
+    assert.equal(await selected.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(51, 39, 77)');
+    assert(await selected.evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert.equal(await visual.locator('.fs-war-prep-task-body').isVisible(),false);
+    await visual.locator('.fs-war-prep-task>summary').click();
+    assert.equal(await visual.locator('.fs-war-prep-task-body').isVisible(),true);
+    assert(await visual.locator('.fs-war-prep-task-actions button').evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert(await visual.locator('.sx-panel').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Horizontal panel overflow at '+width);
+    console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
+   }finally{await context.close();}
+  }
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
