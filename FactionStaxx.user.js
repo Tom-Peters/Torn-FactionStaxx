@@ -9931,6 +9931,23 @@ function circleEvidenceRows(members,now){
 function circleEvidenceFilter(rows,key){
  return rows.filter(r=>key==='all'||(key==='sync'?r.gym.key!=='captured':key==='aged'?r.stats.key==='delayed'||r.stats.key==='stale':r.stats.key===key));
 }
+function fsFactionReferenceHealthRows(catalogues,now){
+ const refs=catalogues?.factionReferences;
+ const kinds=[['gyms','Gym catalogue'],['education','Education catalogue'],['rankedwartemplates','Ranked-war templates']];
+ const date=value=>Number.isSafeInteger(value)&&value>0&&value<=now?value:null;
+ const collectionLabels={'eligible':'Eligible in peacetime','deferred-for-war':'Deferred for war','phase-unverified':'Phase unverified','collector-unconfigured':'Collector not configured','disabled':'Collection disabled'};
+ return kinds.map(([kind,label])=>{
+  const p=refs?.[kind],at=date(p?.observedAt),attempt=date(p?.lastAttemptSlotAt);
+  const age=at===null?null:now-at;
+  let state='Unknown';
+  if(p?.enabled===false&&p.status==='disabled')state='Disabled';
+  else if(p?.enabled===true){
+   if(p.status==='unavailable')state='Unavailable';
+   else if(['fresh','stale'].includes(p.status)&&age!==null)state=age>604800000?'Unavailable':p.status==='stale'||age>=86400000?'Stale':'Fresh';
+  }
+  return {kind,label,state,observedAt:at,ageMs:age,lastAttemptSlotAt:attempt,collection:state==='Unknown'?'Collection status unknown':Object.hasOwn(collectionLabels,p?.collection)?collectionLabels[p.collection]:'Collection status unknown'};
+ });
+}
 function renderApiHealth(parent,auth,valid){
  const permitted=()=>verified?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['stats_all','activity_all','reports','review'].every(p=>verified.permissions?.includes(p));
  if(!permitted())return;
@@ -9991,6 +10008,18 @@ function renderApiHealth(parent,auth,valid){
     const row=make('div',null,c,'sx-row');make('span',label,row);make('strong',state+(age===null?'':' \u00b7 '+(age<60000?Math.floor(age/1000)+'s':Math.floor(age/60000)+'m')+' old'),row,state==='Fresh'?'sx-good':state==='Stale'?'sx-warn':'sx-caption');
    }
    make('p','Observation age is not proof of full historical coverage. Combat-tail freshness indicates collection, not the last attack.',c,'sx-caption');
+  }
+  {
+   const c=make('section',null,output,'sx-card');
+   make('h4','Shared faction references',c);
+   const rows=fsFactionReferenceHealthRows(report.catalogues,Date.now());
+   const ageLabel=age=>age<60000?Math.floor(age/1000)+'s':age<3600000?Math.floor(age/60000)+'m':age<86400000?Math.floor(age/3600000)+'h':Math.floor(age/86400000)+'d';
+   for(const p of rows){
+    const row=make('div',null,c,'sx-row');make('span',p.label,row);
+    make('strong',p.state+(p.ageMs===null?'':' · '+ageLabel(p.ageMs)+' old'),row,p.state==='Fresh'?'sx-good':['Stale','Unavailable'].includes(p.state)?'sx-warn':'sx-caption');
+    make('small',p.collection+' · Last attempt slot: '+(p.lastAttemptSlotAt===null?'Not recorded':stamp(p.lastAttemptSlotAt)),row,'sx-caption');
+   }
+   make('p','Stored observation timestamps only. Eligible does not guarantee spare API budget or valid data. Unavailable references fall back to the existing personal Torn API reads.',c,'sx-caption');
   }
   const collector=report.collector;make('p','Collector: '+(collector?(collector.ok?'Last run successful':'Last run incomplete')+' \u00b7 '+stamp(collector.at):'No status available'),output,'sx-caption');
   make('p','Zero observed calls means no calls were recorded here; other isolates, devices and tools may still be using the API.',output,'sx-caption');
