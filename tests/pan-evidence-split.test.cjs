@@ -12,3 +12,10 @@ test('four categories are available in frying pan mode',()=>{
  assert.ok(src.includes("['valid','VALID'],['panunavailable','N/A'],['panpending','PENDING']"));
  assert.ok(src.includes("setChip('panunavailable'"));
 });
+
+test('summary uses the same partition as member rows, separating queued from recovery',()=>{
+ const count=new Function(src.slice(src.indexOf('function fsPanSummaryCounts('),src.indexOf('function fsPanAuditMember('))+'return fsPanSummaryCounts')();
+ const a={version:2,rows:new Map([[1,{total:70,valid:14,nonPan:1,unresolved:55,unavailable:5,pending:2}],[2,{total:67,valid:6,nonPan:0,unresolved:61,unavailable:21,pending:0}]]),outgoing:new Map([[1,70],[2,67],[3,3]])};
+ assert.deepEqual(count(a),{valid:20,nonPan:1,unavailable:26,awaiting:93,queued:2,recovery:91});
+ assert.deepEqual(count({version:2,rows:new Map(),outgoing:new Map()}),{valid:0,nonPan:0,unavailable:0,awaiting:0,queued:0,recovery:0});
+});

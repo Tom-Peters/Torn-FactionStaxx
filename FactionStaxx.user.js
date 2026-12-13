@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.84
+// @version      0.7.85
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.85: Reconcile shared pan summary with the member evidence partition.
 // Release 0.7.84: Separate unavailable weapon evidence from pending pan checks.
 // Release 0.7.82: Preserve live official target and decay inputs while using shared member combat.
 // Release 0.7.81: Reconcile pan counts to the same shared outgoing totals and label recorded respect.
@@ -135,7 +136,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.84';
+const fsVersion='0.7.85';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -15433,7 +15434,22 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   try{localStorage.setItem('fs-pan-audit-v3:'+s.key,JSON.stringify([...s.records].slice(-10000).map(([id,x])=>[id,x.attacker,x.wrong,x.unknown])));}catch{}
  }
  function fsSharedPanAudit(now=Date.now()){const key=fsNativeCombatKey(),a=fsNativeCombatFeed.panAudit;return key&&key===fsNativeCombatFeed.key&&a&&now-a.at>=0&&now-a.at<=180000?a:null;}
- function fsSharedPanAuditStatus(now){if(warMode(verified?.war)!=='war')return '';const a=fsSharedPanAudit(now);if(!a)return ' | Waiting for CoreStaxx audit (verify shared frying-pan rules)';let checked=0,pending=0,missing=0,unavailable=0;for(const p of a.rows.values()){checked+=p.checked;pending+=p.pending;unavailable+=Number.isSafeInteger(p.unavailable)?p.unavailable:0;}for(const [id,n] of a.outgoing){const p=a.rows.get(id);missing+=Math.max(0,n-(p?.checked??0)-(p?.pending??0));}return ' | CoreStaxx: '+checked+' checked / '+pending+' queued'+(unavailable?' | '+unavailable+' evidence unavailable':'')+(missing?' | '+missing+' awaiting evidence':'')+' | '+a.rows.size+' audit members · '+(fsNativeCombatData(now)?.memberCombat?.size??0)+' combat rows · audit v'+(a.version??1);}
+ function fsPanSummaryCounts(a){
+  const totals={valid:0,nonPan:0,unavailable:0,awaiting:0,queued:0};
+  const ids=new Set([...a.rows.keys(),...a.outgoing.keys()]);
+  for(const id of ids){
+   const p=a.rows.get(id),counts=fsPanPartition(p,a.outgoing.get(id),Number(a.version)===2),split=fsPanEvidenceSplit(counts,p);
+   totals.valid+=counts.valid??0;totals.nonPan+=counts.nonPan??0;totals.unavailable+=split.unavailable??0;totals.awaiting+=split.awaiting??0;
+   totals.queued+=Math.min(split.awaiting??0,Number.isSafeInteger(p?.pending)&&p.pending>0?p.pending:0);
+  }
+  return {...totals,recovery:totals.awaiting-totals.queued};
+ }
+ function fsSharedPanAuditStatus(now){
+  if(warMode(verified?.war)!=='war')return '';
+  const a=fsSharedPanAudit(now);if(!a||Number(a.version)!==2)return ' | Waiting for CoreStaxx audit';
+  const t=fsPanSummaryCounts(a);
+  return ' | CoreStaxx: '+t.valid+' valid · '+t.nonPan+' non-pan · '+t.unavailable+' N/A · '+t.awaiting+' pending ('+t.queued+' queued, '+t.recovery+' awaiting recovery)';
+ }
  function fsPanPartition(p,outgoing,supported){
   if(!supported)return {nonPan:null,valid:null,unresolved:null};
   if(!p)return {nonPan:null,valid:null,unresolved:Number.isSafeInteger(outgoing)&&outgoing>0?outgoing:null};
@@ -15538,7 +15554,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(title.textContent!==label)title.textContent=label;
   const trace=summary.querySelector('.fsnw-friendly-trace'),values=rows.map(row=>fsNativeMemberCombat(fsCombatRows.get(row),false,now)?.given).filter(Number.isFinite);
   const traceText=coverage&&values.length===rows.length?fsNativeImpactNumber(values.reduce((a,b)=>a+b,0))+' traced to defenders · CoreStaxx':allScope?'CoreStaxx combat evidence incomplete':'Waiting for CoreStaxx contribution';
-  const auditText=frying?' | NON PAN'+(fsNativeTemplateKind()==='frying'?'':' (manual)')+': '+(warMode(verified.war)!=='war'?'War not started; ':'')+'attacks, not individual strikes; VALID = verified; N/A = reviewed, weapon evidence unavailable (incl. stealth); PENDING = awaiting review'+fsSharedPanAuditStatus(now):'';
+  const auditText=frying?' | NON PAN'+(fsNativeTemplateKind()==='frying'?'':' (manual)')+': '+(warMode(verified.war)!=='war'?'War not started; ':'')+'attacks, not strikes; N/A = evidence unavailable; pending = awaiting review'+fsSharedPanAuditStatus(now):'';
   const scoreNote=' | EARN/GIVEN/NET: recorded respect, not official individual score';if(trace.textContent!==traceText+scoreNote+auditText)trace.textContent=traceText+scoreNote+auditText;
   for(const b of summary.querySelectorAll('button[data-scope]')){
    const skull=b.dataset.scope==='skulls',label=skull?'Skulls '+skullCount:'All '+rows.length;
