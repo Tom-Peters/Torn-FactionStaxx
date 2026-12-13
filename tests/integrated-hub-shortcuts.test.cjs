@@ -22,3 +22,20 @@ test('home pinned shortcuts do not duplicate quick tools or displace war priorit
  assert.deepEqual(select([],['personal','objectives'],false),{pinned:[],quick:['personal','objectives']});
  assert.ok(src.includes("homeTools.dataset.fsHubHomeTools='1'"));assert.ok(src.includes("fsUiDrawDirectory(parent,o);fsHubPaintHomeTools();"));
 });
+
+test('dashboard pin order is immutable, bounded and preserves all keys',()=>{
+ const move=new Function(code+'return fsHubMovePin')();
+ const original=['personal','objectives','my_oc'];
+ assert.deepEqual(move(original,'objectives',-1),['objectives','personal','my_oc']);
+ assert.deepEqual(move(original,'objectives',1),['personal','my_oc','objectives']);
+ for(const [key,step] of [['personal',-1],['my_oc',1],['missing',1],['objectives',2]])assert.deepEqual(move(original,key,step),original);
+ assert.deepEqual(original,['personal','objectives','my_oc']);
+});
+test('dashboard customisation reuses scoped pin storage and restores default shortcuts',()=>{
+ assert.ok(src.includes("button('Customise dashboard'"));
+ assert.ok(src.includes("button('Reset to default quick tools'"));
+ assert.ok(src.includes("const currentPins=fsHubReadPins(context),next=change(currentPins)"));
+ assert.ok(src.includes("fsHubSavePins(context,next)"));
+ assert.ok(src.includes("up.disabled=index===0"));
+ assert.ok(src.includes("down.disabled=index===pins.length-1"));
+});
