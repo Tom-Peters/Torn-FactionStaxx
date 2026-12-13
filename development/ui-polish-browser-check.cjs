@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44,45,46,47,48,49,50],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44,45,46,47,48,49,50,51],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -523,6 +523,28 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      await checkWidth(1040);
      assert.equal(await heading.getByRole('heading').evaluate(n=>getComputedStyle(n).fontSize),'21px');
      assert(await heading.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Wide workspace heading must not overflow');
+    }
+    // Pass 51: cache controls, provider charts and exact observations.
+    await checkWidth(Math.min(width,360));
+    await adaptive.locator('.fs-feature-body').evaluate((n,html)=>n.insertAdjacentHTML('beforeend',html),"<section class=\"fs-cache-settings\" data-fixture=\"cache-reuse\"><p class=\"sx-caption fs-cache-status\">Native storage | 0 KB cached | 0 datasets | No reads yet</p><div class=\"sx-tabs fs-cache-controls\"><button>Refresh cache status</button><button>Clear display cache</button><button hidden>Restricted</button></div><div class=\"sx-card fs-request-reuse\"><select aria-label=\"API statistics period\"><option value=\"60\">Last hour</option><option value=\"page\">This page</option></select><div class=\"fs-reuse-providers\"><p>No samples yet</p><section class=\"fs-reuse-provider\"><section class=\"fs-visual-board\"><h3>Torn</h3><div class=\"fs-visual-line\"><span>Dispatched reads</span><strong>0</strong></div><div class=\"fs-visual-line\"><span>Cache hits</span><strong>12</strong><div class=\"fs-visual-track\" data-known=\"true\"><span style=\"width:50%;background:#5bd9b2\"></span></div></div></section><p>12 reused reads | No read samples</p></section><section class=\"fs-reuse-provider\"><section class=\"fs-visual-board\"><h3>FFScouter</h3><div class=\"fs-visual-line\"><span>Dispatched reads</span><strong>Unknown</strong></div></section><p>Player counts are separate from HTTP requests.</p></section><section class=\"fs-reuse-provider\" hidden>Restricted</section></div></div></section>");
+    const cache=adaptive.locator('[data-fixture=cache-reuse]'),providers=cache.locator('.fs-reuse-providers'),period=cache.locator('select');
+    assert.equal(await cache.locator('.fs-cache-status').innerText(),'Native storage | 0 KB cached | 0 datasets | No reads yet');
+    assert.equal(await columns(providers),1);
+    assert.equal(await cache.locator('.fs-reuse-provider').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(32, 30, 40)');
+    assert.deepEqual(await cache.locator('.fs-visual-line strong').allTextContents(),['0','12','Unknown']);
+    assert.equal(await cache.locator('.fs-visual-track>span').evaluate(n=>n.style.width),'50%');
+    assert.equal(await cache.locator('.fs-reuse-provider[hidden]').isVisible(),false);
+    assert.equal(await cache.locator('button[hidden]').isVisible(),false);
+    assert(await period.evaluate(n=>n.getBoundingClientRect().height>=44));
+    await period.selectOption('page');
+    assert.equal(await period.inputValue(),'page');
+    for(const control of await cache.locator('button:not([hidden])').all())assert(await control.evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Cache manager must not overflow');
+    if(width>=1280){
+     await checkWidth(1040);
+     assert.equal(await columns(providers),2);
+     assert.equal(await period.inputValue(),'page');
+     assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Wide cache manager must not overflow');
     }
     await adaptive.close();
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
