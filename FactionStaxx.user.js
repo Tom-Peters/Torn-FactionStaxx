@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.90
+// @version      0.7.91
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.91: Consolidate demand-driven shared combat, travel, competition and market data on 0.7.90 UI.
 // Release 0.7.90: Reduce nested workspace surfaces; unify disclosure and metric hierarchy.
 // Release 0.7.89: Integrate shared CoreStaxx feeds on validated 0.7.88 UI.
 // Release 0.7.88: Refine home hierarchy, responsive navigation and loading readability.
@@ -140,7 +141,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.90';
+const fsVersion='0.7.91';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -415,10 +416,13 @@ function statusObjectiveSummary(o,now=Date.now()){
 }
 function competitionBarSummary(data,now=Date.now()){
  const p=data?.position,c=data?.competitions?.find(c=>['active','paused'].includes(c.status)&&c.id===p?.competitionId);
- if(!p||!c||p.competitionId!==c.id||!Number.isFinite(data.receivedAt)||now-data.receivedAt>600000)return null;
+ if(!p||!c||p.competitionId!==c.id||!Number.isFinite(data.receivedAt)||data.receivedAt>now||now-data.receivedAt>600000)return null;
  const rank=Number.isSafeInteger(p.rank)&&p.rank>0?p.rank:null;
  const count=Number.isSafeInteger(p.rankedCount)?p.rankedCount:null;
- return {rank,text:rank?'#'+rank+(count?' / '+count:'')+(p.partial?'*':''):p.awaitingResults?'Pending':'Unranked',title:c.title+' - '+competitionChallengeName(c.metric)+(rank?' - position '+rank+(count?' of '+count+' ranked':''):' - awaiting score')+(p.partial?' (partial logs)':'')+(Number.isFinite(p.asOf)?' - updated '+new Date(p.asOf).toISOString().slice(11,16)+' TCT':''),color:rank===1?'#fbbf24':rank?'#38bdf8':'#94a3b8'};
+ const captured=!rank&&p.scoreStatus==='captured-pending'&&Number.isFinite(p.capturedScore)&&p.capturedScore>0?p.capturedScore:null;
+ const partial=!!rank&&(p.partial===true||p.scoreStatus==='provisional');
+ const capturedLabel=captured===null?'':new Intl.NumberFormat('en-GB',{maximumFractionDigits:2,notation:'compact'}).format(captured)+' captured';
+ return {rank,partial,text:rank?'#'+rank+(count?' / '+count:'')+(partial?'*':''):capturedLabel||(p.awaitingResults?'Pending':'Unranked'),title:c.title+' - '+competitionChallengeName(c.metric)+(rank?' - position '+rank+(count?' of '+count+' ranked':''):captured!==null?' - '+captured+' captured, verification pending; no rank':' - awaiting score')+(partial?' (partial logs)':'')+(Number.isFinite(p.asOf)?' - updated '+new Date(p.asOf).toISOString().slice(11,16)+' TCT':''),color:partial||captured!==null?'#fbbf24':rank===1?'#fbbf24':rank?'#38bdf8':'#94a3b8'};
 }
 function competitionOrdinal(rank){
  if(!Number.isSafeInteger(rank)||rank<1)return null;
@@ -684,7 +688,7 @@ function paintWarBar(mode,now){
  const comp=allowedFeature('competitions')?competitionBarSummary(barCompetition,now):null;
  fsWarCompetitionPosition.hidden=!comp;
  if(comp){
-  fsWarCompetitionPosition.textContent='Comp \u00b7'+(competitionOrdinal(comp.rank)||comp.text);
+  fsWarCompetitionPosition.textContent='Comp \u00b7'+(competitionOrdinal(comp.rank)||comp.text)+(comp.rank&&comp.partial?'*':'');
   fsWarCompetitionPosition.title=comp.title+'; open competition leaderboard';
   fsWarCompetitionPosition.setAttribute('aria-label',comp.title+'; open competition leaderboard');
   fsWarCompetitionPosition.dataset.rank=comp.rank===1?'first':comp.rank?'ranked':'unranked';
@@ -2682,11 +2686,36 @@ function fsChristmasLootEstimate(lines,catalog){
  }
  return {total,priced,unknown,rows,complete:priced>0&&unknown===0&&String(lines??'').split('\n').filter(x=>x.trim()).length<=100};
 }
+function fsChristmasSharedPrices(raw,now){
+ if(raw?.version!==1||raw.source!=='Torn market value'||raw.status!=='fresh'||!Number.isSafeInteger(raw.observedAt)||raw.observedAt<=0||raw.observedAt>now||now-raw.observedAt>=86400000||!Array.isArray(raw.items)||!raw.items.length||raw.items.length>3000||!Array.isArray(raw.missing)||raw.missing.length)return null;
+ const seen=new Set(),items=[];
+ for(const r of raw.items){
+  if(!validId(r?.id)||seen.has(r.id)||typeof r.name!=='string'||!r.name.trim()||r.name.length>100||!Number.isSafeInteger(r.price)||r.price<=0)return null;
+  seen.add(r.id);items.push({id:r.id,name:r.name.trim(),price:r.price});
+ }
+ return {at:raw.observedAt,items,source:'CoreStaxx'};
+}
 let fsChristmasPriceCache=null,fsChristmasPricePending=null;
 async function fsChristmasLoadPrices(){
- if(fsChristmasPriceCache&&Date.now()-fsChristmasPriceCache.at<3600000)return fsChristmasPriceCache;
- if(!fsChristmasPricePending)fsChristmasPricePending=(async()=>{const raw=await fsReadTornUrl('https://api.torn.com/torn/?selections=items');const items=fsChristmasMarketCatalog(raw);if(!items.length)throw Error('Item market values unavailable');return fsChristmasPriceCache={at:Date.now(),items}})().finally(()=>{fsChristmasPricePending=null});
- return fsChristmasPricePending;
+ const auth=session?.token,scope=fsDashboardReadScope(auth),revision=featureCacheRevision;
+ const current=()=>revision===featureCacheRevision&&auth===session?.token&&scope===fsDashboardReadScope(auth);
+ const now=Date.now(),old=fsChristmasPriceCache;
+ if(old&&old.scope===scope&&old.auth===auth&&old.revision===revision&&now>=old.checkedAt&&now-old.checkedAt<60000&&now>=old.value.at&&now-old.value.at<86400000)return old.value;
+ if(fsChristmasPricePending&&fsChristmasPricePending.scope===scope&&fsChristmasPricePending.auth===auth&&fsChristmasPricePending.revision===revision)return fsChristmasPricePending.task;
+ const pending={scope,auth,revision,task:null};
+ pending.task=(async()=>{
+  let value=null;
+  if(auth&&scope)try{value=fsChristmasSharedPrices(await v3('item-prices','GET',auth),Date.now());}catch{/* Older Worker or temporarily unavailable. */}
+  if(!current())throw Error('Market price context changed');
+  if(!value){
+   const raw=await fsReadTornUrl('https://api.torn.com/torn/?selections=items'),items=fsChristmasMarketCatalog(raw);
+   if(!items.length)throw Error('Item market values unavailable');
+   value={at:Date.now(),items,source:'Torn API'};
+  }
+  if(!current())throw Error('Market price context changed');
+  fsChristmasPriceCache={scope,auth,revision,checkedAt:Date.now(),value};return value;
+ })().finally(()=>{if(fsChristmasPricePending===pending)fsChristmasPricePending=null});
+ fsChristmasPricePending=pending;return pending.task;
 }
 function renderChristmasLootValuation(parent,value,fresh){
  const card=make('details',null,parent,'sx-card');make('summary','Estimate loot from Torn market values',card);
@@ -2696,7 +2725,7 @@ function renderChristmasLootValuation(parent,value,fresh){
  let estimate=null,snapshot=null;
  function draw(){result.replaceChildren();estimate=snapshot?fsChristmasLootEstimate(input.value,snapshot.items):null;apply.disabled=!estimate?.complete||estimate.total>100000000000;
   if(!estimate)return;
-  note.textContent='Market estimate: '+estimate.priced+' priced lines, '+estimate.unknown+' unknown or invalid. Prices fetched '+new Date(snapshot.at).toISOString().slice(11,16)+' TCT.';
+  note.textContent='Market estimate: '+estimate.priced+' priced lines, '+estimate.unknown+' unknown or invalid. Source: '+(snapshot.source||'Torn API')+'. Observed '+new Date(snapshot.at).toISOString().slice(0,16).replace('T',' ')+' TCT.';
   for(const row of estimate.rows){const l=make('div',null,result,'sx-row');make('span',row.quantity+' x '+row.name,l);make('strong',row.subtotal===null?'Unknown':'$'+row.subtotal.toLocaleString('en-GB'),l)}
   make('strong','Priced total: $'+estimate.total.toLocaleString('en-GB'),result);
  }
@@ -8369,6 +8398,17 @@ function renderWarContribution(parent,all=false,memberScope=false){
    fsLazyDetails(card,live,()=>{const grid=make('div',null,card,'sx-grid');
    const fields=memberScope?[['Traced earned respect',w.respect],['Traced conceded respect',c.respect],['Net traced respect',p.netRespect],['Ranked attacks',w.hits],['Wins',w.wins],['Failed attacks',w.losses],['Stalemates',w.stalemates],['Defeats received',c.wins],['Traced respect per 100 E',w.efficiency]]:mode.value==='points'?[['Traced earned respect',w.respect],['Traced conceded respect',c.respect],['Net traced respect',p.netRespect],['Ranked attacks',w.hits],['Wins',w.wins],['Failed attacks',w.losses],['Stalemates',w.stalemates],['Defeats received',c.wins],['Average observed FF',w.ff],['Traced respect per 100 E',w.efficiency]]:[['Ranked attack E',w.energy],['Outside attack E',p.outside.energy],['Same-faction attack E',p.friendly.energy],['Unclassified attack E',p.unknown.energy],['Ranked unknown-cost attacks',w.energyUnknown],['Outside unknown-cost attacks',p.outside.energyUnknown],['Same-faction unknown-cost attacks',p.friendly.energyUnknown],['Logged flights',p.flights]];
    for(const [l,v] of fields)tile(grid,l,n(v));
+   if(mode.value==='points'&&fsNativeFryingWar()){
+    const a=fsNativeMemberCombat(p.id,false)?.panContribution;
+    if(a&&Number.isSafeInteger(a.attempts)){
+     const counts=fsPanContributionCounts({panContribution:a},null,a.attempts,true);
+     if(counts.nonPan!==null){
+      const compliance=make('div',null,card,'sx-grid');
+      for(const [label,value] of [['Cross-faction attempts',a.attempts],['Confirmed non-pan',counts.nonPan],['After confirmed deductions',counts.afterConfirmedDeductions],['Awaiting evidence',counts.unresolved],['Fully verified valid',counts.verifiedAdjustedOutgoing]])tile(compliance,label,n(value));
+      make('p','Shared compliance evidence, when available. Separate from ranked attack respect and competition points.',card,'sx-caption');
+     }
+    }
+   }
    if(mode.value==='points')fsVisualBars(card,'Ranked attack outcomes',[['Wins',w.wins,'#4ade80'],['Failed attacks',w.losses,'#f87171'],['Stalemates',w.stalemates,'#fbbf24']],n);
    if(!memberScope)make('p','Respect coverage: '+w.respectKnown+' / '+n(w.wins)+' captured wins | Incoming '+c.respectKnown+' / '+n(c.wins)+' successful hits | FF '+w.ffKnown+' / '+n(w.wins)+' wins.',card,'sx-caption');
    if(!memberScope)make('p',p.flightSync?'Flight log sync: '+p.flightSync.status+' | '+stamp(p.flightSync.at):'Flight log evidence unavailable.',card,'sx-caption');
@@ -11713,9 +11753,9 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    const entryStatus=standings?.enrollment?.status;
    const entryBlocked=['excluded','not-enrolled'].includes(entryStatus);
    const pendingMine=(standings?.capturedPending||[]).find(e=>e.id===me.id);
-   featureCard(grid,current.awaitingResults?'Your provisional rank':'Your rank',entryStatus==='excluded'?'Excluded':entryStatus==='not-enrolled'?'Not enrolled':standings?.mine?.rank?'#'+standings.mine.rank:'Unranked');
+   featureCard(grid,current.awaitingResults?'Your current rank':'Your rank',entryStatus==='excluded'?'Excluded':entryStatus==='not-enrolled'?'Not enrolled':standings?.mine?.rank?'#'+standings.mine.rank:pendingMine?'Verification pending':'Unranked');
    const partial=new Set(standings?.provisionalIds||[]);
-   featureCard(grid,'Your score',entryBlocked?'Not eligible':pendingMine?scoreName(pendingMine.score)+' (captured)':scoreName(standings?.mine?.score)+(partial.has(me.id)?' (partial)':''));
+   featureCard(grid,pendingMine&&!entryBlocked?'Captured progress':'Your score',entryBlocked?'Not eligible':pendingMine?scoreName(pendingMine.score)+' (verification pending)':scoreName(standings?.mine?.score)+(partial.has(me.id)?' (provisional)':''));
    if(entryBlocked)make('p',entryStatus==='excluded'?'Your entry was excluded on '+(standings.enrollment.excludedAt?stamp(standings.enrollment.excludedAt):'an earlier update')+'. Syncing logs does not restore an excluded entry. Contact leadership before restarting the practice competition.':'No competition entry is recorded for you. Leadership must check enrollment and pilot eligibility.',out,'sx-warn');
    featureCard(grid,'Awaiting evidence',String(standings?.unrankedCount??'--'));
    featureCard(grid,'Ranked members',Array.isArray(standings?.rankings)?fmt(standings.rankings.length):'Unknown');
@@ -14657,7 +14697,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  }
  function fsLiveObservedAt(body,requestedAt){const ts=Number(body?.timestamp);const at=ts>0?(ts<1e12?ts*1000:ts):0;return Number.isFinite(at)&&at>0&&at<=requestedAt?at:requestedAt;}
  function fsLiveContext(){const w=verified?.war;return fsCombatAllowed()&&warMode(w)==='war'&&validApiKey(PDA_KEY)&&validId(w.opponentId)?identity.id+':'+w.warId+':'+w.opponentId+':'+connectionEpoch:'';}
- function fsResetLiveContext(){const key=fsLiveContext();if(key!==fsLiveScope){fsLiveScope=key;fsLiveVisible=false;fsLiveInFlight.clear();for(const item of Object.values(fsLiveReads)){item.at=0;item.value=null;item.observedAt=0;item.retryAt=0;}}return key;}
+ function fsResetLiveContext(){const key=fsLiveContext();if(key!==fsLiveScope){fsLiveScope=key;fsLiveVisible=false;fsLiveInFlight.clear();for(const item of Object.values(fsLiveReads)){item.at=0;item.value=null;item.observedAt=0;item.retryAt=0;item.pendingDue=0;item.shared=false;}}return key;}
  async function fsOfficialFactionRead(id,route){
   return fsReadTornUrl('https://api.torn.com/v2/faction/'+id+'/'+route);
  }
@@ -14735,11 +14775,38 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsLiveFeedSection(feed,kind,w){
   return feed?.version===1&&feed.warId===w.warId&&feed.opponentId===w.opponentId&&feed.sections&&typeof feed.sections==='object'?feed.sections[kind]??null:null;
  }
- async function fsReadUnifiedLiveFeed(key,auth,kinds){
+ async function fsReadUnifiedLiveFeed(key,auth,kinds,preferRoster=false){
   if(!auth||fsLiveContext()!==key||!kinds.length)return null;
   let timer;
-  try{return await Promise.race([v3('war-native-roster?view=live-feed&sections='+kinds.join(','),'GET',auth),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);}
+  try{return await Promise.race([v3('war-native-roster?view=live-feed&sections='+kinds.join(',')+(preferRoster&&kinds.includes('roster')?'&prefer=roster':''),'GET',auth),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);}
   catch{return null;}finally{clearTimeout(timer);}
+ }
+ // A roster-first response may leave telemetry running on the shared Worker.
+ function fsPendingTelemetryKinds(feed,kinds,w,reads,now){
+  if(fsLiveFeedSection(feed,'roster',w)?.status!=='fresh')return [];
+  return kinds.filter(kind=>{
+   if(!['chain','score'].includes(kind))return false;
+   const snapshot=fsLiveFeedSection(feed,kind,w);
+   return snapshot?.status==='refreshing'&&snapshot.kind===kind&&snapshot.warId===w.warId&&snapshot.opponentId===w.opponentId&&!fsLiveObservationFresh(reads[kind],kind,now);
+  });
+ }
+ // Use original observation ages, never the response envelope time.
+ function fsLiveLaneAge(kind){return kind==='score'?30000:15000;}
+ function fsLiveObservationFresh(item,kind,now){
+  return !!item?.value&&Number.isSafeInteger(item.observedAt)&&item.observedAt>0&&item.observedAt<=now&&now-item.observedAt<fsLiveLaneAge(kind);
+ }
+ function fsRetainPendingLive(snapshot,item,kind,w,now){
+  return snapshot?.warId===w.warId&&snapshot.opponentId===w.opponentId&&
+   (kind==='roster'||kind==='friendly'||snapshot.kind===kind)&&
+   ['refreshing','budget-limited'].includes(snapshot.status)&&fsLiveObservationFresh(item,kind,now);
+ }
+ function fsLiveLaneInterval(kind,item,visible,now,normal){
+  if(!visible||!item?.shared||!item.value||!Number.isSafeInteger(item.observedAt)||item.observedAt<=0||item.observedAt>now||now-item.observedAt>normal+fsLiveLaneAge(kind))return normal;
+  const v=item.value;
+  if(kind==='chain'&&v.count>=10&&v.timeout>0&&v.timeout-(now-item.observedAt)/1000<=90)return 5000;
+  if(kind==='score'&&Number.isFinite(v.target)&&v.target>0&&Number.isFinite(v.gap)&&Math.abs(v.gap)>=v.target*0.9)return 10000;
+  if((kind==='roster'||kind==='friendly')&&v instanceof Map&&[...v.values()].some(p=>String(p.rawState||'').toLowerCase()==='hospital'&&Number.isSafeInteger(p.until)&&p.until>=item.observedAt&&p.until<=now+30000))return 10000;
+  return normal;
  }
  async function fsPollOfficialWar(){
   const key=fsResetLiveContext();if(!key||document.hidden||barHost.hidden&&!fsCombatPref('native'))return;
@@ -14748,40 +14815,59 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   // Start one combined request for the lanes actually due in this poll.
   // A missing lane falls back independently; a valid combined response never
   // triggers a redundant legacy CoreStaxx request.
-  let sharedRosters=null,sharedFeed=null;
+  let sharedRosters=null,sharedFeed=null,sharedTelemetryFollowup=null;
   const readRoster=async id=>{
    const feed=await sharedFeed;
    let snapshot=fsLiveFeedSection(feed,'roster',w);
    if(feed&&feed.version!==1){sharedRosters??=fsReadCoreLiveRosters(key,session?.token);snapshot=await sharedRosters;}
    if(fsLiveContext()!==key)throw Error('War context changed');
+   const kind=id===faction?'friendly':'roster',item=fsLiveReads[kind];
    const body=fsCoreLiveRosterSide(snapshot,w.warId,w.opponentId,faction,id,Date.now());
+   if(!body&&fsRetainPendingLive(snapshot,item,kind,w,Date.now()))return null;
+   item.shared=!!body;
    return body||fsReadWarRoster(id,()=>fsLiveContext()===key,true);
   };
   const lanes=[
    ['roster',visible?15000:fsWarRosterInterval('war',visible),w.opponentId,'members',fsParseOfficialRoster],
    ...(fsCombatPref('native')?[['friendly',visible?15000:120000,faction,'members',fsParseOfficialRoster]]:[]),
    ['score',60000,faction,'rankedwars?limit=5',b=>fsParseOfficialScore(b,w.warId,faction,w.opponentId)],
-   ['chain',30000,faction,'chain',fsParseOfficialChain]].filter(([kind,interval,id,route])=>{
+   ['chain',30000,faction,'chain',fsParseOfficialChain]].map(([kind,interval,...rest])=>[kind,fsLiveLaneInterval(kind,fsLiveReads[kind],visible,now,interval),...rest]).filter(([kind,interval,id,route])=>{
    const item=fsLiveReads[kind],roster=route==='members';
-   return !fsLiveInFlight.has(kind)&&now>=(item.retryAt||0)&&((entered&&roster)||now-item.at>=interval);
+   return !fsLiveInFlight.has(kind)&&now>=(item.retryAt||0)&&((entered&&roster)||item.pendingDue>0&&now>=item.pendingDue||now-item.at>=interval);
   });
   const sections=[...new Set(lanes.map(([kind])=>kind==='friendly'?'roster':kind))];
   if(!sections.length)return;
-  sharedFeed=fsReadUnifiedLiveFeed(key,session?.token,sections);
+  sharedFeed=fsReadUnifiedLiveFeed(key,session?.token,sections,visible&&sections.length>1);
   for(const [kind,interval,id,route,parse] of lanes){
    const item=fsLiveReads[kind],roster=route==='members';
-   item.at=now;const ticket={};fsLiveInFlight.set(kind,ticket);
+   item.at=now;item.pendingDue=0;const ticket={};fsLiveInFlight.set(kind,ticket);
    requests.push((async()=>{try{
     let body;
     if(roster)body=await readRoster(id);
     else{
      const feed=await sharedFeed;
      if(fsLiveContext()!==key)throw Error('War context changed');
-     const snapshot=fsLiveFeedSection(feed,kind,w);
+     let snapshot=fsLiveFeedSection(feed,kind,w);
+     const pending=fsPendingTelemetryKinds(feed,sections,w,fsLiveReads,Date.now());
+     if(visible&&pending.includes(kind)){
+      sharedTelemetryFollowup??=fsReadUnifiedLiveFeed(key,session?.token,pending);
+      const followup=await sharedTelemetryFollowup;
+      if(fsLiveContext()!==key)throw Error('War context changed');
+      snapshot=fsLiveFeedSection(followup,kind,w)||snapshot;
+     }
      body=fsCoreLiveTelemetryBody(snapshot,kind,w.warId,w.opponentId,Date.now());
-     if(!body)body=feed&&feed.version!==1?await fsReadCoreLiveTelemetry(kind,w,id,route,key):await fsOfficialFactionRead(id,route);
+     if(body)item.shared=true;
+     else if(!fsRetainPendingLive(snapshot,item,kind,w,Date.now())){
+      item.shared=false;
+      body=feed&&feed.version!==1?await fsReadCoreLiveTelemetry(kind,w,id,route,key):await fsOfficialFactionRead(id,route);
+     }
     }
     if(fsLiveContext()!==key)return;
+    if(!body){
+     const snapshot=fsLiveFeedSection(await sharedFeed,kind==='friendly'?'roster':kind,w);
+     if(fsLiveContext()===key&&snapshot?.status==='refreshing')item.pendingDue=Date.now()+3000;
+     return;
+    }
     const parsed=parse(body);if(!parsed){if(roster)item.at=Date.now()-interval+3000;return;}
     item.value=parsed;item.observedAt=fsLiveObservedAt(body,Date.now());item.retryAt=0;
     if(roster){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(kind,parsed,item.observedAt,Date.now(),true);}
@@ -15624,7 +15710,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const totals={valid:0,nonPan:0,unavailable:0,awaiting:0,queued:0};
   const ids=new Set([...a.rows.keys(),...a.outgoing.keys()]);
   for(const id of ids){
-   const p=a.rows.get(id),counts=fsPanPartition(p,a.outgoing.get(id),Number(a.version)===2),split=fsPanEvidenceSplit(counts,p);
+   const p=a.rows.get(id),counts=fsPanContributionCounts(a.combat?.get(id),p,a.outgoing.get(id),Number(a.version)===2),split=fsPanEvidenceSplit(counts,p);
    totals.valid+=counts.valid??0;totals.nonPan+=counts.nonPan??0;totals.unavailable+=split.unavailable??0;totals.awaiting+=split.awaiting??0;
    totals.queued+=Math.min(split.awaiting??0,Number.isSafeInteger(p?.pending)&&p.pending>0?p.pending:0);
   }
@@ -15643,6 +15729,14 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const extra=Number.isSafeInteger(outgoing)?Math.max(0,outgoing-p.total):0;
   return {nonPan:p.nonPan,valid:p.valid,unresolved:p.unresolved+extra};
  }
+ // Prefer the backend's reconciled partition when supplied; only legacy
+ // responses may use the older client reconciliation.
+ function fsPanContributionCounts(row,p,outgoing,supported){
+  if(!row||!Object.hasOwn(row,'panContribution'))return fsPanPartition(p,outgoing,supported);
+  const v=row.panContribution,unknown={nonPan:null,valid:null,unresolved:null};
+  if(!supported||!v||![v.attempts,v.confirmedValid,v.confirmedNonPan,v.unresolved,v.afterConfirmedDeductions].every(n=>Number.isSafeInteger(n)&&n>=0)||v.attempts!==outgoing||v.confirmedValid+v.confirmedNonPan+v.unresolved!==v.attempts||v.afterConfirmedDeductions!==v.attempts-v.confirmedNonPan||v.verifiedAdjustedOutgoing!==(v.unresolved===0?v.confirmedValid:null))return unknown;
+  return {nonPan:v.confirmedNonPan,valid:v.confirmedValid,unresolved:v.unresolved,afterConfirmedDeductions:v.afterConfirmedDeductions,verifiedAdjustedOutgoing:v.verifiedAdjustedOutgoing};
+ }
  function fsPanEvidenceSplit(counts,p){
   const n=p?.unavailable;
   if(!Number.isSafeInteger(counts.unresolved)||!Number.isSafeInteger(n)||n<0||n>counts.unresolved||n>p.unresolved)return {unavailable:null,awaiting:counts.unresolved};
@@ -15650,10 +15744,10 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  }
  function fsPanAuditMember(id,now=Date.now()){
   if(fsNativeFryingWar()&&['preparing','stacking'].includes(warMode(verified.war)))return {wrong:0,nonPan:0,valid:0,unresolved:0,unavailable:0,awaiting:0,checked:0,partial:false};
-  const a=fsSharedPanAudit(now),p=a?.rows.get(Number(id)),outgoing=fsNativeMemberCombat(id,false,now)?.outgoing;
+  const a=fsSharedPanAudit(now),p=a?.rows.get(Number(id)),combat=fsNativeMemberCombat(id,false,now),outgoing=combat?.outgoing;
   const checked=p?.checked??0,pending=p?.pending??0,unknown=p?.unknown??0,wrong=p?.wrong??0,missing=Number.isFinite(outgoing)?Math.max(0,outgoing-checked-pending):0;
   const partial=!a||pending>0||unknown>0||missing>0||!Number.isFinite(outgoing)||checked!==outgoing;
-  const counts=fsPanPartition(p,outgoing,Number(a?.version)===2);
+  const counts=fsPanContributionCounts(combat,p,outgoing,Number(a?.version)===2);
   return {wrong:wrong>0||checked>0&&unknown===0?wrong:null,checked,partial,pending,unknown,missing,outgoing,...counts,...fsPanEvidenceSplit(counts,p)};
  }
  function fsPanErrorLabel(e){const code=e?.apiCode;if([2,7,10,13,16].includes(code)||e?.status===403)return 'access denied'+(Number.isInteger(code)?' (API '+code+')':'');if(Number.isInteger(code))return 'API error '+code;if(Number.isInteger(e?.status))return 'HTTP '+e.status;return 'unavailable';}
@@ -15809,6 +15903,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    if(audit?.source==='CoreStaxx'&&Array.isArray(audit.rows)){const rows=new Map(audit.rows.filter(p=>validId(Number(p.id))&&[p.wrong,p.checked,p.pending,p.unknown].every(n=>Number.isSafeInteger(n)&&n>=0)).map(p=>[Number(p.id),p]));cache.panAudit={version:audit.version,at:Date.now(),rows,outgoing:new Map(r.friendly.filter(p=>validId(Number(p.id))&&Number.isSafeInteger(p.outgoing)&&p.outgoing>=0).map(p=>[Number(p.id),p.outgoing]))};}
    else cache.panAudit=null;
    const memberCombat=Array.isArray(r.memberCombat)?new Map(r.memberCombat.filter(p=>validId(Number(p.id))&&[faction,Number(verified.war.opponentId)].includes(Number(p.side))).map(p=>[Number(p.side)+':'+Number(p.id),p])):null;
+   if(cache.panAudit&&memberCombat)cache.panAudit.combat=new Map([...memberCombat.values()].filter(p=>Number(p.side)===faction).map(p=>[Number(p.id),p]));
    cache.data={memberCombat,officialScore:r.officialScore??null,energy:fsWarEnergyFromSummary(r),lastRecorded:r.lastRecorded??null,underFire:r.underFire,coverage:r.coverage??null,enemies:new Map(r.rows.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),source:'CoreStaxx'};
    cache.at=Date.now();cache.status=memberCombat?.size?'Connected':'Combat detail unavailable';
   }catch(e){
@@ -16409,7 +16504,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
       for(const key of panKeys){if(!bar.querySelector('[data-fsnw-chip="'+key+'"]')){const chip=make('span','',bar,'fsnw-chip');chip.dataset.fsnwChip=key;bar.insertBefore(chip,bar.querySelector('.fsnw-expanded-detail'));}}
       const audit=fsPanAuditMember(id,now);
       setChip('nonpan',fsNativeImpactNumber(audit.nonPan),audit.nonPan>0?'fsnw-given':'','Attacks with confirmed non-pan damage (one violation per attack). Individual non-pan damaging hits: '+(audit.wrong??'unknown'));
-      setChip('valid',fsNativeImpactNumber(audit.valid),audit.valid>0?'fsnw-net-up':'','Verified compliant outgoing attacks; unresolved attacks are excluded');
+      setChip('valid',fsNativeImpactNumber(audit.valid),audit.valid>0?'fsnw-net-up':'','Verified compliant outgoing attacks; unresolved attacks are excluded'+(Number.isSafeInteger(audit.afterConfirmedDeductions)?' | After confirmed deductions: '+audit.afterConfirmedDeductions+' | Fully verified: '+(audit.verifiedAdjustedOutgoing??'pending') :''));
       setChip('panunavailable',fsNativeImpactNumber(audit.unavailable),'','Reviewed attacks with unavailable weapon evidence (may include stealth); not a violation or a deduction from contribution');
       setChip('panpending',fsNativeImpactNumber(audit.awaiting),'','Outgoing attacks awaiting evidence review');
      }else for(const key of panKeys)bar.querySelector('[data-fsnw-chip="'+key+'"]')?.remove();
