@@ -14607,7 +14607,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  }
  function fsLiveObservedAt(body,requestedAt){const ts=Number(body?.timestamp);const at=ts>0?(ts<1e12?ts*1000:ts):0;return Number.isFinite(at)&&at>0&&at<=requestedAt?at:requestedAt;}
  function fsLiveContext(){const w=verified?.war;return fsCombatAllowed()&&warMode(w)==='war'&&validApiKey(PDA_KEY)&&validId(w.opponentId)?identity.id+':'+w.warId+':'+w.opponentId+':'+connectionEpoch:'';}
- function fsResetLiveContext(){const key=fsLiveContext();if(key!==fsLiveScope){fsLiveScope=key;fsLiveVisible=false;fsLiveInFlight.clear();for(const item of Object.values(fsLiveReads)){item.at=0;item.value=null;item.observedAt=0;item.retryAt=0;item.shared=false;}}return key;}
+ function fsResetLiveContext(){const key=fsLiveContext();if(key!==fsLiveScope){fsLiveScope=key;fsLiveVisible=false;fsLiveInFlight.clear();for(const item of Object.values(fsLiveReads)){item.at=0;item.value=null;item.observedAt=0;item.retryAt=0;item.pendingDue=0;item.shared=false;}}return key;}
  async function fsOfficialFactionRead(id,route){
   return fsReadTornUrl('https://api.torn.com/v2/faction/'+id+'/'+route);
  }
@@ -14702,7 +14702,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    ['refreshing','budget-limited'].includes(snapshot.status)&&fsLiveObservationFresh(item,kind,now);
  }
  function fsLiveLaneInterval(kind,item,visible,now,normal){
-  if(!visible||!item?.shared||!fsLiveObservationFresh(item,kind,now))return normal;
+  if(!visible||!item?.shared||!item.value||!Number.isSafeInteger(item.observedAt)||item.observedAt<=0||item.observedAt>now||now-item.observedAt>normal+fsLiveLaneAge(kind))return normal;
   const v=item.value;
   if(kind==='chain'&&v.count>=10&&v.timeout>0&&v.timeout-(now-item.observedAt)/1000<=90)return 5000;
   if(kind==='score'&&Number.isFinite(v.target)&&v.target>0&&Number.isFinite(v.gap)&&Math.abs(v.gap)>=v.target*0.9)return 10000;
@@ -14734,14 +14734,14 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    ['score',60000,faction,'rankedwars?limit=5',b=>fsParseOfficialScore(b,w.warId,faction,w.opponentId)],
    ['chain',30000,faction,'chain',fsParseOfficialChain]].map(([kind,interval,...rest])=>[kind,fsLiveLaneInterval(kind,fsLiveReads[kind],visible,now,interval),...rest]).filter(([kind,interval,id,route])=>{
    const item=fsLiveReads[kind],roster=route==='members';
-   return !fsLiveInFlight.has(kind)&&now>=(item.retryAt||0)&&((entered&&roster)||now-item.at>=interval);
+   return !fsLiveInFlight.has(kind)&&now>=(item.retryAt||0)&&((entered&&roster)||item.pendingDue>0&&now>=item.pendingDue||now-item.at>=interval);
   });
   const sections=[...new Set(lanes.map(([kind])=>kind==='friendly'?'roster':kind))];
   if(!sections.length)return;
   sharedFeed=fsReadUnifiedLiveFeed(key,session?.token,sections);
   for(const [kind,interval,id,route,parse] of lanes){
    const item=fsLiveReads[kind],roster=route==='members';
-   item.at=now;const ticket={};fsLiveInFlight.set(kind,ticket);
+   item.at=now;item.pendingDue=0;const ticket={};fsLiveInFlight.set(kind,ticket);
    requests.push((async()=>{try{
     let body;
     if(roster)body=await readRoster(id);
@@ -14759,7 +14759,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     if(fsLiveContext()!==key)return;
     if(!body){
      const snapshot=fsLiveFeedSection(await sharedFeed,kind==='friendly'?'roster':kind,w);
-     if(fsLiveContext()===key&&snapshot?.status==='refreshing')item.at=Date.now()-interval+3000;
+     if(fsLiveContext()===key&&snapshot?.status==='refreshing')item.pendingDue=Date.now()+3000;
      return;
     }
     const parsed=parse(body);if(!parsed){if(roster)item.at=Date.now()-interval+3000;return;}
