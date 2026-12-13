@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.7.86: Prefer shared CoreStaxx live war rosters with direct Torn fallback.
+// Release 0.7.86: Prefer shared CoreStaxx live war rosters, score and chain with direct Torn fallback.
 // Release 0.7.85: Reconcile shared pan summary with the member evidence partition.
 // Release 0.7.84: Separate unavailable weapon evidence from pending pan checks.
 // Release 0.7.82: Preserve live official target and decay inputs while using shared member combat.
@@ -14619,6 +14619,21 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    return await Promise.race([v3('war-native-roster?view=live','GET',auth),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);
   }catch{return null;}finally{clearTimeout(timer);}
  }
+ function fsCoreLiveTelemetryBody(snapshot,kind,war,opponent,now){
+  if(snapshot?.status!=='fresh'||snapshot.kind!==kind||snapshot.warId!==war||snapshot.opponentId!==opponent)return null;
+  const body=snapshot.body,at=body?.timestamp,max=kind==='chain'?15000:kind==='score'?30000:0;
+  if(!max||!Number.isSafeInteger(at)||at<=0||at>now||now-at>=max)return null;
+  if(kind==='chain'?!fsParseOfficialChain(body):!fsParseOfficialScore(body,war,faction,opponent))return null;
+  return body;
+ }
+ async function fsReadCoreLiveTelemetry(kind,w,id,route,key){
+  let timer,snapshot=null;
+  if(session?.token)try{
+   snapshot=await Promise.race([v3('war-native-roster?view=live-telemetry&kind='+kind,'GET',session.token),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);
+  }catch{}finally{clearTimeout(timer);}
+  if(fsLiveContext()!==key)throw Error('War context changed');
+  return fsCoreLiveTelemetryBody(snapshot,kind,w.warId,w.opponentId,Date.now())||fsOfficialFactionRead(id,route);
+ }
  async function fsPollOfficialWar(){
   const key=fsResetLiveContext();if(!key||document.hidden||barHost.hidden&&!fsCombatPref('native'))return;
   const w=verified.war,now=Date.now(),requests=[],visible=fsCombatPref('native')&&/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'');
@@ -14641,7 +14656,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    if(fsLiveInFlight.has(kind)||now<(item.retryAt||0)||!(entered&&roster)&&now-item.at<interval)continue;
    item.at=now;const ticket={};fsLiveInFlight.set(kind,ticket);
    requests.push((async()=>{try{
-    const body=await (roster?readRoster(id):fsOfficialFactionRead(id,route));
+    const body=await (roster?readRoster(id):fsReadCoreLiveTelemetry(kind,w,id,route,key));
     if(fsLiveContext()!==key)return;
     const parsed=parse(body);if(!parsed){if(roster)item.at=Date.now()-interval+3000;return;}
     item.value=parsed;item.observedAt=fsLiveObservedAt(body,Date.now());item.retryAt=0;
