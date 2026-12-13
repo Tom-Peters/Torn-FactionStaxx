@@ -15503,7 +15503,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  const fsNativeFriendlyColumns=[['status','STATUS'],['earned','EARN'],['given','GIVEN'],['net','NET'],['share','ENEMY %'],['incoming','WAR IN'],['outgoing','ATK OUT']];
  function fsNativeFriendlyHeader(list,rows,impacts,now){
   const frying=fsNativeFryingWar(),columns=frying?[...fsNativeFriendlyColumns,['nonpan','NON PAN'],['valid','VALID'],['panpending','PENDING']]:fsNativeFriendlyColumns;
-  if(!frying&&fsNativeFriendlySort==='nonpan'){fsNativeFriendlySort='given';fsNativeFriendlyDesc=true;}
+  if(!frying&&['nonpan','valid','panpending'].includes(fsNativeFriendlySort)){fsNativeFriendlySort='given';fsNativeFriendlyDesc=true;}
   let summary=list.querySelector(':scope > .fsnw-friendly-summary'),legend=list.querySelector(':scope > .fsnw-friendly-legend');
   if(!summary){
    summary=make('li',null,null,'fsnw-friendly-summary');
