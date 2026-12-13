@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44,45,46,47,48],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44,45,46,47,48,49],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -508,6 +508,22 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await adaptive.evaluate(html=>{const native=document.createElement('section');native.id='factionstaxx-profile-intel';native.className='staxx-v2';native.style.cssText='width: min(100%, 340px);max-width:100%';native.innerHTML=html;document.body.append(native);},"<section class=\"fs-profile-sections fs-profile-compact\" data-fixture=\"profile-comparison\"><table class=\"fs-profile-compare\"><thead><tr><th scope=\"col\">Stat</th><th scope=\"col\">Verified snapshot</th><th scope=\"col\">Gym log gain</th></tr></thead><tbody><tr><th scope=\"row\">Strength</th><td data-tone=\"normal\">1,250,000<div class=\"fs-stat-bar\"><span style=\"width:25%\"></span></div></td><td data-tone=\"good\" style=\"color:#4ade80\">+120</td></tr><tr><th scope=\"row\">Speed</th><td data-tone=\"unknown\">Unknown</td><td data-tone=\"normal\">0</td></tr><tr hidden><th>Restricted</th></tr></tbody></table><div class=\"fs-profile-chart-controls\"><select aria-label=\"Contribution chart metric\"><option value=\"gym\">Gym energy</option><option value=\"hits\">Hits</option></select></div><section class=\"fs-profile-evidence-notes\"><h4>Evidence notes</h4><ul><li>Missing evidence is not zero.</li></ul></section><section class=\"fs-profile-evidence-notes\" hidden>Restricted</section></section>");
     await assertProfile(adaptive.locator('#factionstaxx-profile-intel [data-fixture=profile-comparison]'));
     assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Profile workspace must not overflow panel');
+    // Pass 49: workspace headings, action visibility and navigation hierarchy.
+    await adaptive.locator('.fs-feature-body').evaluate((n,html)=>n.insertAdjacentHTML('afterbegin',html),"<div class=\"sx-row fs-workspace-toolbar fs-section-heading\" data-fixture=\"heading\" style=\"display:flex;flex-wrap:wrap\"><strong role=\"heading\" aria-level=\"2\">Faction member intelligence and contribution</strong><div class=\"fs-heading-actions fs-toolbar-actions\"><button>Refresh evidence</button><button hidden>Restricted</button></div></div><div class=\"sx-row fs-workspace-toolbar fs-section-heading\" data-fixture=\"hidden-heading\" style=\"display:flex\"><strong role=\"heading\" aria-level=\"2\">Member activity</strong><div class=\"fs-heading-actions fs-toolbar-actions\"><button hidden>Restricted</button></div></div><nav class=\"sx-tabs fs-workspace-subnav\" data-fixture=\"section-nav\" aria-label=\"Member sections\"><button aria-current=\"page\" aria-pressed=\"true\">Overview</button><button aria-pressed=\"false\">Recorded activity</button><button hidden>Restricted</button></nav>");
+    const heading=adaptive.locator('[data-fixture=heading]'),hiddenHeading=adaptive.locator('[data-fixture=hidden-heading]'),sectionNav=adaptive.locator('[data-fixture=section-nav]');
+    assert.equal(await heading.getByRole('heading',{level:2}).innerText(),'Faction member intelligence and contribution');
+    assert.equal(await heading.getByRole('heading').evaluate(n=>getComputedStyle(n).fontSize),'19px');
+    assert(await heading.getByRole('button').evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert.equal(await heading.locator('button[hidden]').isVisible(),false);
+    assert.equal(await hiddenHeading.locator('.fs-toolbar-actions').isVisible(),false);
+    assert.equal(await sectionNav.locator('[aria-current=page]').innerText(),'Overview');
+    assert.equal(await sectionNav.locator('button[hidden]').isVisible(),false);
+    assert(await heading.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Workspace heading must not overflow');
+    if(width>=1280){
+     await checkWidth(1040);
+     assert.equal(await heading.getByRole('heading').evaluate(n=>getComputedStyle(n).fontSize),'21px');
+     assert(await heading.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Wide workspace heading must not overflow');
+    }
     await adaptive.close();
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
    }finally{await context.close();}
