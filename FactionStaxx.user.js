@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.91
+// @version      0.7.92
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.92: Shared scouting and faction references, API health monitoring and workspace polish.
 // Release 0.7.91: Consolidate demand-driven shared combat, travel, competition and market data on 0.7.90 UI.
 // Release 0.7.90: Reduce nested workspace surfaces; unify disclosure and metric hierarchy.
 // Release 0.7.89: Integrate shared CoreStaxx feeds on validated 0.7.88 UI.
@@ -141,7 +142,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.91';
+const fsVersion='0.7.92';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
