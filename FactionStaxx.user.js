@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.80
+// @version      0.7.81
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.81: Reconcile pan counts to the same shared outgoing totals and label recorded respect.
 // Release 0.7.80: Use CoreStaxx combat statistics for both war rosters and all contribution columns.
 // Release 0.7.79: Distinguish violating attacks, verified compliant attacks and pending evidence.
 // Release 0.7.78: Use shared CoreStaxx frying-pan audit; stop per-device attack-log polling.
@@ -132,7 +133,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.80';
+const fsVersion='0.7.81';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -15199,7 +15200,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsPaintLiveWarStrip(now){
   if(barResuming)return;
   fsLiveWarStrip.hidden=!fsLiveContext()||barHost.hidden;if(fsLiveWarStrip.hidden)return;
-  const score=fsLiveValue('score',now,120000)??fsSharedOfficialScore(now),roster=fsEffectiveEnemyRoster(now,Boolean(fsLiveContext()));
+  const score=fsCoreCombatScore(now)??fsSharedOfficialScore(now)??fsLiveValue('score',now,120000),roster=fsEffectiveEnemyRoster(now,Boolean(fsLiveContext()));
   fsPaintChainClock(now);
   const finish=fsPaintWarFinish(score,now),view=Object.hasOwn(finish,'snapshot')?finish.snapshot:fsFinishScoreChoice(score,null);
   fsScoreUs.textContent=view?'Us '+fmt(view.ours):'Us ?';fsScoreThem.textContent=view?'Them '+fmt(view.theirs):'Them ?';fsPaintScoreNeeded(view,finish);
@@ -15425,12 +15426,13 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(!supported)return {nonPan:null,valid:null,unresolved:null};
   if(!p)return {nonPan:null,valid:null,unresolved:Number.isSafeInteger(outgoing)&&outgoing>0?outgoing:null};
   if(![p.total,p.nonPan,p.valid,p.unresolved].every(n=>Number.isSafeInteger(n)&&n>=0)||p.nonPan+p.valid+p.unresolved!==p.total)return {nonPan:null,valid:null,unresolved:null};
-  const extra=Number.isSafeInteger(outgoing)?Math.max(0,outgoing-p.total):0;
+  if(!Number.isSafeInteger(outgoing)||outgoing<p.total)return {nonPan:null,valid:null,unresolved:null};
+  const extra=outgoing-p.total;
   return {nonPan:p.nonPan,valid:p.valid,unresolved:p.unresolved+extra};
  }
  function fsPanAuditMember(id,now=Date.now()){
   if(fsNativeFryingWar()&&['preparing','stacking'].includes(warMode(verified.war)))return {wrong:0,nonPan:0,valid:0,unresolved:0,checked:0,partial:false};
-  const a=fsSharedPanAudit(now),p=a?.rows.get(Number(id)),outgoing=a?.outgoing.get(Number(id))??fsNativeImpactRows(now)?.get(Number(id))?.war?.hits;
+  const a=fsSharedPanAudit(now),p=a?.rows.get(Number(id)),outgoing=fsNativeMemberCombat(id,false,now)?.outgoing;
   const checked=p?.checked??0,pending=p?.pending??0,unknown=p?.unknown??0,wrong=p?.wrong??0,missing=Number.isFinite(outgoing)?Math.max(0,outgoing-checked-pending):0;
   const partial=!a||pending>0||unknown>0||missing>0||!Number.isFinite(outgoing)||checked!==outgoing;
   const counts=fsPanPartition(p,outgoing,a?.version===2);
@@ -15521,7 +15523,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const trace=summary.querySelector('.fsnw-friendly-trace'),values=rows.map(row=>fsNativeMemberCombat(fsCombatRows.get(row),false,now)?.given).filter(Number.isFinite);
   const traceText=coverage&&values.length===rows.length?fsNativeImpactNumber(values.reduce((a,b)=>a+b,0))+' traced to defenders · CoreStaxx':allScope?'CoreStaxx combat evidence incomplete':'Waiting for CoreStaxx contribution';
   const auditText=frying?' | NON PAN'+(fsNativeTemplateKind()==='frying'?'':' (manual)')+': '+(warMode(verified.war)!=='war'?'War not started; ':'')+'attacks, not individual strikes; VALID = verified compliant; PENDING = unresolved'+fsSharedPanAuditStatus(now):'';
-  if(trace.textContent!==traceText+auditText)trace.textContent=traceText+auditText;
+  const scoreNote=' | EARN/GIVEN/NET: recorded respect, not official individual score';if(trace.textContent!==traceText+scoreNote+auditText)trace.textContent=traceText+scoreNote+auditText;
   for(const b of summary.querySelectorAll('button[data-scope]')){
    const skull=b.dataset.scope==='skulls',label=skull?'Skulls '+skullCount:'All '+rows.length;
    if(b.textContent!==label)b.textContent=label;b.hidden=skull&&!coverage;b.setAttribute('aria-pressed',String(skull===fsNativeSkullsOnly));
@@ -16157,7 +16159,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     setChip('bss',fsCombatPref('ff')?'FFS '+(data?.total!=null?'~'+fsCombatTotal(data.total)+(stale?'*':''):mark):'BSE OFF',stale?'fsnw-stale':'','Estimated total battle stats, not BSS'+(stale?' (stale)':''));
     setChip('ff',fsCombatPref('ff')?'FF '+(data?.ff!=null?data.ff.toFixed(2)+(stale?'*':data.ff>3?' !':''):mark):'FF OFF',stale?'fsnw-stale':data?.ff>4.5?'fsnw-ff-danger':data?.ff>3?'fsnw-ff-risk':'','Personal uncapped FFScouter estimate');
      const heavy=Boolean(intel?.skullTarget)||intel?.heavy==='assigned'||intel?.heavy==='potential';row.classList.toggle('fsnw-heavy-target',heavy);
-     const enemyScore=(fsLiveValue('score',now,120000)??fsSharedOfficialScore(now))?.theirs;row.classList.toggle('fsnw-scorer',Number.isFinite(earned)&&Number.isFinite(enemyScore)&&enemyScore>0&&earned>=enemyScore*.12);
+     const enemyScore=fsCoreCombatScore(now)?.theirs;row.classList.toggle('fsnw-scorer',Number.isFinite(earned)&&Number.isFinite(enemyScore)&&enemyScore>0&&earned>=enemyScore*.12);
      setChip('points',fsNativeImpactNumber(earned),'','CoreStaxx recorded ranked attack respect; not official individual war score');
      setChip('recent',fsNativeImpactNumber(fsNativeMemberCombat(id,true,now)?.outgoing),intel?.recentHits>0?'fsnw-given':'','Captured current-war attacks; red indicates recent successful hits');
      const evidence=fsNativeEvidenceTone(match,history,data,stale,reservation,skullSignal);if(evidence){if(row.dataset.fsEvidenceTone!==evidence)row.dataset.fsEvidenceTone=evidence;}else if('fsEvidenceTone' in row.dataset)delete row.dataset.fsEvidenceTone;
