@@ -5739,6 +5739,11 @@ function fsFactionPanStock(body){
  const pans=rows.filter(x=>Number(x?.id)===FS_FRYING_PAN_ID),loaned=pans.filter(x=>x?.loaned&&Number(x.loaned.id)>0),available=pans.filter(x=>!x?.loaned).reduce((sum,x)=>sum+Math.max(1,Number(x?.amount)||0),0);
  return {available,loaned:loaned.length,total:available+loaned.length,loans:loaned.map(x=>({id:Number(x.loaned.id),name:String(x.loaned.name||'#'+x.loaned.id)}))};
 }
+function fsSharedPanStock(preparation,now=Date.now()){
+ const p=preparation?.panStock;
+ if(!p||!Number.isSafeInteger(p.at)||p.at<=0||p.at>now||now-p.at>1200000||![p.available,p.loaned,p.total].every(n=>Number.isSafeInteger(n)&&n>=0)||p.total!==p.available+p.loaned||!Array.isArray(p.loans)||p.loans.length!==p.loaned)return null;
+ return p;
+}
 function fsFryingAttackCompliance(attack,body){
  const attacker=Number(attack?.attacker?.id??attack?.attacker_id),entries=Array.isArray(body?.attacklog?.log)?body.attacklog.log:[];
  const hits=entries.filter(x=>Number(x?.attacker?.id)===attacker&&['hit','critical hit'].includes(String(x?.action||'')));
@@ -6218,7 +6223,7 @@ function renderWarTemplateReadiness(parent){
   const strategy=make('details',null,content,'fs-visual-section');make('summary','Template strategy',strategy);const list=make('ul',null,strategy,'fs-readable-list');for(const item of fsWarTemplateStrategy(kind,energyTarget))make('li',item,list);
   if(leader){
    const admin=fold(content,'admin','Leadership tools');const armoury=make('section',null,admin,'fs-war-prep-armoury');make('h3','Faction armoury',armoury);
-   if(stock){make('p',stock.available+' available | '+stock.loaned+' loaned | '+stock.total+' observed',armoury);if(stock.loans.length)make('small','Loans: '+stock.loans.map(x=>x.name).join(', '),armoury,'sx-caption');}
+   if(stock&&fsSharedPanStock({panStock:stock})){make('p',stock.available+' available | '+stock.loaned+' loaned | '+stock.total+' observed',armoury);make('small','CoreStaxx stock checked '+fsWarLocalTime(stock.at),armoury,'sx-caption');if(stock.loans.length)make('small','Loans: '+stock.loans.map(x=>x.name).join(', '),armoury,'sx-caption');}
    else make('p','Armoury stock unverified. '+(stockError||'Faction inventory data unavailable.'),armoury,'sx-caption');
    if(frying){
     const compliance=make('section',null,admin,'fs-war-prep-compliance');make('h3','Recorded attack compliance',compliance);const output=make('div',null,compliance);
@@ -6246,13 +6251,13 @@ function renderWarTemplateReadiness(parent){
    const shared=fsSharedPrepCurrent();
    equipment=await fsReadWarPrepEquipment(player,warId,force);if(!live()||token!==serial)return;
    equipmentError=equipment.error||'';
-   const tasks=[shared?Promise.resolve(fsCentralWarTemplate()?{id:warId,template:fsCentralWarTemplate(),opponentName:verified.war.opponentName}:null):fsWarPrepOfficialMatch(warId,verified.war.opponentId),descriptions.size?Promise.resolve(null):fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),...(leader?[stock&&!officialRefresh?Promise.resolve(stock):fsFactionPanInventory()]:[]),fsUiReadActionSource('discord-personal',false)];
+   const tasks=[shared?Promise.resolve(fsCentralWarTemplate()?{id:warId,template:fsCentralWarTemplate(),opponentName:verified.war.opponentName}:null):fsWarPrepOfficialMatch(warId,verified.war.opponentId),descriptions.size?Promise.resolve(null):fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),...(leader?[Promise.resolve(fsSharedPanStock(shared))]:[]),fsUiReadActionSource('discord-personal',false)];
    const result=await Promise.allSettled(tasks);if(!live()||token!==serial)return;
    official=result[0].status==='fulfilled'?result[0].value:null;
    template=fsWarPrepSelectTemplate(official?.template,verified.war?.template);
    if(result[1].status==='fulfilled'&&result[1].value)descriptions=new Map([...(result[1].value?.rankedwartemplates?.modes||[]),...(result[1].value?.rankedwartemplates?.rules||[])].filter(x=>typeof x?.name==='string').map(x=>[x.name,String(x.description||'')]));
    const failureText=result=>{const e=result?.reason;return Number(e?.apiCode)===16||e?.status===403?'API key lacks required access.':e?.retryable||e?.status===429?'API budget or cooldown; retry later.':Number.isSafeInteger(e?.apiCode)?'Torn API error '+e.apiCode+'.':'No verified response; retry refresh.';};
-   if(leader){if(result[2]?.status==='fulfilled')stock=result[2].value;stockError=stock?'':failureText(result[2]);}
+   if(leader){stock=result[2]?.status==='fulfilled'?result[2].value:null;stockError=stock?'':'Awaiting verified CoreStaxx armoury stock.';}
    last=Date.now();draw();
   }finally{busy=false;refresh.disabled=false;}
  }
