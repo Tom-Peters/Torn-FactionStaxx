@@ -8,7 +8,8 @@ test('member-safe hit polling continues after native roster status has populated
  const sync=src.slice(a,b);
  assert.match(sync,/void fsPollNativeMember\(\);void fsPollNativeImpact\(\);/);
  assert.doesNotMatch(sync,/if\s*\(\s*!fsNativeMemberData\(/);
- assert.ok(src.includes("v3('war-contribution'+(all?'?scope=all':'?scope=members'),'GET',auth)"));
+ assert.ok(src.includes("const scope=all?'all':'members',shared=await fsReadOperationalFeed(auth,scope)"));
+ assert.ok(src.includes("v3('war-contribution?scope='+scope,'GET',auth)"));
  assert.ok(src.includes('now-fsNativeImpact.at<60000'),'polling remains throttled');
  assert.doesNotThrow(()=>new Function(src));
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
