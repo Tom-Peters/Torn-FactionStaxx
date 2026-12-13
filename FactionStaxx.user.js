@@ -970,8 +970,9 @@ const accountHead=make('div',null,identityBox,'sx-row fs-settings-head');const a
 const accountDone=button('Done',accountHead,()=>{if(fsUiRoute?.key==='@settings'&&fsUiAllowed('@settings')){if(fsUiStack.length)fsUiBack();else void fsUiGo({key:'@home'},true);}else showAccountSettings(false);});
 head.after(identityBox);
 const reliabilityNotice=make('p','',null,'fs-reliability-notice');reliabilityNotice.hidden=true;reliabilityNotice.setAttribute('role','status');identityBox.after(reliabilityNotice);
-function showAccountSettings(show){identityBox.hidden=!show;settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
+function showAccountSettings(show){identityBox.hidden=!show;fsSuiteSettingsSync(show);settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
 function updateConnectionStatus(){
+ fsSuiteSettingsSync(!identityBox.hidden);
  const live=!!(verified&&session?.expires>Date.now()&&identity?.id===verified.id);
  const cooling=fsTornCooldownUntil()>Date.now();
  const state=live&&(identityWarning||cooling)?'degraded':live?'connected':recognizing||connecting?'pending':cooling?'pending':identity?.member?'disconnected':'unverified';
@@ -1026,6 +1027,67 @@ const fsFFKeyActions=make('div',null,fsCombatSettings,'sx-tabs');
 button('Save FFScouter key',fsFFKeyActions,()=>fsSaveFFKey(false));
 button('Use Torn key',fsFFKeyActions,()=>fsSaveFFKey(true));
 button('Check FFScouter',fsFFKeyActions,()=>void fsCheckFFConnection());
+// BEGIN OWNER SUITE MODULE SETTINGS
+const fsSuiteModuleNames=Object.freeze({training:'TrainingStaxx',profit:'ProfitStaxx',company:'CompanyStaxx',hub:'TornStaxx Hub'});
+function fsSuiteOwnerScope(verified,identity,session,epoch,now=Date.now()){
+ if(identity?.member!==true||!Number.isSafeInteger(identity.id)||verified?.id!==identity.id||verified.suiteOwner!==true||!verified.permissions?.includes('personal')||!session?.token||!Number.isFinite(session.expires)||session.expires<=now)return null;
+ return JSON.stringify([identity.id,session.token,epoch]);
+}
+function fsSuiteModuleView(data){
+ if(data?.version!==1||data.stage!=='catalogue-preview'||!Array.isArray(data.modules)||data.modules.length!==4)return null;
+ const seen=new Set(),rows=[];
+ for(const m of data.modules){
+  if(!Object.hasOwn(fsSuiteModuleNames,m?.id)||seen.has(m.id)||typeof m.available!=='boolean'||typeof m.enabled!=='boolean'||m.enabled&&!m.available)return null;
+  seen.add(m.id);rows.push({id:m.id,label:fsSuiteModuleNames[m.id],available:m.available,enabled:m.enabled});
+ }
+ return Object.keys(fsSuiteModuleNames).map(k=>rows.find(r=>r.id===k));
+}
+const fsSuiteSettings=make('section',null,identityBox,'fs-settings-section');
+fsSuiteSettings.hidden=true;
+make('h3','Integrated modules',fsSuiteSettings);
+make('p','Owner-only preview. Switch modules on individually when their shared catalogues are available. Standalone tools remain unchanged; full migration is not yet complete.',fsSuiteSettings,'sx-caption');
+const fsSuiteMessage=make('p','',fsSuiteSettings,'sx-caption');fsSuiteMessage.setAttribute('role','status');
+const fsSuiteRows=make('div',null,fsSuiteSettings,'fs-sharing-controls');
+let fsSuiteScope=null,fsSuiteSerial=0,fsSuiteBusy=false,fsSuiteModel=null;
+const fsSuiteRefresh=button('Load module settings',fsSuiteSettings,()=>void fsSuiteRequest());
+function fsSuiteCurrent(){return fsSuiteOwnerScope(verified,identity,session,connectionEpoch);}
+function fsSuiteSettingsSync(show){
+ const scope=show&&!panel.hidden?fsSuiteCurrent():null;
+ if(scope!==fsSuiteScope){fsSuiteSerial++;fsSuiteScope=scope;fsSuiteBusy=false;fsSuiteModel=null;fsSuiteRows.replaceChildren();fsSuiteMessage.textContent='';}
+ fsSuiteSettings.hidden=!scope;
+ fsSuiteRefresh.disabled=!scope||fsSuiteBusy;
+}
+function fsSuiteDraw(){
+ fsSuiteRows.replaceChildren();
+ for(const m of fsSuiteModel||[]){
+  const row=make('label',null,fsSuiteRows,'sx-row');
+  const copy=make('div',null,row);make('strong',m.label,copy);make('p',m.available?(m.enabled?'Enabled — catalogue preview':'Disabled — catalogue preview'):'Not available yet',copy,'sx-caption');
+  const control=make('input',null,row);control.type='checkbox';control.setAttribute('role','switch');control.setAttribute('aria-label',m.label);
+  control.checked=m.enabled;control.disabled=fsSuiteBusy||!m.available;
+  control.onchange=()=>{const enabled=control.checked;control.checked=m.enabled;void fsSuiteRequest({module:m.id,enabled});};
+ }
+}
+async function fsSuiteRequest(change=null){
+ const scope=fsSuiteCurrent();
+ if(!scope||scope!==fsSuiteScope||fsSuiteSettings.hidden||identityBox.hidden||panel.hidden||fsSuiteBusy)return;
+ if(change&&!fsSuiteModel?.some(m=>m.id===change.module&&m.available&&m.enabled!==change.enabled))return;
+ const serial=++fsSuiteSerial,auth=session.token;
+ const current=()=>serial===fsSuiteSerial&&scope===fsSuiteScope&&scope===fsSuiteCurrent()&&!identityBox.hidden&&!panel.hidden;
+ fsSuiteBusy=true;fsSuiteRefresh.disabled=true;fsSuiteMessage.textContent=change?'Saving module preference...':'Checking module availability...';fsSuiteDraw();
+ try{
+  const result=await v3('suite-modules',change?'PUT':'GET',auth,change);
+  if(!current())return;
+  const rows=fsSuiteModuleView(result);
+  if(!rows||change&&rows.find(m=>m.id===change.module)?.enabled!==change.enabled)throw Error('Module preference not confirmed');
+  fsSuiteModel=rows;fsSuiteMessage.textContent=change?'Preference saved.':'Module settings verified.';
+ }catch(e){
+  if(!current())return;
+  fsSuiteModel=null;
+  if(e?.status===401||e?.status===403){fsSuiteSettingsSync(false);return;}
+  fsSuiteMessage.textContent='Module settings unavailable. Retry after checking CoreStaxx compatibility.';
+ }finally{if(current()){fsSuiteBusy=false;fsSuiteRefresh.disabled=false;fsSuiteDraw();}}
+}
+// END OWNER SUITE MODULE SETTINGS
 const fsCacheSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Cache manager',fsCacheSettings);
 make('p','Native storage is preferred. Only historical display snapshots are saved; access and live readiness are always verified separately.',fsCacheSettings,'sx-caption');
@@ -4179,7 +4241,7 @@ function resetCircleRosterQueries(){circleRosterQueries.details='';circleRosterQ
 
 const fmt=n=>typeof n==='number'&&Number.isFinite(n)?Math.round(n).toLocaleString('en-GB'):'\u2014';
 const stamp=n=>typeof n==='number'&&Number.isFinite(n)?new Date(n).toISOString().slice(0,16).replace('T',' ')+' TCT':'Unknown';
-function clearFeatureAccess(keepUi=false){if(!keepUi){fsUiReset();head.after(identityBox);notices.hidden=false;ordersBox.hidden=false;ordersBox.open=false;}if(!keepUi||!session?.token||session.expires<=Date.now()||fsViewStateOwner!==fsViewOwner())fsClearViewStates();warReadinessView=null;warViewNodes=null;renderedWarMode=null;renderedWarId=null;warViewToggle.hidden=true;if(!innerCircleMember(verified)||!session?.token||session.expires<=Date.now()){setCircleExpanded(false);expandCircle.hidden=true;}memberLogView=null;memberActivityView=null;memberCoachView=null;ocReadinessView=null;clearTimeout(featurePrefetchTimer);featurePrefetchTimer=null;resetCircleRosterQueries();circleReviewQuery='';featureEpoch++;activeFeature=null;circleMemberId=null;circleMemberDays=7;circleMemberFrom='stats_all';intelPlayer='';casePlayer=null;caseQuery='';caseFilter='open';featureHost.hidden=true;root.classList.remove('fs-circle-mobile-ready');featureTabs.replaceChildren();fsUiRelatedHost.replaceChildren();fsUiRelatedHost.hidden=true;featureBody.replaceChildren()}
+function clearFeatureAccess(keepUi=false){fsSuiteSettingsSync(false);if(!keepUi){fsUiReset();head.after(identityBox);notices.hidden=false;ordersBox.hidden=false;ordersBox.open=false;}if(!keepUi||!session?.token||session.expires<=Date.now()||fsViewStateOwner!==fsViewOwner())fsClearViewStates();warReadinessView=null;warViewNodes=null;renderedWarMode=null;renderedWarId=null;warViewToggle.hidden=true;if(!innerCircleMember(verified)||!session?.token||session.expires<=Date.now()){setCircleExpanded(false);expandCircle.hidden=true;}memberLogView=null;memberActivityView=null;memberCoachView=null;ocReadinessView=null;clearTimeout(featurePrefetchTimer);featurePrefetchTimer=null;resetCircleRosterQueries();circleReviewQuery='';featureEpoch++;activeFeature=null;circleMemberId=null;circleMemberDays=7;circleMemberFrom='stats_all';intelPlayer='';casePlayer=null;caseQuery='';caseFilter='open';featureHost.hidden=true;root.classList.remove('fs-circle-mobile-ready');featureTabs.replaceChildren();fsUiRelatedHost.replaceChildren();fsUiRelatedHost.hidden=true;featureBody.replaceChildren()}
 function allowedFeature(k){
  if(k==='seasonal')return fsSeasonalAllowed(verified,identity,session,warWorkspaceActive());
  if(k==='competitions')return verified?.competitionsEnabled===true&&session?.token&&session.expires>Date.now()&&['personal','leaderboard'].every(p=>verified.permissions?.includes(p));
