@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44,45],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,43,44,45,46],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -448,6 +448,25 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      assert.equal(await sort.inputValue(),'faction');
      assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Wide form controls must not overflow the panel');
     }
+    // Pass 46: comparison table values, selected row, sticky identity and scroll access.
+    await checkWidth(Math.min(width,360));
+    await adaptive.locator('.fs-feature-body').evaluate((n,html)=>n.insertAdjacentHTML('beforeend',html),"<section class=\"fs-xanax-tracker\" data-fixture=\"xan-table\"><div class=\"fs-xan-scroll\" role=\"region\" aria-label=\"Seven-day faction supply comparison\" tabindex=\"0\"><table class=\"fs-xan-table\"><thead><tr><th scope=\"col\">Member</th><th scope=\"col\">Faction supplies</th><th scope=\"col\">Captured personal supplies</th><th scope=\"col\">Estimated energy</th></tr></thead><tbody><tr data-selected=\"true\"><td><button>Example member</button></td><td><strong>0</strong><small>7/7d</small></td><td><strong>Unknown</strong><small>0/7d</small></td><td><strong>1,250</strong></td></tr><tr><td><button>Other member</button></td><td><strong style=\"color:#fbbf24\">12</strong></td><td>1</td><td>500</td></tr><tr hidden><td>Restricted member</td></tr></tbody></table></div><section class=\"fs-xan-history\" hidden>Restricted details</section></section>");
+    const xan=adaptive.locator('[data-fixture=xan-table]'),xscroll=xan.locator('.fs-xan-scroll'),xtable=xan.locator('table');
+    assert.equal(await xtable.locator('th').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(42, 38, 52)');
+    assert.equal(await xtable.locator('tbody tr').first().locator('td').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(25, 25, 31)');
+    assert.equal(await xtable.locator('tbody tr').nth(1).locator('td').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(36, 33, 44)');
+    assert.deepEqual(await xtable.locator('tbody strong').allTextContents(),['0','Unknown','1,250','12']);
+    assert.equal(await xtable.locator('tbody strong').last().evaluate(n=>getComputedStyle(n).color),'rgb(251, 191, 36)');
+    assert.equal(await xtable.locator('tbody td').first().evaluate(n=>getComputedStyle(n).position),'sticky');
+    assert.equal(await xtable.locator('tbody td').nth(1).evaluate(n=>getComputedStyle(n).textAlign),'right');
+    assert((await xtable.locator('tr[data-selected=true]>td').first().evaluate(n=>getComputedStyle(n).boxShadow)).includes('rgb(168, 140, 242)'));
+    assert(await xtable.locator('button').first().evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert.equal(await xtable.locator('tr[hidden]').isVisible(),false);
+    assert.equal(await xan.locator('.fs-xan-history').isVisible(),false);
+    assert(await xscroll.evaluate(n=>n.scrollWidth>n.clientWidth),'All comparison columns remain reachable');
+    await xscroll.evaluate(n=>n.scrollLeft=100);
+    assert(await xscroll.evaluate(n=>n.scrollLeft>0));
+    assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Comparison table must not overflow panel');
     await adaptive.close();
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
    }finally{await context.close();}
