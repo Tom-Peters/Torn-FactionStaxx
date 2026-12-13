@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.82
+// @version      0.7.83
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -134,7 +134,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.82';
+const fsVersion='0.7.83';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -15339,7 +15339,17 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   }catch{if(fsNativeImpactKey()===key)fsNativeImpact.rows=new Map();}
   finally{fsNativeImpactBusy=false;if(fsNativeImpactKey()===key)fsSyncNativeCombat();}
  }
- function fsNativeMemberCombat(id,enemy=false,now=Date.now()){const data=fsNativeCombatData(now);return data?.source==='CoreStaxx'?data.memberCombat?.get((enemy?Number(verified?.war?.opponentId):faction)+':'+Number(id))??null:null;}
+ function fsNativeMemberCombat(id,enemy=false,now=Date.now()){
+  const data=fsNativeCombatData(now);if(data?.source!=='CoreStaxx')return null;
+  id=Number(id);const side=enemy?Number(verified?.war?.opponentId):faction;
+  const row=data.memberCombat?.get(side+':'+id),legacy=(enemy?data.enemies:data.friendly)?.get(id);
+  const audit=enemy?null:fsSharedPanAudit(now)?.rows.get(id);
+  const counts=[row?.outgoing,legacy?.outgoing,audit?.total].filter(n=>Number.isSafeInteger(n)&&n>=0);
+  if(!row&&!legacy&&!audit)return null;
+  // Preserve independently verified counts if the new projection is unavailable.
+  // Never fabricate respect, incoming wins or net from an attack count.
+  return {...row,outgoing:counts.length?Math.max(...counts):null};
+ }
  function fsNativeEarned(row,id=fsCombatRows.get(row),enemy=row.classList.contains('enemy')){return fsNativeMemberCombat(id,enemy)?.earned??null;}
  function fsNativeImpactNumber(value){return Number.isFinite(value)?Number(value.toFixed(2)).toLocaleString('en-GB',{maximumFractionDigits:2}):'\u2014';}
  function fsNativeFriendlyNet(row,impact){return {value:fsNativeMemberCombat(fsCombatRows.get(row))?.net??null,assumed:false};}
@@ -15422,13 +15432,12 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   try{localStorage.setItem('fs-pan-audit-v3:'+s.key,JSON.stringify([...s.records].slice(-10000).map(([id,x])=>[id,x.attacker,x.wrong,x.unknown])));}catch{}
  }
  function fsSharedPanAudit(now=Date.now()){const key=fsNativeCombatKey(),a=fsNativeCombatFeed.panAudit;return key&&key===fsNativeCombatFeed.key&&a&&now-a.at>=0&&now-a.at<=180000?a:null;}
- function fsSharedPanAuditStatus(now){if(warMode(verified?.war)!=='war')return '';const a=fsSharedPanAudit(now);if(!a)return ' | Waiting for CoreStaxx audit (verify shared frying-pan rules)';let checked=0,pending=0,missing=0;for(const p of a.rows.values()){checked+=p.checked;pending+=p.pending;}for(const [id,n] of a.outgoing){const p=a.rows.get(id);missing+=Math.max(0,n-(p?.checked??0)-(p?.pending??0));}return ' | CoreStaxx: '+checked+' checked / '+pending+' queued'+(missing?' | '+missing+' awaiting evidence':'');}
+ function fsSharedPanAuditStatus(now){if(warMode(verified?.war)!=='war')return '';const a=fsSharedPanAudit(now);if(!a)return ' | Waiting for CoreStaxx audit (verify shared frying-pan rules)';let checked=0,pending=0,missing=0;for(const p of a.rows.values()){checked+=p.checked;pending+=p.pending;}for(const [id,n] of a.outgoing){const p=a.rows.get(id);missing+=Math.max(0,n-(p?.checked??0)-(p?.pending??0));}return ' | CoreStaxx: '+checked+' checked / '+pending+' queued'+(missing?' | '+missing+' awaiting evidence':'')+' | '+a.rows.size+' audit members · '+(fsNativeCombatData(now)?.memberCombat?.size??0)+' combat rows · audit v'+(a.version??1);}
  function fsPanPartition(p,outgoing,supported){
   if(!supported)return {nonPan:null,valid:null,unresolved:null};
   if(!p)return {nonPan:null,valid:null,unresolved:Number.isSafeInteger(outgoing)&&outgoing>0?outgoing:null};
   if(![p.total,p.nonPan,p.valid,p.unresolved].every(n=>Number.isSafeInteger(n)&&n>=0)||p.nonPan+p.valid+p.unresolved!==p.total)return {nonPan:null,valid:null,unresolved:null};
-  if(!Number.isSafeInteger(outgoing)||outgoing<p.total)return {nonPan:null,valid:null,unresolved:null};
-  const extra=outgoing-p.total;
+  const extra=Number.isSafeInteger(outgoing)?Math.max(0,outgoing-p.total):0;
   return {nonPan:p.nonPan,valid:p.valid,unresolved:p.unresolved+extra};
  }
  function fsPanAuditMember(id,now=Date.now()){
@@ -15436,7 +15445,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const a=fsSharedPanAudit(now),p=a?.rows.get(Number(id)),outgoing=fsNativeMemberCombat(id,false,now)?.outgoing;
   const checked=p?.checked??0,pending=p?.pending??0,unknown=p?.unknown??0,wrong=p?.wrong??0,missing=Number.isFinite(outgoing)?Math.max(0,outgoing-checked-pending):0;
   const partial=!a||pending>0||unknown>0||missing>0||!Number.isFinite(outgoing)||checked!==outgoing;
-  const counts=fsPanPartition(p,outgoing,a?.version===2);
+  const counts=fsPanPartition(p,outgoing,Number(a?.version)===2);
   return {wrong:wrong>0||checked>0&&unknown===0?wrong:null,checked,partial,pending,unknown,missing,outgoing,...counts};
  }
  function fsPanErrorLabel(e){const code=e?.apiCode;if([2,7,10,13,16].includes(code)||e?.status===403)return 'access denied'+(Number.isInteger(code)?' (API '+code+')':'');if(Number.isInteger(code))return 'API error '+code;if(Number.isInteger(e?.status))return 'HTTP '+e.status;return 'unavailable';}
@@ -15586,9 +15595,9 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const audit=r.panAudit;
    if(audit?.source==='CoreStaxx'&&Array.isArray(audit.rows)){const rows=new Map(audit.rows.filter(p=>validId(Number(p.id))&&[p.wrong,p.checked,p.pending,p.unknown].every(n=>Number.isSafeInteger(n)&&n>=0)).map(p=>[Number(p.id),p]));cache.panAudit={version:audit.version,at:Date.now(),rows,outgoing:new Map(r.friendly.filter(p=>validId(Number(p.id))&&Number.isSafeInteger(p.outgoing)&&p.outgoing>=0).map(p=>[Number(p.id),p.outgoing]))};}
    else cache.panAudit=null;
-   const memberCombat=Array.isArray(r.memberCombat)?new Map(r.memberCombat.filter(p=>validId(Number(p.id))&&[faction,Number(verified.war.opponentId)].includes(p.side)).map(p=>[p.side+':'+Number(p.id),p])):null;
+   const memberCombat=Array.isArray(r.memberCombat)?new Map(r.memberCombat.filter(p=>validId(Number(p.id))&&[faction,Number(verified.war.opponentId)].includes(Number(p.side))).map(p=>[Number(p.side)+':'+Number(p.id),p])):null;
    cache.data={memberCombat,officialScore:r.officialScore??null,energy:fsWarEnergyFromSummary(r),lastRecorded:r.lastRecorded??null,underFire:r.underFire,coverage:r.coverage??null,enemies:new Map(r.rows.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),source:'CoreStaxx'};
-   cache.at=Date.now();cache.status='Connected';
+   cache.at=Date.now();cache.status=memberCombat?.size?'Connected':'Combat detail unavailable';
   }catch(e){
    failure=Number.isInteger(e?.status)?'Worker HTTP '+e.status:e?.message==='Worker archive empty'?'Worker archive empty':'Worker unavailable';
    if(fsNativeCombatKey()!==key||cache!==fsNativeCombatFeed)return;
