@@ -14,3 +14,11 @@ test('pins are account scoped and filter revoked routes on read and save',()=>{
  const c=f.context();assert.ok(f.save(c,['personal','objectives','circle_member']));assert.deepEqual(f.read(c),['personal','objectives']);access.delete('objectives');assert.deepEqual(f.read(f.context()),['personal']);verified.id=3;assert.equal(f.save(c,['personal']),false);assert.deepEqual(f.read(f.context()),[]);
 });
 test('All tools no longer depends on the external Hub launcher',()=>{assert.ok(src.includes("function fsUiOpenAllTools(){fsUiSearch();}"));assert.ok(!src.includes("getElementById('staxx-hub-home-bridge')"));assert.ok(src.includes("group('Pinned tools',true)"));assert.doesNotThrow(()=>new Function(src));});
+
+test('home pinned shortcuts do not duplicate quick tools or displace war priority',()=>{
+ const select=new Function(code+'return fsHubHomeRoutes')();
+ assert.deepEqual(select(['personal','@war','objectives'],['@war','personal','competitions','my_oc'],true),{pinned:['personal','objectives'],quick:['@war','competitions','my_oc']});
+ assert.deepEqual(select(['personal'],['personal','objectives'],false),{pinned:['personal'],quick:['objectives']});
+ assert.deepEqual(select([],['personal','objectives'],false),{pinned:[],quick:['personal','objectives']});
+ assert.ok(src.includes("homeTools.dataset.fsHubHomeTools='1'"));assert.ok(src.includes("fsUiDrawDirectory(parent,o);fsHubPaintHomeTools();"));
+});

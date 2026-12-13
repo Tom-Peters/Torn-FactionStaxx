@@ -5513,6 +5513,27 @@ function fsHubSavePins(context,pins){
  const current=fsHubPinContext();if(!current||current.slot!==context?.slot)return false;
  try{localStorage.setItem(current.slot,JSON.stringify(fsHubPinnedKeys(pins,current.allowed)));return true;}catch{return false;}
 }
+function fsHubHomeRoutes(pins,quick,war){
+ const reserved=war&&quick.includes('@war')?['@war']:[];
+ return {pinned:pins.filter(k=>!reserved.includes(k)),quick:quick.filter(k=>reserved.includes(k)||!pins.includes(k))};
+}
+function fsHubPaintHomeTools(){
+ if(!fsUiValid()||fsUiRoute?.key!=='@home')return;
+ const host=featureBody.querySelector('[data-fs-hub-home-tools]');
+ if(!host)return;
+ host.replaceChildren();
+ const routes=fsHubHomeRoutes(fsHubReadPins(fsHubPinContext()),fsUiQuickRoutes(),fsUiAllowed('@war'));
+ const labels={'@war':'War room',objectives:'Today',my_oc:'My OC',personal:'My activity',stats_all:'Faction members',competitions:'Competitions',seasonal:'Christmas Town',development:'My training'};
+ const draw=(title,keys)=>{
+  if(!keys.length)return;
+  make('h3',title,host,'fs-ui-home-section');
+  const grid=make('div',null,host,'fs-ui-category-grid fs-ui-quick-list');grid.setAttribute('role','group');grid.setAttribute('aria-label',title);
+  for(const key of keys){if(!fsUiAllowed(key))continue;const b=button(labels[key]||fsUiLabels[key],grid,()=>{if(fsUiValid()&&fsUiRoute?.key==='@home'&&fsUiAllowed(key))void fsUiGo({key});},'fs-ui-direct-tool');b.dataset.feature=key;}
+ };
+ if(routes.quick.includes('@war'))draw('War priority',['@war']);
+ draw('Pinned tools',routes.pinned);
+ draw('Quick tools',routes.quick.filter(k=>k!=='@war'));
+}
 function fsUiDrawDirectory(parent,o){
  const current=fsUiSnapshot(),related=fsUiRelatedRoutes(current).filter(r=>r.id!=null);
  const layout=make('div',null,parent,'fs-ui-directory-grid');
@@ -5525,7 +5546,7 @@ function fsUiDrawDirectory(parent,o){
  const pinContext=fsHubPinContext(),pins=fsHubReadPins(pinContext);
  if(pinContext){
   const host=group('Pinned tools',true),message=make('p','Pin up to six available tools for quick access.',host,'sx-caption');
-  const update=(next)=>{if(fsUiOverlay!==o||!fsUiValid())return;if(!fsHubSavePins(pinContext,next)){message.textContent='Unable to save shortcuts on this device.';return;}parent.replaceChildren();fsUiDrawDirectory(parent,o);};
+  const update=(next)=>{if(fsUiOverlay!==o||!fsUiValid())return;if(!fsHubSavePins(pinContext,next)){message.textContent='Unable to save shortcuts on this device.';return;}parent.replaceChildren();fsUiDrawDirectory(parent,o);fsHubPaintHomeTools();};
   for(const key of pins){
    const row=make('div',null,host,'sx-row');appendRow(row,fsUiLabels[key],{key});
    const remove=button('Remove',row,()=>update(pins.filter(k=>k!==key)));remove.setAttribute('aria-label','Unpin '+fsUiLabels[key]);
@@ -5624,13 +5645,8 @@ function fsUiDrawHome(){
   const detail=urgent.length>3?(urgent.length-3)+' more priority categories in Action Centre.':urgent.length?'Open Action Centre for the complete review.':known.length===briefing.length?'No outstanding actions in the captured checks.':'Open Action Centre to check outstanding actions.';
   make('p',detail+(known.length<briefing.length?' Some checks are not verified.':''),featureBody,'sx-caption');
  }
- const routes=fsUiQuickRoutes();
- if(routes.length){
-  make('h3','Quick tools',featureBody,'fs-ui-home-section');
-  const grid=make('div',null,featureBody,'fs-ui-category-grid fs-ui-quick-list');grid.setAttribute('role','group');grid.setAttribute('aria-label','Quick tools');
-  const labels={'@war':'War room',objectives:'Today',my_oc:'My OC',personal:'My activity',stats_all:'Faction members',competitions:'Competitions',seasonal:'Christmas Town',development:'My training'};
-  for(const key of fsUiQuickRoutes()){const b=button(labels[key]||fsUiLabels[key],grid,()=>{if(fsUiAllowed(key))void fsUiGo({key});},'fs-ui-direct-tool');b.dataset.feature=key;}
- }
+ const homeTools=make('section',null,featureBody);homeTools.dataset.fsHubHomeTools='1';
+ fsHubPaintHomeTools();
  if(verified.permissions.includes('war'))button('My medical profile',featureBody,()=>{if(fsUiValid()&&fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'medical'});},'fs-ui-home-utility');
  make('h3','Open in Torn',featureBody,'fs-ui-home-section');
  const quick=make('div',null,featureBody,'fs-ui-native-links');link('Gym','gym.php',quick);link('Faction','factions.php?step=your&type=1',quick);
