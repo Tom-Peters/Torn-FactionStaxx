@@ -33,7 +33,8 @@ jobs:
           set -euo pipefail
           node --check FactionStaxx.user.js
           if [[ "$EVENT" != push || -z "$BEFORE" ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            node --test tests/*.test.cjs
+            # Retain all assertions and exit status; omit huge source dumps from assertion failures.
+            node --test tests/*.test.cjs | awk '/^not ok |^ok |^TAP version|^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)/ {print;next} /^  (location|failureType|error|code|name|operator):/ {print substr($0,1,400);next} /^    at / {print substr($0,1,300)}'
             exit
           fi
           old="$(git show "$BEFORE:FactionStaxx.user.js" | sed -n 's/^\/\/ @version[[:space:]]*\([0-9]*\.[0-9]*\)\..*/\1/p' | head -n1)"
