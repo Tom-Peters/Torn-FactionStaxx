@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.86
+// @version      0.7.87
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.87: Integrate shared CoreStaxx feeds and diagnostics on the validated 0.7.86 UI.
 // Release 0.7.86: Unify navigation, native war-list typography and war readiness; preserve live war geometry and PDA text.
 // Release 0.7.85: Reconcile shared pan summary with the member evidence partition.
 // Release 0.7.84: Separate unavailable weapon evidence from pending pan checks.
@@ -137,7 +138,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.86';
+const fsVersion='0.7.87';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -5739,6 +5740,11 @@ function fsFactionPanStock(body){
  const pans=rows.filter(x=>Number(x?.id)===FS_FRYING_PAN_ID),loaned=pans.filter(x=>x?.loaned&&Number(x.loaned.id)>0),available=pans.filter(x=>!x?.loaned).reduce((sum,x)=>sum+Math.max(1,Number(x?.amount)||0),0);
  return {available,loaned:loaned.length,total:available+loaned.length,loans:loaned.map(x=>({id:Number(x.loaned.id),name:String(x.loaned.name||'#'+x.loaned.id)}))};
 }
+function fsSharedPanStock(preparation,now=Date.now()){
+ const p=preparation?.panStock;
+ if(!p||!Number.isSafeInteger(p.at)||p.at<=0||p.at>now||now-p.at>1200000||![p.available,p.loaned,p.total].every(n=>Number.isSafeInteger(n)&&n>=0)||p.total!==p.available+p.loaned||!Array.isArray(p.loans)||p.loans.length!==p.loaned)return null;
+ return p;
+}
 function fsFryingAttackCompliance(attack,body){
  const attacker=Number(attack?.attacker?.id??attack?.attacker_id),entries=Array.isArray(body?.attacklog?.log)?body.attacklog.log:[];
  const hits=entries.filter(x=>Number(x?.attacker?.id)===attacker&&['hit','critical hit'].includes(String(x?.action||'')));
@@ -5910,6 +5916,26 @@ async function fsWarMedicalStock(){
  const drugs=await fsWarMedicalCategory('drugs',FS_WAR_DRUG_NAMES).catch(()=>({Xanax:null,Vicodin:null}));
  return {...medical,...drugs};
 }
+// CoreStaxx owns the faction stock snapshot; missing or expired data is unknown.
+// Batch only requested background sections; never prefetch private reports.
+async function fsReadBackgroundSections(auth,sections){
+ const access=fsDashboardReadScope(auth),revision=featureCacheRevision;
+ if(!access||!sections.length)return null;
+ try{
+  const r=await v3('background-feed?sections='+[...new Set(sections)].sort().join(','),'GET',auth);
+  const now=Date.now();
+  if(access!==fsDashboardReadScope(auth)||revision!==featureCacheRevision||r?.version!==1||!Number.isSafeInteger(r.asOf)||r.asOf>now||now-r.asOf>60000||!r.sections||typeof r.sections!=='object')return null;
+  return r.sections;
+ }catch{return null;}
+}
+function fsSharedMedicalStock(overview,now=Date.now()){
+ const at=overview?.at,summary=overview?.summary;
+ if(!Number.isSafeInteger(at)||at<=0||at>now||now-at>1200000||!summary)return null;
+ const rows=[...(Array.isArray(summary.medicalStock)?summary.medicalStock:[]),...(Array.isArray(summary.bloodStock)?summary.bloodStock:[]),...(Array.isArray(summary.supply)?summary.supply:[])];
+ const stock=new Map(rows.map(r=>[r.name,r.stock]));
+ if(!FS_WAR_MEDICAL_NAMES.every(n=>Number.isSafeInteger(stock.get(n))&&stock.get(n)>=0))return null;
+ return Object.fromEntries([...FS_WAR_MEDICAL_NAMES,...FS_WAR_DRUG_NAMES].map(n=>[n,Number.isSafeInteger(stock.get(n))&&stock.get(n)>=0?stock.get(n):null]));
+}
 function fsWarBloodCompatible(patient,donor){
  if(!FS_WAR_BLOOD_TYPES.includes(patient)||!FS_WAR_BLOOD_TYPES.includes(donor))return false;
  const p=patient.slice(0,-1),d=donor.slice(0,-1);return (d==='O'||p==='AB'||p===d)&&(patient.endsWith('+')||donor.endsWith('-'));
@@ -5999,7 +6025,7 @@ function fsRenderWarMedical(host,player,warId,live){
  function draw(){
   if(!authorized()||!section.isConnected)return;output.replaceChildren();reload.disabled=!!c.pending;
   if(!c.data){status.textContent=c.error||'Stock not yet verified. Open this panel and check the armoury.';return;}
-  const {totals,members,overview}=c.data,policy={...FS_MEDICAL_DEFAULTS,...overview?.policy};status.textContent='Checked '+fsWarLocalTime(c.at)+' \u00b7 Torn may cache inventory. '+c.error;
+  const {members,overview}=c.data,totals=fsSharedMedicalStock(overview),policy={...FS_MEDICAL_DEFAULTS,...overview?.policy};status.textContent=(totals?'CoreStaxx stock checked '+fsWarLocalTime(overview.at):'Waiting for verified CoreStaxx stock')+' \u00b7 '+c.error;
   const settings=make('details',null,output,'fs-war-prep-fold');make('summary','War supplies targets and alerts',settings);
   const fields={};for(const [label,key] of FS_MEDICAL_TARGET_FIELDS){const row=make('label',label+(['trainingDays','stackingDays','refillDays'].includes(key)?'':key==='blood'?' per eligible member':' per member'),settings,'sx-row');const input=make('input',null,row);input.type='number';input.min='0';input.max='1000';input.value=String(policy[key]);fields[key]=input;}
   const label=make('label','Discord shortage notifications',settings,'sx-row'),notify=make('input',null,label);notify.type='checkbox';notify.checked=policy.notify;
@@ -6015,7 +6041,7 @@ function fsRenderWarMedical(host,player,warId,live){
   metric('IV unknown',members?members.filter(m=>m.iv==null).length:'Unknown');
   metric('Empty blood bags',totals?totals['Empty Blood Bag']:'Unknown');
   make('h3','War supplies readiness',output);
-  const shared=overview?.summary,targets=shared?.targets;
+  const shared=totals?overview?.summary:null,targets=shared?.targets;
   make('p','Shared reserves are planning allocations, not separate armoury inventories.',output,'sx-caption');
   if(targets){
    const stats=make('div',null,output,'sx-grid');
@@ -6035,7 +6061,7 @@ function fsRenderWarMedical(host,player,warId,live){
    const cans=make('details',null,output,'fs-war-prep-fold');make('summary','Energy can breakdown \u00b7 '+(shared.energy===null?'Energy unknown':shared.energy+' base energy'),cans);
    for(const c of shared.canStock||[]){const row=make('div',null,cans,'sx-row');make('span',c.name+' \u00b7 '+c.energy+' E each',row);make('strong',c.stock===null?'Unknown':String(c.stock),row);}
   }else{
-   make('p','Shared supply forecast is not available yet; showing verified local drug stock only.',output,'sx-warn');
+   make('p','Shared supply forecast is not available yet; unknown stock is not treated as zero.',output,'sx-warn');
    for(const [name,k] of [['Xanax','xanax'],['Vicodin','vicodin']]){
     const card=make('div',null,output,'sx-card');make('strong',name,card);const stock=totals?.[name],target=members?policy[k]*members.length:null;
     make('p',Number.isSafeInteger(stock)?stock+' in armoury'+(target===null?'':' \u00b7 base target '+target):'Stock unknown',card,'sx-caption');
@@ -6079,7 +6105,7 @@ function fsRenderWarMedical(host,player,warId,live){
    if(log.priceAt)make('p','Market values checked '+fsWarLocalTime(log.priceAt),output,'sx-caption');
   }
   if(totals&&members){
-   const plan=fsMedicalPlan(totals,members,policy.blood);make('h3','War stock targets',output);
+   const plan=shared?.plan??fsMedicalPlan(totals,members,policy.blood);make('h3','War stock targets',output);
    make('p',overview?'Shared targets \u00b7 '+policy.blood+' blood bags per eligible member.':'Default targets only; shared policy unavailable.',output,'sx-caption');
    const itemTargets=[['Morphine',policy.morphine],['First Aid Kit',policy.firstAid],['Small First Aid Kit',policy.smallKit],['Ipecac Syrup',policy.ipecac],['Empty Blood Bag',policy.empty]];
    const prices=new Map((overview?.prices?.items||[]).map(p=>[p.id,p.price]));
@@ -6126,14 +6152,15 @@ function fsRenderWarMedical(host,player,warId,live){
   if(!authorized())return;if(c.pending){await c.pending;draw();return;}
   if(!force&&c.data&&Date.now()-c.at<60000){draw();return;}
   reload.disabled=true;status.textContent='Checking faction medical supplies\u2026';
-  c.pending=(async()=>{const result=await Promise.allSettled([fsWarMedicalStock(),v3('medical-profile?scope=all','GET',auth),fsOfficialFactionRead(faction,'members'),v3('medical-readiness','GET',auth)]);if(!authorized())return;
-   const totals=result[0].status==='fulfilled'?result[0].value:null;
-   const shared=result[1].status==='fulfilled'?result[1].value?.members:null,raw=result[2].status==='fulfilled'?result[2].value?.members:null;
-   const profiles=new Map((Array.isArray(shared)?shared:[]).map(m=>[Number(m.id),m]));
-   const roster=raw&&typeof raw==='object'?fsOfficialRows(raw):Array.isArray(shared)?shared:null;
-   const members=roster?roster.filter(m=>validId(Number(m.id))).map(m=>{const p=profiles.get(Number(m.id));return {id:Number(m.id),name:String(m.name||'#'+m.id),bloodType:FS_WAR_BLOOD_TYPES.includes(p?.bloodType)?p.bloodType:null,iv:typeof p?.iv==='boolean'?p.iv:null,updatedAt:p?.updatedAt??null};}):null;
-   const overview=result[3].status==='fulfilled'?result[3].value:null;c.data=totals||members||overview?{totals,members,overview}:null;c.at=Date.now();
-   c.error=[!totals?'Medical stock unavailable (check API access / cooldown).':'',!members?'Roster unavailable.':'',result[1].status!=='fulfilled'?'Shared profiles unavailable; member data not verified.':''].filter(Boolean).join(' ');
+  c.pending=(async()=>{
+   const sections=await fsReadBackgroundSections(auth,['medical','profiles']);if(!authorized())return;
+   const read=(name,route)=>sections?.[name]?.status==='available'?Promise.resolve(sections[name].data):v3(route,'GET',auth);
+   const result=await Promise.allSettled([read('profiles','medical-profile?scope=all'),read('medical','medical-readiness')]);if(!authorized())return;
+   const shared=result[0].status==='fulfilled'?result[0].value?.members:null;
+   const members=Array.isArray(shared)?shared.filter(m=>validId(Number(m.id))).map(m=>({id:Number(m.id),name:String(m.name||'#'+m.id),bloodType:FS_WAR_BLOOD_TYPES.includes(m.bloodType)?m.bloodType:null,iv:typeof m.iv==='boolean'?m.iv:null,updatedAt:m.updatedAt??null})):null;
+   const overview=result[1].status==='fulfilled'?result[1].value:null,totals=fsSharedMedicalStock(overview);
+   c.data=members||overview?{members,overview}:null;c.at=Date.now();
+   c.error=[!totals?'Shared stock unavailable or expired; awaiting CoreStaxx.':'',!members?'Shared medical profiles unavailable; member data not verified.':''].filter(Boolean).join(' ');
   })();try{await c.pending;}finally{c.pending=null;draw();}
  }
  draw();host.addEventListener('toggle',()=>{if(host.open&&!c.data)void load();});
@@ -6211,7 +6238,7 @@ function renderWarTemplateReadiness(parent){
   const strategy=make('details',null,content,'fs-visual-section');make('summary','Template strategy',strategy);const list=make('ul',null,strategy,'fs-readable-list');for(const item of fsWarTemplateStrategy(kind,energyTarget))make('li',item,list);
   if(leader){
    const admin=fold(content,'admin','Leadership tools');const armoury=make('section',null,admin,'fs-war-prep-armoury');make('h3','Faction armoury',armoury);
-   if(stock){make('p',stock.available+' available | '+stock.loaned+' loaned | '+stock.total+' observed',armoury);if(stock.loans.length)make('small','Loans: '+stock.loans.map(x=>x.name).join(', '),armoury,'sx-caption');}
+   if(stock&&fsSharedPanStock({panStock:stock})){make('p',stock.available+' available | '+stock.loaned+' loaned | '+stock.total+' observed',armoury);make('small','CoreStaxx stock checked '+fsWarLocalTime(stock.at),armoury,'sx-caption');if(stock.loans.length)make('small','Loans: '+stock.loans.map(x=>x.name).join(', '),armoury,'sx-caption');}
    else make('p','Armoury stock unverified. '+(stockError||'Faction inventory data unavailable.'),armoury,'sx-caption');
    if(frying){
     const compliance=make('section',null,admin,'fs-war-prep-compliance');make('h3','Recorded attack compliance',compliance);const output=make('div',null,compliance);
@@ -6239,13 +6266,13 @@ function renderWarTemplateReadiness(parent){
    const shared=fsSharedPrepCurrent();
    equipment=await fsReadWarPrepEquipment(player,warId,force);if(!live()||token!==serial)return;
    equipmentError=equipment.error||'';
-   const tasks=[shared?Promise.resolve(fsCentralWarTemplate()?{id:warId,template:fsCentralWarTemplate(),opponentName:verified.war.opponentName}:null):fsWarPrepOfficialMatch(warId,verified.war.opponentId),descriptions.size?Promise.resolve(null):fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),...(leader?[stock&&!officialRefresh?Promise.resolve(stock):fsFactionPanInventory()]:[]),fsUiReadActionSource('discord-personal',false)];
+   const tasks=[shared?Promise.resolve(fsCentralWarTemplate()?{id:warId,template:fsCentralWarTemplate(),opponentName:verified.war.opponentName}:null):fsWarPrepOfficialMatch(warId,verified.war.opponentId),descriptions.size?Promise.resolve(null):fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),...(leader?[Promise.resolve(fsSharedPanStock(shared))]:[]),fsUiReadActionSource('discord-personal',false)];
    const result=await Promise.allSettled(tasks);if(!live()||token!==serial)return;
    official=result[0].status==='fulfilled'?result[0].value:null;
    template=fsWarPrepSelectTemplate(official?.template,verified.war?.template);
    if(result[1].status==='fulfilled'&&result[1].value)descriptions=new Map([...(result[1].value?.rankedwartemplates?.modes||[]),...(result[1].value?.rankedwartemplates?.rules||[])].filter(x=>typeof x?.name==='string').map(x=>[x.name,String(x.description||'')]));
    const failureText=result=>{const e=result?.reason;return Number(e?.apiCode)===16||e?.status===403?'API key lacks required access.':e?.retryable||e?.status===429?'API budget or cooldown; retry later.':Number.isSafeInteger(e?.apiCode)?'Torn API error '+e.apiCode+'.':'No verified response; retry refresh.';};
-   if(leader){if(result[2]?.status==='fulfilled')stock=result[2].value;stockError=stock?'':failureText(result[2]);}
+   if(leader){stock=result[2]?.status==='fulfilled'?result[2].value:null;stockError=stock?'':'Awaiting verified CoreStaxx armoury stock.';}
    last=Date.now();draw();
   }finally{busy=false;refresh.disabled=false;}
  }
@@ -9805,10 +9832,29 @@ function renderApiHealth(parent,auth,valid){
   for(const [id,label] of [['torn','Torn API'],['ffscouter','FFScouter']]){
    const p=u?.providers?.[id],c=make('section',null,grid,'sx-card');make('h4',label,c);
    const saved=Number.isSafeInteger(p?.cacheHits)&&Number.isSafeInteger(p?.deduplicated)?p.cacheHits+p.deduplicated:null;
-   const metrics=[['Requests',p?.attempted],['Cache hits / joined',saved],['Provider limited',p?.providerLimited],['Local blocks',p?.locallyThrottled],['Failed',p?.failed]];
+   const metrics=[['Requests (observed window)',p?.attempted],['Current minute (partial)',p?.currentMinuteAttempts],['Previous minute',p?.previousMinuteAttempts],['Cache hits',p?.cacheHits],['Joined requests',p?.deduplicated],['Provider limited',p?.providerLimited],['Local blocks',p?.locallyThrottled],['Failed',p?.failed]];
    for(const [name,value] of metrics){const row=make('div',null,c,'sx-row');make('span',name,row,'sx-caption');const n=make('strong',number(value),row);if((name==='Provider limited'||name==='Failed')&&value>0)n.style.color='#fbbf24';}
    if(id==='torn')make('p','Worker budget: '+(u?.limits?.torn?.backgroundPerMinute??'\u2014')+' background / '+(u?.limits?.torn?.totalPerMinute??'\u2014')+' max per credential per isolate.',c,'sx-caption');
    else make('p','Provider quota: unknown. Shared cooldown: '+(report.ffscouterCooldown?.known?cooldown(report.ffscouterCooldown.until):'Unavailable'),c,'sx-caption');
+  }
+  if(report.feedUsage?.rows){
+   const c=make('section',null,output,'sx-card');make('h4','Unified feeds / response times',c);
+   make('p','Last 60 minutes observed in this Worker isolate; not a fleet-wide baseline.',c,'sx-caption');
+   for(const [id,label] of [['live','Live'],['operational','Operational'],['background','Background'],['legacyRoster','Individual roster / telemetry'],['legacyCombat','Individual combat'],['legacyContribution','Individual contribution']]){
+    const p=report.feedUsage.rows[id],row=make('div',null,c,'sx-row');
+    make('span',label,row);make('strong',number(p?.requests)+' requests',row);
+    make('small',number(p?.meanMs)+' ms mean | '+number(p?.maxMs)+' ms max | '+number(p?.failed)+' failed',row,'sx-caption');
+   }
+  }
+  if(report.feedFreshness){
+   const c=make('section',null,output,'sx-card');make('h4','Central data freshness',c);
+   const now=Date.now();
+   for(const [id,label] of [['roster','Live roster'],['chain','Chain'],['score','Ranked score'],['combatTail','Recent combat collection'],['medical','Medical stock'],['armoury','Pan armoury'],['oc','Organised crimes'],['estimates','Friendly stat estimates']]){
+    const p=report.feedFreshness[id],age=Number.isSafeInteger(p?.at)&&p.at>0&&p.at<=now?now-p.at:null;
+    const state=p?.status==='not-applicable'?'Not applicable':age===null||!Number.isFinite(p?.maxAgeMs)?'Unknown':age>=p.maxAgeMs?'Stale':'Fresh';
+    const row=make('div',null,c,'sx-row');make('span',label,row);make('strong',state+(age===null?'':' \u00b7 '+(age<60000?Math.floor(age/1000)+'s':Math.floor(age/60000)+'m')+' old'),row,state==='Fresh'?'sx-good':state==='Stale'?'sx-warn':'sx-caption');
+   }
+   make('p','Observation age is not proof of full historical coverage. Combat-tail freshness indicates collection, not the last attack.',c,'sx-caption');
   }
   const collector=report.collector;make('p','Collector: '+(collector?(collector.ok?'Last run successful':'Last run incomplete')+' \u00b7 '+stamp(collector.at):'No status available'),output,'sx-caption');
   make('p','Zero observed calls means no calls were recorded here; other isolates, devices and tools may still be using the API.',output,'sx-caption');
@@ -14603,20 +14649,86 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  function fsWarRosterInterval(mode,visible){return mode==='war'?(visible?30000:120000):mode==='stacking'?60000:120000;}
  // Active war reads are independent: a slow score/chain or opposing roster
  // cannot block the other roster. No saved activity snapshot is restored.
+ // The backend returns only both verified public rosters and their original
+ // observation times. Never let a new response timestamp revive old activity.
+ function fsCoreLiveRosterSide(snapshot,war,opponent,own,id,now){
+  if(snapshot?.status!=='fresh'||snapshot.warId!==war||snapshot.opponentId!==opponent||id!==own&&id!==opponent)return null;
+  const body=id===own?snapshot.friendly:snapshot.enemy,at=body?.timestamp;
+  if(!Number.isSafeInteger(at)||at<=0||at>now||now-at>=15000||!Array.isArray(body?.members)||!body.members.length||body.members.length>100)return null;
+  return body;
+ }
+ async function fsReadCoreLiveRosters(key,auth){
+  if(!auth||fsLiveContext()!==key)return null;
+  let timer;
+  try{
+   // A slow or unavailable shared Worker must not delay the direct fallback indefinitely.
+   return await Promise.race([v3('war-native-roster?view=live','GET',auth),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);
+  }catch{return null;}finally{clearTimeout(timer);}
+ }
+ function fsCoreLiveTelemetryBody(snapshot,kind,war,opponent,now){
+  if(snapshot?.status!=='fresh'||snapshot.kind!==kind||snapshot.warId!==war||snapshot.opponentId!==opponent)return null;
+  const body=snapshot.body,at=body?.timestamp,max=kind==='chain'?15000:kind==='score'?30000:0;
+  if(!max||!Number.isSafeInteger(at)||at<=0||at>now||now-at>=max)return null;
+  if(kind==='chain'?!fsParseOfficialChain(body):!fsParseOfficialScore(body,war,faction,opponent))return null;
+  return body;
+ }
+ async function fsReadCoreLiveTelemetry(kind,w,id,route,key){
+  let timer,snapshot=null;
+  if(session?.token)try{
+   snapshot=await Promise.race([v3('war-native-roster?view=live-telemetry&kind='+kind,'GET',session.token),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);
+  }catch{}finally{clearTimeout(timer);}
+  if(fsLiveContext()!==key)throw Error('War context changed');
+  return fsCoreLiveTelemetryBody(snapshot,kind,w.warId,w.opponentId,Date.now())||fsOfficialFactionRead(id,route);
+ }
+ function fsLiveFeedSection(feed,kind,w){
+  return feed?.version===1&&feed.warId===w.warId&&feed.opponentId===w.opponentId&&feed.sections&&typeof feed.sections==='object'?feed.sections[kind]??null:null;
+ }
+ async function fsReadUnifiedLiveFeed(key,auth,kinds){
+  if(!auth||fsLiveContext()!==key||!kinds.length)return null;
+  let timer;
+  try{return await Promise.race([v3('war-native-roster?view=live-feed&sections='+kinds.join(','),'GET',auth),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);}
+  catch{return null;}finally{clearTimeout(timer);}
+ }
  async function fsPollOfficialWar(){
   const key=fsResetLiveContext();if(!key||document.hidden||barHost.hidden&&!fsCombatPref('native'))return;
   const w=verified.war,now=Date.now(),requests=[],visible=fsCombatPref('native')&&/^\/factions\.php$/i.test(location.pathname)&&/^#\/war(?:\/|$)/i.test(location.hash||'');
   const entered=visible&&!fsLiveVisible;fsLiveVisible=visible;
-  for(const [kind,interval,id,route,parse] of [
+  // Start one combined request for the lanes actually due in this poll.
+  // A missing lane falls back independently; a valid combined response never
+  // triggers a redundant legacy CoreStaxx request.
+  let sharedRosters=null,sharedFeed=null;
+  const readRoster=async id=>{
+   const feed=await sharedFeed;
+   let snapshot=fsLiveFeedSection(feed,'roster',w);
+   if(feed&&feed.version!==1){sharedRosters??=fsReadCoreLiveRosters(key,session?.token);snapshot=await sharedRosters;}
+   if(fsLiveContext()!==key)throw Error('War context changed');
+   const body=fsCoreLiveRosterSide(snapshot,w.warId,w.opponentId,faction,id,Date.now());
+   return body||fsReadWarRoster(id,()=>fsLiveContext()===key,true);
+  };
+  const lanes=[
    ['roster',visible?15000:fsWarRosterInterval('war',visible),w.opponentId,'members',fsParseOfficialRoster],
    ...(fsCombatPref('native')?[['friendly',visible?15000:120000,faction,'members',fsParseOfficialRoster]]:[]),
    ['score',60000,faction,'rankedwars?limit=5',b=>fsParseOfficialScore(b,w.warId,faction,w.opponentId)],
-   ['chain',30000,faction,'chain',fsParseOfficialChain]]){
+   ['chain',30000,faction,'chain',fsParseOfficialChain]].filter(([kind,interval,id,route])=>{
    const item=fsLiveReads[kind],roster=route==='members';
-   if(fsLiveInFlight.has(kind)||now<(item.retryAt||0)||!(entered&&roster)&&now-item.at<interval)continue;
+   return !fsLiveInFlight.has(kind)&&now>=(item.retryAt||0)&&((entered&&roster)||now-item.at>=interval);
+  });
+  const sections=[...new Set(lanes.map(([kind])=>kind==='friendly'?'roster':kind))];
+  if(!sections.length)return;
+  sharedFeed=fsReadUnifiedLiveFeed(key,session?.token,sections);
+  for(const [kind,interval,id,route,parse] of lanes){
+   const item=fsLiveReads[kind],roster=route==='members';
    item.at=now;const ticket={};fsLiveInFlight.set(kind,ticket);
    requests.push((async()=>{try{
-    const body=await (roster?fsReadWarRoster(id,()=>fsLiveContext()===key,true):fsOfficialFactionRead(id,route));
+    let body;
+    if(roster)body=await readRoster(id);
+    else{
+     const feed=await sharedFeed;
+     if(fsLiveContext()!==key)throw Error('War context changed');
+     const snapshot=fsLiveFeedSection(feed,kind,w);
+     body=fsCoreLiveTelemetryBody(snapshot,kind,w.warId,w.opponentId,Date.now());
+     if(!body)body=feed&&feed.version!==1?await fsReadCoreLiveTelemetry(kind,w,id,route,key):await fsOfficialFactionRead(id,route);
+    }
     if(fsLiveContext()!==key)return;
     const parsed=parse(body);if(!parsed){if(roster)item.at=Date.now()-interval+3000;return;}
     item.value=parsed;item.observedAt=fsLiveObservedAt(body,Date.now());item.retryAt=0;
@@ -15327,6 +15439,26 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(!shared?.size)return fresh;
   return new Map([...shared,...fresh]);
  }
+ // One operational request for both consumers, scoped to session, war and
+ // access level. Reuse a completed envelope only for a short overlap window.
+ let fsOperationalRead={key:'',at:0,pending:null,data:null};
+ async function fsReadOperationalFeed(auth,scope){
+  const context=fsNativeCombatKey(),access=fsDashboardReadScope(auth,'war-native-combat'),revision=featureCacheRevision,key=context&&access&&auth===session?.token?JSON.stringify([context,scope,access,revision]):'';
+  if(!key)return null;
+  if(fsOperationalRead.key!==key)fsOperationalRead={key,at:0,pending:null,data:null};
+  const state=fsOperationalRead,now=Date.now();
+  if(state.pending)return state.pending;
+  if(state.data&&now>=state.at&&now-state.at<10000)return state.data;
+  state.pending=(async()=>{
+   try{
+    const r=await v3('war-native-combat?view=operational&scope='+scope,'GET',auth);
+    if(fsOperationalRead!==state||fsNativeCombatKey()!==context||auth!==session?.token||access!==fsDashboardReadScope(auth,'war-native-combat')||revision!==featureCacheRevision)return null;
+    if(r?.operationalVersion!==1||r.contributionScope!==scope||r.phase?.warId!==verified.war.warId||r.phase?.opponentId!==verified.war.opponentId||!Number.isFinite(r.asOf)||r.asOf>Date.now()||Date.now()-r.asOf>60000)return null;
+    state.data=r;state.at=Date.now();return r;
+   }catch{return null;}
+  })();
+  try{return await state.pending;}finally{state.pending=null;}
+ }
  async function fsPollNativeImpact(){
   const key=fsNativeImpactKey(),now=Date.now();
   if(key!==fsNativeImpact.key){fsNativeImpact={key,at:0,rows:new Map()};fsNativeSkullsOnly=false;}
@@ -15334,7 +15466,9 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const warId=verified.war.warId,auth=session.token,all=canViewWarReadiness(verified);
   fsNativeImpactBusy=true;fsNativeImpact.at=now;
   try{
-   const response=await v3('war-contribution'+(all?'?scope=all':'?scope=members'),'GET',auth);
+   const scope=all?'all':'members',shared=await fsReadOperationalFeed(auth,scope);
+   if(fsNativeImpactKey()!==key)return;
+   const response=shared?.contributionStatus==='available'?shared:await v3('war-contribution?scope='+scope,'GET',auth);
    if(fsNativeImpactKey()!==key)return;
    if(response?.phase?.warId!==warId||!Array.isArray(response?.contribution?.rows))throw Error('Contribution unavailable');
    fsNativeImpact.rows=new Map(response.contribution.rows.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p]));
@@ -15610,7 +15744,12 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   fsNativeCombatBusy=true;fsNativeCombatFeed.attempt=now;
   const cache=fsNativeCombatFeed;let failure='Worker unavailable';
   try{
-   const r=await v3('war-native-combat','GET',session.token);
+   const auth=session.token,scope=canViewWarReadiness(verified)?'all':'members';
+   // Only combine contribution when its native consumer is actually eligible.
+   const includeContribution=fsCombatPref('native')&&!document.getElementById('wsnw-toolbar')&&/^#\/war(?:\/|$)/i.test(location.hash||'')&&document.querySelector('.faction-war ul.members-list > li.your');
+   const shared=includeContribution?await fsReadOperationalFeed(auth,scope):null;
+   if(fsNativeCombatKey()!==key)return;
+   const r=shared||await v3('war-native-combat','GET',auth);
    if(fsNativeCombatKey()!==key)return;
    if(r?.phase?.warId!==verified.war.warId||!Array.isArray(r.rows)||!Array.isArray(r.friendly)||!r.energy)throw Error('Combat summary unavailable');
    fsFinishSharedMomentum={key,data:r.momentum??null};
@@ -15629,6 +15768,9 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   finally{fsNativeCombatBusy=false;if(fsNativeCombatKey()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}
  }
  function fsNativeMemberKey(){const key=fsWarDisplayKey();return key&&fsCombatAllowed()?key+':'+connectionEpoch+':'+session.token:'';}
+ function fsSharedPublicTotal(row,now){
+  return row?.source==='public BSS'&&Number.isFinite(row.total)&&row.total>0&&Number.isSafeInteger(row.at)&&row.at>0&&row.at<=now&&now-row.at<=86400000&&Number.isSafeInteger(row.totalAt)&&row.totalAt>0&&row.totalAt<=now&&now-row.totalAt<=28*86400000?row.total:null;
+ }
  function fsNativeMemberData(now){const key=fsNativeMemberKey();return key&&key===fsNativeMember.key&&now-fsNativeMember.at<=120000?fsNativeMember.data:null;}
  async function fsPollNativeMember(){
   const key=fsNativeMemberKey(),now=Date.now();
@@ -15641,7 +15783,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    const r=await v3('war-native-roster','GET',session.token);
    if(fsNativeMemberKey()!==key)return;
    if(r?.phase?.warId!==verified.war.warId||!Array.isArray(r.friendly)||!Array.isArray(r.roster?.rows))throw Error('Native roster unavailable');
-   fsNativeMember.data={friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),enemies:new Map((r.roster.rosterFresh?r.roster.rows:[]).filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p]))};
+   fsNativeMember.data={publicEstimates:r.publicEstimates&&typeof r.publicEstimates==='object'?r.publicEstimates:{},friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),enemies:new Map((r.roster.rosterFresh?r.roster.rows:[]).filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p]))};
    const observed=fsSharedPublicRoster(fsNativeMember.data.enemies,Date.now());if(observed&&warMode(verified.war)!=='war')fsWarDisplayObserve('roster',observed,Date.now());fsWarDisplayFlights(fsNativeMember.data.enemies);
   }catch{if(fsNativeMemberKey()===key)fsNativeMember.data=null;}
   finally{fsNativeMemberBusy=false;if(fsNativeMemberKey()===key)fsSyncNativeCombat();}
@@ -16188,7 +16330,10 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
      if(Number.isFinite(until))fsNativeClockRows.set(row,{id,chip:bar.querySelector('[data-fsnw-chip="status"]'),until,tier:hospital.tier,source:hospital.source,expanded,blocked:Boolean(skullSignal?.turtle||skullSignal?.blocked)});
     }
     if(enemy){setChip('presence',livePresence,online?'fsnw-online':p?.lastSeenCached||last!==null&&last>=1440?'fsnw-presence-stale':'fsnw-presence',nativePresence?'Native Torn activity: '+nativePresence:p?.lastSeenCached?'Last recorded action; sample '+Math.floor((now-p.lastObservedAt)/1000)+'s old (cached); not verified online':'Last reported Torn action; Okay status does not mean online');
-    setChip('bss',fsCombatPref('ff')?'FFS '+(data?.total!=null?'~'+fsCombatTotal(data.total)+(stale?'*':''):mark):'BSE OFF',stale?'fsnw-stale':'','Estimated total battle stats, not BSS'+(stale?' (stale)':''));
+    const sharedTotal=fsSharedPublicTotal(fsNativeMemberData(now)?.publicEstimates?.[id],now);
+    const useShared=sharedTotal!==null&&(data?.total==null||stale);
+    const total=useShared?sharedTotal:data?.total,totalStale=!useShared&&stale;
+    setChip('bss',fsCombatPref('ff')?'FFS '+(total!=null?'~'+fsCombatTotal(total)+(totalStale?'*':''):mark):'BSE OFF',totalStale?'fsnw-stale':'',useShared?'CoreStaxx shared public battle-stat estimate; personal FF is separate':'Estimated total battle stats, not BSS'+(totalStale?' (stale)':''));
     setChip('ff',fsCombatPref('ff')?'FF '+(data?.ff!=null?data.ff.toFixed(2)+(stale?'*':data.ff>3?' !':''):mark):'FF OFF',stale?'fsnw-stale':data?.ff>4.5?'fsnw-ff-danger':data?.ff>3?'fsnw-ff-risk':'','Personal uncapped FFScouter estimate');
      const heavy=Boolean(intel?.skullTarget)||intel?.heavy==='assigned'||intel?.heavy==='potential';row.classList.toggle('fsnw-heavy-target',heavy);
      const enemyScore=fsCoreCombatScore(now)?.theirs;row.classList.toggle('fsnw-scorer',Number.isFinite(earned)&&Number.isFinite(enemyScore)&&enemyScore>0&&earned>=enemyScore*.12);
