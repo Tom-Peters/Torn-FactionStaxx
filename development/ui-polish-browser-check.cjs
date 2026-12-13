@@ -10,13 +10,13 @@ for(const m of src.matchAll(/(fsUiSkin|fsUiBeta\d+Style|fsUiTypography)\.textCon
  styles[m[1]]=(m[2]==='+='?(styles[m[1]]||''):'')+JSON.parse(m[3]);
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
-for(let n=1;n<=6;n++)assert(styles.fsUiTypography.includes('UI polish pass '+n+':'),'Missing pass '+n);
+for(let n=1;n<=7;n++)assert(styles.fsUiTypography.includes('UI polish pass '+n+':'),'Missing pass '+n);
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
 const version=src.match(/^\/\/ @version\s+(\S+)$/m)?.[1];
 assert(version&&src.includes("const fsVersion='"+version+"';"));
-const fixture='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="factionstaxx-root" data-open="true"><main class="sx-panel"><nav class="fs-ui-tools"><button aria-pressed="true">War</button><button>Training</button></nav><div class="fs-war-workspace-phase"><h2>Ranked war</h2><p class="fs-war-opponent">vs Example faction</p></div><details class="fs-war-prep-fold fs-war-prep-task" data-state="action"><summary>Readiness</summary><div class="fs-war-prep-task-body"><div class="fs-war-prep-task-actions"><button>Confirm completed</button></div></div></details><section class="fs-xanax-tracker"><div class="fs-xan-controls"><button aria-pressed="true">7 days</button></div></section><section class="fs-comp-workspace"><div class="fs-comp-rank-tools"><input type="search"><button>My position</button></div><div class="fs-comp-rank-list"><div class="fs-visual-rank" data-mine="true">#2 Your position</div></div></section><div class="fs-christmas-workspace"><div class="fs-ct-route-line"><div>Daily checklist</div><button>Open</button></div></div><div class="fs-admin-nav"><button aria-pressed="true">Discord</button></div><div class="fs-admin-fields"><label class="sx-field">Channel ID<input type="text"></label></div></main></div>';
+const fixture='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="factionstaxx-root" data-open="true"><main class="sx-panel"><nav class="fs-ui-tools fs-ui-simple-tools"><button>Back</button><button aria-current="page">Home</button><button>All tools</button><button>Notifications</button></nav><div class="fs-ui-home-summary"><strong class="fs-ui-phase-label">Ranked war</strong><p class="sx-caption">Active ranked war</p></div><h3 class="fs-ui-home-section">Quick tools</h3><div class="fs-ui-quick-list"><button class="fs-ui-direct-tool">My activity</button><button class="fs-ui-direct-tool">Faction members</button></div><button class="fs-ui-home-utility">My medical profile</button><div class="fs-ui-native-links"><a href="#gym">Gym</a><a href="#faction">Faction</a></div><div class="fs-loading"><div class="fs-loading-line">Loading verified faction data</div><div class="fs-skeleton-grid"><span></span><span></span><span></span><span></span></div></div><div class="fs-war-workspace-phase"><h2>Ranked war</h2><p class="fs-war-opponent">vs Example faction</p></div><details class="fs-war-prep-fold fs-war-prep-task" data-state="action"><summary>Readiness</summary><div class="fs-war-prep-task-body"><div class="fs-war-prep-task-actions"><button>Confirm completed</button></div></div></details><section class="fs-xanax-tracker"><div class="fs-xan-controls"><button aria-pressed="true">7 days</button></div></section><section class="fs-comp-workspace"><div class="fs-comp-rank-tools"><input type="search"><button>My position</button></div><div class="fs-comp-rank-list"><div class="fs-visual-rank" data-mine="true">#2 Your position</div></div></section><div class="fs-christmas-workspace"><div class="fs-ct-route-line"><div>Daily checklist</div><button>Open</button></div></div><div class="fs-admin-nav"><button aria-pressed="true">Discord</button></div><div class="fs-admin-fields"><label class="sx-field">Channel ID<input type="text"></label></div></main></div>';
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{
@@ -42,6 +42,12 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     const visual=await context.newPage();
     await visual.setContent(fixture);
     await visual.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}.sx-panel{width:100%;max-width:100%;padding:8px;overflow:auto}'+Object.values(styles).join('\n')});
+    const nav=visual.locator('.fs-ui-simple-tools');
+    assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<560?2:4);
+    assert.equal(await nav.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(51, 39, 77)');
+    assert(await visual.locator('.fs-ui-home-utility').evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert(await visual.locator('.fs-ui-native-links>a').first().evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert(await visual.locator('.fs-ui-home-section').evaluate(n=>parseFloat(getComputedStyle(n).fontSize)>=15));
     const selected=visual.locator('.fs-admin-nav>button');
     assert.equal(await selected.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(51, 39, 77)');
     assert(await selected.evaluate(n=>n.getBoundingClientRect().height>=44));
