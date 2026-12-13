@@ -19,7 +19,15 @@ test('dashboard does not automatically mount a category report; leaving invalida
    assert.ok(access.includes('fsUiGo(fsUiLanding(prior),true)'));
    const landing=src.slice(src.indexOf('function fsUiLanding('),src.indexOf('function fsUiPhaseLabel('));
    assert.ok(landing.includes('fsUiRouteAllowed(prior)'));
-   assert.ok(landing.includes("fsUiAllowed('@war')?'@war':'@home'"));
+   const choose=(warAllowed,choice,prior=null,priorAllowed=false,warId=7)=>new Function('fsUiRouteAllowed','fsUiAllowed','verified','fsUiDashboardChoice',landing+';return fsUiLanding')(
+    r=>priorAllowed&&r===prior,k=>k==='@war'&&warAllowed,{id:42,war:{warId}},choice)(prior);
+   assert.deepEqual(choose(true,null),{key:'@war'});
+   assert.deepEqual(choose(false,null),{key:'@home'});
+   assert.deepEqual(choose(true,{context:'42:7',key:'@home'}),{key:'@home'});
+   assert.deepEqual(choose(true,{context:'42:6',key:'@home'}),{key:'@war'});
+   const previous={key:'personal'};
+   assert.equal(choose(true,null,previous,true),previous);
+   assert.deepEqual(choose(true,null,previous,false),{key:'@war'});
   }else{
    assert.ok(access.includes("prior&&fsUiAllowed(prior.key)?prior:"));
    assert.ok(access.includes("?'@war':'@home'"));
