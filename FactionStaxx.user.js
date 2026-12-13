@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.76
+// @version      0.7.77
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.77: Show per-member non-pan audit coverage and use official attack-log parameters.
 // Release 0.7.76: Recover failed non-pan attack audits and expose pending coverage.
 // Release 0.7.75: Retain last confirmed action and hospital deadlines during active-war refresh gaps.
 // Release 0.7.74: Compact five-button war shortcuts with Travel and direct enhanced war-list navigation.
@@ -128,7 +129,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.76';
+const fsVersion='0.7.77';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1546,7 +1547,7 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false){
  const task=(async()=>{
   try{fsTornGuard();await staxxReserveTorn(priority);}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
   dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
-  const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/faction\/\d+\/members$/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster);
+  const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster);
   return fsTornStampRoster(url,body,requestedAt);
  })();
  fsTornPending.set(key,task);
@@ -15395,15 +15396,16 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  }
  function fsPanAttackRow(a,our,enemy,from,now){
   const id=Number(a?.id??a?.attack_id),attacker=Number(a?.attacker?.id??a?.attacker_id),af=Number(a?.attacker?.faction?.id??a?.attacker_faction_id??a?.attacker_faction),df=Number(a?.defender?.faction?.id??a?.defender_faction_id??a?.defender_faction);
-  const raw=Number(a?.timestamp_ended??a?.ended),at=raw<1e12?raw*1000:raw;
+  const raw=Number(a?.timestamp_ended??a?.ended??a?.timestamp_started??a?.started),at=raw<1e12?raw*1000:raw;
   if(!validId(id)||!validId(attacker)||af!==Number(our)||df!==Number(enemy)||!Number.isFinite(at)||at<from||at>now)return null;
   return {id,attacker,code:typeof a.code==='string'?a.code:'',at};
  }
  function fsPanHitEvidence(attacker,body){
   const entries=body?.attacklog?.log;
   if(!Array.isArray(entries)||!entries.length)return null;
-  let wrong=0,unknown=0,damaging=0;
+  let wrong=0,unknown=0,damaging=0,seen=false;
   for(const x of entries){
+   if(Number(x?.attacker?.id)===attacker)seen=true;
    if(Number(x?.attacker?.id)!==attacker||!['hit','critical hit'].includes(String(x?.action||'').toLowerCase()))continue;
    damaging++;
    const item=x?.attacker?.item,id=Number(item?.id),name=String(item?.name||'').trim();
@@ -15413,24 +15415,27 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    else unknown++;
   }
   // A log with no damaging hits is not positive evidence of compliance.
-  return {wrong,unknown:unknown+(damaging?0:1)};
+  return {wrong,unknown:unknown+(damaging||seen?0:1)};
  }
  function fsPanAuditLoad(key){
   const records=new Map();
-  try{const prior=localStorage.getItem('fs-pan-audit-v2:'+key),rows=JSON.parse(prior||localStorage.getItem('fs-pan-audit-v1:'+key)||'[]');if(Array.isArray(rows))for(const x of rows.slice(-10000))if(Array.isArray(x)&&validId(x[0])&&validId(x[1])&&Number.isSafeInteger(x[2])&&x[2]>=0&&Number.isSafeInteger(x[3])&&x[3]>=0&&(prior!==null||x[3]===0))records.set(x[0],{attacker:x[1],wrong:x[2],unknown:x[3]});}catch{}
+  try{const prior=localStorage.getItem('fs-pan-audit-v3:'+key),rows=JSON.parse(prior||localStorage.getItem('fs-pan-audit-v2:'+key)||localStorage.getItem('fs-pan-audit-v1:'+key)||'[]');if(Array.isArray(rows))for(const x of rows.slice(-10000))if(Array.isArray(x)&&validId(x[0])&&validId(x[1])&&Number.isSafeInteger(x[2])&&x[2]>=0&&Number.isSafeInteger(x[3])&&x[3]>=0&&(prior!==null||x[3]===0))records.set(x[0],{attacker:x[1],wrong:x[2],unknown:x[3]});}catch{}
   return {key,records,pending:new Map(),headAt:0,logAt:0,cursor:null,complete:false,headOK:false,busy:false,error:''};
  }
  function fsPanAuditSave(s){
-  try{localStorage.setItem('fs-pan-audit-v2:'+s.key,JSON.stringify([...s.records].slice(-10000).map(([id,x])=>[id,x.attacker,x.wrong,x.unknown])));}catch{}
+  try{localStorage.setItem('fs-pan-audit-v3:'+s.key,JSON.stringify([...s.records].slice(-10000).map(([id,x])=>[id,x.attacker,x.wrong,x.unknown])));}catch{}
  }
  function fsPanAuditMember(id,now=Date.now()){
   const key=fsPanAuditKey(),s=fsPanAudit;if(fsNativeFryingWar()&&['preparing','stacking'].includes(warMode(verified.war)))return {wrong:0,attacks:0,checked:0,partial:false};if(!key||s.key!==key)return {wrong:null,attacks:0,checked:0,partial:true};
   let wrong=0,attacks=0,checked=0,unknown=0,pending=0;
   for(const x of s.records.values())if(x.attacker===id){wrong+=x.wrong;attacks+=Number(x.wrong>0);checked++;unknown+=x.unknown;}
   for(const x of s.pending.values())if(x.attacker===id)pending++;
-  const partial=!s.complete||!s.headOK||now-s.headAt>120000||pending>0||unknown>0;
-  return {wrong:wrong>0||!partial?wrong:null,attacks,checked,partial,pending,unknown};
+  const outgoing=fsNativeCombatData(now)?.friendly.get(id)?.outgoing??fsNativeImpactRows(now)?.get(id)?.war?.hits;
+  const missing=Number.isFinite(outgoing)?Math.max(0,outgoing-checked-pending):0;
+  const partial=!s.complete||!s.headOK||now-s.headAt>120000||pending>0||unknown>0||missing>0;
+  return {wrong:wrong>0||!partial||checked>0&&unknown===0?wrong:null,attacks,checked,partial,pending,unknown,missing,outgoing};
  }
+ function fsPanErrorLabel(e){const code=e?.apiCode;if([2,7,10,13,16].includes(code)||e?.status===403)return 'access denied'+(Number.isInteger(code)?' (API '+code+')':'');if(Number.isInteger(code))return 'API error '+code;if(Number.isInteger(e?.status))return 'HTTP '+e.status;return 'unavailable';}
  async function fsPollPanAudit(){
   const key=fsPanAuditKey();
   if(key!==fsPanAudit.key)fsPanAudit=fsPanAuditLoad(key);
@@ -15445,14 +15450,14 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    if(head||s.cursor&&now-s.logAt>=6000&&!ready.length){
     const to=head?null:s.cursor;
     if(head)s.headAt=now;else s.logAt=now;
-    const body=await fsReadTornUrl('https://api.torn.com/v2/faction/attacks?filters=outgoing&limit=100&sort=DESC&from='+Math.floor(from/1000)+(to?'&to='+to:''));
+    const body=await fsReadTornUrl('https://api.torn.com/v2/faction/attacks?filters=outgoing&limit=100&sort=DESC&from='+Math.floor(from/1000)+(to?'&to='+to:''),PDA_KEY,true);
     if(fsPanAudit!==s||fsPanAuditKey()!==key)return;
     if(!Array.isArray(body?.attacks))throw Error('Faction attacks unavailable');
-    const rows=body.attacks;
-    for(const a of rows){const x=fsPanAttackRow(a,faction,Number(w.opponentId),from,now);if(x&&!s.records.has(x.id)&&!s.pending.has(x.id)){if(x.code)s.pending.set(x.id,x);else s.records.set(x.id,{attacker:x.attacker,wrong:0,unknown:1});}}
+    const rows=body.attacks;let matched=0;
+    for(const a of rows){const x=fsPanAttackRow(a,faction,Number(w.opponentId),from,now);if(x){matched++;if(!s.records.has(x.id)&&!s.pending.has(x.id)){if(x.code)s.pending.set(x.id,x);else s.records.set(x.id,{attacker:x.attacker,wrong:0,unknown:1});}}}
     const times=rows.map(a=>Number(a.timestamp_ended??a.ended)).filter(x=>Number.isFinite(x)&&x>0).map(x=>Math.floor(x<1e12?x:x/1000));
     const oldest=times.length?Math.min(...times):null;
-    if(head)s.headOK=true;
+    if(head){s.headOK=true;s.lastRows=rows.length;s.lastMatched=matched;}
     if(rows.length<100){if(!head||!s.cursor){s.cursor=null;s.complete=true;}}
     else if(oldest!==null&&oldest>=Math.floor(from/1000)){
      if(head){if(!s.complete&&!s.cursor)s.cursor=oldest;else if(s.complete){s.complete=false;s.cursor=oldest;}}
@@ -15462,13 +15467,13 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     s.error='';fsPanAuditSave(s);
    }else if(now-s.logAt>=6000&&ready.length){
     const [id,x]=ready[0];s.logAt=now;
-    let evidence=null;
-    try{const body=await fsReadTornUrl('https://api.torn.com/v2/torn/attacklog?strip_tags=true&log='+encodeURIComponent(x.code));evidence=fsPanHitEvidence(x.attacker,body);}catch(e){s.error='Attack log unavailable';}
+    let evidence=null,reason='Empty attack log';
+    try{const body=await fsReadTornUrl('https://api.torn.com/v2/torn/attacklog?striptags=true&log='+encodeURIComponent(x.code),PDA_KEY,true);evidence=fsPanHitEvidence(x.attacker,body);if(evidence&&body?._metadata?.links?.next)evidence.unknown++;}catch(e){reason='Attack log '+fsPanErrorLabel(e);}
     if(fsPanAudit!==s||fsPanAuditKey()!==key)return;
-    if(evidence===null){x.failures=(x.failures||0)+1;x.retryAt=Date.now()+Math.min(300000,15000*2**Math.min(x.failures-1,5));s.error='Attack log unavailable; retry scheduled';}
+    if(evidence===null){x.failures=(x.failures||0)+1;x.retryAt=Date.now()+Math.min(300000,15000*2**Math.min(x.failures-1,5));s.error=reason+'; retry scheduled';}
     else{s.pending.delete(id);s.records.set(id,{attacker:x.attacker,...evidence});s.error='';fsPanAuditSave(s);}
    }
-  }catch(e){s.error=e?.apiCode===16||e?.status===403?'Faction attack access required':'Faction attack evidence unavailable; retry scheduled';if(head){s.headOK=false;s.headAt=now;}else{s.cursor=null;s.complete=false;}}
+  }catch(e){s.error='Faction attacks '+fsPanErrorLabel(e)+'; retry scheduled';if(head){s.headOK=false;s.headAt=now;}else{s.cursor=null;s.complete=false;}}
   finally{s.busy=false;}
  }
  function fsNativeFriendlyMetric(row,impacts,key=fsNativeFriendlySort,enemyScore=null){
@@ -15514,7 +15519,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(title.textContent!==label)title.textContent=label;
   const trace=summary.querySelector('.fsnw-friendly-trace'),values=rows.map(row=>impacts?.get(fsCombatRows.get(row))?.conceded?.respect).filter(Number.isFinite);
   const traceText=coverage&&values.length===rows.length?fsNativeImpactNumber(values.reduce((a,b)=>a+b,0))+' traced to defenders':allScope?'Defender attribution incomplete':'Personal contribution only';
-  const auditText=frying?' | NON PAN'+(fsNativeTemplateKind()==='frying'?'':' (manual)')+': '+(warMode(verified.war)!=='war'?'War not started; ':'')+'recorded damaging hits; + means incomplete; dash = unknown'+(fsPanAudit.pending.size?' | '+fsPanAudit.pending.size+' logs queued':'')+(fsPanAudit.error?' | '+fsPanAudit.error:''):'';
+  const auditText=frying?' | NON PAN'+(fsNativeTemplateKind()==='frying'?'':' (manual)')+': '+(warMode(verified.war)!=='war'?'War not started; ':'')+'recorded damaging hits; + means incomplete; dash = unknown'+(fsPanAudit.key?' | '+fsPanAudit.records.size+' checked / '+fsPanAudit.pending.size+' queued'+(Number.isFinite(fsPanAudit.lastRows)?' | '+fsPanAudit.lastMatched+'/'+fsPanAudit.lastRows+' attacks matched':''):' | Audit not connected')+(fsPanAudit.error?' | '+fsPanAudit.error:''):'';
   if(trace.textContent!==traceText+auditText)trace.textContent=traceText+auditText;
   for(const b of summary.querySelectorAll('button[data-scope]')){
    const skull=b.dataset.scope==='skulls',label=skull?'Skulls '+skullCount:'All '+rows.length;
@@ -16172,7 +16177,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
      row.classList.toggle('fsnw-pan-columns',frying);
      if(frying){if(!oldPan){const chip=make('span','',bar,'fsnw-chip');chip.dataset.fsnwChip='nonpan';bar.insertBefore(chip,bar.querySelector('.fsnw-expanded-detail'));}
       const audit=fsPanAuditMember(id,now);
-      setChip('nonpan',audit.wrong===null?'\u2014':String(audit.wrong)+(audit.partial?'+':''),audit.wrong>0?'fsnw-given':'','Non-frying-pan damaging hits against this opponent: '+(audit.wrong??'unknown')+'; '+audit.attacks+' attacks with confirmed wrong hits; '+audit.checked+' logs reviewed'+(audit.partial?'; incomplete evidence':''));
+      setChip('nonpan',audit.wrong===null?(audit.pending?'…':'\u2014'):String(audit.wrong)+(audit.partial?'+':''),audit.wrong>0?'fsnw-given':'','Non-frying-pan damaging hits against this opponent: '+(audit.wrong??'unknown')+'; '+audit.attacks+' attacks with confirmed wrong hits; '+audit.checked+' logs reviewed'+(Number.isFinite(audit.outgoing)?' / '+audit.outgoing+' recorded outgoing attacks':'')+(audit.pending?' | '+audit.pending+' queued':'')+(audit.missing?' | '+audit.missing+' attacks not yet located':'')+(audit.partial?'; incomplete evidence':''));
      }else oldPan?.remove();
     }
     const detail=bar.querySelector('.fsnw-expanded-detail');detail.hidden=!expanded;
