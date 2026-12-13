@@ -19,3 +19,17 @@ test('summary uses the same partition as member rows, separating queued from rec
  assert.deepEqual(count(a),{valid:20,nonPan:1,unavailable:26,awaiting:93,queued:2,recovery:91});
  assert.deepEqual(count({version:2,rows:new Map(),outgoing:new Map()}),{valid:0,nonPan:0,unavailable:0,awaiting:0,queued:0,recovery:0});
 });
+
+test('reconciled backend counts supersede legacy arithmetic and reject inconsistent evidence',()=>{
+ const project=new Function(src.slice(src.indexOf('function fsPanPartition('),src.indexOf('function fsPanEvidenceSplit('))+'return fsPanContributionCounts')();
+ const raw={total:10,valid:5,nonPan:2,unresolved:3};
+ const panContribution={attempts:10,confirmedValid:5,confirmedNonPan:2,unresolved:3,afterConfirmedDeductions:8,verifiedAdjustedOutgoing:null};
+ assert.deepEqual(project({panContribution},raw,10,true),{nonPan:2,valid:5,unresolved:3,afterConfirmedDeductions:8,verifiedAdjustedOutgoing:null});
+ assert.deepEqual(project({},raw,11,true),{nonPan:2,valid:5,unresolved:4});
+ const unknown={nonPan:null,valid:null,unresolved:null};
+ assert.deepEqual(project({panContribution:null},raw,10,true),unknown);
+ assert.deepEqual(project({panContribution},raw,11,true),unknown);
+ assert.deepEqual(project({panContribution:{...panContribution,verifiedAdjustedOutgoing:8}},raw,10,true),unknown);
+ assert.deepEqual(project({panContribution:{...panContribution,confirmedValid:8,unresolved:0,verifiedAdjustedOutgoing:8}},raw,10,true).verifiedAdjustedOutgoing,8);
+ assert.doesNotThrow(()=>new Function(src));
+});
