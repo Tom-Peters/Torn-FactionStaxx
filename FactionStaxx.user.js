@@ -3460,6 +3460,8 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
   make('strong','Nearby loot radar - preview',card);
   make('p','Scan visible gifts, chests, keys and NPCs. Directions refer to the screen, not your character. Historical marker conventions; 2026 layout not yet verified.',card,'sx-caption');
  }
+ const actions=settingsOnly?null:make('div',null,card,'sx-row');
+ if(actions)actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';
  const output=make('div','No scan yet.',card,'sx-caption');output.setAttribute('role','status');output.hidden=settingsOnly;
  const marks=new Set();let timer=null,style=null,observer=null;
  const member=verified?.id,year=fsSeasonalContext().event.year,prefKey='factionstaxx-christmas-radar-prefs-v1:'+member+':'+year;
@@ -3506,8 +3508,8 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  function outside(e){if(!e.composedPath().includes(card))clear();}
  function lose(){clear();}
  if(settingsOnly){settings.open=true;return clear;}
- const scan=make('button','Scan visible loot',card);scan.type='button';
- scan.style.minHeight='44px';
+ const scan=make('button','Scan visible loot',actions);scan.type='button';
+ scan.style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
  // Capture a real user click on this specific control; never scan from timers or background events.
  scan.addEventListener('click',e=>{
   if(!e.isTrusted)return;
@@ -3575,7 +3577,7 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
   observer.observe(town,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','src','transform','viewBox','x','y']});
   timer=setTimeout(()=>clear('Snapshot expired. Scan again.'),10000);
  });
- button('Clear scan',card,()=>clear()).style.minHeight='44px';
+ button('Clear scan',actions,()=>clear()).style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
  return clear;
 }
 // BEGIN CHRISTMAS MANUAL WORD GAMES
@@ -4479,21 +4481,30 @@ function syncChristmasManualOverlay(){
  closeChristmasManualOverlay();
  const host=make('aside',null,root);fsChristmasOverlay=host;
  host.id='fs-christmas-manual-overlay';host.style.cssText='position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));width:min(390px,calc(100vw - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right))));pointer-events:none;z-index:4';
- const body=make('section',null,host,'sx-card');fsChristmasOverlayPanel=body;body.hidden=true;body.setAttribute('aria-label','Christmas Town manual tools');body.id='fs-ct-overlay-body';body.style.cssText='pointer-events:auto;max-height:min(58vh,480px);max-height:min(58dvh,480px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;min-width:0;border:1px solid #477e70;border-radius:14px;background:var(--sx-card,#10263a);margin-bottom:4px;padding:8px;box-shadow:0 4px 20px #000a';
+ const body=make('section',null,host,'sx-card');fsChristmasOverlayPanel=body;body.hidden=true;body.setAttribute('aria-label','Christmas Town manual tools');body.id='fs-ct-overlay-body';body.style.cssText='pointer-events:auto;max-height:min(42vh,320px);max-height:min(42dvh,320px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;min-width:0;border:1px solid #477e70;border-radius:14px;background:var(--sx-card,#10263a);margin-bottom:4px;padding:8px;box-shadow:0 4px 20px #000a';
  const toggle=button('CT tools',host,e=>{
   if(!fsChristmasOverlayCurrent()){closeChristmasManualOverlay();return;}
   const initial=body.hidden?fsChristmasReadGameContext(e?.isTrusted===true):null;
   fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));toggle.textContent=body.hidden?'CT tools':'Close CT tools';
   if(!body.hidden){
    body.replaceChildren();
-   const heading=make('div',null,body,'sx-row');heading.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:6px';
-   const title=make('div',null,heading);make('strong','Christmas Town',title);make('div','Companion preview',title,'sx-caption');
+   const heading=make('div',null,body,'sx-row');heading.style.cssText='display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px';
+   const title=make('div',null,heading);title.style.cssText='flex:1;min-width:0';make('strong','Christmas Town',title);make('div','Companion preview',title,'sx-caption');
+   let expanded=false;
+   body.style.maxHeight='min(42vh,320px)';if(CSS.supports('max-height','min(42dvh,320px)'))body.style.maxHeight='min(42dvh,320px)';
+   const size=button('Expand',heading,()=>{
+    if(!fsChristmasOverlayCurrent()||body.hidden)return;
+    fsChristmasRadarClear?.();fsChristmasToolsClear?.();expanded=!expanded;
+    const fallback=expanded?'min(58vh,480px)':'min(42vh,320px)',dynamic=expanded?'min(58dvh,480px)':'min(42dvh,320px)';
+    body.style.maxHeight=CSS.supports('max-height',dynamic)?dynamic:fallback;
+    size.textContent=expanded?'Compact':'Expand';size.setAttribute('aria-pressed',String(expanded));
+   });size.style.cssText='min-height:44px;padding:4px 8px';size.setAttribute('aria-pressed','false');
    button('Close',heading,()=>{
     fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;
     body.hidden=true;toggle.setAttribute('aria-expanded','false');fsChristmasPaintOverlayStatus();toggle.focus({preventScroll:true});
    }).style.minHeight='44px';
-   const daily=make('div',null,body,'sx-card');daily.dataset.ctOverlayDaily='1';daily.style.cssText='display:grid;gap:4px;padding:8px;margin:4px 0';
-   const status=make('strong',null,daily);status.dataset.ctOverlayProgress='1';
+   const daily=make('details',null,body,'sx-card');daily.dataset.ctOverlayDaily='1';daily.style.cssText='padding:6px;margin:4px 0';
+   const status=make('summary',null,daily);status.dataset.ctOverlayProgress='1';status.style.cssText='font-weight:600;min-height:44px;align-content:center';
    const progress=make('progress',null,daily);progress.max=8;progress.dataset.ctOverlayBar='1';progress.setAttribute('aria-label','Daily Christmas rewards');progress.style.cssText='width:100%;height:8px;accent-color:#4ade80';
    const next=make('div',null,daily,'sx-caption');next.dataset.ctOverlayNext='1';
    const shortcuts=make('div',null,daily);shortcuts.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px';
@@ -4524,7 +4535,7 @@ function fsChristmasPaintOverlayStatus(){
  const event=fsChristmasDisplayMode()==='event',p=event?fsChristmasStatusProgress():null;
  const label=body.hidden?'CT tools'+(p?' | '+p.done+'/8':''):'Close CT tools';if(toggle.textContent!==label)toggle.textContent=label;
  const daily=body.querySelector('[data-ct-overlay-daily]');if(!daily)return;daily.hidden=!p;
- if(p){const progress=daily.querySelector('[data-ct-overlay-progress]'),next=daily.querySelector('[data-ct-overlay-next]'),bar=daily.querySelector('[data-ct-overlay-bar]');const text=p.done+'/8 daily rewards';if(progress.textContent!==text)progress.textContent=text;if(next.textContent!==p.next)next.textContent=p.next;if(bar&&bar.value!==p.done)bar.value=p.done;}
+ if(p){const progress=daily.querySelector('[data-ct-overlay-progress]'),next=daily.querySelector('[data-ct-overlay-next]'),bar=daily.querySelector('[data-ct-overlay-bar]');const text=p.done+'/8 daily rewards | Routes & journal';if(progress.textContent!==text)progress.textContent=text;if(next.textContent!==p.next)next.textContent=p.next;if(bar&&bar.value!==p.done)bar.value=p.done;}
 }
 function closeChristmasManualOverlay(){fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;if(fsChristmasOverlay){fsChristmasOverlay.remove();fsChristmasOverlay=null;fsChristmasOverlayToggle=null;fsChristmasOverlayPanel=null;}}
 // BEGIN CHRISTMAS SESSION ANALYTICS
