@@ -1,0 +1,39 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const extract=name=>src.split('// BEGIN '+name)[1].split('// END '+name)[0];
+const {plans,order,keep,dir}=new Function(['CHRISTMAS MANUAL COORDINATE GUIDE','CHRISTMAS SAVED MAP ROUTES','CHRISTMAS LOCATION DIRECTORY'].map(extract).join('\n')+'\nreturn {plans:fsCtRoutePlans,order:fsCtRouteOrder,keep:fsCtRouteKeepProgress,dir:fsCtLocationDirectory};')();
+const year=2026,entry={map:'Town',axis:'down',targets:'A | 3, 0\nB | 0, 2\nC | 4, 0'};
+test('old saved plans gain empty completion lists; invalid or orphaned progress is rejected',()=>{
+ assert.deepEqual(plans({year,maps:[entry]},year).maps[0].completed,[]);
+ for(const completed of [['99,99'],['0,2','0,2'],null,'0,2'])assert.equal(plans({year,maps:[{...entry,completed}]},year),null);
+});
+test('completed checkpoints are excluded from manual routes, including all-complete case',()=>{
+ const p=plans({year,maps:[{...entry,completed:['0,2']}]},year).maps[0];
+ const r=order(p,{x:0,y:0},'down',true);
+ assert.deepEqual(r.steps.map(x=>x.label),['A','C']);assert.equal(r.total,4);
+ assert.deepEqual(order({...p,completed:['0,2','3,0','4,0']},{x:0,y:0},'down',true),{steps:[],total:0});
+ assert.equal(order({...p,completed:['99,99']},{x:0,y:0},'down',true),null);
+});
+test('only unchanged named points retain progress when a route is edited',()=>{
+ const p=plans({year,maps:[{...entry,completed:['0,2']}]},year).maps[0];
+ assert.deepEqual(keep(p,entry),['0,2']);
+ assert.deepEqual(keep(p,{...entry,axis:'up'}),[]);
+ assert.deepEqual(keep(p,{...entry,map:'Another'}),[]);
+ assert.deepEqual(keep(p,{...entry,targets:'A | 3, 0\nChanged | 0, 2'}),[]);
+ assert.deepEqual(keep(p,{...entry,targets:'A | 3, 0\nB | 0, 3'}),[]);
+});
+test('directory filters names and categories without treating references as verified',()=>{
+ const rows=[['Hangman',82,25],['Present Pick',60,24],['Gingerbread Men',68,28]];
+ assert.equal(dir(rows,'hang')[0].name,'Hangman');
+ assert.equal(dir(rows,'60, 24')[0].name,'Present Pick');
+ assert.deepEqual(dir(rows,'','other').map(x=>x.name),['Gingerbread Men']);
+ assert.ok(dir(rows).every(x=>x.status==='historical'));
+});
+test('UI scopes manual progress, invalidates results, and uses the existing backup model',()=>{
+ const ui=extract('CHRISTMAS SAVED MAP ROUTES');
+ assert.ok(ui.includes('!e.isTrusted||!current()'));assert.ok(ui.includes('JSON.stringify(stored)!==JSON.stringify(p)'));
+ assert.ok(ui.includes('completed checkpoints excluded'));assert.ok(ui.includes('Unsaved or changed plan'));
+ assert.ok(src.includes('result.mapRoutes=plans'));assert.ok(src.includes('0 verified for 2026'));
+ assert.doesNotMatch(ui,/\b(?:fetch|v3|fsReadTornUrl|setInterval|MutationObserver|dispatchEvent)\s*\(/);
+});
