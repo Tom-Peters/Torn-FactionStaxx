@@ -17,3 +17,6 @@
 #factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=success] {color:var(--fs-ds-success)}
 #factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=warning] {color:var(--fs-ds-warning)}
 #factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=error] {color:var(--fs-ds-danger)}
+
+/* Hidden must win over the component's important flex display. */
+#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row)[hidden] {display:none!important}

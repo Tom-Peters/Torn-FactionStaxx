@@ -20,3 +20,5 @@
 #factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-evidence {font-size:11px;color:var(--fs-ds-muted)}
 #factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric[data-evidence=verified] .fs-ds-metric-evidence {color:var(--fs-ds-success)}
 #factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric[data-evidence=stale] .fs-ds-metric-evidence {color:var(--fs-ds-warning)}
+
+#factionstaxx-root .sx-panel .fs-ds-feedback :is(.fs-ds-skeleton,.fs-ds-metric-grid,.fs-ds-metric-reading,.fs-ds-skeleton-line,.fs-ds-state-copy)[hidden] {display:none!important}
