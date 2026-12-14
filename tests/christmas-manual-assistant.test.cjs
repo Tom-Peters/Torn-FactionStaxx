@@ -64,7 +64,7 @@ test('floating toolbar mounts with the main panel closed and is resynced by real
  assert.ok(src.includes("if(v)closeChristmasManualOverlay();else syncChristmasManualOverlay();"));
  assert.ok(src.includes("window.addEventListener('focus',()=>{syncChristmasManualOverlay();"));
  assert.ok(src.includes("lastProfileLocation=location.href;clearProfile();syncProfile();syncChristmasManualOverlay();"));
- const tools=src.match(/const tools=\[\['Chest',chest\],\['Keys',keys\],\['Locations',locations\][^\n]*\],buttons=\[\];/);
+ const tools=src.match(/const tools=\[\['Chest',chest,null\],\['Keys',keys,null\],\['Locations',locations,null\][^\n]*\],buttons=\[\],checks=new Map\(\);/);
  assert.ok(tools,'Existing manual tabs must remain registered when new game helpers are appended');
  for(const title of ['Word Fixer','Hangman','Garland'])assert.ok(tools[0].includes("'"+title+"'"));
  assert.ok(live.includes("body.replaceChildren()"));
