@@ -78,3 +78,26 @@ test('account or season changes discard overlay and midnight refresh only touche
  assert.ok(ui.includes("if(p&&!body.hidden&&daily.open&&daily.dataset.ctOverlayControlsDay!==fsCtDay())"));
  assert.ok(src.includes("parent.addEventListener('fs:ct-overlay-day-change',redraw)"));
 });
+
+const compactSkin=overlayBlock('COMPACT POLISH');
+test('Christmas compact skin adapts to available width and preserves minimum touch targets',()=>{
+ assert.ok(compactSkin.includes('repeat(auto-fit,minmax(min(100%,116px),1fr))'));
+ assert.ok(compactSkin.includes('repeat(auto-fit,minmax(min(100%,105px),1fr))'));
+ assert.ok(compactSkin.includes('.fs-ct-dashboard-shortcuts>div>button{min-width:0;min-height:52px!important'));
+ assert.ok(compactSkin.includes('[aria-label="Christmas overlay sections"]>button{min-height:44px!important'));
+ assert.ok(compactSkin.includes('@media(max-width:380px)'));
+ assert.ok(compactSkin.includes('button:focus-visible{outline:2px solid #86efac!important'));
+});
+test('compact polish is Christmas-scoped CSS only and never overrides hidden or active gameplay states',()=>{
+ assert.ok(compactSkin.trim().startsWith('fsUiTypography.textContent+='));
+ const css=compactSkin.slice(compactSkin.indexOf('`')+1,compactSkin.lastIndexOf('`'));
+ const selectors=css.split('\n').map(s=>s.trim()).filter(s=>s.startsWith('#'));
+ assert.ok(selectors.length>15);
+ for(const selector of selectors){
+  const prefix=selector.slice(0,selector.indexOf('{'));
+  for(const part of prefix.split(/,(?=#factionstaxx-root)/))assert.ok(part.includes('.fs-christmas-workspace')||part.includes('#fs-christmas-manual-overlay'));
+ }
+ assert.doesNotMatch(css,/\b(?:display|visibility|pointer-events|position|z-index|animation)\s*:/);
+ assert.doesNotMatch(css,/\[(?:hidden|aria-pressed|data-state|data-done)\]/);
+ assert.doesNotMatch(compactSkin,/\b(?:fetch|v3|setInterval|setTimeout|localStorage|dispatchEvent)\s*\(/);
+});
