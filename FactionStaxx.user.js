@@ -1175,7 +1175,7 @@ const fsDisplaySettings=make('section',null,identityBox,'fs-settings-section');
  const fsMotionNotice=make('p','',fsDisplaySettings,'sx-caption');fsMotionNotice.setAttribute('role','status');
  fsMotionSetting.onchange=()=>{const saved=fsSetMotionPreference(fsMotionSetting.checked);fsMotionSetting.checked=fsMotionEnabled;fsMotionNotice.textContent=saved?'Preference saved on this device.':'Applied until reload; preference could not be saved.';};
  // END GLOBAL MOTION SETTING
- const fsCombatSettings=make('section',null,identityBox,'fs-settings-section');
+ const fsCombatSettings=make('section',null,identityBox,'fs-settings-section');fsCombatSettings.hidden=true; // Fail closed until combat access is verified.
 make('h3','Combat enhancements',fsCombatSettings);
 const fsCombatSettingsControls=make('div',null,fsCombatSettings,'fs-ds-switch-group');
 function fsCombatSettingChanged(key,control){try{fsSetCombatToggle(key);}finally{control.checked=fsCombatAllowed()&&fsCombatPref(key);}}
