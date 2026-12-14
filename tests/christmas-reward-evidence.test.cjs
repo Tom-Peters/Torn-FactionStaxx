@@ -50,5 +50,7 @@ test('ledger requires user action, key ownership and unchanged access; stays pri
  assert.match(ui,/evidence-v1:'\+member\+':'\+year/);
  assert.match(ui,/Reward totals unknown/);
  assert.match(src,/renderChristmasRewardEvidence\(card,fresh\)/);
- assert.doesNotMatch(ui,/\b(?:setInterval|setTimeout|MutationObserver|GM_xmlhttpRequest|dispatchEvent|v3)\s*\(/);
+ assert.doesNotMatch(ui,/\b(?:setInterval|setTimeout|MutationObserver|GM_xmlhttpRequest|dispatchEvent)\s*\(/);
+ assert.equal((ui.match(/\bv3\(/g)||[]).length,1);
+ assert.match(ui,/v3\('item-prices','GET',auth\)/);
 });
