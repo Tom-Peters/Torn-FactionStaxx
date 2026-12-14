@@ -53,6 +53,18 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert(await display.isVisible());
     assert.equal(await jump.getByRole('button',{name:'Appearance & display',exact:true}).getAttribute('aria-current'),'page');
     assert.equal(await settings.getByText('Dashboard preferences',{exact:true}).isVisible(),false);
+    assert.equal(await settings.locator('details.fs-member-detail').evaluate(n=>n.hidden),true,'Dashboard preferences must fail closed before verification');
+    const motionSwitch=page.locator('#fs-motion-setting');
+    assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).width),'44px');
+    assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).height),'26px');
+    assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(114, 84, 181)');
+    assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n,'::before').left),'21px');
+    await jump.getByRole('button',{name:'Advanced & storage',exact:true}).click();
+    const clearCache=settings.getByRole('button',{name:'Clear display cache',exact:true});
+    assert(await clearCache.isVisible());
+    assert.equal(await clearCache.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(51, 44, 32)');
+    assert.equal(await settings.locator('button.fs-settings-danger').count(),2);
+    await jump.getByRole('button',{name:'Appearance & display',exact:true}).click();
     assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),false);
     await jump.getByRole('button',{name:'Privacy & data sharing',exact:true}).click();
     assert.equal(await display.isVisible(),false);
@@ -83,6 +95,8 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      assert((await snowPanel.evaluate(n=>getComputedStyle(n).backgroundImage)).includes('radial-gradient'),'Static snow remains visible');
      assert.equal(await probe.evaluate(n=>getComputedStyle(n).animationName),'none');
      assert.equal(await probe.evaluate(n=>getComputedStyle(n).transitionDuration),'0s');
+     assert.equal(await motion.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(61, 57, 69)');
+     assert.equal(await motion.evaluate(n=>getComputedStyle(n,'::before').left),'3px');
      assert.equal(await page.locator('#native-motion-probe').evaluate(n=>getComputedStyle(n).animationName),'fs-spin');
      assert.equal(await page.evaluate(()=>localStorage.getItem('factionstaxx-animations-on')),'0');
      // The panel owns a history marker; reload may target its synthetic route.
