@@ -3836,7 +3836,54 @@ function fsChristmasGamePrefChange(raw,key,on){
  return {...fsChristmasGamePrefs(raw),[key]:on};
 }
 // END CHRISTMAS GAME PREFERENCES
-function renderChristmasManualAssistant(parent,fresh){
+// BEGIN CHRISTMAS GAME CONTEXT
+function fsChristmasGameContext(titles){
+ if(!Array.isArray(titles)||titles.length>80)return null;
+ const matches=new Set();
+ for(const title of titles){
+  if(typeof title!=='string'||title.length>80)continue;
+  const normal=title.trim().toLowerCase().replace(/\s+/g,' ');
+  for(const [key,label] of fsChristmasGameDefs){
+   if(normal===label.toLowerCase()||(key==='clawz'&&normal==='santa claws'))matches.add(key);
+  }
+ }
+ return matches.size===1?[...matches][0]:null;
+}
+function fsChristmasContextAllowed(trusted,path,visible,focused,event,access){
+ return trusted===true&&path==='/christmas_town.php'&&visible===true&&focused===true&&event===true&&access===true;
+}
+function fsChristmasReadGameContext(trusted){
+ if(!fsChristmasContextAllowed(trusted,location.pathname,!document.hidden,document.hasFocus(),fsChristmasDisplayMode()==='event',fsChristmasOverlayCurrent()))return null;
+ const town=document.querySelector('#christmastownroot');
+ if(!town)return null;
+ const games=[...town.querySelectorAll('div[class^="game"]')];
+ if(games.length>40)return null;
+ const recognised=[];
+ for(const game of games){
+  const headings=[...game.querySelectorAll('h1,h2,h3,h4,[role="heading"],[class^="title"]')];
+  if(headings.length>80)return null;
+  const visible=[];
+  for(const h of headings){
+   if(!h.getClientRects().length)continue;
+   let shown=true;
+   for(let el=h;el;el=el.parentElement){
+    const css=getComputedStyle(el);
+    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0){shown=false;break;}
+   }
+   if(!shown)continue;
+   const point=fsChristmasRadarPoint(h.getBoundingClientRect(),window.innerWidth,window.innerHeight);
+   if(!point)continue;
+   const hit=document.elementFromPoint(point.x,point.y);
+   if(hit&&(hit===h||h.contains(hit)))visible.push(h.innerText);
+  }
+  const key=fsChristmasGameContext(visible);
+  if(key)recognised.push(key);
+  else if(visible.some(t=>fsChristmasGameContext([t])))return null;
+ }
+ return recognised.length===1?recognised[0]:null;
+}
+// END CHRISTMAS GAME CONTEXT
+function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const card=make('section',null,parent,'sx-card fs-christmas-manual');
  card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:10px';
  make('p','Manual tools only. Historical mechanics; verify current game rules and clues. Nothing is submitted to Torn.',card,'sx-caption');
@@ -3943,6 +3990,24 @@ function renderChristmasManualAssistant(parent,fresh){
   b.style.cssText='min-height:44px;white-space:normal;padding:4px';buttons.push([b,detail,key,clear]);detail.addEventListener('toggle',paintTabs);
  }
  paintPrefs();
+ if(contextOptions?.overlay===true){
+  const contextCard=make('section',null,card,'sx-card');
+  card.insertBefore(contextCard,nav);
+  const hint=make('p',null,contextCard,'sx-caption');hint.setAttribute('role','status');
+  function showContext(key){
+   const label=fsChristmasGameDefs.find(([id])=>id===key)?.[1];
+   if(!active()||!label){hint.textContent='No unique visible game recognised. Choose a helper manually.';return;}
+   if(!enabled(key)){hint.textContent='Recognised '+label+' on opening. Its helper is disabled; configure it below if appropriate.';return;}
+   const target=tools.find(t=>t[2]===key)?.[1];
+   if(!target||target.hidden)return;
+   for(const [,d] of tools)d.open=d===target;
+   paintTabs();
+   hint.textContent='Recognised '+label+' from visible headings. Helper selected; no game action taken.';
+  }
+  const refresh=make('button','Recognise current game',contextCard);refresh.type='button';refresh.style.minHeight='44px';
+  refresh.addEventListener('click',e=>{if(e.isTrusted&&active())showContext(fsChristmasReadGameContext(true));});
+  showContext(contextOptions.initial);
+ }
  make('p','Automatic highlighting and sound alerts remain disabled pending 2026 validation. The visible-loot preview is available in the CT overlay.',card,'sx-caption');
  return ()=>{typo.clear();for(const aid of visual)aid.clear();};
 }
@@ -3959,10 +4024,11 @@ function syncChristmasManualOverlay(){
  const host=make('aside',null,root);fsChristmasOverlay=host;
  host.id='fs-christmas-manual-overlay';host.style.cssText='position:fixed;left:8px;bottom:max(8px,env(safe-area-inset-bottom));width:min(330px,calc(100vw - 16px));pointer-events:none;z-index:4';
  const body=make('section',null,host,'sx-card');fsChristmasOverlayPanel=body;body.hidden=true;body.setAttribute('aria-label','Christmas Town manual tools');body.style.cssText='pointer-events:auto;max-height:min(65dvh,440px);overflow:auto;overscroll-behavior:contain;border:1px solid #477e70;background:#10263a;margin-bottom:4px;box-shadow:0 4px 20px #000a';
- const toggle=button('CT tools',host,()=>{
+ const toggle=button('CT tools',host,e=>{
   if(!fsChristmasOverlayCurrent()){closeChristmasManualOverlay();return;}
+  const initial=body.hidden?fsChristmasReadGameContext(e?.isTrusted===true):null;
   fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));toggle.textContent=body.hidden?'CT tools':'Close CT tools';
-  if(!body.hidden){body.replaceChildren();const heading=make('div',null,body,'sx-row');make('strong','Christmas manual tools',heading);button('Close',heading,()=>{fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;body.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.textContent='CT tools';toggle.focus({preventScroll:true})}).style.minHeight='44px';const daily=make('div',null,body,'sx-card');daily.dataset.ctOverlayDaily='1';const status=make('strong',null,daily);status.dataset.ctOverlayProgress='1';const next=make('div',null,daily,'sx-caption');next.dataset.ctOverlayNext='1';button('Open daily route',daily,()=>{if(fsChristmasOverlayCurrent())fsOpenChristmasStatus()}).style.minHeight='44px';fsChristmasPaintOverlayStatus();fsChristmasRadarClear=renderChristmasVisibleRadar(body,()=>host.isConnected&&!body.hidden&&fsChristmasOverlayCurrent());fsChristmasToolsClear=renderChristmasManualAssistant(body,()=>host.isConnected&&!body.hidden&&fsChristmasOverlayCurrent());body.scrollTop=0;}
+  if(!body.hidden){body.replaceChildren();const heading=make('div',null,body,'sx-row');make('strong','Christmas manual tools',heading);button('Close',heading,()=>{fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;body.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.textContent='CT tools';toggle.focus({preventScroll:true})}).style.minHeight='44px';const daily=make('div',null,body,'sx-card');daily.dataset.ctOverlayDaily='1';const status=make('strong',null,daily);status.dataset.ctOverlayProgress='1';const next=make('div',null,daily,'sx-caption');next.dataset.ctOverlayNext='1';button('Open daily route',daily,()=>{if(fsChristmasOverlayCurrent())fsOpenChristmasStatus()}).style.minHeight='44px';fsChristmasPaintOverlayStatus();fsChristmasRadarClear=renderChristmasVisibleRadar(body,()=>host.isConnected&&!body.hidden&&fsChristmasOverlayCurrent());fsChristmasToolsClear=renderChristmasManualAssistant(body,()=>host.isConnected&&!body.hidden&&fsChristmasOverlayCurrent(),{overlay:true,initial});body.scrollTop=0;}
  });fsChristmasOverlayToggle=toggle;toggle.style.cssText='pointer-events:auto;min-height:44px;background:#193e36;border-color:#477e70';toggle.setAttribute('aria-expanded','false');fsChristmasPaintOverlayStatus();
 }
 function fsChristmasPaintOverlayStatus(){
