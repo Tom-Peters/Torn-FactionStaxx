@@ -12296,7 +12296,8 @@ const fsChristmasChallenges=Object.freeze([
  {id:'christmas_presents',label:'Presents found',rule:'One point per verified map present collected.'},
  {id:'christmas_chests',label:'Chests opened',rule:'One point per verified successful chest opening.'},
  {id:'christmas_coupons',label:'Prize coupons earned',rule:'One point per verified coupon earned, not redeemed.'},
- {id:'christmas_bucks',label:'Christmas Bucks earned',rule:'One point per verified Buck earned, excluding existing balance.'}
+ {id:'christmas_bucks',label:'Christmas Bucks earned',rule:'One point per verified Buck earned, excluding existing balance.'},
+ {id:'christmas_earnings',label:'Christmas loot earnings',rule:'Verified newly received tradeable items valued using one fixed shared price catalogue. No purchases, manual claims, or unpriced items treated as zero.'}
 ]);
 function fsChristmasSplit(total){
  if(!Number.isSafeInteger(total)||total<0)return null;
@@ -12382,6 +12383,66 @@ function renderChristmasCompetitionPlanner(parent,me,fresh,canManage){
  draw();
 }
 // END CHRISTMAS COMPETITION PLANNER
+// BEGIN CHRISTMAS EARNINGS PREVIEW
+// Pure demonstration model. Not connected to live evidence, enrolment, or payouts.
+function fsCtEarningsPreview(input){
+ if(!input||!Array.isArray(input.roster)||input.roster.length>100||!Array.isArray(input.events)||input.events.length>10000||!Array.isArray(input.prices)||input.prices.length>3000||!Number.isSafeInteger(input.from)||!Number.isSafeInteger(input.to)||input.from>=input.to||typeof input.priceVersion!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(input.priceVersion))return null;
+ const roster=new Map(),prices=new Map(),events=new Map();
+ for(const member of input.roster){
+  if(!Number.isSafeInteger(member?.id)||member.id<=0||roster.has(member.id)||typeof member.eligible!=='boolean'||typeof member.consent!=='boolean'||typeof member.complete!=='boolean')return null;
+  roster.set(member.id,{id:member.id,eligible:member.eligible,consent:member.consent,complete:member.complete,value:0,unknown:0,events:0});
+ }
+ for(const p of input.prices){
+  if(!Number.isSafeInteger(p?.id)||p.id<=0||prices.has(p.id)||!Number.isSafeInteger(p.price)||p.price<=0)return null;
+  prices.set(p.id,p.price);
+ }
+ for(const event of input.events){
+  if(typeof event?.id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(event.id)||!roster.has(event.member)||!Number.isSafeInteger(event.at)||event.at<input.from||event.at>=input.to||event.source!=='fixture'||!['reward','excluded'].includes(event.kind)||!Array.isArray(event.items)||event.items.length>50)return null;
+  const items=[],seen=new Set();
+  for(const item of event.items){
+   if(!Number.isSafeInteger(item?.id)||item.id<=0||seen.has(item.id)||!Number.isSafeInteger(item.quantity)||item.quantity<=0||item.quantity>100000)return null;
+   seen.add(item.id);items.push({id:item.id,quantity:item.quantity});
+  }
+  items.sort((a,b)=>a.id-b.id);
+  const row={id:event.id,member:event.member,at:event.at,kind:event.kind,items};
+  const old=events.get(row.id);
+  if(old&&JSON.stringify(old)!==JSON.stringify(row))return null;
+  events.set(row.id,row);
+ }
+ for(const e of events.values()){
+  const m=roster.get(e.member);
+  if(!m.eligible||!m.consent||e.kind!=='reward')continue;
+  m.events++;
+  if(!e.items.length)m.unknown++;
+  for(const item of e.items){
+   const price=prices.get(item.id),subtotal=price*item.quantity;
+   if(!Number.isSafeInteger(subtotal)||!Number.isSafeInteger(m.value+subtotal)){m.unknown++;continue;}
+   m.value+=subtotal;
+  }
+ }
+ const rows=[...roster.values()].map(m=>{
+  const status=!m.eligible?'ineligible':!m.consent?'not-enrolled':!m.complete||m.unknown?'incomplete':'complete';
+  return {id:m.id,status,value:status==='complete'?m.value:status==='incomplete'&&m.value>0?m.value:null,unknown:status==='incomplete'?m.unknown:null,events:m.eligible&&m.consent?m.events:null,rank:null};
+ });
+ const ranked=rows.filter(r=>r.status==='complete').sort((a,b)=>b.value-a.value||a.id-b.id);
+ for(let i=0;i<ranked.length;i++)ranked[i].rank=i&&ranked[i].value===ranked[i-1].value?ranked[i-1].rank:i+1;
+ return {priceVersion:input.priceVersion,rows:[...ranked,...rows.filter(r=>r.status!=='complete').sort((a,b)=>a.id-b.id)]};
+}
+function renderChristmasEarningsPreview(parent){
+ const card=make('details',null,parent,'sx-card fs-christmas-earnings-preview');make('summary','Loot earnings leaderboard (example only)',card);
+ make('p','Fictional examples, not faction members or actual earnings. A fixed common item price version is used for all entrants; no live scoring, enrolment or payments.',card,'sx-caption');
+ const base={from:1,to:100,priceVersion:'example-v1',prices:[{id:1,price:500000},{id:2,price:100000}],roster:[{id:1,eligible:true,consent:true,complete:true},{id:2,eligible:true,consent:true,complete:true},{id:3,eligible:true,consent:true,complete:false},{id:4,eligible:true,consent:false,complete:false}],events:[{id:'demo-1',member:1,at:10,source:'fixture',kind:'reward',items:[{id:1,quantity:3}]},{id:'demo-2',member:2,at:20,source:'fixture',kind:'reward',items:[{id:1,quantity:2},{id:2,quantity:1}]},{id:'demo-3',member:3,at:30,source:'fixture',kind:'reward',items:[{id:1,quantity:2},{id:3,quantity:1}]}]};
+ const result=fsCtEarningsPreview(base);
+ if(!result)return;
+ for(const row of result.rows){
+  const line=make('div',null,card,'sx-card'),top=make('div',null,line,'sx-row');
+  make('strong',(row.rank===null?'Unranked':'#'+row.rank)+' | Example '+String.fromCharCode(64+row.id),top);
+  make('strong',row.value===null?'Unknown':'$'+row.value.toLocaleString('en-GB'),top);
+  make('small',row.status==='complete'?'Complete example evidence':row.status==='incomplete'?'Partial example - not ranked':'Not enrolled - no score',line,'sx-caption');
+ }
+ make('p','Before activation: authenticated server enrolment, official reward-type evidence, verified event and war windows, fixed valuation version, complete coverage, deduplication and settlement review. Personal manual annotations never qualify.',card,'sx-caption');
+}
+// END CHRISTMAS EARNINGS PREVIEW
 // BEGIN CHRISTMAS ENROLMENT PREVIEW
 function fsChristmasConsentPreview(raw){
  const scoring=raw?.scoring===true;
@@ -12402,6 +12463,7 @@ function renderChristmasEnrolmentPreview(parent,me,fresh,canManage=false){
  card.style.cssText='display:grid;gap:8px;border:1px solid #477e70;padding:12px';
  make('h3','Christmas competitions',card).style.margin='0';
  make('strong','Preview only - enrolment closed',card,'sx-warn');
+ renderChristmasEarningsPreview(card);
  make('p','No competition is being joined or scheduled. These sample controls do not save or transmit consent.',card,'sx-caption');
  const personal=fsChristmasPersonalRead(me.id,year);
  make('div',personal?fsChristmasPersonalText(personal):'Your personal event times have not been entered.',card,'sx-caption');
