@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.7.96: Add foreground-only, manual Christmas visible-loot radar preview.
+// Release 0.7.96: Add foreground-only Christmas radar preview, visible NPC markers and screen-region guidance.
 // Release 0.7.95: Prefer shared public gym, education, ranked-war and blood-log references.
 // Release 0.7.94: Surface shared medical collection diagnostics and validate stock evidence.
 // Release 0.7.93: Add shared FFScouter collection diagnostics to leadership API health.
@@ -3421,11 +3421,22 @@ function fsChristmasRadarPoint(rect,width,height){
  if(r<=l||b<=t)return null;
  return {x:(l+r)/2,y:(t+b)/2};
 }
+// Historical NPC marker convention; a colour alone does not establish identity.
+function fsChristmasRadarNpcKind(fill){
+ return typeof fill==='string'&&fill.trim().toUpperCase()==='#FA5B27'?'Possible Santa':'NPC';
+}
+function fsChristmasRadarRegion(point,width,height){
+ if(!point||![point.x,point.y,width,height].every(Number.isFinite)||width<=0||height<=0||point.x<0||point.y<0||point.x>width||point.y>height)return null;
+ const h=point.x<width/3?-1:point.x>width*2/3?1:0,v=point.y<height/3?-1:point.y>height*2/3?1:0;
+ const region=[['Upper left','Upper centre','Upper right'],['Left','Centre','Right'],['Lower left','Lower centre','Lower right']];
+ const arrows=[['\u2196','\u2191','\u2197'],['\u2190','\u2022','\u2192'],['\u2199','\u2193','\u2198']];
+ return {label:region[v+1][h+1],arrow:arrows[v+1][h+1]};
+}
 // END CHRISTMAS VISIBLE LOOT RADAR
 function renderChristmasVisibleRadar(parent,fresh){
  const card=make('section',null,parent,'sx-card fs-christmas-radar');
- make('strong','Nearby loot radar · preview',card);
- make('p','Scan the visible map manually. Current-season layout is not yet verified; results are a snapshot, not a whole-map search.',card,'sx-caption');
+ make('strong','Nearby loot radar - preview',card);
+ make('p','Scan visible gifts, chests, keys and NPCs. Directions refer to the screen, not your character. Historical marker conventions; 2026 layout not yet verified.',card,'sx-caption');
  const output=make('div','No scan yet.',card,'sx-caption');output.setAttribute('role','status');
  const marks=new Set();let timer=null,style=null;
  const clear=(message='Scan cleared. Scan again after moving.')=>{
@@ -3436,6 +3447,7 @@ function renderChristmasVisibleRadar(parent,fresh){
   document.removeEventListener('keydown',outside,true);
   window.removeEventListener('blur',lose);
   document.removeEventListener('visibilitychange',lose);
+  window.removeEventListener('resize',lose);document.removeEventListener('scroll',lose,true);
  };
  function outside(e){if(!e.composedPath().includes(card))clear();}
  function lose(){clear();}
@@ -3446,29 +3458,56 @@ function renderChristmasVisibleRadar(parent,fresh){
   if(!e.isTrusted)return;
   clear('No scan yet.');
   if(!fsChristmasRadarAllowed(fresh(),fsChristmasDisplayMode()==='event',e.isTrusted)){output.textContent='Radar available only during the confirmed event on the active page.';return;}
-  const map=document.querySelector('#christmastownroot .items-layer');
+  const town=document.querySelector('#christmastownroot'),map=town?.querySelector('.items-layer');
   if(!map){output.textContent='Map layout not recognised. No scan performed.';return;}
-  const counts=new Map();
-  for(const item of map.querySelectorAll('.ct-item')){
-   const img=item.querySelector('img');
-   if(!img||!img.getClientRects().length)continue;
-   const rect=img.getBoundingClientRect(),point=fsChristmasRadarPoint(rect,window.innerWidth,window.innerHeight);
-   if(!point||getComputedStyle(img).visibility!=='visible'||getComputedStyle(img).opacity==='0')continue;
+  const rows=[],width=window.innerWidth,height=window.innerHeight;
+  function visiblePoint(marker,owner){
+   if(!marker?.getClientRects().length)return null;
+   for(let el=marker;el;el=el.parentElement){
+    const css=getComputedStyle(el);
+    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0)return null;
+    if(el===town)break;
+   }
+   const point=fsChristmasRadarPoint(marker.getBoundingClientRect(),width,height);
+   if(!point)return null;
    const top=document.elementFromPoint(point.x,point.y);
-   if(!top||!(top===item||item.contains(top)))continue;
+   return top&&(top===owner||owner.contains(top))?point:null;
+  }
+  function record(node,kind,point,category){
+   if(!point||marks.has(node))return;
+   const region=fsChristmasRadarRegion(point,width,height);if(!region)return;
+   marks.add(node);rows.push({node,kind,region,category});
+  }
+  for(const item of map.querySelectorAll('.ct-item')){
+   const img=item.querySelector('img'),point=visiblePoint(img,item);if(!point)continue;
    let url;try{url=new URL(img.currentSrc||img.src,location.href)}catch{continue}
    if(url.origin!==location.origin)continue;
    const kind=fsChristmasVisibleLootKind(url.pathname);if(!kind)continue;
-   counts.set(kind,(counts.get(kind)||0)+1);marks.add(item);
+   record(item,kind,point,'loot');
+  }
+  for(const npc of town.querySelectorAll('.ct-user.npc')){
+   const marker=npc.querySelector('svg');if(!marker)continue;
+   const point=visiblePoint(marker,npc);if(!point)continue;
+   const kind=fsChristmasRadarNpcKind(marker.getAttribute('fill'));
+   record(npc,kind,point,kind==='Possible Santa'?'santa':'npc');
   }
   if(!fresh()){clear();return;}
-  if(!marks.size){output.textContent='No recognised unobscured loot in the current view. This does not mean the map is empty.';return;}
-  style=document.createElement('style');style.textContent='#christmastownroot .ct-item[data-fs-ct-radar-mark="1"] { outline: 3px solid #e4c65c !important; outline-offset: 2px !important; }';document.head.append(style);
-  for(const item of marks)item.setAttribute('data-fs-ct-radar-mark','1');
-  output.replaceChildren();make('strong',marks.size+' visible item'+(marks.size===1?'':'s'),output);
-  for(const [kind,count] of counts){make('div',kind+': '+count,output);}
+  if(!rows.length){output.textContent='No recognised unobscured loot or NPCs in the current view. The rest of the map is unknown.';return;}
+  style=document.createElement('style');style.textContent='#christmastownroot [data-fs-ct-radar-mark="loot"] {outline:3px solid #e4c65c!important;outline-offset:2px!important} #christmastownroot [data-fs-ct-radar-mark="santa"] {outline:3px solid #ff795f!important;outline-offset:2px!important} #christmastownroot [data-fs-ct-radar-mark="npc"] {outline:3px solid #63d8dc!important;outline-offset:2px!important}';document.head.append(style);
+  for(const row of rows)row.node.setAttribute('data-fs-ct-radar-mark',row.category);
+  output.replaceChildren();const loot=rows.filter(r=>r.category==='loot').length;
+  make('strong',loot+' visible loot / '+(rows.length-loot)+' NPC markers',output);
+  const grouped=new Map();
+  for(const row of rows){const key=row.kind+'|'+row.region.label;const entry=grouped.get(key)||{kind:row.kind,region:row.region,count:0};entry.count++;grouped.set(key,entry);}
+  for(const entry of grouped.values()){
+   const line=make('div',null,output,'sx-row');line.style.cssText='display:flex;align-items:center;gap:6px;justify-content:space-between';
+   make('span',entry.kind+(entry.count>1?' x'+entry.count:''),line);
+   make('strong',entry.region.arrow+' '+entry.region.label,line);
+  }
+  make('p','Screen regions only. Player-relative direction, map coordinates and tile distance are not verified.',output,'sx-caption');
   document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',outside,true);
   window.addEventListener('blur',lose);document.addEventListener('visibilitychange',lose);
+  window.addEventListener('resize',lose);document.addEventListener('scroll',lose,true);
   timer=setTimeout(()=>clear('Snapshot expired. Scan again.'),10000);
  });
  button('Clear scan',card,()=>clear()).style.minHeight='44px';
