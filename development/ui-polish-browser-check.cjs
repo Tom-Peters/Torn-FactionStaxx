@@ -5,6 +5,11 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require('playwright');
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const {bundle}=require('./build-ui.cjs');
+const designSource=fs.readFileSync(path.join(__dirname,'..','src','ui','design-system.js'),'utf8');
+assert.equal(bundle(designSource,src),src,'Generated design-system module must match canonical source');
+const designBlock=src.split('// BEGIN GENERATED FS DESIGN SYSTEM\n')[1].split('\n// END GENERATED FS DESIGN SYSTEM')[0];
+assert.equal(designBlock,designSource.trimEnd());
 const styles={};
 for(const m of src.matchAll(/(fsUiSkin|fsUiBeta\d+Style|fsUiTypography)\.textContent\s*(\+?=)\s*("(?:\\.|[^"\\])*")/g)){
  styles[m[1]]=(m[2]==='+='?(styles[m[1]]||''):'')+JSON.parse(m[3]);
@@ -192,7 +197,59 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await visual.locator('#factionstaxx-status-host .fs-combat-controls button[aria-pressed=false]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(36, 35, 43)');
     assert.equal(await visual.locator('#factionstaxx-status-host .fs-war-comp-rank').evaluate(n=>getComputedStyle(n).color),'rgb(255, 224, 138)');
     assert(await visual.locator('.sx-panel').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Horizontal panel overflow at '+width);
-    console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
+    // Exercise the actual bundled components with the existing shared skins and representative legacy markup.
+    // This is an isolated component fixture, not a migrated/authenticated production workspace.
+    await visual.addScriptTag({content:designBlock});
+    await visual.evaluate(()=>{
+      const root=document.getElementById('factionstaxx-root');
+      const host=document.createElement('section');host.id='fs-component-pilot';root.querySelector('.sx-panel').append(host);
+      const ds=fsCreateDesignSystem(document);ds.mount(host);ds.mount(host);
+      const state=document.createElement('output');state.id='fs-component-state';state.textContent='initial';host.append(state);
+      const change=value=>{state.textContent=String(value);};
+      host.append(ds.pageHeader('Component pilot',{onBack:()=>change('back')}));
+      host.append(ds.sectionTitle('Display'));
+      host.append(ds.navigationRow('API key source',{description:'Current Torn key',iconPath:'M3 4h18v12H3z',onClick:()=>change('open')}));
+      const toggle=ds.switchRow('War list',{checked:true,onChange:change});host.append(toggle.row);
+      host.append(ds.switchRow('Unavailable setting',{disabled:true}).row);
+      const field=ds.field('Separate key',{type:'password',placeholder:'Optional key'});host.append(field.row);
+      const select=ds.field('Mode',{value:'manual',options:[{label:'Manual',value:'manual'},{label:'Automatic',value:'auto'}],onChange:change});host.append(select.row);
+      const info=ds.disclosure('Privacy information');info.body.textContent='Complete information remains available.';host.append(info.element);
+      host.append(ds.action('Save',()=>change('saved'),{variant:'primary'}),ds.action('Remove',()=>change('removed'),{variant:'danger'}),ds.action('Cancel',()=>change('cancelled')));
+      host.append(ds.message('Unavailable evidence',{tone:'warning'}));
+      const outside=document.createElement('button');outside.id='native-control';outside.textContent='Native Torn control';document.body.append(outside);
+    });
+    const pilot=visual.locator('#fs-component-pilot');
+    assert.equal(await visual.locator('#fs-design-system-style').count(),1,'Mount is idempotent');
+    assert.equal(await pilot.getByRole('heading',{name:'Component pilot'}).count(),1);
+    await pilot.getByRole('button',{name:'Back',exact:true}).click();
+    assert.equal(await pilot.locator('output').textContent(),'back');
+    const navRow=pilot.getByRole('button',{name:'API key source',exact:true});
+    assert(await navRow.evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert.equal(await navRow.locator('svg[aria-hidden=true]').count(),1);
+    await navRow.click();assert.equal(await pilot.locator('output').textContent(),'open');
+    const toggle=pilot.getByRole('switch',{name:'War list',exact:true});
+    assert.equal(await toggle.isChecked(),true);
+    assert.equal(await toggle.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(114, 84, 181)');
+    await toggle.uncheck();assert.equal(await pilot.locator('output').textContent(),'false');
+    assert.equal(await pilot.getByRole('switch',{name:'Unavailable setting'}).isDisabled(),true);
+    const key=pilot.getByLabel('Separate key',{exact:true});
+    assert.equal(await key.getAttribute('type'),'password');
+    assert.equal(await key.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(25, 25, 31)');
+    assert(await key.evaluate(n=>n.getBoundingClientRect().height>=44));
+    await pilot.getByLabel('Mode',{exact:true}).selectOption('auto');
+    assert.equal(await pilot.locator('output').textContent(),'auto');
+    assert.equal(await pilot.getByText('Complete information remains available.').isVisible(),false);
+    await pilot.getByText('Privacy information',{exact:true}).click();
+    assert.equal(await pilot.getByText('Complete information remains available.').isVisible(),true);
+    const save=pilot.getByRole('button',{name:'Save',exact:true});
+    assert.equal(await save.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(114, 84, 181)');
+    await save.click();assert.equal(await pilot.locator('output').textContent(),'saved');
+    const remove=pilot.getByRole('button',{name:'Remove',exact:true});
+    assert.equal(await remove.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(53, 33, 42)');
+    await remove.click();assert.equal(await pilot.locator('output').textContent(),'removed');
+    assert.equal(await visual.locator('#native-control').evaluate(n=>getComputedStyle(n).getPropertyValue('--fs-ds-primary')),'');
+    assert(await visual.locator('.sx-panel').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Component pilot horizontal overflow at '+width);
+    console.log('PASS exact userscript disconnected boot, representative UI and bundled components at '+width+'px');
    }finally{await context.close();}
   }
  }finally{await browser.close();}
