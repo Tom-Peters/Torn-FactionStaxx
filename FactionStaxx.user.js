@@ -3565,6 +3565,23 @@ function fsGarlandNeighbour(i,d){
  const [dr,dc]=fsGarlandSteps[d],r=Math.floor(i/5)+dr,c=i%5+dc;
  return r>=0&&r<5&&c>=0&&c<5?r*5+c:-1;
 }
+// Independently verify the returned orientation against every recorded endpoint and shared edge.
+function fsGarlandVerify(tiles,ends,rotations){
+ if(!Array.isArray(tiles)||tiles.length!==25||!Array.isArray(ends)||ends.length!==2||!Array.isArray(rotations)||rotations.length!==25)return false;
+ const masks=tiles.map((tile,i)=>Object.hasOwn(fsGarlandTiles,tile?.kind)&&Number.isInteger(rotations[i])?fsGarlandTiles[tile.kind][rotations[i]]:undefined);
+ if(masks.some(mask=>mask===undefined))return false;
+ const endpoint=new Set();
+ for(const e of ends){
+  if(!e||!Number.isInteger(e.cell)||e.cell<0||e.cell>=25||!Number.isInteger(e.side)||e.side<0||e.side>3||!masks[e.cell])return false;
+  const j=fsGarlandNeighbour(e.cell,e.side),key=e.cell+':'+e.side;
+  if(endpoint.has(key)||(j>=0&&masks[j]))return false;
+  endpoint.add(key);
+ }
+ return masks.every((mask,i)=>fsGarlandSteps.every((step,d)=>{
+  const j=fsGarlandNeighbour(i,d),edge=Boolean(mask&step[2]);
+  return j>=0&&masks[j]&&mask?edge===Boolean(masks[j]&step[3]):edge===endpoint.has(i+':'+d);
+ }));
+}
 function fsGarlandSolve(tiles,ends,budget=25000){
  const invalid=()=>({state:'invalid',rotations:[]});
  if(!Array.isArray(tiles)||tiles.length!==25||!Array.isArray(ends)||ends.length!==2||!Number.isSafeInteger(budget)||budget<1||budget>100000)return invalid();
@@ -3612,6 +3629,7 @@ function fsGarlandSolve(tiles,ends,budget=25000){
  }
  const rotations=search(domains);
  if(!rotations)return {state:limited?'limit':'no-match',rotations:[]};
+ if(!fsGarlandVerify(tiles,ends,rotations))return {state:'no-match',rotations:[]};
  return {state:'matched',rotations,clicks:rotations.map((rot,i)=>(rot-tiles[i].rotation+fsGarlandTiles[tiles[i].kind].length)%fsGarlandTiles[tiles[i].kind].length)};
 }
 // END CHRISTMAS MANUAL GARLAND
@@ -3650,8 +3668,15 @@ function renderChristmasGarland(parent,active){
   const moves=result.clicks.reduce((a,b)=>a+b,0);
   make('strong',moves?moves+' clockwise rotations suggested':'No rotations needed for edge matching',output);
   const map=make('div',null,output);map.style.cssText='display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px';
-  result.clicks.forEach((n,i)=>{const node=make('span',tiles[i].kind==='empty'?'-':n?String(n):'0',map);node.style.cssText='padding:8px 0;text-align:center;border-radius:4px;'+(n?'background:#f5d76e;color:#211a08;font-weight:bold':'border:1px solid #64748b');node.setAttribute('aria-label','Row '+(Math.floor(i/5)+1)+', column '+(i%5+1)+': '+n+' clockwise rotations');if(n)cells[i].style.outline='2px solid #f5d76e';});
-  make('p','Yellow tiles need the shown number of clockwise turns. Zero means unchanged. This is an edge-matching candidate, not a verified game win.',output,'sx-caption');
+  result.clicks.forEach((n,i)=>{
+   const tile=tiles[i],target=options.findIndex(o=>o[0]===tile.kind&&o[1]===result.rotations[i]);
+   const node=make('div',null,map);node.style.cssText='display:grid;gap:2px;justify-items:center;min-width:0;padding:6px 1px;border-radius:4px;'+(n?'background:#f5d76e;color:#211a08;font-weight:bold':'border:1px solid #64748b');
+   const symbol=make('span',glyphs[target]||'-',node);symbol.style.cssText='font-size:22px;line-height:1';
+   make('small',tile.kind==='empty'?'-':n?'Turn '+n:'Keep',node).style.fontSize='10px';
+   node.setAttribute('aria-label','Row '+(Math.floor(i/5)+1)+', column '+(i%5+1)+': '+(options[target]?.[2]||'Empty')+', '+n+' clockwise rotations');
+   if(n)cells[i].style.outline='2px solid #f5d76e';
+  });
+  make('p','Yellow tiles need the shown number of clockwise turns. Each symbol shows the target orientation. Keep means unchanged. This is an edge-matching candidate, not a verified game win.',output,'sx-caption');
  }).style.minHeight='44px';
  button('Reset grid',detail,()=>{if(!active())return;for(const c of cells)c.value='0';for(const e of inputs){e.cell.value='';e.side.value='';}invalidate();}).style.minHeight='44px';
  return detail;
