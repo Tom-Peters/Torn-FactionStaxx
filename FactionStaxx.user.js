@@ -4250,14 +4250,31 @@ function fsCtCatalogueAddRoute(raw,row,year,now){
  const draft={map:old?.map??row.map,axis:row.axis,targets:old?old.targets+'\n'+target:target,completed:old?.completed??[]};
  return fsCtRoutePlans({year,maps:[...data.maps.filter(p=>p!==old),draft]},year);
 }
+function fsCtCatalogueReviewView(data,now,query='',filter='all'){
+ if(!data||!Array.isArray(data.locations)||!Number.isFinite(now)||Math.abs(now)>8640000000000000)return null;
+ const q=typeof query==='string'?query.trim().toLowerCase().slice(0,80):'';
+ const modes=['unchecked','checked','outdated','mismatch'],mode=['all','needs-review',...modes].includes(filter)?filter:'all';
+ const counts={unchecked:0,checked:0,outdated:0,mismatch:0},rows=[];
+ for(const row of data.locations){
+  const state=fsCtCatalogueReviewStatus(row,now);counts[state]++;
+  if((!q||[row.map,row.name,row.x+', '+row.y,row.source,row.category].join(' ').toLowerCase().includes(q))&&(mode==='all'||mode==='needs-review'&&state!=='checked'||mode===state))rows.push({row,state});
+ }
+ const order=['outdated','mismatch','unchecked','checked'];
+ rows.sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||fsCtCatalogueIdentity(a.row).localeCompare(fsCtCatalogueIdentity(b.row)));
+ return {total:data.locations.length,counts,rows};
+}
 function renderChristmasCoordinateCatalogue(parent,active,member,year){
  const key='factionstaxx-christmas-coordinate-catalogue-v1:'+member+':'+year;
  const card=make('details',null,parent,'sx-card');make('summary','Coordinate catalogue import (preview)',card);
  make('p','Paste structured location references from a source you are allowed to use. All imported records remain unverified, even if their input claims verification. No automatic source fetch, map lookup, route import or game movement. Source labels are self-reported, not authenticated.',card,'sx-caption');
  const input=make('textarea',null,card);input.rows=5;input.maxLength=150000;input.setAttribute('aria-label','Coordinate catalogue JSON');input.style.cssText='width:100%;box-sizing:border-box';
  const note=make('p',null,card,'sx-caption');note.setAttribute('role','status');
- const preview=make('div',null,card),saved=make('div',null,card);
- const search=make('input',null,card);search.type='search';search.maxLength=80;search.placeholder='Find imported map or location';search.setAttribute('aria-label','Search imported coordinates');
+ const preview=make('div',null,card);
+ const search=make('input',null,card);search.type='search';search.maxLength=80;search.placeholder='Find map, location or source';search.setAttribute('aria-label','Search imported coordinates');search.style.cssText='width:100%;min-height:44px';
+ const filter=make('select',null,card);filter.setAttribute('aria-label','Personal coordinate review status');filter.style.cssText='width:100%;min-height:44px';
+ for(const [id,label] of [['all','All references'],['needs-review','Needs personal review'],['outdated','Outdated personal checks'],['mismatch','Reported mismatches'],['unchecked','Not personally checked'],['checked','Recently checked (personal)']]){const option=make('option',label,filter);option.value=id;}
+ const saved=make('div',null,card);
+ let limit=30;
  const current=()=>active()&&verified?.id===member&&fsSeasonalContext().event.year===year;
  const canReview=()=>current()&&fsCtCatalogueReviewAllowed(fsSeasonalContext().event,year,Date.now());
  const routeKey='factionstaxx-christmas-map-routes-v1:'+member+':'+year;
@@ -4268,18 +4285,22 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
  let pending=null;
  function invalidate(){pending=null;preview.replaceChildren();apply.disabled=true;}
  function draw(){
-  const data=read(),q=search.value.trim().toLowerCase();saved.replaceChildren();
-  make('strong',data?data.locations.length+' imported references | All unverified':'Saved catalogue unavailable',saved);
-  const rows=(data?.locations||[]).filter(row=>!q||(row.map+' '+row.name+' '+row.x+', '+row.y).toLowerCase().includes(q));
-  make('p',rows.length+' matching; showing up to 30. Narrow search to find others.',saved,'sx-caption');
-  for(const row of rows.slice(0,30)){
+  const data=read(),view=fsCtCatalogueReviewView(data,Date.now(),search.value,filter.value);saved.replaceChildren();
+  make('strong',view?view.total+' imported references | All unverified':'Saved catalogue unavailable',saved);
+  if(!view)return;
+  const counts=view.counts;
+  make('p',counts.checked+' recently checked | '+counts.outdated+' outdated | '+counts.mismatch+' mismatches | '+counts.unchecked+' unchecked (personal reports)',saved,'sx-caption');
+  make('p','Showing '+Math.min(limit,view.rows.length)+' of '+view.rows.length+' matching references.',saved,'sx-caption');
+  if(!view.rows.length)make('p','No references match these filters.',saved,'sx-caption');
+  for(const {row,state} of view.rows.slice(0,limit)){
    const line=make('div',null,saved,'sx-card');make('strong',row.map+' | '+row.name,line);
    make('p',row.x+', '+row.y+' | Y '+row.axis+' | '+row.category,line,'sx-caption');
    make('small','Unverified | '+row.observed+' | Source: '+row.source,line,'sx-caption');
-   const state=fsCtCatalogueReviewStatus(row,Date.now());
-   make('p',({unchecked:'Not personally checked',checked:'Personally checked (self-reported)',outdated:'Personal check outdated',mismatch:'Personal mismatch reported'})[state]+(row.review?' | '+row.review.day+' TCT':''),line,'sx-caption');
+   const reviewLabel=make('p',({unchecked:'Not personally checked',checked:'Personally checked (self-reported)',outdated:'Personal check outdated',mismatch:'Personal mismatch reported'})[state]+(row.review?' | '+row.review.day+' TCT':''),line,'sx-caption');
+   reviewLabel.style.cssText='border-left:3px solid '+({unchecked:'#94a3b8',checked:'#86efac',outdated:'#fcd34d',mismatch:'#fca5a5'})[state]+';padding-left:6px';
+   const reviewActions=make('div',null,line);reviewActions.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px';
    for(const [decision,label] of [['checked','Mark personally checked'],['mismatch','Report mismatch']]){
-    const b=button(label,line,e=>{
+    const b=button(label,reviewActions,e=>{
      if(!e.isTrusted||!canReview())return;
      const before=read(),stored=before?.locations.find(x=>fsCtCatalogueIdentity(x)===fsCtCatalogueIdentity(row));
      if(!stored||JSON.stringify(stored)!==JSON.stringify(row)){invalidate();draw();note.textContent='Reference changed. Review again.';return;}
@@ -4288,7 +4309,7 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
      const day=new Date().toISOString().slice(0,10),next=fsCtCatalogue({version:1,year,locations:before.locations.map(x=>fsCtCatalogueIdentity(x)===fsCtCatalogueIdentity(row)?{...x,review:{decision,day}}:x)},year,Date.now(),true);
      if(!next)return;
      try{localStorage.setItem(key,JSON.stringify(next));invalidate();draw();note.textContent='Personal review saved locally; source remains unverified.';}catch{note.textContent='Unable to save review.';}
-    });b.style.minHeight='44px';b.disabled=!canReview();
+    });b.style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';b.disabled=!canReview();
    }
    const add=button('Add checked point to saved route',line,e=>{
     if(!e.isTrusted||!canReview())return;
@@ -4301,6 +4322,7 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
     try{localStorage.setItem(routeKey,JSON.stringify(next));note.textContent='Checkpoint added. Reopen the saved route planner to review it.';}catch{note.textContent='Unable to add checkpoint.';}
    });add.style.minHeight='44px';add.disabled=!canReview()||state!=='checked';
   }
+  if(view.rows.length>limit)button('Show more references',saved,()=>{if(current()){limit=Math.min(200,limit+30);draw();}}).style.minHeight='44px';
  }
  button('Show JSON template',card,e=>{
   if(!e.isTrusted||!current())return;
@@ -4329,7 +4351,7 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
   if(!plan||!plan.added.length)return;
   try{localStorage.setItem(key,JSON.stringify(plan.merged));invalidate();draw();note.textContent=plan.added.length+' unverified references saved. Existing references preserved.';}catch{note.textContent='Unable to save catalogue.';}
  });apply.style.minHeight='44px';apply.disabled=true;
- input.addEventListener('input',invalidate);search.oninput=()=>{if(current())draw();};card.addEventListener('toggle',()=>{if(current()&&card.open){invalidate();draw();}});draw();
+ input.addEventListener('input',invalidate);const refilter=()=>{if(current()){limit=30;draw();}};search.oninput=refilter;filter.onchange=refilter;card.addEventListener('toggle',()=>{if(current()&&card.open){invalidate();draw();}});draw();
 }
 // END CHRISTMAS COORDINATE CATALOGUE
 // BEGIN CHRISTMAS READINESS
