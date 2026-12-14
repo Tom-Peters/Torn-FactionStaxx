@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
 const a=src.indexOf('// BEGIN CHRISTMAS RADAR FILTERS'),b=src.indexOf('// END CHRISTMAS RADAR FILTERS');
 assert.ok(a>=0&&b>a);
-const {prefs,group,filter}=new Function(src.slice(a,b)+'\nreturn {prefs:fsCtRadarPrefs,group:fsCtRadarGroup,filter:fsCtRadarFilter};')();
+const {prefs,group,filter,summary}=new Function(src.slice(a,b)+'\nreturn {prefs:fsCtRadarPrefs,group:fsCtRadarGroup,filter:fsCtRadarFilter,summary:fsCtRadarSummary};')();
 const row=(kind,label='Left')=>({kind,region:{label}});
 test('defaults include existing marker groups and notices are opt-in',()=>{
  assert.deepEqual(prefs(null),{groups:{gifts:true,chests:true,keys:true,santa:true,npc:true},priority:'none',notice:false});
@@ -46,4 +46,35 @@ test('radar puts explicit scan and clear actions before the results and collapse
  assert.match(ui,/if\(settingsOnly\)\{settings.open=true;return clear;\}/);
  assert.match(ui,/make\('button','Scan visible loot',actions\)/);
  assert.match(ui,/button\('Clear scan',actions,\(\)=>clear\(\)\)/);
+});
+
+test('radar summary groups loot types and counts repeated screen regions without changing input',()=>{
+ const rows=[row('Gold chest','Left'),row('Gold chest','Right'),row('Silver chest','Centre'),row('Gold chest','Left'),row('Gold key','Right')];
+ const before=JSON.stringify(rows),groups=summary(rows,{});
+ assert.deepEqual(groups.map(g=>[g.key,g.count]),[['chests',4],['keys',1]]);
+ assert.deepEqual(groups[0].kinds.map(k=>[k.kind,k.count]),[['Gold chest',3],['Silver chest',1]]);
+ assert.deepEqual(groups[0].kinds[0].regions.map(r=>[r.label,r.count]),[['Left',2],['Right',1]]);
+ assert.equal(JSON.stringify(rows),before);
+});
+test('priority category comes first, with counts only for enabled matching groups',()=>{
+ const rows=[row('Gold chest'),row('NPC'),row('Gold key'),row('Possible Santa'),row('Gift / other item'),row('Unrecognised')];
+ const groups=summary(rows,{groups:{npc:false,gifts:false},priority:'keys'});
+ assert.deepEqual(groups.map(g=>[g.key,g.priority,g.count]),[['keys',true,1],['chests',false,1],['santa',false,1]]);
+ assert.deepEqual(summary([],{priority:'keys'}),[]);
+ assert.deepEqual(summary(rows,{groups:{gifts:false,chests:false,keys:false,santa:false,npc:false}}),[]);
+});
+test('unknown chest and key types retain uncertainty and screen arrows are preserved',()=>{
+ const groups=summary([{kind:'Unknown chest',region:{label:'Upper right',arrow:'NE'}},{kind:'Unknown key',region:{label:'Lower left',arrow:'SW'}}],{});
+ assert.equal(groups[0].kinds[0].kind,'Unknown chest');
+ assert.deepEqual(groups[0].kinds[0].regions,[{label:'Upper right',arrow:'NE',count:1}]);
+ assert.equal(groups[1].kinds[0].kind,'Unknown key');
+ assert.deepEqual(groups[1].kinds[0].regions,[{label:'Lower left',arrow:'SW',count:1}]);
+});
+test('radar presents filtered snapshot counts and textual priority without new game observation',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasVisibleRadar('),src.indexOf('// BEGIN CHRISTMAS MANUAL WORD GAMES'));
+ assert.match(ui,/fsCtRadarSummary\(filtered.rows,prefs\)/);
+ assert.match(ui,/String\(group.count\)\+\(group.priority\?' \| Priority':''\)/);
+ assert.match(ui,/region.arrow\+' '\+region.label/);
+ assert.match(ui,/Screen regions only. Player-relative direction, map coordinates and tile distance are not verified/);
+ assert.doesNotMatch(src.slice(src.indexOf('function fsCtRadarSummary('),b),/\b(?:document|window|fetch|localStorage|setTimeout)\b/);
 });
