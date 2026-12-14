@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43,44,45,46,47,48,49],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43,44,45,46,47,48,49,50],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -477,10 +477,24 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      assert(await flatPanel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Home overview overflow at '+pixels);
     }
     // The directory retains links and group headings, without a card for each group.
-    await adaptive.locator('.fs-ui-nav').evaluate(n=>n.insertAdjacentHTML('beforeend','<section class="fs-ui-overlay"><div class="fs-ui-directory-grid fs-ui-flat-directory"><section class="fs-ui-directory-group"><h4>Events</h4><div class="fs-ui-directory-links"><button class="fs-ui-category-link">Christmas Town</button><button class="fs-ui-category-link" aria-current="page">Competitions</button></div></section></div></section>'));
+    await adaptive.locator('.fs-ui-nav').evaluate(n=>n.insertAdjacentHTML('beforeend','<section class="fs-ui-overlay fs-ui-tool-directory sx-card"><div class="sx-row fs-ui-overlay-head"><strong>All tools</strong><button>Close</button></div><p class="fs-ui-directory-context"><span>Current workspace</span><strong>Command Centre</strong></p><input type="search" class="fs-ui-directory-search" aria-label="Search FactionStaxx"><div class="fs-ui-directory-grid fs-ui-flat-directory"><section class="fs-ui-directory-group"><h4>Events</h4><div class="fs-ui-directory-links"><button class="fs-ui-category-link">Christmas Town</button><button class="fs-ui-category-link" aria-current="page">Competitions</button></div></section></div></section>'));
     assert.equal(await adaptive.locator('.fs-ui-flat-directory .fs-ui-directory-group').evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
     assert.equal(await adaptive.locator('.fs-ui-flat-directory [aria-current=page]').innerText(),'Competitions');
     assert(await adaptive.locator('.fs-ui-flat-directory button').evaluateAll(nodes=>nodes.every(n=>n.getBoundingClientRect().height>=44)));
+    const directoryOverlay=adaptive.locator('.fs-ui-tool-directory');
+    assert.equal(await directoryOverlay.evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+    assert.equal(await directoryOverlay.evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
+    assert(await directoryOverlay.locator('.fs-ui-overlay-head>button').evaluate(n=>n.getBoundingClientRect().height>=44));
+    await directoryOverlay.evaluate(n=>{n.querySelector('.fs-ui-flat-directory').remove();n.insertAdjacentHTML('beforeend','<div class="fs-ui-directory-results"><button class="fs-ui-result" aria-current="page"><strong>Member activity and historical contribution</strong><small>Members / Current workspace</small></button><button class="fs-ui-result"><strong>Training</strong><small>Activity / Tool</small></button><button class="fs-ui-result" hidden>Restricted result</button></div>')});
+    for(const pixels of [320,390,1040]){
+     await flatPanel.evaluate((n,w)=>n.style.width=w+'px',pixels);
+     assert.equal(await directoryOverlay.locator('.fs-ui-result[hidden]').isVisible(),false);
+     const currentResult=directoryOverlay.locator('.fs-ui-result[aria-current=page]');
+     assert.equal(await currentResult.locator('strong').evaluate(n=>getComputedStyle(n).gridColumn),'1');
+     assert(await currentResult.evaluate(n=>{const c=getComputedStyle(n,'::after');return c.borderTopStyle==='solid'&&parseFloat(c.borderTopWidth)>=1&&c.gridColumn==='2';}));
+     assert(await currentResult.evaluate(n=>n.getBoundingClientRect().height>=44));
+     assert(await directoryOverlay.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Directory overflow at '+pixels);
+    }
     // War navigation uses the approved flat language without losing direct or secondary destinations.
     await adaptive.locator('.fs-ui-overlay').evaluate(n=>n.remove());
     await adaptive.locator('.fs-feature-body').evaluate(n=>n.innerHTML='<nav class="fs-war-workspace-nav fs-war-flat-nav" aria-label="War workspace"><div class="fs-war-workspace-phase"><div class="fs-war-phase-eyebrow">War room</div><h2 style="color:#ef4444">Ranked war</h2><p class="fs-war-opponent">vs Example faction</p></div><div class="fs-war-main-tabs" data-lead-war="true" role="group" aria-label="War workspace sections" style="display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important"><button aria-current="page" aria-pressed="true">My war</button><button>Command</button><button>Enemies</button><button>Contribution</button><button>War comps</button><button>Targets</button><button>Attendance</button><button>Matchups</button></div><details class="fs-war-more"><summary>More tools</summary><div class="fs-war-more-list"><section class="fs-war-more-group"><strong>Intelligence</strong><div class="fs-war-more-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr))"><button>Scouting</button><button>Tactical windows</button></div></section></div></details><div class="fs-war-sub-tabs" hidden><button>Hidden view</button></div></nav><section class="fs-war-view fs-war-flat-view"><section class="sx-card fs-war-enemy-roster"><h3>Enemy intelligence</h3><p>Evidence unavailable</p></section></section>');
