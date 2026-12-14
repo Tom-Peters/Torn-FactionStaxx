@@ -5100,7 +5100,8 @@ function renderSeasonalSessions(parent,fresh){
  const inputs={map,minutes,presents,chests,bucks,coupons,value,cost};
  function drawShortcuts(){
   shortcuts.replaceChildren();
-  const recent=fsCtRecentMaps(read(sessionsKey,[]));
+  const raw=read(sessionsKey,[]),recent=fsCtRecentMaps(raw),defaults=fsCtJournalFilter(raw,'all','')[0];
+  if(defaults&&!editing)button('Reuse last map & duration ('+defaults.map+' | '+defaults.minutes+'m)',shortcuts,()=>{if(fresh()&&!editing){map.value=defaults.map;minutes.value=String(defaults.minutes);}}).style.cssText='min-height:44px;white-space:normal;overflow-wrap:anywhere';
   if(recent.length){
    make('small','Recent maps',shortcuts,'sx-caption');
    const choices=make('div',null,shortcuts);choices.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
