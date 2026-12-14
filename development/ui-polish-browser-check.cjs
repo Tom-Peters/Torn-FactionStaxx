@@ -279,7 +279,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert(await related.locator('button').evaluate(n=>n.getBoundingClientRect().height>=36));
     assert.equal(await visual.locator('.fs-ui-related-strip[hidden]').isVisible(),false);
     assert.equal(await related.locator('button').evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
-    assert.equal(await related.locator('button').evaluate(n=>getComputedStyle(n,'::after').borderTopWidth),'1.5px');
+    assert(await related.locator('button').evaluate(n=>{const c=getComputedStyle(n,'::after');return c.borderTopStyle==='solid'&&parseFloat(c.borderTopWidth)>=1&&parseFloat(c.borderRightWidth)>=1;}),'Related chevron remains visible across device pixel ratios');
     assert(await related.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Related links must fit at '+width);
     await related.evaluate(n=>n.insertAdjacentHTML('beforeend','<button class="fs-ui-related-link" hidden>Restricted context</button>'));
     assert.equal(await related.locator('[hidden]').isVisible(),false);
