@@ -30,3 +30,31 @@ test('preferences are account and year scoped; disabled tools are hidden and act
  for(const key of ['word','hang'])assert.ok(src.includes("if(!active()||!enabled('"+key+"'))return;"));
  assert.doesNotMatch(ui,/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest|setInterval)\s*\(/);
 });
+
+const gameMenu=new Function(src.slice(a,b)+'return fsChristmasGameMenu')();
+test('helper menu counts only explicit opt-ins and preserves game order',()=>{
+ assert.deepEqual(gameMenu(null),{enabled:0,total:7,labels:[]});
+ assert.deepEqual(gameMenu({word:true,wreath:true,hang:'true'}),{enabled:2,total:7,labels:['Word Fixer','Christmas Wreath']});
+ assert.equal(gameMenu({unknown:true}).enabled,0);
+ assert.equal(gameMenu(Object.fromEntries(defs.map(([key])=>[key,true]))).enabled,7);
+});
+test('basic navigation stays separate and enabled games have responsive shortcuts and focus',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasManualAssistant('),src.indexOf('let fsChristmasOverlay=null'));
+ assert.ok(ui.includes('button(label,key?gameNav:basicNav'));
+ assert.ok(ui.includes('gameEmpty.hidden=menu.enabled>0'));
+ assert.ok(ui.includes('gameNav.hidden=menu.enabled===0'));
+ assert.ok(ui.includes('settingsTitle.focus({preventScroll:true})'));
+ assert.ok(ui.includes("detail.querySelector('summary')?.focus({preventScroll:true})"));
+ assert.ok(ui.includes("b.classList.toggle('sx-primary',on)"));
+});
+test('word and hangman suggestions are invalidated on editing, disabling and closing',()=>{
+ const words=src.slice(src.indexOf('function renderChristmasWordGames('),src.indexOf('// BEGIN CHRISTMAS MANUAL GARLAND'));
+ const ui=src.slice(src.indexOf('function renderChristmasManualAssistant('),src.indexOf('let fsChristmasOverlay=null'));
+ assert.ok(words.includes("input.addEventListener('input',()=>{output.replaceChildren();})"));
+ assert.ok(words.includes('clearOnEdit([letters,wordExtra],wordOut)'));
+ assert.ok(words.includes('clearOnEdit([pattern,misses,hangExtra],hangOut)'));
+ assert.ok(ui.includes("['Word Fixer',games.word,'word',games.clearWord]"));
+ assert.ok(ui.includes("['Hangman',games.hang,'hang',games.clearHang]"));
+ assert.ok(ui.includes('if(!detail.open)clear?.()'));
+ assert.ok(ui.includes('games.clearWord();games.clearHang();typo.clear()'));
+});
