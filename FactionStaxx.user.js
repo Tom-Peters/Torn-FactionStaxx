@@ -3495,14 +3495,14 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
   make('p','Scan visible gifts, chests, keys and NPCs. Directions refer to the screen, not your character. Historical marker conventions; 2026 layout not yet verified.',card,'sx-caption');
  }
  const actions=settingsOnly?null:make('div',null,card,'sx-row');
- if(actions)actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';
- const output=make('div','No scan yet.',card,'sx-caption');output.setAttribute('role','status');output.hidden=settingsOnly;
+ if(actions){actions.classList.add('fs-ct-radar-actions');actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';}
+ const output=make('div','No scan yet.',card,'sx-caption');output.classList.add('fs-ct-radar-results');output.setAttribute('role','status');output.hidden=settingsOnly;
  const marks=new Set();let timer=null,style=null,observer=null;
  const member=verified?.id,year=fsSeasonalContext().event.year,prefKey='factionstaxx-christmas-radar-prefs-v1:'+member+':'+year;
  const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
  const readPrefs=()=>{try{return fsCtRadarPrefs(JSON.parse(localStorage.getItem(prefKey)||'null'));}catch{return fsCtRadarPrefs(null);}};
  let prefs=readPrefs();
- const settings=make('details',null,card,'sx-card');settings.dataset.ctToolDestination='radar';make('summary','Radar filters & priorities',settings);
+ const settings=make('details',null,card,'sx-card');settings.classList.add('fs-ct-radar-settings');settings.dataset.ctToolDestination='radar';make('summary','Radar filters & priorities',settings);
  make('p','Choose what appears in your next manual scan. Priorities affect display order only, not loot value or travel distance.',settings,'sx-caption');
  const checks=new Map();
  for(const [key,label] of fsCtRadarGroups){
@@ -3596,15 +3596,15 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
   if(filtered.hidden)make('p',filtered.hidden+' recognised visible markers excluded by filters.',output,'sx-caption');
   if(prefs.notice&&filtered.priorityCount){const label=fsCtRadarGroups.find(([key])=>key===prefs.priority)[1];make('p','Priority match: '+filtered.priorityCount+' '+label+' in this scan.',output,'sx-good');}
   const palette=fsCtRadarPalette,screen=fsCtRadarScreenSummary(filtered.rows,prefs);
-  const legend=make('div',null,output);legend.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:4px;margin:6px 0';
+  const legend=make('div',null,output);legend.classList.add('fs-ct-radar-legend');legend.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:4px;margin:6px 0';
   legend.setAttribute('aria-label','Matching visible marker categories');legend.setAttribute('role','group');
   for(const category of screen.categories){
    const chip=make('div',null,legend);chip.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px;padding:4px 5px;border:1px solid var(--sx-action);border-left:3px solid '+palette[category.key]+';border-radius:6px;min-width:0';
    const label=make('span',category.label+(category.priority?' (priority)':''),chip);label.style.overflowWrap='anywhere';make('strong',String(category.count),chip);
   }
-  const screenGrid=make('div',null,output);screenGrid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:4px 0';
-  screenGrid.setAttribute('role','group');screenGrid.setAttribute('aria-label','Counts in nine screen regions, not a map');
   make('small','Current screen snapshot (0 = no matching recognised markers)',output,'sx-caption');
+  const screenGrid=make('div',null,output);screenGrid.classList.add('fs-ct-radar-screen');screenGrid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:4px 0';
+  screenGrid.setAttribute('role','group');screenGrid.setAttribute('aria-label','Counts in nine screen regions, not a map');
   for(const cell of screen.cells){
    const tile=make('div',null,screenGrid);tile.style.cssText='min-width:0;padding:3px 2px;text-align:center;border:1px solid '+(cell.priorityCount?palette[prefs.priority]:'var(--sx-action)')+';border-radius:5px;'+(cell.count?'background:var(--sx-action);':'');
    make('small',cell.label,tile).style.cssText='display:block;overflow-wrap:anywhere';
@@ -18863,6 +18863,31 @@ fsUiTypography.textContent+=`/* Manual chest, key and map tools: presentation on
 #factionstaxx-root .fs-christmas-manual :is(.fs-ct-chest-panel,.fs-ct-key-panel,.fs-ct-location-panel) :is(button,input,select,textarea,summary):focus-visible{outline:2px solid #86efac;outline-offset:1px}
 `;
 // END CHRISTMAS MANUAL TOOLS POLISH
+// BEGIN CHRISTMAS RADAR UI POLISH
+fsUiTypography.textContent+=`/* Christmas radar: responsive presentation of the existing manual snapshot. */
+#factionstaxx-root .fs-christmas-radar{min-width:0;box-sizing:border-box;border-radius:9px!important;padding:8px!important}
+#factionstaxx-root .fs-christmas-radar>strong{font-size:14px;line-height:1.35}
+#factionstaxx-root .fs-christmas-radar>p.sx-caption{line-height:1.4;margin:4px 0 8px}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-actions{gap:6px!important;min-width:0;margin:5px 0}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-actions>button{min-height:44px!important;min-width:0;white-space:normal;overflow-wrap:anywhere;border-radius:8px!important}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-results{min-width:0;overflow-wrap:anywhere;line-height:1.4;padding:6px 0}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-results>strong{font-size:14px;font-variant-numeric:tabular-nums}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-results>p{margin:4px 0}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-results>p.sx-good{font-weight:700;border-left:3px solid #86efac;padding:4px 6px;border-radius:4px}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-legend{grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr))!important;gap:5px!important}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-legend>div{min-width:0;font-size:12px;line-height:1.3}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-screen>div{min-width:0;min-height:44px;box-sizing:border-box;font-variant-numeric:tabular-nums}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-screen>div>strong{font-size:15px}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-screen>div>small{font-size:11px;line-height:1.25}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-results>section{gap:4px!important;padding:6px 0!important}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings{min-width:0;padding:6px 8px!important;margin:4px 0!important;border-radius:8px!important}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings>summary{font-weight:700;min-height:44px;align-content:center}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings>label{box-sizing:border-box;gap:6px!important;min-width:0}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings>label>input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:#4ade80}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings select{min-height:44px;min-width:0;max-width:100%}
+#factionstaxx-root .fs-christmas-radar :is(button,input,select,summary):focus-visible{outline:2px solid #86efac;outline-offset:1px}
+`;
+// END CHRISTMAS RADAR UI POLISH
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void fsCacheStorage.init();void resumeOrRecognize();
 window.addEventListener('pagehide',()=>{fsApiHistory.flush();void fsCacheStorage.flush();});
