@@ -3135,9 +3135,9 @@ function renderSeasonalGlobes(parent,fresh){
  const card=make('section',null,parent,'sx-card fs-seasonal-globes');
  card.style.cssText='border:1px solid #477e70;border-radius:12px;padding:12px;margin:8px 0;display:grid;gap:8px';
  make('h3','Snow globe collection',card).style.margin='0';
- const stats=make('div',null,card,'sx-number');
+ const stats=make('div',null,card,'sx-number');stats.classList.add('fs-ct-globe-total');
  const progress=make('progress',null,card);progress.max=fsGlobeCatalog.length;progress.style.cssText='width:100%;height:10px;accent-color:#4ade80';progress.setAttribute('aria-label','Documented snow globes collected');
- const recommendation=make('p',null,card,'sx-caption');const resume=make('div',null,card);resume.style.cssText='display:grid;gap:5px';
+ const recommendation=make('p',null,card,'sx-caption');const resume=make('div',null,card);resume.classList.add('fs-ct-globe-resume');resume.style.cssText='display:grid;gap:5px';
  const hint=make('p','Historical guides, not verified 2026 routes. Check current map availability before following a guide.',card,'sx-caption');
  const index=make('a','Open community guide index',card);index.href='https://www.torn.com/forums.php?p=threads&t=16439440';index.target='_blank';index.rel='noopener noreferrer';
  const mapNotes=make('details',null,card,'fs-ct-compact-notes');make('summary','Historical map availability',mapNotes);make('p','Torn Wiki reports that discontinued map globes may instead be rare Santa gifts. Do not assume unavailable maps can be entered.',mapNotes,'sx-caption');
@@ -3253,7 +3253,7 @@ function renderSeasonalOrnaments(parent,fresh){
  const card=make('details',null,parent,'sx-card fs-seasonal-ornaments');
  card.style.cssText='border:1px solid #477e70;border-radius:12px;padding:12px;margin:8px 0';
  make('summary','Ornaments & Christmas Bucks',card).style.cssText='font-weight:750;font-size:17px';
- const metrics=make('div',null,card,'sx-grid');
+ const metrics=make('div',null,card,'sx-grid');metrics.classList.add('fs-ct-collection-metrics');
  const tiles=['Tracked spawn bonus','Walking speed','Christmas Bucks','Remaining speed upgrades'].map(label=>{
   const tile=make('div',null,metrics,'sx-card');make('small',label,tile,'sx-caption');return make('strong',null,tile,'sx-number');
  });
@@ -3264,8 +3264,8 @@ function renderSeasonalOrnaments(parent,fresh){
  }
  const bucks=field('Current Bucks',state.bucks),reserve=field('Keep in reserve',state.reserve);
  const result=make('p',null,card,'sx-status');
- const plan=make('div',null,card);plan.style.cssText='display:grid;gap:5px';
- const roadmap=make('section',null,card,'sx-card');make('h4','Your collection roadmap',roadmap).style.margin='0';const roadmapBody=make('div',null,roadmap);roadmapBody.style.cssText='display:grid;gap:5px';
+ const plan=make('div',null,card);plan.classList.add('fs-ct-budget-plan');plan.style.cssText='display:grid;gap:5px';
+ const roadmap=make('section',null,card,'sx-card');roadmap.classList.add('fs-ct-collection-roadmap');make('h4','Your collection roadmap',roadmap).style.margin='0';const roadmapBody=make('div',null,roadmap);roadmapBody.style.cssText='display:grid;gap:5px';
  const status=make('p',null,card,'sx-caption');status.setAttribute('role','status');
  function save(next){
   if(!fresh())return false;
@@ -5735,7 +5735,7 @@ function renderChristmasBackup(parent,member,year,fresh,onRestore){
 function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
  const key='factionstaxx-christmas-goals-v1:'+member+':'+year,prefix='factionstaxx-christmas-sessions-v1:'+member+':'+year;
  const read=(k,fallback)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??fallback}catch{return fallback}};
- const card=make('section',null,parent,'sx-card');make('h3','Personal Christmas goals',card).style.margin='0';
+ const card=make('section',null,parent,'sx-card');card.classList.add('fs-ct-personal-goals');make('h3','Personal Christmas goals',card).style.margin='0';
  make('p','Optional private targets. Collection totals include earlier years; journal totals cover this season only.',card,'sx-caption');
  const progress=make('div',null,card);progress.style.cssText='display:grid;gap:6px';
  const editor=make('details',null,card,'sx-card');make('summary','Set or change targets',editor);
@@ -5747,7 +5747,7 @@ function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
   for(const [id,,max] of fsChristmasGoalDefs){const v=inputs.get(id).value;if(v==='')continue;const n=fsCtInt(v,max);if(n===null){note.textContent='Use whole numbers within the field limits.';return}if(n>0)raw.targets[id]=n}
   try{localStorage.setItem(key,JSON.stringify(fsChristmasGoals(raw,year)));note.textContent='Targets saved locally.';editor.open=false;draw()}catch{note.textContent='Unable to save targets.'}
  },'sx-primary');
- const review=make('section',null,parent,'sx-card');make('h3','Season review',review).style.margin='0';
+ const review=make('section',null,parent,'sx-card');review.classList.add('fs-ct-season-review');make('h3','Season review',review).style.margin='0';
  const totals=make('div',null,review,'sx-grid'),history=make('details',null,review);const historyTitle=make('summary','Daily reward history',history),days=make('div',null,history);
  make('p','Only manually recorded days and completed sessions are shown. Missing days are unknown, not failed. Loot values are estimates, not realised profits.',review,'sx-caption');
  function draw(){
@@ -5764,7 +5764,7 @@ function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
   make('p',s.valued+'/'+s.rows.length+' sessions valued | '+s.netCount+' with recorded value and cost',totals,'sx-caption');
  }
  draw();
- const compare=make('details',null,parent,'sx-card');make('summary','Previous season comparison',compare);
+ const compare=make('details',null,parent,'sx-card');compare.classList.add('fs-ct-season-comparison');make('summary','Previous season comparison',compare);
  const lastPrefix='factionstaxx-christmas-sessions-v1:'+member+':'+(year-1);
  const previous=fsCtSeasonReview(read(lastPrefix+':sessions',[]),read(lastPrefix+':daily',{}),year-1),current=fsCtSeasonReview(read(prefix+':sessions',[]),read(prefix+':daily',{}),year);
  if(!previous.sessions.rows.length&&!previous.recordedDays)make('p','No saved previous-season journal or daily reward history.',compare,'sx-caption');
@@ -18911,6 +18911,28 @@ fsUiTypography.textContent+=`/* Personal Christmas journal and activity ledger. 
 #factionstaxx-root .fs-christmas-sessions :is(button,select,input,textarea,summary):focus-visible{outline:2px solid #86efac;outline-offset:1px}
 `;
 // END CHRISTMAS JOURNAL UI POLISH
+// BEGIN CHRISTMAS COLLECTION UI POLISH
+fsUiTypography.textContent+=`/* Collection progress and personal targets: presentation only. */
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison){min-width:0;box-sizing:border-box;border-radius:9px!important;padding:8px!important}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(button,select,input:not([type=checkbox])){min-height:44px;min-width:0;box-sizing:border-box}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) button{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(.sx-row,.fs-ct-map-summary){min-width:0;flex-wrap:wrap;gap:5px!important;overflow-wrap:anywhere}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(.sx-number,.fs-ct-globe-total){font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.35}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) progress{min-height:9px;max-width:100%}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) summary{font-weight:700;min-height:44px;align-content:center;line-height:1.35}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(.fs-ct-collection-metrics,.fs-ct-budget-plan .sx-grid,.fs-ct-collection-roadmap .sx-grid){grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr))!important;gap:6px!important}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .sx-grid>.sx-card{min-width:0;padding:8px!important;margin:0!important;border-radius:8px!important;overflow-wrap:anywhere}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-collection-roadmap{padding:8px!important;border-radius:9px!important;min-width:0}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-globe-resume:not(:empty){border:1px solid #36584c;border-radius:8px;padding:6px}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-globe-resume>.sx-row>div{flex:1;min-width:0}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-map-summary>span{min-width:0;overflow-wrap:anywhere}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-map-state{font-weight:650;line-height:1.35}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) label:has(>input[type=checkbox]){min-height:44px;align-content:center}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) label>input[type=checkbox]{width:20px;height:20px;vertical-align:middle;accent-color:#4ade80}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) button[data-ornament-id]{border-radius:7px!important}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(button,input,select,summary,a):focus-visible{outline:2px solid #86efac;outline-offset:1px}
+`;
+// END CHRISTMAS COLLECTION UI POLISH
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void fsCacheStorage.init();void resumeOrRecognize();
 window.addEventListener('pagehide',()=>{fsApiHistory.flush();void fsCacheStorage.flush();});
