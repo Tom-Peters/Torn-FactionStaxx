@@ -4164,6 +4164,113 @@ function fsCtSeasonReview(rawSessions,rawDaily,year,now=Date.now()){
  return {sessions,daily,fullDays,recordedDays:daily.length,sessionDays:new Set(sessions.rows.map(r=>fsCtDay(r.at))).size};
 }
 // END CHRISTMAS PERSONAL GOALS
+// BEGIN CHRISTMAS REWARD EVIDENCE LEDGER
+// Official category metadata only. Dynamic reward fields require verified fixtures before scoring.
+const fsCtEvidenceLimit=3000;
+function fsCtEvidenceCategory(body){
+ const rows=body?.logcategories;
+ if(!Array.isArray(rows)||rows.length>1000)return null;
+ const matches=rows.filter(r=>typeof r?.title==='string'&&r.title.trim().toLowerCase()==='christmas town');
+ return matches.length===1&&Number.isSafeInteger(matches[0].id)&&matches[0].id>0?matches[0].id:null;
+}
+function fsCtEvidenceWindow(event,now){
+ if(event?.confirmed!==true||!Number.isSafeInteger(event.year)||!Number.isSafeInteger(event.startMs)||!Number.isSafeInteger(event.endMs)||!Number.isSafeInteger(now)||event.startMs>=event.endMs||now<event.startMs||event.startMs<Date.UTC(event.year,11,1)||event.endMs>Date.UTC(event.year+1,0,15))return null;
+ return {year:event.year,from:Math.ceil(event.startMs/1000),to:Math.min(Math.floor(now/1000),Math.ceil(event.endMs/1000)-1)};
+}
+function fsCtEvidenceRow(row,window){
+ if(!window||typeof row?.id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(row.id)||!Number.isSafeInteger(row.timestamp)||row.timestamp<window.from||row.timestamp>window.to||typeof row.details?.category!=='string'||row.details.category.trim().toLowerCase()!=='christmas town'||!Number.isSafeInteger(row.details.id)||row.details.id<=0||typeof row.details.title!=='string'||!row.details.title.trim()||row.details.title.length>160)return null;
+ return {id:row.id,timestamp:row.timestamp,details:{id:row.details.id,title:row.details.title.trim(),category:'Christmas town'}};
+}
+function fsCtEvidenceMerge(existing,incoming,window){
+ if(!Array.isArray(existing)||existing.length>fsCtEvidenceLimit||!Array.isArray(incoming)||incoming.length>100||!window)return null;
+ const records=new Map();
+ for(const raw of [...existing,...incoming]){
+  const row=fsCtEvidenceRow(raw,window);
+  if(!row)return null;
+  const old=records.get(row.id);
+  if(old&&JSON.stringify(old)!==JSON.stringify(row))return null;
+  records.set(row.id,row);
+  if(records.size>fsCtEvidenceLimit)return null;
+ }
+ return [...records.values()].sort((a,b)=>b.timestamp-a.timestamp||a.id.localeCompare(b.id));
+}
+function fsCtEvidenceCursor(body){
+ const value=body?._metadata?.nanostamp;
+ return Array.isArray(body?.log)&&body.log.length===100&&typeof value==='string'&&/^\d{1,30}$/.test(value)?value:null;
+}
+function fsCtEvidenceUrl(cat,window,cursor=null){
+ if(!Number.isSafeInteger(cat)||cat<=0||!window||!Number.isSafeInteger(window.from)||!Number.isSafeInteger(window.to)||window.from>window.to||cursor!==null&&(typeof cursor!=='string'||!/^\d{1,30}$/.test(cursor)))return null;
+ return 'https://api.torn.com/v2/user/log?cat='+cat+'&limit=100&from='+window.from+(cursor===null?'&to='+window.to:'&nanostamp='+cursor);
+}
+function renderChristmasRewardEvidence(parent,fresh){
+ const member=verified.id,year=fsSeasonalContext().event.year,storageKey='factionstaxx-christmas-evidence-v1:'+member+':'+year;
+ const card=make('details',null,parent,'sx-card');make('summary','Torn activity ledger - preview',card);
+ make('p','Import your Christmas Town activity using your own authorised API key. Only log IDs, dates and activity types stay on this device. Reward quantities, maps and values are not yet validated. These records are not competition scores or session totals.',card,'sx-caption');
+ const status=make('p',null,card,'sx-caption');status.setAttribute('role','status');
+ const summary=make('p',null,card),list=make('div',null,card);let pending=false,cursor=null,category=null,page=0;
+ const windowNow=()=>fsCtEvidenceWindow(fsSeasonalContext().event,Date.now());
+ function read(window){
+  try{return fsCtEvidenceMerge(JSON.parse(localStorage.getItem(storageKey)||'[]'),[],window)}catch{return null;}
+ }
+ function canRead(){
+  const c=fsSeasonalContext();
+  return fresh()&&verified?.id===member&&identity?.id===member&&c.event.year===year&&!!windowNow()&&['active','ending','review'].includes(c.phase)&&!warWorkspaceActive()&&!document.hidden&&document.hasFocus()&&validApiKey(PDA_KEY);
+ }
+ function draw(){
+  const window=windowNow(),rows=window?read(window):null;
+  list.replaceChildren();summary.textContent=!window?'Awaiting confirmed event dates.':rows===null?'Saved evidence unavailable or invalid.':rows.length+' unique activity records stored. Reward totals unknown.';
+  if(rows?.length){
+   const pages=Math.ceil(rows.length/12);page=Math.min(page,pages-1);
+   for(const row of rows.slice(page*12,page*12+12)){
+    const line=make('div',null,list,'sx-card');
+    make('strong',row.details.title,line);
+    make('small',new Date(row.timestamp*1000).toISOString().replace('T',' ').slice(0,19)+' TCT',line,'sx-caption');
+   }
+   if(pages>1){
+    const controls=make('div',null,list,'sx-row');
+    const prev=button('Previous',controls,()=>{if(fresh()){page--;draw()}});prev.disabled=page===0;
+    make('small',(page+1)+' / '+pages,controls);
+    const next=button('Next',controls,()=>{if(fresh()){page++;draw()}});next.disabled=page>=pages-1;
+   }
+  }
+  latest.disabled=pending||!canRead();older.disabled=pending||!canRead()||!cursor||!category;
+ }
+ async function load(e,backfill){
+  if(!e.isTrusted||pending||!canRead()||backfill&&(!cursor||!category))return;
+  const apiKey=PDA_KEY,auth=session?.token,epoch=connectionEpoch,revision=featureCacheRevision,window=windowNow();
+  const live=()=>canRead()&&PDA_KEY===apiKey&&session?.token===auth&&connectionEpoch===epoch&&featureCacheRevision===revision;
+  if(!auth)return;
+  pending=true;draw();status.textContent='Reading your authorised activity logs...';
+  try{
+   const owner=await fsReadTornUrl('https://api.torn.com/v2/user/basic',apiKey);
+   if(!live())return;
+   if(owner?.profile?.id!==member)throw Error('API key owner mismatch');
+   let cat=category;
+   if(!cat){cat=fsCtEvidenceCategory(await fsReadTornUrl('https://api.torn.com/v2/torn/logcategories',apiKey));if(!live())return;}
+   if(!cat)throw Error('Christmas Town log category unavailable');
+   const url=fsCtEvidenceUrl(cat,window,backfill?cursor:null);
+   if(!url)throw Error('Invalid log request');
+   const body=await fsReadTornUrl(url,apiKey);
+   if(!live())return;
+   const current=read(windowNow()),next=fsCtEvidenceMerge(current,body?.log,window);
+   if(!next)throw Error('Invalid or conflicting activity records, or ledger limit reached');
+   // Re-read before writing, and never discard a later valid page or cross-account data.
+   const merged=fsCtEvidenceMerge(read(windowNow()),body.log,windowNow());
+   if(!merged)throw Error('Saved evidence changed or ledger limit reached');
+   localStorage.setItem(storageKey,JSON.stringify(merged));
+   const previous=backfill?cursor:null;category=cat;cursor=fsCtEvidenceCursor(body);
+   if(cursor===previous)cursor=null;
+   page=0;status.textContent=(merged.length-current.length)+' new unique records. '+(cursor?'More pages may be available.':'No further page offered; full event coverage not established.');
+  }catch{if(live())status.textContent='Import unavailable: check key permissions, event dates and connection. Existing records retained.';}
+  finally{pending=false;if(fresh())draw();}
+ }
+ const latest=button('Import latest activity',card,e=>void load(e,false));latest.style.minHeight='44px';
+ const older=button('Import older page',card,e=>void load(e,true));older.style.minHeight='44px';
+ card.addEventListener('toggle',()=>{if(card.open&&fresh())draw()});
+ parent.addEventListener('fs:ct-day-change',()=>{if(fresh())draw()});
+ draw();
+}
+// END CHRISTMAS REWARD EVIDENCE LEDGER
 function renderSeasonalSessions(parent,fresh){
  const context=fsSeasonalContext(),prefix='factionstaxx-christmas-sessions-v1:'+verified.id+':'+context.event.year;
  const dailyKey=prefix+':daily',sessionsKey=prefix+':sessions';
@@ -4171,6 +4278,7 @@ function renderSeasonalSessions(parent,fresh){
  const card=make('section',null,parent,'sx-card fs-christmas-sessions');card.style.cssText='display:grid;gap:8px;border:1px solid #477e70;border-radius:12px;padding:12px;margin:8px 0';
  make('h3','Daily rewards & loot journal',card).style.margin='0';
  const notice=make('p','Manual records on this device. Not verified for competition scoring or shared statistics.',card,'sx-caption');
+ renderChristmasRewardEvidence(card,fresh);
  const save=(key,data)=>{if(!fresh()||fsSeasonalContext().event.year!==context.event.year)return false;try{localStorage.setItem(key,JSON.stringify(data));notice.textContent='Saved locally. Manual data, not verified.';return true}catch{notice.textContent='Unable to save on this device.';return false}};
  const daily=make('section',null,card,'sx-card');make('h4','Daily rewards (TCT)',daily).style.margin='0';
  const dayLabel=make('p',null,daily,'sx-caption'),dailyProgress=make('progress',null,daily);dailyProgress.max=8;dailyProgress.style.cssText='width:100%;accent-color:#4ade80';dailyProgress.setAttribute('aria-label','Daily rewards progress');
