@@ -4164,6 +4164,79 @@ function fsCtSeasonReview(rawSessions,rawDaily,year,now=Date.now()){
  return {sessions,daily,fullDays,recordedDays:daily.length,sessionDays:new Set(sessions.rows.map(r=>fsCtDay(r.at))).size};
 }
 // END CHRISTMAS PERSONAL GOALS
+// BEGIN CHRISTMAS REWARD CLASSIFICATION
+const fsCtRewardKinds=Object.freeze([['present','Present'],['chest','Chest'],['key','Key'],['santa','Santa'],['wheel','Wheel'],['coupon','Coupon'],['game','Mini-game'],['bucks','Christmas Bucks'],['shop','Purchase / exchange'],['collection','Collection'],['unknown','Unclassified']]);
+function fsCtActivityKind(title){
+ if(typeof title!=='string'||title.length>160)return 'unknown';
+ const t=title.toLowerCase().replace(/[-_]/g,' ');
+ if(/\b(?:buy|bought|purchase|purchased|spend|spent|exchange|exchanged|redeem|redeemed|sell|sold|shop)\b/.test(t))return 'shop';
+ if(/\b(?:snow\s?globe|ornament)\b/.test(t))return 'collection';
+ if(/\b(?:santa claw[sz]|word fixer|hangman|typocalypse|garland assemble|snowball shooter|christmas wreath|mini\s?game)\b/.test(t))return 'game';
+ if(/\b(?:wheel|spin)\b/.test(t))return 'wheel';
+ if(/\bsanta\b/.test(t))return 'santa';
+ if(/\bchests?\b/.test(t))return 'chest';
+ if(/\bkeys?\b/.test(t))return 'key';
+ if(/\b(?:present|gift)s?\b/.test(t))return 'present';
+ if(/\bcoupons?\b/.test(t))return 'coupon';
+ if(/\b(?:christmas bucks|ct bucks)\b/.test(t))return 'bucks';
+ return 'unknown';
+}
+function fsCtRewardItems(text){
+ if(typeof text!=='string'||text.length>4000)return null;
+ const lines=text.split('\n').map(t=>t.trim()).filter(Boolean);
+ if(lines.length>50)return null;
+ const items=new Map();
+ for(const line of lines){
+  const m=line.match(/^([1-9]\d{0,4})\s*[xX]\s*([1-9]\d{0,8})$/);
+  if(!m)return null;
+  const quantity=(items.get(Number(m[2]))??0)+Number(m[1]);
+  if(quantity>100000)return null;
+  items.set(Number(m[2]),quantity);
+ }
+ return [...items].sort((a,b)=>a[0]-b[0]).map(([id,quantity])=>({id,quantity}));
+}
+function fsCtRewardAnnotation(raw){
+ if(!raw||!fsCtRewardKinds.some(([id])=>id===raw.kind)||!Array.isArray(raw.items)||raw.items.length>50)return null;
+ const items=[],seen=new Set();
+ for(const i of raw.items){
+  if(!Number.isSafeInteger(i?.id)||i.id<1||i.id>999999999||seen.has(i.id)||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>100000)return null;
+  seen.add(i.id);items.push({id:i.id,quantity:i.quantity});
+ }
+ const count=v=>v===null?null:Number.isSafeInteger(v)&&v>=0&&v<=100000?v:undefined;
+ const coupons=count(raw.coupons),bucks=count(raw.bucks);
+ if(coupons===undefined||bucks===undefined)return null;
+ return {kind:raw.kind,items:items.sort((a,b)=>a.id-b.id),coupons,bucks,source:'manual'};
+}
+function fsCtRewardAnnotations(raw,rows){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Array.isArray(rows)||Object.keys(raw).length>3000)return null;
+ const ids=new Set(rows.map(r=>r.id)),out=Object.create(null);
+ for(const [id,value] of Object.entries(raw)){
+  const a=fsCtRewardAnnotation(value);
+  if(!a||!ids.has(id))return null;
+  out[id]=a;
+ }
+ return out;
+}
+function fsCtRewardEstimate(annotations,snapshot,now){
+ const current=snapshot?.source==='CoreStaxx'&&Number.isSafeInteger(snapshot.at)&&snapshot.at>0&&snapshot.at<=now&&now-snapshot.at<86400000&&Array.isArray(snapshot.items);
+ const prices=new Map(current?snapshot.items.map(r=>[r.id,r.price]):[]);
+ let value=0,priced=0,unknown=0,coupons=0,bucks=0,couponRecords=0,buckRecords=0,records=0,excluded=0;
+ for(const a of Object.values(annotations||{})){
+  const row=fsCtRewardAnnotation(a);
+  if(!row)continue;
+  if(['shop','unknown','key','collection'].includes(row.kind)){excluded++;continue;}
+  records++;
+  if(row.coupons!==null){coupons+=row.coupons;couponRecords++;}
+  if(row.bucks!==null){bucks+=row.bucks;buckRecords++;}
+  for(const item of row.items){
+   const price=prices.get(item.id),subtotal=item.quantity*price;
+   if(!Number.isSafeInteger(price)||price<=0||!Number.isSafeInteger(subtotal)||!Number.isSafeInteger(value+subtotal)){unknown++;continue;}
+   value+=subtotal;priced++;
+  }
+ }
+ return {value:priced?value:null,priced,unknown,coupons:couponRecords?coupons:null,bucks:buckRecords?bucks:null,couponRecords,buckRecords,records,excluded,at:current?snapshot.at:null};
+}
+// END CHRISTMAS REWARD CLASSIFICATION
 // BEGIN CHRISTMAS REWARD EVIDENCE LEDGER
 // Official category metadata only. Dynamic reward fields require verified fixtures before scoring.
 const fsCtEvidenceLimit=3000;
@@ -4205,9 +4278,53 @@ function fsCtEvidenceUrl(cat,window,cursor=null){
 function renderChristmasRewardEvidence(parent,fresh){
  const member=verified.id,year=fsSeasonalContext().event.year,storageKey='factionstaxx-christmas-evidence-v1:'+member+':'+year;
  const card=make('details',null,parent,'sx-card');make('summary','Torn activity ledger - preview',card);
- make('p','Import your Christmas Town activity using your own authorised API key. Only log IDs, dates and activity types stay on this device. Reward quantities, maps and values are not yet validated. These records are not competition scores or session totals.',card,'sx-caption');
+ make('p','Import your Christmas Town activity using your own authorised API key. Imported log IDs, dates and activity types stay on this device. Optional manual reward annotations are kept separately. Automatic reward quantities and maps are not yet validated. These records are not competition scores or session totals.',card,'sx-caption');
  const status=make('p',null,card,'sx-caption');status.setAttribute('role','status');
  const summary=make('p',null,card),list=make('div',null,card);let pending=false,cursor=null,category=null,page=0;
+ const annotationKey=storageKey+':annotations';
+ const filter=make('select',null,card);filter.setAttribute('aria-label','Filter activity category');
+ for(const [key,label] of [['all','All activity categories'],...fsCtRewardKinds]){const option=make('option',label,filter);option.value=key;}
+ const estimates=make('section',null,card,'sx-card');make('strong','Personal reward estimates (manual)',estimates);
+ const totals=make('p',null,estimates,'sx-caption'),priceStatus=make('p',null,estimates,'sx-caption');
+ let snapshot=null,pricePending=false,editing=null;
+ const editor=make('details',null,card);editor.hidden=true;make('summary','Record item rewards for selected activity',editor);
+ const selected=make('p',null,editor,'sx-caption');
+ const type=make('select',null,editor);type.setAttribute('aria-label','Manual reward category');
+ for(const [key,label] of fsCtRewardKinds){const option=make('option',label,type);option.value=key;}
+ const label=make('label','Items (quantity x item ID, one per line)',editor,'sx-field'),itemText=make('textarea',null,label);itemText.rows=3;itemText.maxLength=4000;itemText.placeholder='2 x 206';itemText.style.cssText='width:100%;box-sizing:border-box';
+ const field=name=>{const l=make('label',name,editor,'sx-field'),i=make('input',null,l);i.type='number';i.min='0';i.max='100000';i.step='1';i.inputMode='numeric';return i;};
+ const coupons=field('Coupons received (blank if unknown)'),bucks=field('Christmas Bucks received (blank if unknown)');
+ make('p','Record only newly received rewards, never inventory or spending. Entries are self-reported and excluded from competition scores. Purchase, key, collection and unclassified entries are excluded from earnings estimates.',editor,'sx-caption');
+ const annotationStatus=make('p',null,editor,'sx-caption');annotationStatus.setAttribute('role','status');
+ function annotations(rows){try{return fsCtRewardAnnotations(JSON.parse(localStorage.getItem(annotationKey)||'{}'),rows)}catch{return null;}}
+ function openAnnotation(row,current){
+  if(!fresh())return;
+  editing=row.id;selected.textContent=row.details.title+' | '+new Date(row.timestamp*1000).toISOString().slice(0,10);
+  type.value=current?.kind??fsCtActivityKind(row.details.title);
+  itemText.value=current?.items.map(i=>i.quantity+' x '+i.id).join('\n')??'';
+  coupons.value=current?.coupons??'';bucks.value=current?.bucks??'';annotationStatus.textContent='';
+  editor.hidden=false;editor.open=true;editor.scrollIntoView({block:'nearest'});
+ }
+ function closeAnnotation(){editing=null;editor.open=false;editor.hidden=true;}
+ const saveAnnotation=button('Save manual reward',editor,e=>{
+  if(!e.isTrusted||!fresh()||verified?.id!==member||fsSeasonalContext().event.year!==year||!editing)return;
+  const rows=read(windowNow()),current=annotations(rows),entry=fsCtRewardAnnotation({kind:type.value,items:fsCtRewardItems(itemText.value),coupons:coupons.value===''?null:fsCtInt(coupons.value,100000),bucks:bucks.value===''?null:fsCtInt(bucks.value,100000)});
+  if(!current||!entry||!rows.some(r=>r.id===editing)||coupons.validity.badInput||bucks.validity.badInput||coupons.value!==''&&entry.coupons===null||bucks.value!==''&&entry.bucks===null){annotationStatus.textContent='Check item IDs, quantities and the selected activity.';return;}
+  try{current[editing]=entry;localStorage.setItem(annotationKey,JSON.stringify(current));closeAnnotation();draw();}
+  catch{annotationStatus.textContent='Unable to save on this device.';}
+ });saveAnnotation.style.minHeight='44px';
+ button('Cancel',editor,closeAnnotation).style.minHeight='44px';
+ const priceButton=button('Load shared market values',estimates,async e=>{
+  if(!e.isTrusted||pricePending||!canRead())return;
+  const auth=session?.token,scope=fsDashboardReadScope(auth,'item-prices'),revision=featureCacheRevision;
+  const live=()=>canRead()&&auth===session?.token&&scope===fsDashboardReadScope(auth,'item-prices')&&revision===featureCacheRevision;
+  if(!auth||!scope)return;
+  pricePending=true;snapshot=null;draw();priceStatus.textContent='Reading CoreStaxx market catalogue...';
+  try{const value=fsChristmasSharedPrices(await v3('item-prices','GET',auth),Date.now());if(!live())return;snapshot=value;priceStatus.textContent=value?'Shared market catalogue loaded.':'Fresh shared prices unavailable. No direct fallback.';}
+  catch{if(live())priceStatus.textContent='Shared prices unavailable. No direct fallback.';}
+  finally{pricePending=false;if(fresh())draw();}
+ });priceButton.style.minHeight='44px';
+ filter.onchange=()=>{if(fresh()){page=0;draw();}};
  const windowNow=()=>fsCtEvidenceWindow(fsSeasonalContext().event,Date.now());
  function read(window){
   try{return fsCtEvidenceMerge(JSON.parse(localStorage.getItem(storageKey)||'[]'),[],window)}catch{return null;}
@@ -4219,12 +4336,21 @@ function renderChristmasRewardEvidence(parent,fresh){
  function draw(){
   const window=windowNow(),rows=window?read(window):null;
   list.replaceChildren();summary.textContent=!window?'Awaiting confirmed event dates.':rows===null?'Saved evidence unavailable or invalid.':rows.length+' unique activity records stored. Reward totals unknown.';
-  if(rows?.length){
-   const pages=Math.ceil(rows.length/12);page=Math.min(page,pages-1);
-   for(const row of rows.slice(page*12,page*12+12)){
+  const manual=rows?annotations(rows):null;
+  const e=fsCtRewardEstimate(manual,snapshot,Date.now());
+  totals.textContent=manual===null?'Manual annotations unavailable.':(e.value===null?'Item value unknown':'Estimated item value: $'+e.value.toLocaleString('en-GB'))+' | '+e.priced+' priced / '+e.unknown+' unpriced item lines | Coupons: '+(e.coupons??'Unknown')+' | Bucks: '+(e.bucks??'Unknown')+' | '+e.records+' annotated reward activities | '+e.excluded+' excluded';
+  if(e.at)make('span',' | Price observation: '+new Date(e.at).toISOString().replace('T',' ').slice(0,19)+' TCT',totals);
+  const shown=(rows||[]).filter(r=>filter.value==='all'||(manual?.[r.id]?.kind??fsCtActivityKind(r.details.title))===filter.value);
+  if(shown.length){
+   const pages=Math.ceil(shown.length/12);page=Math.min(page,pages-1);
+   for(const row of shown.slice(page*12,page*12+12)){
     const line=make('div',null,list,'sx-card');
     make('strong',row.details.title,line);
     make('small',new Date(row.timestamp*1000).toISOString().replace('T',' ').slice(0,19)+' TCT',line,'sx-caption');
+    const annotation=manual?.[row.id],kind=annotation?.kind??fsCtActivityKind(row.details.title);
+    make('p',(annotation?'Manual category: ':'Suggested category: ')+fsCtRewardKinds.find(([id])=>id===kind)[1],line,'sx-caption');
+    if(annotation)make('small',annotation.items.length+' item lines | Coupons: '+(annotation.coupons??'Unknown')+' | Bucks: '+(annotation.bucks??'Unknown'),line,'sx-caption');
+    if(manual!==null)button(annotation?'Edit manual rewards':'Record manual rewards',line,()=>openAnnotation(row,annotation)).style.minHeight='44px';
    }
    if(pages>1){
     const controls=make('div',null,list,'sx-row');
@@ -4233,7 +4359,7 @@ function renderChristmasRewardEvidence(parent,fresh){
     const next=button('Next',controls,()=>{if(fresh()){page++;draw()}});next.disabled=page>=pages-1;
    }
   }
-  latest.disabled=pending||!canRead();older.disabled=pending||!canRead()||!cursor||!category;
+  latest.disabled=pending||!canRead();older.disabled=pending||!canRead()||!cursor||!category;priceButton.disabled=pricePending||!canRead();
  }
  async function load(e,backfill){
   if(!e.isTrusted||pending||!canRead()||backfill&&(!cursor||!category))return;
