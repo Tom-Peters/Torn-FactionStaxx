@@ -23,7 +23,8 @@ test('overview and journal expose manual shortcuts, with full totals independent
  assert.ok(src.includes("dispatchEvent(new Event('fs:ct-open-session'))"));
  assert.ok(src.includes("parent.addEventListener('fs:ct-open-session',openEditor)"));
  assert.ok(src.includes('for(const r of page.rows)'));
- assert.ok(src.includes('fsCtHistoryPage(s.rows,historyPage)'));
+ assert.ok(src.includes('fsCtValuationReview(s.rows,historyFilter.value)'));
+ assert.ok(src.includes('fsCtHistoryPage(review.rows,historyPage)'));
  assert.ok(src.includes("for(const n of [15,30,45,60,90,120])"));
  assert.doesNotThrow(()=>new Function(src));
 });
