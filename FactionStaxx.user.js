@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.104
+// @version      0.7.105
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.105: Extract appearance controls, motion and dashboard preferences without behavior changes.
 // Release 0.7.104: Extract Settings category navigation into canonical source; preserve runtime behavior.
 // Release 0.7.103: Shared UI source architecture, generated components and Settings navigation pilot.
 // Release 0.7.102: Dedicated settings categories, accessible controls and navigation.
@@ -153,7 +154,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.104';
+const fsVersion='0.7.105';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1553,6 +1554,7 @@ const keyInput=make('input',null,fsApiLabel);
 keyInput.type='password';keyInput.autocomplete='off';keyInput.spellcheck=false;keyInput.maxLength=64;keyInput.placeholder='Paste your 16-character Torn API key';keyInput.setAttribute('autocapitalize','none');
 make('p','Stored in your userscript manager on this browser. The key is checked with Torn before saving. Faction server access still requires your consent.',keyForm,'sx-caption');
 const keyActions=make('div',null,keyForm,'sx-tabs');
+// BEGIN SETTINGS APPEARANCE
 const fsDisplaySettings=make('section',null,identityBox,'fs-settings-section');
  identityBox.insertBefore(fsDisplaySettings,keySection);
  make('h3','Display',fsDisplaySettings);
@@ -1564,6 +1566,7 @@ const fsDisplaySettings=make('section',null,identityBox,'fs-settings-section');
  const fsMotionNotice=make('p','',fsDisplaySettings,'sx-caption');fsMotionNotice.setAttribute('role','status');
  fsMotionSetting.onchange=()=>{const saved=fsSetMotionPreference(fsMotionSetting.checked);fsMotionSetting.checked=fsMotionEnabled;fsMotionNotice.textContent=saved?'Preference saved on this device.':'Applied until reload; preference could not be saved.';};
  // END GLOBAL MOTION SETTING
+// END SETTINGS APPEARANCE
  const fsCombatSettings=make('section',null,identityBox,'fs-settings-section');fsCombatSettings.hidden=true; // Fail closed until combat access is verified.
 make('h3','Combat enhancements',fsCombatSettings);
 const fsCombatSettingsControls=make('div',null,fsCombatSettings,'fs-ds-switch-group');
@@ -1890,6 +1893,7 @@ const stackingEnergySharing=button('Enable 24h last seen energy',sharingControls
 const stackingDrugConsentFor=id=>{try{return resourceConsentFor(id)&&localStorage.getItem('factionstaxx-stacking-drug-consent-'+id)==='1'}catch{return false}};
 const stackingDrugSharing=button('Enable 24h last seen drug cooldown',sharingControls,()=>void toggleStackingDrugSharing());stackingDrugSharing.hidden=true;
 const activitySharing=button('Disable activity sharing',sharingControls,()=>void toggleActivitySharing());activitySharing.hidden=true;
+// BEGIN SETTINGS DASHBOARD PREFERENCES
 const preferenceBox=make('details',null,identityBox,'fs-settings-section fs-member-detail');make('summary','Dashboard preferences',preferenceBox);
 preferenceBox.hidden=true; // Fail closed until drawIdentity refreshes verified preferences.
 fsSettingsTag('appearance',preferenceBox);
@@ -1899,6 +1903,7 @@ function memberPref(key){try{return localStorage.getItem('factionstaxx-pref-'+id
 const preferenceHints={alerts:'Suggested actions and reminders on your dashboard.',autoRefresh:'Refresh captured personal activity automatically.',resources:'Energy, cooldown and other live resources.',timeline:'Expandable history of captured personal activity.',extraActivity:'Show the additional activity counters.',tomorrow:'Preview objectives for tomorrow.'};
 for(const [key,label] of preferences){const row=make('label',null,preferenceBox,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong',label,copy);make('small',preferenceHints[key],copy,'sx-caption');const input=make('input',null,row);input.type='checkbox';input.setAttribute('role','switch');preferenceInputs[key]=input;input.onchange=()=>{if(!identity?.id)return;try{localStorage.setItem('factionstaxx-pref-'+identity.id+'-'+key,input.checked?'1':'0');preferenceStatus.textContent='Preference saved on this device.'}catch{input.checked=memberPref(key);preferenceStatus.textContent='Preference could not be saved.';return}if(activeFeature&&allowedFeature(activeFeature))void selectFeature(activeFeature);paintStatusBar()}}preferenceBox.append(preferenceStatus);
 function refreshPreferences(){preferenceBox.hidden=!verified;if(!verified)preferenceStatus.textContent='';for(const [key,input] of Object.entries(preferenceInputs))input.checked=memberPref(key)}
+// END SETTINGS DASHBOARD PREFERENCES
 
 const activityNotice=make('p','Activity sharing defaults to on. Only recognised gym, item, attack, refill, points and flight records are retained for 30 days. Authorised leadership can access them. Switch off here to stop collection and request deletion.',identityBox,'sx-caption');activityNotice.hidden=true;
 async function toggleActivitySharing(){
