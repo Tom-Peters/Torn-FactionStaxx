@@ -72,3 +72,31 @@ test('journal protects open drafts and rechecks stale removals after confirmatio
  assert.ok(remove.includes('verified?.id!==account'));
  assert.ok(remove.includes('if(!next)'));
 });
+
+test('journal styling is scoped and preserves signed, unknown and partial estimate semantics',()=>{
+ const block=src.split('// BEGIN CHRISTMAS JOURNAL UI POLISH')[1].split('// END CHRISTMAS JOURNAL UI POLISH')[0];
+ const css=block.slice(block.indexOf('`')+1,block.lastIndexOf('`'));
+ for(const line of css.split('\n').filter(x=>x.startsWith('#')))assert.ok(line.startsWith('#factionstaxx-root .fs-christmas-sessions'));
+ assert.doesNotMatch(css,/[{;]\s*(?:display|visibility|pointer-events|position|z-index|animation|background|color|opacity)\s*:/);
+ assert.ok(css.includes('repeat(auto-fit,minmax(min(100%,115px),1fr))'));
+ assert.ok(css.includes('min-height:44px'));
+ assert.ok(css.includes(':focus-visible'));
+ const ui=src.slice(src.indexOf('function renderSeasonalSessions('),src.indexOf('function renderChristmasChecklist('));
+ assert.ok(ui.includes("if(['net','cumulativeNet','netHourly'].includes(key))make('small','Red bars show negative estimates; bar length represents absolute magnitude."));
+ assert.ok(ui.includes("if(value===null)return;"));
+ assert.ok(ui.includes("n<0?'#f87171':'#38bdf8'"));
+ assert.ok(ui.includes('fsCtCumulativeTrend(fsCtJournalFilter'));
+});
+test('ledger imports and filter precede activity records using existing guarded controls',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasRewardEvidence('),src.indexOf('// END CHRISTMAS REWARD EVIDENCE LEDGER'));
+ assert.ok(ui.includes("imports.append(latest,older);card.insertBefore(imports,list);card.insertBefore(filter,list);"));
+ assert.ok(ui.includes("if(!e.isTrusted||pending||!canRead()||backfill&&(!cursor||!category))return;"));
+ assert.ok(ui.includes('Never add these totals to the session journal'));
+ const card={children:['summary','status','list','filter','estimates','editor','latest','older'],insertBefore(node,before){this.children=this.children.filter(x=>x!==node);this.children.splice(this.children.indexOf(before),0,node)}};
+ const imports={append(...nodes){card.children=card.children.filter(x=>!nodes.includes(x));card.children.push(this);this.children=nodes}};
+ const statement=ui.slice(ui.indexOf('imports.append(latest,older)'),ui.indexOf(';',ui.indexOf('card.insertBefore(filter,list)'))+1);
+ new Function('imports','latest','older','card','list','filter',statement)(imports,'latest','older',card,'list','filter');
+ assert.ok(card.children.indexOf(imports)<card.children.indexOf('filter'));
+ assert.ok(card.children.indexOf('filter')<card.children.indexOf('list'));
+ assert.ok(imports.children.join(',')==='latest,older');
+});
