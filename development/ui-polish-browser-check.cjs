@@ -39,10 +39,25 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await page.locator('#factionstaxx-root .sx-panel').waitFor({state:'visible'});
     assert.equal(await page.locator('#factionstaxx-root').count(),1);
     const settingsControl=page.locator('#factionstaxx-root .fs-settings-button');
-    assert.equal(await settingsControl.getAttribute('aria-label'),'Account settings');
+    assert.equal(await settingsControl.getAttribute('aria-label'),'Settings');
     assert.equal(await settingsControl.locator('svg.fs-control-icon').count(),1);
     assert.equal(await settingsControl.locator('svg').getAttribute('aria-hidden'),'true');
     assert.equal(await settingsControl.locator('svg').getAttribute('viewBox'),'0 0 24 24');
+    if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
+    const fsCheckAccount=page.locator('#fs-account-settings'),fsCheckDirectory=fsCheckAccount.locator('.fs-settings-directory'),fsCheckBack=fsCheckAccount.locator('.fs-settings-back');
+    assert.equal(await fsCheckAccount.getAttribute('data-fs-settings-page'),'connection');
+    assert.equal(await fsCheckAccount.locator('#fs-account-title').textContent(),'Settings');
+    assert.equal(await fsCheckDirectory.isVisible(),false);
+    assert.equal(await fsCheckAccount.locator('[data-fs-settings-section=connection]').first().isVisible(),true);
+    await fsCheckBack.click();assert.equal(await fsCheckDirectory.isVisible(),true);
+    assert.equal(await fsCheckAccount.locator('details.fs-member-detail').evaluate(n=>n.hidden),true);
+    assert.equal(await fsCheckDirectory.locator('[data-fs-settings-category=dashboard]').isVisible(),false);
+    assert.equal(await fsCheckDirectory.locator('[data-fs-settings-category=medical]').isVisible(),false);
+    assert.equal(await fsCheckDirectory.locator('button:not([hidden])').count(),await fsCheckDirectory.locator('button:not([hidden])>svg[aria-hidden=true]').count());
+    await fsCheckDirectory.locator('[data-fs-settings-category=cache]').click();
+    const fsCheckClear=fsCheckAccount.getByRole('button',{name:'Clear display cache',exact:true});
+    assert.equal(await fsCheckClear.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(51, 44, 32)');
+    await fsCheckBack.click();
     // Verify the actual Display switch, persisted preference and CSS isolation.
     if(width===390){
      // Disconnected boot opens account settings automatically when no API key exists.
@@ -52,6 +67,9 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      await page.locator('[data-fs-settings-category=display]').click();
      await motion.waitFor({state:'visible'});
      assert.equal(await motion.isChecked(),true);
+     assert.equal(await motion.evaluate(n=>getComputedStyle(n).width),'44px');
+     assert.equal(await motion.evaluate(n=>getComputedStyle(n).height),'26px');
+     assert.equal(await motion.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(114, 84, 181)');
      assert.equal(await page.locator('#fs-account-settings').getAttribute('data-fs-settings-page'),'display');
      assert.equal(await page.locator('#fs-account-settings [data-fs-settings-section=connection]').first().isVisible(),false);
      await page.locator('#fs-account-settings .fs-settings-back').click();
@@ -72,6 +90,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      assert.equal(await snowPanel.evaluate(n=>getComputedStyle(n).animationName),'fs-ct-workspace-snow');
      assert((await snowPanel.evaluate(n=>getComputedStyle(n).backgroundImage)).includes('radial-gradient'));
      await motion.uncheck();
+     assert.equal(await motion.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(61, 57, 69)');
      assert.equal(await snowPanel.evaluate(n=>getComputedStyle(n).animationName),'none');
      assert((await snowPanel.evaluate(n=>getComputedStyle(n).backgroundImage)).includes('radial-gradient'),'Static snow remains visible');
      assert.equal(await probe.evaluate(n=>getComputedStyle(n).animationName),'none');
@@ -87,6 +106,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      await page.addScriptTag({content:src});
      await page.locator('#factionstaxx-root .sx-launch').click();
      if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
+     if(await fsCheckBack.isVisible())await fsCheckBack.click();
      await page.locator('[data-fs-settings-category=display]').click();
      await motion.waitFor({state:'visible'});
      assert.equal(await motion.isChecked(),false);
