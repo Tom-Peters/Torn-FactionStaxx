@@ -4623,6 +4623,11 @@ function fsCtEditSession(raw,original,changes){
  const edited=fsCtSession({...changes,id:current.id,at:current.at});
  return edited?fsCtSessions(rows.map(r=>r.id===current.id?edited:r)):null;
 }
+function fsCtRemoveSession(raw,original){
+ const rows=fsCtSessions(raw),current=rows.find(r=>r.id===original?.id);
+ if(!current||JSON.stringify(current)!==JSON.stringify(fsCtSession(original)))return null;
+ return rows.filter(r=>r.id!==current.id);
+}
 function fsCtSummary(raw){
  const rows=fsCtSessions(raw),minutes=rows.reduce((n,r)=>n+r.minutes,0);
  const known=rows.filter(r=>r.value!==null),netKnown=rows.filter(r=>r.value!==null&&r.cost!==null);
@@ -5054,14 +5059,14 @@ function renderChristmasRewardEvidence(parent,fresh){
 }
 // END CHRISTMAS REWARD EVIDENCE LEDGER
 function renderSeasonalSessions(parent,fresh){
- const context=fsSeasonalContext(),prefix='factionstaxx-christmas-sessions-v1:'+verified.id+':'+context.event.year;
+ const context=fsSeasonalContext(),account=verified.id,prefix='factionstaxx-christmas-sessions-v1:'+account+':'+context.event.year;
  const dailyKey=prefix+':daily',sessionsKey=prefix+':sessions';
  const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}};
  const card=make('section',null,parent,'sx-card fs-christmas-sessions');card.style.cssText='display:grid;gap:8px;border:1px solid #477e70;border-radius:12px;padding:12px;margin:8px 0';
  make('h3','Daily rewards & loot journal',card).style.margin='0';
  const notice=make('p','Manual records on this device. Not verified for competition scoring or shared statistics.',card,'sx-caption');
  renderChristmasRewardEvidence(card,fresh);
- const save=(key,data)=>{if(!fresh()||fsSeasonalContext().event.year!==context.event.year)return false;try{localStorage.setItem(key,JSON.stringify(data));notice.textContent='Saved locally. Manual data, not verified.';return true}catch{notice.textContent='Unable to save on this device.';return false}};
+ const save=(key,data)=>{if(!fresh()||verified?.id!==account||fsSeasonalContext().event.year!==context.event.year)return false;try{localStorage.setItem(key,JSON.stringify(data));notice.textContent='Saved locally. Manual data, not verified.';return true}catch{notice.textContent='Unable to save on this device.';return false}};
  const daily=make('section',null,card,'sx-card');make('h4','Daily rewards (TCT)',daily).style.margin='0';
  const dayLabel=make('p',null,daily,'sx-caption'),dailyProgress=make('progress',null,daily);dailyProgress.max=8;dailyProgress.style.cssText='width:100%;accent-color:#4ade80';dailyProgress.setAttribute('aria-label','Daily rewards progress');
  const dailyControls=make('div',null,daily);dailyControls.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
@@ -5115,6 +5120,8 @@ function renderSeasonalSessions(parent,fresh){
  for(const input of [value,cost])input.addEventListener('input',paintEntryEstimate);
  const clearValuation=renderChristmasLootValuation(add,value,fresh,paintEntryEstimate);
  const inputs={map,minutes,presents,chests,bucks,coupons,value,cost};paintEntryEstimate();
+ const editorState=()=>JSON.stringify(Object.values(inputs).map(input=>input.value));
+ let editorBaseline=editorState();
  function drawShortcuts(){
   shortcuts.replaceChildren();
   const raw=read(sessionsKey,[]),recent=fsCtRecentMaps(raw),defaults=fsCtJournalFilter(raw,'all','')[0];
@@ -5136,12 +5143,16 @@ function renderSeasonalSessions(parent,fresh){
  drawShortcuts();
  function resetEditor(){
   editing=null;addTitle.textContent='Log completed session';saveButton.textContent='Save session';cancel.hidden=true;
-  minutes.value=value.value=cost.value='';presents.value=chests.value=bucks.value=coupons.value='0';clearValuation();paintEntryEstimate();add.open=false;
+  minutes.value=value.value=cost.value='';presents.value=chests.value=bucks.value=coupons.value='0';clearValuation();paintEntryEstimate();editorBaseline=editorState();add.open=false;
  }
  function editSession(row){
   if(!fresh())return;
-  if(editing&&editing.id!==row.id&&!window.confirm('Discard the unsaved session correction?'))return;
-  editing=row;clearValuation();for(const [key,input] of Object.entries(inputs))input.value=row[key]??'';paintEntryEstimate();drawShortcuts();
+  if(editing?.id===row.id){openEditor();return;}
+  if(editorState()!==editorBaseline&&!window.confirm('Discard unsaved session changes?'))return;
+  if(!fresh()||verified?.id!==account||fsSeasonalContext().event.year!==context.event.year)return;
+  const current=fsCtSessions(read(sessionsKey,[])).find(entry=>entry.id===row.id);
+  if(!current||JSON.stringify(current)!==JSON.stringify(row)){notice.textContent='This session changed or was removed. Reopen the updated journal entry.';draw();return;}
+  editing=row;clearValuation();for(const [key,input] of Object.entries(inputs))input.value=row[key]??'';editorBaseline=editorState();paintEntryEstimate();drawShortcuts();
   addTitle.textContent='Correct session | '+fsCtDay(row.at);saveButton.textContent='Save correction';cancel.hidden=false;add.open=true;
   add.scrollIntoView({block:'nearest'});map.focus({preventScroll:true});
  }
@@ -5225,7 +5236,13 @@ function renderSeasonalSessions(parent,fresh){
   entries.replaceChildren();pager.replaceChildren();
   for(const r of page.rows){const row=make('details',null,entries,'sx-card');make('summary',fsCtDay(r.at)+' | '+r.map+' | '+r.minutes+'m'+(r.value===null||r.cost===null?' | Needs valuation review':''),row);make('p','Estimated value: '+(r.value===null?'Unknown':money(r.value))+' | Cost: '+(r.cost===null?'Unknown':money(r.cost)),row,'sx-caption');make('p',r.presents+' presents | '+r.chests+' chests | '+r.bucks+' Bucks | '+r.coupons+' coupons',row,'sx-caption');
    button('Correct session',row,()=>editSession(r));
-   button('Remove session',row,()=>{if(!fresh()||!window.confirm('Remove this manually recorded session?'))return;if(save(sessionsKey,fsCtSessions(read(sessionsKey,[])).filter(x=>x.id!==r.id))){if(editing?.id===r.id)resetEditor();drawShortcuts();draw()}});
+   button('Remove session',row,()=>{
+    if(!fresh()||!window.confirm(editing?.id===r.id?'Remove this session and discard its open correction?':'Remove this manually recorded session?'))return;
+    if(!fresh()||verified?.id!==account||fsSeasonalContext().event.year!==context.event.year)return;
+    const next=fsCtRemoveSession(read(sessionsKey,[]),r);
+    if(!next){notice.textContent='This session changed or was removed. Review the updated history before removing it.';draw();return;}
+    if(save(sessionsKey,next)){if(editing?.id===r.id)resetEditor();drawShortcuts();draw();notice.textContent='Session removed locally; totals recalculated.';}
+   });
   }
   if(!page.total)make('p','No matching session records.',entries,'sx-caption');
   if(page.pages>1){
