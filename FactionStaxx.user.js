@@ -1805,6 +1805,7 @@ function fsDashboardReadTTL(route){
  if(typeof route!=='string')return 0;
  const [path,query='']=route.split('?'),q=new URLSearchParams(query);
  if(q.has('withAccess'))return 0;
+ if(path==='reference-data'&&q.size===1&&['gyms','education','rankedwartemplates','bloodlogtypes'].includes(q.get('kind')))return 60000;
  if(path==='competition-home'&&!query)return 30000;
  if(path==='roster'&&q.has('xanax')&&[...q.keys()].every(k=>['xanax','energy'].includes(k)))return 15000;
  if(['resource-report','oc-report','leaderboard','development'].includes(path))return 15000;
@@ -9878,6 +9879,16 @@ function fsScoutingRows(roster,wars,reports){
   return {id:p.id,name:typeof p.name==='string'&&p.name?p.name:'Player #'+p.id,level:p.level,scores,total:known.length?known.reduce((sum,x)=>sum+x.score,0):null,known:known.length,partial:scores.some(x=>x.state==='unavailable'||x.state==='reported'&&x.score===null)};
  });
 }
+function fsScoutingSharedRoster(response,warId,opponentId,now){
+ const r=response?.scoutingRoster;
+ if(response?.phase?.warId!==warId||response.phase.opponentId!==opponentId||r?.version!==1||r.warId!==warId||r.opponentId!==opponentId||!Number.isSafeInteger(r.observedAt)||r.observedAt<=0||r.observedAt>now||now-r.observedAt>360000||!Array.isArray(r.members)||!r.members.length||r.members.length>100)return null;
+ const seen=new Set();
+ for(const p of r.members){
+  if(!Number.isSafeInteger(p?.id)||p.id<=0||seen.has(p.id)||typeof p.name!=='string'||!p.name.trim()||p.name.length>80||!Number.isSafeInteger(p.level)||p.level<1||p.level>100)return null;
+  seen.add(p.id);
+ }
+ return {members:r.members,observedAt:r.observedAt,source:'CoreStaxx'};
+}
 function renderOpponentScouting(parent,targetId){
  const box=make('section',null,parent,'sx-card fs-opponent-scouting');
  const {actions,refresh}=fsToolbar(box,'Opponent scouting',()=>void load());
@@ -9977,7 +9988,14 @@ function renderOpponentScouting(parent,targetId){
   status.textContent='Reading the Torn roster and completed ranked-war reports...';
   const projection=r=>r?.phase?.warId===warId&&r.phase.opponentId===opponentId;
   try{
-   const [roster,history]=await Promise.allSettled([fsOfficialFactionRead(opponentId,'members'),v3('war-opponent-history','GET',auth)]);
+   const historyTask=v3('war-opponent-history?includeRoster=1','GET',auth).catch(()=>null);
+   const rosterTask=(async()=>{
+    let timer,snapshot=null;
+    try{snapshot=await Promise.race([historyTask,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);}finally{clearTimeout(timer);}
+    if(!live())throw Error('War context changed');
+    return fsScoutingSharedRoster(snapshot,warId,opponentId,Date.now())||await fsOfficialFactionRead(opponentId,'members');
+   })();
+   const [roster,history]=await Promise.allSettled([rosterTask,historyTask]);
    if(!live())return;
    const h=history.status==='fulfilled'&&projection(history.value)?history.value.history:null;
    const historyValid=h?.opponentId===opponentId&&Array.isArray(h.wars)&&Number.isFinite(h.at);
@@ -9990,7 +10008,7 @@ function renderOpponentScouting(parent,targetId){
     }catch{/* One missing report leaves an unknown column. */}
    }));
    if(!live())return;
-   let members=roster.status==='fulfilled'?roster.value?.members:null,rosterNote='';
+   let members=roster.status==='fulfilled'?roster.value?.members:null,rosterNote=roster.status==='fulfilled'&&roster.value?.source==='CoreStaxx'?' Using CoreStaxx roster observed '+new Date(roster.value.observedAt).toISOString().slice(11,16)+' TCT.':'';
    if(!members||typeof members!=='object'){
     const fallback=await v3('war-enemies','GET',auth);
     if(!live())return;
@@ -12064,6 +12082,23 @@ function fsScouterCollectionView(collection,now=Date.now()){
  }
  return {status:'available',rows};
 }
+function fsFactionReferenceHealthRows(catalogues,now){
+ const refs=catalogues?.factionReferences;
+ const kinds=[['gyms','Gym catalogue'],['education','Education catalogue'],['rankedwartemplates','Ranked-war templates'],['bloodlogtypes','Blood withdrawal log types']];
+ const date=value=>Number.isSafeInteger(value)&&value>0&&value<=now?value:null;
+ const collectionLabels={'eligible':'Eligible in peacetime','deferred-for-war':'Deferred for war','phase-unverified':'Phase unverified','collector-unconfigured':'Collector not configured','disabled':'Collection disabled'};
+ return kinds.map(([kind,label])=>{
+  const p=refs?.[kind],at=date(p?.observedAt),attempt=date(p?.lastAttemptSlotAt);
+  const age=at===null?null:now-at;
+  let state='Unknown';
+  if(p?.enabled===false&&p.status==='disabled')state='Disabled';
+  else if(p?.enabled===true){
+   if(p.status==='unavailable')state='Unavailable';
+   else if(['fresh','stale'].includes(p.status)&&age!==null)state=age>604800000?'Unavailable':p.status==='stale'||age>=86400000?'Stale':'Fresh';
+  }
+  return {kind,label,state,observedAt:at,ageMs:age,lastAttemptSlotAt:attempt,collection:state==='Unknown'?'Collection status unknown':Object.hasOwn(collectionLabels,p?.collection)?collectionLabels[p.collection]:'Collection status unknown'};
+ });
+}
 function renderApiHealth(parent,auth,valid){
  const permitted=()=>verified?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['stats_all','activity_all','reports','review'].every(p=>verified.permissions?.includes(p));
  if(!permitted())return;
@@ -12138,6 +12173,18 @@ function renderApiHealth(parent,auth,valid){
     const row=make('div',null,c,'sx-row');make('span',label,row);make('strong',state+(age===null?'':' \u00b7 '+(age<60000?Math.floor(age/1000)+'s':Math.floor(age/60000)+'m')+' old'),row,state==='Fresh'?'sx-good':state==='Stale'?'sx-warn':'sx-caption');
    }
    make('p','Observation age is not proof of full historical coverage. Combat-tail freshness indicates collection, not the last attack.',c,'sx-caption');
+  }
+  {
+   const c=make('section',null,output,'sx-card');
+   make('h4','Shared faction references',c);
+   const rows=fsFactionReferenceHealthRows(report.catalogues,Date.now());
+   const ageLabel=age=>age<60000?Math.floor(age/1000)+'s':age<3600000?Math.floor(age/60000)+'m':age<86400000?Math.floor(age/3600000)+'h':Math.floor(age/86400000)+'d';
+   for(const p of rows){
+    const row=make('div',null,c,'sx-row');make('span',p.label,row);
+    make('strong',p.state+(p.ageMs===null?'':' \u00b7 '+ageLabel(p.ageMs)+' old'),row,p.state==='Fresh'?'sx-good':['Stale','Unavailable'].includes(p.state)?'sx-warn':'sx-caption');
+    make('small',p.collection+' \u00b7 Last attempt slot: '+(p.lastAttemptSlotAt===null?'Not recorded':stamp(p.lastAttemptSlotAt)),row,'sx-caption');
+   }
+   make('p','Stored observation timestamps only. Eligible does not guarantee spare API budget or valid data. Unavailable references fall back to the existing personal Torn API reads.',c,'sx-caption');
   }
   const collector=report.collector;make('p','Collector: '+(collector?(collector.ok?'Last run successful':'Last run incomplete')+' \u00b7 '+stamp(collector.at):'No status available'),output,'sx-caption');
   make('p','Zero observed calls means no calls were recorded here; other isolates, devices and tools may still be using the API.',output,'sx-caption');

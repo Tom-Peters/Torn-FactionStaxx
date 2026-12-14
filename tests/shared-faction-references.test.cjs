@@ -46,3 +46,10 @@ test('war-only medical profile access retains direct public lookup without reque
   assert.deepEqual(r.body,data.rankedwartemplates);
  }finally{verified.permissions=previous;}
 });
+
+test('only the four exact reference GET kinds have a bounded scoped cache',()=>{
+ const start=src.indexOf('function fsDashboardReadTTL('),end=src.indexOf('function fsWorkerReadKey(',start);
+ const ttl=new Function(src.slice(start,end)+';return fsDashboardReadTTL')();
+ for(const kind of Object.keys(data))assert.equal(ttl('reference-data?kind='+kind),60000);
+ for(const route of ['reference-data','reference-data?kind=unknown','reference-data?kind=gyms&kind=education','reference-data?kind=gyms&withAccess=1','reference-data?kind=gyms&extra=1'])assert.equal(ttl(route),0);
+});
