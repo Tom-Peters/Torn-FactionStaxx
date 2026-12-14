@@ -6082,8 +6082,8 @@ function fsMedicalCollectionView(overview,now=Date.now()){
  const count=v=>Number.isSafeInteger(v)&&v>=0?v:null;
  const e=overview?.stockEvidence,c=overview?.collection,b=c?.budget;
  const supported=!!e&&typeof e==='object';
- const at=date(e?.at??overview?.at);
- const state=!supported?'unsupported':!['fresh','partial','stale','invalid','unavailable'].includes(e.state)?'unavailable':['fresh','partial'].includes(e.state)?at===null?'invalid':now-at>1200000?'stale':e.state:e.state;
+ const at=date(supported?e.at:overview?.at);
+ const state=!supported?'unsupported':!['fresh','partial','stale','invalid','unavailable'].includes(e.state)?'unavailable':['fresh','partial'].includes(e.state)?at===null||at!==overview.at?'invalid':now-at>1200000?'stale':!fsSharedMedicalStock(overview,now)?'invalid':e.state:e.state;
  const outcomes={'snapshot-recorded':'Snapshot recorded','partial-snapshot':'Partial stock recorded','local-rate-limit':'Local API limit','provider-rate-limit':'Torn rate limit','provider-failure':'Provider response failed','invalid-inventory':'Invalid stock response','faction-mismatch':'Faction verification mismatch','superseded':'Newer snapshot retained','unclassified-failure':'Unclassified collection failure','budget-deferred':'Deferred to protect API budget','partial-rate-limited':'Partial stock; rate limited'};
  const states={'snapshot-recorded':'Snapshot recorded','pending-or-unconfirmed':'Pending or unconfirmed','unconfirmed':'Unconfirmed attempt','not-recorded':'No attempt recorded','invalid':'Invalid attempt evidence','unavailable':'Attempt unavailable'};
  const attemptAt=date(c?.lastAttemptAt);
