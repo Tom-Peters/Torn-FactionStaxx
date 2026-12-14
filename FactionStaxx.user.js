@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.97
+// @version      0.7.98
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.98: Increase Christmas snowfall size and density each TCT day until the event opens.
 // Release 0.7.97: Extend optional Christmas snowfall to the FactionStaxx header, status bar and workspace.
 // Release 0.7.96: Add foreground-only Christmas radar and individually configurable manual word, garland, typing and visual game aids.
 // Release 0.7.95: Prefer shared public gym, education, ranked-war and blood-log references.
@@ -147,7 +148,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.97';
+const fsVersion='0.7.98';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -282,10 +283,10 @@ style.textContent+=`
 #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .sx-header,
 #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-hero,
 #factionstaxx-status-host[data-ct-snow][data-ct-festive] .sx-bar{
- background-image:radial-gradient(circle at 13px 17px,rgba(255,255,255,.38) 1px,transparent 1.8px),radial-gradient(circle at 41px 37px,rgba(216,235,255,.26) 1.5px,transparent 2.3px),radial-gradient(circle at 70px 12px,rgba(255,255,255,.18) .8px,transparent 1.6px),var(--fs-ct-snow-base,linear-gradient(transparent,transparent))!important;
- background-size:83px 97px,127px 151px,181px 211px,100% 100%!important;
+ background-image:radial-gradient(circle at calc(13px * var(--fs-ct-snow-spacing,1)) calc(17px * var(--fs-ct-snow-spacing,1)),rgba(255,255,255,.38) calc(1px * var(--fs-ct-snow-size,1)),transparent calc(1.8px * var(--fs-ct-snow-size,1))),radial-gradient(circle at calc(41px * var(--fs-ct-snow-spacing,1)) calc(37px * var(--fs-ct-snow-spacing,1)),rgba(216,235,255,.26) calc(1.5px * var(--fs-ct-snow-size,1)),transparent calc(2.3px * var(--fs-ct-snow-size,1))),radial-gradient(circle at calc(70px * var(--fs-ct-snow-spacing,1)) calc(12px * var(--fs-ct-snow-spacing,1)),rgba(255,255,255,.18) calc(0.8px * var(--fs-ct-snow-size,1)),transparent calc(1.6px * var(--fs-ct-snow-size,1))),var(--fs-ct-snow-base,linear-gradient(transparent,transparent))!important;
+ background-size:calc(83px * var(--fs-ct-snow-spacing,1)) calc(97px * var(--fs-ct-snow-spacing,1)),calc(127px * var(--fs-ct-snow-spacing,1)) calc(151px * var(--fs-ct-snow-spacing,1)),calc(181px * var(--fs-ct-snow-spacing,1)) calc(211px * var(--fs-ct-snow-spacing,1)),100% 100%!important;
  background-repeat:repeat,repeat,repeat,no-repeat!important;
- background-position:calc(83px * var(--fs-ct-snow-progress,0)) calc(97px * var(--fs-ct-snow-progress,0)),calc(-127px * var(--fs-ct-snow-progress,0)) calc(151px * var(--fs-ct-snow-progress,0)),calc(181px * var(--fs-ct-snow-progress,0)) calc(211px * var(--fs-ct-snow-progress,0)),0 0!important;
+ background-position:calc(83px * var(--fs-ct-snow-spacing,1) * var(--fs-ct-snow-progress,0)) calc(97px * var(--fs-ct-snow-spacing,1) * var(--fs-ct-snow-progress,0)),calc(-127px * var(--fs-ct-snow-spacing,1) * var(--fs-ct-snow-progress,0)) calc(151px * var(--fs-ct-snow-spacing,1) * var(--fs-ct-snow-progress,0)),calc(181px * var(--fs-ct-snow-spacing,1) * var(--fs-ct-snow-progress,0)) calc(211px * var(--fs-ct-snow-spacing,1) * var(--fs-ct-snow-progress,0)),0 0!important;
  animation:fs-ct-workspace-snow 18s linear infinite;
 }
 #factionstaxx-status-host[data-ct-snow][data-ct-festive] .sx-bar{--fs-ct-snow-base:linear-gradient(90deg,#153a2b,#3e232b)}
@@ -2565,10 +2566,33 @@ const fsChristmasAdventTips=Object.freeze([
 function fsChristmasFestiveDisabled(){
  try{return localStorage.getItem('factionstaxx-christmas-festive-off')==='1'}catch{return false}
 }
+// BEGIN FESTIVE SNOW INTENSITY
+function fsChristmasSnowIntensity(now,event){
+ if(!Number.isFinite(now))return 0;
+ const d=new Date(now),year=d.getUTCFullYear();if(d.getUTCMonth()!==11)return 0;
+ const start=Date.UTC(year,11,14),today=Date.UTC(year,11,d.getUTCDate());
+ const valid=event?.year===year&&Number.isFinite(event.startMs)&&event.startMs>=Date.UTC(year,11,1)&&event.startMs<Date.UTC(year+1,0,1);
+ const opening=valid?event.startMs:Date.UTC(year,11,19),confirmed=valid&&event.confirmed===true;
+ if(confirmed&&now>=opening)return 100;
+ const target=new Date(opening),targetDay=Date.UTC(year,11,target.getUTCDate());
+ const fraction=Math.max(0,Math.min(1,(today-start)/Math.max(86400000,targetDay-start)));
+ return Math.min(95,Math.round(25+75*fraction));
+}
+function fsChristmasSnowScale(intensity){
+ const level=Math.max(25,Math.min(100,Number.isFinite(intensity)?intensity:25));
+ return {size:1+(level-25)/75,spacing:Math.sqrt(25/level)};
+}
+// END FESTIVE SNOW INTENSITY
 function syncChristmasFestive(){
  const day=fsChristmasFestiveDay(Date.now(),allowedFeature('seasonal'),fsChristmasFestiveDisabled());
+ const enabled=!!day&&fsChristmasSnowEnabled();
+ const now=Date.now(),intensity=enabled?fsChristmasSnowIntensity(now,fsSeasonalContext(now).event):0;
+ const scale=fsChristmasSnowScale(intensity);
  for(const node of [root,barHost]){
-  node.toggleAttribute('data-ct-snow',!!day&&fsChristmasSnowEnabled());
+  node.toggleAttribute('data-ct-snow',enabled);
+  if(enabled){
+   if(node.dataset.ctSnowLevel!==String(intensity)){node.dataset.ctSnowLevel=String(intensity);node.style.setProperty('--fs-ct-snow-size',String(scale.size));node.style.setProperty('--fs-ct-snow-spacing',String(scale.spacing));}
+  }else if(node.hasAttribute('data-ct-snow-level')){delete node.dataset.ctSnowLevel;node.style.removeProperty('--fs-ct-snow-size');node.style.removeProperty('--fs-ct-snow-spacing');}
   if(!day){if(node.hasAttribute('data-ct-festive')){delete node.dataset.ctFestive;node.style.removeProperty('--fs-ct-glow')}continue}
   if(node.dataset.ctFestive===String(day))continue;
   node.dataset.ctFestive=String(day);node.style.setProperty('--fs-ct-glow',(day/19*.45).toFixed(3));
