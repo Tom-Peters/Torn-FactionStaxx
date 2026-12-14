@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.106
+// @version      0.7.107
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.107: Extract combat and FFScouter settings without behavior changes.
 // Release 0.7.106: Extract account connection status and key controls without behavior changes.
 // Release 0.7.105: Extract appearance controls, motion and dashboard preferences without behavior changes.
 // Release 0.7.104: Extract Settings category navigation into canonical source; preserve runtime behavior.
@@ -155,7 +156,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.106';
+const fsVersion='0.7.107';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1572,6 +1573,7 @@ const fsDisplaySettings=make('section',null,identityBox,'fs-settings-section');
  fsMotionSetting.onchange=()=>{const saved=fsSetMotionPreference(fsMotionSetting.checked);fsMotionSetting.checked=fsMotionEnabled;fsMotionNotice.textContent=saved?'Preference saved on this device.':'Applied until reload; preference could not be saved.';};
  // END GLOBAL MOTION SETTING
 // END SETTINGS APPEARANCE
+// BEGIN SETTINGS COMBAT
  const fsCombatSettings=make('section',null,identityBox,'fs-settings-section');fsCombatSettings.hidden=true; // Fail closed until combat access is verified.
 make('h3','Combat enhancements',fsCombatSettings);
 const fsCombatSettingsControls=make('div',null,fsCombatSettings,'fs-ds-switch-group');
@@ -1587,6 +1589,7 @@ const fsFFKeyActions=make('div',null,fsCombatSettings,'sx-tabs');
 fsDsButton(fsFFKeyActions,'Save FFScouter key',()=>fsSaveFFKey(false),'primary');
 fsDsButton(fsFFKeyActions,'Use Torn key',()=>fsSaveFFKey(true));
 fsDsButton(fsFFKeyActions,'Check FFScouter',()=>void fsCheckFFConnection());
+// END SETTINGS COMBAT
 const fsCacheSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Cache manager',fsCacheSettings);
 make('p','Native storage is preferred. Only historical display snapshots are saved; access and live readiness are always verified separately.',fsCacheSettings,'sx-caption');
@@ -16690,6 +16693,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
  const fsCombatRows=new Map(),fsFFBadges=new Map(),fsFFCache=new Map(),fsNativeOrders=new Map(),fsNativeClockRows=new Map();
  let fsNativePaintAt=0,fsNativeReleaseClock=null;
  let fsFFOwner=null,fsFFBusy=false,fsFFNext=0,fsFFRegistrationAt=0,fsFFError='',fsNativeFilter='all',fsNativeSort='ready',fsNativeBar=null,fsCombatEpoch=0;
+// BEGIN SETTINGS COMBAT PREFERENCES
  function fsCombatAllowed(){return Boolean(identity?.member&&verified?.id===identity.id&&session?.token&&session.expires>Date.now());}
  function fsCombatPref(key){
   try{return localStorage.getItem('fs-combat-'+identity?.id+'-'+key)==='1';}catch{return false;}
@@ -16702,6 +16706,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(key==='ff'){fsCombatEpoch++;if(on){fsFFError='';fsFFNext=0;}else fsClearFFBadges();}
   fsSyncCombat();
  }
+// END SETTINGS COMBAT PREFERENCES
+// BEGIN SETTINGS FFSCOUTER KEY
  let fsFFSessionKey='',fsFFSessionOwner=null;
  function fsFFKeySlot(){return 'factionstaxx-ffscouter-key-v1:'+identity?.id;}
  function fsFFKey(){if(fsFFSessionOwner===identity?.id&&validApiKey(fsFFSessionKey))return fsFFSessionKey;try{if(typeof GM_getValue==='function'){const k=GM_getValue(fsFFKeySlot(),'');if(validApiKey(k))return k;}}catch{}return PDA_KEY;}
@@ -16716,6 +16722,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   fsFFKeyInput.value='';fsResetFFKey();fsSyncCombat();
   if(!persistent&&!clear)fsCombatStatus.textContent='Separate key held in memory for this page only. Reloading clears it.';
  }
+// END SETTINGS FFSCOUTER KEY
+// BEGIN SETTINGS FFSCOUTER CONNECTION
  async function fsCheckFFConnection(){
   if(!fsCombatAllowed()||!fsCombatPref('ff')){fsCombatStatus.textContent='Turn FFS on first to authorise the connection.';return;}
   const key=fsFFKey(),epoch=fsCombatEpoch,owner=identity.id;if(!validApiKey(key)){fsFFError='No valid FFScouter key configured.';fsSyncCombat(false);return;}
@@ -16725,6 +16733,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   }catch(e){if(epoch===fsCombatEpoch)fsFFError=fsFFSafeError(e);}
   if(epoch===fsCombatEpoch){fsSyncCombat();if(!fsFFError)fsCombatStatus.textContent=result;}
  }
+// END SETTINGS FFSCOUTER CONNECTION
  function fsCombatPlayerId(a){
   try{const u=new URL(a.getAttribute('href'),location.href);if(u.protocol!=='https:'||!/^(www\.)?torn\.com$/i.test(u.hostname)||u.pathname.toLowerCase()!=='/profiles.php')return null;
    const v=[...u.searchParams].find(([k])=>k.toLowerCase()==='xid')?.[1];return /^[1-9][0-9]{0,9}$/.test(v||'')?Number(v):null;
