@@ -64,7 +64,38 @@ test('floating toolbar mounts with the main panel closed and is resynced by real
  assert.ok(src.includes("if(v)closeChristmasManualOverlay();else syncChristmasManualOverlay();"));
  assert.ok(src.includes("window.addEventListener('focus',()=>{syncChristmasManualOverlay();"));
  assert.ok(src.includes("lastProfileLocation=location.href;clearProfile();syncProfile();syncChristmasManualOverlay();"));
- assert.ok(src.includes("const tools=[['Chest',chest],['Keys',keys],['Locations',locations]]"));
+ const tools=src.match(/const tools=\[\['Chest',chest,null\],\['Keys',keys,null\],\['Locations',locations,null\][^\n]*\],buttons=\[\],checks=new Map\(\);/);
+ assert.ok(tools,'Existing manual tabs must remain registered when new game helpers are appended');
+ for(const title of ['Word Fixer','Hangman','Garland'])assert.ok(tools[0].includes("'"+title+"'"));
  assert.ok(live.includes("body.replaceChildren()"));
  assert.doesNotThrow(()=>new Function(src));
+});
+
+const draftSuggestion=new Function(block+'return fsChestDraftSuggestion')();
+test('suggested digits populate only a calculator draft without changing attempts or clues',()=>{
+ const state={history:[],guess:'',clues:['','','']},result=f.fsChestSolve([]);
+ assert.deepEqual(draftSuggestion(state,result),{guess:'123',clues:['','',''],replaces:false});
+ assert.deepEqual(state,{history:[],guess:'',clues:['','','']});
+ assert.equal(draftSuggestion({...state,guess:'234'},result).replaces,true);
+ assert.equal(draftSuggestion({...state,guess:'123',clues:['G','','']},result).replaces,true);
+ assert.equal(draftSuggestion({...state,history:[{guess:'123',feedback:'GGG'}]},result),null);
+ assert.equal(draftSuggestion({...state,history:Array(4).fill({guess:'123',feedback:'RRR'})},result),null);
+ assert.equal(draftSuggestion(state,{valid:true,count:1,next:'111'}),null);
+});
+test('manual draft shortcut protects unfinished clues and never submits to game',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasManualAssistant('),src.indexOf('let fsChristmasOverlay=null'));
+ assert.ok(ui.includes("if(e?.isTrusted!==true||!active())return"));
+ assert.ok(ui.includes("Replace unfinished calculator entry?"));
+ assert.ok(ui.includes("Replace unfinished calculator entry with the last recorded clues?"));
+ assert.ok(ui.includes("state.guess=next.guess;state.clues=next.clues;restoreDraft()"));
+ assert.ok(ui.includes("Enter the actual guess in Torn yourself"));
+ assert.ok(ui.includes("suggestion.hidden=!draft"));
+ assert.doesNotMatch(ui,/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest)\s*\(/);
+});
+test('word results use compact readable chips and optional vocabulary disclosure',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasWordGames('),src.indexOf('// BEGIN CHRISTMAS MANUAL GARLAND'));
+ assert.ok(ui.includes('Additional dictionary words (optional)'));
+ assert.ok(ui.includes('for(const word of words.slice(0,20))'));
+ assert.ok(ui.includes('bar.value=x.percent'));
+ assert.ok(ui.includes('Dictionary frequency only, not a guaranteed game probability.'));
 });

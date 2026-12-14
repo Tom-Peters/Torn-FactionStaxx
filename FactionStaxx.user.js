@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.95
+// @version      0.7.96
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.96: Add foreground-only Christmas radar and individually configurable manual word, garland, typing and visual game aids.
 // Release 0.7.95: Prefer shared public gym, education, ranked-war and blood-log references.
 // Release 0.7.94: Surface shared medical collection diagnostics and validate stock evidence.
 // Release 0.7.93: Add shared FFScouter collection diagnostics to leadership API health.
@@ -145,7 +146,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.95';
+const fsVersion='0.7.96';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -2783,22 +2784,22 @@ async function fsChristmasLoadPrices(){
  })().finally(()=>{if(fsChristmasPricePending===pending)fsChristmasPricePending=null});
  fsChristmasPricePending=pending;return pending.task;
 }
-function renderChristmasLootValuation(parent,value,fresh){
+function renderChristmasLootValuation(parent,value,fresh,onApply=()=>{}){
  const card=make('details',null,parent,'sx-card');make('summary','Estimate loot from Torn market values',card);
  make('p','Enter only items collected in this session. One line per item: quantity x exact item name (or item ID). Fetches official market-value estimates; does not read inventory, buy or sell items.',card,'sx-caption');
  const label=make('label','Collected items',card,'sx-field'),input=make('textarea',null,label);input.rows=4;input.maxLength=12000;input.placeholder='2 x Energy Drink Name\n1 x Item ID';input.style.cssText='width:100%;box-sizing:border-box';
  const note=make('p','',card,'sx-caption'),result=make('div',null,card);
- let estimate=null,snapshot=null;
+ let estimate=null,snapshot=null,generation=0;
  function draw(){result.replaceChildren();estimate=snapshot?fsChristmasLootEstimate(input.value,snapshot.items):null;apply.disabled=!estimate?.complete||estimate.total>100000000000;
   if(!estimate)return;
   note.textContent='Market estimate: '+estimate.priced+' priced lines, '+estimate.unknown+' unknown or invalid. Source: '+(snapshot.source||'Torn API')+'. Observed '+new Date(snapshot.at).toISOString().slice(0,16).replace('T',' ')+' TCT.';
   for(const row of estimate.rows){const l=make('div',null,result,'sx-row');make('span',row.quantity+' x '+row.name,l);make('strong',row.subtotal===null?'Unknown':'$'+row.subtotal.toLocaleString('en-GB'),l)}
   make('strong','Priced total: $'+estimate.total.toLocaleString('en-GB'),result);
  }
- const load=button('Calculate from Torn prices',card,async()=>{if(!fresh())return;load.disabled=true;note.textContent='Reading official item prices...';try{snapshot=await fsChristmasLoadPrices();if(fresh())draw()}catch{if(fresh())note.textContent='Prices unavailable. Check API access or enter a manual estimate.'}finally{if(fresh())load.disabled=false}});
- const apply=button('Use complete estimate for session',card,()=>{if(fresh()&&estimate?.complete&&estimate.total<=100000000000){value.value=String(estimate.total);note.textContent='Estimate copied into the session. Save the session to record it.'}});apply.disabled=true;
+ const load=button('Calculate from Torn prices',card,async()=>{if(!fresh()||load.disabled)return;const request=++generation;load.disabled=true;note.textContent='Reading official item prices...';try{const prices=await fsChristmasLoadPrices();if(fresh()&&request===generation){snapshot=prices;draw()}}catch{if(fresh()&&request===generation)note.textContent='Prices unavailable. Check API access or enter a manual estimate.'}finally{if(request===generation&&card.isConnected)load.disabled=false}});
+ const apply=button('Use complete estimate for session',card,()=>{if(fresh()&&estimate?.complete&&estimate.total<=100000000000){value.value=String(estimate.total);onApply();note.textContent='Estimate copied into the session. Save the session to record it.'}});apply.disabled=true;
  input.addEventListener('input',()=>{if(fresh()&&snapshot)draw()});
- return ()=>{input.value='';estimate=null;snapshot=null;result.replaceChildren();note.textContent='';apply.disabled=true;card.open=false;};
+ return ()=>{generation++;load.disabled=false;input.value='';estimate=null;snapshot=null;result.replaceChildren();note.textContent='';apply.disabled=true;card.open=false;};
 }
 // END CHRISTMAS ACHIEVEMENTS AND LOOT
 // BEGIN CHRISTMAS DAILY FACTION CHALLENGES
@@ -3134,9 +3135,9 @@ function renderSeasonalGlobes(parent,fresh){
  const card=make('section',null,parent,'sx-card fs-seasonal-globes');
  card.style.cssText='border:1px solid #477e70;border-radius:12px;padding:12px;margin:8px 0;display:grid;gap:8px';
  make('h3','Snow globe collection',card).style.margin='0';
- const stats=make('div',null,card,'sx-number');
+ const stats=make('div',null,card,'sx-number');stats.classList.add('fs-ct-globe-total');
  const progress=make('progress',null,card);progress.max=fsGlobeCatalog.length;progress.style.cssText='width:100%;height:10px;accent-color:#4ade80';progress.setAttribute('aria-label','Documented snow globes collected');
- const recommendation=make('p',null,card,'sx-caption');const resume=make('div',null,card);resume.style.cssText='display:grid;gap:5px';
+ const recommendation=make('p',null,card,'sx-caption');const resume=make('div',null,card);resume.classList.add('fs-ct-globe-resume');resume.style.cssText='display:grid;gap:5px';
  const hint=make('p','Historical guides, not verified 2026 routes. Check current map availability before following a guide.',card,'sx-caption');
  const index=make('a','Open community guide index',card);index.href='https://www.torn.com/forums.php?p=threads&t=16439440';index.target='_blank';index.rel='noopener noreferrer';
  const mapNotes=make('details',null,card,'fs-ct-compact-notes');make('summary','Historical map availability',mapNotes);make('p','Torn Wiki reports that discontinued map globes may instead be rare Santa gifts. Do not assume unavailable maps can be entered.',mapNotes,'sx-caption');
@@ -3252,7 +3253,7 @@ function renderSeasonalOrnaments(parent,fresh){
  const card=make('details',null,parent,'sx-card fs-seasonal-ornaments');
  card.style.cssText='border:1px solid #477e70;border-radius:12px;padding:12px;margin:8px 0';
  make('summary','Ornaments & Christmas Bucks',card).style.cssText='font-weight:750;font-size:17px';
- const metrics=make('div',null,card,'sx-grid');
+ const metrics=make('div',null,card,'sx-grid');metrics.classList.add('fs-ct-collection-metrics');
  const tiles=['Tracked spawn bonus','Walking speed','Christmas Bucks','Remaining speed upgrades'].map(label=>{
   const tile=make('div',null,metrics,'sx-card');make('small',label,tile,'sx-caption');return make('strong',null,tile,'sx-number');
  });
@@ -3263,8 +3264,8 @@ function renderSeasonalOrnaments(parent,fresh){
  }
  const bucks=field('Current Bucks',state.bucks),reserve=field('Keep in reserve',state.reserve);
  const result=make('p',null,card,'sx-status');
- const plan=make('div',null,card);plan.style.cssText='display:grid;gap:5px';
- const roadmap=make('section',null,card,'sx-card');make('h4','Your collection roadmap',roadmap).style.margin='0';const roadmapBody=make('div',null,roadmap);roadmapBody.style.cssText='display:grid;gap:5px';
+ const plan=make('div',null,card);plan.classList.add('fs-ct-budget-plan');plan.style.cssText='display:grid;gap:5px';
+ const roadmap=make('section',null,card,'sx-card');roadmap.classList.add('fs-ct-collection-roadmap');make('h4','Your collection roadmap',roadmap).style.margin='0';const roadmapBody=make('div',null,roadmap);roadmapBody.style.cssText='display:grid;gap:5px';
  const status=make('p',null,card,'sx-caption');status.setAttribute('role','status');
  function save(next){
   if(!fresh())return false;
@@ -3383,6 +3384,10 @@ function fsChestSolve(history){
  }
  return {valid:true,count:candidates.length,candidates,next};
 }
+function fsChestDraftSuggestion(state,result){
+ if(!state||!Array.isArray(state.history)||state.history.length>=4||state.history.some(h=>h.feedback==='GGG')||!result?.valid||!result.count||!fsChestValidGuess(result.next))return null;
+ return {guess:result.next,clues:['','',''],replaces:!!(state.guess&&state.guess!==result.next||state.clues.some(Boolean))};
+}
 function fsChestAttemptSummary(history,result){
  const used=Array.isArray(history)?history.length:0,left=Math.max(0,4-used);
  if(!result.valid||!result.count)return {left,label:'Check clues',detail:'No consistent code. Undo or correct the last entry.'};
@@ -3405,16 +3410,1085 @@ function fsChristmasOverlayAllowed(path,visible,focused,verifiedSeason,mainPanel
  return path==='/christmas_town.php'&&visible===true&&focused===true&&verifiedSeason===true&&mainPanelOpen===false;
 }
 // END CHRISTMAS MANUAL ASSISTANT
-function renderChristmasManualAssistant(parent,fresh){
+// BEGIN CHRISTMAS VISIBLE LOOT RADAR
+// Explicit foreground scan of already rendered, unobscured map items. No response interception or gameplay requests.
+function fsChristmasVisibleLootKind(path){
+ if(typeof path!=='string'||!path.startsWith('/'))return null;
+ const p=path.toLowerCase();
+ if(p.includes('/combinationchest/'))return 'Combination chest';
+ if(p.includes('/keys/'))return p.includes('bronze')?'Bronze key':p.includes('silver')?'Silver key':p.includes('gold')?'Gold key':'Unknown key';
+ if(p.includes('/chests/'))return /\/1\.gif$/.test(p)?'Gold chest':/\/2\.gif$/.test(p)?'Silver chest':/\/3\.gif$/.test(p)?'Bronze chest':'Unknown chest';
+ return 'Gift / other item';
+}
+function fsChristmasRadarAllowed(active,event,gesture){
+ return active===true&&event===true&&gesture===true;
+}
+function fsChristmasRadarPoint(rect,width,height){
+ if(!rect||![rect.left,rect.top,rect.right,rect.bottom,width,height].every(Number.isFinite))return null;
+ const l=Math.max(0,rect.left),t=Math.max(0,rect.top),r=Math.min(width,rect.right),b=Math.min(height,rect.bottom);
+ if(r<=l||b<=t)return null;
+ return {x:(l+r)/2,y:(t+b)/2};
+}
+// Historical NPC marker convention; a colour alone does not establish identity.
+function fsChristmasRadarNpcKind(fill){
+ return typeof fill==='string'&&fill.trim().toUpperCase()==='#FA5B27'?'Possible Santa':'NPC';
+}
+function fsChristmasRadarRegion(point,width,height){
+ if(!point||![point.x,point.y,width,height].every(Number.isFinite)||width<=0||height<=0||point.x<0||point.y<0||point.x>width||point.y>height)return null;
+ const h=point.x<width/3?-1:point.x>width*2/3?1:0,v=point.y<height/3?-1:point.y>height*2/3?1:0;
+ const region=[['Upper left','Upper centre','Upper right'],['Left','Centre','Right'],['Lower left','Lower centre','Lower right']];
+ const arrows=[['\u2196','\u2191','\u2197'],['\u2190','\u2022','\u2192'],['\u2199','\u2193','\u2198']];
+ return {label:region[v+1][h+1],arrow:arrows[v+1][h+1]};
+}
+// END CHRISTMAS VISIBLE LOOT RADAR
+// BEGIN CHRISTMAS RADAR FILTERS
+const fsCtRadarGroups=Object.freeze([['gifts','Gifts / other items'],['chests','Chests'],['keys','Keys'],['santa','Possible Santa'],['npc','Other NPCs']]);
+function fsCtRadarGroup(kind){
+ if(kind==='Possible Santa')return 'santa';
+ if(kind==='NPC')return 'npc';
+ if(['Combination chest','Gold chest','Silver chest','Bronze chest','Unknown chest'].includes(kind))return 'chests';
+ if(['Gold key','Silver key','Bronze key','Unknown key'].includes(kind))return 'keys';
+ return kind==='Gift / other item'?'gifts':null;
+}
+function fsCtRadarPrefs(raw){
+ const groups=Object.fromEntries(fsCtRadarGroups.map(([key])=>[key,raw?.groups?.[key]!==false]));
+ const priority=fsCtRadarGroups.some(([key])=>key===raw?.priority&&groups[key])?raw.priority:'none';
+ return {groups,priority,notice:raw?.notice===true};
+}
+function fsCtRadarFilter(rows,raw){
+ const prefs=fsCtRadarPrefs(raw);
+ const included=rows.filter(row=>{const group=fsCtRadarGroup(row.kind);return group!==null&&prefs.groups[group]===true;});
+ included.sort((a,b)=>Number(fsCtRadarGroup(b.kind)===prefs.priority)-Number(fsCtRadarGroup(a.kind)===prefs.priority)||a.kind.localeCompare(b.kind)||a.region.label.localeCompare(b.region.label));
+ return {rows:included,hidden:rows.length-included.length,priorityCount:prefs.priority==='none'?0:included.filter(row=>fsCtRadarGroup(row.kind)===prefs.priority).length};
+}
+// Radar presentation consumes only the already filtered snapshot; no DOM reads.
+function fsCtRadarSummary(rows,raw){
+ const prefs=fsCtRadarPrefs(raw),groups=new Map();
+ for(const row of rows){
+  const key=fsCtRadarGroup(row.kind);
+  if(!key||!prefs.groups[key])continue;
+  if(!groups.has(key))groups.set(key,{key,label:fsCtRadarGroups.find(([id])=>id===key)[1],priority:key===prefs.priority,count:0,kinds:new Map()});
+  const group=groups.get(key);group.count++;
+  if(!group.kinds.has(row.kind))group.kinds.set(row.kind,{kind:row.kind,count:0,regions:new Map()});
+  const kind=group.kinds.get(row.kind);kind.count++;
+  const region=kind.regions.get(row.region.label)||{label:row.region.label,arrow:row.region.arrow,count:0};region.count++;kind.regions.set(region.label,region);
+ }
+ return [...groups.values()].sort((a,b)=>Number(b.priority)-Number(a.priority)||fsCtRadarGroups.findIndex(([key])=>key===a.key)-fsCtRadarGroups.findIndex(([key])=>key===b.key)).map(group=>({...group,kinds:[...group.kinds.values()].sort((a,b)=>a.kind.localeCompare(b.kind)).map(kind=>({...kind,regions:[...kind.regions.values()].sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label))}))}));
+}
+const fsCtRadarPalette=Object.freeze({gifts:'#a7f3d0',chests:'#fcd34d',keys:'#93c5fd',santa:'#fca5a5',npc:'#67e8f9'});
+const fsCtRadarRegions=Object.freeze(['Upper left','Upper centre','Upper right','Left','Centre','Right','Lower left','Lower centre','Lower right']);
+function fsCtRadarScreenSummary(rows,raw){
+ const prefs=fsCtRadarPrefs(raw),cells=fsCtRadarRegions.map(label=>({label,count:0,priorityCount:0}));
+ const categories=fsCtRadarGroups.filter(([key])=>prefs.groups[key]).map(([key,label])=>({key,label,count:0,priority:key===prefs.priority}));
+ for(const row of rows){
+  const key=fsCtRadarGroup(row.kind),category=categories.find(entry=>entry.key===key),cell=cells.find(entry=>entry.label===row.region?.label);
+  if(!category||!cell)continue;
+  category.count++;cell.count++;if(category.priority)cell.priorityCount++;
+ }
+ return {cells,categories:categories.sort((a,b)=>Number(b.priority)-Number(a.priority))};
+}
+// END CHRISTMAS RADAR FILTERS
+function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
+ const card=make('section',null,parent,'sx-card fs-christmas-radar');
+ if(!settingsOnly){
+  make('strong','Nearby loot radar - preview',card);
+  make('p','Scan visible gifts, chests, keys and NPCs. Directions refer to the screen, not your character. Historical marker conventions; 2026 layout not yet verified.',card,'sx-caption');
+ }
+ const actions=settingsOnly?null:make('div',null,card,'sx-row');
+ if(actions){actions.classList.add('fs-ct-radar-actions');actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';}
+ const output=make('div','No scan yet.',card,'sx-caption');output.classList.add('fs-ct-radar-results');output.setAttribute('role','status');output.hidden=settingsOnly;
+ const marks=new Set();let timer=null,style=null,observer=null;
+ const member=verified?.id,year=fsSeasonalContext().event.year,prefKey='factionstaxx-christmas-radar-prefs-v1:'+member+':'+year;
+ const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const readPrefs=()=>{try{return fsCtRadarPrefs(JSON.parse(localStorage.getItem(prefKey)||'null'));}catch{return fsCtRadarPrefs(null);}};
+ let prefs=readPrefs();
+ const settings=make('details',null,card,'sx-card');settings.classList.add('fs-ct-radar-settings');settings.dataset.ctToolDestination='radar';make('summary','Radar filters & priorities',settings);
+ make('p','Choose what appears in your next manual scan. Priorities affect display order only, not loot value or travel distance.',settings,'sx-caption');
+ const checks=new Map();
+ for(const [key,label] of fsCtRadarGroups){
+  const row=make('label',null,settings);row.style.cssText='display:flex;align-items:center;gap:8px;min-height:44px';
+  const input=make('input',null,row);input.type='checkbox';make('span',label,row);checks.set(key,input);
+  input.addEventListener('change',e=>{if(!e.isTrusted||!current()){paintSettings();return;}const latest=readPrefs();savePrefs({...latest,groups:{...latest.groups,[key]:input.checked}});});
+ }
+ const priorityLabel=make('label','Show first',settings,'sx-field'),priority=make('select',null,priorityLabel);
+ for(const [key,label] of [['none','No priority'],...fsCtRadarGroups]){const option=make('option',label,priority);option.value=key;}
+ const noticeLabel=make('label',null,settings,'sx-row'),notice=make('input',null,noticeLabel);notice.type='checkbox';make('span','Show priority notice after a manual scan',noticeLabel);
+ const prefStatus=make('p',null,settings,'sx-caption');prefStatus.setAttribute('role','status');
+ priority.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),priority:priority.value});else paintSettings();});
+ notice.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),notice:notice.checked});else paintSettings();});
+ function paintSettings(){
+  for(const [key,input] of checks)input.checked=prefs.groups[key];
+  for(const option of priority.options)option.disabled=option.value!=='none'&&!prefs.groups[option.value];
+  priority.value=prefs.priority;notice.checked=prefs.notice;
+ }
+ function savePrefs(value){
+  const next=fsCtRadarPrefs(value);
+  try{localStorage.setItem(prefKey,JSON.stringify(next));prefs=next;prefStatus.textContent='Saved for this account and event year.';}
+  catch{prefStatus.textContent='Could not save radar settings.';}
+  paintSettings();clear('Filters changed. Scan again.');
+ }
+ settings.addEventListener('toggle',()=>{if(settings.open&&current()){prefs=readPrefs();paintSettings();}});
+ paintSettings();
+ const clear=(message='Scan cleared. Scan again after moving.')=>{
+  for(const node of marks)node.removeAttribute('data-fs-ct-radar-mark');
+  observer?.disconnect();observer=null;marks.clear();style?.remove();style=null;clearTimeout(timer);timer=null;
+  if(output.isConnected)output.textContent=message;
+  document.removeEventListener('pointerdown',outside,true);
+  document.removeEventListener('keydown',outside,true);
+  window.removeEventListener('blur',lose);
+  document.removeEventListener('visibilitychange',lose);
+  window.removeEventListener('resize',lose);document.removeEventListener('scroll',lose,true);
+ };
+ function outside(e){if(!e.composedPath().includes(card))clear();}
+ function lose(){clear();}
+ if(settingsOnly){settings.open=true;return clear;}
+ const scan=make('button','Scan visible loot',actions);scan.type='button';
+ scan.style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
+ // Capture a real user click on this specific control; never scan from timers or background events.
+ scan.addEventListener('click',e=>{
+  if(!e.isTrusted)return;
+  clear('No scan yet.');
+  if(!fsChristmasRadarAllowed(fresh(),fsChristmasDisplayMode()==='event',e.isTrusted)||!current()){output.textContent='Radar available only during the confirmed event on the active page.';return;}
+  prefs=readPrefs();paintSettings();
+  if(!Object.values(prefs.groups).some(Boolean)){output.textContent='All radar categories are disabled. Enable a filter before scanning.';return;}
+  const town=document.querySelector('#christmastownroot'),map=town?.querySelector('.items-layer');
+  if(!map){output.textContent='Map layout not recognised. No scan performed.';return;}
+  const rows=[],width=window.innerWidth,height=window.innerHeight;
+  function visiblePoint(marker,owner){
+   if(!marker?.getClientRects().length)return null;
+   for(let el=marker;el;el=el.parentElement){
+    const css=getComputedStyle(el);
+    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0)return null;
+    if(el===town)break;
+   }
+   const point=fsChristmasRadarPoint(marker.getBoundingClientRect(),width,height);
+   if(!point)return null;
+   const top=document.elementFromPoint(point.x,point.y);
+   return top&&(top===owner||owner.contains(top))?point:null;
+  }
+  function record(node,kind,point,category){
+   if(!point||marks.has(node))return;
+   const region=fsChristmasRadarRegion(point,width,height);if(!region)return;
+   marks.add(node);rows.push({node,kind,region,category});
+  }
+  for(const item of map.querySelectorAll('.ct-item')){
+   const img=item.querySelector('img'),point=visiblePoint(img,item);if(!point)continue;
+   let url;try{url=new URL(img.currentSrc||img.src,location.href)}catch{continue}
+   if(url.origin!==location.origin)continue;
+   const kind=fsChristmasVisibleLootKind(url.pathname);if(!kind)continue;
+   record(item,kind,point,'loot');
+  }
+  for(const npc of town.querySelectorAll('.ct-user.npc')){
+   const marker=npc.querySelector('svg');if(!marker)continue;
+   const point=visiblePoint(marker,npc);if(!point)continue;
+   const kind=fsChristmasRadarNpcKind(marker.getAttribute('fill'));
+   record(npc,kind,point,kind==='Possible Santa'?'santa':'npc');
+  }
+  if(!fresh()){clear();return;}
+  if(!rows.length){output.textContent='No recognised unobscured loot or NPCs in the current view. The rest of the map is unknown.';return;}
+  const filtered=fsCtRadarFilter(rows,prefs);marks.clear();
+  if(!filtered.rows.length){output.textContent='No visible markers match your filters. '+filtered.hidden+' recognised markers excluded. The rest of the map is unknown.';return;}
+  for(const row of filtered.rows)marks.add(row.node);
+  style=document.createElement('style');style.textContent=Object.entries(fsCtRadarPalette).map(([key,colour])=>'#christmastownroot [data-fs-ct-radar-mark="'+key+'"] {outline:3px solid '+colour+'!important;outline-offset:2px!important}').join(' ');document.head.append(style);
+  for(const row of filtered.rows)row.node.setAttribute('data-fs-ct-radar-mark',fsCtRadarGroup(row.kind));
+  output.replaceChildren();const loot=filtered.rows.filter(r=>r.category==='loot').length;
+  make('strong',loot+' matching visible loot / '+(filtered.rows.length-loot)+' NPC markers',output);
+  if(filtered.hidden)make('p',filtered.hidden+' recognised visible markers excluded by filters.',output,'sx-caption');
+  if(prefs.notice&&filtered.priorityCount){const label=fsCtRadarGroups.find(([key])=>key===prefs.priority)[1];make('p','Priority match: '+filtered.priorityCount+' '+label+' in this scan.',output,'sx-good');}
+  const palette=fsCtRadarPalette,screen=fsCtRadarScreenSummary(filtered.rows,prefs);
+  const legend=make('div',null,output);legend.classList.add('fs-ct-radar-legend');legend.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:4px;margin:6px 0';
+  legend.setAttribute('aria-label','Matching visible marker categories');legend.setAttribute('role','group');
+  for(const category of screen.categories){
+   const chip=make('div',null,legend);chip.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px;padding:4px 5px;border:1px solid var(--sx-action);border-left:3px solid '+palette[category.key]+';border-radius:6px;min-width:0';
+   const label=make('span',category.label+(category.priority?' (priority)':''),chip);label.style.overflowWrap='anywhere';make('strong',String(category.count),chip);
+  }
+  make('small','Current screen snapshot (0 = no matching recognised markers)',output,'sx-caption');
+  const screenGrid=make('div',null,output);screenGrid.classList.add('fs-ct-radar-screen');screenGrid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:4px 0';
+  screenGrid.setAttribute('role','group');screenGrid.setAttribute('aria-label','Counts in nine screen regions, not a map');
+  for(const cell of screen.cells){
+   const tile=make('div',null,screenGrid);tile.style.cssText='min-width:0;padding:3px 2px;text-align:center;border:1px solid '+(cell.priorityCount?palette[prefs.priority]:'var(--sx-action)')+';border-radius:5px;'+(cell.count?'background:var(--sx-action);':'');
+   make('small',cell.label,tile).style.cssText='display:block;overflow-wrap:anywhere';
+   make('strong',String(cell.count),tile);if(cell.priorityCount)make('small',' | '+cell.priorityCount+' priority',tile,'sx-caption');
+  }
+  const groups=fsCtRadarSummary(filtered.rows,prefs);
+  for(const group of groups){
+   const block=make('section',null,output);block.style.cssText='border-top:1px solid #475569;padding:5px 0;display:grid;gap:3px;min-width:0';
+   const heading=make('div',null,block,'sx-row');heading.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap';
+   const label=make('strong',group.label,heading);label.style.cssText='border-left:3px solid '+palette[group.key]+';padding-left:5px';
+   make('strong',String(group.count)+(group.priority?' | Priority':''),heading);
+   for(const kind of group.kinds){
+    const line=make('div',null,block);line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:start';
+    make('span',kind.kind,line);make('strong',String(kind.count),line);
+    const directions=make('div',null,line);directions.style.cssText='grid-column:1/-1;display:flex;flex-wrap:wrap;gap:3px 8px';
+    for(const region of kind.regions){
+     const entry=make('span',region.arrow+' '+region.label+(region.count>1?' x'+region.count:''),directions,'sx-caption');
+     entry.style.cssText='white-space:normal;overflow-wrap:anywhere';
+    }
+   }
+  }
+  make('p','Screen regions only. Player-relative direction, map coordinates and tile distance are not verified.',output,'sx-caption');
+  document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',outside,true);
+  window.addEventListener('blur',lose);document.addEventListener('visibilitychange',lose);
+  window.addEventListener('resize',lose);document.addEventListener('scroll',lose,true);
+  // Invalidate only: never rescan, read changed nodes or follow a moving player automatically.
+  observer=new MutationObserver(()=>clear('Map changed. Scan again.'));
+  observer.observe(town,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','src','transform','viewBox','x','y']});
+  timer=setTimeout(()=>clear('Snapshot expired. Scan again.'),10000);
+ });
+ button('Clear scan',actions,()=>clear()).style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
+ return clear;
+}
+// BEGIN CHRISTMAS MANUAL WORD GAMES
+// Independent, deliberately non-exhaustive seasonal vocabulary. No game payload or auto-input.
+const fsChristmasWordBank=Object.freeze(('advent angel bells candle candy carol chestnut chimney christingle christmas cracker cranberry decoration december elf elves evergreen festive fireplace frost fruitcake gift gingerbread gold goodwill greeting holly ice icicle ivy joy lantern lights manger mistletoe mittens nativity noel nutcracker ornament partridge pinecone present reindeer ribbon roast robin rudolph sack santa scarf scrooge season sleigh snow snowball snowflake snowman stocking sugarplum tinsel toy tradition tree turkey unwrap wassail winter wonder workshop wreath wrapping yule').split(' '));
+// Multi-word entries remain distinct from single words in Hangman.
+const fsChristmasPhrases=Object.freeze(['candy cane','holly and ivy','gingerbread man','jack frost','mince pie','north pole','pine cone','plum pudding','saint nick','santa claus','twelfth night','yule log','ice skates','wise men','silent night','christmas eve','christmas day','christmas tree','sleigh bells','snow angel']);
+function fsChristmasWordCandidates(extra=''){
+ const additions=typeof extra==='string'?extra.slice(0,2000).split(/[,\n;]/):[];
+ return [...new Set([...fsChristmasWordBank,...fsChristmasPhrases,...additions].map(w=>w.trim().toLowerCase().replace(/ +/g,' ')).filter(w=>/^[a-z]+(?: [a-z]+)*$/.test(w)&&w.length<=40))].sort();
+}
+function fsChristmasWordFix(raw,extra=''){
+ if(typeof raw!=='string'||raw.length>60||!/^[a-z ]+$/i.test(raw)||!raw.trim())return {valid:false,words:[]};
+ const signature=x=>x.toLowerCase().replace(/ /g,'').split('').sort().join('');
+ const key=signature(raw);
+ return {valid:true,words:fsChristmasWordCandidates(extra).filter(w=>signature(w)===key)};
+}
+function fsChristmasHangman(pattern,misses='',extra=''){
+ if(typeof pattern!=='string'||typeof misses!=='string'||pattern.length>60||misses.length>80)return {valid:false,words:[],suggestions:[]};
+ const mask=pattern.trim().toLowerCase().replace(/_/g,'?').replace(/ +/g,' '),wrong=misses.toLowerCase().replace(/[ ,]/g,'');
+ if(!/^[a-z?]+(?: [a-z?]+)*$/.test(mask)||!/^[a-z]*$/.test(wrong))return {valid:false,words:[],suggestions:[]};
+ const known=new Set([...mask].filter(x=>/[a-z]/.test(x))),excluded=new Set(wrong);
+ if([...known].some(x=>excluded.has(x)))return {valid:false,words:[],suggestions:[]};
+ const words=fsChristmasWordCandidates(extra).filter(w=>w.length===mask.length&&![...excluded].some(x=>w.includes(x))&&[...mask].every((x,i)=>x==='?'?/[a-z]/.test(w[i])&&!known.has(w[i]):w[i]===x));
+ const counts=new Map();
+ for(const w of words)for(const ch of new Set(w.replace(/ /g,'')))if(!known.has(ch)&&!excluded.has(ch))counts.set(ch,(counts.get(ch)||0)+1);
+ const suggestions=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,5).map(([letter,count])=>({letter,count,percent:Math.round(count/words.length*100)}));
+ return {valid:true,words,suggestions};
+}
+// END CHRISTMAS MANUAL WORD GAMES
+function renderChristmasWordGames(parent,active,enabled=()=>true){
+ const clearOnEdit=(fields,output)=>{for(const input of fields)input.addEventListener('input',()=>{output.replaceChildren();});};
+ const makeTool=(title,description)=>{const detail=make('details',null,parent);make('summary',title,detail);make('p',description,detail,'sx-caption');return detail;};
+ const field=(host,label,placeholder,max)=>{const wrap=make('label',label,host);wrap.style.cssText='display:grid;gap:3px;margin:6px 0';const input=make('input',null,wrap);input.type='text';input.placeholder=placeholder;input.maxLength=max;input.autocomplete='off';input.autocapitalize='off';input.spellcheck=false;input.style.cssText='min-width:0;width:100%;box-sizing:border-box;min-height:40px';return input;};
+ const extraField=host=>{const extra=make('details',null,host);make('summary','Additional dictionary words (optional)',extra);return field(extra,'Comma-separated words','Add known seasonal words',500);};
+ const resultBox=host=>{const node=make('div',null,host,'sx-card');node.setAttribute('role','status');node.style.cssText='margin:6px 0;overflow-wrap:anywhere';return node;};
+ const showWords=(output,words)=>{make('strong',words.length+' dictionary match'+(words.length===1?'':'es'),output);if(words.length){
+  const list=make('div',null,output);list.style.cssText='display:flex;flex-wrap:wrap;gap:4px;margin:6px 0';
+  for(const word of words.slice(0,20)){const chip=make('span',word.toUpperCase(),list);chip.style.cssText='border:1px solid #64748b;border-radius:5px;padding:4px 7px;overflow-wrap:anywhere;max-width:100%;font-weight:600';}
+  if(words.length>20)make('small','First 20 matches shown.',output,'sx-caption');
+ }else make('p','No match in this limited dictionary. Check the clues or add a known word.',output,'sx-caption');};
+ const word=makeTool('Word Fixer','Enter the displayed letters yourself. Suggestions use a limited local vocabulary; enter any answer in Torn manually.');
+ const letters=field(word,'Jumbled letters','e.g. N S O W',60),wordExtra=extraField(word),wordOut=resultBox(word);
+ clearOnEdit([letters,wordExtra],wordOut);
+ button('Find words',word,()=>{if(!active()||!enabled('word'))return;wordOut.replaceChildren();const r=fsChristmasWordFix(letters.value,wordExtra.value);if(!r.valid){make('p','Enter letters A-Z and optional spaces.',wordOut);return;}showWords(wordOut,r.words);}).style.minHeight='44px';
+ button('Clear',word,()=>{if(!active()||!enabled('word'))return;letters.value='';wordExtra.value='';wordOut.replaceChildren();}).style.minHeight='44px';
+ const hang=makeTool('Hangman','Enter the current pattern, using ? or _ for each hidden letter and spaces between words. Include all revealed occurrences of each letter.');
+ const pattern=field(hang,'Revealed pattern','e.g. ?N?W',60),misses=field(hang,'Incorrect letters','e.g. A,E,I',80),hangExtra=extraField(hang),hangOut=resultBox(hang);
+ clearOnEdit([pattern,misses,hangExtra],hangOut);
+ button('Find possibilities',hang,()=>{if(!active()||!enabled('hang'))return;hangOut.replaceChildren();const r=fsChristmasHangman(pattern.value,misses.value,hangExtra.value);if(!r.valid){make('p','Check the pattern and incorrect letters; revealed letters cannot also be incorrect.',hangOut);return;}showWords(hangOut,r.words);if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=make('div',null,hangOut,'sx-row');make('strong',x.letter.toUpperCase(),row);make('span',x.percent+'% of matching words',row);const bar=make('progress',null,hangOut);bar.max=100;bar.value=x.percent;bar.setAttribute('aria-label',x.letter.toUpperCase()+' dictionary match frequency');bar.style.cssText='width:100%;height:7px;accent-color:#4ade80';}make('p','Dictionary frequency only, not a guaranteed game probability.',hangOut,'sx-caption');}}).style.minHeight='44px';
+ button('Clear',hang,()=>{if(!active()||!enabled('hang'))return;pattern.value='';misses.value='';hangExtra.value='';hangOut.replaceChildren();}).style.minHeight='44px';
+ return {word,hang,clearWord:()=>wordOut.replaceChildren(),clearHang:()=>hangOut.replaceChildren()};
+}
+// BEGIN CHRISTMAS MANUAL GARLAND
+// Edge matching model for historical 5x5 puzzles. N,E,S,W = 1,2,4,8.
+const fsGarlandTiles=Object.freeze({empty:[0],straight:[5,10],angle:[3,6,12,9],cross:[15]});
+const fsGarlandSteps=[[-1,0,1,4],[0,1,2,8],[1,0,4,1],[0,-1,8,2]];
+function fsGarlandNeighbour(i,d){
+ const [dr,dc]=fsGarlandSteps[d],r=Math.floor(i/5)+dr,c=i%5+dc;
+ return r>=0&&r<5&&c>=0&&c<5?r*5+c:-1;
+}
+// Independently verify the returned orientation against every recorded endpoint and shared edge.
+function fsGarlandVerify(tiles,ends,rotations){
+ if(!Array.isArray(tiles)||tiles.length!==25||!Array.isArray(ends)||ends.length!==2||!Array.isArray(rotations)||rotations.length!==25)return false;
+ const masks=tiles.map((tile,i)=>Object.hasOwn(fsGarlandTiles,tile?.kind)&&Number.isInteger(rotations[i])?fsGarlandTiles[tile.kind][rotations[i]]:undefined);
+ if(masks.some(mask=>mask===undefined))return false;
+ const endpoint=new Set();
+ for(const e of ends){
+  if(!e||!Number.isInteger(e.cell)||e.cell<0||e.cell>=25||!Number.isInteger(e.side)||e.side<0||e.side>3||!masks[e.cell])return false;
+  const j=fsGarlandNeighbour(e.cell,e.side),key=e.cell+':'+e.side;
+  if(endpoint.has(key)||(j>=0&&masks[j]))return false;
+  endpoint.add(key);
+ }
+ return masks.every((mask,i)=>fsGarlandSteps.every((step,d)=>{
+  const j=fsGarlandNeighbour(i,d),edge=Boolean(mask&step[2]);
+  return j>=0&&masks[j]&&mask?edge===Boolean(masks[j]&step[3]):edge===endpoint.has(i+':'+d);
+ }));
+}
+function fsGarlandSolve(tiles,ends,budget=25000){
+ const invalid=()=>({state:'invalid',rotations:[]});
+ if(!Array.isArray(tiles)||tiles.length!==25||!Array.isArray(ends)||ends.length!==2||!Number.isSafeInteger(budget)||budget<1||budget>100000)return invalid();
+ if(tiles.some(t=>!t||!Object.hasOwn(fsGarlandTiles,t.kind)||!Number.isInteger(t.rotation)||t.rotation<0||t.rotation>=fsGarlandTiles[t.kind].length))return invalid();
+ const endpoint=new Set();
+ for(const e of ends){
+  if(!e||!Number.isInteger(e.cell)||e.cell<0||e.cell>=25||!Number.isInteger(e.side)||e.side<0||e.side>3||tiles[e.cell].kind==='empty')return invalid();
+  const next=fsGarlandNeighbour(e.cell,e.side),key=e.cell+':'+e.side;
+  if(endpoint.has(key)||(next>=0&&tiles[next].kind!=='empty'))return invalid();
+  endpoint.add(key);
+ }
+ const domains=tiles.map((t,i)=>fsGarlandTiles[t.kind].map((mask,rotation)=>({mask,rotation})).filter(o=>fsGarlandSteps.every((step,d)=>{
+  const j=fsGarlandNeighbour(i,d);
+  if(j>=0&&tiles[j].kind!=='empty'&&t.kind!=='empty')return true;
+  return Boolean(o.mask&step[2])===endpoint.has(i+':'+d);
+ })));
+ let visited=0,limited=false;
+ function propagate(ds){
+  let changed=true;
+  while(changed){
+   changed=false;
+   for(let i=0;i<25;i++){
+    if(!ds[i].length)return false;
+    for(let d=0;d<4;d++){
+     const j=fsGarlandNeighbour(i,d);if(j<0||tiles[i].kind==='empty'||tiles[j].kind==='empty')continue;
+     const [,,bit,opposite]=fsGarlandSteps[d];
+     const next=ds[i].filter(a=>ds[j].some(b=>Boolean(a.mask&bit)===Boolean(b.mask&opposite)));
+     if(!next.length)return false;
+     if(next.length!==ds[i].length){ds[i]=next;changed=true;}
+    }
+   }
+  }
+  return true;
+ }
+ function search(ds){
+  if(++visited>budget){limited=true;return null;}
+  if(!propagate(ds))return null;
+  let i=-1;
+  for(let n=0;n<25;n++)if(ds[n].length>1&&(i<0||ds[n].length<ds[i].length))i=n;
+  if(i<0)return ds.map(d=>d[0].rotation);
+  const len=fsGarlandTiles[tiles[i].kind].length,initial=tiles[i].rotation;
+  const options=[...ds[i]].sort((a,b)=>(a.rotation-initial+len)%len-(b.rotation-initial+len)%len);
+  for(const option of options){const copy=ds.slice();copy[i]=[option];const result=search(copy);if(result)return result;if(limited)return null;}
+  return null;
+ }
+ const rotations=search(domains);
+ if(!rotations)return {state:limited?'limit':'no-match',rotations:[]};
+ if(!fsGarlandVerify(tiles,ends,rotations))return {state:'no-match',rotations:[]};
+ return {state:'matched',rotations,clicks:rotations.map((rot,i)=>(rot-tiles[i].rotation+fsGarlandTiles[tiles[i].kind].length)%fsGarlandTiles[tiles[i].kind].length)};
+}
+// END CHRISTMAS MANUAL GARLAND
+function fsGarlandRotationList(clicks){
+ if(!Array.isArray(clicks)||clicks.length!==25||clicks.some(n=>!Number.isInteger(n)||n<0||n>3))return [];
+ return clicks.flatMap((turns,i)=>turns?[{row:Math.floor(i/5)+1,column:i%5+1,turns}]:[]);
+}
+function renderChristmasGarland(parent,active){
+ const detail=make('details',null,parent);make('summary','Garland Assemble',detail);
+ make('p','Copy the 5 x 5 grid and both open ends from Torn. This checks matching tile edges only, using historical tile shapes. Apply rotations manually; verify the game accepts the result.',detail,'sx-caption');
+ const options=[['empty',0,'Empty'],['straight',0,'NS'],['straight',1,'EW'],['angle',0,'NE'],['angle',1,'ES'],['angle',2,'SW'],['angle',3,'WN'],['cross',0,'NESW']];
+ const glyphs=['','\u2502','\u2500','\u2514','\u250c','\u2510','\u2518','\u253c'];
+ const grid=make('div',null,detail);grid.classList.add('fs-ct-garland-grid');grid.style.cssText='display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px';
+ const cells=[];
+ const entryStatus=make('p','Copy the grid and both endpoints.',detail,'sx-caption');entryStatus.setAttribute('role','status');
+ const output=make('div',null,detail,'sx-card');output.setAttribute('role','status');
+ const invalidate=()=>{output.replaceChildren();for(const select of cells)select.style.outline='';};
+ detail.addEventListener('toggle',()=>{if(!detail.open)invalidate();});
+ for(let i=0;i<25;i++){
+  const select=make('select',null,grid);select.style.cssText='min-width:0;width:100%;min-height:44px;padding:0;text-align:center;font-size:14px';
+  select.setAttribute('aria-label','Row '+(Math.floor(i/5)+1)+', column '+(i%5+1)+' tile');
+  for(let j=0;j<options.length;j++){const opt=make('option',glyphs[j]?glyphs[j]+' '+options[j][2]:'-',select);opt.value=String(j);}
+  select.value='0';select.onchange=()=>{invalidate();paintEntry();};cells.push(select);
+ }
+ const inputs=[];
+ for(let n=0;n<2;n++){
+  const row=make('div',null,detail,'sx-row');make('strong','End '+(n+1),row);
+  const cell=make('select',null,row);cell.setAttribute('aria-label','End '+(n+1)+' tile');
+  const none=make('option','Choose tile',cell);none.value='';
+  for(let i=0;i<25;i++){const opt=make('option','R'+(Math.floor(i/5)+1)+' C'+(i%5+1),cell);opt.value=String(i);}
+  const side=make('select',null,row);side.setAttribute('aria-label','End '+(n+1)+' side');
+  const blank=make('option','Choose side',side);blank.value='';
+  for(const [d,name] of ['Top','Right','Bottom','Left'].entries()){const opt=make('option',name,side);opt.value=String(d);}
+  row.style.cssText='display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:4px;align-items:center';
+  for(const select of [cell,side])select.style.cssText='min-width:0;width:100%;min-height:44px';
+  cell.onchange=side.onchange=()=>{invalidate();paintEntry();};inputs.push({cell,side});
+ }
+ function paintEntry(){
+  const tiles=cells.filter(c=>c.value!=='0').length,ends=inputs.filter(e=>e.cell.value!==''&&e.side.value!=='').length;
+  entryStatus.textContent=tiles+' non-empty tiles | '+ends+'/2 endpoints entered. Check the entire grid against Torn.';
+ }
+ paintEntry();
+ const actions=make('div',null,detail);actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';
+ detail.insertBefore(actions,output);
+ button('Calculate rotations',actions,()=>{
+  if(!active())return;invalidate();
+  const tiles=cells.map(c=>{const [kind,rotation]=options[Number(c.value)];return {kind,rotation};});
+  const ends=inputs.map(e=>({cell:e.cell.value===''?NaN:Number(e.cell.value),side:e.side.value===''?NaN:Number(e.side.value)}));
+  const result=fsGarlandSolve(tiles,ends);
+  if(result.state!=='matched'){make('p',result.state==='invalid'?'Check the two open ends and grid.':result.state==='limit'?'Search limit reached; no result confirmed.':'No edge-matching arrangement found. Check copied tiles and ends.',output);return;}
+  const moves=result.clicks.reduce((a,b)=>a+b,0);
+  make('strong',moves?moves+' clockwise rotations suggested':'No rotations needed for edge matching',output);
+  const map=make('div',null,output);map.style.cssText='display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px';
+  result.clicks.forEach((n,i)=>{
+   const tile=tiles[i],target=options.findIndex(o=>o[0]===tile.kind&&o[1]===result.rotations[i]);
+   const node=make('div',null,map);node.style.cssText='display:grid;gap:2px;justify-items:center;min-width:0;padding:6px 1px;border-radius:4px;'+(n?'background:#f5d76e;color:#211a08;font-weight:bold':'border:1px solid #64748b');
+   const symbol=make('span',glyphs[target]||'-',node);symbol.style.cssText='font-size:22px;line-height:1';
+   make('small',tile.kind==='empty'?'-':n?'Turn '+n:'Keep',node).style.fontSize='10px';
+   node.setAttribute('aria-label','Row '+(Math.floor(i/5)+1)+', column '+(i%5+1)+': '+(options[target]?.[2]||'Empty')+', '+n+' clockwise rotations');
+   if(n)cells[i].style.outline='2px solid #f5d76e';
+  });
+  const list=fsGarlandRotationList(result.clicks);
+  if(list.length){
+   const steps=make('details',null,output);make('summary',list.length+' tiles to turn | row-by-row instructions',steps);
+   for(const step of list){const row=make('div',null,steps,'sx-row');make('span','Row '+step.row+', column '+step.column,row);make('strong',step.turns+' clockwise',row);}
+  }
+  make('p','Yellow tiles need the shown number of clockwise turns. Each symbol shows the target orientation. Keep means unchanged. This is an edge-matching candidate, not a verified game win.',output,'sx-caption');
+ }).style.minHeight='44px';
+ button('Reset grid',actions,()=>{if(!active())return;if((cells.some(c=>c.value!=='0')||inputs.some(e=>e.cell.value!==''||e.side.value!==''))&&!window.confirm('Clear the entered Garland grid and endpoints?'))return;if(!active())return;for(const c of cells)c.value='0';for(const e of inputs){e.cell.value='';e.side.value='';}invalidate();paintEntry();}).style.minHeight='44px';
+ return detail;
+}
+// BEGIN CHRISTMAS VISUAL GAME AIDS
+// Historical visible image labels only. Never infer game targets from encoded sprite prefixes.
+const fsChristmasVisualModes=Object.freeze({
+ wreath:{title:'Christmas Wreath',selector:'img[alt]',colour:'#f5d76e'},
+ snowball:{title:'Snowball Shooter',selector:'[class^="moving-block"] img[alt]',colour:'#63d8dc'},
+ clawz:{title:'Santa Clawz',selector:'[class^="cell"] img',colour:'#f5d76e'}
+});
+function fsChristmasVisualTitle(mode,title){
+ if(!Object.hasOwn(fsChristmasVisualModes,mode)||typeof title!=='string')return false;
+ const t=title.trim().toLowerCase().replace(/\s+/g,' ');
+ return t===fsChristmasVisualModes[mode].title.toLowerCase()||(mode==='clawz'&&t==='santa claws');
+}
+function fsChristmasVisualKind(mode,alt){
+ if(typeof alt!=='string')alt='';
+ const label=alt.trim().toLowerCase();
+ if(mode==='wreath')return label==='christmas wreath'?'Wreath image':null;
+ if(mode==='snowball')return /^santa(?:\b|[_-])/.test(label)?'Santa image':null;
+ if(mode==='clawz')return 'Visible cell image';
+ return null;
+}
+function fsChristmasVisualAllowed(active,event,path,visible,focused,trusted){
+ return active===true&&event===true&&path==='/christmas_town.php'&&visible===true&&focused===true&&trusted===true;
+}
+// END CHRISTMAS VISUAL GAME AIDS
+function renderChristmasVisualGames(parent,active,enabled=()=>true){
+ const aids=[];
+ for(const mode of Object.keys(fsChristmasVisualModes)){
+  const config=fsChristmasVisualModes[mode],detail=make('details',null,parent);make('summary',config.title,detail);
+  make('p',mode==='clawz'?'Outline visible cell images for contrast. No prize or hazard identification: the historical encoded sprite list has not been independently verified.':'Outline '+(mode==='wreath'?'visible wreath images':'visible Santa images')+' using their rendered image labels. No images are hidden and no targets are selected for you.',detail,'sx-caption');
+  make('p','Open the game manually. A recognised game heading and unobscured images are required. Historical layout; 2026 not yet verified.',detail,'sx-caption');
+  const actions=make('div',null,detail);actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';
+  const legend=make('div',null,detail,'sx-row');legend.style.cssText='display:flex;gap:6px;align-items:center;flex-wrap:wrap';
+  const swatch=make('span',null,legend);swatch.style.cssText='width:16px;height:16px;box-sizing:border-box;border:3px solid '+config.colour+';border-radius:3px';
+  make('small',mode==='clawz'?'Contrast only - not prize identification':mode==='wreath'?'Visible labelled wreath images':'Visible labelled Santa images',legend,'sx-caption');
+  const out=make('div','No active highlight.',detail,'sx-caption');out.setAttribute('role','status');
+  const outlines=[];let layer=null,timer=null,observer=null;
+  function clear(message='No active highlight.'){
+   clearTimeout(timer);timer=null;observer?.disconnect();observer=null;
+   layer?.remove();layer=null;outlines.length=0;out.textContent=message;
+   window.removeEventListener('blur',lose);window.removeEventListener('resize',lose);
+   document.removeEventListener('visibilitychange',lose);document.removeEventListener('scroll',lose,true);
+   document.removeEventListener('keydown',outside,true);document.removeEventListener('pointerdown',outside,true);
+  }
+  function lose(){clear();}
+  function outside(e){if(!e.composedPath().includes(detail))clear();}
+  function visiblePoint(node){
+   if(!node?.getClientRects().length)return null;
+   for(let el=node;el;el=el.parentElement){const css=getComputedStyle(el);if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0)return null;}
+   const point=fsChristmasRadarPoint(node.getBoundingClientRect(),window.innerWidth,window.innerHeight);
+   if(!point)return null;
+   const hit=document.elementFromPoint(point.x,point.y);
+   return hit&&(hit===node||node.contains(hit))?point:null;
+  }
+  detail.addEventListener('toggle',()=>{if(!detail.open)clear();});
+  const scan=make('button','Highlight visible images',actions);scan.type='button';scan.style.cssText='min-height:44px;min-width:0;white-space:normal';
+  scan.addEventListener('click',e=>{
+   if(!e.isTrusted)return;
+   clear();
+   if(!fsChristmasVisualAllowed(active()&&enabled(mode)&&detail.open&&panel.hidden===true,fsChristmasDisplayMode()==='event',location.pathname,!document.hidden,document.hasFocus(),e.isTrusted)){clear('Open CT tools on the active, confirmed event page.');return;}
+   const town=document.querySelector('#christmastownroot');
+   const games=town?[...town.querySelectorAll('div[class^="game"]')].filter(g=>[...g.querySelectorAll('h1,h2,h3,h4,[role="heading"],[class^="title"]')].some(h=>fsChristmasVisualTitle(mode,h.innerText)&&visiblePoint(h))):[];
+   if(games.length!==1){clear('No unique visible '+config.title+' heading recognised. No highlighting applied.');return;}
+   const game=games[0];
+   for(const img of [...game.querySelectorAll(config.selector)].slice(0,100)){
+    if(!fsChristmasVisualKind(mode,img.getAttribute('alt'))||!visiblePoint(img))continue;
+    const rect=img.getBoundingClientRect();
+    outlines.push({left:Math.max(0,rect.left),top:Math.max(0,rect.top),right:Math.min(window.innerWidth,rect.right),bottom:Math.min(window.innerHeight,rect.bottom)});
+   }
+   if(!active()||!outlines.length){clear('No recognised unobscured images.');return;}
+   // Detached pointer-transparent annotation layer: no modifications to game elements or inputs.
+   layer=document.createElement('div');layer.setAttribute('aria-hidden','true');layer.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483646';
+   for(const box of outlines){
+    const mark=document.createElement('div');mark.style.cssText='position:fixed;pointer-events:none;box-sizing:border-box;border:3px solid '+config.colour+';border-radius:3px;left:'+box.left+'px;top:'+box.top+'px;width:'+(box.right-box.left)+'px;height:'+(box.bottom-box.top)+'px';
+    layer.append(mark);
+   }
+   document.body.append(layer);
+   out.textContent=outlines.length+' visible image'+(outlines.length===1?'':'s')+' outlined. Snapshot clears when the board changes.';
+   observer=new MutationObserver(()=>clear('Board changed. Highlight again if needed.'));
+   observer.observe(game,{subtree:true,childList:true,attributes:true,characterData:true});
+   window.addEventListener('blur',lose);window.addEventListener('resize',lose);
+   document.addEventListener('visibilitychange',lose);document.addEventListener('scroll',lose,true);
+   document.addEventListener('keydown',outside,true);document.addEventListener('pointerdown',outside,true);
+   timer=setTimeout(()=>clear('Highlight expired.'),3000);
+  });
+  button('Clear highlights',actions,()=>clear()).style.cssText='min-height:44px;min-width:0;white-space:normal';
+  aids.push({mode,detail,clear});
+ }
+ return aids;
+}
+// BEGIN CHRISTMAS TYPOCALYPSE READING AID
+// Snapshot of user-visible text only; no copying, simulated inputs, or polling.
+function fsChristmasTypocalypseWords(rows){
+ if(!Array.isArray(rows))return [];
+ return rows.slice(0,80).filter(row=>row&&typeof row.text==='string'&&row.text.length<=80&&Number.isFinite(row.x)&&Number.isFinite(row.y)).map(row=>({text:row.text.trim().replace(/\s+/g,' '),x:row.x,y:row.y})).filter(row=>/^[a-z]+(?:[ '\-][a-z]+)*$/i.test(row.text)).sort((a,b)=>b.y-a.y||a.x-b.x).slice(0,20).map(row=>row.text);
+}
+function fsChristmasTypocalypseAllowed(active,event,path,visible,focused,trusted){
+ return active===true&&event===true&&path==='/christmas_town.php'&&visible===true&&focused===true&&trusted===true;
+}
+// END CHRISTMAS TYPOCALYPSE READING AID
+function renderChristmasTypocalypse(parent,active){
+ const detail=make('details',null,parent);make('summary','Typocalypse',detail);
+ make('p','Reading aid: open Typocalypse yourself, then take a short snapshot of its visible words. Bottom of screen first, not guaranteed game priority. Type into Torn yourself. Historical layout; 2026 not yet verified.',detail,'sx-caption');
+ const actions=make('div',null,detail);actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';
+ const out=make('div',null,detail,'sx-card');out.setAttribute('role','status');
+ let timer=null,observer=null;
+ const clear=(message='No current snapshot.')=>{
+  clearTimeout(timer);timer=null;observer?.disconnect();observer=null;
+  out.replaceChildren();make('p',message,out,'sx-caption');
+  window.removeEventListener('blur',lose);window.removeEventListener('resize',lose);
+  document.removeEventListener('visibilitychange',lose);document.removeEventListener('scroll',lose,true);
+  document.removeEventListener('keydown',outside,true);document.removeEventListener('pointerdown',outside,true);
+ };
+ function lose(){clear();}
+ function outside(e){if(!e.composedPath().includes(detail))clear();}
+ detail.addEventListener('toggle',()=>{if(!detail.open)clear();});
+ const scan=make('button','Read visible words',actions);scan.type='button';scan.style.cssText='min-height:44px;min-width:0;white-space:normal';
+ scan.addEventListener('click',e=>{
+  if(!e.isTrusted)return;
+  clear();
+  if(!fsChristmasTypocalypseAllowed(active()&&detail.open&&panel.hidden===true,fsChristmasDisplayMode()==='event',location.pathname,!document.hidden,document.hasFocus(),e.isTrusted)){clear('Open the CT overlay on the active, confirmed event page.');return;}
+  const town=document.querySelector('#christmastownroot');
+  const boards=town?[...town.querySelectorAll('div[class^="game"] div[class^="board"]')].filter(b=>b.querySelector('input')&&b.querySelector('div[class^="gift"]')):[];
+  if(boards.length!==1){clear('No unique recognised Typocalypse-style board.');return;}
+  const board=boards[0],rows=[];
+  for(const node of [...board.querySelectorAll('div[class^="gift"]')].slice(0,80)){
+   if(!node.getClientRects().length)continue;
+   let visible=true;
+   for(let el=node;el;el=el.parentElement){const css=getComputedStyle(el);if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0){visible=false;break;}if(el===town)break;}
+   if(!visible)continue;
+   const point=fsChristmasRadarPoint(node.getBoundingClientRect(),window.innerWidth,window.innerHeight);
+   if(!point)continue;
+   const hit=document.elementFromPoint(point.x,point.y);
+   if(!hit||!(hit===node||node.contains(hit)))continue;
+   rows.push({text:node.innerText,x:point.x,y:point.y});
+  }
+  if(!active()){clear();return;}
+  const words=fsChristmasTypocalypseWords(rows);
+  if(!words.length){clear('No readable unobscured words found.');return;}
+  out.replaceChildren();make('strong','Visible snapshot - expires in 3 seconds',out);
+  make('p',words.length+' visible words | bottom of screen first',out,'sx-caption');
+  const list=make('div',null,out);list.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
+  for(const word of words){const line=make('div',word,list);line.style.cssText='font-weight:700;font-size:18px;line-height:1.4;overflow-wrap:anywhere;min-width:0;max-width:100%;padding:3px 6px;border:1px solid #64748b;border-radius:5px';}
+  observer=new MutationObserver(()=>clear('Board changed. Read again if needed.'));
+  observer.observe(board,{subtree:true,childList:true,attributes:true,characterData:true});
+  window.addEventListener('blur',lose);window.addEventListener('resize',lose);
+  document.addEventListener('visibilitychange',lose);document.addEventListener('scroll',lose,true);
+  document.addEventListener('keydown',outside,true);document.addEventListener('pointerdown',outside,true);
+  timer=setTimeout(()=>clear('Snapshot expired. Read again if needed.'),3000);
+ });
+ button('Clear snapshot',actions,()=>clear()).style.cssText='min-height:44px;min-width:0;white-space:normal';
+ clear();return {detail,clear};
+}
+// BEGIN CHRISTMAS GAME PREFERENCES
+const fsChristmasGameDefs=Object.freeze([['word','Word Fixer'],['hang','Hangman'],['garland','Garland Assemble'],['typo','Typocalypse'],['clawz','Santa Clawz'],['snowball','Snowball Shooter'],['wreath','Christmas Wreath']]);
+function fsChristmasGamePrefs(raw){
+ const out={};
+ for(const [key] of fsChristmasGameDefs)out[key]=raw?.[key]===true;
+ return out;
+}
+function fsChristmasGameMenu(raw){
+ const prefs=fsChristmasGamePrefs(raw),enabled=fsChristmasGameDefs.filter(([key])=>prefs[key]);
+ return {enabled:enabled.length,total:fsChristmasGameDefs.length,labels:enabled.map(([,label])=>label)};
+}
+function fsChristmasGamePrefChange(raw,key,on){
+ if(typeof on!=='boolean'||!fsChristmasGameDefs.some(([id])=>id===key))return null;
+ return {...fsChristmasGamePrefs(raw),[key]:on};
+}
+// END CHRISTMAS GAME PREFERENCES
+// BEGIN CHRISTMAS GAME CONTEXT
+function fsChristmasGameContext(titles){
+ if(!Array.isArray(titles)||titles.length>80)return null;
+ const matches=new Set();
+ for(const title of titles){
+  if(typeof title!=='string'||title.length>80)continue;
+  const normal=title.trim().toLowerCase().replace(/\s+/g,' ');
+  for(const [key,label] of fsChristmasGameDefs){
+   if(normal===label.toLowerCase()||(key==='clawz'&&normal==='santa claws'))matches.add(key);
+  }
+ }
+ return matches.size===1?[...matches][0]:null;
+}
+function fsChristmasContextAllowed(trusted,path,visible,focused,event,access){
+ return trusted===true&&path==='/christmas_town.php'&&visible===true&&focused===true&&event===true&&access===true;
+}
+function fsChristmasReadGameContext(trusted){
+ if(!fsChristmasContextAllowed(trusted,location.pathname,!document.hidden,document.hasFocus(),fsChristmasDisplayMode()==='event',fsChristmasOverlayCurrent()))return null;
+ const town=document.querySelector('#christmastownroot');
+ if(!town)return null;
+ const games=[...town.querySelectorAll('div[class^="game"]')];
+ if(games.length>40)return null;
+ const recognised=[];
+ for(const game of games){
+  const headings=[...game.querySelectorAll('h1,h2,h3,h4,[role="heading"],[class^="title"]')];
+  if(headings.length>80)return null;
+  const visible=[];
+  for(const h of headings){
+   if(!h.getClientRects().length)continue;
+   let shown=true;
+   for(let el=h;el;el=el.parentElement){
+    const css=getComputedStyle(el);
+    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0){shown=false;break;}
+   }
+   if(!shown)continue;
+   const point=fsChristmasRadarPoint(h.getBoundingClientRect(),window.innerWidth,window.innerHeight);
+   if(!point)continue;
+   const hit=document.elementFromPoint(point.x,point.y);
+   if(hit&&(hit===h||h.contains(hit)))visible.push(h.innerText);
+  }
+  const key=fsChristmasGameContext(visible);
+  if(key)recognised.push(key);
+  else if(visible.some(t=>fsChristmasGameContext([t])))return null;
+ }
+ return recognised.length===1?recognised[0]:null;
+}
+// END CHRISTMAS GAME CONTEXT
+// BEGIN CHRISTMAS MANUAL COORDINATE GUIDE
+function fsCtCoordinate(raw){
+ if(typeof raw!=='string'||raw.length>30)return null;
+ const match=raw.trim().match(/^(-?\d{1,6})\s*,\s*(-?\d{1,6})$/);
+ return match?{x:Number(match[1]),y:Number(match[2])}:null;
+}
+function fsCtCoordinateDirection(from,to,axis,sameMap){
+ if(sameMap!==true||!['down','up'].includes(axis)||!from||!to||![from.x,from.y,to.x,to.y].every(n=>Number.isSafeInteger(n)&&Math.abs(n)<=999999))return null;
+ const dx=to.x-from.x,dy=to.y-from.y;
+ const screenY=axis==='down'?dy:-dy;
+ const horizontal=dx>0?'Right':dx<0?'Left':'',vertical=screenY>0?'Down':screenY<0?'Up':'';
+ const direction=[vertical,horizontal].filter(Boolean).join(' + ')||'Same coordinates';
+ return {dx,dy,direction,horizontal:Math.abs(dx),vertical:Math.abs(dy),gridDistance:Math.abs(dx)+Math.abs(dy)};
+}
+function fsCtCoordinateTargets(text,from,axis,sameMap){
+ if(typeof text!=='string'||text.length>2000)return null;
+ const lines=text.split('\n').map(s=>s.trim()).filter(Boolean);
+ if(!lines.length||lines.length>20)return null;
+ const rows=[],seen=new Set();
+ for(const line of lines){
+  const parts=line.split('|');
+  if(parts.length!==2||!parts[0].trim()||parts[0].trim().length>60)return null;
+  const label=parts[0].trim(),target=fsCtCoordinate(parts[1]),d=fsCtCoordinateDirection(from,target,axis,sameMap);
+  if(!d)return null;
+  const key=target.x+','+target.y;
+  if(seen.has(key))return null;
+  seen.add(key);rows.push({label,target,...d});
+ }
+ return rows.sort((a,b)=>a.gridDistance-b.gridDistance||a.label.localeCompare(b.label));
+}
+function renderChristmasCoordinateGuide(parent,active){
+ const card=make('details',null,parent,'sx-card fs-christmas-coordinate-guide');make('summary','Coordinate direction calculator',card);
+ make('p','Manually enter coordinates shown by Torn or confirmed on your current map. Nothing is read from hidden game data. Directions and grid distances are arithmetic, not walkable routes or live loot positions.',card,'sx-caption');
+ const l=make('label','Your current coordinates (x, y)',card,'sx-field'),from=make('input',null,l);from.type='text';from.maxLength=30;from.placeholder='70, 20';
+ const t=make('label','Targets (name | x, y; one per line)',card,'sx-field'),targets=make('textarea',null,t);targets.rows=4;targets.maxLength=2000;targets.placeholder='Gift | 73, 24\nChest | 68, 20';targets.style.cssText='width:100%;box-sizing:border-box';
+ const axisLabel=make('label','Confirmed map Y-axis direction',card,'sx-field'),axis=make('select',null,axisLabel);
+ for(const [value,label] of [['','Choose the map convention'],['down','Increasing Y moves down'],['up','Increasing Y moves up']]){const option=make('option',label,axis);option.value=value;}
+ const confirmLabel=make('label',null,card,'sx-row'),sameMap=make('input',null,confirmLabel);sameMap.type='checkbox';make('span','All coordinates are on the same current map',confirmLabel);
+ const result=make('div',null,card,'sx-card');result.setAttribute('role','status');
+ const clear=()=>{result.replaceChildren();make('p','Enter and confirm coordinates to calculate. Recalculate after moving.',result,'sx-caption');};
+ for(const input of [from,targets,axis,sameMap]){input.addEventListener('input',clear);input.addEventListener('change',clear);}
+ button('Calculate directions',card,e=>{
+  if(!e.isTrusted||!active())return;
+  clear();const rows=fsCtCoordinateTargets(targets.value,fsCtCoordinate(from.value),axis.value,sameMap.checked);
+  if(!rows){result.textContent='Check coordinate pairs, duplicate target positions, same-map confirmation and axis direction.';return;}
+  result.replaceChildren();make('strong','Closest by grid distance (not route length)',result);
+  for(const row of rows){
+   const line=make('div',null,result,'sx-card');make('strong',row.label+' | '+row.target.x+', '+row.target.y,line);
+   make('p',row.direction+' | '+row.horizontal+' horizontal, '+row.vertical+' vertical',line,'sx-caption');
+   make('small',row.gridDistance+' grid units; obstacles and paths unknown',line,'sx-caption');
+  }
+ }).style.minHeight='44px';
+ button('Reset coordinates',card,()=>{if(active()){from.value=targets.value=axis.value='';sameMap.checked=false;clear();}}).style.minHeight='44px';
+ clear();
+}
+// END CHRISTMAS MANUAL COORDINATE GUIDE
+// BEGIN CHRISTMAS SAVED MAP ROUTES
+function fsCtRouteName(raw){
+ if(typeof raw!=='string'||raw.length>80||/[\x00-\x1f\x7f]/.test(raw))return null;
+ return raw.trim().replace(/ +/g,' ')||null;
+}
+function fsCtCheckpointKey(row){return row.target.x+','+row.target.y;}
+function fsCtRoutePlans(raw,year){
+ if(!Number.isInteger(year)||raw?.year!==year||!Array.isArray(raw.maps)||raw.maps.length>20)return null;
+ const maps=[],seen=new Set();
+ for(const entry of raw.maps){
+  const map=fsCtRouteName(entry?.map),axis=entry?.axis,targets=entry?.targets;
+  if(!map||!['up','down'].includes(axis)||typeof targets!=='string'||/[\r\x00-\x08\x0b-\x1f\x7f]/.test(targets)||!fsCtCoordinateTargets(targets,{x:0,y:0},axis,true)||seen.has(map.toLowerCase()))return null;
+  seen.add(map.toLowerCase());
+  const points=fsCtCoordinateTargets(targets,{x:0,y:0},axis,true),ids=new Set(points.map(fsCtCheckpointKey)),completed=entry.completed===undefined?[]:entry.completed;
+  if(!Array.isArray(completed)||completed.length>points.length||new Set(completed).size!==completed.length||completed.some(id=>!ids.has(id)))return null;
+  maps.push({map,axis,targets:targets.split('\n').map(l=>l.trim()).filter(Boolean).join('\n'),completed:[...completed].sort(),source:'manual'});
+ }
+ return {year,maps:maps.sort((a,b)=>a.map.localeCompare(b.map))};
+}
+function fsCtRouteKeepProgress(previous,next){
+ if(!previous||!next||previous.axis!==next.axis||previous.map.toLowerCase()!==next.map.toLowerCase())return [];
+ const old=fsCtCoordinateTargets(previous.targets,{x:0,y:0},previous.axis,true),points=fsCtCoordinateTargets(next.targets,{x:0,y:0},next.axis,true);
+ if(!old||!points)return [];
+ const names=new Map(old.map(row=>[fsCtCheckpointKey(row),row.label]));
+ return (previous.completed||[]).filter(id=>points.some(row=>fsCtCheckpointKey(row)===id&&names.get(id)===row.label));
+}
+function fsCtRouteOrder(plan,from,axis,sameMap){
+ if(!plan||plan.axis!==axis||sameMap!==true)return null;
+ let left=fsCtCoordinateTargets(plan.targets,from,axis,true);
+ if(!left)return null;
+ const completed=plan.completed??[];
+ if(!Array.isArray(completed)||new Set(completed).size!==completed.length||completed.some(id=>!left.some(row=>fsCtCheckpointKey(row)===id)))return null;
+ left=left.filter(row=>!completed.includes(fsCtCheckpointKey(row)));
+ const steps=[];let total=0,current=from;
+ while(left.length){
+  const ranked=left.map(row=>({label:row.label,target:row.target,...fsCtCoordinateDirection(current,row.target,axis,true)})).sort((a,b)=>a.gridDistance-b.gridDistance||a.label.localeCompare(b.label)||a.target.x-b.target.x||a.target.y-b.target.y);
+  const next=ranked[0];total+=next.gridDistance;steps.push({...next,total});
+  current=next.target;left=ranked.slice(1);
+ }
+ return {steps,total};
+}
+function fsCtRouteProgressView(plan,filter='all'){
+ if(!plan)return null;
+ const points=fsCtCoordinateTargets(plan.targets,{x:0,y:0},plan.axis,true);
+ if(!points)return null;
+ const completed=plan.completed??[];
+ if(!Array.isArray(completed)||new Set(completed).size!==completed.length||completed.some(id=>!points.some(point=>fsCtCheckpointKey(point)===id)))return null;
+ const mode=['all','remaining','completed'].includes(filter)?filter:'all';
+ const rows=points.map(point=>({...point,id:fsCtCheckpointKey(point),done:completed.includes(fsCtCheckpointKey(point))}));
+ return {total:rows.length,done:completed.length,remaining:rows.length-completed.length,rows:rows.filter(row=>mode==='all'||(mode==='completed'?row.done:!row.done)).sort((a,b)=>Number(a.done)-Number(b.done)||a.label.localeCompare(b.label))};
+}
+function renderChristmasSavedRoutes(parent,active,member,year){
+ const key='factionstaxx-christmas-map-routes-v1:'+member+':'+year;
+ const card=make('details',null,parent,'sx-card');card.classList.add('fs-ct-saved-route');make('summary','Saved map route planner',card);
+ make('p','Save up to 20 maps with 20 manually entered checkpoints each. Historical coordinates must be rechecked. This is a nearest-next geometric estimate, not an optimal route, live position or obstacle-aware path. No game movement or collection.',card,'sx-caption');
+ const picker=make('select',null,card);picker.setAttribute('aria-label','Saved map routes');picker.style.cssText='width:100%;min-width:0;min-height:44px';
+ const field=(title,tag,max)=>{const l=make('label',title,card,'sx-field'),i=make(tag,null,l);i.maxLength=max;i.style.cssText='width:100%;box-sizing:border-box';return i;};
+ const map=field('Map name','input',80),targets=field('Checkpoints (name | x, y)','textarea',2000),from=field('Current coordinates (not saved)','input',30);
+ targets.rows=4;targets.placeholder='Checkpoint | 73, 24';
+ const axisRow=make('label','Map Y-axis direction',card,'sx-field'),axis=make('select',null,axisRow);
+ for(const [id,label] of [['','Choose convention'],['down','Increasing Y moves down'],['up','Increasing Y moves up']]){const o=make('option',label,axis);o.value=id;}
+ const cl=make('label',null,card,'sx-row'),confirm=make('input',null,cl);confirm.type='checkbox';make('span','I checked the map, coordinates and axis for this route',cl);
+ const note=make('p',null,card,'sx-caption');note.setAttribute('role','status');const result=make('div',null,card);
+ const progress=make('section',null,card,'sx-card');make('strong','Saved checkpoint progress (manual)',progress);
+ const progressFilter=make('select',null,progress);progressFilter.setAttribute('aria-label','Filter saved checkpoints');progressFilter.style.cssText='width:100%;min-height:44px';
+ for(const [id,label] of [['remaining','Remaining checkpoints'],['all','All checkpoints'],['completed','Completed checkpoints']]){const option=make('option',label,progressFilter);option.value=id;}
+ const progressRows=make('div',null,progress);
+ const current=()=>active()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const read=()=>{try{const raw=localStorage.getItem(key);return raw===null?{year,maps:[]}:fsCtRoutePlans(JSON.parse(raw),year)}catch{return null}};
+ function invalidate(){confirm.checked=false;result.replaceChildren();}
+ function paintProgress(data){
+  progressRows.replaceChildren();
+  const p=data?.maps.find(p=>p.map===picker.value);
+  if(!p){make('p',data?'Select a saved map to mark checkpoints.':'Saved maps unavailable.',progressRows,'sx-caption');return;}
+  const view=fsCtRouteProgressView(p,progressFilter.value);
+  if(!view){make('p','Invalid saved checkpoint progress.',progressRows,'sx-caption');return;}
+  make('p',p.map+' | '+view.done+' / '+view.total+' manually completed | '+view.remaining+' remaining',progressRows,'sx-caption');
+  const bar=make('progress',null,progressRows);bar.max=view.total;bar.value=view.done;bar.setAttribute('aria-label',p.map+' completed checkpoints');bar.style.width='100%';
+  if(!view.rows.length)make('p',view.remaining===0&&progressFilter.value==='remaining'?'All saved checkpoints marked complete.':'No checkpoints match this filter.',progressRows,'sx-caption');
+  for(const point of view.rows){
+   const {id,done}=point,line=make('div',null,progressRows,'sx-card');
+   line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center';
+   const info=make('div',null,line);make('strong',point.label,info);make('div',id+' | '+(done?'Completed':'Remaining'),info,'sx-caption');
+   const b=button(done?'Mark incomplete':'Mark completed',line,e=>{
+    if(!e.isTrusted||!current()||picker.value!==p.map)return;
+    const latest=read(),stored=latest?.maps.find(x=>x.map===p.map);
+    if(!stored||JSON.stringify(stored)!==JSON.stringify(p)){note.textContent='Saved checkpoints changed. Reload before editing.';list(p.map);return;}
+    const completed=done?p.completed.filter(x=>x!==id):[...p.completed,id];
+    const next=fsCtRoutePlans({year,maps:latest.maps.map(x=>x.map===p.map?{...x,completed}:x)},year);
+    if(!next)return;
+    try{localStorage.setItem(key,JSON.stringify(next));invalidate();list(p.map);note.textContent='Manual checkpoint progress saved.';}catch{note.textContent='Unable to save progress.';}
+   });b.style.cssText='min-height:44px;max-width:120px;white-space:normal;padding:4px';b.setAttribute('aria-pressed',String(done));
+  }
+ }
+ function list(selected=''){const data=read();picker.replaceChildren();const opt=make('option','Choose a saved map',picker);opt.value='';for(const p of data?.maps||[]){const v=fsCtRouteProgressView(p),o=make('option',p.map+(v?' | '+v.remaining+' remaining':''),picker);o.value=p.map;}picker.value=selected;paintProgress(data);return data;}
+ function load(){if(!current())return;const p=read()?.maps.find(p=>p.map===picker.value);map.value=p?.map??'';axis.value=p?.axis??'';targets.value=p?.targets??'';from.value='';invalidate();note.textContent=p?'Loaded manual checkpoints. Recheck before calculating.':'';}
+ picker.onchange=()=>{load();paintProgress(read());};progressFilter.onchange=()=>{if(current())paintProgress(read());};card.addEventListener('toggle',()=>{if(card.open&&current())list(picker.value)});
+ for(const input of [map,targets,from,axis])input.addEventListener('input',invalidate);
+ confirm.addEventListener('change',()=>result.replaceChildren());
+ button('Save map checkpoints',card,e=>{
+  if(!e.isTrusted||!current())return;
+  const data=read(),name=fsCtRouteName(map.value);
+  if(!data||!name){note.textContent='Check map name or saved data.';return;}
+  const old=data.maps.find(p=>p.map.toLowerCase()===name.toLowerCase()),draft={map:name,axis:axis.value,targets:targets.value};
+  const next=fsCtRoutePlans({year,maps:[...data.maps.filter(p=>p!==old),{...draft,completed:fsCtRouteKeepProgress(old,draft)}]},year);
+  if(!next){note.textContent='Check the coordinate format, duplicate positions, axis and map limit.';return;}
+  const before=JSON.stringify(data);
+  if(old&&!window.confirm('Replace saved checkpoints for '+old.map+'?'))return;
+  if(!current()||JSON.stringify(read())!==before){note.textContent='Saved routes changed. Reload and retry.';return;}
+  try{localStorage.setItem(key,JSON.stringify(next));list(name);invalidate();note.textContent='Manual checkpoints saved locally.';}catch{note.textContent='Unable to save map checkpoints.';}
+ }).style.minHeight='44px';
+ button('Remove selected map',card,e=>{
+  if(!e.isTrusted||!current()||!picker.value)return;
+  const data=read(),name=picker.value;if(!data||!data.maps.some(p=>p.map===name)||!window.confirm('Remove saved checkpoints for '+name+'?'))return;
+  if(!current()||JSON.stringify(read())!==JSON.stringify(data))return;
+  try{localStorage.setItem(key,JSON.stringify({year,maps:data.maps.filter(p=>p.map!==name)}));list();load();note.textContent='Saved map removed.';}catch{note.textContent='Unable to remove map.';}
+ }).style.minHeight='44px';
+ button('Plan manual checkpoint order',card,e=>{
+  if(!e.isTrusted||!current())return;
+  result.replaceChildren();const name=fsCtRouteName(map.value),plan=name?fsCtRoutePlans({year,maps:[{map:name,axis:axis.value,targets:targets.value}]},year)?.maps[0]:null;
+  const stored=plan&&read()?.maps.find(p=>p.map.toLowerCase()===plan.map.toLowerCase()&&p.axis===plan.axis&&p.targets===plan.targets);
+  const route=fsCtRouteOrder(stored||plan,fsCtCoordinate(from.value),axis.value,confirm.checked);
+  if(!route){note.textContent='Enter current coordinates and confirm all checkpoints are on the same map.';return;}
+  note.textContent='Manual geometric plan for '+name+'. '+(stored?stored.completed.length+' completed checkpoints excluded. ':'Unsaved or changed plan; all checkpoints included. ')+'Recalculate after moving.';
+  if(!route.steps.length){make('p','All saved checkpoints marked complete.',result,'sx-caption');return;}
+  make('strong',route.total+' grid units (not walkable distance)',result);
+  for(const [i,step] of route.steps.entries()){
+   const line=make('div',null,result,'sx-card');make('strong',(i+1)+'. '+step.label+' | '+step.target.x+', '+step.target.y,line);
+   make('small',step.direction+' | '+step.gridDistance+' grid units from previous point',line,'sx-caption');
+  }
+ }).style.minHeight='44px';
+ list();
+}
+// END CHRISTMAS SAVED MAP ROUTES
+// BEGIN CHRISTMAS LOCATION DIRECTORY
+function fsCtLocationDirectory(rows,query='',category='all'){
+ const q=typeof query==='string'?query.trim().toLowerCase().slice(0,80):'';
+ return rows.map(([name,x,y])=>({name,x,y,category:['Present Pick','Spin the Wheel'].includes(name)?'daily':['Gingerbread Men'].includes(name)?'other':'game',status:'historical'}))
+ .filter(row=>(category==='all'||row.category===category)&&(!q||(row.name+' '+row.x+', '+row.y).toLowerCase().includes(q)))
+ .sort((a,b)=>a.name.localeCompare(b.name));
+}
+function renderChristmasLocationDirectory(parent,active){
+ const host=make('section',null,parent,'sx-card');host.classList.add('fs-ct-location-directory');
+ make('strong','Historical location directory',host);
+ make('p','Official map references only; source year not verified. None of these locations is confirmed for 2026. Search or use as a reference, then independently check Torn before entering a saved checkpoint.',host,'sx-caption');
+ const search=make('input',null,host);search.type='search';search.maxLength=80;search.placeholder='Search name or coordinates';search.setAttribute('aria-label','Search historical locations');
+ const filter=make('select',null,host);filter.setAttribute('aria-label','Location category');
+ for(const [key,label] of [['all','All locations'],['game','Mini-games'],['daily','Daily reward locations'],['other','Other references']]){const opt=make('option',label,filter);opt.value=key;}
+ const results=make('div',null,host);results.setAttribute('aria-live','polite');
+ function draw(){
+  const rows=fsCtLocationDirectory(fsChristmasLocations,search.value,filter.value);
+  results.replaceChildren();make('small',rows.length+' historical references | 0 verified for 2026',results,'sx-caption');
+  for(const row of rows){const line=make('div',null,results,'sx-card');make('strong',row.name,line);make('p',row.x+', '+row.y+' | Historical - unverified',line,'sx-caption');}
+ }
+ search.oninput=filter.onchange=()=>{if(active())draw();};draw();
+}
+// END CHRISTMAS LOCATION DIRECTORY
+// BEGIN CHRISTMAS COORDINATE CATALOGUE
+const fsCtCatalogueCategories=Object.freeze(['game','daily','npc','landmark','other']);
+function fsCtCatalogueText(raw,max){
+ if(typeof raw!=='string'||raw.length>max||/[\x00-\x1f\x7f]/.test(raw))return null;
+ return raw.trim().replace(/ +/g,' ')||null;
+}
+function fsCtCatalogueIdentity(row){return JSON.stringify([row.map.toLowerCase(),row.name.toLowerCase()]);}
+function fsCtCatalogue(raw,year,now,keepReview=false){
+ if(!Number.isInteger(year)||year<2000||year>9998||!Number.isFinite(now)||raw?.version!==1||raw.year!==year||!Array.isArray(raw.locations)||raw.locations.length>200)return null;
+ const locations=[],ids=new Set();
+ for(const entry of raw.locations){
+  const map=fsCtCatalogueText(entry?.map,80),name=fsCtCatalogueText(entry?.name,80),source=fsCtCatalogueText(entry?.source,160),observed=entry?.observed;
+  if(!map||!name||!source||!fsCtCatalogueCategories.includes(entry.category)||!['up','down'].includes(entry.axis)||![entry.x,entry.y].every(n=>Number.isSafeInteger(n)&&Math.abs(n)<=999999)||typeof observed!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(observed))return null;
+  const at=Date.parse(observed+'T00:00:00Z');
+  if(!Number.isFinite(at)||new Date(at).toISOString().slice(0,10)!==observed||at<Date.UTC(year,11,1)||at>=Date.UTC(year+1,0,15)||at>now)return null;
+  const row={map,name,category:entry.category,x:entry.x,y:entry.y,axis:entry.axis,source,observed,status:'imported-unverified'};
+  if(keepReview&&entry.review!==undefined){
+   const review=entry.review,day=review?.day;
+   if(!['checked','mismatch'].includes(review?.decision)||typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return null;
+   const checked=Date.parse(day+'T00:00:00Z');
+   if(!Number.isFinite(checked)||new Date(checked).toISOString().slice(0,10)!==day||checked<at||checked>now||checked>=Date.UTC(year+1,0,15))return null;
+   row.review={decision:review.decision,day,source:'personal'};
+  }
+  const id=fsCtCatalogueIdentity(row);if(ids.has(id))return null;ids.add(id);locations.push(row);
+ }
+ return {version:1,year,locations:locations.sort((a,b)=>fsCtCatalogueIdentity(a).localeCompare(fsCtCatalogueIdentity(b)))};
+}
+function fsCtCatalogueParse(text,year,now,keepReview=false){
+ if(typeof text!=='string'||text.length>150000)return null;
+ try{return fsCtCatalogue(JSON.parse(text),year,now,keepReview)}catch{return null;}
+}
+function fsCtCatalogueMerge(existing,incoming,year,now){
+ const a=fsCtCatalogue(existing,year,now,true),b=fsCtCatalogue(incoming,year,now);
+ if(!a||!b)return null;
+ const rows=new Map(a.locations.map(row=>[fsCtCatalogueIdentity(row),row])),added=[],same=[],conflicts=[];
+ for(const row of b.locations){
+  const id=fsCtCatalogueIdentity(row),old=rows.get(id);
+  if(!old){rows.set(id,row);added.push(row);}
+  else if(JSON.stringify({...old,review:undefined})===JSON.stringify(row))same.push(row);
+  else conflicts.push(row);
+ }
+ const merged=fsCtCatalogue({version:1,year,locations:[...rows.values()]},year,now,true);
+ return merged?{merged,added,same,conflicts}:null;
+}
+function fsCtCatalogueReviewStatus(row,now){
+ if(!row?.review)return 'unchecked';
+ if(row.review.decision==='mismatch')return 'mismatch';
+ const checked=Date.parse(row.review.day+'T00:00:00Z'),today=Date.parse(new Date(now).toISOString().slice(0,10)+'T00:00:00Z');
+ return Number.isFinite(checked)&&checked<=today&&today-checked<7*86400000?'checked':'outdated';
+}
+function fsCtCatalogueReviewAllowed(event,year,now){
+ return event?.year===year&&event.confirmed===true&&Number.isFinite(event.startMs)&&Number.isFinite(event.endMs)&&now>=event.startMs&&now<event.endMs;
+}
+function fsCtCatalogueAddRoute(raw,row,year,now){
+ const data=fsCtRoutePlans(raw,year);
+ if(!data||fsCtCatalogueReviewStatus(row,now)!=='checked'||!row.name||row.name.length>60||row.name.includes('|'))return null;
+ const old=data.maps.find(p=>p.map.toLowerCase()===row.map.toLowerCase()),target=row.name+' | '+row.x+', '+row.y;
+ if(old&&old.axis!==row.axis)return null;
+ const points=old?fsCtCoordinateTargets(old.targets,{x:0,y:0},old.axis,true):[];
+ if(points.some(p=>p.label.toLowerCase()===row.name.toLowerCase()||p.target.x===row.x&&p.target.y===row.y))return null;
+ const draft={map:old?.map??row.map,axis:row.axis,targets:old?old.targets+'\n'+target:target,completed:old?.completed??[]};
+ return fsCtRoutePlans({year,maps:[...data.maps.filter(p=>p!==old),draft]},year);
+}
+function fsCtCatalogueReviewView(data,now,query='',filter='all'){
+ if(!data||!Array.isArray(data.locations)||!Number.isFinite(now)||Math.abs(now)>8640000000000000)return null;
+ const q=typeof query==='string'?query.trim().toLowerCase().slice(0,80):'';
+ const modes=['unchecked','checked','outdated','mismatch'],mode=['all','needs-review',...modes].includes(filter)?filter:'all';
+ const counts={unchecked:0,checked:0,outdated:0,mismatch:0},rows=[];
+ for(const row of data.locations){
+  const state=fsCtCatalogueReviewStatus(row,now);counts[state]++;
+  if((!q||[row.map,row.name,row.x+', '+row.y,row.source,row.category].join(' ').toLowerCase().includes(q))&&(mode==='all'||mode==='needs-review'&&state!=='checked'||mode===state))rows.push({row,state});
+ }
+ const order=['outdated','mismatch','unchecked','checked'];
+ rows.sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||fsCtCatalogueIdentity(a.row).localeCompare(fsCtCatalogueIdentity(b.row)));
+ return {total:data.locations.length,counts,rows};
+}
+function renderChristmasCoordinateCatalogue(parent,active,member,year){
+ const key='factionstaxx-christmas-coordinate-catalogue-v1:'+member+':'+year;
+ const card=make('details',null,parent,'sx-card');card.classList.add('fs-ct-coordinate-catalogue');make('summary','Coordinate catalogue import (preview)',card);
+ make('p','Paste structured location references from a source you are allowed to use. All imported records remain unverified, even if their input claims verification. No automatic source fetch, map lookup, route import or game movement. Source labels are self-reported, not authenticated.',card,'sx-caption');
+ const input=make('textarea',null,card);input.rows=5;input.maxLength=150000;input.setAttribute('aria-label','Coordinate catalogue JSON');input.style.cssText='width:100%;box-sizing:border-box';
+ const note=make('p',null,card,'sx-caption');note.setAttribute('role','status');
+ const preview=make('div',null,card);
+ const search=make('input',null,card);search.type='search';search.maxLength=80;search.placeholder='Find map, location or source';search.setAttribute('aria-label','Search imported coordinates');search.style.cssText='width:100%;min-height:44px';
+ const filter=make('select',null,card);filter.setAttribute('aria-label','Personal coordinate review status');filter.style.cssText='width:100%;min-height:44px';
+ for(const [id,label] of [['all','All references'],['needs-review','Needs personal review'],['outdated','Outdated personal checks'],['mismatch','Reported mismatches'],['unchecked','Not personally checked'],['checked','Recently checked (personal)']]){const option=make('option',label,filter);option.value=id;}
+ const saved=make('div',null,card);
+ let limit=30;
+ const current=()=>active()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const canReview=()=>current()&&fsCtCatalogueReviewAllowed(fsSeasonalContext().event,year,Date.now());
+ const routeKey='factionstaxx-christmas-map-routes-v1:'+member+':'+year;
+ const readRoutes=()=>{try{const raw=localStorage.getItem(routeKey);return raw===null?{year,maps:[]}:fsCtRoutePlans(JSON.parse(raw),year)}catch{return null}};
+ make('p','Personal checks are self-reported, expire after seven TCT dates, and are available only during the confirmed event. A checked reference may be manually added to a route; existing route points and completion marks are preserved.',card,'sx-caption');
+ const empty=()=>({version:1,year,locations:[]});
+ const read=()=>{try{const raw=localStorage.getItem(key);return raw===null?empty():fsCtCatalogueParse(raw,year,Date.now(),true)}catch{return null}};
+ let pending=null;
+ function invalidate(){pending=null;preview.replaceChildren();apply.disabled=true;}
+ function draw(){
+  const data=read(),view=fsCtCatalogueReviewView(data,Date.now(),search.value,filter.value);saved.replaceChildren();
+  make('strong',view?view.total+' imported references | All unverified':'Saved catalogue unavailable',saved);
+  if(!view)return;
+  const counts=view.counts;
+  make('p',counts.checked+' recently checked | '+counts.outdated+' outdated | '+counts.mismatch+' mismatches | '+counts.unchecked+' unchecked (personal reports)',saved,'sx-caption');
+  make('p','Showing '+Math.min(limit,view.rows.length)+' of '+view.rows.length+' matching references.',saved,'sx-caption');
+  if(!view.rows.length)make('p','No references match these filters.',saved,'sx-caption');
+  for(const {row,state} of view.rows.slice(0,limit)){
+   const line=make('div',null,saved,'sx-card');make('strong',row.map+' | '+row.name,line);
+   make('p',row.x+', '+row.y+' | Y '+row.axis+' | '+row.category,line,'sx-caption');
+   make('small','Unverified | '+row.observed+' | Source: '+row.source,line,'sx-caption');
+   const reviewLabel=make('p',({unchecked:'Not personally checked',checked:'Personally checked (self-reported)',outdated:'Personal check outdated',mismatch:'Personal mismatch reported'})[state]+(row.review?' | '+row.review.day+' TCT':''),line,'sx-caption');
+   reviewLabel.style.cssText='border-left:3px solid '+({unchecked:'#94a3b8',checked:'#86efac',outdated:'#fcd34d',mismatch:'#fca5a5'})[state]+';padding-left:6px';
+   const reviewActions=make('div',null,line);reviewActions.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px';
+   for(const [decision,label] of [['checked','Mark personally checked'],['mismatch','Report mismatch']]){
+    const b=button(label,reviewActions,e=>{
+     if(!e.isTrusted||!canReview())return;
+     const before=read(),stored=before?.locations.find(x=>fsCtCatalogueIdentity(x)===fsCtCatalogueIdentity(row));
+     if(!stored||JSON.stringify(stored)!==JSON.stringify(row)){invalidate();draw();note.textContent='Reference changed. Review again.';return;}
+     if(!window.confirm(decision==='checked'?'Have you personally checked this exact map, name, coordinates and Y-axis in Torn?':'Mark this reference as not matching your observation?'))return;
+     if(!canReview()||JSON.stringify(read())!==JSON.stringify(before))return;
+     const day=new Date().toISOString().slice(0,10),next=fsCtCatalogue({version:1,year,locations:before.locations.map(x=>fsCtCatalogueIdentity(x)===fsCtCatalogueIdentity(row)?{...x,review:{decision,day}}:x)},year,Date.now(),true);
+     if(!next)return;
+     try{localStorage.setItem(key,JSON.stringify(next));invalidate();draw();note.textContent='Personal review saved locally; source remains unverified.';}catch{note.textContent='Unable to save review.';}
+    });b.style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';b.disabled=!canReview();
+   }
+   const add=button('Add checked point to saved route',line,e=>{
+    if(!e.isTrusted||!canReview())return;
+    const before=read(),stored=before?.locations.find(x=>fsCtCatalogueIdentity(x)===fsCtCatalogueIdentity(row)),routes=readRoutes();
+    if(!stored||JSON.stringify(stored)!==JSON.stringify(row))return;
+    const next=fsCtCatalogueAddRoute(routes,stored,year,Date.now());
+    if(!next){note.textContent='Cannot add: check review freshness, axis, duplicate names or coordinates, and route limits.';return;}
+    if(!window.confirm('Add this personally checked reference to '+row.map+' saved checkpoints?'))return;
+    if(!canReview()||JSON.stringify(read())!==JSON.stringify(before)||JSON.stringify(readRoutes())!==JSON.stringify(routes)||!fsCtCatalogueAddRoute(routes,stored,year,Date.now()))return;
+    try{localStorage.setItem(routeKey,JSON.stringify(next));note.textContent='Checkpoint added. Reopen the saved route planner to review it.';}catch{note.textContent='Unable to add checkpoint.';}
+   });add.style.minHeight='44px';add.disabled=!canReview()||state!=='checked';
+  }
+  if(view.rows.length>limit)button('Show more references',saved,()=>{if(current()){limit=Math.min(200,limit+30);draw();}}).style.minHeight='44px';
+ }
+ button('Show JSON template',card,e=>{
+  if(!e.isTrusted||!current())return;
+  input.value=JSON.stringify({version:1,year,locations:[{map:'Example map',name:'Example checkpoint',category:'landmark',x:0,y:0,axis:'down',source:'Replace with source attribution',observed:year+'-12-19'}]},null,2);
+  invalidate();note.textContent='Example only. Replace every example value with observed data before importing.';
+ }).style.minHeight='44px';
+ button('Preview import',card,e=>{
+  if(!e.isTrusted||!current())return;
+  invalidate();const now=Date.now(),before=read(),incoming=fsCtCatalogueParse(input.value,year,now),plan=fsCtCatalogueMerge(before,incoming,year,now);
+  if(!plan){note.textContent='Invalid catalogue, wrong season, duplicate map/location, future observation, invalid coordinates or limit exceeded.';return;}
+  pending={before:JSON.stringify(before),text:input.value,plan};
+  note.textContent=plan.added.length+' new | '+plan.same.length+' unchanged | '+plan.conflicts.length+' conflicting (existing references kept).';
+  for(const row of [...plan.added,...plan.conflicts].slice(0,30)){
+   const conflict=plan.conflicts.includes(row),old=conflict?before.locations.find(x=>fsCtCatalogueIdentity(x)===fsCtCatalogueIdentity(row)):null;
+   make('p',(conflict?'Conflicting report: ':'New: ')+row.map+' | '+row.name+' | '+row.x+', '+row.y+' | Y '+row.axis+' | '+row.observed+' | '+row.source,preview,'sx-caption');
+   if(old)make('small','Existing reference kept: '+old.x+', '+old.y+' | Y '+old.axis+' | '+old.observed+' | '+old.source,preview,'sx-caption');
+  }
+  if(plan.added.length+plan.conflicts.length>30)make('small','Preview shows first 30 new/conflicting references.',preview,'sx-caption');
+  apply.disabled=!plan.added.length;
+ }).style.minHeight='44px';
+ const apply=button('Save new unverified references',card,e=>{
+  if(!e.isTrusted||!current()||!pending||pending.text!==input.value)return;
+  const now=Date.now(),before=read(),incoming=fsCtCatalogueParse(input.value,year,now);
+  if(JSON.stringify(before)!==pending.before){invalidate();note.textContent='Saved references changed. Preview again.';return;}
+  const plan=fsCtCatalogueMerge(before,incoming,year,now);
+  if(!plan||!plan.added.length)return;
+  try{localStorage.setItem(key,JSON.stringify(plan.merged));invalidate();draw();note.textContent=plan.added.length+' unverified references saved. Existing references preserved.';}catch{note.textContent='Unable to save catalogue.';}
+ });apply.style.minHeight='44px';apply.disabled=true;
+ input.addEventListener('input',invalidate);const refilter=()=>{if(current()){limit=30;draw();}};search.oninput=refilter;filter.onchange=refilter;card.addEventListener('toggle',()=>{if(current()&&card.open){invalidate();draw();}});draw();
+}
+// END CHRISTMAS COORDINATE CATALOGUE
+// BEGIN CHRISTMAS READINESS
+function fsCtReadiness(input){
+ const game=fsChristmasGamePrefs(input?.game),radar=fsCtRadarPrefs(input?.radar);
+ const active=input?.phase==='active'||input?.phase==='ending',confirmed=input?.confirmed===true;
+ const local=input?.local==='available'?'Available':input?.local==='unavailable'?'Unavailable':'Not checked';
+ const mode=input?.war===true?'Paused for ranked war':!confirmed?'Awaiting confirmed event dates':!active?'Outside active event':input?.access!==true?'Seasonal access unavailable':'Event window active';
+ return {mode,gameCount:Object.values(game).filter(Boolean).length,radarCount:Object.values(radar.groups).filter(Boolean).length,notice:radar.notice,priority:radar.priority,rows:[
+  ['Calendar',confirmed?'Confirmed dates':'Unconfirmed'],
+  ['Seasonal access',input?.access===true?'Allowed':'Unavailable'],
+  ['Local preferences',local],
+  ['Foreground Christmas page',input?.page===true&&input?.foreground===true?'Open and focused':'Not in focused Christmas page'],
+  ['API key',input?.key===true?'Present; permissions not checked':'Not available'],
+  ['Map and marker compatibility','Live validation required'],
+  ['Automatic reward extraction','Disabled - evidence schema unverified'],
+  ['Shared price service','Not checked by diagnostics'],
+  ['Faction earnings scoring','Preview only - not connected'],
+  ['Automatic gameplay','Not provided']
+ ]};
+}
+function renderChristmasReadiness(parent,fresh){
+ const member=verified?.id,year=fsSeasonalContext().event.year;
+ const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const card=make('details',null,parent,'sx-card fs-christmas-readiness');
+ make('summary','Christmas settings & readiness',card);
+ make('p','Read-only checks of local configuration and event state. No API requests, game data scans or compatibility claims. Refresh after changing settings.',card,'sx-caption');
+ const summary=make('strong',null,card),rows=make('div',null,card);
+ function draw(){
+  const context=fsSeasonalContext();let game=null,radar=null,local='available';
+  try{game=JSON.parse(localStorage.getItem('factionstaxx-christmas-game-prefs-v1:'+member+':'+year)||'null');radar=JSON.parse(localStorage.getItem('factionstaxx-christmas-radar-prefs-v1:'+member+':'+year)||'null');}catch{local='unavailable';}
+  const report=fsCtReadiness({game,radar,phase:context.phase,confirmed:context.event.confirmed,war:warWorkspaceActive(),access:allowedFeature('seasonal'),page:location.pathname==='/christmas_town.php',foreground:!document.hidden&&document.hasFocus(),key:validApiKey(PDA_KEY),local});
+  summary.textContent=report.mode;rows.replaceChildren();
+  const grid=make('div',null,rows,'sx-grid');
+  for(const [label,value] of [['Game previews enabled',report.gameCount+'/7'],['Radar categories enabled',report.radarCount+'/5'],['Priority notice',report.notice?'On':'Off']]){
+   const tile=make('div',null,grid,'sx-card');make('small',label,tile,'sx-caption');make('strong',value,tile);
+  }
+  for(const [label,value] of report.rows){
+   const line=make('div',null,rows,'sx-row');line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;padding:5px 0;border-top:1px solid var(--sx-border)';
+   make('span',label,line);make('small',value,line,'sx-caption');
+  }
+ }
+ button('Refresh readiness',card,e=>{if(e.isTrusted&&current())draw();}).style.minHeight='44px';
+ card.addEventListener('toggle',()=>{if(card.open&&current())draw();});
+ draw();
+}
+// END CHRISTMAS READINESS
+function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const card=make('section',null,parent,'sx-card fs-christmas-manual');
  card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:10px';
  make('p','Manual tools only. Historical mechanics; verify current game rules and clues. Nothing is submitted to Torn.',card,'sx-caption');
- const nav=make('div',null,card,'sx-tabs');nav.setAttribute('aria-label','Manual tool shortcuts');nav.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px';
- const chest=make('details',null,card);chest.open=true;make('summary','Combination chest calculator',chest);
+ const nav=make('div',null,card);nav.setAttribute('aria-label','Manual tool shortcuts');nav.setAttribute('role','group');nav.style.cssText='display:grid;gap:4px;min-width:0';
+ make('small','Chest, keys & routes',nav,'sx-caption');
+ const basicNav=make('div',null,nav);basicNav.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px';
+ const gameHeader=make('div',null,nav,'sx-row');gameHeader.style.cssText='display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px';
+ const gameCount=make('strong','Mini-game helpers',gameHeader);
+ const gameNav=make('div',null,nav);gameNav.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:4px';
+ const gameEmpty=make('p','No optional helpers enabled. Configure only after checking current rules.',nav,'sx-caption');
+ const chest=make('details',null,card);chest.classList.add('fs-ct-chest-panel');chest.open=true;make('summary','Combination chest calculator',chest);
  const member=verified.id,year=fsSeasonalContext().event.year,state=fsChristmasScratchpad(member,year);
  const active=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
  const history=state.history;const guess=make('input',null,chest);guess.type='text';guess.inputMode='numeric';guess.maxLength=3;guess.placeholder='Your actual guess';guess.setAttribute('aria-label','Three distinct digits guessed');guess.style.width='100%';
- const colours=make('div',null,chest);colours.style.cssText='display:grid;gap:5px;margin:6px 0';
+ const colours=make('div',null,chest);colours.classList.add('fs-ct-chest-clues');colours.style.cssText='display:grid;gap:5px;margin:6px 0';
  const selects=[],clueButtons=[],digitLabels=[];
  const clueOptions=[['G','Correct','#166534'],['O','Misplaced','#92400e'],['R','Absent','#991b1b']];
  for(let i=0;i<3;i++){
@@ -3441,8 +4515,17 @@ function renderChristmasManualAssistant(parent,fresh){
  guess.oninput=rememberDraft;for(const select of selects)select.onchange=rememberDraft;
  restoreDraft();
  make('p','Clues and unfinished entries survive switching between this panel and the CT overlay on the same page. A page reload clears them. Choose New chest when moving to a different chest.',chest,'sx-caption');
- const controls=make('div',null,chest);controls.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
+ const controls=make('div',null,chest);controls.classList.add('fs-ct-chest-actions');controls.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
  const status=make('p',null,chest,'sx-status');status.setAttribute('role','status');
+ chest.insertBefore(status,guess);
+ const suggestion=button('Use suggested digits in calculator',chest,e=>{
+  if(e?.isTrusted!==true||!active())return;
+  const next=fsChestDraftSuggestion(state,fsChestSolve(history));if(!next)return;
+  if(next.replaces&&!window.confirm('Replace unfinished calculator entry?'))return;
+  if(!active())return;
+  state.guess=next.guess;state.clues=next.clues;restoreDraft();note.textContent='Calculator only. Enter the actual guess in Torn yourself, then record its colours.';
+ },'sx-primary');
+ suggestion.style.cssText='width:100%;min-height:44px;margin:4px 0';chest.insertBefore(suggestion,guess);
  const candidates=make('p',null,chest,'sx-caption'),attempts=make('progress',null,chest),log=make('div',null,chest);
  attempts.max=4;attempts.setAttribute('aria-label','Recorded chest attempts');attempts.style.cssText='width:100%;height:8px;accent-color:#4ade80';
  const note=make('p',null,chest,'sx-caption');
@@ -3454,11 +4537,12 @@ function renderChristmasManualAssistant(parent,fresh){
   history.push(entry);
   fsChestClearDraft(state);restoreDraft();note.textContent='';draw();
  });
- const undo=button('Undo last',controls,()=>{if(!active())return;const last=history.pop();if(last){state.guess=last.guess;state.clues=[...last.feedback];restoreDraft()}note.textContent='';draw()});
+ const undo=button('Undo last',controls,()=>{if(!active())return;if((state.guess||state.clues.some(Boolean))&&!window.confirm('Replace unfinished calculator entry with the last recorded clues?'))return;if(!active())return;const last=history.pop();if(last){state.guess=last.guess;state.clues=[...last.feedback];restoreDraft()}note.textContent='';draw()});
  button('New chest',controls,()=>{if(!active())return;if((history.length||state.guess||state.clues.some(Boolean))&&!window.confirm('Clear these clues and start a different chest?'))return;fsChestReset(state);restoreDraft();note.textContent='';draw()});
  function draw(){
   const result=fsChestSolve(history),solved=history.some(h=>h.feedback==='GGG'),summary=fsChestAttemptSummary(history,result);
   attempts.value=history.length;
+  const draft=fsChestDraftSuggestion(state,result);suggestion.hidden=!draft;suggestion.style.display=draft?'':'none';suggestion.textContent=draft?'Use '+draft.guess+' in calculator':'Use suggested digits in calculator';
   status.textContent=!result.count?'No matching codes. Check your entered clues.':solved?'Code confirmed by your clues.':history.length===4?'Four recorded attempts.':result.next?'Suggested manual guess: '+result.next:'No suggestion';
   candidates.textContent=summary.label+' | '+summary.left+' attempts left. '+summary.detail+(result.count&&result.count<=12?' Codes: '+result.candidates.join(', '):'');
   log.replaceChildren();for(const h of history){const row=make('div',null,log,'sx-row');row.style.cssText='display:flex;gap:5px;align-items:center;margin:4px 0';make('strong',h.guess,row);for(const c of h.feedback){const option=clueOptions.find(x=>x[0]===c);const tag=make('small',option?.[1]||'Unknown',row);tag.style.cssText='background:'+(option?.[2]||'#334155')+';color:#fff;padding:3px 5px;border-radius:4px';}}
@@ -3466,48 +4550,206 @@ function renderChristmasManualAssistant(parent,fresh){
   add.disabled=history.length>=4||solved;undo.disabled=!history.length;
  }
  draw();
- const keys=make('details',null,card);make('summary','Key matching (manual)',keys);
+ const keys=make('details',null,card);keys.classList.add('fs-ct-key-panel');make('summary','Key matching (manual)',keys);
  for(const name of ['Bronze','Silver','Gold']){
   const line=make('div',null,keys,'sx-row'),label=make('label',name+' keys',line),input=make('input',null,label);input.type='number';input.min='0';input.max='999999';input.step='1';input.inputMode='numeric';input.style.cssText='width:85px;margin-left:4px';
   input.value=state.keys[name];const value=make('small',fsChristmasKeyStatus(input.value),line,'sx-caption');input.oninput=()=>{if(active()){state.keys[name]=input.value;value.textContent=fsChristmasKeyStatus(input.value)}};
  }
- const locations=make('details',null,card);make('summary','Historical game locations',locations);
+ const locations=make('details',null,card);locations.classList.add('fs-ct-location-panel');locations.dataset.ctToolDestination='locations';make('summary','Historical game locations',locations);
  make('p','Official Christmas Town map only; coordinates may change in 2026. Walk manually.',locations,'sx-caption');
- for(const [name,x,y] of fsChristmasLocations){const row=make('div',null,locations,'sx-row');make('span',name,row);make('strong',x+', '+y,row);}
+ renderChristmasSavedRoutes(locations,active,member,year);
+ renderChristmasLocationDirectory(locations,active);
+ renderChristmasCoordinateCatalogue(locations,active,member,year);
  const guide=make('a','Torn Wiki reference',locations);guide.href='https://wiki.torn.com/wiki/Christmas_Town';guide.target='_blank';guide.rel='noopener noreferrer';
- const tools=[['Chest',chest],['Keys',keys],['Locations',locations]],buttons=[];
- function paintTabs(){for(const [b,d] of buttons)b.setAttribute('aria-pressed',String(d.open));}
- for(const [label,detail] of tools){const b=button(label,nav,()=>{if(!active())return;for(const [,d] of tools)d.open=d===detail;paintTabs();});b.style.cssText='min-height:44px;white-space:normal;padding:4px';buttons.push([b,detail]);detail.addEventListener('toggle',paintTabs);}
- paintTabs();
- make('p','Live highlighting and sound alerts are disabled pending 2026 interface validation.',card,'sx-caption');
+ renderChristmasCoordinateGuide(locations,active);
+ const prefKey='factionstaxx-christmas-game-prefs-v1:'+member+':'+year;
+ const readPrefs=()=>{try{return fsChristmasGamePrefs(JSON.parse(localStorage.getItem(prefKey)||'null'))}catch{return fsChristmasGamePrefs(null)}};
+ const enabled=key=>active()&&readPrefs()[key]===true;
+ const settings=make('details',null,card);settings.dataset.ctToolDestination='games';const settingsTitle=make('summary','Configure game helpers',settings);
+ button('Configure',gameHeader,()=>{if(!active())return;settings.open=true;settingsTitle.focus({preventScroll:true});settings.scrollIntoView({block:'nearest'});}).style.minHeight='44px';
+ make('p','Optional previews. Each helper starts off for this account and event year. Enable only after checking current Torn rules; 2026 compatibility is unverified. Settings stay on this device.',settings,'sx-caption');
+ const settingNote=make('p',null,settings,'sx-caption');settingNote.setAttribute('role','status');
+ const games=renderChristmasWordGames(card,active,enabled);
+ const garland=renderChristmasGarland(card,()=>enabled('garland'));
+ const typo=renderChristmasTypocalypse(card,()=>enabled('typo')),visual=renderChristmasVisualGames(card,active,enabled);
+ const tools=[['Chest',chest,null],['Keys',keys,null],['Locations',locations,null],['Word Fixer',games.word,'word',games.clearWord],['Hangman',games.hang,'hang',games.clearHang],['Garland',garland,'garland'],['Typocalypse',typo.detail,'typo',typo.clear],...visual.map(v=>[fsChristmasVisualModes[v.mode].title,v.detail,v.mode,v.clear])],buttons=[],checks=new Map();
+ for(const [,detail,key] of tools)if(key){detail.classList.add('fs-ct-game-helper');if(key==='word'||key==='hang')detail.classList.add('fs-ct-word-helper');}
+ settings.classList.add('fs-ct-game-settings');
+ gameNav.classList.add('fs-ct-game-menu');
+ function paintTabs(){for(const [b,d] of buttons){const on=d.open&&!d.hidden;b.setAttribute('aria-pressed',String(on));b.classList.toggle('sx-primary',on);}}
+ function paintPrefs(){
+  const prefs=readPrefs();
+  for(const [b,d,key,clear] of buttons){
+   const show=!key||prefs[key]===true;
+   if(!show){d.open=false;clear?.();}
+   d.hidden=b.hidden=!show;d.style.display=show?'':'none';b.style.display=show?'':'none';
+  }
+  for(const [key,input] of checks)input.checked=prefs[key]===true;
+  const menu=fsChristmasGameMenu(prefs);gameCount.textContent='Mini-game helpers '+menu.enabled+'/'+menu.total;gameEmpty.hidden=menu.enabled>0;gameNav.hidden=menu.enabled===0;gameNav.style.display=menu.enabled?'grid':'none';
+  paintTabs();
+ }
+ for(const [key,label] of fsChristmasGameDefs){
+  const row=make('label',null,settings);row.style.cssText='display:flex;align-items:center;gap:8px;min-height:44px';
+  const input=make('input',null,row);input.type='checkbox';make('span',label,row);checks.set(key,input);
+  input.addEventListener('change',e=>{
+   if(!e.isTrusted||!active()){paintPrefs();return;}
+   const next=fsChristmasGamePrefChange(readPrefs(),key,input.checked);
+   try{if(!next)throw Error('Invalid preference');localStorage.setItem(prefKey,JSON.stringify(next));settingNote.textContent='Saved on this device.';}
+   catch{settingNote.textContent='Could not save helper settings.';}
+   paintPrefs();
+  });
+ }
+ for(const [label,detail,key,clear] of tools){
+  const b=button(label,key?gameNav:basicNav,()=>{if(!active()||(key&&!enabled(key)))return;for(const [,d] of tools)d.open=d===detail;paintTabs();detail.querySelector('summary')?.focus({preventScroll:true});detail.scrollIntoView({block:'nearest'});});
+  b.style.cssText='min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;padding:4px';buttons.push([b,detail,key,clear]);
+  detail.addEventListener('toggle',()=>{if(!detail.open)clear?.();paintTabs();});
+ }
+ paintPrefs();
+ if(contextOptions?.overlay===true){
+  const contextCard=make('section',null,card,'sx-card');
+  card.insertBefore(contextCard,nav);
+  const hint=make('p',null,contextCard,'sx-caption');hint.setAttribute('role','status');
+  function showContext(key){
+   const label=fsChristmasGameDefs.find(([id])=>id===key)?.[1];
+   if(!active()||!label){hint.textContent='No unique visible game recognised. Choose a helper manually.';return;}
+   if(!enabled(key)){hint.textContent='Recognised '+label+' on opening. Its helper is disabled; configure it below if appropriate.';return;}
+   const target=tools.find(t=>t[2]===key)?.[1];
+   if(!target||target.hidden)return;
+   for(const [,d] of tools)d.open=d===target;
+   paintTabs();
+   hint.textContent='Recognised '+label+' from visible headings. Helper selected; no game action taken.';
+  }
+  const refresh=make('button','Recognise current game',contextCard);refresh.type='button';refresh.style.minHeight='44px';
+  refresh.addEventListener('click',e=>{if(e.isTrusted&&active())showContext(fsChristmasReadGameContext(true));});
+  showContext(contextOptions.initial);
+ }
+ make('p','Automatic highlighting and sound alerts remain disabled pending 2026 validation. The visible-loot preview is available in the CT overlay.',card,'sx-caption');
+ return ()=>{games.clearWord();games.clearHang();typo.clear();for(const aid of visual)aid.clear();};
 }
-let fsChristmasOverlay=null,fsChristmasOverlayToggle=null,fsChristmasOverlayPanel=null;
+let fsChristmasOverlay=null,fsChristmasOverlayToggle=null,fsChristmasOverlayPanel=null,fsChristmasRadarClear=null,fsChristmasToolsClear=null;
 function fsChristmasOverlayCurrent(){
  return fsChristmasOverlayAllowed(location.pathname,!document.hidden,document.hasFocus(),allowedFeature('seasonal')&&!warWorkspaceActive(),!panel.hidden);
+}
+function fsCtOverlayRewardChange(raw,shown,key,delta,year,now){
+ if(!shown||shown.day!==fsCtDay(now))return null;
+ const latest=fsCtDaily(raw,shown.day);
+ if(JSON.stringify(latest)!==JSON.stringify(shown))return null;
+ return fsCtRewardChange(raw,key,delta,year,now);
+}
+function fsCtOverlayLootSnapshot(raw,year,now){
+ const rows=fsCtJournalFilter(raw,'today','',now).filter(row=>fsCtSeasonDay(fsCtDay(row.at),year,now)),s=fsCtSummary(rows);
+ return {sessions:rows.length,minutes:s.minutes,gross:s.valued?s.value:null,net:s.netCount?s.net:null,valued:s.valued,costed:s.netCount};
+}
+function renderChristmasOverlayDailyControls(parent,host,body){
+ const member=verified?.id,year=fsSeasonalContext().event.year,prefix='factionstaxx-christmas-sessions-v1:'+member+':'+year;
+ const current=()=>host.isConnected&&!body.hidden&&parent.open&&fsChristmasOverlayCurrent()&&verified?.id===member&&fsSeasonalContext().event.year===year&&fsChristmasDisplayMode()==='event';
+ const read=(suffix,fallback)=>{try{return JSON.parse(localStorage.getItem(prefix+suffix)||'null')??fallback}catch{return fallback}};
+ const controls=make('div',null,parent);controls.style.cssText='display:grid;gap:4px;padding:4px 0';
+ make('small','Mark only rewards already collected in Torn.',controls,'sx-caption');
+ const note=make('p','',controls,'sx-caption');note.setAttribute('role','status');
+ const couponRow=make('div',null,controls);couponRow.style.cssText='display:grid;grid-template-columns:1fr auto auto;gap:4px;align-items:center';
+ const couponLabel=make('strong',null,couponRow);
+ const minus=button('-',couponRow,e=>change(e,'coupons',-1)),plus=button('+',couponRow,e=>change(e,'coupons',1));
+ minus.setAttribute('aria-label','Remove recorded coupon');plus.setAttribute('aria-label','Add recorded coupon');minus.style.minHeight=plus.style.minHeight='44px';
+ const flags=make('div',null,controls);flags.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,90px),1fr));gap:4px';
+ const buttons=new Map();
+ for(const [key,label] of [['santa','Santa'],['wheel','Wheel'],['present','Present']]){
+  const b=button(label,flags,e=>change(e,key));b.style.cssText='min-height:44px;white-space:normal;padding:4px';buttons.set(key,{b,label});
+ }
+ const loot=make('div',null,controls,'sx-card');loot.style.cssText='min-width:0;padding:6px;overflow-wrap:anywhere';
+ make('strong','Today: manual loot journal',loot);const value=make('p','Open to read saved estimates.',loot,'sx-caption');
+ const refresh=button('Refresh saved totals',loot,e=>{if(e?.isTrusted===true&&current())drawLoot()});refresh.style.cssText='min-height:44px;width:100%';
+ let shown=null;
+ function paint(){
+  if(!current())return;
+  shown=fsCtDaily(read(':daily',{}),fsCtDay());couponLabel.textContent='Coupons '+shown.coupons+'/5';minus.disabled=shown.coupons===0;plus.disabled=shown.coupons===5;
+  for(const [key,{b,label}] of buttons){b.textContent=(shown[key]?'Done: ':'To do: ')+label;b.setAttribute('aria-pressed',String(shown[key]));}
+ }
+ function drawLoot(){
+  if(!current())return;
+  const snapshot=fsCtOverlayLootSnapshot(read(':sessions',[]),year,Date.now()),format=n=>n===null?'Unknown':(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-GB');
+  value.textContent='Loot '+format(snapshot.gross)+' | Net '+format(snapshot.net)+' | '+snapshot.minutes+' min | '+snapshot.valued+'/'+snapshot.sessions+' valued, '+snapshot.costed+'/'+snapshot.sessions+' costed. Manual estimates; not realised profit.';
+ }
+ function change(e,key,delta){
+  if(e?.isTrusted!==true||!current())return;
+  const next=fsCtOverlayRewardChange(read(':daily',{}),shown,key,delta,year,Date.now());
+  if(!next){note.textContent='Daily record changed. Review and try again.';paint();fsChristmasPaintOverlayStatus();return;}
+  try{localStorage.setItem(prefix+':daily',JSON.stringify(next));}catch{note.textContent='Unable to save on this device.';return;}
+  note.textContent='Saved locally. Existing sharing preference applies.';fsEventScheduleSync(member,year);paint();fsChristmasPaintOverlayStatus();
+ }
+ parent.dataset.ctOverlayControlsDay=fsCtDay();
+ const redraw=()=>{if(current()){parent.dataset.ctOverlayControlsDay=fsCtDay();paint();drawLoot();}};
+ parent.addEventListener('toggle',redraw);parent.addEventListener('fs:ct-overlay-day-change',redraw);
 }
 function syncChristmasManualOverlay(){
  const allowed=fsChristmasOverlayCurrent();
  if(!allowed){closeChristmasManualOverlay();return}
+ const scope=String(verified?.id)+':'+fsSeasonalContext().event.year;
+ if(fsChristmasOverlay?.isConnected&&fsChristmasOverlay.dataset.ctOverlayScope!==scope)closeChristmasManualOverlay();
  if(fsChristmasOverlay?.isConnected){fsChristmasPaintOverlayStatus();}
  if(fsChristmasOverlay?.isConnected)return;
  closeChristmasManualOverlay();
- const host=make('aside',null,root);fsChristmasOverlay=host;
- host.id='fs-christmas-manual-overlay';host.style.cssText='position:fixed;left:8px;bottom:max(8px,env(safe-area-inset-bottom));width:min(330px,calc(100vw - 16px));pointer-events:none;z-index:4';
- const body=make('section',null,host,'sx-card');fsChristmasOverlayPanel=body;body.hidden=true;body.setAttribute('aria-label','Christmas Town manual tools');body.style.cssText='pointer-events:auto;max-height:min(65dvh,440px);overflow:auto;overscroll-behavior:contain;border:1px solid #477e70;background:#10263a;margin-bottom:4px;box-shadow:0 4px 20px #000a';
- const toggle=button('CT tools',host,()=>{
+ const host=make('aside',null,root);fsChristmasOverlay=host;host.dataset.ctOverlayScope=scope;
+ host.id='fs-christmas-manual-overlay';host.style.cssText='position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));width:min(390px,calc(100vw - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right))));pointer-events:none;z-index:4';
+ const body=make('section',null,host,'sx-card');fsChristmasOverlayPanel=body;body.hidden=true;body.setAttribute('aria-label','Christmas Town manual tools');body.id='fs-ct-overlay-body';body.style.cssText='pointer-events:auto;max-height:min(42vh,320px);max-height:min(42dvh,320px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;min-width:0;border:1px solid #477e70;border-radius:14px;background:var(--sx-card,#10263a);margin-bottom:4px;padding:8px;box-shadow:0 4px 20px #000a';
+ const toggle=button('CT tools',host,e=>{
   if(!fsChristmasOverlayCurrent()){closeChristmasManualOverlay();return;}
-  body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));toggle.textContent=body.hidden?'CT tools':'Close CT tools';
-  if(!body.hidden){body.replaceChildren();const heading=make('div',null,body,'sx-row');make('strong','Christmas manual tools',heading);button('Close',heading,()=>{body.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.textContent='CT tools';toggle.focus({preventScroll:true})}).style.minHeight='44px';const daily=make('div',null,body,'sx-card');daily.dataset.ctOverlayDaily='1';const status=make('strong',null,daily);status.dataset.ctOverlayProgress='1';const next=make('div',null,daily,'sx-caption');next.dataset.ctOverlayNext='1';button('Open daily route',daily,()=>{if(fsChristmasOverlayCurrent())fsOpenChristmasStatus()}).style.minHeight='44px';fsChristmasPaintOverlayStatus();renderChristmasManualAssistant(body,()=>host.isConnected&&!body.hidden&&fsChristmasOverlayCurrent());body.scrollTop=0;}
- });fsChristmasOverlayToggle=toggle;toggle.style.cssText='pointer-events:auto;min-height:44px;background:#193e36;border-color:#477e70';toggle.setAttribute('aria-expanded','false');fsChristmasPaintOverlayStatus();
+  const initial=body.hidden?fsChristmasReadGameContext(e?.isTrusted===true):null;
+  fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));toggle.textContent=body.hidden?'CT tools':'Close CT tools';
+  if(!body.hidden){
+   body.replaceChildren();
+   const heading=make('div',null,body,'sx-row');heading.style.cssText='display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px';
+   const title=make('div',null,heading);title.style.cssText='flex:1;min-width:0';make('strong','Christmas Town',title);make('div','Companion preview',title,'sx-caption');
+   let expanded=false;
+   body.style.maxHeight='min(42vh,320px)';if(CSS.supports('max-height','min(42dvh,320px)'))body.style.maxHeight='min(42dvh,320px)';
+   const size=button('Expand',heading,()=>{
+    if(!fsChristmasOverlayCurrent()||body.hidden)return;
+    fsChristmasRadarClear?.();fsChristmasToolsClear?.();expanded=!expanded;
+    const fallback=expanded?'min(58vh,480px)':'min(42vh,320px)',dynamic=expanded?'min(58dvh,480px)':'min(42dvh,320px)';
+    body.style.maxHeight=CSS.supports('max-height',dynamic)?dynamic:fallback;
+    size.textContent=expanded?'Compact':'Expand';size.setAttribute('aria-pressed',String(expanded));
+   });size.style.cssText='min-height:44px;padding:4px 8px';size.setAttribute('aria-pressed','false');
+   button('Close',heading,()=>{
+    fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;
+    body.hidden=true;toggle.setAttribute('aria-expanded','false');fsChristmasPaintOverlayStatus();toggle.focus({preventScroll:true});
+   }).style.minHeight='44px';
+   const daily=make('details',null,body,'sx-card');daily.dataset.ctOverlayDaily='1';daily.style.cssText='padding:6px;margin:4px 0';
+   const status=make('summary',null,daily);status.dataset.ctOverlayProgress='1';status.style.cssText='font-weight:600;min-height:44px;align-content:center';
+   const progress=make('progress',null,daily);progress.max=8;progress.dataset.ctOverlayBar='1';progress.setAttribute('aria-label','Daily Christmas rewards');progress.style.cssText='width:100%;height:8px;accent-color:#4ade80';
+   const next=make('div',null,daily,'sx-caption');next.dataset.ctOverlayNext='1';
+   const shortcuts=make('div',null,daily);shortcuts.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px';
+   button('Daily route',shortcuts,()=>{if(fsChristmasOverlayCurrent())fsOpenChristmasStatus()}).style.minHeight='44px';
+   button('Loot journal',shortcuts,()=>{if(fsChristmasOverlayCurrent())fsOpenChristmasStatus('rewards')}).style.minHeight='44px';
+   renderChristmasOverlayDailyControls(daily,host,body);
+   const nav=make('div',null,body);nav.setAttribute('role','group');nav.setAttribute('aria-label','Christmas overlay sections');nav.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:6px 0';
+   let selected=initial?'tools':'radar';
+   const tabs=new Map(),sections=new Map();
+   const visible=key=>host.isConnected&&!body.hidden&&selected===key&&fsChristmasOverlayCurrent();
+   function paint(){
+    for(const [key,tab] of tabs){const on=selected===key;tab.setAttribute('aria-pressed',String(on));tab.classList.toggle('sx-primary',on);}
+    for(const [key,section] of sections){section.hidden=selected!==key;section.style.display=selected===key?'':'none';}
+   }
+   for(const [key,label] of [['radar','Nearby loot'],['tools','Game helpers & routes']]){
+    const tab=button(label,nav,()=>{
+     if(!fsChristmasOverlayCurrent()||body.hidden||selected===key)return;
+     fsChristmasRadarClear?.();fsChristmasToolsClear?.();selected=key;paint();
+    });tab.style.cssText='min-height:44px;padding:4px;white-space:normal';tabs.set(key,tab);
+   }
+   fsChristmasRadarClear=renderChristmasVisibleRadar(body,()=>visible('radar'));sections.set('radar',body.lastElementChild);
+   fsChristmasToolsClear=renderChristmasManualAssistant(body,()=>visible('tools'),{overlay:true,initial});sections.set('tools',body.lastElementChild);
+   paint();fsChristmasPaintOverlayStatus();body.scrollTop=0;
+  }
+ });fsChristmasOverlayToggle=toggle;toggle.style.cssText='pointer-events:auto;min-height:44px;background:#193e36;border-color:#477e70';toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',body.id);fsChristmasPaintOverlayStatus();
 }
 function fsChristmasPaintOverlayStatus(){
  const body=fsChristmasOverlayPanel,toggle=fsChristmasOverlayToggle;if(!body||!toggle)return;
  const event=fsChristmasDisplayMode()==='event',p=event?fsChristmasStatusProgress():null;
  const label=body.hidden?'CT tools'+(p?' | '+p.done+'/8':''):'Close CT tools';if(toggle.textContent!==label)toggle.textContent=label;
  const daily=body.querySelector('[data-ct-overlay-daily]');if(!daily)return;daily.hidden=!p;
- if(p){const progress=daily.querySelector('[data-ct-overlay-progress]'),next=daily.querySelector('[data-ct-overlay-next]');const text=p.done+'/8 daily rewards';if(progress.textContent!==text)progress.textContent=text;if(next.textContent!==p.next)next.textContent=p.next;}
+ if(p&&!body.hidden&&daily.open&&daily.dataset.ctOverlayControlsDay!==fsCtDay())daily.dispatchEvent(new Event('fs:ct-overlay-day-change'));
+ if(p){const progress=daily.querySelector('[data-ct-overlay-progress]'),next=daily.querySelector('[data-ct-overlay-next]'),bar=daily.querySelector('[data-ct-overlay-bar]');const text=p.done+'/8 daily rewards | Routes & journal';if(progress.textContent!==text)progress.textContent=text;if(next.textContent!==p.next)next.textContent=p.next;if(bar&&bar.value!==p.done)bar.value=p.done;}
 }
-function closeChristmasManualOverlay(){if(fsChristmasOverlay){fsChristmasOverlay.remove();fsChristmasOverlay=null;fsChristmasOverlayToggle=null;fsChristmasOverlayPanel=null;}}
+function closeChristmasManualOverlay(){fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;if(fsChristmasOverlay){fsChristmasOverlay.remove();fsChristmasOverlay=null;fsChristmasOverlayToggle=null;fsChristmasOverlayPanel=null;}}
 // BEGIN CHRISTMAS SESSION ANALYTICS
 function fsCtInt(v,max){
  if(typeof v==='string'&&!/^\d+$/.test(v)||typeof v!=='string'&&typeof v!=='number')return null;
@@ -3531,6 +4773,11 @@ function fsCtEditSession(raw,original,changes){
  if(!current||JSON.stringify(current)!==JSON.stringify(fsCtSession(original)))return null;
  const edited=fsCtSession({...changes,id:current.id,at:current.at});
  return edited?fsCtSessions(rows.map(r=>r.id===current.id?edited:r)):null;
+}
+function fsCtRemoveSession(raw,original){
+ const rows=fsCtSessions(raw),current=rows.find(r=>r.id===original?.id);
+ if(!current||JSON.stringify(current)!==JSON.stringify(fsCtSession(original)))return null;
+ return rows.filter(r=>r.id!==current.id);
 }
 function fsCtSummary(raw){
  const rows=fsCtSessions(raw),minutes=rows.reduce((n,r)=>n+r.minutes,0);
@@ -3558,6 +4805,18 @@ function fsCtDailyTrend(raw,limit=14){
  }
  return [...days.values()].sort((a,b)=>b.day.localeCompare(a.day)).slice(0,[7,14,30].includes(limit)?limit:14).reverse().map(g=>({...g,value:g.valued?g.value:null,hourly:g.valuedMinutes?Math.round(g.value*60/g.valuedMinutes):null,net:g.netCount?g.net:null,netHourly:g.netMinutes?Math.round(g.net*60/g.netMinutes):null}));
 }
+function fsCtCumulativeTrend(raw,limit=14){
+ const rows=fsCtSessions(raw),days=fsCtDailyTrend(rows,limit);
+ if(!days.length)return [];
+ let value=0,net=0,valued=0,costed=0,sessions=0;
+ for(const r of rows)if(fsCtDay(r.at)<days[0].day){
+  sessions++;if(r.value!==null){valued++;value+=r.value;if(r.cost!==null){costed++;net+=r.value-r.cost;}}
+ }
+ return days.map(d=>{
+  sessions+=d.sessions;valued+=d.valued;costed+=d.netCount;value+=d.value??0;net+=d.net??0;
+  return {...d,cumulativeValue:valued?value:null,cumulativeNet:costed?net:null,cumulativeSessions:sessions,cumulativeValued:valued,cumulativeCosted:costed};
+ });
+}
 function fsCtJournalFilter(raw,period,map,now=Date.now()){
  const today=fsCtDay(now),start=period==='today'?today:period==='7'||period==='14'?fsCtDay(Date.parse(today+'T00:00:00Z')-(Number(period)-1)*86400000):null;
  return fsCtSessions(raw).filter(r=>r.at<=now&&(!start||fsCtDay(r.at)>=start)&&(!map||r.map.toLowerCase()===map.toLowerCase()));
@@ -3579,6 +4838,28 @@ function fsCtRecentMaps(raw,now=Date.now()){
   seen.add(key);out.push(r.map);if(out.length>=5)break;
  }
  return out;
+}
+function fsCtEntryEstimate(value,cost){
+ const parse=raw=>raw===''||raw===null?null:fsCtInt(raw,100000000000);
+ const gross=parse(value),expense=parse(cost);
+ const valid=(value===''||value===null||gross!==null)&&(cost===''||cost===null||expense!==null);
+ return {valid,gross,expense,net:valid&&gross!==null&&expense!==null?gross-expense:null};
+}
+function fsCtValuationReview(raw,filter='all'){
+ const rows=fsCtSessions(raw),counts={complete:0,missingValue:0,missingCost:0,missingBoth:0,needsReview:0};
+ let valuedMinutes=0,netMinutes=0;
+ const mode=['all','needs-review','missing-value','missing-cost','complete'].includes(filter)?filter:'all';
+ const matching=[];
+ for(const row of rows){
+  const valueKnown=row.value!==null,costKnown=row.cost!==null;
+  if(valueKnown)valuedMinutes+=row.minutes;
+  if(valueKnown&&costKnown){counts.complete++;netMinutes+=row.minutes;}
+  else{counts.needsReview++;if(!valueKnown&&!costKnown)counts.missingBoth++;}
+  if(!valueKnown)counts.missingValue++;
+  if(!costKnown)counts.missingCost++;
+  if(mode==='all'||mode==='needs-review'&&(!valueKnown||!costKnown)||mode==='missing-value'&&!valueKnown||mode==='missing-cost'&&!costKnown||mode==='complete'&&valueKnown&&costKnown)matching.push(row);
+ }
+ return {total:rows.length,counts,minutes:rows.reduce((n,row)=>n+row.minutes,0),valuedMinutes,netMinutes,rows:matching};
 }
 function fsCtHistoryPage(rows,requested=0){
  const size=12,total=rows.length,pages=Math.max(1,Math.ceil(total/size));
@@ -3632,15 +4913,321 @@ function fsCtSeasonReview(rawSessions,rawDaily,year,now=Date.now()){
  const fullDays=daily.filter(r=>r.done===8).length;
  return {sessions,daily,fullDays,recordedDays:daily.length,sessionDays:new Set(sessions.rows.map(r=>fsCtDay(r.at))).size};
 }
+function fsCtPersonalDashboard(rawSessions,rawDaily,year,now,goals,m){
+ const review=fsCtSeasonReview(rawSessions,rawDaily,year,now),season=review.sessions;
+ const today=fsCtSummary(fsCtJournalFilter(season.rows,'today','',now));
+ const readings=summary=>({sessions:summary.rows.length,minutes:summary.minutes,gross:summary.valued?summary.value:null,net:summary.netCount?summary.net:null,valued:summary.valued,costed:summary.netCount,hourly:summary.hourly});
+ const daily=review.daily.find(row=>row.day===fsCtDay(now));
+ const maps=fsCtMapComparison(season.maps.filter(map=>map.valued>=3),'hourly');
+ const best=maps[0]??null;
+ const targets=fsChristmasGoalRows(goals,{...m,journal:season}).filter(row=>row.target!==null);
+ return {today:readings(today),season:readings(season),daily:daily?.done??null,fullDays:review.fullDays,recordedDays:review.recordedDays,mapCount:season.maps.length,best:best?{map:best.map,hourly:best.hourly,valued:best.valued,sessions:best.sessions}:null,targets,met:targets.filter(row=>row.met).length};
+}
 // END CHRISTMAS PERSONAL GOALS
+// BEGIN CHRISTMAS REWARD CLASSIFICATION
+const fsCtRewardKinds=Object.freeze([['present','Present'],['chest','Chest'],['key','Key'],['santa','Santa'],['wheel','Wheel'],['coupon','Coupon'],['game','Mini-game'],['bucks','Christmas Bucks'],['shop','Purchase / exchange'],['collection','Collection'],['unknown','Unclassified']]);
+function fsCtActivityKind(title){
+ if(typeof title!=='string'||title.length>160)return 'unknown';
+ const t=title.toLowerCase().replace(/[-_]/g,' ');
+ if(/\b(?:buy|bought|purchase|purchased|spend|spent|exchange|exchanged|redeem|redeemed|sell|sold|shop)\b/.test(t))return 'shop';
+ if(/\b(?:snow\s?globe|ornament)\b/.test(t))return 'collection';
+ if(/\b(?:santa claw[sz]|word fixer|hangman|typocalypse|garland assemble|snowball shooter|christmas wreath|mini\s?game)\b/.test(t))return 'game';
+ if(/\b(?:wheel|spin)\b/.test(t))return 'wheel';
+ if(/\bsanta\b/.test(t))return 'santa';
+ if(/\bchests?\b/.test(t))return 'chest';
+ if(/\bkeys?\b/.test(t))return 'key';
+ if(/\b(?:present|gift)s?\b/.test(t))return 'present';
+ if(/\bcoupons?\b/.test(t))return 'coupon';
+ if(/\b(?:christmas bucks|ct bucks)\b/.test(t))return 'bucks';
+ return 'unknown';
+}
+function fsCtRewardItems(text){
+ if(typeof text!=='string'||text.length>4000)return null;
+ const lines=text.split('\n').map(t=>t.trim()).filter(Boolean);
+ if(lines.length>50)return null;
+ const items=new Map();
+ for(const line of lines){
+  const m=line.match(/^([1-9]\d{0,4})\s*[xX]\s*([1-9]\d{0,8})$/);
+  if(!m)return null;
+  const quantity=(items.get(Number(m[2]))??0)+Number(m[1]);
+  if(quantity>100000)return null;
+  items.set(Number(m[2]),quantity);
+ }
+ return [...items].sort((a,b)=>a[0]-b[0]).map(([id,quantity])=>({id,quantity}));
+}
+function fsCtRewardAnnotation(raw){
+ if(!raw||!fsCtRewardKinds.some(([id])=>id===raw.kind)||!Array.isArray(raw.items)||raw.items.length>50)return null;
+ const items=[],seen=new Set();
+ for(const i of raw.items){
+  if(!Number.isSafeInteger(i?.id)||i.id<1||i.id>999999999||seen.has(i.id)||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>100000)return null;
+  seen.add(i.id);items.push({id:i.id,quantity:i.quantity});
+ }
+ const count=v=>v===null?null:Number.isSafeInteger(v)&&v>=0&&v<=100000?v:undefined;
+ const coupons=count(raw.coupons),bucks=count(raw.bucks);
+ if(coupons===undefined||bucks===undefined)return null;
+ return {kind:raw.kind,items:items.sort((a,b)=>a.id-b.id),coupons,bucks,source:'manual'};
+}
+function fsCtRewardAnnotations(raw,rows){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Array.isArray(rows)||Object.keys(raw).length>3000)return null;
+ const ids=new Set(rows.map(r=>r.id)),out=Object.create(null);
+ for(const [id,value] of Object.entries(raw)){
+  const a=fsCtRewardAnnotation(value);
+  if(!a||!ids.has(id))return null;
+  out[id]=a;
+ }
+ return out;
+}
+function fsCtRewardEstimate(annotations,snapshot,now){
+ const current=snapshot?.source==='CoreStaxx'&&Number.isSafeInteger(snapshot.at)&&snapshot.at>0&&snapshot.at<=now&&now-snapshot.at<86400000&&Array.isArray(snapshot.items);
+ const prices=new Map(current?snapshot.items.map(r=>[r.id,r.price]):[]);
+ let value=0,priced=0,unknown=0,coupons=0,bucks=0,couponRecords=0,buckRecords=0,records=0,excluded=0;
+ for(const a of Object.values(annotations||{})){
+  const row=fsCtRewardAnnotation(a);
+  if(!row)continue;
+  if(['shop','unknown','key','collection'].includes(row.kind)){excluded++;continue;}
+  records++;
+  if(row.coupons!==null){coupons+=row.coupons;couponRecords++;}
+  if(row.bucks!==null){bucks+=row.bucks;buckRecords++;}
+  for(const item of row.items){
+   const price=prices.get(item.id),subtotal=item.quantity*price;
+   if(!Number.isSafeInteger(price)||price<=0||!Number.isSafeInteger(subtotal)||!Number.isSafeInteger(value+subtotal)){unknown++;continue;}
+   value+=subtotal;priced++;
+  }
+ }
+ return {value:priced?value:null,priced,unknown,coupons:couponRecords?coupons:null,bucks:buckRecords?bucks:null,couponRecords,buckRecords,records,excluded,at:current?snapshot.at:null};
+}
+function fsCtRewardBreakdown(rows,manual,snapshot,now){
+ if(!Array.isArray(rows)||!manual||typeof manual!=='object'||Array.isArray(manual))return null;
+ const groups=new Map(),seen=new Set();
+ for(const row of rows){
+  if(typeof row?.id!=='string'||seen.has(row.id)||typeof row.details?.title!=='string')return null;
+  seen.add(row.id);
+  const reviewed=Object.hasOwn(manual,row.id),entry=reviewed?fsCtRewardAnnotation(manual[row.id]):null;
+  if(reviewed&&!entry)return null;
+  const kind=entry?.kind??fsCtActivityKind(row.details.title);
+  if(!groups.has(kind))groups.set(kind,{activities:0,reviewed:0,entries:Object.create(null)});
+  const g=groups.get(kind);g.activities++;
+  if(entry){g.reviewed++;g.entries[row.id]=entry;}
+ }
+ if(Object.keys(manual).some(id=>!seen.has(id)))return null;
+ return fsCtRewardKinds.filter(([key])=>groups.has(key)).map(([key,label])=>{
+  const g=groups.get(key),e=fsCtRewardEstimate(g.entries,snapshot,now);
+  return {kind:key,label,activities:g.activities,reviewed:g.reviewed,value:e.value,priced:e.priced,unknown:e.unknown,coupons:e.coupons,bucks:e.bucks,couponRecords:e.couponRecords,buckRecords:e.buckRecords,eligible:e.records,excluded:['shop','unknown','key','collection'].includes(key)};
+ });
+}
+function fsCtRewardCoverage(rows,manual){
+ if(!Array.isArray(rows)||!manual||typeof manual!=='object')return null;
+ const entries=rows.filter(row=>Object.hasOwn(manual,row.id)).map(row=>manual[row.id]);
+ const eligible=entries.filter(a=>!['shop','unknown','key','collection'].includes(a.kind));
+ return {activities:rows.length,annotated:entries.length,remaining:rows.length-entries.length,eligible:eligible.length,items:eligible.filter(a=>a.items.length>0).length,coupons:eligible.filter(a=>a.coupons!==null).length,bucks:eligible.filter(a=>a.bucks!==null).length};
+}
+// END CHRISTMAS REWARD CLASSIFICATION
+// BEGIN CHRISTMAS REWARD EVIDENCE LEDGER
+// Official category metadata only. Dynamic reward fields require verified fixtures before scoring.
+const fsCtEvidenceLimit=3000;
+function fsCtEvidenceCategory(body){
+ const rows=body?.logcategories;
+ if(!Array.isArray(rows)||rows.length>1000)return null;
+ const matches=rows.filter(r=>typeof r?.title==='string'&&r.title.trim().toLowerCase()==='christmas town');
+ return matches.length===1&&Number.isSafeInteger(matches[0].id)&&matches[0].id>0?matches[0].id:null;
+}
+function fsCtEvidenceWindow(event,now){
+ if(event?.confirmed!==true||!Number.isSafeInteger(event.year)||!Number.isSafeInteger(event.startMs)||!Number.isSafeInteger(event.endMs)||!Number.isSafeInteger(now)||event.startMs>=event.endMs||now<event.startMs||event.startMs<Date.UTC(event.year,11,1)||event.endMs>Date.UTC(event.year+1,0,15))return null;
+ return {year:event.year,from:Math.ceil(event.startMs/1000),to:Math.min(Math.floor(now/1000),Math.ceil(event.endMs/1000)-1)};
+}
+function fsCtEvidenceRow(row,window){
+ if(!window||typeof row?.id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(row.id)||!Number.isSafeInteger(row.timestamp)||row.timestamp<window.from||row.timestamp>window.to||typeof row.details?.category!=='string'||row.details.category.trim().toLowerCase()!=='christmas town'||!Number.isSafeInteger(row.details.id)||row.details.id<=0||typeof row.details.title!=='string'||!row.details.title.trim()||row.details.title.length>160)return null;
+ return {id:row.id,timestamp:row.timestamp,details:{id:row.details.id,title:row.details.title.trim(),category:'Christmas town'}};
+}
+function fsCtEvidenceMerge(existing,incoming,window){
+ if(!Array.isArray(existing)||existing.length>fsCtEvidenceLimit||!Array.isArray(incoming)||incoming.length>100||!window)return null;
+ const records=new Map();
+ for(const raw of [...existing,...incoming]){
+  const row=fsCtEvidenceRow(raw,window);
+  if(!row)return null;
+  const old=records.get(row.id);
+  if(old&&JSON.stringify(old)!==JSON.stringify(row))return null;
+  records.set(row.id,row);
+  if(records.size>fsCtEvidenceLimit)return null;
+ }
+ return [...records.values()].sort((a,b)=>b.timestamp-a.timestamp||a.id.localeCompare(b.id));
+}
+function fsCtEvidenceCursor(body){
+ const value=body?._metadata?.nanostamp;
+ return Array.isArray(body?.log)&&body.log.length===100&&typeof value==='string'&&/^\d{1,30}$/.test(value)?value:null;
+}
+function fsCtEvidenceUrl(cat,window,cursor=null){
+ if(!Number.isSafeInteger(cat)||cat<=0||!window||!Number.isSafeInteger(window.from)||!Number.isSafeInteger(window.to)||window.from>window.to||cursor!==null&&(typeof cursor!=='string'||!/^\d{1,30}$/.test(cursor)))return null;
+ return 'https://api.torn.com/v2/user/log?cat='+cat+'&limit=100&from='+window.from+(cursor===null?'&to='+window.to:'&nanostamp='+cursor);
+}
+function renderChristmasRewardEvidence(parent,fresh){
+ const member=verified.id,year=fsSeasonalContext().event.year,storageKey='factionstaxx-christmas-evidence-v1:'+member+':'+year;
+ const card=make('details',null,parent,'sx-card');card.classList.add('fs-ct-reward-ledger');make('summary','Torn activity ledger - preview',card);
+ make('p','Import your Christmas Town activity using your own authorised API key. Imported log IDs, dates and activity types stay on this device. Optional manual reward annotations are kept separately. Automatic reward quantities and maps are not yet validated. These records are not competition scores or session totals.',card,'sx-caption');
+ const status=make('p',null,card,'sx-caption');status.setAttribute('role','status');
+ const summary=make('p',null,card),list=make('div',null,card);let pending=false,cursor=null,category=null,page=0;
+ const annotationKey=storageKey+':annotations';
+ const filter=make('select',null,card);filter.setAttribute('aria-label','Filter activity category');
+ for(const [key,label] of [['all','All activity categories'],['unannotated','Needs manual review'],['annotated','Manually reviewed'],...fsCtRewardKinds]){const option=make('option',label,filter);option.value=key;}
+ const estimates=make('section',null,card,'sx-card');make('strong','Personal reward estimates (manual)',estimates);
+ const totals=make('p',null,estimates,'sx-caption'),coverage=make('p',null,estimates,'sx-caption'),priceStatus=make('p',null,estimates,'sx-caption');
+ const breakdown=make('details',null,estimates);make('summary','Rewards by activity type (manual)',breakdown);
+ make('p','Categories are suggested until reviewed. Only annotated items with fresh shared prices contribute to estimated item value. Never add these totals to the session journal: the same loot may appear in both. Coupons and Bucks are separate from item value.',breakdown,'sx-caption');
+ const breakdownRows=make('div',null,breakdown);
+ let snapshot=null,pricePending=false,editing=null;
+ const editor=make('details',null,card);editor.hidden=true;make('summary','Record item rewards for selected activity',editor);
+ const selected=make('p',null,editor,'sx-caption');
+ const type=make('select',null,editor);type.setAttribute('aria-label','Manual reward category');
+ for(const [key,label] of fsCtRewardKinds){const option=make('option',label,type);option.value=key;}
+ const label=make('label','Items (quantity x item ID, one per line)',editor,'sx-field'),itemText=make('textarea',null,label);itemText.rows=3;itemText.maxLength=4000;itemText.placeholder='2 x 206';itemText.style.cssText='width:100%;box-sizing:border-box';
+ const field=name=>{const l=make('label',name,editor,'sx-field'),i=make('input',null,l);i.type='number';i.min='0';i.max='100000';i.step='1';i.inputMode='numeric';return i;};
+ const coupons=field('Coupons received (blank if unknown)'),bucks=field('Christmas Bucks received (blank if unknown)');
+ make('p','Record only newly received rewards, never inventory or spending. Entries are self-reported and excluded from competition scores. Purchase, key, collection and unclassified entries are excluded from earnings estimates.',editor,'sx-caption');
+ const annotationStatus=make('p',null,editor,'sx-caption');annotationStatus.setAttribute('role','status');
+ function annotations(rows){try{return fsCtRewardAnnotations(JSON.parse(localStorage.getItem(annotationKey)||'{}'),rows)}catch{return null;}}
+ function openAnnotation(row,current){
+  if(!fresh())return;
+  editing=row.id;selected.textContent=row.details.title+' | '+new Date(row.timestamp*1000).toISOString().slice(0,10);
+  type.value=current?.kind??fsCtActivityKind(row.details.title);
+  itemText.value=current?.items.map(i=>i.quantity+' x '+i.id).join('\n')??'';
+  coupons.value=current?.coupons??'';bucks.value=current?.bucks??'';annotationStatus.textContent='';
+  removeAnnotation.hidden=!current;editor.hidden=false;editor.open=true;editor.scrollIntoView({block:'nearest'});
+ }
+ function closeAnnotation(){editing=null;editor.open=false;editor.hidden=true;}
+ const saveAnnotation=button('Save manual reward',editor,e=>{
+  if(!e.isTrusted||!fresh()||verified?.id!==member||fsSeasonalContext().event.year!==year||!editing)return;
+  const rows=read(windowNow()),current=annotations(rows),entry=fsCtRewardAnnotation({kind:type.value,items:fsCtRewardItems(itemText.value),coupons:coupons.value===''?null:fsCtInt(coupons.value,100000),bucks:bucks.value===''?null:fsCtInt(bucks.value,100000)});
+  if(!current||!entry||!rows.some(r=>r.id===editing)||coupons.validity.badInput||bucks.validity.badInput||coupons.value!==''&&entry.coupons===null||bucks.value!==''&&entry.bucks===null){annotationStatus.textContent='Check item IDs, quantities and the selected activity.';return;}
+  try{current[editing]=entry;localStorage.setItem(annotationKey,JSON.stringify(current));closeAnnotation();draw();}
+  catch{annotationStatus.textContent='Unable to save on this device.';}
+ });saveAnnotation.style.minHeight='44px';
+ const removeAnnotation=button('Remove manual annotation',editor,e=>{
+  const active=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year&&!!editing;
+  if(!e.isTrusted||!active())return;
+  const id=editing,rows=read(windowNow()),current=annotations(rows);
+  if(!current||!Object.hasOwn(current,id))return;
+  if(!window.confirm('Remove this manual annotation? The imported activity will be retained.')||!active()||editing!==id)return;
+  const latest=annotations(read(windowNow()));
+  if(!latest||!Object.hasOwn(latest,id)||JSON.stringify(latest[id])!==JSON.stringify(current[id])){annotationStatus.textContent='Annotation changed. Reopen the activity and retry.';return;}
+  try{delete latest[id];localStorage.setItem(annotationKey,JSON.stringify(latest));closeAnnotation();draw();}
+  catch{annotationStatus.textContent='Unable to remove annotation on this device.';}
+ });removeAnnotation.style.minHeight='44px';removeAnnotation.hidden=true;
+ button('Cancel',editor,closeAnnotation).style.minHeight='44px';
+ const priceButton=button('Load shared market values',estimates,async e=>{
+  if(!e.isTrusted||pricePending||!canRead())return;
+  const auth=session?.token,scope=fsDashboardReadScope(auth,'item-prices'),revision=featureCacheRevision;
+  const live=()=>canRead()&&auth===session?.token&&scope===fsDashboardReadScope(auth,'item-prices')&&revision===featureCacheRevision;
+  if(!auth||!scope)return;
+  pricePending=true;snapshot=null;draw();priceStatus.textContent='Reading CoreStaxx market catalogue...';
+  try{const value=fsChristmasSharedPrices(await v3('item-prices','GET',auth),Date.now());if(!live())return;snapshot=value;priceStatus.textContent=value?'Shared market catalogue loaded.':'Fresh shared prices unavailable. No direct fallback.';}
+  catch{if(live())priceStatus.textContent='Shared prices unavailable. No direct fallback.';}
+  finally{pricePending=false;if(fresh())draw();}
+ });priceButton.style.minHeight='44px';
+ filter.onchange=()=>{if(fresh()){page=0;draw();}};
+ const windowNow=()=>fsCtEvidenceWindow(fsSeasonalContext().event,Date.now());
+ function read(window){
+  try{return fsCtEvidenceMerge(JSON.parse(localStorage.getItem(storageKey)||'[]'),[],window)}catch{return null;}
+ }
+ function canRead(){
+  const c=fsSeasonalContext();
+  return fresh()&&verified?.id===member&&identity?.id===member&&c.event.year===year&&!!windowNow()&&['active','ending','review'].includes(c.phase)&&!warWorkspaceActive()&&!document.hidden&&document.hasFocus()&&validApiKey(PDA_KEY);
+ }
+ function draw(){
+  const window=windowNow(),rows=window?read(window):null;
+  list.replaceChildren();summary.textContent=!window?'Awaiting confirmed event dates.':rows===null?'Saved evidence unavailable or invalid.':rows.length+' unique activity records stored. Reward totals unknown.';
+  const manual=rows?annotations(rows):null;
+  const e=fsCtRewardEstimate(manual,snapshot,Date.now());
+  totals.textContent=manual===null?'Manual annotations unavailable.':(e.value===null?'Item value unknown':'Estimated item value: $'+e.value.toLocaleString('en-GB'))+' | '+e.priced+' priced / '+e.unknown+' unpriced item lines | Coupons: '+(e.coupons??'Unknown')+' | Bucks: '+(e.bucks??'Unknown')+' | '+e.records+' annotated reward activities | '+e.excluded+' excluded';
+  if(e.at)make('span',' | Price observation: '+new Date(e.at).toISOString().replace('T',' ').slice(0,19)+' TCT',totals);
+  const c=fsCtRewardCoverage(rows,manual);
+  coverage.textContent=c?c.annotated+' / '+c.activities+' imported activities manually reviewed | '+c.remaining+' awaiting review. Item lines recorded: '+c.items+' / '+c.eligible+' eligible annotations | Coupon counts known: '+c.coupons+' / '+c.eligible+' | Bucks counts known: '+c.bucks+' / '+c.eligible+'. Partial self-reported totals only; blank item lists do not establish zero rewards or complete event coverage.':'Manual coverage unavailable.';
+  const groups=fsCtRewardBreakdown(rows,manual,snapshot,Date.now());
+  breakdownRows.replaceChildren();
+  if(!groups?.length)make('p',groups?'No imported activities.':'Activity breakdown unavailable.',breakdownRows,'sx-caption');
+  const max=Math.max(1,...(groups||[]).map(g=>g.value??0));
+  for(const g of groups||[]){
+   const line=make('div',null,breakdownRows,'sx-card');make('strong',g.label,line);
+   make('p',g.reviewed+' / '+g.activities+' activities reviewed'+(g.reviewed<g.activities?' | Partial review':''),line,'sx-caption');
+   if(g.excluded)make('small','Excluded from earnings estimates',line);
+   else{
+    const label=g.value===null?'Estimated item value unknown':'Partial estimated item value: $'+g.value.toLocaleString('en-GB');
+    make('strong',label,line);
+    if(g.value!==null){
+     const track=make('div',null,line);track.style.cssText='height:8px;border-radius:6px;overflow:hidden;background:var(--sx-action);margin:4px 0';track.setAttribute('role','img');track.setAttribute('aria-label',g.label+' | '+label);
+     make('div',null,track).style.cssText='height:100%;border-radius:6px;background:#4ade80;width:'+Math.min(100,g.value/max*100)+'%';
+    }
+    make('p',g.priced+' priced / '+g.unknown+' unpriced item lines',line,'sx-caption');
+    make('small','Coupons: '+(g.coupons??'Unknown')+' ('+g.couponRecords+'/'+g.eligible+' known) | Bucks: '+(g.bucks??'Unknown')+' ('+g.buckRecords+'/'+g.eligible+' known)',line,'sx-caption');
+   }
+   button('View '+g.label+' activities',line,()=>{if(fresh()){filter.value=g.kind;page=0;draw();list.scrollIntoView({block:'nearest'});}}).style.cssText='min-height:44px;white-space:normal';
+  }
+  const shown=(rows||[]).filter(r=>filter.value==='all'||(filter.value==='unannotated'?manual!==null&&!Object.hasOwn(manual,r.id):filter.value==='annotated'?manual!==null&&Object.hasOwn(manual,r.id):(manual?.[r.id]?.kind??fsCtActivityKind(r.details.title))===filter.value));
+  if(!shown.length)make('p',manual===null&&['annotated','unannotated'].includes(filter.value)?'Manual review status unavailable.':'No activities match this filter.',list,'sx-caption');
+  if(shown.length){
+   const pages=Math.ceil(shown.length/12);page=Math.min(page,pages-1);
+   for(const row of shown.slice(page*12,page*12+12)){
+    const line=make('div',null,list,'sx-card');
+    make('strong',row.details.title,line);
+    make('small',new Date(row.timestamp*1000).toISOString().replace('T',' ').slice(0,19)+' TCT',line,'sx-caption');
+    const annotation=manual?.[row.id],kind=annotation?.kind??fsCtActivityKind(row.details.title);
+    make('p',(annotation?'Manual category: ':'Suggested category: ')+fsCtRewardKinds.find(([id])=>id===kind)[1],line,'sx-caption');
+    if(annotation)make('small',annotation.items.length+' item lines | Coupons: '+(annotation.coupons??'Unknown')+' | Bucks: '+(annotation.bucks??'Unknown'),line,'sx-caption');
+    if(manual!==null)button(annotation?'Edit manual rewards':'Record manual rewards',line,()=>openAnnotation(row,annotation)).style.minHeight='44px';
+   }
+   if(pages>1){
+    const controls=make('div',null,list,'sx-row');
+    const prev=button('Previous',controls,()=>{if(fresh()){page--;draw()}});prev.disabled=page===0;
+    make('small',(page+1)+' / '+pages,controls);
+    const next=button('Next',controls,()=>{if(fresh()){page++;draw()}});next.disabled=page>=pages-1;
+   }
+  }
+  latest.disabled=pending||!canRead();older.disabled=pending||!canRead()||!cursor||!category;priceButton.disabled=pricePending||!canRead();
+ }
+ async function load(e,backfill){
+  if(!e.isTrusted||pending||!canRead()||backfill&&(!cursor||!category))return;
+  const apiKey=PDA_KEY,auth=session?.token,epoch=connectionEpoch,revision=featureCacheRevision,window=windowNow();
+  const live=()=>canRead()&&PDA_KEY===apiKey&&session?.token===auth&&connectionEpoch===epoch&&featureCacheRevision===revision;
+  if(!auth)return;
+  pending=true;draw();status.textContent='Reading your authorised activity logs...';
+  try{
+   const owner=await fsReadTornUrl('https://api.torn.com/v2/user/basic',apiKey);
+   if(!live())return;
+   if(owner?.profile?.id!==member)throw Error('API key owner mismatch');
+   let cat=category;
+   if(!cat){cat=fsCtEvidenceCategory(await fsReadTornUrl('https://api.torn.com/v2/torn/logcategories',apiKey));if(!live())return;}
+   if(!cat)throw Error('Christmas Town log category unavailable');
+   const url=fsCtEvidenceUrl(cat,window,backfill?cursor:null);
+   if(!url)throw Error('Invalid log request');
+   const body=await fsReadTornUrl(url,apiKey);
+   if(!live())return;
+   const current=read(windowNow()),next=fsCtEvidenceMerge(current,body?.log,window);
+   if(!next)throw Error('Invalid or conflicting activity records, or ledger limit reached');
+   // Re-read before writing, and never discard a later valid page or cross-account data.
+   const merged=fsCtEvidenceMerge(read(windowNow()),body.log,windowNow());
+   if(!merged)throw Error('Saved evidence changed or ledger limit reached');
+   localStorage.setItem(storageKey,JSON.stringify(merged));
+   const previous=backfill?cursor:null;category=cat;cursor=fsCtEvidenceCursor(body);
+   if(cursor===previous)cursor=null;
+   page=0;status.textContent=(merged.length-current.length)+' new unique records. '+(cursor?'More pages may be available.':'No further page offered; full event coverage not established.');
+  }catch{if(live())status.textContent='Import unavailable: check key permissions, event dates and connection. Existing records retained.';}
+  finally{pending=false;if(fresh())draw();}
+ }
+ const latest=button('Import latest activity',card,e=>void load(e,false));latest.style.minHeight='44px';
+ const older=button('Import older page',card,e=>void load(e,true));older.style.minHeight='44px';
+ const imports=make('div',null,card,'sx-grid');imports.classList.add('fs-ct-ledger-imports');imports.append(latest,older);card.insertBefore(imports,list);card.insertBefore(filter,list);
+ card.addEventListener('toggle',()=>{if(card.open&&fresh())draw()});
+ parent.addEventListener('fs:ct-day-change',()=>{if(fresh())draw()});
+ draw();
+}
+// END CHRISTMAS REWARD EVIDENCE LEDGER
 function renderSeasonalSessions(parent,fresh){
- const context=fsSeasonalContext(),prefix='factionstaxx-christmas-sessions-v1:'+verified.id+':'+context.event.year;
+ const context=fsSeasonalContext(),account=verified.id,prefix='factionstaxx-christmas-sessions-v1:'+account+':'+context.event.year;
  const dailyKey=prefix+':daily',sessionsKey=prefix+':sessions';
  const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}};
  const card=make('section',null,parent,'sx-card fs-christmas-sessions');card.style.cssText='display:grid;gap:8px;border:1px solid #477e70;border-radius:12px;padding:12px;margin:8px 0';
  make('h3','Daily rewards & loot journal',card).style.margin='0';
  const notice=make('p','Manual records on this device. Not verified for competition scoring or shared statistics.',card,'sx-caption');
- const save=(key,data)=>{if(!fresh()||fsSeasonalContext().event.year!==context.event.year)return false;try{localStorage.setItem(key,JSON.stringify(data));notice.textContent='Saved locally. Manual data, not verified.';return true}catch{notice.textContent='Unable to save on this device.';return false}};
+ const save=(key,data)=>{if(!fresh()||verified?.id!==account||fsSeasonalContext().event.year!==context.event.year)return false;try{localStorage.setItem(key,JSON.stringify(data));notice.textContent='Saved locally. Manual data, not verified.';return true}catch{notice.textContent='Unable to save on this device.';return false}};
  const daily=make('section',null,card,'sx-card');make('h4','Daily rewards (TCT)',daily).style.margin='0';
  const dayLabel=make('p',null,daily,'sx-caption'),dailyProgress=make('progress',null,daily);dailyProgress.max=8;dailyProgress.style.cssText='width:100%;accent-color:#4ade80';dailyProgress.setAttribute('aria-label','Daily rewards progress');
  const dailyControls=make('div',null,daily);dailyControls.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
@@ -3660,14 +5247,23 @@ function renderSeasonalSessions(parent,fresh){
  }
  daily.dataset.ctDailyDay=fsCtDay();daily.addEventListener('fs:ct-day-change',()=>{daily.dataset.ctDailyDay=fsCtDay();drawDaily()});drawDaily();
  make('p',['active','ending'].includes(context.phase)?'Historical reward limits; verify current rules. Coupons are completion counts, not inventory.':'Daily reward editing opens only during the confirmed event. Saved session journal remains available.',daily,'sx-caption');
- const journalFilters=make('section',null,card,'sx-card');make('h4','Personal activity',journalFilters).style.margin='0';
+ parent.addEventListener('fs:ct-open-daily-rewards',()=>{
+  if(!fresh()||!daily.isConnected||daily.hidden)return;
+  daily.tabIndex=-1;daily.focus({preventScroll:true});daily.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+ });
+ renderChristmasRewardEvidence(card,fresh);
+ const journalFilters=make('section',null,card,'sx-card');journalFilters.classList.add('fs-ct-journal-filters');make('h4','Personal activity',journalFilters).style.margin='0';
  const filterRow=make('div',null,journalFilters,'sx-grid');const period=make('select',null,filterRow);period.setAttribute('aria-label','Journal date range');
  for(const [v,l] of [['all','All sessions'],['today','Today (TCT)'],['7','Last 7 days'],['14','Last 14 days']]){const o=make('option',l,period);o.value=v;}
  const mapFilter=make('select',null,filterRow);mapFilter.setAttribute('aria-label','Journal map filter');
- const stats=make('div',null,card,'sx-grid');
+ const stats=make('div',null,card,'sx-grid');stats.classList.add('fs-ct-journal-metrics');
  const tiles=['Estimated loot value','Estimated net value','Value / valued hour','Logged playtime','Net / costed hour','Presents / hour'].map(label=>{const tile=make('div',null,stats,'sx-card');make('small',label,tile,'sx-caption');return make('strong',null,tile,'sx-number')});
  const coverage=make('p',null,card,'sx-caption');
- const add=make('details',null,card),addTitle=make('summary','Log completed session',add);let editing=null;
+ const valuationReview=make('section',null,card,'sx-card');valuationReview.classList.add('fs-ct-journal-review');make('h4','Valuation completeness',valuationReview).style.margin='0';
+ const reviewSummary=make('div',null,valuationReview);
+ const coverageBars=make('div',null,valuationReview);coverageBars.style.cssText='display:grid;gap:6px';
+ button('Review missing values or costs',valuationReview,()=>{if(fresh()){historyFilter.value='needs-review';historyPage=0;draw();history.open=true;history.scrollIntoView({block:'nearest'});historyFilter.focus({preventScroll:true});}}).style.cssText='width:100%;min-height:44px;margin-top:6px';
+ const add=make('details',null,card),addTitle=make('summary','Log completed session',add);add.classList.add('fs-ct-session-editor');let editing=null;
  const shortcuts=make('div',null,add);shortcuts.style.cssText='display:grid;gap:4px;margin:6px 0';
  const fields=make('div',null,add,'sx-grid');
  function field(label,name,type,max,initial=''){
@@ -3677,11 +5273,25 @@ function renderSeasonalSessions(parent,fresh){
  }
  const map=field('Map name','map','text',80,'Christmas Town'),minutes=field('Minutes played','minutes','number',1440),presents=field('Presents found','presents','number',10000,'0'),chests=field('Chests opened','chests','number',10000,'0'),bucks=field('Bucks earned','bucks','number',100000,'0'),coupons=field('Coupons earned','coupons','number',10000,'0'),value=field('Estimated loot value ($)','value','number',100000000000),cost=field('Session cost ($)','cost','number',100000000000);
  make('p','Leave value or cost blank if unknown. Enter each completed session once; estimated net value is not realised sale profit.',add,'sx-caption');
- const clearValuation=renderChristmasLootValuation(add,value,fresh);
- const inputs={map,minutes,presents,chests,bucks,coupons,value,cost};
+ const entryPreview=make('div',null,add,'sx-card');entryPreview.setAttribute('role','status');
+ function paintEntryEstimate(){
+  const estimate=fsCtEntryEstimate(value.value,cost.value),format=n=>n===null?'Unknown':(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-GB');
+  entryPreview.replaceChildren();make('strong','Session estimate (not realised profit)',entryPreview);
+  if(!estimate.valid){make('p','Enter valid whole-number values or leave unknown amounts blank.',entryPreview,'sx-caption');return;}
+  make('p','Loot '+format(estimate.gross)+' | Cost '+format(estimate.expense)+' | Net '+format(estimate.net),entryPreview);
+ }
+ const amountActions=make('div',null,add);amountActions.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px';
+ button('Known zero cost',amountActions,()=>{if(fresh()){cost.value='0';paintEntryEstimate();}}).style.minHeight='44px';
+ button('Cost unknown',amountActions,()=>{if(fresh()){cost.value='';paintEntryEstimate();}}).style.minHeight='44px';
+ for(const input of [value,cost])input.addEventListener('input',paintEntryEstimate);
+ const clearValuation=renderChristmasLootValuation(add,value,fresh,paintEntryEstimate);
+ const inputs={map,minutes,presents,chests,bucks,coupons,value,cost};paintEntryEstimate();
+ const editorState=()=>JSON.stringify(Object.values(inputs).map(input=>input.value));
+ let editorBaseline=editorState();
  function drawShortcuts(){
   shortcuts.replaceChildren();
-  const recent=fsCtRecentMaps(read(sessionsKey,[]));
+  const raw=read(sessionsKey,[]),recent=fsCtRecentMaps(raw),defaults=fsCtJournalFilter(raw,'all','')[0];
+  if(defaults&&!editing)button('Reuse last map & duration ('+defaults.map+' | '+defaults.minutes+'m)',shortcuts,()=>{if(fresh()&&!editing){map.value=defaults.map;minutes.value=String(defaults.minutes);}}).style.cssText='min-height:44px;white-space:normal;overflow-wrap:anywhere';
   if(recent.length){
    make('small','Recent maps',shortcuts,'sx-caption');
    const choices=make('div',null,shortcuts);choices.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
@@ -3699,12 +5309,16 @@ function renderSeasonalSessions(parent,fresh){
  drawShortcuts();
  function resetEditor(){
   editing=null;addTitle.textContent='Log completed session';saveButton.textContent='Save session';cancel.hidden=true;
-  minutes.value=value.value=cost.value='';presents.value=chests.value=bucks.value=coupons.value='0';clearValuation();add.open=false;
+  minutes.value=value.value=cost.value='';presents.value=chests.value=bucks.value=coupons.value='0';clearValuation();paintEntryEstimate();editorBaseline=editorState();add.open=false;
  }
  function editSession(row){
   if(!fresh())return;
-  if(editing&&editing.id!==row.id&&!window.confirm('Discard the unsaved session correction?'))return;
-  editing=row;clearValuation();for(const [key,input] of Object.entries(inputs))input.value=row[key]??'';
+  if(editing?.id===row.id){openEditor();return;}
+  if(editorState()!==editorBaseline&&!window.confirm('Discard unsaved session changes?'))return;
+  if(!fresh()||verified?.id!==account||fsSeasonalContext().event.year!==context.event.year)return;
+  const current=fsCtSessions(read(sessionsKey,[])).find(entry=>entry.id===row.id);
+  if(!current||JSON.stringify(current)!==JSON.stringify(row)){notice.textContent='This session changed or was removed. Reopen the updated journal entry.';draw();return;}
+  editing=row;clearValuation();for(const [key,input] of Object.entries(inputs))input.value=row[key]??'';editorBaseline=editorState();paintEntryEstimate();drawShortcuts();
   addTitle.textContent='Correct session | '+fsCtDay(row.at);saveButton.textContent='Save correction';cancel.hidden=false;add.open=true;
   add.scrollIntoView({block:'nearest'});map.focus({preventScroll:true});
  }
@@ -3719,17 +5333,23 @@ function renderSeasonalSessions(parent,fresh){
   if(!next){notice.textContent='This session changed or was removed. Cancel the correction and reopen the journal entry.';return}
   if(save(sessionsKey,next)){const corrected=!!editing;resetEditor();historyPage=0;drawShortcuts();draw();if(corrected)notice.textContent='Correction saved locally; totals recalculated.';}
  },'sx-primary');
- const cancel=button('Cancel correction',add,()=>{if(fresh()){resetEditor();notice.textContent='Correction cancelled; existing record unchanged.'}});cancel.hidden=true;
- const trends=make('section',null,card,'sx-card');make('h4','Loot trends',trends).style.margin='0 0 6px';
+ const cancel=button('Cancel correction',add,()=>{if(fresh()){resetEditor();drawShortcuts();notice.textContent='Correction cancelled; existing record unchanged.'}});cancel.hidden=true;
+ const trends=make('section',null,card,'sx-card');trends.classList.add('fs-ct-journal-trends');make('h4','Loot trends',trends).style.margin='0 0 6px';
  const trendControls=make('div',null,trends);trendControls.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
  const metric=make('select',null,trendControls);metric.setAttribute('aria-label','Loot trend metric');
- for(const [key,label] of [['value','Loot value'],['hourly','Value per hour'],['net','Estimated net'],['netHourly','Net per costed hour'],['minutes','Playtime'],['presents','Presents'],['chests','Chests']]){const opt=make('option',label,metric);opt.value=key}
+ for(const [key,label] of [['value','Loot value'],['cumulativeValue','Cumulative estimated loot'],['hourly','Value per hour'],['net','Estimated net'],['cumulativeNet','Cumulative estimated net'],['netHourly','Net per costed hour'],['minutes','Playtime'],['presents','Presents'],['chests','Chests']]){const opt=make('option',label,metric);opt.value=key}
  const range=make('select',null,trendControls);range.setAttribute('aria-label','Number of recorded days');
  for(const n of [7,14,30]){const opt=make('option',n+' recorded days',range);opt.value=String(n)}range.value='14';
- const trendRows=make('div',null,trends);trendRows.style.cssText='display:grid;gap:7px;margin-top:8px';
- make('p','TCT date of session entry. Unrecorded days are omitted; unknown values are not zero.',trends,'sx-caption');
- const mapSection=make('details',null,card);mapSection.open=true;make('summary','Map performance',mapSection);const mapMetric=make('select',null,mapSection);mapMetric.setAttribute('aria-label','Compare maps by');for(const [v,l] of [['hourly','Gross value / valued hour'],['netHourly','Net / costed hour'],['presents','Presents / hour'],['chests','Chests / hour'],['minutes','Recorded minutes']]){const o=make('option',l,mapMetric);o.value=v;}const mapRows=make('div',null,mapSection);
- const history=make('details',null,card);const historyTitle=make('summary','Session history',history);const entries=make('div',null,history),pager=make('div',null,history);let historyPage=0;
+ const trendRows=make('div',null,trends);trendRows.classList.add('fs-ct-trend-rows');trendRows.style.cssText='display:grid;gap:7px;margin-top:8px';
+ make('p','TCT date of session entry. Unrecorded days are omitted; unknown values are not zero. Cumulative amounts include earlier sessions in the selected date/map filter, not just visible days. Only known estimates are summed. Estimated net is not realised sale profit.',trends,'sx-caption');
+ const mapSection=make('details',null,card);mapSection.classList.add('fs-ct-map-performance');mapSection.open=true;make('summary','Map performance',mapSection);const mapMetric=make('select',null,mapSection);mapMetric.setAttribute('aria-label','Compare maps by');for(const [v,l] of [['hourly','Gross value / valued hour'],['netHourly','Net / costed hour'],['presents','Presents / hour'],['chests','Chests / hour'],['minutes','Recorded minutes']]){const o=make('option',l,mapMetric);o.value=v;}const mapRows=make('div',null,mapSection);
+ parent.addEventListener('fs:ct-open-map-performance',()=>{
+  if(!fresh())return;mapSection.open=true;mapSection.querySelector('summary')?.focus({preventScroll:true});mapSection.scrollIntoView({block:'nearest'});
+ });
+ const history=make('details',null,card);history.classList.add('fs-ct-session-history');const historyTitle=make('summary','Session history',history);
+ const historyFilter=make('select',null,history);historyFilter.setAttribute('aria-label','Session valuation status');historyFilter.style.cssText='width:100%;min-height:44px';
+ for(const [key,label] of [['all','All selected sessions'],['needs-review','Missing value or cost'],['missing-value','Missing estimated loot value'],['missing-cost','Missing session cost'],['complete','Value and cost recorded']]){const option=make('option',label,historyFilter);option.value=key;}
+ const entries=make('div',null,history),pager=make('div',null,history);let historyPage=0;
  const money=n=>(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-GB');
  function bar(host,value,max,colour,label){
   if(value===null)return;
@@ -3738,15 +5358,20 @@ function renderSeasonalSessions(parent,fresh){
   const fill=make('div',null,track);fill.style.cssText='height:100%;border-radius:6px;background:'+colour+';width:'+Math.min(100,Math.max(0,Math.abs(value)/Math.max(1,max)*100))+'%';
  }
  function drawTrend(){
-  const days=fsCtDailyTrend(fsCtJournalFilter(read(sessionsKey,[]),period.value,mapFilter.value),Number(range.value)),key=metric.value;
+  const days=fsCtCumulativeTrend(fsCtJournalFilter(read(sessionsKey,[]),period.value,mapFilter.value),Number(range.value)),key=metric.value;
   const max=Math.max(1,...days.map(d=>Math.abs(d[key]??0)));trendRows.replaceChildren();
   if(!days.length){make('p','Log your first session to see a trend.',trendRows,'sx-caption');return}
+  if(['net','cumulativeNet','netHourly'].includes(key))make('small','Red bars show negative estimates; bar length represents absolute magnitude.',trendRows,'sx-caption');
   for(const d of days){
    const row=make('div',null,trendRows),head=make('div',null,row,'sx-row');
-   const n=d[key],label=n===null?'Unknown':['value','hourly','net','netHourly'].includes(key)?money(n)+(['hourly','netHourly'].includes(key)?'/h':''):n+(key==='minutes'?' min':'');
+   const n=d[key],label=n===null?'Unknown':['value','hourly','net','netHourly','cumulativeValue','cumulativeNet'].includes(key)?money(n)+(['hourly','netHourly'].includes(key)?'/h':''):n+(key==='minutes'?' min':'');
    make('span',d.day.slice(5),head);make('strong',label,head);
    bar(row,n,max,n<0?'#f87171':'#38bdf8',d.day+' '+label);
    make('small',d.sessions+' sessions | '+d.valued+'/'+d.sessions+' valued | '+d.netCount+'/'+d.sessions+' costed',row,'sx-caption');
+   if(key==='cumulativeValue'||key==='cumulativeNet'){
+    const count=key==='cumulativeValue'?d.cumulativeValued:d.cumulativeCosted;
+    make('small',count+'/'+d.cumulativeSessions+' selected sessions included to this date'+(count<d.cumulativeSessions?' | Partial coverage':''),row,'sx-caption');
+   }
   }
  }
  metric.onchange=range.onchange=()=>{if(fresh())drawTrend()};
@@ -3754,7 +5379,16 @@ function renderSeasonalSessions(parent,fresh){
   const raw=read(sessionsKey,[]),previousMap=mapFilter.value;mapFilter.replaceChildren();const all=make('option','All maps',mapFilter);all.value='';for(const g of fsCtSummary(raw).maps){const o=make('option',g.map,mapFilter);o.value=g.map;}if([...mapFilter.options].some(o=>o.value===previousMap))mapFilter.value=previousMap;
   const s=fsCtSummary(fsCtJournalFilter(raw,period.value,mapFilter.value));drawTrend();
   tiles[0].textContent=s.valued?money(s.value):'Unknown';tiles[1].textContent=s.netCount?money(s.net):'Unknown';tiles[2].textContent=s.hourly===null?'Unknown':money(s.hourly);tiles[3].textContent=s.minutes+' min';tiles[4].textContent=s.netHourly===null?'Unknown':money(s.netHourly);tiles[5].textContent=s.minutes?(s.presents*60/s.minutes).toFixed(1):'Unknown';
-  coverage.textContent=s.rows.length+' sessions | '+s.valued+' valued | '+s.netCount+' with costs | '+s.presents+' presents | '+s.chests+' chests | '+s.bucks+' Bucks | '+s.coupons+' coupons';
+  const review=fsCtValuationReview(s.rows,historyFilter.value),valuedMinutes=review.valuedMinutes,costedMinutes=review.netMinutes;
+  reviewSummary.replaceChildren();coverageBars.replaceChildren();
+  make('strong',review.total?review.counts.complete+'/'+review.total+' sessions with both estimates':'No matching sessions',reviewSummary);
+  make('p',review.counts.missingValue+' missing value | '+review.counts.missingCost+' missing cost | '+review.counts.missingBoth+' missing both',reviewSummary,'sx-caption');
+  make('small','Missing counts can overlap. Recorded zero is a known value; blanks remain unknown.',reviewSummary,'sx-caption');
+  for(const [label,n] of [['Loot value coverage',valuedMinutes],['Net estimate coverage',costedMinutes]]){
+   const line=make('div',null,coverageBars);make('small',label+' | '+n+'/'+review.minutes+' min',line,'sx-caption');
+   if(review.minutes){const p=make('progress',null,line);p.max=review.minutes;p.value=n;p.setAttribute('aria-label',label+' by recorded minutes');p.style.cssText='width:100%;accent-color:#4ade80';}
+  }
+  coverage.textContent=s.rows.length+' sessions | '+s.valued+' valued ('+valuedMinutes+'/'+s.minutes+' min) | '+s.netCount+' with costs ('+costedMinutes+'/'+s.minutes+' min) | '+s.presents+' presents | '+s.chests+' chests | '+s.bucks+' Bucks | '+s.coupons+' coupons. Hourly estimates use only sessions with the required values; not realised profit.';
   mapRows.replaceChildren();const comparison=fsCtMapComparison(s.maps,mapMetric.value),maxHourly=Math.max(1,...comparison.map(g=>Math.abs(g.comparison??0)));
   for(const g of comparison){
    const row=make('div',null,mapRows,'sx-card');make('strong',g.map,row);
@@ -3764,17 +5398,23 @@ function renderSeasonalSessions(parent,fresh){
    make('small','Selected metric: '+comparisonLabel,row,'sx-caption');bar(row,g.comparison,maxHourly,g.comparison<0?'#f87171':'#4ade80',g.map+' '+comparisonLabel);
    const net=make('p',g.netHourly===null?'Net / hour: unknown':'Estimated net / costed hour: '+money(g.netHourly),row,'sx-caption');
    if(g.netHourly!==null)net.style.color=g.netHourly<0?'var(--sx-danger)':'var(--sx-good)';
-   make('small',g.netCount+'/'+g.sessions+' sessions with both value and cost',row,'sx-caption');
+   make('small',g.valuedMinutes+'/'+g.minutes+' min valued | '+g.netMinutes+'/'+g.minutes+' min costed | '+g.netCount+'/'+g.sessions+' sessions with both value and cost',row,'sx-caption');
    if((mapMetric.value==='netHourly'?g.netCount:mapMetric.value==='hourly'?g.valued:g.sessions)<3)make('small','Limited sample; not a reliable map ranking.',row,'sx-caption');
   }
   if(!s.maps.length)make('p','No completed sessions logged.',mapRows,'sx-caption');
-  const page=fsCtHistoryPage(s.rows,historyPage);historyPage=page.page;historyTitle.textContent='Session history ('+page.total+')';
+  const page=fsCtHistoryPage(review.rows,historyPage);historyPage=page.page;historyTitle.textContent='Session history ('+page.total+'/'+review.total+')';
   entries.replaceChildren();pager.replaceChildren();
-  for(const r of page.rows){const row=make('details',null,entries,'sx-card');make('summary',fsCtDay(r.at)+' | '+r.map+' | '+r.minutes+'m',row);make('p','Estimated value: '+(r.value===null?'Unknown':money(r.value))+' | Cost: '+(r.cost===null?'Unknown':money(r.cost)),row,'sx-caption');make('p',r.presents+' presents | '+r.chests+' chests | '+r.bucks+' Bucks | '+r.coupons+' coupons',row,'sx-caption');
+  for(const r of page.rows){const row=make('details',null,entries,'sx-card');make('summary',fsCtDay(r.at)+' | '+r.map+' | '+r.minutes+'m'+(r.value===null||r.cost===null?' | Needs valuation review':''),row);make('p','Estimated value: '+(r.value===null?'Unknown':money(r.value))+' | Cost: '+(r.cost===null?'Unknown':money(r.cost)),row,'sx-caption');make('p',r.presents+' presents | '+r.chests+' chests | '+r.bucks+' Bucks | '+r.coupons+' coupons',row,'sx-caption');
    button('Correct session',row,()=>editSession(r));
-   button('Remove session',row,()=>{if(!fresh()||!window.confirm('Remove this manually recorded session?'))return;if(save(sessionsKey,fsCtSessions(read(sessionsKey,[])).filter(x=>x.id!==r.id))){if(editing?.id===r.id)resetEditor();drawShortcuts();draw()}});
+   button('Remove session',row,()=>{
+    if(!fresh()||!window.confirm(editing?.id===r.id?'Remove this session and discard its open correction?':'Remove this manually recorded session?'))return;
+    if(!fresh()||verified?.id!==account||fsSeasonalContext().event.year!==context.event.year)return;
+    const next=fsCtRemoveSession(read(sessionsKey,[]),r);
+    if(!next){notice.textContent='This session changed or was removed. Review the updated history before removing it.';draw();return;}
+    if(save(sessionsKey,next)){if(editing?.id===r.id)resetEditor();drawShortcuts();draw();notice.textContent='Session removed locally; totals recalculated.';}
+   });
   }
-  if(!s.rows.length)make('p','No matching session records.',entries,'sx-caption');
+  if(!page.total)make('p','No matching session records.',entries,'sx-caption');
   if(page.pages>1){
    pager.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:6px';
    const prev=button('Previous',pager,()=>{if(fresh()){historyPage--;draw()}});prev.disabled=page.page===0;prev.style.minHeight='44px';
@@ -3782,7 +5422,7 @@ function renderSeasonalSessions(parent,fresh){
    const next=button('Next',pager,()=>{if(fresh()){historyPage++;draw()}});next.disabled=page.page===page.pages-1;next.style.minHeight='44px';
   }
  }
- period.onchange=mapFilter.onchange=mapMetric.onchange=()=>{if(fresh()){historyPage=0;draw()}};
+ period.onchange=mapFilter.onchange=mapMetric.onchange=historyFilter.onchange=()=>{if(fresh()){historyPage=0;draw()}};
  daily.addEventListener('fs:ct-day-change',()=>{if(fresh()&&period.value!=='all')draw()});
  draw();
 }
@@ -3812,6 +5452,64 @@ function renderChristmasChecklist(parent,fresh,onChange=()=>{}){
  make('p','Manual loot journal available. Christmas competition drafts are available to authorised managers under Competitions; scoring is not yet connected.',card,'sx-caption');
 }
 // BEGIN CHRISTMAS WORKSPACE
+// BEGIN CHRISTMAS DASHBOARD SHORTCUTS
+function fsCtDashboardShortcuts(context,m){
+ const live=context?.event?.confirmed===true&&['active','ending'].includes(context.phase);
+ return [
+  {id:'daily',title:'Daily & loot',detail:live?m.done+'/8 rewards recorded':'Reward journal and history',view:'rewards'},
+  {id:'maps',title:'Maps & routes',detail:'Saved checkpoints and references',view:'tools',target:'locations'},
+  {id:'games',title:'Mini-games',detail:'Manual helpers and opt-ins',view:'tools',target:'games'},
+  {id:'radar',title:'Loot radar',detail:'Filters; manual scans in CT overlay',view:'tools',target:'radar'},
+  {id:'collection',title:'Collection',detail:m.globes.owned+'/'+m.globes.total+' snow globes',view:'collection'},
+  {id:'goals',title:'Goals & review',detail:'Targets, statistics and backup',view:'goals'}
+ ];
+}
+const fsCtToolDestinations=Object.freeze(['locations','games','radar']);
+function fsCtToolDisclosureState(section){
+ if(!section?.isConnected||section.hidden)return [];
+ return fsCtToolDestinations.filter(key=>{
+  const node=section.querySelector('[data-ct-tool-destination="'+key+'"]');
+  return node?.isConnected&&node.tagName==='DETAILS'&&!node.hidden&&node.open===true;
+ });
+}
+function fsCtRestoreToolDisclosures(section,keys){
+ if(!section?.isConnected||section.hidden)return;
+ const wanted=new Set(Array.isArray(keys)?keys.filter(key=>fsCtToolDestinations.includes(key)):[]);
+ for(const key of fsCtToolDestinations){
+  const node=section.querySelector('[data-ct-tool-destination="'+key+'"]');
+  if(node?.isConnected&&node.tagName==='DETAILS'&&!node.hidden)node.open=wanted.has(key);
+ }
+}
+function fsCtRevealDashboardDestination(section,target){
+ if(!section?.isConnected||section.hidden)return false;
+ const valid=fsCtToolDestinations.includes(target);
+ const detail=valid?section.querySelector('[data-ct-tool-destination="'+target+'"]'):null;
+ if(detail?.isConnected&&!detail.hidden&&detail.tagName==='DETAILS'){
+  detail.open=true;
+  const summary=detail.querySelector('summary');
+  if(summary?.isConnected)summary.focus({preventScroll:true});
+  else{section.tabIndex=-1;section.focus({preventScroll:true});}
+  detail.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+ }else{
+  section.tabIndex=-1;
+  section.focus({preventScroll:true});
+  section.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+ }
+ return true;
+}
+function renderChristmasDashboardShortcuts(parent,context,m,fresh,open){
+ const card=make('section',null,parent,'sx-card fs-ct-dashboard-shortcuts');
+ card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:12px';
+ make('h4','Christmas command centre',card).style.margin='0';
+ const grid=make('div',null,card);grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
+ for(const item of fsCtDashboardShortcuts(context,m)){
+  const b=button('',grid,()=>{if(fresh())open(item.view,item.target);});
+  b.style.cssText='display:grid;gap:3px;text-align:left;align-content:center;min-width:0;min-height:64px;white-space:normal;padding:8px';
+  make('strong',item.title,b);make('small',item.detail,b,'sx-caption');
+ }
+ make('p','Radar scans require the focused Christmas Town overlay. Optional helpers remain subject to their existing settings and event checks.',card,'sx-caption');
+}
+// END CHRISTMAS DASHBOARD SHORTCUTS
 const fsChristmasViews=Object.freeze([['overview','Overview'],['collection','Collection'],['rewards','Daily & loot'],['tools','Tools'],['goals','Goals & review'],['sharing','My event sharing'],['leadership','Faction event']]);
 function fsChristmasWorkspaceView(key){return fsChristmasViews.some(v=>v[0]===key)?key:'overview'}
 // BEGIN CHRISTMAS QUICK PRIORITIES
@@ -3821,7 +5519,7 @@ function fsChristmasQuickPriorities(phase,m){
   if(m.rewards.coupons<5)rows.push({view:'rewards',label:'Prize coupons',detail:(5-m.rewards.coupons)+' remaining'});
   for(const [key,label] of [['santa','Santa gift'],['wheel','Spin the Wheel'],['present','Pick Your Present']])if(!m.rewards[key])rows.push({view:'rewards',label,detail:'Not marked complete'});
   if(!rows.length)rows.push({view:'rewards',label:'Daily rewards complete',detail:'All 8 marked complete'});
-  rows.push({view:'rewards',label:'Log completed loot session',detail:'Optional personal journal'});
+  rows.push({view:'rewards',label:'Log completed loot session',detail:'Optional personal journal',target:'session'});
  }else if(phase==='preparation'){
   if(m.prep.done<m.prep.total)rows.push({view:'prep',label:'Finish preparation checklist',detail:(m.prep.total-m.prep.done)+' remaining'});
   if(m.globes.next)rows.push({view:'collection',label:'Review missing snow globes',detail:m.globes.next.map});
@@ -3838,10 +5536,13 @@ function fsChristmasOverviewData(member,year,now=Date.now()){
  const ornaments=fsOrnamentPlan(read('factionstaxx-christmas-ornaments-v1:'+member,{}),globes.bonus);
  const prefix='factionstaxx-christmas-sessions-v1:'+member+':'+year;
  const rewards=fsCtDaily(read(prefix+':daily',{}),fsCtDay(now));
- const journal=fsCtSummary(read(prefix+':sessions',[]));
+ const rawSessions=read(prefix+':sessions',[]),rawDaily=read(prefix+':daily',{});
+ const journal=fsCtSummary(rawSessions);
  const context=fsSeasonalContext(now),prepKey='factionstaxx-season-preparation-v1:'+fsSeasonalEngine.eventKey(context.event)+':'+member;
  const prep=fsSeasonalEngine.summarizeObjectives(fsSeasonalObjectives,fsSeasonalRead(prepKey));
- return {globes,ornaments,rewards,journal,prep,done:rewards.coupons+[rewards.santa,rewards.wheel,rewards.present].filter(Boolean).length};
+ const goals=fsChristmasGoals(read('factionstaxx-christmas-goals-v1:'+member+':'+year,{}),year);
+ const dashboard=fsCtPersonalDashboard(rawSessions,rawDaily,year,now,goals,{globes,ornaments});
+ return {globes,ornaments,rewards,journal,prep,dashboard,done:rewards.coupons+[rewards.santa,rewards.wheel,rewards.present].filter(Boolean).length};
 }
 // BEGIN CHRISTMAS PERSONAL WINDOW
 function fsChristmasPersonalWindow(raw,year){
@@ -3895,9 +5596,11 @@ function renderChristmasPersonalWindow(parent,member,year,fresh){
 // BEGIN CHRISTMAS BACKUP
 function fsChristmasBackupKeys(member,year){
  const base='factionstaxx-christmas-',suffix=member+':'+year,prefix=base+'sessions-v1:'+suffix;
- return {globes:base+'globes-v1:'+member,ornaments:base+'ornaments-v1:'+member,bookmarks:base+'route-bookmarks-v1:'+suffix,personal:base+'personal-window-v1:'+suffix,goals:base+'goals-v1:'+suffix,sessions:prefix+':sessions',daily:prefix+':daily'};
+ return {globes:base+'globes-v1:'+member,ornaments:base+'ornaments-v1:'+member,bookmarks:base+'route-bookmarks-v1:'+suffix,personal:base+'personal-window-v1:'+suffix,goals:base+'goals-v1:'+suffix,sessions:prefix+':sessions',daily:prefix+':daily',evidence:base+'evidence-v1:'+suffix,annotations:base+'evidence-v1:'+suffix+':annotations',radar:base+'radar-prefs-v1:'+suffix,games:base+'game-prefs-v1:'+suffix,mapRoutes:base+'map-routes-v1:'+suffix,coordinateCatalogue:base+'coordinate-catalogue-v1:'+suffix};
 }
-function fsChristmasBackupData(data,year,now){
+const fsChristmasBackupLimit=2000000;
+function fsChristmasBackupData(data,year,now,event=null){
+ if(data&&typeof data==='object'&&!Array.isArray(data)&&Object.hasOwn(data,'annotations')&&!Object.hasOwn(data,'evidence'))return null;
  if(!data||typeof data!=='object'||Array.isArray(data))return null;
  const result={};
  for(const [key,raw] of Object.entries(data)){
@@ -3922,31 +5625,66 @@ function fsChristmasBackupData(data,year,now){
    if(!fsCtSeasonDay(raw?.day,year,now)||raw.history&&(typeof raw.history!=='object'||Array.isArray(raw.history)||Object.entries(raw.history).some(([day,x])=>!fsCtSeasonDay(day,year,now)||x?.day!==day)))return null;
    const history=Object.fromEntries(fsCtRewardHistory(raw,year,now).map(x=>[x.day,x]));
    result.daily={...fsCtDaily(raw,raw.day),history};
+  }else if(key==='evidence'){
+   const w=event?.year===year?fsCtEvidenceWindow(event,now):null;
+   if(!w||!Array.isArray(raw)||raw.length>fsCtEvidenceLimit)return null;
+   const rows=fsCtEvidenceMerge(raw,[],w);
+   if(!rows||rows.length!==raw.length)return null;
+   result.evidence=rows;
+  }else if(key==='annotations'){
+   // Validate against the canonical evidence below, regardless of field order.
+   continue;
+  }else if(key==='radar'){
+   if(!raw||typeof raw!=='object'||Array.isArray(raw)||!raw.groups||typeof raw.groups!=='object'||Array.isArray(raw.groups)||Object.keys(raw).some(k=>!['groups','priority','notice'].includes(k))||Object.keys(raw.groups).some(k=>!fsCtRadarGroups.some(([id])=>id===k)||typeof raw.groups[k]!=='boolean')||typeof raw.notice!=='boolean'||!['none',...fsCtRadarGroups.map(([id])=>id)].includes(raw.priority))return null;
+   result.radar=fsCtRadarPrefs(raw);
+  }else if(key==='games'){
+   if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!fsChristmasGameDefs.some(([id])=>id===k)||typeof raw[k]!=='boolean'))return null;
+   result.games=fsChristmasGamePrefs(raw);
+  }else if(key==='mapRoutes'){
+   const plans=fsCtRoutePlans(raw,year);if(!plans)return null;result.mapRoutes=plans;
+  }else if(key==='coordinateCatalogue'){
+   const catalogue=fsCtCatalogue(raw,year,now,true);if(!catalogue)return null;result.coordinateCatalogue=catalogue;
   }else return null;
+ }
+ if(Object.hasOwn(data,'annotations')){
+  const annotations=fsCtRewardAnnotations(data.annotations,result.evidence);
+  if(!annotations)return null;
+  result.annotations=annotations;
  }
  return result;
 }
-function fsChristmasBackupParse(text,member,year,now=Date.now()){
- if(typeof text!=='string'||text.length>500000||!Number.isSafeInteger(member)||member<=0||!Number.isInteger(year))return null;
+function fsChristmasBackupParse(text,member,year,now=Date.now(),event=null){
+ if(typeof text!=='string'||text.length>fsChristmasBackupLimit||!Number.isSafeInteger(member)||member<=0||!Number.isInteger(year))return null;
  try{
   const raw=JSON.parse(text);
-  if(raw?.format!=='FactionStaxx Christmas backup'||raw.version!==1||raw.member!==member||raw.year!==year)return null;
-  return fsChristmasBackupData(raw.data,year,now);
+  if(raw?.format!=='FactionStaxx Christmas backup'||![1,2].includes(raw.version)||raw.member!==member||raw.year!==year)return null;
+  if(raw.version===1&&Object.keys(raw.data||{}).some(k=>['evidence','annotations','radar','games','mapRoutes','coordinateCatalogue'].includes(k)))return null;
+  return fsChristmasBackupData(raw.data,year,now,event);
  }catch{return null}
 }
 function fsChristmasRestorePlan(data,keys,storage){
  const missing=[],conflicts=[],same=[];
+ const hasEvidence=Object.hasOwn(data,'evidence'),hasAnnotations=Object.hasOwn(data,'annotations');
+ if(hasAnnotations&&!hasEvidence)return null;
+ // Keep the ledger and annotations together. Restore only into an empty pair,
+ // or restore missing annotations against byte-equivalent canonical evidence.
+ const evidenceBefore=hasEvidence?storage.getItem(keys.evidence):null,annotationsBefore=hasEvidence?storage.getItem(keys.annotations):null;
+ const matches=(stored,value)=>{try{return stored!==null&&JSON.stringify(JSON.parse(stored))===JSON.stringify(value)}catch{return false}};
+ const blockLedger=hasEvidence&&((evidenceBefore!==null&&!matches(evidenceBefore,data.evidence))||(annotationsBefore!==null&&(!hasAnnotations||!matches(annotationsBefore,data.annotations)))||(evidenceBefore===null&&annotationsBefore!==null));
  for(const [field,value] of Object.entries(data)){
-  const key=keys[field];if(!key)return null;
+  const key=Object.hasOwn(keys,field)?keys[field]:null;if(!key)return null;
+  if(blockLedger&&['evidence','annotations'].includes(field)){conflicts.push(field);continue;}
   const existing=storage.getItem(key),serialized=JSON.stringify(value);
   if(existing===null)missing.push({field,key,value:serialized});
   else{let match=false;try{match=JSON.stringify(JSON.parse(existing))===serialized}catch{}(match?same:conflicts).push(field);}
  }
- return {missing,conflicts,same};
+ const ledgerGuard=hasEvidence&&!blockLedger&&missing.some(x=>['evidence','annotations'].includes(x.field))?[[keys.evidence,evidenceBefore],[keys.annotations,annotationsBefore]]:null;
+ return {missing,conflicts,same,...(ledgerGuard?{ledgerGuard}:{})};
 }
 function fsChristmasRestoreMissing(plan,storage){
  const written=[];
  try{
+  if(plan.ledgerGuard?.some(([key,before])=>storage.getItem(key)!==before))throw Error('Ledger changed');
   for(const x of plan.missing){
    if(storage.getItem(x.key)!==null)throw Error('Storage changed');
    storage.setItem(x.key,x.value);written.push(x);
@@ -3961,29 +5699,33 @@ function fsChristmasRestoreMissing(plan,storage){
 // END CHRISTMAS BACKUP
 function renderChristmasBackup(parent,member,year,fresh,onRestore){
  const d=make('details',null,parent,'sx-card');make('summary','Personal backup & restore',d);
- make('p','Copy this account and season backup somewhere private. Includes collection, goals, dates, bookmarks and manual journal only. No API keys, credentials or faction records. Restore fills missing sections only; existing data is never overwritten.',d,'sx-caption');
- const label=make('label','Backup JSON',d,'sx-field'),input=make('textarea',null,label);input.rows=5;input.maxLength=500000;input.style.cssText='width:100%;font-family:monospace';
+ make('p','Copy this account and season backup somewhere private. Includes collection, goals, dates, bookmarks, manual journal, activity IDs/dates/types, manual reward annotations, saved map checkpoints, unverified imported coordinate references and radar/game preferences. No API keys, raw reward payloads, prices or faction records. Ledger recovery requires confirmed season dates. Restore fills missing sections only, never overwrites existing data, and restores saved helper opt-ins.',d,'sx-caption');
+ const label=make('label','Backup JSON',d,'sx-field'),input=make('textarea',null,label);input.rows=5;input.maxLength=fsChristmasBackupLimit;input.style.cssText='width:100%;font-family:monospace';
  const note=make('p','',d,'sx-caption');note.setAttribute('role','status');
  const keys=fsChristmasBackupKeys(member,year);
+ const event=()=>fsSeasonalEngine.christmasTown(year,fsOfficialChristmasWindow(year));
+ const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
  button('Generate backup',d,()=>{
-  if(!fresh())return;
+  if(!current())return;
   try{
    const data={};for(const [field,key] of Object.entries(keys)){const raw=localStorage.getItem(key);if(raw!==null)data[field]=JSON.parse(raw)}
-   const clean=fsChristmasBackupData(data,year,Date.now());if(!clean)throw Error('Invalid saved data');
-   input.value=JSON.stringify({format:'FactionStaxx Christmas backup',version:1,member,year,data:clean});input.focus();input.select();note.textContent='Backup ready. Copy the selected text to your own private storage.';
-  }catch{note.textContent='Backup unavailable: saved records could not be validated.'}
+   const clean=fsChristmasBackupData(data,year,Date.now(),event());if(!clean)throw Error('Invalid saved data');
+   const serialized=JSON.stringify({format:'FactionStaxx Christmas backup',version:2,member,year,data:clean});
+   if(serialized.length>fsChristmasBackupLimit){input.value='';note.textContent='Backup exceeds the supported size. Existing records retained; no partial backup generated.';return;}
+   input.value=serialized;input.focus();input.select();note.textContent='Backup ready. Copy the selected text to your own private storage.';
+  }catch{input.value='';note.textContent='Backup unavailable: saved records or confirmed ledger dates could not be validated.'}
  });
  function plan(){
-  const data=fsChristmasBackupParse(input.value,member,year);return data?fsChristmasRestorePlan(data,keys,localStorage):null;
+  const data=fsChristmasBackupParse(input.value,member,year,Date.now(),event());return data?fsChristmasRestorePlan(data,keys,localStorage):null;
  }
  const describe=p=>p.missing.length+' missing sections can be restored | '+p.same.length+' unchanged | '+p.conflicts.length+' existing sections kept.';
- button('Check backup',d,()=>{if(!fresh())return;try{const p=plan();note.textContent=p?describe(p):'Invalid backup, wrong account or wrong season.'}catch{note.textContent='Could not inspect local storage.'}});
+ button('Check backup',d,()=>{if(!current())return;try{const p=plan();note.textContent=p?describe(p):'Invalid backup, wrong account or wrong season.'}catch{note.textContent='Could not inspect local storage.'}});
  button('Restore missing sections',d,()=>{
-  if(!fresh())return;
+  if(!current())return;
   try{
    const p=plan();if(!p){note.textContent='Invalid backup, wrong account or wrong season.';return}
    if(!p.missing.length){note.textContent=describe(p);return}
-   if(!window.confirm(describe(p)+' Restore missing sections only?'))return;
+   if(!window.confirm(describe(p)+' Restore missing sections only (including any saved helper preferences)?')||!current())return;
    const result=fsChristmasRestoreMissing(p,localStorage);
    note.textContent=result.ok?result.count+' sections restored locally. Existing records kept.':result.rollback?'Restore failed; new writes rolled back.':'Restore incomplete; check saved sections before retrying.';
    if(result.ok)onRestore();
@@ -3993,7 +5735,7 @@ function renderChristmasBackup(parent,member,year,fresh,onRestore){
 function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
  const key='factionstaxx-christmas-goals-v1:'+member+':'+year,prefix='factionstaxx-christmas-sessions-v1:'+member+':'+year;
  const read=(k,fallback)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??fallback}catch{return fallback}};
- const card=make('section',null,parent,'sx-card');make('h3','Personal Christmas goals',card).style.margin='0';
+ const card=make('section',null,parent,'sx-card');card.classList.add('fs-ct-personal-goals');make('h3','Personal Christmas goals',card).style.margin='0';
  make('p','Optional private targets. Collection totals include earlier years; journal totals cover this season only.',card,'sx-caption');
  const progress=make('div',null,card);progress.style.cssText='display:grid;gap:6px';
  const editor=make('details',null,card,'sx-card');make('summary','Set or change targets',editor);
@@ -4005,7 +5747,7 @@ function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
   for(const [id,,max] of fsChristmasGoalDefs){const v=inputs.get(id).value;if(v==='')continue;const n=fsCtInt(v,max);if(n===null){note.textContent='Use whole numbers within the field limits.';return}if(n>0)raw.targets[id]=n}
   try{localStorage.setItem(key,JSON.stringify(fsChristmasGoals(raw,year)));note.textContent='Targets saved locally.';editor.open=false;draw()}catch{note.textContent='Unable to save targets.'}
  },'sx-primary');
- const review=make('section',null,parent,'sx-card');make('h3','Season review',review).style.margin='0';
+ const review=make('section',null,parent,'sx-card');review.classList.add('fs-ct-season-review');make('h3','Season review',review).style.margin='0';
  const totals=make('div',null,review,'sx-grid'),history=make('details',null,review);const historyTitle=make('summary','Daily reward history',history),days=make('div',null,history);
  make('p','Only manually recorded days and completed sessions are shown. Missing days are unknown, not failed. Loot values are estimates, not realised profits.',review,'sx-caption');
  function draw(){
@@ -4022,7 +5764,7 @@ function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
   make('p',s.valued+'/'+s.rows.length+' sessions valued | '+s.netCount+' with recorded value and cost',totals,'sx-caption');
  }
  draw();
- const compare=make('details',null,parent,'sx-card');make('summary','Previous season comparison',compare);
+ const compare=make('details',null,parent,'sx-card');compare.classList.add('fs-ct-season-comparison');make('summary','Previous season comparison',compare);
  const lastPrefix='factionstaxx-christmas-sessions-v1:'+member+':'+(year-1);
  const previous=fsCtSeasonReview(read(lastPrefix+':sessions',[]),read(lastPrefix+':daily',{}),year-1),current=fsCtSeasonReview(read(prefix+':sessions',[]),read(prefix+':daily',{}),year);
  if(!previous.sessions.rows.length&&!previous.recordedDays)make('p','No saved previous-season journal or daily reward history.',compare,'sx-caption');
@@ -4159,21 +5901,21 @@ function renderChristmasLeadership(parent,year,fresh){
 }
 function renderSeasonalPreparation(parent,fresh){
  const context=fsSeasonalContext(),member=verified.id,year=context.event.year;
- const pref=fsViewState('christmas-workspace',()=>({view:'overview',year}));
- if(pref.year!==year){pref.year=year;pref.view='overview'}
+ const pref=fsViewState('christmas-workspace',()=>({view:'overview',year,toolsOpen:[]}));
+ if(pref.year!==year){pref.year=year;pref.view='overview';pref.toolsOpen=[]}
  const host=make('section',null,parent,'fs-christmas-workspace');host.dataset.ctWorkspaceYear=String(year);host.dataset.ctWorkspacePhase=context.phase;host.dataset.ctWorkspaceDay=fsCtDay();
  const hero=make('div',null,host,'sx-card fs-seasonal-hero');hero.style.cssText='border:1px solid #477e70;border-radius:12px;padding:12px;margin:0 0 8px';
  make('h3','Christmas Town '+year,hero).style.cssText='margin:0;color:#a7f3d0';
  const timer=make('strong',fsSeasonalTiming(context),hero,'sx-number');timer.dataset.seasonalTiming='1';
  make('p',context.event.confirmed?'Confirmed general event calendar (TCT).':'Provisional calendar: 19-31 December TCT.',hero,'sx-caption');
  renderChristmasPersonalWindow(hero,member,year,fresh);
- const nav=fsSubnav(host,'Christmas Town sections');nav.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
+ const nav=fsSubnav(host,'Christmas Town sections');nav.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:6px;min-width:0;padding-bottom:4px';
  const body=make('div',null,host,'fs-workspace-surface');
  let selected=null;const views=new Map();
- const current=()=>fresh()&&fsSeasonalContext().event.year===year&&verified.id===member&&host.isConnected;
+ const current=()=>fresh()&&fsSeasonalContext().event.year===year&&verified?.id===member&&host.isConnected;
  function show(key){
   if(!current())return;
-  key=fsChristmasWorkspaceView(key);if(key==='leadership'&&!fsEventLeadership(verified))key='overview';const previous=selected;if(previous!==null&&previous!==key&&fsUiRoute?.key==='seasonal')fsUiRecord({key:'seasonal',tab:key},false);selected=key;pref.view=key;fsSelectTab(nav,key);
+  key=fsChristmasWorkspaceView(key);if(key==='leadership'&&!fsEventLeadership(verified))key='overview';const previous=selected;if(previous==='tools'&&previous!==key)pref.toolsOpen=fsCtToolDisclosureState(views.get(previous));if(previous!==null&&previous!==key&&fsUiRoute?.key==='seasonal')fsUiRecord({key:'seasonal',tab:key},false);selected=key;pref.view=key;fsSelectTab(nav,key);
   // Rebuild manual tools on entry to reflect any changes made in the overlay.
   if(['tools','goals','sharing','leadership'].includes(key)&&previous!==key&&views.has(key)){views.get(key).remove();views.delete(key)}
   for(const [id,node] of views)node.hidden=id!==key;
@@ -4184,7 +5926,7 @@ function renderSeasonalPreparation(parent,fresh){
     renderSeasonalGlobes(section,active);renderSeasonalOrnaments(section,active);
     const ornaments=section.querySelector('.fs-seasonal-ornaments');if(ornaments)ornaments.open=true;
    }else if(key==='rewards')renderSeasonalSessions(section,active);
-   else if(key==='tools')renderChristmasManualAssistant(section,active);
+   else if(key==='tools'){renderChristmasReadiness(section,active);renderChristmasVisibleRadar(section,active,true);renderChristmasManualAssistant(section,active);fsCtRestoreToolDisclosures(section,pref.toolsOpen);}
    else if(key==='sharing')renderChristmasParticipation(section,member,year,active);
    else if(key==='leadership'&&fsEventLeadership(verified))renderChristmasLeadership(section,year,active);
    else if(key==='goals')renderChristmasGoals(section,member,year,active,()=>{if(current())void selectFeature('seasonal',true)});
@@ -4194,11 +5936,12 @@ function renderSeasonalPreparation(parent,fresh){
   if(key==='overview'){
    section.replaceChildren();const m=fsChristmasOverviewData(member,year);
    const overviewFresh=()=>current()&&selected==='overview';
-   renderChristmasAdvent(section,year,overviewFresh,show);
+   renderChristmasDashboardShortcuts(section,fsSeasonalContext(),m,overviewFresh,(view,target)=>{
+    if(!overviewFresh())return;
+    show(view);
+    if(selected===view&&current())fsCtRevealDashboardDestination(views.get(view),target);
+   });
    renderChristmasDailyGuide(section,m,fsSeasonalContext(),overviewFresh,show,member,year,()=>{if(overviewFresh()){prep.open=true;prep.scrollIntoView({block:'nearest'})}},()=>{if(overviewFresh()){show('rewards');views.get('rewards')?.dispatchEvent(new Event('fs:ct-open-session'))}});
-   renderChristmasFactionChallenge(section,member,fsSeasonalContext(),overviewFresh,show);
-   renderChristmasAchievements(section,m,member,year);
-   renderChristmasPrizeDraft(section,year,member,overviewFresh);
    const priorities=make('section',null,section,'sx-card fs-seasonal-priorities');priorities.style.cssText='display:grid;gap:6px;padding:10px';
    function drawPriorities(){
    priorities.replaceChildren();make('h4','Quick priorities',priorities).style.margin='0';
@@ -4206,7 +5949,7 @@ function renderSeasonalPreparation(parent,fresh){
     const line=make('div',null,priorities);line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;border-top:1px solid #334155;padding:6px 0';
     const info=make('div',null,line);make('strong',p.label,info);make('div',p.detail,info,'sx-caption');
     if(p.view==='guide'){const a=make('a','Calendar',line);a.href='https://wiki.torn.com/wiki/Calendar';a.target='_blank';a.rel='noopener noreferrer';}
-    else button(p.view==='prep'?'Checklist':'Open',line,()=>{if(!current()||selected!=='overview')return;if(p.view==='prep'){prep.open=true;prep.scrollIntoView({block:'nearest'});}else show(p.view)}).style.cssText='min-height:44px;white-space:nowrap';
+    else button(p.view==='prep'?'Checklist':'Open',line,()=>{if(!current()||selected!=='overview')return;if(p.view==='prep'){prep.open=true;prep.scrollIntoView({block:'nearest'});}else{show(p.view);if(current()&&selected===p.view&&p.view==='rewards'&&['active','ending'].includes(fsSeasonalContext().phase))views.get('rewards')?.dispatchEvent(new Event(p.target==='session'?'fs:ct-open-session':'fs:ct-open-daily-rewards'));}}).style.cssText='min-height:44px;white-space:nowrap';
    }
    }
    const grid=make('div',null,section,'sx-grid fs-seasonal-overview-metrics');grid.setAttribute('role','group');grid.setAttribute('aria-label','Tracked seasonal bonuses and currency');
@@ -4231,19 +5974,43 @@ function renderSeasonalPreparation(parent,fresh){
    const shortcuts=make('div',null,collection,'sx-grid');
    button('Snow globes',shortcuts,()=>{if(!current())return;show('collection');views.get('collection')?.querySelector('.fs-seasonal-globes')?.scrollIntoView({block:'nearest'})});
    button('Ornaments & Bucks',shortcuts,()=>{if(!current())return;show('collection');const o=views.get('collection')?.querySelector('.fs-seasonal-ornaments');if(o){o.open=true;o.scrollIntoView({block:'nearest'})}});
-   const summary=make('div',null,section,'sx-card');make('h4','Personal loot journal',summary).style.margin='0';
-   make('strong',m.journal.valued?'$'+m.journal.value.toLocaleString('en-GB'):'No valued sessions',summary);
-   make('p',m.journal.rows.length+' sessions | '+m.journal.minutes+' min | '+m.journal.valued+' valued',summary,'sx-caption');
+   const summary=make('section',null,section,'sx-card fs-ct-personal-dashboard');make('h4','Personal loot journal',summary).style.margin='0';
+   const personal=m.dashboard,format=n=>n===null?'Unknown':(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-GB');
+   const periods=make('div',null,summary);periods.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:6px';
+   for(const [label,reading] of [['Today (TCT)',personal.today],['Recorded season',personal.season]]){
+    const tile=make('div',null,periods,'sx-card');tile.style.minWidth='0';make('strong',label,tile);
+    make('small','Estimated loot',tile,'sx-caption');make('div',format(reading.gross),tile,'sx-number').style.overflowWrap='anywhere';
+    make('small','Estimated net',tile,'sx-caption');const net=make('div',format(reading.net),tile,'sx-number');net.style.overflowWrap='anywhere';if(reading.net!==null)net.style.color=reading.net<0?'var(--sx-danger)':'var(--sx-good)';
+    make('p',reading.sessions+' sessions | '+reading.minutes+' min',tile,'sx-caption');
+    make('small',reading.valued+'/'+reading.sessions+' valued | '+reading.costed+'/'+reading.sessions+' with value and cost',tile,'sx-caption');
+   }
+   make('p','Manual journal estimates only. Missing values are unknown; not realised profit or competition evidence.',summary,'sx-caption');
+   if(['active','ending'].includes(context.phase)&&context.event.confirmed===true)make('p',personal.daily===null?'Today: no daily reward record yet':'Today: '+personal.daily+'/8 rewards recorded',summary,'sx-caption');
+   make('p','Full reward days: '+personal.fullDays+'/'+personal.recordedDays+' recorded days (missing days unknown)',summary,'sx-caption');
    button('Quick log session',summary,()=>{if(!current())return;show('rewards');views.get('rewards')?.dispatchEvent(new Event('fs:ct-open-session'))}).style.cssText='width:100%;min-height:44px';
+   const mapShortcut=make('div',null,summary,'sx-card');make('strong','Recorded map performance',mapShortcut);
+   if(personal.best){make('p',personal.best.map+' | '+format(personal.best.hourly)+'/valued hour',mapShortcut);make('small','Highest recorded gross rate among maps with at least 3 valued sessions; '+personal.best.valued+'/'+personal.best.sessions+' valued. Not a prediction.',mapShortcut,'sx-caption');}
+   else make('p',personal.mapCount?personal.mapCount+' recorded maps; at least 3 valued sessions on one map needed for a rate highlight.':'No recorded maps yet.',mapShortcut,'sx-caption');
+   button('Compare maps',mapShortcut,()=>{if(!overviewFresh())return;show('rewards');if(current()&&selected==='rewards')views.get('rewards')?.dispatchEvent(new Event('fs:ct-open-map-performance'))}).style.cssText='width:100%;min-height:44px';
    const goalShortcut=make('div',null,section,'sx-card');make('h4','Personal targets & season review',goalShortcut).style.margin='0';
-   button('Open goals & review',goalShortcut,()=>show('goals')).style.cssText='width:100%;min-height:44px';
+   make('p',personal.targets.length?personal.met+'/'+personal.targets.length+' targets reached':'No personal targets configured',goalShortcut,'sx-caption');
+   for(const target of personal.targets.filter(row=>!row.met)){
+    const line=make('div',null,goalShortcut,'sx-row');make('span',target.label,line);make('strong',(target.target-target.done)+' remaining',line);
+    const progress=make('progress',null,goalShortcut);progress.max=100;progress.value=target.percent;progress.setAttribute('aria-label',target.label+' goal progress');progress.style.cssText='width:100%;accent-color:#4ade80';
+   }
+   button('Open goals & review',goalShortcut,()=>{if(overviewFresh())show('goals')}).style.cssText='width:100%;min-height:44px';
    const prep=make('details',null,section,'sx-card');const prepTitle=make('summary','Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total,prep);prep.open=false;
    drawPriorities();
    renderChristmasChecklist(prep,()=>current()&&selected==='overview'&&prep.isConnected,()=>{m.prep=fsChristmasOverviewData(member,year).prep;prepTitle.textContent='Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total;drawPriorities()});
-   make('p','Personal records stay local unless you explicitly share event progress. Live competition scoring and map highlighting are not enabled.',section,'sx-caption');
+   const extras=make('details',null,section,'sx-card');make('summary','Advent, challenges, achievements & prizes',extras);
+   renderChristmasAdvent(extras,year,overviewFresh,show);
+   renderChristmasFactionChallenge(extras,member,fsSeasonalContext(),overviewFresh,show);
+   renderChristmasAchievements(extras,m,member,year);
+   renderChristmasPrizeDraft(extras,year,member,overviewFresh);
+   make('p','Personal records stay local unless you explicitly share event progress. Live competition scoring is not enabled. Visible-loot radar is a manual preview; 2026 compatibility is unverified.',section,'sx-caption');
   }
  }
- for(const [key,label] of fsChristmasViews){if(key==='leadership'&&!fsEventLeadership(verified))continue;const b=button(label,nav,()=>show(key));b.dataset.tab=key;b.style.cssText='min-height:44px;white-space:normal'}
+ for(const [key,label] of fsChristmasViews){if(key==='leadership'&&!fsEventLeadership(verified))continue;const b=button(label,nav,()=>show(key));b.dataset.tab=key;b.style.cssText='min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:6px'}
  host.addEventListener('fs:ct-overview-refresh',()=>{if(selected==='overview'&&current())show('overview')});
  show(pref.view);
 }
@@ -11531,7 +13298,8 @@ const fsChristmasChallenges=Object.freeze([
  {id:'christmas_presents',label:'Presents found',rule:'One point per verified map present collected.'},
  {id:'christmas_chests',label:'Chests opened',rule:'One point per verified successful chest opening.'},
  {id:'christmas_coupons',label:'Prize coupons earned',rule:'One point per verified coupon earned, not redeemed.'},
- {id:'christmas_bucks',label:'Christmas Bucks earned',rule:'One point per verified Buck earned, excluding existing balance.'}
+ {id:'christmas_bucks',label:'Christmas Bucks earned',rule:'One point per verified Buck earned, excluding existing balance.'},
+ {id:'christmas_earnings',label:'Christmas loot earnings',rule:'Verified newly received tradeable items valued using one fixed shared price catalogue. No purchases, manual claims, or unpriced items treated as zero.'}
 ]);
 function fsChristmasSplit(total){
  if(!Number.isSafeInteger(total)||total<0)return null;
@@ -11617,6 +13385,66 @@ function renderChristmasCompetitionPlanner(parent,me,fresh,canManage){
  draw();
 }
 // END CHRISTMAS COMPETITION PLANNER
+// BEGIN CHRISTMAS EARNINGS PREVIEW
+// Pure demonstration model. Not connected to live evidence, enrolment, or payouts.
+function fsCtEarningsPreview(input){
+ if(!input||!Array.isArray(input.roster)||input.roster.length>100||!Array.isArray(input.events)||input.events.length>10000||!Array.isArray(input.prices)||input.prices.length>3000||!Number.isSafeInteger(input.from)||!Number.isSafeInteger(input.to)||input.from>=input.to||typeof input.priceVersion!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(input.priceVersion))return null;
+ const roster=new Map(),prices=new Map(),events=new Map();
+ for(const member of input.roster){
+  if(!Number.isSafeInteger(member?.id)||member.id<=0||roster.has(member.id)||typeof member.eligible!=='boolean'||typeof member.consent!=='boolean'||typeof member.complete!=='boolean')return null;
+  roster.set(member.id,{id:member.id,eligible:member.eligible,consent:member.consent,complete:member.complete,value:0,unknown:0,events:0});
+ }
+ for(const p of input.prices){
+  if(!Number.isSafeInteger(p?.id)||p.id<=0||prices.has(p.id)||!Number.isSafeInteger(p.price)||p.price<=0)return null;
+  prices.set(p.id,p.price);
+ }
+ for(const event of input.events){
+  if(typeof event?.id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(event.id)||!roster.has(event.member)||!Number.isSafeInteger(event.at)||event.at<input.from||event.at>=input.to||event.source!=='fixture'||!['reward','excluded'].includes(event.kind)||!Array.isArray(event.items)||event.items.length>50)return null;
+  const items=[],seen=new Set();
+  for(const item of event.items){
+   if(!Number.isSafeInteger(item?.id)||item.id<=0||seen.has(item.id)||!Number.isSafeInteger(item.quantity)||item.quantity<=0||item.quantity>100000)return null;
+   seen.add(item.id);items.push({id:item.id,quantity:item.quantity});
+  }
+  items.sort((a,b)=>a.id-b.id);
+  const row={id:event.id,member:event.member,at:event.at,kind:event.kind,items};
+  const old=events.get(row.id);
+  if(old&&JSON.stringify(old)!==JSON.stringify(row))return null;
+  events.set(row.id,row);
+ }
+ for(const e of events.values()){
+  const m=roster.get(e.member);
+  if(!m.eligible||!m.consent||e.kind!=='reward')continue;
+  m.events++;
+  if(!e.items.length)m.unknown++;
+  for(const item of e.items){
+   const price=prices.get(item.id),subtotal=price*item.quantity;
+   if(!Number.isSafeInteger(subtotal)||!Number.isSafeInteger(m.value+subtotal)){m.unknown++;continue;}
+   m.value+=subtotal;
+  }
+ }
+ const rows=[...roster.values()].map(m=>{
+  const status=!m.eligible?'ineligible':!m.consent?'not-enrolled':!m.complete||m.unknown?'incomplete':'complete';
+  return {id:m.id,status,value:status==='complete'?m.value:status==='incomplete'&&m.value>0?m.value:null,unknown:status==='incomplete'?m.unknown:null,events:m.eligible&&m.consent?m.events:null,rank:null};
+ });
+ const ranked=rows.filter(r=>r.status==='complete').sort((a,b)=>b.value-a.value||a.id-b.id);
+ for(let i=0;i<ranked.length;i++)ranked[i].rank=i&&ranked[i].value===ranked[i-1].value?ranked[i-1].rank:i+1;
+ return {priceVersion:input.priceVersion,rows:[...ranked,...rows.filter(r=>r.status!=='complete').sort((a,b)=>a.id-b.id)]};
+}
+function renderChristmasEarningsPreview(parent){
+ const card=make('details',null,parent,'sx-card fs-christmas-earnings-preview');make('summary','Loot earnings leaderboard (example only)',card);
+ make('p','Fictional examples, not faction members or actual earnings. A fixed common item price version is used for all entrants; no live scoring, enrolment or payments.',card,'sx-caption');
+ const base={from:1,to:100,priceVersion:'example-v1',prices:[{id:1,price:500000},{id:2,price:100000}],roster:[{id:1,eligible:true,consent:true,complete:true},{id:2,eligible:true,consent:true,complete:true},{id:3,eligible:true,consent:true,complete:false},{id:4,eligible:true,consent:false,complete:false}],events:[{id:'demo-1',member:1,at:10,source:'fixture',kind:'reward',items:[{id:1,quantity:3}]},{id:'demo-2',member:2,at:20,source:'fixture',kind:'reward',items:[{id:1,quantity:2},{id:2,quantity:1}]},{id:'demo-3',member:3,at:30,source:'fixture',kind:'reward',items:[{id:1,quantity:2},{id:3,quantity:1}]}]};
+ const result=fsCtEarningsPreview(base);
+ if(!result)return;
+ for(const row of result.rows){
+  const line=make('div',null,card,'sx-card'),top=make('div',null,line,'sx-row');
+  make('strong',(row.rank===null?'Unranked':'#'+row.rank)+' | Example '+String.fromCharCode(64+row.id),top);
+  make('strong',row.value===null?'Unknown':'$'+row.value.toLocaleString('en-GB'),top);
+  make('small',row.status==='complete'?'Complete example evidence':row.status==='incomplete'?'Partial example - not ranked':'Not enrolled - no score',line,'sx-caption');
+ }
+ make('p','Before activation: authenticated server enrolment, official reward-type evidence, verified event and war windows, fixed valuation version, complete coverage, deduplication and settlement review. Personal manual annotations never qualify.',card,'sx-caption');
+}
+// END CHRISTMAS EARNINGS PREVIEW
 // BEGIN CHRISTMAS ENROLMENT PREVIEW
 function fsChristmasConsentPreview(raw){
  const scoring=raw?.scoring===true;
@@ -11637,6 +13465,7 @@ function renderChristmasEnrolmentPreview(parent,me,fresh,canManage=false){
  card.style.cssText='display:grid;gap:8px;border:1px solid #477e70;padding:12px';
  make('h3','Christmas competitions',card).style.margin='0';
  make('strong','Preview only - enrolment closed',card,'sx-warn');
+ renderChristmasEarningsPreview(card);
  make('p','No competition is being joined or scheduled. These sample controls do not save or transmit consent.',card,'sx-caption');
  const personal=fsChristmasPersonalRead(me.id,year);
  make('div',personal?fsChristmasPersonalText(personal):'Your personal event times have not been entered.',card,'sx-caption');
@@ -16961,6 +18790,149 @@ fsUiTypography.textContent+="\n/* UI polish pass 16: settings, administration an
 fsUiTypography.textContent+="\n/* UI polish pass 17: data tables, search and filters, workspace overlays. Preserve native war geometry and report exports. */\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-table-scroll {background:#19191f!important;border:1px solid #3c3945!important;border-radius:10px!important;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:#625773 #19191f}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) {font-variant-numeric:tabular-nums}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) thead th {background:#2a2634!important;border-bottom-color:#51465f!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) tbody tr:nth-child(odd)>td {background:#19191f!important;border-bottom-color:#3c3945!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) tbody tr:nth-child(even)>td {background:#24212c!important;border-bottom-color:#3c3945!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) :is(td,th):first-child {box-shadow:1px 0 0 #51465f}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) th[aria-sort]:not([aria-sort=none]) button {background:#322744!important;border-color:#a88cf2!important;color:#e3d7ff!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) th button {min-height:44px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-filter-panel {background:#19191f!important;border-color:#3c3945!important;border-radius:12px!important;padding:12px!important;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-feature-body,.fs-ui-overlay) .fs-search-control>input {min-height:44px!important;background:#19191f!important;border:1px solid #51465f!important;border-radius:9px!important;box-sizing:border-box}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-feature-body,.fs-ui-overlay) .fs-search-control>button {min-height:44px!important;border-radius:9px!important}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-feature-body,.fs-ui-overlay) .fs-search-control>button[hidden] {display:none!important}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-feature-body,.fs-ui-overlay) .fs-search-control>.fs-control-icon {color:#cbbaff}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-filter-panel,.fs-filter-fields,.fs-filter-tools,.fs-history-toolbar,.fs-oc-filter-bar,.fs-review-filters) :is(select,input:not([type=checkbox]):not([type=radio])) {min-height:44px!important;background:#19191f!important;border-color:#51465f!important;border-radius:9px;max-width:100%;box-sizing:border-box}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-filter-tools,.fs-oc-filter-bar,.fs-review-filters) button {min-height:44px!important;white-space:normal;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-filter-tools,.fs-oc-filter-bar,.fs-review-filters) button[aria-pressed=true] {border-color:#a88cf2!important;background:#322744!important;color:#f4eeff!important}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-feature-body,.fs-ui-overlay) :is(.fs-search-control input,.fs-filter-panel select,.fs-filter-panel input):focus-visible {outline:2px solid #cbbaff;outline-offset:1px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-nav .fs-ui-overlay>.fs-ui-overlay-head {gap:12px!important;padding:9px 0 12px!important;border-bottom:1px solid #51465f;margin-bottom:12px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-nav .fs-ui-overlay>.fs-ui-overlay-head>strong {font-size:clamp(19px,4vw,25px)!important;line-height:1.25;letter-spacing:-.02em;min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-nav .fs-ui-overlay>.fs-ui-overlay-head>button {min-height:44px!important;flex:none;border-radius:9px!important}\n";
 fsUiTypography.textContent+="\n/* UI polish pass 18: embedded status bar and launcher. Colour and type only; preserve live layout, timers and festive themes. */\n#factionstaxx-root:not([data-ct-festive])>.sx-launch {background:#322744!important;border-color:#a88cf2!important;color:#f4eeff!important;box-shadow:0 2px 10px #17121c66;letter-spacing:.035em;font-weight:800}\n#factionstaxx-root>.sx-launch:focus-visible {outline:2px solid #e3d7ff!important;outline-offset:2px}\n#factionstaxx-root:not([data-ct-festive])>.sx-launch[aria-expanded=true] {background:#4a3865!important;border-color:#cbbaff!important}\n#factionstaxx-status-host:not([data-ct-festive]):not([data-ct-snow]) .sx-bar {background:#19191f!important;border-color:#494153!important}\n#factionstaxx-status-host .fs-top-cell {border-color:#494153;box-shadow:none;font-variant-numeric:tabular-nums}\n#factionstaxx-status-host .fs-top-phase {letter-spacing:-.015em}\n#factionstaxx-status-host :is(.fs-top-value,.fs-war-numbers,.fs-war-lead) {font-variant-numeric:tabular-nums;letter-spacing:0}\n#factionstaxx-status-host .fs-combat-controls>button[aria-pressed=true] {background:#322744!important;border-color:#a88cf2!important;color:#f4eeff!important}\n#factionstaxx-status-host .fs-combat-controls>button[aria-pressed=false] {background:#24232b!important;border-color:#514b60!important;color:#d8d3e2!important}\n#factionstaxx-status-host .fs-combat-controls>.fs-travel-jump:not([aria-pressed]) {background:#19362d;border-color:#477e70;color:#bbf7d0}\n#factionstaxx-status-host .fs-war-comp-rank:not([data-rank=first]) {background:#30273e;border-color:#7561aa;color:#e3d7ff}\n#factionstaxx-status-host .fs-war-comp-rank[data-rank=first] {background:#4f3d19;border-color:#eab64c;color:#ffe08a}\n#factionstaxx-status-host :is(.fs-top-cell,.fs-war-comp-rank,.fs-combat-controls>button):focus-visible {outline:2px solid #cbbaff!important;outline-offset:1px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-table-scroll :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) th button {display:inline-flex!important;align-items:center;box-sizing:border-box!important;height:44px!important;min-height:44px!important;max-height:none!important}\n";
 fsUiTypography.textContent+="\n/* UI polish pass 19: shared workspace finishing surfaces and typography. Preserve evidence, semantic colours and native layouts. */\n#factionstaxx-root[data-open=true] .sx-panel .fs-workspace-toolbar {border-bottom-color:var(--fs-polish-border,#3c3945)!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-workspace-toolbar>h3,#factionstaxx-root[data-open=true] .sx-panel .fs-workspace-toolbar>strong,#factionstaxx-root[data-open=true] .sx-panel .fs-section-heading>strong {color:var(--fs-type-title,#f5f3fa)!important;letter-spacing:-.02em!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-toolbar-actions button:not([data-state]):not([aria-pressed]) {border-radius:8px;white-space:normal;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-empty:not([data-state]):not(.fs-workspace-error) {background:var(--fs-polish-surface,#19191f)!important;border:1px dashed var(--fs-polish-border,#3c3945)!important;border-radius:12px!important;padding:16px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-empty:not([data-state]):not(.fs-workspace-error) .fs-empty-heading {color:var(--fs-type-title,#f5f3fa)!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-empty:not([data-state]):not(.fs-workspace-error) .fs-empty-heading svg {color:var(--fs-polish-accent,#cbbaff)}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-status:not([data-state=error]) {background:var(--fs-polish-surface,#19191f)!important;border-color:var(--fs-polish-border,#3c3945)!important;border-radius:12px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-status .sx-caption {line-height:1.45;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-sharing-notice:not([hidden]) {background:#24212c!important;border-color:#51465f!important;border-radius:10px!important;padding:10px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-sharing-notice button {min-height:44px!important;white-space:normal}\n#factionstaxx-root[data-open=true] .sx-panel .fs-sharing-notice[hidden] {display:none!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-reliability-notice {line-height:1.45;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-compact-context>.sx-caption {line-height:1.45;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-ui-status,.fs-empty,.fs-sharing-notice) button:focus-visible {outline:2px solid #cbbaff;outline-offset:1px}\n";
+// BEGIN CHRISTMAS COMPACT POLISH
+fsUiTypography.textContent+=`/* Compact Christmas command centre and foreground companion. */
+#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace :is(.fs-ct-dashboard-shortcuts,.fs-seasonal-priorities,.fs-ct-personal-dashboard){border:1px solid #36584c!important;border-radius:10px!important;padding:9px!important;box-shadow:none!important}
+#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-ct-dashboard-shortcuts>div{grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr))!important;gap:6px!important}
+#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-ct-dashboard-shortcuts>div>button{min-width:0;min-height:52px!important;padding:7px 8px!important;border-radius:8px!important;line-height:1.25;overflow-wrap:anywhere}
+#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-ct-dashboard-shortcuts>div>button>strong{font-size:13px;line-height:1.3}
+#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-ct-dashboard-shortcuts>div>button>small{font-size:11px;line-height:1.35}
+#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-ct-dashboard-shortcuts>p{margin:0;line-height:1.4}
+#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-overview-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr))!important;gap:6px!important}
+#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-overview-metrics>.sx-card{min-width:0;padding:8px!important;margin:0!important;border-radius:8px!important}
+#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-overview-metrics .sx-number{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-ct-personal-dashboard>.sx-card{padding:8px!important;border-radius:8px!important}
+#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-priorities>div{padding:4px 0!important;gap:6px!important}
+#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace :is(.fs-ct-dashboard-shortcuts,.fs-seasonal-priorities,.fs-ct-personal-dashboard) button:focus-visible,#factionstaxx-root #fs-christmas-manual-overlay #fs-ct-overlay-body button:focus-visible{outline:2px solid #86efac!important;outline-offset:1px}
+#factionstaxx-root #fs-christmas-manual-overlay #fs-ct-overlay-body{scroll-padding-block:8px}
+#factionstaxx-root #fs-christmas-manual-overlay #fs-ct-overlay-body>.sx-row:first-child{gap:6px!important}
+#factionstaxx-root #fs-christmas-manual-overlay #fs-ct-overlay-body>.sx-row:first-child>button{min-height:44px!important;padding:5px 8px!important;border-radius:8px!important}
+#factionstaxx-root #fs-christmas-manual-overlay #fs-ct-overlay-body>[data-ct-overlay-daily]{padding:6px!important;margin:4px 0!important;border-radius:8px!important}
+#factionstaxx-root #fs-christmas-manual-overlay #fs-ct-overlay-body>[data-ct-overlay-daily]>summary{min-height:44px!important;padding:4px!important;line-height:1.3}
+#factionstaxx-root #fs-christmas-manual-overlay #fs-ct-overlay-body>[aria-label="Christmas overlay sections"]{gap:6px!important;margin:4px 0!important}
+#factionstaxx-root #fs-christmas-manual-overlay #fs-ct-overlay-body>[aria-label="Christmas overlay sections"]>button{min-height:44px!important;min-width:0;border-radius:8px!important;line-height:1.25;overflow-wrap:anywhere}
+@media(max-width:380px){
+ #factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-hero{padding:10px!important}
+ #factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-hero>h3{font-size:21px!important;line-height:1.25}
+ #factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-christmas-workspace :is(.fs-ct-route,.fs-ct-dashboard-shortcuts,.fs-seasonal-priorities,.fs-ct-personal-dashboard){padding:8px!important}
+ #factionstaxx-root #fs-christmas-manual-overlay #fs-ct-overlay-body>.sx-row:first-child>div{flex-basis:100%!important}
+}
+`;
+// END CHRISTMAS COMPACT POLISH
+// BEGIN CHRISTMAS GAME HELPER POLISH
+fsUiTypography.textContent+=`/* Manual helper presentation only; preserve opt-in and game state. */
+#factionstaxx-root .fs-christmas-manual .fs-ct-game-menu>button{min-height:44px!important;line-height:1.25;border-radius:8px!important}
+#factionstaxx-root .fs-christmas-manual .fs-ct-game-helper,#factionstaxx-root .fs-christmas-manual .fs-ct-game-settings{min-width:0;border:1px solid #36584c;border-radius:9px;padding:6px 8px;margin:0;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-manual .fs-ct-game-helper>summary,#factionstaxx-root .fs-christmas-manual .fs-ct-game-settings>summary{font-weight:700;line-height:1.35;min-height:44px;align-content:center;padding:4px!important}
+#factionstaxx-root .fs-christmas-manual .fs-ct-game-helper[open]>summary,#factionstaxx-root .fs-christmas-manual .fs-ct-game-settings[open]>summary{border-bottom:1px solid #36584c;margin-bottom:6px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-game-helper>p.sx-caption,#factionstaxx-root .fs-christmas-manual .fs-ct-game-settings>p.sx-caption{line-height:1.45;margin:5px 0 8px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-game-helper :is(input:not([type=checkbox]),select){min-width:0;max-width:100%;box-sizing:border-box;min-height:44px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-game-helper button{min-height:44px!important;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+#factionstaxx-root .fs-christmas-manual .fs-ct-game-helper>div[role=status]{margin:6px 0!important;min-width:0;overflow-wrap:anywhere}
+#factionstaxx-root .fs-christmas-manual .fs-ct-game-helper>div.sx-card[role=status]:empty{padding:0!important;margin:0!important;border:0!important;min-height:0}
+#factionstaxx-root .fs-christmas-manual .fs-ct-game-helper>div.sx-card[role=status]:not(:empty){padding:8px!important;border-radius:8px!important;border-color:#36584c!important}
+#factionstaxx-root .fs-christmas-manual .fs-ct-word-helper>button{width:calc(50% - 4px);margin:4px 2px;vertical-align:top}
+#factionstaxx-root .fs-christmas-manual .fs-ct-word-helper>details{padding:0 4px;border:1px solid #36584c;border-radius:7px;margin:4px 0}
+#factionstaxx-root .fs-christmas-manual .fs-ct-word-helper>details>summary{font-size:12px;line-height:1.35}
+#factionstaxx-root .fs-christmas-manual .fs-ct-garland-grid{gap:3px!important}
+#factionstaxx-root .fs-christmas-manual .fs-ct-garland-grid>select{padding:0!important;font-size:clamp(12px,3.5vw,14px)!important;text-align:center}
+#factionstaxx-root .fs-christmas-manual .fs-ct-game-settings>label{margin:0;padding:3px 2px;border-bottom:1px solid #36584c;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-manual .fs-ct-game-settings>label>input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:#4ade80}
+#factionstaxx-root .fs-christmas-manual :is(.fs-ct-game-helper,.fs-ct-game-settings) :is(button,input,select,summary):focus-visible{outline:2px solid #86efac;outline-offset:1px}
+`;
+// END CHRISTMAS GAME HELPER POLISH
+// BEGIN CHRISTMAS MANUAL TOOLS POLISH
+fsUiTypography.textContent+=`/* Manual chest, key and map tools: presentation only. */
+#factionstaxx-root .fs-christmas-manual :is(.fs-ct-chest-panel,.fs-ct-key-panel,.fs-ct-location-panel){min-width:0;border:1px solid #36584c;border-radius:9px;padding:6px 8px;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-manual :is(.fs-ct-chest-panel,.fs-ct-key-panel,.fs-ct-location-panel)>summary{font-weight:700;min-height:44px;padding:4px!important;align-content:center;line-height:1.35}
+#factionstaxx-root .fs-christmas-manual :is(.fs-ct-chest-panel,.fs-ct-key-panel,.fs-ct-location-panel)[open]>summary{border-bottom:1px solid #36584c;margin-bottom:6px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-chest-panel>input{font-size:22px!important;font-weight:700;text-align:center;letter-spacing:.12em;min-height:44px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-chest-panel>.sx-status{font-weight:700;line-height:1.35;font-variant-numeric:tabular-nums;margin:6px 0}
+#factionstaxx-root .fs-christmas-manual .fs-ct-chest-clues>div{grid-template-columns:minmax(28px,auto) repeat(3,minmax(0,1fr))!important;gap:5px!important}
+#factionstaxx-root .fs-christmas-manual .fs-ct-chest-clues button{min-width:0;min-height:44px!important;border-radius:7px!important;overflow-wrap:anywhere}
+#factionstaxx-root .fs-christmas-manual .fs-ct-chest-actions>button{flex:1 1 80px;min-width:0;min-height:44px!important;white-space:normal}
+#factionstaxx-root .fs-christmas-manual .fs-ct-key-panel>.sx-row{flex-wrap:wrap;gap:4px!important;border-bottom:1px solid #36584c;padding:5px 0}
+#factionstaxx-root .fs-christmas-manual .fs-ct-key-panel>.sx-row>label{min-width:0;flex:1 1 120px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-key-panel input{width:85px!important;max-width:100%;min-height:44px;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-panel :is(.fs-ct-saved-route,.fs-ct-location-directory,.fs-ct-coordinate-catalogue,.fs-christmas-coordinate-guide){min-width:0;padding:8px!important;border:1px solid #36584c!important;border-radius:8px!important;margin:5px 0!important;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-panel :is(.fs-ct-saved-route,.fs-ct-location-directory,.fs-ct-coordinate-catalogue,.fs-christmas-coordinate-guide) .sx-card{min-width:0;padding:7px!important;border-radius:7px!important;overflow-wrap:anywhere}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-panel :is(input:not([type=checkbox]),select,textarea){min-width:0;max-width:100%;box-sizing:border-box;min-height:44px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-panel label.sx-row{flex-wrap:wrap;align-items:center;gap:6px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-panel label.sx-row>input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:#4ade80}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-panel button{min-height:44px!important;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-directory>div>.sx-card{margin:4px 0!important}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-directory>div>.sx-card>p{margin:3px 0 0}
+#factionstaxx-root .fs-christmas-manual :is(.fs-ct-chest-panel,.fs-ct-key-panel,.fs-ct-location-panel) :is(button,input,select,textarea,summary):focus-visible{outline:2px solid #86efac;outline-offset:1px}
+`;
+// END CHRISTMAS MANUAL TOOLS POLISH
+// BEGIN CHRISTMAS RADAR UI POLISH
+fsUiTypography.textContent+=`/* Christmas radar: responsive presentation of the existing manual snapshot. */
+#factionstaxx-root .fs-christmas-radar{min-width:0;box-sizing:border-box;border-radius:9px!important;padding:8px!important}
+#factionstaxx-root .fs-christmas-radar>strong{font-size:14px;line-height:1.35}
+#factionstaxx-root .fs-christmas-radar>p.sx-caption{line-height:1.4;margin:4px 0 8px}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-actions{gap:6px!important;min-width:0;margin:5px 0}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-actions>button{min-height:44px!important;min-width:0;white-space:normal;overflow-wrap:anywhere;border-radius:8px!important}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-results{min-width:0;overflow-wrap:anywhere;line-height:1.4;padding:6px 0}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-results>strong{font-size:14px;font-variant-numeric:tabular-nums}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-results>p{margin:4px 0}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-results>p.sx-good{font-weight:700;border-left:3px solid #86efac;padding:4px 6px;border-radius:4px}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-legend{grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr))!important;gap:5px!important}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-legend>div{min-width:0;font-size:12px;line-height:1.3}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-screen>div{min-width:0;min-height:44px;box-sizing:border-box;font-variant-numeric:tabular-nums}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-screen>div>strong{font-size:15px}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-screen>div>small{font-size:11px;line-height:1.25}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-results>section{gap:4px!important;padding:6px 0!important}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings{min-width:0;padding:6px 8px!important;margin:4px 0!important;border-radius:8px!important}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings>summary{font-weight:700;min-height:44px;align-content:center}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings>label{box-sizing:border-box;gap:6px!important;min-width:0}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings>label>input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:#4ade80}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings select{min-height:44px;min-width:0;max-width:100%}
+#factionstaxx-root .fs-christmas-radar :is(button,input,select,summary):focus-visible{outline:2px solid #86efac;outline-offset:1px}
+`;
+// END CHRISTMAS RADAR UI POLISH
+// BEGIN CHRISTMAS JOURNAL UI POLISH
+fsUiTypography.textContent+=`/* Personal Christmas journal and activity ledger. Presentation only. */
+#factionstaxx-root .fs-christmas-sessions{min-width:0;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-sessions :is(.fs-ct-reward-ledger,.fs-ct-session-editor,.fs-ct-map-performance,.fs-ct-session-history,.fs-ct-journal-trends,.fs-ct-journal-review,.fs-ct-journal-filters){min-width:0;border:1px solid #36584c!important;border-radius:9px!important;padding:8px!important;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-sessions :is(.fs-ct-reward-ledger,.fs-ct-session-editor,.fs-ct-map-performance,.fs-ct-session-history)>summary{font-weight:700;min-height:44px;line-height:1.35;align-content:center}
+#factionstaxx-root .fs-christmas-sessions :is(.fs-ct-reward-ledger,.fs-ct-session-editor,.fs-ct-map-performance,.fs-ct-session-history)[open]>summary{border-bottom:1px solid #36584c;margin-bottom:6px}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-journal-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr))!important;gap:6px!important}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-journal-metrics>.sx-card{min-width:0;padding:8px!important;margin:0!important;border-radius:8px!important}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-journal-metrics .sx-number{font-variant-numeric:tabular-nums;line-height:1.3;overflow-wrap:anywhere}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-journal-metrics small{line-height:1.35}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-trend-rows>div{min-width:0;padding:5px 0;border-bottom:1px solid #36584c}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-trend-rows>div>.sx-row{flex-wrap:wrap;gap:4px!important;font-variant-numeric:tabular-nums}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-trend-rows>div>.sx-row>strong{min-width:0;overflow-wrap:anywhere}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-trend-rows>div>small{line-height:1.4}
+#factionstaxx-root .fs-christmas-sessions :is(.fs-ct-reward-ledger,.fs-ct-session-editor,.fs-ct-map-performance,.fs-ct-session-history) .sx-card{min-width:0;padding:7px!important;border-radius:8px!important;overflow-wrap:anywhere}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-ledger-imports{gap:6px!important;margin:6px 0}
+#factionstaxx-root .fs-christmas-sessions :is(button,select,input:not([type=checkbox])){min-height:44px;min-width:0;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-sessions button{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+#factionstaxx-root .fs-christmas-sessions :is(button,select,input,textarea,summary):focus-visible{outline:2px solid #86efac;outline-offset:1px}
+`;
+// END CHRISTMAS JOURNAL UI POLISH
+// BEGIN CHRISTMAS COLLECTION UI POLISH
+fsUiTypography.textContent+=`/* Collection progress and personal targets: presentation only. */
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison){min-width:0;box-sizing:border-box;border-radius:9px!important;padding:8px!important}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(button,select,input:not([type=checkbox])){min-height:44px;min-width:0;box-sizing:border-box}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) button{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(.sx-row,.fs-ct-map-summary){min-width:0;flex-wrap:wrap;gap:5px!important;overflow-wrap:anywhere}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(.sx-number,.fs-ct-globe-total){font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.35}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) progress{min-height:9px;max-width:100%}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) summary{font-weight:700;min-height:44px;align-content:center;line-height:1.35}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(.fs-ct-collection-metrics,.fs-ct-budget-plan .sx-grid,.fs-ct-collection-roadmap .sx-grid){grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr))!important;gap:6px!important}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .sx-grid>.sx-card{min-width:0;padding:8px!important;margin:0!important;border-radius:8px!important;overflow-wrap:anywhere}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-collection-roadmap{padding:8px!important;border-radius:9px!important;min-width:0}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-globe-resume:not(:empty){border:1px solid #36584c;border-radius:8px;padding:6px}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-globe-resume>.sx-row>div{flex:1;min-width:0}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-map-summary>span{min-width:0;overflow-wrap:anywhere}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-map-state{font-weight:650;line-height:1.35}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) label:has(>input[type=checkbox]){min-height:44px;align-content:center}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) label>input[type=checkbox]{width:20px;height:20px;vertical-align:middle;accent-color:#4ade80}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) button[data-ornament-id]{border-radius:7px!important}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(button,input,select,summary,a):focus-visible{outline:2px solid #86efac;outline-offset:1px}
+`;
+// END CHRISTMAS COLLECTION UI POLISH
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void fsCacheStorage.init();void resumeOrRecognize();
 window.addEventListener('pagehide',()=>{fsApiHistory.flush();void fsCacheStorage.flush();});

@@ -11,7 +11,7 @@ test('workspace mounts requested section, guards callbacks and uses local data',
  const w=src.split('// BEGIN CHRISTMAS WORKSPACE')[1].split('// END CHRISTMAS WORKSPACE')[0];
  assert.ok(w.includes('selected===key'));assert.ok(w.includes('views.get(key)'));
  assert.ok(w.includes('fsSeasonalContext().event.year===year'));
- assert.ok(w.includes('verified.id===member'));
+ assert.ok(w.includes('verified?.id===member&&host.isConnected'));
  assert.ok(w.includes('renderSeasonalGlobes(section,active)'));assert.ok(w.includes('renderSeasonalSessions(section,active)'));
  // The personal workspace stays local; explicitly opted-in participation
  // and restricted leadership reporting have separate authenticated handlers.
