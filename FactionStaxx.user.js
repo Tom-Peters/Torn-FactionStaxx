@@ -4157,7 +4157,7 @@ function fsCtRouteProgressView(plan,filter='all'){
 }
 function renderChristmasSavedRoutes(parent,active,member,year){
  const key='factionstaxx-christmas-map-routes-v1:'+member+':'+year;
- const card=make('details',null,parent,'sx-card');make('summary','Saved map route planner',card);
+ const card=make('details',null,parent,'sx-card');card.classList.add('fs-ct-saved-route');make('summary','Saved map route planner',card);
  make('p','Save up to 20 maps with 20 manually entered checkpoints each. Historical coordinates must be rechecked. This is a nearest-next geometric estimate, not an optimal route, live position or obstacle-aware path. No game movement or collection.',card,'sx-caption');
  const picker=make('select',null,card);picker.setAttribute('aria-label','Saved map routes');picker.style.cssText='width:100%;min-width:0;min-height:44px';
  const field=(title,tag,max)=>{const l=make('label',title,card,'sx-field'),i=make(tag,null,l);i.maxLength=max;i.style.cssText='width:100%;box-sizing:border-box';return i;};
@@ -4246,7 +4246,7 @@ function fsCtLocationDirectory(rows,query='',category='all'){
  .sort((a,b)=>a.name.localeCompare(b.name));
 }
 function renderChristmasLocationDirectory(parent,active){
- const host=make('section',null,parent,'sx-card');
+ const host=make('section',null,parent,'sx-card');host.classList.add('fs-ct-location-directory');
  make('strong','Historical location directory',host);
  make('p','Official map references only; source year not verified. None of these locations is confirmed for 2026. Search or use as a reference, then independently check Torn before entering a saved checkpoint.',host,'sx-caption');
  const search=make('input',null,host);search.type='search';search.maxLength=80;search.placeholder='Search name or coordinates';search.setAttribute('aria-label','Search historical locations');
@@ -4339,7 +4339,7 @@ function fsCtCatalogueReviewView(data,now,query='',filter='all'){
 }
 function renderChristmasCoordinateCatalogue(parent,active,member,year){
  const key='factionstaxx-christmas-coordinate-catalogue-v1:'+member+':'+year;
- const card=make('details',null,parent,'sx-card');make('summary','Coordinate catalogue import (preview)',card);
+ const card=make('details',null,parent,'sx-card');card.classList.add('fs-ct-coordinate-catalogue');make('summary','Coordinate catalogue import (preview)',card);
  make('p','Paste structured location references from a source you are allowed to use. All imported records remain unverified, even if their input claims verification. No automatic source fetch, map lookup, route import or game movement. Source labels are self-reported, not authenticated.',card,'sx-caption');
  const input=make('textarea',null,card);input.rows=5;input.maxLength=150000;input.setAttribute('aria-label','Coordinate catalogue JSON');input.style.cssText='width:100%;box-sizing:border-box';
  const note=make('p',null,card,'sx-caption');note.setAttribute('role','status');
@@ -4484,11 +4484,11 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const gameCount=make('strong','Mini-game helpers',gameHeader);
  const gameNav=make('div',null,nav);gameNav.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:4px';
  const gameEmpty=make('p','No optional helpers enabled. Configure only after checking current rules.',nav,'sx-caption');
- const chest=make('details',null,card);chest.open=true;make('summary','Combination chest calculator',chest);
+ const chest=make('details',null,card);chest.classList.add('fs-ct-chest-panel');chest.open=true;make('summary','Combination chest calculator',chest);
  const member=verified.id,year=fsSeasonalContext().event.year,state=fsChristmasScratchpad(member,year);
  const active=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
  const history=state.history;const guess=make('input',null,chest);guess.type='text';guess.inputMode='numeric';guess.maxLength=3;guess.placeholder='Your actual guess';guess.setAttribute('aria-label','Three distinct digits guessed');guess.style.width='100%';
- const colours=make('div',null,chest);colours.style.cssText='display:grid;gap:5px;margin:6px 0';
+ const colours=make('div',null,chest);colours.classList.add('fs-ct-chest-clues');colours.style.cssText='display:grid;gap:5px;margin:6px 0';
  const selects=[],clueButtons=[],digitLabels=[];
  const clueOptions=[['G','Correct','#166534'],['O','Misplaced','#92400e'],['R','Absent','#991b1b']];
  for(let i=0;i<3;i++){
@@ -4515,7 +4515,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  guess.oninput=rememberDraft;for(const select of selects)select.onchange=rememberDraft;
  restoreDraft();
  make('p','Clues and unfinished entries survive switching between this panel and the CT overlay on the same page. A page reload clears them. Choose New chest when moving to a different chest.',chest,'sx-caption');
- const controls=make('div',null,chest);controls.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
+ const controls=make('div',null,chest);controls.classList.add('fs-ct-chest-actions');controls.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
  const status=make('p',null,chest,'sx-status');status.setAttribute('role','status');
  chest.insertBefore(status,guess);
  const suggestion=button('Use suggested digits in calculator',chest,e=>{
@@ -4550,12 +4550,12 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
   add.disabled=history.length>=4||solved;undo.disabled=!history.length;
  }
  draw();
- const keys=make('details',null,card);make('summary','Key matching (manual)',keys);
+ const keys=make('details',null,card);keys.classList.add('fs-ct-key-panel');make('summary','Key matching (manual)',keys);
  for(const name of ['Bronze','Silver','Gold']){
   const line=make('div',null,keys,'sx-row'),label=make('label',name+' keys',line),input=make('input',null,label);input.type='number';input.min='0';input.max='999999';input.step='1';input.inputMode='numeric';input.style.cssText='width:85px;margin-left:4px';
   input.value=state.keys[name];const value=make('small',fsChristmasKeyStatus(input.value),line,'sx-caption');input.oninput=()=>{if(active()){state.keys[name]=input.value;value.textContent=fsChristmasKeyStatus(input.value)}};
  }
- const locations=make('details',null,card);locations.dataset.ctToolDestination='locations';make('summary','Historical game locations',locations);
+ const locations=make('details',null,card);locations.classList.add('fs-ct-location-panel');locations.dataset.ctToolDestination='locations';make('summary','Historical game locations',locations);
  make('p','Official Christmas Town map only; coordinates may change in 2026. Walk manually.',locations,'sx-caption');
  renderChristmasSavedRoutes(locations,active,member,year);
  renderChristmasLocationDirectory(locations,active);
@@ -18839,6 +18839,30 @@ fsUiTypography.textContent+=`/* Manual helper presentation only; preserve opt-in
 #factionstaxx-root .fs-christmas-manual :is(.fs-ct-game-helper,.fs-ct-game-settings) :is(button,input,select,summary):focus-visible{outline:2px solid #86efac;outline-offset:1px}
 `;
 // END CHRISTMAS GAME HELPER POLISH
+// BEGIN CHRISTMAS MANUAL TOOLS POLISH
+fsUiTypography.textContent+=`/* Manual chest, key and map tools: presentation only. */
+#factionstaxx-root .fs-christmas-manual :is(.fs-ct-chest-panel,.fs-ct-key-panel,.fs-ct-location-panel){min-width:0;border:1px solid #36584c;border-radius:9px;padding:6px 8px;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-manual :is(.fs-ct-chest-panel,.fs-ct-key-panel,.fs-ct-location-panel)>summary{font-weight:700;min-height:44px;padding:4px!important;align-content:center;line-height:1.35}
+#factionstaxx-root .fs-christmas-manual :is(.fs-ct-chest-panel,.fs-ct-key-panel,.fs-ct-location-panel)[open]>summary{border-bottom:1px solid #36584c;margin-bottom:6px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-chest-panel>input{font-size:22px!important;font-weight:700;text-align:center;letter-spacing:.12em;min-height:44px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-chest-panel>.sx-status{font-weight:700;line-height:1.35;font-variant-numeric:tabular-nums;margin:6px 0}
+#factionstaxx-root .fs-christmas-manual .fs-ct-chest-clues>div{grid-template-columns:minmax(28px,auto) repeat(3,minmax(0,1fr))!important;gap:5px!important}
+#factionstaxx-root .fs-christmas-manual .fs-ct-chest-clues button{min-width:0;min-height:44px!important;border-radius:7px!important;overflow-wrap:anywhere}
+#factionstaxx-root .fs-christmas-manual .fs-ct-chest-actions>button{flex:1 1 80px;min-width:0;min-height:44px!important;white-space:normal}
+#factionstaxx-root .fs-christmas-manual .fs-ct-key-panel>.sx-row{flex-wrap:wrap;gap:4px!important;border-bottom:1px solid #36584c;padding:5px 0}
+#factionstaxx-root .fs-christmas-manual .fs-ct-key-panel>.sx-row>label{min-width:0;flex:1 1 120px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-key-panel input{width:85px!important;max-width:100%;min-height:44px;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-panel :is(.fs-ct-saved-route,.fs-ct-location-directory,.fs-ct-coordinate-catalogue,.fs-christmas-coordinate-guide){min-width:0;padding:8px!important;border:1px solid #36584c!important;border-radius:8px!important;margin:5px 0!important;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-panel :is(.fs-ct-saved-route,.fs-ct-location-directory,.fs-ct-coordinate-catalogue,.fs-christmas-coordinate-guide) .sx-card{min-width:0;padding:7px!important;border-radius:7px!important;overflow-wrap:anywhere}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-panel :is(input:not([type=checkbox]),select,textarea){min-width:0;max-width:100%;box-sizing:border-box;min-height:44px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-panel label.sx-row{flex-wrap:wrap;align-items:center;gap:6px}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-panel label.sx-row>input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:#4ade80}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-panel button{min-height:44px!important;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-directory>div>.sx-card{margin:4px 0!important}
+#factionstaxx-root .fs-christmas-manual .fs-ct-location-directory>div>.sx-card>p{margin:3px 0 0}
+#factionstaxx-root .fs-christmas-manual :is(.fs-ct-chest-panel,.fs-ct-key-panel,.fs-ct-location-panel) :is(button,input,select,textarea,summary):focus-visible{outline:2px solid #86efac;outline-offset:1px}
+`;
+// END CHRISTMAS MANUAL TOOLS POLISH
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void fsCacheStorage.init();void resumeOrRecognize();
 window.addEventListener('pagehide',()=>{fsApiHistory.flush();void fsCacheStorage.flush();});
