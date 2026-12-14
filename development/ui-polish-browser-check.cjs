@@ -42,12 +42,25 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await settings.locator('#fs-account-title').textContent(),'Settings');
     const jump=settings.locator('.fs-settings-jump');
     assert.equal(await jump.evaluate(n=>getComputedStyle(n).display),'grid');
-    assert.equal(await jump.getByRole('button',{name:'Dashboard',exact:true}).isVisible(),false);
+    assert.equal(await jump.getByRole('button').count(),6);
+    assert.equal(await jump.getByRole('button',{name:'Account & connection',exact:true}).getAttribute('aria-current'),'page');
     const display=page.locator('#fs-motion-setting').locator('xpath=ancestor::section[1]');
     assert.equal(await display.evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
     assert.equal(await display.evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
-    assert(await jump.getByRole('button',{name:'Display',exact:true}).evaluate(n=>n.getBoundingClientRect().height>=44));
-    await jump.getByRole('button',{name:'Display',exact:true}).click();
+    assert.equal(await display.isVisible(),false);
+    assert(await jump.getByRole('button',{name:'Appearance & display',exact:true}).evaluate(n=>n.getBoundingClientRect().height>=44));
+    await jump.getByRole('button',{name:'Appearance & display',exact:true}).click();
+    assert(await display.isVisible());
+    assert.equal(await jump.getByRole('button',{name:'Appearance & display',exact:true}).getAttribute('aria-current'),'page');
+    assert.equal(await settings.getByText('Dashboard preferences',{exact:true}).isVisible(),false);
+    assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),false);
+    await jump.getByRole('button',{name:'Privacy & data sharing',exact:true}).click();
+    assert.equal(await display.isVisible(),false);
+    assert.equal(await settings.getByRole('heading',{name:'Data sharing',exact:true}).isVisible(),false);
+    assert.equal(await settings.getByRole('heading',{name:'Organised crime CPR',exact:true}).isVisible(),true);
+    await jump.getByRole('button',{name:'Account & connection',exact:true}).click();
+    assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),true);
+    await jump.getByRole('button',{name:'Appearance & display',exact:true}).click();
     assert(await display.isVisible());
     // Verify the actual Display switch, persisted preference and CSS isolation.
     if(width===390){
@@ -81,6 +94,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      await page.addScriptTag({content:src});
      await page.locator('#factionstaxx-root .sx-launch').click();
      if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
+     await jump.getByRole('button',{name:'Appearance & display',exact:true}).click();
      await motion.waitFor({state:'visible'});
      assert.equal(await motion.isChecked(),false);
      assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-factionstaxx-motion-off')),true);
