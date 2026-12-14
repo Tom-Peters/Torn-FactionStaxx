@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.93
+// @version      0.7.94
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.94: Surface shared medical collection diagnostics and validate stock evidence.
 // Release 0.7.93: Add shared FFScouter collection diagnostics to leadership API health.
 // Release 0.7.92: Recover PDA account verification from stalled browser API coordination; retain rate limits.
 // Release 0.7.91: Consolidate demand-driven shared combat, travel, competition and market data on 0.7.90 UI.
@@ -143,7 +144,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.93';
+const fsVersion='0.7.94';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -5992,6 +5993,8 @@ async function fsReadBackgroundSections(auth,sections){
 function fsSharedMedicalStock(overview,now=Date.now()){
  const at=overview?.at,summary=overview?.summary;
  if(!Number.isSafeInteger(at)||at<=0||at>now||now-at>1200000||!summary)return null;
+ const evidence=overview.stockEvidence;
+ if(evidence!==undefined&&(!evidence||!['fresh','partial'].includes(evidence.state)||evidence.at!==at))return null;
  const rows=[...(Array.isArray(summary.medicalStock)?summary.medicalStock:[]),...(Array.isArray(summary.bloodStock)?summary.bloodStock:[]),...(Array.isArray(summary.supply)?summary.supply:[])];
  const stock=new Map(rows.map(r=>[r.name,r.stock]));
  if(!FS_WAR_MEDICAL_NAMES.every(n=>Number.isSafeInteger(stock.get(n))&&stock.get(n)>=0))return null;
@@ -6073,6 +6076,24 @@ function fsMedicalPlan(totals,members,perMember=10){
  const coverage=FS_WAR_BLOOD_TYPES.map(t=>({type:t,members:members.filter(m=>m.bloodType===t&&m.iv===true).length,stock:supply[t],target:demand[t],allocated:demand[t]-cap.get('p'+t).get('z'),missing:cap.get('p'+t).get('z'),donors:FS_WAR_BLOOD_TYPES.map(d=>({type:d,quantity:cap.get('p'+t).get('d'+d)||0})).filter(d=>d.quantity>0)}));
  return {filled,required:Object.values(demand).reduce((a,b)=>a+b,0),coverage,shortages:coverage.filter(r=>r.missing>0).map(({type,missing})=>({type,missing}))};
 }
+// Additive CoreStaxx diagnostics: never infer a provider failure from a lease.
+function fsMedicalCollectionView(overview,now=Date.now()){
+ const date=v=>Number.isSafeInteger(v)&&v>0&&v<=now?v:null;
+ const count=v=>Number.isSafeInteger(v)&&v>=0?v:null;
+ const e=overview?.stockEvidence,c=overview?.collection,b=c?.budget;
+ const supported=!!e&&typeof e==='object';
+ const at=date(e?.at??overview?.at);
+ const state=!supported?'unsupported':!['fresh','partial','stale','invalid','unavailable'].includes(e.state)?'unavailable':['fresh','partial'].includes(e.state)?at===null?'invalid':now-at>1200000?'stale':e.state:e.state;
+ const outcomes={'snapshot-recorded':'Snapshot recorded','partial-snapshot':'Partial stock recorded','local-rate-limit':'Local API limit','provider-rate-limit':'Torn rate limit','provider-failure':'Provider response failed','invalid-inventory':'Invalid stock response','faction-mismatch':'Faction verification mismatch','superseded':'Newer snapshot retained','unclassified-failure':'Unclassified collection failure','budget-deferred':'Deferred to protect API budget','partial-rate-limited':'Partial stock; rate limited'};
+ const states={'snapshot-recorded':'Snapshot recorded','pending-or-unconfirmed':'Pending or unconfirmed','unconfirmed':'Unconfirmed attempt','not-recorded':'No attempt recorded','invalid':'Invalid attempt evidence','unavailable':'Attempt unavailable'};
+ const attemptAt=date(c?.lastAttemptAt);
+ const attempt=attemptAt!==null&&Object.hasOwn(outcomes,c?.outcome)?outcomes[c.outcome]:Object.hasOwn(states,c?.attemptState)?states[c.attemptState]:'Unknown';
+ const budget=['disabled','unavailable','available','background-limit','cooldown'].includes(b?.state)?b.state:'unavailable';
+ const used=count(b?.used),limit=count(b?.backgroundLimit),budgetAt=date(b?.observedAt);
+ const retryAt=attemptAt!==null&&Number.isSafeInteger(c?.retryEligibleAt)&&c.retryEligibleAt===attemptAt+300000?c.retryEligibleAt:null;
+ const unknown=state==='partial'&&Array.isArray(e?.unknown)?[...new Set(e.unknown.filter(n=>typeof n==='string'&&n.length>0&&n.length<=80))].slice(0,40):[];
+ return {state,at,attempt,attemptAt,retryAt,budget,budgetAt,used:budgetAt!==null&&used!==null&&limit>0?used:null,limit:budgetAt!==null&&limit>0?limit:null,unknown};
+}
 function fsRenderWarMedical(host,player,warId,live){
  const auth=session?.token,authorized=()=>live()&&session?.token===auth&&canViewWarMedical(verified);
  if(!authorized())return;
@@ -6087,6 +6108,18 @@ function fsRenderWarMedical(host,player,warId,live){
   if(!authorized()||!section.isConnected)return;output.replaceChildren();reload.disabled=!!c.pending;
   if(!c.data){status.textContent=c.error||'Stock not yet verified. Open this panel and check the armoury.';return;}
   const {members,overview}=c.data,totals=fsSharedMedicalStock(overview),policy={...FS_MEDICAL_DEFAULTS,...overview?.policy};status.textContent=(totals?'CoreStaxx stock checked '+fsWarLocalTime(overview.at):'Waiting for verified CoreStaxx stock')+' \u00b7 '+c.error;
+  const diagnostic=fsMedicalCollectionView(overview);
+  const health=make('section',null,output,'sx-card');make('h4','Shared stock collection',health);
+  const labels={fresh:'Verified stock',partial:'Partial stock',stale:'Stock expired',invalid:'Invalid stock evidence',unavailable:'Stock unavailable',unsupported:'Older CoreStaxx response'};
+  make('strong',labels[diagnostic.state],health,diagnostic.state==='fresh'?'sx-good':diagnostic.state==='unsupported'?'sx-caption':'sx-warn');
+  make('p',diagnostic.at===null?'Stock observation unknown':'Stock observed '+fsWarLocalTime(diagnostic.at),health,'sx-caption');
+  if(diagnostic.state!=='unsupported'){
+   make('p','Last collection: '+diagnostic.attempt+(diagnostic.attemptAt===null?'':' | '+fsWarLocalTime(diagnostic.attemptAt)),health,'sx-caption');
+   const budgetLabels={disabled:'Disabled',unavailable:'Unknown',available:'Available', 'background-limit':'Background limit reached',cooldown:'Cooldown'};
+   make('p','Shared API budget: '+budgetLabels[diagnostic.budget]+(diagnostic.used===null?'':' | '+diagnostic.used+' / '+diagnostic.limit+' background reservations')+(diagnostic.budgetAt===null?'':' | observed '+fsWarLocalTime(diagnostic.budgetAt)),health,'sx-caption');
+   if(diagnostic.retryAt!==null)make('p','Retry lease eligible '+fsWarLocalTime(diagnostic.retryAt)+'; actual refresh depends on budget and schedule.',health,'sx-caption');
+   if(diagnostic.unknown.length)make('p','Not verified: '+diagnostic.unknown.join(', '),health,'sx-warn');
+  }else make('p','Detailed collection diagnostics require the updated backend. Existing verified stock remains compatible.',health,'sx-caption');
   const settings=make('details',null,output,'fs-war-prep-fold');make('summary','War supplies targets and alerts',settings);
   const fields={};for(const [label,key] of FS_MEDICAL_TARGET_FIELDS){const row=make('label',label+(['trainingDays','stackingDays','refillDays'].includes(key)?'':key==='blood'?' per eligible member':' per member'),settings,'sx-row');const input=make('input',null,row);input.type='number';input.min='0';input.max='1000';input.value=String(policy[key]);fields[key]=input;}
   const label=make('label','Discord shortage notifications',settings,'sx-row'),notify=make('input',null,label);notify.type='checkbox';notify.checked=policy.notify;
