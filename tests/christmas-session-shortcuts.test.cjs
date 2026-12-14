@@ -100,3 +100,21 @@ test('ledger imports and filter precede activity records using existing guarded 
  assert.ok(card.children.indexOf('filter')<card.children.indexOf('list'));
  assert.ok(imports.children.join(',')==='latest,older');
 });
+
+test('collection styling remains scoped to seasonal collection and goals surfaces',()=>{
+ const block=src.split('// BEGIN CHRISTMAS COLLECTION UI POLISH')[1].split('// END CHRISTMAS COLLECTION UI POLISH')[0];
+ const css=block.slice(block.indexOf('`')+1,block.lastIndexOf('`'));
+ for(const line of css.split('\n').filter(x=>x.startsWith('#')))assert.ok(line.startsWith('#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison)'));
+ assert.doesNotMatch(css,/[{;]\s*(?:display|visibility|pointer-events|position|z-index|animation|background|color|opacity)\s*:/);
+ assert.ok(css.includes('repeat(auto-fit,minmax(min(100%,115px),1fr))'));
+ assert.ok(css.includes('min-height:44px'));
+ assert.ok(css.includes(':focus-visible'));
+ assert.doesNotMatch(block,/\b(?:fetch|v3|setInterval|setTimeout|localStorage|dispatchEvent)\s*\(/);
+});
+test('collection presentation hooks preserve manual ownership, budget and goal models',()=>{
+ for(const [variable,name] of [['stats','globe-total'],['resume','globe-resume'],['metrics','collection-metrics'],['plan','budget-plan'],['roadmap','collection-roadmap'],['card','personal-goals'],['review','season-review'],['compare','season-comparison']])assert.ok(src.includes(variable+".classList.add('fs-ct-"+name+"')"));
+ assert.ok(src.includes('marking ownership does not deduct Bucks'));
+ assert.ok(src.includes("fsChristmasCollectionRoadmap(state,fsGlobeSummary(ownedGlobes),goals.targets)"));
+ assert.ok(src.includes("Missing days are unknown, not failed."));
+ assert.ok(src.includes("Collection carries across event years."));
+});
