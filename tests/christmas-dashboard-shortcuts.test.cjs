@@ -56,3 +56,45 @@ test('missing details summary falls back to section focus and still reveals the 
  const {root,node,calls}=fixture({summary:false});assert.equal(reveal(root,'locations'),true);assert.equal(node.open,true);assert.equal(root.tabIndex,-1);
  assert.deepEqual(calls.slice(-2),[['section focus',{preventScroll:true}],['detail scroll',{block:'nearest',inline:'nearest',behavior:'instant'}]]);
 });
+
+const disclosureModel=new Function(section+'\nreturn {capture:fsCtToolDisclosureState,restore:fsCtRestoreToolDisclosures};')();
+function disclosureFixture(states={locations:true,games:false,radar:true}){
+ const nodes=Object.fromEntries(Object.entries(states).map(([key,open])=>[key,{isConnected:true,tagName:'DETAILS',hidden:false,open}]));
+ const root={isConnected:true,hidden:false,querySelector:selector=>nodes[selector.match(/"([^"]+)"/)?.[1]]||null};
+ return {root,nodes};
+}
+test('only known visible tool disclosures are remembered and restored after rebuild',()=>{
+ const first=disclosureFixture({locations:true,games:false,radar:true,other:true});
+ assert.deepEqual(disclosureModel.capture(first.root),['locations','radar']);
+ const rebuilt=disclosureFixture({locations:false,games:true,radar:false,other:true});
+ disclosureModel.restore(rebuilt.root,disclosureModel.capture(first.root));
+ assert.equal(rebuilt.nodes.locations.open,true);
+ assert.equal(rebuilt.nodes.games.open,false);
+ assert.equal(rebuilt.nodes.radar.open,true);
+ assert.equal(rebuilt.nodes.other.open,true);
+});
+test('disconnected or hidden disclosure nodes are not captured or restored',()=>{
+ const {root,nodes}=disclosureFixture();
+ nodes.locations.hidden=true;nodes.radar.isConnected=false;
+ assert.deepEqual(disclosureModel.capture(root),[]);
+ disclosureModel.restore(root,['games','unknown']);
+ assert.equal(nodes.locations.open,true);assert.equal(nodes.radar.open,true);assert.equal(nodes.games.open,true);
+ root.hidden=true;assert.deepEqual(disclosureModel.capture(root),[]);
+ disclosureModel.restore(root,[]);assert.equal(nodes.games.open,true);
+ assert.deepEqual(disclosureModel.capture(null),[]);
+});
+test('invalid disclosure preferences reset known panels without touching unrelated controls',()=>{
+ const {root,nodes}=disclosureFixture({locations:true,games:true,radar:true,other:true});
+ disclosureModel.restore(root,{games:true});
+ for(const key of ['locations','games','radar'])assert.equal(nodes[key].open,false);
+ assert.equal(nodes.other.open,true);
+});
+test('mobile section navigation wraps, and tool view refresh preserves only disclosure state',()=>{
+ const shell=src.slice(src.indexOf('function renderSeasonalPreparation('),src.indexOf('// END CHRISTMAS WORKSPACE'));
+ assert.ok(shell.includes('repeat(auto-fit,minmax(min(100%,120px),1fr))'));
+ assert.ok(shell.includes('min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere'));
+ assert.ok(shell.includes("pref.view='overview';pref.toolsOpen=[]"));
+ assert.ok(shell.indexOf('pref.toolsOpen=fsCtToolDisclosureState(views.get(previous))')<shell.indexOf('node.hidden=id!==key'));
+ assert.ok(shell.includes("['tools','goals','sharing','leadership'].includes(key)&&previous!==key&&views.has(key)"));
+ assert.ok(shell.includes('renderChristmasManualAssistant(section,active);fsCtRestoreToolDisclosures(section,pref.toolsOpen)'));
+});
