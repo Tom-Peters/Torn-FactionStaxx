@@ -274,7 +274,7 @@ style.textContent+=`
 #factionstaxx-root .fs-ct-achievement[data-earned=true]{border-color:#d4af37;background:rgba(22,101,52,.22)}
 `;
 // END CHRISTMAS SNOW SKIN
-// BEGIN CHRISTMAS WORKSPACE SNOWFALL
+// BEGIN FESTIVE WORKSPACE SNOWFALL
 style.textContent+=`
 /* Paint only: keep native hit targets, scroll and stacking untouched. */
 @property --fs-ct-snow-progress{syntax:'<number>';inherits:false;initial-value:0}
@@ -298,7 +298,7 @@ style.textContent+=`
  #factionstaxx-status-host[data-ct-snow][data-ct-festive] .sx-bar{animation:none!important}
 }
 `;
-// END CHRISTMAS WORKSPACE SNOWFALL
+// END FESTIVE WORKSPACE SNOWFALL
 style.textContent+=`
 #factionstaxx-root .fs-reliability-notice{font-size:11px;line-height:1.35;margin:4px 2px 8px;color:#fbbf24}
 #factionstaxx-status-host .fs-api-retry-mark{font-size:10px;color:#fbbf24;white-space:nowrap}
