@@ -3438,10 +3438,10 @@ function renderChristmasVisibleRadar(parent,fresh){
  make('strong','Nearby loot radar - preview',card);
  make('p','Scan visible gifts, chests, keys and NPCs. Directions refer to the screen, not your character. Historical marker conventions; 2026 layout not yet verified.',card,'sx-caption');
  const output=make('div','No scan yet.',card,'sx-caption');output.setAttribute('role','status');
- const marks=new Set();let timer=null,style=null;
+ const marks=new Set();let timer=null,style=null,observer=null;
  const clear=(message='Scan cleared. Scan again after moving.')=>{
   for(const node of marks)node.removeAttribute('data-fs-ct-radar-mark');
-  marks.clear();style?.remove();style=null;clearTimeout(timer);timer=null;
+  observer?.disconnect();observer=null;marks.clear();style?.remove();style=null;clearTimeout(timer);timer=null;
   if(output.isConnected)output.textContent=message;
   document.removeEventListener('pointerdown',outside,true);
   document.removeEventListener('keydown',outside,true);
@@ -3508,6 +3508,9 @@ function renderChristmasVisibleRadar(parent,fresh){
   document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',outside,true);
   window.addEventListener('blur',lose);document.addEventListener('visibilitychange',lose);
   window.addEventListener('resize',lose);document.addEventListener('scroll',lose,true);
+  // Invalidate only: never rescan, read changed nodes or follow a moving player automatically.
+  observer=new MutationObserver(()=>clear('Map changed. Scan again.'));
+  observer.observe(town,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','src','transform','viewBox','x','y']});
   timer=setTimeout(()=>clear('Snapshot expired. Scan again.'),10000);
  });
  button('Clear scan',card,()=>clear()).style.minHeight='44px';
@@ -3883,6 +3886,62 @@ function fsChristmasReadGameContext(trusted){
  return recognised.length===1?recognised[0]:null;
 }
 // END CHRISTMAS GAME CONTEXT
+// BEGIN CHRISTMAS MANUAL COORDINATE GUIDE
+function fsCtCoordinate(raw){
+ if(typeof raw!=='string'||raw.length>30)return null;
+ const match=raw.trim().match(/^(-?\d{1,6})\s*,\s*(-?\d{1,6})$/);
+ return match?{x:Number(match[1]),y:Number(match[2])}:null;
+}
+function fsCtCoordinateDirection(from,to,axis,sameMap){
+ if(sameMap!==true||!['down','up'].includes(axis)||!from||!to||![from.x,from.y,to.x,to.y].every(n=>Number.isSafeInteger(n)&&Math.abs(n)<=999999))return null;
+ const dx=to.x-from.x,dy=to.y-from.y;
+ const screenY=axis==='down'?dy:-dy;
+ const horizontal=dx>0?'Right':dx<0?'Left':'',vertical=screenY>0?'Down':screenY<0?'Up':'';
+ const direction=[vertical,horizontal].filter(Boolean).join(' + ')||'Same coordinates';
+ return {dx,dy,direction,horizontal:Math.abs(dx),vertical:Math.abs(dy),gridDistance:Math.abs(dx)+Math.abs(dy)};
+}
+function fsCtCoordinateTargets(text,from,axis,sameMap){
+ if(typeof text!=='string'||text.length>2000)return null;
+ const lines=text.split('\n').map(s=>s.trim()).filter(Boolean);
+ if(!lines.length||lines.length>20)return null;
+ const rows=[],seen=new Set();
+ for(const line of lines){
+  const parts=line.split('|');
+  if(parts.length!==2||!parts[0].trim()||parts[0].trim().length>60)return null;
+  const label=parts[0].trim(),target=fsCtCoordinate(parts[1]),d=fsCtCoordinateDirection(from,target,axis,sameMap);
+  if(!d)return null;
+  const key=target.x+','+target.y;
+  if(seen.has(key))return null;
+  seen.add(key);rows.push({label,target,...d});
+ }
+ return rows.sort((a,b)=>a.gridDistance-b.gridDistance||a.label.localeCompare(b.label));
+}
+function renderChristmasCoordinateGuide(parent,active){
+ const card=make('details',null,parent,'sx-card fs-christmas-coordinate-guide');make('summary','Coordinate direction calculator',card);
+ make('p','Manually enter coordinates shown by Torn or confirmed on your current map. Nothing is read from hidden game data. Directions and grid distances are arithmetic, not walkable routes or live loot positions.',card,'sx-caption');
+ const l=make('label','Your current coordinates (x, y)',card,'sx-field'),from=make('input',null,l);from.type='text';from.maxLength=30;from.placeholder='70, 20';
+ const t=make('label','Targets (name | x, y; one per line)',card,'sx-field'),targets=make('textarea',null,t);targets.rows=4;targets.maxLength=2000;targets.placeholder='Gift | 73, 24\nChest | 68, 20';targets.style.cssText='width:100%;box-sizing:border-box';
+ const axisLabel=make('label','Confirmed map Y-axis direction',card,'sx-field'),axis=make('select',null,axisLabel);
+ for(const [value,label] of [['','Choose the map convention'],['down','Increasing Y moves down'],['up','Increasing Y moves up']]){const option=make('option',label,axis);option.value=value;}
+ const confirmLabel=make('label',null,card,'sx-row'),sameMap=make('input',null,confirmLabel);sameMap.type='checkbox';make('span','All coordinates are on the same current map',confirmLabel);
+ const result=make('div',null,card,'sx-card');result.setAttribute('role','status');
+ const clear=()=>{result.replaceChildren();make('p','Enter and confirm coordinates to calculate. Recalculate after moving.',result,'sx-caption');};
+ for(const input of [from,targets,axis,sameMap]){input.addEventListener('input',clear);input.addEventListener('change',clear);}
+ button('Calculate directions',card,e=>{
+  if(!e.isTrusted||!active())return;
+  clear();const rows=fsCtCoordinateTargets(targets.value,fsCtCoordinate(from.value),axis.value,sameMap.checked);
+  if(!rows){result.textContent='Check coordinate pairs, duplicate target positions, same-map confirmation and axis direction.';return;}
+  result.replaceChildren();make('strong','Closest by grid distance (not route length)',result);
+  for(const row of rows){
+   const line=make('div',null,result,'sx-card');make('strong',row.label+' | '+row.target.x+', '+row.target.y,line);
+   make('p',row.direction+' | '+row.horizontal+' horizontal, '+row.vertical+' vertical',line,'sx-caption');
+   make('small',row.gridDistance+' grid units; obstacles and paths unknown',line,'sx-caption');
+  }
+ }).style.minHeight='44px';
+ button('Reset coordinates',card,()=>{if(active()){from.value=targets.value=axis.value='';sameMap.checked=false;clear();}}).style.minHeight='44px';
+ clear();
+}
+// END CHRISTMAS MANUAL COORDINATE GUIDE
 function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const card=make('section',null,parent,'sx-card fs-christmas-manual');
  card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:10px';
@@ -3953,6 +4012,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  make('p','Official Christmas Town map only; coordinates may change in 2026. Walk manually.',locations,'sx-caption');
  for(const [name,x,y] of fsChristmasLocations){const row=make('div',null,locations,'sx-row');make('span',name,row);make('strong',x+', '+y,row);}
  const guide=make('a','Torn Wiki reference',locations);guide.href='https://wiki.torn.com/wiki/Christmas_Town';guide.target='_blank';guide.rel='noopener noreferrer';
+ renderChristmasCoordinateGuide(locations,active);
  const prefKey='factionstaxx-christmas-game-prefs-v1:'+member+':'+year;
  const readPrefs=()=>{try{return fsChristmasGamePrefs(JSON.parse(localStorage.getItem(prefKey)||'null'))}catch{return fsChristmasGamePrefs(null)}};
  const enabled=key=>active()&&readPrefs()[key]===true;
