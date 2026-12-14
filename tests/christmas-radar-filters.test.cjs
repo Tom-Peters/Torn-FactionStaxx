@@ -104,3 +104,24 @@ test('radar outlines and legend share category palette and use existing filtered
  assert.ok(ui.includes('Counts in nine screen regions, not a map'));
  assert.ok(ui.includes('Current screen snapshot (0 = no matching recognised markers)'));
 });
+
+test('radar polish is scoped to the companion and preserves marker palette and visibility',()=>{
+ const block=src.split('// BEGIN CHRISTMAS RADAR UI POLISH')[1].split('// END CHRISTMAS RADAR UI POLISH')[0];
+ const css=block.slice(block.indexOf('`')+1,block.lastIndexOf('`'));
+ for(const line of css.split('\n').filter(x=>x.startsWith('#')))assert.ok(line.startsWith('#factionstaxx-root .fs-christmas-radar'));
+ assert.doesNotMatch(css,/[{;]\s*(?:display|visibility|pointer-events|position|z-index|animation|background|color|opacity)\s*:/);
+ assert.ok(css.includes('.fs-ct-radar-actions>button{min-height:44px!important'));
+ assert.ok(css.includes('.fs-ct-radar-screen>div{min-width:0;min-height:44px'));
+ assert.ok(css.includes('.fs-ct-radar-settings>label>input[type=checkbox]'));
+ assert.ok(css.includes(':focus-visible'));
+ assert.doesNotMatch(block,/\b(?:fetch|v3|setInterval|setTimeout|localStorage|dispatchEvent)\s*\(/);
+});
+test('radar results label precedes screen grid and presentation hooks do not change scan gating',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasVisibleRadar('),src.indexOf('// BEGIN CHRISTMAS MANUAL WORD GAMES'));
+ for(const [variable,name] of [['actions','actions'],['output','results'],['settings','settings'],['legend','legend'],['screenGrid','screen']])assert.ok(ui.includes(variable+".classList.add('fs-ct-radar-"+name+"')"));
+ assert.ok(ui.indexOf("make('small','Current screen snapshot")<ui.indexOf("const screenGrid=make("));
+ assert.ok(ui.includes('output.hidden=settingsOnly'));
+ assert.ok(ui.includes('if(settingsOnly){settings.open=true;return clear;}'));
+ assert.ok(ui.includes('if(!e.isTrusted)return;'));
+ assert.ok(ui.includes("new MutationObserver(()=>clear('Map changed. Scan again.'))"));
+});
