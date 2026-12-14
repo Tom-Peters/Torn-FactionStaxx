@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
 const model=src.split('// BEGIN FLAT PRIMARY NAVIGATION')[1].split('// END FLAT PRIMARY NAVIGATION')[0];
-const primary=new Function(model+'return fsUiPrimaryDestinations')();
+const {primary,secondary}=new Function(model+'return {primary:fsUiPrimaryDestinations,secondary:fsUiSecondaryKeys}')();
 const keys=(...allowed)=>primary(k=>allowed.includes(k)).map(r=>r[0]);
 test('war is directly available only when authorised; members or today replace it outside war',()=>{
  assert.deepEqual(keys('@home','@war','stats_all','objectives','personal','my_oc','circle_oc'),['@home','@war','personal','my_oc']);
@@ -28,7 +28,9 @@ test('direct navigation preserves existing route gates, back, notifications and 
  assert.ok(nav.includes("button('More',tools,fsUiOpenAllTools)"));
  assert.ok(nav.includes('fsUiDrawRelatedStrip'));
  const home=src.slice(src.indexOf('function fsUiDrawHome(){'),src.indexOf('function fsUiBriefingRows('));
- assert.ok(home.includes('filter(key=>!primaryKeys.has(key))'));
+ assert.ok(home.includes('for(const key of fsUiQuickRoutes())'));
+ assert.ok(src.includes('keys.splice(0,keys.length,...fsUiSecondaryKeys(keys,primaryKeys))'));
+ assert.deepEqual(secondary(['@home','@war','personal','seasonal','development'],new Set(['@home','@war','seasonal'])),['personal','development']);
  assert.ok(home.includes('renderPersonalTornCalendar'));
  assert.ok(home.includes('fsUiBriefingRows()'));
  assert.ok(home.includes('fsUiActions()'));
