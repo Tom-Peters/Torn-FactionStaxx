@@ -313,6 +313,66 @@ style.textContent+=`
 `;
 const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;if(parent)parent.append(n);return n;};
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
+// BEGIN GENERATED UI DESIGN SYSTEM
+// Central FactionStaxx design primitives. Generated into the standalone userscript.
+// Keep this module free of account, API and feature state.
+function fsDsSwitch(parent,{label,hint='',checked=false,id='',onChange=null}){
+ const row=make('label',null,parent,'fs-setting-row fs-ds-row');row.dataset.fsUi='switch-row';
+ const copy=make('span',null,row,'fs-pref-copy');
+ make('strong',label,copy);if(hint)make('small',hint,copy,'sx-caption');
+ const control=make('input',null,row);control.type='checkbox';control.setAttribute('role','switch');
+ control.setAttribute('aria-label',label);control.checked=Boolean(checked);if(id)control.id=id;
+ if(onChange)control.onchange=()=>onChange(control.checked,control);
+ return control;
+}
+function fsDsButton(parent,label,action,tone='secondary'){
+ const control=button(label,parent,action,tone==='danger'?'fs-settings-danger':tone==='primary'?'sx-primary':'');
+ control.dataset.fsUi='button';control.dataset.fsTone=tone;
+ return control;
+}
+function fsDsField(parent,label,{type='text',placeholder=''}={}){
+ const field=make('label',label,parent,'sx-field');
+ const control=make('input',null,field);control.type=type;control.placeholder=placeholder;control.dataset.fsUi='field';
+ return control;
+}
+function fsDsDisclosure(parent,label){
+ const details=make('details',null,parent,'fs-ds-disclosure');details.dataset.fsUi='disclosure';
+ make('summary',label,details);return details;
+}
+function fsDsInstall(){
+ const skin=make('style',null,document.head);skin.id='fs-design-system';
+ skin.textContent=`
+#factionstaxx-root .sx-panel {
+ --fs-ds-canvas:#101014;--fs-ds-surface:#19191f;--fs-ds-raised:#24232b;--fs-ds-border:#3c3945;
+ --fs-ds-text:#f5f3fa;--fs-ds-muted:#bdb7cb;--fs-ds-accent:#cbbaff;--fs-ds-primary:#7254b5;
+ --fs-ds-danger:#fecdd3;--fs-ds-danger-bg:#35212a;--fs-ds-control-radius:8px;--fs-ds-touch:44px;
+}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=button] {
+ box-sizing:border-box;min-height:var(--fs-ds-touch)!important;border-radius:var(--fs-ds-control-radius)!important;
+ color:var(--fs-ds-text)!important;background:var(--fs-ds-raised)!important;border:1px solid var(--fs-ds-border)!important;
+ box-shadow:none!important;white-space:normal;overflow-wrap:anywhere;font-weight:650;
+}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=button][data-fs-tone=primary] {background:var(--fs-ds-primary)!important;border-color:var(--fs-ds-accent)!important;color:#fff!important}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=button][data-fs-tone=danger] {background:var(--fs-ds-danger-bg)!important;color:var(--fs-ds-danger)!important;border-color:#a85d6d!important}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=field] {box-sizing:border-box;background:var(--fs-ds-raised)!important;color:var(--fs-ds-text)!important;border:1px solid var(--fs-ds-border)!important;border-radius:var(--fs-ds-control-radius)!important;min-height:var(--fs-ds-touch)!important;width:100%;max-width:100%;font-size:16px!important;box-shadow:none!important}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=field]::placeholder {color:var(--fs-ds-muted)!important;opacity:1}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=disclosure] {background:transparent!important;border:0!important;border-bottom:1px solid var(--fs-ds-border)!important;box-shadow:none!important;padding:4px 0!important}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=disclosure]>summary {color:var(--fs-ds-accent)!important;min-height:var(--fs-ds-touch)!important;display:list-item;align-content:center;cursor:pointer}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row] {min-height:56px!important;color:var(--fs-ds-text)!important;border-bottom:1px solid var(--fs-ds-border)!important}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row] .fs-pref-copy>small {color:var(--fs-ds-muted)!important}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings :is([data-fs-ui=button],[data-fs-ui=field],[data-fs-ui=disclosure]>summary):focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:2px}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=button]:disabled {opacity:.5;cursor:not-allowed}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui][hidden] {display:none!important}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch] {appearance:none!important;-webkit-appearance:none!important;flex:0 0 44px!important;width:44px!important;min-width:44px!important;height:26px!important;min-height:26px!important;padding:0!important;margin:0!important;border:1px solid #777080!important;border-radius:20px!important;background:#3d3945!important;position:relative;box-shadow:none!important;cursor:pointer}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]::before {content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#eeeaf3!important;pointer-events:none}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]:checked {background:var(--fs-ds-primary)!important;border-color:var(--fs-ds-accent)!important}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]:checked::before {left:21px}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]:focus-visible {outline:2px solid #e3d7ff!important;outline-offset:3px}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]:disabled {opacity:.5;cursor:not-allowed}
+`;
+ return skin;
+}
+// END GENERATED UI DESIGN SYSTEM
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 // BEGIN GLOBAL MOTION PREFERENCE
 const fsMotionKey='factionstaxx-animations-on';
@@ -1107,32 +1167,29 @@ const keyActions=make('div',null,keyForm,'sx-tabs');
 const fsDisplaySettings=make('section',null,identityBox,'fs-settings-section');
  identityBox.insertBefore(fsDisplaySettings,keySection);
  make('h3','Display',fsDisplaySettings);
- const fsStatusBarRow=make('label',null,fsDisplaySettings,'fs-setting-row'),fsStatusBarCopy=make('span',null,fsStatusBarRow,'fs-pref-copy');
- make('strong','Status bar',fsStatusBarCopy);make('small','Show the toolbar on Torn pages. The FS launcher stays available.',fsStatusBarCopy,'sx-caption');
- const fsStatusBarSetting=make('input',null,fsStatusBarRow);fsStatusBarSetting.type='checkbox';fsStatusBarSetting.setAttribute('role','switch');fsStatusBarSetting.checked=barEnabled();
+ const fsStatusBarSetting=fsDsSwitch(fsDisplaySettings,{label:'Status bar',hint:'Show the toolbar on Torn pages. The FS launcher stays available.',checked:barEnabled()});
  const fsStatusBarNotice=make('p','',fsDisplaySettings,'sx-caption');fsStatusBarNotice.setAttribute('role','status');
  fsStatusBarSetting.onchange=()=>{const enabled=fsStatusBarSetting.checked,saved=setBarEnabled(enabled);fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent=saved?'Preference saved on this device.':'Preference could not be saved.';};
  // BEGIN GLOBAL MOTION SETTING
- const fsMotionRow=make('label',null,fsDisplaySettings,'fs-setting-row'),fsMotionCopy=make('span',null,fsMotionRow,'fs-pref-copy');
- make('strong','Animations',fsMotionCopy);make('small','Turn off movement for static effects, including snow. Live data still updates. Device reduced-motion settings are respected.',fsMotionCopy,'sx-caption');
- const fsMotionSetting=make('input',null,fsMotionRow);fsMotionSetting.type='checkbox';fsMotionSetting.id='fs-motion-setting';fsMotionSetting.setAttribute('role','switch');fsMotionSetting.setAttribute('aria-label','Animations');fsMotionSetting.checked=fsMotionEnabled;
+ const fsMotionSetting=fsDsSwitch(fsDisplaySettings,{label:'Animations',hint:'Turn off movement for static effects, including snow. Live data still updates. Device reduced-motion settings are respected.',checked:fsMotionEnabled,id:'fs-motion-setting'});
  const fsMotionNotice=make('p','',fsDisplaySettings,'sx-caption');fsMotionNotice.setAttribute('role','status');
  fsMotionSetting.onchange=()=>{const saved=fsSetMotionPreference(fsMotionSetting.checked);fsMotionSetting.checked=fsMotionEnabled;fsMotionNotice.textContent=saved?'Preference saved on this device.':'Applied until reload; preference could not be saved.';};
  // END GLOBAL MOTION SETTING
  const fsCombatSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Combat enhancements',fsCombatSettings);
-const fsCombatSettingsControls=make('div',null,fsCombatSettings,'sx-tabs');
-const fsSettingsNative=button('War list',fsCombatSettingsControls,()=>fsSetCombatToggle('native'));
-const fsSettingsFF=button('FFS',fsCombatSettingsControls,()=>fsSetCombatToggle('ff'));
+const fsCombatSettingsControls=make('div',null,fsCombatSettings,'fs-ds-switch-group');
+function fsCombatSettingChanged(key,control){try{fsSetCombatToggle(key);}finally{control.checked=fsCombatAllowed()&&fsCombatPref(key);}}
+const fsSettingsNative=fsDsSwitch(fsCombatSettingsControls,{label:'War list',hint:'Enhanced enemy information',onChange:(_checked,control)=>fsCombatSettingChanged('native',control)});
+const fsSettingsFF=fsDsSwitch(fsCombatSettingsControls,{label:'FFScouter',hint:'Show estimated fight scores',onChange:(_checked,control)=>fsCombatSettingChanged('ff',control)});
 const fsCombatStatus=make('p','FFScouter is optional and uses your own registered Torn API key.',fsCombatSettings,'sx-caption');
-const fsFFKeyLabel=make('label','Optional separate FFScouter registered key',fsCombatSettings,'sx-field');
-const fsFFKeyInput=make('input',null,fsFFKeyLabel);fsFFKeyInput.type='password';fsFFKeyInput.autocomplete='off';fsFFKeyInput.spellcheck=false;fsFFKeyInput.placeholder='Default: your current Torn API key';
-const fsFFPolicy=make('p','Use your own FFScouter-registered key. Faction Premium applies to eligible members through their own keys. If private userscript storage is unavailable, a separate key is held until you reload. ',fsCombatSettings,'sx-caption');
+const fsFFKeyInput=fsDsField(fsCombatSettings,'Optional separate FFScouter registered key',{type:'password',placeholder:'Default: your current Torn API key'});fsFFKeyInput.autocomplete='off';fsFFKeyInput.spellcheck=false;
+const fsFFHelp=fsDsDisclosure(fsCombatSettings,'FFScouter key and privacy information');
+const fsFFPolicy=make('p','Use your own FFScouter-registered key. Faction Premium applies to eligible members through their own keys. If private userscript storage is unavailable, a separate key is held until you reload. ',fsFFHelp,'sx-caption');
 fsFFExternalLink(fsFFPolicy,'FFScouter data policy','/privacy');
 const fsFFKeyActions=make('div',null,fsCombatSettings,'sx-tabs');
-button('Save FFScouter key',fsFFKeyActions,()=>fsSaveFFKey(false));
-button('Use Torn key',fsFFKeyActions,()=>fsSaveFFKey(true));
-button('Check FFScouter',fsFFKeyActions,()=>void fsCheckFFConnection());
+fsDsButton(fsFFKeyActions,'Save FFScouter key',()=>fsSaveFFKey(false),'primary');
+fsDsButton(fsFFKeyActions,'Use Torn key',()=>fsSaveFFKey(true));
+fsDsButton(fsFFKeyActions,'Check FFScouter',()=>void fsCheckFFConnection());
 const fsCacheSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Cache manager',fsCacheSettings);
 make('p','Native storage is preferred. Only historical display snapshots are saved; access and live readiness are always verified separately.',fsCacheSettings,'sx-caption');
@@ -18805,7 +18862,8 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(owner!==fsFFOwner){if(fsFFSessionOwner!==owner){fsFFSessionKey='';fsFFSessionOwner=null;}fsFFOwner=owner;fsCombatEpoch++;fsFFCache.clear();fsFFDeviceScope='';fsFFNext=0;fsFFRegistrationAt=0;fsFFError='';fsPersonalFights={key:'',at:0,attempt:0,busy:false,rows:new Map(),count:0,error:'',ownState:'unknown',threatDue:0};fsClearFFBadges();fsClearNativeCombat();fsNativeFilter='all';fsNativeSort='ready';}
   fsResetLiveContext();fsPaintLiveWarStrip(Date.now());if(fetchData){void fsPollOfficialWar();void fsPollPrewarRoster();void fsPollNativeTemplate();void fsPollNativeCombatFeed();void fsPollNativeMember();void fsPollNativeImpact();void fsPollNativeEnemyIntel();void fsPollPersonalFights();}
   fsSyncStatusShortcuts();fsCombatSettings.hidden=!allowed;
-  for(const [control,key,label] of [[fsNativeToggle,'native','War List'],[fsFFToggle,'ff','FFS'],[fsSettingsNative,'native','War list'],[fsSettingsFF,'ff','FFS']]){const enabled=allowed&&fsCombatPref(key),shortcut=control===fsNativeToggle||control===fsFFToggle;control.textContent=shortcut?(warWorkspaceActive()?label:label+' '+(enabled?'ON':'OFF')):label+' '+(enabled?'ON':'OFF');control.setAttribute('aria-pressed',String(enabled));if(shortcut)control.setAttribute('aria-label',label+' '+(enabled?'on':'off')+'; toggle');}
+  for(const [control,key,label] of [[fsNativeToggle,'native','War List'],[fsFFToggle,'ff','FFS']]){const enabled=allowed&&fsCombatPref(key);control.textContent=warWorkspaceActive()?label:label+' '+(enabled?'ON':'OFF');control.setAttribute('aria-pressed',String(enabled));control.setAttribute('aria-label',label+' '+(enabled?'on':'off')+'; toggle');}
+  for(const [control,key] of [[fsSettingsNative,'native'],[fsSettingsFF,'ff']]){control.checked=allowed&&fsCombatPref(key);control.disabled=!allowed;}
   fsCombatStatus.textContent=fsFFError||(fsFFRegistrationAt?'FFScouter registered key verified.': 'FFScouter uses your selected registered key. No faction key is shared.');fsFFToggle.title=document.getElementById('ws-page-bse-style')?'WarStaxx is currently providing name badges. Disable WarStaxx to test FactionStaxx badges.':fsFFError||'Toggle FFScouter name badges';fsFFToggle.dataset.error=String(Boolean(fsFFError));
   if(document.hidden)return;fsSyncNativeCombat();fsSyncFFBadges(fetchData);
  }
@@ -19212,6 +19270,7 @@ fsUiTypography.textContent+=`/* Collection progress and personal targets: presen
 #factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(button,input,select,summary,a):focus-visible{outline:2px solid #86efac;outline-offset:1px}
 `;
 // END CHRISTMAS COLLECTION UI POLISH
+fsDsInstall();
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void fsCacheStorage.init();void resumeOrRecognize();
 window.addEventListener('pagehide',()=>{fsApiHistory.flush();void fsCacheStorage.flush();});
