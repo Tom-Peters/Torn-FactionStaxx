@@ -40,7 +40,9 @@ test('Hangman rejects conflicting clues and never invents suggestions for no mat
 test('manual helpers are integrated without game transport or automatic inputs',()=>{
  const ui=src.slice(src.indexOf('function renderChristmasWordGames('),src.indexOf('function renderChristmasManualAssistant('));
  assert.match(ui,/if\(!active\(\)\)return/);
- assert.match(src,/renderChristmasWordGames\(card,active\)/);
+ assert.match(src,/renderChristmasWordGames\(card,active,enabled\)/);
+ assert.match(ui,/if\(!active\(\)\|\|!enabled\('word'\)\)return/);
+ assert.match(ui,/if\(!active\(\)\|\|!enabled\('hang'\)\)return/);
  assert.doesNotMatch(ui,/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest|setInterval|dispatchEvent)\s*\(/);
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
