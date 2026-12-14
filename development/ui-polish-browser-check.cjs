@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -392,6 +392,16 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      assert.equal(await adaptive.locator('.fs-ui-home-links [hidden]').isVisible(),false);
      assert.equal(await adaptive.locator('.fs-ui-home-links>button').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
      assert(await flatPanel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Flat navigation overflow at '+pixels);
+    }
+    // The Home overview keeps one prominent status/event hero and flat action links.
+    await adaptive.locator('.fs-feature-body').evaluate(n=>n.insertAdjacentHTML('afterbegin','<header class="fs-ui-home-intro"><h2>Faction overview</h2><p class="sx-caption">Your activity, priorities and upcoming events.</p></header><div class="fs-ui-home-summary fs-ui-home-hero"><span class="fs-ui-home-eyebrow">Upcoming event</span><strong class="fs-ui-phase-label">Training</strong><p class="sx-caption">Christmas Town | estimated opening</p><button class="fs-ui-home-event-link">Open Christmas Town</button></div>'));
+    for(const pixels of [320,390,1040]){
+     await flatPanel.evaluate((n,w)=>n.style.width=w+'px',pixels);
+     assert.equal(await adaptive.locator('.fs-ui-home-intro h2').innerText(),'Faction overview');
+     assert.equal(await adaptive.locator('.fs-ui-home-hero').count(),1);
+     assert(await adaptive.locator('.fs-ui-home-hero').evaluate(n=>getComputedStyle(n).backgroundImage.includes('linear-gradient')));
+     assert(await adaptive.locator('.fs-ui-home-event-link').evaluate(n=>n.getBoundingClientRect().height>=44));
+     assert(await flatPanel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Home overview overflow at '+pixels);
     }
     // The directory retains links and group headings, without a card for each group.
     await adaptive.locator('.fs-ui-nav').evaluate(n=>n.insertAdjacentHTML('beforeend','<section class="fs-ui-overlay"><div class="fs-ui-directory-grid fs-ui-flat-directory"><section class="fs-ui-directory-group"><h4>Events</h4><div class="fs-ui-directory-links"><button class="fs-ui-category-link">Christmas Town</button><button class="fs-ui-category-link" aria-current="page">Competitions</button></div></section></div></section>'));
