@@ -35,6 +35,64 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await page.locator('#factionstaxx-root .sx-panel').waitFor({state:'visible'});
     assert.equal(await page.locator('#factionstaxx-root').count(),1);
     const settingsControl=page.locator('#factionstaxx-root .fs-settings-button');
+    // Verify the real settings layout on all three viewport sizes.
+    if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
+    const settings=page.locator('#fs-account-settings');
+    await settings.waitFor({state:'visible'});
+    assert.equal(await settings.locator('#fs-account-title').textContent(),'Settings');
+    const jump=settings.locator('.fs-settings-jump');
+    const allSettings=settings.getByRole('button',{name:'Back to all settings',exact:true});
+    assert.equal(await jump.isVisible(),false,'Disconnected boot stays on account recovery');
+    assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),true);
+    assert.equal(await settings.getAttribute('data-fs-settings-category'),'account');
+    await allSettings.click();
+    assert.equal(await jump.evaluate(n=>getComputedStyle(n).display),'grid');
+    assert.equal(await jump.getByRole('button').count(),6);
+    assert.equal(await jump.locator('button>svg[aria-hidden=true]').count(),6);
+    assert.equal(await allSettings.isVisible(),false);
+    assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),false);
+    const choose=async name=>{
+      if(!await jump.isVisible())await allSettings.click();
+      await jump.getByRole('button',{name,exact:true}).click();
+      assert.equal(await jump.isVisible(),false);
+      assert.equal(await allSettings.isVisible(),true);
+      assert.equal(await settings.locator('.fs-settings-category-heading').textContent(),name);
+    };
+    const display=page.locator('#fs-motion-setting').locator('xpath=ancestor::section[1]');
+    assert.equal(await display.evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
+    assert.equal(await display.evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+    assert.equal(await display.isVisible(),false);
+    assert(await jump.getByRole('button',{name:'Appearance & display',exact:true}).evaluate(n=>n.getBoundingClientRect().height>=44));
+    await choose('Appearance & display');
+    assert(await display.isVisible());
+    assert.equal(await settings.getAttribute('data-fs-settings-category'),'appearance');
+    assert.equal(await jump.isVisible(),false);
+    assert.equal(await allSettings.isVisible(),true);
+    assert.equal(await settings.getByText('Dashboard preferences',{exact:true}).isVisible(),false);
+    assert.equal(await settings.locator('details.fs-member-detail').evaluate(n=>n.hidden),true,'Dashboard preferences must fail closed before verification');
+    const motionSwitch=page.locator('#fs-motion-setting');
+    assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).width),'44px');
+    assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).height),'26px');
+    assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(114, 84, 181)');
+    assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n,'::before').left),'21px');
+    await choose('Advanced & storage');
+    const clearCache=settings.getByRole('button',{name:'Clear display cache',exact:true});
+    assert(await clearCache.isVisible());
+    assert.equal(await clearCache.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(51, 44, 32)');
+    assert.equal(await settings.locator('button.fs-settings-danger').count(),2);
+    await choose('Appearance & display');
+    assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),false);
+    await choose('Privacy & data sharing');
+    assert.equal(await display.isVisible(),false);
+    assert.equal(await settings.getByRole('heading',{name:'Data sharing',exact:true}).isVisible(),false);
+    assert.equal(await settings.getByRole('heading',{name:'Organised crime CPR',exact:true}).isVisible(),true);
+    await choose('Account & connection');
+    assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),true);
+    await allSettings.click();
+    assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),false);
+    assert.equal(await jump.isVisible(),true);
+    await choose('Appearance & display');
+    assert(await display.isVisible());
     // Verify the actual Display switch, persisted preference and CSS isolation.
     if(width===390){
      // Disconnected boot opens account settings automatically when no API key exists.
@@ -56,6 +114,8 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      assert((await snowPanel.evaluate(n=>getComputedStyle(n).backgroundImage)).includes('radial-gradient'),'Static snow remains visible');
      assert.equal(await probe.evaluate(n=>getComputedStyle(n).animationName),'none');
      assert.equal(await probe.evaluate(n=>getComputedStyle(n).transitionDuration),'0s');
+     assert.equal(await motion.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(61, 57, 69)');
+     assert.equal(await motion.evaluate(n=>getComputedStyle(n,'::before').left),'3px');
      assert.equal(await page.locator('#native-motion-probe').evaluate(n=>getComputedStyle(n).animationName),'fs-spin');
      assert.equal(await page.evaluate(()=>localStorage.getItem('factionstaxx-animations-on')),'0');
      // The panel owns a history marker; reload may target its synthetic route.
@@ -67,6 +127,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      await page.addScriptTag({content:src});
      await page.locator('#factionstaxx-root .sx-launch').click();
      if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
+     await choose('Appearance & display');
      await motion.waitFor({state:'visible'});
      assert.equal(await motion.isChecked(),false);
      assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-factionstaxx-motion-off')),true);
