@@ -4762,6 +4762,16 @@ function fsCtSeasonReview(rawSessions,rawDaily,year,now=Date.now()){
  const fullDays=daily.filter(r=>r.done===8).length;
  return {sessions,daily,fullDays,recordedDays:daily.length,sessionDays:new Set(sessions.rows.map(r=>fsCtDay(r.at))).size};
 }
+function fsCtPersonalDashboard(rawSessions,rawDaily,year,now,goals,m){
+ const review=fsCtSeasonReview(rawSessions,rawDaily,year,now),season=review.sessions;
+ const today=fsCtSummary(fsCtJournalFilter(season.rows,'today','',now));
+ const readings=summary=>({sessions:summary.rows.length,minutes:summary.minutes,gross:summary.valued?summary.value:null,net:summary.netCount?summary.net:null,valued:summary.valued,costed:summary.netCount,hourly:summary.hourly});
+ const daily=review.daily.find(row=>row.day===fsCtDay(now));
+ const maps=fsCtMapComparison(season.maps.filter(map=>map.valued>=3),'hourly');
+ const best=maps[0]??null;
+ const targets=fsChristmasGoalRows(goals,{...m,journal:season}).filter(row=>row.target!==null);
+ return {today:readings(today),season:readings(season),daily:daily?.done??null,fullDays:review.fullDays,recordedDays:review.recordedDays,mapCount:season.maps.length,best:best?{map:best.map,hourly:best.hourly,valued:best.valued,sessions:best.sessions}:null,targets,met:targets.filter(row=>row.met).length};
+}
 // END CHRISTMAS PERSONAL GOALS
 // BEGIN CHRISTMAS REWARD CLASSIFICATION
 const fsCtRewardKinds=Object.freeze([['present','Present'],['chest','Chest'],['key','Key'],['santa','Santa'],['wheel','Wheel'],['coupon','Coupon'],['game','Mini-game'],['bucks','Christmas Bucks'],['shop','Purchase / exchange'],['collection','Collection'],['unknown','Unclassified']]);
@@ -5177,6 +5187,9 @@ function renderSeasonalSessions(parent,fresh){
  const trendRows=make('div',null,trends);trendRows.style.cssText='display:grid;gap:7px;margin-top:8px';
  make('p','TCT date of session entry. Unrecorded days are omitted; unknown values are not zero. Cumulative amounts include earlier sessions in the selected date/map filter, not just visible days. Only known estimates are summed. Estimated net is not realised sale profit.',trends,'sx-caption');
  const mapSection=make('details',null,card);mapSection.open=true;make('summary','Map performance',mapSection);const mapMetric=make('select',null,mapSection);mapMetric.setAttribute('aria-label','Compare maps by');for(const [v,l] of [['hourly','Gross value / valued hour'],['netHourly','Net / costed hour'],['presents','Presents / hour'],['chests','Chests / hour'],['minutes','Recorded minutes']]){const o=make('option',l,mapMetric);o.value=v;}const mapRows=make('div',null,mapSection);
+ parent.addEventListener('fs:ct-open-map-performance',()=>{
+  if(!fresh())return;mapSection.open=true;mapSection.querySelector('summary')?.focus({preventScroll:true});mapSection.scrollIntoView({block:'nearest'});
+ });
  const history=make('details',null,card);const historyTitle=make('summary','Session history',history);
  const historyFilter=make('select',null,history);historyFilter.setAttribute('aria-label','Session valuation status');historyFilter.style.cssText='width:100%;min-height:44px';
  for(const [key,label] of [['all','All selected sessions'],['needs-review','Missing value or cost'],['missing-value','Missing estimated loot value'],['missing-cost','Missing session cost'],['complete','Value and cost recorded']]){const option=make('option',label,historyFilter);option.value=key;}
@@ -5366,10 +5379,13 @@ function fsChristmasOverviewData(member,year,now=Date.now()){
  const ornaments=fsOrnamentPlan(read('factionstaxx-christmas-ornaments-v1:'+member,{}),globes.bonus);
  const prefix='factionstaxx-christmas-sessions-v1:'+member+':'+year;
  const rewards=fsCtDaily(read(prefix+':daily',{}),fsCtDay(now));
- const journal=fsCtSummary(read(prefix+':sessions',[]));
+ const rawSessions=read(prefix+':sessions',[]),rawDaily=read(prefix+':daily',{});
+ const journal=fsCtSummary(rawSessions);
  const context=fsSeasonalContext(now),prepKey='factionstaxx-season-preparation-v1:'+fsSeasonalEngine.eventKey(context.event)+':'+member;
  const prep=fsSeasonalEngine.summarizeObjectives(fsSeasonalObjectives,fsSeasonalRead(prepKey));
- return {globes,ornaments,rewards,journal,prep,done:rewards.coupons+[rewards.santa,rewards.wheel,rewards.present].filter(Boolean).length};
+ const goals=fsChristmasGoals(read('factionstaxx-christmas-goals-v1:'+member+':'+year,{}),year);
+ const dashboard=fsCtPersonalDashboard(rawSessions,rawDaily,year,now,goals,{globes,ornaments});
+ return {globes,ornaments,rewards,journal,prep,dashboard,done:rewards.coupons+[rewards.santa,rewards.wheel,rewards.present].filter(Boolean).length};
 }
 // BEGIN CHRISTMAS PERSONAL WINDOW
 function fsChristmasPersonalWindow(raw,year){
@@ -5801,12 +5817,31 @@ function renderSeasonalPreparation(parent,fresh){
    const shortcuts=make('div',null,collection,'sx-grid');
    button('Snow globes',shortcuts,()=>{if(!current())return;show('collection');views.get('collection')?.querySelector('.fs-seasonal-globes')?.scrollIntoView({block:'nearest'})});
    button('Ornaments & Bucks',shortcuts,()=>{if(!current())return;show('collection');const o=views.get('collection')?.querySelector('.fs-seasonal-ornaments');if(o){o.open=true;o.scrollIntoView({block:'nearest'})}});
-   const summary=make('div',null,section,'sx-card');make('h4','Personal loot journal',summary).style.margin='0';
-   make('strong',m.journal.valued?'$'+m.journal.value.toLocaleString('en-GB'):'No valued sessions',summary);
-   make('p',m.journal.rows.length+' sessions | '+m.journal.minutes+' min | '+m.journal.valued+' valued',summary,'sx-caption');
+   const summary=make('section',null,section,'sx-card fs-ct-personal-dashboard');make('h4','Personal loot journal',summary).style.margin='0';
+   const personal=m.dashboard,format=n=>n===null?'Unknown':(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-GB');
+   const periods=make('div',null,summary);periods.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:6px';
+   for(const [label,reading] of [['Today (TCT)',personal.today],['Recorded season',personal.season]]){
+    const tile=make('div',null,periods,'sx-card');tile.style.minWidth='0';make('strong',label,tile);
+    make('small','Estimated loot',tile,'sx-caption');make('div',format(reading.gross),tile,'sx-number').style.overflowWrap='anywhere';
+    make('small','Estimated net',tile,'sx-caption');const net=make('div',format(reading.net),tile,'sx-number');net.style.overflowWrap='anywhere';if(reading.net!==null)net.style.color=reading.net<0?'var(--sx-danger)':'var(--sx-good)';
+    make('p',reading.sessions+' sessions | '+reading.minutes+' min',tile,'sx-caption');
+    make('small',reading.valued+'/'+reading.sessions+' valued | '+reading.costed+'/'+reading.sessions+' with value and cost',tile,'sx-caption');
+   }
+   make('p','Manual journal estimates only. Missing values are unknown; not realised profit or competition evidence.',summary,'sx-caption');
+   if(['active','ending'].includes(context.phase)&&context.event.confirmed===true)make('p',personal.daily===null?'Today: no daily reward record yet':'Today: '+personal.daily+'/8 rewards recorded',summary,'sx-caption');
+   make('p','Full reward days: '+personal.fullDays+'/'+personal.recordedDays+' recorded days (missing days unknown)',summary,'sx-caption');
    button('Quick log session',summary,()=>{if(!current())return;show('rewards');views.get('rewards')?.dispatchEvent(new Event('fs:ct-open-session'))}).style.cssText='width:100%;min-height:44px';
+   const mapShortcut=make('div',null,summary,'sx-card');make('strong','Recorded map performance',mapShortcut);
+   if(personal.best){make('p',personal.best.map+' | '+format(personal.best.hourly)+'/valued hour',mapShortcut);make('small','Highest recorded gross rate among maps with at least 3 valued sessions; '+personal.best.valued+'/'+personal.best.sessions+' valued. Not a prediction.',mapShortcut,'sx-caption');}
+   else make('p',personal.mapCount?personal.mapCount+' recorded maps; at least 3 valued sessions on one map needed for a rate highlight.':'No recorded maps yet.',mapShortcut,'sx-caption');
+   button('Compare maps',mapShortcut,()=>{if(!overviewFresh())return;show('rewards');if(current()&&selected==='rewards')views.get('rewards')?.dispatchEvent(new Event('fs:ct-open-map-performance'))}).style.cssText='width:100%;min-height:44px';
    const goalShortcut=make('div',null,section,'sx-card');make('h4','Personal targets & season review',goalShortcut).style.margin='0';
-   button('Open goals & review',goalShortcut,()=>show('goals')).style.cssText='width:100%;min-height:44px';
+   make('p',personal.targets.length?personal.met+'/'+personal.targets.length+' targets reached':'No personal targets configured',goalShortcut,'sx-caption');
+   for(const target of personal.targets.filter(row=>!row.met)){
+    const line=make('div',null,goalShortcut,'sx-row');make('span',target.label,line);make('strong',(target.target-target.done)+' remaining',line);
+    const progress=make('progress',null,goalShortcut);progress.max=100;progress.value=target.percent;progress.setAttribute('aria-label',target.label+' goal progress');progress.style.cssText='width:100%;accent-color:#4ade80';
+   }
+   button('Open goals & review',goalShortcut,()=>{if(overviewFresh())show('goals')}).style.cssText='width:100%;min-height:44px';
    const prep=make('details',null,section,'sx-card');const prepTitle=make('summary','Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total,prep);prep.open=false;
    drawPriorities();
    renderChristmasChecklist(prep,()=>current()&&selected==='overview'&&prep.isConnected,()=>{m.prep=fsChristmasOverviewData(member,year).prep;prepTitle.textContent='Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total;drawPriorities()});
