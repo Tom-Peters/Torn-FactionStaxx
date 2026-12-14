@@ -36,10 +36,11 @@ function fsCreateNavigationComponents(doc) {
   const el=node('button',cls);el.type='button';el.disabled=Boolean(disabled);
   el.setAttribute('aria-label',label);el.addEventListener('click',onClick);return el;
  }
- function header(title,{onBack,description=''}={}){
+ function header(title,{onBack,description='',backLabel='Back',headingLevel=2}={}){
+  if(![2,3].includes(headingLevel))throw Error('Unsupported heading level');
   const el=node('header','fs-ds-page-header'),copy=node('div','fs-ds-nav-copy');
-  if(onBack){const back=action('Back',onBack,'fs-ds-nav-back');back.append(icon('back'));el.append(back);}
-  copy.append(node('h2','fs-ds-page-title',title));
+  if(onBack){const back=action(backLabel,onBack,'fs-ds-nav-back');back.append(icon('back'));el.append(back);}
+  copy.append(node('h'+headingLevel,'fs-ds-page-title',title));
   if(description)copy.append(node('p','fs-ds-nav-description',description));
   el.append(copy);return el;
  }

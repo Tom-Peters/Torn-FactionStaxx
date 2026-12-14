@@ -42,7 +42,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await page.locator('#factionstaxx-root .sx-panel').waitFor({state:'visible'});
     assert.equal(await page.locator('#factionstaxx-root').count(),1);
     assert.equal(await page.locator('#fs-workspace-component-styles').count(),1,'Settings activates shared workspace styles once');
-    assert.equal(await page.locator('#factionstaxx-root .fs-ds-navigation').count(),1,'Only Settings navigation opts into workspace components');
+    assert.equal(await page.locator('#factionstaxx-root .fs-ds-navigation').count(),2,'Only Settings index and category header opt into workspace components');
     assert.equal(await page.locator('#factionstaxx-root :is(.fs-ds-feedback,.fs-ds-charts,.fs-ds-tables,.fs-ds-layout-host)').count(),0,'Other workspace components remain dormant');
     const settingsControl=page.locator('#factionstaxx-root .fs-settings-button');
     // Verify the real settings layout on all three viewport sizes.
@@ -52,6 +52,11 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await settings.locator('#fs-account-title').textContent(),'Settings');
     const jump=settings.locator('.fs-settings-jump');
     const allSettings=settings.getByRole('button',{name:'Back to all settings',exact:true});
+    const sharedHeader=settings.locator('.fs-settings-category-header');
+    assert.equal(await sharedHeader.locator('.fs-ds-page-header').count(),1);
+    assert.equal(await sharedHeader.locator('h3.fs-ds-page-title').count(),1);
+    assert.equal(await allSettings.locator('svg[aria-hidden=true]').count(),1);
+    assert.equal(await allSettings.evaluate(n=>n.getBoundingClientRect().height>=44),true);
     assert.equal(await jump.isVisible(),false,'Disconnected boot stays on account recovery');
     assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),true);
     assert.equal(await settings.getAttribute('data-fs-settings-category'),'account');
@@ -66,6 +71,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await jump.locator('button.fs-ds-nav-row').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
     assert.equal(await jump.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
     assert.equal(await allSettings.isVisible(),false);
+    assert.equal(await sharedHeader.isVisible(),false);
     assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),false);
     const choose=async name=>{
       if(!await jump.isVisible())await allSettings.click();
@@ -73,6 +79,8 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
       assert.equal(await jump.isVisible(),false);
       assert.equal(await allSettings.isVisible(),true);
       assert.equal(await settings.locator('.fs-settings-category-heading').textContent(),name);
+      assert.equal(await sharedHeader.isVisible(),true);
+      assert.equal(await sharedHeader.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
     };
     const display=page.locator('#fs-motion-setting').locator('xpath=ancestor::section[1]');
     assert.equal(await display.evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
