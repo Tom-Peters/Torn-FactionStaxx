@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.7.96: Add foreground-only Christmas radar and local manual word and garland helpers.
+// Release 0.7.96: Add foreground-only Christmas radar, word and garland helpers, and Typocalypse reading aid.
 // Release 0.7.95: Prefer shared public gym, education, ranked-war and blood-log references.
 // Release 0.7.94: Surface shared medical collection diagnostics and validate stock evidence.
 // Release 0.7.93: Add shared FFScouter collection diagnostics to leadership API health.
@@ -3681,6 +3681,64 @@ function renderChristmasGarland(parent,active){
  button('Reset grid',detail,()=>{if(!active())return;for(const c of cells)c.value='0';for(const e of inputs){e.cell.value='';e.side.value='';}invalidate();}).style.minHeight='44px';
  return detail;
 }
+// BEGIN CHRISTMAS TYPOCALYPSE READING AID
+// Snapshot of user-visible text only; no copying, simulated inputs, or polling.
+function fsChristmasTypocalypseWords(rows){
+ if(!Array.isArray(rows))return [];
+ return rows.slice(0,80).filter(row=>row&&typeof row.text==='string'&&row.text.length<=80&&Number.isFinite(row.x)&&Number.isFinite(row.y)).map(row=>({text:row.text.trim().replace(/\s+/g,' '),x:row.x,y:row.y})).filter(row=>/^[a-z]+(?:[ '\-][a-z]+)*$/i.test(row.text)).sort((a,b)=>b.y-a.y||a.x-b.x).slice(0,20).map(row=>row.text);
+}
+function fsChristmasTypocalypseAllowed(active,event,path,visible,focused,trusted){
+ return active===true&&event===true&&path==='/christmas_town.php'&&visible===true&&focused===true&&trusted===true;
+}
+// END CHRISTMAS TYPOCALYPSE READING AID
+function renderChristmasTypocalypse(parent,active){
+ const detail=make('details',null,parent);make('summary','Typocalypse',detail);
+ make('p','Reading aid: open Typocalypse yourself, then take a short snapshot of its visible words. Bottom of screen first, not guaranteed game priority. Type into Torn yourself. Historical layout; 2026 not yet verified.',detail,'sx-caption');
+ const out=make('div',null,detail,'sx-card');out.setAttribute('role','status');
+ let timer=null;
+ const clear=(message='No current snapshot.')=>{
+  clearTimeout(timer);timer=null;
+  out.replaceChildren();make('p',message,out,'sx-caption');
+  window.removeEventListener('blur',lose);window.removeEventListener('resize',lose);
+  document.removeEventListener('visibilitychange',lose);document.removeEventListener('scroll',lose,true);
+  document.removeEventListener('keydown',outside,true);document.removeEventListener('pointerdown',outside,true);
+ };
+ function lose(){clear();}
+ function outside(e){if(!e.composedPath().includes(detail))clear();}
+ detail.addEventListener('toggle',()=>{if(!detail.open)clear();});
+ const scan=make('button','Read visible words',detail);scan.type='button';scan.style.minHeight='44px';
+ scan.addEventListener('click',e=>{
+  if(!e.isTrusted)return;
+  clear();
+  if(!fsChristmasTypocalypseAllowed(active()&&detail.open&&panel.hidden===true,fsChristmasDisplayMode()==='event',location.pathname,!document.hidden,document.hasFocus(),e.isTrusted)){clear('Open the CT overlay on the active, confirmed event page.');return;}
+  const town=document.querySelector('#christmastownroot');
+  const boards=town?[...town.querySelectorAll('div[class^="game"] div[class^="board"]')].filter(b=>b.querySelector('input')&&b.querySelector('div[class^="gift"]')):[];
+  if(boards.length!==1){clear('No unique recognised Typocalypse-style board.');return;}
+  const board=boards[0],rows=[];
+  for(const node of [...board.querySelectorAll('div[class^="gift"]')].slice(0,80)){
+   if(!node.getClientRects().length)continue;
+   let visible=true;
+   for(let el=node;el;el=el.parentElement){const css=getComputedStyle(el);if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0){visible=false;break;}if(el===town)break;}
+   if(!visible)continue;
+   const point=fsChristmasRadarPoint(node.getBoundingClientRect(),window.innerWidth,window.innerHeight);
+   if(!point)continue;
+   const hit=document.elementFromPoint(point.x,point.y);
+   if(!hit||!(hit===node||node.contains(hit)))continue;
+   rows.push({text:node.innerText,x:point.x,y:point.y});
+  }
+  if(!active()){clear();return;}
+  const words=fsChristmasTypocalypseWords(rows);
+  if(!words.length){clear('No readable unobscured words found.');return;}
+  out.replaceChildren();make('strong','Visible snapshot - expires in 3 seconds',out);
+  for(const word of words){const line=make('div',word,out);line.style.cssText='font-weight:700;font-size:18px;line-height:1.4;overflow-wrap:anywhere';}
+  window.addEventListener('blur',lose);window.addEventListener('resize',lose);
+  document.addEventListener('visibilitychange',lose);document.addEventListener('scroll',lose,true);
+  document.addEventListener('keydown',outside,true);document.addEventListener('pointerdown',outside,true);
+  timer=setTimeout(()=>clear('Snapshot expired. Read again if needed.'),3000);
+ });
+ button('Clear snapshot',detail,()=>clear()).style.minHeight='44px';
+ clear();return detail;
+}
 function renderChristmasManualAssistant(parent,fresh){
  const card=make('section',null,parent,'sx-card fs-christmas-manual');
  card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:10px';
@@ -3753,7 +3811,8 @@ function renderChristmasManualAssistant(parent,fresh){
  const guide=make('a','Torn Wiki reference',locations);guide.href='https://wiki.torn.com/wiki/Christmas_Town';guide.target='_blank';guide.rel='noopener noreferrer';
  const games=renderChristmasWordGames(card,active);
  const garland=renderChristmasGarland(card,active);
- const tools=[['Chest',chest],['Keys',keys],['Locations',locations],['Word Fixer',games.word],['Hangman',games.hang],['Garland',garland]],buttons=[];
+ const typo=renderChristmasTypocalypse(card,active);
+ const tools=[['Chest',chest],['Keys',keys],['Locations',locations],['Word Fixer',games.word],['Hangman',games.hang],['Garland',garland],['Typocalypse',typo]],buttons=[];
  function paintTabs(){for(const [b,d] of buttons)b.setAttribute('aria-pressed',String(d.open));}
  for(const [label,detail] of tools){const b=button(label,nav,()=>{if(!active())return;for(const [,d] of tools)d.open=d===detail;paintTabs();});b.style.cssText='min-height:44px;white-space:normal;padding:4px';buttons.push([b,detail]);detail.addEventListener('toggle',paintTabs);}
  paintTabs();
