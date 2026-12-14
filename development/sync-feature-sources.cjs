@@ -1,0 +1,33 @@
+'use strict';
+// In-place feature extraction: preserve execution order and lexical bindings.
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const regions=Object.freeze([
+ Object.freeze({name:'Settings category navigation',file:'src/features/settings/navigation.js',begin:'// BEGIN SETTINGS CATEGORY NAVIGATION\n',end:'\n// END SETTINGS CATEGORY NAVIGATION'})
+]);
+function assemble(bundle,read){
+ let result=bundle;
+ for(const r of regions){
+  const content=read(r.file);
+  if(typeof content!=='string'||!content.trim()||!/\n$/.test(content)||/[^\x00-\x7f]/.test(content))throw Error('Invalid canonical feature source: '+r.file);
+  const body=content.slice(0,-1);
+  if(regions.some(x=>body.includes(x.begin.trim())||body.includes(x.end.trim())))throw Error('Feature source contains region marker: '+r.file);
+  if(result.split(r.begin).length!==2||result.split(r.end).length!==2)throw Error('Expected exactly one region: '+r.name);
+  const from=result.indexOf(r.begin)+r.begin.length,to=result.indexOf(r.end,from);
+  if(to<from)throw Error('Invalid feature region: '+r.name);
+  result=result.slice(0,from)+body+result.slice(to);
+ }
+ new vm.Script(result,{filename:'FactionStaxx.user.js'});
+ return result;
+}
+function main(args=process.argv.slice(2),root=path.resolve(__dirname,'..')){
+ if(args.length>1||(args.length===1&&args[0]!=='--write'))throw Error('Usage: node development/sync-feature-sources.cjs [--write]');
+ const file=path.join(root,'FactionStaxx.user.js'),original=fs.readFileSync(file,'utf8');
+ const next=assemble(original,p=>fs.readFileSync(path.join(root,p),'utf8'));
+ if(next!==original){
+  if(args[0]!=='--write')throw Error('Feature source differs from installed bundle. Run node development/sync-feature-sources.cjs --write');
+  fs.writeFileSync(file,next);
+ }
+ console.log('PASS canonical feature sources match standalone userscript');
+}
+if(require.main===module)main();
+module.exports={assemble,main,regions};

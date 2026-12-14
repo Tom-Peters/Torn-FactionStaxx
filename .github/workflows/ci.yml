@@ -32,6 +32,9 @@ jobs:
         run: |
           set -euo pipefail
           node --check FactionStaxx.user.js
+          node development/sync-ui-design-system.cjs
+          node development/sync-feature-sources.cjs
+          node --test development/ui-feature-source-sync.test.cjs
           if [[ "$EVENT" != push || -z "$BEFORE" ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             # Retain all assertions and exit status; omit huge source dumps from assertion failures.
             node --test tests/*.test.cjs | awk '/^not ok |^ok |^TAP version|^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)/ {print;next} /^  (location|failureType|error|code|name|operator):/ {print substr($0,1,400);next} /^    at / {print substr($0,1,300)}'
