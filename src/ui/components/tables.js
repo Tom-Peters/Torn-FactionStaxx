@@ -49,7 +49,7 @@ function fsCreateTableComponents(doc){
   for(const col of cols){
    const th=node('th');th.scope='col';
    if(col.sortable){
-    const button=node('button','fs-ds-table-sort',col.label);button.type='button';
+    const button=node('button','fs-ds-table-sort',col.label);button.type='button';button.setAttribute('aria-label',col.label);
     button.addEventListener('click',()=>{
      sort={key:col.key,direction:sort?.key===col.key&&sort.direction==='ascending'?'descending':'ascending'};
      page=0;render();

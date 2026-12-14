@@ -11,6 +11,7 @@ module.exports=async function checkTableComponents(browser){
    const page=await context.newPage(),errors=[],outbound=[];
    page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>{outbound.push(r.request().url());return r.abort();});
    await page.setContent('<!doctype html><meta name="viewport" content="width=device-width"><table id="native" class="fs-ds-table-grid"><tbody><tr><td>Native</td></tr></tbody></table><div id="factionstaxx-root"><main class="sx-panel"><div id="host"></div></main></div>');
+   const nativeBefore=await page.locator('#native td').evaluate(n=>({minWidth:getComputedStyle(n).minWidth,padding:getComputedStyle(n).padding}));
    await page.addStyleTag({content:styles});await page.addScriptTag({content:script});
    await page.evaluate(()=>{
     const ds=fsCreateTableComponents(document),host=ds.mount(document.querySelector('#host'));
@@ -42,7 +43,7 @@ module.exports=async function checkTableComponents(browser){
    assert.equal(await table.getByText('No rows available').count(),1);assert.equal(await host.getByText('Ready member').count(),0);
    assert.equal(await host.getByRole('status').textContent(),'0 matching rows');
    assert(await next.evaluate(n=>n.getBoundingClientRect().height>=44));
-   assert.equal(await page.locator('#native td').evaluate(n=>getComputedStyle(n).minWidth),'0px');
+   assert.deepEqual(await page.locator('#native td').evaluate(n=>({minWidth:getComputedStyle(n).minWidth,padding:getComputedStyle(n).padding})),nativeBefore);
    assert(await host.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Table host overflow at '+width);
    assert.deepEqual(errors,[]);assert.deepEqual(outbound,[]);
   }finally{await context.close();}
