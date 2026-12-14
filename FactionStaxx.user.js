@@ -3454,30 +3454,32 @@ function fsCtRadarFilter(rows,raw){
  return {rows:included,hidden:rows.length-included.length,priorityCount:prefs.priority==='none'?0:included.filter(row=>fsCtRadarGroup(row.kind)===prefs.priority).length};
 }
 // END CHRISTMAS RADAR FILTERS
-function renderChristmasVisibleRadar(parent,fresh){
+function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const card=make('section',null,parent,'sx-card fs-christmas-radar');
- make('strong','Nearby loot radar - preview',card);
- make('p','Scan visible gifts, chests, keys and NPCs. Directions refer to the screen, not your character. Historical marker conventions; 2026 layout not yet verified.',card,'sx-caption');
- const output=make('div','No scan yet.',card,'sx-caption');output.setAttribute('role','status');
+ if(!settingsOnly){
+  make('strong','Nearby loot radar - preview',card);
+  make('p','Scan visible gifts, chests, keys and NPCs. Directions refer to the screen, not your character. Historical marker conventions; 2026 layout not yet verified.',card,'sx-caption');
+ }
+ const output=make('div','No scan yet.',card,'sx-caption');output.setAttribute('role','status');output.hidden=settingsOnly;
  const marks=new Set();let timer=null,style=null,observer=null;
  const member=verified?.id,year=fsSeasonalContext().event.year,prefKey='factionstaxx-christmas-radar-prefs-v1:'+member+':'+year;
  const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
- let prefs=fsCtRadarPrefs(null);
- try{prefs=fsCtRadarPrefs(JSON.parse(localStorage.getItem(prefKey)||'null'));}catch{}
+ const readPrefs=()=>{try{return fsCtRadarPrefs(JSON.parse(localStorage.getItem(prefKey)||'null'));}catch{return fsCtRadarPrefs(null);}};
+ let prefs=readPrefs();
  const settings=make('details',null,card,'sx-card');make('summary','Radar filters & priorities',settings);
  make('p','Choose what appears in your next manual scan. Priorities affect display order only, not loot value or travel distance.',settings,'sx-caption');
  const checks=new Map();
  for(const [key,label] of fsCtRadarGroups){
   const row=make('label',null,settings);row.style.cssText='display:flex;align-items:center;gap:8px;min-height:44px';
   const input=make('input',null,row);input.type='checkbox';make('span',label,row);checks.set(key,input);
-  input.addEventListener('change',e=>{if(!e.isTrusted||!current()){paintSettings();return;}savePrefs({...prefs,groups:{...prefs.groups,[key]:input.checked}});});
+  input.addEventListener('change',e=>{if(!e.isTrusted||!current()){paintSettings();return;}const latest=readPrefs();savePrefs({...latest,groups:{...latest.groups,[key]:input.checked}});});
  }
  const priorityLabel=make('label','Show first',settings,'sx-field'),priority=make('select',null,priorityLabel);
  for(const [key,label] of [['none','No priority'],...fsCtRadarGroups]){const option=make('option',label,priority);option.value=key;}
  const noticeLabel=make('label',null,settings,'sx-row'),notice=make('input',null,noticeLabel);notice.type='checkbox';make('span','Show priority notice after a manual scan',noticeLabel);
  const prefStatus=make('p',null,settings,'sx-caption');prefStatus.setAttribute('role','status');
- priority.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...prefs,priority:priority.value});else paintSettings();});
- notice.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...prefs,notice:notice.checked});else paintSettings();});
+ priority.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),priority:priority.value});else paintSettings();});
+ notice.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),notice:notice.checked});else paintSettings();});
  function paintSettings(){
   for(const [key,input] of checks)input.checked=prefs.groups[key];
   for(const option of priority.options)option.disabled=option.value!=='none'&&!prefs.groups[option.value];
@@ -3489,6 +3491,7 @@ function renderChristmasVisibleRadar(parent,fresh){
   catch{prefStatus.textContent='Could not save radar settings.';}
   paintSettings();clear('Filters changed. Scan again.');
  }
+ settings.addEventListener('toggle',()=>{if(settings.open&&current()){prefs=readPrefs();paintSettings();}});
  paintSettings();
  const clear=(message='Scan cleared. Scan again after moving.')=>{
   for(const node of marks)node.removeAttribute('data-fs-ct-radar-mark');
@@ -3502,6 +3505,7 @@ function renderChristmasVisibleRadar(parent,fresh){
  };
  function outside(e){if(!e.composedPath().includes(card))clear();}
  function lose(){clear();}
+ if(settingsOnly){settings.open=true;return clear;}
  const scan=make('button','Scan visible loot',card);scan.type='button';
  scan.style.minHeight='44px';
  // Capture a real user click on this specific control; never scan from timers or background events.
@@ -3509,6 +3513,7 @@ function renderChristmasVisibleRadar(parent,fresh){
   if(!e.isTrusted)return;
   clear('No scan yet.');
   if(!fsChristmasRadarAllowed(fresh(),fsChristmasDisplayMode()==='event',e.isTrusted)||!current()){output.textContent='Radar available only during the confirmed event on the active page.';return;}
+  prefs=readPrefs();paintSettings();
   if(!Object.values(prefs.groups).some(Boolean)){output.textContent='All radar categories are disabled. Enable a filter before scanning.';return;}
   const town=document.querySelector('#christmastownroot'),map=town?.querySelector('.items-layer');
   if(!map){output.textContent='Map layout not recognised. No scan performed.';return;}
@@ -3999,6 +4004,51 @@ function renderChristmasCoordinateGuide(parent,active){
  clear();
 }
 // END CHRISTMAS MANUAL COORDINATE GUIDE
+// BEGIN CHRISTMAS READINESS
+function fsCtReadiness(input){
+ const game=fsChristmasGamePrefs(input?.game),radar=fsCtRadarPrefs(input?.radar);
+ const active=input?.phase==='active'||input?.phase==='ending',confirmed=input?.confirmed===true;
+ const local=input?.local==='available'?'Available':input?.local==='unavailable'?'Unavailable':'Not checked';
+ const mode=input?.war===true?'Paused for ranked war':!confirmed?'Awaiting confirmed event dates':!active?'Outside active event':input?.access!==true?'Seasonal access unavailable':'Event window active';
+ return {mode,gameCount:Object.values(game).filter(Boolean).length,radarCount:Object.values(radar.groups).filter(Boolean).length,notice:radar.notice,priority:radar.priority,rows:[
+  ['Calendar',confirmed?'Confirmed dates':'Unconfirmed'],
+  ['Seasonal access',input?.access===true?'Allowed':'Unavailable'],
+  ['Local preferences',local],
+  ['Foreground Christmas page',input?.page===true&&input?.foreground===true?'Open and focused':'Not in focused Christmas page'],
+  ['API key',input?.key===true?'Present; permissions not checked':'Not available'],
+  ['Map and marker compatibility','Live validation required'],
+  ['Automatic reward extraction','Disabled - evidence schema unverified'],
+  ['Shared price service','Not checked by diagnostics'],
+  ['Faction earnings scoring','Preview only - not connected'],
+  ['Automatic gameplay','Not provided']
+ ]};
+}
+function renderChristmasReadiness(parent,fresh){
+ const member=verified?.id,year=fsSeasonalContext().event.year;
+ const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const card=make('details',null,parent,'sx-card fs-christmas-readiness');
+ make('summary','Christmas settings & readiness',card);
+ make('p','Read-only checks of local configuration and event state. No API requests, game data scans or compatibility claims. Refresh after changing settings.',card,'sx-caption');
+ const summary=make('strong',null,card),rows=make('div',null,card);
+ function draw(){
+  const context=fsSeasonalContext();let game=null,radar=null,local='available';
+  try{game=JSON.parse(localStorage.getItem('factionstaxx-christmas-game-prefs-v1:'+member+':'+year)||'null');radar=JSON.parse(localStorage.getItem('factionstaxx-christmas-radar-prefs-v1:'+member+':'+year)||'null');}catch{local='unavailable';}
+  const report=fsCtReadiness({game,radar,phase:context.phase,confirmed:context.event.confirmed,war:warWorkspaceActive(),access:allowedFeature('seasonal'),page:location.pathname==='/christmas_town.php',foreground:!document.hidden&&document.hasFocus(),key:validApiKey(PDA_KEY),local});
+  summary.textContent=report.mode;rows.replaceChildren();
+  const grid=make('div',null,rows,'sx-grid');
+  for(const [label,value] of [['Game previews enabled',report.gameCount+'/7'],['Radar categories enabled',report.radarCount+'/5'],['Priority notice',report.notice?'On':'Off']]){
+   const tile=make('div',null,grid,'sx-card');make('small',label,tile,'sx-caption');make('strong',value,tile);
+  }
+  for(const [label,value] of report.rows){
+   const line=make('div',null,rows,'sx-row');line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;padding:5px 0;border-top:1px solid var(--sx-border)';
+   make('span',label,line);make('small',value,line,'sx-caption');
+  }
+ }
+ button('Refresh readiness',card,e=>{if(e.isTrusted&&current())draw();}).style.minHeight='44px';
+ card.addEventListener('toggle',()=>{if(card.open&&current())draw();});
+ draw();
+}
+// END CHRISTMAS READINESS
 function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const card=make('section',null,parent,'sx-card fs-christmas-manual');
  card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:10px';
@@ -5098,7 +5148,7 @@ function renderSeasonalPreparation(parent,fresh){
     renderSeasonalGlobes(section,active);renderSeasonalOrnaments(section,active);
     const ornaments=section.querySelector('.fs-seasonal-ornaments');if(ornaments)ornaments.open=true;
    }else if(key==='rewards')renderSeasonalSessions(section,active);
-   else if(key==='tools')renderChristmasManualAssistant(section,active);
+   else if(key==='tools'){renderChristmasReadiness(section,active);renderChristmasVisibleRadar(section,active,true);renderChristmasManualAssistant(section,active);}
    else if(key==='sharing')renderChristmasParticipation(section,member,year,active);
    else if(key==='leadership'&&fsEventLeadership(verified))renderChristmasLeadership(section,year,active);
    else if(key==='goals')renderChristmasGoals(section,member,year,active,()=>{if(current())void selectFeature('seasonal',true)});
