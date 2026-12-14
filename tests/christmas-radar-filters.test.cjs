@@ -38,3 +38,12 @@ test('settings and priority notices remain scoped to trusted foreground scans',(
  assert.match(ui,/new MutationObserver\(\(\)=>clear\('Map changed\. Scan again\.'\)\)/);
  assert.doesNotMatch(ui,/\b(?:fetch|v3|setInterval|AudioContext|Notification|GM_xmlhttpRequest|XMLHttpRequest)\s*\(/);
 });
+
+test('radar puts explicit scan and clear actions before the results and collapsed filters',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasVisibleRadar('),src.indexOf('// BEGIN CHRISTMAS MANUAL WORD GAMES'));
+ assert.ok(ui.indexOf("const actions=settingsOnly?null:make(")<ui.indexOf("const output=make("));
+ assert.ok(ui.indexOf("const output=make(")<ui.indexOf("const settings=make("));
+ assert.match(ui,/if\(settingsOnly\)\{settings.open=true;return clear;\}/);
+ assert.match(ui,/make\('button','Scan visible loot',actions\)/);
+ assert.match(ui,/button\('Clear scan',actions,\(\)=>clear\(\)\)/);
+});
