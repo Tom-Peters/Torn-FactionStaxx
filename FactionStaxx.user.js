@@ -5156,9 +5156,25 @@ function fsCtDashboardShortcuts(context,m){
   {id:'goals',title:'Goals & review',detail:'Targets, statistics and backup',view:'goals'}
  ];
 }
+const fsCtToolDestinations=Object.freeze(['locations','games','radar']);
+function fsCtToolDisclosureState(section){
+ if(!section?.isConnected||section.hidden)return [];
+ return fsCtToolDestinations.filter(key=>{
+  const node=section.querySelector('[data-ct-tool-destination="'+key+'"]');
+  return node?.isConnected&&node.tagName==='DETAILS'&&!node.hidden&&node.open===true;
+ });
+}
+function fsCtRestoreToolDisclosures(section,keys){
+ if(!section?.isConnected||section.hidden)return;
+ const wanted=new Set(Array.isArray(keys)?keys.filter(key=>fsCtToolDestinations.includes(key)):[]);
+ for(const key of fsCtToolDestinations){
+  const node=section.querySelector('[data-ct-tool-destination="'+key+'"]');
+  if(node?.isConnected&&node.tagName==='DETAILS'&&!node.hidden)node.open=wanted.has(key);
+ }
+}
 function fsCtRevealDashboardDestination(section,target){
  if(!section?.isConnected||section.hidden)return false;
- const valid=['locations','games','radar'].includes(target);
+ const valid=fsCtToolDestinations.includes(target);
  const detail=valid?section.querySelector('[data-ct-tool-destination="'+target+'"]'):null;
  if(detail?.isConnected&&!detail.hidden&&detail.tagName==='DETAILS'){
   detail.open=true;
@@ -5574,21 +5590,21 @@ function renderChristmasLeadership(parent,year,fresh){
 }
 function renderSeasonalPreparation(parent,fresh){
  const context=fsSeasonalContext(),member=verified.id,year=context.event.year;
- const pref=fsViewState('christmas-workspace',()=>({view:'overview',year}));
- if(pref.year!==year){pref.year=year;pref.view='overview'}
+ const pref=fsViewState('christmas-workspace',()=>({view:'overview',year,toolsOpen:[]}));
+ if(pref.year!==year){pref.year=year;pref.view='overview';pref.toolsOpen=[]}
  const host=make('section',null,parent,'fs-christmas-workspace');host.dataset.ctWorkspaceYear=String(year);host.dataset.ctWorkspacePhase=context.phase;host.dataset.ctWorkspaceDay=fsCtDay();
  const hero=make('div',null,host,'sx-card fs-seasonal-hero');hero.style.cssText='border:1px solid #477e70;border-radius:12px;padding:12px;margin:0 0 8px';
  make('h3','Christmas Town '+year,hero).style.cssText='margin:0;color:#a7f3d0';
  const timer=make('strong',fsSeasonalTiming(context),hero,'sx-number');timer.dataset.seasonalTiming='1';
  make('p',context.event.confirmed?'Confirmed general event calendar (TCT).':'Provisional calendar: 19-31 December TCT.',hero,'sx-caption');
  renderChristmasPersonalWindow(hero,member,year,fresh);
- const nav=fsSubnav(host,'Christmas Town sections');nav.style.cssText='display:flex;overflow-x:auto;gap:6px;scroll-snap-type:x proximity;padding-bottom:4px';
+ const nav=fsSubnav(host,'Christmas Town sections');nav.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:6px;min-width:0;padding-bottom:4px';
  const body=make('div',null,host,'fs-workspace-surface');
  let selected=null;const views=new Map();
  const current=()=>fresh()&&fsSeasonalContext().event.year===year&&verified?.id===member&&host.isConnected;
  function show(key){
   if(!current())return;
-  key=fsChristmasWorkspaceView(key);if(key==='leadership'&&!fsEventLeadership(verified))key='overview';const previous=selected;if(previous!==null&&previous!==key&&fsUiRoute?.key==='seasonal')fsUiRecord({key:'seasonal',tab:key},false);selected=key;pref.view=key;fsSelectTab(nav,key);
+  key=fsChristmasWorkspaceView(key);if(key==='leadership'&&!fsEventLeadership(verified))key='overview';const previous=selected;if(previous==='tools'&&previous!==key)pref.toolsOpen=fsCtToolDisclosureState(views.get(previous));if(previous!==null&&previous!==key&&fsUiRoute?.key==='seasonal')fsUiRecord({key:'seasonal',tab:key},false);selected=key;pref.view=key;fsSelectTab(nav,key);
   // Rebuild manual tools on entry to reflect any changes made in the overlay.
   if(['tools','goals','sharing','leadership'].includes(key)&&previous!==key&&views.has(key)){views.get(key).remove();views.delete(key)}
   for(const [id,node] of views)node.hidden=id!==key;
@@ -5599,7 +5615,7 @@ function renderSeasonalPreparation(parent,fresh){
     renderSeasonalGlobes(section,active);renderSeasonalOrnaments(section,active);
     const ornaments=section.querySelector('.fs-seasonal-ornaments');if(ornaments)ornaments.open=true;
    }else if(key==='rewards')renderSeasonalSessions(section,active);
-   else if(key==='tools'){renderChristmasReadiness(section,active);renderChristmasVisibleRadar(section,active,true);renderChristmasManualAssistant(section,active);}
+   else if(key==='tools'){renderChristmasReadiness(section,active);renderChristmasVisibleRadar(section,active,true);renderChristmasManualAssistant(section,active);fsCtRestoreToolDisclosures(section,pref.toolsOpen);}
    else if(key==='sharing')renderChristmasParticipation(section,member,year,active);
    else if(key==='leadership'&&fsEventLeadership(verified))renderChristmasLeadership(section,year,active);
    else if(key==='goals')renderChristmasGoals(section,member,year,active,()=>{if(current())void selectFeature('seasonal',true)});
@@ -5664,7 +5680,7 @@ function renderSeasonalPreparation(parent,fresh){
    make('p','Personal records stay local unless you explicitly share event progress. Live competition scoring is not enabled. Visible-loot radar is a manual preview; 2026 compatibility is unverified.',section,'sx-caption');
   }
  }
- for(const [key,label] of fsChristmasViews){if(key==='leadership'&&!fsEventLeadership(verified))continue;const b=button(label,nav,()=>show(key));b.dataset.tab=key;b.style.cssText='min-height:44px;white-space:nowrap;flex:0 0 auto;scroll-snap-align:start'}
+ for(const [key,label] of fsChristmasViews){if(key==='leadership'&&!fsEventLeadership(verified))continue;const b=button(label,nav,()=>show(key));b.dataset.tab=key;b.style.cssText='min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:6px'}
  host.addEventListener('fs:ct-overview-refresh',()=>{if(selected==='overview'&&current())show('overview')});
  show(pref.view);
 }
