@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43,44,45,46,47,48,49,50],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43,44,45,46,47,48,49,50,51],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -312,6 +312,17 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await actions.locator('[data-kind=clear] button').isVisible(),false);
     await actions.locator('[data-kind=clear] summary').click();
     assert.equal(await actions.locator('[data-kind=clear] button').isVisible(),true);
+    const attentionRow=actions.locator('[data-kind=attention] button');
+    assert.equal(await attentionRow.locator(':scope>strong').innerText(),'12');
+    assert.equal(await actions.locator('[data-kind=clear] button>strong').innerText(),'0');
+    assert.equal(await attentionRow.evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+    assert(await attentionRow.evaluate(n=>{const c=getComputedStyle(n,'::after');return c.borderTopStyle==='solid'&&parseFloat(c.borderTopWidth)>=1&&parseFloat(c.borderRightWidth)>=1;}));
+    assert(await actions.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Action list overflow at '+width);
+    await actions.locator('[data-kind=attention]').evaluate(n=>n.insertAdjacentHTML('beforeend','<button class="fs-ui-action-row" hidden>Restricted action</button>'));
+    assert.equal(await actions.locator('[hidden]').isVisible(),false);
+    await actions.locator('[data-kind=clear] summary').click();
+    assert.equal(await actions.locator('[data-kind=clear] button').isVisible(),false);
+
     const med=visual.locator('.fs-war-prep-armoury');
     assert.equal(await med.locator('[data-stock-state=short]').evaluate(n=>getComputedStyle(n).borderLeftColor),'rgb(251, 191, 36)');
     assert.equal(await med.locator('[data-stock-state=ready]').evaluate(n=>getComputedStyle(n).borderLeftColor),'rgb(74, 222, 128)');
