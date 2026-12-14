@@ -41,6 +41,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await page.locator('#factionstaxx-root .sx-launch').click();
     await page.locator('#factionstaxx-root .sx-panel').waitFor({state:'visible'});
     assert.equal(await page.locator('#factionstaxx-root').count(),1);
+    assert.equal(await page.locator('#fs-workspace-component-styles').count(),0,'Bundled workspace styles must remain dormant in the live candidate');
     const settingsControl=page.locator('#factionstaxx-root .fs-settings-button');
     // Verify the real settings layout on all three viewport sizes.
     if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
