@@ -101,3 +101,26 @@ test('compact polish is Christmas-scoped CSS only and never overrides hidden or 
  assert.doesNotMatch(css,/\[(?:hidden|aria-pressed|data-state|data-done)\]/);
  assert.doesNotMatch(compactSkin,/\b(?:fetch|v3|setInterval|setTimeout|localStorage|dispatchEvent)\s*\(/);
 });
+
+const gameSkin=overlayBlock('GAME HELPER POLISH');
+test('manual mini-game panels share compact styling without overriding their hidden or enabled state',()=>{
+ const css=gameSkin.slice(gameSkin.indexOf('`')+1,gameSkin.lastIndexOf('`'));
+ for(const line of css.split('\n').filter(x=>x.startsWith('#'))){
+  const selector=line.slice(0,line.indexOf('{'));
+  for(const part of selector.split(/,(?=#factionstaxx-root)/))assert.ok(part.startsWith('#factionstaxx-root .fs-christmas-manual '));
+ }
+ assert.doesNotMatch(css,/\b(?:display|visibility|pointer-events|position|z-index|animation)\s*:/);
+ assert.ok(css.includes('.fs-ct-game-helper>div.sx-card[role=status]:empty'));
+ assert.ok(css.includes('.fs-ct-game-helper button{min-height:44px!important'));
+ assert.ok(css.includes('.fs-ct-game-settings>label>input[type=checkbox]'));
+ assert.ok(css.includes(':focus-visible'));
+ assert.doesNotMatch(gameSkin,/\b(?:fetch|v3|setInterval|setTimeout|localStorage|dispatchEvent)\s*\(/);
+});
+test('presentation hooks cover all optional helpers without adding or enabling any helper',()=>{
+ const a=src.indexOf('function renderChristmasManualAssistant('),b=src.indexOf(' function paintTabs()',a),hooks=src.slice(a,b);
+ assert.ok(hooks.includes("for(const [,detail,key] of tools)if(key){detail.classList.add('fs-ct-game-helper');if(key==='word'||key==='hang')detail.classList.add('fs-ct-word-helper');}"));
+ assert.ok(hooks.includes("settings.classList.add('fs-ct-game-settings')"));
+ assert.ok(hooks.includes("gameNav.classList.add('fs-ct-game-menu')"));
+ assert.ok(src.includes("grid.classList.add('fs-ct-garland-grid')"));
+ assert.ok(src.includes("d.hidden=b.hidden=!show;d.style.display=show?'':'none';b.style.display=show?'':'none'"));
+});
