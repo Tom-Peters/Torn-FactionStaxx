@@ -4146,6 +4146,93 @@ function renderChristmasLocationDirectory(parent,active){
  search.oninput=filter.onchange=()=>{if(active())draw();};draw();
 }
 // END CHRISTMAS LOCATION DIRECTORY
+// BEGIN CHRISTMAS COORDINATE CATALOGUE
+const fsCtCatalogueCategories=Object.freeze(['game','daily','npc','landmark','other']);
+function fsCtCatalogueText(raw,max){
+ if(typeof raw!=='string'||raw.length>max||/[\x00-\x1f\x7f]/.test(raw))return null;
+ return raw.trim().replace(/ +/g,' ')||null;
+}
+function fsCtCatalogueIdentity(row){return JSON.stringify([row.map.toLowerCase(),row.name.toLowerCase()]);}
+function fsCtCatalogue(raw,year,now){
+ if(!Number.isInteger(year)||year<2000||year>9998||!Number.isFinite(now)||raw?.version!==1||raw.year!==year||!Array.isArray(raw.locations)||raw.locations.length>200)return null;
+ const locations=[],ids=new Set();
+ for(const entry of raw.locations){
+  const map=fsCtCatalogueText(entry?.map,80),name=fsCtCatalogueText(entry?.name,80),source=fsCtCatalogueText(entry?.source,160),observed=entry?.observed;
+  if(!map||!name||!source||!fsCtCatalogueCategories.includes(entry.category)||!['up','down'].includes(entry.axis)||![entry.x,entry.y].every(n=>Number.isSafeInteger(n)&&Math.abs(n)<=999999)||typeof observed!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(observed))return null;
+  const at=Date.parse(observed+'T00:00:00Z');
+  if(!Number.isFinite(at)||new Date(at).toISOString().slice(0,10)!==observed||at<Date.UTC(year,11,1)||at>=Date.UTC(year+1,0,15)||at>now)return null;
+  const row={map,name,category:entry.category,x:entry.x,y:entry.y,axis:entry.axis,source,observed,status:'imported-unverified'};
+  const id=fsCtCatalogueIdentity(row);if(ids.has(id))return null;ids.add(id);locations.push(row);
+ }
+ return {version:1,year,locations:locations.sort((a,b)=>fsCtCatalogueIdentity(a).localeCompare(fsCtCatalogueIdentity(b)))};
+}
+function fsCtCatalogueParse(text,year,now){
+ if(typeof text!=='string'||text.length>150000)return null;
+ try{return fsCtCatalogue(JSON.parse(text),year,now)}catch{return null;}
+}
+function fsCtCatalogueMerge(existing,incoming,year,now){
+ const a=fsCtCatalogue(existing,year,now),b=fsCtCatalogue(incoming,year,now);
+ if(!a||!b)return null;
+ const rows=new Map(a.locations.map(row=>[fsCtCatalogueIdentity(row),row])),added=[],same=[],conflicts=[];
+ for(const row of b.locations){
+  const id=fsCtCatalogueIdentity(row),old=rows.get(id);
+  if(!old){rows.set(id,row);added.push(row);}
+  else if(JSON.stringify(old)===JSON.stringify(row))same.push(row);
+  else conflicts.push(row);
+ }
+ const merged=fsCtCatalogue({version:1,year,locations:[...rows.values()]},year,now);
+ return merged?{merged,added,same,conflicts}:null;
+}
+function renderChristmasCoordinateCatalogue(parent,active,member,year){
+ const key='factionstaxx-christmas-coordinate-catalogue-v1:'+member+':'+year;
+ const card=make('details',null,parent,'sx-card');make('summary','Coordinate catalogue import (preview)',card);
+ make('p','Paste structured location references from a source you are allowed to use. All imported records remain unverified, even if their input claims verification. No automatic source fetch, map lookup, route import or game movement. Source labels are self-reported, not authenticated.',card,'sx-caption');
+ const input=make('textarea',null,card);input.rows=5;input.maxLength=150000;input.setAttribute('aria-label','Coordinate catalogue JSON');input.style.cssText='width:100%;box-sizing:border-box';
+ const note=make('p',null,card,'sx-caption');note.setAttribute('role','status');
+ const preview=make('div',null,card),saved=make('div',null,card);
+ const search=make('input',null,card);search.type='search';search.maxLength=80;search.placeholder='Find imported map or location';search.setAttribute('aria-label','Search imported coordinates');
+ const current=()=>active()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const empty=()=>({version:1,year,locations:[]});
+ const read=()=>{try{const raw=localStorage.getItem(key);return raw===null?empty():fsCtCatalogueParse(raw,year,Date.now())}catch{return null}};
+ let pending=null;
+ function invalidate(){pending=null;preview.replaceChildren();apply.disabled=true;}
+ function draw(){
+  const data=read(),q=search.value.trim().toLowerCase();saved.replaceChildren();
+  make('strong',data?data.locations.length+' imported references | All unverified':'Saved catalogue unavailable',saved);
+  const rows=(data?.locations||[]).filter(row=>!q||(row.map+' '+row.name+' '+row.x+', '+row.y).toLowerCase().includes(q));
+  make('p',rows.length+' matching; showing up to 30. Narrow search to find others.',saved,'sx-caption');
+  for(const row of rows.slice(0,30)){
+   const line=make('div',null,saved,'sx-card');make('strong',row.map+' | '+row.name,line);
+   make('p',row.x+', '+row.y+' | Y '+row.axis+' | '+row.category,line,'sx-caption');
+   make('small','Unverified | '+row.observed+' | Source: '+row.source,line,'sx-caption');
+  }
+ }
+ button('Show JSON template',card,e=>{
+  if(!e.isTrusted||!current())return;
+  input.value=JSON.stringify({version:1,year,locations:[{map:'Example map',name:'Example checkpoint',category:'landmark',x:0,y:0,axis:'down',source:'Replace with source attribution',observed:year+'-12-19'}]},null,2);
+  invalidate();note.textContent='Example only. Replace every example value with observed data before importing.';
+ }).style.minHeight='44px';
+ button('Preview import',card,e=>{
+  if(!e.isTrusted||!current())return;
+  invalidate();const now=Date.now(),before=read(),incoming=fsCtCatalogueParse(input.value,year,now),plan=fsCtCatalogueMerge(before,incoming,year,now);
+  if(!plan){note.textContent='Invalid catalogue, wrong season, duplicate map/location, future observation, invalid coordinates or limit exceeded.';return;}
+  pending={before:JSON.stringify(before),text:input.value,plan};
+  note.textContent=plan.added.length+' new | '+plan.same.length+' unchanged | '+plan.conflicts.length+' conflicting (existing references kept).';
+  for(const row of [...plan.added,...plan.conflicts].slice(0,30))make('p',(plan.conflicts.includes(row)?'Conflict - kept: ':'New: ')+row.map+' | '+row.name+' | '+row.x+', '+row.y+' | '+row.observed+' | '+row.source,preview,'sx-caption');
+  if(plan.added.length+plan.conflicts.length>30)make('small','Preview shows first 30 new/conflicting references.',preview,'sx-caption');
+  apply.disabled=!plan.added.length;
+ }).style.minHeight='44px';
+ const apply=button('Save new unverified references',card,e=>{
+  if(!e.isTrusted||!current()||!pending||pending.text!==input.value)return;
+  const now=Date.now(),before=read(),incoming=fsCtCatalogueParse(input.value,year,now);
+  if(JSON.stringify(before)!==pending.before){invalidate();note.textContent='Saved references changed. Preview again.';return;}
+  const plan=fsCtCatalogueMerge(before,incoming,year,now);
+  if(!plan||!plan.added.length)return;
+  try{localStorage.setItem(key,JSON.stringify(plan.merged));invalidate();draw();note.textContent=plan.added.length+' unverified references saved. Existing references preserved.';}catch{note.textContent='Unable to save catalogue.';}
+ });apply.style.minHeight='44px';apply.disabled=true;
+ input.addEventListener('input',invalidate);search.oninput=()=>{if(current())draw();};card.addEventListener('toggle',()=>{if(current()&&card.open){invalidate();draw();}});draw();
+}
+// END CHRISTMAS COORDINATE CATALOGUE
 // BEGIN CHRISTMAS READINESS
 function fsCtReadiness(input){
  const game=fsChristmasGamePrefs(input?.game),radar=fsCtRadarPrefs(input?.radar);
@@ -4260,6 +4347,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const locations=make('details',null,card);make('summary','Historical game locations',locations);
  make('p','Official Christmas Town map only; coordinates may change in 2026. Walk manually.',locations,'sx-caption');
  renderChristmasLocationDirectory(locations,active);
+ renderChristmasCoordinateCatalogue(locations,active,member,year);
  const guide=make('a','Torn Wiki reference',locations);guide.href='https://wiki.torn.com/wiki/Christmas_Town';guide.target='_blank';guide.rel='noopener noreferrer';
  renderChristmasCoordinateGuide(locations,active);
  renderChristmasSavedRoutes(locations,active,member,year);
@@ -5081,7 +5169,7 @@ function renderChristmasPersonalWindow(parent,member,year,fresh){
 // BEGIN CHRISTMAS BACKUP
 function fsChristmasBackupKeys(member,year){
  const base='factionstaxx-christmas-',suffix=member+':'+year,prefix=base+'sessions-v1:'+suffix;
- return {globes:base+'globes-v1:'+member,ornaments:base+'ornaments-v1:'+member,bookmarks:base+'route-bookmarks-v1:'+suffix,personal:base+'personal-window-v1:'+suffix,goals:base+'goals-v1:'+suffix,sessions:prefix+':sessions',daily:prefix+':daily',evidence:base+'evidence-v1:'+suffix,annotations:base+'evidence-v1:'+suffix+':annotations',radar:base+'radar-prefs-v1:'+suffix,games:base+'game-prefs-v1:'+suffix,mapRoutes:base+'map-routes-v1:'+suffix};
+ return {globes:base+'globes-v1:'+member,ornaments:base+'ornaments-v1:'+member,bookmarks:base+'route-bookmarks-v1:'+suffix,personal:base+'personal-window-v1:'+suffix,goals:base+'goals-v1:'+suffix,sessions:prefix+':sessions',daily:prefix+':daily',evidence:base+'evidence-v1:'+suffix,annotations:base+'evidence-v1:'+suffix+':annotations',radar:base+'radar-prefs-v1:'+suffix,games:base+'game-prefs-v1:'+suffix,mapRoutes:base+'map-routes-v1:'+suffix,coordinateCatalogue:base+'coordinate-catalogue-v1:'+suffix};
 }
 const fsChristmasBackupLimit=2000000;
 function fsChristmasBackupData(data,year,now,event=null){
@@ -5127,6 +5215,8 @@ function fsChristmasBackupData(data,year,now,event=null){
    result.games=fsChristmasGamePrefs(raw);
   }else if(key==='mapRoutes'){
    const plans=fsCtRoutePlans(raw,year);if(!plans)return null;result.mapRoutes=plans;
+  }else if(key==='coordinateCatalogue'){
+   const catalogue=fsCtCatalogue(raw,year,now);if(!catalogue)return null;result.coordinateCatalogue=catalogue;
   }else return null;
  }
  if(Object.hasOwn(data,'annotations')){
@@ -5141,7 +5231,7 @@ function fsChristmasBackupParse(text,member,year,now=Date.now(),event=null){
  try{
   const raw=JSON.parse(text);
   if(raw?.format!=='FactionStaxx Christmas backup'||![1,2].includes(raw.version)||raw.member!==member||raw.year!==year)return null;
-  if(raw.version===1&&Object.keys(raw.data||{}).some(k=>['evidence','annotations','radar','games','mapRoutes'].includes(k)))return null;
+  if(raw.version===1&&Object.keys(raw.data||{}).some(k=>['evidence','annotations','radar','games','mapRoutes','coordinateCatalogue'].includes(k)))return null;
   return fsChristmasBackupData(raw.data,year,now,event);
  }catch{return null}
 }
@@ -5182,7 +5272,7 @@ function fsChristmasRestoreMissing(plan,storage){
 // END CHRISTMAS BACKUP
 function renderChristmasBackup(parent,member,year,fresh,onRestore){
  const d=make('details',null,parent,'sx-card');make('summary','Personal backup & restore',d);
- make('p','Copy this account and season backup somewhere private. Includes collection, goals, dates, bookmarks, manual journal, activity IDs/dates/types, manual reward annotations, saved map checkpoints and radar/game preferences. No API keys, raw reward payloads, prices or faction records. Ledger recovery requires confirmed season dates. Restore fills missing sections only, never overwrites existing data, and restores saved helper opt-ins.',d,'sx-caption');
+ make('p','Copy this account and season backup somewhere private. Includes collection, goals, dates, bookmarks, manual journal, activity IDs/dates/types, manual reward annotations, saved map checkpoints, unverified imported coordinate references and radar/game preferences. No API keys, raw reward payloads, prices or faction records. Ledger recovery requires confirmed season dates. Restore fills missing sections only, never overwrites existing data, and restores saved helper opt-ins.',d,'sx-caption');
  const label=make('label','Backup JSON',d,'sx-field'),input=make('textarea',null,label);input.rows=5;input.maxLength=fsChristmasBackupLimit;input.style.cssText='width:100%;font-family:monospace';
  const note=make('p','',d,'sx-caption');note.setAttribute('role','status');
  const keys=fsChristmasBackupKeys(member,year);
