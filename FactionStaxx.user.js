@@ -5223,7 +5223,6 @@ function renderSeasonalSessions(parent,fresh){
  const card=make('section',null,parent,'sx-card fs-christmas-sessions');card.style.cssText='display:grid;gap:8px;border:1px solid #477e70;border-radius:12px;padding:12px;margin:8px 0';
  make('h3','Daily rewards & loot journal',card).style.margin='0';
  const notice=make('p','Manual records on this device. Not verified for competition scoring or shared statistics.',card,'sx-caption');
- renderChristmasRewardEvidence(card,fresh);
  const save=(key,data)=>{if(!fresh()||verified?.id!==account||fsSeasonalContext().event.year!==context.event.year)return false;try{localStorage.setItem(key,JSON.stringify(data));notice.textContent='Saved locally. Manual data, not verified.';return true}catch{notice.textContent='Unable to save on this device.';return false}};
  const daily=make('section',null,card,'sx-card');make('h4','Daily rewards (TCT)',daily).style.margin='0';
  const dayLabel=make('p',null,daily,'sx-caption'),dailyProgress=make('progress',null,daily);dailyProgress.max=8;dailyProgress.style.cssText='width:100%;accent-color:#4ade80';dailyProgress.setAttribute('aria-label','Daily rewards progress');
@@ -5244,6 +5243,11 @@ function renderSeasonalSessions(parent,fresh){
  }
  daily.dataset.ctDailyDay=fsCtDay();daily.addEventListener('fs:ct-day-change',()=>{daily.dataset.ctDailyDay=fsCtDay();drawDaily()});drawDaily();
  make('p',['active','ending'].includes(context.phase)?'Historical reward limits; verify current rules. Coupons are completion counts, not inventory.':'Daily reward editing opens only during the confirmed event. Saved session journal remains available.',daily,'sx-caption');
+ parent.addEventListener('fs:ct-open-daily-rewards',()=>{
+  if(!fresh()||!daily.isConnected||daily.hidden)return;
+  daily.tabIndex=-1;daily.focus({preventScroll:true});daily.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+ });
+ renderChristmasRewardEvidence(card,fresh);
  const journalFilters=make('section',null,card,'sx-card');make('h4','Personal activity',journalFilters).style.margin='0';
  const filterRow=make('div',null,journalFilters,'sx-grid');const period=make('select',null,filterRow);period.setAttribute('aria-label','Journal date range');
  for(const [v,l] of [['all','All sessions'],['today','Today (TCT)'],['7','Last 7 days'],['14','Last 14 days']]){const o=make('option',l,period);o.value=v;}
@@ -5510,7 +5514,7 @@ function fsChristmasQuickPriorities(phase,m){
   if(m.rewards.coupons<5)rows.push({view:'rewards',label:'Prize coupons',detail:(5-m.rewards.coupons)+' remaining'});
   for(const [key,label] of [['santa','Santa gift'],['wheel','Spin the Wheel'],['present','Pick Your Present']])if(!m.rewards[key])rows.push({view:'rewards',label,detail:'Not marked complete'});
   if(!rows.length)rows.push({view:'rewards',label:'Daily rewards complete',detail:'All 8 marked complete'});
-  rows.push({view:'rewards',label:'Log completed loot session',detail:'Optional personal journal'});
+  rows.push({view:'rewards',label:'Log completed loot session',detail:'Optional personal journal',target:'session'});
  }else if(phase==='preparation'){
   if(m.prep.done<m.prep.total)rows.push({view:'prep',label:'Finish preparation checklist',detail:(m.prep.total-m.prep.done)+' remaining'});
   if(m.globes.next)rows.push({view:'collection',label:'Review missing snow globes',detail:m.globes.next.map});
@@ -5940,7 +5944,7 @@ function renderSeasonalPreparation(parent,fresh){
     const line=make('div',null,priorities);line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;border-top:1px solid #334155;padding:6px 0';
     const info=make('div',null,line);make('strong',p.label,info);make('div',p.detail,info,'sx-caption');
     if(p.view==='guide'){const a=make('a','Calendar',line);a.href='https://wiki.torn.com/wiki/Calendar';a.target='_blank';a.rel='noopener noreferrer';}
-    else button(p.view==='prep'?'Checklist':'Open',line,()=>{if(!current()||selected!=='overview')return;if(p.view==='prep'){prep.open=true;prep.scrollIntoView({block:'nearest'});}else show(p.view)}).style.cssText='min-height:44px;white-space:nowrap';
+    else button(p.view==='prep'?'Checklist':'Open',line,()=>{if(!current()||selected!=='overview')return;if(p.view==='prep'){prep.open=true;prep.scrollIntoView({block:'nearest'});}else{show(p.view);if(current()&&selected===p.view&&p.view==='rewards'&&['active','ending'].includes(fsSeasonalContext().phase))views.get('rewards')?.dispatchEvent(new Event(p.target==='session'?'fs:ct-open-session':'fs:ct-open-daily-rewards'));}}).style.cssText='min-height:44px;white-space:nowrap';
    }
    }
    const grid=make('div',null,section,'sx-grid fs-seasonal-overview-metrics');grid.setAttribute('role','group');grid.setAttribute('aria-label','Tracked seasonal bonuses and currency');
