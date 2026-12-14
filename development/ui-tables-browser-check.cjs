@@ -1,10 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path');
-const ui=path.join(__dirname,'../src/ui');
 module.exports=async function checkTableComponents(browser){
- const script=fs.readFileSync(path.join(ui,'components/tables.js'),'utf8');
- const styles=['theme/tokens.css','theme/status.css','tables.css'].map(p=>fs.readFileSync(path.join(ui,p),'utf8')).join('\n');
  for(const width of [320,360,390,768,1280]){
   const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});
   try{
@@ -12,7 +8,7 @@ module.exports=async function checkTableComponents(browser){
    page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>{outbound.push(r.request().url());return r.abort();});
    await page.setContent('<!doctype html><meta name="viewport" content="width=device-width"><table id="native" class="fs-ds-table-grid"><tbody><tr><td>Native</td></tr></tbody></table><div id="factionstaxx-root"><main class="sx-panel"><div id="host"></div></main></div>');
    const nativeBefore=await page.locator('#native td').evaluate(n=>({minWidth:getComputedStyle(n).minWidth,padding:getComputedStyle(n).padding}));
-   await page.addStyleTag({content:styles});await page.addScriptTag({content:script});
+   await require('./ui-workspace-browser-fixture.cjs')(page);
    await page.evaluate(()=>{
     const ds=fsCreateTableComponents(document),host=ds.mount(document.querySelector('#host'));
     const v=(value,state='verified')=>({value,state});

@@ -1,10 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path');
-const ui=path.join(__dirname,'../src/ui');
 module.exports=async function checkLayoutComponents(browser){
- const script=['components/navigation.js','layouts/adaptive.js'].map(p=>fs.readFileSync(path.join(ui,p),'utf8')).join('\n');
- const styles=['theme/tokens.css','theme/status.css','navigation.css','layouts/adaptive.css'].map(p=>fs.readFileSync(path.join(ui,p),'utf8')).join('\n');
  for(const width of [320,360,390,768,1024,1280]){
   const context=await browser.newContext({viewport:{width,height:850},reducedMotion:'reduce'});
   try{
@@ -12,7 +8,7 @@ module.exports=async function checkLayoutComponents(browser){
    page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>{outbound.push(r.request().url());return r.abort();});
    await page.setContent('<!doctype html><meta name="viewport" content="width=device-width"><div id="native" class="fs-ds-shell">Native</div><div id="factionstaxx-root"><main class="sx-panel"><div id="host"></div></main></div>');
    const nativeBefore=await page.locator('#native').evaluate(n=>getComputedStyle(n).display);
-   await page.addStyleTag({content:styles});await page.addScriptTag({content:script});
+   await require('./ui-workspace-browser-fixture.cjs')(page);
    await page.evaluate(()=>{
     const layout=fsCreateLayoutComponents(document),nav=fsCreateNavigationComponents(document);
     const host=layout.mount(document.querySelector('#host')),shell=layout.shell();

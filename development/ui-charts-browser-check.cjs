@@ -1,17 +1,13 @@
 'use strict';
 const assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path');
-const ui=path.join(__dirname,'../src/ui');
 module.exports=async function checkChartComponents(browser){
- const script=fs.readFileSync(path.join(ui,'components/charts.js'),'utf8');
- const styles=['theme/tokens.css','theme/status.css','charts.css'].map(p=>fs.readFileSync(path.join(ui,p),'utf8')).join('\n');
  for(const width of [320,360,390,768,1280]){
   const context=await browser.newContext({viewport:{width,height:1000},reducedMotion:'reduce'});
   try{
    const page=await context.newPage(),errors=[],outbound=[];
    page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>{outbound.push(r.request().url());return r.abort();});
    await page.setContent('<!doctype html><meta name="viewport" content="width=device-width"><div id="native" class="fs-ds-chart">Native</div><div id="factionstaxx-root"><main class="sx-panel"><div id="host"></div></main></div>');
-   await page.addStyleTag({content:styles});await page.addScriptTag({content:script});
+   await require('./ui-workspace-browser-fixture.cjs')(page);
    await page.evaluate(()=>{
     const ds=fsCreateChartComponents(document),host=ds.mount(document.querySelector('#host'));
     const v=(label,value,state='verified')=>({label,value,state});

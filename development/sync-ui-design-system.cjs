@@ -20,7 +20,8 @@ if(template.split(cssMarker).length!==2||!template.includes('skin.textContent=`\
  throw Error('Expected exactly one stylesheet marker in the style template');
 }
 const css=[readCss('theme/tokens.css'),readCss('components.css')].join('\n');
-const source=template.replace(cssMarker,()=>css);
+const {buildWorkspace}=require('./ui-workspace-bundle.cjs');
+const source=template.replace(cssMarker,()=>css)+'\n\n'+buildWorkspace(ui);
 const target=path.join(root,'FactionStaxx.user.js');
 const bundle=fs.readFileSync(target,'utf8');
 const start='// BEGIN GENERATED UI DESIGN SYSTEM\n',end='\n// END GENERATED UI DESIGN SYSTEM';

@@ -372,6 +372,387 @@ function fsDsInstall(){
 `;
  return skin;
 }
+
+// BEGIN GENERATED WORKSPACE COMPONENTS
+// Candidate navigation primitives. Caller owns navigation, data and permissions.
+// This module is not yet included in the installed userscript.
+function fsCreateNavigationComponents(doc) {
+ const paths=Object.freeze({
+  back:'M19 12H5m7 7-7-7 7-7',
+  chevron:'m9 18 6-6-6-6',
+  home:'m3 10 9-7 9 7v10h-6v-6H9v6H3z',
+  members:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m7-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8m8 4a4 4 0 0 1 5 4v2m-5-10a4 4 0 0 0 0-8',
+  settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8m0-5v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4',
+  war:'M4 4h5l11 11-5 5L4 9zM15 15l5-5V4h-6l-5 5M3 21l5-5m8 0 5 5',
+  info:'M12 11v6m0-10h.01M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20'
+ });
+ const tones=new Set(['neutral','success','warning','error']);
+ function node(tag,cls,text){
+  const el=doc.createElement(tag);
+  if(cls)el.className=cls;
+  if(text!=null)el.textContent=String(text);
+  return el;
+ }
+ function icon(name){
+  if(!Object.prototype.hasOwnProperty.call(paths,name))throw Error('Unknown FactionStaxx icon: '+name);
+  const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg'),p=doc.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','fs-ds-nav-icon');
+  svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+  p.setAttribute('d',paths[name]);p.setAttribute('fill','none');p.setAttribute('stroke','currentColor');
+  p.setAttribute('stroke-width','1.8');p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');
+  svg.append(p);return svg;
+ }
+ function action(label,onClick,cls,disabled=false){
+  if(typeof onClick!=='function')throw Error('Navigation action requires a callback');
+  const el=node('button',cls);el.type='button';el.disabled=Boolean(disabled);
+  el.setAttribute('aria-label',label);el.addEventListener('click',onClick);return el;
+ }
+ function header(title,{onBack,description=''}={}){
+  const el=node('header','fs-ds-page-header'),copy=node('div','fs-ds-nav-copy');
+  if(onBack){const back=action('Back',onBack,'fs-ds-nav-back');back.append(icon('back'));el.append(back);}
+  copy.append(node('h2','fs-ds-page-title',title));
+  if(description)copy.append(node('p','fs-ds-nav-description',description));
+  el.append(copy);return el;
+ }
+ function navigationRow(label,{description='',iconName='info',onClick,disabled=false,current=false}={}){
+  const el=action(label,onClick,'fs-ds-nav-row',disabled),copy=node('span','fs-ds-nav-copy');
+  if(current)el.setAttribute('aria-current','page');
+  copy.append(node('strong','',label));if(description)copy.append(node('small','fs-ds-nav-description',description));
+  const arrow=icon('chevron');arrow.classList.add('fs-ds-nav-chevron');
+  el.append(icon(iconName),copy,arrow);return el;
+ }
+ function status(text,{tone='neutral',announce=false}={}){
+  if(!tones.has(tone))throw Error('Unknown status tone: '+tone);
+  const el=node('span','fs-ds-nav-status',text);el.dataset.tone=tone;
+  if(announce)el.setAttribute('role',tone==='error'?'alert':'status');
+  return el;
+ }
+ function mount(host){
+  if(!host.closest('#factionstaxx-root .sx-panel'))throw Error('Navigation components require a FactionStaxx panel');
+  host.classList.add('fs-ds-navigation');return host;
+ }
+ return Object.freeze({mount,icon,header,navigationRow,status});
+}
+// Isolated feedback and metric components. No requests, timers or permission decisions.
+function fsCreateFeedbackComponents(doc){
+ const states=new Set(['loading','empty','error','unavailable']);
+ const evidence=new Set(['verified','stale','missing']);
+ function node(tag,cls,text){
+  const el=doc.createElement(tag);if(cls)el.className=cls;
+  if(text!=null)el.textContent=String(text);return el;
+ }
+ function mount(host){
+  if(!host.closest('#factionstaxx-root .sx-panel'))throw Error('Feedback components require a FactionStaxx panel');
+  host.classList.add('fs-ds-feedback');return host;
+ }
+ function state(kind,{title,description='',actionLabel,onAction,skeletonCount=3}={}){
+  if(!states.has(kind)||!title)throw Error('Invalid feedback state');
+  if((actionLabel||onAction)&&(!actionLabel||typeof onAction!=='function'||kind==='loading'))throw Error('Invalid feedback action');
+  if(!Number.isInteger(skeletonCount)||skeletonCount<0||skeletonCount>6)throw Error('Invalid skeleton count');
+  const el=node('div','fs-ds-state');el.dataset.state=kind;
+  const message=node('div','fs-ds-state-message');
+  message.setAttribute('role',kind==='error'?'alert':'status');
+  message.append(node('strong','fs-ds-state-title',title));
+  if(description)message.append(node('p','fs-ds-state-copy',description));
+  el.append(message);
+  if(kind==='loading'&&skeletonCount){
+   const skeleton=node('div','fs-ds-skeleton');skeleton.setAttribute('aria-hidden','true');
+   for(let i=0;i<skeletonCount;i++)skeleton.append(node('span','fs-ds-skeleton-line'));
+   el.append(skeleton);
+  }
+  if(actionLabel){
+   const button=node('button','fs-ds-state-action',actionLabel);button.type='button';
+   button.addEventListener('click',onAction);el.append(button);
+  }
+  return el;
+ }
+ function metric(label,{value=null,unit='',state='missing',detail=''}={}){
+  if(!label||!evidence.has(state))throw Error('Invalid metric definition');
+  const valid=typeof value==='number'&&Number.isFinite(value);
+  if(state!=='missing'&&!valid)throw Error('Verified and stale metrics require finite numeric evidence');
+  if(state==='missing'&&value!==null)throw Error('Missing metrics must not contain a value');
+  const el=node('div','fs-ds-metric');el.dataset.evidence=state;
+  const term=node('div','fs-ds-metric-label',label);
+  const reading=node('div','fs-ds-metric-reading');
+  reading.append(node('strong','fs-ds-metric-value',state==='missing'?'—':String(value)));
+  if(state!=='missing'&&unit)reading.append(node('span','fs-ds-metric-unit',unit));
+  el.append(term,reading,node('span','fs-ds-metric-evidence',state==='missing'?'No data':state==='stale'?'Stale data':'Verified'));
+  if(detail)el.append(node('small','fs-ds-state-copy',detail));
+  return el;
+ }
+ function metricGrid(items){
+  const el=node('div','fs-ds-metric-grid');
+  for(const item of items)el.append(metric(item.label,item));
+  return el;
+ }
+ return Object.freeze({mount,state,metric,metricGrid});
+}
+// Evidence-aware charts; caller owns order, units, evidence, and all data access.
+// Isolated candidate, no remote dependencies or runtime requests.
+function fsCreateChartComponents(doc){
+ const evidence=new Set(['verified','stale','missing']),ns='http://www.w3.org/2000/svg';
+ function node(tag,cls,text){
+  const el=doc.createElement(tag);if(cls)el.className=cls;
+  if(text!=null)el.textContent=String(text);return el;
+ }
+ function svgNode(tag,attrs={}){
+  const el=doc.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;
+ }
+ function mount(host){
+  if(!host.closest('#factionstaxx-root .sx-panel'))throw Error('Charts require a FactionStaxx panel');
+  host.classList.add('fs-ds-charts');return host;
+ }
+ function reading(item){
+  if(!item||typeof item.label!=='string'||!item.label.trim()||!evidence.has(item.state))throw Error('Invalid chart reading');
+  if(item.state==='missing'?item.value!==null:!Number.isFinite(item.value)||Math.abs(item.value)>Number.MAX_SAFE_INTEGER)throw Error('Invalid chart evidence value');
+  return {label:item.label,value:item.value,state:item.state};
+ }
+ function readings(items){
+  if(!Array.isArray(items)||items.length>250)throw Error('Expected at most 250 chart readings');
+  return items.map(reading);
+ }
+ function label(item,unit){
+  return item.state==='missing'?'No data':String(item.value)+(unit?' '+unit:'')+(item.state==='stale'?' · Stale data':' · Verified');
+ }
+ function shell(title,description){
+  if(typeof title!=='string'||!title.trim())throw Error('Chart title required');
+  const el=node('figure','fs-ds-chart'),caption=node('figcaption','fs-ds-chart-title',title);
+  el.append(caption);if(description)el.append(node('p','fs-ds-chart-description',description));return el;
+ }
+ function exactValues(el,items,unit){
+  const details=node('details','fs-ds-chart-values'),list=node('dl','fs-ds-chart-values-list');
+  details.append(node('summary','','Exact values'));
+  for(const item of items){
+   const row=node('div','fs-ds-chart-value-row');row.append(node('dt','',item.label),node('dd','',label(item,unit)));list.append(row);
+  }
+  if(!items.length)details.append(node('p','fs-ds-chart-description','No readings'));
+  else details.append(list);
+  el.append(details);
+ }
+ function trend(title,items,{unit='',compact=false}={}){
+  const rows=readings(items),known=rows.filter(x=>x.state!=='missing');
+  const el=shell(title,'Ordered readings · gaps indicate missing or stale evidence');
+  if(!known.length){
+   el.append(node('p','fs-ds-chart-empty','No chart data'));exactValues(el,rows,unit);return el;
+  }
+  const W=320,H=compact?70:160,P=12;
+  const low=Math.min(...known.map(x=>x.value)),high=Math.max(...known.map(x=>x.value));
+  const x=i=>rows.length===1?W/2:P+(W-2*P)*i/(rows.length-1);
+  const y=v=>low===high?H/2:H-P-(H-2*P)*(v-low)/(high-low);
+  const svg=svgNode('svg',{viewBox:'0 0 '+W+' '+H,class:'fs-ds-chart-trend','aria-hidden':'true',focusable:'false'});
+  svg.append(svgNode('line',{x1:P,y1:H-P,x2:W-P,y2:H-P,class:'fs-ds-chart-axis'}));
+  let previous=null;
+  rows.forEach((item,i)=>{
+   if(item.state==='missing'){previous=null;return;}
+   const point={x:x(i),y:y(item.value)};
+   if(previous&&item.state==='verified')svg.append(svgNode('line',{x1:previous.x,y1:previous.y,x2:point.x,y2:point.y,class:'fs-ds-chart-segment'}));
+   svg.append(svgNode('circle',{cx:point.x,cy:point.y,r:item.state==='stale'?4:2.5,class:'fs-ds-chart-point','data-evidence':item.state}));
+   previous=item.state==='verified'?point:null;
+  });
+  el.append(svg);
+  const range=node('p','fs-ds-chart-description','Range: '+low+' to '+high+(unit?' '+unit:''));
+  el.append(range);exactValues(el,rows,unit);return el;
+ }
+ function bars(title,items,{unit=''}={}){
+  const rows=readings(items),el=shell(title,'Common zero baseline · exact values shown');
+  const known=rows.filter(x=>x.state!=='missing');
+  if(!known.length)el.append(node('p','fs-ds-chart-empty','No chart data'));
+  const low=Math.min(0,...known.map(x=>x.value)),high=Math.max(0,...known.map(x=>x.value)),span=high-low;
+  const zero=span?(-low/span)*100:0;
+  for(const item of rows){
+   const row=node('div','fs-ds-chart-bar-row');row.dataset.evidence=item.state;
+   const copy=node('div','fs-ds-chart-bar-copy');
+   copy.append(node('strong','',item.label),node('span','',label(item,unit)));row.append(copy);
+   if(item.state!=='missing'){
+    const track=node('div','fs-ds-chart-track');track.setAttribute('aria-hidden','true');
+    const baseline=node('span','fs-ds-chart-baseline');baseline.style.left=zero+'%';track.append(baseline);
+    const end=span?((item.value-low)/span)*100:zero;
+    const fill=node('span','fs-ds-chart-fill');
+    fill.style.left=Math.min(zero,end)+'%';fill.style.width=Math.abs(end-zero)+'%';
+    track.append(fill);row.append(track);
+   }
+   el.append(row);
+  }
+  return el;
+ }
+ function progress(title,item,{target,unit=''}={}){
+  const row=reading(item);
+  if(!Number.isFinite(target)||target<=0||target>Number.MAX_SAFE_INTEGER||(row.value!==null&&row.value<0))throw Error('Invalid progress target or value');
+  const el=shell(title,'Target: '+target+(unit?' '+unit:''));el.dataset.evidence=row.state;
+  el.append(node('p','fs-ds-chart-progress-value',label(row,unit)));
+  if(row.state!=='missing'){
+   const track=node('div','fs-ds-chart-track');track.setAttribute('aria-hidden','true');
+   const fill=node('span','fs-ds-chart-fill');
+   fill.style.left='0%';fill.style.width=(Math.min(row.value/target,1)*100)+'%';track.append(fill);el.append(track);
+   el.append(node('p','fs-ds-chart-description',row.value>target?'Above target':row.value===target?'Target reached':'Below target'));
+  }
+  return el;
+ }
+ return Object.freeze({mount,line:trend,sparkline:(title,items,options={})=>trend(title,items,{...options,compact:true}),bars,comparison:bars,progress});
+}
+// Local presentation only. Caller must supply permission-filtered rows and own refresh.
+function fsCreateTableComponents(doc){
+ const evidence=new Set(['verified','stale','missing']),own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+ function node(tag,cls,text){
+  const el=doc.createElement(tag);if(cls)el.className=cls;
+  if(text!=null)el.textContent=String(text);return el;
+ }
+ function mount(host){
+  if(!host.closest('#factionstaxx-root .sx-panel'))throw Error('Tables require a FactionStaxx panel');
+  host.classList.add('fs-ds-tables');return host;
+ }
+ function table({title,columns,rows=[],pageSize=25,filterKey=null,initialSort=null}={}){
+  if(typeof title!=='string'||!title.trim()||!Array.isArray(columns)||!columns.length||columns.length>20||
+     !Number.isInteger(pageSize)||pageSize<1||pageSize>100)throw Error('Invalid table configuration');
+  const keys=new Set();
+  const cols=columns.map(c=>{
+   if(!c||typeof c.key!=='string'||!c.key||keys.has(c.key)||typeof c.label!=='string'||!c.label||
+      !['text','number'].includes(c.type))throw Error('Invalid table column');
+   keys.add(c.key);return {key:c.key,label:c.label,type:c.type,sortable:c.sortable!==false,searchable:c.searchable!==false};
+  });
+  const byKey=new Map(cols.map(c=>[c.key,c]));
+  if(filterKey!==null&&byKey.get(filterKey)?.type!=='text')throw Error('Filter must use a visible text column');
+  if(initialSort!==null&&(!byKey.get(initialSort.key)?.sortable||!['ascending','descending'].includes(initialSort.direction)))throw Error('Invalid initial sort');
+  const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
+  function normalize(input){
+   if(!Array.isArray(input)||input.length>5000)throw Error('Expected at most 5000 table rows');
+   return input.map(row=>{
+    if(!row||!row.cells)throw Error('Invalid table row');
+    const cells=new Map();
+    for(const col of cols){
+     const cell=own(row.cells,col.key)?row.cells[col.key]:null;
+     if(!cell||!evidence.has(cell.state))throw Error('Missing explicit table evidence');
+     if(cell.state==='missing'?cell.value!==null:col.type==='number'?!Number.isFinite(cell.value)||Math.abs(cell.value)>Number.MAX_SAFE_INTEGER:typeof cell.value!=='string')throw Error('Invalid table value');
+     cells.set(col.key,{value:cell.value,state:cell.state});
+    }
+    return cells;
+   });
+  }
+  let data=normalize(rows),sort=initialSort?{...initialSort}:null,page=0;
+  const el=node('section','fs-ds-table'),controls=node('div','fs-ds-table-controls');
+  const searchLabel=node('label','fs-ds-table-control','Search '+title),search=node('input');
+  search.type='search';search.placeholder='Search';searchLabel.append(search);controls.append(searchLabel);
+  const filter=filterKey===null?null:node('select');
+  if(filter){const label=node('label','fs-ds-table-control','Filter by '+byKey.get(filterKey).label);label.append(filter);controls.append(label);}
+  const clear=node('button','fs-ds-table-action','Clear filters');clear.type='button';controls.append(clear);el.append(controls);
+  const scroll=node('div','fs-ds-table-scroll');scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label',title+' table');
+  const grid=node('table','fs-ds-table-grid'),caption=node('caption','',title),head=node('thead'),heading=node('tr'),body=node('tbody');
+  const headers=new Map();
+  for(const col of cols){
+   const th=node('th');th.scope='col';
+   if(col.sortable){
+    const button=node('button','fs-ds-table-sort',col.label);button.type='button';button.setAttribute('aria-label',col.label);
+    button.addEventListener('click',()=>{
+     sort={key:col.key,direction:sort?.key===col.key&&sort.direction==='ascending'?'descending':'ascending'};
+     page=0;render();
+    });th.append(button);
+   }else th.textContent=col.label;
+   headers.set(col.key,th);heading.append(th);
+  }
+  head.append(heading);grid.append(caption,head,body);scroll.append(grid);el.append(scroll);
+  const footer=node('div','fs-ds-table-footer'),summary=node('p','fs-ds-table-summary');summary.setAttribute('role','status');
+  const prev=node('button','fs-ds-table-action','Previous'),next=node('button','fs-ds-table-action','Next');
+  prev.type=next.type='button';footer.append(summary,prev,next);el.append(footer);
+  function updateFilter(){
+   if(!filter)return;
+   const before=filter.value,values=[...new Set(data.map(r=>r.get(filterKey)).filter(c=>c.state!=='missing').map(c=>c.value))].sort(collator.compare);
+   const all=node('option','','All');all.value='';filter.replaceChildren(all);
+   values.forEach((value,i)=>{const option=node('option','',value||'(blank)');option.value='v'+i;option.dataset.value=value;filter.append(option);});
+   // Option IDs are index-based; restore by raw value in setRows instead.
+   filter.value=before&&Array.from(filter.options).some(o=>o.value===before)?before:'';
+  }
+  function selectedFilter(){return filter&&filter.value!==''?filter.selectedOptions[0]?.dataset.value:undefined;}
+  function render(){
+   const query=search.value.trim().toLocaleLowerCase(),selected=selectedFilter();
+   const visible=data.filter(r=>{
+    if(selected!==undefined){const c=r.get(filterKey);if(c.state==='missing'||c.value!==selected)return false;}
+    return !query||cols.some(c=>c.searchable&&r.get(c.key).state!=='missing'&&String(r.get(c.key).value).toLocaleLowerCase().includes(query));
+   });
+   if(sort){
+    const col=byKey.get(sort.key),direction=sort.direction==='ascending'?1:-1;
+    visible.sort((a,b)=>{
+     const x=a.get(col.key),y=b.get(col.key);
+     if(x.state==='missing'||y.state==='missing')return Number(x.state==='missing')-Number(y.state==='missing');
+     return direction*(col.type==='number'?(x.value<y.value?-1:x.value>y.value?1:0):collator.compare(x.value,y.value));
+    });
+   }
+   const pages=Math.max(1,Math.ceil(visible.length/pageSize));page=Math.max(0,Math.min(page,pages-1));
+   for(const col of cols){
+    const th=headers.get(col.key);
+    if(sort?.key===col.key)th.setAttribute('aria-sort',sort.direction);else th.removeAttribute('aria-sort');
+   }
+   body.replaceChildren();
+   for(const row of visible.slice(page*pageSize,(page+1)*pageSize)){
+    const tr=node('tr');
+    cols.forEach((col,i)=>{
+     const cell=row.get(col.key),td=node(i===0?'th':'td');if(i===0)td.scope='row';
+     td.dataset.evidence=cell.state;td.dataset.type=col.type;
+     td.append(node('span','fs-ds-table-value',cell.state==='missing'?'—':cell.value));
+     if(cell.state!=='verified')td.append(node('small','fs-ds-table-evidence',cell.state==='missing'?'No data':'Stale data'));
+     tr.append(td);
+    });body.append(tr);
+   }
+   if(!visible.length){const tr=node('tr'),td=node('td','fs-ds-table-empty',data.length?'No matching rows':'No rows available');td.colSpan=cols.length;tr.append(td);body.append(tr);}
+   summary.textContent=visible.length?'Showing '+(page*pageSize+1)+'–'+Math.min((page+1)*pageSize,visible.length)+' of '+visible.length+' rows':'0 matching rows';
+   prev.disabled=page===0;next.disabled=page>=pages-1;
+  }
+  search.addEventListener('input',()=>{page=0;render();});
+  if(filter)filter.addEventListener('change',()=>{page=0;render();});
+  clear.addEventListener('click',()=>{search.value='';if(filter)filter.value='';page=0;render();});
+  prev.addEventListener('click',()=>{page--;render();});next.addEventListener('click',()=>{page++;render();});
+  function setRows(input){
+   const selected=selectedFilter();
+   // Fail closed: clear previous rows if replacement evidence is malformed.
+   try{data=normalize(input);}catch(err){data=[];page=0;updateFilter();render();throw err;}
+   page=0;updateFilter();
+   if(filter){const option=Array.from(filter.options).find(o=>o.value!==''&&o.dataset.value===selected);filter.value=option?option.value:'';}
+   render();
+  }
+  updateFilter();render();return Object.freeze({element:el,setRows});
+ }
+ return Object.freeze({mount,table});
+}
+// Responsive layout slots. No independent routing, permission, or data state.
+// Candidate only; callers supply the existing navigation and workspace components.
+function fsCreateLayoutComponents(doc){
+ function node(tag,cls){
+  const el=doc.createElement(tag);el.className=cls;return el;
+ }
+ function mount(host){
+  if(!host.closest('#factionstaxx-root .sx-panel'))throw Error('Layouts require a FactionStaxx panel');
+  host.classList.add('fs-ds-layout-host');return host;
+ }
+ function shell({navigationLabel='FactionStaxx navigation',contentLabel='Workspace'}={}){
+  if(typeof navigationLabel!=='string'||!navigationLabel.trim()||typeof contentLabel!=='string'||!contentLabel.trim())throw Error('Layout labels required');
+  const element=node('section','fs-ds-shell'),header=node('div','fs-ds-shell-header');
+  const navigation=node('nav','fs-ds-shell-navigation'),content=node('section','fs-ds-shell-content');
+  navigation.setAttribute('aria-label',navigationLabel);
+  content.setAttribute('aria-label',contentLabel);
+  element.append(header,navigation,content);
+  // The same nodes stay mounted when a layout breakpoint changes.
+  // Only callers may replace their content, using their existing route/access rules.
+  return Object.freeze({element,header,navigation,content});
+ }
+ function dashboard({columns=3}={}){
+  if(![1,2,3].includes(columns))throw Error('Dashboard supports one to three columns');
+  const element=node('div','fs-ds-dashboard-grid');element.dataset.columns=String(columns);
+  return element;
+ }
+ function section({wide=false}={}){
+  const element=node('div','fs-ds-dashboard-section');
+  if(wide)element.dataset.wide='true';
+  return element;
+ }
+ return Object.freeze({mount,shell,dashboard,section});
+}
+function fsDsInstallWorkspaceStyles(doc){
+ const id='fs-workspace-component-styles';
+ const previous=doc.getElementById(id);if(previous)return previous;
+ const style=doc.createElement('style');style.id=id;
+ style.textContent="#factionstaxx-root .sx-panel {\n --fs-ds-canvas:#101014;--fs-ds-surface:#19191f;--fs-ds-raised:#24232b;--fs-ds-border:#3c3945;\n --fs-ds-text:#f5f3fa;--fs-ds-muted:#bdb7cb;--fs-ds-accent:#cbbaff;--fs-ds-primary:#7254b5;\n --fs-ds-danger:#fecdd3;--fs-ds-danger-bg:#35212a;--fs-ds-control-radius:8px;--fs-ds-touch:44px;\n}\n/* Candidate semantic status extension; incorporated into the canonical theme at migration. */\n#factionstaxx-root .sx-panel {\n --fs-ds-success:#a7f3d0;--fs-ds-warning:#fde68a;\n}\n/* Opt-in navigation components. Consume canonical theme tokens. */\n#factionstaxx-root .sx-panel .fs-ds-navigation {min-width:0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-navigation [hidden] {display:none!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-page-header {display:flex;align-items:center;gap:10px;padding:8px 0 14px;border-bottom:1px solid var(--fs-ds-border);min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-copy {display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere;text-align:left}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-page-title {font-size:clamp(20px,4vw,26px)!important;line-height:1.25!important;margin:0!important;padding:0!important;border:0!important;color:var(--fs-ds-text)!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-description {font-size:12px;color:var(--fs-ds-muted)!important;margin:0;line-height:1.4;white-space:normal}\n#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row) {box-sizing:border-box;display:flex!important;align-items:center;gap:12px;min-height:var(--fs-ds-touch)!important;height:auto!important;min-width:0;max-width:100%;background:transparent!important;color:var(--fs-ds-text)!important;box-shadow:none!important;border:0!important;cursor:pointer;white-space:normal!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-back {width:44px;flex:0 0 44px;justify-content:center;padding:8px!important;border-radius:var(--fs-ds-control-radius)!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-row {width:100%;min-height:60px!important;text-align:left;border-bottom:1px solid var(--fs-ds-border)!important;border-radius:0!important;padding:10px 4px!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-row[aria-current=page] {background:var(--fs-ds-raised)!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-icon {width:22px;height:22px;flex:0 0 22px;color:var(--fs-ds-accent)}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-chevron {color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row):focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:-2px}\n#factionstaxx-root .sx-panel .fs-ds-navigation button:disabled {opacity:.5;cursor:not-allowed}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status {display:inline-block;max-width:100%;box-sizing:border-box;padding:4px 8px;border-radius:var(--fs-ds-control-radius);background:var(--fs-ds-raised);color:var(--fs-ds-muted);overflow-wrap:anywhere;white-space:normal}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=success] {color:var(--fs-ds-success)}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=warning] {color:var(--fs-ds-warning)}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=error] {color:var(--fs-ds-danger)}\n\n/* Hidden must win over the component's important flex display. */\n#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row)[hidden] {display:none!important}\n/* Feedback is opt-in; skeletons are static regardless of motion preference. */\n#factionstaxx-root .sx-panel .fs-ds-feedback {min-width:0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-feedback [hidden] {display:none!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state {padding:14px 0;border-bottom:1px solid var(--fs-ds-border);min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-title {font-size:15px;color:var(--fs-ds-text)!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-copy {display:block;font-size:12px;line-height:1.45;color:var(--fs-ds-muted)!important;margin:4px 0 0;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state[data-state=error] .fs-ds-state-title {color:var(--fs-ds-danger)!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state[data-state=unavailable] .fs-ds-state-title {color:var(--fs-ds-warning)!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-skeleton {display:grid;gap:8px;margin-top:14px}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-skeleton-line {display:block;height:12px;background:var(--fs-ds-raised);border-radius:var(--fs-ds-control-radius);animation:none!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-skeleton-line:nth-child(even) {width:72%}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-action {box-sizing:border-box;min-height:var(--fs-ds-touch)!important;max-width:100%;height:auto!important;background:var(--fs-ds-raised)!important;color:var(--fs-ds-text)!important;border:1px solid var(--fs-ds-border)!important;border-radius:var(--fs-ds-control-radius)!important;box-shadow:none!important;padding:8px 12px!important;margin-top:10px;white-space:normal!important;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-action:focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:2px}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));gap:8px;min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric {min-width:0;background:var(--fs-ds-surface);border:1px solid var(--fs-ds-border);border-radius:var(--fs-ds-control-radius);padding:12px;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-label {font-size:12px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-reading {display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;margin:6px 0;min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-value {font-size:clamp(20px,5vw,28px);line-height:1.15;font-variant-numeric:tabular-nums;color:var(--fs-ds-text)!important;min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-unit {font-size:12px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-evidence {font-size:11px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric[data-evidence=verified] .fs-ds-metric-evidence {color:var(--fs-ds-success)}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric[data-evidence=stale] .fs-ds-metric-evidence {color:var(--fs-ds-warning)}\n\n#factionstaxx-root .sx-panel .fs-ds-feedback :is(.fs-ds-skeleton,.fs-ds-metric-grid,.fs-ds-metric-reading,.fs-ds-skeleton-line,.fs-ds-state-copy)[hidden] {display:none!important}\n/* Opt-in charts use the shared semantic theme. No animations. */\n#factionstaxx-root .sx-panel .fs-ds-charts {min-width:0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart {margin:0 0 12px!important;padding:12px;min-width:0;border:1px solid var(--fs-ds-border);border-radius:var(--fs-ds-control-radius);background:var(--fs-ds-surface);overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-title {font-size:15px;font-weight:700;color:var(--fs-ds-text)!important}\n#factionstaxx-root .sx-panel .fs-ds-charts :is(.fs-ds-chart-description,.fs-ds-chart-empty) {font-size:12px;line-height:1.4;color:var(--fs-ds-muted)!important;margin:6px 0}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-trend {display:block;width:100%;height:auto;max-width:100%;margin:8px 0}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-axis {stroke:var(--fs-ds-border);stroke-width:1}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-segment {stroke:var(--fs-ds-accent);stroke-width:2;stroke-linecap:round}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-point {fill:var(--fs-ds-accent)}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-point[data-evidence=stale] {fill:var(--fs-ds-surface);stroke:var(--fs-ds-warning);stroke-width:2}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-values>summary {min-height:var(--fs-ds-touch);cursor:pointer;align-content:center;color:var(--fs-ds-accent)!important}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-values>summary:focus-visible {outline:2px solid var(--fs-ds-accent);outline-offset:-2px}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-value-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--fs-ds-border)}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-value-row dd {margin:0;text-align:right}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-bar-row {margin:10px 0}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-bar-copy {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:12px}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-bar-copy>* {min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-track {height:10px;background:var(--fs-ds-raised);position:relative;overflow:hidden;border-radius:4px;margin-top:6px}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-fill {position:absolute;top:0;bottom:0;background:var(--fs-ds-accent);animation:none!important}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-baseline {position:absolute;top:0;bottom:0;width:1px;background:var(--fs-ds-muted);z-index:1}\n#factionstaxx-root .sx-panel .fs-ds-charts [data-evidence=stale] .fs-ds-chart-fill {background:var(--fs-ds-warning)}\n#factionstaxx-root .sx-panel .fs-ds-charts [data-evidence=stale] :is(.fs-ds-chart-bar-copy>span,.fs-ds-chart-progress-value) {color:var(--fs-ds-warning)}\n#factionstaxx-root .sx-panel .fs-ds-charts [data-evidence=missing] :is(.fs-ds-chart-bar-copy>span,.fs-ds-chart-progress-value) {color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart [hidden] {display:none!important}\n/* Opt-in local tables. Native Torn tables are outside the scope. */\n#factionstaxx-root .sx-panel .fs-ds-tables {min-width:0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table {min-width:0;max-width:100%}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-controls {display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin:8px 0}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-control {display:grid;gap:4px;flex:1 1 140px;min-width:0;font-size:12px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-control :is(input,select) {box-sizing:border-box;width:100%;min-width:0;min-height:var(--fs-ds-touch)!important;background:var(--fs-ds-raised)!important;color:var(--fs-ds-text)!important;border:1px solid var(--fs-ds-border)!important;border-radius:var(--fs-ds-control-radius)!important;padding:8px;font-size:16px!important}\n#factionstaxx-root .sx-panel .fs-ds-tables :is(.fs-ds-table-action,.fs-ds-table-sort) {box-sizing:border-box;min-height:var(--fs-ds-touch)!important;height:auto!important;max-width:100%;background:var(--fs-ds-raised)!important;color:var(--fs-ds-text)!important;border:1px solid var(--fs-ds-border)!important;border-radius:var(--fs-ds-control-radius)!important;padding:8px 12px!important;white-space:normal!important;overflow-wrap:anywhere;box-shadow:none!important}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-action:disabled {opacity:.5;cursor:not-allowed}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-scroll {max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid {width:100%;border-collapse:collapse;font-size:13px;table-layout:auto}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid caption {text-align:left;font-size:15px;font-weight:700;padding:10px 0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid :is(th,td) {text-align:left;vertical-align:middle;padding:8px;border-bottom:1px solid var(--fs-ds-border);min-width:76px;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid [data-type=number] {text-align:right;font-variant-numeric:tabular-nums}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid .fs-ds-table-sort {padding:6px!important;width:100%;background:transparent!important;border-color:transparent!important;color:var(--fs-ds-muted)!important;text-align:left}\n#factionstaxx-root .sx-panel .fs-ds-tables th[aria-sort] .fs-ds-table-sort {color:var(--fs-ds-accent)!important}\n#factionstaxx-root .sx-panel .fs-ds-tables th[aria-sort=ascending] .fs-ds-table-sort::after {content:' ↑'}\n#factionstaxx-root .sx-panel .fs-ds-tables th[aria-sort=descending] .fs-ds-table-sort::after {content:' ↓'}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-evidence {display:block;font-size:11px;color:var(--fs-ds-muted);white-space:normal}\n#factionstaxx-root .sx-panel .fs-ds-tables [data-evidence=stale] .fs-ds-table-evidence {color:var(--fs-ds-warning)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-empty {padding:16px 8px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-footer {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-summary {flex:1 1 120px;font-size:12px;color:var(--fs-ds-muted);margin:0}\n#factionstaxx-root .sx-panel .fs-ds-tables :is(button,input,select,.fs-ds-table-scroll):focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:-2px}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table [hidden] {display:none!important}\n/* Opt-in adaptive shell. Container width, not browser width, controls the layout.\n   Narrow single-column fallback works on engines without container queries. */\n#factionstaxx-root .sx-panel .fs-ds-layout-host {\n container-name:fs-workspace;container-type:inline-size;min-width:0;max-width:100%;color:var(--fs-ds-text)\n}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell {\n display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:\"header\" \"navigation\" \"content\";gap:12px;min-width:0;max-width:100%;align-items:start\n}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-header {grid-area:header;min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation {\n grid-area:navigation;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:4px 8px;min-width:0;max-width:100%;\n padding-bottom:8px;border-bottom:1px solid var(--fs-ds-border)\n}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-row {min-width:0;gap:7px}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-chevron {display:none}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-description {display:none}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-content {grid-area:content;min-width:0;max-width:100%;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;align-items:start}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-section {min-width:0;max-width:100%}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-section[data-wide=true] {grid-column:1/-1}\n#factionstaxx-root .sx-panel .fs-ds-layout-host :is(.fs-ds-shell,.fs-ds-shell-header,.fs-ds-shell-navigation,.fs-ds-shell-content,.fs-ds-dashboard-grid,.fs-ds-dashboard-section)[hidden] {display:none!important}\n@container fs-workspace (min-width:640px) {\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation {grid-template-columns:repeat(3,minmax(0,1fr))}\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-grid:not([data-columns=\"1\"]) {grid-template-columns:repeat(2,minmax(0,1fr))}\n}\n@container fs-workspace (min-width:900px) {\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell {\n  grid-template-columns:minmax(190px,220px) minmax(0,1fr);grid-template-areas:\"header header\" \"navigation content\";gap:16px\n }\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation {\n  grid-template-columns:minmax(0,1fr);border-bottom:0;border-right:1px solid var(--fs-ds-border);padding:0 12px 0 0\n }\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-chevron {display:block}\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-description {display:block}\n}\n@container fs-workspace (min-width:1120px) {\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-grid[data-columns=\"3\"] {grid-template-columns:repeat(3,minmax(0,1fr))}\n}";
+ doc.head.append(style);return style;
+}
+// END GENERATED WORKSPACE COMPONENTS
 // END GENERATED UI DESIGN SYSTEM
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
 // BEGIN GLOBAL MOTION PREFERENCE
