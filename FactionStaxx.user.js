@@ -12116,6 +12116,35 @@ function fsFactionReferenceHealthRows(catalogues,now){
   return {kind,label,state,observedAt:at,ageMs:age,lastAttemptSlotAt:attempt,collection:state==='Unknown'?'Collection status unknown':Object.hasOwn(collectionLabels,p?.collection)?collectionLabels[p.collection]:'Collection status unknown'};
  });
 }
+// Summarise the existing health envelope; never infer account totals or live uptime.
+function fsCoreHealthOverview(report,now){
+ const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+ const date=n=>Number.isSafeInteger(n)&&n>0&&n<=now?n:null;
+ const at=date(report?.asOf),age=at===null?null:now-at;
+ const feeds=['roster','chain','score','combatTail','medical','armoury','oc','estimates'];
+ const data={fresh:0,stale:0,unknown:0,notApplicable:0};
+ for(const key of feeds){
+  const p=report?.feedFreshness?.[key],sample=date(p?.at);
+  if(p?.status==='not-applicable'&&p.at===null)data.notApplicable++;
+  else if(!['fresh','stale'].includes(p?.status)||sample===null||!Number.isSafeInteger(p.maxAgeMs)||p.maxAgeMs<=0)data.unknown++;
+  else if(p.status==='stale'||now-sample>=p.maxAgeMs)data.stale++;
+  else data.fresh++;
+ }
+ const usage=report?.usage,observed=date(usage?.observedAt),start=date(usage?.windowStart);
+ const validWindow=usage?.scope==='worker-isolate-and-transport'&&observed!==null&&start!==null&&start<=observed;
+ const providers=['torn','ffscouter'].map(id=>{
+  const p=validWindow?usage.providers?.[id]:null;
+  const attempted=count(p?.attempted),hits=count(p?.cacheHits),joined=count(p?.deduplicated),blocked=count(p?.locallyThrottled);
+  const reused=hits!==null&&joined!==null?count(hits+joined):null;
+  const decisions=[attempted,reused,blocked].every(n=>n!==null)?count(attempted+reused+blocked):null;
+  return {id,attempted,reused,blocked,failed:count(p?.failed),limited:count(p?.providerLimited),percent:decisions>0?Math.round(reused/decisions*1000)/10:null};
+ });
+ const collectorAt=date(report?.collector?.at),ok=report?.collector?.ok;
+ const collector={at:collectorAt,state:collectorAt===null||typeof ok!=='boolean'?'Unknown':ok?'Last run successful':'Last run incomplete'};
+ const b=report?.overview?.collectorBudget,bat=date(b?.observedAt);
+ const budget=report?.sharedBudgetEnabled===false?'Disabled':report?.sharedBudgetEnabled!==true?'Unknown':bat===null||now-bat>60000?'Unknown':['available','priority-only','exhausted','cooldown'].includes(b?.status)?b.status==='cooldown'&&!(Number.isSafeInteger(b.cooldownUntil)&&b.cooldownUntil>now)?'Unknown':b.status:'Unknown';
+ return {at,age,state:age===null?'Unknown':age>=60000?'Previous diagnostics':'Recent diagnostics',data,providers,collector,budget};
+}
 function renderApiHealth(parent,auth,valid){
  const permitted=()=>verified?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['stats_all','activity_all','reports','review'].every(p=>verified.permissions?.includes(p));
  if(!permitted())return;
@@ -12137,6 +12166,25 @@ function renderApiHealth(parent,auth,valid){
  }
  function paint(){
   if(!live())return;paintLocal();const reuse=make('div',null,local,'sx-card');fsPaintApiMetrics(reuse);output.replaceChildren();if(!report)return;
+  {
+   const health=fsCoreHealthOverview(report,Date.now()),c=make('section',null,output,'sx-card fs-core-health-overview');
+   make('h4','CoreStaxx at a glance',c);
+   make('p',health.state+(health.at===null?'':' | Observed '+stamp(health.at)),c,'sx-caption');
+   const tiles=make('div',null,c,'sx-grid');
+   for(const [label,value,tone] of [['Fresh feeds',health.data.fresh,'sx-good'],['Stale feeds',health.data.stale,'sx-warn'],['Unknown feeds',health.data.unknown,'sx-caption']]){
+    const tile=make('div',null,tiles,'sx-card');make('small',label,tile,'sx-caption');make('strong',number(value),tile,value>0?tone:'sx-caption');
+   }
+   make('p',health.data.notApplicable+' feeds not applicable to the observed war phase.',c,'sx-caption');
+   make('p','Collector: '+health.collector.state+(health.collector.at===null?'':' | '+stamp(health.collector.at)),c,health.collector.state==='Last run incomplete'?'sx-warn':'sx-caption');
+   const budgets={Disabled:'Disabled',Unknown:'Unknown',available:'Available','priority-only':'Priority only',exhausted:'Exhausted',cooldown:'Cooldown'};
+   make('p','Shared collector budget: '+budgets[health.budget],c,['priority-only','exhausted','cooldown'].includes(health.budget)?'sx-warn':'sx-caption');
+   for(const p of health.providers){
+    const row=make('div',null,c,'sx-row');make('span',p.id==='torn'?'Torn reuse':'FFScouter reuse',row);
+    make('strong',p.percent===null?'Unknown':p.percent+'%',row);
+    make('small',number(p.reused)+' reused | '+number(p.attempted)+' attempted | '+number(p.blocked)+' locally blocked | '+number(p.failed)+' failed | '+number(p.limited)+' provider limited',row,'sx-caption');
+   }
+   make('p','Reuse share = cache hits and joined requests / instrumented read decisions, including local blocks. Worker isolate only; no account-wide savings inferred.',c,'sx-caption');
+  }
   if(report.sharedBudgetEnabled===true){
    const b=report.sharedBudget,c=make('section',null,output,'sx-card');
    make('h4','Shared server collector budget',c);
