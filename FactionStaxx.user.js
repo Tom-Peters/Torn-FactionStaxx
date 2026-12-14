@@ -3467,6 +3467,18 @@ function fsCtRadarSummary(rows,raw){
  }
  return [...groups.values()].sort((a,b)=>Number(b.priority)-Number(a.priority)||fsCtRadarGroups.findIndex(([key])=>key===a.key)-fsCtRadarGroups.findIndex(([key])=>key===b.key)).map(group=>({...group,kinds:[...group.kinds.values()].sort((a,b)=>a.kind.localeCompare(b.kind)).map(kind=>({...kind,regions:[...kind.regions.values()].sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label))}))}));
 }
+const fsCtRadarPalette=Object.freeze({gifts:'#a7f3d0',chests:'#fcd34d',keys:'#93c5fd',santa:'#fca5a5',npc:'#67e8f9'});
+const fsCtRadarRegions=Object.freeze(['Upper left','Upper centre','Upper right','Left','Centre','Right','Lower left','Lower centre','Lower right']);
+function fsCtRadarScreenSummary(rows,raw){
+ const prefs=fsCtRadarPrefs(raw),cells=fsCtRadarRegions.map(label=>({label,count:0,priorityCount:0}));
+ const categories=fsCtRadarGroups.filter(([key])=>prefs.groups[key]).map(([key,label])=>({key,label,count:0,priority:key===prefs.priority}));
+ for(const row of rows){
+  const key=fsCtRadarGroup(row.kind),category=categories.find(entry=>entry.key===key),cell=cells.find(entry=>entry.label===row.region?.label);
+  if(!category||!cell)continue;
+  category.count++;cell.count++;if(category.priority)cell.priorityCount++;
+ }
+ return {cells,categories:categories.sort((a,b)=>Number(b.priority)-Number(a.priority))};
+}
 // END CHRISTMAS RADAR FILTERS
 function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const card=make('section',null,parent,'sx-card fs-christmas-radar');
@@ -3569,13 +3581,27 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
   const filtered=fsCtRadarFilter(rows,prefs);marks.clear();
   if(!filtered.rows.length){output.textContent='No visible markers match your filters. '+filtered.hidden+' recognised markers excluded. The rest of the map is unknown.';return;}
   for(const row of filtered.rows)marks.add(row.node);
-  style=document.createElement('style');style.textContent='#christmastownroot [data-fs-ct-radar-mark="loot"] {outline:3px solid #e4c65c!important;outline-offset:2px!important} #christmastownroot [data-fs-ct-radar-mark="santa"] {outline:3px solid #ff795f!important;outline-offset:2px!important} #christmastownroot [data-fs-ct-radar-mark="npc"] {outline:3px solid #63d8dc!important;outline-offset:2px!important}';document.head.append(style);
-  for(const row of filtered.rows)row.node.setAttribute('data-fs-ct-radar-mark',row.category);
+  style=document.createElement('style');style.textContent=Object.entries(fsCtRadarPalette).map(([key,colour])=>'#christmastownroot [data-fs-ct-radar-mark="'+key+'"] {outline:3px solid '+colour+'!important;outline-offset:2px!important}').join(' ');document.head.append(style);
+  for(const row of filtered.rows)row.node.setAttribute('data-fs-ct-radar-mark',fsCtRadarGroup(row.kind));
   output.replaceChildren();const loot=filtered.rows.filter(r=>r.category==='loot').length;
   make('strong',loot+' matching visible loot / '+(filtered.rows.length-loot)+' NPC markers',output);
   if(filtered.hidden)make('p',filtered.hidden+' recognised visible markers excluded by filters.',output,'sx-caption');
   if(prefs.notice&&filtered.priorityCount){const label=fsCtRadarGroups.find(([key])=>key===prefs.priority)[1];make('p','Priority match: '+filtered.priorityCount+' '+label+' in this scan.',output,'sx-good');}
-  const palette={gifts:'#a7f3d0',chests:'#fcd34d',keys:'#93c5fd',santa:'#fca5a5',npc:'#67e8f9'};
+  const palette=fsCtRadarPalette,screen=fsCtRadarScreenSummary(filtered.rows,prefs);
+  const legend=make('div',null,output);legend.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:4px;margin:6px 0';
+  legend.setAttribute('aria-label','Matching visible marker categories');legend.setAttribute('role','group');
+  for(const category of screen.categories){
+   const chip=make('div',null,legend);chip.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px;padding:4px 5px;border:1px solid var(--sx-action);border-left:3px solid '+palette[category.key]+';border-radius:6px;min-width:0';
+   const label=make('span',category.label+(category.priority?' (priority)':''),chip);label.style.overflowWrap='anywhere';make('strong',String(category.count),chip);
+  }
+  const screenGrid=make('div',null,output);screenGrid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:4px 0';
+  screenGrid.setAttribute('role','group');screenGrid.setAttribute('aria-label','Counts in nine screen regions, not a map');
+  make('small','Current screen snapshot (0 = no matching recognised markers)',output,'sx-caption');
+  for(const cell of screen.cells){
+   const tile=make('div',null,screenGrid);tile.style.cssText='min-width:0;padding:3px 2px;text-align:center;border:1px solid '+(cell.priorityCount?palette[prefs.priority]:'var(--sx-action)')+';border-radius:5px;'+(cell.count?'background:var(--sx-action);':'');
+   make('small',cell.label,tile).style.cssText='display:block;overflow-wrap:anywhere';
+   make('strong',String(cell.count),tile);if(cell.priorityCount)make('small',' | '+cell.priorityCount+' priority',tile,'sx-caption');
+  }
   const groups=fsCtRadarSummary(filtered.rows,prefs);
   for(const group of groups){
    const block=make('section',null,output);block.style.cssText='border-top:1px solid #475569;padding:5px 0;display:grid;gap:3px;min-width:0';
