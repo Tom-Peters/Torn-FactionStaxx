@@ -3466,7 +3466,7 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
  const readPrefs=()=>{try{return fsCtRadarPrefs(JSON.parse(localStorage.getItem(prefKey)||'null'));}catch{return fsCtRadarPrefs(null);}};
  let prefs=readPrefs();
- const settings=make('details',null,card,'sx-card');make('summary','Radar filters & priorities',settings);
+ const settings=make('details',null,card,'sx-card');settings.dataset.ctToolDestination='radar';make('summary','Radar filters & priorities',settings);
  make('p','Choose what appears in your next manual scan. Priorities affect display order only, not loot value or travel distance.',settings,'sx-caption');
  const checks=new Map();
  for(const [key,label] of fsCtRadarGroups){
@@ -4402,7 +4402,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
   const line=make('div',null,keys,'sx-row'),label=make('label',name+' keys',line),input=make('input',null,label);input.type='number';input.min='0';input.max='999999';input.step='1';input.inputMode='numeric';input.style.cssText='width:85px;margin-left:4px';
   input.value=state.keys[name];const value=make('small',fsChristmasKeyStatus(input.value),line,'sx-caption');input.oninput=()=>{if(active()){state.keys[name]=input.value;value.textContent=fsChristmasKeyStatus(input.value)}};
  }
- const locations=make('details',null,card);make('summary','Historical game locations',locations);
+ const locations=make('details',null,card);locations.dataset.ctToolDestination='locations';make('summary','Historical game locations',locations);
  make('p','Official Christmas Town map only; coordinates may change in 2026. Walk manually.',locations,'sx-caption');
  renderChristmasLocationDirectory(locations,active);
  renderChristmasCoordinateCatalogue(locations,active,member,year);
@@ -4412,7 +4412,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const prefKey='factionstaxx-christmas-game-prefs-v1:'+member+':'+year;
  const readPrefs=()=>{try{return fsChristmasGamePrefs(JSON.parse(localStorage.getItem(prefKey)||'null'))}catch{return fsChristmasGamePrefs(null)}};
  const enabled=key=>active()&&readPrefs()[key]===true;
- const settings=make('details',null,card);make('summary','Configure game helpers',settings);
+ const settings=make('details',null,card);settings.dataset.ctToolDestination='games';make('summary','Configure game helpers',settings);
  make('p','Optional previews. Each helper starts off for this account and event year. Enable only after checking current Torn rules; 2026 compatibility is unverified. Settings stay on this device.',settings,'sx-caption');
  const settingNote=make('p',null,settings,'sx-caption');settingNote.setAttribute('role','status');
  const games=renderChristmasWordGames(card,active,enabled);
@@ -5144,6 +5144,31 @@ function renderChristmasChecklist(parent,fresh,onChange=()=>{}){
  make('p','Manual loot journal available. Christmas competition drafts are available to authorised managers under Competitions; scoring is not yet connected.',card,'sx-caption');
 }
 // BEGIN CHRISTMAS WORKSPACE
+// BEGIN CHRISTMAS DASHBOARD SHORTCUTS
+function fsCtDashboardShortcuts(context,m){
+ const live=context?.event?.confirmed===true&&['active','ending'].includes(context.phase);
+ return [
+  {id:'daily',title:'Daily & loot',detail:live?m.done+'/8 rewards recorded':'Reward journal and history',view:'rewards'},
+  {id:'maps',title:'Maps & routes',detail:'Saved checkpoints and references',view:'tools',target:'locations'},
+  {id:'games',title:'Mini-games',detail:'Manual helpers and opt-ins',view:'tools',target:'games'},
+  {id:'radar',title:'Loot radar',detail:'Filters; manual scans in CT overlay',view:'tools',target:'radar'},
+  {id:'collection',title:'Collection',detail:m.globes.owned+'/'+m.globes.total+' snow globes',view:'collection'},
+  {id:'goals',title:'Goals & review',detail:'Targets, statistics and backup',view:'goals'}
+ ];
+}
+function renderChristmasDashboardShortcuts(parent,context,m,fresh,open){
+ const card=make('section',null,parent,'sx-card fs-ct-dashboard-shortcuts');
+ card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:12px';
+ make('h4','Christmas command centre',card).style.margin='0';
+ const grid=make('div',null,card);grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
+ for(const item of fsCtDashboardShortcuts(context,m)){
+  const b=button('',grid,()=>{if(fresh())open(item.view,item.target);});
+  b.style.cssText='display:grid;gap:3px;text-align:left;align-content:center;min-width:0;min-height:64px;white-space:normal;padding:8px';
+  make('strong',item.title,b);make('small',item.detail,b,'sx-caption');
+ }
+ make('p','Radar scans require the focused Christmas Town overlay. Optional helpers remain subject to their existing settings and event checks.',card,'sx-caption');
+}
+// END CHRISTMAS DASHBOARD SHORTCUTS
 const fsChristmasViews=Object.freeze([['overview','Overview'],['collection','Collection'],['rewards','Daily & loot'],['tools','Tools'],['goals','Goals & review'],['sharing','My event sharing'],['leadership','Faction event']]);
 function fsChristmasWorkspaceView(key){return fsChristmasViews.some(v=>v[0]===key)?key:'overview'}
 // BEGIN CHRISTMAS QUICK PRIORITIES
@@ -5540,7 +5565,7 @@ function renderSeasonalPreparation(parent,fresh){
  const timer=make('strong',fsSeasonalTiming(context),hero,'sx-number');timer.dataset.seasonalTiming='1';
  make('p',context.event.confirmed?'Confirmed general event calendar (TCT).':'Provisional calendar: 19-31 December TCT.',hero,'sx-caption');
  renderChristmasPersonalWindow(hero,member,year,fresh);
- const nav=fsSubnav(host,'Christmas Town sections');nav.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
+ const nav=fsSubnav(host,'Christmas Town sections');nav.style.cssText='display:flex;overflow-x:auto;gap:6px;scroll-snap-type:x proximity;padding-bottom:4px';
  const body=make('div',null,host,'fs-workspace-surface');
  let selected=null;const views=new Map();
  const current=()=>fresh()&&fsSeasonalContext().event.year===year&&verified.id===member&&host.isConnected;
@@ -5567,11 +5592,15 @@ function renderSeasonalPreparation(parent,fresh){
   if(key==='overview'){
    section.replaceChildren();const m=fsChristmasOverviewData(member,year);
    const overviewFresh=()=>current()&&selected==='overview';
-   renderChristmasAdvent(section,year,overviewFresh,show);
+   renderChristmasDashboardShortcuts(section,fsSeasonalContext(),m,overviewFresh,(view,target)=>{
+    if(!overviewFresh())return;
+    show(view);
+    if(target&&selected===view&&current()){
+     const node=views.get(view)?.querySelector('[data-ct-tool-destination="'+target+'"]');
+     if(node){node.open=true;node.scrollIntoView({block:'nearest'});}
+    }
+   });
    renderChristmasDailyGuide(section,m,fsSeasonalContext(),overviewFresh,show,member,year,()=>{if(overviewFresh()){prep.open=true;prep.scrollIntoView({block:'nearest'})}},()=>{if(overviewFresh()){show('rewards');views.get('rewards')?.dispatchEvent(new Event('fs:ct-open-session'))}});
-   renderChristmasFactionChallenge(section,member,fsSeasonalContext(),overviewFresh,show);
-   renderChristmasAchievements(section,m,member,year);
-   renderChristmasPrizeDraft(section,year,member,overviewFresh);
    const priorities=make('section',null,section,'sx-card fs-seasonal-priorities');priorities.style.cssText='display:grid;gap:6px;padding:10px';
    function drawPriorities(){
    priorities.replaceChildren();make('h4','Quick priorities',priorities).style.margin='0';
@@ -5613,10 +5642,15 @@ function renderSeasonalPreparation(parent,fresh){
    const prep=make('details',null,section,'sx-card');const prepTitle=make('summary','Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total,prep);prep.open=false;
    drawPriorities();
    renderChristmasChecklist(prep,()=>current()&&selected==='overview'&&prep.isConnected,()=>{m.prep=fsChristmasOverviewData(member,year).prep;prepTitle.textContent='Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total;drawPriorities()});
+   const extras=make('details',null,section,'sx-card');make('summary','Advent, challenges, achievements & prizes',extras);
+   renderChristmasAdvent(extras,year,overviewFresh,show);
+   renderChristmasFactionChallenge(extras,member,fsSeasonalContext(),overviewFresh,show);
+   renderChristmasAchievements(extras,m,member,year);
+   renderChristmasPrizeDraft(extras,year,member,overviewFresh);
    make('p','Personal records stay local unless you explicitly share event progress. Live competition scoring and map highlighting are not enabled.',section,'sx-caption');
   }
  }
- for(const [key,label] of fsChristmasViews){if(key==='leadership'&&!fsEventLeadership(verified))continue;const b=button(label,nav,()=>show(key));b.dataset.tab=key;b.style.cssText='min-height:44px;white-space:normal'}
+ for(const [key,label] of fsChristmasViews){if(key==='leadership'&&!fsEventLeadership(verified))continue;const b=button(label,nav,()=>show(key));b.dataset.tab=key;b.style.cssText='min-height:44px;white-space:nowrap;flex:0 0 auto;scroll-snap-align:start'}
  host.addEventListener('fs:ct-overview-refresh',()=>{if(selected==='overview'&&current())show('overview')});
  show(pref.view);
 }
