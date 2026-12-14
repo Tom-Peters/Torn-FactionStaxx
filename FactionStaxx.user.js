@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.94
+// @version      0.7.95
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.95: Prefer shared public gym, education, ranked-war and blood-log references.
 // Release 0.7.94: Surface shared medical collection diagnostics and validate stock evidence.
 // Release 0.7.93: Add shared FFScouter collection diagnostics to leadership API health.
 // Release 0.7.92: Recover PDA account verification from stalled browser API coordination; retain rate limits.
@@ -144,7 +145,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.94';
+const fsVersion='0.7.95';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -702,6 +703,45 @@ function paintWarBar(mode,now){
  bar.style.borderBottomColor=barText.style.color;barText.title=mode==='war'?advice.reason:'';barHint.title=barHint.textContent;
  fsPaintLiveWarStrip(now);
 }
+// Fixed public reference kinds only. Personal evidence still comes from Torn.
+function fsReferenceData(kind,response,now=Date.now()){
+ const at=response?.observedAt,d=response?.data;
+ if(response?.version!==1||response.kind!==kind||response.status!=='fresh'||!Number.isSafeInteger(at)||at<=0||at>now||now-at>=86400000||!d||typeof d!=='object')return null;
+ const name=v=>typeof v==='string'&&v.trim().length>0&&v.length<=200;
+ const id=v=>Number.isSafeInteger(v)&&v>0;
+ const entries=(v,max)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length>0&&Object.keys(v).length<=max?Object.entries(v):null;
+ let valid=false;
+ if(kind==='gyms'){
+  const rows=d.gyms;
+  valid=Array.isArray(rows)&&rows.length>0&&rows.length<=200&&rows.every(g=>id(g?.id)&&name(g.name)&&id(g.energy_cost))&&new Set(rows.map(g=>g.id)).size===rows.length;
+ }else if(kind==='education'){
+  const rows=entries(d.education,1000);
+  valid=!!rows&&rows.every(([k,v])=>/^\d+$/.test(k)&&id(Number(k))&&name(v?.name));
+ }else if(kind==='bloodlogtypes'){
+  const rows=entries(d.logtypes,100);
+  valid=!!rows&&rows.every(([k,v])=>/^\d+$/.test(k)&&id(Number(k))&&name(v?.title)&&/^(?:blood bag (?:fill|filled|withdraw)|(?:fill|filled|withdraw) blood bag|blood (?:withdraw|withdrawal))$/i.test(v.title.trim()));
+ }else if(kind==='rankedwartemplates'){
+  const r=d.rankedwartemplates;
+  valid=Array.isArray(r?.modes)&&Array.isArray(r.rules)&&r.modes.length>0&&r.modes.length+r.rules.length<=200&&[...r.modes,...r.rules].every(x=>name(x?.name)&&typeof x.description==='string'&&x.description.length<=4000);
+ }
+ return valid?{body:d,observedAt:at}:null;
+}
+async function fsReadPublicReference(kind,fallback,live=()=>true,read=v3){
+ if(!['gyms','education','bloodlogtypes','rankedwartemplates'].includes(kind))throw Error('Unsupported public reference');
+ const auth=session?.token,permission=kind==='rankedwartemplates'?'war':'personal';
+ const current=()=>live()&&!!auth&&session?.token===auth&&session.expires>Date.now()&&verified?.permissions?.includes(permission);
+ if(!current())throw Error('Reference access changed');
+ try{
+  const result=await read('reference-data?kind='+kind,'GET',auth);
+  if(!current())throw Error('Reference access changed');
+  const valid=fsReferenceData(kind,result);
+  if(valid)return valid;
+ }catch(e){if(!current()||[401,403].includes(e?.status))throw e;}
+ if(!current())throw Error('Reference access changed');
+ const observedAt=Date.now(),body=await fallback();
+ if(!current())throw Error('Reference access changed');
+ return {body,observedAt};
+}
 const fsGymCatalogKey='factionstaxx-gym-catalog-v1',fsGymActiveKey='factionstaxx-active-gym-v1:';
 let fsGymReading=null,fsGymRequest=null,fsGymAttempt={owner:null,at:0};
 function fsGymCacheRead(key,store){try{return JSON.parse(store.getItem(key)||'null')}catch{return null}}
@@ -733,10 +773,10 @@ async function fsRefreshGymReading(now){
  const task=(async()=>{
   let catalog=null;try{catalog=fsGymCacheRead(fsGymCatalogKey,localStorage)}catch{}
   if(!catalog||!Number.isFinite(catalog.at)||catalog.at>now||now-catalog.at>=86400000||!Array.isArray(catalog.rows)){
-   const body=await fsReadTornUrl('https://api.torn.com/v2/torn/gyms');
+   const {body,observedAt}=await fsReadPublicReference('gyms',()=>fsReadTornUrl('https://api.torn.com/v2/torn/gyms'),fresh);
    if(!fresh())return;
    if(!Array.isArray(body?.gyms)&&(!body?.gyms||typeof body.gyms!=='object'))return;
-   catalog={at:Date.now(),rows:Object.values(body.gyms).map(g=>({id:g.id,name:g.name,energy_cost:g.energy_cost}))};
+   catalog={at:observedAt,rows:Object.values(body.gyms).map(g=>({id:g.id,name:g.name,energy_cost:g.energy_cost}))};
    try{fsGymCacheWrite(fsGymCatalogKey,localStorage,catalog)}catch{}
   }
   const body=await tornRead('gym');if(!fresh())return;
@@ -6022,10 +6062,10 @@ function fsMedicalBloodFromLogs(logs,allowed){
  }
  return found.size===1?[...found][0]:null;
 }
-async function fsDetectMedicalBlood(){
- const catalog=await fsReadTornUrl('https://api.torn.com/torn/?selections=logtypes');
+async function fsDetectMedicalBlood(live=()=>true){
+ const {body:catalog}=await fsReadPublicReference('bloodlogtypes',()=>fsReadTornUrl('https://api.torn.com/torn/?selections=logtypes'),live);
  const allowed=Object.entries(catalog?.logtypes||{}).filter(([,v])=>/^(?:blood bag (?:fill|filled|withdraw)|(?:fill|filled|withdraw) blood bag|blood (?:withdraw|withdrawal))$/i.test(String(v?.title??v?.name??v).trim())).map(([id])=>Number(id)).filter(Number.isSafeInteger);
- if(!allowed.length)return null;
+ if(!allowed.length||!live())return null;
  const logs=await fsReadTornUrl('https://api.torn.com/user/?selections=log&log='+allowed.join(',')+'&limit=100');
  return fsMedicalBloodFromLogs(logs?.log,allowed);
 }
@@ -6046,7 +6086,7 @@ function fsRenderPersonalMedical(host,live){
  async function checkEducation(){
   if(busy||!live())return;busy=true;enabled();status.textContent='Checking your Torn education (read-only)\u2026';
   try{
-   const [mine,catalog,detected]=await Promise.all([fsReadTornUrl('https://api.torn.com/user/?selections=education').catch(()=>null),fsReadTornUrl('https://api.torn.com/torn/?selections=education').catch(()=>null),fsDetectMedicalBlood().catch(()=>null)]);
+   const [mine,catalog,detected]=await Promise.all([fsReadTornUrl('https://api.torn.com/user/?selections=education').catch(()=>null),fsReadPublicReference('education',()=>fsReadTornUrl('https://api.torn.com/torn/?selections=education'),live).then(r=>r.body).catch(()=>null),fsDetectMedicalBlood(live).catch(()=>null)]);
    if(!live())return;const course=Object.entries(catalog?.education||{}).find(([,c])=>String(c?.name||'').trim().toLowerCase()==='intravenous therapy');
    if(course&&Array.isArray(mine?.education_completed))iv.value=mine.education_completed.map(Number).includes(Number(course[0]))?'yes':'no';if(detected&&!blood.value)blood.value=detected;status.textContent=(detected?'Blood withdrawal evidence found. ':'Blood type unverified; confirm manually. ')+(course&&Array.isArray(mine?.education_completed)?'Education checked. ':'Education unavailable. ')+'Review and save to share.';
   }catch{if(live())status.textContent='Education could not be verified. You can confirm it manually.';}
@@ -6367,7 +6407,7 @@ function renderWarTemplateReadiness(parent){
    const shared=fsSharedPrepCurrent();
    equipment=await fsReadWarPrepEquipment(player,warId,force);if(!live()||token!==serial)return;
    equipmentError=equipment.error||'';
-   const tasks=[shared?Promise.resolve(fsCentralWarTemplate()?{id:warId,template:fsCentralWarTemplate(),opponentName:verified.war.opponentName}:null):fsWarPrepOfficialMatch(warId,verified.war.opponentId),descriptions.size?Promise.resolve(null):fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),...(leader?[Promise.resolve(fsSharedPanStock(shared))]:[]),fsUiReadActionSource('discord-personal',false)];
+   const tasks=[shared?Promise.resolve(fsCentralWarTemplate()?{id:warId,template:fsCentralWarTemplate(),opponentName:verified.war.opponentName}:null):fsWarPrepOfficialMatch(warId,verified.war.opponentId),descriptions.size?Promise.resolve(null):fsReadPublicReference('rankedwartemplates',()=>fsReadTornUrl('https://api.torn.com/v2/torn/rankedwartemplates'),live).then(r=>r.body),...(leader?[Promise.resolve(fsSharedPanStock(shared))]:[]),fsUiReadActionSource('discord-personal',false)];
    const result=await Promise.allSettled(tasks);if(!live()||token!==serial)return;
    official=result[0].status==='fulfilled'?result[0].value:null;
    template=fsWarPrepSelectTemplate(official?.template,verified.war?.template);
