@@ -282,14 +282,14 @@ style.textContent+=`
 #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .sx-header,
 #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-hero,
 #factionstaxx-status-host[data-ct-snow][data-ct-festive] .sx-bar{
- background-image:radial-gradient(circle at 13px 17px,rgba(255,255,255,.38) 1px,transparent 1.8px),radial-gradient(circle at 41px 37px,rgba(216,235,255,.26) 1.5px,transparent 2.3px),radial-gradient(circle at 70px 12px,rgba(255,255,255,.18) .8px,transparent 1.6px)!important;
- background-size:83px 97px,127px 151px,181px 211px!important;
- background-repeat:repeat!important;
- background-position:calc(83px * var(--fs-ct-snow-progress,0)) calc(97px * var(--fs-ct-snow-progress,0)),calc(-127px * var(--fs-ct-snow-progress,0)) calc(151px * var(--fs-ct-snow-progress,0)),calc(181px * var(--fs-ct-snow-progress,0)) calc(211px * var(--fs-ct-snow-progress,0))!important;
+ background-image:radial-gradient(circle at 13px 17px,rgba(255,255,255,.38) 1px,transparent 1.8px),radial-gradient(circle at 41px 37px,rgba(216,235,255,.26) 1.5px,transparent 2.3px),radial-gradient(circle at 70px 12px,rgba(255,255,255,.18) .8px,transparent 1.6px),var(--fs-ct-snow-base,linear-gradient(transparent,transparent))!important;
+ background-size:83px 97px,127px 151px,181px 211px,100% 100%!important;
+ background-repeat:repeat,repeat,repeat,no-repeat!important;
+ background-position:calc(83px * var(--fs-ct-snow-progress,0)) calc(97px * var(--fs-ct-snow-progress,0)),calc(-127px * var(--fs-ct-snow-progress,0)) calc(151px * var(--fs-ct-snow-progress,0)),calc(181px * var(--fs-ct-snow-progress,0)) calc(211px * var(--fs-ct-snow-progress,0)),0 0!important;
  animation:fs-ct-workspace-snow 18s linear infinite;
 }
-#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .sx-header,
-#factionstaxx-status-host[data-ct-snow][data-ct-festive] .sx-bar{background-color:var(--fs-polish-bg,#19191f)!important}
+#factionstaxx-status-host[data-ct-snow][data-ct-festive] .sx-bar{--fs-ct-snow-base:linear-gradient(90deg,#153a2b,#3e232b)}
+#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-hero{--fs-ct-snow-base:linear-gradient(135deg,#19362d,#19191f 85%)}
 @keyframes fs-ct-workspace-snow{from{--fs-ct-snow-progress:0}to{--fs-ct-snow-progress:1}}
 @media(prefers-reduced-motion:reduce){
  #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel,
