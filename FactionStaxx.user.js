@@ -2780,22 +2780,22 @@ async function fsChristmasLoadPrices(){
  })().finally(()=>{if(fsChristmasPricePending===pending)fsChristmasPricePending=null});
  fsChristmasPricePending=pending;return pending.task;
 }
-function renderChristmasLootValuation(parent,value,fresh){
+function renderChristmasLootValuation(parent,value,fresh,onApply=()=>{}){
  const card=make('details',null,parent,'sx-card');make('summary','Estimate loot from Torn market values',card);
  make('p','Enter only items collected in this session. One line per item: quantity x exact item name (or item ID). Fetches official market-value estimates; does not read inventory, buy or sell items.',card,'sx-caption');
  const label=make('label','Collected items',card,'sx-field'),input=make('textarea',null,label);input.rows=4;input.maxLength=12000;input.placeholder='2 x Energy Drink Name\n1 x Item ID';input.style.cssText='width:100%;box-sizing:border-box';
  const note=make('p','',card,'sx-caption'),result=make('div',null,card);
- let estimate=null,snapshot=null;
+ let estimate=null,snapshot=null,generation=0;
  function draw(){result.replaceChildren();estimate=snapshot?fsChristmasLootEstimate(input.value,snapshot.items):null;apply.disabled=!estimate?.complete||estimate.total>100000000000;
   if(!estimate)return;
   note.textContent='Market estimate: '+estimate.priced+' priced lines, '+estimate.unknown+' unknown or invalid. Source: '+(snapshot.source||'Torn API')+'. Observed '+new Date(snapshot.at).toISOString().slice(0,16).replace('T',' ')+' TCT.';
   for(const row of estimate.rows){const l=make('div',null,result,'sx-row');make('span',row.quantity+' x '+row.name,l);make('strong',row.subtotal===null?'Unknown':'$'+row.subtotal.toLocaleString('en-GB'),l)}
   make('strong','Priced total: $'+estimate.total.toLocaleString('en-GB'),result);
  }
- const load=button('Calculate from Torn prices',card,async()=>{if(!fresh())return;load.disabled=true;note.textContent='Reading official item prices...';try{snapshot=await fsChristmasLoadPrices();if(fresh())draw()}catch{if(fresh())note.textContent='Prices unavailable. Check API access or enter a manual estimate.'}finally{if(fresh())load.disabled=false}});
- const apply=button('Use complete estimate for session',card,()=>{if(fresh()&&estimate?.complete&&estimate.total<=100000000000){value.value=String(estimate.total);note.textContent='Estimate copied into the session. Save the session to record it.'}});apply.disabled=true;
+ const load=button('Calculate from Torn prices',card,async()=>{if(!fresh()||load.disabled)return;const request=++generation;load.disabled=true;note.textContent='Reading official item prices...';try{const prices=await fsChristmasLoadPrices();if(fresh()&&request===generation){snapshot=prices;draw()}}catch{if(fresh()&&request===generation)note.textContent='Prices unavailable. Check API access or enter a manual estimate.'}finally{if(request===generation&&card.isConnected)load.disabled=false}});
+ const apply=button('Use complete estimate for session',card,()=>{if(fresh()&&estimate?.complete&&estimate.total<=100000000000){value.value=String(estimate.total);onApply();note.textContent='Estimate copied into the session. Save the session to record it.'}});apply.disabled=true;
  input.addEventListener('input',()=>{if(fresh()&&snapshot)draw()});
- return ()=>{input.value='';estimate=null;snapshot=null;result.replaceChildren();note.textContent='';apply.disabled=true;card.open=false;};
+ return ()=>{generation++;load.disabled=false;input.value='';estimate=null;snapshot=null;result.replaceChildren();note.textContent='';apply.disabled=true;card.open=false;};
 }
 // END CHRISTMAS ACHIEVEMENTS AND LOOT
 // BEGIN CHRISTMAS DAILY FACTION CHALLENGES
@@ -4683,6 +4683,12 @@ function fsCtRecentMaps(raw,now=Date.now()){
  }
  return out;
 }
+function fsCtEntryEstimate(value,cost){
+ const parse=raw=>raw===''||raw===null?null:fsCtInt(raw,100000000000);
+ const gross=parse(value),expense=parse(cost);
+ const valid=(value===''||value===null||gross!==null)&&(cost===''||cost===null||expense!==null);
+ return {valid,gross,expense,net:valid&&gross!==null&&expense!==null?gross-expense:null};
+}
 function fsCtValuationReview(raw,filter='all'){
  const rows=fsCtSessions(raw),counts={complete:0,missingValue:0,missingCost:0,missingBoth:0,needsReview:0};
  let valuedMinutes=0,netMinutes=0;
@@ -5096,8 +5102,19 @@ function renderSeasonalSessions(parent,fresh){
  }
  const map=field('Map name','map','text',80,'Christmas Town'),minutes=field('Minutes played','minutes','number',1440),presents=field('Presents found','presents','number',10000,'0'),chests=field('Chests opened','chests','number',10000,'0'),bucks=field('Bucks earned','bucks','number',100000,'0'),coupons=field('Coupons earned','coupons','number',10000,'0'),value=field('Estimated loot value ($)','value','number',100000000000),cost=field('Session cost ($)','cost','number',100000000000);
  make('p','Leave value or cost blank if unknown. Enter each completed session once; estimated net value is not realised sale profit.',add,'sx-caption');
- const clearValuation=renderChristmasLootValuation(add,value,fresh);
- const inputs={map,minutes,presents,chests,bucks,coupons,value,cost};
+ const entryPreview=make('div',null,add,'sx-card');entryPreview.setAttribute('role','status');
+ function paintEntryEstimate(){
+  const estimate=fsCtEntryEstimate(value.value,cost.value),format=n=>n===null?'Unknown':(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-GB');
+  entryPreview.replaceChildren();make('strong','Session estimate (not realised profit)',entryPreview);
+  if(!estimate.valid){make('p','Enter valid whole-number values or leave unknown amounts blank.',entryPreview,'sx-caption');return;}
+  make('p','Loot '+format(estimate.gross)+' | Cost '+format(estimate.expense)+' | Net '+format(estimate.net),entryPreview);
+ }
+ const amountActions=make('div',null,add);amountActions.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px';
+ button('Known zero cost',amountActions,()=>{if(fresh()){cost.value='0';paintEntryEstimate();}}).style.minHeight='44px';
+ button('Cost unknown',amountActions,()=>{if(fresh()){cost.value='';paintEntryEstimate();}}).style.minHeight='44px';
+ for(const input of [value,cost])input.addEventListener('input',paintEntryEstimate);
+ const clearValuation=renderChristmasLootValuation(add,value,fresh,paintEntryEstimate);
+ const inputs={map,minutes,presents,chests,bucks,coupons,value,cost};paintEntryEstimate();
  function drawShortcuts(){
   shortcuts.replaceChildren();
   const raw=read(sessionsKey,[]),recent=fsCtRecentMaps(raw),defaults=fsCtJournalFilter(raw,'all','')[0];
@@ -5119,12 +5136,12 @@ function renderSeasonalSessions(parent,fresh){
  drawShortcuts();
  function resetEditor(){
   editing=null;addTitle.textContent='Log completed session';saveButton.textContent='Save session';cancel.hidden=true;
-  minutes.value=value.value=cost.value='';presents.value=chests.value=bucks.value=coupons.value='0';clearValuation();add.open=false;
+  minutes.value=value.value=cost.value='';presents.value=chests.value=bucks.value=coupons.value='0';clearValuation();paintEntryEstimate();add.open=false;
  }
  function editSession(row){
   if(!fresh())return;
   if(editing&&editing.id!==row.id&&!window.confirm('Discard the unsaved session correction?'))return;
-  editing=row;clearValuation();for(const [key,input] of Object.entries(inputs))input.value=row[key]??'';
+  editing=row;clearValuation();for(const [key,input] of Object.entries(inputs))input.value=row[key]??'';paintEntryEstimate();drawShortcuts();
   addTitle.textContent='Correct session | '+fsCtDay(row.at);saveButton.textContent='Save correction';cancel.hidden=false;add.open=true;
   add.scrollIntoView({block:'nearest'});map.focus({preventScroll:true});
  }
@@ -5139,7 +5156,7 @@ function renderSeasonalSessions(parent,fresh){
   if(!next){notice.textContent='This session changed or was removed. Cancel the correction and reopen the journal entry.';return}
   if(save(sessionsKey,next)){const corrected=!!editing;resetEditor();historyPage=0;drawShortcuts();draw();if(corrected)notice.textContent='Correction saved locally; totals recalculated.';}
  },'sx-primary');
- const cancel=button('Cancel correction',add,()=>{if(fresh()){resetEditor();notice.textContent='Correction cancelled; existing record unchanged.'}});cancel.hidden=true;
+ const cancel=button('Cancel correction',add,()=>{if(fresh()){resetEditor();drawShortcuts();notice.textContent='Correction cancelled; existing record unchanged.'}});cancel.hidden=true;
  const trends=make('section',null,card,'sx-card');make('h4','Loot trends',trends).style.margin='0 0 6px';
  const trendControls=make('div',null,trends);trendControls.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
  const metric=make('select',null,trendControls);metric.setAttribute('aria-label','Loot trend metric');
