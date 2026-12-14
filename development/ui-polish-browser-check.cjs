@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require('playwright');
+require('./sync-ui-design-system.cjs');
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
 const styles={};
 for(const m of src.matchAll(/(fsUiSkin|fsUiBeta\d+Style|fsUiTypography)\.textContent\s*(\+?=)\s*("(?:\\.|[^"\\])*")/g)){
@@ -71,6 +72,20 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await settings.getByText('Dashboard preferences',{exact:true}).isVisible(),false);
     assert.equal(await settings.locator('details.fs-member-detail').evaluate(n=>n.hidden),true,'Dashboard preferences must fail closed before verification');
     const motionSwitch=page.locator('#fs-motion-setting');
+    assert.equal(await page.locator('#fs-design-system').count(),1);
+    assert.equal(await motionSwitch.evaluate(n=>n.parentElement.dataset.fsUi),'switch-row');
+    const ffSwitch=settings.locator('input[role=switch][aria-label=FFScouter]');
+    assert.equal(await ffSwitch.count(),1);
+    assert.equal(await ffSwitch.isVisible(),false,'Disconnected combat remains gated');
+    const ffField=settings.locator('input[data-fs-ui=field][type=password]');
+    assert.equal(await ffField.count(),1);
+    assert.equal(await ffField.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(36, 35, 43)');
+    const ffSave=settings.locator('button[data-fs-ui=button][data-fs-tone=primary]');
+    assert.equal(await ffSave.count(),1);
+    assert.equal(await ffSave.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(114, 84, 181)');
+    const ffHelp=settings.locator('details[data-fs-ui=disclosure]');
+    assert.equal(await ffHelp.evaluate(n=>n.open),false);
+    assert.equal(await ffHelp.getByText('FFScouter data policy',{exact:true}).count(),1);
     assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).width),'44px');
     assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).height),'26px');
     assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(114, 84, 181)');
