@@ -98,3 +98,30 @@ test('mobile section navigation wraps, and tool view refresh preserves only disc
  assert.ok(shell.includes("['tools','goals','sharing','leadership'].includes(key)&&previous!==key&&views.has(key)"));
  assert.ok(shell.includes('renderChristmasManualAssistant(section,active);fsCtRestoreToolDisclosures(section,pref.toolsOpen)'));
 });
+
+const dashboardBlock=name=>src.split('// BEGIN CHRISTMAS '+name)[1].split('// END CHRISTMAS '+name)[0];
+const personalDashboard=new Function(dashboardBlock('SESSION ANALYTICS')+dashboardBlock('PERSONAL GOALS')+'return fsCtPersonalDashboard')();
+const dashboardNow=Date.parse('2026-12-22T12:00:00Z');
+const dashboardRow=(id,at,value,cost,map='Town')=>({id,at,map,minutes:30,presents:1,chests:0,bucks:0,coupons:0,value,cost});
+const dashboardCollection={globes:{owned:2},ornaments:{spawn:[],speed:[]}};
+test('personal dashboard separates today from recorded season, excluding future and prior-season records',()=>{
+ const rows=[dashboardRow('a',dashboardNow,0,0),dashboardRow('b',dashboardNow-86400000,100,150),dashboardRow('c',dashboardNow-86400000,200,null),dashboardRow('future',dashboardNow+1,999,0),dashboardRow('old',Date.parse('2025-12-22'),1000,0)];
+ const d=personalDashboard(rows,{day:'2026-12-22',coupons:0},2026,dashboardNow,{targets:{globes:3,presents:2}},dashboardCollection);
+ assert.deepEqual(d.today,{sessions:1,minutes:30,gross:0,net:0,valued:1,costed:1,hourly:0});
+ assert.equal(d.season.sessions,3);assert.equal(d.season.gross,300);assert.equal(d.season.net,-50);assert.equal(d.season.costed,2);
+ assert.equal(d.daily,0);assert.equal(d.met,1);assert.equal(d.targets.length,2);
+ assert.deepEqual(d.best,{map:'Town',hourly:200,valued:3,sessions:3});
+});
+test('unknown earnings, missing daily history and small map samples are not treated as zero or ranked',()=>{
+ const d=personalDashboard([dashboardRow('a',dashboardNow,100000,null),dashboardRow('b',dashboardNow,100000,null),dashboardRow('c',dashboardNow,null,null)],{},2026,dashboardNow,{targets:{}},dashboardCollection);
+ assert.equal(d.season.net,null);assert.equal(d.best,null);assert.equal(d.mapCount,1);assert.equal(d.daily,null);assert.equal(d.recordedDays,0);
+ const empty=personalDashboard([],{},2026,dashboardNow,{targets:{}},dashboardCollection);
+ assert.equal(empty.today.gross,null);assert.equal(empty.today.net,null);assert.equal(empty.best,null);
+});
+test('overview provides a guarded shortcut to the existing map comparison without network access',()=>{
+ const shell=src.slice(src.indexOf('function renderSeasonalPreparation('),src.indexOf('// END CHRISTMAS WORKSPACE'));
+ assert.ok(shell.includes('personal.targets.filter(row=>!row.met)'));
+ assert.ok(shell.includes("if(current()&&selected==='rewards')views.get('rewards')?.dispatchEvent(new Event('fs:ct-open-map-performance'))"));
+ assert.ok(src.includes("parent.addEventListener('fs:ct-open-map-performance',()=>{"));
+ assert.doesNotMatch(dashboardBlock('PERSONAL GOALS'),/\b(?:fetch|fsReadTornUrl|setInterval|setTimeout|localStorage)\s*\(/);
+});
