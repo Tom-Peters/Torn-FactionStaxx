@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43,44,45,46],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43,44,45,46,47],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -189,7 +189,11 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await admin34.locator('.fs-admin-block[hidden]').isVisible(),false);
     assert.equal(await admin34.locator('.fs-admin-phase-row strong').evaluate(n=>n.style.color),'rgb(74, 222, 128)');
     assert.equal(await admin34.locator('.fs-discord-health-grid .fs-metric-value').innerText(),'Unknown');
-    assert.equal(await admin34.locator('.fs-discord-health-grid>.fs-metric-card').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(36, 35, 43)');
+    assert.equal(await admin34.locator('.fs-discord-health-grid>.fs-metric-card').evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+    assert.equal(await admin34.locator('.fs-admin-body>.fs-admin-block').first().evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
+    assert.equal(await admin34.locator('.fs-admin-body>.fs-admin-block').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+    assert.equal(await admin34.locator('nav button[aria-pressed=true]').evaluate(n=>getComputedStyle(n).borderBottomColor),'rgb(181, 160, 250)');
+    assert.equal(await admin34.locator('.fs-admin-schedule>.fs-admin-phase-row').evaluate(n=>getComputedStyle(n).borderRadius),'0px');
     assert.equal(await admin34.locator('input[type=checkbox]').first().isChecked(),true);
     assert.equal(await admin34.locator('input[type=checkbox]').last().isDisabled(),true);
     assert.equal(await admin34.locator('.fs-discord-destination-fields input').isDisabled(),true);
@@ -250,7 +254,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     const messages=visual.locator('.fs-notification-list');
     assert.equal(await messages.locator('[data-priority=true]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(39, 35, 29)');
     assert.equal(await messages.locator('[data-read=false][data-priority=false]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(36, 33, 46)');
-    assert.equal(await messages.locator('[data-read=true][data-priority=false]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(25, 25, 31)');
+    assert.equal(await messages.locator('[data-read=true][data-priority=false]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
     assert.equal(await messages.locator('[hidden]').isVisible(),false);
     const actions=visual.locator('.fs-ui-action-list');
     assert.equal(await actions.locator('[data-kind=attention]>h4').evaluate(n=>getComputedStyle(n).color),'rgb(251, 191, 36)');
