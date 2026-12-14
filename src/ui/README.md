@@ -4,7 +4,7 @@ The installed artifact remains `FactionStaxx.user.js` (Torn PDA and Tampermonkey
 
 ## Current component pilot
 
-`design-system.js` contains semantic tokens, switch rows, buttons, fields and disclosures used by Display and Combat / FFScouter Settings. Its CSS is currently scoped to Settings; it is not yet a site-wide style reset. The factories depend on the existing userscript DOM helpers. They must not own account state, keys, API calls, consent or permissions.
+`design-system.js` contains switch rows, buttons, fields and disclosures used by Display and Combat / FFScouter Settings. `theme/tokens.css` contains the shared semantic colour, radius and touch-size variables. `components.css` contains the scoped component rules. The synchronizer inserts both stylesheets at the single `/* @fs-ui-css */` marker and checks exact generated parity. The stylesheet extraction preserves every byte of the existing candidate userscript, including rule order. CSS is currently scoped to Settings; it is not yet a site-wide style reset. Raw inline CSS must not contain backticks, backslashes or JavaScript interpolation until the generator supports safe escaping. The factories depend on the existing userscript DOM helpers. They must not own account state, keys, API calls, consent or permissions.
 
 Edit the canonical source, regenerate, then verify:
 
