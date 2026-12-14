@@ -125,3 +125,34 @@ test('overview provides a guarded shortcut to the existing map comparison withou
  assert.ok(src.includes("parent.addEventListener('fs:ct-open-map-performance',()=>{"));
  assert.doesNotMatch(dashboardBlock('PERSONAL GOALS'),/\b(?:fetch|fsReadTornUrl|setInterval|setTimeout|localStorage)\s*\(/);
 });
+
+test('quick priorities open daily controls or the session editor without marking a reward',()=>{
+ const model=new Function(dashboardBlock('QUICK PRIORITIES')+'return fsChristmasQuickPriorities')();
+ const m={rewards:{coupons:2,santa:false,wheel:true,present:false}};
+ const rows=model('active',m);
+ assert.deepEqual(rows.map(r=>r.label),['Prize coupons','Santa gift','Pick Your Present','Log completed loot session']);
+ assert.equal(rows.at(-1).target,'session');
+ assert.ok(rows.slice(0,-1).every(r=>r.target===undefined));
+ assert.equal(model('ending',{rewards:{coupons:5,santa:true,wheel:true,present:true}})[0].label,'Daily rewards complete');
+ assert.ok(model('review',m).every(r=>r.target===undefined));
+ const shell=src.slice(src.indexOf('function renderSeasonalPreparation('),src.indexOf('// END CHRISTMAS WORKSPACE'));
+ assert.ok(shell.includes("current()&&selected===p.view&&p.view==='rewards'&&['active','ending'].includes(fsSeasonalContext().phase)"));
+ assert.ok(shell.includes("p.target==='session'?'fs:ct-open-session':'fs:ct-open-daily-rewards'"));
+});
+test('daily controls precede evidence and guarded navigation only focuses and scrolls',()=>{
+ const start=src.indexOf('function renderSeasonalSessions(');
+ const section=src.slice(start,src.indexOf('const journalFilters=',start));
+ assert.ok(section.indexOf("daily.dataset.ctDailyDay=fsCtDay()")<section.indexOf('renderChristmasRewardEvidence(card,fresh)'));
+ const listener=section.slice(section.indexOf("parent.addEventListener('fs:ct-open-daily-rewards'"),section.indexOf('renderChristmasRewardEvidence(card,fresh)'));
+ assert.ok(listener.includes('if(!fresh()||!daily.isConnected||daily.hidden)return;'));
+ assert.ok(listener.includes('daily.focus({preventScroll:true})'));
+ assert.doesNotMatch(listener,/changeDaily\(|fsEventScheduleSync\(|localStorage|\.click\(/);
+ let handler,active=true;const calls=[];
+ const parent={addEventListener:(name,fn)=>{assert.equal(name,'fs:ct-open-daily-rewards');handler=fn}};
+ const daily={isConnected:true,hidden:false,focus:opts=>calls.push(['focus',opts]),scrollIntoView:opts=>calls.push(['scroll',opts])};
+ new Function('parent','fresh','daily',listener)(parent,()=>active,daily);
+ active=false;handler();active=true;daily.hidden=true;handler();daily.hidden=false;daily.isConnected=false;handler();
+ assert.deepEqual(calls,[]);
+ daily.isConnected=true;handler();
+ assert.equal(daily.tabIndex,-1);assert.deepEqual(calls,[['focus',{preventScroll:true}],['scroll',{block:'nearest',inline:'nearest',behavior:'instant'}]]);
+});
