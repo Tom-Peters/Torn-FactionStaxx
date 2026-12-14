@@ -27,3 +27,7 @@ The existing responsive browser gate runs the source-sync tests as well. Never e
 5. Independently extract API/cache and feature logic along tested boundaries. Preserve storage keys, startup ordering, native Torn geometry and CoreStaxx contracts.
 
 Use one canonical source per component. New features must reuse these primitives rather than add another skin. Distinguish source modularity from download size: the single distributable may not shrink until redundant styles and code are safely removed. Avoid a big-bang rewrite and do not change release metadata in a foundation-only pass.
+
+## Navigation candidate
+
+`components/navigation.js` provides a document-injected component factory for page headers, Back, named local SVG icons, navigation rows and semantic status. `navigation.css` uses the existing theme variables and only applies inside an explicitly mounted FactionStaxx panel. `theme/status.css` extends the theme for success and warning, pending consolidation. These files are intentionally not bundled or mounted in the installed userscript yet: validate the Settings pilot first, then include them through the deterministic generator and replace legacy navigation incrementally. The responsive browser gate runs the isolated fixture at 320, 360, 390, 768 and 1280 CSS pixels, with callback, scope, accessibility, status, and overflow checks. No API, permission or routing state is owned by these components.

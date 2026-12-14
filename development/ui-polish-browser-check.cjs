@@ -22,6 +22,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{
+  await require('./ui-navigation-browser-check.cjs')(browser);
   for(const width of [320,390,1280]){
    const context=await browser.newContext({viewport:{width,height:850},isMobile:width<720,hasTouch:width<720});
    try{

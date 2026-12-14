@@ -1,0 +1,4 @@
+/* Candidate semantic status extension; incorporated into the canonical theme at migration. */
+#factionstaxx-root .sx-panel {
+ --fs-ds-success:#a7f3d0;--fs-ds-warning:#fde68a;
+}
