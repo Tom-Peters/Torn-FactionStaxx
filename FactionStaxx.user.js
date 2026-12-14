@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.91
+// @version      0.7.92
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.92: Recover PDA account verification from stalled browser API coordination; retain rate limits.
 // Release 0.7.91: Consolidate demand-driven shared combat, travel, competition and market data on 0.7.90 UI.
 // Release 0.7.90: Reduce nested workspace surfaces; unify disclosure and metric hierarchy.
 // Release 0.7.89: Integrate shared CoreStaxx feeds on validated 0.7.88 UI.
@@ -141,7 +142,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.91';
+const fsVersion='0.7.92';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1513,15 +1514,34 @@ function fsTornBudgetRetry(hits,limit,now){
 // Locks only protect short reservation writes or an explicitly scoped roster read.
 async function fsTornBrowserLock(locks,name,run,timeout=25000){
  if(!locks||typeof locks.request!=='function'||typeof AbortController!=='function')return run();
- const abort=new AbortController();let entered=false;
- const timer=setTimeout(()=>abort.abort(),timeout);
- try{return await locks.request(name,{mode:'exclusive',signal:abort.signal},async()=>{entered=true;clearTimeout(timer);return run();});}
- catch(e){if(entered)throw e;if(abort.signal.aborted)throw Object.assign(Error('Staxx API coordination busy'),{retryable:true,retryDelayMs:2000});return run();}
+ const abort=new AbortController();let entered=false,expired=false,timer;
+ // Some PDA WebViews do not settle an aborted lock request. Bound our own
+ // wait as well; a callback granted after expiry must never execute the read.
+ const busy=()=>Object.assign(Error('Staxx API coordination busy'),{retryable:true,retryDelayMs:2000,coordinationBusy:true});
+ const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{expired=true;reject(busy());abort.abort();},timeout);});
+ try{
+  const pending=locks.request(name,{mode:'exclusive',signal:abort.signal},async()=>{
+   if(expired)return;
+   entered=true;clearTimeout(timer);return run();
+  });
+  return await Promise.race([pending,deadline]);
+ }catch(e){if(entered)throw e;if(expired)throw busy();return run();}
  finally{clearTimeout(timer);}
 }
 function fsTornBrowserLocks(){try{return navigator.locks}catch{return null}}
+let fsPdaBudgetRecoveryUntil=0;
 async function staxxReserveTorn(priority=false){
- return fsTornBrowserLock(fsTornBrowserLocks(),'staxx-torn-api-budget-v1',()=>{fsTornGuard();return staxxReserveTornNow(priority)},2000);
+ const reserve=()=>{fsTornGuard();return staxxReserveTornNow(priority)};
+ // Recovery is restricted to the synchronous budget reservation on PDA.
+ // Keep the same shared storage counters and provider cooldown checks.
+ // Never bypass a live roster lock or the actual API allowance.
+ if(hasPdaKey&&Date.now()<fsPdaBudgetRecoveryUntil)return reserve();
+ try{return await fsTornBrowserLock(fsTornBrowserLocks(),'staxx-torn-api-budget-v1',reserve,2000);}
+ catch(e){
+  if(!hasPdaKey||e?.coordinationBusy!==true)throw e;
+  fsPdaBudgetRecoveryUntil=Date.now()+60000;
+  return reserve();
+ }
 }
 function staxxReserveTornNow(priority=false){
  const now=Date.now(),until=staxxTornUntil();
