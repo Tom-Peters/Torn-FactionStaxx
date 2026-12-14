@@ -66,7 +66,13 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      assert.equal(await probe.evaluate(n=>getComputedStyle(n).transitionDuration),'0s');
      assert.equal(await page.locator('#native-motion-probe').evaluate(n=>getComputedStyle(n).animationName),'fs-spin');
      assert.equal(await page.evaluate(()=>localStorage.getItem('factionstaxx-animations-on')),'0');
-     await page.reload();await page.addScriptTag({content:src});
+     // The panel owns a history marker; reload may target its synthetic route.
+     // Navigate through a blank document to the exact allowlisted origin instead.
+     // This destroys the old JS context without clearing origin-local storage.
+     await page.goto('about:blank');
+     await page.goto('https://fixture.invalid/torn');
+     assert.equal(await page.evaluate(()=>localStorage.getItem('factionstaxx-animations-on')),'0');
+     await page.addScriptTag({content:src});
      await page.locator('#factionstaxx-root .sx-launch').click();
      if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
      await motion.waitFor({state:'visible'});
