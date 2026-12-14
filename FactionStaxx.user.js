@@ -3433,12 +3433,63 @@ function fsChristmasRadarRegion(point,width,height){
  return {label:region[v+1][h+1],arrow:arrows[v+1][h+1]};
 }
 // END CHRISTMAS VISIBLE LOOT RADAR
+// BEGIN CHRISTMAS RADAR FILTERS
+const fsCtRadarGroups=Object.freeze([['gifts','Gifts / other items'],['chests','Chests'],['keys','Keys'],['santa','Possible Santa'],['npc','Other NPCs']]);
+function fsCtRadarGroup(kind){
+ if(kind==='Possible Santa')return 'santa';
+ if(kind==='NPC')return 'npc';
+ if(['Combination chest','Gold chest','Silver chest','Bronze chest','Unknown chest'].includes(kind))return 'chests';
+ if(['Gold key','Silver key','Bronze key','Unknown key'].includes(kind))return 'keys';
+ return kind==='Gift / other item'?'gifts':null;
+}
+function fsCtRadarPrefs(raw){
+ const groups=Object.fromEntries(fsCtRadarGroups.map(([key])=>[key,raw?.groups?.[key]!==false]));
+ const priority=fsCtRadarGroups.some(([key])=>key===raw?.priority&&groups[key])?raw.priority:'none';
+ return {groups,priority,notice:raw?.notice===true};
+}
+function fsCtRadarFilter(rows,raw){
+ const prefs=fsCtRadarPrefs(raw);
+ const included=rows.filter(row=>{const group=fsCtRadarGroup(row.kind);return group!==null&&prefs.groups[group]===true;});
+ included.sort((a,b)=>Number(fsCtRadarGroup(b.kind)===prefs.priority)-Number(fsCtRadarGroup(a.kind)===prefs.priority)||a.kind.localeCompare(b.kind)||a.region.label.localeCompare(b.region.label));
+ return {rows:included,hidden:rows.length-included.length,priorityCount:prefs.priority==='none'?0:included.filter(row=>fsCtRadarGroup(row.kind)===prefs.priority).length};
+}
+// END CHRISTMAS RADAR FILTERS
 function renderChristmasVisibleRadar(parent,fresh){
  const card=make('section',null,parent,'sx-card fs-christmas-radar');
  make('strong','Nearby loot radar - preview',card);
  make('p','Scan visible gifts, chests, keys and NPCs. Directions refer to the screen, not your character. Historical marker conventions; 2026 layout not yet verified.',card,'sx-caption');
  const output=make('div','No scan yet.',card,'sx-caption');output.setAttribute('role','status');
  const marks=new Set();let timer=null,style=null,observer=null;
+ const member=verified?.id,year=fsSeasonalContext().event.year,prefKey='factionstaxx-christmas-radar-prefs-v1:'+member+':'+year;
+ const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ let prefs=fsCtRadarPrefs(null);
+ try{prefs=fsCtRadarPrefs(JSON.parse(localStorage.getItem(prefKey)||'null'));}catch{}
+ const settings=make('details',null,card,'sx-card');make('summary','Radar filters & priorities',settings);
+ make('p','Choose what appears in your next manual scan. Priorities affect display order only, not loot value or travel distance.',settings,'sx-caption');
+ const checks=new Map();
+ for(const [key,label] of fsCtRadarGroups){
+  const row=make('label',null,settings);row.style.cssText='display:flex;align-items:center;gap:8px;min-height:44px';
+  const input=make('input',null,row);input.type='checkbox';make('span',label,row);checks.set(key,input);
+  input.addEventListener('change',e=>{if(!e.isTrusted||!current()){paintSettings();return;}savePrefs({...prefs,groups:{...prefs.groups,[key]:input.checked}});});
+ }
+ const priorityLabel=make('label','Show first',settings,'sx-field'),priority=make('select',null,priorityLabel);
+ for(const [key,label] of [['none','No priority'],...fsCtRadarGroups]){const option=make('option',label,priority);option.value=key;}
+ const noticeLabel=make('label',null,settings,'sx-row'),notice=make('input',null,noticeLabel);notice.type='checkbox';make('span','Show priority notice after a manual scan',noticeLabel);
+ const prefStatus=make('p',null,settings,'sx-caption');prefStatus.setAttribute('role','status');
+ priority.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...prefs,priority:priority.value});else paintSettings();});
+ notice.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...prefs,notice:notice.checked});else paintSettings();});
+ function paintSettings(){
+  for(const [key,input] of checks)input.checked=prefs.groups[key];
+  for(const option of priority.options)option.disabled=option.value!=='none'&&!prefs.groups[option.value];
+  priority.value=prefs.priority;notice.checked=prefs.notice;
+ }
+ function savePrefs(value){
+  const next=fsCtRadarPrefs(value);
+  try{localStorage.setItem(prefKey,JSON.stringify(next));prefs=next;prefStatus.textContent='Saved for this account and event year.';}
+  catch{prefStatus.textContent='Could not save radar settings.';}
+  paintSettings();clear('Filters changed. Scan again.');
+ }
+ paintSettings();
  const clear=(message='Scan cleared. Scan again after moving.')=>{
   for(const node of marks)node.removeAttribute('data-fs-ct-radar-mark');
   observer?.disconnect();observer=null;marks.clear();style?.remove();style=null;clearTimeout(timer);timer=null;
@@ -3457,7 +3508,8 @@ function renderChristmasVisibleRadar(parent,fresh){
  scan.addEventListener('click',e=>{
   if(!e.isTrusted)return;
   clear('No scan yet.');
-  if(!fsChristmasRadarAllowed(fresh(),fsChristmasDisplayMode()==='event',e.isTrusted)){output.textContent='Radar available only during the confirmed event on the active page.';return;}
+  if(!fsChristmasRadarAllowed(fresh(),fsChristmasDisplayMode()==='event',e.isTrusted)||!current()){output.textContent='Radar available only during the confirmed event on the active page.';return;}
+  if(!Object.values(prefs.groups).some(Boolean)){output.textContent='All radar categories are disabled. Enable a filter before scanning.';return;}
   const town=document.querySelector('#christmastownroot'),map=town?.querySelector('.items-layer');
   if(!map){output.textContent='Map layout not recognised. No scan performed.';return;}
   const rows=[],width=window.innerWidth,height=window.innerHeight;
@@ -3493,12 +3545,17 @@ function renderChristmasVisibleRadar(parent,fresh){
   }
   if(!fresh()){clear();return;}
   if(!rows.length){output.textContent='No recognised unobscured loot or NPCs in the current view. The rest of the map is unknown.';return;}
+  const filtered=fsCtRadarFilter(rows,prefs);marks.clear();
+  if(!filtered.rows.length){output.textContent='No visible markers match your filters. '+filtered.hidden+' recognised markers excluded. The rest of the map is unknown.';return;}
+  for(const row of filtered.rows)marks.add(row.node);
   style=document.createElement('style');style.textContent='#christmastownroot [data-fs-ct-radar-mark="loot"] {outline:3px solid #e4c65c!important;outline-offset:2px!important} #christmastownroot [data-fs-ct-radar-mark="santa"] {outline:3px solid #ff795f!important;outline-offset:2px!important} #christmastownroot [data-fs-ct-radar-mark="npc"] {outline:3px solid #63d8dc!important;outline-offset:2px!important}';document.head.append(style);
-  for(const row of rows)row.node.setAttribute('data-fs-ct-radar-mark',row.category);
-  output.replaceChildren();const loot=rows.filter(r=>r.category==='loot').length;
-  make('strong',loot+' visible loot / '+(rows.length-loot)+' NPC markers',output);
+  for(const row of filtered.rows)row.node.setAttribute('data-fs-ct-radar-mark',row.category);
+  output.replaceChildren();const loot=filtered.rows.filter(r=>r.category==='loot').length;
+  make('strong',loot+' matching visible loot / '+(filtered.rows.length-loot)+' NPC markers',output);
+  if(filtered.hidden)make('p',filtered.hidden+' recognised visible markers excluded by filters.',output,'sx-caption');
+  if(prefs.notice&&filtered.priorityCount){const label=fsCtRadarGroups.find(([key])=>key===prefs.priority)[1];make('p','Priority match: '+filtered.priorityCount+' '+label+' in this scan.',output,'sx-good');}
   const grouped=new Map();
-  for(const row of rows){const key=row.kind+'|'+row.region.label;const entry=grouped.get(key)||{kind:row.kind,region:row.region,count:0};entry.count++;grouped.set(key,entry);}
+  for(const row of filtered.rows){const key=row.kind+'|'+row.region.label;const entry=grouped.get(key)||{kind:row.kind,region:row.region,count:0};entry.count++;grouped.set(key,entry);}
   for(const entry of grouped.values()){
    const line=make('div',null,output,'sx-row');line.style.cssText='display:flex;align-items:center;gap:6px;justify-content:space-between';
    make('span',entry.kind+(entry.count>1?' x'+entry.count:''),line);
