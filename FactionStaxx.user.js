@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.7.96: Add foreground-only Christmas radar and local manual Word Fixer/Hangman helpers.
+// Release 0.7.96: Add foreground-only Christmas radar and local manual word and garland helpers.
 // Release 0.7.95: Prefer shared public gym, education, ranked-war and blood-log references.
 // Release 0.7.94: Surface shared medical collection diagnostics and validate stock evidence.
 // Release 0.7.93: Add shared FFScouter collection diagnostics to leadership API health.
@@ -3557,6 +3557,105 @@ function renderChristmasWordGames(parent,active){
  button('Clear',hang,()=>{if(!active())return;pattern.value='';misses.value='';hangExtra.value='';hangOut.replaceChildren();}).style.minHeight='44px';
  return {word,hang};
 }
+// BEGIN CHRISTMAS MANUAL GARLAND
+// Edge matching model for historical 5x5 puzzles. N,E,S,W = 1,2,4,8.
+const fsGarlandTiles=Object.freeze({empty:[0],straight:[5,10],angle:[3,6,12,9],cross:[15]});
+const fsGarlandSteps=[[-1,0,1,4],[0,1,2,8],[1,0,4,1],[0,-1,8,2]];
+function fsGarlandNeighbour(i,d){
+ const [dr,dc]=fsGarlandSteps[d],r=Math.floor(i/5)+dr,c=i%5+dc;
+ return r>=0&&r<5&&c>=0&&c<5?r*5+c:-1;
+}
+function fsGarlandSolve(tiles,ends,budget=25000){
+ const invalid=()=>({state:'invalid',rotations:[]});
+ if(!Array.isArray(tiles)||tiles.length!==25||!Array.isArray(ends)||ends.length!==2||!Number.isSafeInteger(budget)||budget<1||budget>100000)return invalid();
+ if(tiles.some(t=>!t||!Object.hasOwn(fsGarlandTiles,t.kind)||!Number.isInteger(t.rotation)||t.rotation<0||t.rotation>=fsGarlandTiles[t.kind].length))return invalid();
+ const endpoint=new Set();
+ for(const e of ends){
+  if(!e||!Number.isInteger(e.cell)||e.cell<0||e.cell>=25||!Number.isInteger(e.side)||e.side<0||e.side>3||tiles[e.cell].kind==='empty')return invalid();
+  const next=fsGarlandNeighbour(e.cell,e.side),key=e.cell+':'+e.side;
+  if(endpoint.has(key)||(next>=0&&tiles[next].kind!=='empty'))return invalid();
+  endpoint.add(key);
+ }
+ const domains=tiles.map((t,i)=>fsGarlandTiles[t.kind].map((mask,rotation)=>({mask,rotation})).filter(o=>fsGarlandSteps.every((step,d)=>{
+  const j=fsGarlandNeighbour(i,d);
+  if(j>=0&&tiles[j].kind!=='empty'&&t.kind!=='empty')return true;
+  return Boolean(o.mask&step[2])===endpoint.has(i+':'+d);
+ })));
+ let visited=0,limited=false;
+ function propagate(ds){
+  let changed=true;
+  while(changed){
+   changed=false;
+   for(let i=0;i<25;i++){
+    if(!ds[i].length)return false;
+    for(let d=0;d<4;d++){
+     const j=fsGarlandNeighbour(i,d);if(j<0)continue;
+     const [,,bit,opposite]=fsGarlandSteps[d];
+     const next=ds[i].filter(a=>ds[j].some(b=>Boolean(a.mask&bit)===Boolean(b.mask&opposite)));
+     if(!next.length)return false;
+     if(next.length!==ds[i].length){ds[i]=next;changed=true;}
+    }
+   }
+  }
+  return true;
+ }
+ function search(ds){
+  if(++visited>budget){limited=true;return null;}
+  if(!propagate(ds))return null;
+  let i=-1;
+  for(let n=0;n<25;n++)if(ds[n].length>1&&(i<0||ds[n].length<ds[i].length))i=n;
+  if(i<0)return ds.map(d=>d[0].rotation);
+  const len=fsGarlandTiles[tiles[i].kind].length,initial=tiles[i].rotation;
+  const options=[...ds[i]].sort((a,b)=>(a.rotation-initial+len)%len-(b.rotation-initial+len)%len);
+  for(const option of options){const copy=ds.slice();copy[i]=[option];const result=search(copy);if(result)return result;if(limited)return null;}
+  return null;
+ }
+ const rotations=search(domains);
+ if(!rotations)return {state:limited?'limit':'no-match',rotations:[]};
+ return {state:'matched',rotations,clicks:rotations.map((rot,i)=>(rot-tiles[i].rotation+fsGarlandTiles[tiles[i].kind].length)%fsGarlandTiles[tiles[i].kind].length)};
+}
+// END CHRISTMAS MANUAL GARLAND
+function renderChristmasGarland(parent,active){
+ const detail=make('details',null,parent);make('summary','Garland Assemble',detail);
+ make('p','Copy the 5 x 5 grid and both open ends from Torn. This checks matching tile edges only, using historical tile shapes. Apply rotations manually; verify the game accepts the result.',detail,'sx-caption');
+ const options=[['empty',0,'Empty'],['straight',0,'NS'],['straight',1,'EW'],['angle',0,'NE'],['angle',1,'ES'],['angle',2,'SW'],['angle',3,'WN'],['cross',0,'NESW']];
+ const glyphs=['','\u2502','\u2500','\u2514','\u250c','\u2510','\u2518','\u253c'];
+ const grid=make('div',null,detail);grid.style.cssText='display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px';
+ const cells=[];
+ const output=make('div',null,detail,'sx-card');output.setAttribute('role','status');
+ const invalidate=()=>{output.replaceChildren();for(const select of cells)select.style.outline='';};
+ for(let i=0;i<25;i++){
+  const select=make('select',null,grid);select.style.cssText='min-width:0;width:100%;min-height:44px;padding:0;text-align:center;font-size:14px';
+  select.setAttribute('aria-label','Row '+(Math.floor(i/5)+1)+', column '+(i%5+1)+' tile');
+  for(let j=0;j<options.length;j++){const opt=make('option',glyphs[j]?glyphs[j]+' '+options[j][2]:'-',select);opt.value=String(j);}
+  select.value='0';select.onchange=invalidate;cells.push(select);
+ }
+ const inputs=[];
+ for(let n=0;n<2;n++){
+  const row=make('div',null,detail,'sx-row');make('strong','End '+(n+1),row);
+  const cell=make('select',null,row);cell.setAttribute('aria-label','End '+(n+1)+' tile');
+  const none=make('option','Choose tile',cell);none.value='';
+  for(let i=0;i<25;i++){const opt=make('option','R'+(Math.floor(i/5)+1)+' C'+(i%5+1),cell);opt.value=String(i);}
+  const side=make('select',null,row);side.setAttribute('aria-label','End '+(n+1)+' side');
+  const blank=make('option','Choose side',side);blank.value='';
+  for(const [d,name] of ['Top','Right','Bottom','Left'].entries()){const opt=make('option',name,side);opt.value=String(d);}
+  cell.onchange=side.onchange=invalidate;inputs.push({cell,side});
+ }
+ button('Calculate rotations',detail,()=>{
+  if(!active())return;invalidate();
+  const tiles=cells.map(c=>{const [kind,rotation]=options[Number(c.value)];return {kind,rotation};});
+  const ends=inputs.map(e=>({cell:e.cell.value===''?NaN:Number(e.cell.value),side:e.side.value===''?NaN:Number(e.side.value)}));
+  const result=fsGarlandSolve(tiles,ends);
+  if(result.state!=='matched'){make('p',result.state==='invalid'?'Check the two open ends and grid.':result.state==='limit'?'Search limit reached; no result confirmed.':'No edge-matching arrangement found. Check copied tiles and ends.',output);return;}
+  const moves=result.clicks.reduce((a,b)=>a+b,0);
+  make('strong',moves?moves+' clockwise rotations suggested':'No rotations needed for edge matching',output);
+  const map=make('div',null,output);map.style.cssText='display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px';
+  result.clicks.forEach((n,i)=>{const node=make('span',tiles[i].kind==='empty'?'-':n?String(n):'0',map);node.style.cssText='padding:8px 0;text-align:center;border-radius:4px;'+(n?'background:#f5d76e;color:#211a08;font-weight:bold':'border:1px solid #64748b');node.setAttribute('aria-label','Row '+(Math.floor(i/5)+1)+', column '+(i%5+1)+': '+n+' clockwise rotations');if(n)cells[i].style.outline='2px solid #f5d76e';});
+  make('p','Yellow tiles need the shown number of clockwise turns. Zero means unchanged. This is an edge-matching candidate, not a verified game win.',output,'sx-caption');
+ }).style.minHeight='44px';
+ button('Reset grid',detail,()=>{if(!active())return;for(const c of cells)c.value='0';for(const e of inputs){e.cell.value='';e.side.value='';}invalidate();}).style.minHeight='44px';
+ return detail;
+}
 function renderChristmasManualAssistant(parent,fresh){
  const card=make('section',null,parent,'sx-card fs-christmas-manual');
  card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:10px';
@@ -3628,7 +3727,8 @@ function renderChristmasManualAssistant(parent,fresh){
  for(const [name,x,y] of fsChristmasLocations){const row=make('div',null,locations,'sx-row');make('span',name,row);make('strong',x+', '+y,row);}
  const guide=make('a','Torn Wiki reference',locations);guide.href='https://wiki.torn.com/wiki/Christmas_Town';guide.target='_blank';guide.rel='noopener noreferrer';
  const games=renderChristmasWordGames(card,active);
- const tools=[['Chest',chest],['Keys',keys],['Locations',locations],['Word Fixer',games.word],['Hangman',games.hang]],buttons=[];
+ const garland=renderChristmasGarland(card,active);
+ const tools=[['Chest',chest],['Keys',keys],['Locations',locations],['Word Fixer',games.word],['Hangman',games.hang],['Garland',garland]],buttons=[];
  function paintTabs(){for(const [b,d] of buttons)b.setAttribute('aria-pressed',String(d.open));}
  for(const [label,detail] of tools){const b=button(label,nav,()=>{if(!active())return;for(const [,d] of tools)d.open=d===detail;paintTabs();});b.style.cssText='min-height:44px;white-space:normal;padding:4px';buttons.push([b,detail]);detail.addEventListener('toggle',paintTabs);}
  paintTabs();
