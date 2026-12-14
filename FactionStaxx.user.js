@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.96
+// @version      0.7.97
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.97: Extend optional Christmas snowfall to the FactionStaxx header, status bar and workspace.
 // Release 0.7.96: Add foreground-only Christmas radar and individually configurable manual word, garland, typing and visual game aids.
 // Release 0.7.95: Prefer shared public gym, education, ranked-war and blood-log references.
 // Release 0.7.94: Surface shared medical collection diagnostics and validate stock evidence.
@@ -146,7 +147,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.96';
+const fsVersion='0.7.97';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -273,6 +274,29 @@ style.textContent+=`
 #factionstaxx-root .fs-ct-achievement[data-earned=true]{border-color:#d4af37;background:rgba(22,101,52,.22)}
 `;
 // END CHRISTMAS SNOW SKIN
+// BEGIN CHRISTMAS WORKSPACE SNOWFALL
+style.textContent+=`
+/* Paint only: keep native hit targets, scroll and stacking untouched. */
+#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel,
+#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .sx-header,
+#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-hero,
+#factionstaxx-status-host[data-ct-snow][data-ct-festive] .sx-bar{
+ background-image:radial-gradient(circle at 13px 17px,rgba(255,255,255,.38) 1px,transparent 1.8px),radial-gradient(circle at 41px 37px,rgba(216,235,255,.26) 1.5px,transparent 2.3px),radial-gradient(circle at 70px 12px,rgba(255,255,255,.18) .8px,transparent 1.6px)!important;
+ background-size:83px 97px,127px 151px,181px 211px!important;
+ background-repeat:repeat!important;
+ animation:fs-ct-workspace-snow 18s linear infinite;
+}
+#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .sx-header,
+#factionstaxx-status-host[data-ct-snow][data-ct-festive] .sx-bar{background-color:var(--fs-polish-bg,#19191f)!important}
+@keyframes fs-ct-workspace-snow{from{background-position:0 0,0 0,0 0}to{background-position:83px 97px,-127px 151px,181px 211px}}
+@media(prefers-reduced-motion:reduce){
+ #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel,
+ #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .sx-header,
+ #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-hero,
+ #factionstaxx-status-host[data-ct-snow][data-ct-festive] .sx-bar{animation:none!important}
+}
+`;
+// END CHRISTMAS WORKSPACE SNOWFALL
 style.textContent+=`
 #factionstaxx-root .fs-reliability-notice{font-size:11px;line-height:1.35;margin:4px 2px 8px;color:#fbbf24}
 #factionstaxx-status-host .fs-api-retry-mark{font-size:10px;color:#fbbf24;white-space:nowrap}
@@ -2575,7 +2599,7 @@ function renderChristmasAdvent(parent,year,fresh,show){
  make('span','Disable festive colours on this device',label);
  pref.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-festive-off',pref.checked?'1':'0')}catch{pref.checked=fsChristmasFestiveDisabled()}syncChristmasFestive()});
  const snowLabel=make('label',null,card,'sx-row'),snow=make('input',null,snowLabel);snow.type='checkbox';snow.checked=fsChristmasSnowEnabled();
- make('span','Enable optional snowfall animation',snowLabel);
+ make('span','Show falling snow on the FactionStaxx header and page',snowLabel);
  snow.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-snow-on',snow.checked?'1':'0')}catch{snow.checked=fsChristmasSnowEnabled()}syncChristmasFestive()});
  pick(today);
 }
@@ -2684,7 +2708,7 @@ function renderChristmasDailyGuide(parent,m,context,fresh,show,member,year,openP
 // END CHRISTMAS FESTIVE COUNTDOWN
 // BEGIN CHRISTMAS ACHIEVEMENTS AND LOOT
 function fsChristmasSnowEnabled(){
- try{return localStorage.getItem('factionstaxx-christmas-snow-on')==='1'}catch{return false}
+ try{return localStorage.getItem('factionstaxx-christmas-snow-on')!=='0'}catch{return false}
 }
 function fsChristmasAchievements(m,review){
  const fullDays=review?.daily?.filter(d=>d.done===8).length??0;
