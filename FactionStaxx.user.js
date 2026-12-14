@@ -874,11 +874,11 @@ function paintStatusBar(){
   barValues.objectives.style.color=p.complete?'#4ade80':'#fbbf24';barData.classList.remove('fs-no-objectives');
   barHint.textContent=(p.complete?'Daily rewards recorded | ':'Next: ')+p.next;
  }else if(otherEvent){
-  barText.textContent='Event Time';barText.style.color='#a7f3d0';barPlan.textContent=otherEvent.name+' | '+fsEventDateLabel(otherEvent);barPlan.style.color='#fbbf24';
+  barText.textContent='Event Time';barText.style.color='#a7f3d0';barPlan.textContent=otherEvent.name+' | '+fsPersonalEventTiming(otherEvent,now);barPlan.style.color='#fbbf24';
   setWarBarCell('objectives','Daily objectives','Paused');barValues.objectives.style.color='#a7f3d0';barData.classList.remove('fs-no-objectives');barHint.textContent='Normal training targets paused. Check your event details in Torn.';
  }else if(eventMode==='preview'){
   const context=fsSeasonalContext(now);
-  barHint.textContent='Christmas Town | '+fsSeasonalTiming(context)+(barHint.textContent?' | '+barHint.textContent:'');
+  barHint.textContent='Christmas Town | '+fsChristmasPersonalCountdown(context)+(barHint.textContent?' | '+barHint.textContent:'');
  }
  fsRememberStatusLayout(now);
 }
@@ -2480,7 +2480,7 @@ function fsEventDateLabel(e){
 }
 function fsChristmasIndividualTiming(context){
  const api=fsPersonalChristmasOpening(context.now,context.event);
- if(api)return (api.at>context.now?warTime(api.at,context.now)+' to your '+api.label:api.label+' has passed')+' | '+fsPersonalCalendarClock(api.at);
+ if(api)return context.now<api.at?warTime(api.at,context.now)+' to '+api.label+' | '+fsPersonalCalendarClock(api.at):context.now<api.closes?warTime(api.closes,context.now)+' to '+(api.basis==='fixed'?'fixed closing':'estimated personal closing'):'Personal calendar window has ended';
  const personal=fsChristmasPersonalRead(verified.id,context.event.year);
  return personal?fsChristmasPersonalText(personal,context.now):'Check your personal event times in Torn';
 }
@@ -2541,7 +2541,7 @@ function fsPersonalCalendarChristmas(record,event,now){
  const p=fsPersonalCalendarProject(rows[0],record.minutes);
  if(!p||p.opens===null||p.basis==='short-estimate')return null;
  if(event.confirmed===true&&Math.floor(event.startMs/86400000)!==Math.floor(rows[0].start/86400000))return null;
- return {at:p.opens,label:p.basis==='fixed'?'fixed opening':'estimated personal opening',basis:p.basis};
+ return {at:p.opens,closes:p.closes,label:p.basis==='fixed'?'fixed opening':'estimated personal opening',basis:p.basis};
 }
 // END PERSONAL TORN CALENDAR MODEL
 let fsPersonalCalendarMemo=null,fsPersonalCalendarPending=null,fsPersonalCalendarLastAttempt=null;
@@ -2554,6 +2554,19 @@ function fsPersonalCalendarRead(now=Date.now()){
  return record&&record.at<=now&&now-record.at<=7*86400000?record:null;
 }
 function fsPersonalChristmasOpening(now,event){return fsPersonalCalendarChristmas(fsPersonalCalendarRead(now),event,now);}
+function fsPersonalEventTiming(e,now=Date.now()){
+ const record=fsPersonalCalendarRead(now);
+ if(!record||now-record.at>=86400000)return fsEventDateLabel(e);
+ const day=86400000,rows=record.rows.filter(r=>r.title.trim().toLowerCase()===e.name.trim().toLowerCase()&&Math.abs(r.start-e.startAt)<=day);
+ if(rows.length!==1)return fsEventDateLabel(e);
+ const p=fsPersonalCalendarProject(rows[0],record.minutes);
+ if(!p||p.opens===null)return fsEventDateLabel(e);
+ const prefix=p.basis==='fixed'?'':'Est. personal ';
+ return now<p.opens?prefix+'opens in '+warTime(p.opens,now):now<p.closes?prefix+'closes in '+warTime(p.closes,now):prefix+'window ended';
+}
+function fsChristmasPersonalCountdown(context){
+ return fsPersonalChristmasOpening(context.now,context.event)||fsChristmasPersonalRead(verified?.id,context.event.year)?fsChristmasIndividualTiming(context):fsSeasonalTiming(context);
+}
 function fsPersonalCalendarCanRead(){
  return fsCombatAllowed()&&allowedFeature('personal')&&validApiKey(PDA_KEY)&&!warWorkspaceActive()&&!document.hidden&&document.hasFocus();
 }
@@ -2562,9 +2575,11 @@ async function fsRefreshPersonalCalendar(manual=false){
  const member=identity.id,now=Date.now(),old=fsPersonalCalendarRead(now),auth=session.token,epoch=connectionEpoch,key=PDA_KEY;
  if(!manual&&old&&now-old.at<86400000)return old;
  if(fsPersonalCalendarPending)return fsPersonalCalendarPending.member===member?fsPersonalCalendarPending.task:null;
+ const throttle=manual?60000:900000;
  let last=fsPersonalCalendarLastAttempt?.member===member?fsPersonalCalendarLastAttempt.at:0;
+ if(last&&now-last<throttle)return old;
  try{const stored=Number(localStorage.getItem(fsPersonalCalendarKey(member)+':attempt'));if(Number.isFinite(stored)&&stored<=now)last=Math.max(last,stored);}catch{}
- if(last&&now-last<(manual?60000:900000))return old;
+ if(last&&now-last<throttle){fsPersonalCalendarLastAttempt={member,at:last};return old;}
  fsPersonalCalendarLastAttempt={member,at:now};try{localStorage.setItem(fsPersonalCalendarKey(member)+':attempt',String(now))}catch{}
  const live=()=>fsPersonalCalendarCanRead()&&identity?.id===member&&session?.token===auth&&connectionEpoch===epoch&&PDA_KEY===key;
  const task=(async()=>{
@@ -2614,7 +2629,7 @@ function renderPersonalTornCalendar(parent,fresh){
  }
  const refresh=button('Refresh my calendar',box,async e=>{if(!e.isTrusted||!current())return;refresh.disabled=true;status.textContent='Reading your calendar...';try{const r=await fsRefreshPersonalCalendar(true);if(current()){draw();if(!r)status.textContent+=' | Refresh unavailable or throttled.';}}finally{if(current())refresh.disabled=false;}});
  box.addEventListener('toggle',()=>{if(box.open&&current()){draw();void fsRefreshPersonalCalendar().then(()=>{if(current())draw()});}});
- draw();
+ draw();if(current()&&fsPersonalCalendarCanRead())void fsRefreshPersonalCalendar().then(()=>{if(current()&&box.open)draw()});
 }
 function fsSeasonalContext(now=Date.now()){
  const year=new Date(now).getUTCFullYear();
@@ -5762,7 +5777,7 @@ function renderChristmasPersonalWindow(parent,member,year,fresh){
  const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year&&box.isConnected;
  const saved=fsChristmasPersonalRead(member,year);
  const status=make('div',fsChristmasPersonalText(saved),summary,'sx-caption');status.dataset.ctPersonalWindow=String(year);
- make('p','Enter your own opening and closing from Torn. Manual countdown only; does not unlock rewards, prove eligibility or confirm official dates.',box,'sx-caption');
+ make('p','Manual fallback when the personal API calendar is unavailable. Does not unlock rewards, prove eligibility or confirm official dates.',box,'sx-caption');
  const fields=make('div',null,box,'sx-grid');
  const field=(label,value)=>{const l=make('label',label,fields,'sx-field'),i=make('input',null,l);i.type='datetime-local';i.value=value||'';return i};
  const start=field('Your opening (TCT)',saved?.start),end=field('Your closing (TCT)',saved?.end);
@@ -6089,7 +6104,7 @@ function renderSeasonalPreparation(parent,fresh){
  const host=make('section',null,parent,'fs-christmas-workspace');host.dataset.ctWorkspaceYear=String(year);host.dataset.ctWorkspacePhase=context.phase;host.dataset.ctWorkspaceDay=fsCtDay();
  const hero=make('div',null,host,'sx-card fs-seasonal-hero');hero.style.cssText='border:1px solid #477e70;border-radius:12px;padding:12px;margin:0 0 8px';
  make('h3','Christmas Town '+year,hero).style.cssText='margin:0;color:#a7f3d0';
- const timer=make('strong',fsSeasonalTiming(context),hero,'sx-number');timer.dataset.seasonalTiming='1';
+ const timer=make('strong',fsChristmasPersonalCountdown(context),hero,'sx-number');timer.dataset.seasonalTiming='1';
  make('p',context.event.confirmed?'Confirmed general event calendar (TCT).':'Provisional calendar: 19-31 December TCT.',hero,'sx-caption');
  renderChristmasPersonalWindow(hero,member,year,fresh);
  renderPersonalTornCalendar(hero,fresh);
@@ -6215,7 +6230,7 @@ function tickSeasonalWorkspace(){
   const daily=featureBody.querySelector('[data-ct-daily-day]');if(daily&&daily.dataset.ctDailyDay!==fsCtDay())daily.dispatchEvent(new Event('fs:ct-day-change'));
   const personal=featureBody.querySelector('[data-ct-personal-window]');if(personal){const year=Number(personal.dataset.ctPersonalWindow),text=fsChristmasPersonalText(fsChristmasPersonalRead(verified.id,year));if(personal.textContent!==text)personal.textContent=text;}
   const status=featureBody.querySelector('[data-seasonal-timing]');
-  if(status){const text=fsSeasonalTiming(fsSeasonalContext());if(status.textContent!==text)status.textContent=text;}
+  if(status){const text=fsChristmasPersonalCountdown(fsSeasonalContext());if(status.textContent!==text)status.textContent=text;}
  }
 }
 const featureDefs=[
@@ -7608,7 +7623,7 @@ function fsUiPhaseTiming(w=verified?.war,now=Date.now()){
  const mode=warMode(w,now);
  if((mode==='preparing'||mode==='stacking')&&Number.isFinite(w.startAt))return w.startAt>now?'War starts in '+warTime(w.startAt,now):'Scheduled start passed; awaiting verified phase';
  if(mode==='war')return 'Active ranked war'+(w.opponentName?' / '+w.opponentName:'');
- const eventMode=fsChristmasDisplayMode(now,w),other=fsOtherActiveEvent(now,w);if(eventMode==='event')return 'Christmas Town | '+fsChristmasIndividualTiming(fsSeasonalContext(now));if(other)return other.name+' | '+fsEventDateLabel(other);if(eventMode==='preview')return 'Christmas Town | '+fsSeasonalTiming(fsSeasonalContext(now))+' | Normal faction plan remains in effect';
+ const eventMode=fsChristmasDisplayMode(now,w),other=fsOtherActiveEvent(now,w);if(eventMode==='event')return 'Christmas Town | '+fsChristmasIndividualTiming(fsSeasonalContext(now));if(other)return other.name+' | '+fsPersonalEventTiming(other,now);if(eventMode==='preview')return 'Christmas Town | '+fsChristmasPersonalCountdown(fsSeasonalContext(now))+' | Normal faction plan remains in effect';
  return phaseCountdown(w?.next,now)||'No scheduled phase change verified';
 }
 function fsUiTickPhase(){
