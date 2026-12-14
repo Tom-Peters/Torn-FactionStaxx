@@ -26,6 +26,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
   await require('./ui-feedback-browser-check.cjs')(browser);
   await require('./ui-charts-browser-check.cjs')(browser);
   await require('./ui-tables-browser-check.cjs')(browser);
+  await require('./ui-layout-browser-check.cjs')(browser);
   for(const width of [320,390,1280]){
    const context=await browser.newContext({viewport:{width,height:850},isMobile:width<720,hasTouch:width<720});
    try{

@@ -1,0 +1,38 @@
+/* Opt-in adaptive shell. Container width, not browser width, controls the layout.
+   Narrow single-column fallback works on engines without container queries. */
+#factionstaxx-root .sx-panel .fs-ds-layout-host {
+ container-name:fs-workspace;container-type:inline-size;min-width:0;max-width:100%;color:var(--fs-ds-text)
+}
+#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell {
+ display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"header" "navigation" "content";gap:12px;min-width:0;max-width:100%;align-items:start
+}
+#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-header {grid-area:header;min-width:0}
+#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation {
+ grid-area:navigation;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:4px 8px;min-width:0;max-width:100%;
+ padding-bottom:8px;border-bottom:1px solid var(--fs-ds-border)
+}
+#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-row {min-width:0;gap:7px}
+#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-chevron {display:none}
+#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-description {display:none}
+#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-content {grid-area:content;min-width:0;max-width:100%;overflow-wrap:anywhere}
+#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;align-items:start}
+#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-section {min-width:0;max-width:100%}
+#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-section[data-wide=true] {grid-column:1/-1}
+#factionstaxx-root .sx-panel .fs-ds-layout-host :is(.fs-ds-shell,.fs-ds-shell-header,.fs-ds-shell-navigation,.fs-ds-shell-content,.fs-ds-dashboard-grid,.fs-ds-dashboard-section)[hidden] {display:none!important}
+@container fs-workspace (min-width:640px) {
+ #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation {grid-template-columns:repeat(3,minmax(0,1fr))}
+ #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-grid:not([data-columns="1"]) {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container fs-workspace (min-width:900px) {
+ #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell {
+  grid-template-columns:minmax(190px,220px) minmax(0,1fr);grid-template-areas:"header header" "navigation content";gap:16px
+ }
+ #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation {
+  grid-template-columns:minmax(0,1fr);border-bottom:0;border-right:1px solid var(--fs-ds-border);padding:0 12px 0 0
+ }
+ #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-chevron {display:block}
+ #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-description {display:block}
+}
+@container fs-workspace (min-width:1120px) {
+ #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-grid[data-columns="3"] {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
