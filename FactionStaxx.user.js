@@ -9914,7 +9914,7 @@ function renderOpponentScouting(parent,targetId){
  const playerActivity=make('div',null,box);
  const prefs=fsViewState('opponent-scouting',()=>({sort:'score',target:null}));
  if(validId(targetId))prefs.target=targetId;
- let busy=false,estimateBusy=false,rows=[],wars=[],reports=new Map(),estimates=new Map(),estimateAccess=null;
+ let busy=false,estimateBusy=false,reportsLoading=false,rows=[],wars=[],reports=new Map(),estimates=new Map(),estimateAccess=null;
  const points=new Intl.NumberFormat('en-GB',{maximumFractionDigits:1});
  const compact=new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:2});
  function selectPlayer(id,focus=false){
@@ -9931,10 +9931,10 @@ function renderOpponentScouting(parent,targetId){
   const head=make('div',null,matrix,'sx-row');
   const sort=make('select',null,head);sort.setAttribute('aria-label','Sort opponent scouting roster');
   for(const [value,label] of [['score','Highest reported score'],['stats','Highest loaded estimate'],['name','Player name']])make('option',label,sort).value=value;
-  sort.value=prefs.sort;sort.disabled=estimateBusy;sort.onchange=()=>{prefs.sort=sort.value;draw();matrix.querySelector('select')?.focus();};
+  sort.value=prefs.sort;sort.disabled=estimateBusy||reportsLoading;sort.onchange=()=>{prefs.sort=sort.value;draw();matrix.querySelector('select')?.focus();};
   const estimateOutput=make('p','',matrix,'sx-caption');estimateOutput.setAttribute('role','status');
   const estimate=button('Load FFScouter estimates',head,()=>void loadEstimates(estimate,sort,estimateOutput));
-  estimate.disabled=estimateBusy;estimate.title='Uses your own registered FFScouter key';
+  estimate.disabled=estimateBusy||reportsLoading;estimate.title='Uses your own registered FFScouter key';
   if(estimateAccess&&!estimateAccess.live()){estimates.clear();estimateAccess=null;}
   const stats=p=>estimates.get(p.id)?.total;
   const strongest=rows.filter(p=>Number.isFinite(stats(p))).sort((a,b)=>stats(b)-stats(a))[0];
@@ -9958,19 +9958,19 @@ function renderOpponentScouting(parent,targetId){
   for(const p of ordered){
    const line=make('tr',null,tbody),name=make('th',null,line);name.scope='row';
    const choose=button(p.name,name,()=>{if(live())selectPlayer(p.id,true);});
-   choose.setAttribute('aria-label','Scout '+p.name+' [#'+p.id+']');
+   choose.setAttribute('aria-label','Scout '+p.name+' [#'+p.id+']');choose.disabled=reportsLoading;
    make('td',Number.isFinite(p.level)?String(p.level):'?',line);
    const reading=estimates.get(p.id);
    const stat=make('td',Number.isFinite(reading?.total)?'~'+compact.format(reading.total):'?',line,'fs-scout-estimate');
    if(reading?.total)stat.title='FFScouter '+({premium:'premium estimate',bss:'public estimate',spies:'spy estimate'}[reading.source]||'estimate')+(reading.updatedAt>0&&reading.updatedAt<=Date.now()?' | '+new Date(reading.updatedAt).toISOString().slice(0,10):' | update date unknown');
    for(const x of p.scores){
     const cell=make('td',x.score!==null?points.format(x.score):x.state==='absent'?'\u2014':'?',line);
-    if(x.score===null)cell.title=x.state==='absent'?'Player absent from this report':x.state==='unavailable'?'Report unavailable':'Score unavailable';
+    if(x.score===null)cell.title=x.state==='absent'?'Player absent from this report':x.state==='unavailable'?(reportsLoading?'Report loading':'Report unavailable'):'Score unavailable';
    }
    const total=make('td',p.total===null?'?':points.format(p.total)+(p.partial?'*':''),line);
-   total.title=p.known+' of '+wars.length+' wars with a reported player score';
+   total.title=reportsLoading?'Awaiting historical reports':p.known+' of '+wars.length+' wars with a reported player score';
   }
-  make('p','Scores from Torn ranked-war reports. Dates are war end dates (TCT). \u2014 absent from report, ? unavailable, * partial total.',matrix,'sx-caption');
+  make('p',reportsLoading?'Historical scores are loading; question marks are pending.':'Scores from Torn ranked-war reports. Dates are war end dates (TCT). \u2014 absent from report, ? unavailable, * partial total.',matrix,'sx-caption');
   if(estimateAccess)estimateOutput.textContent=estimateAccess.label+' | '+estimates.size+' player estimates returned.';
  }
  async function loadEstimates(control,sort,output){
@@ -9995,7 +9995,7 @@ function renderOpponentScouting(parent,targetId){
  }
  async function load(force=false){
   if(!live()||busy||estimateBusy)return;
-  busy=true;refresh.disabled=true;estimates.clear();estimateAccess=null;
+  busy=true;reportsLoading=false;refresh.disabled=true;estimates.clear();estimateAccess=null;
   matrix.replaceChildren();playerActivity.replaceChildren();
   status.textContent='Reading the Torn roster and completed ranked-war reports...';
   const projection=r=>r?.phase?.warId===warId&&r.phase.opponentId===opponentId;
@@ -10012,28 +10012,33 @@ function renderOpponentScouting(parent,targetId){
    const h=history.status==='fulfilled'&&projection(history.value)?history.value.history:null;
    const historyValid=h?.opponentId===opponentId&&Array.isArray(h.wars)&&Number.isFinite(h.at);
    wars=historyValid?fsScoutingWars(h.wars):[];
-   reports=new Map();
-   await Promise.all(wars.map(async w=>{
+   reports=new Map();const loadedReports=new Map();
+   const reportsTask=Promise.all(wars.map(async w=>{
     try{
      const r=await v3('war-opponent-history?report='+w.warId,'GET',auth,null,force),p=r?.report;
-     if(live()&&projection(r)&&p?.warId===w.warId&&p.opponentId===opponentId&&Array.isArray(p.members))reports.set(w.warId,p);
+     if(live()&&projection(r)&&p?.warId===w.warId&&p.opponentId===opponentId&&Array.isArray(p.members))loadedReports.set(w.warId,p);
     }catch{/* One missing report leaves an unknown column. */}
    }));
-   if(!live())return;
    let members=roster.status==='fulfilled'?roster.value?.members:null,rosterNote=roster.status==='fulfilled'&&roster.value?.source==='CoreStaxx'?' Using CoreStaxx roster observed '+new Date(roster.value.observedAt).toISOString().slice(11,16)+' TCT.':'';
    if(!members||typeof members!=='object'){
     const fallback=await v3('war-enemies','GET',auth);
     if(!live())return;
     if(!projection(fallback)||fallback.roster?.rosterFresh!==true||!Array.isArray(fallback.roster.rows)){
-     status.textContent='Current Torn roster unavailable. Refresh the roster and reports to retry.';return;
+     status.textContent='Current Torn roster unavailable. Refresh the roster and reports to retry.';await reportsTask;return;
     }
     members=fallback.roster.rows;rosterNote=' Using the recent CoreStaxx roster snapshot.';
    }
-   rows=fsScoutingRows(members,wars,reports);
+   if(wars.length){
+    reportsLoading=true;rows=fsScoutingRows(members,wars,reports);
+    status.textContent='Roster available. Loading '+wars.length+' completed war reports...'+rosterNote;
+    draw();
+   }
+   await reportsTask;if(!live())return;
+   reportsLoading=false;reports=loadedReports;rows=fsScoutingRows(members,wars,reports);
    status.textContent=(historyValid?(wars.length?reports.size+' of '+wars.length+' completed reports available'+(Date.now()-h.at>3600000?' | History snapshot is over an hour old.':'.'):'No completed ranked wars returned. Available roster shown.'):'Official history unavailable. Available roster shown.')+rosterNote;
    draw();selectPlayer(prefs.target);
   }catch{if(live())status.textContent='Scouting data unavailable. Refresh to retry.';}
-  finally{busy=false;refresh.disabled=false;}
+  finally{busy=false;reportsLoading=false;refresh.disabled=false;}
  }
  void load();
 }
