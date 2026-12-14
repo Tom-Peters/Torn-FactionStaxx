@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43,44],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -409,6 +409,30 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await adaptive.locator('.fs-ui-flat-directory .fs-ui-directory-group').evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
     assert.equal(await adaptive.locator('.fs-ui-flat-directory [aria-current=page]').innerText(),'Competitions');
     assert(await adaptive.locator('.fs-ui-flat-directory button').evaluateAll(nodes=>nodes.every(n=>n.getBoundingClientRect().height>=44)));
+    // War navigation uses the approved flat language without losing direct or secondary destinations.
+    await adaptive.locator('.fs-ui-overlay').evaluate(n=>n.remove());
+    await adaptive.locator('.fs-feature-body').evaluate(n=>n.innerHTML='<nav class="fs-war-workspace-nav fs-war-flat-nav" aria-label="War workspace"><div class="fs-war-workspace-phase"><div class="fs-war-phase-eyebrow">War room</div><h2 style="color:#ef4444">Ranked war</h2><p class="fs-war-opponent">vs Example faction</p></div><div class="fs-war-main-tabs" data-lead-war="true" role="group" aria-label="War workspace sections" style="display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important"><button aria-current="page" aria-pressed="true">My war</button><button>Command</button><button>Enemies</button><button>Contribution</button><button>War comps</button><button>Targets</button><button>Attendance</button><button>Matchups</button></div><details class="fs-war-more"><summary>More tools</summary><div class="fs-war-more-list"><section class="fs-war-more-group"><strong>Intelligence</strong><div class="fs-war-more-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr))"><button>Scouting</button><button>Tactical windows</button></div></section></div></details><div class="fs-war-sub-tabs" hidden><button>Hidden view</button></div></nav><section class="fs-war-view fs-war-flat-view"><section class="sx-card fs-war-enemy-roster"><h3>Enemy intelligence</h3><p>Evidence unavailable</p></section></section>');
+    const warNav=adaptive.locator('.fs-war-flat-nav'),warTabs=warNav.locator('.fs-war-main-tabs');
+    for(const pixels of [320,390,1040]){
+     await flatPanel.evaluate((n,w)=>n.style.width=w+'px',pixels);
+     assert.equal(await warTabs.locator('button').count(),8);
+     assert.equal(await warTabs.locator('[aria-current=page]').innerText(),'My war');
+     assert.equal(await warTabs.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).borderBottomColor),'rgb(181, 160, 250)');
+     assert(await warTabs.locator('button').evaluateAll(nodes=>nodes.every(n=>n.getBoundingClientRect().height>=44)));
+     assert.equal(await warNav.locator('.fs-war-sub-tabs').isVisible(),false);
+     assert.equal(await warNav.locator('.fs-war-workspace-phase h2').evaluate(n=>getComputedStyle(n).color),'rgb(239, 68, 68)');
+     assert.equal(await adaptive.locator('.fs-war-enemy-roster').evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
+     assert(await flatPanel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'War workspace overflow at '+pixels);
+    }
+    await warNav.locator('.fs-war-more summary').click();
+    assert.equal(await warNav.locator('.fs-war-more').evaluate(n=>n.open),true);
+    assert.equal(await warNav.locator('.fs-war-more-grid button').count(),2);
+    assert(await warNav.locator('.fs-war-more-grid button').evaluateAll(nodes=>nodes.every(n=>n.getBoundingClientRect().height>=44)));
+    await warNav.locator('.fs-war-more summary').click();
+    assert.equal(await warNav.locator('.fs-war-more-grid').isVisible(),false);
+    await warTabs.evaluate(n=>{n.dataset.memberWar='true';delete n.dataset.leadWar;n.removeAttribute('style');n.innerHTML='<button aria-current="page">My War</button><button>Contribution</button>';});
+    assert.equal(await warTabs.locator('button').count(),2);
+    assert.equal(await warTabs.locator('[aria-current=page]').innerText(),'My War');
     await adaptive.close();
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
    }finally{await context.close();}
