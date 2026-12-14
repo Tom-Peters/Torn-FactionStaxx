@@ -124,3 +124,22 @@ test('presentation hooks cover all optional helpers without adding or enabling a
  assert.ok(src.includes("grid.classList.add('fs-ct-garland-grid')"));
  assert.ok(src.includes("d.hidden=b.hidden=!show;d.style.display=show?'':'none';b.style.display=show?'':'none'"));
 });
+
+const manualSkin=overlayBlock('MANUAL TOOLS POLISH');
+test('chest and route styling remains scoped to the manual companion and preserves semantic colours',()=>{
+ const css=manualSkin.slice(manualSkin.indexOf('`')+1,manualSkin.lastIndexOf('`'));
+ for(const line of css.split('\n').filter(x=>x.startsWith('#')))assert.ok(line.startsWith('#factionstaxx-root .fs-christmas-manual '));
+ assert.doesNotMatch(css,/[{;]\s*(?:display|visibility|pointer-events|position|z-index|animation|background|color|opacity)\s*:/);
+ assert.ok(css.includes('.fs-ct-chest-clues>div{grid-template-columns:minmax(28px,auto) repeat(3,minmax(0,1fr))'));
+ assert.ok(css.includes('.fs-ct-chest-clues button{min-width:0;min-height:44px!important'));
+ assert.ok(css.includes('.fs-ct-location-panel label.sx-row>input[type=checkbox]'));
+ assert.ok(css.includes(':focus-visible'));
+ assert.doesNotMatch(manualSkin,/\b(?:fetch|v3|setInterval|setTimeout|localStorage|dispatchEvent)\s*\(/);
+});
+test('manual chest, key and route presentation hooks retain existing data and access guards',()=>{
+ for(const [variable,name] of [['chest','chest-panel'],['colours','chest-clues'],['controls','chest-actions'],['keys','key-panel'],['locations','location-panel'],['card','saved-route'],['host','location-directory'],['card','coordinate-catalogue']])assert.ok(src.includes(variable+".classList.add('fs-ct-"+name+"')"));
+ assert.ok(src.includes("locations.dataset.ctToolDestination='locations'"));
+ assert.ok(src.includes("b.style.outline=on?'2px solid #fff':'none';b.style.opacity=on?'1':'.7'"));
+ assert.ok(src.includes("if(!e.isTrusted||!canReview())return;"));
+ assert.ok(src.includes("if(!e.isTrusted||!current()||picker.value!==p.map)return;"));
+});
