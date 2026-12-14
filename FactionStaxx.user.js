@@ -3761,6 +3761,10 @@ function fsGarlandSolve(tiles,ends,budget=25000){
  return {state:'matched',rotations,clicks:rotations.map((rot,i)=>(rot-tiles[i].rotation+fsGarlandTiles[tiles[i].kind].length)%fsGarlandTiles[tiles[i].kind].length)};
 }
 // END CHRISTMAS MANUAL GARLAND
+function fsGarlandRotationList(clicks){
+ if(!Array.isArray(clicks)||clicks.length!==25||clicks.some(n=>!Number.isInteger(n)||n<0||n>3))return [];
+ return clicks.flatMap((turns,i)=>turns?[{row:Math.floor(i/5)+1,column:i%5+1,turns}]:[]);
+}
 function renderChristmasGarland(parent,active){
  const detail=make('details',null,parent);make('summary','Garland Assemble',detail);
  make('p','Copy the 5 x 5 grid and both open ends from Torn. This checks matching tile edges only, using historical tile shapes. Apply rotations manually; verify the game accepts the result.',detail,'sx-caption');
@@ -3768,13 +3772,15 @@ function renderChristmasGarland(parent,active){
  const glyphs=['','\u2502','\u2500','\u2514','\u250c','\u2510','\u2518','\u253c'];
  const grid=make('div',null,detail);grid.style.cssText='display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px';
  const cells=[];
+ const entryStatus=make('p','Copy the grid and both endpoints.',detail,'sx-caption');entryStatus.setAttribute('role','status');
  const output=make('div',null,detail,'sx-card');output.setAttribute('role','status');
  const invalidate=()=>{output.replaceChildren();for(const select of cells)select.style.outline='';};
+ detail.addEventListener('toggle',()=>{if(!detail.open)invalidate();});
  for(let i=0;i<25;i++){
   const select=make('select',null,grid);select.style.cssText='min-width:0;width:100%;min-height:44px;padding:0;text-align:center;font-size:14px';
   select.setAttribute('aria-label','Row '+(Math.floor(i/5)+1)+', column '+(i%5+1)+' tile');
   for(let j=0;j<options.length;j++){const opt=make('option',glyphs[j]?glyphs[j]+' '+options[j][2]:'-',select);opt.value=String(j);}
-  select.value='0';select.onchange=invalidate;cells.push(select);
+  select.value='0';select.onchange=()=>{invalidate();paintEntry();};cells.push(select);
  }
  const inputs=[];
  for(let n=0;n<2;n++){
@@ -3785,9 +3791,18 @@ function renderChristmasGarland(parent,active){
   const side=make('select',null,row);side.setAttribute('aria-label','End '+(n+1)+' side');
   const blank=make('option','Choose side',side);blank.value='';
   for(const [d,name] of ['Top','Right','Bottom','Left'].entries()){const opt=make('option',name,side);opt.value=String(d);}
-  cell.onchange=side.onchange=invalidate;inputs.push({cell,side});
+  row.style.cssText='display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:4px;align-items:center';
+  for(const select of [cell,side])select.style.cssText='min-width:0;width:100%;min-height:44px';
+  cell.onchange=side.onchange=()=>{invalidate();paintEntry();};inputs.push({cell,side});
  }
- button('Calculate rotations',detail,()=>{
+ function paintEntry(){
+  const tiles=cells.filter(c=>c.value!=='0').length,ends=inputs.filter(e=>e.cell.value!==''&&e.side.value!=='').length;
+  entryStatus.textContent=tiles+' non-empty tiles | '+ends+'/2 endpoints entered. Check the entire grid against Torn.';
+ }
+ paintEntry();
+ const actions=make('div',null,detail);actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';
+ detail.insertBefore(actions,output);
+ button('Calculate rotations',actions,()=>{
   if(!active())return;invalidate();
   const tiles=cells.map(c=>{const [kind,rotation]=options[Number(c.value)];return {kind,rotation};});
   const ends=inputs.map(e=>({cell:e.cell.value===''?NaN:Number(e.cell.value),side:e.side.value===''?NaN:Number(e.side.value)}));
@@ -3804,9 +3819,14 @@ function renderChristmasGarland(parent,active){
    node.setAttribute('aria-label','Row '+(Math.floor(i/5)+1)+', column '+(i%5+1)+': '+(options[target]?.[2]||'Empty')+', '+n+' clockwise rotations');
    if(n)cells[i].style.outline='2px solid #f5d76e';
   });
+  const list=fsGarlandRotationList(result.clicks);
+  if(list.length){
+   const steps=make('details',null,output);make('summary',list.length+' tiles to turn | row-by-row instructions',steps);
+   for(const step of list){const row=make('div',null,steps,'sx-row');make('span','Row '+step.row+', column '+step.column,row);make('strong',step.turns+' clockwise',row);}
+  }
   make('p','Yellow tiles need the shown number of clockwise turns. Each symbol shows the target orientation. Keep means unchanged. This is an edge-matching candidate, not a verified game win.',output,'sx-caption');
  }).style.minHeight='44px';
- button('Reset grid',detail,()=>{if(!active())return;for(const c of cells)c.value='0';for(const e of inputs){e.cell.value='';e.side.value='';}invalidate();}).style.minHeight='44px';
+ button('Reset grid',actions,()=>{if(!active())return;if((cells.some(c=>c.value!=='0')||inputs.some(e=>e.cell.value!==''||e.side.value!==''))&&!window.confirm('Clear the entered Garland grid and endpoints?'))return;if(!active())return;for(const c of cells)c.value='0';for(const e of inputs){e.cell.value='';e.side.value='';}invalidate();paintEntry();}).style.minHeight='44px';
  return detail;
 }
 // BEGIN CHRISTMAS VISUAL GAME AIDS
@@ -3839,6 +3859,10 @@ function renderChristmasVisualGames(parent,active,enabled=()=>true){
   const config=fsChristmasVisualModes[mode],detail=make('details',null,parent);make('summary',config.title,detail);
   make('p',mode==='clawz'?'Outline visible cell images for contrast. No prize or hazard identification: the historical encoded sprite list has not been independently verified.':'Outline '+(mode==='wreath'?'visible wreath images':'visible Santa images')+' using their rendered image labels. No images are hidden and no targets are selected for you.',detail,'sx-caption');
   make('p','Open the game manually. A recognised game heading and unobscured images are required. Historical layout; 2026 not yet verified.',detail,'sx-caption');
+  const actions=make('div',null,detail);actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';
+  const legend=make('div',null,detail,'sx-row');legend.style.cssText='display:flex;gap:6px;align-items:center;flex-wrap:wrap';
+  const swatch=make('span',null,legend);swatch.style.cssText='width:16px;height:16px;box-sizing:border-box;border:3px solid '+config.colour+';border-radius:3px';
+  make('small',mode==='clawz'?'Contrast only - not prize identification':mode==='wreath'?'Visible labelled wreath images':'Visible labelled Santa images',legend,'sx-caption');
   const out=make('div','No active highlight.',detail,'sx-caption');out.setAttribute('role','status');
   const outlines=[];let layer=null,timer=null,observer=null;
   function clear(message='No active highlight.'){
@@ -3859,7 +3883,7 @@ function renderChristmasVisualGames(parent,active,enabled=()=>true){
    return hit&&(hit===node||node.contains(hit))?point:null;
   }
   detail.addEventListener('toggle',()=>{if(!detail.open)clear();});
-  const scan=make('button','Highlight visible images',detail);scan.type='button';scan.style.minHeight='44px';
+  const scan=make('button','Highlight visible images',actions);scan.type='button';scan.style.cssText='min-height:44px;min-width:0;white-space:normal';
   scan.addEventListener('click',e=>{
    if(!e.isTrusted)return;
    clear();
@@ -3889,7 +3913,7 @@ function renderChristmasVisualGames(parent,active,enabled=()=>true){
    document.addEventListener('keydown',outside,true);document.addEventListener('pointerdown',outside,true);
    timer=setTimeout(()=>clear('Highlight expired.'),3000);
   });
-  button('Clear highlights',detail,()=>clear()).style.minHeight='44px';
+  button('Clear highlights',actions,()=>clear()).style.cssText='min-height:44px;min-width:0;white-space:normal';
   aids.push({mode,detail,clear});
  }
  return aids;
@@ -3907,10 +3931,11 @@ function fsChristmasTypocalypseAllowed(active,event,path,visible,focused,trusted
 function renderChristmasTypocalypse(parent,active){
  const detail=make('details',null,parent);make('summary','Typocalypse',detail);
  make('p','Reading aid: open Typocalypse yourself, then take a short snapshot of its visible words. Bottom of screen first, not guaranteed game priority. Type into Torn yourself. Historical layout; 2026 not yet verified.',detail,'sx-caption');
+ const actions=make('div',null,detail);actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';
  const out=make('div',null,detail,'sx-card');out.setAttribute('role','status');
- let timer=null;
+ let timer=null,observer=null;
  const clear=(message='No current snapshot.')=>{
-  clearTimeout(timer);timer=null;
+  clearTimeout(timer);timer=null;observer?.disconnect();observer=null;
   out.replaceChildren();make('p',message,out,'sx-caption');
   window.removeEventListener('blur',lose);window.removeEventListener('resize',lose);
   document.removeEventListener('visibilitychange',lose);document.removeEventListener('scroll',lose,true);
@@ -3919,7 +3944,7 @@ function renderChristmasTypocalypse(parent,active){
  function lose(){clear();}
  function outside(e){if(!e.composedPath().includes(detail))clear();}
  detail.addEventListener('toggle',()=>{if(!detail.open)clear();});
- const scan=make('button','Read visible words',detail);scan.type='button';scan.style.minHeight='44px';
+ const scan=make('button','Read visible words',actions);scan.type='button';scan.style.cssText='min-height:44px;min-width:0;white-space:normal';
  scan.addEventListener('click',e=>{
   if(!e.isTrusted)return;
   clear();
@@ -3943,13 +3968,17 @@ function renderChristmasTypocalypse(parent,active){
   const words=fsChristmasTypocalypseWords(rows);
   if(!words.length){clear('No readable unobscured words found.');return;}
   out.replaceChildren();make('strong','Visible snapshot - expires in 3 seconds',out);
-  for(const word of words){const line=make('div',word,out);line.style.cssText='font-weight:700;font-size:18px;line-height:1.4;overflow-wrap:anywhere';}
+  make('p',words.length+' visible words | bottom of screen first',out,'sx-caption');
+  const list=make('div',null,out);list.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
+  for(const word of words){const line=make('div',word,list);line.style.cssText='font-weight:700;font-size:18px;line-height:1.4;overflow-wrap:anywhere;min-width:0;max-width:100%;padding:3px 6px;border:1px solid #64748b;border-radius:5px';}
+  observer=new MutationObserver(()=>clear('Board changed. Read again if needed.'));
+  observer.observe(board,{subtree:true,childList:true,attributes:true,characterData:true});
   window.addEventListener('blur',lose);window.addEventListener('resize',lose);
   document.addEventListener('visibilitychange',lose);document.addEventListener('scroll',lose,true);
   document.addEventListener('keydown',outside,true);document.addEventListener('pointerdown',outside,true);
   timer=setTimeout(()=>clear('Snapshot expired. Read again if needed.'),3000);
  });
- button('Clear snapshot',detail,()=>clear()).style.minHeight='44px';
+ button('Clear snapshot',actions,()=>clear()).style.cssText='min-height:44px;min-width:0;white-space:normal';
  clear();return {detail,clear};
 }
 // BEGIN CHRISTMAS GAME PREFERENCES
