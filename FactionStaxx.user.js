@@ -3453,6 +3453,20 @@ function fsCtRadarFilter(rows,raw){
  included.sort((a,b)=>Number(fsCtRadarGroup(b.kind)===prefs.priority)-Number(fsCtRadarGroup(a.kind)===prefs.priority)||a.kind.localeCompare(b.kind)||a.region.label.localeCompare(b.region.label));
  return {rows:included,hidden:rows.length-included.length,priorityCount:prefs.priority==='none'?0:included.filter(row=>fsCtRadarGroup(row.kind)===prefs.priority).length};
 }
+// Radar presentation consumes only the already filtered snapshot; no DOM reads.
+function fsCtRadarSummary(rows,raw){
+ const prefs=fsCtRadarPrefs(raw),groups=new Map();
+ for(const row of rows){
+  const key=fsCtRadarGroup(row.kind);
+  if(!key||!prefs.groups[key])continue;
+  if(!groups.has(key))groups.set(key,{key,label:fsCtRadarGroups.find(([id])=>id===key)[1],priority:key===prefs.priority,count:0,kinds:new Map()});
+  const group=groups.get(key);group.count++;
+  if(!group.kinds.has(row.kind))group.kinds.set(row.kind,{kind:row.kind,count:0,regions:new Map()});
+  const kind=group.kinds.get(row.kind);kind.count++;
+  const region=kind.regions.get(row.region.label)||{label:row.region.label,arrow:row.region.arrow,count:0};region.count++;kind.regions.set(region.label,region);
+ }
+ return [...groups.values()].sort((a,b)=>Number(b.priority)-Number(a.priority)||fsCtRadarGroups.findIndex(([key])=>key===a.key)-fsCtRadarGroups.findIndex(([key])=>key===b.key)).map(group=>({...group,kinds:[...group.kinds.values()].sort((a,b)=>a.kind.localeCompare(b.kind)).map(kind=>({...kind,regions:[...kind.regions.values()].sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label))}))}));
+}
 // END CHRISTMAS RADAR FILTERS
 function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const card=make('section',null,parent,'sx-card fs-christmas-radar');
@@ -3561,12 +3575,22 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
   make('strong',loot+' matching visible loot / '+(filtered.rows.length-loot)+' NPC markers',output);
   if(filtered.hidden)make('p',filtered.hidden+' recognised visible markers excluded by filters.',output,'sx-caption');
   if(prefs.notice&&filtered.priorityCount){const label=fsCtRadarGroups.find(([key])=>key===prefs.priority)[1];make('p','Priority match: '+filtered.priorityCount+' '+label+' in this scan.',output,'sx-good');}
-  const grouped=new Map();
-  for(const row of filtered.rows){const key=row.kind+'|'+row.region.label;const entry=grouped.get(key)||{kind:row.kind,region:row.region,count:0};entry.count++;grouped.set(key,entry);}
-  for(const entry of grouped.values()){
-   const line=make('div',null,output,'sx-row');line.style.cssText='display:flex;align-items:center;gap:6px;justify-content:space-between';
-   make('span',entry.kind+(entry.count>1?' x'+entry.count:''),line);
-   make('strong',entry.region.arrow+' '+entry.region.label,line);
+  const palette={gifts:'#a7f3d0',chests:'#fcd34d',keys:'#93c5fd',santa:'#fca5a5',npc:'#67e8f9'};
+  const groups=fsCtRadarSummary(filtered.rows,prefs);
+  for(const group of groups){
+   const block=make('section',null,output);block.style.cssText='border-top:1px solid #475569;padding:5px 0;display:grid;gap:3px;min-width:0';
+   const heading=make('div',null,block,'sx-row');heading.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap';
+   const label=make('strong',group.label,heading);label.style.cssText='border-left:3px solid '+palette[group.key]+';padding-left:5px';
+   make('strong',String(group.count)+(group.priority?' | Priority':''),heading);
+   for(const kind of group.kinds){
+    const line=make('div',null,block);line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:start';
+    make('span',kind.kind,line);make('strong',String(kind.count),line);
+    const directions=make('div',null,line);directions.style.cssText='grid-column:1/-1;display:flex;flex-wrap:wrap;gap:3px 8px';
+    for(const region of kind.regions){
+     const entry=make('span',region.arrow+' '+region.label+(region.count>1?' x'+region.count:''),directions,'sx-caption');
+     entry.style.cssText='white-space:normal;overflow-wrap:anywhere';
+    }
+   }
   }
   make('p','Screen regions only. Player-relative direction, map coordinates and tile distance are not verified.',output,'sx-caption');
   document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',outside,true);
