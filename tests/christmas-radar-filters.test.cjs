@@ -78,3 +78,29 @@ test('radar presents filtered snapshot counts and textual priority without new g
  assert.match(ui,/Screen regions only. Player-relative direction, map coordinates and tile distance are not verified/);
  assert.doesNotMatch(src.slice(src.indexOf('function fsCtRadarSummary('),b),/\b(?:document|window|fetch|localStorage|setTimeout)\b/);
 });
+
+const screenSummary=new Function(src.slice(a,b)+'return fsCtRadarScreenSummary')();
+test('screen summary counts only enabled recognised markers in the nine existing regions',()=>{
+ const rows=[row('Gold chest','Upper left'),row('Gold chest','Upper left'),row('Gold key','Centre'),row('NPC','Right'),row('Unknown chest','Invalid')];
+ const original=JSON.stringify(rows),d=screenSummary(rows,{groups:{npc:false},priority:'keys'});
+ assert.equal(d.cells.length,9);
+ assert.deepEqual(d.cells[0],{label:'Upper left',count:2,priorityCount:0});
+ assert.deepEqual(d.cells[4],{label:'Centre',count:1,priorityCount:1});
+ assert.equal(d.cells[5].count,0);
+ assert.deepEqual(d.categories.map(c=>[c.key,c.count]),[['keys',1],['gifts',0],['chests',2],['santa',0]]);
+ assert.equal(JSON.stringify(rows),original);
+});
+test('empty regions and enabled category zero counts are scoped to the snapshot',()=>{
+ const d=screenSummary([],{groups:{keys:false},priority:'keys'});
+ assert.equal(d.cells.length,9);assert.ok(d.cells.every(c=>c.count===0&&c.priorityCount===0));
+ assert.equal(d.categories.length,4);assert.ok(d.categories.every(c=>c.count===0&&!c.priority));
+});
+test('radar outlines and legend share category palette and use existing filtered snapshot only',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasVisibleRadar('),src.indexOf('// BEGIN CHRISTMAS MANUAL WORD GAMES'));
+ assert.ok(ui.includes('Object.entries(fsCtRadarPalette).map'));
+ assert.ok(ui.includes("row.node.setAttribute('data-fs-ct-radar-mark',fsCtRadarGroup(row.kind))"));
+ assert.ok(ui.includes('fsCtRadarScreenSummary(filtered.rows,prefs)'));
+ assert.ok(ui.includes('grid-template-columns:repeat(3,minmax(0,1fr))'));
+ assert.ok(ui.includes('Counts in nine screen regions, not a map'));
+ assert.ok(ui.includes('Current screen snapshot (0 = no matching recognised markers)'));
+});
