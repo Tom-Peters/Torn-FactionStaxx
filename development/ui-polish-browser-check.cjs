@@ -387,7 +387,8 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      await flatPanel.evaluate((n,w)=>n.style.width=w+'px',pixels);
      assert.equal(await flat.locator('button').count(),5);
      assert.equal(await flat.locator('[aria-current=page]').innerText(),'Home');
-     assert.equal(await flat.evaluate(n=>getComputedStyle(n).flexDirection),pixels>=1040?'column':'row');
+     const contentWidth=await flatPanel.evaluate(n=>n.clientWidth-parseFloat(getComputedStyle(n).paddingLeft)-parseFloat(getComputedStyle(n).paddingRight));
+     assert.equal(await flat.evaluate(n=>getComputedStyle(n).flexDirection),contentWidth>=940?'column':'row');
      assert(await flat.locator('button').evaluateAll(nodes=>nodes.every(n=>n.getBoundingClientRect().height>=44&&getComputedStyle(n).borderRadius==='0px')));
      assert.equal(await adaptive.locator('.fs-ui-home-links [hidden]').isVisible(),false);
      assert.equal(await adaptive.locator('.fs-ui-home-links>button').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
