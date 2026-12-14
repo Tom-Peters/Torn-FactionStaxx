@@ -10,7 +10,7 @@ const regions=Object.freeze([
  Object.freeze({"name":"Settings key form","file":"src/features/settings/key-form.js","begin":"// BEGIN SETTINGS KEY FORM\n","end":"\n// END SETTINGS KEY FORM"}),
  Object.freeze({"name":"Settings key actions","file":"src/features/settings/key-actions.js","begin":"// BEGIN SETTINGS KEY ACTIONS\n","end":"\n// END SETTINGS KEY ACTIONS"}),
  Object.freeze({"name":"Settings connection actions","file":"src/features/settings/connection-actions.js","begin":"// BEGIN SETTINGS CONNECTION ACTIONS\n","end":"\n// END SETTINGS CONNECTION ACTIONS"}),
- Object.freeze({"name":"Combat settings interface","file":"src/features/settings/combat.js","begin":"// BEGIN SETTINGS COMBAT\n","end":"\n// END SETTINGS COMBAT"}),
+ Object.freeze({"name":"Combat settings interface","file":"src/features/settings/combat.js","begin":"// BEGIN SETTINGS COMBAT INTERFACE\n","end":"\n// END SETTINGS COMBAT INTERFACE"}),
  Object.freeze({"name":"Combat preferences and access","file":"src/features/settings/combat-preferences.js","begin":"// BEGIN SETTINGS COMBAT PREFERENCES\n","end":"\n// END SETTINGS COMBAT PREFERENCES"}),
  Object.freeze({"name":"FFScouter key management","file":"src/features/settings/ffscouter-key.js","begin":"// BEGIN SETTINGS FFSCOUTER KEY\n","end":"\n// END SETTINGS FFSCOUTER KEY"}),
  Object.freeze({"name":"FFScouter connection verification","file":"src/features/settings/ffscouter-connection.js","begin":"// BEGIN SETTINGS FFSCOUTER CONNECTION\n","end":"\n// END SETTINGS FFSCOUTER CONNECTION"})

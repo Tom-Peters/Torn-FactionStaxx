@@ -1573,7 +1573,7 @@ const fsDisplaySettings=make('section',null,identityBox,'fs-settings-section');
  fsMotionSetting.onchange=()=>{const saved=fsSetMotionPreference(fsMotionSetting.checked);fsMotionSetting.checked=fsMotionEnabled;fsMotionNotice.textContent=saved?'Preference saved on this device.':'Applied until reload; preference could not be saved.';};
  // END GLOBAL MOTION SETTING
 // END SETTINGS APPEARANCE
-// BEGIN SETTINGS COMBAT
+// BEGIN SETTINGS COMBAT INTERFACE
  const fsCombatSettings=make('section',null,identityBox,'fs-settings-section');fsCombatSettings.hidden=true; // Fail closed until combat access is verified.
 make('h3','Combat enhancements',fsCombatSettings);
 const fsCombatSettingsControls=make('div',null,fsCombatSettings,'fs-ds-switch-group');
@@ -1589,7 +1589,7 @@ const fsFFKeyActions=make('div',null,fsCombatSettings,'sx-tabs');
 fsDsButton(fsFFKeyActions,'Save FFScouter key',()=>fsSaveFFKey(false),'primary');
 fsDsButton(fsFFKeyActions,'Use Torn key',()=>fsSaveFFKey(true));
 fsDsButton(fsFFKeyActions,'Check FFScouter',()=>void fsCheckFFConnection());
-// END SETTINGS COMBAT
+// END SETTINGS COMBAT INTERFACE
 const fsCacheSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Cache manager',fsCacheSettings);
 make('p','Native storage is preferred. Only historical display snapshots are saved; access and live readiness are always verified separately.',fsCacheSettings,'sx-caption');
