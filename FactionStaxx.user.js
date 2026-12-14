@@ -4071,11 +4071,21 @@ function fsCtRouteOrder(plan,from,axis,sameMap){
  }
  return {steps,total};
 }
+function fsCtRouteProgressView(plan,filter='all'){
+ if(!plan)return null;
+ const points=fsCtCoordinateTargets(plan.targets,{x:0,y:0},plan.axis,true);
+ if(!points)return null;
+ const completed=plan.completed??[];
+ if(!Array.isArray(completed)||new Set(completed).size!==completed.length||completed.some(id=>!points.some(point=>fsCtCheckpointKey(point)===id)))return null;
+ const mode=['all','remaining','completed'].includes(filter)?filter:'all';
+ const rows=points.map(point=>({...point,id:fsCtCheckpointKey(point),done:completed.includes(fsCtCheckpointKey(point))}));
+ return {total:rows.length,done:completed.length,remaining:rows.length-completed.length,rows:rows.filter(row=>mode==='all'||(mode==='completed'?row.done:!row.done)).sort((a,b)=>Number(a.done)-Number(b.done)||a.label.localeCompare(b.label))};
+}
 function renderChristmasSavedRoutes(parent,active,member,year){
  const key='factionstaxx-christmas-map-routes-v1:'+member+':'+year;
  const card=make('details',null,parent,'sx-card');make('summary','Saved map route planner',card);
  make('p','Save up to 20 maps with 20 manually entered checkpoints each. Historical coordinates must be rechecked. This is a nearest-next geometric estimate, not an optimal route, live position or obstacle-aware path. No game movement or collection.',card,'sx-caption');
- const picker=make('select',null,card);picker.setAttribute('aria-label','Saved map routes');
+ const picker=make('select',null,card);picker.setAttribute('aria-label','Saved map routes');picker.style.cssText='width:100%;min-width:0;min-height:44px';
  const field=(title,tag,max)=>{const l=make('label',title,card,'sx-field'),i=make(tag,null,l);i.maxLength=max;i.style.cssText='width:100%;box-sizing:border-box';return i;};
  const map=field('Map name','input',80),targets=field('Checkpoints (name | x, y)','textarea',2000),from=field('Current coordinates (not saved)','input',30);
  targets.rows=4;targets.placeholder='Checkpoint | 73, 24';
@@ -4084,6 +4094,8 @@ function renderChristmasSavedRoutes(parent,active,member,year){
  const cl=make('label',null,card,'sx-row'),confirm=make('input',null,cl);confirm.type='checkbox';make('span','I checked the map, coordinates and axis for this route',cl);
  const note=make('p',null,card,'sx-caption');note.setAttribute('role','status');const result=make('div',null,card);
  const progress=make('section',null,card,'sx-card');make('strong','Saved checkpoint progress (manual)',progress);
+ const progressFilter=make('select',null,progress);progressFilter.setAttribute('aria-label','Filter saved checkpoints');progressFilter.style.cssText='width:100%;min-height:44px';
+ for(const [id,label] of [['remaining','Remaining checkpoints'],['all','All checkpoints'],['completed','Completed checkpoints']]){const option=make('option',label,progressFilter);option.value=id;}
  const progressRows=make('div',null,progress);
  const current=()=>active()&&verified?.id===member&&fsSeasonalContext().event.year===year;
  const read=()=>{try{const raw=localStorage.getItem(key);return raw===null?{year,maps:[]}:fsCtRoutePlans(JSON.parse(raw),year)}catch{return null}};
@@ -4092,12 +4104,15 @@ function renderChristmasSavedRoutes(parent,active,member,year){
   progressRows.replaceChildren();
   const p=data?.maps.find(p=>p.map===picker.value);
   if(!p){make('p',data?'Select a saved map to mark checkpoints.':'Saved maps unavailable.',progressRows,'sx-caption');return;}
-  const points=fsCtCoordinateTargets(p.targets,{x:0,y:0},p.axis,true);
-  make('p',p.map+' | '+p.completed.length+' / '+points.length+' manually completed',progressRows,'sx-caption');
-  const bar=make('progress',null,progressRows);bar.max=points.length;bar.value=p.completed.length;bar.setAttribute('aria-label',p.map+' completed checkpoints');bar.style.width='100%';
-  for(const point of points){
-   const id=fsCtCheckpointKey(point),done=p.completed.includes(id),line=make('div',null,progressRows,'sx-card');
-   make('strong',point.label+' | '+id,line);
+  const view=fsCtRouteProgressView(p,progressFilter.value);
+  if(!view){make('p','Invalid saved checkpoint progress.',progressRows,'sx-caption');return;}
+  make('p',p.map+' | '+view.done+' / '+view.total+' manually completed | '+view.remaining+' remaining',progressRows,'sx-caption');
+  const bar=make('progress',null,progressRows);bar.max=view.total;bar.value=view.done;bar.setAttribute('aria-label',p.map+' completed checkpoints');bar.style.width='100%';
+  if(!view.rows.length)make('p',view.remaining===0&&progressFilter.value==='remaining'?'All saved checkpoints marked complete.':'No checkpoints match this filter.',progressRows,'sx-caption');
+  for(const point of view.rows){
+   const {id,done}=point,line=make('div',null,progressRows,'sx-card');
+   line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center';
+   const info=make('div',null,line);make('strong',point.label,info);make('div',id+' | '+(done?'Completed':'Remaining'),info,'sx-caption');
    const b=button(done?'Mark incomplete':'Mark completed',line,e=>{
     if(!e.isTrusted||!current()||picker.value!==p.map)return;
     const latest=read(),stored=latest?.maps.find(x=>x.map===p.map);
@@ -4106,12 +4121,12 @@ function renderChristmasSavedRoutes(parent,active,member,year){
     const next=fsCtRoutePlans({year,maps:latest.maps.map(x=>x.map===p.map?{...x,completed}:x)},year);
     if(!next)return;
     try{localStorage.setItem(key,JSON.stringify(next));invalidate();list(p.map);note.textContent='Manual checkpoint progress saved.';}catch{note.textContent='Unable to save progress.';}
-   });b.style.minHeight='44px';b.setAttribute('aria-pressed',String(done));
+   });b.style.cssText='min-height:44px;max-width:120px;white-space:normal;padding:4px';b.setAttribute('aria-pressed',String(done));
   }
  }
- function list(selected=''){const data=read();picker.replaceChildren();const opt=make('option','Choose a saved map',picker);opt.value='';for(const p of data?.maps||[]){const o=make('option',p.map,picker);o.value=p.map;}picker.value=selected;paintProgress(data);return data;}
+ function list(selected=''){const data=read();picker.replaceChildren();const opt=make('option','Choose a saved map',picker);opt.value='';for(const p of data?.maps||[]){const v=fsCtRouteProgressView(p),o=make('option',p.map+(v?' | '+v.remaining+' remaining':''),picker);o.value=p.map;}picker.value=selected;paintProgress(data);return data;}
  function load(){if(!current())return;const p=read()?.maps.find(p=>p.map===picker.value);map.value=p?.map??'';axis.value=p?.axis??'';targets.value=p?.targets??'';from.value='';invalidate();note.textContent=p?'Loaded manual checkpoints. Recheck before calculating.':'';}
- picker.onchange=()=>{load();paintProgress(read());};card.addEventListener('toggle',()=>{if(card.open&&current())list(picker.value)});
+ picker.onchange=()=>{load();paintProgress(read());};progressFilter.onchange=()=>{if(current())paintProgress(read());};card.addEventListener('toggle',()=>{if(card.open&&current())list(picker.value)});
  for(const input of [map,targets,from,axis])input.addEventListener('input',invalidate);
  confirm.addEventListener('change',()=>result.replaceChildren());
  button('Save map checkpoints',card,e=>{
@@ -4430,11 +4445,11 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  }
  const locations=make('details',null,card);locations.dataset.ctToolDestination='locations';make('summary','Historical game locations',locations);
  make('p','Official Christmas Town map only; coordinates may change in 2026. Walk manually.',locations,'sx-caption');
+ renderChristmasSavedRoutes(locations,active,member,year);
  renderChristmasLocationDirectory(locations,active);
  renderChristmasCoordinateCatalogue(locations,active,member,year);
  const guide=make('a','Torn Wiki reference',locations);guide.href='https://wiki.torn.com/wiki/Christmas_Town';guide.target='_blank';guide.rel='noopener noreferrer';
  renderChristmasCoordinateGuide(locations,active);
- renderChristmasSavedRoutes(locations,active,member,year);
  const prefKey='factionstaxx-christmas-game-prefs-v1:'+member+':'+year;
  const readPrefs=()=>{try{return fsChristmasGamePrefs(JSON.parse(localStorage.getItem(prefKey)||'null'))}catch{return fsChristmasGamePrefs(null)}};
  const enabled=key=>active()&&readPrefs()[key]===true;
