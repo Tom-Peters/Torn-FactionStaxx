@@ -46,3 +46,35 @@ test('daily progress remains visible on a collapsed disclosure without crowding 
  assert.match(ui,/fsOpenChristmasStatus\('rewards'\)/);
  assert.match(ui,/button\('Daily route',shortcuts/);
 });
+
+const overlayBlock=name=>src.split('// BEGIN CHRISTMAS '+name)[1].split('// END CHRISTMAS '+name)[0];
+const overlayStart=src.indexOf('function fsCtOverlayRewardChange('),overlayEnd=src.indexOf('function renderChristmasOverlayDailyControls(',overlayStart);
+const overlayModel=new Function(overlayBlock('SESSION ANALYTICS')+overlayBlock('PERSONAL GOALS')+src.slice(overlayStart,overlayEnd)+'return {fsCtOverlayRewardChange,fsCtOverlayLootSnapshot,fsCtDaily}')();
+const overlayNow=Date.parse('2026-12-22T12:00:00Z');
+test('overlay daily controls reject stale snapshots and previous TCT day',()=>{
+ const shown=overlayModel.fsCtDaily({},'2026-12-22');
+ assert.equal(overlayModel.fsCtOverlayRewardChange({},shown,'coupons',1,2026,overlayNow).coupons,1);
+ assert.equal(overlayModel.fsCtOverlayRewardChange({day:shown.day,coupons:1},shown,'coupons',1,2026,overlayNow),null);
+ assert.equal(overlayModel.fsCtOverlayRewardChange({},shown,'santa',undefined,2026,overlayNow+86400000),null);
+ assert.equal(overlayModel.fsCtOverlayRewardChange({},shown,'santa',undefined,2026,overlayNow).santa,true);
+});
+test('overlay journal snapshot uses only current TCT day and preserves unknown and signed estimates',()=>{
+ const row=(id,at,value,cost)=>({id,at,map:'Town',minutes:30,presents:0,chests:0,bucks:0,coupons:0,value,cost});
+ assert.deepEqual(overlayModel.fsCtOverlayLootSnapshot([row('a',overlayNow,0,10),row('b',overlayNow-86400000,1000,0),row('c',overlayNow+1,1000,0)],2026,overlayNow),{sessions:1,minutes:30,gross:0,net:-10,valued:1,costed:1});
+ assert.deepEqual(overlayModel.fsCtOverlayLootSnapshot([],2026,overlayNow),{sessions:0,minutes:0,gross:null,net:null,valued:0,costed:0});
+});
+test('manual overlay controls require trusted foreground gestures and reuse existing opted-in sharing',()=>{
+ const controls=src.slice(overlayEnd,a);
+ assert.ok(controls.includes("if(e?.isTrusted!==true||!current())return"));
+ assert.ok(controls.includes("parent.open&&fsChristmasOverlayCurrent()&&verified?.id===member"));
+ assert.ok(controls.includes("fsChristmasDisplayMode()==='event'"));
+ assert.ok(controls.includes("fsEventScheduleSync(member,year)"));
+ assert.doesNotMatch(controls,/\b(?:fetch|GM_xmlhttpRequest|XMLHttpRequest|setInterval|setTimeout|v3)\s*\(/);
+ assert.ok(ui.includes('renderChristmasOverlayDailyControls(daily,host,body)'));
+});
+test('account or season changes discard overlay and midnight refresh only touches an open daily disclosure',()=>{
+ assert.ok(ui.includes('fsChristmasOverlay.dataset.ctOverlayScope!==scope)closeChristmasManualOverlay()'));
+ assert.ok(ui.includes('host.dataset.ctOverlayScope=scope'));
+ assert.ok(ui.includes("if(p&&!body.hidden&&daily.open&&daily.dataset.ctOverlayControlsDay!==fsCtDay())"));
+ assert.ok(src.includes("parent.addEventListener('fs:ct-overlay-day-change',redraw)"));
+});
