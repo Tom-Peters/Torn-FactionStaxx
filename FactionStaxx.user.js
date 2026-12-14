@@ -4004,6 +4004,86 @@ function renderChristmasCoordinateGuide(parent,active){
  clear();
 }
 // END CHRISTMAS MANUAL COORDINATE GUIDE
+// BEGIN CHRISTMAS SAVED MAP ROUTES
+function fsCtRouteName(raw){
+ if(typeof raw!=='string'||raw.length>80||/[\x00-\x1f\x7f]/.test(raw))return null;
+ return raw.trim().replace(/ +/g,' ')||null;
+}
+function fsCtRoutePlans(raw,year){
+ if(!Number.isInteger(year)||raw?.year!==year||!Array.isArray(raw.maps)||raw.maps.length>20)return null;
+ const maps=[],seen=new Set();
+ for(const entry of raw.maps){
+  const map=fsCtRouteName(entry?.map),axis=entry?.axis,targets=entry?.targets;
+  if(!map||!['up','down'].includes(axis)||typeof targets!=='string'||/[\r\x00-\x08\x0b-\x1f\x7f]/.test(targets)||!fsCtCoordinateTargets(targets,{x:0,y:0},axis,true)||seen.has(map.toLowerCase()))return null;
+  seen.add(map.toLowerCase());
+  maps.push({map,axis,targets:targets.split('\n').map(l=>l.trim()).filter(Boolean).join('\n'),source:'manual'});
+ }
+ return {year,maps:maps.sort((a,b)=>a.map.localeCompare(b.map))};
+}
+function fsCtRouteOrder(plan,from,axis,sameMap){
+ if(!plan||plan.axis!==axis||sameMap!==true)return null;
+ let left=fsCtCoordinateTargets(plan.targets,from,axis,true);
+ if(!left)return null;
+ const steps=[];let total=0,current=from;
+ while(left.length){
+  const ranked=left.map(row=>({label:row.label,target:row.target,...fsCtCoordinateDirection(current,row.target,axis,true)})).sort((a,b)=>a.gridDistance-b.gridDistance||a.label.localeCompare(b.label)||a.target.x-b.target.x||a.target.y-b.target.y);
+  const next=ranked[0];total+=next.gridDistance;steps.push({...next,total});
+  current=next.target;left=ranked.slice(1);
+ }
+ return {steps,total};
+}
+function renderChristmasSavedRoutes(parent,active,member,year){
+ const key='factionstaxx-christmas-map-routes-v1:'+member+':'+year;
+ const card=make('details',null,parent,'sx-card');make('summary','Saved map route planner',card);
+ make('p','Save up to 20 maps with 20 manually entered checkpoints each. Historical coordinates must be rechecked. This is a nearest-next geometric estimate, not an optimal route, live position or obstacle-aware path. No game movement or collection.',card,'sx-caption');
+ const picker=make('select',null,card);picker.setAttribute('aria-label','Saved map routes');
+ const field=(title,tag,max)=>{const l=make('label',title,card,'sx-field'),i=make(tag,null,l);i.maxLength=max;i.style.cssText='width:100%;box-sizing:border-box';return i;};
+ const map=field('Map name','input',80),targets=field('Checkpoints (name | x, y)','textarea',2000),from=field('Current coordinates (not saved)','input',30);
+ targets.rows=4;targets.placeholder='Checkpoint | 73, 24';
+ const axisRow=make('label','Map Y-axis direction',card,'sx-field'),axis=make('select',null,axisRow);
+ for(const [id,label] of [['','Choose convention'],['down','Increasing Y moves down'],['up','Increasing Y moves up']]){const o=make('option',label,axis);o.value=id;}
+ const cl=make('label',null,card,'sx-row'),confirm=make('input',null,cl);confirm.type='checkbox';make('span','I checked the map, coordinates and axis for this route',cl);
+ const note=make('p',null,card,'sx-caption');note.setAttribute('role','status');const result=make('div',null,card);
+ const current=()=>active()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const read=()=>{try{const raw=localStorage.getItem(key);return raw===null?{year,maps:[]}:fsCtRoutePlans(JSON.parse(raw),year)}catch{return null}};
+ function invalidate(){confirm.checked=false;result.replaceChildren();}
+ function list(selected=''){const data=read();picker.replaceChildren();const opt=make('option','Choose a saved map',picker);opt.value='';for(const p of data?.maps||[]){const o=make('option',p.map,picker);o.value=p.map;}picker.value=selected;return data;}
+ function load(){if(!current())return;const p=read()?.maps.find(p=>p.map===picker.value);map.value=p?.map??'';axis.value=p?.axis??'';targets.value=p?.targets??'';from.value='';invalidate();note.textContent=p?'Loaded manual checkpoints. Recheck before calculating.':'';}
+ picker.onchange=load;card.addEventListener('toggle',()=>{if(card.open&&current())list(picker.value)});
+ for(const input of [map,targets,from,axis])input.addEventListener('input',invalidate);
+ confirm.addEventListener('change',()=>result.replaceChildren());
+ button('Save map checkpoints',card,e=>{
+  if(!e.isTrusted||!current())return;
+  const data=read(),name=fsCtRouteName(map.value);
+  if(!data||!name){note.textContent='Check map name or saved data.';return;}
+  const old=data.maps.find(p=>p.map.toLowerCase()===name.toLowerCase()),next=fsCtRoutePlans({year,maps:[...data.maps.filter(p=>p!==old),{map:name,axis:axis.value,targets:targets.value}]},year);
+  if(!next){note.textContent='Check the coordinate format, duplicate positions, axis and map limit.';return;}
+  const before=JSON.stringify(data);
+  if(old&&!window.confirm('Replace saved checkpoints for '+old.map+'?'))return;
+  if(!current()||JSON.stringify(read())!==before){note.textContent='Saved routes changed. Reload and retry.';return;}
+  try{localStorage.setItem(key,JSON.stringify(next));list(name);invalidate();note.textContent='Manual checkpoints saved locally.';}catch{note.textContent='Unable to save map checkpoints.';}
+ }).style.minHeight='44px';
+ button('Remove selected map',card,e=>{
+  if(!e.isTrusted||!current()||!picker.value)return;
+  const data=read(),name=picker.value;if(!data||!data.maps.some(p=>p.map===name)||!window.confirm('Remove saved checkpoints for '+name+'?'))return;
+  if(!current()||JSON.stringify(read())!==JSON.stringify(data))return;
+  try{localStorage.setItem(key,JSON.stringify({year,maps:data.maps.filter(p=>p.map!==name)}));list();load();note.textContent='Saved map removed.';}catch{note.textContent='Unable to remove map.';}
+ }).style.minHeight='44px';
+ button('Plan manual checkpoint order',card,e=>{
+  if(!e.isTrusted||!current())return;
+  result.replaceChildren();const name=fsCtRouteName(map.value),plan=name?fsCtRoutePlans({year,maps:[{map:name,axis:axis.value,targets:targets.value}]},year)?.maps[0]:null;
+  const route=fsCtRouteOrder(plan,fsCtCoordinate(from.value),axis.value,confirm.checked);
+  if(!route){note.textContent='Enter current coordinates and confirm all checkpoints are on the same map.';return;}
+  note.textContent='Manual geometric plan for '+name+'. Recalculate after moving.';
+  make('strong',route.total+' grid units (not walkable distance)',result);
+  for(const [i,step] of route.steps.entries()){
+   const line=make('div',null,result,'sx-card');make('strong',(i+1)+'. '+step.label+' | '+step.target.x+', '+step.target.y,line);
+   make('small',step.direction+' | '+step.gridDistance+' grid units from previous point',line,'sx-caption');
+  }
+ }).style.minHeight='44px';
+ list();
+}
+// END CHRISTMAS SAVED MAP ROUTES
 // BEGIN CHRISTMAS READINESS
 function fsCtReadiness(input){
  const game=fsChristmasGamePrefs(input?.game),radar=fsCtRadarPrefs(input?.radar);
@@ -4120,6 +4200,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  for(const [name,x,y] of fsChristmasLocations){const row=make('div',null,locations,'sx-row');make('span',name,row);make('strong',x+', '+y,row);}
  const guide=make('a','Torn Wiki reference',locations);guide.href='https://wiki.torn.com/wiki/Christmas_Town';guide.target='_blank';guide.rel='noopener noreferrer';
  renderChristmasCoordinateGuide(locations,active);
+ renderChristmasSavedRoutes(locations,active,member,year);
  const prefKey='factionstaxx-christmas-game-prefs-v1:'+member+':'+year;
  const readPrefs=()=>{try{return fsChristmasGamePrefs(JSON.parse(localStorage.getItem(prefKey)||'null'))}catch{return fsChristmasGamePrefs(null)}};
  const enabled=key=>active()&&readPrefs()[key]===true;
@@ -4938,7 +5019,7 @@ function renderChristmasPersonalWindow(parent,member,year,fresh){
 // BEGIN CHRISTMAS BACKUP
 function fsChristmasBackupKeys(member,year){
  const base='factionstaxx-christmas-',suffix=member+':'+year,prefix=base+'sessions-v1:'+suffix;
- return {globes:base+'globes-v1:'+member,ornaments:base+'ornaments-v1:'+member,bookmarks:base+'route-bookmarks-v1:'+suffix,personal:base+'personal-window-v1:'+suffix,goals:base+'goals-v1:'+suffix,sessions:prefix+':sessions',daily:prefix+':daily',evidence:base+'evidence-v1:'+suffix,annotations:base+'evidence-v1:'+suffix+':annotations',radar:base+'radar-prefs-v1:'+suffix,games:base+'game-prefs-v1:'+suffix};
+ return {globes:base+'globes-v1:'+member,ornaments:base+'ornaments-v1:'+member,bookmarks:base+'route-bookmarks-v1:'+suffix,personal:base+'personal-window-v1:'+suffix,goals:base+'goals-v1:'+suffix,sessions:prefix+':sessions',daily:prefix+':daily',evidence:base+'evidence-v1:'+suffix,annotations:base+'evidence-v1:'+suffix+':annotations',radar:base+'radar-prefs-v1:'+suffix,games:base+'game-prefs-v1:'+suffix,mapRoutes:base+'map-routes-v1:'+suffix};
 }
 const fsChristmasBackupLimit=2000000;
 function fsChristmasBackupData(data,year,now,event=null){
@@ -4982,6 +5063,8 @@ function fsChristmasBackupData(data,year,now,event=null){
   }else if(key==='games'){
    if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!fsChristmasGameDefs.some(([id])=>id===k)||typeof raw[k]!=='boolean'))return null;
    result.games=fsChristmasGamePrefs(raw);
+  }else if(key==='mapRoutes'){
+   const plans=fsCtRoutePlans(raw,year);if(!plans)return null;result.mapRoutes=plans;
   }else return null;
  }
  if(Object.hasOwn(data,'annotations')){
@@ -4996,7 +5079,7 @@ function fsChristmasBackupParse(text,member,year,now=Date.now(),event=null){
  try{
   const raw=JSON.parse(text);
   if(raw?.format!=='FactionStaxx Christmas backup'||![1,2].includes(raw.version)||raw.member!==member||raw.year!==year)return null;
-  if(raw.version===1&&Object.keys(raw.data||{}).some(k=>['evidence','annotations','radar','games'].includes(k)))return null;
+  if(raw.version===1&&Object.keys(raw.data||{}).some(k=>['evidence','annotations','radar','games','mapRoutes'].includes(k)))return null;
   return fsChristmasBackupData(raw.data,year,now,event);
  }catch{return null}
 }
@@ -5037,7 +5120,7 @@ function fsChristmasRestoreMissing(plan,storage){
 // END CHRISTMAS BACKUP
 function renderChristmasBackup(parent,member,year,fresh,onRestore){
  const d=make('details',null,parent,'sx-card');make('summary','Personal backup & restore',d);
- make('p','Copy this account and season backup somewhere private. Includes collection, goals, dates, bookmarks, manual journal, activity IDs/dates/types, manual reward annotations and radar/game preferences. No API keys, raw reward payloads, prices or faction records. Ledger recovery requires confirmed season dates. Restore fills missing sections only, never overwrites existing data, and restores saved helper opt-ins.',d,'sx-caption');
+ make('p','Copy this account and season backup somewhere private. Includes collection, goals, dates, bookmarks, manual journal, activity IDs/dates/types, manual reward annotations, saved map checkpoints and radar/game preferences. No API keys, raw reward payloads, prices or faction records. Ledger recovery requires confirmed season dates. Restore fills missing sections only, never overwrites existing data, and restores saved helper opt-ins.',d,'sx-caption');
  const label=make('label','Backup JSON',d,'sx-field'),input=make('textarea',null,label);input.rows=5;input.maxLength=fsChristmasBackupLimit;input.style.cssText='width:100%;font-family:monospace';
  const note=make('p','',d,'sx-caption');note.setAttribute('role','status');
  const keys=fsChristmasBackupKeys(member,year);
