@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.92
+// @version      0.7.93
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.93: Add shared FFScouter collection diagnostics to leadership API health.
 // Release 0.7.92: Recover PDA account verification from stalled browser API coordination; retain rate limits.
 // Release 0.7.91: Consolidate demand-driven shared combat, travel, competition and market data on 0.7.90 UI.
 // Release 0.7.90: Reduce nested workspace surfaces; unify disclosure and metric hierarchy.
@@ -142,7 +143,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.92';
+const fsVersion='0.7.93';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -9901,6 +9902,27 @@ function circleEvidenceRows(members,now){
 function circleEvidenceFilter(rows,key){
  return rows.filter(r=>key==='all'||(key==='sync'?r.gym.key!=='captured':key==='aged'?r.stats.key==='delayed'||r.stats.key==='stale':r.stats.key===key));
 }
+// Last collector-attempt coverage, not live roster completeness or account-wide savings.
+function fsScouterCollectionView(collection,now=Date.now()){
+ const unavailable=status=>({status,rows:[]});
+ if(!collection)return unavailable('unsupported');
+ if(collection.status==='disabled')return unavailable('disabled');
+ if(collection.status!=='available')return unavailable('unavailable');
+ const count=v=>Number.isSafeInteger(v)&&v>=0?v:null;
+ const rows=[];
+ for(const [key,label] of [['friendly','Friendly roster'],['war','Current war / preparation']]){
+  const raw=collection[key];
+  if(!raw){if(key==='friendly')rows.push({label,status:'unavailable',at:null,covered:null,missing:null,total:null,percent:null});continue;}
+  const at=Number.isSafeInteger(raw.observedAt)&&raw.observedAt>0&&raw.observedAt<=now?raw.observedAt:null;
+  const status=at!==null&&['success','partial','pending','failed'].includes(raw.status)?raw.status:'unavailable';
+  const covered=['success','partial'].includes(status)?count(raw.covered):null,missing=covered!==null?count(raw.missing):null;
+  const sum=covered!==null&&missing!==null?covered+missing:null;
+  const total=Number.isSafeInteger(sum)&&sum>0&&raw.total===sum?sum:null;
+  const percent=total!==null?Math.round(1000*covered/total)/10:null;
+  rows.push({label,status,at,covered,missing,total,percent});
+ }
+ return {status:'available',rows};
+}
 function renderApiHealth(parent,auth,valid){
  const permitted=()=>verified?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['stats_all','activity_all','reports','review'].every(p=>verified.permissions?.includes(p));
  if(!permitted())return;
@@ -9942,6 +9964,20 @@ function renderApiHealth(parent,auth,valid){
    for(const [name,value] of metrics){const row=make('div',null,c,'sx-row');make('span',name,row,'sx-caption');const n=make('strong',number(value),row);if((name==='Provider limited'||name==='Failed')&&value>0)n.style.color='#fbbf24';}
    if(id==='torn')make('p','Worker budget: '+(u?.limits?.torn?.backgroundPerMinute??'\u2014')+' background / '+(u?.limits?.torn?.totalPerMinute??'\u2014')+' max per credential per isolate.',c,'sx-caption');
    else make('p','Provider quota: unknown. Shared cooldown: '+(report.ffscouterCooldown?.known?cooldown(report.ffscouterCooldown.until):'Unavailable'),c,'sx-caption');
+  }
+  const scouter=fsScouterCollectionView(report.overview?.ffscouter?.collection);
+  {
+   const c=make('section',null,output,'sx-card');make('h4','Shared FFScouter collection',c);
+   make('p','Last collection attempt only. Not live roster coverage or measured API savings.',c,'sx-caption');
+   if(scouter.status!=='available')make('p',scouter.status==='unsupported'?'Collection diagnostics not supplied by this CoreStaxx version.':scouter.status==='disabled'?'Shared estimate collector disabled.':'Collection diagnostics unavailable.',c,'sx-caption');
+   else for(const r of scouter.rows){
+    const row=make('div',null,c,'sx-row');make('span',r.label,row);
+    const labels={success:'Complete attempt',partial:'Partial attempt',pending:'Pending',failed:'Failed',unavailable:'Unknown'};
+    make('strong',labels[r.status],row,r.status==='success'?'sx-good':r.status==='partial'||r.status==='failed'?'sx-warn':'sx-caption');
+    if(r.percent!==null)fsVisualBars(c,r.covered+' / '+r.total+' estimates',[['Covered',r.covered,'#5bd9b2']],String,r.total);
+    else if(r.covered!==null)make('p',number(r.covered)+' estimates recorded; total unknown.',c,'sx-caption');
+    make('p',(r.percent===null?'Coverage unknown':r.percent+'% covered')+(r.missing===null?'':' | '+number(r.missing)+' missing')+' | '+(r.at===null?'Attempt time unknown':stamp(r.at)),c,'sx-caption');
+   }
   }
   if(report.feedUsage?.rows){
    const c=make('section',null,output,'sx-card');make('h4','Unified feeds / response times',c);
