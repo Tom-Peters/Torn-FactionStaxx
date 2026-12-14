@@ -5156,6 +5156,23 @@ function fsCtDashboardShortcuts(context,m){
   {id:'goals',title:'Goals & review',detail:'Targets, statistics and backup',view:'goals'}
  ];
 }
+function fsCtRevealDashboardDestination(section,target){
+ if(!section?.isConnected||section.hidden)return false;
+ const valid=['locations','games','radar'].includes(target);
+ const detail=valid?section.querySelector('[data-ct-tool-destination="'+target+'"]'):null;
+ if(detail?.isConnected&&!detail.hidden&&detail.tagName==='DETAILS'){
+  detail.open=true;
+  const summary=detail.querySelector('summary');
+  if(summary?.isConnected)summary.focus({preventScroll:true});
+  else{section.tabIndex=-1;section.focus({preventScroll:true});}
+  detail.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+ }else{
+  section.tabIndex=-1;
+  section.focus({preventScroll:true});
+  section.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+ }
+ return true;
+}
 function renderChristmasDashboardShortcuts(parent,context,m,fresh,open){
  const card=make('section',null,parent,'sx-card fs-ct-dashboard-shortcuts');
  card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:12px';
@@ -5568,7 +5585,7 @@ function renderSeasonalPreparation(parent,fresh){
  const nav=fsSubnav(host,'Christmas Town sections');nav.style.cssText='display:flex;overflow-x:auto;gap:6px;scroll-snap-type:x proximity;padding-bottom:4px';
  const body=make('div',null,host,'fs-workspace-surface');
  let selected=null;const views=new Map();
- const current=()=>fresh()&&fsSeasonalContext().event.year===year&&verified.id===member&&host.isConnected;
+ const current=()=>fresh()&&fsSeasonalContext().event.year===year&&verified?.id===member&&host.isConnected;
  function show(key){
   if(!current())return;
   key=fsChristmasWorkspaceView(key);if(key==='leadership'&&!fsEventLeadership(verified))key='overview';const previous=selected;if(previous!==null&&previous!==key&&fsUiRoute?.key==='seasonal')fsUiRecord({key:'seasonal',tab:key},false);selected=key;pref.view=key;fsSelectTab(nav,key);
@@ -5595,10 +5612,7 @@ function renderSeasonalPreparation(parent,fresh){
    renderChristmasDashboardShortcuts(section,fsSeasonalContext(),m,overviewFresh,(view,target)=>{
     if(!overviewFresh())return;
     show(view);
-    if(target&&selected===view&&current()){
-     const node=views.get(view)?.querySelector('[data-ct-tool-destination="'+target+'"]');
-     if(node){node.open=true;node.scrollIntoView({block:'nearest'});}
-    }
+    if(selected===view&&current())fsCtRevealDashboardDestination(views.get(view),target);
    });
    renderChristmasDailyGuide(section,m,fsSeasonalContext(),overviewFresh,show,member,year,()=>{if(overviewFresh()){prep.open=true;prep.scrollIntoView({block:'nearest'})}},()=>{if(overviewFresh()){show('rewards');views.get('rewards')?.dispatchEvent(new Event('fs:ct-open-session'))}});
    const priorities=make('section',null,section,'sx-card fs-seasonal-priorities');priorities.style.cssText='display:grid;gap:6px;padding:10px';
@@ -5647,7 +5661,7 @@ function renderSeasonalPreparation(parent,fresh){
    renderChristmasFactionChallenge(extras,member,fsSeasonalContext(),overviewFresh,show);
    renderChristmasAchievements(extras,m,member,year);
    renderChristmasPrizeDraft(extras,year,member,overviewFresh);
-   make('p','Personal records stay local unless you explicitly share event progress. Live competition scoring and map highlighting are not enabled.',section,'sx-caption');
+   make('p','Personal records stay local unless you explicitly share event progress. Live competition scoring is not enabled. Visible-loot radar is a manual preview; 2026 compatibility is unverified.',section,'sx-caption');
   }
  }
  for(const [key,label] of fsChristmasViews){if(key==='leadership'&&!fsEventLeadership(verified))continue;const b=button(label,nav,()=>show(key));b.dataset.tab=key;b.style.cssText='min-height:44px;white-space:nowrap;flex:0 0 auto;scroll-snap-align:start'}
