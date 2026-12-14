@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.107
+// @version      0.7.108
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.108: Extract organised crime CPR settings without behavior changes.
 // Release 0.7.107: Extract combat and FFScouter settings without behavior changes.
 // Release 0.7.106: Extract account connection status and key controls without behavior changes.
 // Release 0.7.105: Extract appearance controls, motion and dashboard preferences without behavior changes.
@@ -156,7 +157,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.107';
+const fsVersion='0.7.108';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1603,6 +1604,7 @@ async function fsCacheManagerPaint(){
 const fsCacheControls=make('div',null,fsCacheSettings,'sx-tabs');
 button('Refresh cache status',fsCacheControls,()=>void fsCacheManagerPaint());
 button('Clear display cache',fsCacheControls,()=>{fsClearWarDisplay();clearPageCache();void fsCacheStorage.flush().then(fsCacheManagerPaint);},'fs-settings-caution');
+// BEGIN SETTINGS OC CPR
 const fsCPRSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Organised crime CPR',fsCPRSettings);
 make('p','Share your own role CPR with the faction. No additional API key. Only rates reported within 24 hours are used for recruitment alerts and leadership placement recommendations.',fsCPRSettings,'sx-caption');
@@ -1657,6 +1659,7 @@ async function fsLoadCPR(body=null){
  }catch(e){if(current()){fsCPRPanel.replaceChildren();make('p',e.message||'CPR service unavailable.',fsCPRPanel,'sx-warn');button('Retry',fsCPRPanel,()=>void fsLoadCPR());}}
 }
 button('Manage my CPR',fsCPRSettings,()=>{if(fsUiAllowed('@settings')){void fsUiGo({key:'@settings',tab:fsCPRPanel.hidden?'cpr':'privacy'});return;}fsCPRPanel.hidden=!fsCPRPanel.hidden;if(!fsCPRPanel.hidden)void fsLoadCPR();else{fsCPRRequest++;fsCPRPanel.replaceChildren();}});
+// END SETTINGS OC CPR
 const fsDiscordSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Discord',fsDiscordSettings);
 make('p','Manage your own private reminders and optional public recognition.',fsDiscordSettings,'sx-caption');
