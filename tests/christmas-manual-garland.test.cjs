@@ -51,3 +51,31 @@ test('solution board shows target orientations as well as turn counts',()=>{
  assert.match(ui,/target orientation/);
  assert.match(src,/if\(!fsGarlandVerify\(tiles,ends,rotations\)\)/);
 });
+
+test('rotation instructions enumerate changed cells in row order and reject malformed data',()=>{
+ const start=src.indexOf('function fsGarlandRotationList('),end=src.indexOf('function renderChristmasGarland(',start);
+ const list=new Function(src.slice(start,end)+'return fsGarlandRotationList')();
+ const turns=Array(25).fill(0);turns[0]=1;turns[7]=2;turns[24]=3;
+ assert.deepEqual(list(turns),[{row:1,column:1,turns:1},{row:2,column:3,turns:2},{row:5,column:5,turns:3}]);
+ assert.deepEqual(list(Array(25).fill(0)),[]);
+ assert.deepEqual(list([1,2]),[]);
+ assert.deepEqual(list(Array(25).fill(4)),[]);
+ assert.deepEqual(list(Array(25).fill('1')),[]);
+});
+test('Garland shows input completeness, protects reset and invalidates closed results',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasGarland('),src.indexOf('// BEGIN CHRISTMAS VISUAL GAME AIDS'));
+ assert.ok(ui.includes("non-empty tiles | "));
+ assert.ok(ui.includes('Clear the entered Garland grid and endpoints?'));
+ assert.ok(ui.includes("if(!detail.open)invalidate()"));
+ assert.ok(ui.includes('fsGarlandRotationList(result.clicks)'));
+});
+test('Typocalypse snapshot is cleared by board mutations and visual aids have explicit scope legends',()=>{
+ const typo=src.slice(src.indexOf('function renderChristmasTypocalypse('),src.indexOf('function renderChristmasManualAssistant('));
+ assert.ok(typo.includes("observer.observe(board,{subtree:true,childList:true,attributes:true,characterData:true})"));
+ assert.ok(typo.includes("observer?.disconnect();observer=null"));
+ assert.ok(typo.includes('visible words | bottom of screen first'));
+ const visual=src.slice(src.indexOf('function renderChristmasVisualGames('),src.indexOf('function renderChristmasVisualGames(')+7000);
+ assert.ok(visual.includes('Contrast only - not prize identification'));
+ assert.ok(visual.includes('Visible labelled wreath images'));
+ assert.ok(visual.includes('Visible labelled Santa images'));
+});
