@@ -85,3 +85,26 @@ test('official faction and attack requests use the shared Torn cooldown and in-f
  assert.match(read,/fsTornPending\.set\(key,task\)/);
  assert.match(read,/finally\{if\(fsTornPending\.get\(key\)===task\)fsTornPending\.delete\(key\)\}/);
 });
+
+test('browser lock hard deadline ignores an abandoned request and late lock grant',async()=>{
+ const lock=new Function(section('async function fsTornBrowserLock(','function fsTornBrowserLocks(')+'return fsTornBrowserLock')();
+ let late,calls=0;
+ const locks={request(name,options,callback){late=callback;return new Promise(()=>{});}};
+ await assert.rejects(lock(locks,'budget',()=>{calls++;},5),e=>e.coordinationBusy===true&&e.retryDelayMs===2000);
+ await late();assert.equal(calls,0);
+ assert.equal(await lock({request(n,o,cb){return cb();}},'budget',()=>++calls,5),1);
+ await assert.rejects(lock({request(n,o,cb){return cb();}},'budget',()=>{throw Error('real failure');},5),/real failure/);
+});
+test('PDA lock recovery reserves normally and never bypasses cooldown or budget',async()=>{
+ const code=section('let fsPdaBudgetRecoveryUntil=','function staxxReserveTornNow(');
+ let attempts=0,guards=0,reservations=0,now=1000,blocked=false,limit=false;
+ const build=pda=>new Function('hasPdaKey','Date','fsTornGuard','staxxReserveTornNow','fsTornBrowserLocks','fsTornBrowserLock',code+'return staxxReserveTorn')(pda,{now:()=>now},()=>{guards++;if(blocked)throw Error('cooldown');},priority=>{reservations++;if(limit)throw Error('budget');return priority;},()=>null,async()=>{attempts++;throw Object.assign(Error('busy'),{coordinationBusy:true});});
+ const reserve=build(true);
+ assert.equal(await reserve(true),true);assert.equal(attempts,1);assert.equal(reservations,1);
+ assert.equal(await reserve(false),false);assert.equal(attempts,1);assert.equal(reservations,2);
+ blocked=true;await assert.rejects(reserve(true),/cooldown/);assert.equal(reservations,2);
+ blocked=false;limit=true;await assert.rejects(reserve(true),/budget/);assert.equal(reservations,3);
+ limit=false;now+=60001;await reserve(true);assert.equal(attempts,2);
+ await assert.rejects(build(false)(true),/busy/);assert.equal(attempts,3);
+ assert.ok(guards>=5);
+});
