@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -379,6 +379,25 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await signed.locator('[data-known=false]>span').count(),0);
     assert.deepEqual(await signed.locator('.fs-visual-line>strong').allTextContents(),['-25','Unknown']);
     assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Chart panel overflow');
+    // Flat navigation: four direct destinations plus More, and compact unboxed Home links.
+    await adaptive.setContent("<div id=\"factionstaxx-root\" data-open=\"true\"><main class=\"sx-panel\"><section class=\"fs-ui-workspace-host\"><nav class=\"fs-ui-nav\"><div class=\"fs-ui-nav-utility\"><button data-fs-nav-key=\"back\">Back</button><strong class=\"fs-ui-current-page\">Command Centre</strong><button data-fs-nav-key=\"notifications\" aria-label=\"Notifications\">Alerts</button></div><div class=\"fs-ui-tools fs-ui-main-destinations\" role=\"navigation\" aria-label=\"Main navigation\"><button aria-current=\"page\">Home</button><button>War</button><button>Activity</button><button>OC</button><button aria-label=\"All tools\">More</button></div></nav><nav class=\"fs-ui-related-strip\" hidden></nav><div class=\"fs-feature-body\"><button class=\"fs-ui-home-action fs-ui-home-action-flat\">Action Centre</button><div class=\"fs-ui-category-grid fs-ui-quick-list fs-ui-home-links\"><button class=\"fs-ui-direct-tool\">My training</button><button class=\"fs-ui-direct-tool\" hidden>Restricted</button></div></div></section></main></div>");
+    await adaptive.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}.sx-panel{width:100%;padding:8px}'+Object.values(styles).join('\n')});
+    const flat=adaptive.locator('.fs-ui-main-destinations'),flatPanel=adaptive.locator('.sx-panel');
+    for(const pixels of [320,360,390,720,1040]){
+     await flatPanel.evaluate((n,w)=>n.style.width=w+'px',pixels);
+     assert.equal(await flat.locator('button').count(),5);
+     assert.equal(await flat.locator('[aria-current=page]').innerText(),'Home');
+     assert.equal(await flat.evaluate(n=>getComputedStyle(n).flexDirection),pixels>=1040?'column':'row');
+     assert(await flat.locator('button').evaluateAll(nodes=>nodes.every(n=>n.getBoundingClientRect().height>=44&&getComputedStyle(n).borderRadius==='0px')));
+     assert.equal(await adaptive.locator('.fs-ui-home-links [hidden]').isVisible(),false);
+     assert.equal(await adaptive.locator('.fs-ui-home-links>button').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+     assert(await flatPanel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Flat navigation overflow at '+pixels);
+    }
+    // The directory retains links and group headings, without a card for each group.
+    await adaptive.locator('.fs-ui-nav').evaluate(n=>n.insertAdjacentHTML('beforeend','<section class="fs-ui-overlay"><div class="fs-ui-directory-grid fs-ui-flat-directory"><section class="fs-ui-directory-group"><h4>Events</h4><div class="fs-ui-directory-links"><button class="fs-ui-category-link">Christmas Town</button><button class="fs-ui-category-link" aria-current="page">Competitions</button></div></section></div></section>'));
+    assert.equal(await adaptive.locator('.fs-ui-flat-directory .fs-ui-directory-group').evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
+    assert.equal(await adaptive.locator('.fs-ui-flat-directory [aria-current=page]').innerText(),'Competitions');
+    assert(await adaptive.locator('.fs-ui-flat-directory button').evaluateAll(nodes=>nodes.every(n=>n.getBoundingClientRect().height>=44)));
     await adaptive.close();
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
    }finally{await context.close();}
