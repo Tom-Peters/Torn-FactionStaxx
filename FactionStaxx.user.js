@@ -3437,15 +3437,14 @@ function renderChristmasVisibleRadar(parent,fresh){
   window.removeEventListener('blur',lose);
   document.removeEventListener('visibilitychange',lose);
  };
- function outside(e){if(!card.contains(e.target))clear();}
+ function outside(e){if(!e.composedPath().includes(card))clear();}
  function lose(){clear();}
- const scan=button('Scan visible loot',card,(e)=>{
-  clear('No scan yet.');
-  // button() may not forward the native event; the click gate below is attached directly.
- });
+ const scan=make('button','Scan visible loot',card);scan.type='button';
  scan.style.minHeight='44px';
  // Capture a real user click on this specific control; never scan from timers or background events.
  scan.addEventListener('click',e=>{
+  if(!e.isTrusted)return;
+  clear('No scan yet.');
   if(!fsChristmasRadarAllowed(fresh(),fsChristmasDisplayMode()==='event',e.isTrusted)){output.textContent='Radar available only during the confirmed event on the active page.';return;}
   const map=document.querySelector('#christmastownroot .items-layer');
   if(!map){output.textContent='Map layout not recognised. No scan performed.';return;}
