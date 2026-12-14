@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.108
+// @version      0.7.109
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.109: Extract Discord settings without behavior changes.
 // Release 0.7.108: Extract organised crime CPR settings without behavior changes.
 // Release 0.7.107: Extract combat and FFScouter settings without behavior changes.
 // Release 0.7.106: Extract account connection status and key controls without behavior changes.
@@ -157,7 +158,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.108';
+const fsVersion='0.7.109';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1660,6 +1661,7 @@ async function fsLoadCPR(body=null){
 }
 button('Manage my CPR',fsCPRSettings,()=>{if(fsUiAllowed('@settings')){void fsUiGo({key:'@settings',tab:fsCPRPanel.hidden?'cpr':'privacy'});return;}fsCPRPanel.hidden=!fsCPRPanel.hidden;if(!fsCPRPanel.hidden)void fsLoadCPR();else{fsCPRRequest++;fsCPRPanel.replaceChildren();}});
 // END SETTINGS OC CPR
+// BEGIN SETTINGS DISCORD
 const fsDiscordSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Discord',fsDiscordSettings);
 make('p','Manage your own private reminders and optional public recognition.',fsDiscordSettings,'sx-caption');
@@ -1758,6 +1760,7 @@ async function fsLoadDiscordSettings(body=null){
  finally{fsDiscordBusy=false;}
 }
 const fsDiscordOpen=button('Manage Discord notifications',fsDiscordSettings,()=>{if(fsUiAllowed('@settings')){void fsUiGo({key:'@settings',tab:fsDiscordPanel.hidden?'discord':'notifications'});return;}fsDiscordPanel.hidden=!fsDiscordPanel.hidden;if(!fsDiscordPanel.hidden)void fsLoadDiscordSettings();else{fsDiscordRequest++;fsDiscordPanel.replaceChildren();}});
+// END SETTINGS DISCORD
 const fsSettingsNav=make('nav',null,identityBox,'fs-settings-jump');fsSettingsNav.setAttribute('aria-label','Settings sections');identityBox.insertBefore(fsSettingsNav,fsDisplaySettings);
 const fsSettingsNavigation=fsCreateNavigationComponents(document);fsSettingsNavigation.mount(fsSettingsNav);
 const fsSettingsNavLabel=make('p','Settings categories',null,'fs-settings-index-label');identityBox.insertBefore(fsSettingsNavLabel,fsSettingsNav);
