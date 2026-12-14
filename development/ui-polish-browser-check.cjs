@@ -35,6 +35,20 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await page.locator('#factionstaxx-root .sx-panel').waitFor({state:'visible'});
     assert.equal(await page.locator('#factionstaxx-root').count(),1);
     const settingsControl=page.locator('#factionstaxx-root .fs-settings-button');
+    // Verify the real settings layout on all three viewport sizes.
+    if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
+    const settings=page.locator('#fs-account-settings');
+    await settings.waitFor({state:'visible'});
+    assert.equal(await settings.locator('#fs-account-title').textContent(),'Settings');
+    const jump=settings.locator('.fs-settings-jump');
+    assert.equal(await jump.evaluate(n=>getComputedStyle(n).display),'grid');
+    assert.equal(await jump.getByRole('button',{name:'Dashboard',exact:true}).isVisible(),false);
+    const display=page.locator('#fs-motion-setting').locator('xpath=ancestor::section[1]');
+    assert.equal(await display.evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
+    assert.equal(await display.evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+    assert(await jump.getByRole('button',{name:'Display',exact:true}).evaluate(n=>n.getBoundingClientRect().height>=44));
+    await jump.getByRole('button',{name:'Display',exact:true}).click();
+    assert(await display.isVisible());
     // Verify the actual Display switch, persisted preference and CSS isolation.
     if(width===390){
      // Disconnected boot opens account settings automatically when no API key exists.
