@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
 const start=src.indexOf('// BEGIN CHRISTMAS VISIBLE LOOT RADAR'),end=src.indexOf('// END CHRISTMAS VISIBLE LOOT RADAR');
 assert.ok(start>=0&&end>start);
-const radar=new Function(src.slice(start,end)+'\nreturn {kind:fsChristmasVisibleLootKind,allowed:fsChristmasRadarAllowed,point:fsChristmasRadarPoint};')();
+const radar=new Function(src.slice(start,end)+'\nreturn {kind:fsChristmasVisibleLootKind,allowed:fsChristmasRadarAllowed,point:fsChristmasRadarPoint,npc:fsChristmasRadarNpcKind,region:fsChristmasRadarRegion};')();
 test('loot classifier recognises known chest and key types without inventing unknown tiers',()=>{
  assert.equal(radar.kind('/images/chests/1.gif'),'Gold chest');
  assert.equal(radar.kind('/images/chests/2.gif'),'Silver chest');
@@ -33,4 +33,28 @@ test('radar is a native overlay tool, not a new game transport',()=>{
  assert.doesNotMatch(section,/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest|setInterval)\s*\(/);
  assert.match(src,/fsChristmasRadarClear=renderChristmasVisibleRadar\(body,/);
  assert.match(src,/function closeChristmasManualOverlay\(\)\{fsChristmasRadarClear\?\.\(\)/);
+});
+
+test('historical Santa colour is provisional; other NPC markers remain generic',()=>{
+ assert.equal(radar.npc('#fa5b27'),'Possible Santa');
+ assert.equal(radar.npc('#FFFFFF'),'NPC');
+ assert.equal(radar.npc(null),'NPC');
+});
+test('screen guidance covers all nine regions and rejects invalid positions',()=>{
+ const labels=[['Upper left','Upper centre','Upper right'],['Left','Centre','Right'],['Lower left','Lower centre','Lower right']];
+ const arrows=[[0x2196,0x2191,0x2197],[0x2190,0x2022,0x2192],[0x2199,0x2193,0x2198]];
+ for(let y=0;y<3;y++)for(let x=0;x<3;x++)assert.deepEqual(radar.region({x:15+x*30,y:15+y*30},90,90),{label:labels[y][x],arrow:String.fromCharCode(arrows[y][x])});
+ assert.equal(radar.region({x:-1,y:10},90,90),null);
+ assert.equal(radar.region({x:1,y:10},0,90),null);
+ assert.equal(radar.region({x:NaN,y:10},90,90),null);
+});
+test('NPC scanning uses the same visible marker gate and clears on geometry changes',()=>{
+ const code=src.slice(src.indexOf('function renderChristmasVisibleRadar('),src.indexOf('function renderChristmasManualAssistant('));
+ assert.match(code,/town\.querySelectorAll\('\.ct-user\.npc'\)/);
+ assert.match(code,/visiblePoint\(marker,npc\)/);
+ assert.match(code,/window\.addEventListener\('resize',lose\)/);
+ assert.match(code,/window\.removeEventListener\('resize',lose\)/);
+ assert.match(code,/document\.removeEventListener\('scroll',lose,true\)/);
+ assert.match(code,/Player-relative direction, map coordinates and tile distance are not verified/);
+ assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
