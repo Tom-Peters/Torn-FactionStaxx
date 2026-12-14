@@ -1,0 +1,69 @@
+# FactionStaxx UI source architecture
+
+The installed artifact remains `FactionStaxx.user.js` (Torn PDA and Tampermonkey). This directory is canonical for the extracted UI region, not a second client. The rest of the existing userscript is still authoritative until explicitly extracted.
+
+## Current component pilot
+
+`design-system.js` contains switch rows, buttons, fields and disclosures used by Display and Combat / FFScouter Settings. `theme/tokens.css` contains the shared semantic colour, radius and touch-size variables. `components.css` contains the scoped component rules. The synchronizer inserts both stylesheets at the single `/* @fs-ui-css */` marker and checks exact generated parity. The stylesheet extraction preserves every byte of the existing candidate userscript, including rule order. CSS is currently scoped to Settings; it is not yet a site-wide style reset. Raw inline CSS must not contain backticks, backslashes or JavaScript interpolation until the generator supports safe escaping. The factories depend on the existing userscript DOM helpers. They must not own account state, keys, API calls, consent or permissions.
+
+Edit the canonical source, regenerate, then verify:
+
+```sh
+node development/sync-ui-design-system.cjs --write
+node development/sync-ui-design-system.cjs
+node --test development/ui-source-sync.test.cjs
+node --check FactionStaxx.user.js
+node --test tests/*.test.cjs
+```
+
+The existing responsive browser gate runs the source-sync tests as well. Never edit a generated block directly. Regeneration must not alter metadata or unrelated code. No remote runtime imports, external UI assets or new dependencies.
+
+## Proposed extraction order (issue #107)
+
+1. Complete Settings pilot and connected consent/permission tests; actual PDA acceptance.
+2. Extract shared header/back, SVG icons, navigation, status and feedback components.
+3. Move shared shell and dashboard to these primitives; remove obsolete selectors only after verified migration.
+4. Add charts, tables and reusable workspace patterns, then migrate War, Members, OC, Competitions, Reports, Christmas and administration.
+5. Independently extract API/cache and feature logic along tested boundaries. Preserve storage keys, startup ordering, native Torn geometry and CoreStaxx contracts.
+
+Use one canonical source per component. New features must reuse these primitives rather than add another skin. Distinguish source modularity from download size: the single distributable may not shrink until redundant styles and code are safely removed. Avoid a big-bang rewrite and do not change release metadata in a foundation-only pass.
+
+## Navigation candidate
+
+`components/navigation.js` provides a document-injected component factory for page headers, Back, named local SVG icons, navigation rows and semantic status. `navigation.css` uses the existing theme variables and only applies inside an explicitly mounted FactionStaxx panel. `theme/status.css` extends the theme for success and warning, pending consolidation. These files are bundled into the candidate userscript but not mounted by the live application: validate the Settings pilot first, then replace legacy navigation incrementally. The responsive browser gate runs the isolated fixture at 320, 360, 390, 768 and 1280 CSS pixels, with callback, scope, accessibility, status, and overflow checks. No API, permission or routing state is owned by these components.
+
+## Feedback and metrics candidate
+
+`components/feedback.js` and `feedback.css` provide static loading skeletons, empty, error and unavailable messages, optional caller-owned retry actions, and adaptive numeric metric grids. Verified zero is distinct from missing evidence. Stale readings keep their exact finite value with an explicit stale label. Missing evidence must have a null value and is rendered as an em dash, never an invented zero. The component takes state from its caller and cannot fetch, retry autonomously, change permissions or infer freshness. Static skeletons respect the global motion preference without additional animation logic. Isolated browser fixtures exercise all five viewport widths, keyboard activation, missing/stale/zero evidence, scope and overflow. Bundled into the candidate, with live mounting deferred until migration.
+
+## Chart candidate
+
+`components/charts.js` and `charts.css` provide static SVG line graphs and sparklines, CSS bars and comparisons with a common signed zero baseline, and target progress. Input rows explicitly carry verified, stale or missing evidence. Missing rows are null and never treated as zero; stale points are visually distinct and disconnected from verified trend segments. The line chart is an ordered, equally spaced categorical series, not a time-scaled plot: callers must provide the complete ordered periods, including missing periods, and must not imply equal elapsed time for irregular samples. Exact readings and evidence labels are accessible in a keyboard-operable disclosure; bars and progress expose readings as text. Visual progress is capped at the target, but the exact over-target reading remains visible. Inputs are bounded to 250 readings and finite values within safe numeric magnitude; callers must handle larger series explicitly rather than silently truncate. No network calls, runtime dependencies, interpolation across gaps, or animation. Browser fixtures cover signed bars, zero/missing/stale values, gaps, single readings, empty series, over-target progress, native scope, keyboard access and overflow at five widths. Bundled into the candidate, with live mounting deferred pending Settings acceptance.
+
+## Table candidate
+
+`components/tables.js` and `tables.css` provide semantic tables, local search over declared visible columns, an optional exact filter on a declared text column, stable ascending/descending sorting (missing always last), pagination, row evidence labels and keyboard-accessible contained horizontal scrolling. Inputs are bounded to 20 columns, 5000 rows and 100 rows per page; each visible cell must have explicit typed evidence. No network, background filtering, or independent permission logic. Callers must prefilter authorized rows and clear them immediately on access revocation. Replacing rows copies only declared cells, preserves search and sort, resets pagination and restores the selected filter by value; malformed replacement data clears prior rows before throwing. This is a generic candidate, not a replacement for native live war-row rendering, availability-first logic, or native timers. Tests exercise stable ties, signed/zero/missing/stale evidence, pagination, sorting, search/filter interaction, text-only rendering, hidden fields, replacement and responsive containment. Bundled into the candidate; live integration pending Settings acceptance.
+
+## Adaptive layout candidate
+
+`layouts/adaptive.js` and `layouts/adaptive.css` provide a shared shell with header, navigation and workspace slots, plus dashboard grids and full-width sections. Breakpoints are based on the actual FactionStaxx container, not the browser viewport: compact navigation by default, two dashboard columns at 640 CSS px, sidebar at 900 px and optional third dashboard column at 1120 px. Engines without container queries retain the compact layout. One DOM tree preserves input values and existing component instances across resizing; the shell does not own routes, history, visibility decisions or permissions. Existing navigation primitives are composed rather than duplicated. Browser fixtures exercise six viewport widths, a narrowed overlay inside each, keyboard activation, hidden rows, state retention, native isolation and overflow. Candidate only: integrating with the existing overlay sizing, real navigation and Settings pilot is a separate validated step.
+
+## Unified candidate build
+
+The explicit ordered manifest in `development/ui-workspace-bundle.cjs` now compiles navigation, feedback, charts, tables and layouts into the existing generated UI region of the candidate userscript, with a separate idempotent `fsDsInstallWorkspaceStyles(doc)` helper. Factories and styles are bundled; Settings navigation is the first scoped runtime consumer. This is deliberate until connected Settings and physical PDA acceptance. No new runtime requests, dependencies, permission checks or routing. All component browser fixtures execute the exact bundled region rather than independent source copies. Source parity and fail-closed module drift tests remain mandatory. The production branch and metadata are unchanged; generated artifact size may grow temporarily until migrated legacy code is removed.
+
+### Torn PDA source compatibility
+
+All bundled JavaScript must use ASCII source with explicit Unicode escapes inside strings. CSS is serialized into an ASCII JavaScript literal, preserving its evaluated text. The build rejects literal non-ASCII JavaScript rather than guessing its syntactic context; existing PDA normalization and full baseline regressions remain mandatory. Workspace activation is blocked until those checks pass.
+
+## First workspace activation: Settings category navigation
+
+The six Settings category rows now use the generated navigation factory and named local SVG icons. The Settings navigation index and category header are scoped runtime consumers; other workspace components remain unchanged. The existing route callbacks, category state, account recovery, section visibility and access guards remain owned by the original Settings code. Five obsolete Settings-only child-markup selectors were removed. The existing outer Settings layout CSS is retained pending computed-style/device acceptance. Browser fixtures check the exact live candidate rows, icon counts, scope, responsive overflow and existing navigation behavior. Production release still requires full regression and connected/physical PDA acceptance.
+
+## Settings category header migration
+
+The category heading and back control now share the same generated navigation header factory, with an explicit h3 heading level and accessible Back to all settings label. The existing route and focus callbacks, hidden states, account recovery and request invalidation stay unchanged. Four obsolete legacy category-header/back selectors are removed. The top Settings title/version/Done row is deliberately retained for the next pass. The browser gate checks the actual generated header, hidden state, touch size and containment, with existing category navigation checks retained.
+
+## Rolling production delivery (owner instruction, 14 December 2026)
+
+Each cohesive, independently testable extraction or migration is a patch release on main after the full PR regression, source parity and relevant browser gates pass. Bump both userscript version markers for each installed-script release. Physical Torn PDA testing follows publication and remains explicitly unverified until the owner confirms it. Preserve rollback to the last known-good main commit; never publish a failing candidate, silently change consent or access behavior, or advance broad migrations on unresolved regressions. Start each next pass from current main; do not accumulate parallel overlapping candidates. Connected permission/consent validation remains required before changing those behaviors.

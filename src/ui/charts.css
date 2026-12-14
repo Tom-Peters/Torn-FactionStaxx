@@ -1,0 +1,24 @@
+/* Opt-in charts use the shared semantic theme. No animations. */
+#factionstaxx-root .sx-panel .fs-ds-charts {min-width:0;color:var(--fs-ds-text)}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart {margin:0 0 12px!important;padding:12px;min-width:0;border:1px solid var(--fs-ds-border);border-radius:var(--fs-ds-control-radius);background:var(--fs-ds-surface);overflow-wrap:anywhere}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-title {font-size:15px;font-weight:700;color:var(--fs-ds-text)!important}
+#factionstaxx-root .sx-panel .fs-ds-charts :is(.fs-ds-chart-description,.fs-ds-chart-empty) {font-size:12px;line-height:1.4;color:var(--fs-ds-muted)!important;margin:6px 0}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-trend {display:block;width:100%;height:auto;max-width:100%;margin:8px 0}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-axis {stroke:var(--fs-ds-border);stroke-width:1}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-segment {stroke:var(--fs-ds-accent);stroke-width:2;stroke-linecap:round}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-point {fill:var(--fs-ds-accent)}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-point[data-evidence=stale] {fill:var(--fs-ds-surface);stroke:var(--fs-ds-warning);stroke-width:2}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-values>summary {min-height:var(--fs-ds-touch);cursor:pointer;align-content:center;color:var(--fs-ds-accent)!important}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-values>summary:focus-visible {outline:2px solid var(--fs-ds-accent);outline-offset:-2px}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-value-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--fs-ds-border)}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-value-row dd {margin:0;text-align:right}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-bar-row {margin:10px 0}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-bar-copy {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:12px}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-bar-copy>* {min-width:0;overflow-wrap:anywhere}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-track {height:10px;background:var(--fs-ds-raised);position:relative;overflow:hidden;border-radius:4px;margin-top:6px}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-fill {position:absolute;top:0;bottom:0;background:var(--fs-ds-accent);animation:none!important}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-baseline {position:absolute;top:0;bottom:0;width:1px;background:var(--fs-ds-muted);z-index:1}
+#factionstaxx-root .sx-panel .fs-ds-charts [data-evidence=stale] .fs-ds-chart-fill {background:var(--fs-ds-warning)}
+#factionstaxx-root .sx-panel .fs-ds-charts [data-evidence=stale] :is(.fs-ds-chart-bar-copy>span,.fs-ds-chart-progress-value) {color:var(--fs-ds-warning)}
+#factionstaxx-root .sx-panel .fs-ds-charts [data-evidence=missing] :is(.fs-ds-chart-bar-copy>span,.fs-ds-chart-progress-value) {color:var(--fs-ds-muted)}
+#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart [hidden] {display:none!important}

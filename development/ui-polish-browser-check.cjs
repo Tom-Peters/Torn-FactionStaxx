@@ -4,6 +4,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require('playwright');
+require('./sync-ui-design-system.cjs');
+require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'ui-source-sync.test.cjs')],{stdio:'inherit'});
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
 const styles={};
 for(const m of src.matchAll(/(fsUiSkin|fsUiBeta\d+Style|fsUiTypography)\.textContent\s*(\+?=)\s*("(?:\\.|[^"\\])*")/g)){
@@ -20,6 +22,11 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{
+  await require('./ui-navigation-browser-check.cjs')(browser);
+  await require('./ui-feedback-browser-check.cjs')(browser);
+  await require('./ui-charts-browser-check.cjs')(browser);
+  await require('./ui-tables-browser-check.cjs')(browser);
+  await require('./ui-layout-browser-check.cjs')(browser);
   for(const width of [320,390,1280]){
    const context=await browser.newContext({viewport:{width,height:850},isMobile:width<720,hasTouch:width<720});
    try{
@@ -34,6 +41,9 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await page.locator('#factionstaxx-root .sx-launch').click();
     await page.locator('#factionstaxx-root .sx-panel').waitFor({state:'visible'});
     assert.equal(await page.locator('#factionstaxx-root').count(),1);
+    assert.equal(await page.locator('#fs-workspace-component-styles').count(),1,'Settings activates shared workspace styles once');
+    assert.equal(await page.locator('#factionstaxx-root .fs-ds-navigation').count(),2,'Only Settings index and category header opt into workspace components');
+    assert.equal(await page.locator('#factionstaxx-root :is(.fs-ds-feedback,.fs-ds-charts,.fs-ds-tables,.fs-ds-layout-host)').count(),0,'Other workspace components remain dormant');
     const settingsControl=page.locator('#factionstaxx-root .fs-settings-button');
     // Verify the real settings layout on all three viewport sizes.
     if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
@@ -42,14 +52,26 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await settings.locator('#fs-account-title').textContent(),'Settings');
     const jump=settings.locator('.fs-settings-jump');
     const allSettings=settings.getByRole('button',{name:'Back to all settings',exact:true});
+    const sharedHeader=settings.locator('.fs-settings-category-header');
+    assert.equal(await sharedHeader.locator('.fs-ds-page-header').count(),1);
+    assert.equal(await sharedHeader.locator('h3.fs-ds-page-title').count(),1);
+    assert.equal(await allSettings.locator('svg[aria-hidden=true]').count(),1);
+    assert.equal(await allSettings.evaluate(n=>n.getBoundingClientRect().height>=44),true);
     assert.equal(await jump.isVisible(),false,'Disconnected boot stays on account recovery');
     assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),true);
     assert.equal(await settings.getAttribute('data-fs-settings-category'),'account');
     await allSettings.click();
     assert.equal(await jump.evaluate(n=>getComputedStyle(n).display),'grid');
     assert.equal(await jump.getByRole('button').count(),6);
-    assert.equal(await jump.locator('button>svg[aria-hidden=true]').count(),6);
+    assert.equal(await jump.locator('button.fs-ds-nav-row').count(),6);
+    assert.equal(await jump.locator('button>svg[aria-hidden=true]').count(),12);
+    assert.equal(await jump.locator('button>.fs-ds-nav-chevron').count(),6);
+    assert.equal(await jump.locator('button>.fs-ds-nav-copy').count(),6);
+    assert.equal(await jump.locator('.fs-settings-category-copy,.fs-settings-category-arrow').count(),0);
+    assert.equal(await jump.locator('button.fs-ds-nav-row').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+    assert.equal(await jump.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
     assert.equal(await allSettings.isVisible(),false);
+    assert.equal(await sharedHeader.isVisible(),false);
     assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),false);
     const choose=async name=>{
       if(!await jump.isVisible())await allSettings.click();
@@ -57,6 +79,8 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
       assert.equal(await jump.isVisible(),false);
       assert.equal(await allSettings.isVisible(),true);
       assert.equal(await settings.locator('.fs-settings-category-heading').textContent(),name);
+      assert.equal(await sharedHeader.isVisible(),true);
+      assert.equal(await sharedHeader.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
     };
     const display=page.locator('#fs-motion-setting').locator('xpath=ancestor::section[1]');
     assert.equal(await display.evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
@@ -71,6 +95,20 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await settings.getByText('Dashboard preferences',{exact:true}).isVisible(),false);
     assert.equal(await settings.locator('details.fs-member-detail').evaluate(n=>n.hidden),true,'Dashboard preferences must fail closed before verification');
     const motionSwitch=page.locator('#fs-motion-setting');
+    assert.equal(await page.locator('#fs-design-system').count(),1);
+    assert.equal(await motionSwitch.evaluate(n=>n.parentElement.dataset.fsUi),'switch-row');
+    const ffSwitch=settings.locator('input[role=switch][aria-label=FFScouter]');
+    assert.equal(await ffSwitch.count(),1);
+    assert.equal(await ffSwitch.isVisible(),false,'Disconnected combat remains gated');
+    const ffField=settings.locator('input[data-fs-ui=field][type=password]');
+    assert.equal(await ffField.count(),1);
+    assert.equal(await ffField.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(36, 35, 43)');
+    const ffSave=settings.locator('button[data-fs-ui=button][data-fs-tone=primary]');
+    assert.equal(await ffSave.count(),1);
+    assert.equal(await ffSave.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(114, 84, 181)');
+    const ffHelp=settings.locator('details[data-fs-ui=disclosure]');
+    assert.equal(await ffHelp.evaluate(n=>n.open),false);
+    assert.equal(await ffHelp.getByText('FFScouter data policy',{exact:true}).count(),1);
     assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).width),'44px');
     assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).height),'26px');
     assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(114, 84, 181)');

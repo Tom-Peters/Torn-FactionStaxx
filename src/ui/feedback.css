@@ -1,0 +1,24 @@
+/* Feedback is opt-in; skeletons are static regardless of motion preference. */
+#factionstaxx-root .sx-panel .fs-ds-feedback {min-width:0;color:var(--fs-ds-text)}
+#factionstaxx-root .sx-panel .fs-ds-feedback [hidden] {display:none!important}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state {padding:14px 0;border-bottom:1px solid var(--fs-ds-border);min-width:0;overflow-wrap:anywhere}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-title {font-size:15px;color:var(--fs-ds-text)!important}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-copy {display:block;font-size:12px;line-height:1.45;color:var(--fs-ds-muted)!important;margin:4px 0 0;overflow-wrap:anywhere}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state[data-state=error] .fs-ds-state-title {color:var(--fs-ds-danger)!important}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state[data-state=unavailable] .fs-ds-state-title {color:var(--fs-ds-warning)!important}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-skeleton {display:grid;gap:8px;margin-top:14px}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-skeleton-line {display:block;height:12px;background:var(--fs-ds-raised);border-radius:var(--fs-ds-control-radius);animation:none!important}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-skeleton-line:nth-child(even) {width:72%}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-action {box-sizing:border-box;min-height:var(--fs-ds-touch)!important;max-width:100%;height:auto!important;background:var(--fs-ds-raised)!important;color:var(--fs-ds-text)!important;border:1px solid var(--fs-ds-border)!important;border-radius:var(--fs-ds-control-radius)!important;box-shadow:none!important;padding:8px 12px!important;margin-top:10px;white-space:normal!important;overflow-wrap:anywhere}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-action:focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:2px}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));gap:8px;min-width:0}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric {min-width:0;background:var(--fs-ds-surface);border:1px solid var(--fs-ds-border);border-radius:var(--fs-ds-control-radius);padding:12px;overflow-wrap:anywhere}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-label {font-size:12px;color:var(--fs-ds-muted)}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-reading {display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;margin:6px 0;min-width:0}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-value {font-size:clamp(20px,5vw,28px);line-height:1.15;font-variant-numeric:tabular-nums;color:var(--fs-ds-text)!important;min-width:0}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-unit {font-size:12px;color:var(--fs-ds-muted)}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-evidence {font-size:11px;color:var(--fs-ds-muted)}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric[data-evidence=verified] .fs-ds-metric-evidence {color:var(--fs-ds-success)}
+#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric[data-evidence=stale] .fs-ds-metric-evidence {color:var(--fs-ds-warning)}
+
+#factionstaxx-root .sx-panel .fs-ds-feedback :is(.fs-ds-skeleton,.fs-ds-metric-grid,.fs-ds-metric-reading,.fs-ds-skeleton-line,.fs-ds-state-copy)[hidden] {display:none!important}

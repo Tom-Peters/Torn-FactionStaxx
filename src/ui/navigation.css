@@ -1,0 +1,22 @@
+/* Opt-in navigation components. Consume canonical theme tokens. */
+#factionstaxx-root .sx-panel .fs-ds-navigation {min-width:0;color:var(--fs-ds-text)}
+#factionstaxx-root .sx-panel .fs-ds-navigation [hidden] {display:none!important}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-page-header {display:flex;align-items:center;gap:10px;padding:8px 0 14px;border-bottom:1px solid var(--fs-ds-border);min-width:0}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-copy {display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere;text-align:left}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-page-title {font-size:clamp(20px,4vw,26px)!important;line-height:1.25!important;margin:0!important;padding:0!important;border:0!important;color:var(--fs-ds-text)!important}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-description {font-size:12px;color:var(--fs-ds-muted)!important;margin:0;line-height:1.4;white-space:normal}
+#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row) {box-sizing:border-box;display:flex!important;align-items:center;gap:12px;min-height:var(--fs-ds-touch)!important;height:auto!important;min-width:0;max-width:100%;background:transparent!important;color:var(--fs-ds-text)!important;box-shadow:none!important;border:0!important;cursor:pointer;white-space:normal!important}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-back {width:44px;flex:0 0 44px;justify-content:center;padding:8px!important;border-radius:var(--fs-ds-control-radius)!important}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-row {width:100%;min-height:60px!important;text-align:left;border-bottom:1px solid var(--fs-ds-border)!important;border-radius:0!important;padding:10px 4px!important}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-row[aria-current=page] {background:var(--fs-ds-raised)!important}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-icon {width:22px;height:22px;flex:0 0 22px;color:var(--fs-ds-accent)}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-chevron {color:var(--fs-ds-muted)}
+#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row):focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:-2px}
+#factionstaxx-root .sx-panel .fs-ds-navigation button:disabled {opacity:.5;cursor:not-allowed}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status {display:inline-block;max-width:100%;box-sizing:border-box;padding:4px 8px;border-radius:var(--fs-ds-control-radius);background:var(--fs-ds-raised);color:var(--fs-ds-muted);overflow-wrap:anywhere;white-space:normal}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=success] {color:var(--fs-ds-success)}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=warning] {color:var(--fs-ds-warning)}
+#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=error] {color:var(--fs-ds-danger)}
+
+/* Hidden must win over the component's important flex display. */
+#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row)[hidden] {display:none!important}
