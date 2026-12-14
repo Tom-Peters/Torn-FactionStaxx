@@ -41,7 +41,9 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await page.locator('#factionstaxx-root .sx-launch').click();
     await page.locator('#factionstaxx-root .sx-panel').waitFor({state:'visible'});
     assert.equal(await page.locator('#factionstaxx-root').count(),1);
-    assert.equal(await page.locator('#fs-workspace-component-styles').count(),0,'Bundled workspace styles must remain dormant in the live candidate');
+    assert.equal(await page.locator('#fs-workspace-component-styles').count(),1,'Settings activates shared workspace styles once');
+    assert.equal(await page.locator('#factionstaxx-root .fs-ds-navigation').count(),1,'Only Settings navigation opts into workspace components');
+    assert.equal(await page.locator('#factionstaxx-root :is(.fs-ds-feedback,.fs-ds-charts,.fs-ds-tables,.fs-ds-layout-host)').count(),0,'Other workspace components remain dormant');
     const settingsControl=page.locator('#factionstaxx-root .fs-settings-button');
     // Verify the real settings layout on all three viewport sizes.
     if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
@@ -56,7 +58,13 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await allSettings.click();
     assert.equal(await jump.evaluate(n=>getComputedStyle(n).display),'grid');
     assert.equal(await jump.getByRole('button').count(),6);
-    assert.equal(await jump.locator('button>svg[aria-hidden=true]').count(),6);
+    assert.equal(await jump.locator('button.fs-ds-nav-row').count(),6);
+    assert.equal(await jump.locator('button>svg[aria-hidden=true]').count(),12);
+    assert.equal(await jump.locator('button>.fs-ds-nav-chevron').count(),6);
+    assert.equal(await jump.locator('button>.fs-ds-nav-copy').count(),6);
+    assert.equal(await jump.locator('.fs-settings-category-copy,.fs-settings-category-arrow').count(),0);
+    assert.equal(await jump.locator('button.fs-ds-nav-row').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+    assert.equal(await jump.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
     assert.equal(await allSettings.isVisible(),false);
     assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),false);
     const choose=async name=>{

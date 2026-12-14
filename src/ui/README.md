@@ -55,3 +55,7 @@ The explicit ordered manifest in `development/ui-workspace-bundle.cjs` now compi
 ### Torn PDA source compatibility
 
 All bundled JavaScript must use ASCII source with explicit Unicode escapes inside strings. CSS is serialized into an ASCII JavaScript literal, preserving its evaluated text. The build rejects literal non-ASCII JavaScript rather than guessing its syntactic context; existing PDA normalization and full baseline regressions remain mandatory. Workspace activation is blocked until those checks pass.
+
+## First workspace activation: Settings category navigation
+
+The six Settings category rows now use the generated navigation factory and named local SVG icons. Only the existing Settings navigation element is mounted into the shared navigation scope; the header/back control and other workspace components remain unchanged. The existing route callbacks, category state, account recovery, section visibility and access guards remain owned by the original Settings code. Five obsolete Settings-only child-markup selectors were removed. The existing outer Settings layout CSS is retained pending computed-style/device acceptance. Browser fixtures check the exact live candidate rows, icon counts, scope, responsive overflow and existing navigation behavior. Production release still requires full regression and connected/physical PDA acceptance.
