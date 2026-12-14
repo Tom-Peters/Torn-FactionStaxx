@@ -4581,15 +4581,19 @@ function renderChristmasOverlayDailyControls(parent,host,body){
   try{localStorage.setItem(prefix+':daily',JSON.stringify(next));}catch{note.textContent='Unable to save on this device.';return;}
   note.textContent='Saved locally. Existing sharing preference applies.';fsEventScheduleSync(member,year);paint();fsChristmasPaintOverlayStatus();
  }
- parent.addEventListener('toggle',()=>{if(current()){paint();drawLoot();}});
+ parent.dataset.ctOverlayControlsDay=fsCtDay();
+ const redraw=()=>{if(current()){parent.dataset.ctOverlayControlsDay=fsCtDay();paint();drawLoot();}};
+ parent.addEventListener('toggle',redraw);parent.addEventListener('fs:ct-overlay-day-change',redraw);
 }
 function syncChristmasManualOverlay(){
  const allowed=fsChristmasOverlayCurrent();
  if(!allowed){closeChristmasManualOverlay();return}
+ const scope=String(verified?.id)+':'+fsSeasonalContext().event.year;
+ if(fsChristmasOverlay?.isConnected&&fsChristmasOverlay.dataset.ctOverlayScope!==scope)closeChristmasManualOverlay();
  if(fsChristmasOverlay?.isConnected){fsChristmasPaintOverlayStatus();}
  if(fsChristmasOverlay?.isConnected)return;
  closeChristmasManualOverlay();
- const host=make('aside',null,root);fsChristmasOverlay=host;
+ const host=make('aside',null,root);fsChristmasOverlay=host;host.dataset.ctOverlayScope=scope;
  host.id='fs-christmas-manual-overlay';host.style.cssText='position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));width:min(390px,calc(100vw - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right))));pointer-events:none;z-index:4';
  const body=make('section',null,host,'sx-card');fsChristmasOverlayPanel=body;body.hidden=true;body.setAttribute('aria-label','Christmas Town manual tools');body.id='fs-ct-overlay-body';body.style.cssText='pointer-events:auto;max-height:min(42vh,320px);max-height:min(42dvh,320px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;min-width:0;border:1px solid #477e70;border-radius:14px;background:var(--sx-card,#10263a);margin-bottom:4px;padding:8px;box-shadow:0 4px 20px #000a';
  const toggle=button('CT tools',host,e=>{
@@ -4646,6 +4650,7 @@ function fsChristmasPaintOverlayStatus(){
  const event=fsChristmasDisplayMode()==='event',p=event?fsChristmasStatusProgress():null;
  const label=body.hidden?'CT tools'+(p?' | '+p.done+'/8':''):'Close CT tools';if(toggle.textContent!==label)toggle.textContent=label;
  const daily=body.querySelector('[data-ct-overlay-daily]');if(!daily)return;daily.hidden=!p;
+ if(p&&!body.hidden&&daily.open&&daily.dataset.ctOverlayControlsDay!==fsCtDay())daily.dispatchEvent(new Event('fs:ct-overlay-day-change'));
  if(p){const progress=daily.querySelector('[data-ct-overlay-progress]'),next=daily.querySelector('[data-ct-overlay-next]'),bar=daily.querySelector('[data-ct-overlay-bar]');const text=p.done+'/8 daily rewards | Routes & journal';if(progress.textContent!==text)progress.textContent=text;if(next.textContent!==p.next)next.textContent=p.next;if(bar&&bar.value!==p.done)bar.value=p.done;}
 }
 function closeChristmasManualOverlay(){fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;if(fsChristmasOverlay){fsChristmasOverlay.remove();fsChristmasOverlay=null;fsChristmasOverlayToggle=null;fsChristmasOverlayPanel=null;}}
