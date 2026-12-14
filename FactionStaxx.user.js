@@ -4447,6 +4447,25 @@ function fsCtRewardEstimate(annotations,snapshot,now){
  }
  return {value:priced?value:null,priced,unknown,coupons:couponRecords?coupons:null,bucks:buckRecords?bucks:null,couponRecords,buckRecords,records,excluded,at:current?snapshot.at:null};
 }
+function fsCtRewardBreakdown(rows,manual,snapshot,now){
+ if(!Array.isArray(rows)||!manual||typeof manual!=='object'||Array.isArray(manual))return null;
+ const groups=new Map(),seen=new Set();
+ for(const row of rows){
+  if(typeof row?.id!=='string'||seen.has(row.id)||typeof row.details?.title!=='string')return null;
+  seen.add(row.id);
+  const reviewed=Object.hasOwn(manual,row.id),entry=reviewed?fsCtRewardAnnotation(manual[row.id]):null;
+  if(reviewed&&!entry)return null;
+  const kind=entry?.kind??fsCtActivityKind(row.details.title);
+  if(!groups.has(kind))groups.set(kind,{activities:0,reviewed:0,entries:Object.create(null)});
+  const g=groups.get(kind);g.activities++;
+  if(entry){g.reviewed++;g.entries[row.id]=entry;}
+ }
+ if(Object.keys(manual).some(id=>!seen.has(id)))return null;
+ return fsCtRewardKinds.filter(([key])=>groups.has(key)).map(([key,label])=>{
+  const g=groups.get(key),e=fsCtRewardEstimate(g.entries,snapshot,now);
+  return {kind:key,label,activities:g.activities,reviewed:g.reviewed,value:e.value,priced:e.priced,unknown:e.unknown,coupons:e.coupons,bucks:e.bucks,couponRecords:e.couponRecords,buckRecords:e.buckRecords,eligible:e.records,excluded:['shop','unknown','key','collection'].includes(key)};
+ });
+}
 function fsCtRewardCoverage(rows,manual){
  if(!Array.isArray(rows)||!manual||typeof manual!=='object')return null;
  const entries=rows.filter(row=>Object.hasOwn(manual,row.id)).map(row=>manual[row.id]);
@@ -4503,6 +4522,9 @@ function renderChristmasRewardEvidence(parent,fresh){
  for(const [key,label] of [['all','All activity categories'],['unannotated','Needs manual review'],['annotated','Manually reviewed'],...fsCtRewardKinds]){const option=make('option',label,filter);option.value=key;}
  const estimates=make('section',null,card,'sx-card');make('strong','Personal reward estimates (manual)',estimates);
  const totals=make('p',null,estimates,'sx-caption'),coverage=make('p',null,estimates,'sx-caption'),priceStatus=make('p',null,estimates,'sx-caption');
+ const breakdown=make('details',null,estimates);make('summary','Rewards by activity type (manual)',breakdown);
+ make('p','Categories are suggested until reviewed. Only annotated items with fresh shared prices contribute to estimated item value. Never add these totals to the session journal: the same loot may appear in both. Coupons and Bucks are separate from item value.',breakdown,'sx-caption');
+ const breakdownRows=make('div',null,breakdown);
  let snapshot=null,pricePending=false,editing=null;
  const editor=make('details',null,card);editor.hidden=true;make('summary','Record item rewards for selected activity',editor);
  const selected=make('p',null,editor,'sx-caption');
@@ -4570,6 +4592,26 @@ function renderChristmasRewardEvidence(parent,fresh){
   if(e.at)make('span',' | Price observation: '+new Date(e.at).toISOString().replace('T',' ').slice(0,19)+' TCT',totals);
   const c=fsCtRewardCoverage(rows,manual);
   coverage.textContent=c?c.annotated+' / '+c.activities+' imported activities manually reviewed | '+c.remaining+' awaiting review. Item lines recorded: '+c.items+' / '+c.eligible+' eligible annotations | Coupon counts known: '+c.coupons+' / '+c.eligible+' | Bucks counts known: '+c.bucks+' / '+c.eligible+'. Partial self-reported totals only; blank item lists do not establish zero rewards or complete event coverage.':'Manual coverage unavailable.';
+  const groups=fsCtRewardBreakdown(rows,manual,snapshot,Date.now());
+  breakdownRows.replaceChildren();
+  if(!groups?.length)make('p',groups?'No imported activities.':'Activity breakdown unavailable.',breakdownRows,'sx-caption');
+  const max=Math.max(1,...(groups||[]).map(g=>g.value??0));
+  for(const g of groups||[]){
+   const line=make('div',null,breakdownRows,'sx-card');make('strong',g.label,line);
+   make('p',g.reviewed+' / '+g.activities+' activities reviewed'+(g.reviewed<g.activities?' | Partial review':''),line,'sx-caption');
+   if(g.excluded)make('small','Excluded from earnings estimates',line);
+   else{
+    const label=g.value===null?'Estimated item value unknown':'Partial estimated item value: $'+g.value.toLocaleString('en-GB');
+    make('strong',label,line);
+    if(g.value!==null){
+     const track=make('div',null,line);track.style.cssText='height:8px;border-radius:6px;overflow:hidden;background:var(--sx-action);margin:4px 0';track.setAttribute('role','img');track.setAttribute('aria-label',g.label+' | '+label);
+     make('div',null,track).style.cssText='height:100%;border-radius:6px;background:#4ade80;width:'+Math.min(100,g.value/max*100)+'%';
+    }
+    make('p',g.priced+' priced / '+g.unknown+' unpriced item lines',line,'sx-caption');
+    make('small','Coupons: '+(g.coupons??'Unknown')+' ('+g.couponRecords+'/'+g.eligible+' known) | Bucks: '+(g.bucks??'Unknown')+' ('+g.buckRecords+'/'+g.eligible+' known)',line,'sx-caption');
+   }
+   button('View '+g.label+' activities',line,()=>{if(fresh()){filter.value=g.kind;page=0;draw();list.scrollIntoView({block:'nearest'});}}).style.cssText='min-height:44px;white-space:normal';
+  }
   const shown=(rows||[]).filter(r=>filter.value==='all'||(filter.value==='unannotated'?manual!==null&&!Object.hasOwn(manual,r.id):filter.value==='annotated'?manual!==null&&Object.hasOwn(manual,r.id):(manual?.[r.id]?.kind??fsCtActivityKind(r.details.title))===filter.value));
   if(!shown.length)make('p',manual===null&&['annotated','unannotated'].includes(filter.value)?'Manual review status unavailable.':'No activities match this filter.',list,'sx-caption');
   if(shown.length){
