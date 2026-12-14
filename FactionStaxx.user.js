@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.98
+// @version      0.7.99
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.99: Personal event calendar using the existing Torn key, with local cached event timings.
 // Release 0.7.98: Increase Christmas snowfall size and density each TCT day until the event opens.
 // Release 0.7.97: Extend optional Christmas snowfall to the FactionStaxx header, status bar and workspace.
 // Release 0.7.96: Add foreground-only Christmas radar and individually configurable manual word, garland, typing and visual game aids.
@@ -148,7 +149,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.98';
+const fsVersion='0.7.99';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -839,6 +840,7 @@ function paintStatusBar(){
  if(!statusBarAllowed()||!barEnabled()){if(!barHost.hidden)hideBar();return}
  if(barHost.hidden||document.hidden)return;
  syncChristmasFestive();
+ if(fsPersonalCalendarCanRead())void fsRefreshPersonalCalendar();
  const now=Date.now(),phase=verified?.war?.phase||'unknown',reset=tctResetAt(now);
  const mode=warMode(verified?.war,now),eventMode=fsChristmasDisplayMode(now),otherEvent=fsOtherActiveEvent(now);fsStatusLayoutPhase(mode,eventMode==='event'||otherEvent?'event':phase);fsSyncStatusShortcuts();if(['preparing','stacking','war'].includes(mode)){paintWarBar(mode,now);fsRememberStatusLayout(now);return}
  restoreNormalBar();
@@ -872,11 +874,11 @@ function paintStatusBar(){
   barValues.objectives.style.color=p.complete?'#4ade80':'#fbbf24';barData.classList.remove('fs-no-objectives');
   barHint.textContent=(p.complete?'Daily rewards recorded | ':'Next: ')+p.next;
  }else if(otherEvent){
-  barText.textContent='Event Time';barText.style.color='#a7f3d0';barPlan.textContent=otherEvent.name+' | '+fsEventDateLabel(otherEvent);barPlan.style.color='#fbbf24';
+  barText.textContent='Event Time';barText.style.color='#a7f3d0';barPlan.textContent=otherEvent.name+' | '+fsPersonalEventTiming(otherEvent,now);barPlan.style.color='#fbbf24';
   setWarBarCell('objectives','Daily objectives','Paused');barValues.objectives.style.color='#a7f3d0';barData.classList.remove('fs-no-objectives');barHint.textContent='Normal training targets paused. Check your event details in Torn.';
  }else if(eventMode==='preview'){
   const context=fsSeasonalContext(now);
-  barHint.textContent='Christmas Town | '+fsSeasonalTiming(context)+(barHint.textContent?' | '+barHint.textContent:'');
+  barHint.textContent='Christmas Town | '+fsChristmasPersonalCountdown(context)+(barHint.textContent?' | '+barHint.textContent:'');
  }
  fsRememberStatusLayout(now);
 }
@@ -2477,6 +2479,8 @@ function fsEventDateLabel(e){
  return new Date(e.startAt).toISOString().slice(0,10)+' to '+new Date(e.endAt-1).toISOString().slice(0,10)+' TCT';
 }
 function fsChristmasIndividualTiming(context){
+ const api=fsPersonalChristmasOpening(context.now,context.event);
+ if(api)return context.now<api.at?warTime(api.at,context.now)+' to '+api.label+' | '+fsPersonalCalendarClock(api.at):context.now<api.closes?warTime(api.closes,context.now)+' to '+(api.basis==='fixed'?'fixed closing':'estimated personal closing'):'Personal calendar window has ended';
  const personal=fsChristmasPersonalRead(verified.id,context.event.year);
  return personal?fsChristmasPersonalText(personal,context.now):'Check your personal event times in Torn';
 }
@@ -2486,6 +2490,151 @@ const fsSeasonalObjectives=Object.freeze([
  {id:'review-ornaments',label:'Review owned ornaments and speed upgrades'},
  {id:'plan-sessions',label:'Plan daily Christmas Town sessions'}
 ]);
+// BEGIN PERSONAL TORN CALENDAR MODEL
+function fsPersonalCalendarMinutes(raw){
+ if(typeof raw!=='string')return null;
+ const m=/^([01]\d|2[0-3]):([0-5]\d)(?: TCT)?$/.exec(raw.trim());
+ return m?Number(m[1])*60+Number(m[2]):null;
+}
+function fsPersonalCalendarRows(body,now){
+ const c=body?.calendar;
+ if(!Array.isArray(c?.events)||c.competitions!==undefined&&!Array.isArray(c.competitions))return null;
+ const source=[...c.events.map(row=>({row,kind:'event'})),...(c.competitions??[]).map(row=>({row,kind:'competition'}))];
+ if(source.length>500)return null;
+ const rows=[],seen=new Set();
+ for(const {row,kind} of source){
+  if(typeof row?.title!=='string'||!row.title.trim()||row.title.length>120||!Number.isSafeInteger(row.start)||!Number.isSafeInteger(row.end)||row.start<=0||row.end<=row.start)continue;
+  const start=row.start*1000,end=row.end*1000;
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end<now-366*86400000||start>now+730*86400000)continue;
+  const fixed=typeof row.fixed_start_time==='boolean'?row.fixed_start_time:null;
+  const id=kind+'|'+row.title+'|'+start+'|'+end;
+  if(seen.has(id))continue;seen.add(id);
+  rows.push({kind,title:row.title,start,end,fixed});
+ }
+ return rows.sort((a,b)=>a.start-b.start||a.title.localeCompare(b.title));
+}
+function fsPersonalCalendarProject(row,minutes){
+ if(!row||!Number.isSafeInteger(row.start)||!Number.isSafeInteger(row.end)||row.end<=row.start)return null;
+ if(row.fixed===true)return {...row,opens:row.start,closes:row.end,basis:'fixed'};
+ if(row.fixed!==false||!Number.isInteger(minutes)||minutes<0||minutes>=1440)return {...row,opens:null,closes:null,basis:'unknown'};
+ const day=86400000,at=n=>Math.floor(n/day)*day+minutes*60000;
+ const short=row.end-row.start<day;
+ const opens=at(row.start)-(short?day:0),closes=at(row.end)+(short?day:0);
+ if(closes<=opens)return {...row,opens:null,closes:null,basis:'unknown'};
+ return {...row,opens,closes,basis:short?'short-estimate':'personal-estimate'};
+}
+function fsPersonalCalendarRecord(raw,member,now){
+ if(!raw||raw.v!==1||raw.member!==member||!Number.isSafeInteger(raw.at)||raw.at>now||now-raw.at>7*86400000||!Number.isInteger(raw.minutes)||raw.minutes<0||raw.minutes>=1440||!Array.isArray(raw.rows)||raw.rows.length>500)return null;
+ const rows=[];
+ for(const r of raw.rows){
+  if(!r||!['event','competition'].includes(r.kind)||typeof r.title!=='string'||!r.title.trim()||r.title.length>120||!Number.isSafeInteger(r.start)||!Number.isSafeInteger(r.end)||r.end<=r.start||![true,false,null].includes(r.fixed))return null;
+  if(r.start<now-366*86400000||r.end>now+732*86400000)continue;
+  rows.push({kind:r.kind,title:r.title,start:r.start,end:r.end,fixed:r.fixed});
+ }
+ return {v:1,member,at:raw.at,minutes:raw.minutes,rows};
+}
+function fsPersonalCalendarClock(at){return new Date(at).toISOString().slice(0,16).replace('T',' ')+' TCT';}
+function fsPersonalCalendarChristmas(record,event,now){
+ if(!record||now-record.at>=86400000||!event||!Number.isInteger(event.year))return null;
+ const rows=record.rows.filter(r=>r.kind==='event'||r.kind==='competition').filter(r=>/^christmas town$/i.test(r.title.trim())&&r.start>=Date.UTC(event.year,11,1)&&r.start<Date.UTC(event.year+1,0,1));
+ if(rows.length!==1)return null;
+ const p=fsPersonalCalendarProject(rows[0],record.minutes);
+ if(!p||p.opens===null||p.basis==='short-estimate')return null;
+ if(event.confirmed===true&&Math.floor(event.startMs/86400000)!==Math.floor(rows[0].start/86400000))return null;
+ return {at:p.opens,closes:p.closes,label:p.basis==='fixed'?'fixed opening':'estimated personal opening',basis:p.basis};
+}
+// END PERSONAL TORN CALENDAR MODEL
+let fsPersonalCalendarMemo=null,fsPersonalCalendarPending=null,fsPersonalCalendarLastAttempt=null;
+function fsPersonalCalendarKey(member){return 'factionstaxx-personal-calendar-v1:'+member;}
+function fsPersonalCalendarRead(now=Date.now()){
+ const member=identity?.id;
+ if(!fsCombatAllowed()||!allowedFeature('personal')||!Number.isSafeInteger(member))return null;
+ if(fsPersonalCalendarMemo?.member!==member){let raw=null;try{raw=JSON.parse(localStorage.getItem(fsPersonalCalendarKey(member))||'null')}catch{}fsPersonalCalendarMemo={member,record:fsPersonalCalendarRecord(raw,member,now)};}
+ const record=fsPersonalCalendarMemo.record;
+ return record&&record.at<=now&&now-record.at<=7*86400000?record:null;
+}
+function fsPersonalChristmasOpening(now,event){return fsPersonalCalendarChristmas(fsPersonalCalendarRead(now),event,now);}
+function fsPersonalEventTiming(e,now=Date.now()){
+ const record=fsPersonalCalendarRead(now);
+ if(!record||now-record.at>=86400000)return fsEventDateLabel(e);
+ const day=86400000,rows=record.rows.filter(r=>r.title.trim().toLowerCase()===e.name.trim().toLowerCase()&&Math.abs(r.start-e.startAt)<=day);
+ if(rows.length!==1)return fsEventDateLabel(e);
+ const p=fsPersonalCalendarProject(rows[0],record.minutes);
+ if(!p||p.opens===null)return fsEventDateLabel(e);
+ const prefix=p.basis==='fixed'?'':'Est. personal ';
+ return now<p.opens?prefix+'opens in '+warTime(p.opens,now):now<p.closes?prefix+'closes in '+warTime(p.closes,now):prefix+'window ended';
+}
+function fsChristmasPersonalCountdown(context){
+ return fsPersonalChristmasOpening(context.now,context.event)||fsChristmasPersonalRead(verified?.id,context.event.year)?fsChristmasIndividualTiming(context):fsSeasonalTiming(context);
+}
+function fsPersonalCalendarCanRead(){
+ return fsCombatAllowed()&&allowedFeature('personal')&&validApiKey(PDA_KEY)&&!warWorkspaceActive()&&!document.hidden&&document.hasFocus();
+}
+async function fsRefreshPersonalCalendar(manual=false){
+ if(!fsPersonalCalendarCanRead())return null;
+ const member=identity.id,now=Date.now(),old=fsPersonalCalendarRead(now),auth=session.token,epoch=connectionEpoch,key=PDA_KEY;
+ if(!manual&&old&&now-old.at<86400000)return old;
+ if(fsPersonalCalendarPending)return fsPersonalCalendarPending.member===member?fsPersonalCalendarPending.task:null;
+ const throttle=manual?60000:900000;
+ let last=fsPersonalCalendarLastAttempt?.member===member?fsPersonalCalendarLastAttempt.at:0;
+ if(last&&now-last<throttle)return old;
+ try{const stored=Number(localStorage.getItem(fsPersonalCalendarKey(member)+':attempt'));if(Number.isFinite(stored)&&stored<=now)last=Math.max(last,stored);}catch{}
+ if(last&&now-last<throttle){fsPersonalCalendarLastAttempt={member,at:last};return old;}
+ fsPersonalCalendarLastAttempt={member,at:now};try{localStorage.setItem(fsPersonalCalendarKey(member)+':attempt',String(now))}catch{}
+ const live=()=>fsPersonalCalendarCanRead()&&identity?.id===member&&session?.token===auth&&connectionEpoch===epoch&&PDA_KEY===key;
+ const task=(async()=>{
+  try{
+   const owner=await fsReadTornUrl('https://api.torn.com/v2/user/basic',key);
+   if(!live()||owner?.profile?.id!==member)return null;
+   const personal=await fsReadTornUrl('https://api.torn.com/v2/user/calendar',key,true);
+   if(!live())return null;
+   const minutes=fsPersonalCalendarMinutes(personal?.calendar?.start_time);
+   if(minutes===null)return null;
+   const calendar=await fsReadTornUrl('https://api.torn.com/v2/torn/calendar',key,true);
+   if(!live())return null;
+   const at=Date.now(),rows=fsPersonalCalendarRows(calendar,at);
+   if(!rows)return null;
+   const record=fsPersonalCalendarRecord({v:1,member,at,minutes,rows},member,at);
+   if(!record)return null;
+   fsPersonalCalendarMemo={member,record};
+   try{localStorage.setItem(fsPersonalCalendarKey(member),JSON.stringify(record))}catch{}
+   syncChristmasFestive();
+   return record;
+  }catch{return null;}
+ })();
+ fsPersonalCalendarPending={member,task};
+ try{return await task;}finally{if(fsPersonalCalendarPending?.task===task)fsPersonalCalendarPending=null;}
+}
+function renderPersonalTornCalendar(parent,fresh){
+ if(!allowedFeature('personal'))return;
+ const member=identity?.id,box=make('details',null,parent,'sx-card fs-personal-calendar');
+ make('summary','My Torn event calendar',box);
+ const status=make('p',null,box,'sx-caption fs-personal-calendar-status');status.setAttribute('role','status');
+ const list=make('div',null,box,'fs-personal-calendar-list');
+ const current=()=>fresh()&&identity?.id===member&&box.isConnected&&allowedFeature('personal');
+ function draw(){
+  if(!current())return;
+  const now=Date.now(),record=fsPersonalCalendarRead(now);
+  list.replaceChildren();
+  if(!record){status.textContent='Personal calendar not loaded. Uses your existing Torn key.';return;}
+  const stale=now-record.at>=86400000,slot=String(Math.floor(record.minutes/60)).padStart(2,'0')+':'+String(record.minutes%60).padStart(2,'0');
+  status.textContent='Your start time: '+slot+' TCT | '+(stale?'Stale - ':'')+'Read '+fsPersonalCalendarClock(record.at);
+  const rows=record.rows.map(r=>fsPersonalCalendarProject(r,record.minutes)).filter(r=>r&&(r.closes??r.end)>now).sort((a,b)=>(a.opens??a.start)-(b.opens??b.start));
+  if(!rows.length)make('p','No upcoming calendar entries in this reading.',list,'sx-caption');
+  for(const row of rows){
+   const line=make('div',null,list,'sx-card fs-personal-calendar-row');
+   const heading=make('div',null,line,'fs-personal-calendar-heading');make('strong',row.title,heading);make('span',row.kind==='competition'?'Competition':'Event',heading,'fs-personal-calendar-kind');
+   const times=make('div',null,line,'fs-personal-calendar-times');
+   const timing=(label,at)=>{const cell=make('div',null,times);make('small',label,cell,'sx-caption');make('span',fsPersonalCalendarClock(at),cell);};
+   if(row.opens===null)timing('Calendar date',row.start);else{timing('Opens',row.opens);timing('Closes',row.closes);}
+   make('small',row.basis==='fixed'?'Fixed calendar time':row.basis==='short-estimate'?'Estimated short event window - verify in Torn':row.basis==='personal-estimate'?'Calculated personal time - verify in Torn':'Personal timing unavailable - start-time rule unknown',line,'sx-caption fs-personal-calendar-basis');
+  }
+ }
+ const refresh=button('Refresh my calendar',box,async e=>{if(!e.isTrusted||!current())return;refresh.disabled=true;status.textContent='Reading your calendar...';try{const r=await fsRefreshPersonalCalendar(true);if(current()){draw();if(!r)status.textContent+=' | Refresh unavailable or throttled.';}}finally{if(current())refresh.disabled=false;}});
+ refresh.classList.add('fs-personal-calendar-refresh');
+ box.addEventListener('toggle',()=>{if(box.open&&current()){draw();void fsRefreshPersonalCalendar().then(()=>{if(current())draw()});}});
+ draw();if(current()&&fsPersonalCalendarCanRead())void fsRefreshPersonalCalendar().then(()=>{if(current()&&box.open)draw()});
+}
 function fsSeasonalContext(now=Date.now()){
  const year=new Date(now).getUTCFullYear();
  const prior=fsSeasonalEngine.christmasTown(year-1,fsOfficialChristmasWindow(year-1));
@@ -2586,7 +2735,10 @@ function fsChristmasSnowScale(intensity){
 function syncChristmasFestive(){
  const day=fsChristmasFestiveDay(Date.now(),allowedFeature('seasonal'),fsChristmasFestiveDisabled());
  const enabled=!!day&&fsChristmasSnowEnabled();
- const now=Date.now(),intensity=enabled?fsChristmasSnowIntensity(now,fsSeasonalContext(now).event):0;
+ const now=Date.now(),event=enabled?fsSeasonalContext(now).event:null,personal=event?fsPersonalChristmasOpening(now,event):null;
+ const manual=event&&!personal?fsChristmasPersonalRead(verified?.id,event.year):null;
+ const snowEvent=personal?{...event,startMs:personal.at,confirmed:true}:manual?{...event,startMs:manual.startAt,confirmed:true}:event;
+ const intensity=enabled?fsChristmasSnowIntensity(now,snowEvent):0;
  const scale=fsChristmasSnowScale(intensity);
  for(const node of [root,barHost]){
   node.toggleAttribute('data-ct-snow',enabled);
@@ -5629,7 +5781,7 @@ function renderChristmasPersonalWindow(parent,member,year,fresh){
  const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year&&box.isConnected;
  const saved=fsChristmasPersonalRead(member,year);
  const status=make('div',fsChristmasPersonalText(saved),summary,'sx-caption');status.dataset.ctPersonalWindow=String(year);
- make('p','Enter your own opening and closing from Torn. Manual countdown only; does not unlock rewards, prove eligibility or confirm official dates.',box,'sx-caption');
+ make('p','Manual fallback when the personal API calendar is unavailable; does not unlock rewards, prove eligibility or confirm official dates.',box,'sx-caption');
  const fields=make('div',null,box,'sx-grid');
  const field=(label,value)=>{const l=make('label',label,fields,'sx-field'),i=make('input',null,l);i.type='datetime-local';i.value=value||'';return i};
  const start=field('Your opening (TCT)',saved?.start),end=field('Your closing (TCT)',saved?.end);
@@ -5638,9 +5790,9 @@ function renderChristmasPersonalWindow(parent,member,year,fresh){
   if(!current())return;
   const next=fsChristmasPersonalWindow({year,start:start.value,end:end.value},year);
   if(!next){notice.textContent='Enter valid December-season UTC times with closing after opening.';return}
-  try{localStorage.setItem(key,JSON.stringify(next));status.textContent=fsChristmasPersonalText(next);notice.textContent=fsEventAutoEnabled(member,year)?'Saved locally; automatic sharing queued.':'Saved on this device only.';fsEventScheduleSync(member,year)}catch{notice.textContent='Could not save personal times.'}
+  try{localStorage.setItem(key,JSON.stringify(next));status.textContent=fsChristmasPersonalText(next);syncChristmasFestive();notice.textContent=fsEventAutoEnabled(member,year)?'Saved locally; automatic sharing queued.':'Saved on this device only.';fsEventScheduleSync(member,year)}catch{notice.textContent='Could not save personal times.'}
  },'sx-primary');
- button('Clear personal times',box,()=>{if(!current())return;try{localStorage.removeItem(key);start.value=end.value='';status.textContent=fsChristmasPersonalText(null);notice.textContent='Cleared.';fsEventScheduleSync(member,year)}catch{notice.textContent='Could not clear personal times.'}});
+ button('Clear personal times',box,()=>{if(!current())return;try{localStorage.removeItem(key);start.value=end.value='';status.textContent=fsChristmasPersonalText(null);syncChristmasFestive();notice.textContent='Cleared.';fsEventScheduleSync(member,year)}catch{notice.textContent='Could not clear personal times.'}});
  const guide=make('a','Torn calendar help',box);guide.href='https://wiki.torn.com/wiki/Calendar';guide.target='_blank';guide.rel='noopener noreferrer';
 }
 // BEGIN CHRISTMAS BACKUP
@@ -5956,9 +6108,10 @@ function renderSeasonalPreparation(parent,fresh){
  const host=make('section',null,parent,'fs-christmas-workspace');host.dataset.ctWorkspaceYear=String(year);host.dataset.ctWorkspacePhase=context.phase;host.dataset.ctWorkspaceDay=fsCtDay();
  const hero=make('div',null,host,'sx-card fs-seasonal-hero');hero.style.cssText='border:1px solid #477e70;border-radius:12px;padding:12px;margin:0 0 8px';
  make('h3','Christmas Town '+year,hero).style.cssText='margin:0;color:#a7f3d0';
- const timer=make('strong',fsSeasonalTiming(context),hero,'sx-number');timer.dataset.seasonalTiming='1';
+ const timer=make('strong',fsChristmasPersonalCountdown(context),hero,'sx-number');timer.dataset.seasonalTiming='1';
  make('p',context.event.confirmed?'Confirmed general event calendar (TCT).':'Provisional calendar: 19-31 December TCT.',hero,'sx-caption');
  renderChristmasPersonalWindow(hero,member,year,fresh);
+ renderPersonalTornCalendar(hero,fresh);
  const nav=fsSubnav(host,'Christmas Town sections');nav.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:6px;min-width:0;padding-bottom:4px';
  const body=make('div',null,host,'fs-workspace-surface');
  let selected=null;const views=new Map();
@@ -6081,7 +6234,7 @@ function tickSeasonalWorkspace(){
   const daily=featureBody.querySelector('[data-ct-daily-day]');if(daily&&daily.dataset.ctDailyDay!==fsCtDay())daily.dispatchEvent(new Event('fs:ct-day-change'));
   const personal=featureBody.querySelector('[data-ct-personal-window]');if(personal){const year=Number(personal.dataset.ctPersonalWindow),text=fsChristmasPersonalText(fsChristmasPersonalRead(verified.id,year));if(personal.textContent!==text)personal.textContent=text;}
   const status=featureBody.querySelector('[data-seasonal-timing]');
-  if(status){const text=fsSeasonalTiming(fsSeasonalContext());if(status.textContent!==text)status.textContent=text;}
+  if(status){const text=fsChristmasPersonalCountdown(fsSeasonalContext());if(status.textContent!==text)status.textContent=text;}
  }
 }
 const featureDefs=[
@@ -7474,7 +7627,7 @@ function fsUiPhaseTiming(w=verified?.war,now=Date.now()){
  const mode=warMode(w,now);
  if((mode==='preparing'||mode==='stacking')&&Number.isFinite(w.startAt))return w.startAt>now?'War starts in '+warTime(w.startAt,now):'Scheduled start passed; awaiting verified phase';
  if(mode==='war')return 'Active ranked war'+(w.opponentName?' / '+w.opponentName:'');
- const eventMode=fsChristmasDisplayMode(now,w),other=fsOtherActiveEvent(now,w);if(eventMode==='event')return 'Christmas Town | '+fsChristmasIndividualTiming(fsSeasonalContext(now));if(other)return other.name+' | '+fsEventDateLabel(other);if(eventMode==='preview')return 'Christmas Town | '+fsSeasonalTiming(fsSeasonalContext(now))+' | Normal faction plan remains in effect';
+ const eventMode=fsChristmasDisplayMode(now,w),other=fsOtherActiveEvent(now,w);if(eventMode==='event')return 'Christmas Town | '+fsChristmasIndividualTiming(fsSeasonalContext(now));if(other)return other.name+' | '+fsPersonalEventTiming(other,now);if(eventMode==='preview')return 'Christmas Town | '+fsChristmasPersonalCountdown(fsSeasonalContext(now))+' | Normal faction plan remains in effect';
  return phaseCountdown(w?.next,now)||'No scheduled phase change verified';
 }
 function fsUiTickPhase(){
@@ -7502,7 +7655,8 @@ function fsUiDrawHome(){
  const actionText=make('span',null,action);make('strong','Action Centre',actionText);make('small','Outstanding tasks, verification and reminders',actionText);make('span','Open',action,'fs-ui-home-action-open');
  action.setAttribute('aria-label','Open Action Centre');
 
- // Show only already captured, permission-verified priorities; no new requests from Home.
+ renderPersonalTornCalendar(featureBody,()=>fsUiValid()&&fsUiRoute?.key==='@home');
+ // Show only already captured, permission-verified priorities; calendar reads use their own bounded lifecycle.
  const briefing=fsUiBriefingRows();
  if(briefing.length){
   make('h3','Faction briefing',featureBody,'fs-ui-home-section');
@@ -18839,6 +18993,7 @@ fsUiTypography.textContent+="\n/* UI polish pass 15: competitions and seasonal p
 fsUiTypography.textContent+="\n/* UI polish pass 16: settings, administration and notification centre (#107). */\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-settings-section {background:var(--fs-polish-surface,#19191f)!important;border:1px solid var(--fs-polish-border,#3c3945)!important;border-radius:12px!important;padding:14px!important;margin:10px 0!important;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-settings-section>h3 {margin:0 0 10px!important;letter-spacing:-.015em}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-setting-row {min-height:52px;padding:9px 0!important;gap:12px!important;align-items:center;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-setting-row .fs-pref-copy {min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-settings-section :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {max-width:100%;min-height:44px;box-sizing:border-box;border-radius:8px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-account .fs-settings-section button {min-height:44px;white-space:normal;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-admin-block {background:var(--fs-polish-surface,#19191f)!important;border:1px solid var(--fs-polish-border,#3c3945)!important;border-radius:12px!important;padding:14px!important;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-admin-block>h3 {margin:0 0 10px!important;letter-spacing:-.015em}\n#factionstaxx-root[data-open=true] .sx-panel .fs-admin-block .sx-field {min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-admin-block .sx-primary {min-height:44px;white-space:normal}\n#factionstaxx-root[data-open=true] .sx-panel .fs-notification-list {display:grid;gap:10px;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-notification-summary {display:grid;gap:5px;padding:13px;background:linear-gradient(115deg,#30243f,#19191f);border:1px solid #514361;border-radius:12px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-notification-summary>strong {font-size:clamp(18px,4vw,23px);line-height:1.3;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-notification-card {background:#19191f!important;border:1px solid #3c3945!important;border-radius:12px!important;padding:13px!important;min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-notification-card[data-read=false] {border-left:3px solid #a78bfa!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-notification-card[data-priority=true] {border-left:3px solid #fbbf24!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-notification-card>strong {font-size:16px;line-height:1.35}\n#factionstaxx-root[data-open=true] .sx-panel .fs-notification-card .fs-notification-meta {font-size:12px;line-height:1.4;margin:4px 0 8px}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-notification-card,.fs-notification-actions) button {min-height:44px!important;white-space:normal;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-notification-actions {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-notification-empty {padding:16px;border:1px dashed #514b60;border-radius:10px;text-align:center}\n";
 fsUiTypography.textContent+="\n/* UI polish pass 17: data tables, search and filters, workspace overlays. Preserve native war geometry and report exports. */\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-table-scroll {background:#19191f!important;border:1px solid #3c3945!important;border-radius:10px!important;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:#625773 #19191f}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) {font-variant-numeric:tabular-nums}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) thead th {background:#2a2634!important;border-bottom-color:#51465f!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) tbody tr:nth-child(odd)>td {background:#19191f!important;border-bottom-color:#3c3945!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) tbody tr:nth-child(even)>td {background:#24212c!important;border-bottom-color:#3c3945!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) :is(td,th):first-child {box-shadow:1px 0 0 #51465f}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) th[aria-sort]:not([aria-sort=none]) button {background:#322744!important;border-color:#a88cf2!important;color:#e3d7ff!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) th button {min-height:44px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-filter-panel {background:#19191f!important;border-color:#3c3945!important;border-radius:12px!important;padding:12px!important;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-feature-body,.fs-ui-overlay) .fs-search-control>input {min-height:44px!important;background:#19191f!important;border:1px solid #51465f!important;border-radius:9px!important;box-sizing:border-box}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-feature-body,.fs-ui-overlay) .fs-search-control>button {min-height:44px!important;border-radius:9px!important}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-feature-body,.fs-ui-overlay) .fs-search-control>button[hidden] {display:none!important}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-feature-body,.fs-ui-overlay) .fs-search-control>.fs-control-icon {color:#cbbaff}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-filter-panel,.fs-filter-fields,.fs-filter-tools,.fs-history-toolbar,.fs-oc-filter-bar,.fs-review-filters) :is(select,input:not([type=checkbox]):not([type=radio])) {min-height:44px!important;background:#19191f!important;border-color:#51465f!important;border-radius:9px;max-width:100%;box-sizing:border-box}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-filter-tools,.fs-oc-filter-bar,.fs-review-filters) button {min-height:44px!important;white-space:normal;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body :is(.fs-filter-tools,.fs-oc-filter-bar,.fs-review-filters) button[aria-pressed=true] {border-color:#a88cf2!important;background:#322744!important;color:#f4eeff!important}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-feature-body,.fs-ui-overlay) :is(.fs-search-control input,.fs-filter-panel select,.fs-filter-panel input):focus-visible {outline:2px solid #cbbaff;outline-offset:1px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-nav .fs-ui-overlay>.fs-ui-overlay-head {gap:12px!important;padding:9px 0 12px!important;border-bottom:1px solid #51465f;margin-bottom:12px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-nav .fs-ui-overlay>.fs-ui-overlay-head>strong {font-size:clamp(19px,4vw,25px)!important;line-height:1.25;letter-spacing:-.02em;min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-nav .fs-ui-overlay>.fs-ui-overlay-head>button {min-height:44px!important;flex:none;border-radius:9px!important}\n";
 fsUiTypography.textContent+="\n/* UI polish pass 18: embedded status bar and launcher. Colour and type only; preserve live layout, timers and festive themes. */\n#factionstaxx-root:not([data-ct-festive])>.sx-launch {background:#322744!important;border-color:#a88cf2!important;color:#f4eeff!important;box-shadow:0 2px 10px #17121c66;letter-spacing:.035em;font-weight:800}\n#factionstaxx-root>.sx-launch:focus-visible {outline:2px solid #e3d7ff!important;outline-offset:2px}\n#factionstaxx-root:not([data-ct-festive])>.sx-launch[aria-expanded=true] {background:#4a3865!important;border-color:#cbbaff!important}\n#factionstaxx-status-host:not([data-ct-festive]):not([data-ct-snow]) .sx-bar {background:#19191f!important;border-color:#494153!important}\n#factionstaxx-status-host .fs-top-cell {border-color:#494153;box-shadow:none;font-variant-numeric:tabular-nums}\n#factionstaxx-status-host .fs-top-phase {letter-spacing:-.015em}\n#factionstaxx-status-host :is(.fs-top-value,.fs-war-numbers,.fs-war-lead) {font-variant-numeric:tabular-nums;letter-spacing:0}\n#factionstaxx-status-host .fs-combat-controls>button[aria-pressed=true] {background:#322744!important;border-color:#a88cf2!important;color:#f4eeff!important}\n#factionstaxx-status-host .fs-combat-controls>button[aria-pressed=false] {background:#24232b!important;border-color:#514b60!important;color:#d8d3e2!important}\n#factionstaxx-status-host .fs-combat-controls>.fs-travel-jump:not([aria-pressed]) {background:#19362d;border-color:#477e70;color:#bbf7d0}\n#factionstaxx-status-host .fs-war-comp-rank:not([data-rank=first]) {background:#30273e;border-color:#7561aa;color:#e3d7ff}\n#factionstaxx-status-host .fs-war-comp-rank[data-rank=first] {background:#4f3d19;border-color:#eab64c;color:#ffe08a}\n#factionstaxx-status-host :is(.fs-top-cell,.fs-war-comp-rank,.fs-combat-controls>button):focus-visible {outline:2px solid #cbbaff!important;outline-offset:1px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-feature-body .fs-table-scroll :is(.fs-history-table,.fs-roster-table,.fs-scout-table):not(.fs-report-table) th button {display:inline-flex!important;align-items:center;box-sizing:border-box!important;height:44px!important;min-height:44px!important;max-height:none!important}\n";
+fsUiTypography.textContent+="\n/* Personal event calendar: responsive graphite presentation, no event logic changes. */\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar{min-width:0;border:1px solid var(--fs-polish-border,#3c3945)!important;border-radius:12px!important;background:var(--fs-polish-surface,#19191f)!important;padding:10px 12px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar>summary{font-weight:750;line-height:1.4;color:var(--fs-type-title,#f4f1fa);cursor:pointer;padding:8px 0;min-height:40px;box-sizing:border-box}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar>summary:focus-visible{outline:2px solid var(--fs-polish-accent,#cbbaff);outline-offset:2px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar-status{line-height:1.5;overflow-wrap:anywhere;margin:3px 0 10px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar-list{display:grid;gap:7px;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar-row{min-width:0;padding:9px 10px!important;margin:0!important;border-radius:9px!important;background:var(--fs-polish-raised,#24232b)!important;border:1px solid var(--fs-polish-border,#3c3945)!important;box-shadow:none!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar-heading>strong{font-size:14px;overflow-wrap:anywhere;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar-kind{font-size:11px;color:var(--fs-type-muted,#bdb7cb)}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:5px 12px;margin:8px 0;min-width:0}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar-times>div{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar-times>div>span{font-size:12px;color:var(--fs-type-body,#e2ddea)}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar-basis{display:block;line-height:1.45;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-personal-calendar-refresh{min-height:44px!important;width:100%;margin-top:8px!important;white-space:normal!important}\n";
 fsUiTypography.textContent+="\n/* UI polish pass 19: shared workspace finishing surfaces and typography. Preserve evidence, semantic colours and native layouts. */\n#factionstaxx-root[data-open=true] .sx-panel .fs-workspace-toolbar {border-bottom-color:var(--fs-polish-border,#3c3945)!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-workspace-toolbar>h3,#factionstaxx-root[data-open=true] .sx-panel .fs-workspace-toolbar>strong,#factionstaxx-root[data-open=true] .sx-panel .fs-section-heading>strong {color:var(--fs-type-title,#f5f3fa)!important;letter-spacing:-.02em!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-toolbar-actions button:not([data-state]):not([aria-pressed]) {border-radius:8px;white-space:normal;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-empty:not([data-state]):not(.fs-workspace-error) {background:var(--fs-polish-surface,#19191f)!important;border:1px dashed var(--fs-polish-border,#3c3945)!important;border-radius:12px!important;padding:16px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-empty:not([data-state]):not(.fs-workspace-error) .fs-empty-heading {color:var(--fs-type-title,#f5f3fa)!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-empty:not([data-state]):not(.fs-workspace-error) .fs-empty-heading svg {color:var(--fs-polish-accent,#cbbaff)}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-status:not([data-state=error]) {background:var(--fs-polish-surface,#19191f)!important;border-color:var(--fs-polish-border,#3c3945)!important;border-radius:12px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ui-status .sx-caption {line-height:1.45;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-sharing-notice:not([hidden]) {background:#24212c!important;border-color:#51465f!important;border-radius:10px!important;padding:10px!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-sharing-notice button {min-height:44px!important;white-space:normal}\n#factionstaxx-root[data-open=true] .sx-panel .fs-sharing-notice[hidden] {display:none!important}\n#factionstaxx-root[data-open=true] .sx-panel .fs-reliability-notice {line-height:1.45;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel .fs-compact-context>.sx-caption {line-height:1.45;overflow-wrap:anywhere}\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-ui-status,.fs-empty,.fs-sharing-notice) button:focus-visible {outline:2px solid #cbbaff;outline-offset:1px}\n";
 // BEGIN CHRISTMAS COMPACT POLISH
 fsUiTypography.textContent+=`/* Compact Christmas command centre and foreground companion. */
