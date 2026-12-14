@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.95
+// @version      0.7.96
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.96: Add foreground-only, manual Christmas visible-loot radar preview.
 // Release 0.7.95: Prefer shared public gym, education, ranked-war and blood-log references.
 // Release 0.7.94: Surface shared medical collection diagnostics and validate stock evidence.
 // Release 0.7.93: Add shared FFScouter collection diagnostics to leadership API health.
@@ -145,7 +146,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.95';
+const fsVersion='0.7.96';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -3401,6 +3402,79 @@ function fsChristmasOverlayAllowed(path,visible,focused,verifiedSeason,mainPanel
  return path==='/christmas_town.php'&&visible===true&&focused===true&&verifiedSeason===true&&mainPanelOpen===false;
 }
 // END CHRISTMAS MANUAL ASSISTANT
+// BEGIN CHRISTMAS VISIBLE LOOT RADAR
+// Explicit foreground scan of already rendered, unobscured map items. No response interception or gameplay requests.
+function fsChristmasVisibleLootKind(path){
+ if(typeof path!=='string'||!path.startsWith('/'))return null;
+ const p=path.toLowerCase();
+ if(p.includes('/combinationchest/'))return 'Combination chest';
+ if(p.includes('/keys/'))return p.includes('bronze')?'Bronze key':p.includes('silver')?'Silver key':p.includes('gold')?'Gold key':'Unknown key';
+ if(p.includes('/chests/'))return /\/1\.gif$/.test(p)?'Gold chest':/\/2\.gif$/.test(p)?'Silver chest':/\/3\.gif$/.test(p)?'Bronze chest':'Unknown chest';
+ return 'Gift / other item';
+}
+function fsChristmasRadarAllowed(active,event,gesture){
+ return active===true&&event===true&&gesture===true;
+}
+function fsChristmasRadarPoint(rect,width,height){
+ if(!rect||![rect.left,rect.top,rect.right,rect.bottom,width,height].every(Number.isFinite))return null;
+ const l=Math.max(0,rect.left),t=Math.max(0,rect.top),r=Math.min(width,rect.right),b=Math.min(height,rect.bottom);
+ if(r<=l||b<=t)return null;
+ return {x:(l+r)/2,y:(t+b)/2};
+}
+// END CHRISTMAS VISIBLE LOOT RADAR
+function renderChristmasVisibleRadar(parent,fresh){
+ const card=make('section',null,parent,'sx-card fs-christmas-radar');
+ make('strong','Nearby loot radar · preview',card);
+ make('p','Scan the visible map manually. Current-season layout is not yet verified; results are a snapshot, not a whole-map search.',card,'sx-caption');
+ const output=make('div','No scan yet.',card,'sx-caption');output.setAttribute('role','status');
+ const marks=new Set();let timer=null,style=null;
+ const clear=(message='Scan cleared. Scan again after moving.')=>{
+  for(const node of marks)node.removeAttribute('data-fs-ct-radar-mark');
+  marks.clear();style?.remove();style=null;clearTimeout(timer);timer=null;
+  if(output.isConnected)output.textContent=message;
+  document.removeEventListener('pointerdown',outside,true);
+  document.removeEventListener('keydown',outside,true);
+  window.removeEventListener('blur',lose);
+  document.removeEventListener('visibilitychange',lose);
+ };
+ function outside(e){if(!card.contains(e.target))clear();}
+ function lose(){clear();}
+ const scan=button('Scan visible loot',card,(e)=>{
+  clear('No scan yet.');
+  // button() may not forward the native event; the click gate below is attached directly.
+ });
+ scan.style.minHeight='44px';
+ // Capture a real user click on this specific control; never scan from timers or background events.
+ scan.addEventListener('click',e=>{
+  if(!fsChristmasRadarAllowed(fresh(),fsChristmasDisplayMode()==='event',e.isTrusted)){output.textContent='Radar available only during the confirmed event on the active page.';return;}
+  const map=document.querySelector('#christmastownroot .items-layer');
+  if(!map){output.textContent='Map layout not recognised. No scan performed.';return;}
+  const counts=new Map();
+  for(const item of map.querySelectorAll('.ct-item')){
+   const img=item.querySelector('img');
+   if(!img||!img.getClientRects().length)continue;
+   const rect=img.getBoundingClientRect(),point=fsChristmasRadarPoint(rect,window.innerWidth,window.innerHeight);
+   if(!point||getComputedStyle(img).visibility!=='visible'||getComputedStyle(img).opacity==='0')continue;
+   const top=document.elementFromPoint(point.x,point.y);
+   if(!top||!(top===item||item.contains(top)))continue;
+   let url;try{url=new URL(img.currentSrc||img.src,location.href)}catch{continue}
+   if(url.origin!==location.origin)continue;
+   const kind=fsChristmasVisibleLootKind(url.pathname);if(!kind)continue;
+   counts.set(kind,(counts.get(kind)||0)+1);marks.add(item);
+  }
+  if(!fresh()){clear();return;}
+  if(!marks.size){output.textContent='No recognised unobscured loot in the current view. This does not mean the map is empty.';return;}
+  style=document.createElement('style');style.textContent='#christmastownroot .ct-item[data-fs-ct-radar-mark="1"] { outline: 3px solid #e4c65c !important; outline-offset: 2px !important; }';document.head.append(style);
+  for(const item of marks)item.setAttribute('data-fs-ct-radar-mark','1');
+  output.replaceChildren();make('strong',marks.size+' visible item'+(marks.size===1?'':'s'),output);
+  for(const [kind,count] of counts){make('div',kind+': '+count,output);}
+  document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',outside,true);
+  window.addEventListener('blur',lose);document.addEventListener('visibilitychange',lose);
+  timer=setTimeout(()=>clear('Snapshot expired. Scan again.'),10000);
+ });
+ button('Clear scan',card,()=>clear()).style.minHeight='44px';
+ return clear;
+}
 function renderChristmasManualAssistant(parent,fresh){
  const card=make('section',null,parent,'sx-card fs-christmas-manual');
  card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:10px';
@@ -3475,9 +3549,9 @@ function renderChristmasManualAssistant(parent,fresh){
  function paintTabs(){for(const [b,d] of buttons)b.setAttribute('aria-pressed',String(d.open));}
  for(const [label,detail] of tools){const b=button(label,nav,()=>{if(!active())return;for(const [,d] of tools)d.open=d===detail;paintTabs();});b.style.cssText='min-height:44px;white-space:normal;padding:4px';buttons.push([b,detail]);detail.addEventListener('toggle',paintTabs);}
  paintTabs();
- make('p','Live highlighting and sound alerts are disabled pending 2026 interface validation.',card,'sx-caption');
+ make('p','Automatic highlighting and sound alerts remain disabled pending 2026 validation. The visible-loot preview is available in the CT overlay.',card,'sx-caption');
 }
-let fsChristmasOverlay=null,fsChristmasOverlayToggle=null,fsChristmasOverlayPanel=null;
+let fsChristmasOverlay=null,fsChristmasOverlayToggle=null,fsChristmasOverlayPanel=null,fsChristmasRadarClear=null;
 function fsChristmasOverlayCurrent(){
  return fsChristmasOverlayAllowed(location.pathname,!document.hidden,document.hasFocus(),allowedFeature('seasonal')&&!warWorkspaceActive(),!panel.hidden);
 }
@@ -3492,8 +3566,8 @@ function syncChristmasManualOverlay(){
  const body=make('section',null,host,'sx-card');fsChristmasOverlayPanel=body;body.hidden=true;body.setAttribute('aria-label','Christmas Town manual tools');body.style.cssText='pointer-events:auto;max-height:min(65dvh,440px);overflow:auto;overscroll-behavior:contain;border:1px solid #477e70;background:#10263a;margin-bottom:4px;box-shadow:0 4px 20px #000a';
  const toggle=button('CT tools',host,()=>{
   if(!fsChristmasOverlayCurrent()){closeChristmasManualOverlay();return;}
-  body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));toggle.textContent=body.hidden?'CT tools':'Close CT tools';
-  if(!body.hidden){body.replaceChildren();const heading=make('div',null,body,'sx-row');make('strong','Christmas manual tools',heading);button('Close',heading,()=>{body.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.textContent='CT tools';toggle.focus({preventScroll:true})}).style.minHeight='44px';const daily=make('div',null,body,'sx-card');daily.dataset.ctOverlayDaily='1';const status=make('strong',null,daily);status.dataset.ctOverlayProgress='1';const next=make('div',null,daily,'sx-caption');next.dataset.ctOverlayNext='1';button('Open daily route',daily,()=>{if(fsChristmasOverlayCurrent())fsOpenChristmasStatus()}).style.minHeight='44px';fsChristmasPaintOverlayStatus();renderChristmasManualAssistant(body,()=>host.isConnected&&!body.hidden&&fsChristmasOverlayCurrent());body.scrollTop=0;}
+  fsChristmasRadarClear?.();fsChristmasRadarClear=null;body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));toggle.textContent=body.hidden?'CT tools':'Close CT tools';
+  if(!body.hidden){body.replaceChildren();const heading=make('div',null,body,'sx-row');make('strong','Christmas manual tools',heading);button('Close',heading,()=>{fsChristmasRadarClear?.();fsChristmasRadarClear=null;body.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.textContent='CT tools';toggle.focus({preventScroll:true})}).style.minHeight='44px';const daily=make('div',null,body,'sx-card');daily.dataset.ctOverlayDaily='1';const status=make('strong',null,daily);status.dataset.ctOverlayProgress='1';const next=make('div',null,daily,'sx-caption');next.dataset.ctOverlayNext='1';button('Open daily route',daily,()=>{if(fsChristmasOverlayCurrent())fsOpenChristmasStatus()}).style.minHeight='44px';fsChristmasPaintOverlayStatus();fsChristmasRadarClear=renderChristmasVisibleRadar(body,()=>host.isConnected&&!body.hidden&&fsChristmasOverlayCurrent());renderChristmasManualAssistant(body,()=>host.isConnected&&!body.hidden&&fsChristmasOverlayCurrent());body.scrollTop=0;}
  });fsChristmasOverlayToggle=toggle;toggle.style.cssText='pointer-events:auto;min-height:44px;background:#193e36;border-color:#477e70';toggle.setAttribute('aria-expanded','false');fsChristmasPaintOverlayStatus();
 }
 function fsChristmasPaintOverlayStatus(){
@@ -3503,7 +3577,7 @@ function fsChristmasPaintOverlayStatus(){
  const daily=body.querySelector('[data-ct-overlay-daily]');if(!daily)return;daily.hidden=!p;
  if(p){const progress=daily.querySelector('[data-ct-overlay-progress]'),next=daily.querySelector('[data-ct-overlay-next]');const text=p.done+'/8 daily rewards';if(progress.textContent!==text)progress.textContent=text;if(next.textContent!==p.next)next.textContent=p.next;}
 }
-function closeChristmasManualOverlay(){if(fsChristmasOverlay){fsChristmasOverlay.remove();fsChristmasOverlay=null;fsChristmasOverlayToggle=null;fsChristmasOverlayPanel=null;}}
+function closeChristmasManualOverlay(){fsChristmasRadarClear?.();fsChristmasRadarClear=null;if(fsChristmasOverlay){fsChristmasOverlay.remove();fsChristmasOverlay=null;fsChristmasOverlayToggle=null;fsChristmasOverlayPanel=null;}}
 // BEGIN CHRISTMAS SESSION ANALYTICS
 function fsCtInt(v,max){
  if(typeof v==='string'&&!/^\d+$/.test(v)||typeof v!=='string'&&typeof v!=='number')return null;
