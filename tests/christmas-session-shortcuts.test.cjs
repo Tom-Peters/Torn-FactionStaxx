@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
 const block=src.split('// BEGIN CHRISTMAS SESSION ANALYTICS')[1].split('// END CHRISTMAS SESSION ANALYTICS')[0];
-const f=new Function(block+'return {fsCtRecentMaps,fsCtHistoryPage,fsCtEntryEstimate}')();
+const f=new Function(block+'return {fsCtRecentMaps,fsCtHistoryPage,fsCtEntryEstimate,fsCtRemoveSession,fsCtSession}')();
 const now=Date.parse('2026-12-22T12:00:00Z');
 const row=(id,map,at)=>({id,map,at,minutes:30,presents:0,chests:0,bucks:0,coupons:0,value:null,cost:null});
 test('recent maps are bounded, case-insensitive, newest-first and exclude future records',()=>{
@@ -52,4 +52,23 @@ test('late market estimates cannot repopulate a reset or superseded session edit
  assert.ok(ui.includes('if(request===generation&&card.isConnected)load.disabled=false'));
  assert.ok(ui.includes('return ()=>{generation++;load.disabled=false;'));
  assert.ok(ui.includes('value.value=String(estimate.total);onApply()'));
+});
+
+test('removal requires the same canonical session snapshot and preserves other entries',()=>{
+ const a=f.fsCtSession(row('a','Town',now)),b=f.fsCtSession(row('b','Other',now-1000)),changed={...a,cost:0};
+ assert.deepEqual(f.fsCtRemoveSession([a,b],a),[b]);
+ assert.deepEqual(f.fsCtRemoveSession([a],a),[]);
+ assert.equal(f.fsCtRemoveSession([changed,b],a),null);
+ assert.equal(f.fsCtRemoveSession([b],a),null);
+ assert.equal(f.fsCtRemoveSession([a],null),null);
+});
+test('journal protects open drafts and rechecks stale removals after confirmation',()=>{
+ const ui=src.slice(src.indexOf('function renderSeasonalSessions('),src.indexOf('function renderChristmasChecklist('));
+ assert.ok(ui.includes('if(editing?.id===row.id){openEditor();return;}'));
+ assert.ok(ui.includes("editorState()!==editorBaseline&&!window.confirm('Discard unsaved session changes?')"));
+ assert.ok(ui.includes('JSON.stringify(current)!==JSON.stringify(row)'));
+ const remove=ui.slice(ui.indexOf("button('Remove session'"));
+ assert.ok(remove.indexOf('window.confirm(')<remove.indexOf('const next=fsCtRemoveSession('));
+ assert.ok(remove.includes('verified?.id!==account'));
+ assert.ok(remove.includes('if(!next)'));
 });
