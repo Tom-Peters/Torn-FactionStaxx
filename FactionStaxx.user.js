@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.7.96: Add foreground-only Christmas radar preview, visible NPC markers and screen-region guidance.
+// Release 0.7.96: Add foreground-only Christmas radar and local manual Word Fixer/Hangman helpers.
 // Release 0.7.95: Prefer shared public gym, education, ranked-war and blood-log references.
 // Release 0.7.94: Surface shared medical collection diagnostics and validate stock evidence.
 // Release 0.7.93: Add shared FFScouter collection diagnostics to leadership API health.
@@ -3513,6 +3513,50 @@ function renderChristmasVisibleRadar(parent,fresh){
  button('Clear scan',card,()=>clear()).style.minHeight='44px';
  return clear;
 }
+// BEGIN CHRISTMAS MANUAL WORD GAMES
+// Independent, deliberately non-exhaustive seasonal vocabulary. No game payload or auto-input.
+const fsChristmasWordBank=Object.freeze(('advent angel bells candle candy carol chestnut chimney christingle christmas cracker cranberry decoration december elf elves evergreen festive fireplace frost fruitcake gift gingerbread gold goodwill greeting holly ice icicle ivy joy lantern lights manger mistletoe mittens nativity noel nutcracker ornament partridge pinecone present reindeer ribbon roast robin rudolph sack santa scarf scrooge season sleigh snow snowball snowflake snowman stocking sugarplum tinsel toy tradition tree turkey unwrap wassail winter wonder workshop wreath wrapping yule').split(' '));
+// Multi-word entries remain distinct from single words in Hangman.
+const fsChristmasPhrases=Object.freeze(['candy cane','holly and ivy','gingerbread man','jack frost','mince pie','north pole','pine cone','plum pudding','saint nick','santa claus','twelfth night','yule log','ice skates','wise men','silent night','christmas eve','christmas day','christmas tree','sleigh bells','snow angel']);
+function fsChristmasWordCandidates(extra=''){
+ const additions=typeof extra==='string'?extra.slice(0,2000).split(/[,\n;]/):[];
+ return [...new Set([...fsChristmasWordBank,...fsChristmasPhrases,...additions].map(w=>w.trim().toLowerCase().replace(/ +/g,' ')).filter(w=>/^[a-z]+(?: [a-z]+)*$/.test(w)&&w.length<=40))].sort();
+}
+function fsChristmasWordFix(raw,extra=''){
+ if(typeof raw!=='string'||raw.length>60||!/^[a-z ]+$/i.test(raw)||!raw.trim())return {valid:false,words:[]};
+ const signature=x=>x.toLowerCase().replace(/ /g,'').split('').sort().join('');
+ const key=signature(raw);
+ return {valid:true,words:fsChristmasWordCandidates(extra).filter(w=>signature(w)===key)};
+}
+function fsChristmasHangman(pattern,misses='',extra=''){
+ if(typeof pattern!=='string'||typeof misses!=='string'||pattern.length>60||misses.length>80)return {valid:false,words:[],suggestions:[]};
+ const mask=pattern.trim().toLowerCase().replace(/_/g,'?').replace(/ +/g,' '),wrong=misses.toLowerCase().replace(/[ ,]/g,'');
+ if(!/^[a-z?]+(?: [a-z?]+)*$/.test(mask)||!/^[a-z]*$/.test(wrong))return {valid:false,words:[],suggestions:[]};
+ const known=new Set([...mask].filter(x=>/[a-z]/.test(x))),excluded=new Set(wrong);
+ if([...known].some(x=>excluded.has(x)))return {valid:false,words:[],suggestions:[]};
+ const words=fsChristmasWordCandidates(extra).filter(w=>w.length===mask.length&&![...excluded].some(x=>w.includes(x))&&[...mask].every((x,i)=>x==='?'?/[a-z]/.test(w[i])&&!known.has(w[i]):w[i]===x));
+ const counts=new Map();
+ for(const w of words)for(const ch of new Set(w.replace(/ /g,'')))if(!known.has(ch)&&!excluded.has(ch))counts.set(ch,(counts.get(ch)||0)+1);
+ const suggestions=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,5).map(([letter,count])=>({letter,count,percent:Math.round(count/words.length*100)}));
+ return {valid:true,words,suggestions};
+}
+// END CHRISTMAS MANUAL WORD GAMES
+function renderChristmasWordGames(parent,active){
+ const makeTool=(title,description)=>{const detail=make('details',null,parent);make('summary',title,detail);make('p',description,detail,'sx-caption');return detail;};
+ const field=(host,label,placeholder,max)=>{const wrap=make('label',label,host);wrap.style.cssText='display:grid;gap:3px;margin:6px 0';const input=make('input',null,wrap);input.type='text';input.placeholder=placeholder;input.maxLength=max;input.autocomplete='off';input.autocapitalize='off';input.spellcheck=false;input.style.cssText='min-width:0;width:100%;box-sizing:border-box;min-height:40px';return input;};
+ const extraField=host=>field(host,'Optional additional words (comma separated)','Add known seasonal words',500);
+ const resultBox=host=>{const node=make('div',null,host,'sx-card');node.setAttribute('role','status');node.style.cssText='margin:6px 0;overflow-wrap:anywhere';return node;};
+ const showWords=(output,words)=>{make('strong',words.length+' dictionary match'+(words.length===1?'':'es'),output);if(words.length)make('p',words.slice(0,20).map(w=>w.toUpperCase()).join(', ')+(words.length>20?' (first 20 shown)':''),output);else make('p','No match in this limited dictionary. Check the clues or add a known word.',output,'sx-caption');};
+ const word=makeTool('Word Fixer','Enter the displayed letters yourself. Suggestions use a limited local vocabulary; enter any answer in Torn manually.');
+ const letters=field(word,'Jumbled letters','e.g. N S O W',60),wordExtra=extraField(word),wordOut=resultBox(word);
+ button('Find words',word,()=>{if(!active())return;wordOut.replaceChildren();const r=fsChristmasWordFix(letters.value,wordExtra.value);if(!r.valid){make('p','Enter letters A-Z and optional spaces.',wordOut);return;}showWords(wordOut,r.words);}).style.minHeight='44px';
+ button('Clear',word,()=>{if(!active())return;letters.value='';wordExtra.value='';wordOut.replaceChildren();}).style.minHeight='44px';
+ const hang=makeTool('Hangman','Enter the current pattern, using ? or _ for each hidden letter and spaces between words. Include all revealed occurrences of each letter.');
+ const pattern=field(hang,'Revealed pattern','e.g. ?N?W',60),misses=field(hang,'Incorrect letters','e.g. A,E,I',80),hangExtra=extraField(hang),hangOut=resultBox(hang);
+ button('Find possibilities',hang,()=>{if(!active())return;hangOut.replaceChildren();const r=fsChristmasHangman(pattern.value,misses.value,hangExtra.value);if(!r.valid){make('p','Check the pattern and incorrect letters; revealed letters cannot also be incorrect.',hangOut);return;}showWords(hangOut,r.words);if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=make('div',null,hangOut,'sx-row');make('strong',x.letter.toUpperCase(),row);make('span',x.percent+'% of matching words',row);}make('p','Dictionary frequency only, not a guaranteed game probability.',hangOut,'sx-caption');}}).style.minHeight='44px';
+ button('Clear',hang,()=>{if(!active())return;pattern.value='';misses.value='';hangExtra.value='';hangOut.replaceChildren();}).style.minHeight='44px';
+ return {word,hang};
+}
 function renderChristmasManualAssistant(parent,fresh){
  const card=make('section',null,parent,'sx-card fs-christmas-manual');
  card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:10px';
@@ -3583,7 +3627,8 @@ function renderChristmasManualAssistant(parent,fresh){
  make('p','Official Christmas Town map only; coordinates may change in 2026. Walk manually.',locations,'sx-caption');
  for(const [name,x,y] of fsChristmasLocations){const row=make('div',null,locations,'sx-row');make('span',name,row);make('strong',x+', '+y,row);}
  const guide=make('a','Torn Wiki reference',locations);guide.href='https://wiki.torn.com/wiki/Christmas_Town';guide.target='_blank';guide.rel='noopener noreferrer';
- const tools=[['Chest',chest],['Keys',keys],['Locations',locations]],buttons=[];
+ const games=renderChristmasWordGames(card,active);
+ const tools=[['Chest',chest],['Keys',keys],['Locations',locations],['Word Fixer',games.word],['Hangman',games.hang]],buttons=[];
  function paintTabs(){for(const [b,d] of buttons)b.setAttribute('aria-pressed',String(d.open));}
  for(const [label,detail] of tools){const b=button(label,nav,()=>{if(!active())return;for(const [,d] of tools)d.open=d===detail;paintTabs();});b.style.cssText='min-height:44px;white-space:normal;padding:4px';buttons.push([b,detail]);detail.addEventListener('toggle',paintTabs);}
  paintTabs();
