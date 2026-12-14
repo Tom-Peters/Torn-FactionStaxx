@@ -6028,11 +6028,35 @@ async function fsReadBackgroundSections(auth,sections){
  const access=fsDashboardReadScope(auth),revision=featureCacheRevision;
  if(!access||!sections.length)return null;
  try{
-  const r=await v3('background-feed?sections='+[...new Set(sections)].sort().join(','),'GET',auth);
+  const requested=[...new Set(sections)].sort();
+  const r=await v3('background-feed?sections='+requested.join(',')+'&freshness=1','GET',auth);
   const now=Date.now();
   if(access!==fsDashboardReadScope(auth)||revision!==featureCacheRevision||r?.version!==1||!Number.isSafeInteger(r.asOf)||r.asOf>now||now-r.asOf>60000||!r.sections||typeof r.sections!=='object')return null;
-  return r.sections;
+  return Object.fromEntries(requested.filter(name=>Object.hasOwn(r.sections,name)).map(name=>{
+   const section=r.sections[name];
+   if(!section||typeof section!=='object'||Array.isArray(section))return [name,{status:'unavailable',data:null}];
+   const evidence=section.status==='available'?fsBackgroundEvidence(r.freshness,name,r.asOf):null;
+   return [name,{status:section.status,data:section.data,...(evidence?{evidence}:{})}];
+  }));
  }catch{return null;}
+}
+// Optional metadata is advisory only. It cannot grant access or make an
+// otherwise invalid source snapshot usable. Older Workers omit it.
+function fsBackgroundEvidence(envelope,name,asOf){
+ if(envelope?.version!==1||envelope.asOf!==asOf||!envelope.sections||!Object.hasOwn(envelope.sections,name))return null;
+ const e=envelope.sections[name];
+ if(!e||!['snapshot','historical','mixed','configuration','unknown'].includes(e.kind)||
+  !['recent','historical','configuration','incomplete','stale','unknown','unavailable','not-applicable'].includes(e.status)||
+  !['recent','stale','unknown','not-timed','unavailable','not-applicable'].includes(e.freshness)||
+  !['complete','incomplete','unknown'].includes(e.coverage))return null;
+ if(e.maxAgeMs!==null&&(!Number.isSafeInteger(e.maxAgeMs)||e.maxAgeMs<=0))return null;
+ if(e.observedAt===null){if(e.ageMs!==null||['recent','stale'].includes(e.freshness))return null;}
+ else{
+  if(!Number.isSafeInteger(e.observedAt)||e.observedAt<=0||e.observedAt>asOf||e.ageMs!==asOf-e.observedAt)return null;
+  if(e.maxAgeMs!==null&&['recent','stale'].includes(e.freshness)&&(e.freshness==='stale')!==(e.ageMs>e.maxAgeMs))return null;
+ }
+ if(e.status==='recent'&&e.freshness!=='recent'||e.status==='stale'&&e.freshness!=='stale')return null;
+ return {kind:e.kind,status:e.status,freshness:e.freshness,coverage:e.coverage,observedAt:e.observedAt,maxAgeMs:e.maxAgeMs};
 }
 function fsSharedMedicalStock(overview,now=Date.now()){
  const at=overview?.at,summary=overview?.summary;
@@ -6157,6 +6181,11 @@ function fsRenderWarMedical(host,player,warId,live){
   const labels={fresh:'Verified stock',partial:'Partial stock',stale:'Stock expired',invalid:'Invalid stock evidence',unavailable:'Stock unavailable',unsupported:'Older CoreStaxx response'};
   make('strong',labels[diagnostic.state],health,diagnostic.state==='fresh'?'sx-good':diagnostic.state==='unsupported'?'sx-caption':'sx-warn');
   make('p',diagnostic.at===null?'Stock observation unknown':'Stock observed '+fsWarLocalTime(diagnostic.at),health,'sx-caption');
+  const sourceCoverage=c.data.freshness?.medical;
+  if(sourceCoverage?.kind==='snapshot'&&sourceCoverage.observedAt===diagnostic.at&&diagnostic.state==='partial'&&sourceCoverage.coverage==='incomplete')
+   make('p','CoreStaxx reports incomplete stock coverage; unknown quantities remain unknown.',health,'sx-warn');
+  if(c.data.freshness?.profiles?.kind==='configuration'&&c.data.freshness.profiles.coverage==='incomplete'&&members?.some(m=>m.bloodType==null||m.iv==null))
+   make('p','Member-reported medical profile coverage is incomplete.',health,'sx-caption');
   if(diagnostic.state!=='unsupported'){
    make('p','Last collection: '+diagnostic.attempt+(diagnostic.attemptAt===null?'':' | '+fsWarLocalTime(diagnostic.attemptAt)),health,'sx-caption');
    const budgetLabels={disabled:'Disabled',unavailable:'Unknown',available:'Available', 'background-limit':'Background limit reached',cooldown:'Cooldown'};
@@ -6168,7 +6197,7 @@ function fsRenderWarMedical(host,player,warId,live){
   const fields={};for(const [label,key] of FS_MEDICAL_TARGET_FIELDS){const row=make('label',label+(['trainingDays','stackingDays','refillDays'].includes(key)?'':key==='blood'?' per eligible member':' per member'),settings,'sx-row');const input=make('input',null,row);input.type='number';input.min='0';input.max='1000';input.value=String(policy[key]);fields[key]=input;}
   const label=make('label','Discord shortage notifications',settings,'sx-row'),notify=make('input',null,label);notify.type='checkbox';notify.checked=policy.notify;
   make('p',overview?.discordConfigured?'New shortages and verified replenishment notify; routine updates edit.':'Leadership medical Discord destination not configured.',settings,'sx-caption');
-  const save=button('Save faction targets',settings,async()=>{if(!authorized())return;const next=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()===''?NaN:Number(v.value)]));if(Object.values(next).some(n=>!Number.isInteger(n)||n<0||n>1000)){status.textContent='Enter whole numbers from 0 to 1000.';return;}save.disabled=true;try{const result=await v3('medical-readiness','PUT',auth,{...next,notify:notify.checked});if(authorized()){c.data.overview=result;draw();}}catch{if(authorized())status.textContent='Could not save shared medical targets.';}finally{save.disabled=false;}},'sx-primary');save.disabled=!overview;
+  const save=button('Save faction targets',settings,async()=>{if(!authorized())return;const next=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()===''?NaN:Number(v.value)]));if(Object.values(next).some(n=>!Number.isInteger(n)||n<0||n>1000)){status.textContent='Enter whole numbers from 0 to 1000.';return;}save.disabled=true;try{const result=await v3('medical-readiness','PUT',auth,{...next,notify:notify.checked});if(authorized()){c.data.overview=result;if(c.data.freshness)c.data.freshness.medical=null;draw();}}catch{if(authorized())status.textContent='Could not save shared medical targets.';}finally{save.disabled=false;}},'sx-primary');save.disabled=!overview;
   const summary=make('div',null,output,'sx-grid fs-medical-kpis');
   const metric=(label,value)=>{const tile=make('div',null,summary,'sx-card');make('small',label,tile,'sx-caption');make('strong',String(value),tile,'sx-number');};
   metric('Blood bags',totals?FS_WAR_BLOOD_TYPES.reduce((n,t)=>n+totals['Blood Bag : '+t],0):'Unknown');
@@ -6304,7 +6333,8 @@ function fsRenderWarMedical(host,player,warId,live){
    const shared=result[0].status==='fulfilled'?result[0].value?.members:null;
    const members=Array.isArray(shared)?shared.filter(m=>validId(Number(m.id))).map(m=>({id:Number(m.id),name:String(m.name||'#'+m.id),bloodType:FS_WAR_BLOOD_TYPES.includes(m.bloodType)?m.bloodType:null,iv:typeof m.iv==='boolean'?m.iv:null,updatedAt:m.updatedAt??null})):null;
    const overview=result[1].status==='fulfilled'?result[1].value:null,totals=fsSharedMedicalStock(overview);
-   c.data=members||overview?{members,overview}:null;c.at=Date.now();
+   const freshness={medical:sections?.medical?.evidence??null,profiles:sections?.profiles?.evidence??null};
+   c.data=members||overview?{members,overview,freshness}:null;c.at=Date.now();
    c.error=[!totals?'Shared stock unavailable or expired; awaiting CoreStaxx.':'',!members?'Shared medical profiles unavailable; member data not verified.':''].filter(Boolean).join(' ');
   })();try{await c.pending;}finally{c.pending=null;draw();}
  }
