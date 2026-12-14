@@ -20,3 +20,29 @@ test('medical view reads shared profiles and readiness without direct Torn inven
  assert.ok(!load.includes('fsWarMedicalStock('));
  assert.ok(!load.includes('fsOfficialFactionRead('));
 });
+
+test('explicit shared stock evidence must match a current valid snapshot',()=>{
+ for(const state of ['invalid','unavailable','stale'])assert.equal(select({at,summary,stockEvidence:{state,at}},at),null);
+ assert.equal(select({at,summary,stockEvidence:{state:'fresh',at:at-1}},at),null);
+ assert.equal(select({at,summary,stockEvidence:null},at),null);
+ assert.equal(select({at,summary,stockEvidence:{state:'partial',at}},at).Vicodin,null);
+});
+const health=new Function('fsSharedMedicalStock',src.slice(src.indexOf('function fsMedicalCollectionView('),src.indexOf('function fsRenderWarMedical('))+'return fsMedicalCollectionView')(select);
+test('medical diagnostic preserves partial evidence, local reservations and retry eligibility',()=>{
+ const v=health({at,summary,stockEvidence:{state:'partial',at,unknown:['Vicodin']},collection:{lastAttemptAt:at,attemptState:'snapshot-recorded',outcome:'partial-rate-limited',retryEligibleAt:at+300000,budget:{state:'cooldown',used:25,backgroundLimit:25,observedAt:at}}},at+1000);
+ assert.equal(v.state,'partial');assert.equal(v.attempt,'Partial stock; rate limited');assert.equal(v.retryAt,at+300000);assert.equal(v.used,25);assert.deepEqual(v.unknown,['Vicodin']);
+});
+test('medical diagnostic does not infer failures or usable stock from unknown evidence',()=>{
+ assert.equal(health({at},at).state,'unsupported');
+ assert.equal(health({at,stockEvidence:{state:'fresh',at}},at+1200001).state,'stale');
+ assert.equal(health({at:at+1,stockEvidence:{state:'fresh',at:at+1}},at).state,'invalid');
+ const v=health({stockEvidence:{state:'unavailable'},collection:{lastAttemptAt:at,attemptState:'unconfirmed',retryEligibleAt:at+1,budget:{state:'unavailable',used:null}}},at);
+ assert.equal(v.attempt,'Unconfirmed attempt');assert.equal(v.used,null);assert.equal(v.retryAt,null);
+ assert.doesNotThrow(()=>new Function(src));
+});
+
+test('medical status cannot label mismatched or incomplete snapshots verified',()=>{
+ for(const stockEvidence of [{state:'fresh',at:at-1},{state:'fresh'},{state:'partial',at:at-1}])assert.equal(health({at,summary,stockEvidence},at).state,'invalid');
+ assert.equal(health({at,summary:null,stockEvidence:{state:'fresh',at}},at).state,'invalid');
+ assert.equal(health({at,summary,stockEvidence:{state:'fresh',at}},at).state,'fresh');
+});
