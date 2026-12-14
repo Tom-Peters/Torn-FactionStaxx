@@ -1,0 +1,33 @@
+/* Opt-in primitives only. Native Torn controls remain untouched. */
+#factionstaxx-root .fs-ds {
+  --fs-ds-bg:#101014; --fs-ds-surface:#19191f; --fs-ds-border:#3c3945;
+  --fs-ds-text:#f5f3fa; --fs-ds-muted:#bdb7cb; --fs-ds-accent:#cbbaff;
+  --fs-ds-primary:#7254b5; color:var(--fs-ds-text);
+}
+#factionstaxx-root .fs-ds .fs-ds-action {
+  box-sizing:border-box; min-height:44px; padding:10px 14px;
+  border:1px solid var(--fs-ds-border); border-radius:8px;
+  background:var(--fs-ds-surface); color:var(--fs-ds-text);
+  font:inherit; white-space:normal; cursor:pointer;
+}
+#factionstaxx-root .fs-ds .fs-ds-action[data-variant=primary] {background:var(--fs-ds-primary);color:white}
+#factionstaxx-root .fs-ds .fs-ds-action[data-variant=danger] {background:#35212a;color:#fecdd3;border-color:#a85d6d}
+#factionstaxx-root .fs-ds :is(.fs-ds-row,.fs-ds-action[data-variant=navigation]) {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  width:100%; min-height:56px; padding:12px 4px; box-sizing:border-box;
+  background:transparent; border:0; border-bottom:1px solid var(--fs-ds-border);
+  border-radius:0; text-align:left;
+}
+#factionstaxx-root .fs-ds .fs-ds-copy {display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+#factionstaxx-root .fs-ds .fs-ds-copy small {color:var(--fs-ds-muted);font-size:12px}
+#factionstaxx-root .fs-ds .fs-ds-chevron {color:var(--fs-ds-accent);font-size:24px}
+#factionstaxx-root .fs-ds .fs-ds-switch {appearance:none;flex:0 0 44px;width:44px;height:26px;border-radius:20px;border:1px solid #777080;background:#3d3945;position:relative;margin:0}
+#factionstaxx-root .fs-ds .fs-ds-switch::before {content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;background:#eeeaf3;border-radius:50%}
+#factionstaxx-root .fs-ds .fs-ds-switch:checked {background:var(--fs-ds-primary);border-color:var(--fs-ds-accent)}
+#factionstaxx-root .fs-ds .fs-ds-switch:checked::before {left:21px}
+#factionstaxx-root .fs-ds .fs-ds-field {display:grid;gap:6px}
+#factionstaxx-root .fs-ds .fs-ds-input {box-sizing:border-box;width:100%;min-height:44px;background:var(--fs-ds-surface);color:var(--fs-ds-text);border:1px solid var(--fs-ds-border);border-radius:8px;padding:10px;font:inherit}
+#factionstaxx-root .fs-ds .fs-ds-disclosure summary {min-height:44px;padding:12px 4px;box-sizing:border-box;cursor:pointer;color:var(--fs-ds-accent)}
+#factionstaxx-root .fs-ds :is(button,input,select,summary):focus-visible {outline:2px solid var(--fs-ds-accent);outline-offset:2px}
+#factionstaxx-root .fs-ds :is(button,input,select):disabled {opacity:.5;cursor:not-allowed}
+#factionstaxx-root .fs-ds [hidden] {display:none!important}
