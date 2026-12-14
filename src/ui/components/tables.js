@@ -95,13 +95,13 @@ function fsCreateTableComponents(doc){
     cols.forEach((col,i)=>{
      const cell=row.get(col.key),td=node(i===0?'th':'td');if(i===0)td.scope='row';
      td.dataset.evidence=cell.state;td.dataset.type=col.type;
-     td.append(node('span','fs-ds-table-value',cell.state==='missing'?'—':cell.value));
+     td.append(node('span','fs-ds-table-value',cell.state==='missing'?'\u2014':cell.value));
      if(cell.state!=='verified')td.append(node('small','fs-ds-table-evidence',cell.state==='missing'?'No data':'Stale data'));
      tr.append(td);
     });body.append(tr);
    }
    if(!visible.length){const tr=node('tr'),td=node('td','fs-ds-table-empty',data.length?'No matching rows':'No rows available');td.colSpan=cols.length;tr.append(td);body.append(tr);}
-   summary.textContent=visible.length?'Showing '+(page*pageSize+1)+'–'+Math.min((page+1)*pageSize,visible.length)+' of '+visible.length+' rows':'0 matching rows';
+   summary.textContent=visible.length?'Showing '+(page*pageSize+1)+'\u2013'+Math.min((page+1)*pageSize,visible.length)+' of '+visible.length+' rows':'0 matching rows';
    prev.disabled=page===0;next.disabled=page>=pages-1;
   }
   search.addEventListener('input',()=>{page=0;render();});

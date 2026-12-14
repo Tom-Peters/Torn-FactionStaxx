@@ -51,3 +51,7 @@ Use one canonical source per component. New features must reuse these primitives
 ## Unified candidate build
 
 The explicit ordered manifest in `development/ui-workspace-bundle.cjs` now compiles navigation, feedback, charts, tables and layouts into the existing generated UI region of the candidate userscript, with a separate idempotent `fsDsInstallWorkspaceStyles(doc)` helper. Factories and styles are bundled but not mounted or called by the live application. This is deliberate until connected Settings and physical PDA acceptance. No new runtime requests, dependencies, permission checks or routing. All component browser fixtures execute the exact bundled region rather than independent source copies. Source parity and fail-closed module drift tests remain mandatory. The production branch and metadata are unchanged; generated artifact size may grow temporarily until migrated legacy code is removed.
+
+### Torn PDA source compatibility
+
+All bundled JavaScript must use ASCII source with explicit Unicode escapes inside strings. CSS is serialized into an ASCII JavaScript literal, preserving its evaluated text. The build rejects literal non-ASCII JavaScript rather than guessing its syntactic context; existing PDA normalization and full baseline regressions remain mandatory. Workspace activation is blocked until those checks pass.

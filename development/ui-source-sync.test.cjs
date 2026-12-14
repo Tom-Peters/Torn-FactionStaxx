@@ -102,3 +102,20 @@ test('missing or malformed workspace modules fail closed',async t=>{
   });
  }
 });
+
+test('workspace source rejects literal non-ASCII JavaScript and safely serializes Unicode CSS',t=>{
+ const f=fixture(t),js=path.join(f.ui,JS[0]),css=path.join(f.ui,CSS[CSS.length-1]);
+ fs.writeFileSync(js,"function bad(){return '"+String.fromCharCode(0x2014)+"';}");
+ assert.equal(f.run('--write').status,1);assert.equal(f.read(),f.original);
+ fs.writeFileSync(js,mockJs[0]);
+ const style='.x::after { content: "'+String.fromCharCode(0x2191)+'"; }';
+ fs.writeFileSync(css,style);
+ assert.equal(f.run('--write').status,0);
+ const result=f.read();
+ assert.doesNotMatch(result,/[^\x00-\x7f]/);
+ assert.equal(f.run().status,0);
+ const from=result.indexOf(BEGIN)+BEGIN.length,to=result.indexOf(END);
+ const install=new Function(result.slice(from,to)+';return fsDsInstallWorkspaceStyles')();
+ const fake={getElementById:()=>null,createElement:()=>({}),head:{append(){}}};
+ assert.ok(install(fake).textContent.includes(style));
+});

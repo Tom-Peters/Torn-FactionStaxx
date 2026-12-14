@@ -23,7 +23,7 @@ function fsCreateChartComponents(doc){
   return items.map(reading);
  }
  function label(item,unit){
-  return item.state==='missing'?'No data':String(item.value)+(unit?' '+unit:'')+(item.state==='stale'?' · Stale data':' · Verified');
+  return item.state==='missing'?'No data':String(item.value)+(unit?' '+unit:'')+(item.state==='stale'?' \u00b7 Stale data':' \u00b7 Verified');
  }
  function shell(title,description){
   if(typeof title!=='string'||!title.trim())throw Error('Chart title required');
@@ -42,7 +42,7 @@ function fsCreateChartComponents(doc){
  }
  function trend(title,items,{unit='',compact=false}={}){
   const rows=readings(items),known=rows.filter(x=>x.state!=='missing');
-  const el=shell(title,'Ordered readings · gaps indicate missing or stale evidence');
+  const el=shell(title,'Ordered readings \u00b7 gaps indicate missing or stale evidence');
   if(!known.length){
    el.append(node('p','fs-ds-chart-empty','No chart data'));exactValues(el,rows,unit);return el;
   }
@@ -65,7 +65,7 @@ function fsCreateChartComponents(doc){
   el.append(range);exactValues(el,rows,unit);return el;
  }
  function bars(title,items,{unit=''}={}){
-  const rows=readings(items),el=shell(title,'Common zero baseline · exact values shown');
+  const rows=readings(items),el=shell(title,'Common zero baseline \u00b7 exact values shown');
   const known=rows.filter(x=>x.state!=='missing');
   if(!known.length)el.append(node('p','fs-ds-chart-empty','No chart data'));
   const low=Math.min(0,...known.map(x=>x.value)),high=Math.max(0,...known.map(x=>x.value)),span=high-low;

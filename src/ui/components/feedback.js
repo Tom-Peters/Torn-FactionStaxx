@@ -39,7 +39,7 @@ function fsCreateFeedbackComponents(doc){
   const el=node('div','fs-ds-metric');el.dataset.evidence=state;
   const term=node('div','fs-ds-metric-label',label);
   const reading=node('div','fs-ds-metric-reading');
-  reading.append(node('strong','fs-ds-metric-value',state==='missing'?'—':String(value)));
+  reading.append(node('strong','fs-ds-metric-value',state==='missing'?'\u2014':String(value)));
   if(state!=='missing'&&unit)reading.append(node('span','fs-ds-metric-unit',unit));
   el.append(term,reading,node('span','fs-ds-metric-evidence',state==='missing'?'No data':state==='stale'?'Stale data':'Verified'));
   if(detail)el.append(node('small','fs-ds-state-copy',detail));

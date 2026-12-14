@@ -10,7 +10,9 @@ function read(root,file){
 }
 function buildWorkspace(ui){
  const js=JS.map(p=>read(ui,p)),css=CSS.map(p=>read(ui,p)).join('\n');
- const install="function fsDsInstallWorkspaceStyles(doc){\n const id='fs-workspace-component-styles';\n const previous=doc.getElementById(id);if(previous)return previous;\n const style=doc.createElement('style');style.id=id;\n style.textContent="+JSON.stringify(css)+";\n doc.head.append(style);return style;\n}";
+ if(js.some(s=>/[^\x00-\x7f]/.test(s)))throw Error('Workspace JavaScript must use ASCII source and explicit Unicode escapes for Torn PDA');
+ const cssLiteral=JSON.stringify(css).replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+ const install="function fsDsInstallWorkspaceStyles(doc){\n const id='fs-workspace-component-styles';\n const previous=doc.getElementById(id);if(previous)return previous;\n const style=doc.createElement('style');style.id=id;\n style.textContent="+cssLiteral+";\n doc.head.append(style);return style;\n}";
  const source=[BEGIN,...js,install,END].join('\n');
  new vm.Script(source,{filename:'generated-workspace-components.js'});
  return source;
