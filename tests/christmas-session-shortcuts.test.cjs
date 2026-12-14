@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
 const block=src.split('// BEGIN CHRISTMAS SESSION ANALYTICS')[1].split('// END CHRISTMAS SESSION ANALYTICS')[0];
-const f=new Function(block+'return {fsCtRecentMaps,fsCtHistoryPage}')();
+const f=new Function(block+'return {fsCtRecentMaps,fsCtHistoryPage,fsCtEntryEstimate}')();
 const now=Date.parse('2026-12-22T12:00:00Z');
 const row=(id,map,at)=>({id,map,at,minutes:30,presents:0,chests:0,bucks:0,coupons:0,value:null,cost:null});
 test('recent maps are bounded, case-insensitive, newest-first and exclude future records',()=>{
@@ -27,4 +27,29 @@ test('overview and journal expose manual shortcuts, with full totals independent
  assert.ok(src.includes('fsCtHistoryPage(review.rows,historyPage)'));
  assert.ok(src.includes("for(const n of [15,30,45,60,90,120])"));
  assert.doesNotThrow(()=>new Function(src));
+});
+
+test('session estimate preserves unknowns, zero, negative net and invalid values',()=>{
+ assert.deepEqual(f.fsCtEntryEstimate('100',''),{valid:true,gross:100,expense:null,net:null});
+ assert.deepEqual(f.fsCtEntryEstimate('0','0'),{valid:true,gross:0,expense:0,net:0});
+ assert.deepEqual(f.fsCtEntryEstimate('20','50'),{valid:true,gross:20,expense:50,net:-30});
+ assert.deepEqual(f.fsCtEntryEstimate('',''),{valid:true,gross:null,expense:null,net:null});
+ for(const invalid of ['-1','1.5','100000000001','abc'])assert.equal(f.fsCtEntryEstimate(invalid,'0').valid,false);
+});
+test('last-session shortcut only reuses map and duration and is disabled in correction mode',()=>{
+ const ui=src.slice(src.indexOf('function renderSeasonalSessions('),src.indexOf('function renderChristmasChecklist('));
+ assert.ok(ui.includes("defaults=fsCtJournalFilter(raw,'all','')[0]"));
+ assert.ok(ui.includes("if(defaults&&!editing)button('Reuse last map & duration"));
+ assert.ok(ui.includes('if(fresh()&&!editing){map.value=defaults.map;minutes.value=String(defaults.minutes);}'));
+ assert.ok(ui.includes("renderChristmasLootValuation(add,value,fresh,paintEntryEstimate)"));
+ assert.ok(ui.includes("cost.value='0';paintEntryEstimate()"));
+ assert.ok(ui.includes("cost.value='';paintEntryEstimate()"));
+});
+test('late market estimates cannot repopulate a reset or superseded session editor',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasLootValuation('),src.indexOf('// END CHRISTMAS ACHIEVEMENTS AND LOOT'));
+ assert.ok(ui.includes('const request=++generation'));
+ assert.ok(ui.includes('if(fresh()&&request===generation){snapshot=prices;draw()}'));
+ assert.ok(ui.includes('if(request===generation&&card.isConnected)load.disabled=false'));
+ assert.ok(ui.includes('return ()=>{generation++;load.disabled=false;'));
+ assert.ok(ui.includes('value.value=String(estimate.total);onApply()'));
 });
