@@ -3659,6 +3659,7 @@ function fsChristmasHangman(pattern,misses='',extra=''){
 }
 // END CHRISTMAS MANUAL WORD GAMES
 function renderChristmasWordGames(parent,active,enabled=()=>true){
+ const clearOnEdit=(fields,output)=>{for(const input of fields)input.addEventListener('input',()=>{output.replaceChildren();});};
  const makeTool=(title,description)=>{const detail=make('details',null,parent);make('summary',title,detail);make('p',description,detail,'sx-caption');return detail;};
  const field=(host,label,placeholder,max)=>{const wrap=make('label',label,host);wrap.style.cssText='display:grid;gap:3px;margin:6px 0';const input=make('input',null,wrap);input.type='text';input.placeholder=placeholder;input.maxLength=max;input.autocomplete='off';input.autocapitalize='off';input.spellcheck=false;input.style.cssText='min-width:0;width:100%;box-sizing:border-box;min-height:40px';return input;};
  const extraField=host=>field(host,'Optional additional words (comma separated)','Add known seasonal words',500);
@@ -3666,13 +3667,15 @@ function renderChristmasWordGames(parent,active,enabled=()=>true){
  const showWords=(output,words)=>{make('strong',words.length+' dictionary match'+(words.length===1?'':'es'),output);if(words.length)make('p',words.slice(0,20).map(w=>w.toUpperCase()).join(', ')+(words.length>20?' (first 20 shown)':''),output);else make('p','No match in this limited dictionary. Check the clues or add a known word.',output,'sx-caption');};
  const word=makeTool('Word Fixer','Enter the displayed letters yourself. Suggestions use a limited local vocabulary; enter any answer in Torn manually.');
  const letters=field(word,'Jumbled letters','e.g. N S O W',60),wordExtra=extraField(word),wordOut=resultBox(word);
+ clearOnEdit([letters,wordExtra],wordOut);
  button('Find words',word,()=>{if(!active()||!enabled('word'))return;wordOut.replaceChildren();const r=fsChristmasWordFix(letters.value,wordExtra.value);if(!r.valid){make('p','Enter letters A-Z and optional spaces.',wordOut);return;}showWords(wordOut,r.words);}).style.minHeight='44px';
  button('Clear',word,()=>{if(!active()||!enabled('word'))return;letters.value='';wordExtra.value='';wordOut.replaceChildren();}).style.minHeight='44px';
  const hang=makeTool('Hangman','Enter the current pattern, using ? or _ for each hidden letter and spaces between words. Include all revealed occurrences of each letter.');
  const pattern=field(hang,'Revealed pattern','e.g. ?N?W',60),misses=field(hang,'Incorrect letters','e.g. A,E,I',80),hangExtra=extraField(hang),hangOut=resultBox(hang);
+ clearOnEdit([pattern,misses,hangExtra],hangOut);
  button('Find possibilities',hang,()=>{if(!active()||!enabled('hang'))return;hangOut.replaceChildren();const r=fsChristmasHangman(pattern.value,misses.value,hangExtra.value);if(!r.valid){make('p','Check the pattern and incorrect letters; revealed letters cannot also be incorrect.',hangOut);return;}showWords(hangOut,r.words);if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=make('div',null,hangOut,'sx-row');make('strong',x.letter.toUpperCase(),row);make('span',x.percent+'% of matching words',row);}make('p','Dictionary frequency only, not a guaranteed game probability.',hangOut,'sx-caption');}}).style.minHeight='44px';
  button('Clear',hang,()=>{if(!active()||!enabled('hang'))return;pattern.value='';misses.value='';hangExtra.value='';hangOut.replaceChildren();}).style.minHeight='44px';
- return {word,hang};
+ return {word,hang,clearWord:()=>wordOut.replaceChildren(),clearHang:()=>hangOut.replaceChildren()};
 }
 // BEGIN CHRISTMAS MANUAL GARLAND
 // Edge matching model for historical 5x5 puzzles. N,E,S,W = 1,2,4,8.
@@ -3947,6 +3950,10 @@ function fsChristmasGamePrefs(raw){
  const out={};
  for(const [key] of fsChristmasGameDefs)out[key]=raw?.[key]===true;
  return out;
+}
+function fsChristmasGameMenu(raw){
+ const prefs=fsChristmasGamePrefs(raw),enabled=fsChristmasGameDefs.filter(([key])=>prefs[key]);
+ return {enabled:enabled.length,total:fsChristmasGameDefs.length,labels:enabled.map(([,label])=>label)};
 }
 function fsChristmasGamePrefChange(raw,key,on){
  if(typeof on!=='boolean'||!fsChristmasGameDefs.some(([id])=>id===key))return null;
@@ -4429,7 +4436,13 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const card=make('section',null,parent,'sx-card fs-christmas-manual');
  card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:10px';
  make('p','Manual tools only. Historical mechanics; verify current game rules and clues. Nothing is submitted to Torn.',card,'sx-caption');
- const nav=make('div',null,card,'sx-tabs');nav.setAttribute('aria-label','Manual tool shortcuts');nav.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px';
+ const nav=make('div',null,card);nav.setAttribute('aria-label','Manual tool shortcuts');nav.setAttribute('role','group');nav.style.cssText='display:grid;gap:4px;min-width:0';
+ make('small','Chest, keys & routes',nav,'sx-caption');
+ const basicNav=make('div',null,nav);basicNav.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px';
+ const gameHeader=make('div',null,nav,'sx-row');gameHeader.style.cssText='display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px';
+ const gameCount=make('strong','Mini-game helpers',gameHeader);
+ const gameNav=make('div',null,nav);gameNav.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:4px';
+ const gameEmpty=make('p','No optional helpers enabled. Configure only after checking current rules.',nav,'sx-caption');
  const chest=make('details',null,card);chest.open=true;make('summary','Combination chest calculator',chest);
  const member=verified.id,year=fsSeasonalContext().event.year,state=fsChristmasScratchpad(member,year);
  const active=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
@@ -4501,14 +4514,15 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const prefKey='factionstaxx-christmas-game-prefs-v1:'+member+':'+year;
  const readPrefs=()=>{try{return fsChristmasGamePrefs(JSON.parse(localStorage.getItem(prefKey)||'null'))}catch{return fsChristmasGamePrefs(null)}};
  const enabled=key=>active()&&readPrefs()[key]===true;
- const settings=make('details',null,card);settings.dataset.ctToolDestination='games';make('summary','Configure game helpers',settings);
+ const settings=make('details',null,card);settings.dataset.ctToolDestination='games';const settingsTitle=make('summary','Configure game helpers',settings);
+ button('Configure',gameHeader,()=>{if(!active())return;settings.open=true;settingsTitle.focus({preventScroll:true});settings.scrollIntoView({block:'nearest'});}).style.minHeight='44px';
  make('p','Optional previews. Each helper starts off for this account and event year. Enable only after checking current Torn rules; 2026 compatibility is unverified. Settings stay on this device.',settings,'sx-caption');
  const settingNote=make('p',null,settings,'sx-caption');settingNote.setAttribute('role','status');
  const games=renderChristmasWordGames(card,active,enabled);
  const garland=renderChristmasGarland(card,()=>enabled('garland'));
  const typo=renderChristmasTypocalypse(card,()=>enabled('typo')),visual=renderChristmasVisualGames(card,active,enabled);
- const tools=[['Chest',chest,null],['Keys',keys,null],['Locations',locations,null],['Word Fixer',games.word,'word'],['Hangman',games.hang,'hang'],['Garland',garland,'garland'],['Typocalypse',typo.detail,'typo',typo.clear],...visual.map(v=>[fsChristmasVisualModes[v.mode].title,v.detail,v.mode,v.clear])],buttons=[],checks=new Map();
- function paintTabs(){for(const [b,d] of buttons)b.setAttribute('aria-pressed',String(d.open));}
+ const tools=[['Chest',chest,null],['Keys',keys,null],['Locations',locations,null],['Word Fixer',games.word,'word',games.clearWord],['Hangman',games.hang,'hang',games.clearHang],['Garland',garland,'garland'],['Typocalypse',typo.detail,'typo',typo.clear],...visual.map(v=>[fsChristmasVisualModes[v.mode].title,v.detail,v.mode,v.clear])],buttons=[],checks=new Map();
+ function paintTabs(){for(const [b,d] of buttons){const on=d.open&&!d.hidden;b.setAttribute('aria-pressed',String(on));b.classList.toggle('sx-primary',on);}}
  function paintPrefs(){
   const prefs=readPrefs();
   for(const [b,d,key,clear] of buttons){
@@ -4517,6 +4531,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
    d.hidden=b.hidden=!show;d.style.display=show?'':'none';b.style.display=show?'':'none';
   }
   for(const [key,input] of checks)input.checked=prefs[key]===true;
+  const menu=fsChristmasGameMenu(prefs);gameCount.textContent='Mini-game helpers '+menu.enabled+'/'+menu.total;gameEmpty.hidden=menu.enabled>0;gameNav.hidden=menu.enabled===0;gameNav.style.display=menu.enabled?'grid':'none';
   paintTabs();
  }
  for(const [key,label] of fsChristmasGameDefs){
@@ -4531,8 +4546,9 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
   });
  }
  for(const [label,detail,key,clear] of tools){
-  const b=button(label,nav,()=>{if(!active()||(key&&!enabled(key)))return;for(const [,d] of tools)d.open=d===detail;paintTabs();});
-  b.style.cssText='min-height:44px;white-space:normal;padding:4px';buttons.push([b,detail,key,clear]);detail.addEventListener('toggle',paintTabs);
+  const b=button(label,key?gameNav:basicNav,()=>{if(!active()||(key&&!enabled(key)))return;for(const [,d] of tools)d.open=d===detail;paintTabs();detail.querySelector('summary')?.focus({preventScroll:true});detail.scrollIntoView({block:'nearest'});});
+  b.style.cssText='min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;padding:4px';buttons.push([b,detail,key,clear]);
+  detail.addEventListener('toggle',()=>{if(!detail.open)clear?.();paintTabs();});
  }
  paintPrefs();
  if(contextOptions?.overlay===true){
@@ -4554,7 +4570,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
   showContext(contextOptions.initial);
  }
  make('p','Automatic highlighting and sound alerts remain disabled pending 2026 validation. The visible-loot preview is available in the CT overlay.',card,'sx-caption');
- return ()=>{typo.clear();for(const aid of visual)aid.clear();};
+ return ()=>{games.clearWord();games.clearHang();typo.clear();for(const aid of visual)aid.clear();};
 }
 let fsChristmasOverlay=null,fsChristmasOverlayToggle=null,fsChristmasOverlayPanel=null,fsChristmasRadarClear=null,fsChristmasToolsClear=null;
 function fsChristmasOverlayCurrent(){
