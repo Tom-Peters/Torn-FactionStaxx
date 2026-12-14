@@ -4938,9 +4938,11 @@ function renderChristmasPersonalWindow(parent,member,year,fresh){
 // BEGIN CHRISTMAS BACKUP
 function fsChristmasBackupKeys(member,year){
  const base='factionstaxx-christmas-',suffix=member+':'+year,prefix=base+'sessions-v1:'+suffix;
- return {globes:base+'globes-v1:'+member,ornaments:base+'ornaments-v1:'+member,bookmarks:base+'route-bookmarks-v1:'+suffix,personal:base+'personal-window-v1:'+suffix,goals:base+'goals-v1:'+suffix,sessions:prefix+':sessions',daily:prefix+':daily'};
+ return {globes:base+'globes-v1:'+member,ornaments:base+'ornaments-v1:'+member,bookmarks:base+'route-bookmarks-v1:'+suffix,personal:base+'personal-window-v1:'+suffix,goals:base+'goals-v1:'+suffix,sessions:prefix+':sessions',daily:prefix+':daily',evidence:base+'evidence-v1:'+suffix,annotations:base+'evidence-v1:'+suffix+':annotations',radar:base+'radar-prefs-v1:'+suffix,games:base+'game-prefs-v1:'+suffix};
 }
-function fsChristmasBackupData(data,year,now){
+const fsChristmasBackupLimit=2000000;
+function fsChristmasBackupData(data,year,now,event=null){
+ if(data&&typeof data==='object'&&!Array.isArray(data)&&Object.hasOwn(data,'annotations')&&!Object.hasOwn(data,'evidence'))return null;
  if(!data||typeof data!=='object'||Array.isArray(data))return null;
  const result={};
  for(const [key,raw] of Object.entries(data)){
@@ -4965,31 +4967,62 @@ function fsChristmasBackupData(data,year,now){
    if(!fsCtSeasonDay(raw?.day,year,now)||raw.history&&(typeof raw.history!=='object'||Array.isArray(raw.history)||Object.entries(raw.history).some(([day,x])=>!fsCtSeasonDay(day,year,now)||x?.day!==day)))return null;
    const history=Object.fromEntries(fsCtRewardHistory(raw,year,now).map(x=>[x.day,x]));
    result.daily={...fsCtDaily(raw,raw.day),history};
+  }else if(key==='evidence'){
+   const w=event?.year===year?fsCtEvidenceWindow(event,now):null;
+   if(!w||!Array.isArray(raw)||raw.length>fsCtEvidenceLimit)return null;
+   const rows=fsCtEvidenceMerge(raw,[],w);
+   if(!rows||rows.length!==raw.length)return null;
+   result.evidence=rows;
+  }else if(key==='annotations'){
+   // Validate against the canonical evidence below, regardless of field order.
+   continue;
+  }else if(key==='radar'){
+   if(!raw||typeof raw!=='object'||Array.isArray(raw)||!raw.groups||typeof raw.groups!=='object'||Array.isArray(raw.groups)||Object.keys(raw).some(k=>!['groups','priority','notice'].includes(k))||Object.keys(raw.groups).some(k=>!fsCtRadarGroups.some(([id])=>id===k)||typeof raw.groups[k]!=='boolean')||typeof raw.notice!=='boolean'||!['none',...fsCtRadarGroups.map(([id])=>id)].includes(raw.priority))return null;
+   result.radar=fsCtRadarPrefs(raw);
+  }else if(key==='games'){
+   if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!fsChristmasGameDefs.some(([id])=>id===k)||typeof raw[k]!=='boolean'))return null;
+   result.games=fsChristmasGamePrefs(raw);
   }else return null;
+ }
+ if(Object.hasOwn(data,'annotations')){
+  const annotations=fsCtRewardAnnotations(data.annotations,result.evidence);
+  if(!annotations)return null;
+  result.annotations=annotations;
  }
  return result;
 }
-function fsChristmasBackupParse(text,member,year,now=Date.now()){
- if(typeof text!=='string'||text.length>500000||!Number.isSafeInteger(member)||member<=0||!Number.isInteger(year))return null;
+function fsChristmasBackupParse(text,member,year,now=Date.now(),event=null){
+ if(typeof text!=='string'||text.length>fsChristmasBackupLimit||!Number.isSafeInteger(member)||member<=0||!Number.isInteger(year))return null;
  try{
   const raw=JSON.parse(text);
-  if(raw?.format!=='FactionStaxx Christmas backup'||raw.version!==1||raw.member!==member||raw.year!==year)return null;
-  return fsChristmasBackupData(raw.data,year,now);
+  if(raw?.format!=='FactionStaxx Christmas backup'||![1,2].includes(raw.version)||raw.member!==member||raw.year!==year)return null;
+  if(raw.version===1&&Object.keys(raw.data||{}).some(k=>['evidence','annotations','radar','games'].includes(k)))return null;
+  return fsChristmasBackupData(raw.data,year,now,event);
  }catch{return null}
 }
 function fsChristmasRestorePlan(data,keys,storage){
  const missing=[],conflicts=[],same=[];
+ const hasEvidence=Object.hasOwn(data,'evidence'),hasAnnotations=Object.hasOwn(data,'annotations');
+ if(hasAnnotations&&!hasEvidence)return null;
+ // Keep the ledger and annotations together. Restore only into an empty pair,
+ // or restore missing annotations against byte-equivalent canonical evidence.
+ const evidenceBefore=hasEvidence?storage.getItem(keys.evidence):null,annotationsBefore=hasEvidence?storage.getItem(keys.annotations):null;
+ const matches=(stored,value)=>{try{return stored!==null&&JSON.stringify(JSON.parse(stored))===JSON.stringify(value)}catch{return false}};
+ const blockLedger=hasEvidence&&((evidenceBefore!==null&&!matches(evidenceBefore,data.evidence))||(annotationsBefore!==null&&(!hasAnnotations||!matches(annotationsBefore,data.annotations)))||(evidenceBefore===null&&annotationsBefore!==null));
  for(const [field,value] of Object.entries(data)){
-  const key=keys[field];if(!key)return null;
+  const key=Object.hasOwn(keys,field)?keys[field]:null;if(!key)return null;
+  if(blockLedger&&['evidence','annotations'].includes(field)){conflicts.push(field);continue;}
   const existing=storage.getItem(key),serialized=JSON.stringify(value);
   if(existing===null)missing.push({field,key,value:serialized});
   else{let match=false;try{match=JSON.stringify(JSON.parse(existing))===serialized}catch{}(match?same:conflicts).push(field);}
  }
- return {missing,conflicts,same};
+ const ledgerGuard=hasEvidence&&!blockLedger&&missing.some(x=>['evidence','annotations'].includes(x.field))?[[keys.evidence,evidenceBefore],[keys.annotations,annotationsBefore]]:null;
+ return {missing,conflicts,same,...(ledgerGuard?{ledgerGuard}:{})};
 }
 function fsChristmasRestoreMissing(plan,storage){
  const written=[];
  try{
+  if(plan.ledgerGuard?.some(([key,before])=>storage.getItem(key)!==before))throw Error('Ledger changed');
   for(const x of plan.missing){
    if(storage.getItem(x.key)!==null)throw Error('Storage changed');
    storage.setItem(x.key,x.value);written.push(x);
@@ -5004,29 +5037,33 @@ function fsChristmasRestoreMissing(plan,storage){
 // END CHRISTMAS BACKUP
 function renderChristmasBackup(parent,member,year,fresh,onRestore){
  const d=make('details',null,parent,'sx-card');make('summary','Personal backup & restore',d);
- make('p','Copy this account and season backup somewhere private. Includes collection, goals, dates, bookmarks and manual journal only. No API keys, credentials or faction records. Restore fills missing sections only; existing data is never overwritten.',d,'sx-caption');
- const label=make('label','Backup JSON',d,'sx-field'),input=make('textarea',null,label);input.rows=5;input.maxLength=500000;input.style.cssText='width:100%;font-family:monospace';
+ make('p','Copy this account and season backup somewhere private. Includes collection, goals, dates, bookmarks, manual journal, activity IDs/dates/types, manual reward annotations and radar/game preferences. No API keys, raw reward payloads, prices or faction records. Ledger recovery requires confirmed season dates. Restore fills missing sections only, never overwrites existing data, and restores saved helper opt-ins.',d,'sx-caption');
+ const label=make('label','Backup JSON',d,'sx-field'),input=make('textarea',null,label);input.rows=5;input.maxLength=fsChristmasBackupLimit;input.style.cssText='width:100%;font-family:monospace';
  const note=make('p','',d,'sx-caption');note.setAttribute('role','status');
  const keys=fsChristmasBackupKeys(member,year);
+ const event=()=>fsSeasonalEngine.christmasTown(year,fsOfficialChristmasWindow(year));
+ const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
  button('Generate backup',d,()=>{
-  if(!fresh())return;
+  if(!current())return;
   try{
    const data={};for(const [field,key] of Object.entries(keys)){const raw=localStorage.getItem(key);if(raw!==null)data[field]=JSON.parse(raw)}
-   const clean=fsChristmasBackupData(data,year,Date.now());if(!clean)throw Error('Invalid saved data');
-   input.value=JSON.stringify({format:'FactionStaxx Christmas backup',version:1,member,year,data:clean});input.focus();input.select();note.textContent='Backup ready. Copy the selected text to your own private storage.';
-  }catch{note.textContent='Backup unavailable: saved records could not be validated.'}
+   const clean=fsChristmasBackupData(data,year,Date.now(),event());if(!clean)throw Error('Invalid saved data');
+   const serialized=JSON.stringify({format:'FactionStaxx Christmas backup',version:2,member,year,data:clean});
+   if(serialized.length>fsChristmasBackupLimit){input.value='';note.textContent='Backup exceeds the supported size. Existing records retained; no partial backup generated.';return;}
+   input.value=serialized;input.focus();input.select();note.textContent='Backup ready. Copy the selected text to your own private storage.';
+  }catch{input.value='';note.textContent='Backup unavailable: saved records or confirmed ledger dates could not be validated.'}
  });
  function plan(){
-  const data=fsChristmasBackupParse(input.value,member,year);return data?fsChristmasRestorePlan(data,keys,localStorage):null;
+  const data=fsChristmasBackupParse(input.value,member,year,Date.now(),event());return data?fsChristmasRestorePlan(data,keys,localStorage):null;
  }
  const describe=p=>p.missing.length+' missing sections can be restored | '+p.same.length+' unchanged | '+p.conflicts.length+' existing sections kept.';
- button('Check backup',d,()=>{if(!fresh())return;try{const p=plan();note.textContent=p?describe(p):'Invalid backup, wrong account or wrong season.'}catch{note.textContent='Could not inspect local storage.'}});
+ button('Check backup',d,()=>{if(!current())return;try{const p=plan();note.textContent=p?describe(p):'Invalid backup, wrong account or wrong season.'}catch{note.textContent='Could not inspect local storage.'}});
  button('Restore missing sections',d,()=>{
-  if(!fresh())return;
+  if(!current())return;
   try{
    const p=plan();if(!p){note.textContent='Invalid backup, wrong account or wrong season.';return}
    if(!p.missing.length){note.textContent=describe(p);return}
-   if(!window.confirm(describe(p)+' Restore missing sections only?'))return;
+   if(!window.confirm(describe(p)+' Restore missing sections only (including any saved helper preferences)?')||!current())return;
    const result=fsChristmasRestoreMissing(p,localStorage);
    note.textContent=result.ok?result.count+' sections restored locally. Existing records kept.':result.rollback?'Restore failed; new writes rolled back.':'Restore incomplete; check saved sections before retrying.';
    if(result.ok)onRestore();
