@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.7.96: Add foreground-only Christmas radar, word and garland helpers, and Typocalypse reading aid.
+// Release 0.7.96: Add foreground-only Christmas radar and manual word, garland, typing and visual game aids.
 // Release 0.7.95: Prefer shared public gym, education, ranked-war and blood-log references.
 // Release 0.7.94: Surface shared medical collection diagnostics and validate stock evidence.
 // Release 0.7.93: Add shared FFScouter collection diagnostics to leadership API health.
@@ -3681,6 +3681,91 @@ function renderChristmasGarland(parent,active){
  button('Reset grid',detail,()=>{if(!active())return;for(const c of cells)c.value='0';for(const e of inputs){e.cell.value='';e.side.value='';}invalidate();}).style.minHeight='44px';
  return detail;
 }
+// BEGIN CHRISTMAS VISUAL GAME AIDS
+// Historical visible image labels only. Never infer game targets from encoded sprite prefixes.
+const fsChristmasVisualModes=Object.freeze({
+ wreath:{title:'Christmas Wreath',selector:'img[alt]',colour:'#f5d76e'},
+ snowball:{title:'Snowball Shooter',selector:'[class^="moving-block"] img[alt]',colour:'#63d8dc'},
+ clawz:{title:'Santa Clawz',selector:'[class^="cell"] img',colour:'#f5d76e'}
+});
+function fsChristmasVisualTitle(mode,title){
+ if(!Object.hasOwn(fsChristmasVisualModes,mode)||typeof title!=='string')return false;
+ const t=title.trim().toLowerCase().replace(/\s+/g,' ');
+ return t===fsChristmasVisualModes[mode].title.toLowerCase()||(mode==='clawz'&&t==='santa claws');
+}
+function fsChristmasVisualKind(mode,alt){
+ if(typeof alt!=='string')alt='';
+ const label=alt.trim().toLowerCase();
+ if(mode==='wreath')return label==='christmas wreath'?'Wreath image':null;
+ if(mode==='snowball')return /^santa(?:\b|[_-])/.test(label)?'Santa image':null;
+ if(mode==='clawz')return 'Visible cell image';
+ return null;
+}
+function fsChristmasVisualAllowed(active,event,path,visible,focused,trusted){
+ return active===true&&event===true&&path==='/christmas_town.php'&&visible===true&&focused===true&&trusted===true;
+}
+// END CHRISTMAS VISUAL GAME AIDS
+function renderChristmasVisualGames(parent,active){
+ const aids=[];
+ for(const mode of Object.keys(fsChristmasVisualModes)){
+  const config=fsChristmasVisualModes[mode],detail=make('details',null,parent);make('summary',config.title,detail);
+  make('p',mode==='clawz'?'Outline visible cell images for contrast. No prize or hazard identification: the historical encoded sprite list has not been independently verified.':'Outline '+(mode==='wreath'?'visible wreath images':'visible Santa images')+' using their rendered image labels. No images are hidden and no targets are selected for you.',detail,'sx-caption');
+  make('p','Open the game manually. A recognised game heading and unobscured images are required. Historical layout; 2026 not yet verified.',detail,'sx-caption');
+  const out=make('div','No active highlight.',detail,'sx-caption');out.setAttribute('role','status');
+  const outlines=[];let layer=null,timer=null,observer=null;
+  function clear(message='No active highlight.'){
+   clearTimeout(timer);timer=null;observer?.disconnect();observer=null;
+   layer?.remove();layer=null;outlines.length=0;out.textContent=message;
+   window.removeEventListener('blur',lose);window.removeEventListener('resize',lose);
+   document.removeEventListener('visibilitychange',lose);document.removeEventListener('scroll',lose,true);
+   document.removeEventListener('keydown',outside,true);document.removeEventListener('pointerdown',outside,true);
+  }
+  function lose(){clear();}
+  function outside(e){if(!e.composedPath().includes(detail))clear();}
+  function visiblePoint(node){
+   if(!node?.getClientRects().length)return null;
+   for(let el=node;el;el=el.parentElement){const css=getComputedStyle(el);if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0)return null;}
+   const point=fsChristmasRadarPoint(node.getBoundingClientRect(),window.innerWidth,window.innerHeight);
+   if(!point)return null;
+   const hit=document.elementFromPoint(point.x,point.y);
+   return hit&&(hit===node||node.contains(hit))?point:null;
+  }
+  detail.addEventListener('toggle',()=>{if(!detail.open)clear();});
+  const scan=make('button','Highlight visible images',detail);scan.type='button';scan.style.minHeight='44px';
+  scan.addEventListener('click',e=>{
+   if(!e.isTrusted)return;
+   clear();
+   if(!fsChristmasVisualAllowed(active()&&detail.open&&panel.hidden===true,fsChristmasDisplayMode()==='event',location.pathname,!document.hidden,document.hasFocus(),e.isTrusted)){clear('Open CT tools on the active, confirmed event page.');return;}
+   const town=document.querySelector('#christmastownroot');
+   const games=town?[...town.querySelectorAll('div[class^="game"]')].filter(g=>[...g.querySelectorAll('h1,h2,h3,h4,[role="heading"],[class^="title"]')].some(h=>fsChristmasVisualTitle(mode,h.innerText)&&visiblePoint(h))):[];
+   if(games.length!==1){clear('No unique visible '+config.title+' heading recognised. No highlighting applied.');return;}
+   const game=games[0];
+   for(const img of [...game.querySelectorAll(config.selector)].slice(0,100)){
+    if(!fsChristmasVisualKind(mode,img.getAttribute('alt'))||!visiblePoint(img))continue;
+    const rect=img.getBoundingClientRect();
+    outlines.push({left:Math.max(0,rect.left),top:Math.max(0,rect.top),right:Math.min(window.innerWidth,rect.right),bottom:Math.min(window.innerHeight,rect.bottom)});
+   }
+   if(!active()||!outlines.length){clear('No recognised unobscured images.');return;}
+   // Detached pointer-transparent annotation layer: no modifications to game elements or inputs.
+   layer=document.createElement('div');layer.setAttribute('aria-hidden','true');layer.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483646';
+   for(const box of outlines){
+    const mark=document.createElement('div');mark.style.cssText='position:fixed;pointer-events:none;box-sizing:border-box;border:3px solid '+config.colour+';border-radius:3px;left:'+box.left+'px;top:'+box.top+'px;width:'+(box.right-box.left)+'px;height:'+(box.bottom-box.top)+'px';
+    layer.append(mark);
+   }
+   document.body.append(layer);
+   out.textContent=outlines.length+' visible image'+(outlines.length===1?'':'s')+' outlined. Snapshot clears when the board changes.';
+   observer=new MutationObserver(()=>clear('Board changed. Highlight again if needed.'));
+   observer.observe(game,{subtree:true,childList:true,attributes:true,characterData:true});
+   window.addEventListener('blur',lose);window.addEventListener('resize',lose);
+   document.addEventListener('visibilitychange',lose);document.addEventListener('scroll',lose,true);
+   document.addEventListener('keydown',outside,true);document.addEventListener('pointerdown',outside,true);
+   timer=setTimeout(()=>clear('Highlight expired.'),3000);
+  });
+  button('Clear highlights',detail,()=>clear()).style.minHeight='44px';
+  aids.push({mode,detail,clear});
+ }
+ return aids;
+}
 // BEGIN CHRISTMAS TYPOCALYPSE READING AID
 // Snapshot of user-visible text only; no copying, simulated inputs, or polling.
 function fsChristmasTypocalypseWords(rows){
@@ -3811,13 +3896,13 @@ function renderChristmasManualAssistant(parent,fresh){
  const guide=make('a','Torn Wiki reference',locations);guide.href='https://wiki.torn.com/wiki/Christmas_Town';guide.target='_blank';guide.rel='noopener noreferrer';
  const games=renderChristmasWordGames(card,active);
  const garland=renderChristmasGarland(card,active);
- const typo=renderChristmasTypocalypse(card,active);
- const tools=[['Chest',chest],['Keys',keys],['Locations',locations],['Word Fixer',games.word],['Hangman',games.hang],['Garland',garland],['Typocalypse',typo.detail]],buttons=[];
+ const typo=renderChristmasTypocalypse(card,active),visual=renderChristmasVisualGames(card,active);
+ const tools=[['Chest',chest],['Keys',keys],['Locations',locations],['Word Fixer',games.word],['Hangman',games.hang],['Garland',garland],['Typocalypse',typo.detail],...visual.map(v=>[fsChristmasVisualModes[v.mode].title,v.detail])],buttons=[];
  function paintTabs(){for(const [b,d] of buttons)b.setAttribute('aria-pressed',String(d.open));}
  for(const [label,detail] of tools){const b=button(label,nav,()=>{if(!active())return;for(const [,d] of tools)d.open=d===detail;paintTabs();});b.style.cssText='min-height:44px;white-space:normal;padding:4px';buttons.push([b,detail]);detail.addEventListener('toggle',paintTabs);}
  paintTabs();
  make('p','Automatic highlighting and sound alerts remain disabled pending 2026 validation. The visible-loot preview is available in the CT overlay.',card,'sx-caption');
- return ()=>typo.clear();
+ return ()=>{typo.clear();for(const aid of visual)aid.clear();};
 }
 let fsChristmasOverlay=null,fsChristmasOverlayToggle=null,fsChristmasOverlayPanel=null,fsChristmasRadarClear=null,fsChristmasToolsClear=null;
 function fsChristmasOverlayCurrent(){
