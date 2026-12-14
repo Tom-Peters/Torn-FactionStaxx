@@ -12,7 +12,7 @@ test('medical view preserves known zero and unknown drug stock from central obse
  assert.equal(select({at,summary:null},at),null);
 });
 test('medical view reads shared profiles and readiness without direct Torn inventory or roster',()=>{
- const begin=src.indexOf("const sections=await fsReadBackgroundSections(auth,['medical','profiles'])");
+ const begin=src.indexOf("const sections=await fsReadBackgroundSections(auth,['medical','profiles'],force)");
  assert.ok(begin>=0);
  const load=src.slice(begin,src.indexOf('})();try{await c.pending;}',begin));
  assert.ok(load.includes("read('medical','medical-readiness')"));
