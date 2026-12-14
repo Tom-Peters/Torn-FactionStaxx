@@ -730,11 +730,15 @@ function fsReferenceData(kind,response,now=Date.now()){
 async function fsReadPublicReference(kind,fallback,live=()=>true,read=v3){
  if(!['gyms','education','bloodlogtypes','rankedwartemplates'].includes(kind))throw Error('Unsupported public reference');
  const auth=session?.token,permission=kind==='rankedwartemplates'?'war':'personal';
- const current=()=>live()&&!!auth&&session?.token===auth&&session.expires>Date.now()&&verified?.permissions?.includes(permission);
+ const medical=kind==='education'||kind==='bloodlogtypes';
+ const sharedAllowed=()=>verified?.permissions?.includes(permission);
+ const current=()=>live()&&!!auth&&session?.token===auth&&session.expires>Date.now()&&(sharedAllowed()||medical&&verified?.permissions?.includes('war'));
  if(!current())throw Error('Reference access changed');
- try{
+ // The existing server grants these two public catalogues to personal
+ // access. War-only medical profiles retain their original direct lookup.
+ if(sharedAllowed())try{
   const result=await read('reference-data?kind='+kind,'GET',auth);
-  if(!current())throw Error('Reference access changed');
+  if(!current()||!sharedAllowed())throw Error('Reference access changed');
   const valid=fsReferenceData(kind,result);
   if(valid)return valid;
  }catch(e){if(!current()||[401,403].includes(e?.status))throw e;}

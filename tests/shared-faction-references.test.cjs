@@ -32,3 +32,17 @@ test('personal education, active gym and personal logs retain their direct evide
  for(const kind of Object.keys(data))assert.ok(src.includes("fsReadPublicReference('"+kind+"'"));
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('war-only medical profile access retains direct public lookup without requesting a denied shared route',async()=>{
+ const previous=verified.permissions;verified.permissions=['war'];let calls=0;
+ try{
+  for(const kind of ['education','bloodlogtypes']){
+   const r=await read(kind,async()=>{calls++;return data[kind];},()=>true,async()=>{assert.fail('shared personal reference must not be requested');});
+   assert.deepEqual(r.body,data[kind]);
+  }
+  await assert.rejects(read('gyms',async()=>{assert.fail('gym access denied');},()=>true),/access changed/);
+  assert.equal(calls,2);
+  const r=await read('rankedwartemplates',async()=>{assert.fail('shared war reference available');},()=>true,async()=>response('rankedwartemplates'));
+  assert.deepEqual(r.body,data.rankedwartemplates);
+ }finally{verified.permissions=previous;}
+});
