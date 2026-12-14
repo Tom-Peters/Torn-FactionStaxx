@@ -4288,6 +4288,18 @@ function fsCtDailyTrend(raw,limit=14){
  }
  return [...days.values()].sort((a,b)=>b.day.localeCompare(a.day)).slice(0,[7,14,30].includes(limit)?limit:14).reverse().map(g=>({...g,value:g.valued?g.value:null,hourly:g.valuedMinutes?Math.round(g.value*60/g.valuedMinutes):null,net:g.netCount?g.net:null,netHourly:g.netMinutes?Math.round(g.net*60/g.netMinutes):null}));
 }
+function fsCtCumulativeTrend(raw,limit=14){
+ const rows=fsCtSessions(raw),days=fsCtDailyTrend(rows,limit);
+ if(!days.length)return [];
+ let value=0,net=0,valued=0,costed=0,sessions=0;
+ for(const r of rows)if(fsCtDay(r.at)<days[0].day){
+  sessions++;if(r.value!==null){valued++;value+=r.value;if(r.cost!==null){costed++;net+=r.value-r.cost;}}
+ }
+ return days.map(d=>{
+  sessions+=d.sessions;valued+=d.valued;costed+=d.netCount;value+=d.value??0;net+=d.net??0;
+  return {...d,cumulativeValue:valued?value:null,cumulativeNet:costed?net:null,cumulativeSessions:sessions,cumulativeValued:valued,cumulativeCosted:costed};
+ });
+}
 function fsCtJournalFilter(raw,period,map,now=Date.now()){
  const today=fsCtDay(now),start=period==='today'?today:period==='7'||period==='14'?fsCtDay(Date.parse(today+'T00:00:00Z')-(Number(period)-1)*86400000):null;
  return fsCtSessions(raw).filter(r=>r.at<=now&&(!start||fsCtDay(r.at)>=start)&&(!map||r.map.toLowerCase()===map.toLowerCase()));
@@ -4707,11 +4719,11 @@ function renderSeasonalSessions(parent,fresh){
  const trends=make('section',null,card,'sx-card');make('h4','Loot trends',trends).style.margin='0 0 6px';
  const trendControls=make('div',null,trends);trendControls.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
  const metric=make('select',null,trendControls);metric.setAttribute('aria-label','Loot trend metric');
- for(const [key,label] of [['value','Loot value'],['hourly','Value per hour'],['net','Estimated net'],['netHourly','Net per costed hour'],['minutes','Playtime'],['presents','Presents'],['chests','Chests']]){const opt=make('option',label,metric);opt.value=key}
+ for(const [key,label] of [['value','Loot value'],['cumulativeValue','Cumulative estimated loot'],['hourly','Value per hour'],['net','Estimated net'],['cumulativeNet','Cumulative estimated net'],['netHourly','Net per costed hour'],['minutes','Playtime'],['presents','Presents'],['chests','Chests']]){const opt=make('option',label,metric);opt.value=key}
  const range=make('select',null,trendControls);range.setAttribute('aria-label','Number of recorded days');
  for(const n of [7,14,30]){const opt=make('option',n+' recorded days',range);opt.value=String(n)}range.value='14';
  const trendRows=make('div',null,trends);trendRows.style.cssText='display:grid;gap:7px;margin-top:8px';
- make('p','TCT date of session entry. Unrecorded days are omitted; unknown values are not zero.',trends,'sx-caption');
+ make('p','TCT date of session entry. Unrecorded days are omitted; unknown values are not zero. Cumulative amounts include earlier sessions in the selected date/map filter, not just visible days. Only known estimates are summed. Estimated net is not realised sale profit.',trends,'sx-caption');
  const mapSection=make('details',null,card);mapSection.open=true;make('summary','Map performance',mapSection);const mapMetric=make('select',null,mapSection);mapMetric.setAttribute('aria-label','Compare maps by');for(const [v,l] of [['hourly','Gross value / valued hour'],['netHourly','Net / costed hour'],['presents','Presents / hour'],['chests','Chests / hour'],['minutes','Recorded minutes']]){const o=make('option',l,mapMetric);o.value=v;}const mapRows=make('div',null,mapSection);
  const history=make('details',null,card);const historyTitle=make('summary','Session history',history);const entries=make('div',null,history),pager=make('div',null,history);let historyPage=0;
  const money=n=>(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-GB');
@@ -4722,15 +4734,19 @@ function renderSeasonalSessions(parent,fresh){
   const fill=make('div',null,track);fill.style.cssText='height:100%;border-radius:6px;background:'+colour+';width:'+Math.min(100,Math.max(0,Math.abs(value)/Math.max(1,max)*100))+'%';
  }
  function drawTrend(){
-  const days=fsCtDailyTrend(fsCtJournalFilter(read(sessionsKey,[]),period.value,mapFilter.value),Number(range.value)),key=metric.value;
+  const days=fsCtCumulativeTrend(fsCtJournalFilter(read(sessionsKey,[]),period.value,mapFilter.value),Number(range.value)),key=metric.value;
   const max=Math.max(1,...days.map(d=>Math.abs(d[key]??0)));trendRows.replaceChildren();
   if(!days.length){make('p','Log your first session to see a trend.',trendRows,'sx-caption');return}
   for(const d of days){
    const row=make('div',null,trendRows),head=make('div',null,row,'sx-row');
-   const n=d[key],label=n===null?'Unknown':['value','hourly','net','netHourly'].includes(key)?money(n)+(['hourly','netHourly'].includes(key)?'/h':''):n+(key==='minutes'?' min':'');
+   const n=d[key],label=n===null?'Unknown':['value','hourly','net','netHourly','cumulativeValue','cumulativeNet'].includes(key)?money(n)+(['hourly','netHourly'].includes(key)?'/h':''):n+(key==='minutes'?' min':'');
    make('span',d.day.slice(5),head);make('strong',label,head);
    bar(row,n,max,n<0?'#f87171':'#38bdf8',d.day+' '+label);
    make('small',d.sessions+' sessions | '+d.valued+'/'+d.sessions+' valued | '+d.netCount+'/'+d.sessions+' costed',row,'sx-caption');
+   if(key==='cumulativeValue'||key==='cumulativeNet'){
+    const count=key==='cumulativeValue'?d.cumulativeValued:d.cumulativeCosted;
+    make('small',count+'/'+d.cumulativeSessions+' selected sessions included to this date'+(count<d.cumulativeSessions?' | Partial coverage':''),row,'sx-caption');
+   }
   }
  }
  metric.onchange=range.onchange=()=>{if(fresh())drawTrend()};
@@ -4738,7 +4754,8 @@ function renderSeasonalSessions(parent,fresh){
   const raw=read(sessionsKey,[]),previousMap=mapFilter.value;mapFilter.replaceChildren();const all=make('option','All maps',mapFilter);all.value='';for(const g of fsCtSummary(raw).maps){const o=make('option',g.map,mapFilter);o.value=g.map;}if([...mapFilter.options].some(o=>o.value===previousMap))mapFilter.value=previousMap;
   const s=fsCtSummary(fsCtJournalFilter(raw,period.value,mapFilter.value));drawTrend();
   tiles[0].textContent=s.valued?money(s.value):'Unknown';tiles[1].textContent=s.netCount?money(s.net):'Unknown';tiles[2].textContent=s.hourly===null?'Unknown':money(s.hourly);tiles[3].textContent=s.minutes+' min';tiles[4].textContent=s.netHourly===null?'Unknown':money(s.netHourly);tiles[5].textContent=s.minutes?(s.presents*60/s.minutes).toFixed(1):'Unknown';
-  coverage.textContent=s.rows.length+' sessions | '+s.valued+' valued | '+s.netCount+' with costs | '+s.presents+' presents | '+s.chests+' chests | '+s.bucks+' Bucks | '+s.coupons+' coupons';
+  const valuedMinutes=s.rows.filter(r=>r.value!==null).reduce((n,r)=>n+r.minutes,0),costedMinutes=s.rows.filter(r=>r.value!==null&&r.cost!==null).reduce((n,r)=>n+r.minutes,0);
+  coverage.textContent=s.rows.length+' sessions | '+s.valued+' valued ('+valuedMinutes+'/'+s.minutes+' min) | '+s.netCount+' with costs ('+costedMinutes+'/'+s.minutes+' min) | '+s.presents+' presents | '+s.chests+' chests | '+s.bucks+' Bucks | '+s.coupons+' coupons. Hourly estimates use only sessions with the required values; not realised profit.';
   mapRows.replaceChildren();const comparison=fsCtMapComparison(s.maps,mapMetric.value),maxHourly=Math.max(1,...comparison.map(g=>Math.abs(g.comparison??0)));
   for(const g of comparison){
    const row=make('div',null,mapRows,'sx-card');make('strong',g.map,row);
@@ -4748,7 +4765,7 @@ function renderSeasonalSessions(parent,fresh){
    make('small','Selected metric: '+comparisonLabel,row,'sx-caption');bar(row,g.comparison,maxHourly,g.comparison<0?'#f87171':'#4ade80',g.map+' '+comparisonLabel);
    const net=make('p',g.netHourly===null?'Net / hour: unknown':'Estimated net / costed hour: '+money(g.netHourly),row,'sx-caption');
    if(g.netHourly!==null)net.style.color=g.netHourly<0?'var(--sx-danger)':'var(--sx-good)';
-   make('small',g.netCount+'/'+g.sessions+' sessions with both value and cost',row,'sx-caption');
+   make('small',g.valuedMinutes+'/'+g.minutes+' min valued | '+g.netMinutes+'/'+g.minutes+' min costed | '+g.netCount+'/'+g.sessions+' sessions with both value and cost',row,'sx-caption');
    if((mapMetric.value==='netHourly'?g.netCount:mapMetric.value==='hourly'?g.valued:g.sessions)<3)make('small','Limited sample; not a reliable map ranking.',row,'sx-caption');
   }
   if(!s.maps.length)make('p','No completed sessions logged.',mapRows,'sx-caption');
