@@ -13,7 +13,8 @@ const regions=Object.freeze([
  Object.freeze({"name":"Combat settings interface","file":"src/features/settings/combat.js","begin":"// BEGIN SETTINGS COMBAT INTERFACE\n","end":"\n// END SETTINGS COMBAT INTERFACE"}),
  Object.freeze({"name":"Combat preferences and access","file":"src/features/settings/combat-preferences.js","begin":"// BEGIN SETTINGS COMBAT PREFERENCES\n","end":"\n// END SETTINGS COMBAT PREFERENCES"}),
  Object.freeze({"name":"FFScouter key management","file":"src/features/settings/ffscouter-key.js","begin":"// BEGIN SETTINGS FFSCOUTER KEY\n","end":"\n// END SETTINGS FFSCOUTER KEY"}),
- Object.freeze({"name":"FFScouter connection verification","file":"src/features/settings/ffscouter-connection.js","begin":"// BEGIN SETTINGS FFSCOUTER CONNECTION\n","end":"\n// END SETTINGS FFSCOUTER CONNECTION"})
+ Object.freeze({"name":"FFScouter connection verification","file":"src/features/settings/ffscouter-connection.js","begin":"// BEGIN SETTINGS FFSCOUTER CONNECTION\n","end":"\n// END SETTINGS FFSCOUTER CONNECTION"}),
+ Object.freeze({"name":"Organised crime CPR settings","file":"src/features/settings/oc-cpr.js","begin":"// BEGIN SETTINGS OC CPR\n","end":"\n// END SETTINGS OC CPR"})
 ]);
 function assemble(bundle,read){
  let result=bundle;
