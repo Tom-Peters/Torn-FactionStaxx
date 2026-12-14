@@ -20,7 +20,7 @@ test('snapshot requires a verified event, active page, foreground focus and trus
  for(let i=0;i<args.length;i++){const copy=args.slice();copy[i]=i===2?'/index.php':false;assert.equal(allowed(...copy),false);}
 });
 test('reading aid checks real visibility and never changes native game input',()=>{
- const ui=src.slice(src.indexOf('function renderChristmasTypocalypse('),src.indexOf('function renderChristmasManualAssistant('));
+ const ui=src.slice(src.indexOf('function renderChristmasTypocalypse('),src.indexOf('// BEGIN CHRISTMAS GAME PREFERENCES'));
  assert.match(ui,/if\(!e\.isTrusted\)return/);
  assert.match(ui,/document\.elementFromPoint/);
  assert.match(ui,/boards\.length!==1/);
