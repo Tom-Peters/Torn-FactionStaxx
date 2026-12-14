@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.99
+// @version      0.7.100
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.100: Add device-local animation preference with static snowfall and reduced-motion support.
 // Release 0.7.99: Personal event calendar using the existing Torn key, with local cached event timings.
 // Release 0.7.98: Increase Christmas snowfall size and density each TCT day until the event opens.
 // Release 0.7.97: Extend optional Christmas snowfall to the FactionStaxx header, status bar and workspace.
@@ -149,7 +150,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.99';
+const fsVersion='0.7.100';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -301,6 +302,9 @@ style.textContent+=`
 }
 `;
 // END FESTIVE WORKSPACE SNOWFALL
+// BEGIN GLOBAL MOTION PREFERENCE SKIN
+style.textContent+="html[data-factionstaxx-motion-off] :is(:is(#factionstaxx-root,#factionstaxx-status-host,#factionstaxx-profile-intel,#fs-christmas-manual-overlay),:is(#factionstaxx-root,#factionstaxx-status-host,#factionstaxx-profile-intel,#fs-christmas-manual-overlay) *),\nhtml[data-factionstaxx-motion-off] :is(:is(#factionstaxx-root,#factionstaxx-status-host,#factionstaxx-profile-intel,#fs-christmas-manual-overlay),:is(#factionstaxx-root,#factionstaxx-status-host,#factionstaxx-profile-intel,#fs-christmas-manual-overlay) *)::before,\nhtml[data-factionstaxx-motion-off] :is(:is(#factionstaxx-root,#factionstaxx-status-host,#factionstaxx-profile-intel,#fs-christmas-manual-overlay),:is(#factionstaxx-root,#factionstaxx-status-host,#factionstaxx-profile-intel,#fs-christmas-manual-overlay) *)::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}\n@media(prefers-reduced-motion:reduce){:is(:is(#factionstaxx-root,#factionstaxx-status-host,#factionstaxx-profile-intel,#fs-christmas-manual-overlay),:is(#factionstaxx-root,#factionstaxx-status-host,#factionstaxx-profile-intel,#fs-christmas-manual-overlay) *),\n:is(:is(#factionstaxx-root,#factionstaxx-status-host,#factionstaxx-profile-intel,#fs-christmas-manual-overlay),:is(#factionstaxx-root,#factionstaxx-status-host,#factionstaxx-profile-intel,#fs-christmas-manual-overlay) *)::before,\n:is(:is(#factionstaxx-root,#factionstaxx-status-host,#factionstaxx-profile-intel,#fs-christmas-manual-overlay),:is(#factionstaxx-root,#factionstaxx-status-host,#factionstaxx-profile-intel,#fs-christmas-manual-overlay) *)::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}\n";
+// END GLOBAL MOTION PREFERENCE SKIN
 style.textContent+=`
 #factionstaxx-root .fs-reliability-notice{font-size:11px;line-height:1.35;margin:4px 2px 8px;color:#fbbf24}
 #factionstaxx-status-host .fs-api-retry-mark{font-size:10px;color:#fbbf24;white-space:nowrap}
@@ -309,6 +313,19 @@ style.textContent+=`
 const make=(tag,txt,parent,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;if(parent)parent.append(n);return n;};
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const link=(text,path,parent)=>{const a=make('a',text,parent);a.href='https://www.torn.com/'+String(path).replace(/^\/+/, '');return a};
+// BEGIN GLOBAL MOTION PREFERENCE
+const fsMotionKey='factionstaxx-animations-on';
+let fsMotionEnabled=true;
+try{fsMotionEnabled=localStorage.getItem(fsMotionKey)!=='0';}catch{}
+function fsApplyMotionPreference(){
+ document.documentElement.toggleAttribute('data-factionstaxx-motion-off',!fsMotionEnabled);
+}
+function fsSetMotionPreference(enabled){
+ fsMotionEnabled=enabled===true;fsApplyMotionPreference();
+ try{localStorage.setItem(fsMotionKey,fsMotionEnabled?'1':'0');return true;}catch{return false;}
+}
+fsApplyMotionPreference();
+// END GLOBAL MOTION PREFERENCE
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
 const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx '+fsVersion;toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','FactionStaxx');
@@ -1094,6 +1111,13 @@ const fsDisplaySettings=make('section',null,identityBox,'fs-settings-section');
  const fsStatusBarSetting=make('input',null,fsStatusBarRow);fsStatusBarSetting.type='checkbox';fsStatusBarSetting.setAttribute('role','switch');fsStatusBarSetting.checked=barEnabled();
  const fsStatusBarNotice=make('p','',fsDisplaySettings,'sx-caption');fsStatusBarNotice.setAttribute('role','status');
  fsStatusBarSetting.onchange=()=>{const enabled=fsStatusBarSetting.checked,saved=setBarEnabled(enabled);fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent=saved?'Preference saved on this device.':'Preference could not be saved.';};
+ // BEGIN GLOBAL MOTION SETTING
+ const fsMotionRow=make('label',null,fsDisplaySettings,'fs-setting-row'),fsMotionCopy=make('span',null,fsMotionRow,'fs-pref-copy');
+ make('strong','Animations',fsMotionCopy);make('small','Turn off movement to keep snow and other visual effects static. Live timers and data still update. Device reduced-motion settings are always respected.',fsMotionCopy,'sx-caption');
+ const fsMotionSetting=make('input',null,fsMotionRow);fsMotionSetting.type='checkbox';fsMotionSetting.id='fs-motion-setting';fsMotionSetting.setAttribute('role','switch');fsMotionSetting.setAttribute('aria-label','Animations');fsMotionSetting.checked=fsMotionEnabled;
+ const fsMotionNotice=make('p','',fsDisplaySettings,'sx-caption');fsMotionNotice.setAttribute('role','status');
+ fsMotionSetting.onchange=()=>{const saved=fsSetMotionPreference(fsMotionSetting.checked);fsMotionSetting.checked=fsMotionEnabled;fsMotionNotice.textContent=saved?'Preference saved on this device.':'Applied until reload; preference could not be saved.';};
+ // END GLOBAL MOTION SETTING
  const fsCombatSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Combat enhancements',fsCombatSettings);
 const fsCombatSettingsControls=make('div',null,fsCombatSettings,'sx-tabs');
@@ -2777,7 +2801,7 @@ function renderChristmasAdvent(parent,year,fresh,show){
  make('span','Disable festive colours on this device',label);
  pref.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-festive-off',pref.checked?'1':'0')}catch{pref.checked=fsChristmasFestiveDisabled()}syncChristmasFestive()});
  const snowLabel=make('label',null,card,'sx-row'),snow=make('input',null,snowLabel);snow.type='checkbox';snow.checked=fsChristmasSnowEnabled();
- make('span','Show falling snow on the FactionStaxx header and page',snowLabel);
+ make('span','Show snow on the FactionStaxx header and page (movement follows Display settings)',snowLabel);
  snow.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-snow-on',snow.checked?'1':'0')}catch{snow.checked=fsChristmasSnowEnabled()}syncChristmasFestive()});
  pick(today);
 }
