@@ -5,7 +5,11 @@ const regions=Object.freeze([
  Object.freeze({name:'Settings category navigation',file:'src/features/settings/navigation.js',begin:'// BEGIN SETTINGS CATEGORY NAVIGATION\n',end:'\n// END SETTINGS CATEGORY NAVIGATION'}),
  Object.freeze({"name":"Global motion preference","file":"src/features/settings/motion.js","begin":"// BEGIN GLOBAL MOTION PREFERENCE\n","end":"\n// END GLOBAL MOTION PREFERENCE\n"}),
  Object.freeze({"name":"Settings appearance controls","file":"src/features/settings/appearance.js","begin":"// BEGIN SETTINGS APPEARANCE\n","end":"\n// END SETTINGS APPEARANCE"}),
- Object.freeze({"name":"Settings dashboard preferences","file":"src/features/settings/dashboard-preferences.js","begin":"// BEGIN SETTINGS DASHBOARD PREFERENCES\n","end":"\n// END SETTINGS DASHBOARD PREFERENCES"})
+ Object.freeze({"name":"Settings dashboard preferences","file":"src/features/settings/dashboard-preferences.js","begin":"// BEGIN SETTINGS DASHBOARD PREFERENCES\n","end":"\n// END SETTINGS DASHBOARD PREFERENCES"}),
+ Object.freeze({"name":"Settings connection status","file":"src/features/settings/connection-status.js","begin":"// BEGIN SETTINGS CONNECTION STATUS\n","end":"\n// END SETTINGS CONNECTION STATUS"}),
+ Object.freeze({"name":"Settings key form","file":"src/features/settings/key-form.js","begin":"// BEGIN SETTINGS KEY FORM\n","end":"\n// END SETTINGS KEY FORM"}),
+ Object.freeze({"name":"Settings key actions","file":"src/features/settings/key-actions.js","begin":"// BEGIN SETTINGS KEY ACTIONS\n","end":"\n// END SETTINGS KEY ACTIONS"}),
+ Object.freeze({"name":"Settings connection actions","file":"src/features/settings/connection-actions.js","begin":"// BEGIN SETTINGS CONNECTION ACTIONS\n","end":"\n// END SETTINGS CONNECTION ACTIONS"})
 ]);
 function assemble(bundle,read){
  let result=bundle;
