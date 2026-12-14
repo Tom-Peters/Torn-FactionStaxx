@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
 const extract=name=>src.split('// BEGIN '+name)[1].split('// END '+name)[0];
-const m=new Function(['CHRISTMAS MANUAL COORDINATE GUIDE','CHRISTMAS SAVED MAP ROUTES','CHRISTMAS COORDINATE CATALOGUE'].map(extract).join('\n')+'\nreturn {cat:fsCtCatalogue,merge:fsCtCatalogueMerge,status:fsCtCatalogueReviewStatus,add:fsCtCatalogueAddRoute,allowed:fsCtCatalogueReviewAllowed};')();
+const m=new Function(['CHRISTMAS MANUAL COORDINATE GUIDE','CHRISTMAS SAVED MAP ROUTES','CHRISTMAS COORDINATE CATALOGUE'].map(extract).join('\n')+'\nreturn {cat:fsCtCatalogue,merge:fsCtCatalogueMerge,status:fsCtCatalogueReviewStatus,add:fsCtCatalogueAddRoute,allowed:fsCtCatalogueReviewAllowed,view:fsCtCatalogueReviewView};')();
 const year=2026,now=Date.UTC(year,11,24),row={map:'Town',name:'Gate',category:'landmark',x:1,y:2,axis:'down',source:'Guide',observed:'2026-12-19',review:{decision:'checked',day:'2026-12-23',source:'verified'}},data={version:1,year,locations:[row]};
 const checked=m.cat(data,year,now,true).locations[0];
 test('external imports cannot promote review claims; local review is self-reported',()=>{
@@ -32,4 +32,40 @@ test('UI distinguishes conflicts, checks current event and does not automate tra
  assert.ok(ui.includes('!e.isTrusted||!canReview()'));assert.ok(ui.includes('JSON.stringify(readRoutes())!==JSON.stringify(routes)'));
  assert.doesNotMatch(ui,/\b(?:fetch|v3|fsReadTornUrl|setInterval|MutationObserver|dispatchEvent)\s*\(/);
  assert.ok(src.includes('fsCtCatalogue(raw,year,now,true)'));
+});
+
+test('review filters separate recently checked, outdated, mismatched and unchecked references',()=>{
+ const data=m.cat({version:1,year,locations:[
+  {...row,name:'Recent'},
+  {...row,name:'Old',observed:'2026-12-15',review:{decision:'checked',day:'2026-12-17'}},
+  {...row,name:'Mismatch',review:{decision:'mismatch',day:'2026-12-23'}},
+  {...row,name:'Unchecked',review:undefined}
+ ]},year,now,true);
+ const before=JSON.stringify(data),view=m.view(data,now);
+ assert.deepEqual(view.counts,{unchecked:1,checked:1,outdated:1,mismatch:1});
+ assert.equal(view.total,4);
+ assert.deepEqual(view.rows.map(x=>x.state),['outdated','mismatch','unchecked','checked']);
+ assert.deepEqual(m.view(data,now,'','needs-review').rows.map(x=>x.row.name),['Old','Mismatch','Unchecked']);
+ assert.deepEqual(m.view(data,now,'','checked').rows.map(x=>x.row.name),['Recent']);
+ assert.equal(JSON.stringify(data),before);
+ assert.ok(view.rows.every(x=>x.row.status==='imported-unverified'));
+});
+test('search combines with review status without changing global counts',()=>{
+ const data=m.cat({version:1,year,locations:[row,{...row,name:'Bridge',source:'Other source',review:undefined}]},year,now,true);
+ const view=m.view(data,now,' other source ','unchecked');
+ assert.deepEqual(view.rows.map(x=>x.row.name),['Bridge']);
+ assert.deepEqual(view.counts,{unchecked:1,checked:1,outdated:0,mismatch:0});
+ assert.equal(m.view(data,now,'other source','checked').rows.length,0);
+ assert.deepEqual(m.view(data,now,'','invalid'),m.view(data,now));
+ assert.equal(m.view(null,now),null);
+ assert.equal(m.view(data,Infinity),null);
+});
+test('review filters and bounded pagination do not alter trust or route-transfer gates',()=>{
+ const ui=extract('CHRISTMAS COORDINATE CATALOGUE');
+ assert.ok(ui.includes('fsCtCatalogueReviewView(data,Date.now(),search.value,filter.value)'));
+ assert.ok(ui.includes('limit=Math.min(200,limit+30)'));
+ assert.ok(ui.includes('limit=30;draw();'));
+ assert.ok(ui.includes('All unverified'));
+ assert.ok(ui.includes("add.disabled=!canReview()||state!=='checked'"));
+ assert.ok(ui.includes('JSON.stringify(readRoutes())!==JSON.stringify(routes)'));
 });
