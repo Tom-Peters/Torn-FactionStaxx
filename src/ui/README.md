@@ -1,0 +1,29 @@
+# FactionStaxx UI source architecture
+
+The installed artifact remains `FactionStaxx.user.js` (Torn PDA and Tampermonkey). This directory is canonical for the extracted UI region, not a second client. The rest of the existing userscript is still authoritative until explicitly extracted.
+
+## Current component pilot
+
+`design-system.js` contains semantic tokens, switch rows, buttons, fields and disclosures used by Display and Combat / FFScouter Settings. Its CSS is currently scoped to Settings; it is not yet a site-wide style reset. The factories depend on the existing userscript DOM helpers. They must not own account state, keys, API calls, consent or permissions.
+
+Edit the canonical source, regenerate, then verify:
+
+```sh
+node development/sync-ui-design-system.cjs --write
+node development/sync-ui-design-system.cjs
+node --test development/ui-source-sync.test.cjs
+node --check FactionStaxx.user.js
+node --test tests/*.test.cjs
+```
+
+The existing responsive browser gate runs the source-sync tests as well. Never edit a generated block directly. Regeneration must not alter metadata or unrelated code. No remote runtime imports, external UI assets or new dependencies.
+
+## Proposed extraction order (issue #107)
+
+1. Complete Settings pilot and connected consent/permission tests; actual PDA acceptance.
+2. Extract shared header/back, SVG icons, navigation, status and feedback components.
+3. Move shared shell and dashboard to these primitives; remove obsolete selectors only after verified migration.
+4. Add charts, tables and reusable workspace patterns, then migrate War, Members, OC, Competitions, Reports, Christmas and administration.
+5. Independently extract API/cache and feature logic along tested boundaries. Preserve storage keys, startup ordering, native Torn geometry and CoreStaxx contracts.
+
+Use one canonical source per component. New features must reuse these primitives rather than add another skin. Distinguish source modularity from download size: the single distributable may not shrink until redundant styles and code are safely removed. Avoid a big-bang rewrite and do not change release metadata in a foundation-only pass.

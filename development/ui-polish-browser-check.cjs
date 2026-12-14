@@ -5,6 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require('playwright');
 require('./sync-ui-design-system.cjs');
+require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'ui-source-sync.test.cjs')],{stdio:'inherit'});
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
 const styles={};
 for(const m of src.matchAll(/(fsUiSkin|fsUiBeta\d+Style|fsUiTypography)\.textContent\s*(\+?=)\s*("(?:\\.|[^"\\])*")/g)){
