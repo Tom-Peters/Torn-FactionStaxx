@@ -1806,6 +1806,8 @@ function fsDashboardReadTTL(route){
  const [path,query='']=route.split('?'),q=new URLSearchParams(query);
  if(q.has('withAccess'))return 0;
  if(path==='reference-data'&&q.size===1&&['gyms','education','rankedwartemplates','bloodlogtypes'].includes(q.get('kind')))return 60000;
+ if(path==='background-feed'&&q.size===2&&q.get('sections')==='medical,profiles'&&q.get('freshness')==='1')return 10000;
+ if(path==='war-opponent-history'&&q.size===1&&q.get('includeRoster')==='1')return 10000;
  if(path==='competition-home'&&!query)return 30000;
  if(path==='roster'&&q.has('xanax')&&[...q.keys()].every(k=>['xanax','energy'].includes(k)))return 15000;
  if(['resource-report','oc-report','leaderboard','development'].includes(path))return 15000;
@@ -1831,15 +1833,25 @@ function fsDashboardReadMatches(route,result){
  if(!route.startsWith('war-'))return true;
  return result?.phase?.warId===verified?.war?.warId&&result?.phase?.opponentId===verified?.war?.opponentId;
 }
-async function v3(route,method='GET',auth=session?.token,body=null){
+// Only complete, usable snapshots from these report routes may be reused.
+function fsReportReuseValid(route,result,now){
+ const key=fsWorkerReadKey(route);
+ if(key==='background-feed?freshness=1&sections=medical%2Cprofiles'){
+  return result?.version===1&&Number.isSafeInteger(result.asOf)&&result.asOf>0&&result.asOf<=now&&now-result.asOf<=50000&&['medical','profiles'].every(k=>result.sections?.[k]?.status==='available'&&result.sections[k].data&&typeof result.sections[k].data==='object'&&!Array.isArray(result.sections[k].data));
+ }
+ if(key==='war-opponent-history?includeRoster=1')return !!fsScoutingSharedRoster(result,verified?.war?.warId,verified?.war?.opponentId,now)&&result.history?.opponentId===verified?.war?.opponentId&&Array.isArray(result.history.wars)&&Number.isFinite(result.history.at)&&result.history.at>0&&result.history.at<=now;
+ return true;
+}
+async function v3(route,method='GET',auth=session?.token,body=null,fresh=false){
  if(method!=='GET'){const purge=route!=='session'||Boolean(verified);clearPageCache(purge);try{return await v3Request(route,method,auth,body)}finally{clearPageCache(purge)}}
  const scope=fsDashboardReadScope(auth,route),key=JSON.stringify([auth,fsWorkerReadKey(route),scope]),ttl=fsDashboardReadTTL(route),now=Date.now(),entry=dashboardReads.get(key);
- if(ttl&&scope&&entry?.scope===scope&&now>=entry.at&&now-entry.at<ttl&&Math.floor(now/86400000)===Math.floor(entry.at/86400000)){if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','cached');return JSON.parse(entry.body);}
+ if(!fresh&&ttl&&scope&&entry?.scope===scope&&now>=entry.at&&now-entry.at<ttl&&Math.floor(now/86400000)===Math.floor(entry.at/86400000)){const result=JSON.parse(entry.body);if(fsReportReuseValid(route,result,now)){if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','cached');return result;}}
+ if(fresh&&ttl)dashboardReads.delete(key);
  if(inFlightReads.has(key)){if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','shared');return JSON.parse(JSON.stringify(await inFlightReads.get(key)));}
  if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','dispatched');
  const revision=featureCacheRevision,request=v3Request(route,method,auth,body);
  inFlightReads.set(key,request);
- try{const result=await request;if(ttl&&scope&&revision===featureCacheRevision&&scope===fsDashboardReadScope(auth,route)&&fsDashboardReadMatches(route,result)){try{const encoded=JSON.stringify(result);if(encoded.length<=300000){dashboardReads.set(key,{scope,at:now,body:encoded});while(dashboardReads.size>20)dashboardReads.delete(dashboardReads.keys().next().value);}}catch{}}return result;}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','failed');throw e;}finally{if(inFlightReads.get(key)===request)inFlightReads.delete(key)}
+ try{const result=await request;if(ttl&&scope&&revision===featureCacheRevision&&scope===fsDashboardReadScope(auth,route)&&fsDashboardReadMatches(route,result)&&fsReportReuseValid(route,result,Date.now())){try{const encoded=JSON.stringify(result);if(encoded.length<=300000){dashboardReads.set(key,{scope,at:now,body:encoded});while(dashboardReads.size>20)dashboardReads.delete(dashboardReads.keys().next().value);}}catch{}}return result;}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','failed');throw e;}finally{if(inFlightReads.get(key)===request)inFlightReads.delete(key)}
 }
 // Reserve the fast lane for live war telemetry and writes. Background reports
 // use one concurrent Worker read during war; outside war there is no extra delay.
@@ -8021,12 +8033,12 @@ async function fsWarMedicalStock(){
 }
 // CoreStaxx owns the faction stock snapshot; missing or expired data is unknown.
 // Batch only requested background sections; never prefetch private reports.
-async function fsReadBackgroundSections(auth,sections){
+async function fsReadBackgroundSections(auth,sections,fresh=false){
  const access=fsDashboardReadScope(auth),revision=featureCacheRevision;
  if(!access||!sections.length)return null;
  try{
   const requested=[...new Set(sections)].sort();
-  const r=await v3('background-feed?sections='+requested.join(',')+'&freshness=1','GET',auth);
+  const r=await v3('background-feed?sections='+requested.join(',')+'&freshness=1','GET',auth,null,fresh);
   const now=Date.now();
   if(access!==fsDashboardReadScope(auth)||revision!==featureCacheRevision||r?.version!==1||!Number.isSafeInteger(r.asOf)||r.asOf>now||now-r.asOf>60000||!r.sections||typeof r.sections!=='object')return null;
   return Object.fromEntries(requested.filter(name=>Object.hasOwn(r.sections,name)).map(name=>{
@@ -8324,7 +8336,7 @@ function fsRenderWarMedical(host,player,warId,live){
   if(!force&&c.data&&Date.now()-c.at<60000){draw();return;}
   reload.disabled=true;status.textContent='Checking faction medical supplies\u2026';
   c.pending=(async()=>{
-   const sections=await fsReadBackgroundSections(auth,['medical','profiles']);if(!authorized())return;
+   const sections=await fsReadBackgroundSections(auth,['medical','profiles'],force);if(!authorized())return;
    const read=(name,route)=>sections?.[name]?.status==='available'?Promise.resolve(sections[name].data):v3(route,'GET',auth);
    const result=await Promise.allSettled([read('profiles','medical-profile?scope=all'),read('medical','medical-readiness')]);if(!authorized())return;
    const shared=result[0].status==='fulfilled'?result[0].value?.members:null;
@@ -9891,7 +9903,7 @@ function fsScoutingSharedRoster(response,warId,opponentId,now){
 }
 function renderOpponentScouting(parent,targetId){
  const box=make('section',null,parent,'sx-card fs-opponent-scouting');
- const {actions,refresh}=fsToolbar(box,'Opponent scouting',()=>void load());
+ const {actions,refresh}=fsToolbar(box,'Opponent scouting',()=>void load(true));
  const {warId,opponentId,opponentName}=verified.war,auth=session.token,viewer=verified.id,epoch=featureEpoch;
  if(!validId(opponentId)){refresh.disabled=true;make('p','Waiting for a verified opponent faction.',box,'sx-caption');return;}
  fsFFExternalLink(actions,'FFScouter faction profile','/faction-profile/'+opponentId);
@@ -9981,14 +9993,14 @@ function renderOpponentScouting(parent,targetId){
   }catch(e){if(access?access.live():live())fsFFShowNotice(output,e);}
   finally{estimateBusy=false;control.disabled=sort.disabled=refresh.disabled=false;}
  }
- async function load(){
+ async function load(force=false){
   if(!live()||busy||estimateBusy)return;
   busy=true;refresh.disabled=true;estimates.clear();estimateAccess=null;
   matrix.replaceChildren();playerActivity.replaceChildren();
   status.textContent='Reading the Torn roster and completed ranked-war reports...';
   const projection=r=>r?.phase?.warId===warId&&r.phase.opponentId===opponentId;
   try{
-   const historyTask=v3('war-opponent-history?includeRoster=1','GET',auth).catch(()=>null);
+   const historyTask=v3('war-opponent-history?includeRoster=1','GET',auth,null,force).catch(()=>null);
    const rosterTask=(async()=>{
     let timer,snapshot=null;
     try{snapshot=await Promise.race([historyTask,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);}finally{clearTimeout(timer);}
@@ -10003,7 +10015,7 @@ function renderOpponentScouting(parent,targetId){
    reports=new Map();
    await Promise.all(wars.map(async w=>{
     try{
-     const r=await v3('war-opponent-history?report='+w.warId,'GET',auth),p=r?.report;
+     const r=await v3('war-opponent-history?report='+w.warId,'GET',auth,null,force),p=r?.report;
      if(live()&&projection(r)&&p?.warId===w.warId&&p.opponentId===opponentId&&Array.isArray(p.members))reports.set(w.warId,p);
     }catch{/* One missing report leaves an unknown column. */}
    }));
