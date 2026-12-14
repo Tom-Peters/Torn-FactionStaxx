@@ -43,6 +43,40 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await settingsControl.locator('svg.fs-control-icon').count(),1);
     assert.equal(await settingsControl.locator('svg').getAttribute('aria-hidden'),'true');
     assert.equal(await settingsControl.locator('svg').getAttribute('viewBox'),'0 0 24 24');
+    // Verify the actual Display switch, persisted preference and CSS isolation.
+    if(width===390){
+     await settingsControl.click();
+     const motion=page.locator('#fs-motion-setting');
+     assert.equal(await motion.isChecked(),true);
+     await page.evaluate(()=>{
+      const root=document.getElementById('factionstaxx-root');root.setAttribute('data-ct-snow','');
+      const panel=root.querySelector('.sx-panel');panel.insertAdjacentHTML('beforeend','<div id="fs-motion-probe" style="animation:fs-spin 2s linear infinite;transition:opacity 2s">Motion probe</div>');
+      document.body.insertAdjacentHTML('beforeend','<div id="native-motion-probe" style="animation:fs-spin 2s linear infinite;transition:opacity 2s">Native probe</div>');
+     });
+     const snowPanel=page.locator('#factionstaxx-root .sx-panel'),probe=page.locator('#fs-motion-probe');
+     assert.equal(await snowPanel.evaluate(n=>getComputedStyle(n).animationName),'fs-ct-workspace-snow');
+     assert((await snowPanel.evaluate(n=>getComputedStyle(n).backgroundImage)).includes('radial-gradient'));
+     await motion.uncheck();
+     assert.equal(await snowPanel.evaluate(n=>getComputedStyle(n).animationName),'none');
+     assert((await snowPanel.evaluate(n=>getComputedStyle(n).backgroundImage)).includes('radial-gradient'),'Static snow remains visible');
+     assert.equal(await probe.evaluate(n=>getComputedStyle(n).animationName),'none');
+     assert.equal(await probe.evaluate(n=>getComputedStyle(n).transitionDuration),'0s');
+     assert.equal(await page.locator('#native-motion-probe').evaluate(n=>getComputedStyle(n).animationName),'fs-spin');
+     assert.equal(await page.evaluate(()=>localStorage.getItem('factionstaxx-animations-on')),'0');
+     await page.reload();await page.addScriptTag({content:src});
+     await page.locator('#factionstaxx-root .sx-launch').click();
+     await page.locator('#factionstaxx-root .fs-settings-button').click();
+     assert.equal(await motion.isChecked(),false);
+     assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-factionstaxx-motion-off')),true);
+     await motion.check();
+     assert.equal(await page.evaluate(()=>localStorage.getItem('factionstaxx-animations-on')),'1');
+     assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-factionstaxx-motion-off')),false);
+     await page.emulateMedia({reducedMotion:'reduce'});
+     await page.evaluate(()=>document.querySelector('#factionstaxx-root .sx-panel').insertAdjacentHTML('beforeend','<div id="fs-os-motion" style="animation:fs-spin 2s linear infinite">OS motion probe</div>'));
+     assert.equal(await page.locator('#fs-os-motion').evaluate(n=>getComputedStyle(n).animationName),'none');
+     await page.emulateMedia({reducedMotion:'no-preference'});
+     assert.equal(await page.locator('#fs-os-motion').evaluate(n=>getComputedStyle(n).animationName),'fs-spin');
+    }
     await page.waitForTimeout(1100);
     assert.deepEqual(errors,[],'Disconnected boot errors at '+width);
     assert.deepEqual(outbound,[],'Unexpected external calls');
