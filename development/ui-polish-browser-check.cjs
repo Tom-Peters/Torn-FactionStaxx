@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43,44,45,46,47,48],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43,44,45,46,47,48,49],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -278,6 +278,11 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await related.evaluate(n=>getComputedStyle(n).flexWrap),'wrap');
     assert(await related.locator('button').evaluate(n=>n.getBoundingClientRect().height>=36));
     assert.equal(await visual.locator('.fs-ui-related-strip[hidden]').isVisible(),false);
+    assert.equal(await related.locator('button').evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+    assert.equal(await related.locator('button').evaluate(n=>getComputedStyle(n,'::after').borderTopWidth),'1.5px');
+    assert(await related.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Related links must fit at '+width);
+    await related.evaluate(n=>n.insertAdjacentHTML('beforeend','<button class="fs-ui-related-link" hidden>Restricted context</button>'));
+    assert.equal(await related.locator('[hidden]').isVisible(),false);
     assert(await visual.locator('[aria-label="Back within FactionStaxx"]').evaluate(n=>n.getBoundingClientRect().height>=44));
     const account=visual.locator('.fs-account');
     assert.equal(await account.locator('.fs-settings-jump').evaluate(n=>getComputedStyle(n).display),'grid');
@@ -452,6 +457,14 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      assert.equal(await adaptive.locator('.fs-ui-home-links [hidden]').isVisible(),false);
      assert.equal(await adaptive.locator('.fs-ui-home-links>button').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
      assert(await flatPanel.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Flat navigation overflow at '+pixels);
+     const rail=adaptive.locator('.fs-ui-nav'),workspaceTitle=rail.locator('.fs-ui-current-page');
+     assert.equal(await workspaceTitle.isVisible(),true,'Current workspace remains visible at '+pixels);
+     if(contentWidth>=940){
+      assert.equal(await rail.evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+      assert.equal(await rail.evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
+      assert.equal(await rail.evaluate(n=>getComputedStyle(n).borderRightWidth),'1px');
+      assert.equal(await workspaceTitle.evaluate(n=>getComputedStyle(n).gridColumn),'1 / -1');
+     }
     }
     // The Home overview keeps one prominent status/event hero and flat action links.
     await adaptive.locator('.fs-feature-body').evaluate(n=>n.insertAdjacentHTML('afterbegin','<header class="fs-ui-home-intro"><h2>Faction overview</h2><p class="sx-caption">Your activity, priorities and upcoming events.</p></header><div class="fs-ui-home-summary fs-ui-home-hero"><span class="fs-ui-home-eyebrow">Upcoming event</span><strong class="fs-ui-phase-label">Training</strong><p class="sx-caption">Christmas Town | estimated opening</p><button class="fs-ui-home-event-link">Open Christmas Town</button></div>'));
