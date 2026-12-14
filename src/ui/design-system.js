@@ -47,6 +47,12 @@ function fsDsInstall(){
 #factionstaxx-root[data-open=true] .sx-panel #fs-account-settings :is([data-fs-ui=button],[data-fs-ui=field],[data-fs-ui=disclosure]>summary):focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:2px}
 #factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=button]:disabled {opacity:.5;cursor:not-allowed}
 #factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui][hidden] {display:none!important}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch] {appearance:none!important;-webkit-appearance:none!important;flex:0 0 44px!important;width:44px!important;min-width:44px!important;height:26px!important;min-height:26px!important;padding:0!important;margin:0!important;border:1px solid #777080!important;border-radius:20px!important;background:#3d3945!important;position:relative;box-shadow:none!important;cursor:pointer}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]::before {content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#eeeaf3!important;pointer-events:none}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]:checked {background:var(--fs-ds-primary)!important;border-color:var(--fs-ds-accent)!important}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]:checked::before {left:21px}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]:focus-visible {outline:2px solid #e3d7ff!important;outline-offset:3px}
+#factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]:disabled {opacity:.5;cursor:not-allowed}
 `;
  return skin;
 }
