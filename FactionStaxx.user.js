@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.105
+// @version      0.7.106
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.106: Extract account connection status and key controls without behavior changes.
 // Release 0.7.105: Extract appearance controls, motion and dashboard preferences without behavior changes.
 // Release 0.7.104: Extract Settings category navigation into canonical source; preserve runtime behavior.
 // Release 0.7.103: Shared UI source architecture, generated components and Settings navigation pilot.
@@ -154,7 +155,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.105';
+const fsVersion='0.7.106';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1521,6 +1522,7 @@ const accountDone=button('Done',accountHead,()=>{if(fsUiRoute?.key==='@settings'
 head.after(identityBox);
 const reliabilityNotice=make('p','',null,'fs-reliability-notice');reliabilityNotice.hidden=true;reliabilityNotice.setAttribute('role','status');identityBox.after(reliabilityNotice);
 function showAccountSettings(show){const opening=show&&identityBox.hidden;identityBox.hidden=!show;if(opening)fsSettingsSelect('account');settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
+// BEGIN SETTINGS CONNECTION STATUS
 function updateConnectionStatus(){
  const live=!!(verified&&session?.expires>Date.now()&&identity?.id===verified.id);
  const cooling=fsTornCooldownUntil()>Date.now();
@@ -1530,9 +1532,11 @@ function updateConnectionStatus(){
  connectionStatus.title=live?'Faction server session verified':'Open account settings to check or reconnect';
  settingsButton.dataset.attention=String(!live&&state!=='pending');
 }
+// END SETTINGS CONNECTION STATUS
 const identityNote=make('p','Your identity is checked directly with Torn first.',identityBox,'sx-caption');
 const connectionSection=make('div',null,identityBox,'fs-settings-section');make('h3','Connection',connectionSection);connectionSection.append(identityNote);const identityActions=make('div',null,connectionSection,'sx-tabs');const sharingSection=make('div',null,identityBox,'fs-settings-section');make('h3','Data sharing',sharingSection);const sharingControls=make('div',null,sharingSection,'fs-sharing-controls');sharingControls.setAttribute('role','group');sharingControls.setAttribute('aria-label','Data sharing controls');
 make('p','Successful FactionStaxx connections are recorded for the daily leadership-only Discord adoption report, independently of optional resource and activity sharing. The report shows only confirmed connection counts and members whose connection has not yet been confirmed.',connectionSection,'sx-caption');
+// BEGIN SETTINGS KEY FORM
 // PDA injects its own key; desktop userscript managers keep a separate local key.
 const injectedPdaKey='###PDA-APIKEY###',browserKeySlot='factionstaxx-browser-api-key-v1';
 const validApiKey=value=>typeof value==='string'&&/^[A-Za-z0-9]{16}$/.test(value);
@@ -1554,6 +1558,7 @@ const keyInput=make('input',null,fsApiLabel);
 keyInput.type='password';keyInput.autocomplete='off';keyInput.spellcheck=false;keyInput.maxLength=64;keyInput.placeholder='Paste your 16-character Torn API key';keyInput.setAttribute('autocapitalize','none');
 make('p','Stored in your userscript manager on this browser. The key is checked with Torn before saving. Faction server access still requires your consent.',keyForm,'sx-caption');
 const keyActions=make('div',null,keyForm,'sx-tabs');
+// END SETTINGS KEY FORM
 // BEGIN SETTINGS APPEARANCE
 const fsDisplaySettings=make('section',null,identityBox,'fs-settings-section');
  identityBox.insertBefore(fsDisplaySettings,keySection);
@@ -1792,6 +1797,7 @@ for(const [group,label,hint] of fsSettingsCategories){
  fsSettingsNav.append(control);fsSettingsCategoryButtons.set(group,control);
 }
 // END SETTINGS CATEGORY NAVIGATION
+// BEGIN SETTINGS KEY ACTIONS
 const keySave=button('Validate & save',keyActions,()=>void saveBrowserKey(),'sx-primary');
 const keyRemove=button('Remove saved key',keyActions,()=>removeBrowserKey(),'fs-settings-danger');keyRemove.hidden=!browserKey;
 let keySaving=false;
@@ -1823,6 +1829,7 @@ function removeBrowserKey(){
  try{if(typeof GM_deleteValue==='function')GM_deleteValue(browserKeySlot);else if(typeof GM_setValue==='function')GM_setValue(browserKeySlot,'');else throw Error('Storage unavailable');if(readBrowserKey())throw Error('Key still stored')}catch{keyStatus.textContent='Could not remove the saved key. Check userscript storage permissions.';return}
  keyInput.value='';resetBrowserSession();location.reload();
 }
+// END SETTINGS KEY ACTIONS
 const identityCache='factionstaxx-recognition-v1',sessionCache='factionstaxx-verified-session-v1',resumeCache='factionstaxx-resume-v1';
 let identity=null,recognizing=false,connecting=false,verified=null,session=null,identityCheckedAt=0,identityRetryAt=0;
 let connectionEpoch=0,lastSessionAttempt=0,sessionSyncTimer=null,identityKeyProof=null;
@@ -1982,9 +1989,11 @@ async function toggleGymConsent(){
  if(activeFeature==='personal')void selectFeature('personal');
 }
 const validId=v=>Number.isSafeInteger(v)&&v>0;
+// BEGIN SETTINGS CONNECTION ACTIONS
 const verifyButton=button('Check account',identityActions,()=>void recognize(true));
 const connectButton=button('Enable faction connection',identityActions,()=>void enableConnection(),'sx-primary');connectButton.hidden=true;
 const signOut=button('Disconnect',identityActions,()=>void disconnect(),'fs-settings-danger');signOut.hidden=true;
+// END SETTINGS CONNECTION ACTIONS
 // Torn can respond with HTTP 200 and a structured API error. Only actual key or
 // permission failures should revoke a verified account; rate limits and outages
 // must not clear a still-valid, server-authorised faction session.
