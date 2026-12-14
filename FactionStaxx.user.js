@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.100
+// @version      0.7.101
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.101: Central training and energy aggregates; advisory CoreStaxx evidence coverage.
 // Release 0.7.100: Add device-local animation preference with static snowfall and reduced-motion support.
 // Release 0.7.99: Personal event calendar using the existing Torn key, with local cached event timings.
 // Release 0.7.98: Increase Christmas snowfall size and density each TCT day until the event opens.
@@ -150,7 +151,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.100';
+const fsVersion='0.7.101';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -8023,11 +8024,35 @@ async function fsReadBackgroundSections(auth,sections){
  const access=fsDashboardReadScope(auth),revision=featureCacheRevision;
  if(!access||!sections.length)return null;
  try{
-  const r=await v3('background-feed?sections='+[...new Set(sections)].sort().join(','),'GET',auth);
+  const requested=[...new Set(sections)].sort();
+  const r=await v3('background-feed?sections='+requested.join(',')+'&freshness=1','GET',auth);
   const now=Date.now();
   if(access!==fsDashboardReadScope(auth)||revision!==featureCacheRevision||r?.version!==1||!Number.isSafeInteger(r.asOf)||r.asOf>now||now-r.asOf>60000||!r.sections||typeof r.sections!=='object')return null;
-  return r.sections;
+  return Object.fromEntries(requested.filter(name=>Object.hasOwn(r.sections,name)).map(name=>{
+   const section=r.sections[name];
+   if(!section||typeof section!=='object'||Array.isArray(section))return [name,{status:'unavailable',data:null}];
+   const evidence=section.status==='available'?fsBackgroundEvidence(r.freshness,name,r.asOf):null;
+   return [name,{status:section.status,data:section.data,...(evidence?{evidence}:{})}];
+  }));
  }catch{return null;}
+}
+// Optional metadata is advisory only. It cannot grant access or make an
+// otherwise invalid source snapshot usable. Older Workers omit it.
+function fsBackgroundEvidence(envelope,name,asOf){
+ if(envelope?.version!==1||envelope.asOf!==asOf||!envelope.sections||!Object.hasOwn(envelope.sections,name))return null;
+ const e=envelope.sections[name];
+ if(!e||!['snapshot','historical','mixed','configuration','unknown'].includes(e.kind)||
+  !['recent','historical','configuration','incomplete','stale','unknown','unavailable','not-applicable'].includes(e.status)||
+  !['recent','stale','unknown','not-timed','unavailable','not-applicable'].includes(e.freshness)||
+  !['complete','incomplete','unknown'].includes(e.coverage))return null;
+ if(e.maxAgeMs!==null&&(!Number.isSafeInteger(e.maxAgeMs)||e.maxAgeMs<=0))return null;
+ if(e.observedAt===null){if(e.ageMs!==null||['recent','stale'].includes(e.freshness))return null;}
+ else{
+  if(!Number.isSafeInteger(e.observedAt)||e.observedAt<=0||e.observedAt>asOf||e.ageMs!==asOf-e.observedAt)return null;
+  if(e.maxAgeMs!==null&&['recent','stale'].includes(e.freshness)&&(e.freshness==='stale')!==(e.ageMs>e.maxAgeMs))return null;
+ }
+ if(e.status==='recent'&&e.freshness!=='recent'||e.status==='stale'&&e.freshness!=='stale')return null;
+ return {kind:e.kind,status:e.status,freshness:e.freshness,coverage:e.coverage,observedAt:e.observedAt,maxAgeMs:e.maxAgeMs};
 }
 function fsSharedMedicalStock(overview,now=Date.now()){
  const at=overview?.at,summary=overview?.summary;
@@ -8152,6 +8177,11 @@ function fsRenderWarMedical(host,player,warId,live){
   const labels={fresh:'Verified stock',partial:'Partial stock',stale:'Stock expired',invalid:'Invalid stock evidence',unavailable:'Stock unavailable',unsupported:'Older CoreStaxx response'};
   make('strong',labels[diagnostic.state],health,diagnostic.state==='fresh'?'sx-good':diagnostic.state==='unsupported'?'sx-caption':'sx-warn');
   make('p',diagnostic.at===null?'Stock observation unknown':'Stock observed '+fsWarLocalTime(diagnostic.at),health,'sx-caption');
+  const sourceCoverage=c.data.freshness?.medical;
+  if(sourceCoverage?.kind==='snapshot'&&sourceCoverage.observedAt===diagnostic.at&&diagnostic.state==='partial'&&sourceCoverage.coverage==='incomplete')
+   make('p','CoreStaxx reports incomplete stock coverage; unknown quantities remain unknown.',health,'sx-warn');
+  if(c.data.freshness?.profiles?.kind==='configuration'&&c.data.freshness.profiles.coverage==='incomplete'&&members?.some(m=>m.bloodType==null||m.iv==null))
+   make('p','Member-reported medical profile coverage is incomplete.',health,'sx-caption');
   if(diagnostic.state!=='unsupported'){
    make('p','Last collection: '+diagnostic.attempt+(diagnostic.attemptAt===null?'':' | '+fsWarLocalTime(diagnostic.attemptAt)),health,'sx-caption');
    const budgetLabels={disabled:'Disabled',unavailable:'Unknown',available:'Available', 'background-limit':'Background limit reached',cooldown:'Cooldown'};
@@ -8163,7 +8193,7 @@ function fsRenderWarMedical(host,player,warId,live){
   const fields={};for(const [label,key] of FS_MEDICAL_TARGET_FIELDS){const row=make('label',label+(['trainingDays','stackingDays','refillDays'].includes(key)?'':key==='blood'?' per eligible member':' per member'),settings,'sx-row');const input=make('input',null,row);input.type='number';input.min='0';input.max='1000';input.value=String(policy[key]);fields[key]=input;}
   const label=make('label','Discord shortage notifications',settings,'sx-row'),notify=make('input',null,label);notify.type='checkbox';notify.checked=policy.notify;
   make('p',overview?.discordConfigured?'New shortages and verified replenishment notify; routine updates edit.':'Leadership medical Discord destination not configured.',settings,'sx-caption');
-  const save=button('Save faction targets',settings,async()=>{if(!authorized())return;const next=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()===''?NaN:Number(v.value)]));if(Object.values(next).some(n=>!Number.isInteger(n)||n<0||n>1000)){status.textContent='Enter whole numbers from 0 to 1000.';return;}save.disabled=true;try{const result=await v3('medical-readiness','PUT',auth,{...next,notify:notify.checked});if(authorized()){c.data.overview=result;draw();}}catch{if(authorized())status.textContent='Could not save shared medical targets.';}finally{save.disabled=false;}},'sx-primary');save.disabled=!overview;
+  const save=button('Save faction targets',settings,async()=>{if(!authorized())return;const next=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()===''?NaN:Number(v.value)]));if(Object.values(next).some(n=>!Number.isInteger(n)||n<0||n>1000)){status.textContent='Enter whole numbers from 0 to 1000.';return;}save.disabled=true;try{const result=await v3('medical-readiness','PUT',auth,{...next,notify:notify.checked});if(authorized()){c.data.overview=result;if(c.data.freshness)c.data.freshness.medical=null;draw();}}catch{if(authorized())status.textContent='Could not save shared medical targets.';}finally{save.disabled=false;}},'sx-primary');save.disabled=!overview;
   const summary=make('div',null,output,'sx-grid fs-medical-kpis');
   const metric=(label,value)=>{const tile=make('div',null,summary,'sx-card');make('small',label,tile,'sx-caption');make('strong',String(value),tile,'sx-number');};
   metric('Blood bags',totals?FS_WAR_BLOOD_TYPES.reduce((n,t)=>n+totals['Blood Bag : '+t],0):'Unknown');
@@ -8299,7 +8329,8 @@ function fsRenderWarMedical(host,player,warId,live){
    const shared=result[0].status==='fulfilled'?result[0].value?.members:null;
    const members=Array.isArray(shared)?shared.filter(m=>validId(Number(m.id))).map(m=>({id:Number(m.id),name:String(m.name||'#'+m.id),bloodType:FS_WAR_BLOOD_TYPES.includes(m.bloodType)?m.bloodType:null,iv:typeof m.iv==='boolean'?m.iv:null,updatedAt:m.updatedAt??null})):null;
    const overview=result[1].status==='fulfilled'?result[1].value:null,totals=fsSharedMedicalStock(overview);
-   c.data=members||overview?{members,overview}:null;c.at=Date.now();
+   const freshness={medical:sections?.medical?.evidence??null,profiles:sections?.profiles?.evidence??null};
+   c.data=members||overview?{members,overview,freshness}:null;c.at=Date.now();
    c.error=[!totals?'Shared stock unavailable or expired; awaiting CoreStaxx.':'',!members?'Shared medical profiles unavailable; member data not verified.':''].filter(Boolean).join(' ');
   })();try{await c.pending;}finally{c.pending=null;draw();}
  }
@@ -8431,6 +8462,28 @@ function fsXanaxDistribution(members,read){
  for(const member of members)counts[fsXanaxCellTone(read(member))]++;
  return counts;
 }
+// Prefer bounded central aggregates. Older Workers retain the existing
+// member-row calculations; never silently convert missing observations to zero.
+function fsTrainingAggregateView(report){
+ const a=report?.aggregate,n=report?.members?.length,days=report?.days;
+ const integer=v=>Number.isSafeInteger(v)&&v>=0;
+ const metric=(m,max)=>m&&integer(m.observed)&&m.observed<=max&&(m.observed===0?m.value===null:integer(m.value));
+ if(a?.version!==1||![7,14,30].includes(days)||a.days!==days||!integer(n)||n>205||a.today?.members!==n)return null;
+ const t=a.today,c=a.completed;
+ if(!metric(t.xanax,n)||!integer(t.refillConfirmed)||t.refillConfirmed>n||!c||!integer(c.eligible)||c.eligible>n*days||!metric(c.xanax,c.eligible)||!metric(c.refills,c.eligible))return null;
+ if(!['targetEligible','targetObserved','targetMet','refillObserved','refillMet'].every(k=>integer(c[k]))||c.targetEligible>c.eligible||c.targetObserved>c.targetEligible||c.targetObserved>c.xanax.observed||c.targetMet>c.targetObserved||c.refillObserved>c.targetEligible||c.refillObserved>c.refills.observed||c.refillMet>c.refillObserved)return null;
+ return a;
+}
+function fsEnergyAggregateView(report){
+ const a=report?.energyAggregate,n=report?.members?.length;
+ const integer=v=>Number.isSafeInteger(v)&&v>=0;
+ if(report?.energyDays!==7||a?.days!==7||!integer(n)||n>205||!integer(a.eligible)||a.eligible>n*7)return null;
+ for(const k of ['xanax','refills','cans','xanaxNominal','gym','attacks','ranked']){
+  const m=a.metrics?.[k];
+  if(!m||!integer(m.observed)||m.observed>a.eligible||(m.observed===0?m.value!==null:!integer(m.value)))return null;
+ }
+ return a;
+}
 function renderFactionXanax(parent,valid=()=>true){
  const box=make('section',null,parent,'sx-card fs-xanax-tracker');
  const {refresh}=fsToolbar(box,'Xanax tracker',()=>void load());
@@ -8490,11 +8543,14 @@ function renderFactionXanax(parent,valid=()=>true){
  function drawEnergy(funding=false){
   const field=funding?'funding':'energy',sortKey=funding?'fundingSort':'energySort';
   const members=data.members,keys=funding?[['xanax','Taken'],['factionUsed','Faction used'],['withdrawn','Withdrawn'],['returned','Returned'],['unattributed','Unattributed']]:[['xanaxNominal','Xanax E*'],['refills','Refills'],['cans','Cans'],['gym','Gym E'],['attacks','Attack E'],['ranked','War E\u00b9']];
-  const totalDays=members.reduce((n,m)=>n+(m[field]?.eligibleDays||0),0);
+  const central=funding?null:fsEnergyAggregateView(data);
+  const totalDays=central?central.eligible:members.reduce((n,m)=>n+(m[field]?.eligibleDays||0),0);
   for(const [key,label] of (funding?keys.slice(0,4):[['xanaxNominal','Xanax E*'],['gym','Gym E captured'],['attacks','Attack E captured'],['refills','Refills recorded']])){
+   if(central){const m=central.metrics[key];kpi(label,m.value===null?'\u2014':m.value.toLocaleString('en-GB'),m.observed+'/'+totalDays+' member-days');continue;}
    const observed=members.filter(m=>good(m[field]?.[key]?.value)),days=observed.reduce((n,m)=>n+m[field][key].days,0);
    kpi(label,observed.length?observed.reduce((n,m)=>n+m[field][key].value,0).toLocaleString('en-GB'):'\u2014',days+'/'+totalDays+' member-days');
   }
+  if(central)make('p','CoreStaxx aggregate | captured member-day coverage, not complete expenditure.',output,'sx-caption');
   if(funding){const covered=members.reduce((n,m)=>n+(m.funding?.completeDays||0),0),conflicts=members.reduce((n,m)=>n+(m.funding?.conflictDays||0),0);make('p','Last 7 completed TCT days \u00b7 armoury coverage '+covered+'/'+totalDays+' member-days \u00b7 '+conflicts+' mismatched member-days. Taken = public counter. Faction used = recorded consumption. Withdrawn and returned are stock movements, not consumption. Unattributed is NOT confirmed personal supply; earlier withdrawals or other sources may explain it. Incomplete counts are minimums; \u2014 means no evidence.',output,'sx-caption');}
   else make('p','Last 7 completed TCT days \u00b7 *250 E per Xanax, nominal only. Refill and can counts are not converted to energy. Gym/attack figures are captured amounts, not complete expenditure. \u00b9War E is part of Attack E. No net balance is inferred.',output,'sx-caption');
   const q=prefs.query.trim().toLowerCase(),chosen=prefs[sortKey]||(funding?'factionUsed':'gym');
@@ -8531,12 +8587,25 @@ function renderFactionXanax(parent,valid=()=>true){
   for(const [id,b] of layouts)b.setAttribute('aria-pressed',String((prefs.layout||'summary')===id));
   const energy=detailed(prefs.layout);options.hidden=energy;filters.hidden=energy;legend.hidden=energy;for(const [,b] of periods)b.hidden=energy;
   if(energy){const funding=prefs.layout==='funding';if((funding?data.fundingDays:data.energyDays)===7)drawEnergy(funding);else emptyState(output,funding?'Faction supply comparison unavailable':'Energy comparison unavailable','Refresh after CoreStaxx has updated.');return;}
-  const members=data.members,today=members.filter(m=>good(m.today)),prev=members.filter(m=>good(yesterday(m))),known=members.reduce((n,m)=>n+(m.knownDays||0),0);
+  const members=data.members,central=fsTrainingAggregateView(data),prev=members.filter(m=>good(yesterday(m)));
   const sum=(a,key)=>a.length?a.reduce((n,m)=>n+key(m),0):null;
-  kpi('Today',number(sum(today,m=>m.today)),today.length+'/'+members.length+' reported');
+  const today=central?null:members.filter(m=>good(m.today)),known=central?central.completed.xanax.observed:members.reduce((n,m)=>n+(m.knownDays||0),0);
+  const observed=central?central.today.xanax.observed:today.length;
+  kpi('Today',number(central?central.today.xanax.value:sum(today,m=>m.today)),observed+'/'+members.length+' reported');
   kpi('Yesterday',number(sum(prev,yesterday)),prev.length+'/'+members.length+' reported');
-  kpi(data.days+'d avg / day',known?(members.reduce((n,m)=>n+(m.total??0),0)/known).toFixed(2):'\u2014',known+' observed member-days');
-  kpi('No reading today',String(members.length-today.length),'Not zero');
+  kpi(data.days+'d avg / day',known?((central?central.completed.xanax.value:members.reduce((n,m)=>n+(m.total??0),0))/known).toFixed(2):'\u2014',known+' observed member-days');
+  kpi('No reading today',String(members.length-observed),'Not zero');
+  if(central){
+   const c=central.completed;
+   const panel=make('section',null,output,'sx-card');make('h4','Training evidence coverage',panel);
+   for(const [label,covered,total] of [['Completed-day Xanax',c.xanax.observed,c.eligible],['Completed-day refills',c.refills.observed,c.eligible],['Xanax target evidence',c.targetObserved,c.targetEligible],['Refill target evidence',c.refillObserved,c.targetEligible]]){
+    const row=make('div',null,panel,'sx-row');make('span',label,row);make('strong',covered+'/'+total+' member-days',row);
+    if(total>0){const bar=make('progress',null,panel);bar.max=total;bar.value=covered;bar.setAttribute('aria-label',label+' coverage');}
+   }
+   make('p','Target met: '+c.targetMet+'/'+c.targetObserved+' observed Xanax target days | '+c.refillMet+'/'+c.refillObserved+' observed refill target days.',panel,'sx-caption');
+   make('p','Today: '+central.today.refillConfirmed+'/'+members.length+' members confirmed using a normal energy refill. Others are unconfirmed, not unused.',panel,'sx-caption');
+   make('p','CoreStaxx aggregate | completed-day coverage excludes approved leave and pre-membership days.',panel,'sx-caption');
+  }
   if(Number.isFinite(data.target)){const t=make('small',data.target>0?'Current '+(data.phase||'training')+' target: '+data.target+' Xanax / day \u00b7 3+ excellent':'Current '+(data.phase||'unknown')+' phase \u00b7 target paused',overview,'sx-caption');t.style.gridColumn='1 / -1';}
   if(prefs.layout==='summary'&&members.length){
    const comparisons=make('div',null,output,'fs-xan-comparison-grid');
