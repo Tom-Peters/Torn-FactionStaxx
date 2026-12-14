@@ -4435,6 +4435,12 @@ function fsCtRewardEstimate(annotations,snapshot,now){
  }
  return {value:priced?value:null,priced,unknown,coupons:couponRecords?coupons:null,bucks:buckRecords?bucks:null,couponRecords,buckRecords,records,excluded,at:current?snapshot.at:null};
 }
+function fsCtRewardCoverage(rows,manual){
+ if(!Array.isArray(rows)||!manual||typeof manual!=='object')return null;
+ const entries=rows.filter(row=>Object.hasOwn(manual,row.id)).map(row=>manual[row.id]);
+ const eligible=entries.filter(a=>!['shop','unknown','key','collection'].includes(a.kind));
+ return {activities:rows.length,annotated:entries.length,remaining:rows.length-entries.length,eligible:eligible.length,items:eligible.filter(a=>a.items.length>0).length,coupons:eligible.filter(a=>a.coupons!==null).length,bucks:eligible.filter(a=>a.bucks!==null).length};
+}
 // END CHRISTMAS REWARD CLASSIFICATION
 // BEGIN CHRISTMAS REWARD EVIDENCE LEDGER
 // Official category metadata only. Dynamic reward fields require verified fixtures before scoring.
@@ -4482,9 +4488,9 @@ function renderChristmasRewardEvidence(parent,fresh){
  const summary=make('p',null,card),list=make('div',null,card);let pending=false,cursor=null,category=null,page=0;
  const annotationKey=storageKey+':annotations';
  const filter=make('select',null,card);filter.setAttribute('aria-label','Filter activity category');
- for(const [key,label] of [['all','All activity categories'],...fsCtRewardKinds]){const option=make('option',label,filter);option.value=key;}
+ for(const [key,label] of [['all','All activity categories'],['unannotated','Needs manual review'],['annotated','Manually reviewed'],...fsCtRewardKinds]){const option=make('option',label,filter);option.value=key;}
  const estimates=make('section',null,card,'sx-card');make('strong','Personal reward estimates (manual)',estimates);
- const totals=make('p',null,estimates,'sx-caption'),priceStatus=make('p',null,estimates,'sx-caption');
+ const totals=make('p',null,estimates,'sx-caption'),coverage=make('p',null,estimates,'sx-caption'),priceStatus=make('p',null,estimates,'sx-caption');
  let snapshot=null,pricePending=false,editing=null;
  const editor=make('details',null,card);editor.hidden=true;make('summary','Record item rewards for selected activity',editor);
  const selected=make('p',null,editor,'sx-caption');
@@ -4502,7 +4508,7 @@ function renderChristmasRewardEvidence(parent,fresh){
   type.value=current?.kind??fsCtActivityKind(row.details.title);
   itemText.value=current?.items.map(i=>i.quantity+' x '+i.id).join('\n')??'';
   coupons.value=current?.coupons??'';bucks.value=current?.bucks??'';annotationStatus.textContent='';
-  editor.hidden=false;editor.open=true;editor.scrollIntoView({block:'nearest'});
+  removeAnnotation.hidden=!current;editor.hidden=false;editor.open=true;editor.scrollIntoView({block:'nearest'});
  }
  function closeAnnotation(){editing=null;editor.open=false;editor.hidden=true;}
  const saveAnnotation=button('Save manual reward',editor,e=>{
@@ -4512,6 +4518,17 @@ function renderChristmasRewardEvidence(parent,fresh){
   try{current[editing]=entry;localStorage.setItem(annotationKey,JSON.stringify(current));closeAnnotation();draw();}
   catch{annotationStatus.textContent='Unable to save on this device.';}
  });saveAnnotation.style.minHeight='44px';
+ const removeAnnotation=button('Remove manual annotation',editor,e=>{
+  const active=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year&&!!editing;
+  if(!e.isTrusted||!active())return;
+  const id=editing,rows=read(windowNow()),current=annotations(rows);
+  if(!current||!Object.hasOwn(current,id))return;
+  if(!window.confirm('Remove this manual annotation? The imported activity will be retained.')||!active()||editing!==id)return;
+  const latest=annotations(read(windowNow()));
+  if(!latest||!Object.hasOwn(latest,id)||JSON.stringify(latest[id])!==JSON.stringify(current[id])){annotationStatus.textContent='Annotation changed. Reopen the activity and retry.';return;}
+  try{delete latest[id];localStorage.setItem(annotationKey,JSON.stringify(latest));closeAnnotation();draw();}
+  catch{annotationStatus.textContent='Unable to remove annotation on this device.';}
+ });removeAnnotation.style.minHeight='44px';removeAnnotation.hidden=true;
  button('Cancel',editor,closeAnnotation).style.minHeight='44px';
  const priceButton=button('Load shared market values',estimates,async e=>{
   if(!e.isTrusted||pricePending||!canRead())return;
@@ -4539,7 +4556,10 @@ function renderChristmasRewardEvidence(parent,fresh){
   const e=fsCtRewardEstimate(manual,snapshot,Date.now());
   totals.textContent=manual===null?'Manual annotations unavailable.':(e.value===null?'Item value unknown':'Estimated item value: $'+e.value.toLocaleString('en-GB'))+' | '+e.priced+' priced / '+e.unknown+' unpriced item lines | Coupons: '+(e.coupons??'Unknown')+' | Bucks: '+(e.bucks??'Unknown')+' | '+e.records+' annotated reward activities | '+e.excluded+' excluded';
   if(e.at)make('span',' | Price observation: '+new Date(e.at).toISOString().replace('T',' ').slice(0,19)+' TCT',totals);
-  const shown=(rows||[]).filter(r=>filter.value==='all'||(manual?.[r.id]?.kind??fsCtActivityKind(r.details.title))===filter.value);
+  const c=fsCtRewardCoverage(rows,manual);
+  coverage.textContent=c?c.annotated+' / '+c.activities+' imported activities manually reviewed | '+c.remaining+' awaiting review. Item lines recorded: '+c.items+' / '+c.eligible+' eligible annotations | Coupon counts known: '+c.coupons+' / '+c.eligible+' | Bucks counts known: '+c.bucks+' / '+c.eligible+'. Partial self-reported totals only; blank item lists do not establish zero rewards or complete event coverage.':'Manual coverage unavailable.';
+  const shown=(rows||[]).filter(r=>filter.value==='all'||(filter.value==='unannotated'?manual!==null&&!Object.hasOwn(manual,r.id):filter.value==='annotated'?manual!==null&&Object.hasOwn(manual,r.id):(manual?.[r.id]?.kind??fsCtActivityKind(r.details.title))===filter.value));
+  if(!shown.length)make('p',manual===null&&['annotated','unannotated'].includes(filter.value)?'Manual review status unavailable.':'No activities match this filter.',list,'sx-caption');
   if(shown.length){
    const pages=Math.ceil(shown.length/12);page=Math.min(page,pages-1);
    for(const row of shown.slice(page*12,page*12+12)){

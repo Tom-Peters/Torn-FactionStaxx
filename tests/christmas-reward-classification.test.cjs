@@ -42,3 +42,23 @@ test('ledger UI does not treat manual values as competition evidence or fall bac
  assert.match(ui,/No direct fallback/);
  assert.doesNotMatch(ui,/fsChristmasLoadPrices\(/);
 });
+
+test('manual review coverage never treats empty item lists as known zero or complete event totals',()=>{
+ const coverage=new Function(src.slice(a,b)+'\nreturn fsCtRewardCoverage;')();
+ const rows=[{id:'one'},{id:'two'},{id:'three'},{id:'four'}];
+ const manual=annotations({one:sample('chest',0,null),two:{...sample('present',null,3),items:[]},three:sample('shop',2,2)},rows);
+ assert.deepEqual(coverage(rows,manual),{activities:4,annotated:3,remaining:1,eligible:2,items:1,coupons:1,bucks:1});
+ assert.equal(coverage(rows,null),null);
+ assert.deepEqual(coverage([],{}),{activities:0,annotated:0,remaining:0,eligible:0,items:0,coupons:0,bucks:0});
+});
+test('manual annotations can be removed without deleting imported activity or affecting scores',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasRewardEvidence('),src.indexOf('// END CHRISTMAS REWARD EVIDENCE LEDGER'));
+ assert.match(ui,/Remove manual annotation/);
+ assert.match(ui,/!e\.isTrusted\|\|!active\(\)/);
+ assert.match(ui,/The imported activity will be retained/);
+ assert.match(ui,/JSON\.stringify\(latest\[id\]\)!==JSON\.stringify\(current\[id\]\)/);
+ assert.match(ui,/delete latest\[id\];localStorage\.setItem\(annotationKey/);
+ assert.match(ui,/Partial self-reported totals only/);
+ assert.match(ui,/Needs manual review/);
+ assert.match(ui,/Manually reviewed/);
+});
