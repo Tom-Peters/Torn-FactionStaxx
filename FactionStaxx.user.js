@@ -4153,7 +4153,7 @@ function fsCtCatalogueText(raw,max){
  return raw.trim().replace(/ +/g,' ')||null;
 }
 function fsCtCatalogueIdentity(row){return JSON.stringify([row.map.toLowerCase(),row.name.toLowerCase()]);}
-function fsCtCatalogue(raw,year,now){
+function fsCtCatalogue(raw,year,now,keepReview=false){
  if(!Number.isInteger(year)||year<2000||year>9998||!Number.isFinite(now)||raw?.version!==1||raw.year!==year||!Array.isArray(raw.locations)||raw.locations.length>200)return null;
  const locations=[],ids=new Set();
  for(const entry of raw.locations){
@@ -4162,26 +4162,52 @@ function fsCtCatalogue(raw,year,now){
   const at=Date.parse(observed+'T00:00:00Z');
   if(!Number.isFinite(at)||new Date(at).toISOString().slice(0,10)!==observed||at<Date.UTC(year,11,1)||at>=Date.UTC(year+1,0,15)||at>now)return null;
   const row={map,name,category:entry.category,x:entry.x,y:entry.y,axis:entry.axis,source,observed,status:'imported-unverified'};
+  if(keepReview&&entry.review!==undefined){
+   const review=entry.review,day=review?.day;
+   if(!['checked','mismatch'].includes(review?.decision)||typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return null;
+   const checked=Date.parse(day+'T00:00:00Z');
+   if(!Number.isFinite(checked)||new Date(checked).toISOString().slice(0,10)!==day||checked<at||checked>now||checked>=Date.UTC(year+1,0,15))return null;
+   row.review={decision:review.decision,day,source:'personal'};
+  }
   const id=fsCtCatalogueIdentity(row);if(ids.has(id))return null;ids.add(id);locations.push(row);
  }
  return {version:1,year,locations:locations.sort((a,b)=>fsCtCatalogueIdentity(a).localeCompare(fsCtCatalogueIdentity(b)))};
 }
-function fsCtCatalogueParse(text,year,now){
+function fsCtCatalogueParse(text,year,now,keepReview=false){
  if(typeof text!=='string'||text.length>150000)return null;
- try{return fsCtCatalogue(JSON.parse(text),year,now)}catch{return null;}
+ try{return fsCtCatalogue(JSON.parse(text),year,now,keepReview)}catch{return null;}
 }
 function fsCtCatalogueMerge(existing,incoming,year,now){
- const a=fsCtCatalogue(existing,year,now),b=fsCtCatalogue(incoming,year,now);
+ const a=fsCtCatalogue(existing,year,now,true),b=fsCtCatalogue(incoming,year,now);
  if(!a||!b)return null;
  const rows=new Map(a.locations.map(row=>[fsCtCatalogueIdentity(row),row])),added=[],same=[],conflicts=[];
  for(const row of b.locations){
   const id=fsCtCatalogueIdentity(row),old=rows.get(id);
   if(!old){rows.set(id,row);added.push(row);}
-  else if(JSON.stringify(old)===JSON.stringify(row))same.push(row);
+  else if(JSON.stringify({...old,review:undefined})===JSON.stringify(row))same.push(row);
   else conflicts.push(row);
  }
- const merged=fsCtCatalogue({version:1,year,locations:[...rows.values()]},year,now);
+ const merged=fsCtCatalogue({version:1,year,locations:[...rows.values()]},year,now,true);
  return merged?{merged,added,same,conflicts}:null;
+}
+function fsCtCatalogueReviewStatus(row,now){
+ if(!row?.review)return 'unchecked';
+ if(row.review.decision==='mismatch')return 'mismatch';
+ const checked=Date.parse(row.review.day+'T00:00:00Z'),today=Date.parse(new Date(now).toISOString().slice(0,10)+'T00:00:00Z');
+ return Number.isFinite(checked)&&checked<=today&&today-checked<7*86400000?'checked':'outdated';
+}
+function fsCtCatalogueReviewAllowed(event,year,now){
+ return event?.year===year&&event.confirmed===true&&Number.isFinite(event.startMs)&&Number.isFinite(event.endMs)&&now>=event.startMs&&now<event.endMs;
+}
+function fsCtCatalogueAddRoute(raw,row,year,now){
+ const data=fsCtRoutePlans(raw,year);
+ if(!data||fsCtCatalogueReviewStatus(row,now)!=='checked'||!row.name||row.name.length>60||row.name.includes('|'))return null;
+ const old=data.maps.find(p=>p.map.toLowerCase()===row.map.toLowerCase()),target=row.name+' | '+row.x+', '+row.y;
+ if(old&&old.axis!==row.axis)return null;
+ const points=old?fsCtCoordinateTargets(old.targets,{x:0,y:0},old.axis,true):[];
+ if(points.some(p=>p.label.toLowerCase()===row.name.toLowerCase()||p.target.x===row.x&&p.target.y===row.y))return null;
+ const draft={map:old?.map??row.map,axis:row.axis,targets:old?old.targets+'\n'+target:target,completed:old?.completed??[]};
+ return fsCtRoutePlans({year,maps:[...data.maps.filter(p=>p!==old),draft]},year);
 }
 function renderChristmasCoordinateCatalogue(parent,active,member,year){
  const key='factionstaxx-christmas-coordinate-catalogue-v1:'+member+':'+year;
@@ -4192,8 +4218,12 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
  const preview=make('div',null,card),saved=make('div',null,card);
  const search=make('input',null,card);search.type='search';search.maxLength=80;search.placeholder='Find imported map or location';search.setAttribute('aria-label','Search imported coordinates');
  const current=()=>active()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const canReview=()=>current()&&fsCtCatalogueReviewAllowed(fsSeasonalContext().event,year,Date.now());
+ const routeKey='factionstaxx-christmas-map-routes-v1:'+member+':'+year;
+ const readRoutes=()=>{try{const raw=localStorage.getItem(routeKey);return raw===null?{year,maps:[]}:fsCtRoutePlans(JSON.parse(raw),year)}catch{return null}};
+ make('p','Personal checks are self-reported, expire after seven TCT dates, and are available only during the confirmed event. A checked reference may be manually added to a route; existing route points and completion marks are preserved.',card,'sx-caption');
  const empty=()=>({version:1,year,locations:[]});
- const read=()=>{try{const raw=localStorage.getItem(key);return raw===null?empty():fsCtCatalogueParse(raw,year,Date.now())}catch{return null}};
+ const read=()=>{try{const raw=localStorage.getItem(key);return raw===null?empty():fsCtCatalogueParse(raw,year,Date.now(),true)}catch{return null}};
  let pending=null;
  function invalidate(){pending=null;preview.replaceChildren();apply.disabled=true;}
  function draw(){
@@ -4205,6 +4235,30 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
    const line=make('div',null,saved,'sx-card');make('strong',row.map+' | '+row.name,line);
    make('p',row.x+', '+row.y+' | Y '+row.axis+' | '+row.category,line,'sx-caption');
    make('small','Unverified | '+row.observed+' | Source: '+row.source,line,'sx-caption');
+   const state=fsCtCatalogueReviewStatus(row,Date.now());
+   make('p',({unchecked:'Not personally checked',checked:'Personally checked (self-reported)',outdated:'Personal check outdated',mismatch:'Personal mismatch reported'})[state]+(row.review?' | '+row.review.day+' TCT':''),line,'sx-caption');
+   for(const [decision,label] of [['checked','Mark personally checked'],['mismatch','Report mismatch']]){
+    const b=button(label,line,e=>{
+     if(!e.isTrusted||!canReview())return;
+     const before=read(),stored=before?.locations.find(x=>fsCtCatalogueIdentity(x)===fsCtCatalogueIdentity(row));
+     if(!stored||JSON.stringify(stored)!==JSON.stringify(row)){invalidate();draw();note.textContent='Reference changed. Review again.';return;}
+     if(!window.confirm(decision==='checked'?'Have you personally checked this exact map, name, coordinates and Y-axis in Torn?':'Mark this reference as not matching your observation?'))return;
+     if(!canReview()||JSON.stringify(read())!==JSON.stringify(before))return;
+     const day=new Date().toISOString().slice(0,10),next=fsCtCatalogue({version:1,year,locations:before.locations.map(x=>fsCtCatalogueIdentity(x)===fsCtCatalogueIdentity(row)?{...x,review:{decision,day}}:x)},year,Date.now(),true);
+     if(!next)return;
+     try{localStorage.setItem(key,JSON.stringify(next));invalidate();draw();note.textContent='Personal review saved locally; source remains unverified.';}catch{note.textContent='Unable to save review.';}
+    });b.style.minHeight='44px';b.disabled=!canReview();
+   }
+   const add=button('Add checked point to saved route',line,e=>{
+    if(!e.isTrusted||!canReview())return;
+    const before=read(),stored=before?.locations.find(x=>fsCtCatalogueIdentity(x)===fsCtCatalogueIdentity(row)),routes=readRoutes();
+    if(!stored||JSON.stringify(stored)!==JSON.stringify(row))return;
+    const next=fsCtCatalogueAddRoute(routes,stored,year,Date.now());
+    if(!next){note.textContent='Cannot add: check review freshness, axis, duplicate names or coordinates, and route limits.';return;}
+    if(!window.confirm('Add this personally checked reference to '+row.map+' saved checkpoints?'))return;
+    if(!canReview()||JSON.stringify(read())!==JSON.stringify(before)||JSON.stringify(readRoutes())!==JSON.stringify(routes)||!fsCtCatalogueAddRoute(routes,stored,year,Date.now()))return;
+    try{localStorage.setItem(routeKey,JSON.stringify(next));note.textContent='Checkpoint added. Reopen the saved route planner to review it.';}catch{note.textContent='Unable to add checkpoint.';}
+   });add.style.minHeight='44px';add.disabled=!canReview()||state!=='checked';
   }
  }
  button('Show JSON template',card,e=>{
@@ -4218,7 +4272,11 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
   if(!plan){note.textContent='Invalid catalogue, wrong season, duplicate map/location, future observation, invalid coordinates or limit exceeded.';return;}
   pending={before:JSON.stringify(before),text:input.value,plan};
   note.textContent=plan.added.length+' new | '+plan.same.length+' unchanged | '+plan.conflicts.length+' conflicting (existing references kept).';
-  for(const row of [...plan.added,...plan.conflicts].slice(0,30))make('p',(plan.conflicts.includes(row)?'Conflict - kept: ':'New: ')+row.map+' | '+row.name+' | '+row.x+', '+row.y+' | '+row.observed+' | '+row.source,preview,'sx-caption');
+  for(const row of [...plan.added,...plan.conflicts].slice(0,30)){
+   const conflict=plan.conflicts.includes(row),old=conflict?before.locations.find(x=>fsCtCatalogueIdentity(x)===fsCtCatalogueIdentity(row)):null;
+   make('p',(conflict?'Conflicting report: ':'New: ')+row.map+' | '+row.name+' | '+row.x+', '+row.y+' | Y '+row.axis+' | '+row.observed+' | '+row.source,preview,'sx-caption');
+   if(old)make('small','Existing reference kept: '+old.x+', '+old.y+' | Y '+old.axis+' | '+old.observed+' | '+old.source,preview,'sx-caption');
+  }
   if(plan.added.length+plan.conflicts.length>30)make('small','Preview shows first 30 new/conflicting references.',preview,'sx-caption');
   apply.disabled=!plan.added.length;
  }).style.minHeight='44px';
@@ -5216,7 +5274,7 @@ function fsChristmasBackupData(data,year,now,event=null){
   }else if(key==='mapRoutes'){
    const plans=fsCtRoutePlans(raw,year);if(!plans)return null;result.mapRoutes=plans;
   }else if(key==='coordinateCatalogue'){
-   const catalogue=fsCtCatalogue(raw,year,now);if(!catalogue)return null;result.coordinateCatalogue=catalogue;
+   const catalogue=fsCtCatalogue(raw,year,now,true);if(!catalogue)return null;result.coordinateCatalogue=catalogue;
   }else return null;
  }
  if(Object.hasOwn(data,'annotations')){
