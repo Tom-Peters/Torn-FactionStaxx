@@ -5062,7 +5062,7 @@ function fsCtEvidenceUrl(cat,window,cursor=null){
 }
 function renderChristmasRewardEvidence(parent,fresh){
  const member=verified.id,year=fsSeasonalContext().event.year,storageKey='factionstaxx-christmas-evidence-v1:'+member+':'+year;
- const card=make('details',null,parent,'sx-card');make('summary','Torn activity ledger - preview',card);
+ const card=make('details',null,parent,'sx-card');card.classList.add('fs-ct-reward-ledger');make('summary','Torn activity ledger - preview',card);
  make('p','Import your Christmas Town activity using your own authorised API key. Imported log IDs, dates and activity types stay on this device. Optional manual reward annotations are kept separately. Automatic reward quantities and maps are not yet validated. These records are not competition scores or session totals.',card,'sx-caption');
  const status=make('p',null,card,'sx-caption');status.setAttribute('role','status');
  const summary=make('p',null,card),list=make('div',null,card);let pending=false,cursor=null,category=null,page=0;
@@ -5214,6 +5214,7 @@ function renderChristmasRewardEvidence(parent,fresh){
  }
  const latest=button('Import latest activity',card,e=>void load(e,false));latest.style.minHeight='44px';
  const older=button('Import older page',card,e=>void load(e,true));older.style.minHeight='44px';
+ const imports=make('div',null,card,'sx-grid');imports.classList.add('fs-ct-ledger-imports');imports.append(latest,older);card.insertBefore(imports,list);card.insertBefore(filter,list);
  card.addEventListener('toggle',()=>{if(card.open&&fresh())draw()});
  parent.addEventListener('fs:ct-day-change',()=>{if(fresh())draw()});
  draw();
@@ -5251,18 +5252,18 @@ function renderSeasonalSessions(parent,fresh){
   daily.tabIndex=-1;daily.focus({preventScroll:true});daily.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
  });
  renderChristmasRewardEvidence(card,fresh);
- const journalFilters=make('section',null,card,'sx-card');make('h4','Personal activity',journalFilters).style.margin='0';
+ const journalFilters=make('section',null,card,'sx-card');journalFilters.classList.add('fs-ct-journal-filters');make('h4','Personal activity',journalFilters).style.margin='0';
  const filterRow=make('div',null,journalFilters,'sx-grid');const period=make('select',null,filterRow);period.setAttribute('aria-label','Journal date range');
  for(const [v,l] of [['all','All sessions'],['today','Today (TCT)'],['7','Last 7 days'],['14','Last 14 days']]){const o=make('option',l,period);o.value=v;}
  const mapFilter=make('select',null,filterRow);mapFilter.setAttribute('aria-label','Journal map filter');
- const stats=make('div',null,card,'sx-grid');
+ const stats=make('div',null,card,'sx-grid');stats.classList.add('fs-ct-journal-metrics');
  const tiles=['Estimated loot value','Estimated net value','Value / valued hour','Logged playtime','Net / costed hour','Presents / hour'].map(label=>{const tile=make('div',null,stats,'sx-card');make('small',label,tile,'sx-caption');return make('strong',null,tile,'sx-number')});
  const coverage=make('p',null,card,'sx-caption');
- const valuationReview=make('section',null,card,'sx-card');make('h4','Valuation completeness',valuationReview).style.margin='0';
+ const valuationReview=make('section',null,card,'sx-card');valuationReview.classList.add('fs-ct-journal-review');make('h4','Valuation completeness',valuationReview).style.margin='0';
  const reviewSummary=make('div',null,valuationReview);
  const coverageBars=make('div',null,valuationReview);coverageBars.style.cssText='display:grid;gap:6px';
  button('Review missing values or costs',valuationReview,()=>{if(fresh()){historyFilter.value='needs-review';historyPage=0;draw();history.open=true;history.scrollIntoView({block:'nearest'});historyFilter.focus({preventScroll:true});}}).style.cssText='width:100%;min-height:44px;margin-top:6px';
- const add=make('details',null,card),addTitle=make('summary','Log completed session',add);let editing=null;
+ const add=make('details',null,card),addTitle=make('summary','Log completed session',add);add.classList.add('fs-ct-session-editor');let editing=null;
  const shortcuts=make('div',null,add);shortcuts.style.cssText='display:grid;gap:4px;margin:6px 0';
  const fields=make('div',null,add,'sx-grid');
  function field(label,name,type,max,initial=''){
@@ -5333,19 +5334,19 @@ function renderSeasonalSessions(parent,fresh){
   if(save(sessionsKey,next)){const corrected=!!editing;resetEditor();historyPage=0;drawShortcuts();draw();if(corrected)notice.textContent='Correction saved locally; totals recalculated.';}
  },'sx-primary');
  const cancel=button('Cancel correction',add,()=>{if(fresh()){resetEditor();drawShortcuts();notice.textContent='Correction cancelled; existing record unchanged.'}});cancel.hidden=true;
- const trends=make('section',null,card,'sx-card');make('h4','Loot trends',trends).style.margin='0 0 6px';
+ const trends=make('section',null,card,'sx-card');trends.classList.add('fs-ct-journal-trends');make('h4','Loot trends',trends).style.margin='0 0 6px';
  const trendControls=make('div',null,trends);trendControls.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
  const metric=make('select',null,trendControls);metric.setAttribute('aria-label','Loot trend metric');
  for(const [key,label] of [['value','Loot value'],['cumulativeValue','Cumulative estimated loot'],['hourly','Value per hour'],['net','Estimated net'],['cumulativeNet','Cumulative estimated net'],['netHourly','Net per costed hour'],['minutes','Playtime'],['presents','Presents'],['chests','Chests']]){const opt=make('option',label,metric);opt.value=key}
  const range=make('select',null,trendControls);range.setAttribute('aria-label','Number of recorded days');
  for(const n of [7,14,30]){const opt=make('option',n+' recorded days',range);opt.value=String(n)}range.value='14';
- const trendRows=make('div',null,trends);trendRows.style.cssText='display:grid;gap:7px;margin-top:8px';
+ const trendRows=make('div',null,trends);trendRows.classList.add('fs-ct-trend-rows');trendRows.style.cssText='display:grid;gap:7px;margin-top:8px';
  make('p','TCT date of session entry. Unrecorded days are omitted; unknown values are not zero. Cumulative amounts include earlier sessions in the selected date/map filter, not just visible days. Only known estimates are summed. Estimated net is not realised sale profit.',trends,'sx-caption');
- const mapSection=make('details',null,card);mapSection.open=true;make('summary','Map performance',mapSection);const mapMetric=make('select',null,mapSection);mapMetric.setAttribute('aria-label','Compare maps by');for(const [v,l] of [['hourly','Gross value / valued hour'],['netHourly','Net / costed hour'],['presents','Presents / hour'],['chests','Chests / hour'],['minutes','Recorded minutes']]){const o=make('option',l,mapMetric);o.value=v;}const mapRows=make('div',null,mapSection);
+ const mapSection=make('details',null,card);mapSection.classList.add('fs-ct-map-performance');mapSection.open=true;make('summary','Map performance',mapSection);const mapMetric=make('select',null,mapSection);mapMetric.setAttribute('aria-label','Compare maps by');for(const [v,l] of [['hourly','Gross value / valued hour'],['netHourly','Net / costed hour'],['presents','Presents / hour'],['chests','Chests / hour'],['minutes','Recorded minutes']]){const o=make('option',l,mapMetric);o.value=v;}const mapRows=make('div',null,mapSection);
  parent.addEventListener('fs:ct-open-map-performance',()=>{
   if(!fresh())return;mapSection.open=true;mapSection.querySelector('summary')?.focus({preventScroll:true});mapSection.scrollIntoView({block:'nearest'});
  });
- const history=make('details',null,card);const historyTitle=make('summary','Session history',history);
+ const history=make('details',null,card);history.classList.add('fs-ct-session-history');const historyTitle=make('summary','Session history',history);
  const historyFilter=make('select',null,history);historyFilter.setAttribute('aria-label','Session valuation status');historyFilter.style.cssText='width:100%;min-height:44px';
  for(const [key,label] of [['all','All selected sessions'],['needs-review','Missing value or cost'],['missing-value','Missing estimated loot value'],['missing-cost','Missing session cost'],['complete','Value and cost recorded']]){const option=make('option',label,historyFilter);option.value=key;}
  const entries=make('div',null,history),pager=make('div',null,history);let historyPage=0;
@@ -5360,6 +5361,7 @@ function renderSeasonalSessions(parent,fresh){
   const days=fsCtCumulativeTrend(fsCtJournalFilter(read(sessionsKey,[]),period.value,mapFilter.value),Number(range.value)),key=metric.value;
   const max=Math.max(1,...days.map(d=>Math.abs(d[key]??0)));trendRows.replaceChildren();
   if(!days.length){make('p','Log your first session to see a trend.',trendRows,'sx-caption');return}
+  if(['net','cumulativeNet','netHourly'].includes(key))make('small','Red bars show negative estimates; bar length represents absolute magnitude.',trendRows,'sx-caption');
   for(const d of days){
    const row=make('div',null,trendRows),head=make('div',null,row,'sx-row');
    const n=d[key],label=n===null?'Unknown':['value','hourly','net','netHourly','cumulativeValue','cumulativeNet'].includes(key)?money(n)+(['hourly','netHourly'].includes(key)?'/h':''):n+(key==='minutes'?' min':'');
@@ -18888,6 +18890,27 @@ fsUiTypography.textContent+=`/* Christmas radar: responsive presentation of the 
 #factionstaxx-root .fs-christmas-radar :is(button,input,select,summary):focus-visible{outline:2px solid #86efac;outline-offset:1px}
 `;
 // END CHRISTMAS RADAR UI POLISH
+// BEGIN CHRISTMAS JOURNAL UI POLISH
+fsUiTypography.textContent+=`/* Personal Christmas journal and activity ledger. Presentation only. */
+#factionstaxx-root .fs-christmas-sessions{min-width:0;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-sessions :is(.fs-ct-reward-ledger,.fs-ct-session-editor,.fs-ct-map-performance,.fs-ct-session-history,.fs-ct-journal-trends,.fs-ct-journal-review,.fs-ct-journal-filters){min-width:0;border:1px solid #36584c!important;border-radius:9px!important;padding:8px!important;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-sessions :is(.fs-ct-reward-ledger,.fs-ct-session-editor,.fs-ct-map-performance,.fs-ct-session-history)>summary{font-weight:700;min-height:44px;line-height:1.35;align-content:center}
+#factionstaxx-root .fs-christmas-sessions :is(.fs-ct-reward-ledger,.fs-ct-session-editor,.fs-ct-map-performance,.fs-ct-session-history)[open]>summary{border-bottom:1px solid #36584c;margin-bottom:6px}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-journal-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr))!important;gap:6px!important}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-journal-metrics>.sx-card{min-width:0;padding:8px!important;margin:0!important;border-radius:8px!important}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-journal-metrics .sx-number{font-variant-numeric:tabular-nums;line-height:1.3;overflow-wrap:anywhere}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-journal-metrics small{line-height:1.35}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-trend-rows>div{min-width:0;padding:5px 0;border-bottom:1px solid #36584c}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-trend-rows>div>.sx-row{flex-wrap:wrap;gap:4px!important;font-variant-numeric:tabular-nums}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-trend-rows>div>.sx-row>strong{min-width:0;overflow-wrap:anywhere}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-trend-rows>div>small{line-height:1.4}
+#factionstaxx-root .fs-christmas-sessions :is(.fs-ct-reward-ledger,.fs-ct-session-editor,.fs-ct-map-performance,.fs-ct-session-history) .sx-card{min-width:0;padding:7px!important;border-radius:8px!important;overflow-wrap:anywhere}
+#factionstaxx-root .fs-christmas-sessions .fs-ct-ledger-imports{gap:6px!important;margin:6px 0}
+#factionstaxx-root .fs-christmas-sessions :is(button,select,input:not([type=checkbox])){min-height:44px;min-width:0;box-sizing:border-box}
+#factionstaxx-root .fs-christmas-sessions button{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+#factionstaxx-root .fs-christmas-sessions :is(button,select,input,textarea,summary):focus-visible{outline:2px solid #86efac;outline-offset:1px}
+`;
+// END CHRISTMAS JOURNAL UI POLISH
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void fsCacheStorage.init();void resumeOrRecognize();
 window.addEventListener('pagehide',()=>{fsApiHistory.flush();void fsCacheStorage.flush();});
