@@ -63,3 +63,7 @@ The six Settings category rows now use the generated navigation factory and name
 ## Settings category header migration
 
 The category heading and back control now share the same generated navigation header factory, with an explicit h3 heading level and accessible Back to all settings label. The existing route and focus callbacks, hidden states, account recovery and request invalidation stay unchanged. Four obsolete legacy category-header/back selectors are removed. The top Settings title/version/Done row is deliberately retained for the next pass. The browser gate checks the actual generated header, hidden state, touch size and containment, with existing category navigation checks retained.
+
+## Rolling production delivery (owner instruction, 14 December 2026)
+
+Each cohesive, independently testable extraction or migration is a patch release on main after the full PR regression, source parity and relevant browser gates pass. Bump both userscript version markers for each installed-script release. Physical Torn PDA testing follows publication and remains explicitly unverified until the owner confirms it. Preserve rollback to the last known-good main commit; never publish a failing candidate, silently change consent or access behavior, or advance broad migrations on unresolved regressions. Start each next pass from current main; do not accumulate parallel overlapping candidates. Connected permission/consent validation remains required before changing those behaviors.
