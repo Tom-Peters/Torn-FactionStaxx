@@ -7668,7 +7668,8 @@ function fsUiDrawHome(){
  const eventMode=fsChristmasDisplayMode();
  const seasonal=eventMode==='preview'||eventMode==='event';
  make('span',seasonal?(eventMode==='event'?'Current event':'Upcoming event'):'Faction status',h,'fs-ui-home-eyebrow');
- const phase=make('strong',fsUiPhaseLabel(),h,'fs-ui-phase-label');phase.style.color=fsChristmasDisplayMode()==='event'||fsOtherActiveEvent()?'#a7f3d0':phaseColor(warMode(verified.war)==='stacking'?'stacking':verified.war?.phase);
+ const phase=make('strong',seasonal?'Christmas Town':fsUiPhaseLabel(),h,'fs-ui-phase-label');phase.style.color=eventMode==='event'||fsOtherActiveEvent()?'#a7f3d0':phaseColor(warMode(verified.war)==='stacking'?'stacking':verified.war?.phase);
+ if(eventMode==='preview')make('span','Faction status: '+fsUiPhaseLabel(),h,'sx-caption');
  const timing=make('p',fsUiPhaseTiming(),h,'sx-caption');timing.dataset.fsUiPhaseTiming='1';
  if(seasonal&&fsUiAllowed('seasonal')){
   const label=eventMode==='event'?'Christmas Town | '+fsChristmasStatusProgress().done+'/8 rewards':'Open Christmas Town';
@@ -7692,6 +7693,7 @@ function fsUiDrawHome(){
   make('p',detail+(known.length<briefing.length?' Some checks are not verified.':''),featureBody,'sx-caption');
  }
  const primaryKeys=new Set(fsUiPrimaryDestinations(fsUiAllowed).map(r=>r[0]));
+ if(seasonal&&fsUiAllowed('seasonal'))primaryKeys.add('seasonal');
  const routes=[...new Set([...fsUiQuickRoutes().filter(key=>!primaryKeys.has(key)),...['development','competitions','seasonal','objectives','stats_all','leaderboard','circle_home'].filter(key=>!primaryKeys.has(key)&&fsUiAllowed(key))])].slice(0,4);
  if(routes.length){
   make('h3','Quick tools',featureBody,'fs-ui-home-section');
