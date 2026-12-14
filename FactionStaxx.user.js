@@ -3589,7 +3589,7 @@ function fsGarlandSolve(tiles,ends,budget=25000){
    for(let i=0;i<25;i++){
     if(!ds[i].length)return false;
     for(let d=0;d<4;d++){
-     const j=fsGarlandNeighbour(i,d);if(j<0)continue;
+     const j=fsGarlandNeighbour(i,d);if(j<0||tiles[i].kind==='empty'||tiles[j].kind==='empty')continue;
      const [,,bit,opposite]=fsGarlandSteps[d];
      const next=ds[i].filter(a=>ds[j].some(b=>Boolean(a.mask&bit)===Boolean(b.mask&opposite)));
      if(!next.length)return false;
