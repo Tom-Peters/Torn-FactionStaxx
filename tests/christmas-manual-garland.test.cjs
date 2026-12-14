@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
 const start=src.indexOf('// BEGIN CHRISTMAS MANUAL GARLAND'),end=src.indexOf('// END CHRISTMAS MANUAL GARLAND');
 assert.ok(start>=0&&end>start);
-const {solve,tiles,neighbour}=new Function(src.slice(start,end)+'\nreturn {solve:fsGarlandSolve,tiles:fsGarlandTiles,neighbour:fsGarlandNeighbour};')();
+const {solve,tiles,neighbour,verify}=new Function(src.slice(start,end)+'\nreturn {solve:fsGarlandSolve,tiles:fsGarlandTiles,neighbour:fsGarlandNeighbour,verify:fsGarlandVerify};')();
 const board=()=>Array.from({length:25},()=>({kind:'empty',rotation:0}));
 const put=(b,i,kind,rotation=0)=>{b[i]={kind,rotation};};
 test('straight tiles rotate to match two open ends, including an end adjoining an empty tile',()=>{
@@ -32,4 +32,22 @@ test('Garland editor stays manual, access checked and separate from game request
  assert.match(src,/renderChristmasGarland\(card,active\)/);
  assert.doesNotMatch(ui,/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest|dispatchEvent|setInterval)\s*\(/);
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
+});
+
+test('independent verification rejects wrong orientations, phantom edges and invalid endpoints',()=>{
+ const b=board();put(b,0,'straight');put(b,1,'straight');
+ const ends=[{cell:0,side:3},{cell:1,side:1}],r=solve(b,ends);
+ assert.equal(verify(b,ends,r.rotations),true);
+ assert.equal(verify(b,ends,Array(25).fill(0)),false);
+ const invalid=r.rotations.slice();invalid[1]=2;
+ assert.equal(verify(b,ends,invalid),false);
+ assert.equal(verify(b,[ends[0],ends[0]],r.rotations),false);
+ assert.equal(verify(b,[ends[0],{cell:2,side:1}],r.rotations),false);
+});
+test('solution board shows target orientations as well as turn counts',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasGarland('),src.indexOf('function renderChristmasManualAssistant('));
+ assert.match(ui,/result\.rotations\[i\]/);
+ assert.match(ui,/glyphs\[target\]/);
+ assert.match(ui,/target orientation/);
+ assert.match(src,/if\(!fsGarlandVerify\(tiles,ends,rotations\)\)/);
 });
