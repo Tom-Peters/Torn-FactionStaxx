@@ -29,7 +29,7 @@ test('Garland editor stays manual, access checked and separate from game request
  const ui=src.slice(src.indexOf('function renderChristmasGarland('),src.indexOf('function renderChristmasManualAssistant('));
  assert.match(ui,/if\(!active\(\)\)return/);
  assert.match(ui,/edge-matching candidate, not a verified game win/);
- assert.match(src,/renderChristmasGarland\(card,active\)/);
+ assert.match(src,/renderChristmasGarland\(card,\(\)=>enabled\('garland'\)\)/);
  assert.doesNotMatch(ui,/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest|dispatchEvent|setInterval)\s*\(/);
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
