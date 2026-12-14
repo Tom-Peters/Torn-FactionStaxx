@@ -45,8 +45,11 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await settingsControl.locator('svg').getAttribute('viewBox'),'0 0 24 24');
     // Verify the actual Display switch, persisted preference and CSS isolation.
     if(width===390){
-     await settingsControl.click();
+     // Disconnected boot opens account settings automatically when no API key exists.
+     // Open only if closed; clicking an already open settings button closes it.
      const motion=page.locator('#fs-motion-setting');
+     if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
+     await motion.waitFor({state:'visible'});
      assert.equal(await motion.isChecked(),true);
      await page.evaluate(()=>{
       const root=document.getElementById('factionstaxx-root');root.setAttribute('data-ct-snow','');
@@ -65,7 +68,8 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      assert.equal(await page.evaluate(()=>localStorage.getItem('factionstaxx-animations-on')),'0');
      await page.reload();await page.addScriptTag({content:src});
      await page.locator('#factionstaxx-root .sx-launch').click();
-     await page.locator('#factionstaxx-root .fs-settings-button').click();
+     if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
+     await motion.waitFor({state:'visible'});
      assert.equal(await motion.isChecked(),false);
      assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-factionstaxx-motion-off')),true);
      await motion.check();
