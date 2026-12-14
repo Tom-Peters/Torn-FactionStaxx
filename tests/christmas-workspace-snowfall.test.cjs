@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const src=fs.readFileSync(require('node:path').join(__dirname,'../FactionStaxx.user.js'),'utf8');
-const css=src.split('// BEGIN CHRISTMAS WORKSPACE SNOWFALL')[1].split('// END CHRISTMAS WORKSPACE SNOWFALL')[0];
+const css=src.split('// BEGIN FESTIVE WORKSPACE SNOWFALL')[1].split('// END FESTIVE WORKSPACE SNOWFALL')[0];
 test('snowfall paints only the opted-in workspace, sticky header, seasonal hero and status bar',()=>{
  for(const selector of ['#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel','#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .sx-header','#factionstaxx-status-host[data-ct-snow][data-ct-festive] .sx-bar'])assert.ok(css.includes(selector));
  assert.match(css,/@property --fs-ct-snow-progress/);
