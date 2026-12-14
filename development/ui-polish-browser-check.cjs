@@ -14,7 +14,7 @@ for(const m of src.matchAll(stylePattern)){
 }
 assert(styles.fsUiTypography,'Missing actual shared typography');
 const passOrder=[...styles.fsUiTypography.matchAll(/UI polish pass (\d+):/g)].map(m=>Number(m[1]));
-assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43,44,45,46,47,48,49,50,51],'Polish passes must remain unique and ordered');
+assert.deepEqual(passOrder,[...Array.from({length:35},(_,i)=>i+1),37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52],'Polish passes must remain unique and ordered');
 assert(!src.includes('function fsSyncChainBubble'),'Floating chain constructor must remain removed');
 assert(!src.includes('data-native-chain'),'Retired toggle must remain removed');
 assert(src.includes('if(!document.hidden)fsPaintChainClock(Date.now())'),'Main timer must still tick');
@@ -49,8 +49,20 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      // Open only if closed; clicking an already open settings button closes it.
      const motion=page.locator('#fs-motion-setting');
      if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
+     await page.locator('[data-fs-settings-category=display]').click();
      await motion.waitFor({state:'visible'});
      assert.equal(await motion.isChecked(),true);
+     assert.equal(await page.locator('#fs-account-settings').getAttribute('data-fs-settings-page'),'display');
+     assert.equal(await page.locator('#fs-account-settings [data-fs-settings-section=connection]').first().isVisible(),false);
+     await page.locator('#fs-account-settings .fs-settings-back').click();
+     assert.equal(await page.locator('#fs-account-settings').getAttribute('data-fs-settings-page'),'directory');
+     assert.equal(await motion.isVisible(),false);
+     assert.equal(await page.locator('[data-fs-settings-category=sharing]').isVisible(),false);
+     assert.equal(await page.locator('[data-fs-settings-category=medical]').isVisible(),false);
+     await page.locator('[data-fs-settings-category=connection]').click();
+     assert.equal(await page.locator('#fs-account-settings [data-fs-settings-section=connection]').first().isVisible(),true);
+     await page.locator('#fs-account-settings .fs-settings-back').click();
+     await page.locator('[data-fs-settings-category=display]').click();
      await page.evaluate(()=>{
       const root=document.getElementById('factionstaxx-root');root.setAttribute('data-ct-snow','');
       const panel=root.querySelector('.sx-panel');panel.insertAdjacentHTML('beforeend','<div id="fs-motion-probe" style="animation:fs-spin 2s linear infinite;transition:opacity 2s">Motion probe</div>');
@@ -75,6 +87,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      await page.addScriptTag({content:src});
      await page.locator('#factionstaxx-root .sx-launch').click();
      if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
+     await page.locator('[data-fs-settings-category=display]').click();
      await motion.waitFor({state:'visible'});
      assert.equal(await motion.isChecked(),false);
      assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-factionstaxx-motion-off')),true);
