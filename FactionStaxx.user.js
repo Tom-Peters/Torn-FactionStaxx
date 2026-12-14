@@ -17,7 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.7.96: Add foreground-only Christmas radar and manual word, garland, typing and visual game aids.
+// Release 0.7.96: Add foreground-only Christmas radar and individually configurable manual word, garland, typing and visual game aids.
 // Release 0.7.95: Prefer shared public gym, education, ranked-war and blood-log references.
 // Release 0.7.94: Surface shared medical collection diagnostics and validate stock evidence.
 // Release 0.7.93: Add shared FFScouter collection diagnostics to leadership API health.
@@ -3541,7 +3541,7 @@ function fsChristmasHangman(pattern,misses='',extra=''){
  return {valid:true,words,suggestions};
 }
 // END CHRISTMAS MANUAL WORD GAMES
-function renderChristmasWordGames(parent,active){
+function renderChristmasWordGames(parent,active,enabled=()=>true){
  const makeTool=(title,description)=>{const detail=make('details',null,parent);make('summary',title,detail);make('p',description,detail,'sx-caption');return detail;};
  const field=(host,label,placeholder,max)=>{const wrap=make('label',label,host);wrap.style.cssText='display:grid;gap:3px;margin:6px 0';const input=make('input',null,wrap);input.type='text';input.placeholder=placeholder;input.maxLength=max;input.autocomplete='off';input.autocapitalize='off';input.spellcheck=false;input.style.cssText='min-width:0;width:100%;box-sizing:border-box;min-height:40px';return input;};
  const extraField=host=>field(host,'Optional additional words (comma separated)','Add known seasonal words',500);
@@ -3549,12 +3549,12 @@ function renderChristmasWordGames(parent,active){
  const showWords=(output,words)=>{make('strong',words.length+' dictionary match'+(words.length===1?'':'es'),output);if(words.length)make('p',words.slice(0,20).map(w=>w.toUpperCase()).join(', ')+(words.length>20?' (first 20 shown)':''),output);else make('p','No match in this limited dictionary. Check the clues or add a known word.',output,'sx-caption');};
  const word=makeTool('Word Fixer','Enter the displayed letters yourself. Suggestions use a limited local vocabulary; enter any answer in Torn manually.');
  const letters=field(word,'Jumbled letters','e.g. N S O W',60),wordExtra=extraField(word),wordOut=resultBox(word);
- button('Find words',word,()=>{if(!active())return;wordOut.replaceChildren();const r=fsChristmasWordFix(letters.value,wordExtra.value);if(!r.valid){make('p','Enter letters A-Z and optional spaces.',wordOut);return;}showWords(wordOut,r.words);}).style.minHeight='44px';
- button('Clear',word,()=>{if(!active())return;letters.value='';wordExtra.value='';wordOut.replaceChildren();}).style.minHeight='44px';
+ button('Find words',word,()=>{if(!active()||!enabled('word'))return;wordOut.replaceChildren();const r=fsChristmasWordFix(letters.value,wordExtra.value);if(!r.valid){make('p','Enter letters A-Z and optional spaces.',wordOut);return;}showWords(wordOut,r.words);}).style.minHeight='44px';
+ button('Clear',word,()=>{if(!active()||!enabled('word'))return;letters.value='';wordExtra.value='';wordOut.replaceChildren();}).style.minHeight='44px';
  const hang=makeTool('Hangman','Enter the current pattern, using ? or _ for each hidden letter and spaces between words. Include all revealed occurrences of each letter.');
  const pattern=field(hang,'Revealed pattern','e.g. ?N?W',60),misses=field(hang,'Incorrect letters','e.g. A,E,I',80),hangExtra=extraField(hang),hangOut=resultBox(hang);
- button('Find possibilities',hang,()=>{if(!active())return;hangOut.replaceChildren();const r=fsChristmasHangman(pattern.value,misses.value,hangExtra.value);if(!r.valid){make('p','Check the pattern and incorrect letters; revealed letters cannot also be incorrect.',hangOut);return;}showWords(hangOut,r.words);if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=make('div',null,hangOut,'sx-row');make('strong',x.letter.toUpperCase(),row);make('span',x.percent+'% of matching words',row);}make('p','Dictionary frequency only, not a guaranteed game probability.',hangOut,'sx-caption');}}).style.minHeight='44px';
- button('Clear',hang,()=>{if(!active())return;pattern.value='';misses.value='';hangExtra.value='';hangOut.replaceChildren();}).style.minHeight='44px';
+ button('Find possibilities',hang,()=>{if(!active()||!enabled('hang'))return;hangOut.replaceChildren();const r=fsChristmasHangman(pattern.value,misses.value,hangExtra.value);if(!r.valid){make('p','Check the pattern and incorrect letters; revealed letters cannot also be incorrect.',hangOut);return;}showWords(hangOut,r.words);if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=make('div',null,hangOut,'sx-row');make('strong',x.letter.toUpperCase(),row);make('span',x.percent+'% of matching words',row);}make('p','Dictionary frequency only, not a guaranteed game probability.',hangOut,'sx-caption');}}).style.minHeight='44px';
+ button('Clear',hang,()=>{if(!active()||!enabled('hang'))return;pattern.value='';misses.value='';hangExtra.value='';hangOut.replaceChildren();}).style.minHeight='44px';
  return {word,hang};
 }
 // BEGIN CHRISTMAS MANUAL GARLAND
@@ -3705,7 +3705,7 @@ function fsChristmasVisualAllowed(active,event,path,visible,focused,trusted){
  return active===true&&event===true&&path==='/christmas_town.php'&&visible===true&&focused===true&&trusted===true;
 }
 // END CHRISTMAS VISUAL GAME AIDS
-function renderChristmasVisualGames(parent,active){
+function renderChristmasVisualGames(parent,active,enabled=()=>true){
  const aids=[];
  for(const mode of Object.keys(fsChristmasVisualModes)){
   const config=fsChristmasVisualModes[mode],detail=make('details',null,parent);make('summary',config.title,detail);
@@ -3735,7 +3735,7 @@ function renderChristmasVisualGames(parent,active){
   scan.addEventListener('click',e=>{
    if(!e.isTrusted)return;
    clear();
-   if(!fsChristmasVisualAllowed(active()&&detail.open&&panel.hidden===true,fsChristmasDisplayMode()==='event',location.pathname,!document.hidden,document.hasFocus(),e.isTrusted)){clear('Open CT tools on the active, confirmed event page.');return;}
+   if(!fsChristmasVisualAllowed(active()&&enabled(mode)&&detail.open&&panel.hidden===true,fsChristmasDisplayMode()==='event',location.pathname,!document.hidden,document.hasFocus(),e.isTrusted)){clear('Open CT tools on the active, confirmed event page.');return;}
    const town=document.querySelector('#christmastownroot');
    const games=town?[...town.querySelectorAll('div[class^="game"]')].filter(g=>[...g.querySelectorAll('h1,h2,h3,h4,[role="heading"],[class^="title"]')].some(h=>fsChristmasVisualTitle(mode,h.innerText)&&visiblePoint(h))):[];
    if(games.length!==1){clear('No unique visible '+config.title+' heading recognised. No highlighting applied.');return;}
@@ -3824,6 +3824,18 @@ function renderChristmasTypocalypse(parent,active){
  button('Clear snapshot',detail,()=>clear()).style.minHeight='44px';
  clear();return {detail,clear};
 }
+// BEGIN CHRISTMAS GAME PREFERENCES
+const fsChristmasGameDefs=Object.freeze([['word','Word Fixer'],['hang','Hangman'],['garland','Garland Assemble'],['typo','Typocalypse'],['clawz','Santa Clawz'],['snowball','Snowball Shooter'],['wreath','Christmas Wreath']]);
+function fsChristmasGamePrefs(raw){
+ const out={};
+ for(const [key] of fsChristmasGameDefs)out[key]=raw?.[key]===true;
+ return out;
+}
+function fsChristmasGamePrefChange(raw,key,on){
+ if(typeof on!=='boolean'||!fsChristmasGameDefs.some(([id])=>id===key))return null;
+ return {...fsChristmasGamePrefs(raw),[key]:on};
+}
+// END CHRISTMAS GAME PREFERENCES
 function renderChristmasManualAssistant(parent,fresh){
  const card=make('section',null,parent,'sx-card fs-christmas-manual');
  card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:10px';
@@ -3894,13 +3906,43 @@ function renderChristmasManualAssistant(parent,fresh){
  make('p','Official Christmas Town map only; coordinates may change in 2026. Walk manually.',locations,'sx-caption');
  for(const [name,x,y] of fsChristmasLocations){const row=make('div',null,locations,'sx-row');make('span',name,row);make('strong',x+', '+y,row);}
  const guide=make('a','Torn Wiki reference',locations);guide.href='https://wiki.torn.com/wiki/Christmas_Town';guide.target='_blank';guide.rel='noopener noreferrer';
- const games=renderChristmasWordGames(card,active);
- const garland=renderChristmasGarland(card,active);
- const typo=renderChristmasTypocalypse(card,active),visual=renderChristmasVisualGames(card,active);
- const tools=[['Chest',chest],['Keys',keys],['Locations',locations],['Word Fixer',games.word],['Hangman',games.hang],['Garland',garland],['Typocalypse',typo.detail],...visual.map(v=>[fsChristmasVisualModes[v.mode].title,v.detail])],buttons=[];
+ const prefKey='factionstaxx-christmas-game-prefs-v1:'+member+':'+year;
+ const readPrefs=()=>{try{return fsChristmasGamePrefs(JSON.parse(localStorage.getItem(prefKey)||'null'))}catch{return fsChristmasGamePrefs(null)}};
+ const enabled=key=>active()&&readPrefs()[key]===true;
+ const settings=make('details',null,card);make('summary','Configure game helpers',settings);
+ make('p','Optional previews. Each helper starts off for this account and event year. Enable only after checking current Torn rules; 2026 compatibility is unverified. Settings stay on this device.',settings,'sx-caption');
+ const settingNote=make('p',null,settings,'sx-caption');settingNote.setAttribute('role','status');
+ const games=renderChristmasWordGames(card,active,enabled);
+ const garland=renderChristmasGarland(card,()=>enabled('garland'));
+ const typo=renderChristmasTypocalypse(card,()=>enabled('typo')),visual=renderChristmasVisualGames(card,active,enabled);
+ const tools=[['Chest',chest,null],['Keys',keys,null],['Locations',locations,null],['Word Fixer',games.word,'word'],['Hangman',games.hang,'hang'],['Garland',garland,'garland'],['Typocalypse',typo.detail,'typo',typo.clear],...visual.map(v=>[fsChristmasVisualModes[v.mode].title,v.detail,v.mode,v.clear])],buttons=[],checks=new Map();
  function paintTabs(){for(const [b,d] of buttons)b.setAttribute('aria-pressed',String(d.open));}
- for(const [label,detail] of tools){const b=button(label,nav,()=>{if(!active())return;for(const [,d] of tools)d.open=d===detail;paintTabs();});b.style.cssText='min-height:44px;white-space:normal;padding:4px';buttons.push([b,detail]);detail.addEventListener('toggle',paintTabs);}
- paintTabs();
+ function paintPrefs(){
+  const prefs=readPrefs();
+  for(const [b,d,key,clear] of buttons){
+   const show=!key||prefs[key]===true;
+   if(!show){d.open=false;clear?.();}
+   d.hidden=b.hidden=!show;d.style.display=show?'':'none';b.style.display=show?'':'none';
+  }
+  for(const [key,input] of checks)input.checked=prefs[key]===true;
+  paintTabs();
+ }
+ for(const [key,label] of fsChristmasGameDefs){
+  const row=make('label',null,settings);row.style.cssText='display:flex;align-items:center;gap:8px;min-height:44px';
+  const input=make('input',null,row);input.type='checkbox';make('span',label,row);checks.set(key,input);
+  input.addEventListener('change',e=>{
+   if(!e.isTrusted||!active()){paintPrefs();return;}
+   const next=fsChristmasGamePrefChange(readPrefs(),key,input.checked);
+   try{if(!next)throw Error('Invalid preference');localStorage.setItem(prefKey,JSON.stringify(next));settingNote.textContent='Saved on this device.';}
+   catch{settingNote.textContent='Could not save helper settings.';}
+   paintPrefs();
+  });
+ }
+ for(const [label,detail,key,clear] of tools){
+  const b=button(label,nav,()=>{if(!active()||(key&&!enabled(key)))return;for(const [,d] of tools)d.open=d===detail;paintTabs();});
+  b.style.cssText='min-height:44px;white-space:normal;padding:4px';buttons.push([b,detail,key,clear]);detail.addEventListener('toggle',paintTabs);
+ }
+ paintPrefs();
  make('p','Automatic highlighting and sound alerts remain disabled pending 2026 validation. The visible-loot preview is available in the CT overlay.',card,'sx-caption');
  return ()=>{typo.clear();for(const aid of visual)aid.clear();};
 }
