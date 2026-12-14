@@ -3380,6 +3380,10 @@ function fsChestSolve(history){
  }
  return {valid:true,count:candidates.length,candidates,next};
 }
+function fsChestDraftSuggestion(state,result){
+ if(!state||!Array.isArray(state.history)||state.history.length>=4||state.history.some(h=>h.feedback==='GGG')||!result?.valid||!result.count||!fsChestValidGuess(result.next))return null;
+ return {guess:result.next,clues:['','',''],replaces:!!(state.guess&&state.guess!==result.next||state.clues.some(Boolean))};
+}
 function fsChestAttemptSummary(history,result){
  const used=Array.isArray(history)?history.length:0,left=Math.max(0,4-used);
  if(!result.valid||!result.count)return {left,label:'Check clues',detail:'No consistent code. Undo or correct the last entry.'};
@@ -3662,9 +3666,13 @@ function renderChristmasWordGames(parent,active,enabled=()=>true){
  const clearOnEdit=(fields,output)=>{for(const input of fields)input.addEventListener('input',()=>{output.replaceChildren();});};
  const makeTool=(title,description)=>{const detail=make('details',null,parent);make('summary',title,detail);make('p',description,detail,'sx-caption');return detail;};
  const field=(host,label,placeholder,max)=>{const wrap=make('label',label,host);wrap.style.cssText='display:grid;gap:3px;margin:6px 0';const input=make('input',null,wrap);input.type='text';input.placeholder=placeholder;input.maxLength=max;input.autocomplete='off';input.autocapitalize='off';input.spellcheck=false;input.style.cssText='min-width:0;width:100%;box-sizing:border-box;min-height:40px';return input;};
- const extraField=host=>field(host,'Optional additional words (comma separated)','Add known seasonal words',500);
+ const extraField=host=>{const extra=make('details',null,host);make('summary','Additional dictionary words (optional)',extra);return field(extra,'Comma-separated words','Add known seasonal words',500);};
  const resultBox=host=>{const node=make('div',null,host,'sx-card');node.setAttribute('role','status');node.style.cssText='margin:6px 0;overflow-wrap:anywhere';return node;};
- const showWords=(output,words)=>{make('strong',words.length+' dictionary match'+(words.length===1?'':'es'),output);if(words.length)make('p',words.slice(0,20).map(w=>w.toUpperCase()).join(', ')+(words.length>20?' (first 20 shown)':''),output);else make('p','No match in this limited dictionary. Check the clues or add a known word.',output,'sx-caption');};
+ const showWords=(output,words)=>{make('strong',words.length+' dictionary match'+(words.length===1?'':'es'),output);if(words.length){
+  const list=make('div',null,output);list.style.cssText='display:flex;flex-wrap:wrap;gap:4px;margin:6px 0';
+  for(const word of words.slice(0,20)){const chip=make('span',word.toUpperCase(),list);chip.style.cssText='border:1px solid #64748b;border-radius:5px;padding:4px 7px;overflow-wrap:anywhere;max-width:100%;font-weight:600';}
+  if(words.length>20)make('small','First 20 matches shown.',output,'sx-caption');
+ }else make('p','No match in this limited dictionary. Check the clues or add a known word.',output,'sx-caption');};
  const word=makeTool('Word Fixer','Enter the displayed letters yourself. Suggestions use a limited local vocabulary; enter any answer in Torn manually.');
  const letters=field(word,'Jumbled letters','e.g. N S O W',60),wordExtra=extraField(word),wordOut=resultBox(word);
  clearOnEdit([letters,wordExtra],wordOut);
@@ -3673,7 +3681,7 @@ function renderChristmasWordGames(parent,active,enabled=()=>true){
  const hang=makeTool('Hangman','Enter the current pattern, using ? or _ for each hidden letter and spaces between words. Include all revealed occurrences of each letter.');
  const pattern=field(hang,'Revealed pattern','e.g. ?N?W',60),misses=field(hang,'Incorrect letters','e.g. A,E,I',80),hangExtra=extraField(hang),hangOut=resultBox(hang);
  clearOnEdit([pattern,misses,hangExtra],hangOut);
- button('Find possibilities',hang,()=>{if(!active()||!enabled('hang'))return;hangOut.replaceChildren();const r=fsChristmasHangman(pattern.value,misses.value,hangExtra.value);if(!r.valid){make('p','Check the pattern and incorrect letters; revealed letters cannot also be incorrect.',hangOut);return;}showWords(hangOut,r.words);if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=make('div',null,hangOut,'sx-row');make('strong',x.letter.toUpperCase(),row);make('span',x.percent+'% of matching words',row);}make('p','Dictionary frequency only, not a guaranteed game probability.',hangOut,'sx-caption');}}).style.minHeight='44px';
+ button('Find possibilities',hang,()=>{if(!active()||!enabled('hang'))return;hangOut.replaceChildren();const r=fsChristmasHangman(pattern.value,misses.value,hangExtra.value);if(!r.valid){make('p','Check the pattern and incorrect letters; revealed letters cannot also be incorrect.',hangOut);return;}showWords(hangOut,r.words);if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=make('div',null,hangOut,'sx-row');make('strong',x.letter.toUpperCase(),row);make('span',x.percent+'% of matching words',row);const bar=make('progress',null,hangOut);bar.max=100;bar.value=x.percent;bar.setAttribute('aria-label',x.letter.toUpperCase()+' dictionary match frequency');bar.style.cssText='width:100%;height:7px;accent-color:#4ade80';}make('p','Dictionary frequency only, not a guaranteed game probability.',hangOut,'sx-caption');}}).style.minHeight='44px';
  button('Clear',hang,()=>{if(!active()||!enabled('hang'))return;pattern.value='';misses.value='';hangExtra.value='';hangOut.replaceChildren();}).style.minHeight='44px';
  return {word,hang,clearWord:()=>wordOut.replaceChildren(),clearHang:()=>hangOut.replaceChildren()};
 }
@@ -4476,6 +4484,15 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  make('p','Clues and unfinished entries survive switching between this panel and the CT overlay on the same page. A page reload clears them. Choose New chest when moving to a different chest.',chest,'sx-caption');
  const controls=make('div',null,chest);controls.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
  const status=make('p',null,chest,'sx-status');status.setAttribute('role','status');
+ chest.insertBefore(status,guess);
+ const suggestion=button('Use suggested digits in calculator',chest,e=>{
+  if(e?.isTrusted!==true||!active())return;
+  const next=fsChestDraftSuggestion(state,fsChestSolve(history));if(!next)return;
+  if(next.replaces&&!window.confirm('Replace unfinished calculator entry?'))return;
+  if(!active())return;
+  state.guess=next.guess;state.clues=next.clues;restoreDraft();note.textContent='Calculator only. Enter the actual guess in Torn yourself, then record its colours.';
+ },'sx-primary');
+ suggestion.style.cssText='width:100%;min-height:44px;margin:4px 0';chest.insertBefore(suggestion,guess);
  const candidates=make('p',null,chest,'sx-caption'),attempts=make('progress',null,chest),log=make('div',null,chest);
  attempts.max=4;attempts.setAttribute('aria-label','Recorded chest attempts');attempts.style.cssText='width:100%;height:8px;accent-color:#4ade80';
  const note=make('p',null,chest,'sx-caption');
@@ -4487,11 +4504,12 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
   history.push(entry);
   fsChestClearDraft(state);restoreDraft();note.textContent='';draw();
  });
- const undo=button('Undo last',controls,()=>{if(!active())return;const last=history.pop();if(last){state.guess=last.guess;state.clues=[...last.feedback];restoreDraft()}note.textContent='';draw()});
+ const undo=button('Undo last',controls,()=>{if(!active())return;if((state.guess||state.clues.some(Boolean))&&!window.confirm('Replace unfinished calculator entry with the last recorded clues?'))return;if(!active())return;const last=history.pop();if(last){state.guess=last.guess;state.clues=[...last.feedback];restoreDraft()}note.textContent='';draw()});
  button('New chest',controls,()=>{if(!active())return;if((history.length||state.guess||state.clues.some(Boolean))&&!window.confirm('Clear these clues and start a different chest?'))return;fsChestReset(state);restoreDraft();note.textContent='';draw()});
  function draw(){
   const result=fsChestSolve(history),solved=history.some(h=>h.feedback==='GGG'),summary=fsChestAttemptSummary(history,result);
   attempts.value=history.length;
+  const draft=fsChestDraftSuggestion(state,result);suggestion.hidden=!draft;suggestion.style.display=draft?'':'none';suggestion.textContent=draft?'Use '+draft.guess+' in calculator':'Use suggested digits in calculator';
   status.textContent=!result.count?'No matching codes. Check your entered clues.':solved?'Code confirmed by your clues.':history.length===4?'Four recorded attempts.':result.next?'Suggested manual guess: '+result.next:'No suggestion';
   candidates.textContent=summary.label+' | '+summary.left+' attempts left. '+summary.detail+(result.count&&result.count<=12?' Codes: '+result.candidates.join(', '):'');
   log.replaceChildren();for(const h of history){const row=make('div',null,log,'sx-row');row.style.cssText='display:flex;gap:5px;align-items:center;margin:4px 0';make('strong',h.guess,row);for(const c of h.feedback){const option=clueOptions.find(x=>x[0]===c);const tag=make('small',option?.[1]||'Unknown',row);tag.style.cssText='background:'+(option?.[2]||'#334155')+';color:#fff;padding:3px 5px;border-radius:4px';}}
