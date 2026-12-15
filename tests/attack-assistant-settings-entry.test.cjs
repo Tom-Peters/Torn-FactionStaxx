@@ -28,3 +28,46 @@ async function fixtures(factory,policy,check){
  ];for(const [n,f] of cases)await check(n,f);
 }
 test('typed settings session',async t=>{await fixtures(createAttackSettingsSession,createAttackPreferencePolicy(),async(n,f)=>{await t.test(n,async()=>assert.equal(await f(),true));});});
+
+const {attackDiagnosticRows,mountAttackSettingsEntry}=require('../development/attack-assistant/settings-entry.cjs');
+function diagnosticFixture(){
+ const scope={actorId:1,epoch:'1',permitted:true,consent:true,available:true,settingsVisible:true,category:'combat'};
+ const diagnostics={actorId:1,epoch:'1',sources:{preferences:{status:'unavailable',retained:true,ageMs:61000},policy:{status:'stale',ageMs:92000},seeds:{status:'not-applicable',ageMs:null},contribution:{status:'ready',ageMs:2000}}};
+ const sync={actorId:1,epoch:'1',shareReceipts:true,pendingReceipts:3};
+ return {scope,diagnostics,sync};
+}
+test('diagnostic rows distinguish retained preferences, stale policy and pending receipts',()=>{
+ const {scope,diagnostics,sync}=diagnosticFixture();
+ assert.deepEqual(attackDiagnosticRows(scope,diagnostics,sync).map(r=>r.value),['Provider unavailable - using last verified preferences (1m old)','Refresh required (1m old)','Not applicable','Ready (2s old)','Enabled','3']);
+});
+test('diagnostic account and epoch mismatch hides both data and receipt counts',()=>{
+ const {scope,diagnostics,sync}=diagnosticFixture();
+ for(const change of [{actorId:2},{epoch:'2'},{permitted:false},{consent:false}]){
+  assert.ok(attackDiagnosticRows({...scope,...change},diagnostics,sync).every(r=>r.value==='Unknown'));
+ }
+});
+test('unrecognised provider statuses and malformed counts do not leak text',()=>{
+ const {scope,diagnostics,sync}=diagnosticFixture();
+ diagnostics.sources.preferences={status:'secret-token',ageMs:-1,retained:true};
+ sync.pendingReceipts=-1;
+ const rows=attackDiagnosticRows(scope,diagnostics,sync);
+ assert.equal(rows[0].value,'Unknown');assert.equal(rows[5].value,'Unknown');
+ assert.equal(JSON.stringify(rows).includes('secret-token'),false);
+ sync.shareReceipts=false;sync.pendingReceipts=3;
+ assert.equal(attackDiagnosticRows(scope,diagnostics,sync)[5].value,'Unknown');
+});
+test('settings diagnostics render from existing subscriptions and retire on permission loss',()=>{
+ class Node{
+  constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.textContent='';}
+  append(...children){for(const child of children){this.children.push(child);child.parent=this;}}
+  setAttribute(){} addEventListener(){}
+  remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);}
+ }
+ const {scope,diagnostics,sync}=diagnosticFixture(),root=new Node('root');let state=scope,refresh,loads=0,disposed=0;
+ const entry=mountAttackSettingsEntry({document:{createElement:t=>new Node(t)},settingsRoot:root,readContext:()=>state,subscribe:f=>{refresh=f;return ()=>{}},createSession:()=>({snapshot:()=>({permitted:true,record:null,status:'IDLE'}),load(){loads++;},dispose(){disposed++;}}),mountForm:()=>({render(){},destroy(){}}),policy:{},openCombatSettings(){},readDiagnostics:()=>diagnostics,readSyncStatus:()=>sync});
+ const all=n=>[n,...n.children.flatMap(all)],values=()=>all(root).filter(n=>n.tag==='dd').map(n=>n.textContent);
+ assert.equal(values()[5],'3');assert.equal(loads,0);
+ sync.pendingReceipts=1;refresh();assert.equal(values()[5],'1');assert.equal(loads,0);
+ state={...scope,permitted:false};refresh();assert.equal(root.children.length,0);assert.equal(disposed,1);
+ entry.dispose();
+});
