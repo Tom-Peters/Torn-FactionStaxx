@@ -125,6 +125,32 @@ function renderIntegrationRuntime(read){
  return result;
 }
 
+// Source-only coordinated browser candidate; never install or mount here.
+const coordinatedPilotSources=Object.freeze([...new Set([...pilotSources,...integrationSources,'server-pilot-admission','pilot-admission-lifecycle','pilot-expiry-lifecycle','pilot-resource-lifecycle','pilot-settings-integration'])]);
+function renderCoordinatedPilotRuntime(read){
+ const aliases=new Map(),parts=[];
+ for(const name of coordinatedPilotSources){
+  const source=read('development/'+name+'.cjs');
+  if(typeof source!=='string'||!source.endsWith('\n'))throw Error('Missing coordinated pilot source: '+name);
+  let body=source.replace(/require\('\.\/([a-z-]+)\.cjs'\)/g,(_,dep)=>{
+   if(!aliases.has(dep))throw Error('Unexpected coordinated pilot dependency: '+dep);
+   return aliases.get(dep);
+  });
+  const exports=/^module\.exports=(\{[A-Za-z0-9_, ]+\});\n$/m;
+  if(!exports.test(body))throw Error('Invalid coordinated pilot exports: '+name);
+  body=body.replace(exports,'return $1;\n');
+  if(/\brequire\s*\(|\bmodule\.exports\b|\bexports\./.test(body))throw Error('Unsupported coordinated pilot source: '+name);
+  const alias='part'+parts.length;aliases.set(name,alias);
+  parts.push(' const '+alias+'=(()=>{\n'+body+' })();\n');
+ }
+ const result='// Generated development-only coordinated pilot; not installed.\n'+
+  'function fsCreateCoordinatedPilot(dependencies){\n'+parts.join('')+
+  ' const lifecycle='+aliases.get('pilot-resource-lifecycle')+'.createPilotResourceLifecycle(dependencies);\n'+
+  ' const integration='+aliases.get('pilot-settings-integration')+'.createPilotSettingsIntegration({...dependencies,lifecycle});\n'+
+  ' return Object.freeze({lifecycle,integration});\n}\n';
+ return result.replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+}
+
 const {syncCatalog,CATALOG_BEGIN,CATALOG_END}=require('./module-registry.cjs');
 function assemble(bundle,read,report=null){
  let result=bundle;
@@ -170,4 +196,4 @@ if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-pi
  console.log('PASS module catalog: '+report.modules.length+' source groups, '+report.sourceCount+' canonical regions');
  main(process.argv.slice(2),path.resolve(__dirname,'..'),report);
 }
-module.exports={assemble,main,regions,renderModulePilotRuntime,renderIntegrationRuntime};
+module.exports={assemble,main,regions,renderModulePilotRuntime,renderIntegrationRuntime,renderCoordinatedPilotRuntime};
