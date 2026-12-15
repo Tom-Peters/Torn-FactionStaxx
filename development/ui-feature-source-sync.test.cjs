@@ -117,3 +117,5 @@ require('./shared-service-policy.test.cjs');
 require('./module-activation-executor.test.cjs');
 
 require('./module-preference-policy.test.cjs');
+
+require('./account-preference-sync.test.cjs');
