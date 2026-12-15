@@ -26,7 +26,11 @@ const regions=Object.freeze([
  Object.freeze({"name":"Navigation presentation preferences","file":"src/core/navigation/view-preferences.js","begin":"// BEGIN CORE NAVIGATION VIEW PREFERENCES\n","end":"\n// END CORE NAVIGATION VIEW PREFERENCES"}),
  Object.freeze({"name":"Navigation route snapshots","file":"src/core/navigation/route-snapshots.js","begin":"// BEGIN CORE NAVIGATION ROUTE SNAPSHOTS\n","end":"\n// END CORE NAVIGATION ROUTE SNAPSHOTS"}),
  Object.freeze({"name":"Navigation route recording","file":"src/core/navigation/route-recording.js","begin":"// BEGIN CORE NAVIGATION ROUTE RECORDING\n","end":"\n// END CORE NAVIGATION ROUTE RECORDING"}),
- Object.freeze({"name":"Navigation route dispatch and restoration","file":"src/core/navigation/route-dispatch.js","begin":"// BEGIN CORE NAVIGATION ROUTE DISPATCH\n","end":"\n// END CORE NAVIGATION ROUTE DISPATCH"})
+ Object.freeze({"name":"Navigation route dispatch and restoration","file":"src/core/navigation/route-dispatch.js","begin":"// BEGIN CORE NAVIGATION ROUTE DISPATCH\n","end":"\n// END CORE NAVIGATION ROUTE DISPATCH"}),
+ Object.freeze({"name":"Related workspace rendering","file":"src/core/navigation/related-workspaces.js","begin":"// BEGIN CORE NAVIGATION RELATED WORKSPACES\n","end":"\n// END CORE NAVIGATION RELATED WORKSPACES"}),
+ Object.freeze({"name":"Workspace directory rendering","file":"src/core/navigation/workspace-directory.js","begin":"// BEGIN CORE NAVIGATION WORKSPACE DIRECTORY\n","end":"\n// END CORE NAVIGATION WORKSPACE DIRECTORY"}),
+ Object.freeze({"name":"Workspace picker and quick routes","file":"src/core/navigation/workspace-picker.js","begin":"// BEGIN CORE NAVIGATION WORKSPACE PICKER\n","end":"\n// END CORE NAVIGATION WORKSPACE PICKER"}),
+ Object.freeze({"name":"Main navigation rendering","file":"src/core/navigation/navigation-renderer.js","begin":"// BEGIN CORE NAVIGATION MAIN RENDERER\n","end":"\n// END CORE NAVIGATION MAIN RENDERER"})
 ]);
 function assemble(bundle,read){
  let result=bundle;

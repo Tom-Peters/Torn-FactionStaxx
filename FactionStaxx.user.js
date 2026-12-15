@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.114
+// @version      0.7.115
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.115: Extract navigation rendering, workspace directory and picker without behavior changes.
 // Release 0.7.114: Extract route snapshots, view preferences and navigation restoration without behavior changes.
 // Release 0.7.113: Extract core navigation route policy and history handlers without behavior changes.
 // Release 0.7.112: Extract Settings panel lifecycle and section containers without behavior changes.
@@ -163,7 +164,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.114';
+const fsVersion='0.7.115';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -8123,6 +8124,7 @@ function fsUiActions(parent){
  if(!parent)void load();
 }
 
+// BEGIN CORE NAVIGATION RELATED WORKSPACES
 function fsUiRelatedLabel(r){return r.id&&r.key==='circle_member'?'Member profile':r.id&&r.key==='reports'?'Member combat':r.id&&r.key==='circle_development'?'Member growth review':r.id&&r.key==='case_management'?'Member cases':fsUiLabels[r.key]||r.key;}
 function fsUiDrawRelatedStrip(host,route,go=fsUiGo,allowed=fsUiRouteAllowed){
  host.replaceChildren();const routes=fsUiRelatedRoutes(route).filter(allowed);host.hidden=!routes.length;if(!routes.length)return;
@@ -8134,6 +8136,8 @@ function fsUiShowRelated(){
  const o=fsUiOpenOverlay('Related workspaces');
  for(const r of routes){const b=button(null,o,()=>{if(fsUiOverlay===o&&fsUiAllowed(r.key))void fsUiGo(r)},'fs-ui-result');make('strong',fsUiRelatedLabel(r),b);make('small',fsUiGroup(r.key),b,'sx-caption');}
 }
+// END CORE NAVIGATION RELATED WORKSPACES
+// BEGIN CORE NAVIGATION WORKSPACE DIRECTORY
 function fsUiDrawDirectory(parent,o){
  const current=fsUiSnapshot(),related=fsUiRelatedRoutes(current).filter(r=>r.id!=null);
  const layout=make('div',null,parent,'fs-ui-directory-grid');
@@ -8154,6 +8158,8 @@ function fsUiDrawDirectory(parent,o){
  }
 }
 function fsUiOpenAllTools(){fsUiSearch();}
+// END CORE NAVIGATION WORKSPACE DIRECTORY
+// BEGIN CORE NAVIGATION WORKSPACE PICKER
 function fsUiWorkspacePicker(parent,label,primary,groups,go){
  parent.classList.add('fs-ui-workspace-picker');
  parent.dataset.primaryCount=String(primary.length);
@@ -8175,6 +8181,8 @@ function fsUiQuickRoutes(){
  return [...new Set(keys.filter(fsUiAllowed))].slice(0,4);
 }
 
+// END CORE NAVIGATION WORKSPACE PICKER
+// BEGIN CORE NAVIGATION MAIN RENDERER
 function fsUiRefreshRelated(){if(fsUiValid()&&fsUiRoute)fsUiDrawRelatedStrip(fsUiRelatedHost,fsUiSnapshot());}
 function fsUiPaintNav(){
  const active=document.activeElement,hadFocus=!!active&&featureTabs.contains(active),label=hadFocus?active.textContent.trim():'';
@@ -8187,6 +8195,7 @@ function fsUiPaintNav(){
  fsUiDrawRelatedStrip(fsUiRelatedHost,fsUiSnapshot());
  if(hadFocus)([...tools.querySelectorAll('button')].find(b=>b.textContent.trim()===label)||home).focus({preventScroll:true});
 }
+// END CORE NAVIGATION MAIN RENDERER
 function fsUiPhaseTiming(w=verified?.war,now=Date.now()){
  const mode=warMode(w,now);
  if((mode==='preparing'||mode==='stacking')&&Number.isFinite(w.startAt))return w.startAt>now?'War starts in '+warTime(w.startAt,now):'Scheduled start passed; awaiting verified phase';
