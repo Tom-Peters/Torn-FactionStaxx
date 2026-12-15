@@ -27,3 +27,13 @@ Feature scope: #99, programme #102, architecture #156. This is an independently 
 5. Register canonical module at v0.8, deterministic bundle, exact-head regression, browser + physical PDA verification, author trial, rollback. Credit erebos_styx discreetly in UI/release notes; verify profile ID before linking.
 
 Tests: `node --test tests/attack-assistant-preparation.test.cjs`. Fixture-only, not integration or device evidence. No production version bump or installer modification.
+
+## Owner-approved quick action (15 December 2026)
+
+- Register one contextual Next Opponent action in the existing FS top bar, visible across Torn including combat, not another floating widget. Single tap opens the native attack page only after an explicit user click; long press and desktop context menu open the assistant controls; provide an accessible alternative to long press.
+- Auto-select War while an active ranked war is confirmed and restore the saved personal mode afterwards. Never overwrite the preferred mode with temporary War or Retaliation. Unknown/stale war state must not be interpreted as ended.
+- Display active queue count and next target's personal FF. Provide explicit skip (no navigation); skip only the currently presented recommendation, scoped to account and mode, with bounded expiry. Duration is a caller-provided setting, not a chosen live default.
+- Prioritise eligible retaliation with a red hospital icon and accessible 'Hospitalise manually' hint. Use a fresh eligible retaliation plan; do not override a leadership hold or missing war order. Returning to the previous queue happens when the confirmed opportunity is gone or skipped; no auto-finishing.
+- While a fight is underway continue preparing the next target but do not allow accidental navigation away. Unknown/stale combat state cannot enable navigation. Finished/idle state must be current and account-bound. Re-evaluate from authoritative services on explicit tap, including permission, reservation and freshness; no automatic attacks, finishing actions, or page opens. Actual input adapters, click dispatch, focus/accessibility, layout, lifecycle cleanup and physical PDA validation remain to be implemented.
+
+`top-bar.cjs` is a pure view model and skip-state prototype, using the existing candidate eligibility plan through an injected function. It is not registered, rendered, persisted or deployed. Its 22 fixture checks use a stub plan to verify presentation/priority behavior; integration with actual provider evidence is pending. War/retaliation status, skip duration and evidence windows are supplied by the future shared adapters. Tests: `node --test tests/attack-assistant-top-bar.test.cjs`.
