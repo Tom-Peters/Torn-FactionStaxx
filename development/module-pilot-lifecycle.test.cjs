@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const source=fs.readFileSync(path.resolve(__dirname,'../src/features/settings/module-pilot-lifecycle.js'),'utf8');
 function fixture(enabled){
- const calls=[],env={Date,validId:id=>Number.isSafeInteger(id)&&id>0,identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar']},session:{id:123,token:'a'.repeat(64),expires:Date.now()+60000},connectionEpoch:1,consentFor:()=>true,
+ const calls=[],env={Date,window:{},document:{},fsCreateVerifiedIntegrationSession:()=>({refresh:async()=>({status:'APPLIED'})}),validId:id=>Number.isSafeInteger(id)&&id>0,identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar']},session:{id:123,token:'a'.repeat(64),expires:Date.now()+60000},connectionEpoch:1,consentFor:()=>true,
   identityBox:{hidden:false,dataset:{fsSettingsCategory:'appearance'}},fsDisplaySettings:{},paintStatusBar:()=>calls.push('paint'),v3Request:()=>{throw Error('Unexpected network')},
   make:()=>({remove:()=>calls.push('remove')}),
   fsDsSwitch:(root,options)=>({checked:options.checked}),
@@ -38,6 +38,7 @@ test('account/session generation change invalidates old reader and consent; stal
  // Exercise the actual generated browser factory and native gym boundary together.
 const readPilotSource=p=>fs.readFileSync(path.resolve(__dirname,'../src/features',p),'utf8');
 const composedSource=[
+ fs.readFileSync(path.resolve(__dirname,'../src/core/registry/integration-runtime.js'),'utf8'),
  readPilotSource('training/gym-summary.js'),
  readPilotSource('settings/module-pilot-runtime.js'),
  source.replace('function fsModulePilotApprovedPlayer(){return null;}','function fsModulePilotApprovedPlayer(){return 123;}')
@@ -51,12 +52,15 @@ class PilotNode extends EventTarget{
  remove(){if(this.parent){this.parent.children=this.parent.children.filter(node=>node!==this);this.parent=null;}}
 }
 function integratedFixture(){
- const calls=[],gymCalls=[],now=Date.now(),doc={activeElement:null};
+ const calls=[],gymCalls=[],now=Date.now(),doc=new EventTarget(),win=new EventTarget(),timers=new Map();
+ let timerId=0;doc.activeElement=null;doc.hidden=false;doc.hasFocus=()=>true;
+ win.location={href:'https://www.torn.com/gym.php'};
+ win.setInterval=fn=>{timers.set(++timerId,fn);return timerId;};win.clearInterval=id=>timers.delete(id);
  doc.createElement=tag=>new PilotNode(tag,doc);
  const display=doc.createElement('div'),barTrainCell={hidden:false,setAttribute(){}};
  const store=()=>{const entries=new Map();return {getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value),removeItem:key=>entries.delete(key)};};
  let record={userId:'123',version:1,revision:0,values:{'training.gym-summary':true}},hold=null;
- const env={Date,validId:id=>Number.isSafeInteger(id)&&id>0,
+ const env={Date,URL,AbortController,window:win,document:doc,validId:id=>Number.isSafeInteger(id)&&id>0,
   identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar'],war:{phase:'training'}},
   session:{id:123,token:'a'.repeat(64),expires:now+60000},connectionEpoch:1,consentFor:()=>true,
   identityBox:{hidden:false,dataset:{fsSettingsCategory:'appearance'}},fsDisplaySettings:display,
@@ -78,7 +82,7 @@ function integratedFixture(){
   }
  };
  const api=vm.runInNewContext(composedSource+'\n({sync:fsSyncModulePilotSettings,view:()=>fsModulePilotView,instance:()=>fsModulePilotInstance,paint:fsPaintGymTrains,enabled:fsGymSummaryEnabled,refresh:fsRefreshGymReading})',env);
- return {api,env,calls,gymCalls,now,barTrainCell,display,holdNext(){let release;hold=new Promise(resolve=>{release=resolve;});return release;}};
+ return {api,env,calls,gymCalls,now,barTrainCell,display,timers,holdNext(){let release;hold=new Promise(resolve=>{release=resolve;});return release;}};
 }
 const settlePilot=()=>new Promise(resolve=>setImmediate(resolve));
 function descendants(node,tag){return [...(node.tag===tag?[node]:[]),...node.children.flatMap(child=>descendants(child,tag))];}
@@ -109,4 +113,17 @@ test('composed pilot: a delayed read cannot attach preferences or controls after
  release();await settlePilot();assert.equal(f.api.view(),null);assert.equal(f.display.children.length,0);
  f.api.paint(f.now,'training');assert.equal(f.barTrainCell.hidden,true);await f.api.refresh(f.now);assert.deepEqual(f.gymCalls,[]);
  assert.deepEqual(f.calls,['GET']);
+});
+
+test('Settings lifecycle owns one admitted integration observer and retires it on opt-out and permission loss',async()=>{
+ const f=integratedFixture();f.api.sync();assert.equal(f.timers.size,0);
+ let view=f.api.view();view.opt.checked=true;view.opt.onchange();await settlePilot();
+ assert.equal(f.timers.size,1);assert.deepEqual(f.calls,[]);
+ f.env.identityBox.hidden=true;f.api.sync();await settlePilot();assert.equal(f.timers.size,1);
+ f.env.identityBox.hidden=false;f.api.sync();await settlePilot();assert.equal(f.timers.size,1);
+ view=f.api.view();view.opt.checked=false;view.opt.onchange();await settlePilot();assert.equal(f.timers.size,0);
+ view.opt.checked=true;view.opt.onchange();await settlePilot();assert.equal(f.timers.size,1);
+ f.env.session={...f.env.session,token:'b'.repeat(64)};f.api.sync();await settlePilot();assert.equal(f.timers.size,0);assert.equal(f.api.view().opt.checked,false);
+ view=f.api.view();view.opt.checked=true;view.opt.onchange();await settlePilot();assert.equal(f.timers.size,1);
+ f.env.verified.permissions=[];f.api.sync();await settlePilot();assert.equal(f.timers.size,0);assert.equal(f.api.view(),null);assert.deepEqual(f.calls,[]);assert.deepEqual(f.gymCalls,[]);
 });
