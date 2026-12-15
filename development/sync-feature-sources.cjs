@@ -18,7 +18,9 @@ const regions=Object.freeze([
  Object.freeze({"name":"Discord settings","file":"src/features/settings/discord.js","begin":"// BEGIN SETTINGS DISCORD\n","end":"\n// END SETTINGS DISCORD"}),
  Object.freeze({"name":"Cache manager settings","file":"src/features/settings/cache-manager.js","begin":"// BEGIN SETTINGS CACHE MANAGER\n","end":"\n// END SETTINGS CACHE MANAGER"}),
  Object.freeze({"name":"Privacy preferences","file":"src/features/settings/privacy-preferences.js","begin":"// BEGIN SETTINGS PRIVACY PREFERENCES\n","end":"\n// END SETTINGS PRIVACY PREFERENCES"}),
- Object.freeze({"name":"Privacy actions","file":"src/features/settings/privacy-actions.js","begin":"// BEGIN SETTINGS PRIVACY ACTIONS\n","end":"\n// END SETTINGS PRIVACY ACTIONS"})
+ Object.freeze({"name":"Privacy actions","file":"src/features/settings/privacy-actions.js","begin":"// BEGIN SETTINGS PRIVACY ACTIONS\n","end":"\n// END SETTINGS PRIVACY ACTIONS"}),
+ Object.freeze({"name":"Settings panel lifecycle","file":"src/features/settings/panel-lifecycle.js","begin":"// BEGIN SETTINGS PANEL LIFECYCLE\n","end":"\n// END SETTINGS PANEL LIFECYCLE"}),
+ Object.freeze({"name":"Account and privacy section containers","file":"src/features/settings/section-containers.js","begin":"// BEGIN SETTINGS SECTION CONTAINERS\n","end":"\n// END SETTINGS SECTION CONTAINERS"})
 ]);
 function assemble(bundle,read){
  let result=bundle;
