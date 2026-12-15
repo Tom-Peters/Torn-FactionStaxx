@@ -36,3 +36,10 @@ test('dormant native settings show proposed defaults and unknown toggles without
  assert.equal(all.filter(n=>n.tag==='button').length,2);
  const next=panel.mount(host);assert.equal(host.children.length,1);old.dispose();assert.equal(host.children.length,1);next.dispose();next.dispose();assert.equal(host.children.length,0);
 });
+
+test('canonical Casino settings source matches tested renderer and installed bundle',()=>{
+ const root=path.resolve(__dirname,'..'),source=fs.readFileSync(path.join(root,'src/features/casino/casino-settings.js'),'utf8'),bundle=fs.readFileSync(path.join(root,'FactionStaxx.user.js'),'utf8');
+ assert.equal(source,renderCasinoSettingsSource());
+ assert.ok(bundle.includes('// BEGIN CASINO SETTINGS\n'+source.slice(0,-1)+'\n// END CASINO SETTINGS'));
+ assert.equal((bundle.match(/function fsCreateCasinoSettings\(/g)||[]).length,1);
+});
