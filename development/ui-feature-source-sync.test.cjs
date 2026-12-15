@@ -181,3 +181,5 @@ require('./casino-runtime-source.test.cjs');
 require('./module-extension-index.test.cjs');
 
 require('./module-extension-index-source.test.cjs');
+
+require('./casino-owner-admission-handshake.test.cjs');
