@@ -37,7 +37,8 @@ function createAttackLifecycleAdapter({document,readShell,subscribe,subscribeTic
    }catch{clear();}
   });
   const tick=scope.guard(async()=>{
-   try{const s=shell();if(!same(s,current)){sync();return;}const p=current;await p.bridge.tick();}catch{clear();}
+   const p=current;
+   try{const s=shell();if(!same(s,p)){sync();return;}await p.bridge.tick();}catch{if(current===p)clear();}
   });
   // Subscribe only to existing shell signals and scheduler; no additional observers or timers.
   const unsubscribe=subscribe(sync);if(typeof unsubscribe!=='function')throw Error('Shell subscription cleanup required');scope.own(unsubscribe);

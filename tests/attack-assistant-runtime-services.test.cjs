@@ -1,0 +1,31 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {createAttackRuntimeServices}=require('../development/attack-assistant/runtime-services.cjs');
+async function fixtures(factory,check){
+ const now=200000000,auth='a'.repeat(64);
+ function setup(){
+  let s={pilotEnabled:true,pilotPlayerId:1,identity:{id:1,member:true},verified:{id:1,permissions:['personal','status_bar','war'],war:{mode:'war',warId:5,observed:now}},session:{id:1,token:auth,expires:now+600000},connectionConsent:true,featureConsent:true,connectionEpoch:1,consentEpoch:1,foreground:true,pageToken:'p1'},time=now,calls=[],hook=null;
+  const service=factory({readState:()=>s,clock:()=>time,policy:{record(r,a){if(r.actorId!==a)throw Error();return r}},request:async(route,method,token,body)=>{calls.push({route,method,token,body});if(hook)await hook(route);return route==='attack-preferences'?{actorId:1,version:1,revision:1,values:{enabled:true}}:route==='attack-war-policy'?{warId:5,revision:1,canEdit:false,policy:{mode:'below',maxSeconds:60}}:route==='attack-discovery'?{actorId:1,warId:5,at:now,value:{state:'available',source:'personal-faction-archive',actionable:false,coverage:'partial',candidates:[]}}:{warId:5,scope:'mine',intentAttribution:'unavailable',at:now,rows:[{player:1}]};}});
+  return {service,calls,set:v=>s={...s,...v},war:v=>s={...s,verified:{...s.verified,war:v}},advance:ms=>time+=ms,hook:f=>hook=f};
+ }
+ const cases=[
+ ['construction inert',()=>setup().calls.length===0],
+ ['verified pilot only',()=>{const x=setup();x.set({pilotEnabled:false});return x.service.current()===null}],
+ ['connection consent required',()=>{const x=setup();x.set({connectionConsent:false});return x.service.current()===null}],
+ ['feature consent required',()=>{const x=setup();x.set({featureConsent:false});return x.service.current()===null}],
+ ['unexpired exact member session required',()=>{const x=setup();x.set({session:{id:2,token:auth,expires:now+1000}});return x.service.current()===null}],
+ ['explicit preferences load',async()=>{const x=setup();return await x.service.load('preferences')&&x.service.snapshot().preferenceRecord.values.enabled===true}],
+ ['no other route allowed',async()=>{const x=setup();try{await x.service.request('session','PUT',auth,{});return false}catch(e){return e.status===403&&x.calls.length===0}}],
+ ['no unauthorized all report',async()=>{const x=setup();try{await x.service.request('attack-contribution?scope=all','GET',auth,null);return false}catch(e){return e.status===403&&x.calls.length===0}}],
+ ['war policy observation preserved',async()=>{const x=setup();await x.service.load('policy');x.advance(5000);return x.service.snapshot().leadership.at===now}],
+ ['seed envelope scoped to current war',async()=>{const x=setup();await x.service.load('seeds');return x.service.snapshot().historicalSeeds.warId===5}],
+ ['war change clears war caches',async()=>{const x=setup();await x.service.load('policy');await x.service.load('seeds');x.war({mode:'war',warId:6,observed:now});return !x.service.snapshot().leadership&&!x.service.snapshot().historicalSeeds}],
+ ['old response discarded on connection change',async()=>{const x=setup();x.hook(()=>x.set({connectionEpoch:2}));return !await x.service.load('preferences')&&!x.service.snapshot().preferenceRecord}],
+ ['background no new read',async()=>{const x=setup();x.set({foreground:false});return !await x.service.load('preferences')&&x.calls.length===0}],
+ ['stale policy hidden',async()=>{const x=setup();await x.service.load('policy');x.advance(90001);return x.service.snapshot().leadership===null}],
+ ['personal contribution projected',async()=>{const x=setup();return await x.service.load('contribution')&&x.service.snapshot().contribution.rows[0].player===1}],
+ ['invalidated cache remains empty',async()=>{const x=setup();await x.service.load('preferences');x.service.invalidate();return x.service.snapshot().preferenceRecord===null}],
+ ['disposed denies scope',()=>{const x=setup();x.service.dispose();return x.service.current()===null}]
+ ];for(const [n,f] of cases)await check(n,f);
+}
+test('attack runtime services',async t=>{await fixtures(createAttackRuntimeServices,async(n,f)=>{await t.test(n,async()=>assert.equal(await f(),true));});});
