@@ -4,8 +4,8 @@
 function createFFEvidenceBridge({current,maxOwnerAgeMs=300000}={}){
  if(typeof current!=='function'||!Number.isSafeInteger(maxOwnerAgeMs)||maxOwnerAgeMs<=0)throw TypeError('FF evidence dependencies required');
  const id=v=>Number.isSafeInteger(v)&&v>0;
- let active=null,proof=null,generation=0,closed=false,tickets=new WeakMap();
- function clear(){active=null;proof=null;tickets=new WeakMap();}
+ let active=null,proof=null,generation=0,closed=false,tickets=new WeakMap(),issued=0,settled=0;
+ function clear(){active=null;proof=null;tickets=new WeakMap();issued=0;settled=0;}
  function same(a,b){return !!a&&!!b&&a.actorId===b.actorId&&a.epoch===b.epoch&&a.auth===b.auth&&a.key===b.key&&a.cacheScope===b.cacheScope&&a.combatEpoch===b.combatEpoch;}
  function scope(){
   if(closed)return null;
@@ -16,11 +16,14 @@ function createFFEvidenceBridge({current,maxOwnerAgeMs=300000}={}){
  }
  function capture(){
   const s=scope();if(!s)return null;
-  const ticket=Object.freeze({});tickets.set(ticket,{...s});return ticket;
+  const ticket=Object.freeze({});tickets.set(ticket,{...s,sequence:++issued});return ticket;
  }
  function confirmOwner(ticket,{playerId,at,source}={}){
   const s=scope(),before=tickets.get(ticket);if(!s||!same(s,before))return false;
   tickets.delete(ticket);
+  // Only the latest settled dispatch may establish or revoke ownership.
+  if(before.sequence<=settled)return false;
+  settled=before.sequence;
   if(source!=='torn-basic'||playerId!==s.actorId||!Number.isSafeInteger(at)||at<before.now||at>s.now||s.now-at>=maxOwnerAgeMs){proof=null;return false;}
   proof={at,generation:'ff-'+generation};return true;
  }
