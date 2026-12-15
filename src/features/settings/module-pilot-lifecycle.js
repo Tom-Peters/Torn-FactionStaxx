@@ -6,6 +6,43 @@ function fsModulePilotEligiblePlayer(){
  const id=fsModulePilotApprovedPlayer();
  return validId(id)&&identity?.id===id&&identity.member===true&&verified?.id===id&&session?.id===id&&session.expires>Date.now()&&/^[a-f0-9]{64}$/.test(session.token||'')&&consentFor(id)&&['personal','status_bar'].every(p=>verified.permissions?.includes(p))?id:null;
 }
+// A single session owner serializes teardown before a replacement can start.
+// No native adapters are registered yet; legacy feature ownership is unchanged.
+let fsModulePilotIntegration=null,fsModulePilotIntegrationRequest=0,fsModulePilotIntegrationStatus='IDLE';
+function fsModulePilotIntegrationState(){
+ const instance=fsModulePilotInstance;
+ return {
+  pilotEnabled:!!instance&&fsModulePilotEligiblePlayer()===instance.id&&connectionEpoch===instance.connectionEpoch&&session?.token===instance.auth,
+  pilotPlayerId:instance?.id??null,identity,verified,session,
+  connectionConsent:!!instance&&consentFor(instance.id),preferenceConsent:instance?.optedIn===true,
+  connectionEpoch,consentEpoch:fsModulePilotGeneration
+ };
+}
+function fsPaintModulePilotIntegrationStatus(){
+ const node=fsModulePilotView?.integrationStatus;
+ if(!node)return;
+ const failed=['CLEANUP_FAILED','ACTIVATION_FAILED','TRANSITION_FAILED','START_FAILED'].includes(fsModulePilotIntegrationStatus);
+ node.hidden=!failed;
+ node.textContent=failed?'Module integration unavailable ('+fsModulePilotIntegrationStatus+'). Reopen Settings to retry.':'';
+}
+function fsSyncModulePilotIntegration(){
+ if(!fsModulePilotIntegration&&!fsModulePilotInstance?.optedIn)return;
+ const state=fsModulePilotIntegrationState();
+ if(!fsModulePilotIntegration&&!(state.pilotEnabled&&state.preferenceConsent))return;
+ const revision=++fsModulePilotIntegrationRequest;
+ const publish=status=>{
+  if(revision!==fsModulePilotIntegrationRequest)return;
+  fsModulePilotIntegrationStatus=status;
+  fsPaintModulePilotIntegrationStatus();
+ };
+ try{
+  if(!fsModulePilotIntegration)fsModulePilotIntegration=fsCreateVerifiedIntegrationSession({
+   readState:fsModulePilotIntegrationState,platform:{window,document},adapters:[],
+   readPlan:()=>({mounts:[],services:[]})
+  });
+  void fsModulePilotIntegration.refresh().then(result=>publish(result.status),()=>publish('TRANSITION_FAILED'));
+ }catch{publish('START_FAILED');}
+}
 function fsDisposeModulePilotView(){
  const view=fsModulePilotView;fsModulePilotView=null;
  if(view){view.controls?.dispose();view.root.remove();}
@@ -18,6 +55,7 @@ function fsDisposeModulePilotInstance(){
 function fsSyncModulePilotSettings(){
  const id=fsModulePilotEligiblePlayer();
  if(fsModulePilotInstance&&(id!==fsModulePilotInstance.id||connectionEpoch!==fsModulePilotInstance.connectionEpoch||session?.token!==fsModulePilotInstance.auth))fsDisposeModulePilotInstance();
+ fsSyncModulePilotIntegration();
  const visible=id!==null&&!identityBox.hidden&&identityBox.dataset.fsSettingsCategory==='appearance';
  if(!visible){fsDisposeModulePilotView();return;}
  if(!fsModulePilotInstance){
@@ -36,7 +74,9 @@ function fsSyncModulePilotSettings(){
  const root=make('section',null,fsDisplaySettings,'fs-module-pilot');
  const opt=fsDsSwitch(root,{label:'Sync module preferences',hint:'Optional pilot. Save module display preferences to your faction account. Consent lasts for this verified session.',checked:instance.optedIn});
  const host=make('div',null,root);
- const view={root,opt,host,controls:null};fsModulePilotView=view;
+ const integrationStatus=make('p','',root,'sx-caption');integrationStatus.setAttribute?.('role','status');
+ const view={root,opt,host,controls:null,integrationStatus};fsModulePilotView=view;
+ fsPaintModulePilotIntegrationStatus();
  const refresh=()=>{
   if(view.controls){view.controls.dispose();view.controls=null;}
   if(instance.optedIn)view.controls=instance.pilot.mount(host);
@@ -48,7 +88,7 @@ function fsSyncModulePilotSettings(){
    if(instance.optedIn){instance.unbind=instance.pilot.bindGymSummary();}
    else{instance.unbind?.();instance.unbind=null;}
   }
-  refresh();paintStatusBar();
+  fsSyncModulePilotIntegration();refresh();paintStatusBar();
  };
  refresh();
 }

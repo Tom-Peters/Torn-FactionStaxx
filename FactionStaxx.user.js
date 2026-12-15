@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.128
+// @version      0.7.129
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -172,12 +172,12 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.128';
+const fsVersion='0.7.129';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 // BEGIN CORE INTEGRATION ENGINE RUNTIME
 // Generated from tested integration components; no automatic activation.
-function fsCreateBrowserActivationBoundary(dependencies){
+function fsCreateIntegrationFactories(){
  const part0=(()=>{
 'use strict';
 // Isolated resource lifetime prototype. Not loaded by the installed userscript.
@@ -701,7 +701,123 @@ function createBrowserActivationBoundary({platform,adapters,readPlan,admitted}){
 }
 return {createBrowserActivationBoundary};
  })();
- return part10.createBrowserActivationBoundary(dependencies);
+ const part11=(()=>{
+'use strict';
+// Development-only bridge to existing verified identity/session, consent and
+// uncached v3Request transport. No actual runtime binding or network on creation.
+const PILOT_ID='training.gym-summary';
+const validId=id=>Number.isSafeInteger(id)&&id>0&&id<=9999999999;
+function createPreferencePilotScope({readState,request,now=Date.now}){
+ if(typeof readState!=='function'||typeof request!=='function'||typeof now!=='function')throw Error('Invalid preference pilot dependencies');
+ let previous='',epoch=0;
+ function capture(){
+  const s=readState(),id=s?.identity?.id,session=s?.session,verified=s?.verified;
+  const permitted=Array.isArray(verified?.permissions)&&['personal','status_bar'].every(p=>verified.permissions.includes(p));
+  // The caller must advance its connection/consent generations on every
+  // transition, even if an intermediate state is not observed by this view.
+  const valid=s?.pilotEnabled===true&&s?.pilotPlayerId===id&&validId(id)&&s.identity.member===true&&verified?.id===id&&session?.id===id&&typeof session.token==='string'&&/^[a-f0-9]{64}$/.test(session.token)&&Number.isFinite(session.expires)&&session.expires>now()&&s.connectionConsent===true&&s.preferenceConsent===true&&Number.isSafeInteger(s.connectionEpoch)&&s.connectionEpoch>=0&&Number.isSafeInteger(s.consentEpoch)&&s.consentEpoch>=0&&permitted;
+  const key=valid?JSON.stringify([id,session.token,s.connectionEpoch,s.consentEpoch]):'';
+  if(key!==previous){previous=key;epoch++;}
+  return valid?Object.freeze({userId:String(id),auth:session.token,epoch,enabled:true,consent:true}):null;
+ }
+ function currentScope(){return capture();}
+ function currentAuthority(){
+  const scope=capture(),allowed=!!scope;
+  return Object.freeze({[PILOT_ID]:Object.freeze({permitted:allowed,available:allowed})});
+ }
+ async function guardedRequest(route,method,auth,body){
+  const scope=capture();
+  if(!scope||auth!==scope.auth)throw Object.assign(Error('Preference access unavailable'),{status:403});
+  if(route!=='module-preferences'||!['GET','PUT'].includes(method))throw Error('Unsupported preference request');
+  // Inject v3Request directly, not cached/deduplicated v3(). The existing
+  // workerHttp implementation selects PDA POST when native PUT is unavailable.
+  const response=await request(route,method,auth,body);
+  const latest=capture();
+  if(!latest||latest.epoch!==scope.epoch||latest.auth!==scope.auth||latest.userId!==scope.userId)throw Object.assign(Error('Preference scope changed'),{status:403});
+  return response;
+ }
+ return Object.freeze({currentScope,currentAuthority,request:guardedRequest});
+}
+return {createPreferencePilotScope,PILOT_ID};
+ })();
+ const part12=(()=>{
+'use strict';
+// Development-only verified-session ownership for the browser integration engine.
+// Reuses the preference pilot's authority contract; never calls its transport.
+const {createPreferencePilotScope}=part11;
+function createVerifiedIntegrationSession({readState,now=Date.now,createBoundary}){
+ if(typeof createBoundary!=='function')throw Error('Invalid integration factory');
+ const authority=createPreferencePilotScope({readState,now,request:()=>{throw Error('Unexpected preference transport');}});
+ const capture=()=>{try{return authority.currentScope();}catch{return null;}};
+ const same=(a,b)=>!!a&&!!b&&a.userId===b.userId&&a.epoch===b.epoch&&a.auth===b.auth;
+ let owner=null,closed=false,running=null,pending=false;
+ let report=Object.freeze({status:'IDLE'});
+ const publish=status=>report=Object.freeze({status});
+ function retire(entry){
+  if(entry.retiring)return entry.retiring;
+  // Signal cancellation immediately, even if start/refresh is still pending.
+  entry.retired=true;
+  try{entry.retiring=Promise.resolve(entry.boundary.close()).catch(()=>({status:'CLEANUP_FAILED'}));}
+  catch{entry.retiring=Promise.resolve({status:'CLEANUP_FAILED'});}
+  return entry.retiring;
+ }
+ async function release(entry){
+  const result=await retire(entry);
+  if(result?.status!=='CLOSED'){entry.retiring=null;return false;}
+  if(owner===entry)owner=null;
+  return true;
+ }
+ async function drain(){
+  try{
+   while(pending){
+    pending=false;
+    let scope=closed?null:capture();
+    if(owner&&(owner.retired||!same(owner.scope,scope))){
+     if(!await release(owner)){publish('CLEANUP_FAILED');continue;}
+     scope=closed?null:capture();
+    }
+    if(!scope){publish(closed?'CLOSED':'UNAVAILABLE');continue;}
+    let result;
+    if(!owner){
+     const entry={scope,boundary:null,retired:false,retiring:null};
+     const admitted=()=>!closed&&owner===entry&&!entry.retired&&same(entry.scope,capture());
+     try{
+      entry.boundary=createBoundary({admitted});
+      owner=entry;
+      result=await entry.boundary.start();
+     }catch{result={status:'START_FAILED'};}
+    }else{
+     try{result=await owner.boundary.refresh();}catch{result={status:'TRANSITION_FAILED'};}
+    }
+    if(owner&&(closed||owner.retired||!same(owner.scope,capture())||result?.status!=='APPLIED')){
+     if(!await release(owner)){publish('CLEANUP_FAILED');continue;}
+     if(closed)publish('CLOSED');
+     else if(!capture())publish('UNAVAILABLE');
+     else publish(result?.status==='APPLIED'?'STALE':'ACTIVATION_FAILED');
+    }else publish(owner?'APPLIED':'ACTIVATION_FAILED');
+   }
+   return report;
+  }finally{running=null;}
+ }
+ function schedule(){
+  pending=true;
+  const scope=closed?null:capture();
+  if(owner&&!same(owner.scope,scope))void retire(owner);
+  if(!running)running=Promise.resolve().then(drain);
+  return running;
+ }
+ function refresh(){if(closed)throw Error('Integration session closed');return schedule();}
+ function close(){closed=true;return schedule();}
+ return Object.freeze({refresh,close,snapshot:()=>report});
+}
+return {createVerifiedIntegrationSession};
+ })();
+ return Object.freeze({createBoundary:part10.createBrowserActivationBoundary,createSession:part12.createVerifiedIntegrationSession});
+}
+function fsCreateBrowserActivationBoundary(dependencies){return fsCreateIntegrationFactories().createBoundary(dependencies);}
+function fsCreateVerifiedIntegrationSession({readState,now,platform,adapters,readPlan}){
+ const factories=fsCreateIntegrationFactories();
+ return factories.createSession({readState,now,createBoundary:({admitted})=>factories.createBoundary({platform,adapters,readPlan,admitted})});
 }
 // END CORE INTEGRATION ENGINE RUNTIME
 // BEGIN CORE RUNTIME MODULE REGISTRY
@@ -717,7 +833,7 @@ function fsCreateModuleRegistry(catalog){
 }
 // END CORE RUNTIME MODULE REGISTRY
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.128","coreContract":"1.0.0","sourceCount":59,"order":["core.navigation","core.registry","ui.workspace","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.129","coreContract":"1.0.0","sourceCount":59,"order":["core.navigation","core.registry","ui.workspace","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 function boot(){
@@ -2546,6 +2662,43 @@ function fsModulePilotEligiblePlayer(){
  const id=fsModulePilotApprovedPlayer();
  return validId(id)&&identity?.id===id&&identity.member===true&&verified?.id===id&&session?.id===id&&session.expires>Date.now()&&/^[a-f0-9]{64}$/.test(session.token||'')&&consentFor(id)&&['personal','status_bar'].every(p=>verified.permissions?.includes(p))?id:null;
 }
+// A single session owner serializes teardown before a replacement can start.
+// No native adapters are registered yet; legacy feature ownership is unchanged.
+let fsModulePilotIntegration=null,fsModulePilotIntegrationRequest=0,fsModulePilotIntegrationStatus='IDLE';
+function fsModulePilotIntegrationState(){
+ const instance=fsModulePilotInstance;
+ return {
+  pilotEnabled:!!instance&&fsModulePilotEligiblePlayer()===instance.id&&connectionEpoch===instance.connectionEpoch&&session?.token===instance.auth,
+  pilotPlayerId:instance?.id??null,identity,verified,session,
+  connectionConsent:!!instance&&consentFor(instance.id),preferenceConsent:instance?.optedIn===true,
+  connectionEpoch,consentEpoch:fsModulePilotGeneration
+ };
+}
+function fsPaintModulePilotIntegrationStatus(){
+ const node=fsModulePilotView?.integrationStatus;
+ if(!node)return;
+ const failed=['CLEANUP_FAILED','ACTIVATION_FAILED','TRANSITION_FAILED','START_FAILED'].includes(fsModulePilotIntegrationStatus);
+ node.hidden=!failed;
+ node.textContent=failed?'Module integration unavailable ('+fsModulePilotIntegrationStatus+'). Reopen Settings to retry.':'';
+}
+function fsSyncModulePilotIntegration(){
+ if(!fsModulePilotIntegration&&!fsModulePilotInstance?.optedIn)return;
+ const state=fsModulePilotIntegrationState();
+ if(!fsModulePilotIntegration&&!(state.pilotEnabled&&state.preferenceConsent))return;
+ const revision=++fsModulePilotIntegrationRequest;
+ const publish=status=>{
+  if(revision!==fsModulePilotIntegrationRequest)return;
+  fsModulePilotIntegrationStatus=status;
+  fsPaintModulePilotIntegrationStatus();
+ };
+ try{
+  if(!fsModulePilotIntegration)fsModulePilotIntegration=fsCreateVerifiedIntegrationSession({
+   readState:fsModulePilotIntegrationState,platform:{window,document},adapters:[],
+   readPlan:()=>({mounts:[],services:[]})
+  });
+  void fsModulePilotIntegration.refresh().then(result=>publish(result.status),()=>publish('TRANSITION_FAILED'));
+ }catch{publish('START_FAILED');}
+}
 function fsDisposeModulePilotView(){
  const view=fsModulePilotView;fsModulePilotView=null;
  if(view){view.controls?.dispose();view.root.remove();}
@@ -2558,6 +2711,7 @@ function fsDisposeModulePilotInstance(){
 function fsSyncModulePilotSettings(){
  const id=fsModulePilotEligiblePlayer();
  if(fsModulePilotInstance&&(id!==fsModulePilotInstance.id||connectionEpoch!==fsModulePilotInstance.connectionEpoch||session?.token!==fsModulePilotInstance.auth))fsDisposeModulePilotInstance();
+ fsSyncModulePilotIntegration();
  const visible=id!==null&&!identityBox.hidden&&identityBox.dataset.fsSettingsCategory==='appearance';
  if(!visible){fsDisposeModulePilotView();return;}
  if(!fsModulePilotInstance){
@@ -2576,7 +2730,9 @@ function fsSyncModulePilotSettings(){
  const root=make('section',null,fsDisplaySettings,'fs-module-pilot');
  const opt=fsDsSwitch(root,{label:'Sync module preferences',hint:'Optional pilot. Save module display preferences to your faction account. Consent lasts for this verified session.',checked:instance.optedIn});
  const host=make('div',null,root);
- const view={root,opt,host,controls:null};fsModulePilotView=view;
+ const integrationStatus=make('p','',root,'sx-caption');integrationStatus.setAttribute?.('role','status');
+ const view={root,opt,host,controls:null,integrationStatus};fsModulePilotView=view;
+ fsPaintModulePilotIntegrationStatus();
  const refresh=()=>{
   if(view.controls){view.controls.dispose();view.controls=null;}
   if(instance.optedIn)view.controls=instance.pilot.mount(host);
@@ -2588,7 +2744,7 @@ function fsSyncModulePilotSettings(){
    if(instance.optedIn){instance.unbind=instance.pilot.bindGymSummary();}
    else{instance.unbind?.();instance.unbind=null;}
   }
-  refresh();paintStatusBar();
+  fsSyncModulePilotIntegration();refresh();paintStatusBar();
  };
  refresh();
 }
