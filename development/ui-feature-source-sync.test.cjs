@@ -175,3 +175,5 @@ require('./casino-settings-candidate.test.cjs');
 require('./casino-private-client-transport.test.cjs');
 
 require('./casino-navigation-lifecycle.test.cjs');
+
+require('./casino-runtime-source.test.cjs');
