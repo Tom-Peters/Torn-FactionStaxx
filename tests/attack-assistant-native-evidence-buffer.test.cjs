@@ -49,3 +49,23 @@ test('roster evidence is detached, scoped and does not imply target policy',()=>
  r.rows.get(2).status='ready';assert.equal(b.snapshot().roster.rows.get(2).status,'hospital');
  s.warId=6;assert.equal(b.snapshot().roster,undefined);
 });
+
+test('member-safe reservation snapshot preserves explicit decisions and expires claims',()=>{
+ const {s,b}=fixture(),at=s.now;
+ const rows=[{id:2,reservation:false,assignmentRole:'primary',claim:null},{id:3,reservation:true,assignmentRole:'backup',claim:null},{id:4,reservation:null},{id:5,reservation:false,claim:{mine:true,expires:at+1000}},{id:6,reservation:false,claim:{mine:false,expires:at+2000}},{id:7,reservation:false},{id:8,reservation:false,assignmentRole:'primary'},{id:8,reservation:true}];
+ const body={asOf:at,phase:{mode:'war',warId:5,opponentId:9},roster:{rosterFresh:true,planAvailable:true,rows}};
+ assert.equal(b.record('reservations',b.capture(),{at,body,opponentId:9}),true);
+ const r=b.snapshot().reservations;
+ assert.equal(r.ownerId,1);assert.equal(r.rows.size,4);
+ assert.equal(r.rows.get(2).blocked,false);assert.equal(r.rows.get(3).blocked,true);assert.equal(r.rows.get(6).blocked,true);assert.equal(r.rows.has(4),false);assert.equal(r.rows.has(7),false);assert.equal(r.rows.has(8),false);
+ s.now+=1000;assert.equal(b.snapshot().reservations.rows.has(5),false);
+ s.now+=1000;assert.equal(b.snapshot().reservations.rows.has(6),false);
+});
+test('new unavailable plan removes previous permission; wrong war and old timestamp cannot refresh',()=>{
+ const {s,b}=fixture(),at=s.now,body={asOf:at,phase:{mode:'war',warId:5,opponentId:9},roster:{rosterFresh:true,planAvailable:true,rows:[{id:2,reservation:false,assignmentRole:'primary'}]}};
+ assert.equal(b.record('reservations',b.capture(),{at,body,opponentId:9}),true);
+ s.now+=10;assert.equal(b.record('reservations',b.capture(),{at,body,opponentId:9}),false);
+ assert.equal(b.record('reservations',b.capture(),{at:s.now,body:{...body,asOf:s.now,phase:{...body.phase,warId:7}},opponentId:9}),false);
+ assert.equal(b.record('reservations',b.capture(),{at:s.now,body:{...body,asOf:s.now,roster:{...body.roster,planAvailable:false}},opponentId:9}),true);
+ assert.equal(b.snapshot().reservations.rows.size,0);
+});

@@ -58,3 +58,15 @@ test('candidate FF owner hooks stay closed without admission or exact key',()=>{
   entry.retireNativeEvidence();assert.equal(entry.captureFFOwner(key),null);
  }
 });
+
+test('raw reservation input cannot bypass captured member-safe evidence',()=>{
+ for(const api of [direct,factory()]){
+  const s={actorId:1,epoch:'1',pageToken:'p1',auth:'fixture',warId:5,foreground:true,now:2000000000000};
+  const input=api.createNativeEvidenceInput({runtime:{current:()=>s},isAdmitted:()=>true,readInput:()=>({sourceScope:{factionId:8},verified:{war:{opponentId:9}},opponentEvidence:{reservations:{fake:true}}})});
+  assert.equal(input.read({...s}).opponentEvidence.reservations,undefined);
+  const body={asOf:s.now,phase:{mode:'war',warId:5,opponentId:9},roster:{rosterFresh:true,planAvailable:true,rows:[{id:2,reservation:false,assignmentRole:'primary'}]}};
+  assert.equal(input.record('reservations',input.capture(),{at:s.now,body,opponentId:9}),true);
+  assert.equal(input.read({...s}).opponentEvidence.reservations.rows.get(2).blocked,false);
+  input.close();
+ }
+});

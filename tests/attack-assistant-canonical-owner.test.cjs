@@ -151,3 +151,10 @@ test('FF proof hooks only attach to actual original Torn basic dispatch',()=>{
  assert.ok(cache>=0&&cache<join&&join<cap&&cap<send&&send<confirm);
  assert.ok(body.includes("url==='https://api.torn.com/v2/user/basic'"));
 });
+
+test('member-safe reservation feed is captured before existing request and after war context validation',()=>{
+ const source=read('FactionStaxx.user.js'),i=source.indexOf('async function fsPollNativeMember(){'),j=source.indexOf('function fsNativeEnemyKey(',i),body=source.slice(i,j);
+ const cap=body.indexOf('const attackReservationTicket='),req=body.indexOf("await v3('war-native-roster'"),check=body.indexOf('if(fsNativeMemberKey()!==key)return;',req),record=body.indexOf("fsAttackRecordNativeEvidence('reservations'");
+ assert.ok(cap>=0&&cap<req&&req<check&&check<record);
+ assert.equal((body.match(/await v3\(/g)||[]).length,1);
+});

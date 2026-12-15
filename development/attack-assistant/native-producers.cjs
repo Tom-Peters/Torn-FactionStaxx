@@ -55,6 +55,25 @@ function createNativeProducerAdapters({current}={}){
   }
   return {...m,warId:scope.warId,factionId,source,rows:clean};
  }
- return Object.freeze({capture,energy,apiChain,personalHistory,roster});
+ // The authenticated member-safe CoreStaxx route supplies viewer-relative
+ // reservations. Null means unknown, including ordinary unassigned opponents.
+ function reservations(scope,{at,body,opponentId}={}){
+  const m=admit(scope,at);
+  if(!m||!id(scope.warId)||!id(opponentId)||body?.asOf!==at||body?.phase?.mode!=='war'||body.phase.warId!==scope.warId||body.phase.opponentId!==opponentId||!Array.isArray(body?.roster?.rows)||body.roster.rows.length>250)return null;
+  const rows=[],seen=new Set(),duplicates=new Set();
+  if(body.roster.rosterFresh===true&&body.roster.planAvailable===true)for(const r of body.roster.rows){
+   const target=r?.id;if(!id(target)||target===scope.actorId)continue;
+   if(seen.has(target)){duplicates.add(target);continue;}seen.add(target);
+   if(typeof r.reservation!=='boolean')continue;
+   const claim=r.claim,role=r.assignmentRole;
+   const hasClaim=claim!==null&&claim!==undefined;
+   if(hasClaim&&(typeof claim.mine!=='boolean'||!Number.isSafeInteger(claim.expires)||claim.expires<=at))continue;
+   const blocked=r.reservation===true||hasClaim&&claim.mine===false||role==='backup';
+   if(!blocked&&role!=='primary'&&!(hasClaim&&claim.mine===true))continue;
+   rows.push([target,{blocked,at,validUntil:hasClaim?claim.expires:null}]);
+  }
+  return {...m,warId:scope.warId,opponentId,source:'verified-personal-reservations',ownerId:scope.actorId,rows:rows.filter(([target])=>!duplicates.has(target))};
+ }
+ return Object.freeze({capture,energy,apiChain,personalHistory,roster,reservations});
 }
 module.exports={createNativeProducerAdapters};
