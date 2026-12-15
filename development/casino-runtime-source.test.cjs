@@ -50,6 +50,9 @@ test('native factories remain disabled even when caller supplies simulated posit
  history.dispose();
  const historicalDashboard=f.createRrHistoryDashboard({make:unexpected,toolbar:unexpected,metricCard:unexpected,setWorkspaceState:unexpected,authority:{readState:unexpected,subscribe:unexpected}});
  assert.equal(historicalDashboard.mount({appendChild:unexpected},{},{}).status,'UNAVAILABLE');
+ const workspace=f.createRrHistoryWorkspace({authority:{readState:unexpected,subscribe:unexpected},request:unexpected,make:unexpected,toolbar:unexpected,metricCard:unexpected,setWorkspaceState:unexpected,scheduleExpiry:unexpected,cancelExpiry:unexpected});
+ assert.equal(workspace.open({appendChild:unexpected}).status,'UNAVAILABLE');
+ assert.equal(workspace.close().status,'CLOSED');
  core.dispose();
  scope.dispose();client.dispose();nav.dispose();admission.dispose();withdrawal.dispose();
 });
