@@ -185,3 +185,5 @@ require('./module-extension-index-source.test.cjs');
 require('./module-extension-invoker.test.cjs');
 
 require('./module-extension-mount.test.cjs');
+
+require('./module-extension-coordinator.test.cjs');
