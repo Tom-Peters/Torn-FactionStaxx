@@ -76,7 +76,7 @@ function createAttackDiagnosticReaders({owner,readScope,consent,journal}={}){
  function readSyncStatus(){
   try{
    const s=capture();if(!s||typeof s.deviceScope!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(s.deviceScope))return null;
-   const c=consent?.snapshot?.();if(c?.permitted!==true||typeof c.shareReceipts!=='boolean'||!same(s,capture()))return null;
+   const c={...consent?.snapshot?.()};if(c?.permitted!==true||typeof c.shareReceipts!=='boolean'||!same(s,capture()))return null;
    const enabled=c.shareReceipts===true;
    if(enabled&&(!Number.isSafeInteger(c.sharingRevision)||c.sharingRevision<=0||!Number.isSafeInteger(c.sharingEnabledAt)||c.sharingEnabledAt<=0))return null;
    const count=enabled?journal?.count?.(s.actorId,s.deviceScope):null;
@@ -87,8 +87,12 @@ function createAttackDiagnosticReaders({owner,readScope,consent,journal}={}){
  }
  return Object.freeze({readDiagnostics,readSyncStatus});
 }
-function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,createSession,mountForm,policy,openCombatSettings,readDiagnostics=()=>null,readSyncStatus=()=>null}={}){
+function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,createSession,mountForm,policy,openCombatSettings,diagnosticServices,readDiagnostics,readSyncStatus}={}){
  if(!document||!settingsRoot||[readContext,subscribe,createSession,mountForm,openCombatSettings].some(f=>typeof f!=='function'))throw TypeError('Missing settings entry services');
+ const readers=diagnosticServices?createAttackDiagnosticReaders(diagnosticServices):null;
+ readDiagnostics=readDiagnostics??readers?.readDiagnostics??(()=>null);
+ readSyncStatus=readSyncStatus??readers?.readSyncStatus??(()=>null);
+ if([readDiagnostics,readSyncStatus].some(f=>typeof f!=='function'))throw TypeError('Invalid diagnostic readers');
  let current=null,disposed=false;
  function clear(){const p=current;current=null;if(p){try{p.session?.dispose();}finally{try{p.form?.destroy();}finally{p.root.remove();}}}}
  const messages={IDLE:'Load your Attack Assistant preferences.',LOADING:'Loading preferences…',SAVING:'Saving preferences…',READY:'Preferences loaded.',SAVED:'Preferences saved.',UNCHANGED:'No changes.',CONFLICT:'Settings changed elsewhere. Review the latest values before saving again.',INVALID:'Check your settings.',ACCESS_REQUIRED:'Reconnect your account.',UNAVAILABLE:'Attack Assistant settings are unavailable.',FAILED:'Could not verify settings. Reload to try again.'};
