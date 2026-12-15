@@ -30,7 +30,11 @@ const regions=Object.freeze([
  Object.freeze({"name":"Related workspace rendering","file":"src/core/navigation/related-workspaces.js","begin":"// BEGIN CORE NAVIGATION RELATED WORKSPACES\n","end":"\n// END CORE NAVIGATION RELATED WORKSPACES"}),
  Object.freeze({"name":"Workspace directory rendering","file":"src/core/navigation/workspace-directory.js","begin":"// BEGIN CORE NAVIGATION WORKSPACE DIRECTORY\n","end":"\n// END CORE NAVIGATION WORKSPACE DIRECTORY"}),
  Object.freeze({"name":"Workspace picker and quick routes","file":"src/core/navigation/workspace-picker.js","begin":"// BEGIN CORE NAVIGATION WORKSPACE PICKER\n","end":"\n// END CORE NAVIGATION WORKSPACE PICKER"}),
- Object.freeze({"name":"Main navigation rendering","file":"src/core/navigation/navigation-renderer.js","begin":"// BEGIN CORE NAVIGATION MAIN RENDERER\n","end":"\n// END CORE NAVIGATION MAIN RENDERER"})
+ Object.freeze({"name":"Main navigation rendering","file":"src/core/navigation/navigation-renderer.js","begin":"// BEGIN CORE NAVIGATION MAIN RENDERER\n","end":"\n// END CORE NAVIGATION MAIN RENDERER"}),
+ Object.freeze({"name":"Authorised discovery index","file":"src/core/navigation/search-index.js","begin":"// BEGIN CORE NAVIGATION DISCOVERY INDEX\n","end":"\n// END CORE NAVIGATION DISCOVERY INDEX"}),
+ Object.freeze({"name":"Search record loading and labels","file":"src/core/navigation/search-records.js","begin":"// BEGIN CORE NAVIGATION SEARCH RECORDS\n","end":"\n// END CORE NAVIGATION SEARCH RECORDS"}),
+ Object.freeze({"name":"Search matching and tool aliases","file":"src/core/navigation/search-matching.js","begin":"// BEGIN CORE NAVIGATION SEARCH MATCHING\n","end":"\n// END CORE NAVIGATION SEARCH MATCHING"}),
+ Object.freeze({"name":"Search overlay and keyboard controls","file":"src/core/navigation/search-overlay.js","begin":"// BEGIN CORE NAVIGATION SEARCH OVERLAY\n","end":"\n// END CORE NAVIGATION SEARCH OVERLAY"})
 ]);
 function assemble(bundle,read){
  let result=bundle;
