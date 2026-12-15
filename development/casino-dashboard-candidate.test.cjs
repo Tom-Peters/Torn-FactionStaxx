@@ -17,7 +17,7 @@ test('candidate renders canonical browser source, registry and standalone bundle
  assert.throws(()=>prepareCasinoDashboardCandidate({...args,bundle:bundle.replace('// END CORE RUNTIME MODULE REGISTRY','// altered')}),/region|anchor/i);
 });
 class Node{
- constructor(tag,text,classes){this.tag=tag;this.textContent=text;this.classes=classes;this.children=[];this.attrs={};this.dataset={};this.classList={add:(...c)=>{this.classes+=' '+c.join(' ');}};this.style={setProperty(){}};}
+ constructor(tag,text=null,classes=''){this.tag=tag;this.textContent=text;this.classes=classes;this.children=[];this.attrs={};this.dataset={};this.classList={add:(...c)=>{this.classes+=' '+c.join(' ');}};this.style={setProperty(){}};}
  setAttribute(k,v){this.attrs[k]=v;}
  appendChild(child){if(child.parent)child.remove();child.parent=this;this.children.push(child);return child;}
  remove(){if(this.parent){this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null;}}
