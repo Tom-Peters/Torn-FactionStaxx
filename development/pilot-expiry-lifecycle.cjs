@@ -44,10 +44,15 @@ function createPilotExpiryLifecycle({setTimer,clearTimer,onRetire,...dependencie
   return ticket;
  }
  function completeDispatch(ticket,response){
-  if(closed||cleanupFailed||!bridge.completeDispatch(ticket,response))return false;
+  if(closed||cleanupFailed)return false;
+  if(!bridge.completeDispatch(ticket,response)){
+   if(active&&bridge.approvedPlayer()!==active.id)retire('AUTHORITY_LOST');
+   return false;
+  }
   const id=bridge.approvedPlayer(),remaining=bridge.remainingMs();
-  if(id===null||!Number.isFinite(remaining)||remaining<=0){bridge.transition();return false;}
-  const record={id,handle:null};active=record;
+  if(id===null||!Number.isFinite(remaining)||remaining<=0){retire('AUTHORITY_LOST');return false;}
+  const previous=active,record={id,handle:null};active=record;
+  clear(previous);
   try{
    const handle=setTimer(()=>{
     if(active===record)retire('EXPIRED');

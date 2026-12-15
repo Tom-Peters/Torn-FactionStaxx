@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.138
+// @version      0.7.139
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -172,7 +172,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.138';
+const fsVersion='0.7.139';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 // BEGIN CORE INTEGRATION ENGINE RUNTIME
@@ -1241,7 +1241,7 @@ return {resolveTrainingContextHost};
 // connection transition, including a loss and recovery between observations.
 const MODULE='training.gym-summary';
 const validId=id=>Number.isSafeInteger(id)&&id>0&&id<=9999999999;
-function createPilotAdmission({readState,now=Date.now,elapsedNow=()=>performance.now(),maxAge=60000}){
+function createPilotAdmission({readState,now=Date.now,elapsedNow=()=>performance.now(),maxAge=60000,retainDuringRefresh=false}){
  if(typeof readState!=='function'||typeof now!=='function'||typeof elapsedNow!=='function'||!Number.isSafeInteger(maxAge)||maxAge<=0||maxAge>60000)throw Error('Invalid pilot admission dependencies');
  let evidence=null,pending=null,lastClock=null;
  function invalidate(){evidence=null;pending=null;lastClock=null;}
@@ -1271,7 +1271,10 @@ function createPilotAdmission({readState,now=Date.now,elapsedNow=()=>performance
  // At most one opaque request ticket is retained; obsolete requests cannot
  // resurrect authority. Both elapsed and wall-clock expiry are enforced.
  function begin(){
-  invalidate();
+  // Renewal never extends evidence before a successful current response.
+  // If either deadline or authority has already been lost, observe clears
+  // both records; a subsequent fresh dispatch is required.
+  if(retainDuringRefresh!==true)invalidate();
   const current=observe();
   if(!current)return null;
   const ticket=Object.freeze({});
@@ -1281,11 +1284,11 @@ function createPilotAdmission({readState,now=Date.now,elapsedNow=()=>performance
  function accept(ticket,me){
   const current=observe();
   if(!current||!pending||pending.ticket!==ticket)return false;
-  const request=pending;pending=null;evidence=null;
+  const request=pending,previous=evidence;pending=null;evidence=null;
   const grant=me?.modulePreferencePilot;
   if(me?.id!==current.owner.id||!Array.isArray(me.permissions)||!['personal','status_bar'].every(p=>me.permissions.includes(p))||
    grant?.version!==1||grant.enabled!==true||!Array.isArray(grant.modules)||grant.modules.length!==1||grant.modules[0]!==MODULE)return false;
-  evidence={wall:request.wall,elapsed:request.elapsed,owner:{...current.owner,expires:Math.min(request.owner.expires,current.owner.expires)}};
+  evidence={wall:request.wall,elapsed:request.elapsed,owner:{...current.owner,expires:Math.min(request.owner.expires,current.owner.expires,previous?.owner.expires??Infinity)}};
   return true;
  }
  function approvedPlayer(){
@@ -1307,8 +1310,8 @@ const {createPilotAdmission}=part23;
 // Transport-facing bridge. Only an actual authenticated /me dispatch may
 // begin a ticket; cache hits, joined promises and restored snapshots must
 // never enter this path. No request, timer, storage or DOM ownership here.
-function createPilotAdmissionLifecycle({readState,now,elapsedNow,maxAge}){
- const admission=createPilotAdmission({readState,now,elapsedNow,maxAge});
+function createPilotAdmissionLifecycle({readState,now,elapsedNow,maxAge,retainDuringRefresh}){
+ const admission=createPilotAdmission({readState,now,elapsedNow,maxAge,retainDuringRefresh});
  let current=null;
  function transition(){
   current=null;
@@ -1390,10 +1393,15 @@ function createPilotExpiryLifecycle({setTimer,clearTimer,onRetire,...dependencie
   return ticket;
  }
  function completeDispatch(ticket,response){
-  if(closed||cleanupFailed||!bridge.completeDispatch(ticket,response))return false;
+  if(closed||cleanupFailed)return false;
+  if(!bridge.completeDispatch(ticket,response)){
+   if(active&&bridge.approvedPlayer()!==active.id)retire('AUTHORITY_LOST');
+   return false;
+  }
   const id=bridge.approvedPlayer(),remaining=bridge.remainingMs();
-  if(id===null||!Number.isFinite(remaining)||remaining<=0){bridge.transition();return false;}
-  const record={id,handle:null};active=record;
+  if(id===null||!Number.isFinite(remaining)||remaining<=0){retire('AUTHORITY_LOST');return false;}
+  const previous=active,record={id,handle:null};active=record;
+  clear(previous);
   try{
    const handle=setTimer(()=>{
     if(active===record)retire('EXPIRED');
@@ -1627,7 +1635,7 @@ function fsCreateModuleRegistry(catalog){
 }
 // END CORE RUNTIME MODULE REGISTRY
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.138","coreContract":"1.0.0","sourceCount":59,"order":["core.navigation","core.registry","ui.workspace","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.139","coreContract":"1.0.0","sourceCount":59,"order":["core.navigation","core.registry","ui.workspace","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 function boot(){
@@ -3259,7 +3267,7 @@ function fsModulePilotTransportBegin(route,method,auth){
   if(!fsModulePilotTransportOwner){
    fsModulePilotTransportOwner=fsCreateSharedModuleFactories().createCoordinated({
     readState:()=>({identity,verified,session,connectionEpoch,connectionConsent:!!identity?.id&&consentFor(identity.id),...fsModulePilotConsentState()}),
-    request:v3Request,now:Date.now,elapsedNow:()=>performance.now(),
+    request:v3Request,now:Date.now,elapsedNow:()=>performance.now(),retainDuringRefresh:true,
     setTimer:(fn,delay)=>setTimeout(fn,delay),clearTimer:handle=>clearTimeout(handle),
     platform:{window,document},resolveHost:()=>fsCreateSharedModuleFactories().resolveTrainingHost({platform:{window,document},resolveAnchor:statusBarAnchor}),
     isGymForeground:()=>!document.hidden&&document.hasFocus()&&location.pathname==='/gym.php'&&statusBarAllowed()&&['training','peace'].includes(verified?.war?.phase)&&!warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now()),
