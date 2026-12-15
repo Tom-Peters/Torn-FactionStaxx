@@ -68,8 +68,25 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
  // The existing request scheduler or explicit Settings action chooses when
  // to load a record. Shell ticks cannot independently fetch preferences.
  async function load(kind){const e=ensure();if(!e||!['preferences','policy','seeds','contribution'].includes(kind))return false;return await e.runtime.load(kind)===true&&e.scope.isCurrent();}
+ // Diagnostics are passive: never create a runtime or refresh a provider.
+ function diagnosticSnapshot(){
+  const e=entry;
+  if(closed||!e?.scope.isCurrent())return null;
+  try{
+   const raw=e.runtime.snapshot?.(),d=raw?.diagnostics;
+   if(!d||!Number.isSafeInteger(raw.actorId)||raw.actorId<=0||typeof raw.epoch!=='string'||!raw.epoch||d.actorId!==raw.actorId||d.epoch!==raw.epoch||entry!==e||!e.scope.isCurrent())return null;
+   const sources={};
+   const statuses=['ready','loading','not-loaded','stale','access-required','unavailable','failed','not-applicable'];
+   for(const key of ['preferences','policy','seeds','contribution']){
+    const r=d.sources?.[key];
+    if(!statuses.includes(r?.status))continue;
+    sources[key]={status:r.status,ageMs:Number.isSafeInteger(r.ageMs)&&r.ageMs>=0?r.ageMs:null,retained:key==='preferences'&&r.retained===true};
+   }
+   return {actorId:raw.actorId,epoch:raw.epoch,at:Number.isSafeInteger(d.at)&&d.at>0?d.at:null,sources};
+  }catch{return null;}
+ }
  function transition(){transport.transition();}
  function close(){closed=true;return transport.close();}
- return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,transition,close});
+ return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,diagnosticSnapshot,transition,close});
 }
 module.exports={createAttackRuntimeOwner};
