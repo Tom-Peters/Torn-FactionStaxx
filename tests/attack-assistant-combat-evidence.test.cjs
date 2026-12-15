@@ -13,6 +13,14 @@ function fixtures(history,reconcile,prepare,check){
  const combat={actorId,verified:true,at:now,state:'active',targetId:20,recent:[{actorId,verified:true,targetId:21,endedAt:now-20}]};
  const q={now,actor,limits,combat,targets:{war:[{id:20,statusAt:now},{id:21,statusAt:now-20},{id:22,statusAt:now}],chain:[{id:20,statusAt:now},{id:23,statusAt:now}]}};
  const cases=[
+ ['attack cannot postdate source snapshot',()=>{const a=h({...input,evidence:{...input.evidence,at:now-100,records:[win]}});return a.records.length===0&&a.state==='partial'}],
+ ['duplicate linked records never settle intent',()=>reconcile({...r,history:{...r.history,records:[...r.history.records,r.history.records.find(x=>x.attackId===1)]}}).state==='pending'],
+ ['conflicting linked ID never settles intent',()=>reconcile({...r,history:{...r.history,conflicts:[1]}}).state==='pending'],
+ ['unrecognised linked outcome never settles intent',()=>reconcile({...r,history:{...r.history,records:r.history.records.map(x=>x.attackId===1?{...x,outcome:'arbitrary'}:x)}}).state==='pending'],
+ ['missing history rows fail closed',()=>reconcile({...r,history:{state:'partial'}}).state==='pending'],
+ ['draw can settle exact linked intent',()=>reconcile({...r,intent:{...intent,targetId:22},link:{...link,targetId:22,attackId:4}}).state==='draw'],
+ ['escape can settle exact linked intent',()=>reconcile({...r,intent:{...intent,targetId:23},link:{...link,targetId:23,attackId:5}}).state==='interrupted'],
+ ['invalid recent timestamps cannot retire target',()=>prepare({...q,combat:{...combat,recent:[{actorId,verified:true,targetId:22,endedAt:0}]},targets:{war:[{id:22,statusAt:0}]}}).targets.war.length===1],
  ['confirmed win',()=>h(input).history[20].lastResult==='win'],
  ['confirmed loss',()=>h(input).history[21].lastResult==='loss'],
  ['incoming excluded from personal result',()=>!h({...input,evidence:{...input.evidence,records:[incoming]}}).history[20]],

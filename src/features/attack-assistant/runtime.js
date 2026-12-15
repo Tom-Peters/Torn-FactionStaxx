@@ -149,7 +149,7 @@ function combatHistory(input){
  if(!id(actorId)||evidence?.verified!==true||evidence.actorId!==actorId||!fresh(evidence.at,limits?.historyMs)||!Array.isArray(evidence.records))return unavailable;
  const rows=new Map(),conflicts=new Set();let partial=evidence.complete!==true;
  for(const r of evidence.records){
-  if(!id(r?.attackId)||!id(r.attackerId)||!id(r.defenderId)||r.attackerId===r.defenderId||!Number.isFinite(r.endedAt)||r.endedAt<=0||r.endedAt>now){partial=true;continue;}
+  if(!id(r?.attackId)||!id(r.attackerId)||!id(r.defenderId)||r.attackerId===r.defenderId||!Number.isFinite(r.endedAt)||r.endedAt<=0||r.endedAt>evidence.at){partial=true;continue;}
   if(r.attackerId!==actorId&&r.defenderId!==actorId)continue;
   const raw=typeof r.result==='string'?r.result.trim().toLowerCase():'';
   const outcome=/^(attacked|mugged|hospitali[sz]ed)$/.test(raw)?'win':raw==='lost'?'loss':raw==='stalemate'?'draw':/^(escape|escaped|assist|assisted|interrupted|timeout|timed out)$/.test(raw)?'interrupted':'unknown';
@@ -174,10 +174,11 @@ function reconcileCombatIntent(input){
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const blank=state=>({state,record:null,matchedIntent:null});
  if(!id(actorId)||intent?.actorId!==actorId||!id(intent.targetId)||!Number.isFinite(intent.openedAt)||!Number.isFinite(now)||intent.openedAt>now||!Number.isFinite(waitMs)||waitMs<=0||waitMs>3600000||!['war','chain','mug','overseas','retaliation','manual','chain-save'].includes(intent.mode))return blank('unavailable');
- if(history?.state==='complete'||history?.state==='partial'){
+ if((history?.state==='complete'||history?.state==='partial')&&Array.isArray(history.records)){
   if(link?.verified===true&&link.actorId===actorId&&link.targetId===intent.targetId&&link.intentId===intent.id&&typeof intent.id==='string'&&!!intent.id&&id(link.attackId)){
-   const r=history.records.find(r=>r.attackId===link.attackId&&r.actorId===actorId&&r.outgoing===true&&r.targetId===intent.targetId&&r.endedAt>=intent.openedAt&&r.endedAt<=intent.openedAt+waitMs&&r.endedAt<=now);
-   if(r&&r.outcome!=='unknown')return {state:r.outcome,record:r,matchedIntent:{attackId:r.attackId,actorId,targetId:r.targetId,mode:intent.mode,warId:intent.warId??null}};
+   const matches=history.records.filter(r=>r?.attackId===link.attackId);
+   const r=matches[0];
+   if(matches.length===1&&!history.conflicts?.includes(link.attackId)&&r.actorId===actorId&&r.outgoing===true&&r.targetId===intent.targetId&&Number.isFinite(r.endedAt)&&r.endedAt>=intent.openedAt&&r.endedAt<=intent.openedAt+waitMs&&r.endedAt<=now&&['win','loss','draw','interrupted'].includes(r.outcome))return {state:r.outcome,record:r,matchedIntent:{attackId:r.attackId,actorId,targetId:r.targetId,mode:intent.mode,warId:intent.warId??null}};
   }
  }
  // An opened page, elapsed time, or unlinked matching attack is never a loss or win.
@@ -192,7 +193,7 @@ function prepareCombatQueues(input){
  const blocked=new Set(combat.state==='active'?[combat.targetId]:[]);
  const recent=new Map();
  for(const r of Array.isArray(combat.recent)?combat.recent:[]){
-  if(r?.actorId!==actor.id||r.verified!==true||!id(r.targetId)||!Number.isFinite(r.endedAt)||r.endedAt>now)continue;
+  if(r?.actorId!==actor.id||r.verified!==true||!id(r.targetId)||!Number.isFinite(r.endedAt)||r.endedAt<=0||r.endedAt>now)continue;
   recent.set(r.targetId,Math.max(recent.get(r.targetId)||0,r.endedAt));
  }
  const out={};
