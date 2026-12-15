@@ -45,7 +45,7 @@ test('chain and history retain original timestamps and no fabricated coverage',(
 test('roster evidence is detached, scoped and does not imply target policy',()=>{
  const {s,b}=fixture(),ticket=b.capture(),at=s.now,rows=new Map([[2,{status:'hospital',location:'Torn',until:at+60000,apiKey:'secret',observedAt:1}],[3,{status:'ready',locationProvisional:true}],[4,{status:'away',destination:'Japan'}]]);
  assert.equal(b.record('roster',ticket,{at,source:'core-war-roster',factionId:9,rows}),true);
- const r=b.snapshot().roster;assert.equal(r.factionId,9);assert.equal(r.rows.size,2);assert.equal(r.rows.get(2).until,at+60000);assert.equal(r.rows.get(2).observedAt,at);assert.equal(r.rows.get(2).apiKey,undefined);assert.equal(r.rows.get(2).excluded,undefined);assert.equal(r.rows.get(2).reservation,undefined);assert.equal(r.rows.get(4).destination,'Japan');
+ const r=b.snapshot().roster;assert.equal(r.factionId,9);assert.equal(r.rows.size,2);assert.equal(r.rows.get(2).until,at+60000);assert.equal(r.rows.get(2).observedAt,1);assert.equal(r.rows.get(2).placeObservedAt,1);assert.equal(r.rows.get(2).apiKey,undefined);assert.equal(r.rows.get(2).excluded,undefined);assert.equal(r.rows.get(2).reservation,undefined);assert.equal(r.rows.get(4).destination,'Japan');
  r.rows.get(2).status='ready';assert.equal(b.snapshot().roster.rows.get(2).status,'hospital');
  s.warId=6;assert.equal(b.snapshot().roster,undefined);
 });
@@ -108,4 +108,26 @@ test('reservation evidence is replaced by fresh incomplete coverage without carr
  assert.equal(b.snapshot().reservations.rows.get(3).blocked,true);
  assert.equal(b.record('reservations',old,{at,body,opponentId:9}),false);
  assert.equal(b.snapshot().reservations.rows.has(2),false);
+});
+
+test('empty fresh roster replaces previous ready targets and old responses cannot restore them',()=>{
+ const {s,b}=fixture(),at=s.now;
+ const input={at,source:'core-war-roster',factionId:9,rows:new Map([[2,{status:'ready',location:'Torn'}]])};
+ assert.equal(b.record('roster',b.capture(),input),true);
+ assert.equal(b.snapshot().roster.rows.get(2).observedAt,at);
+ const old=b.capture();s.now++;
+ assert.equal(b.record('roster',b.capture(),{...input,at:s.now,rows:new Map()}),true);
+ assert.equal(b.snapshot().roster.rows.size,0);
+ assert.equal(b.record('roster',old,input),false);
+ assert.equal(b.snapshot().roster.rows.size,0);
+});
+test('roster row ages survive refresh and malformed timestamps never become fresh',()=>{
+ const {s,b}=fixture(),at=s.now;
+ const rows=new Map([[2,{status:'ready',observedAt:at-60000,placeObservedAt:at-90000}],[3,{status:'ready',observedAt:at+1}],[4,{status:'ready',placeObservedAt:null}],[5,{status:'ready',observedAt:0}],[6,{status:'ready'}]]);
+ assert.equal(b.record('roster',b.capture(),{at,source:'core-war-roster',factionId:9,rows}),true);
+ const out=b.snapshot().roster.rows;
+ assert.deepEqual([...out.keys()],[2,6]);
+ assert.equal(out.get(2).observedAt,at-60000);
+ assert.equal(out.get(2).placeObservedAt,at-90000);
+ assert.equal(out.get(6).observedAt,at);
 });
