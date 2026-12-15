@@ -25,6 +25,11 @@ async function fixtures(compose,create,parts,check){
  const seedRow={id:40,historicalAwardedFF:1,lastObservedAt:now-100,source:'own-outgoing-win',requiresCurrentVerification:true};
  const seeded={...base,limits:{...limits,seedMs:1000,maxStatusDemand:2},feeds:{war:base.feeds.war},historicalSeeds:{actorId:1,verified:true,at:now,value:{state:'available',source:'personal-faction-archive',actionable:false,coverage:'partial',candidates:[seedRow]}},historicalCurrent:{actorId:1,warId:5,verified:true,at:now,rows:new Map([[40,row(40,12)]])},ffCache:{...base.ffCache,rows:new Map([...base.ffCache.rows,[40,{ff:1,at:now}]])}};
  const cases=[
+ ['historical seed cannot postdate archive observation',()=>{const x={...seeded,historicalSeeds:{...seeded.historicalSeeds,at:now-200}};return !save(x).canOpen&&snap(x).diagnostics.statusDemand.length===0}],
+ ['current observations cannot postdate source snapshot',()=>['statusAt','relationshipAt','factionAt','reservation'].every(k=>{const r=row(40,12,{statusAt:now-50,relationshipAt:now-50,factionAt:now-50,reservation:{blocked:false,at:now-50}});if(k==='reservation')r.reservation.at=now;else r[k]=now;const x={...seeded,historicalCurrent:{...seeded.historicalCurrent,at:now-50,rows:new Map([[40,r]])}};return !save(x).canOpen&&snap(x).diagnostics.statusDemand.join()==='40'} )],
+ ['historical FF1 never overrides stale current estimate',()=>!save({...seeded,ffCache:{...seeded.ffCache,rows:new Map([[40,{ff:1,at:now-1001}]])}}).canOpen],
+ ['historical FF1 never overrides old provider estimate',()=>!save({...seeded,ffCache:{...seeded.ffCache,rows:new Map([[40,{ff:1,at:now,updatedAt:now-1001}]])}}).canOpen],
+ ['historical target hospitalised never becomes ready from archive',()=>!save({...seeded,historicalCurrent:{...seeded.historicalCurrent,rows:new Map([[40,row(40,12,{status:'hospital',releaseAt:now+100})]])}}).canOpen],
  ['historical candidate with verified current data reaches save',()=>save(seeded).targetId===40&&save(seeded).canOpen],
  ['historical candidate does not change normal chain queue',()=>!Object.hasOwn(snap(seeded).targets,'chain')],
  ['historical result alone never enables save',()=>!save({...seeded,historicalCurrent:null}).canOpen],
