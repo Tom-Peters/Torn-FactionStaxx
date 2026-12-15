@@ -51,6 +51,10 @@ function prepareCasinoDashboardCandidate({read,bundle,manifests,appVersion,coreC
  const report=prepareCasinoCatalog(manifests,regions.map(r=>r.file),appVersion,coreContract);
  const source=renderCasinoDashboardSource();
  if(/[^\x00-\x7f]/.test(source)||/\brequire\s*\(|\bmodule\.exports\b/.test(source))throw Error('Invalid browser source');
+ if(regions.some(r=>r.file===candidateSource)){
+  if(read(candidateSource)!==source)throw Error('Casino canonical source parity required');
+  return Object.freeze({candidate:assemble(bundle,read,report),source,region,manifest,report});
+ }
  const anchor='// END CORE RUNTIME MODULE REGISTRY\n';
  if(bundle.split(anchor).length!==2||bundle.includes(region.begin)||bundle.includes(region.end))throw Error('Unexpected Casino insertion anchor');
  const candidate=assemble(bundle.replace(anchor,anchor+region.begin+source.slice(0,-1)+region.end+'\n'),read,report);
