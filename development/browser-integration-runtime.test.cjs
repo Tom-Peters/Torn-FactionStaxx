@@ -6,7 +6,7 @@ const source=read('src/core/registry/integration-runtime.js');
 test('integration runtime is deterministically composed from tested static dependencies',()=>{
  assert.equal(source,renderIntegrationRuntime(read));
  assert.doesNotMatch(source,/\brequire\s*\(|\bmodule\.exports\b/);
- assert.throws(()=>renderIntegrationRuntime(p=>p.endsWith('torn-context-manager.cjs')?read(p).replace('./torn-page-context.cjs','./unapproved.cjs'):read(p)),/Unexpected integration dependency/);
+ assert.throws(()=>renderIntegrationRuntime(p=>p.endsWith('torn-context-manager.cjs')?read(p).replace('./torn-page-context.cjs','./unapproved.cjs'):read(p)),/Unexpected coordinated pilot dependency/);
 });
 test('generated browser factory is dormant and requires explicit admission and start',async()=>{
  const window=new EventTarget(),document=new EventTarget(),timers=new Map(),events=[];

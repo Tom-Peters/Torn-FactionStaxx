@@ -1,5 +1,5 @@
 'use strict';
-// Candidate registration only. No writes to installed source or manifest.
+// Canonical shared runtime generator; no writes or live activation here.
 const {renderCoordinatedPilotRuntime,coordinatedPilotSources,assemble,regions}=require('./sync-feature-sources.cjs');
 const {validateCatalog}=require('./module-registry.cjs');
 const CORE='src/core/registry/integration-runtime.js',SETTINGS='src/features/settings/module-pilot-runtime.js';
@@ -36,8 +36,10 @@ function prepareRegisteredPilot({read,bundle,manifests,appVersion,coreContract})
  if(!bundle.includes('function fsModulePilotApprovedPlayer(){return null;}'))throw Error('Disabled production pilot gate required');
  const {core,settings}=renderRegisteredPilotFactories(read);
  const registry=manifests.find(m=>m.id==='core.registry'),settingsManifest=manifests.find(m=>m.id==='feature.settings');
- if(!registry||!settingsManifest||settingsManifest.required.some(d=>d.id==='core.registry')||settingsManifest.optional.some(d=>d.id==='core.registry'))throw Error('Unexpected manifest state');
- const next=manifests.map(m=>m!==settingsManifest?m:{...m,required:[...m.required,{id:registry.id,version:registry.version}]});
+ if(!registry||!settingsManifest||settingsManifest.optional.some(d=>d.id==='core.registry'))throw Error('Unexpected manifest state');
+ const required=settingsManifest.required.filter(d=>d.id==='core.registry');
+ if(required.length>1||required.some(d=>d.version!==registry.version))throw Error('Unexpected manifest state');
+ const next=required.length?manifests:manifests.map(m=>m!==settingsManifest?m:{...m,required:[...m.required,{id:registry.id,version:registry.version}]});
  const report=validateCatalog(next,regions.map(r=>r.file),appVersion,coreContract);
  const candidate=assemble(bundle,file=>file===CORE?core:file===SETTINGS?settings:read(file),report);
  if(!candidate.includes('function fsModulePilotApprovedPlayer(){return null;}'))throw Error('Disabled pilot gate lost');

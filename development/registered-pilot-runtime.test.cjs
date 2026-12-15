@@ -6,9 +6,12 @@ const {regions}=require('./sync-feature-sources.cjs');
 const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const bundle=read('FactionStaxx.user.js'),original=catalog(root,regions),rawManifests=discover(root);
 const candidate=()=>prepareRegisteredPilot({read,bundle,manifests:rawManifests,appVersion:original.appVersion,coreContract:CORE_CONTRACT});
-test('candidate registers a single shared factory and explicit Settings dependency without changing the installed source',()=>{
+test('installed registration is deterministic and matches canonical sources and manifest',()=>{
  const a=candidate(),b=candidate();
  assert.equal(a.candidate,b.candidate);
+ assert.equal(a.candidate,bundle);
+ assert.equal(a.core,read('src/core/registry/integration-runtime.js'));
+ assert.equal(a.settings,read('src/features/settings/module-pilot-runtime.js'));
  assert.equal(a.report.sourceCount,original.sourceCount);
  assert.deepEqual(a.settingsManifest.required,[{id:'core.registry',version:'0.1.0'}]);
  assert.equal((a.candidate.match(/function createPreferencePilotScope\(/g)||[]).length,1);
@@ -30,7 +33,7 @@ test('candidate legacy wrappers and coordinated factory are dormant and retain e
 });
 test('candidate fails closed on generated source drift or conflicting manifest dependency',()=>{
  assert.throws(()=>renderRegisteredPilotFactories(p=>p==='development/coordinated-pilot-runtime.js'?read(p)+' ':read(p)),/parity required/);
- const manifests=rawManifests.map(m=>m.id==='feature.settings'?{...m,required:[{id:'core.registry',version:'0.1.0'}]}:m);
+ const manifests=rawManifests.map(m=>m.id==='feature.settings'?{...m,required:[{id:'core.registry',version:'9.9.9'}]}:m);
  assert.throws(()=>prepareRegisteredPilot({read,bundle,manifests,appVersion:original.appVersion,coreContract:CORE_CONTRACT}),/Unexpected manifest state/);
 });
 
