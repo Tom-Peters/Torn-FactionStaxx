@@ -81,7 +81,7 @@ function renderIntegrationRuntime(read){
 }
 
 // Source-only coordinated browser candidate; never install or mount here.
-const coordinatedPilotSources=Object.freeze([...new Set([...pilotSources,...integrationSources,'server-pilot-admission','pilot-admission-lifecycle','pilot-expiry-lifecycle','pilot-resource-lifecycle','pilot-settings-integration','module-extension-invoker','module-extension-mount','module-extension-coordinator','module-extension-context-plan','module-extension-context-runtime'])]);
+const coordinatedPilotSources=Object.freeze([...new Set([...pilotSources,...integrationSources,'server-pilot-admission','pilot-admission-lifecycle','pilot-expiry-lifecycle','pilot-resource-lifecycle','pilot-settings-integration','module-extension-invoker','module-extension-mount','module-extension-coordinator','module-extension-context-plan','module-extension-context-runtime','module-dashboard-extension-boundary'])]);
 function renderCoordinatedPilotRuntime(read){
  const aliases=new Map(),parts=[];
  for(const name of coordinatedPilotSources){
