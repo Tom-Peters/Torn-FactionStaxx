@@ -49,7 +49,7 @@ function createContextActivationCoordinator({manager,executor,readPlan}){
   return refresh();
  }
  function close(){
-  if(state==='closed')return running||Promise.resolve(report);
+  if(state==='closed')return running||(report.status==='APPLIED'?Promise.resolve(report):queue({ids:[],error:null}));
   state='closed';unsubscribe?.();unsubscribe=null;
   return queue({ids:[],error:null});
  }
