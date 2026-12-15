@@ -42,7 +42,27 @@ function createAttackSettingsSession({policy,request,readScope,onChange=()=>{}})
  }
  return {snapshot,load:()=>run('load'),save:edit=>run('save',edit),dispose(){closed=true;owner=null;record=null;pending=null;state='UNAVAILABLE';}};
 }
-function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,createSession,mountForm,policy,openCombatSettings}={}){
+// Read-only diagnostic presentation. Accept only the current account/epoch
+// and fixed status vocabulary; never display raw provider errors or secrets.
+function attackDiagnosticRows(scope,diagnostics,sync){
+ const matches=v=>scope?.permitted===true&&scope.consent===true&&Number.isSafeInteger(scope.actorId)&&scope.actorId>0&&typeof scope.epoch==='string'&&!!scope.epoch&&v?.actorId===scope.actorId&&v.epoch===scope.epoch;
+ const labels={preferences:'Preferences',policy:'War policy',seeds:'Historical targets',contribution:'Contribution report'};
+ const states={'ready':'Ready','loading':'Loading','not-loaded':'Not loaded','stale':'Refresh required','access-required':'Reconnect account','unavailable':'Provider unavailable','failed':'Refresh failed','not-applicable':'Not applicable'};
+ const age=ms=>Number.isSafeInteger(ms)&&ms>=0?ms<60000?Math.floor(ms/1000)+'s old':Math.floor(ms/60000)+'m old':null;
+ const rows=Object.entries(labels).map(([key,label])=>{
+  const r=matches(diagnostics)?diagnostics.sources?.[key]:null;
+  const state=Object.hasOwn(states,r?.status)?states[r.status]:'Unknown';
+  const details=age(r?.ageMs);
+  const retained=key==='preferences'&&r?.retained===true&&['failed','unavailable'].includes(r.status)&&details!==null;
+  return {label,value:state+(retained?' - using last verified preferences':'')+(details?' ('+details+')':'')};
+ });
+ const receipt=matches(sync)?sync:null;
+ const sharing=receipt?.shareReceipts===true?'Enabled':receipt?.shareReceipts===false?'Disabled':'Unknown';
+ const count=receipt?.shareReceipts===true&&Number.isSafeInteger(receipt.pendingReceipts)&&receipt.pendingReceipts>=0&&receipt.pendingReceipts<=100?String(receipt.pendingReceipts):'Unknown';
+ rows.push({label:'Receipt sharing',value:sharing},{label:'Pending receipts',value:count});
+ return rows;
+}
+function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,createSession,mountForm,policy,openCombatSettings,readDiagnostics=()=>null,readSyncStatus=()=>null}={}){
  if(!document||!settingsRoot||[readContext,subscribe,createSession,mountForm,openCombatSettings].some(f=>typeof f!=='function'))throw TypeError('Missing settings entry services');
  let current=null,disposed=false;
  function clear(){const p=current;current=null;if(p){try{p.session?.dispose();}finally{try{p.form?.destroy();}finally{p.root.remove();}}}}
@@ -56,10 +76,18 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
   const heading=document.createElement('h3');heading.textContent='Attack Assistant';
   const status=document.createElement('p');status.setAttribute('role','status');
   const load=document.createElement('button');load.type='button';load.textContent='Load / reload preferences';
-  const host=document.createElement('div');root.append(heading,status,load,host);settingsRoot.append(root);
+  const diagnostics=document.createElement('details');diagnostics.className='fs-aa-diagnostics';
+  const summary=document.createElement('summary');summary.textContent='Connection and data status';
+  const list=document.createElement('dl');diagnostics.append(summary,list);
+  const diagnosticNodes=attackDiagnosticRows(c,null,null).map(r=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=r.label;dd.textContent=r.value;list.append(dt,dd);return dd;});
+  const host=document.createElement('div');root.append(heading,status,load,diagnostics,host);settingsRoot.append(root);
   const p={actorId:c.actorId,epoch:c.epoch,root,session:null,form:null};current=p;
   const valid=()=>{const t=context();return current===p&&t?.actorId===p.actorId&&t.epoch===p.epoch&&t.settingsVisible===true&&t.category==='combat';};
-  p.paint=()=>{if(!valid()||!p.session||!p.form)return;const s=p.session.snapshot();status.textContent=messages[s.status]||messages.FAILED;load.disabled=s.busy||!s.permitted;p.form.render({...s,permitted:s.permitted&&!!s.record,message:''});};
+  p.paint=()=>{if(!valid()||!p.session||!p.form)return;const s=p.session.snapshot();status.textContent=messages[s.status]||messages.FAILED;load.disabled=s.busy||!s.permitted;p.form.render({...s,permitted:s.permitted&&!!s.record,message:''});
+   let d=null,r=null;try{d=readDiagnostics();}catch{}try{r=readSyncStatus();}catch{}
+   if(!valid())return;
+   const rows=attackDiagnosticRows(c,d,r);rows.forEach((row,i)=>{if(diagnosticNodes[i].textContent!==row.value)diagnosticNodes[i].textContent=row.value;});
+  };
   try{
    p.session=createSession({onChange:p.paint});
    p.form=mountForm({document,host,policy,onSave:edit=>{if(valid())return p.session.save(edit);}});
@@ -70,4 +98,4 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
  const unsubscribe=subscribe(sync);if(typeof unsubscribe!=='function')throw Error('Settings cleanup required');sync();
  return {refresh:sync,open(){const c=context();if(!c)return false;openCombatSettings();return true;},dispose(){if(disposed)return;disposed=true;try{unsubscribe();}finally{clear();}}};
 }
-module.exports={createAttackSettingsSession,mountAttackSettingsEntry};
+module.exports={createAttackSettingsSession,mountAttackSettingsEntry,attackDiagnosticRows};
