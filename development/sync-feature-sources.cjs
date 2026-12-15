@@ -67,62 +67,13 @@ const regions=Object.freeze([
 // Reuse tested implementations; no runtime CommonJS loader or dynamic imports.
 const pilotSources=Object.freeze(['module-preference-pilot-scope','module-preference-policy','account-preference-sync','module-preference-transport','module-settings-view-model','module-settings-controller','module-pilot-settings','module-settings-controls']);
 function renderModulePilotRuntime(read){
- const aliases=new Map(),parts=[];
- for(const name of pilotSources){
-  const source=read('development/'+name+'.cjs');
-  if(typeof source!=='string'||!source.endsWith('\n'))throw Error('Missing pilot source: '+name);
-  let body=source.replace(/require\('\.\/([a-z-]+)\.cjs'\)/g,(_,dep)=>{
-   if(!aliases.has(dep))throw Error('Unexpected pilot dependency: '+dep);
-   return aliases.get(dep);
-  });
-  const exports=/^module\.exports=(\{[A-Za-z0-9_, ]+\});\n$/m;
-  if(!exports.test(body))throw Error('Invalid pilot exports: '+name);
-  body=body.replace(exports,'return $1;\n');
-  if(/\brequire\s*\(|\bmodule\.exports\b|\bexports\./.test(body))throw Error('Unsupported pilot source: '+name);
-  const alias='part'+parts.length;
-  aliases.set(name,alias);
-  parts.push(' const '+alias+'=(()=>{\n'+body+' })();\n');
- }
- const result='// Generated from the tested pilot components; checked by source parity.\n'+
-  'function fsCreateModulePreferencePilot(dependencies){\n'+parts.join('')+
-  ' const settings='+aliases.get('module-pilot-settings')+'.createPilotSettings(dependencies);\n'+
-  ' return Object.freeze({controller:settings.controller,presentationPreference:settings.presentationPreference,\n'+
-  '  mount:host=>'+aliases.get('module-settings-controls')+'.mountModuleSettingsControls(host,settings.controller,dependencies.onPreferenceChange),\n'+
-  '  bindGymSummary:()=>fsBindGymSummaryPreference(settings.presentationPreference)});\n}\n';
- return result.replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+ return require('./registered-pilot-runtime.cjs').renderRegisteredPilotFactories(read).settings;
 }
 
 // Static browser integration factory; dependency graph is intentionally explicit.
 const integrationSources=Object.freeze(['module-resource-scope','module-owned-resources','torn-page-context','torn-context-manager','torn-navigation-observer','contextual-mount-policy','shared-service-policy','module-lifecycle-fixture','module-activation-executor','context-activation-coordinator','browser-activation-boundary','module-preference-pilot-scope','verified-integration-session','training-context-adapter','training-context-registration','training-context-host']);
 function renderIntegrationRuntime(read){
- const aliases=new Map(),parts=[];
- for(const name of integrationSources){
-  const source=read('development/'+name+'.cjs');
-  if(typeof source!=='string'||!source.endsWith('\n'))throw Error('Missing integration source: '+name);
-  let body=source.replace(/require\('\.\/([a-z-]+)\.cjs'\)/g,(_,dep)=>{
-   if(!aliases.has(dep))throw Error('Unexpected integration dependency: '+dep);
-   return aliases.get(dep);
-  });
-  const exports=/^module\.exports=(\{[A-Za-z0-9_, ]+\});\n$/m;
-  if(!exports.test(body))throw Error('Invalid integration exports: '+name);
-  body=body.replace(exports,'return $1;\n');
-  if(/\brequire\s*\(|\bmodule\.exports\b|\bexports\./.test(body))throw Error('Unsupported integration source: '+name);
-  const alias='part'+parts.length;
-  aliases.set(name,alias);
-  parts.push(' const '+alias+'=(()=>{\n'+body+' })();\n');
- }
- const result='// Generated from tested integration components; no automatic activation.\n'+
-  'function fsCreateIntegrationFactories(){\n'+parts.join('')+
-  ' return Object.freeze({createBoundary:'+aliases.get('browser-activation-boundary')+'.createBrowserActivationBoundary,createSession:'+aliases.get('verified-integration-session')+'.createVerifiedIntegrationSession,createTrainingRegistration:'+aliases.get('training-context-registration')+'.createTrainingContextRegistration,resolveTrainingHost:'+aliases.get('training-context-host')+'.resolveTrainingContextHost});\n}\n'+
-  'function fsCreateBrowserActivationBoundary(dependencies){return fsCreateIntegrationFactories().createBoundary(dependencies);}\n'+
-  'function fsCreateVerifiedIntegrationSession({readState,now,platform,adapters,readPlan}){\n'+
-  ' const factories=fsCreateIntegrationFactories();\n'+
-  ' return factories.createSession({readState,now,createBoundary:({admitted})=>factories.createBoundary({platform,adapters,readPlan,admitted})});\n}\n'+
-  'function fsCreateTrainingContextRegistration({platform,resolveAnchor,...dependencies}){\n'+
-  ' const factories=fsCreateIntegrationFactories();\n'+
-  ' return factories.createTrainingRegistration({...dependencies,resolveHost:()=>factories.resolveTrainingHost({platform,resolveAnchor})});\n}\n';
- if(/[^\x00-\x7f]/.test(result))throw Error('Non-ASCII integration source');
- return result;
+ return require('./registered-pilot-runtime.cjs').renderRegisteredPilotFactories(read).core;
 }
 
 // Source-only coordinated browser candidate; never install or mount here.
@@ -178,6 +129,7 @@ function main(args=process.argv.slice(2),root=path.resolve(__dirname,'..'),repor
  }
  console.log('PASS canonical feature sources match standalone userscript');
 }
+module.exports={assemble,main,regions,renderModulePilotRuntime,renderIntegrationRuntime,renderCoordinatedPilotRuntime,coordinatedPilotSources};
 if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-pilot'){
  const root=path.resolve(__dirname,'..'),target=path.join(root,'src/features/settings/module-pilot-runtime.js');
  const generated=renderModulePilotRuntime(p=>fs.readFileSync(path.join(root,p),'utf8'));
@@ -202,4 +154,4 @@ if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-pi
  console.log('PASS module catalog: '+report.modules.length+' source groups, '+report.sourceCount+' canonical regions');
  main(process.argv.slice(2),path.resolve(__dirname,'..'),report);
 }
-module.exports={assemble,main,regions,renderModulePilotRuntime,renderIntegrationRuntime,renderCoordinatedPilotRuntime,coordinatedPilotSources};
+
