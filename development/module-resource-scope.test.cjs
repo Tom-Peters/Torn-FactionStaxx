@@ -39,3 +39,10 @@ test('concurrent teardown cannot double-run an in-flight cleanup',async()=>{
  const pending=scope.dispose();await assert.rejects(()=>scope.dispose(),/already running/);
  assert.equal(calls,1);finish();await pending;await scope.dispose();assert.equal(calls,1);
 });
+
+test('guard preserves callback receiver, arguments and return value while open',async()=>{
+ const scope=createResourceScope(),receiver={value:2};
+ const guarded=scope.guard(function(a,b){assert.equal(this,receiver);return this.value+a+b;});
+ assert.equal(guarded.call(receiver,3,4),9);
+ await scope.dispose();assert.equal(guarded.call(receiver,3,4),undefined);
+});

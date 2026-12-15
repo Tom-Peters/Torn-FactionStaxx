@@ -101,3 +101,5 @@ test('catalog drift is checked and written with canonical source changes',t=>{
 require('./module-lifecycle-fixture.test.cjs');
 
 require('./module-resource-scope.test.cjs');
+
+require('./module-owned-resources.test.cjs');
