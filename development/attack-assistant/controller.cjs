@@ -40,16 +40,24 @@ function createAttackController(d){
    if(a.kind==='skip'){const duration=skipDurationMs(s.preferences?.skipMinutes);if(!choice.view.canSkip||duration===null)return false;saveSkips({actorId:a.actorId,skips:skipRecommendation(s,choice.view,duration)});refresh();return true;}
    if(!ready(s,choice)){report('NOT_READY');refresh();return false;}
    op={generation,abort:makeAbort()};pending=op;refresh();
-   const request={actorId:a.actorId,targetId:a.targetId,source:a.source,mode:a.mode,warId:choice.warId,pageToken:context.pageToken};
+   if(!current())return false;
+   const request=Object.freeze({actorId:a.actorId,targetId:a.targetId,source:a.source,mode:a.mode,warId:choice.warId,pageToken:context.pageToken});
    const proof=await verifyOpen({...request,signal:op.abort.signal});
    if(!current())return false;
    const latest=read(),again=latest&&selected(latest,a);
    if(!latest||!again||again.warId!==request.warId||!ready(latest,again)||proof?.allowed!==true||['actorId','targetId','source','mode','warId','pageToken'].some(k=>proof[k]!==request[k])){report('RECHECK_DENIED');return false;}
    let intentId=null;
    try{intentId=intentTracker?.prepare(request)||null;}catch{report('INTENT_UNAVAILABLE');}
-   committed=true;
    let navigated=false;
-   try{navigated=navigate(request)===true;}finally{if(intentId){try{if(navigated)intentTracker.markDispatched(intentId);else intentTracker.cancel(intentId);}catch{report('INTENT_UNAVAILABLE');}}}
+   try{
+    // Intent preparation may synchronously change native state or retire the
+    // page. Recheck the exact selection after that boundary, without polling.
+    if(!current())return false;
+    const final=read(),selection=final&&selected(final,a);
+    if(!current()||!final||!selection||selection.warId!==request.warId||!ready(final,selection)){report('RECHECK_DENIED');return false;}
+    committed=true;
+    navigated=navigate(request)===true;
+   }finally{if(intentId){try{if(navigated)intentTracker.markDispatched(intentId);else intentTracker.cancel(intentId);}catch{report('INTENT_UNAVAILABLE');}}}
    if(!navigated){committed=false;report('NAVIGATION_FAILED');return false;}
    report('NAVIGATION_DISPATCHED');return true;
   }catch{if(!op||current()){committed=false;report('ACTION_FAILED');}return false;}
