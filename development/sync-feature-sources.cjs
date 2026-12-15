@@ -56,9 +56,40 @@ const regions=Object.freeze([
  Object.freeze({"name":"Shared filter controls","file":"src/ui/workspace/filter-controls.js","begin":"// BEGIN SHARED UI FILTER CONTROLS\n","end":"\n// END SHARED UI FILTER CONTROLS"}),
  Object.freeze({"name":"Shared expandable rows","file":"src/ui/workspace/expandable-rows.js","begin":"// BEGIN SHARED UI EXPANDABLE ROWS\n","end":"\n// END SHARED UI EXPANDABLE ROWS"}),
  Object.freeze({"name":"Shared workspace error","file":"src/ui/workspace/workspace-error.js","begin":"// BEGIN SHARED UI WORKSPACE ERROR\n","end":"\n// END SHARED UI WORKSPACE ERROR"}),
+ Object.freeze({"name":"Private module preference pilot factory","file":"src/features/settings/module-pilot-runtime.js","begin":"// BEGIN SETTINGS MODULE PILOT RUNTIME\n","end":"\n// END SETTINGS MODULE PILOT RUNTIME"}),
  Object.freeze({"name":"Native gym summary and reading service","file":"src/features/training/gym-summary.js","begin":"// BEGIN TRAINING GYM SUMMARY\n","end":"\n// END TRAINING GYM SUMMARY"}),
  Object.freeze({"name":"Read-only runtime module registry","file":"src/core/registry/runtime-registry.js","begin":"// BEGIN CORE RUNTIME MODULE REGISTRY\n","end":"\n// END CORE RUNTIME MODULE REGISTRY"})
 ]);
+
+// Explicit static dependency order for the browser-only pilot factory.
+// Reuse tested implementations; no runtime CommonJS loader or dynamic imports.
+const pilotSources=Object.freeze(['module-preference-pilot-scope','module-preference-policy','account-preference-sync','module-preference-transport','module-settings-view-model','module-settings-controller','module-pilot-settings','module-settings-controls']);
+function renderModulePilotRuntime(read){
+ const aliases=new Map(),parts=[];
+ for(const name of pilotSources){
+  const source=read('development/'+name+'.cjs');
+  if(typeof source!=='string'||!source.endsWith('\n'))throw Error('Missing pilot source: '+name);
+  let body=source.replace(/require\('\.\/([a-z-]+)\.cjs'\)/g,(_,dep)=>{
+   if(!aliases.has(dep))throw Error('Unexpected pilot dependency: '+dep);
+   return aliases.get(dep);
+  });
+  const exports=/^module\.exports=(\{[A-Za-z0-9_, ]+\});\n$/m;
+  if(!exports.test(body))throw Error('Invalid pilot exports: '+name);
+  body=body.replace(exports,'return $1;\n');
+  if(/\brequire\s*\(|\bmodule\.exports\b|\bexports\./.test(body))throw Error('Unsupported pilot source: '+name);
+  const alias='part'+parts.length;
+  aliases.set(name,alias);
+  parts.push(' const '+alias+'=(()=>{\n'+body+' })();\n');
+ }
+ const result='// Generated from the tested pilot components; checked by source parity.\n'+
+  'function fsCreateModulePreferencePilot(dependencies){\n'+parts.join('')+
+  ' const settings='+aliases.get('module-pilot-settings')+'.createPilotSettings(dependencies);\n'+
+  ' return Object.freeze({controller:settings.controller,presentationPreference:settings.presentationPreference,\n'+
+  '  mount:host=>'+aliases.get('module-settings-controls')+'.mountModuleSettingsControls(host,settings.controller),\n'+
+  '  bindGymSummary:()=>fsBindGymSummaryPreference(settings.presentationPreference)});\n}\n';
+ return result.replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+}
+
 const {syncCatalog,CATALOG_BEGIN,CATALOG_END}=require('./module-registry.cjs');
 function assemble(bundle,read,report=null){
  let result=bundle;
@@ -86,9 +117,16 @@ function main(args=process.argv.slice(2),root=path.resolve(__dirname,'..'),repor
  }
  console.log('PASS canonical feature sources match standalone userscript');
 }
-if(require.main===module){
- const report=require('./module-registry.cjs').catalog(path.resolve(__dirname,'..'),regions);
+if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-pilot'){
+ const root=path.resolve(__dirname,'..'),target=path.join(root,'src/features/settings/module-pilot-runtime.js');
+ const generated=renderModulePilotRuntime(p=>fs.readFileSync(path.join(root,p),'utf8'));
+ new vm.Script(generated);fs.writeFileSync(target,generated);
+}else if(require.main===module){
+ const root=path.resolve(__dirname,'..'),pilotFile=path.join(root,'src/features/settings/module-pilot-runtime.js');
+ const generated=renderModulePilotRuntime(p=>fs.readFileSync(path.join(root,p),'utf8'));
+ if(fs.readFileSync(pilotFile,'utf8')!==generated)throw Error('Module pilot source differs from tested components. Regenerate with node development/sync-feature-sources.cjs --write-pilot then --write.');
+ const report=require('./module-registry.cjs').catalog(root,regions);
  console.log('PASS module catalog: '+report.modules.length+' source groups, '+report.sourceCount+' canonical regions');
  main(process.argv.slice(2),path.resolve(__dirname,'..'),report);
 }
-module.exports={assemble,main,regions};
+module.exports={assemble,main,regions,renderModulePilotRuntime};
