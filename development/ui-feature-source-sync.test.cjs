@@ -201,3 +201,5 @@ require('./casino-privacy-fence.test.cjs');
 require('./casino-private-scope.test.cjs');
 
 require('./casino-scope-lifecycle.test.cjs');
+
+require('./casino-authority-connection.test.cjs');

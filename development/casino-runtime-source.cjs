@@ -17,6 +17,7 @@ function renderCasinoRuntimeSource(read){
  const fence=section(read('development/casino-privacy-fence.cjs'),'function createCasinoPrivacyFence(','module.exports=');
  const scope=section(read('development/casino-private-scope.cjs'),'function createCasinoPrivateScope(','module.exports=');
  const authority=section(read('development/casino-scope-lifecycle.cjs'),'function createCasinoScopeLifecycle(','module.exports=');
+ const connection=section(read('development/casino-authority-connection.cjs'),'function createCasinoAuthorityConnection(','module.exports=');
  const classify=section(foundation,'const routes=Object.freeze(','const validPlayer=');
  const normalize=section(settings,'const ids=new Set(','// Defaults are proposed');
  const client=section(transport,'const plain=','module.exports=');
@@ -37,8 +38,9 @@ function renderCasinoRuntimeSource(read){
  'const createCasinoOwnerAdmission=admission,createCasinoPreferenceTransport=transport,createCasinoNavigationLifecycle=navigation,createCasinoWithdrawal=withdrawal;',
  scope,'return createCasinoPrivateScope;})();',
  ' const createCasinoScopeLifecycle=(()=>{',authority,'return createCasinoScopeLifecycle;})();',
+ ' const createCasinoAuthorityConnection=(()=>{',connection,'return createCasinoAuthorityConnection;})();',
  ' const gated=deps=>({...deps,readState:()=>({...deps.readState(),casinoEnabled:false})});',
- ' return Object.freeze({createTransport:deps=>transport(gated(deps)),createNavigation:deps=>navigation(gated(deps)),createAdmission:deps=>admission(gated(deps)),createWithdrawal:deps=>withdrawal({...deps,readState:()=>({...deps.readState(),privacyTransportEnabled:false})}),createPrivateScope:deps=>createCasinoPrivateScope({...deps,readState:()=>({...deps.readState(),casinoEnabled:false,privacyTransportEnabled:false})}),createScopeLifecycle:()=>createCasinoScopeLifecycle({subscribe:()=>()=>{},createScope:()=>null})});',
+ ' return Object.freeze({createTransport:deps=>transport(gated(deps)),createNavigation:deps=>navigation(gated(deps)),createAdmission:deps=>admission(gated(deps)),createWithdrawal:deps=>withdrawal({...deps,readState:()=>({...deps.readState(),privacyTransportEnabled:false})}),createPrivateScope:deps=>createCasinoPrivateScope({...deps,readState:()=>({...deps.readState(),casinoEnabled:false,privacyTransportEnabled:false})}),createScopeLifecycle:()=>createCasinoScopeLifecycle({subscribe:()=>()=>{},createScope:()=>null}),createAuthorityConnection:()=>createCasinoAuthorityConnection({authority:{readState:()=>({}),subscribe:()=>()=>{}},context:{snapshot:()=>({revision:0,foreground:false}),subscribe:()=>()=>{}},request:()=>{throw Error('Casino runtime disabled');},readRegistry:()=>null,mountDashboard:()=>null,mountSettings:()=>null})});',
  '}',''
  ].join('\n');
  if(/[^\x00-\x7f]|\brequire\s*\(|\bmodule\.exports\b/.test(out))throw Error('Unsafe Casino browser source');

@@ -481,6 +481,43 @@ function createCasinoScopeLifecycle({subscribe,createScope}={}){
   ...Object.fromEntries(methods.map(name=>[name,(...args)=>invoke(name,args)]))});
 }
 return createCasinoScopeLifecycle;})();
+ const createCasinoAuthorityConnection=(()=>{
+function createCasinoAuthorityConnection({authority,context,request,readRegistry,mountDashboard,mountSettings,now=Date.now,elapsedNow=()=>performance.now()}={}){
+ if(![authority?.readState,authority?.subscribe,context?.snapshot,context?.subscribe,request,readRegistry,mountDashboard,mountSettings,now,elapsedNow].every(x=>typeof x==='function'))
+  throw Error('Invalid Casino authority connection');
+ function readState(){
+  const s=authority.readState(),c=context.snapshot();
+  return {...s,foreground:s?.foreground===true&&c?.foreground===true&&Number.isSafeInteger(c.revision)&&c.revision>=0};
+ }
+ function subscribe(notify){
+  const stops=[];let enabled=true;
+  const changed=()=>{if(enabled)notify();};
+  const stop=()=>{
+   enabled=false;let failure=false;
+   for(let i=stops.length-1;i>=0;i--){
+    try{stops[i]();stops.splice(i,1);}catch{failure=true;}
+   }
+   if(failure)throw Error('Casino authority cleanup failed');
+  };
+  try{
+   for(const source of [authority,context]){
+    const unsubscribe=source.subscribe(changed);
+    if(typeof unsubscribe!=='function')throw Error('Invalid authority unsubscribe');
+    stops.push(unsubscribe);
+   }
+  }catch{
+   try{stop();}catch{}
+   throw Error('Casino authority subscription failed');
+  }
+  return stop;
+ }
+ return createCasinoScopeLifecycle({subscribe,createScope:()=>{
+  const s=readState();
+  if(s.foreground!==true||s.casinoEnabled!==true||!Array.isArray(s.verified?.permissions)||!s.verified.permissions.includes('personal'))return null;
+  return createCasinoPrivateScope({readState,request,readRegistry,mountDashboard,mountSettings,now,elapsedNow});
+ }});
+}
+return createCasinoAuthorityConnection;})();
  const gated=deps=>({...deps,readState:()=>({...deps.readState(),casinoEnabled:false})});
- return Object.freeze({createTransport:deps=>transport(gated(deps)),createNavigation:deps=>navigation(gated(deps)),createAdmission:deps=>admission(gated(deps)),createWithdrawal:deps=>withdrawal({...deps,readState:()=>({...deps.readState(),privacyTransportEnabled:false})}),createPrivateScope:deps=>createCasinoPrivateScope({...deps,readState:()=>({...deps.readState(),casinoEnabled:false,privacyTransportEnabled:false})}),createScopeLifecycle:()=>createCasinoScopeLifecycle({subscribe:()=>()=>{},createScope:()=>null})});
+ return Object.freeze({createTransport:deps=>transport(gated(deps)),createNavigation:deps=>navigation(gated(deps)),createAdmission:deps=>admission(gated(deps)),createWithdrawal:deps=>withdrawal({...deps,readState:()=>({...deps.readState(),privacyTransportEnabled:false})}),createPrivateScope:deps=>createCasinoPrivateScope({...deps,readState:()=>({...deps.readState(),casinoEnabled:false,privacyTransportEnabled:false})}),createScopeLifecycle:()=>createCasinoScopeLifecycle({subscribe:()=>()=>{},createScope:()=>null}),createAuthorityConnection:()=>createCasinoAuthorityConnection({authority:{readState:()=>({}),subscribe:()=>()=>{}},context:{snapshot:()=>({revision:0,foreground:false}),subscribe:()=>()=>{}},request:()=>{throw Error('Casino runtime disabled');},readRegistry:()=>null,mountDashboard:()=>null,mountSettings:()=>null})});
 }

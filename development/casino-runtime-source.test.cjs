@@ -37,5 +37,9 @@ test('native factories remain disabled even when caller supplies simulated posit
  assert.equal(authority.open().status,'UNAVAILABLE');
  for(const name of ['loadConsent','enableConsent','loadPreferences','savePreferences','navigate','model','withdraw'])assert.equal(authority[name]().status,'UNAVAILABLE');
  assert.equal(authority.snapshot().open,false);assert.equal(authority.close().status,'CLOSED');assert.equal(attempted,0);
+ const connection=f.createAuthorityConnection({authority:{readState:unexpected,subscribe:unexpected},context:{snapshot:unexpected,subscribe:unexpected},request:unexpected,readRegistry:unexpected,mountDashboard:unexpected,mountSettings:unexpected});
+ assert.equal(connection.open().status,'UNAVAILABLE');assert.equal(connection.snapshot().open,false);
+ for(const name of ['loadConsent','enableConsent','loadPreferences','savePreferences','navigate','model','withdraw'])assert.equal(connection[name]().status,'UNAVAILABLE');
+ assert.equal(connection.close().status,'CLOSED');
  scope.dispose();client.dispose();nav.dispose();admission.dispose();withdrawal.dispose();
 });
