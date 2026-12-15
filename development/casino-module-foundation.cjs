@@ -14,7 +14,7 @@ const candidateSource='src/features/casino/casino-foundation.js';
 const manifest=Object.freeze({
  schemaVersion:1,id:'feature.casino',version:'0.1.0',appSeries:'0.7',coreContract:'1.0.0',
  stage:'source-only',loadingMode:'legacy-inline',capabilities:Object.freeze([]),extensions:Object.freeze([]),
- sources:Object.freeze([candidateSource]),
+ sources:Object.freeze([candidateSource,'src/features/casino/casino-settings.js']),
  required:Object.freeze(['core.registry','core.navigation','ui.workspace'].map(id=>Object.freeze({id,version:'0.1.0'}))),
  optional:Object.freeze([])
 });
@@ -24,13 +24,13 @@ const manifest=Object.freeze({
 function prepareCasinoCatalog(manifests,sourceFiles,appVersion,coreContract){
  const installed=manifests.filter(m=>m.id===manifest.id);
  if(installed.length){
-  if(installed.length!==1||!sourceFiles.includes(candidateSource))throw Error('Invalid installed Casino registration');
+  if(installed.length!==1||!manifest.sources.every(file=>sourceFiles.includes(file)))throw Error('Invalid installed Casino registration');
   const report=validateCatalog(manifests,sourceFiles,appVersion,coreContract);
   const expected=validateCatalog([...manifests.filter(m=>m.id!==manifest.id),manifest],sourceFiles,appVersion,coreContract);
   if(JSON.stringify(report)!==JSON.stringify(expected))throw Error('Casino manifest parity required');
   return report;
  }
- return validateCatalog([...manifests,manifest],[...sourceFiles,candidateSource],appVersion,coreContract);
+ return validateCatalog([...manifests,manifest],[...sourceFiles,...manifest.sources],appVersion,coreContract);
 }
 // Publicly documented page IDs only; all others remain unclassified until
 // checked against current Torn routes. URL recognition is not admission:
