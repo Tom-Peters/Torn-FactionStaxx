@@ -1632,16 +1632,24 @@ function createAttackController(d){
    if(a.kind==='skip'){const duration=skipDurationMs(s.preferences?.skipMinutes);if(!choice.view.canSkip||duration===null)return false;saveSkips({actorId:a.actorId,skips:skipRecommendation(s,choice.view,duration)});refresh();return true;}
    if(!ready(s,choice)){report('NOT_READY');refresh();return false;}
    op={generation,abort:makeAbort()};pending=op;refresh();
-   const request={actorId:a.actorId,targetId:a.targetId,source:a.source,mode:a.mode,warId:choice.warId,pageToken:context.pageToken};
+   if(!current())return false;
+   const request=Object.freeze({actorId:a.actorId,targetId:a.targetId,source:a.source,mode:a.mode,warId:choice.warId,pageToken:context.pageToken});
    const proof=await verifyOpen({...request,signal:op.abort.signal});
    if(!current())return false;
    const latest=read(),again=latest&&selected(latest,a);
    if(!latest||!again||again.warId!==request.warId||!ready(latest,again)||proof?.allowed!==true||['actorId','targetId','source','mode','warId','pageToken'].some(k=>proof[k]!==request[k])){report('RECHECK_DENIED');return false;}
    let intentId=null;
    try{intentId=intentTracker?.prepare(request)||null;}catch{report('INTENT_UNAVAILABLE');}
-   committed=true;
    let navigated=false;
-   try{navigated=navigate(request)===true;}finally{if(intentId){try{if(navigated)intentTracker.markDispatched(intentId);else intentTracker.cancel(intentId);}catch{report('INTENT_UNAVAILABLE');}}}
+   try{
+    // Intent preparation may synchronously change native state or retire the
+    // page. Recheck the exact selection after that boundary, without polling.
+    if(!current())return false;
+    const final=read(),selection=final&&selected(final,a);
+    if(!current()||!final||!selection||selection.warId!==request.warId||!ready(final,selection)){report('RECHECK_DENIED');return false;}
+    committed=true;
+    navigated=navigate(request)===true;
+   }finally{if(intentId){try{if(navigated)intentTracker.markDispatched(intentId);else intentTracker.cancel(intentId);}catch{report('INTENT_UNAVAILABLE');}}}
    if(!navigated){committed=false;report('NAVIGATION_FAILED');return false;}
    report('NAVIGATION_DISPATCHED');return true;
   }catch{if(!op||current()){committed=false;report('ACTION_FAILED');}return false;}
@@ -1762,12 +1770,12 @@ function reconcileCombatIntent(input){
  const {actorId,now,intent,history,link,waitMs}=input||{};
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const blank=state=>({state,record:null,matchedIntent:null});
- if(!id(actorId)||intent?.actorId!==actorId||!id(intent.targetId)||!Number.isFinite(intent.openedAt)||!Number.isFinite(now)||intent.openedAt>now||!Number.isFinite(waitMs)||waitMs<=0||waitMs>3600000||!['war','chain','mug','overseas','retaliation','manual','chain-save'].includes(intent.mode))return blank('unavailable');
+ if(!id(actorId)||intent?.actorId!==actorId||!id(intent.targetId)||intent.targetId===actorId||!(intent.warId==null||id(intent.warId))||intent.mode==='chain-save'&&!id(intent.warId)||!Number.isSafeInteger(intent.openedAt)||intent.openedAt<=0||!Number.isFinite(now)||intent.openedAt>now||!Number.isFinite(waitMs)||waitMs<=0||waitMs>3600000||!['war','chain','mug','overseas','retaliation','manual','chain-save'].includes(intent.mode))return blank('unavailable');
  if((history?.state==='complete'||history?.state==='partial')&&Array.isArray(history.records)){
-  if(link?.verified===true&&link.actorId===actorId&&link.targetId===intent.targetId&&link.intentId===intent.id&&typeof intent.id==='string'&&!!intent.id&&id(link.attackId)){
+  if(link?.verified===true&&link.source==='explicit-combat-id-link'&&link.actorId===actorId&&link.targetId===intent.targetId&&link.intentId===intent.id&&typeof intent.id==='string'&&!!intent.id&&link.warId===(intent.warId??null)&&id(link.attackId)&&Number.isSafeInteger(link.startedAt)&&link.startedAt>=intent.openedAt&&link.startedAt<=Math.min(now,intent.openedAt+waitMs)){
    const matches=history.records.filter(r=>r?.attackId===link.attackId);
    const r=matches[0];
-   if(matches.length===1&&!history.conflicts?.includes(link.attackId)&&r.actorId===actorId&&r.outgoing===true&&r.targetId===intent.targetId&&Number.isFinite(r.endedAt)&&r.endedAt>=intent.openedAt&&r.endedAt<=intent.openedAt+waitMs&&r.endedAt<=now&&['win','loss','draw','interrupted'].includes(r.outcome))return {state:r.outcome,record:r,matchedIntent:{attackId:r.attackId,actorId,targetId:r.targetId,mode:intent.mode,warId:intent.warId??null}};
+   if(matches.length===1&&!history.conflicts?.includes(link.attackId)&&r.actorId===actorId&&r.outgoing===true&&r.targetId===intent.targetId&&Number.isSafeInteger(r.endedAt)&&r.endedAt>=link.startedAt&&r.endedAt<=intent.openedAt+waitMs&&r.endedAt<=now&&['win','loss','draw','interrupted'].includes(r.outcome))return {state:r.outcome,record:r,matchedIntent:{attackId:r.attackId,actorId,targetId:r.targetId,mode:intent.mode,warId:intent.warId??null}};
   }
  }
  // An opened page, elapsed time, or unlinked matching attack is never a loss or win.
@@ -2443,12 +2451,17 @@ function createNativeProducerAdapters({current}={}){
  // Roster is availability evidence only; never infer relationship, FF or claims.
  function roster(scope,{at,source,factionId,rows}={}){
   const m=admit(scope,at);
-  if(!m||!id(scope.warId)||!id(factionId)||!['official-war-roster','core-war-roster'].includes(source)||!(rows instanceof Map)||rows.size<1||rows.size>250)return null;
+  if(!m||!id(scope.warId)||!id(factionId)||!['official-war-roster','core-war-roster'].includes(source)||!(rows instanceof Map)||rows.size>250)return null;
   const clean=[];
   for(const [target,r] of rows){
    if(!id(target)||!r||!['ready','hospital','away','jail','unknown','unavailable'].includes(r.status)||r.placeCached===true||r.locationProvisional===true)continue;
+   // An explicitly dated row may be older than the response envelope.
+   // Keep that age; never renew cached status or location on delivery.
+   const observedAt=Object.hasOwn(r,'observedAt')?r.observedAt:at;
+   const placeObservedAt=Object.hasOwn(r,'placeObservedAt')?r.placeObservedAt:observedAt;
+   if(![observedAt,placeObservedAt].every(t=>Number.isSafeInteger(t)&&t>0&&t<=at))continue;
    const text=k=>typeof r[k]==='string'?r[k].slice(0,250):'';
-   clean.push([target,{status:r.status,rawState:text('rawState'),description:text('description'),details:text('details'),location:text('location'),destination:text('destination'),until:Number.isSafeInteger(r.until)&&r.until>0?r.until:null,observedAt:at,placeObservedAt:at}]);
+   clean.push([target,{status:r.status,rawState:text('rawState'),description:text('description'),details:text('details'),location:text('location'),destination:text('destination'),until:Number.isSafeInteger(r.until)&&r.until>0?r.until:null,observedAt,placeObservedAt}]);
   }
   return {...m,warId:scope.warId,factionId,source,rows:clean};
  }
@@ -2480,7 +2493,7 @@ return {createNativeProducerAdapters};
 // Candidate adapter for existing authenticated v3Request; no shell registration.
 function createAttackRuntimeServices({readState,request,policy,clock=Date.now,onChange=()=>{}}={}){
  if([readState,request,clock].some(f=>typeof f!=='function')||typeof policy?.record!=='function')throw TypeError('Runtime services required');
- let owner=null,generation=0,records={},failures={},pending=new Map(),closed=false;
+ let owner=null,generation=0,warGeneration=0,warScope=null,records={},failures={},pending=new Map(),closed=false;
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const routes=Object.freeze({'attack-preferences':['GET','PUT'],'attack-war-policy':['GET','PUT'],'attack-receipt-consent':['GET','PUT'],'attack-receipts':['POST'],'attack-discovery':['GET'],'attack-contribution':['GET'],'attack-contribution?scope=all':['GET']});
  const denied=()=>Object.assign(Error('Attack Assistant scope unavailable'),{status:403});
@@ -2493,8 +2506,9 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
  function current(){
   const s=capture();
   if(!same(s,owner)){if(s||owner){generation++;records={};failures={};pending.clear();}owner=s;}
-  if(s){if(records.policy?.warId!==s.warId)delete records.policy;if(records.seeds?.warId!==s.warId)delete records.seeds;if(records.contribution?.warId!==s.warId)delete records.contribution;}
-  return s?{...s,epoch:String(generation)}:null;
+  const nextWar=s?.warId??null;
+  if(nextWar!==warScope){warScope=nextWar;warGeneration++;for(const kind of ['policy','seeds','contribution']){delete records[kind];delete failures[kind];pending.delete(kind);}}
+  return s?{...s,epoch:String(generation),warGeneration}:null;
  }
  const notify=()=>{try{onChange();}catch{}};
  function fresh(at,now,age){return Number.isSafeInteger(at)&&at>0&&at<=now&&now-at<=age;}
@@ -2504,7 +2518,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
   if(warScoped&&(!s.warId||!fresh(s.warAt,s.now,600000)))throw denied();
   if(route==='attack-contribution?scope=all'&&!['stats_all','reports'].every(p=>s.permissions.split(',').includes(p)))throw denied();
   const result=await request(route,method,auth,body);
-  const after=current();if(!after||!same(s,after)||s.epoch!==after.epoch||!after.foreground||warScoped&&(s.warId!==after.warId||!fresh(after.warAt,after.now,600000)))throw denied();
+  const after=current();if(!after||!same(s,after)||s.epoch!==after.epoch||!after.foreground||warScoped&&(s.warId!==after.warId||s.warGeneration!==after.warGeneration||!fresh(after.warAt,after.now,600000)))throw denied();
   return result;
  }
  async function load(kind){
@@ -2529,7 +2543,13 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
     records.contribution={...raw,at:Math.min(s.now,raw.at)};
    }
    return true;
-  }catch(e){if(pending.get(kind)===op){delete records[kind];failures[kind]={warId:op.warId,status:[401,403].includes(e?.status)?'access-required':[404,503].includes(e?.status)?'unavailable':'failed'};}return false;}
+  }catch(e){if(pending.get(kind)===op){
+   const status=[401,403].includes(e?.status)?'access-required':[404,503].includes(e?.status)?'unavailable':'failed';
+   // Only a temporary outage may retain a previously verified preference
+   // record. Never extend its original lifetime or retain tactical evidence.
+   if(kind!=='preferences'||![429,502,503,504].includes(e?.status))delete records[kind];
+   failures[kind]={warId:op.warId,status};
+  }return false;}
   finally{if(pending.get(kind)===op){pending.delete(kind);notify();}}
  }
  function snapshot(){
@@ -2539,7 +2559,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
    const warId=kind==='preferences'?null:s.warId,op=pending.get(kind),failure=failures[kind];
    if(kind!=='preferences'&&!warId)return {status:'not-applicable',ageMs:null};
    if(op?.warId===warId)return {status:'loading',ageMs:null};
-   if(failure?.warId===warId)return {status:failure.status,ageMs:null};
+   if(failure?.warId===warId){const retained=kind==='preferences'&&fresh(entry?.at,s.now,age);return {status:failure.status,ageMs:retained?s.now-entry.at:null,retained};}
    if(!entry)return {status:'not-loaded',ageMs:null};
    const ageMs=Number.isSafeInteger(entry.at)&&entry.at>0&&entry.at<=s.now?s.now-entry.at:null;
    return {status:!fresh(entry.at,s.now,age)||!usable?'stale':'ready',ageMs};
@@ -2953,9 +2973,9 @@ const {createNativeProducerAdapters}=part15;
 function createNativeEvidenceBuffer({current}={}){
  if(typeof current!=='function')throw TypeError('Native evidence scope required');
  const producer=createNativeProducerAdapters({current});
- let active=null,issued=new WeakMap(),records=Object.create(null),closed=false;
+ let active=null,issued=new WeakMap(),records=Object.create(null),settled=Object.create(null),sequence=0,closed=false;
  const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.epoch===b.epoch&&a.pageToken===b.pageToken&&a.auth===b.auth&&a.warId===b.warId;
- function clear(){active=null;issued=new WeakMap();records=Object.create(null);}
+ function clear(){active=null;issued=new WeakMap();records=Object.create(null);settled=Object.create(null);sequence=0;}
  function scope(){
   if(closed)return null;
   let next=null;try{next=producer.capture();}catch{}
@@ -2965,7 +2985,7 @@ function createNativeEvidenceBuffer({current}={}){
  }
  function capture(){
   const s=scope();if(!s)return null;
-  const ticket=Object.freeze({});issued.set(ticket,s);return ticket;
+  const ticket=Object.freeze({});issued.set(ticket,{...s,sequence:++sequence});return ticket;
  }
  const methods={energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster',reservations:'reservations'};
  function record(kind,ticket,input){
@@ -2974,7 +2994,19 @@ function createNativeEvidenceBuffer({current}={}){
   let value;try{value=producer[methods[kind]](original,input);}catch{return false;}
   if(!value||!same(s,scope()))return false;
   const prior=records[kind];
-  if(prior&&value.at<=prior.at)return false;
+  // A delayed dispatch must not overwrite a newer accepted reservation,
+  // even if its response envelope has a later timestamp.
+  if(original.sequence<=(settled[kind]||0))return false;
+  if(prior&&value.at<prior.at)return false;
+  if(prior&&value.at===prior.at){
+   if(kind!=='reservations')return false;
+   settled[kind]=original.sequence;
+   if(JSON.stringify(value)===JSON.stringify(prior))return false;
+   // Conflicting decisions with the same provider timestamp cannot be
+   // ordered reliably. Withdraw eligibility until a newer observation.
+   records[kind]={...value,rows:[]};return true;
+  }
+  settled[kind]=original.sequence;
   records[kind]=value;return true;
  }
  function snapshot(){
@@ -3018,8 +3050,8 @@ return {createNativeEvidenceBuffer,createNativeEvidenceInput};
 function createFFEvidenceBridge({current,maxOwnerAgeMs=300000}={}){
  if(typeof current!=='function'||!Number.isSafeInteger(maxOwnerAgeMs)||maxOwnerAgeMs<=0)throw TypeError('FF evidence dependencies required');
  const id=v=>Number.isSafeInteger(v)&&v>0;
- let active=null,proof=null,generation=0,closed=false,tickets=new WeakMap();
- function clear(){active=null;proof=null;tickets=new WeakMap();}
+ let active=null,proof=null,generation=0,closed=false,tickets=new WeakMap(),issued=0,settled=0;
+ function clear(){active=null;proof=null;tickets=new WeakMap();issued=0;settled=0;}
  function same(a,b){return !!a&&!!b&&a.actorId===b.actorId&&a.epoch===b.epoch&&a.auth===b.auth&&a.key===b.key&&a.cacheScope===b.cacheScope&&a.combatEpoch===b.combatEpoch;}
  function scope(){
   if(closed)return null;
@@ -3030,11 +3062,14 @@ function createFFEvidenceBridge({current,maxOwnerAgeMs=300000}={}){
  }
  function capture(){
   const s=scope();if(!s)return null;
-  const ticket=Object.freeze({});tickets.set(ticket,{...s});return ticket;
+  const ticket=Object.freeze({});tickets.set(ticket,{...s,sequence:++issued});return ticket;
  }
  function confirmOwner(ticket,{playerId,at,source}={}){
   const s=scope(),before=tickets.get(ticket);if(!s||!same(s,before))return false;
   tickets.delete(ticket);
+  // Only the latest settled dispatch may establish or revoke ownership.
+  if(before.sequence<=settled)return false;
+  settled=before.sequence;
   if(source!=='torn-basic'||playerId!==s.actorId||!Number.isSafeInteger(at)||at<before.now||at>s.now||s.now-at>=maxOwnerAgeMs){proof=null;return false;}
   proof={at,generation:'ff-'+generation};return true;
  }
@@ -3337,9 +3372,26 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
  // The existing request scheduler or explicit Settings action chooses when
  // to load a record. Shell ticks cannot independently fetch preferences.
  async function load(kind){const e=ensure();if(!e||!['preferences','policy','seeds','contribution'].includes(kind))return false;return await e.runtime.load(kind)===true&&e.scope.isCurrent();}
+ // Diagnostics are passive: never create a runtime or refresh a provider.
+ function diagnosticSnapshot(){
+  const e=entry;
+  if(closed||!e?.scope.isCurrent())return null;
+  try{
+   const raw=e.runtime.snapshot?.(),d=raw?.diagnostics;
+   if(!d||!Number.isSafeInteger(raw.actorId)||raw.actorId<=0||typeof raw.epoch!=='string'||!raw.epoch||d.actorId!==raw.actorId||d.epoch!==raw.epoch||entry!==e||!e.scope.isCurrent())return null;
+   const sources={};
+   const statuses=['ready','loading','not-loaded','stale','access-required','unavailable','failed','not-applicable'];
+   for(const key of ['preferences','policy','seeds','contribution']){
+    const r=d.sources?.[key];
+    if(!statuses.includes(r?.status))continue;
+    sources[key]={status:r.status,ageMs:Number.isSafeInteger(r.ageMs)&&r.ageMs>=0?r.ageMs:null,retained:key==='preferences'&&r.retained===true};
+   }
+   return {actorId:raw.actorId,epoch:raw.epoch,at:Number.isSafeInteger(d.at)&&d.at>0?d.at:null,sources};
+  }catch{return null;}
+ }
  function transition(){transport.transition();}
  function close(){closed=true;return transport.close();}
- return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,transition,close});
+ return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,diagnosticSnapshot,transition,close});
 }
  return createAttackRuntimeOwner({...dependencies,candidate:{readFFState:fsAttackReadFFState,...dependencies?.candidate}});
 }
