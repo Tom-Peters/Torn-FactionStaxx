@@ -186,12 +186,18 @@ if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-pi
  const root=path.resolve(__dirname,'..'),target=path.join(root,'src/core/registry/integration-runtime.js');
  const generated=renderIntegrationRuntime(p=>fs.readFileSync(path.join(root,p),'utf8'));
  new vm.Script(generated);fs.writeFileSync(target,generated);
+}else if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-coordinated-pilot'){
+ const root=path.resolve(__dirname,'..'),target=path.join(root,'development/coordinated-pilot-runtime.js');
+ const generated=renderCoordinatedPilotRuntime(p=>fs.readFileSync(path.join(root,p),'utf8'));
+ new vm.Script(generated);fs.writeFileSync(target,generated);
 }else if(require.main===module){
  const root=path.resolve(__dirname,'..'),pilotFile=path.join(root,'src/features/settings/module-pilot-runtime.js');
  const generated=renderModulePilotRuntime(p=>fs.readFileSync(path.join(root,p),'utf8'));
  if(fs.readFileSync(pilotFile,'utf8')!==generated)throw Error('Module pilot source differs from tested components. Regenerate with node development/sync-feature-sources.cjs --write-pilot then --write.');
  const integrationFile=path.join(root,'src/core/registry/integration-runtime.js');
  if(fs.readFileSync(integrationFile,'utf8')!==renderIntegrationRuntime(p=>fs.readFileSync(path.join(root,p),'utf8')))throw Error('Integration source differs from tested components. Regenerate with --write-integration then --write.');
+ const coordinatedFile=path.join(root,'development/coordinated-pilot-runtime.js');
+ if(fs.readFileSync(coordinatedFile,'utf8')!==renderCoordinatedPilotRuntime(p=>fs.readFileSync(path.join(root,p),'utf8')))throw Error('Coordinated pilot source differs from tested components. Regenerate with --write-coordinated-pilot.');
  const report=require('./module-registry.cjs').catalog(root,regions);
  console.log('PASS module catalog: '+report.modules.length+' source groups, '+report.sourceCount+' canonical regions');
  main(process.argv.slice(2),path.resolve(__dirname,'..'),report);
