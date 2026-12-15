@@ -45,7 +45,7 @@ function fsSyncModulePilotIntegration(){
      return current.pilotEnabled&&current.connectionConsent&&current.preferenceConsent;
     },
     readPreference:()=>fsModulePilotInstance?.pilot?.presentationPreference()??null,
-    isGymForeground:()=>!document.hidden&&document.hasFocus()&&location.pathname==='/gym.php',
+    isGymForeground:()=>!document.hidden&&document.hasFocus()&&location.pathname==='/gym.php'&&statusBarAllowed()&&['training','peace'].includes(verified?.war?.phase)&&!warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now()),
     readSummary:fsReadSharedGymSummary,subscribeSummary:fsSubscribeSharedGymSummary
    });
    fsModulePilotIntegration=fsCreateVerifiedIntegrationSession({
