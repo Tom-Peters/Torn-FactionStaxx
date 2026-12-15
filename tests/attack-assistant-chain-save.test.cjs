@@ -3,9 +3,9 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {chainSaveModel,compactLayout}=require('../development/attack-assistant/chain-save.cjs');
 function fixtures(model,layout,check){
  const now=100000,actor={id:1,authorized:true,authorizationAt:now,energyKnown:true,energy:25,energyAt:now};
- const prefs={enabled:true,showTopBar:true,chainSave:{enabled:true,urgentSeconds:60},modes:{chain:{allowHard:true,allowRecentLoss:true}}};
+ const prefs={enabled:true,showTopBar:true,chainSave:{enabled:true,amberSeconds:60,redSeconds:30},modes:{chain:{allowHard:true,allowRecentLoss:true}}};
  const row=(id,factionId)=>({id,factionId,factionKnown:true,factionAt:now,difficulty:'standard',ff:2});
- const input={now,actor,preferences:prefs,war:{id:5,active:true,opponentFactionId:10,order:'attack',at:now},chain:{actorId:1,active:true,at:now,endsAt:now+30000},fight:{actorId:1,state:'finished',at:now},limits:Object.fromEntries(['authorization','order','chain','fight','energy','relationship'].map(k=>[k+'Ms',1000])),targets:{chain:[row(20,10),row(21,11),row(22,null)]}};
+ const input={now,actor,preferences:prefs,leadership:{verified:true,warId:5,at:now,mode:'always'},war:{id:5,active:true,opponentFactionId:10,order:'attack',at:now},chain:{actorId:1,active:true,at:now,endsAt:now+30000},fight:{actorId:1,state:'finished',at:now},limits:Object.fromEntries(['authorization','order','chain','fight','energy','relationship'].map(k=>[k+'Ms',1000])),targets:{chain:[row(20,10),row(21,11),row(22,null)]}};
  const stub=({mode,preferences,targets})=>{if(mode!=='chain'||preferences.modes.chain.allowHard!==false||preferences.modes.chain.allowRecentLoss!==false)throw Error('wrong policy');return {state:targets.length?'prepared':'empty',queue:targets};};
  const v=x=>model(x,stub);
  const l={availablePx:200,mainMinPx:90,saveMinPx:44,dropdownMinPx:32,gapPx:2,namePx:25,chainSave:{visible:true}};
