@@ -145,3 +145,5 @@ require('./browser-activation-boundary.test.cjs');
 require('./browser-integration-runtime.test.cjs');
 
 require('./verified-integration-session.test.cjs');
+
+require('./training-context-adapter.test.cjs');
