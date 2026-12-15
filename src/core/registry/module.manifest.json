@@ -10,7 +10,8 @@
   "extensions": [],
   "sources": [
     "src/core/registry/integration-runtime.js",
-    "src/core/registry/runtime-registry.js"
+    "src/core/registry/runtime-registry.js",
+    "src/core/registry/extension-index.js"
   ],
   "required": [],
   "optional": []
