@@ -27,7 +27,7 @@ test('explicit pilot change patches only its setting and retains unknown fields'
  const f=fixture();await f.pilot.controller.load();
  const saved=await f.pilot.controller.change(PILOT_ID,false);
  assert.equal(saved.status,'SAVED');assert.equal(f.pilot.presentationPreference(),false);
- assert.deepEqual(f.calls.filter(c=>c.method==='PUT').map(c=>c.body.patch),[{[PILOT_ID]:false}]);
+ assert.deepEqual(f.calls.filter(c=>c.method==='PUT').map(c=>Object.entries(c.body.patch)),[[[PILOT_ID,false]]]);
  assert.equal(f.record().values.future,true);
 });
 test('consent withdrawal and connection changes clear presentation override without writing defaults',async()=>{
