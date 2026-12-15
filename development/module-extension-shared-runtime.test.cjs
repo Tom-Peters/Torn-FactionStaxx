@@ -4,7 +4,7 @@ const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p
 const core=read('src/core/registry/integration-runtime.js'),indexSource=read('src/core/registry/extension-index.js');
 test('shared extension runtime is installed exactly once with existing shared dependencies',()=>{
  const bundle=read('FactionStaxx.user.js');
- for(const name of ['createResourceScope','planContextualMounts','createExtensionIndex','createExtensionInvoker','createExtensionMount','createExtensionCoordinator','planExtensionContext','createContextualExtensionRuntime']){
+ for(const name of ['createResourceScope','planContextualMounts','createExtensionIndex','createExtensionInvoker','createExtensionMount','createExtensionCoordinator','planExtensionContext','createContextualExtensionRuntime','createDashboardExtensionBoundary']){
   assert.equal((bundle.match(new RegExp('function '+name+'\\(','g'))||[]).length,1,name);
  }
  assert.ok(bundle.includes("// BEGIN CORE INTEGRATION ENGINE RUNTIME\n"+core.slice(0,-1)+"\n// END CORE INTEGRATION ENGINE RUNTIME"));
@@ -26,3 +26,15 @@ test('shared extension runtime denies synthetic positive authority for invocatio
 
 // Dashboard boundary fixtures are owned by the extension runtime suite.
 require('./module-dashboard-extension-boundary.test.cjs');
+
+test('installed dashboard factory is dormant even with synthetic positive permission and route evidence',async()=>{
+ const make=vm.runInNewContext(core+'\n'+indexSource+'\nfsCreateSharedModuleFactories',{Map,AbortController});
+ const id='widget.fixture',registry={list:()=>[{id:'feature.fixture',extensions:[id],capabilities:['personal.read']}]};
+ const contributions=[{id,moduleId:'feature.fixture',surface:'widget',capability:'personal.read'}];
+ let calls=0;const unexpected=()=>{calls++;throw Error('unexpected');};
+ const boundary=make().createDormantDashboard({registry,contributions,readEpoch:()=>1,authorize:()=>true,index:{get:()=>contributions[0]},isCurrent:()=>true,createElement:unexpected,handlers:new Map([[id,unexpected]])});
+ assert.equal(calls,0);
+ assert.equal((await boundary.render({appendChild:unexpected},[{id,surface:'widget',contexts:['dashboard'],enabled:true,available:true}])).status,'UNAVAILABLE');
+ assert.equal((await boundary.clear()).status,'CLEARED');
+ assert.equal(calls,0);
+});

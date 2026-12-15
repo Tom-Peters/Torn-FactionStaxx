@@ -14,7 +14,7 @@ function renderRegisteredPilotFactories(read){
  if(!generated.startsWith(header)||!generated.endsWith(footer))throw Error('Unexpected coordinated factory boundaries');
  const bodies=generated.slice(header.length,-footer.length);
  const core='// Generated shared module factories; no automatic activation.\nfunction fsCreateSharedModuleFactories(){\n'+bodies+
-  ' return Object.freeze({createDormantExtensions:({registry,contributions,readEpoch,handlers,manager,readPlan})=>{\n'+
+  ' return Object.freeze({createDormantDashboard:({registry,contributions,readEpoch,createElement,handlers})=>'+alias('module-dashboard-extension-boundary')+'.createDashboardExtensionBoundary({index:fsCreateExtensionIndex({registry,contributions}),readEpoch,createElement,handlers,isCurrent:()=>false}),createDormantExtensions:({registry,contributions,readEpoch,handlers,manager,readPlan})=>{\n'+
   ' const index=fsCreateExtensionIndex({registry,contributions});\n'+
   ' const invoker='+alias('module-extension-invoker')+'.createExtensionInvoker({index,readEpoch,handlers});\n'+
   ' const coordinator='+alias('module-extension-coordinator')+'.createExtensionCoordinator({index,readEpoch,handlers});\n'+
