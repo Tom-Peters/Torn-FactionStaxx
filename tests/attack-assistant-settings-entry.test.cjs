@@ -71,3 +71,34 @@ test('settings diagnostics render from existing subscriptions and retire on perm
  state={...scope,permitted:false};refresh();assert.equal(root.children.length,0);assert.equal(disposed,1);
  entry.dispose();
 });
+
+const {createAttackDiagnosticReaders}=require('../development/attack-assistant/settings-entry.cjs');
+function readerFixture(){
+ const {scope,diagnostics}=diagnosticFixture();
+ let current={...scope,auth:'fixture-auth',deviceScope:'tab-a'},choice={permitted:true,shareReceipts:true,sharingRevision:1,sharingEnabledAt:1000},count=3,reads=0,hook=()=>{};
+ const readers=createAttackDiagnosticReaders({readScope:()=>current,owner:{diagnosticSnapshot:()=>diagnostics},consent:{snapshot:()=>({...choice})},journal:{count(actor,device){assert.equal(actor,1);assert.equal(device,'tab-a');reads++;hook();return count;}}});
+ return {readers,diagnostics,reads:()=>reads,set:x=>current={...current,...x},choice:x=>choice={...choice,...x},count:x=>count=x,hook:f=>hook=f};
+}
+test('diagnostic binding consumes existing scoped snapshots only',()=>{
+ const x=readerFixture();assert.deepEqual(x.readers.readDiagnostics(),x.diagnostics);
+ assert.deepEqual(x.readers.readSyncStatus(),{actorId:1,epoch:'1',shareReceipts:true,pendingReceipts:3});
+ assert.equal(x.reads(),1);x.count(0);assert.equal(x.readers.readSyncStatus().pendingReceipts,0);
+});
+test('receipt sharing off does not read the private journal',()=>{
+ const x=readerFixture();x.choice({shareReceipts:false});
+ assert.deepEqual(x.readers.readSyncStatus(),{actorId:1,epoch:'1',shareReceipts:false,pendingReceipts:null});
+ assert.equal(x.reads(),0);
+});
+test('account epoch change denies old runtime diagnostics',()=>{
+ const x=readerFixture();x.set({epoch:'2'});assert.equal(x.readers.readDiagnostics(),null);
+ x.set({permitted:false});assert.equal(x.readers.readSyncStatus(),null);assert.equal(x.reads(),0);
+});
+test('authority or consent changes during journal read hide count',()=>{
+ for(const update of [x=>x.set({auth:'other'}),x=>x.set({actorId:2}),x=>x.choice({sharingRevision:2}),x=>x.choice({shareReceipts:false})]){
+  const x=readerFixture();x.hook(()=>update(x));assert.equal(x.readers.readSyncStatus(),null);
+ }
+});
+test('missing or invalid receipt count remains unknown',()=>{
+ const x=readerFixture();for(const n of [null,-1,101,NaN]){x.count(n);assert.equal(x.readers.readSyncStatus().pendingReceipts,null);}
+ x.choice({sharingRevision:0});assert.equal(x.readers.readSyncStatus(),null);
+});
