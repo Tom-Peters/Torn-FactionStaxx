@@ -119,3 +119,5 @@ require('./module-activation-executor.test.cjs');
 require('./module-preference-policy.test.cjs');
 
 require('./account-preference-sync.test.cjs');
+
+require('./module-settings-view-model.test.cjs');
