@@ -3,8 +3,8 @@ const {createPilotAdmission}=require('./server-pilot-admission.cjs');
 // Transport-facing bridge. Only an actual authenticated /me dispatch may
 // begin a ticket; cache hits, joined promises and restored snapshots must
 // never enter this path. No request, timer, storage or DOM ownership here.
-function createPilotAdmissionLifecycle({readState,now,elapsedNow,maxAge}){
- const admission=createPilotAdmission({readState,now,elapsedNow,maxAge});
+function createPilotAdmissionLifecycle({readState,now,elapsedNow,maxAge,retainDuringRefresh}){
+ const admission=createPilotAdmission({readState,now,elapsedNow,maxAge,retainDuringRefresh});
  let current=null;
  function transition(){
   current=null;

@@ -131,7 +131,7 @@ function fsModulePilotTransportBegin(route,method,auth){
   if(!fsModulePilotTransportOwner){
    fsModulePilotTransportOwner=fsCreateSharedModuleFactories().createCoordinated({
     readState:()=>({identity,verified,session,connectionEpoch,connectionConsent:!!identity?.id&&consentFor(identity.id),...fsModulePilotConsentState()}),
-    request:v3Request,now:Date.now,elapsedNow:()=>performance.now(),
+    request:v3Request,now:Date.now,elapsedNow:()=>performance.now(),retainDuringRefresh:true,
     setTimer:(fn,delay)=>setTimeout(fn,delay),clearTimer:handle=>clearTimeout(handle),
     platform:{window,document},resolveHost:()=>fsCreateSharedModuleFactories().resolveTrainingHost({platform:{window,document},resolveAnchor:statusBarAnchor}),
     isGymForeground:()=>!document.hidden&&document.hasFocus()&&location.pathname==='/gym.php'&&statusBarAllowed()&&['training','peace'].includes(verified?.war?.phase)&&!warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now()),
