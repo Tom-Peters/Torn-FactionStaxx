@@ -59,6 +59,7 @@ const regions=Object.freeze([
  Object.freeze({"name":"Private module preference pilot factory","file":"src/features/settings/module-pilot-runtime.js","begin":"// BEGIN SETTINGS MODULE PILOT RUNTIME\n","end":"\n// END SETTINGS MODULE PILOT RUNTIME"}),
  Object.freeze({"name":"Module preference pilot Settings lifecycle","file":"src/features/settings/module-pilot-lifecycle.js","begin":"// BEGIN SETTINGS MODULE PILOT LIFECYCLE\n","end":"\n// END SETTINGS MODULE PILOT LIFECYCLE"}),
  Object.freeze({"name":"Native gym summary and reading service","file":"src/features/training/gym-summary.js","begin":"// BEGIN TRAINING GYM SUMMARY\n","end":"\n// END TRAINING GYM SUMMARY"}),
+ Object.freeze({"name":"Private browser integration engine factory","file":"src/core/registry/integration-runtime.js","begin":"// BEGIN CORE INTEGRATION ENGINE RUNTIME\n","end":"\n// END CORE INTEGRATION ENGINE RUNTIME"}),
  Object.freeze({"name":"Read-only runtime module registry","file":"src/core/registry/runtime-registry.js","begin":"// BEGIN CORE RUNTIME MODULE REGISTRY\n","end":"\n// END CORE RUNTIME MODULE REGISTRY"})
 ]);
 
@@ -89,6 +90,32 @@ function renderModulePilotRuntime(read){
   '  mount:host=>'+aliases.get('module-settings-controls')+'.mountModuleSettingsControls(host,settings.controller),\n'+
   '  bindGymSummary:()=>fsBindGymSummaryPreference(settings.presentationPreference)});\n}\n';
  return result.replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+}
+
+// Static browser integration factory; dependency graph is intentionally explicit.
+const integrationSources=Object.freeze(['module-resource-scope','module-owned-resources','torn-page-context','torn-context-manager','torn-navigation-observer','contextual-mount-policy','shared-service-policy','module-lifecycle-fixture','module-activation-executor','context-activation-coordinator','browser-activation-boundary']);
+function renderIntegrationRuntime(read){
+ const aliases=new Map(),parts=[];
+ for(const name of integrationSources){
+  const source=read('development/'+name+'.cjs');
+  if(typeof source!=='string'||!source.endsWith('\n'))throw Error('Missing integration source: '+name);
+  let body=source.replace(/require\('\.\/([a-z-]+)\.cjs'\)/g,(_,dep)=>{
+   if(!aliases.has(dep))throw Error('Unexpected integration dependency: '+dep);
+   return aliases.get(dep);
+  });
+  const exports=/^module\.exports=(\{[A-Za-z0-9_, ]+\});\n$/m;
+  if(!exports.test(body))throw Error('Invalid integration exports: '+name);
+  body=body.replace(exports,'return $1;\n');
+  if(/\brequire\s*\(|\bmodule\.exports\b|\bexports\./.test(body))throw Error('Unsupported integration source: '+name);
+  const alias='part'+parts.length;
+  aliases.set(name,alias);
+  parts.push(' const '+alias+'=(()=>{\n'+body+' })();\n');
+ }
+ const result='// Generated from tested integration components; no automatic activation.\n'+
+  'function fsCreateBrowserActivationBoundary(dependencies){\n'+parts.join('')+
+  ' return '+aliases.get('browser-activation-boundary')+'.createBrowserActivationBoundary(dependencies);\n}\n';
+ if(/[^\x00-\x7f]/.test(result))throw Error('Non-ASCII integration source');
+ return result;
 }
 
 const {syncCatalog,CATALOG_BEGIN,CATALOG_END}=require('./module-registry.cjs');
@@ -122,12 +149,18 @@ if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-pi
  const root=path.resolve(__dirname,'..'),target=path.join(root,'src/features/settings/module-pilot-runtime.js');
  const generated=renderModulePilotRuntime(p=>fs.readFileSync(path.join(root,p),'utf8'));
  new vm.Script(generated);fs.writeFileSync(target,generated);
+}else if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-integration'){
+ const root=path.resolve(__dirname,'..'),target=path.join(root,'src/core/registry/integration-runtime.js');
+ const generated=renderIntegrationRuntime(p=>fs.readFileSync(path.join(root,p),'utf8'));
+ new vm.Script(generated);fs.writeFileSync(target,generated);
 }else if(require.main===module){
  const root=path.resolve(__dirname,'..'),pilotFile=path.join(root,'src/features/settings/module-pilot-runtime.js');
  const generated=renderModulePilotRuntime(p=>fs.readFileSync(path.join(root,p),'utf8'));
  if(fs.readFileSync(pilotFile,'utf8')!==generated)throw Error('Module pilot source differs from tested components. Regenerate with node development/sync-feature-sources.cjs --write-pilot then --write.');
+ const integrationFile=path.join(root,'src/core/registry/integration-runtime.js');
+ if(fs.readFileSync(integrationFile,'utf8')!==renderIntegrationRuntime(p=>fs.readFileSync(path.join(root,p),'utf8')))throw Error('Integration source differs from tested components. Regenerate with --write-integration then --write.');
  const report=require('./module-registry.cjs').catalog(root,regions);
  console.log('PASS module catalog: '+report.modules.length+' source groups, '+report.sourceCount+' canonical regions');
  main(process.argv.slice(2),path.resolve(__dirname,'..'),report);
 }
-module.exports={assemble,main,regions,renderModulePilotRuntime};
+module.exports={assemble,main,regions,renderModulePilotRuntime,renderIntegrationRuntime};
