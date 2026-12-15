@@ -115,3 +115,5 @@ require('./contextual-mount-policy.test.cjs');
 require('./shared-service-policy.test.cjs');
 
 require('./module-activation-executor.test.cjs');
+
+require('./module-preference-policy.test.cjs');
