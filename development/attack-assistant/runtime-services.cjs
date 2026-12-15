@@ -2,7 +2,7 @@
 // Candidate adapter for existing authenticated v3Request; no shell registration.
 function createAttackRuntimeServices({readState,request,policy,clock=Date.now,onChange=()=>{}}={}){
  if([readState,request,clock].some(f=>typeof f!=='function')||typeof policy?.record!=='function')throw TypeError('Runtime services required');
- let owner=null,generation=0,records={},pending=new Map(),closed=false;
+ let owner=null,generation=0,records={},failures={},pending=new Map(),closed=false;
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const routes=Object.freeze({'attack-preferences':['GET','PUT'],'attack-war-policy':['GET','PUT'],'attack-receipt-consent':['GET','PUT'],'attack-receipts':['POST'],'attack-discovery':['GET'],'attack-contribution':['GET'],'attack-contribution?scope=all':['GET']});
  const denied=()=>Object.assign(Error('Attack Assistant scope unavailable'),{status:403});
@@ -14,7 +14,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
  const same=(a,b)=>!!a&&!!b&&['actorId','auth','connectionEpoch','consentEpoch','permissions'].every(k=>a[k]===b[k]);
  function current(){
   const s=capture();
-  if(!same(s,owner)){if(s||owner){generation++;records={};pending.clear();}owner=s;}
+  if(!same(s,owner)){if(s||owner){generation++;records={};failures={};pending.clear();}owner=s;}
   if(s){if(records.policy?.warId!==s.warId)delete records.policy;if(records.seeds?.warId!==s.warId)delete records.seeds;if(records.contribution?.warId!==s.warId)delete records.contribution;}
   return s?{...s,epoch:String(generation)}:null;
  }
@@ -33,7 +33,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
   const s=current();if(!s||!s.foreground)return false;
   const route={preferences:'attack-preferences',policy:'attack-war-policy',seeds:'attack-discovery',contribution:'attack-contribution'}[kind];
   if(!route||pending.has(kind))return false;
-  const op={};pending.set(kind,op);
+  const op={warId:kind==='preferences'?null:s.warId};pending.set(kind,op);delete failures[kind];
   try{
    const raw=await guardedRequest(route,'GET',s.auth,null),latest=current();
    if(!latest||latest.epoch!==s.epoch||pending.get(kind)!==op)return false;
@@ -51,14 +51,24 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
     records.contribution={...raw,at:Math.min(s.now,raw.at)};
    }
    return true;
-  }catch{if(pending.get(kind)===op)delete records[kind];return false;}
+  }catch(e){if(pending.get(kind)===op){delete records[kind];failures[kind]={warId:op.warId,status:[401,403].includes(e?.status)?'access-required':[404,503].includes(e?.status)?'unavailable':'failed'};}return false;}
   finally{if(pending.get(kind)===op){pending.delete(kind);notify();}}
  }
  function snapshot(){
   const s=current();if(!s)return null;
   const pref=records.preferences,p=records.policy,seed=records.seeds,report=records.contribution;
-  return {actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,preferenceRecord:pref&&fresh(pref.at,s.now,300000)?pref.record:null,leadership:p?.policy&&fresh(p.at,s.now,90000)&&fresh(s.warAt,s.now,600000)?{verified:true,warId:p.warId,at:Math.min(p.at,s.warAt),...p.policy}:null,historicalSeeds:seed&&fresh(seed.at,s.now,300000)?seed:null,contribution:report&&fresh(report.at,s.now,90000)?report:null};
+  const diagnostic=(kind,entry,age,usable=true)=>{
+   const warId=kind==='preferences'?null:s.warId,op=pending.get(kind),failure=failures[kind];
+   if(kind!=='preferences'&&!warId)return {status:'not-applicable',ageMs:null};
+   if(op?.warId===warId)return {status:'loading',ageMs:null};
+   if(failure?.warId===warId)return {status:failure.status,ageMs:null};
+   if(!entry)return {status:'not-loaded',ageMs:null};
+   const ageMs=Number.isSafeInteger(entry.at)&&entry.at>0&&entry.at<=s.now?s.now-entry.at:null;
+   return {status:!fresh(entry.at,s.now,age)||!usable?'stale':'ready',ageMs};
+  };
+  const diagnostics={actorId:s.actorId,epoch:s.epoch,at:s.now,sources:{preferences:diagnostic('preferences',pref,300000),policy:diagnostic('policy',p,90000,fresh(s.warAt,s.now,600000)),seeds:diagnostic('seeds',seed,300000),contribution:diagnostic('contribution',report,90000)}};
+  return {actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,diagnostics,preferenceRecord:pref&&fresh(pref.at,s.now,300000)?pref.record:null,leadership:p?.policy&&fresh(p.at,s.now,90000)&&fresh(s.warAt,s.now,600000)?{verified:true,warId:p.warId,at:Math.min(p.at,s.warAt),...p.policy}:null,historicalSeeds:seed&&fresh(seed.at,s.now,300000)?seed:null,contribution:report&&fresh(report.at,s.now,90000)?report:null};
  }
- return {current,request:guardedRequest,load,snapshot,invalidate(){records={};pending.clear();generation++;notify();},dispose(){closed=true;owner=null;records={};pending.clear();}};
+ return {current,request:guardedRequest,load,snapshot,invalidate(){records={};failures={};pending.clear();generation++;notify();},dispose(){closed=true;owner=null;records={};failures={};pending.clear();}};
 }
 module.exports={createAttackRuntimeServices};

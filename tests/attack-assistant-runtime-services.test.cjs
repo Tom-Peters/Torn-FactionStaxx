@@ -9,6 +9,12 @@ async function fixtures(factory,check){
   return {service,calls,set:v=>s={...s,...v},war:v=>s={...s,verified:{...s.verified,war:v}},advance:ms=>time+=ms,hook:f=>hook=f};
  }
  const cases=[
+ ['diagnostics initially distinguish not loaded without a request',()=>{const x=setup();return x.service.snapshot().diagnostics.sources.preferences.status==='not-loaded'&&x.calls.length===0}],
+ ['diagnostics preserve original record age then mark stale',async()=>{const x=setup();await x.service.load('policy');x.advance(5000);const a=x.service.snapshot().diagnostics.sources.policy;x.advance(85001);const b=x.service.snapshot().diagnostics.sources.policy;return a.status==='ready'&&a.ageMs===5000&&b.status==='stale'&&b.ageMs===90001}],
+ ['diagnostics distinguish load failures and hide raw error',async()=>{const x=setup();for(const [status,expected] of [[403,'access-required'],[503,'unavailable'],[500,'failed']]){x.hook(()=>{throw Object.assign(Error('secret token'),{status})});await x.service.load('preferences');const d=x.service.snapshot().diagnostics;if(d.sources.preferences.status!==expected||JSON.stringify(d).includes('secret'))return false;}return true}],
+ ['diagnostics show pending without duplicate request',async()=>{const x=setup();let done;x.hook(()=>new Promise(r=>done=r));const p=x.service.load('preferences');const a=x.service.snapshot().diagnostics.sources.preferences;const again=await x.service.load('preferences');done();await p;return a.status==='loading'&&!again&&x.calls.length===1&&x.service.snapshot().diagnostics.sources.preferences.status==='ready'}],
+ ['diagnostic failure scoped to old war',async()=>{const x=setup();x.hook(()=>{throw Error('offline')});await x.service.load('policy');x.war({mode:'war',warId:6,observed:now});return x.service.snapshot().diagnostics.sources.policy.status==='not-loaded'}],
+ ['diagnostics cleared on account epoch change',async()=>{const x=setup();await x.service.load('preferences');x.set({connectionEpoch:2});return x.service.snapshot().diagnostics.sources.preferences.status==='not-loaded'}],
  ['construction inert',()=>setup().calls.length===0],
  ['verified pilot only',()=>{const x=setup();x.set({pilotEnabled:false});return x.service.current()===null}],
  ['connection consent required',()=>{const x=setup();x.set({connectionConsent:false});return x.service.current()===null}],
