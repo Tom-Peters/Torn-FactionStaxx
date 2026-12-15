@@ -9,7 +9,8 @@
   "capabilities": [],
   "extensions": [],
   "sources": [
-    "src/features/attack-assistant/runtime.js"
+    "src/features/attack-assistant/runtime.js",
+    "src/features/attack-assistant/transport.js"
   ],
   "required": [
     {

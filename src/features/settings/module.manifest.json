@@ -31,6 +31,11 @@
     "src/features/settings/privacy-preferences.js",
     "src/features/settings/section-containers.js"
   ],
-  "required": [],
+  "required": [
+    {
+      "id": "core.registry",
+      "version": "0.1.0"
+    }
+  ],
   "optional": []
 }
