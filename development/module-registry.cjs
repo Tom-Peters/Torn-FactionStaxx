@@ -67,9 +67,18 @@ function catalog(root,regions){
  if(!metadata||!runtime||metadata[1]!==runtime[1])throw Error('Module registry: app version markers mismatch');
  return validateCatalog(discover(root),regions.map(r=>r.file),metadata[1],CORE_CONTRACT);
 }
+const CATALOG_BEGIN="// BEGIN GENERATED MODULE CATALOG\n",CATALOG_END="\n// END GENERATED MODULE CATALOG";
+function syncCatalog(bundle,report){
+ if(bundle.split(CATALOG_BEGIN).length!==2||bundle.split(CATALOG_END).length!==2)throw Error('Module registry: expected one generated catalog region');
+ const from=bundle.indexOf(CATALOG_BEGIN)+CATALOG_BEGIN.length,to=bundle.indexOf(CATALOG_END,from);
+ if(to<from)throw Error('Module registry: reversed generated catalog region');
+ const json=JSON.stringify(report);
+ if(/[^\x00-\x7f]/.test(json)||json.includes(CATALOG_BEGIN.trim())||json.includes(CATALOG_END.trim()))throw Error('Module registry: unsafe catalog metadata');
+ return bundle.slice(0,from)+'const fsModuleCatalog='+json+';'+bundle.slice(to);
+}
 if(require.main===module){
  if(process.argv.length!==2)throw Error('Usage: node development/module-registry.cjs');
  const root=path.resolve(__dirname,'..'),{regions}=require('./sync-feature-sources.cjs');
  console.log(JSON.stringify(catalog(root,regions),null,2));
 }
-module.exports={validateCatalog,discover,catalog,CORE_CONTRACT};
+module.exports={validateCatalog,discover,catalog,CORE_CONTRACT,syncCatalog,CATALOG_BEGIN,CATALOG_END};

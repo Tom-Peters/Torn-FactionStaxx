@@ -63,3 +63,36 @@ test('module catalog rejects incompatible contracts, missing required dependenci
  assert.throws(()=>validate([a,{...b,optional:[dep('core.a')]}]),/duplicate dependency/);
  assert.throws(()=>validate([a,{...b,optional:[{id:'core.a',version:'0.2.0'}],required:[]}]),/incompatible dependency/);
 });
+
+const {syncCatalog,CATALOG_BEGIN,CATALOG_END}=require('./module-registry.cjs');
+const vm=require('node:vm');
+test('embedded runtime catalog matches actual manifests and canonical sources',()=>{
+ const root=path.resolve(__dirname,'..'),installed=fs.readFileSync(path.join(root,'FactionStaxx.user.js'),'utf8'),report=catalog(root,regions);
+ assert.equal(syncCatalog(installed,report),installed);
+ assert.equal(assemble(installed,p=>fs.readFileSync(path.join(root,p),'utf8'),report),installed);
+ for(const invalid of [installed.replace(CATALOG_BEGIN,''),installed+CATALOG_BEGIN,installed.replace(CATALOG_END,'')])assert.throws(()=>syncCatalog(invalid,report),/expected one/);
+ assert.throws(()=>syncCatalog(CATALOG_END+CATALOG_BEGIN,report),/reversed/);
+});
+test('runtime registry exposes immutable metadata without activation authority',()=>{
+ const factory=vm.runInNewContext('('+fs.readFileSync(path.resolve(__dirname,'../src/core/registry/runtime-registry.js'),'utf8').trim()+')');
+ const report=validate([a,b]),runtime=factory(report);
+ assert.equal(runtime.get('core.a').version,'0.1.0');
+ assert.equal(runtime.get('missing'),null);assert.equal(runtime.get('__proto__'),null);
+ assert.ok(Object.isFrozen(runtime));assert.ok(Object.isFrozen(runtime.list()));assert.ok(Object.isFrozen(runtime.get('feature.b').required[0]));
+ assert.throws(()=>{runtime.get('feature.b').required[0].version='9.9.9';},TypeError);
+ report.modules[0].version='9.9.9';assert.equal(runtime.get('core.a').version,'0.1.0');
+ assert.deepEqual(Object.keys(runtime).sort(),['get','list','snapshot']);
+});
+test('catalog drift is checked and written with canonical source changes',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'fs-module-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const target=path.join(root,'FactionStaxx.user.js'),report=validate([a,b]);
+ for(const x of regions){const p=path.join(root,x.file);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,reader(x.file));}
+ const original=bundle+'\n'+CATALOG_BEGIN+'const fsModuleCatalog={};'+CATALOG_END+'\n';
+ fs.writeFileSync(target,original);
+ assert.throws(()=>main([],root,report));assert.equal(fs.readFileSync(target,'utf8'),original);
+ main(['--write'],root,report);const written=fs.readFileSync(target,'utf8');assert.equal(written,syncCatalog(original,report));
+ main([],root,report);main(['--write'],root,report);assert.equal(fs.readFileSync(target,'utf8'),written);
+ fs.writeFileSync(path.join(root,r.file),'const invalid=;\n');
+ assert.throws(()=>main(['--write'],root,{...report,appVersion:'0.7.999'}));assert.equal(fs.readFileSync(target,'utf8'),written);
+});

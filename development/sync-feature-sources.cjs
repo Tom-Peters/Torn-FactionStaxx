@@ -55,27 +55,30 @@ const regions=Object.freeze([
  Object.freeze({"name":"Shared workspace view state","file":"src/ui/workspace/view-state.js","begin":"// BEGIN SHARED UI VIEW STATE\n","end":"\n// END SHARED UI VIEW STATE"}),
  Object.freeze({"name":"Shared filter controls","file":"src/ui/workspace/filter-controls.js","begin":"// BEGIN SHARED UI FILTER CONTROLS\n","end":"\n// END SHARED UI FILTER CONTROLS"}),
  Object.freeze({"name":"Shared expandable rows","file":"src/ui/workspace/expandable-rows.js","begin":"// BEGIN SHARED UI EXPANDABLE ROWS\n","end":"\n// END SHARED UI EXPANDABLE ROWS"}),
- Object.freeze({"name":"Shared workspace error","file":"src/ui/workspace/workspace-error.js","begin":"// BEGIN SHARED UI WORKSPACE ERROR\n","end":"\n// END SHARED UI WORKSPACE ERROR"})
+ Object.freeze({"name":"Shared workspace error","file":"src/ui/workspace/workspace-error.js","begin":"// BEGIN SHARED UI WORKSPACE ERROR\n","end":"\n// END SHARED UI WORKSPACE ERROR"}),
+ Object.freeze({"name":"Read-only runtime module registry","file":"src/core/registry/runtime-registry.js","begin":"// BEGIN CORE RUNTIME MODULE REGISTRY\n","end":"\n// END CORE RUNTIME MODULE REGISTRY"})
 ]);
-function assemble(bundle,read){
+const {syncCatalog,CATALOG_BEGIN,CATALOG_END}=require('./module-registry.cjs');
+function assemble(bundle,read,report=null){
  let result=bundle;
  for(const r of regions){
   const content=read(r.file);
   if(typeof content!=='string'||!content.trim()||!/\n$/.test(content)||/[^\x00-\x7f]/.test(content))throw Error('Invalid canonical feature source: '+r.file);
   const body=content.slice(0,-1);
-  if(regions.some(x=>body.includes(x.begin.trim())||body.includes(x.end.trim())))throw Error('Feature source contains region marker: '+r.file);
+  if(body.includes(CATALOG_BEGIN.trim())||body.includes(CATALOG_END.trim())||regions.some(x=>body.includes(x.begin.trim())||body.includes(x.end.trim())))throw Error('Feature source contains region marker: '+r.file);
   if(result.split(r.begin).length!==2||result.split(r.end).length!==2)throw Error('Expected exactly one region: '+r.name);
   const from=result.indexOf(r.begin)+r.begin.length,to=result.indexOf(r.end,from);
   if(to<from)throw Error('Invalid feature region: '+r.name);
   result=result.slice(0,from)+body+result.slice(to);
  }
+ if(report!==null)result=syncCatalog(result,report);
  new vm.Script(result,{filename:'FactionStaxx.user.js'});
  return result;
 }
-function main(args=process.argv.slice(2),root=path.resolve(__dirname,'..')){
+function main(args=process.argv.slice(2),root=path.resolve(__dirname,'..'),report=null){
  if(args.length>1||(args.length===1&&args[0]!=='--write'))throw Error('Usage: node development/sync-feature-sources.cjs [--write]');
  const file=path.join(root,'FactionStaxx.user.js'),original=fs.readFileSync(file,'utf8');
- const next=assemble(original,p=>fs.readFileSync(path.join(root,p),'utf8'));
+ const next=assemble(original,p=>fs.readFileSync(path.join(root,p),'utf8'),report);
  if(next!==original){
   if(args[0]!=='--write')throw Error('Feature source differs from installed bundle. Run node development/sync-feature-sources.cjs --write');
   fs.writeFileSync(file,next);
@@ -85,6 +88,6 @@ function main(args=process.argv.slice(2),root=path.resolve(__dirname,'..')){
 if(require.main===module){
  const report=require('./module-registry.cjs').catalog(path.resolve(__dirname,'..'),regions);
  console.log('PASS module catalog: '+report.modules.length+' source groups, '+report.sourceCount+' canonical regions');
- main();
+ main(process.argv.slice(2),path.resolve(__dirname,'..'),report);
 }
 module.exports={assemble,main,regions};
