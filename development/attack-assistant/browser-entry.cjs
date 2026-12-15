@@ -13,10 +13,13 @@ const {measureProtectedBar}=require('./protected-layout.cjs');
 const {createAttackRuntimeServices}=require('./runtime-services.cjs');
 const {createAttackPreferencePolicy}=require('./preferences.cjs');
 const {createNativeProducerAdapters}=require('./native-producers.cjs');
+const {createNativeEvidenceInput}=require('./native-evidence-buffer.cjs');
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
 function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services}={}){
- const binding=createAttackShellBinding({runtime,document,readInput,readStatusHost,helpers,services,parts});
- return createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
+ const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
+ const binding=createAttackShellBinding({runtime,document,readInput:evidence.read,readStatusHost,helpers,services,parts});
+ const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
+ return Object.freeze({...entry,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,retireNativeEvidence:evidence.close});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
-module.exports={createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput};
+module.exports={createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput};

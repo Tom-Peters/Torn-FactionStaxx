@@ -2902,6 +2902,66 @@ return {createAttackRegistryEntry};
  })();
  const part25=(()=>{
 'use strict';
+// Development-only evidence handoff for existing read boundaries.
+// No transport, polling, storage, DOM or gameplay actions.
+const {createNativeProducerAdapters}=part15;
+function createNativeEvidenceBuffer({current}={}){
+ if(typeof current!=='function')throw TypeError('Native evidence scope required');
+ const producer=createNativeProducerAdapters({current});
+ let active=null,issued=new WeakMap(),records=Object.create(null),closed=false;
+ const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.epoch===b.epoch&&a.pageToken===b.pageToken&&a.auth===b.auth&&a.warId===b.warId;
+ function clear(){active=null;issued=new WeakMap();records=Object.create(null);}
+ function scope(){
+  if(closed)return null;
+  let next=null;try{next=producer.capture();}catch{}
+  if(!next){clear();return null;}
+  if(!same(active,next)){clear();active=next;}
+  return next;
+ }
+ function capture(){
+  const s=scope();if(!s)return null;
+  const ticket=Object.freeze({});issued.set(ticket,s);return ticket;
+ }
+ const methods={energy:'energy',chain:'apiChain',history:'personalHistory'};
+ function record(kind,ticket,input){
+  const s=scope(),original=issued.get(ticket);
+  if(!s||!same(s,original)||!Object.hasOwn(methods,kind))return false;
+  let value;try{value=producer[methods[kind]](original,input);}catch{return false;}
+  if(!value||!same(s,scope()))return false;
+  const prior=records[kind];
+  if(prior&&value.at<=prior.at)return false;
+  records[kind]=value;return true;
+ }
+ function snapshot(){
+  if(!scope())return {};
+  // Producer output is normalized plain data. Never return credentials,
+  // capture tickets, mutable internal references or render timestamps.
+  return JSON.parse(JSON.stringify(records));
+ }
+ return Object.freeze({capture,record,snapshot,transition:clear,close(){closed=true;clear();}});
+}
+
+// The admitted browser candidate owns this handoff. Only captured producer
+// evidence may supply energy, chain or personal history to its projection.
+function createNativeEvidenceInput({runtime,isAdmitted,readInput}={}){
+ if([runtime?.current,isAdmitted,readInput].some(f=>typeof f!=='function'))throw TypeError('Native evidence input dependencies required');
+ const current=()=>{try{return isAdmitted()===true?runtime.current():null;}catch{return null;}};
+ const buffer=createNativeEvidenceBuffer({current});
+ const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.epoch===b.epoch&&a.pageToken===b.pageToken&&a.auth===b.auth&&a.warId===b.warId&&b.foreground===true;
+ function read(s){
+  if(!same(s,current())){buffer.snapshot();return null;}
+  const raw=readInput(s);
+  const evidence=buffer.snapshot();
+  if(!raw||!same(s,current()))return null;
+  const {energy,chain,history,...other}=raw.sources||{};
+  return {...raw,sources:{...other,...evidence}};
+ }
+ return Object.freeze({read,capture:buffer.capture,record:buffer.record,transition:buffer.transition,close:buffer.close});
+}
+return {createNativeEvidenceBuffer,createNativeEvidenceInput};
+ })();
+ const part26=(()=>{
+'use strict';
 // Browser composition root. Construction alone does not register or activate.
 const {createAttackShellBinding}=part23;
 const {createAttackRegistryEntry}=part24;
@@ -2916,15 +2976,18 @@ const {measureProtectedBar}=part17;
 const {createAttackRuntimeServices}=part16;
 const {createAttackPreferencePolicy}=part4;
 const {createNativeProducerAdapters}=part15;
+const {createNativeEvidenceInput}=part25;
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
 function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services}={}){
- const binding=createAttackShellBinding({runtime,document,readInput,readStatusHost,helpers,services,parts});
- return createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
+ const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
+ const binding=createAttackShellBinding({runtime,document,readInput:evidence.read,readStatusHost,helpers,services,parts});
+ const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
+ return Object.freeze({...entry,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,retireNativeEvidence:evidence.close});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
-return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput};
+return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput};
  })();
- return Object.freeze(part25);
+ return Object.freeze(part26);
 }
 // END ATTACK ASSISTANT RUNTIME
 // BEGIN ATTACK ASSISTANT TRANSPORT

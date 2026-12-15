@@ -37,4 +37,22 @@ function createNativeEvidenceBuffer({current}={}){
  }
  return Object.freeze({capture,record,snapshot,transition:clear,close(){closed=true;clear();}});
 }
-module.exports={createNativeEvidenceBuffer};
+
+// The admitted browser candidate owns this handoff. Only captured producer
+// evidence may supply energy, chain or personal history to its projection.
+function createNativeEvidenceInput({runtime,isAdmitted,readInput}={}){
+ if([runtime?.current,isAdmitted,readInput].some(f=>typeof f!=='function'))throw TypeError('Native evidence input dependencies required');
+ const current=()=>{try{return isAdmitted()===true?runtime.current():null;}catch{return null;}};
+ const buffer=createNativeEvidenceBuffer({current});
+ const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.epoch===b.epoch&&a.pageToken===b.pageToken&&a.auth===b.auth&&a.warId===b.warId&&b.foreground===true;
+ function read(s){
+  if(!same(s,current())){buffer.snapshot();return null;}
+  const raw=readInput(s);
+  const evidence=buffer.snapshot();
+  if(!raw||!same(s,current()))return null;
+  const {energy,chain,history,...other}=raw.sources||{};
+  return {...raw,sources:{...other,...evidence}};
+ }
+ return Object.freeze({read,capture:buffer.capture,record:buffer.record,transition:buffer.transition,close:buffer.close});
+}
+module.exports={createNativeEvidenceBuffer,createNativeEvidenceInput};

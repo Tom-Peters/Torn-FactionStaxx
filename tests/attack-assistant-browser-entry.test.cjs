@@ -10,3 +10,26 @@ test('browser factory creation does not need browser globals or transport',()=>{
 test('invalid dependency fails generation',()=>{assert.throws(()=>renderAttackRuntime(p=>p.endsWith('/controller.cjs')?read(p).replace("'use strict';","'use strict';\nrequire('./missing.cjs');"):read(p)),/Unexpected attack dependency/)});
 test('candidate construction and callbacks remain inert before activation',async()=>{for(const api of [direct,factory()]){const entry=api.createAttackBrowserCandidate({manager:{snapshot:()=>({contexts:[],foreground:true}),subscribe:()=>()=>{}},isAdmitted:()=>false,isHostAvailable:()=>{throw Error('unexpected host read')},runtime:{current:()=>null,snapshot:()=>null},document:{},readInput:()=>{throw Error('unexpected data read')},readStatusHost:()=>{throw Error('unexpected host read')}});assert.equal(entry.adapter.id,'feature.attack-assistant');assert.equal(entry.readPlan().mounts[0].permitted,false);assert.equal(await entry.onShellTick(),false);assert.equal(entry.onNativeRefresh(),false)}});
 test('runtime projection parity for missing authority',()=>{assert.equal(direct.projectRuntimeInput({},{}),null);assert.equal(factory().projectRuntimeInput({},{}),null)});
+
+test('native input uses only captured observations and clears on authority loss',()=>{
+ for(const api of [direct,factory()]){
+  let admitted=true;
+  const s={actorId:1,epoch:'1',pageToken:'p1',auth:'fixture',warId:5,foreground:true,now:2000000000000};
+  let reads=0;
+  const input=api.createNativeEvidenceInput({runtime:{current:()=>s},isAdmitted:()=>admitted,readInput:()=>{reads++;return {sources:{energy:{value:{current:999}},chain:{invented:true},history:{invented:true},friendly:{marker:1}}}}});
+  let result=input.read({...s});
+  assert.equal(result.sources.energy,undefined);assert.equal(result.sources.chain,undefined);assert.equal(result.sources.history,undefined);assert.equal(result.sources.friendly.marker,1);
+  const ticket=input.capture();assert.equal(input.record('energy',ticket,{at:s.now,source:'native-energy',value:{current:125}}),true);
+  const at=s.now;s.now+=100;result=input.read({...s});assert.equal(result.sources.energy.value.current,125);assert.equal(result.sources.energy.at,at);
+  admitted=false;assert.equal(input.read({...s}),null);assert.equal(reads,2);
+  admitted=true;assert.equal(input.record('energy',ticket,{at:s.now,source:'native-energy',value:{current:50}}),false);
+  assert.equal(input.read({...s}).sources.energy,undefined);
+  input.close();assert.equal(input.capture(),null);
+ }
+});
+test('candidate evidence hooks remain dormant without admission',()=>{
+ for(const api of [direct,factory()]){
+  const entry=api.createAttackBrowserCandidate({manager:{snapshot:()=>({contexts:[],foreground:true}),subscribe:()=>()=>{}},isAdmitted:()=>false,isHostAvailable:()=>false,runtime:{current:()=>{throw Error('unexpected runtime read')},snapshot:()=>null},document:{},readInput:()=>{throw Error('unexpected read')},readStatusHost:()=>null});
+  assert.equal(entry.captureNativeEvidence(),null);assert.equal(entry.recordNativeEvidence('energy',{},{}),false);entry.retireNativeEvidence();assert.equal(entry.captureNativeEvidence(),null);
+ }
+});
