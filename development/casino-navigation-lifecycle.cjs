@@ -32,23 +32,34 @@ function casinoNavigationScope(state,registry,now){
 }
 function createCasinoNavigationLifecycle({readState,readRegistry,now=Date.now,mountDashboard,mountSettings}={}){
  if(![readState,readRegistry,now,mountDashboard,mountSettings].every(x=>typeof x==='function'))throw Error('Invalid Casino navigation dependencies');
- let active=null,disposed=false;
+ let active=null,cleanup=null,closing=false,disposed=false;
  const capture=()=>disposed?null:casinoNavigationScope(readState(),readRegistry(),now());
  const result=(status)=>Object.freeze({status});
- function close(){
-  const previous=active;active=null;
-  if(!previous)return;
-  try{previous.handle?.dispose();}finally{previous.root.remove();}
+ function safeClose(){
+  if(closing)return false;
+  if(active){cleanup=active;active=null;}
+  if(!cleanup)return true;
+  closing=true;
+  try{
+   // Remove private UI immediately, even if the disposer throws.
+   let ok=true;
+   try{cleanup.root.remove();}catch{ok=false;}
+   if(!cleanup.released){
+    try{if(cleanup.handle.dispose()!==undefined)ok=false;else cleanup.released=true;}catch{ok=false;}
+   }
+   if(ok&&cleanup.released){cleanup=null;return true;}
+   return false;
+  }finally{closing=false;}
  }
- function safeClose(){try{close();return true;}catch{return false;}}
  function model(){
   let admitted=false,context=null;
-  try{admitted=!!capture();context=classifyCasinoCandidate(readState()?.href);}catch{}
+  try{admitted=!cleanup&&!closing&&!!capture();context=classifyCasinoCandidate(readState()?.href);}catch{}
   return Object.freeze({available:admitted,entries:admitted?routes:Object.freeze([]),
    context,contextControlVisible:false});
  }
  function transition(route,host){
   if(disposed)return result('CLOSED');
+  if(closing)return result('FAILED');
   let key;try{key=capture();}catch{}
   const r=canonicalRoute(route);
   if(!key||!r||!host?.ownerDocument||typeof host.appendChild!=='function'){

@@ -27,5 +27,10 @@ test('native factories remain disabled even when caller supplies simulated posit
  assert.equal(admission.model().available,false);
  const withdrawal=f.createWithdrawal({...deps,readState:()=>({...state,privacyTransportEnabled:true}),elapsedNow:()=>1000,request:unexpected,blockPrivateAccess:unexpected});
  assert.equal((await withdrawal.withdraw()).status,'UNAVAILABLE');
- client.dispose();nav.dispose();admission.dispose();withdrawal.dispose();
+ const scope=f.createPrivateScope({...deps,readState:()=>({...state,privacyTransportEnabled:true}),elapsedNow:()=>1000,request:unexpected,readRegistry:()=>({get:()=>({id:'feature.casino',version:'0.1.0'})}),mountDashboard:unexpected,mountSettings:unexpected});
+ assert.equal((await scope.loadConsent()).status,'UNAVAILABLE');
+ assert.equal((await scope.loadPreferences()).status,'UNAVAILABLE');
+ assert.equal((await scope.withdraw()).status,'UNAVAILABLE');
+ assert.equal(scope.model().navigation.available,false);assert.equal(scope.model().privacy.blocked,true);
+ scope.dispose();client.dispose();nav.dispose();admission.dispose();withdrawal.dispose();
 });
