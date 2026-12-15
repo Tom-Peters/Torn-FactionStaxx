@@ -1325,55 +1325,95 @@ const {mountModuleSettingsControls}=part7;
 const {createVerifiedIntegrationSession}=part19;
 const {createTrainingContextRegistration}=part21;
 const {createBrowserActivationBoundary}=part18;
-// Isolated composition: one explicit preference opt-in, one admitted resource
-// generation, one Settings view and one existing native integration owner.
-function createPilotSettingsIntegration({lifecycle,readState,request,now=Date.now,platform,resolveHost,isGymForeground,readSummary,subscribeSummary}){
+// One consent generation owns the controller, gym preference binding and
+// contextual session. Opening/closing Settings only owns its view.
+function createPilotSettingsIntegration({lifecycle,readState,request,now=Date.now,platform,resolveHost,isGymForeground,readSummary,subscribeSummary,bindGymSummary=null,onPreferenceChange=()=>{}}){
  let entry=null;
  function attach(host){
-  if(entry)return entry.scope.isCurrent()?entry.publicView:null;
-  if(readState()?.preferenceConsent!==true)return null;
+  if(entry){
+   if(!entry.current())return null;
+   return entry.mount(host)?entry.publicView:null;
+  }
+  const initial=readState();
+  if(initial?.preferenceConsent!==true||!Number.isSafeInteger(initial.consentEpoch)||initial.consentEpoch<0)return null;
   const scope=lifecycle.acquireScope();
   if(!scope)return null;
+  const consentEpoch=initial.consentEpoch;
+  function current(){
+   if(!scope.isCurrent())return false;
+   try{
+    const s=readState();
+    if(s?.preferenceConsent===true&&s.consentEpoch===consentEpoch)return true;
+   }catch{}
+   lifecycle.transition();return false;
+  }
   const guardedState=()=>{
-   const s=readState(),id=scope.isCurrent()?lifecycle.approvedPlayer():null;
+   const s=readState(),id=current()?lifecycle.approvedPlayer():null;
    return {...s,pilotEnabled:id!==null,pilotPlayerId:id,preferenceConsent:id!==null&&s?.preferenceConsent===true};
   };
   const settings=createPilotSettings({readState:guardedState,request,now});
-  const admitted=()=>guardedState().preferenceConsent===true;
+  const admitted=()=>current();
+  const preference=()=>current()?settings.presentationPreference():null;
   const registration=createTrainingContextRegistration({
-   isAdmitted:admitted,readPreference:settings.presentationPreference,isGymForeground,resolveHost,readSummary,subscribeSummary
+   isAdmitted:admitted,readPreference:preference,isGymForeground,resolveHost,readSummary,subscribeSummary
   });
   const session=createVerifiedIntegrationSession({readState:guardedState,now,createBoundary:({admitted})=>createBrowserActivationBoundary({platform,admitted,...registration})});
-  const e={scope,view:null,closing:null,publicView:null};entry=e;
+  const e={scope,current,view:null,host:null,unbind:null,closing:null,publicView:null,mount:null};entry=e;
   function signalClose(){
    if(!e.closing)e.closing=Promise.resolve(session.close()).catch(()=>({status:'CLEANUP_FAILED'}));
   }
-  function removeView(){if(e.view){e.view.dispose();e.view=null;}}
+  function removeView(){if(e.view){e.view.dispose();e.view=null;e.host=null;}}
+  function removeBinding(){if(e.unbind){e.unbind();e.unbind=null;}}
+  function notify(){try{onPreferenceChange();}catch{}}
   function abort(){
    try{removeView();}catch{/* resource cleanup retries */}
+   try{removeBinding();}catch{/* resource cleanup retries */}
    try{signalClose();}catch{/* resource cleanup retries */}
+   notify();
   }
-  // Disposal order: view first, then integration owner, then release entry.
   scope.own(()=>{if(entry===e)entry=null;});
   scope.own(async()=>{
    try{signalClose();const result=await e.closing;if(result.status!=='CLOSED')throw Error('Integration cleanup failed');}
    finally{e.closing=null;}
   });
+  scope.own(removeBinding);
   scope.own(removeView);
   scope.own(()=>scope.signal.removeEventListener('abort',abort));
   scope.signal.addEventListener('abort',abort,{once:true});
   const refresh=()=>{
-   if(!scope.isCurrent()||!admitted())return Promise.resolve({status:'UNAVAILABLE'});
+   if(!current())return Promise.resolve({status:'UNAVAILABLE'});
    return session.refresh();
   };
+  function changed(){
+   if(!current())return;
+   void refresh().catch(()=>{});
+   notify();
+  }
+  e.mount=host=>{
+   if(!current())return false;
+   try{
+    if(e.view&&e.host===host){e.view.refresh();return true;}
+    removeView();
+    e.view=mountModuleSettingsControls(host,settings.controller,changed);e.host=host;
+    return true;
+   }catch{lifecycle.transition();return false;}
+  };
+  e.publicView=Object.freeze({refresh,preference,detach:()=>{
+   if(!current())return false;
+   try{removeView();return true;}catch{lifecycle.transition();return false;}
+  }});
   try{
-   e.view=mountModuleSettingsControls(host,settings.controller,()=>{if(scope.isCurrent())void refresh().catch(()=>{});});
-   e.publicView=Object.freeze({refresh,preference:()=>scope.isCurrent()?settings.presentationPreference():null});
+   if(bindGymSummary!==null){
+    const release=bindGymSummary(preference);
+    if(typeof release!=='function')throw Error('Gym preference release required');
+    e.unbind=release;
+    if(!current()){removeBinding();return null;}
+   }
+   if(!e.mount(host))return null;
    return e.publicView;
   }catch{lifecycle.transition();return null;}
  }
- // Explicit opt-out or authority transition retires the whole generation;
- // a new grant and explicit opt-in are required for another attachment.
+ // Explicit opt-out retires the whole consent/authority generation.
  function retire(){lifecycle.transition();return lifecycle.whenSettled();}
  return Object.freeze({attach,retire});
 }

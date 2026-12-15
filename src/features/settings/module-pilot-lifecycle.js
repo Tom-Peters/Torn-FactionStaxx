@@ -54,7 +54,11 @@ function fsModulePilotTransportBegin(route,method,auth){
    fsModulePilotTransportOwner=fsCreateSharedModuleFactories().createCoordinated({
     readState:()=>({identity,verified,session,connectionEpoch,connectionConsent:!!identity?.id&&consentFor(identity.id),preferenceConsent:false,consentEpoch:0}),
     request:v3Request,now:Date.now,elapsedNow:()=>performance.now(),
-    setTimer:(fn,delay)=>setTimeout(fn,delay),clearTimer:handle=>clearTimeout(handle)
+    setTimer:(fn,delay)=>setTimeout(fn,delay),clearTimer:handle=>clearTimeout(handle),
+    platform:{window,document},resolveHost:()=>fsCreateSharedModuleFactories().resolveTrainingHost({platform:{window,document},resolveAnchor:statusBarAnchor}),
+    isGymForeground:()=>!document.hidden&&document.hasFocus()&&location.pathname==='/gym.php'&&statusBarAllowed()&&['training','peace'].includes(verified?.war?.phase)&&!warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now()),
+    readSummary:(...args)=>fsReadSharedGymSummary(...args),subscribeSummary:fn=>fsSubscribeSharedGymSummary(fn),
+    bindGymSummary:reader=>fsBindGymSummaryPreference(reader),onPreferenceChange:()=>{fsNotifySharedGymSummary();paintStatusBar();}
    });
   }
   const owner=fsModulePilotTransportOwner,ticket=owner.lifecycle.beginDispatch(route,method,auth);
