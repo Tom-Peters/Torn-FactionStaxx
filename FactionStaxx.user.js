@@ -2031,7 +2031,7 @@ return {createDashboardExtensionBoundary};
  const coordinator=part30.createExtensionCoordinator({index,readEpoch,handlers});
  const context=part32.createContextualExtensionRuntime({manager,coordinator,index,readPlan});
  return Object.freeze({index,invoker,context});
- },createBoundary:part18.createBrowserActivationBoundary,createSession:part19.createVerifiedIntegrationSession,createTrainingRegistration:part21.createTrainingContextRegistration,resolveTrainingHost:part22.resolveTrainingContextHost,createSettings:part6.createPilotSettings,mountSettings:part7.mountModuleSettingsControls,createCoordinated:dependencies=>{
+ },createActivationExecutor:part16.createActivationExecutor,createContextActivationCoordinator:part17.createContextActivationCoordinator,createBoundary:part18.createBrowserActivationBoundary,createSession:part19.createVerifiedIntegrationSession,createTrainingRegistration:part21.createTrainingContextRegistration,resolveTrainingHost:part22.resolveTrainingContextHost,createSettings:part6.createPilotSettings,mountSettings:part7.mountModuleSettingsControls,createCoordinated:dependencies=>{
  const lifecycle=part26.createPilotResourceLifecycle(dependencies);
  const integration=part27.createPilotSettingsIntegration({...dependencies,lifecycle});
  return Object.freeze({lifecycle,integration});
