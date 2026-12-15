@@ -1,0 +1,82 @@
+'use strict';
+// Disconnected native DOM renderer; emits explicit intents only.
+function mountAttackBar({document,host,onAction}={}){
+ if(!document?.createElement||!host?.append||typeof onAction!=='function')throw TypeError('Attack bar requires a host and action dispatcher');
+ const root=document.createElement('div');root.className='fs-aa-bar';root.setAttribute('role','group');root.setAttribute('aria-label','Attack Assistant');
+ const group=document.createElement('div');group.className='fs-aa-group';root.append(group);
+ const menu=document.createElement('div');menu.className='fs-aa-menu';menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label','Attack Assistant options');root.append(menu);
+ const paths={swords:'M3 3l14 14 M3 3v5l5-5 M21 3L7 17 M21 3v5l-5-5 M14 14l6 6 M4 20l6-6 M16 20l4-4 M4 16l4 4',hospital:'M12 4v16 M4 12h16',link:'M10 13l4-4 M8 16l-2 2a4 4 0 01-6-6l5-5a4 4 0 016 0 M16 8l2-2a4 4 0 016 6l-5 5a4 4 0 01-6 0',orders:'M5 4h14v17H5z M9 8h6 M9 12h6 M9 16h6',down:'M5 9l7 7 7-7'};
+ function node(tag,cls,parent){const n=document.createElement(tag);n.className=cls;parent.append(n);return n;}
+ function icon(parent,key){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');svg.setAttribute('class','fs-aa-icon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',paths[key]||paths.swords);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);parent.replaceChildren(svg);}
+ function button(parent,cls,label){const n=node('button',cls,parent);n.type='button';n.setAttribute('aria-label',label);return n;}
+ const next=button(group,'fs-aa-next','Next opponent'),nextIcon=node('span','fs-aa-icon-wrap',next),nextText=node('span','fs-aa-text',next),name=node('span','fs-aa-name',nextText),label=node('span','fs-aa-label',nextText),meta=node('span','fs-aa-meta',nextText),order=node('span','fs-aa-order',next);
+ const save=button(group,'fs-aa-save','Chain Save: outside ranked war hit');icon(save,'link');const saveText=node('span','fs-aa-save-label',save);saveText.textContent='Save';
+ const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');
+ const menuNext=button(menu,'fs-aa-menu-action','Next opponent');menuNext.textContent='Next opponent';
+ const menuSave=button(menu,'fs-aa-menu-action','Chain Save: outside ranked war hit');menuSave.textContent='Chain Save';
+ const menuSkip=button(menu,'fs-aa-menu-action','Skip next opponent');menuSkip.textContent='Skip next opponent';
+ const menuSkipSave=button(menu,'fs-aa-menu-action','Skip Chain Save opponent');menuSkipSave.textContent='Skip Chain Save opponent';
+ const modeLabel=node('div','fs-aa-menu-heading',menu);modeLabel.textContent='Attack mode';
+ const modes=['war','chain','mug','overseas','retaliation','manual'];
+ const modeButtons=new Map(modes.map(m=>{const b=button(menu,'fs-aa-mode',m);b.textContent=m[0].toUpperCase()+m.slice(1);return [m,b];}));
+ const settings=button(menu,'fs-aa-menu-action','Attack Assistant settings');settings.textContent='Settings';
+ const note=node('div','fs-aa-menu-note',menu);note.textContent='With appreciation to erebos_styx';
+ let current=null,destroyed=false,opened=false;
+ const positive=v=>Number.isSafeInteger(v)&&v>0;
+ function close(restore=false){opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
+ function toggle(){if(destroyed||root.hidden)return;if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[menuNext,menuSave,menuSkip,...modeButtons.values(),settings].find(b=>!b.hidden&&!b.disabled);first?.focus();}
+ function emit(kind,source){
+  if(destroyed||root.hidden||!current)return;
+  const {actorId,view,presentation,chainSave}=current;
+  if(!positive(actorId))return;
+  const chosen=source==='chain-save'?chainSave:view;
+  if(kind==='open'&&(!(source==='chain-save'?chainSave?.visible===true&&chainSave.canOpen===true:chosen?.canOpen===true&&presentation?.canOpen===true)||!positive(chosen?.targetId)))return;
+  if(kind==='skip'&&(!(source==='chain-save'?chainSave?.visible===true&&positive(chainSave.targetId):chosen?.canSkip===true&&positive(chosen.targetId))))return;
+  close(false);
+  onAction({kind,source,actorId,targetId:chosen.targetId,mode:source==='chain-save'?'chain-save':chosen.queueMode});
+ }
+ next.addEventListener('click',()=>emit('open','next'));
+ save.addEventListener('click',()=>emit('open','chain-save'));
+ drop.addEventListener('click',toggle);
+ menuNext.addEventListener('click',()=>emit('open','next'));
+ menuSave.addEventListener('click',()=>emit('open','chain-save'));
+ menuSkip.addEventListener('click',()=>emit('skip','next'));
+ menuSkipSave.addEventListener('click',()=>emit('skip','chain-save'));
+ for(const [m,b] of modeButtons)b.addEventListener('click',()=>{if(destroyed||root.hidden||!positive(current?.actorId))return;close(true);onAction({kind:'mode',actorId:current.actorId,mode:m});});
+ settings.addEventListener('click',()=>{if(destroyed||root.hidden||!positive(current?.actorId))return;close(true);onAction({kind:'settings',actorId:current.actorId});});
+ const key=e=>{if(e.key==='Escape'&&opened){e.preventDefault();e.stopPropagation();close(true);}};
+ const outside=e=>{if(opened&&!root.contains(e.target))close(false);};
+ root.addEventListener('keydown',key);document.addEventListener('pointerdown',outside,true);
+ function render(model){
+  if(destroyed)return;
+  const previous=current?.actorId;current=model||null;
+  const {actorId,view,presentation:p,chainSave:cs,layout:l}=current||{};
+  root.hidden=!positive(actorId)||p?.visible!==true;
+  if(root.hidden||previous!==actorId)close(false);
+  if(root.hidden)return;
+  const split=l?.placement==='split';next.hidden=!split;save.hidden=!split||l?.inlineSave!==true||cs?.visible!==true;
+  const validNext=positive(view?.targetId)&&view?.canOpen===true&&p.canOpen===true;
+  const validSave=cs?.visible===true&&positive(cs.targetId)&&cs.canOpen===true;
+  next.disabled=menuNext.disabled=!validNext;save.disabled=menuSave.disabled=!validSave;
+  menuNext.hidden=split;menuSave.hidden=cs?.visible!==true;menuSkip.disabled=view?.canSkip!==true||!positive(view?.targetId);menuSkipSave.hidden=cs?.visible!==true;menuSkipSave.disabled=!positive(cs?.targetId);
+  const n=Number.isSafeInteger(p.count)&&p.count>=0?p.count:0;
+  const tone=['war','normal','retaliation'].includes(p.tone)?p.tone:'normal';
+  next.dataset.tone=tone;save.dataset.tone=['red','amber','normal'].includes(cs?.tone)?cs.tone:'normal';
+  icon(nextIcon,p.icon==='hospital'?'hospital':'swords');order.hidden=!p.orderIcon;if(p.orderIcon)icon(order,'orders');
+  const state=view?.state;
+  const text=state==='fighting'?'Fighting':state==='hold'?'Hold':state==='checking'?'Checking':n>0?(tone==='retaliation'?'Retal ':'Next ')+n:'No target';
+  const safeName=typeof p.name==='string'?p.name:'';
+  name.hidden=!(l?.showName===true&&p.showName===true&&safeName);name.textContent=name.hidden?'':safeName;
+  label.textContent=text;meta.textContent=Number.isFinite(p.ff)?'FF '+p.ff.toFixed(2):'FF --';
+  const accessible=[text,p.accessibleName,meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,view?.reason].filter(Boolean).join(', ');
+  next.setAttribute('aria-label',accessible);next.title=accessible;
+  const saveLabel=['Chain Save: outside ranked war hit',Number.isFinite(cs?.ff)?'FF '+cs.ff.toFixed(2):null,cs?.urgent?'Chain time low':null,cs?.reason].filter(Boolean).join(', ');
+  save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=Number.isFinite(cs?.ff)?'Chain Save · FF '+cs.ff.toFixed(2):'Chain Save';
+  menuNext.textContent=text+' · '+meta.textContent;
+  menuNext.setAttribute('aria-label',accessible);
+  for(const [m,b] of modeButtons){const state=p.dropdown?.modes?.find(x=>x.id===m);b.setAttribute('aria-pressed',String(state?.preferred===true));b.dataset.active=String(state?.active===true);b.disabled=!state;}
+ }
+ root.hidden=true;host.append(root);
+ return {root,render,destroy(){if(destroyed)return;destroyed=true;current=null;close(false);document.removeEventListener('pointerdown',outside,true);root.removeEventListener('keydown',key);root.remove();}};
+}
+module.exports={mountAttackBar};
