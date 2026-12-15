@@ -8,7 +8,7 @@ function fixtures(history,reconcile,prepare,check){
  const input={now,actorId,limits,evidence:{actorId,verified:true,at:now,complete:true,records:[win,loss,incoming,draw,interrupt]}};
  const h=x=>history(x);
  const intent={id:'intent-a',actorId,targetId:20,mode:'chain-save',warId:5,openedAt:now-100};
- const link={verified:true,actorId,targetId:20,intentId:'intent-a',attackId:1};
+ const link={verified:true,source:'explicit-combat-id-link',actorId,targetId:20,intentId:'intent-a',attackId:1,warId:5,startedAt:now-50};
  const r={now,actorId,intent,link,history:h(input),waitMs:1000};
  const combat={actorId,verified:true,at:now,state:'active',targetId:20,recent:[{actorId,verified:true,targetId:21,endedAt:now-20}]};
  const q={now,actor,limits,combat,targets:{war:[{id:20,statusAt:now},{id:21,statusAt:now-20},{id:22,statusAt:now}],chain:[{id:20,statusAt:now},{id:23,statusAt:now}]}};
@@ -37,6 +37,11 @@ function fixtures(history,reconcile,prepare,check){
  ['last decisive loss supersedes win',()=>h({...input,evidence:{...input.evidence,records:[win,row(6,1,20,'Lost',now)]}}).history[20].lastResult==='loss'],
  ['interruption does not overwrite decisive outcome',()=>h({...input,evidence:{...input.evidence,records:[win,row(6,1,20,'Escape',now)]}}).history[20].lastResult==='win'],
  ['exact linked intent wins',()=>reconcile(r).state==='win'&&reconcile(r).matchedIntent.mode==='chain-save'],
+ ['URL and unspecified link provenance cannot settle intent',()=>[undefined,'attack-url','target-match'].every(source=>reconcile({...r,link:{...link,source}}).state==='pending')],
+ ['different war or missing war cannot settle linked intent',()=>[undefined,null,6].every(warId=>reconcile({...r,link:{...link,warId}}).state==='pending')],
+ ['combat must start within the intent window and before completion',()=>[undefined,now-101,now-5,now+1].every(startedAt=>reconcile({...r,link:{...link,startedAt}}).state==='pending')],
+ ['chain save requires a real war identity',()=>reconcile({...r,intent:{...intent,warId:null},link:{...link,warId:null}}).state==='unavailable'],
+ ['non-war intent requires an explicit null war link',()=>{const q={...r,intent:{...intent,mode:'chain',warId:null},link:{...link,warId:null}};return reconcile(q).state==='win'&&reconcile({...q,link:{...q.link,warId:5}}).state==='pending'}],
  ['no link no inference',()=>reconcile({...r,link:null}).state==='pending'],
  ['wrong attack link pending',()=>reconcile({...r,link:{...link,attackId:3}}).state==='pending'],
  ['wrong actor link pending',()=>reconcile({...r,link:{...link,actorId:2}}).state==='pending'],
