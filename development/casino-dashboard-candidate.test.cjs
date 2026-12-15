@@ -9,11 +9,14 @@ test('candidate renders canonical browser source, registry and standalone bundle
  const args={read,bundle,manifests:discover(root),appVersion:existing.appVersion,coreContract:CORE_CONTRACT};
  const a=prepareCasinoDashboardCandidate(args),b=prepareCasinoDashboardCandidate(args);
  assert.equal(a.candidate,b.candidate);assert.equal(a.source,renderCasinoDashboardSource());
- assert.equal(a.report.appVersion,existing.appVersion);assert.equal(a.report.sourceCount,existing.sourceCount+1);
+ assert.equal(a.report.appVersion,existing.appVersion);assert.equal(a.report.sourceCount,existing.sourceCount);
+ assert.equal(a.candidate,bundle);
+ assert.equal(a.source,read(region.file));
  assert.ok(a.candidate.includes(region.begin+a.source.slice(0,-1)+region.end));
  assert.equal(a.report.modules.find(m=>m.id==='feature.casino').sources[0],region.file);
  assert.equal(read('FactionStaxx.user.js'),bundle);
- assert.ok(!bundle.includes(region.begin));
+ assert.ok(bundle.includes(region.begin));
+ assert.throws(()=>prepareCasinoDashboardCandidate({...args,read:p=>p===region.file?read(p)+' ':read(p)}),/parity|source/i);
  assert.throws(()=>prepareCasinoDashboardCandidate({...args,bundle:bundle.replace('// END CORE RUNTIME MODULE REGISTRY','// altered')}),/region|anchor/i);
 });
 class Node{
