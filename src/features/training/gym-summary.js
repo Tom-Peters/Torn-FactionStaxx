@@ -1,3 +1,21 @@
+// Private presentation-only preference binding. Until an approved pilot
+// attaches a verified reader, preserve the existing status summary behavior.
+let fsGymSummaryBinding=null,fsGymSummaryPreferenceEpoch=0,fsGymSummaryLastEnabled=true;
+function fsBindGymSummaryPreference(readPreference){
+ if(typeof readPreference!=='function')throw Error('Gym summary preference reader required');
+ const binding={readPreference};
+ fsGymSummaryBinding=binding;fsGymSummaryPreferenceEpoch++;
+ return ()=>{
+  if(fsGymSummaryBinding!==binding)return;
+  fsGymSummaryBinding=null;fsGymSummaryPreferenceEpoch++;
+ };
+}
+function fsGymSummaryEnabled(){
+ let enabled=true;
+ try{enabled=fsGymSummaryBinding?.readPreference()!==false;}catch{}
+ if(enabled!==fsGymSummaryLastEnabled){fsGymSummaryLastEnabled=enabled;fsGymSummaryPreferenceEpoch++;}
+ return enabled;
+}
 const fsGymCatalogKey='factionstaxx-gym-catalog-v1',fsGymActiveKey='factionstaxx-active-gym-v1:';
 let fsGymReading=null,fsGymRequest=null,fsGymAttempt={owner:null,at:0};
 function fsGymCacheRead(key,store){try{return JSON.parse(store.getItem(key)||'null')}catch{return null}}
@@ -20,12 +38,12 @@ function fsGymReadingFor(owner,now){
  return g?.owner===owner&&Number.isFinite(g.at)&&g.at<=now&&now-g.at<600000&&Number.isSafeInteger(g.cost)&&g.cost>0?g:null;
 }
 async function fsRefreshGymReading(now){
- if(!statusBarAllowed()||!verified.permissions.includes('personal')||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||fsOtherActiveEvent(now)||!['training','peace'].includes(verified.war?.phase))return;
- const owner=identity.id,epoch=connectionEpoch,reading=fsGymReadingFor(owner,now),onGym=location.pathname==='/gym.php';
+ if(!statusBarAllowed()||!verified.permissions.includes('personal')||!fsGymSummaryEnabled()||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||fsOtherActiveEvent(now)||!['training','peace'].includes(verified.war?.phase))return;
+ const owner=identity.id,epoch=connectionEpoch,preferenceEpoch=fsGymSummaryPreferenceEpoch,reading=fsGymReadingFor(owner,now),onGym=location.pathname==='/gym.php';
  const interval=onGym?60000:300000;
  if(fsGymRequest||reading&&now-reading.at<interval||fsGymAttempt.owner===owner&&now-fsGymAttempt.at<60000)return;
  fsGymAttempt={owner,at:now};
- const fresh=()=>statusBarAllowed()&&identity?.id===owner&&connectionEpoch===epoch&&verified.permissions.includes('personal');
+ const fresh=()=>statusBarAllowed()&&identity?.id===owner&&connectionEpoch===epoch&&verified.permissions.includes('personal')&&fsGymSummaryEnabled()&&fsGymSummaryPreferenceEpoch===preferenceEpoch;
  const task=(async()=>{
   let catalog=null;try{catalog=fsGymCacheRead(fsGymCatalogKey,localStorage)}catch{}
   if(!catalog||!Number.isFinite(catalog.at)||catalog.at>now||now-catalog.at>=86400000||!Array.isArray(catalog.rows)){
@@ -46,7 +64,7 @@ async function fsRefreshGymReading(now){
  try{await task}catch{}finally{if(fsGymRequest===task)fsGymRequest=null;}
 }
 function fsPaintGymTrains(now,phase){
- const show=['training','peace'].includes(phase)&&verified.permissions.includes('personal');
+ const show=['training','peace'].includes(phase)&&verified.permissions.includes('personal')&&fsGymSummaryEnabled();
  barTrainCell.hidden=!show;barData.classList.toggle('fs-has-trains',show);
  if(!show)return;
  const gym=fsGymReadingFor(identity.id,now),energy=fsWarEnergy(now);
