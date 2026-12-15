@@ -143,3 +143,5 @@ require('./context-activation-coordinator.test.cjs');
 require('./browser-activation-boundary.test.cjs');
 
 require('./browser-integration-runtime.test.cjs');
+
+require('./verified-integration-session.test.cjs');
