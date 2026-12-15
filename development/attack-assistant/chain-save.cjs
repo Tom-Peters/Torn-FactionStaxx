@@ -77,7 +77,7 @@ function chainSaveModel(input,buildPlan){
  const energySafe=actor.energyKnown===true&&fresh(actor.energyAt,limits?.energyMs)&&Number.isFinite(actor.energy)&&actor.energy>=25;
  return result(!fightSafe?'fighting':!energySafe?'not-ready':'ready',{...extra,targetId:first.id,ff:first.ff,count:plan.queue.length,canOpen:fightSafe&&energySafe,reason:!fightSafe?'Fight state unconfirmed or active':!energySafe?'At least 25 energy must be confirmed':null});
 }
-function compactLayout(input){
+function legacyCompactLayout(input){
  const {availablePx,mainMinPx,saveMinPx,dropdownMinPx,gapPx=2,namePx,chainSave}=input||{};
  const valid=[availablePx,mainMinPx,saveMinPx,dropdownMinPx,gapPx].every(v=>Number.isFinite(v)&&v>=0)&&mainMinPx>0&&saveMinPx>0&&dropdownMinPx>0;
  // All dimensions supplied by the real shell after reserving existing controls.
@@ -88,4 +88,11 @@ function compactLayout(input){
  if(save&&availablePx<required)return {...base,placement:'split'};
  return {placement:'split',showName:Number.isFinite(namePx)&&namePx>0&&availablePx-required>=namePx,inlineSave:save,menuSave:save};
 }
+function protectedLayout(input,legacy){
+ if(input?.protected!==true)return legacy(input);
+ const {availablePx,dropdownMinPx,mainMinPx,saveMinPx,gapPx,namePx}=input;
+ if(input.valid!==true||![availablePx,dropdownMinPx,mainMinPx,saveMinPx,gapPx,namePx].every(v=>Number.isFinite(v)&&v>=0)||Math.min(dropdownMinPx,mainMinPx,saveMinPx)<44||availablePx<dropdownMinPx)return {placement:'hidden',showName:false,inlineSave:false,menuSave:false};
+ return legacy(input);
+}
+function compactLayout(input){return protectedLayout(input,legacyCompactLayout);}
 module.exports={chainSaveModel,compactLayout,chainSaveSettings,outsideHitSummary};

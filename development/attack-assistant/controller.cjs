@@ -21,7 +21,7 @@ function createAttackController(d){
   refresh();
  }
  function selected(s,a){
-  const m=model(s);if(!m.presentation.visible)return null;
+  const m=model(s);if(!m.presentation.visible||m.layout?.placement==='hidden')return null;
   if(a.source==='chain-save'){if(a.mode!=='chain-save'||m.chainSave.visible!==true||m.chainSave.targetId!==a.targetId)return null;return {view:{...m.chainSave,queueMode:'chain-save',canSkip:true},warId:s.war?.id??null};}
   if(a.source!=='next'||m.view.queueMode!==a.mode||m.view.targetId!==a.targetId)return null;
   return {view:m.view,warId:s.war?.active===true?s.war.id:null};
@@ -32,7 +32,7 @@ function createAttackController(d){
   let op=null;
   const current=()=>op&&pending===op&&generation===op.generation&&!destroyed&&!op.abort.signal.aborted;
   try{
-   const s=read();if(!s)return false;const m=model(s);if(!m.presentation.visible)return false;
+   const s=read();if(!s)return false;const m=model(s);if(!m.presentation.visible||m.layout?.placement==='hidden')return false;
    if(a.kind==='mode'){if(!m.presentation.dropdown?.modes?.some(x=>x.id===a.mode))return false;saveMode({actorId:a.actorId,mode:a.mode});refresh();return true;}
    if(a.kind==='settings'){openSettings({actorId:a.actorId});return true;}
    if(!id(a.targetId)||!['open','skip'].includes(a.kind))return false;

@@ -13,3 +13,9 @@
 .fs-aa-icon-wrap,.fs-aa-order{display:inline-flex;align-items:center}.fs-aa-icon{width:15px;height:15px;flex:none;display:block}
 .fs-aa-menu{position:absolute;inset-inline-end:0;top:calc(100% + 4px);z-index:5;background:var(--fs-ds-surface,#19191f);border:1px solid var(--fs-ds-border,#3c3945);border-radius:var(--aa-radius);padding:6px;display:grid;gap:3px;min-width:170px;max-width:min(260px,90vw);max-height:60vh;overflow:auto;box-shadow:0 4px 14px #0006}
 .fs-aa-menu button{text-align:left;white-space:normal}.fs-aa-mode[aria-pressed=true]{border-color:var(--fs-ds-accent,#cbbaff)}.fs-aa-mode[data-active=true]{background:#5b4398}.fs-aa-menu-heading,.fs-aa-menu-note{font-size:10px;color:var(--fs-ds-muted,#bdb7cb);padding:4px}
+
+/* Owned slot only; shell measures space before exposing controls. */
+#factionstaxx-status-host > .sx-bar > .fs-aa-shell-slot{flex:0 0 auto;min-width:0;max-width:100%;margin:0;align-self:center}
+#factionstaxx-status-host > .sx-bar > .fs-aa-shell-slot:has(.fs-aa-bar[hidden]){display:none}
+#factionstaxx-status-host .sx-bar .fs-aa-bar button{min-height:44px;min-width:44px;padding:3px 6px}
+#factionstaxx-status-host .sx-bar .fs-aa-bar .fs-aa-next{min-width:76px}

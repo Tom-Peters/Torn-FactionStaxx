@@ -24,9 +24,9 @@ function mountAttackBar({document,host,onAction}={}){
  let current=null,destroyed=false,opened=false;
  const positive=v=>Number.isSafeInteger(v)&&v>0;
  function close(restore=false){opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
- function toggle(){if(destroyed||root.hidden)return;if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[menuNext,menuSave,menuSkip,...modeButtons.values(),settings].find(b=>!b.hidden&&!b.disabled);first?.focus();}
- function emit(kind,source){
-  if(destroyed||root.hidden||!current)return;
+ function toggle(){if(destroyed||root.hidden)return;if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[menuNext,menuSave,menuSkip,menuSkipSave,...modeButtons.values(),settings].find(b=>!b.hidden&&!b.disabled);first?.focus();}
+ function emit(kind,source,button){
+  if(destroyed||root.hidden||!current||button?.hidden||button?.disabled||menu.contains(button)&&!opened)return;
   const {actorId,view,presentation,chainSave}=current;
   if(!positive(actorId))return;
   const chosen=source==='chain-save'?chainSave:view;
@@ -35,15 +35,15 @@ function mountAttackBar({document,host,onAction}={}){
   close(false);
   onAction({kind,source,actorId,targetId:chosen.targetId,mode:source==='chain-save'?'chain-save':chosen.queueMode});
  }
- next.addEventListener('click',()=>emit('open','next'));
- save.addEventListener('click',()=>emit('open','chain-save'));
+ next.addEventListener('click',()=>emit('open','next',next));
+ save.addEventListener('click',()=>emit('open','chain-save',save));
  drop.addEventListener('click',toggle);
- menuNext.addEventListener('click',()=>emit('open','next'));
- menuSave.addEventListener('click',()=>emit('open','chain-save'));
- menuSkip.addEventListener('click',()=>emit('skip','next'));
- menuSkipSave.addEventListener('click',()=>emit('skip','chain-save'));
- for(const [m,b] of modeButtons)b.addEventListener('click',()=>{if(destroyed||root.hidden||!positive(current?.actorId))return;close(true);onAction({kind:'mode',actorId:current.actorId,mode:m});});
- settings.addEventListener('click',()=>{if(destroyed||root.hidden||!positive(current?.actorId))return;close(true);onAction({kind:'settings',actorId:current.actorId});});
+ menuNext.addEventListener('click',()=>emit('open','next',menuNext));
+ menuSave.addEventListener('click',()=>emit('open','chain-save',menuSave));
+ menuSkip.addEventListener('click',()=>emit('skip','next',menuSkip));
+ menuSkipSave.addEventListener('click',()=>emit('skip','chain-save',menuSkipSave));
+ for(const [m,b] of modeButtons)b.addEventListener('click',()=>{if(destroyed||root.hidden||!opened||!positive(current?.actorId))return;close(true);onAction({kind:'mode',actorId:current.actorId,mode:m});});
+ settings.addEventListener('click',()=>{if(destroyed||root.hidden||!opened||!positive(current?.actorId))return;close(true);onAction({kind:'settings',actorId:current.actorId});});
  const key=e=>{if(e.key==='Escape'&&opened){e.preventDefault();e.stopPropagation();close(true);}};
  const outside=e=>{if(opened&&!root.contains(e.target))close(false);};
  root.addEventListener('keydown',key);document.addEventListener('pointerdown',outside,true);
@@ -51,7 +51,7 @@ function mountAttackBar({document,host,onAction}={}){
   if(destroyed)return;
   const previous=current?.actorId;current=model||null;
   const {actorId,view,presentation:p,chainSave:cs,layout:l}=current||{};
-  root.hidden=!positive(actorId)||p?.visible!==true;
+  root.hidden=!positive(actorId)||p?.visible!==true||l?.placement==='hidden';
   if(root.hidden||previous!==actorId)close(false);
   if(root.hidden)return;
   const split=l?.placement==='split';next.hidden=!split;save.hidden=!split||l?.inlineSave!==true||cs?.visible!==true;
