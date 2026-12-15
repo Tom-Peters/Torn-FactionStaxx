@@ -9,7 +9,8 @@
   "capabilities": [],
   "extensions": [],
   "sources": [
-    "src/features/casino/casino-foundation.js"
+    "src/features/casino/casino-foundation.js",
+    "src/features/casino/casino-settings.js"
   ],
   "required": [
     {
