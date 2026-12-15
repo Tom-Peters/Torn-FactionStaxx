@@ -37,7 +37,10 @@ const regions=Object.freeze([
  Object.freeze({"name":"Search overlay and keyboard controls","file":"src/core/navigation/search-overlay.js","begin":"// BEGIN CORE NAVIGATION SEARCH OVERLAY\n","end":"\n// END CORE NAVIGATION SEARCH OVERLAY"}),
  Object.freeze({"name":"Dashboard phase state","file":"src/features/dashboard/phase-state.js","begin":"// BEGIN DASHBOARD PHASE STATE\n","end":"\n// END DASHBOARD PHASE STATE"}),
  Object.freeze({"name":"Command Centre renderer","file":"src/features/dashboard/home-renderer.js","begin":"// BEGIN DASHBOARD HOME RENDERER\n","end":"\n// END DASHBOARD HOME RENDERER"}),
- Object.freeze({"name":"Faction briefing model","file":"src/features/dashboard/briefing.js","begin":"// BEGIN DASHBOARD BRIEFING MODEL\n","end":"\n// END DASHBOARD BRIEFING MODEL"})
+ Object.freeze({"name":"Faction briefing model","file":"src/features/dashboard/briefing.js","begin":"// BEGIN DASHBOARD BRIEFING MODEL\n","end":"\n// END DASHBOARD BRIEFING MODEL"}),
+ Object.freeze({"name":"Action Centre evidence model","file":"src/features/dashboard/action-model.js","begin":"// BEGIN DASHBOARD ACTION MODEL\n","end":"\n// END DASHBOARD ACTION MODEL"}),
+ Object.freeze({"name":"Action Centre request coordination","file":"src/features/dashboard/action-source.js","begin":"// BEGIN DASHBOARD ACTION SOURCE\n","end":"\n// END DASHBOARD ACTION SOURCE"}),
+ Object.freeze({"name":"Action Centre renderer","file":"src/features/dashboard/action-centre.js","begin":"// BEGIN DASHBOARD ACTION CENTRE\n","end":"\n// END DASHBOARD ACTION CENTRE"})
 ]);
 function assemble(bundle,read){
  let result=bundle;
