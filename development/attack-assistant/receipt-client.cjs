@@ -92,15 +92,18 @@ function createReceiptConsentClient({readScope,readChoice,writeChoice,eraseJourn
 }
 function createReceiptOffer({readScope,consent,request}={}){
  if(typeof readScope!=='function'||typeof consent?.snapshot!=='function'||typeof request!=='function')throw TypeError('Receipt offer services required');
+ const id=v=>Number.isSafeInteger(v)&&v>0;
+ const token=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
+ const modes=['war','chain','mug','overseas','retaliation','manual','chain-save'];
  function capture(){
   const s=readScope(),c=consent.snapshot();
-  if(s?.available!==true||s.permitted!==true||s.consent!==true||s.activityConsent!==true||s.foreground!==true||s.providerAvailable!==true||c.shareReceipts!==true||typeof s.auth!=='string'||!s.auth||!Number.isSafeInteger(s.now))return null;
+  if(s?.available!==true||s.permitted!==true||s.consent!==true||s.activityConsent!==true||s.foreground!==true||s.providerAvailable!==true||c.shareReceipts!==true||!id(s.actorId)||!token(s.deviceScope)||typeof s.epoch!=='string'||!s.epoch||typeof s.auth!=='string'||!s.auth||!id(s.now)||!id(c.sharingRevision)||!id(c.sharingEnabledAt)||c.sharingEnabledAt>s.now)return null;
   return {...s,sharingRevision:c.sharingRevision,sharingEnabledAt:c.sharingEnabledAt};
  }
  const same=(a,b)=>!!a&&!!b&&['actorId','deviceScope','epoch','auth','sharingRevision','sharingEnabledAt'].every(k=>a[k]===b[k]);
  return async ({receipt,epoch,priority}={})=>{
   const s=capture();
-  if(!s||epoch!==s.epoch||priority!=='normal'||receipt?.actorId!==s.actorId||!Number.isSafeInteger(receipt.startedAt)||receipt.startedAt<s.sharingEnabledAt||!Number.isSafeInteger(receipt.endedAt)||receipt.endedAt>s.now||s.now-receipt.endedAt>=86400000)return null;
+  if(!s||epoch!==s.epoch||priority!=='normal'||receipt?.actorId!==s.actorId||!token(receipt.intentId)||!id(receipt.attackId)||!id(receipt.targetId)||receipt.targetId===s.actorId||!modes.includes(receipt.mode)||!(receipt.warId===null||id(receipt.warId))||['war','chain-save'].includes(receipt.mode)&&!id(receipt.warId)||!['win','loss','draw','interrupted'].includes(receipt.outcome)||!id(receipt.startedAt)||receipt.startedAt<s.sharingEnabledAt||!id(receipt.endedAt)||receipt.endedAt<receipt.startedAt||receipt.endedAt>s.now||s.now-receipt.endedAt>=86400000)return null;
   const fields=['intentId','attackId','actorId','targetId','mode','warId','startedAt','endedAt','outcome'];
   if(fields.some(k=>!Object.hasOwn(receipt,k)))return null;
   const body=Object.fromEntries(fields.map(k=>[k,receipt[k]]));
