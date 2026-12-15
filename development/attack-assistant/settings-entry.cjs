@@ -62,6 +62,31 @@ function attackDiagnosticRows(scope,diagnostics,sync){
  rows.push({label:'Receipt sharing',value:sharing},{label:'Pending receipts',value:count});
  return rows;
 }
+// Optional wiring for an admitted settings owner and existing receipt services.
+function createAttackDiagnosticReaders({owner,readScope,consent,journal}={}){
+ if(typeof readScope!=='function')throw TypeError('Diagnostic scope required');
+ function capture(){
+  const s=readScope();
+  return s?.available===true&&s.permitted===true&&s.consent===true&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.epoch==='string'&&s.epoch&&typeof s.auth==='string'&&s.auth?{actorId:s.actorId,epoch:s.epoch,auth:s.auth,deviceScope:s.deviceScope}:null;
+ }
+ const same=(a,b)=>!!a&&!!b&&['actorId','epoch','auth','deviceScope'].every(k=>a[k]===b[k]);
+ function readDiagnostics(){
+  try{const s=capture();if(!s)return null;const d=owner?.diagnosticSnapshot?.();return d?.actorId===s.actorId&&d.epoch===s.epoch&&same(s,capture())?d:null;}catch{return null;}
+ }
+ function readSyncStatus(){
+  try{
+   const s=capture();if(!s||typeof s.deviceScope!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(s.deviceScope))return null;
+   const c=consent?.snapshot?.();if(c?.permitted!==true||typeof c.shareReceipts!=='boolean'||!same(s,capture()))return null;
+   const enabled=c.shareReceipts===true;
+   if(enabled&&(!Number.isSafeInteger(c.sharingRevision)||c.sharingRevision<=0||!Number.isSafeInteger(c.sharingEnabledAt)||c.sharingEnabledAt<=0))return null;
+   const count=enabled?journal?.count?.(s.actorId,s.deviceScope):null;
+   const latest=consent?.snapshot?.();
+   if(!same(s,capture())||latest?.permitted!==true||['shareReceipts','sharingRevision','sharingEnabledAt'].some(k=>latest[k]!==c[k]))return null;
+   return {actorId:s.actorId,epoch:s.epoch,shareReceipts:enabled,pendingReceipts:enabled&&Number.isSafeInteger(count)&&count>=0&&count<=100?count:null};
+  }catch{return null;}
+ }
+ return Object.freeze({readDiagnostics,readSyncStatus});
+}
 function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,createSession,mountForm,policy,openCombatSettings,readDiagnostics=()=>null,readSyncStatus=()=>null}={}){
  if(!document||!settingsRoot||[readContext,subscribe,createSession,mountForm,openCombatSettings].some(f=>typeof f!=='function'))throw TypeError('Missing settings entry services');
  let current=null,disposed=false;
@@ -98,4 +123,4 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
  const unsubscribe=subscribe(sync);if(typeof unsubscribe!=='function')throw Error('Settings cleanup required');sync();
  return {refresh:sync,open(){const c=context();if(!c)return false;openCombatSettings();return true;},dispose(){if(disposed)return;disposed=true;try{unsubscribe();}finally{clear();}}};
 }
-module.exports={createAttackSettingsSession,mountAttackSettingsEntry,attackDiagnosticRows};
+module.exports={createAttackSettingsSession,mountAttackSettingsEntry,attackDiagnosticRows,createAttackDiagnosticReaders};
