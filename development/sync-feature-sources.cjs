@@ -45,7 +45,13 @@ const regions=Object.freeze([
  Object.freeze({"name":"Notification Centre inbox","file":"src/features/notifications/inbox.js","begin":"// BEGIN NOTIFICATIONS INBOX\n","end":"\n// END NOTIFICATIONS INBOX"}),
  Object.freeze({"name":"Shared workspace overlay creation","file":"src/ui/workspace/overlay.js","begin":"// BEGIN SHARED UI OVERLAY\n","end":"\n// END SHARED UI OVERLAY"}),
  Object.freeze({"name":"Shared workspace status feedback","file":"src/ui/workspace/status.js","begin":"// BEGIN SHARED UI STATUS\n","end":"\n// END SHARED UI STATUS"}),
- Object.freeze({"name":"Authorised member links and previews","file":"src/ui/workspace/member-preview.js","begin":"// BEGIN SHARED UI MEMBER PREVIEW\n","end":"\n// END SHARED UI MEMBER PREVIEW"})
+ Object.freeze({"name":"Authorised member links and previews","file":"src/ui/workspace/member-preview.js","begin":"// BEGIN SHARED UI MEMBER PREVIEW\n","end":"\n// END SHARED UI MEMBER PREVIEW"}),
+ Object.freeze({"name":"Shared SVG icons","file":"src/ui/workspace/icons.js","begin":"// BEGIN SHARED UI ICONS\n","end":"\n// END SHARED UI ICONS"}),
+ Object.freeze({"name":"Shared search control","file":"src/ui/workspace/search-control.js","begin":"// BEGIN SHARED UI SEARCH CONTROL\n","end":"\n// END SHARED UI SEARCH CONTROL"}),
+ Object.freeze({"name":"Shared loading and empty feedback","file":"src/ui/workspace/loading-feedback.js","begin":"// BEGIN SHARED UI LOADING FEEDBACK\n","end":"\n// END SHARED UI LOADING FEEDBACK"}),
+ Object.freeze({"name":"Shared metric cards","file":"src/ui/workspace/metric-cards.js","begin":"// BEGIN SHARED UI METRIC CARDS\n","end":"\n// END SHARED UI METRIC CARDS"}),
+ Object.freeze({"name":"Shared readable content","file":"src/ui/workspace/readable-content.js","begin":"// BEGIN SHARED UI READABLE CONTENT\n","end":"\n// END SHARED UI READABLE CONTENT"}),
+ Object.freeze({"name":"Shared workspace controls","file":"src/ui/workspace/workspace-controls.js","begin":"// BEGIN SHARED UI WORKSPACE CONTROLS\n","end":"\n// END SHARED UI WORKSPACE CONTROLS"})
 ]);
 function assemble(bundle,read){
  let result=bundle;

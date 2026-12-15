@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.120
+// @version      0.7.121
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.121: Extract shared presentation primitives without behavior changes.
 // Release 0.7.120: Extract shared workspace overlay, status feedback and authorised member previews without behavior changes.
 // Release 0.7.119: Extract notification access, header bell and inbox without behavior changes.
 // Release 0.7.118: Extract Action Centre evidence, request coordination and renderer without behavior changes.
@@ -169,7 +170,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.120';
+const fsVersion='0.7.121';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -2938,6 +2939,7 @@ circleSkin.textContent+=`
 @media(max-width:380px){#factionstaxx-root .fs-feature-nav button[data-feature]{flex-direction:column;gap:2px;font-size:10px!important}#factionstaxx-root .fs-nav-icon{width:13px;height:13px}#factionstaxx-root .fs-report-sheet .fs-report-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){#factionstaxx-root .fs-loading-line:before{animation:none}}
 `;
+// BEGIN SHARED UI ICONS
 const NAV_ICON_PATHS={nav_back:'M19 12H5 M12 5l-7 7 7 7',nav_home:'M3 10l9-7 9 7v10H3z M9 20v-6h6v6',nav_bell:'M5 17h14l-2-3V9a5 5 0 00-10 0v5z M10 21h4',my_oc:'M4 4h16v16H4z M8 12l3 3 5-6',seasonal:'M3 8h18v4H3z M5 12v9h14v-9 M12 8v13 M12 8C5 8 5 2 9 3c2 0 3 3 3 5 M12 8c7 0 7-6 3-5-2 0-3 3-3 5',competitions:'M8 21h8 M12 17v4 M7 3h10v8a5 5 0 01-10 0z M7 5H3v3a4 4 0 004 4 M17 5h4v3a4 4 0 01-4 4',circle_home:'M3 10l9-7 9 7v10H3z M9 20v-6h6v6',manage_faction:'M3 5h18v14H3z M3 10h18 M10 10v9',stats_all:'M3 20v-4a4 4 0 014-4h2a4 4 0 014 4v4 M8 9a3 3 0 100-6 3 3 0 000 6 M16 12a4 4 0 014 4v4 M16 3a3 3 0 010 6',circle_member:'M12 11a4 4 0 100-8 4 4 0 000 8 M4 21v-3a6 6 0 016-6h4a6 6 0 016 6v3',circle_summary:'M5 3h10l4 4v14H5z M8 12h8 M8 16h8',circle_development:'M3 20V4 M3 20h18 M6 15l5-5 4 2 6-8',circle_resources:'M3 7l9-4 9 4v12l-9 3-9-3z M3 7l9 4 9-4 M12 11v11',circle_oc:'M4 4h16v16H4z M8 12l3 3 5-6',objectives:'M5 4h14v16H5z M8 11l2 2 5-5 M8 16h8',personal:'M3 12h4l3-7 4 14 3-7h4',development:'M3 20h18 M5 17l5-5 4 2 6-9',leaderboard:'M3 20v-7h5v7 M9 20V5h6v15 M16 20V9h5v11',reports:'M12 3v18 M3 12h18 M12 5a7 7 0 100 14 7 7 0 000-14',case_management:'M4 6h16v15H4z M8 6V3h8v3 M8 12h8 M8 16h6'};
 function addNavigationIcon(buttonNode,key,label){const path=NAV_ICON_PATHS[key];if(!path)return;buttonNode.replaceChildren();const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'path');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.setAttribute('class','fs-nav-icon');line.setAttribute('d',path);line.setAttribute('fill','none');line.setAttribute('stroke','currentColor');line.setAttribute('stroke-width','1.7');line.setAttribute('stroke-linecap','round');line.setAttribute('stroke-linejoin','round');icon.append(line);buttonNode.append(icon);make('span',label,buttonNode,'fs-nav-label');}
 function fsControlIcon(host,key){
@@ -2947,6 +2949,8 @@ function fsControlIcon(host,key){
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','fs-control-icon');svg.setAttribute('aria-hidden','true');
  line.setAttribute('d',paths[key]);line.setAttribute('fill','none');line.setAttribute('stroke','currentColor');line.setAttribute('stroke-width','1.8');line.setAttribute('stroke-linecap','round');line.setAttribute('stroke-linejoin','round');svg.append(line);host.prepend(svg);
 }
+// END SHARED UI ICONS
+// BEGIN SHARED UI SEARCH CONTROL
 function fsSearchControl(input){
  const parent=input.parentElement;if(!parent)return;
  if(!input.getAttribute('aria-label'))input.setAttribute('aria-label',input.placeholder||'Search');
@@ -2955,8 +2959,11 @@ function fsSearchControl(input){
  const update=()=>{clear.hidden=!input.value;clear.disabled=input.disabled;};input.addEventListener('input',update);update();
  return {wrap,update};
 }
+// END SHARED UI SEARCH CONTROL
+// BEGIN SHARED UI LOADING FEEDBACK
 function loadingState(parent,label,skeleton=false){const card=make('div',null,parent,'fs-loading');card.setAttribute('role','status');card.setAttribute('aria-live','polite');make('div',label,card,'fs-loading-line');if(skeleton){const grid=make('div',null,card,'fs-skeleton-grid');grid.setAttribute('aria-hidden','true');for(let i=0;i<4;i++)make('span',null,grid);}return card;}
 function emptyState(parent,title,detail){const card=make('div',null,parent,'fs-empty');const heading=make('div',null,card,'fs-empty-heading');fsControlIcon(heading,'empty');make('strong',title,heading);make('p',detail,card,'sx-caption');return card;}
+// END SHARED UI LOADING FEEDBACK
 // Compare only the same captured hours, excluding missing readings.
 function fsPairedActivity(left,right,key){
  const byHour=new Map((right||[]).filter(c=>Number.isFinite(c?.hour)&&Number.isFinite(c[key])).map(c=>[c.hour,c[key]]));
@@ -6900,6 +6907,7 @@ function fsPlayerSummary(parent,name,status,value,secondary,tone='neutral'){
  if(secondary)make('small',secondary,metric,'sx-caption');
  return head;
 }
+// BEGIN SHARED UI METRIC CARDS
 // Keep existing public component shapes while sharing metric markup and accessibility.
 function fsMetricCard(parent,label,value,{classes='sx-card fs-feature-tile',color=null,note=null,action=null,labelClass='sx-caption',valueClass='sx-number',labelTag='div',accentVar='--fs-tile-accent'}={}){
  const card=action?button(null,parent,action,classes):make('div',null,parent,classes);
@@ -6911,6 +6919,8 @@ function fsMetricCard(parent,label,value,{classes='sx-card fs-feature-tile',colo
  return {card,value:number,note:caption};
 }
 function featureCard(parent,label,value){return fsMetricCard(parent,label,value).card}
+// END SHARED UI METRIC CARDS
+// BEGIN SHARED UI READABLE CONTENT
 // Explicit presentation components: no truncation, inferred metrics or automatic rewriting of player text.
 function fsUiExplain(parent,title,summary,items){
  const note=make('p',summary,parent,'sx-caption');
@@ -6934,6 +6944,8 @@ function fsFocusRow(parent,label,count,advice,priority=false){
  const item=make('section',null,parent,'fs-readable-focus');if(priority)item.dataset.priority='true';
  const row=make('div',null,item,'fs-readable-focus-head');make('strong',label,row);make('span',count,row,'sx-warn');make('p',advice,item);return item;
 }
+// END SHARED UI READABLE CONTENT
+// BEGIN SHARED UI WORKSPACE CONTROLS
 function fsToolbar(parent,title,refresh=null,{topLevel=false}={}){
  const bar=make('div',null,parent,'sx-row fs-workspace-toolbar'+(topLevel?' fs-section-heading':''));
  const heading=make(topLevel?'strong':'h3',title,bar);if(topLevel){heading.setAttribute('role','heading');heading.setAttribute('aria-level','2');}
@@ -6949,6 +6961,7 @@ function fsSubnav(parent,label,classes='sx-tabs'){
  const row=make('nav',null,parent,classes+' fs-workspace-subnav');row.setAttribute('aria-label',label);return row;
 }
 function fsSetWorkspaceState(host,state){host.dataset.workspaceState=state;host.setAttribute('aria-busy',String(state==='loading'));}
+// END SHARED UI WORKSPACE CONTROLS
 /* UI preferences only. No response payloads, credentials or DOM nodes in this store. */
 const fsViewStates=new Map();let fsViewStateOwner=null;
 function fsClearViewStates(){fsViewStates.clear();fsViewStateOwner=null;}
