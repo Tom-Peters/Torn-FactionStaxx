@@ -33,6 +33,7 @@ function fsSettingsSelect(tab){
  fsSettingsCategoryHeading.textContent=fsSettingsCategories.find(x=>x[0]===group)?.[1]||'';
  if(group!=='privacy'&&!fsCPRPanel.hidden){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();}
  if(group!=='notifications'&&!fsDiscordPanel.hidden){fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();}
+ fsSyncModulePilotSettings();
 }
 for(const [group,label,hint] of fsSettingsCategories){
  const control=fsSettingsNavigation.navigationRow(label,{description:hint,iconName:({appearance:'display',account:'account',combat:'war',privacy:'shield',notifications:'bell',advanced:'storage'})[group],onClick:()=>{if(identityBox.hidden)return;if(fsUiAllowed('@settings')){if(fsUiRoute?.key==='@settings'&&fsUiRoute.tab===group)return;void fsUiGo({key:'@settings',tab:group});return;}fsSettingsSelect(group);if(group==='advanced')void fsCacheManagerPaint();panel.scrollTop=0;fsSettingsCategoryHeading.focus({preventScroll:true});}});

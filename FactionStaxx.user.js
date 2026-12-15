@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.123
+// @version      0.7.133
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -172,9 +172,748 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.123';
+const fsVersion='0.7.133';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
+// BEGIN CORE INTEGRATION ENGINE RUNTIME
+// Generated from tested integration components; no automatic activation.
+function fsCreateIntegrationFactories(){
+ const part0=(()=>{
+'use strict';
+// Isolated resource lifetime prototype. Not loaded by the installed userscript.
+function createResourceScope(makeController=()=>new AbortController()){
+ const controller=makeController(),stack=[];
+ let closed=false,disposing=false;
+ const isCurrent=()=>!closed;
+ const assertOpen=()=>{if(closed)throw Error("Resource scope closed");};
+ const own=cleanup=>{
+  assertOpen();
+  if(typeof cleanup!=="function")throw Error("Invalid resource cleanup");
+  stack.push(cleanup);
+ };
+ const close=()=>{
+  if(closed)return;
+  closed=true;
+  controller.abort();
+ };
+ const guard=fn=>{
+  assertOpen();
+  if(typeof fn!=="function")throw Error("Invalid guarded callback");
+  return function(...args){if(isCurrent())return Reflect.apply(fn,this,args);};
+ };
+ const dispose=async()=>{
+  if(disposing)throw Error("Resource disposal already running");
+  disposing=true;
+  try{
+   close();
+   while(stack.length){
+    try{await stack[stack.length-1]();}catch{return snapshot("CLEANUP_FAILED");}
+    stack.pop();
+   }
+   return snapshot(null);
+  }finally{disposing=false;}
+ };
+ const snapshot=(error=null)=>Object.freeze({closed,pendingCleanup:stack.length,error});
+ return Object.freeze({signal:controller.signal,isCurrent,own,guard,close,dispose,snapshot:()=>snapshot()});
+}
+return {createResourceScope};
+ })();
+ const part1=(()=>{
+'use strict';
+// Development-only native resource adapters; not bundled in the userscript.
+function createOwnedResources(scope,platform){
+ if(!scope||typeof scope.own!=="function"||typeof scope.guard!=="function"||typeof scope.isCurrent!=="function")throw Error("Invalid resource scope");
+ function admit(){if(!scope.isCurrent())throw Error("Resource scope closed");}
+ // Register cleanup before acquiring. All native acquisitions below are synchronous.
+ // An acquisition that throws leaves a no-op or retryable cleanup, not an unowned handle.
+ function acquire(start,stop){
+  admit();let handle,acquired=false;
+  scope.own(()=>{if(acquired){stop(handle);acquired=false;}});
+  handle=start();acquired=true;return handle;
+ }
+ function timer(kind,fn,delay){
+  admit();
+  if(typeof fn!=="function"||!Number.isFinite(delay)||delay<0||delay>2147483647)throw Error("Invalid timer");
+  const guarded=scope.guard(fn);
+  return acquire(()=>platform[kind==="interval"?"setInterval":"setTimeout"](guarded,delay),id=>platform[kind==="interval"?"clearInterval":"clearTimeout"](id));
+ }
+ function listen(target,type,fn,capture=false){
+  admit();
+  if(!target||typeof target.addEventListener!=="function"||typeof target.removeEventListener!=="function"||typeof type!=="string"||!type||typeof fn!=="function"||typeof capture!=="boolean")throw Error("Invalid listener");
+  const guarded=scope.guard(fn);
+  // Cleanup is registered even if the host throws after partially attaching.
+  scope.own(()=>target.removeEventListener(type,guarded,capture));
+  target.addEventListener(type,guarded,capture);
+ }
+ function observe(target,options,fn){
+  admit();if(!target||typeof fn!=="function"||!options||typeof options!=="object")throw Error("Invalid observer");
+  const guarded=scope.guard(fn);
+  const observer=acquire(()=>new platform.MutationObserver(guarded),value=>value.disconnect());
+  observer.observe(target,options);
+ }
+ return Object.freeze({timeout:(fn,delay)=>timer("timeout",fn,delay),interval:(fn,delay)=>timer("interval",fn,delay),listen,observe});
+}
+return {createOwnedResources};
+ })();
+ const part2=(()=>{
+'use strict';
+// Pure page classification fixture. No DOM access, network, or activation.
+function classifyTornPage(href){
+ const result=(...contexts)=>Object.freeze(contexts);
+ if(typeof href!=='string')return result();
+ let url;
+ try{url=new URL(href);}catch{return result();}
+ if(url.protocol!=='https:'||!['torn.com','www.torn.com'].includes(url.host)||url.username||url.password)return result();
+ const path=url.pathname.toLowerCase(),hash=url.hash.toLowerCase();
+ switch(path){
+  case '/gym.php':return result('gym');
+  case '/travelagency.php':return result('travel');
+  case '/item.php':return result('inventory');
+  case '/profiles.php':return result('profile');
+  case '/christmas_town.php':return result('christmas');
+  case '/attack':case '/attack.php':return result('attack');
+  case '/loader.php':return url.searchParams.get('sid')?.toLowerCase()==='attack'?result('attack'):result();
+  case '/factions.php':{
+   if(/^#\/war(?:\/|$)/.test(hash))return result('faction','war');
+   if(/^#\/(?:crimes(?:\/|$)|tab=crimes(?:[&/]|$))/.test(hash))return result('faction','organised-crimes');
+   return result('faction');
+  }
+  default:return result();
+ }
+}
+return {classifyTornPage};
+ })();
+ const part3=(()=>{
+'use strict';
+// Isolated context publisher. No live navigation hooks, activation or permissions.
+const {classifyTornPage}=part2;
+function routeKey(href){
+ if(typeof href!=='string')return '';
+ let url;try{url=new URL(href);}catch{return '';}
+ if(url.protocol!=='https:'||!['torn.com','www.torn.com'].includes(url.host)||url.username||url.password)return '';
+ // Internal workspace history must not look like native Torn navigation.
+ // Preserve other query values and hash; do not expose the route key.
+ url.searchParams.delete('__factionstaxx_ui');
+ return url.pathname+url.search+url.hash;
+}
+function createTornContextManager(){
+ let key='',dispatching=false;
+ let current=Object.freeze({revision:0,contexts:Object.freeze([]),foreground:false});
+ const listeners=new Set();
+ function subscribe(fn){
+  if(typeof fn!=='function')throw Error('Invalid context subscriber');
+  const entry={fn};listeners.add(entry);
+  return ()=>{listeners.delete(entry);};
+ }
+ function update(href,foreground){
+  if(dispatching)throw Error('Context dispatch already running');
+  if(typeof foreground!=='boolean')throw Error('Invalid foreground state');
+  const nextKey=routeKey(href),contexts=classifyTornPage(href);
+  const same=key===nextKey&&current.foreground===foreground&&current.contexts.length===contexts.length&&current.contexts.every((v,i)=>v===contexts[i]);
+  if(same)return Object.freeze({changed:false,snapshot:current,subscriberFailures:0});
+  const previous=current;key=nextKey;
+  current=Object.freeze({revision:previous.revision+1,contexts,foreground});
+  dispatching=true;let failures=0;
+  try{
+   for(const entry of [...listeners]){
+    if(!listeners.has(entry))continue;
+    try{entry.fn(current,previous);}catch{failures++;}
+   }
+  }finally{dispatching=false;}
+  return Object.freeze({changed:true,snapshot:current,subscriberFailures:failures});
+ }
+ return Object.freeze({snapshot:()=>current,subscribe,update});
+}
+return {createTornContextManager};
+ })();
+ const part4=(()=>{
+'use strict';
+// Development-only observation adapter. No browser history patching or runtime installation.
+const {createOwnedResources}=part1;
+function createNavigationObserver(manager,platform){
+ if(!manager||typeof manager.update!=='function'||!platform||!platform.window||!platform.document)throw Error('Invalid navigation adapter');
+ const win=platform.window,doc=platform.document;
+ let attached=false;
+ function attach(scope){
+  if(attached)throw Error('Navigation observer already attached');
+  if(!scope||!scope.isCurrent())throw Error('Navigation scope closed');
+  const owned=createOwnedResources(scope,win);
+  // Release the singleton slot only after all newer resources are cleaned.
+  scope.own(()=>{attached=false;});
+  attached=true;
+  const refresh=()=>{
+   try{return manager.update(win.location.href,!doc.hidden&&doc.hasFocus());}
+   catch{return Object.freeze({error:'NAVIGATION_REFRESH_FAILED'});}
+  };
+  for(const event of ['popstate','hashchange','focus','blur','pageshow'])owned.listen(win,event,refresh);
+  owned.listen(doc,'visibilitychange',refresh);
+  // Native pushState/replaceState do not fire popstate. One local fallback
+  // check catches them without replacing native history or requesting data.
+  owned.interval(refresh,1000);
+  return refresh();
+ }
+ return Object.freeze({attach});
+}
+return {createNavigationObserver};
+ })();
+ const part5=(()=>{
+'use strict';
+// Pure advisory selection of native page mounts. Not permission authority or a runtime executor.
+function planContextualMounts(rules,snapshot){
+ if(!Array.isArray(rules)||!snapshot||!Array.isArray(snapshot.contexts)||typeof snapshot.foreground!=='boolean')throw Error('Invalid context plan');
+ if(snapshot.contexts.some(value=>typeof value!=='string'))throw Error('Invalid context');
+ const seen=new Set(),contexts=new Set(snapshot.contexts),decisions=[];
+ for(const rule of rules){
+  if(!rule||typeof rule.id!=='string'||!rule.id||seen.has(rule.id)||!Array.isArray(rule.contexts)||!rule.contexts.length||rule.contexts.some(value=>typeof value!=='string'||!value))throw Error('Invalid mount rule');
+  seen.add(rule.id);
+  let reason;
+  // Only an explicit positive permission/availability/preference decision can select a mount.
+  // Context, presets and UI flags never grant authority.
+  if(rule.permitted!==true)reason='PERMISSION_REQUIRED';
+  else if(rule.available!==true)reason='FEATURE_UNAVAILABLE';
+  else if(rule.enabled!==true)reason='DISABLED';
+  else if(!snapshot.foreground)reason='BACKGROUND';
+  else if(!rule.contexts.some(value=>contexts.has(value)))reason='CONTEXT_MISMATCH';
+  else reason='SELECTED';
+  decisions.push(Object.freeze({id:rule.id,selected:reason==='SELECTED',reason}));
+ }
+ return Object.freeze(decisions);
+}
+return {planContextualMounts};
+ })();
+ const part6=(()=>{
+'use strict';
+// Advisory dependency planner for explicitly authorized consumers. No runtime or API authority.
+function planSharedServices(services,consumers,activeIds=[]){
+ if(!Array.isArray(services)||!Array.isArray(consumers)||!Array.isArray(activeIds))throw Error('Invalid service plan');
+ const byId=new Map(),seen=new Set(),visiting=new Set(),visited=new Set(),ordered=[];
+ const validIds=ids=>Array.isArray(ids)&&ids.every(id=>typeof id==='string'&&id.length>0)&&new Set(ids).size===ids.length;
+ for(const service of services){
+  if(!service||typeof service.id!=='string'||!service.id||byId.has(service.id)||!validIds(service.requires))throw Error('Invalid service declaration');
+  byId.set(service.id,service);
+ }
+ function visit(id){
+  if(visiting.has(id))throw Error('Service dependency cycle');
+  if(visited.has(id))return;
+  const service=byId.get(id);if(!service)throw Error('Missing service dependency');
+  visiting.add(id);for(const dep of service.requires)visit(dep);
+  visiting.delete(id);visited.add(id);ordered.push(id);
+ }
+ for(const id of byId.keys())visit(id);
+ if(!validIds(activeIds)||activeIds.some(id=>!byId.has(id)))throw Error('Invalid active services');
+ const active=new Set(activeIds),needed=new Set(),decisions=[];
+ function collect(id,closure){
+  if(closure.has(id))return;
+  closure.add(id);for(const dep of byId.get(id).requires)collect(dep,closure);
+ }
+ for(const consumer of consumers){
+  if(!consumer||typeof consumer.id!=='string'||!consumer.id||seen.has(consumer.id)||!validIds(consumer.requires)||consumer.requires.some(id=>!byId.has(id)))throw Error('Invalid service consumer');
+  seen.add(consumer.id);
+  let reason='SELECTED';const closure=new Set();
+  if(consumer.permitted!==true)reason='PERMISSION_REQUIRED';
+  else if(consumer.available!==true)reason='CONSUMER_UNAVAILABLE';
+  else if(consumer.enabled!==true)reason='DISABLED';
+  else if(consumer.requested!==true)reason='NOT_REQUESTED';
+  else{
+   for(const id of consumer.requires)collect(id,closure);
+   if([...closure].some(id=>byId.get(id).permitted!==true))reason='DEPENDENCY_PERMISSION_REQUIRED';
+   else if([...closure].some(id=>byId.get(id).available!==true))reason='DEPENDENCY_UNAVAILABLE';
+   else for(const id of closure)needed.add(id);
+  }
+  decisions.push(Object.freeze({id:consumer.id,selected:reason==='SELECTED',reason}));
+ }
+ const freeze=Object.freeze;
+ return freeze({consumers:freeze(decisions),
+  required:freeze(ordered.filter(id=>needed.has(id))),
+  start:freeze(ordered.filter(id=>needed.has(id)&&!active.has(id))),
+  retain:freeze(ordered.filter(id=>needed.has(id)&&active.has(id))),
+  stop:freeze(ordered.filter(id=>active.has(id)&&!needed.has(id)).reverse())});
+}
+return {planSharedServices};
+ })();
+ const part7=(()=>{
+'use strict';
+// Isolated lifecycle prototype; intentionally not bundled or used by production.
+const {createResourceScope}=part0;
+function createLifecycleManager(adapters){
+ const records=new Map();
+ let busy=false;
+ for(const adapter of adapters){
+  if(!adapter||typeof adapter.id!=="string"||!adapter.id||records.has(adapter.id))throw Error("Invalid adapter ID");
+  if(!Array.isArray(adapter.required)||new Set(adapter.required).size!==adapter.required.length||adapter.required.some(id=>typeof id!=="string"))throw Error("Invalid adapter dependencies");
+  if(typeof adapter.initialize!=="function"||typeof adapter.activate!=="function")throw Error("Invalid adapter hooks");
+  records.set(adapter.id,{id:adapter.id,required:[...adapter.required],initialize:adapter.initialize,activate:adapter.activate,state:"uninitialised",init:null,active:null,error:null});
+ }
+ const visiting=new Set(),visited=new Set();
+ function validate(id){
+  if(visiting.has(id))throw Error("Adapter dependency cycle");
+  if(visited.has(id))return;
+  const r=records.get(id);if(!r)throw Error("Missing adapter dependency");
+  visiting.add(id);for(const dep of r.required)validate(dep);
+  visiting.delete(id);visited.add(id);
+ }
+ for(const id of records.keys())validate(id);
+ function get(id){const r=records.get(id);if(!r)throw Error("Unknown adapter");return r;}
+ function pending(scope){return scope?scope.snapshot().pendingCleanup:0;}
+ function snapshot(id){const r=get(id);return Object.freeze({id:r.id,state:r.state,error:r.error,pendingCleanup:pending(r.init)+pending(r.active)});}
+ function checkDependencies(r){if(r.required.some(id=>get(id).state!=="active"))throw Error("Required adapter inactive");}
+ function checkDependents(r){for(const other of records.values())if(other.required.includes(r.id)&&(other.init||other.active||["ready","active","initialising","activating","deactivating"].includes(other.state)))throw Error("Dependent adapter must be disposed first");}
+ async function hook(fn,resources){
+  let admitting=true;
+  const scope=Object.freeze({
+   signal:resources.signal,isCurrent:resources.isCurrent,guard:resources.guard,
+   own(cleanup){if(!admitting||!resources.isCurrent()||typeof cleanup!=="function")throw Error("Invalid resource ownership");resources.own(cleanup);}
+  });
+  try{await fn(scope);}finally{admitting=false;}
+ }
+ async function clean(r,key){
+  if(!r[key])return true;
+  const result=await r[key].dispose();
+  if(result.error)return false;
+  r[key]=null;return true;
+ }
+ // Cancellation only signals an in-flight hook. The transition still owns
+ // the manager lock until the hook settles and its cleanup completes.
+ function cancel(id){
+  const r=get(id),scope=r.state==="initialising"?r.init:r.state==="activating"?r.active:null;
+  if(!scope||!scope.isCurrent())return false;
+  scope.close();return true;
+ }
+ async function run(id,fn){
+  if(busy)throw Error("Lifecycle transition already running");
+  const r=get(id);busy=true;
+  try{await fn(r);return snapshot(id);}finally{busy=false;}
+ }
+ return Object.freeze({
+  snapshot,cancel,
+  initialize:id=>run(id,async r=>{
+   if(r.state==="ready"||r.state==="active")return;
+   if(!["uninitialised","disposed","failed"].includes(r.state)||r.init||r.active)throw Error("Adapter cleanup required");
+   checkDependencies(r);r.state="initialising";r.error=null;
+   r.init=createResourceScope();
+   try{await hook(r.initialize,r.init);if(!r.init.isCurrent())throw Error("Cancelled");r.state="ready";}
+   catch{const cancelled=!r.init.isCurrent();const ok=await clean(r,"init");r.state="failed";r.error=ok?(cancelled?"CANCELLED":"INITIALIZE_FAILED"):"CLEANUP_FAILED";}
+  }),
+  activate:id=>run(id,async r=>{
+   if(r.state==="active")return;
+   if(r.state!=="ready")throw Error("Adapter not ready");
+   checkDependencies(r);r.state="activating";
+   r.active=createResourceScope();
+   try{await hook(r.activate,r.active);if(!r.active.isCurrent())throw Error("Cancelled");r.state="active";}
+   catch{const cancelled=!r.active.isCurrent();const a=await clean(r,"active"),b=a&&await clean(r,"init");r.state="failed";r.error=a&&b?(cancelled?"CANCELLED":"ACTIVATE_FAILED"):"CLEANUP_FAILED";}
+  }),
+  deactivate:id=>run(id,async r=>{
+   if(r.state==="ready"||r.state==="uninitialised"||r.state==="disposed")return;
+   if(r.state!=="active")throw Error("Adapter not active");
+   checkDependents(r);r.state="deactivating";const ok=await clean(r,"active");r.state=ok?"ready":"failed";r.error=ok?null:"CLEANUP_FAILED";
+  }),
+  dispose:id=>run(id,async r=>{
+   if(r.state==="disposed")return;
+   checkDependents(r);r.state="disposing";const a=await clean(r,"active"),b=a&&await clean(r,"init");r.state=a&&b?"disposed":"failed";r.error=a&&b?null:"CLEANUP_FAILED";
+  })
+ });
+}
+return {createLifecycleManager};
+ })();
+ const part8=(()=>{
+'use strict';
+// Fixture-only executor. Caller supplies an already-authorized desired set.
+// Does not subscribe to navigation, own permission authority or execute live adapters.
+const {createLifecycleManager}=part7;
+function createActivationExecutor(adapters){
+ const lifecycle=createLifecycleManager(adapters),deps=new Map(adapters.map(a=>[a.id,[...a.required]])),order=[],seen=new Set();
+ function visit(id){if(seen.has(id))return;seen.add(id);for(const dep of deps.get(id))visit(dep);order.push(id);}
+ for(const id of deps.keys())visit(id);
+ let running=false,transition=null,invalidated=false;
+ const snapshot=()=>Object.freeze(order.map(id=>lifecycle.snapshot(id)));
+ const report=(status,id=null)=>Object.freeze({status,id,modules:snapshot()});
+ function invalidate(){
+  if(!running)return false;
+  invalidated=true;if(transition)lifecycle.cancel(transition);return true;
+ }
+ async function reconcile(ids,isCurrent){
+  if(running)throw Error('Activation reconciliation already running');
+  if(!Array.isArray(ids)||typeof isCurrent!=='function'||new Set(ids).size!==ids.length||ids.some(id=>!deps.has(id)))throw Error('Invalid desired modules');
+  const desired=new Set(ids);
+  if(ids.some(id=>deps.get(id).some(dep=>!desired.has(dep))))throw Error('Missing desired dependency');
+  running=true;invalidated=false;
+  const introduced=[];
+  const current=()=>{try{return !invalidated&&isCurrent()===true;}catch{return false;}};
+  async function rollback(){
+   for(const id of [...introduced].reverse()){
+    const result=await lifecycle.dispose(id);
+    if(result.state!=='disposed')return report('CLEANUP_FAILED',id);
+   }
+   return report('STALE');
+  }
+  try{
+   if(!current())return report('STALE');
+   for(const id of [...order].reverse()){
+    if(!current())return await rollback();
+    const state=lifecycle.snapshot(id).state;
+    if(!desired.has(id)&&!['uninitialised','disposed'].includes(state)){
+     const result=await lifecycle.dispose(id);
+     if(result.state!=='disposed')return report('CLEANUP_FAILED',id);
+    }
+   }
+   for(const id of order){
+    if(!current())return await rollback();
+    if(!desired.has(id)||lifecycle.snapshot(id).state==='active')continue;
+    introduced.push(id);transition=id;
+    const initialized=await lifecycle.initialize(id);transition=null;
+    if(!current())return await rollback();
+    if(initialized.state!=='ready')return report(initialized.error||'INITIALIZE_FAILED',id);
+    transition=id;const active=await lifecycle.activate(id);transition=null;
+    if(!current())return await rollback();
+    if(active.state!=='active')return report(active.error||'ACTIVATE_FAILED',id);
+   }
+   if(!current())return await rollback();
+   return report('APPLIED');
+  }catch{return report('TRANSITION_FAILED',transition);}
+  finally{transition=null;running=false;}
+ }
+ return Object.freeze({snapshot,reconcile,invalidate});
+}
+return {createActivationExecutor};
+ })();
+ const part9=(()=>{
+'use strict';
+// Isolated integration-engine composition. No live browser hooks or feature mounts.
+const {planContextualMounts}=part5;
+const {planSharedServices}=part6;
+function createContextActivationCoordinator({manager,executor,readPlan}){
+ if(!manager||typeof manager.snapshot!=='function'||typeof manager.subscribe!=='function'||
+    !executor||typeof executor.reconcile!=='function'||typeof executor.invalidate!=='function'||typeof readPlan!=='function')throw Error('Invalid integration coordinator');
+ let state='idle',unsubscribe=null,generation=0,pending=null,running=null;
+ let report=Object.freeze({status:'IDLE',generation:0});
+ function desired(){
+  try{
+   const snapshot=manager.snapshot(),{mounts,services}=readPlan(snapshot);
+   const decisions=planContextualMounts(mounts,snapshot);
+   const requested=new Set(decisions.filter(row=>row.selected).map(row=>row.id));
+   const shared=planSharedServices(services,mounts.map(m=>({id:m.id,requires:m.requires,permitted:m.permitted,available:m.available,enabled:m.enabled,requested:requested.has(m.id)})));
+   const ids=[...shared.required,...shared.consumers.filter(row=>row.selected).map(row=>row.id)];
+   if(new Set(ids).size!==ids.length)throw Error('Overlapping module IDs');
+   return {ids,error:null};
+  }catch{return {ids:[],error:'PLAN_FAILED'};}
+ }
+ async function drain(){
+  try{
+   while(pending){
+    const job=pending;pending=null;
+    let result;
+    try{result=await executor.reconcile(job.ids,()=>generation===job.generation);}
+    catch{result={status:'TRANSITION_FAILED'};}
+    // Never publish a superseded result; finish cleanup before the next plan.
+    if(job.generation!==generation)continue;
+    report=Object.freeze({generation:job.generation,status:result.status==='APPLIED'?(job.error||'APPLIED'):result.status});
+   }
+   return report;
+  }finally{running=null;}
+ }
+ function queue(plan){
+  pending={...plan,generation:++generation};
+  if(running){executor.invalidate();return running;}
+  running=Promise.resolve().then(drain);
+  return running;
+ }
+ function refresh(){
+  if(state!=='active')throw Error('Coordinator is not active');
+  return queue(desired());
+ }
+ function start(){
+  if(state!=='idle')throw Error('Coordinator already started or closed');
+  state='active';
+  unsubscribe=manager.subscribe(()=>{if(state==='active')void refresh();});
+  return refresh();
+ }
+ function close(){
+  if(state==='closed')return running||(report.status==='APPLIED'?Promise.resolve(report):queue({ids:[],error:null}));
+  state='closed';unsubscribe?.();unsubscribe=null;
+  return queue({ids:[],error:null});
+ }
+ return Object.freeze({start,refresh,close,snapshot:()=>report});
+}
+return {createContextActivationCoordinator};
+ })();
+ const part10=(()=>{
+'use strict';
+// Fixture-only browser activation boundary. No production installation or real adapters.
+const {createResourceScope}=part0;
+const {createTornContextManager}=part3;
+const {createNavigationObserver}=part4;
+const {createActivationExecutor}=part8;
+const {createContextActivationCoordinator}=part9;
+function createBrowserActivationBoundary({platform,adapters,readPlan,admitted}){
+ if(typeof admitted!=='function'||typeof readPlan!=='function')throw Error('Invalid browser activation authority');
+ const manager=createTornContextManager(),observer=createNavigationObserver(manager,platform);
+ const executor=createActivationExecutor(adapters),scope=createResourceScope();
+ const allowed=()=>{try{return admitted()===true;}catch{return false;}};
+ let state='idle',closing=null,coordinatorStarted=false,last=Object.freeze({status:'IDLE'});
+ const coordinator=createContextActivationCoordinator({manager,executor,readPlan:snapshot=>
+  state==='active'&&allowed()?readPlan(snapshot):{mounts:[],services:[]}});
+ async function stop(){
+  // Close the observer scope immediately so queued native callbacks cannot publish.
+  scope.close();state='closing';
+  const [navigation,activation]=await Promise.allSettled([
+   scope.dispose(),coordinatorStarted?coordinator.close():Promise.resolve({status:'APPLIED'})
+  ]);
+  const clean=navigation.status==='fulfilled'&&!navigation.value.error&&activation.status==='fulfilled'&&activation.value.status==='APPLIED';
+  state=clean?'closed':'closing';
+  return last=Object.freeze({status:clean?'CLOSED':'CLEANUP_FAILED'});
+ }
+ function close(){
+  if(state==='closed')return Promise.resolve(last);
+  if(closing)return closing;
+  // Use a microtask so the shared promise exists before cleanup callbacks run.
+  state='closing';scope.close();
+  closing=Promise.resolve().then(stop).finally(()=>{closing=null;});
+  return closing;
+ }
+ async function start(){
+  if(state!=='idle')throw Error('Browser activation boundary already used');
+  if(!allowed())return last=Object.freeze({status:'UNAVAILABLE'});
+  state='active';
+  try{
+   const initial=observer.attach(scope);
+   if(initial?.error)throw Error('Navigation unavailable');
+   if(!allowed()||state!=='active')return close();
+   coordinatorStarted=true;
+   const result=await coordinator.start();
+   if(state!=='active'||!allowed())return close();
+   return last=Object.freeze({status:result.status});
+  }catch{
+   const result=await close();
+   return last=Object.freeze({status:result.status==='CLOSED'?'START_FAILED':result.status});
+  }
+ }
+ async function refresh(){
+  if(state!=='active')throw Error('Browser activation boundary is not active');
+  if(!allowed())return close();
+  const result=await coordinator.refresh();
+  if(state!=='active'||!allowed())return close();
+  return last=Object.freeze({status:result.status});
+ }
+ return Object.freeze({start,refresh,close,snapshot:()=>Object.freeze({
+  state,status:state==='active'&&coordinatorStarted?coordinator.snapshot().status:last.status,
+  modules:executor.snapshot(),context:manager.snapshot()
+ })});
+}
+return {createBrowserActivationBoundary};
+ })();
+ const part11=(()=>{
+'use strict';
+// Development-only bridge to existing verified identity/session, consent and
+// uncached v3Request transport. No actual runtime binding or network on creation.
+const PILOT_ID='training.gym-summary';
+const validId=id=>Number.isSafeInteger(id)&&id>0&&id<=9999999999;
+function createPreferencePilotScope({readState,request,now=Date.now}){
+ if(typeof readState!=='function'||typeof request!=='function'||typeof now!=='function')throw Error('Invalid preference pilot dependencies');
+ let previous='',epoch=0;
+ function capture(){
+  const s=readState(),id=s?.identity?.id,session=s?.session,verified=s?.verified;
+  const permitted=Array.isArray(verified?.permissions)&&['personal','status_bar'].every(p=>verified.permissions.includes(p));
+  // The caller must advance its connection/consent generations on every
+  // transition, even if an intermediate state is not observed by this view.
+  const valid=s?.pilotEnabled===true&&s?.pilotPlayerId===id&&validId(id)&&s.identity.member===true&&verified?.id===id&&session?.id===id&&typeof session.token==='string'&&/^[a-f0-9]{64}$/.test(session.token)&&Number.isFinite(session.expires)&&session.expires>now()&&s.connectionConsent===true&&s.preferenceConsent===true&&Number.isSafeInteger(s.connectionEpoch)&&s.connectionEpoch>=0&&Number.isSafeInteger(s.consentEpoch)&&s.consentEpoch>=0&&permitted;
+  const key=valid?JSON.stringify([id,session.token,s.connectionEpoch,s.consentEpoch]):'';
+  if(key!==previous){previous=key;epoch++;}
+  return valid?Object.freeze({userId:String(id),auth:session.token,epoch,enabled:true,consent:true}):null;
+ }
+ function currentScope(){return capture();}
+ function currentAuthority(){
+  const scope=capture(),allowed=!!scope;
+  return Object.freeze({[PILOT_ID]:Object.freeze({permitted:allowed,available:allowed})});
+ }
+ async function guardedRequest(route,method,auth,body){
+  const scope=capture();
+  if(!scope||auth!==scope.auth)throw Object.assign(Error('Preference access unavailable'),{status:403});
+  if(route!=='module-preferences'||!['GET','PUT'].includes(method))throw Error('Unsupported preference request');
+  // Inject v3Request directly, not cached/deduplicated v3(). The existing
+  // workerHttp implementation selects PDA POST when native PUT is unavailable.
+  const response=await request(route,method,auth,body);
+  const latest=capture();
+  if(!latest||latest.epoch!==scope.epoch||latest.auth!==scope.auth||latest.userId!==scope.userId)throw Object.assign(Error('Preference scope changed'),{status:403});
+  return response;
+ }
+ return Object.freeze({currentScope,currentAuthority,request:guardedRequest});
+}
+return {createPreferencePilotScope,PILOT_ID};
+ })();
+ const part12=(()=>{
+'use strict';
+// Development-only verified-session ownership for the browser integration engine.
+// Reuses the preference pilot's authority contract; never calls its transport.
+const {createPreferencePilotScope}=part11;
+function createVerifiedIntegrationSession({readState,now=Date.now,createBoundary}){
+ if(typeof createBoundary!=='function')throw Error('Invalid integration factory');
+ const authority=createPreferencePilotScope({readState,now,request:()=>{throw Error('Unexpected preference transport');}});
+ const capture=()=>{try{return authority.currentScope();}catch{return null;}};
+ const same=(a,b)=>!!a&&!!b&&a.userId===b.userId&&a.epoch===b.epoch&&a.auth===b.auth;
+ let owner=null,closed=false,running=null,pending=false;
+ let report=Object.freeze({status:'IDLE'});
+ const publish=status=>report=Object.freeze({status});
+ function retire(entry){
+  if(entry.retiring)return entry.retiring;
+  // Signal cancellation immediately, even if start/refresh is still pending.
+  entry.retired=true;
+  try{entry.retiring=Promise.resolve(entry.boundary.close()).catch(()=>({status:'CLEANUP_FAILED'}));}
+  catch{entry.retiring=Promise.resolve({status:'CLEANUP_FAILED'});}
+  return entry.retiring;
+ }
+ async function release(entry){
+  const result=await retire(entry);
+  if(result?.status!=='CLOSED'){entry.retiring=null;return false;}
+  if(owner===entry)owner=null;
+  return true;
+ }
+ async function drain(){
+  try{
+   while(pending){
+    pending=false;
+    let scope=closed?null:capture();
+    if(owner&&(owner.retired||!same(owner.scope,scope))){
+     if(!await release(owner)){publish('CLEANUP_FAILED');continue;}
+     scope=closed?null:capture();
+    }
+    if(!scope){publish(closed?'CLOSED':'UNAVAILABLE');continue;}
+    let result;
+    if(!owner){
+     const entry={scope,boundary:null,retired:false,retiring:null};
+     const admitted=()=>!closed&&owner===entry&&!entry.retired&&same(entry.scope,capture());
+     try{
+      entry.boundary=createBoundary({admitted});
+      owner=entry;
+      result=await entry.boundary.start();
+     }catch{result={status:'START_FAILED'};}
+    }else{
+     try{result=await owner.boundary.refresh();}catch{result={status:'TRANSITION_FAILED'};}
+    }
+    if(owner&&(closed||owner.retired||!same(owner.scope,capture())||result?.status!=='APPLIED')){
+     if(!await release(owner)){publish('CLEANUP_FAILED');continue;}
+     if(closed)publish('CLOSED');
+     else if(!capture())publish('UNAVAILABLE');
+     else publish(result?.status==='APPLIED'?'STALE':'ACTIVATION_FAILED');
+    }else publish(owner?'APPLIED':'ACTIVATION_FAILED');
+   }
+   return report;
+  }finally{running=null;}
+ }
+ function schedule(){
+  pending=true;
+  const scope=closed?null:capture();
+  if(owner&&!same(owner.scope,scope))void retire(owner);
+  if(!running)running=Promise.resolve().then(drain);
+  return running;
+ }
+ function refresh(){if(closed)throw Error('Integration session closed');return schedule();}
+ function close(){closed=true;return schedule();}
+ return Object.freeze({refresh,close,snapshot:()=>report});
+}
+return {createVerifiedIntegrationSession};
+ })();
+ const part13=(()=>{
+'use strict';
+// First native contextual adapter candidate. The host and cached data reader
+// are supplied by FactionStaxx; never locate or modify Torn training controls.
+const ID='training.gym-context';
+function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAllowed}){
+ if([resolveHost,readSummary,subscribeSummary,isAllowed].some(fn=>typeof fn!=='function'))throw Error('Invalid gym context dependencies');
+ const allowed=()=>{try{return isAllowed()===true;}catch{return false;}};
+ return Object.freeze({id:ID,required:Object.freeze([]),initialize(){},activate(scope){
+  if(!allowed())return;
+  const host=resolveHost();
+  if(!host?.ownerDocument||typeof host.append!=='function')throw Error('Gym context host unavailable');
+  const doc=host.ownerDocument,root=doc.createElement('section'),heading=doc.createElement('h2'),gym=doc.createElement('p'),trains=doc.createElement('p');
+  root.setAttribute('data-fs-module',ID);root.setAttribute('aria-label','Gym training summary');
+  heading.textContent='Training summary';heading.setAttribute('data-fs-part','heading');
+  gym.setAttribute('data-fs-part','metric');trains.setAttribute('data-fs-part','metric');trains.setAttribute('aria-live','polite');trains.setAttribute('aria-atomic','true');
+  const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
+  root.append(heading,gym,trains);
+  const paint=scope.guard(()=>{
+   // Recheck authority on every shared-data notification, not only navigation.
+   if(!allowed()){root.hidden=true;setText(gym,'');setText(trains,'');return;}
+   let data;try{data=readSummary();}catch{data=null;}
+   const cost=data?.energyCost,count=data?.availableTrains;
+   const validCost=Number.isSafeInteger(cost)&&cost>0;
+   const validCount=validCost&&Number.isSafeInteger(count)&&count>=0;
+   const name=typeof data?.gymName==='string'&&data.gymName.trim()?data.gymName.trim().slice(0,80):'Active gym';
+   root.hidden=false;
+   gym.setAttribute('data-state',validCost?'known':'unavailable');
+   trains.setAttribute('data-state',validCount?(count===0?'zero':'ready'):'unavailable');
+   setText(gym,validCost?name+' - '+cost+' E per train':'Active gym not verified yet');
+   setText(trains,validCount?count+' available '+(count===1?'train':'trains'):'Available trains not yet verified');
+  });
+  scope.own(()=>root.remove());host.append(root);
+  let unsubscribe=null;scope.own(()=>{if(unsubscribe)unsubscribe();});
+  unsubscribe=subscribeSummary(paint);
+  if(typeof unsubscribe!=='function'){unsubscribe=null;throw Error('Gym summary subscription unavailable');}
+  paint();
+ }});
+}
+function gymContextMountRule({permitted,available,enabled}){
+ return Object.freeze({id:ID,contexts:Object.freeze(['gym']),requires:Object.freeze([]),permitted:permitted===true,available:available===true,enabled:enabled===true});
+}
+return {createGymContextAdapter,gymContextMountRule};
+ })();
+ const part14=(()=>{
+'use strict';
+// First contextual module registration. Authority, host and shared cache are
+// supplied by FactionStaxx; this registration cannot grant access or fetch data.
+const {createGymContextAdapter,gymContextMountRule}=part13;
+function createTrainingContextRegistration({isAdmitted,readPreference,isGymForeground,resolveHost,readSummary,subscribeSummary}){
+ if([isAdmitted,readPreference,isGymForeground,resolveHost,readSummary,subscribeSummary].some(fn=>typeof fn!=='function'))throw Error('Invalid training registration dependencies');
+ function eligibility(){
+  let permitted=false,enabled=false,available=false;
+  try{
+   permitted=isAdmitted()===true;
+   if(permitted)enabled=readPreference()===true;
+   if(permitted&&enabled&&isGymForeground()===true){
+    const host=resolveHost();
+    available=!!host?.ownerDocument&&typeof host.append==='function';
+   }
+  }catch{available=false;}
+  return {permitted,enabled,available};
+ }
+ const adapter=createGymContextAdapter({
+  resolveHost,readSummary,subscribeSummary,
+  isAllowed:()=>{const s=eligibility();return s.permitted&&s.enabled&&s.available;}
+ });
+ const adapters=Object.freeze([adapter]);
+ function readPlan(){
+  return Object.freeze({mounts:Object.freeze([gymContextMountRule(eligibility())]),services:Object.freeze([])});
+ }
+ return Object.freeze({adapters,readPlan});
+}
+return {createTrainingContextRegistration};
+ })();
+ const part15=(()=>{
+'use strict';
+// Read-only placement selection. Reuse the existing verified status-bar
+// anchor resolver; never fall back to document.body or move native controls.
+function resolveTrainingContextHost({platform,resolveAnchor}){
+ try{
+  const doc=platform?.document,url=new URL(platform?.window?.location?.href);
+  if(!doc||url.protocol!=='https:'||!['torn.com','www.torn.com'].includes(url.host)||url.username||url.password||url.pathname.toLowerCase()!=='/gym.php'||doc.hidden||typeof resolveAnchor!=='function')return null;
+  const host=resolveAnchor(doc);
+  if(!host||host===doc.body||host===doc.documentElement||host.ownerDocument!==doc||host.isConnected!==true||typeof host.append!=='function'||typeof host.closest!=='function'||host.closest('#factionstaxx-root,#factionstaxx-status-host,[data-fs-module]')||!host.getClientRects?.().length)return null;
+  return host;
+ }catch{return null;}
+}
+return {resolveTrainingContextHost};
+ })();
+ return Object.freeze({createBoundary:part10.createBrowserActivationBoundary,createSession:part12.createVerifiedIntegrationSession,createTrainingRegistration:part14.createTrainingContextRegistration,resolveTrainingHost:part15.resolveTrainingContextHost});
+}
+function fsCreateBrowserActivationBoundary(dependencies){return fsCreateIntegrationFactories().createBoundary(dependencies);}
+function fsCreateVerifiedIntegrationSession({readState,now,platform,adapters,readPlan}){
+ const factories=fsCreateIntegrationFactories();
+ return factories.createSession({readState,now,createBoundary:({admitted})=>factories.createBoundary({platform,adapters,readPlan,admitted})});
+}
+function fsCreateTrainingContextRegistration({platform,resolveAnchor,...dependencies}){
+ const factories=fsCreateIntegrationFactories();
+ return factories.createTrainingRegistration({...dependencies,resolveHost:()=>factories.resolveTrainingHost({platform,resolveAnchor})});
+}
+// END CORE INTEGRATION ENGINE RUNTIME
 // BEGIN CORE RUNTIME MODULE REGISTRY
 function fsCreateModuleRegistry(catalog){
  const immutable=value=>{
@@ -188,7 +927,7 @@ function fsCreateModuleRegistry(catalog){
 }
 // END CORE RUNTIME MODULE REGISTRY
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.123","coreContract":"1.0.0","sourceCount":55,"order":["core.navigation","core.registry","ui.workspace","feature.dashboard","feature.notifications","feature.settings"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.133","coreContract":"1.0.0","sourceCount":59,"order":["core.navigation","core.registry","ui.workspace","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 function boot(){
@@ -379,7 +1118,8 @@ function fsDsDisclosure(parent,label){
 function fsDsInstall(){
  const skin=make('style',null,document.head);skin.id='fs-design-system';
  skin.textContent=`
-#factionstaxx-root .sx-panel {
+#factionstaxx-root .sx-panel,
+[data-fs-module="training.gym-context"] {
  --fs-ds-canvas:#101014;--fs-ds-surface:#19191f;--fs-ds-raised:#24232b;--fs-ds-border:#3c3945;
  --fs-ds-text:#f5f3fa;--fs-ds-muted:#bdb7cb;--fs-ds-accent:#cbbaff;--fs-ds-primary:#7254b5;
  --fs-ds-danger:#fecdd3;--fs-ds-danger-bg:#35212a;--fs-ds-control-radius:8px;--fs-ds-touch:44px;
@@ -406,6 +1146,25 @@ function fsDsInstall(){
 #factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]:checked::before {left:21px}
 #factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]:focus-visible {outline:2px solid #e3d7ff!important;outline-offset:3px}
 #factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]:disabled {opacity:.5;cursor:not-allowed}
+/* Native contextual Training card: only the owned module, never Torn controls. */
+[data-fs-module="training.gym-context"] {
+ box-sizing:border-box;display:flex;flex-wrap:wrap;
+ gap:8px;width:100%;max-width:100%;min-width:0;clear:both;margin:8px 0;padding:12px;
+ border:1px solid var(--fs-ds-border);border-radius:12px;background:var(--fs-ds-surface);color:var(--fs-ds-text);
+ font:400 14px/1.4 system-ui,sans-serif;text-align:left;
+}
+[data-fs-module="training.gym-context"][hidden] {display:none!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=heading] {
+ flex:0 0 100%;min-width:0;margin:0;padding:0;color:var(--fs-ds-accent);font:700 15px/1.35 system-ui,sans-serif;
+}
+[data-fs-module="training.gym-context"]>[data-fs-part=metric] {
+ box-sizing:border-box;flex:1 1 180px;min-width:0;margin:0;padding:9px 10px;border:1px solid var(--fs-ds-border);
+ border-radius:var(--fs-ds-control-radius);background:var(--fs-ds-raised);color:var(--fs-ds-text);
+ font:600 14px/1.4 system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;
+}
+[data-fs-module="training.gym-context"]>[data-fs-part=metric][data-state=ready] {color:#86efac}
+[data-fs-module="training.gym-context"]>[data-fs-part=metric][data-state=unavailable],
+[data-fs-module="training.gym-context"]>[data-fs-part=metric][data-state=zero] {color:var(--fs-ds-muted)}
 `;
  return skin;
 }
@@ -792,7 +1551,7 @@ function fsDsInstallWorkspaceStyles(doc){
  const id='fs-workspace-component-styles';
  const previous=doc.getElementById(id);if(previous)return previous;
  const style=doc.createElement('style');style.id=id;
- style.textContent="#factionstaxx-root .sx-panel {\n --fs-ds-canvas:#101014;--fs-ds-surface:#19191f;--fs-ds-raised:#24232b;--fs-ds-border:#3c3945;\n --fs-ds-text:#f5f3fa;--fs-ds-muted:#bdb7cb;--fs-ds-accent:#cbbaff;--fs-ds-primary:#7254b5;\n --fs-ds-danger:#fecdd3;--fs-ds-danger-bg:#35212a;--fs-ds-control-radius:8px;--fs-ds-touch:44px;\n}\n/* Candidate semantic status extension; incorporated into the canonical theme at migration. */\n#factionstaxx-root .sx-panel {\n --fs-ds-success:#a7f3d0;--fs-ds-warning:#fde68a;\n}\n/* Opt-in navigation components. Consume canonical theme tokens. */\n#factionstaxx-root .sx-panel .fs-ds-navigation {min-width:0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-navigation [hidden] {display:none!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-page-header {display:flex;align-items:center;gap:10px;padding:8px 0 14px;border-bottom:1px solid var(--fs-ds-border);min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-copy {display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere;text-align:left}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-page-title {font-size:clamp(20px,4vw,26px)!important;line-height:1.25!important;margin:0!important;padding:0!important;border:0!important;color:var(--fs-ds-text)!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-description {font-size:12px;color:var(--fs-ds-muted)!important;margin:0;line-height:1.4;white-space:normal}\n#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row) {box-sizing:border-box;display:flex!important;align-items:center;gap:12px;min-height:var(--fs-ds-touch)!important;height:auto!important;min-width:0;max-width:100%;background:transparent!important;color:var(--fs-ds-text)!important;box-shadow:none!important;border:0!important;cursor:pointer;white-space:normal!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-back {width:44px;flex:0 0 44px;justify-content:center;padding:8px!important;border-radius:var(--fs-ds-control-radius)!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-row {width:100%;min-height:60px!important;text-align:left;border-bottom:1px solid var(--fs-ds-border)!important;border-radius:0!important;padding:10px 4px!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-row[aria-current=page] {background:var(--fs-ds-raised)!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-icon {width:22px;height:22px;flex:0 0 22px;color:var(--fs-ds-accent)}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-chevron {color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row):focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:-2px}\n#factionstaxx-root .sx-panel .fs-ds-navigation button:disabled {opacity:.5;cursor:not-allowed}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status {display:inline-block;max-width:100%;box-sizing:border-box;padding:4px 8px;border-radius:var(--fs-ds-control-radius);background:var(--fs-ds-raised);color:var(--fs-ds-muted);overflow-wrap:anywhere;white-space:normal}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=success] {color:var(--fs-ds-success)}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=warning] {color:var(--fs-ds-warning)}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=error] {color:var(--fs-ds-danger)}\n\n/* Hidden must win over the component's important flex display. */\n#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row)[hidden] {display:none!important}\n/* Feedback is opt-in; skeletons are static regardless of motion preference. */\n#factionstaxx-root .sx-panel .fs-ds-feedback {min-width:0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-feedback [hidden] {display:none!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state {padding:14px 0;border-bottom:1px solid var(--fs-ds-border);min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-title {font-size:15px;color:var(--fs-ds-text)!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-copy {display:block;font-size:12px;line-height:1.45;color:var(--fs-ds-muted)!important;margin:4px 0 0;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state[data-state=error] .fs-ds-state-title {color:var(--fs-ds-danger)!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state[data-state=unavailable] .fs-ds-state-title {color:var(--fs-ds-warning)!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-skeleton {display:grid;gap:8px;margin-top:14px}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-skeleton-line {display:block;height:12px;background:var(--fs-ds-raised);border-radius:var(--fs-ds-control-radius);animation:none!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-skeleton-line:nth-child(even) {width:72%}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-action {box-sizing:border-box;min-height:var(--fs-ds-touch)!important;max-width:100%;height:auto!important;background:var(--fs-ds-raised)!important;color:var(--fs-ds-text)!important;border:1px solid var(--fs-ds-border)!important;border-radius:var(--fs-ds-control-radius)!important;box-shadow:none!important;padding:8px 12px!important;margin-top:10px;white-space:normal!important;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-action:focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:2px}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));gap:8px;min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric {min-width:0;background:var(--fs-ds-surface);border:1px solid var(--fs-ds-border);border-radius:var(--fs-ds-control-radius);padding:12px;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-label {font-size:12px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-reading {display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;margin:6px 0;min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-value {font-size:clamp(20px,5vw,28px);line-height:1.15;font-variant-numeric:tabular-nums;color:var(--fs-ds-text)!important;min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-unit {font-size:12px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-evidence {font-size:11px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric[data-evidence=verified] .fs-ds-metric-evidence {color:var(--fs-ds-success)}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric[data-evidence=stale] .fs-ds-metric-evidence {color:var(--fs-ds-warning)}\n\n#factionstaxx-root .sx-panel .fs-ds-feedback :is(.fs-ds-skeleton,.fs-ds-metric-grid,.fs-ds-metric-reading,.fs-ds-skeleton-line,.fs-ds-state-copy)[hidden] {display:none!important}\n/* Opt-in charts use the shared semantic theme. No animations. */\n#factionstaxx-root .sx-panel .fs-ds-charts {min-width:0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart {margin:0 0 12px!important;padding:12px;min-width:0;border:1px solid var(--fs-ds-border);border-radius:var(--fs-ds-control-radius);background:var(--fs-ds-surface);overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-title {font-size:15px;font-weight:700;color:var(--fs-ds-text)!important}\n#factionstaxx-root .sx-panel .fs-ds-charts :is(.fs-ds-chart-description,.fs-ds-chart-empty) {font-size:12px;line-height:1.4;color:var(--fs-ds-muted)!important;margin:6px 0}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-trend {display:block;width:100%;height:auto;max-width:100%;margin:8px 0}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-axis {stroke:var(--fs-ds-border);stroke-width:1}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-segment {stroke:var(--fs-ds-accent);stroke-width:2;stroke-linecap:round}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-point {fill:var(--fs-ds-accent)}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-point[data-evidence=stale] {fill:var(--fs-ds-surface);stroke:var(--fs-ds-warning);stroke-width:2}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-values>summary {min-height:var(--fs-ds-touch);cursor:pointer;align-content:center;color:var(--fs-ds-accent)!important}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-values>summary:focus-visible {outline:2px solid var(--fs-ds-accent);outline-offset:-2px}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-value-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--fs-ds-border)}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-value-row dd {margin:0;text-align:right}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-bar-row {margin:10px 0}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-bar-copy {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:12px}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-bar-copy>* {min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-track {height:10px;background:var(--fs-ds-raised);position:relative;overflow:hidden;border-radius:4px;margin-top:6px}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-fill {position:absolute;top:0;bottom:0;background:var(--fs-ds-accent);animation:none!important}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-baseline {position:absolute;top:0;bottom:0;width:1px;background:var(--fs-ds-muted);z-index:1}\n#factionstaxx-root .sx-panel .fs-ds-charts [data-evidence=stale] .fs-ds-chart-fill {background:var(--fs-ds-warning)}\n#factionstaxx-root .sx-panel .fs-ds-charts [data-evidence=stale] :is(.fs-ds-chart-bar-copy>span,.fs-ds-chart-progress-value) {color:var(--fs-ds-warning)}\n#factionstaxx-root .sx-panel .fs-ds-charts [data-evidence=missing] :is(.fs-ds-chart-bar-copy>span,.fs-ds-chart-progress-value) {color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart [hidden] {display:none!important}\n/* Opt-in local tables. Native Torn tables are outside the scope. */\n#factionstaxx-root .sx-panel .fs-ds-tables {min-width:0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table {min-width:0;max-width:100%}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-controls {display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin:8px 0}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-control {display:grid;gap:4px;flex:1 1 140px;min-width:0;font-size:12px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-control :is(input,select) {box-sizing:border-box;width:100%;min-width:0;min-height:var(--fs-ds-touch)!important;background:var(--fs-ds-raised)!important;color:var(--fs-ds-text)!important;border:1px solid var(--fs-ds-border)!important;border-radius:var(--fs-ds-control-radius)!important;padding:8px;font-size:16px!important}\n#factionstaxx-root .sx-panel .fs-ds-tables :is(.fs-ds-table-action,.fs-ds-table-sort) {box-sizing:border-box;min-height:var(--fs-ds-touch)!important;height:auto!important;max-width:100%;background:var(--fs-ds-raised)!important;color:var(--fs-ds-text)!important;border:1px solid var(--fs-ds-border)!important;border-radius:var(--fs-ds-control-radius)!important;padding:8px 12px!important;white-space:normal!important;overflow-wrap:anywhere;box-shadow:none!important}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-action:disabled {opacity:.5;cursor:not-allowed}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-scroll {max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid {width:100%;border-collapse:collapse;font-size:13px;table-layout:auto}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid caption {text-align:left;font-size:15px;font-weight:700;padding:10px 0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid :is(th,td) {text-align:left;vertical-align:middle;padding:8px;border-bottom:1px solid var(--fs-ds-border);min-width:76px;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid [data-type=number] {text-align:right;font-variant-numeric:tabular-nums}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid .fs-ds-table-sort {padding:6px!important;width:100%;background:transparent!important;border-color:transparent!important;color:var(--fs-ds-muted)!important;text-align:left}\n#factionstaxx-root .sx-panel .fs-ds-tables th[aria-sort] .fs-ds-table-sort {color:var(--fs-ds-accent)!important}\n#factionstaxx-root .sx-panel .fs-ds-tables th[aria-sort=ascending] .fs-ds-table-sort::after {content:' \u2191'}\n#factionstaxx-root .sx-panel .fs-ds-tables th[aria-sort=descending] .fs-ds-table-sort::after {content:' \u2193'}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-evidence {display:block;font-size:11px;color:var(--fs-ds-muted);white-space:normal}\n#factionstaxx-root .sx-panel .fs-ds-tables [data-evidence=stale] .fs-ds-table-evidence {color:var(--fs-ds-warning)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-empty {padding:16px 8px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-footer {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-summary {flex:1 1 120px;font-size:12px;color:var(--fs-ds-muted);margin:0}\n#factionstaxx-root .sx-panel .fs-ds-tables :is(button,input,select,.fs-ds-table-scroll):focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:-2px}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table [hidden] {display:none!important}\n/* Opt-in adaptive shell. Container width, not browser width, controls the layout.\n   Narrow single-column fallback works on engines without container queries. */\n#factionstaxx-root .sx-panel .fs-ds-layout-host {\n container-name:fs-workspace;container-type:inline-size;min-width:0;max-width:100%;color:var(--fs-ds-text)\n}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell {\n display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:\"header\" \"navigation\" \"content\";gap:12px;min-width:0;max-width:100%;align-items:start\n}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-header {grid-area:header;min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation {\n grid-area:navigation;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:4px 8px;min-width:0;max-width:100%;\n padding-bottom:8px;border-bottom:1px solid var(--fs-ds-border)\n}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-row {min-width:0;gap:7px}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-chevron {display:none}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-description {display:none}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-content {grid-area:content;min-width:0;max-width:100%;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;align-items:start}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-section {min-width:0;max-width:100%}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-section[data-wide=true] {grid-column:1/-1}\n#factionstaxx-root .sx-panel .fs-ds-layout-host :is(.fs-ds-shell,.fs-ds-shell-header,.fs-ds-shell-navigation,.fs-ds-shell-content,.fs-ds-dashboard-grid,.fs-ds-dashboard-section)[hidden] {display:none!important}\n@container fs-workspace (min-width:640px) {\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation {grid-template-columns:repeat(3,minmax(0,1fr))}\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-grid:not([data-columns=\"1\"]) {grid-template-columns:repeat(2,minmax(0,1fr))}\n}\n@container fs-workspace (min-width:900px) {\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell {\n  grid-template-columns:minmax(190px,220px) minmax(0,1fr);grid-template-areas:\"header header\" \"navigation content\";gap:16px\n }\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation {\n  grid-template-columns:minmax(0,1fr);border-bottom:0;border-right:1px solid var(--fs-ds-border);padding:0 12px 0 0\n }\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-chevron {display:block}\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-description {display:block}\n}\n@container fs-workspace (min-width:1120px) {\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-grid[data-columns=\"3\"] {grid-template-columns:repeat(3,minmax(0,1fr))}\n}";
+ style.textContent="#factionstaxx-root .sx-panel,\n[data-fs-module=\"training.gym-context\"] {\n --fs-ds-canvas:#101014;--fs-ds-surface:#19191f;--fs-ds-raised:#24232b;--fs-ds-border:#3c3945;\n --fs-ds-text:#f5f3fa;--fs-ds-muted:#bdb7cb;--fs-ds-accent:#cbbaff;--fs-ds-primary:#7254b5;\n --fs-ds-danger:#fecdd3;--fs-ds-danger-bg:#35212a;--fs-ds-control-radius:8px;--fs-ds-touch:44px;\n}\n/* Candidate semantic status extension; incorporated into the canonical theme at migration. */\n#factionstaxx-root .sx-panel {\n --fs-ds-success:#a7f3d0;--fs-ds-warning:#fde68a;\n}\n/* Opt-in navigation components. Consume canonical theme tokens. */\n#factionstaxx-root .sx-panel .fs-ds-navigation {min-width:0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-navigation [hidden] {display:none!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-page-header {display:flex;align-items:center;gap:10px;padding:8px 0 14px;border-bottom:1px solid var(--fs-ds-border);min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-copy {display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere;text-align:left}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-page-title {font-size:clamp(20px,4vw,26px)!important;line-height:1.25!important;margin:0!important;padding:0!important;border:0!important;color:var(--fs-ds-text)!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-description {font-size:12px;color:var(--fs-ds-muted)!important;margin:0;line-height:1.4;white-space:normal}\n#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row) {box-sizing:border-box;display:flex!important;align-items:center;gap:12px;min-height:var(--fs-ds-touch)!important;height:auto!important;min-width:0;max-width:100%;background:transparent!important;color:var(--fs-ds-text)!important;box-shadow:none!important;border:0!important;cursor:pointer;white-space:normal!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-back {width:44px;flex:0 0 44px;justify-content:center;padding:8px!important;border-radius:var(--fs-ds-control-radius)!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-row {width:100%;min-height:60px!important;text-align:left;border-bottom:1px solid var(--fs-ds-border)!important;border-radius:0!important;padding:10px 4px!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-row[aria-current=page] {background:var(--fs-ds-raised)!important}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-icon {width:22px;height:22px;flex:0 0 22px;color:var(--fs-ds-accent)}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-chevron {color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row):focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:-2px}\n#factionstaxx-root .sx-panel .fs-ds-navigation button:disabled {opacity:.5;cursor:not-allowed}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status {display:inline-block;max-width:100%;box-sizing:border-box;padding:4px 8px;border-radius:var(--fs-ds-control-radius);background:var(--fs-ds-raised);color:var(--fs-ds-muted);overflow-wrap:anywhere;white-space:normal}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=success] {color:var(--fs-ds-success)}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=warning] {color:var(--fs-ds-warning)}\n#factionstaxx-root .sx-panel .fs-ds-navigation .fs-ds-nav-status[data-tone=error] {color:var(--fs-ds-danger)}\n\n/* Hidden must win over the component's important flex display. */\n#factionstaxx-root .sx-panel .fs-ds-navigation :is(.fs-ds-nav-back,.fs-ds-nav-row)[hidden] {display:none!important}\n/* Feedback is opt-in; skeletons are static regardless of motion preference. */\n#factionstaxx-root .sx-panel .fs-ds-feedback {min-width:0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-feedback [hidden] {display:none!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state {padding:14px 0;border-bottom:1px solid var(--fs-ds-border);min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-title {font-size:15px;color:var(--fs-ds-text)!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-copy {display:block;font-size:12px;line-height:1.45;color:var(--fs-ds-muted)!important;margin:4px 0 0;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state[data-state=error] .fs-ds-state-title {color:var(--fs-ds-danger)!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state[data-state=unavailable] .fs-ds-state-title {color:var(--fs-ds-warning)!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-skeleton {display:grid;gap:8px;margin-top:14px}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-skeleton-line {display:block;height:12px;background:var(--fs-ds-raised);border-radius:var(--fs-ds-control-radius);animation:none!important}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-skeleton-line:nth-child(even) {width:72%}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-action {box-sizing:border-box;min-height:var(--fs-ds-touch)!important;max-width:100%;height:auto!important;background:var(--fs-ds-raised)!important;color:var(--fs-ds-text)!important;border:1px solid var(--fs-ds-border)!important;border-radius:var(--fs-ds-control-radius)!important;box-shadow:none!important;padding:8px 12px!important;margin-top:10px;white-space:normal!important;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-state-action:focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:2px}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));gap:8px;min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric {min-width:0;background:var(--fs-ds-surface);border:1px solid var(--fs-ds-border);border-radius:var(--fs-ds-control-radius);padding:12px;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-label {font-size:12px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-reading {display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;margin:6px 0;min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-value {font-size:clamp(20px,5vw,28px);line-height:1.15;font-variant-numeric:tabular-nums;color:var(--fs-ds-text)!important;min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-unit {font-size:12px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric-evidence {font-size:11px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric[data-evidence=verified] .fs-ds-metric-evidence {color:var(--fs-ds-success)}\n#factionstaxx-root .sx-panel .fs-ds-feedback .fs-ds-metric[data-evidence=stale] .fs-ds-metric-evidence {color:var(--fs-ds-warning)}\n\n#factionstaxx-root .sx-panel .fs-ds-feedback :is(.fs-ds-skeleton,.fs-ds-metric-grid,.fs-ds-metric-reading,.fs-ds-skeleton-line,.fs-ds-state-copy)[hidden] {display:none!important}\n/* Opt-in charts use the shared semantic theme. No animations. */\n#factionstaxx-root .sx-panel .fs-ds-charts {min-width:0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart {margin:0 0 12px!important;padding:12px;min-width:0;border:1px solid var(--fs-ds-border);border-radius:var(--fs-ds-control-radius);background:var(--fs-ds-surface);overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-title {font-size:15px;font-weight:700;color:var(--fs-ds-text)!important}\n#factionstaxx-root .sx-panel .fs-ds-charts :is(.fs-ds-chart-description,.fs-ds-chart-empty) {font-size:12px;line-height:1.4;color:var(--fs-ds-muted)!important;margin:6px 0}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-trend {display:block;width:100%;height:auto;max-width:100%;margin:8px 0}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-axis {stroke:var(--fs-ds-border);stroke-width:1}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-segment {stroke:var(--fs-ds-accent);stroke-width:2;stroke-linecap:round}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-point {fill:var(--fs-ds-accent)}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-point[data-evidence=stale] {fill:var(--fs-ds-surface);stroke:var(--fs-ds-warning);stroke-width:2}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-values>summary {min-height:var(--fs-ds-touch);cursor:pointer;align-content:center;color:var(--fs-ds-accent)!important}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-values>summary:focus-visible {outline:2px solid var(--fs-ds-accent);outline-offset:-2px}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-value-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--fs-ds-border)}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-value-row dd {margin:0;text-align:right}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-bar-row {margin:10px 0}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-bar-copy {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:12px}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-bar-copy>* {min-width:0;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-track {height:10px;background:var(--fs-ds-raised);position:relative;overflow:hidden;border-radius:4px;margin-top:6px}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-fill {position:absolute;top:0;bottom:0;background:var(--fs-ds-accent);animation:none!important}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart-baseline {position:absolute;top:0;bottom:0;width:1px;background:var(--fs-ds-muted);z-index:1}\n#factionstaxx-root .sx-panel .fs-ds-charts [data-evidence=stale] .fs-ds-chart-fill {background:var(--fs-ds-warning)}\n#factionstaxx-root .sx-panel .fs-ds-charts [data-evidence=stale] :is(.fs-ds-chart-bar-copy>span,.fs-ds-chart-progress-value) {color:var(--fs-ds-warning)}\n#factionstaxx-root .sx-panel .fs-ds-charts [data-evidence=missing] :is(.fs-ds-chart-bar-copy>span,.fs-ds-chart-progress-value) {color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-charts .fs-ds-chart [hidden] {display:none!important}\n/* Opt-in local tables. Native Torn tables are outside the scope. */\n#factionstaxx-root .sx-panel .fs-ds-tables {min-width:0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table {min-width:0;max-width:100%}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-controls {display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin:8px 0}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-control {display:grid;gap:4px;flex:1 1 140px;min-width:0;font-size:12px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-control :is(input,select) {box-sizing:border-box;width:100%;min-width:0;min-height:var(--fs-ds-touch)!important;background:var(--fs-ds-raised)!important;color:var(--fs-ds-text)!important;border:1px solid var(--fs-ds-border)!important;border-radius:var(--fs-ds-control-radius)!important;padding:8px;font-size:16px!important}\n#factionstaxx-root .sx-panel .fs-ds-tables :is(.fs-ds-table-action,.fs-ds-table-sort) {box-sizing:border-box;min-height:var(--fs-ds-touch)!important;height:auto!important;max-width:100%;background:var(--fs-ds-raised)!important;color:var(--fs-ds-text)!important;border:1px solid var(--fs-ds-border)!important;border-radius:var(--fs-ds-control-radius)!important;padding:8px 12px!important;white-space:normal!important;overflow-wrap:anywhere;box-shadow:none!important}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-action:disabled {opacity:.5;cursor:not-allowed}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-scroll {max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid {width:100%;border-collapse:collapse;font-size:13px;table-layout:auto}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid caption {text-align:left;font-size:15px;font-weight:700;padding:10px 0;color:var(--fs-ds-text)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid :is(th,td) {text-align:left;vertical-align:middle;padding:8px;border-bottom:1px solid var(--fs-ds-border);min-width:76px;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid [data-type=number] {text-align:right;font-variant-numeric:tabular-nums}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-grid .fs-ds-table-sort {padding:6px!important;width:100%;background:transparent!important;border-color:transparent!important;color:var(--fs-ds-muted)!important;text-align:left}\n#factionstaxx-root .sx-panel .fs-ds-tables th[aria-sort] .fs-ds-table-sort {color:var(--fs-ds-accent)!important}\n#factionstaxx-root .sx-panel .fs-ds-tables th[aria-sort=ascending] .fs-ds-table-sort::after {content:' \u2191'}\n#factionstaxx-root .sx-panel .fs-ds-tables th[aria-sort=descending] .fs-ds-table-sort::after {content:' \u2193'}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-evidence {display:block;font-size:11px;color:var(--fs-ds-muted);white-space:normal}\n#factionstaxx-root .sx-panel .fs-ds-tables [data-evidence=stale] .fs-ds-table-evidence {color:var(--fs-ds-warning)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-empty {padding:16px 8px;color:var(--fs-ds-muted)}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-footer {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table-summary {flex:1 1 120px;font-size:12px;color:var(--fs-ds-muted);margin:0}\n#factionstaxx-root .sx-panel .fs-ds-tables :is(button,input,select,.fs-ds-table-scroll):focus-visible {outline:2px solid var(--fs-ds-accent)!important;outline-offset:-2px}\n#factionstaxx-root .sx-panel .fs-ds-tables .fs-ds-table [hidden] {display:none!important}\n/* Opt-in adaptive shell. Container width, not browser width, controls the layout.\n   Narrow single-column fallback works on engines without container queries. */\n#factionstaxx-root .sx-panel .fs-ds-layout-host {\n container-name:fs-workspace;container-type:inline-size;min-width:0;max-width:100%;color:var(--fs-ds-text)\n}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell {\n display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:\"header\" \"navigation\" \"content\";gap:12px;min-width:0;max-width:100%;align-items:start\n}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-header {grid-area:header;min-width:0}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation {\n grid-area:navigation;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:4px 8px;min-width:0;max-width:100%;\n padding-bottom:8px;border-bottom:1px solid var(--fs-ds-border)\n}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-row {min-width:0;gap:7px}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-chevron {display:none}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-description {display:none}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-content {grid-area:content;min-width:0;max-width:100%;overflow-wrap:anywhere}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;align-items:start}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-section {min-width:0;max-width:100%}\n#factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-section[data-wide=true] {grid-column:1/-1}\n#factionstaxx-root .sx-panel .fs-ds-layout-host :is(.fs-ds-shell,.fs-ds-shell-header,.fs-ds-shell-navigation,.fs-ds-shell-content,.fs-ds-dashboard-grid,.fs-ds-dashboard-section)[hidden] {display:none!important}\n@container fs-workspace (min-width:640px) {\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation {grid-template-columns:repeat(3,minmax(0,1fr))}\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-grid:not([data-columns=\"1\"]) {grid-template-columns:repeat(2,minmax(0,1fr))}\n}\n@container fs-workspace (min-width:900px) {\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell {\n  grid-template-columns:minmax(190px,220px) minmax(0,1fr);grid-template-areas:\"header header\" \"navigation content\";gap:16px\n }\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation {\n  grid-template-columns:minmax(0,1fr);border-bottom:0;border-right:1px solid var(--fs-ds-border);padding:0 12px 0 0\n }\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-chevron {display:block}\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-shell-navigation .fs-ds-nav-description {display:block}\n}\n@container fs-workspace (min-width:1120px) {\n #factionstaxx-root .sx-panel .fs-ds-layout-host .fs-ds-dashboard-grid[data-columns=\"3\"] {grid-template-columns:repeat(3,minmax(0,1fr))}\n}";
  doc.head.append(style);return style;
 }
 // END GENERATED WORKSPACE COMPONENTS
@@ -1277,6 +2036,25 @@ async function fsReadPublicReference(kind,fallback,live=()=>true,read=v3){
  if(!current())throw Error('Reference access changed');
  return {body,observedAt};
 }
+// BEGIN TRAINING GYM SUMMARY
+// Private presentation-only preference binding. Until an approved pilot
+// attaches a verified reader, preserve the existing status summary behavior.
+let fsGymSummaryBinding=null,fsGymSummaryPreferenceEpoch=0,fsGymSummaryLastEnabled=true;
+function fsBindGymSummaryPreference(readPreference){
+ if(typeof readPreference!=='function')throw Error('Gym summary preference reader required');
+ const binding={readPreference};
+ fsGymSummaryBinding=binding;fsGymSummaryPreferenceEpoch++;
+ return ()=>{
+  if(fsGymSummaryBinding!==binding)return;
+  fsGymSummaryBinding=null;fsGymSummaryPreferenceEpoch++;
+ };
+}
+function fsGymSummaryEnabled(){
+ let enabled=true;
+ try{enabled=fsGymSummaryBinding?.readPreference()!==false;}catch{}
+ if(enabled!==fsGymSummaryLastEnabled){fsGymSummaryLastEnabled=enabled;fsGymSummaryPreferenceEpoch++;}
+ return enabled;
+}
 const fsGymCatalogKey='factionstaxx-gym-catalog-v1',fsGymActiveKey='factionstaxx-active-gym-v1:';
 let fsGymReading=null,fsGymRequest=null,fsGymAttempt={owner:null,at:0};
 function fsGymCacheRead(key,store){try{return JSON.parse(store.getItem(key)||'null')}catch{return null}}
@@ -1298,13 +2076,40 @@ function fsGymReadingFor(owner,now){
  const g=fsGymReading;
  return g?.owner===owner&&Number.isFinite(g.at)&&g.at<=now&&now-g.at<600000&&Number.isSafeInteger(g.cost)&&g.cost>0?g:null;
 }
+// Read-only shared summary boundary for contextual consumers. The existing
+// status-bar scheduler continues to own all data acquisition and cache writes.
+function fsReadSharedGymSummary(now=Date.now()){
+ if(!statusBarAllowed()||!verified?.permissions?.includes('personal')||!identity?.id||
+  !fsGymSummaryEnabled()||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||
+  fsOtherActiveEvent(now)||!['training','peace'].includes(verified.war?.phase))return null;
+ const gym=fsGymReadingFor(identity.id,now);
+ return Object.freeze({gymName:gym?.name??null,energyCost:gym?.cost??null,
+  availableTrains:fsAvailableGymTrains(fsWarEnergy(now),gym?.cost)});
+}
+// Lazily allocate subscribers only when an admitted consumer actually mounts.
+// Subscribers receive an invalidation signal, never account data or credentials.
+let fsGymSummarySubscribers=null;
+function fsSubscribeSharedGymSummary(listener){
+ if(typeof listener!=='function')throw Error('Invalid gym summary listener');
+ const subscribers=fsGymSummarySubscribers??=new Set(),entry={listener};
+ subscribers.add(entry);
+ return ()=>{subscribers.delete(entry);if(!subscribers.size&&fsGymSummarySubscribers===subscribers)fsGymSummarySubscribers=null;};
+}
+function fsNotifySharedGymSummary(){
+ const subscribers=fsGymSummarySubscribers;
+ if(!subscribers?.size)return;
+ for(const entry of [...subscribers]){
+  if(!subscribers.has(entry))continue;
+  try{entry.listener();}catch{}
+ }
+}
 async function fsRefreshGymReading(now){
- if(!statusBarAllowed()||!verified.permissions.includes('personal')||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||fsOtherActiveEvent(now)||!['training','peace'].includes(verified.war?.phase))return;
- const owner=identity.id,epoch=connectionEpoch,reading=fsGymReadingFor(owner,now),onGym=location.pathname==='/gym.php';
+ if(!statusBarAllowed()||!verified.permissions.includes('personal')||!fsGymSummaryEnabled()||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||fsOtherActiveEvent(now)||!['training','peace'].includes(verified.war?.phase))return;
+ const owner=identity.id,epoch=connectionEpoch,preferenceEpoch=fsGymSummaryPreferenceEpoch,reading=fsGymReadingFor(owner,now),onGym=location.pathname==='/gym.php';
  const interval=onGym?60000:300000;
  if(fsGymRequest||reading&&now-reading.at<interval||fsGymAttempt.owner===owner&&now-fsGymAttempt.at<60000)return;
  fsGymAttempt={owner,at:now};
- const fresh=()=>statusBarAllowed()&&identity?.id===owner&&connectionEpoch===epoch&&verified.permissions.includes('personal');
+ const fresh=()=>statusBarAllowed()&&identity?.id===owner&&connectionEpoch===epoch&&verified.permissions.includes('personal')&&fsGymSummaryEnabled()&&fsGymSummaryPreferenceEpoch===preferenceEpoch;
  const task=(async()=>{
   let catalog=null;try{catalog=fsGymCacheRead(fsGymCatalogKey,localStorage)}catch{}
   if(!catalog||!Number.isFinite(catalog.at)||catalog.at>now||now-catalog.at>=86400000||!Array.isArray(catalog.rows)){
@@ -1325,7 +2130,7 @@ async function fsRefreshGymReading(now){
  try{await task}catch{}finally{if(fsGymRequest===task)fsGymRequest=null;}
 }
 function fsPaintGymTrains(now,phase){
- const show=['training','peace'].includes(phase)&&verified.permissions.includes('personal');
+ const show=['training','peace'].includes(phase)&&verified.permissions.includes('personal')&&fsGymSummaryEnabled();
  barTrainCell.hidden=!show;barData.classList.toggle('fs-has-trains',show);
  if(!show)return;
  const gym=fsGymReadingFor(identity.id,now),energy=fsWarEnergy(now);
@@ -1336,7 +2141,9 @@ function fsPaintGymTrains(now,phase){
  barTrainCell.title=gym?gym.name+' \u00b7 '+gym.cost+' E per train'+(count===null?' \u00b7 energy unavailable':' \u00b7 '+count+' available'):'Active gym not verified yet';
  barTrainCell.setAttribute('aria-label','Open gym; '+barTrainCell.title);
 }
+// END TRAINING GYM SUMMARY
 function paintStatusBar(){
+ fsNotifySharedGymSummary();
  fsPaintNotificationBell();
  if(barResuming&&barEnabled()){fsPaintStatusResume(Date.now());return}
  if(!statusBarAllowed()||!barEnabled()){if(!barHost.hidden)hideBar();return}
@@ -1555,7 +2362,7 @@ const accountHead=make('div',null,identityBox,'sx-row fs-settings-head');const a
 const accountDone=button('Done',accountHead,()=>{if(fsUiRoute?.key==='@settings'&&fsUiAllowed('@settings')){if(fsUiStack.length)fsUiBack();else void fsUiGo({key:'@home'},true);}else showAccountSettings(false);});
 head.after(identityBox);
 const reliabilityNotice=make('p','',null,'fs-reliability-notice');reliabilityNotice.hidden=true;reliabilityNotice.setAttribute('role','status');identityBox.after(reliabilityNotice);
-function showAccountSettings(show){const opening=show&&identityBox.hidden;identityBox.hidden=!show;if(opening)fsSettingsSelect('account');settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
+function showAccountSettings(show){const opening=show&&identityBox.hidden;identityBox.hidden=!show;if(opening)fsSettingsSelect('account');settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}fsSyncModulePilotSettings();}
 // END SETTINGS PANEL LIFECYCLE
 // BEGIN SETTINGS CONNECTION STATUS
 function updateConnectionStatus(){
@@ -1609,6 +2416,497 @@ const fsDisplaySettings=make('section',null,identityBox,'fs-settings-section');
  fsMotionSetting.onchange=()=>{const saved=fsSetMotionPreference(fsMotionSetting.checked);fsMotionSetting.checked=fsMotionEnabled;fsMotionNotice.textContent=saved?'Preference saved on this device.':'Applied until reload; preference could not be saved.';};
  // END GLOBAL MOTION SETTING
 // END SETTINGS APPEARANCE
+// BEGIN SETTINGS MODULE PILOT RUNTIME
+// Generated from the tested pilot components; checked by source parity.
+function fsCreateModulePreferencePilot(dependencies){
+ const part0=(()=>{
+'use strict';
+// Development-only bridge to existing verified identity/session, consent and
+// uncached v3Request transport. No actual runtime binding or network on creation.
+const PILOT_ID='training.gym-summary';
+const validId=id=>Number.isSafeInteger(id)&&id>0&&id<=9999999999;
+function createPreferencePilotScope({readState,request,now=Date.now}){
+ if(typeof readState!=='function'||typeof request!=='function'||typeof now!=='function')throw Error('Invalid preference pilot dependencies');
+ let previous='',epoch=0;
+ function capture(){
+  const s=readState(),id=s?.identity?.id,session=s?.session,verified=s?.verified;
+  const permitted=Array.isArray(verified?.permissions)&&['personal','status_bar'].every(p=>verified.permissions.includes(p));
+  // The caller must advance its connection/consent generations on every
+  // transition, even if an intermediate state is not observed by this view.
+  const valid=s?.pilotEnabled===true&&s?.pilotPlayerId===id&&validId(id)&&s.identity.member===true&&verified?.id===id&&session?.id===id&&typeof session.token==='string'&&/^[a-f0-9]{64}$/.test(session.token)&&Number.isFinite(session.expires)&&session.expires>now()&&s.connectionConsent===true&&s.preferenceConsent===true&&Number.isSafeInteger(s.connectionEpoch)&&s.connectionEpoch>=0&&Number.isSafeInteger(s.consentEpoch)&&s.consentEpoch>=0&&permitted;
+  const key=valid?JSON.stringify([id,session.token,s.connectionEpoch,s.consentEpoch]):'';
+  if(key!==previous){previous=key;epoch++;}
+  return valid?Object.freeze({userId:String(id),auth:session.token,epoch,enabled:true,consent:true}):null;
+ }
+ function currentScope(){return capture();}
+ function currentAuthority(){
+  const scope=capture(),allowed=!!scope;
+  return Object.freeze({[PILOT_ID]:Object.freeze({permitted:allowed,available:allowed})});
+ }
+ async function guardedRequest(route,method,auth,body){
+  const scope=capture();
+  if(!scope||auth!==scope.auth)throw Object.assign(Error('Preference access unavailable'),{status:403});
+  if(route!=='module-preferences'||!['GET','PUT'].includes(method))throw Error('Unsupported preference request');
+  // Inject v3Request directly, not cached/deduplicated v3(). The existing
+  // workerHttp implementation selects PDA POST when native PUT is unavailable.
+  const response=await request(route,method,auth,body);
+  const latest=capture();
+  if(!latest||latest.epoch!==scope.epoch||latest.auth!==scope.auth||latest.userId!==scope.userId)throw Object.assign(Error('Preference scope changed'),{status:403});
+  return response;
+ }
+ return Object.freeze({currentScope,currentAuthority,request:guardedRequest});
+}
+return {createPreferencePilotScope,PILOT_ID};
+ })();
+ const part1=(()=>{
+'use strict';
+// Fixture-only preference policy. No storage, network, account or authorization authority.
+function createModulePreferencePolicy(declarations){
+ if(!Array.isArray(declarations))throw Error('Invalid module preferences');
+ const catalog=new Map();
+ for(const item of declarations){
+  if(!item||typeof item.id!=='string'||!item.id||catalog.has(item.id)||typeof item.defaultEnabled!=='boolean'||typeof item.mandatory!=='boolean')throw Error('Invalid preference declaration');
+  catalog.set(item.id,Object.freeze({id:item.id,defaultEnabled:item.defaultEnabled,mandatory:item.mandatory}));
+ }
+ function normalize(record){
+  if(!record||record.version!==1||!record.values||typeof record.values!=='object'||Array.isArray(record.values))throw Error('Invalid preference record');
+  const values=Object.create(null);
+  for(const [id,item] of catalog){
+   const stored=Object.hasOwn(record.values,id)?record.values[id]:undefined;
+   if(stored!==undefined&&typeof stored!=='boolean')throw Error('Invalid preference value');
+   values[id]=item.mandatory|| (stored===undefined?item.defaultEnabled:stored);
+  }
+  return Object.freeze({version:1,values:Object.freeze(values)});
+ }
+ function defaults(){return normalize({version:1,values:{}});}
+ function change(record,id,enabled){
+  const item=catalog.get(id);
+  if(!item||typeof enabled!=='boolean')throw Error('Invalid preference change');
+  if(item.mandatory&&!enabled)throw Error('Mandatory module cannot be disabled');
+  const current=normalize(record);
+  return normalize({version:1,values:{...current.values,[id]:enabled}});
+ }
+ function resolve(record,authority){
+  if(!authority||typeof authority!=='object'||Array.isArray(authority))throw Error('Invalid module authority');
+  const current=normalize(record);
+  return Object.freeze([...catalog.values()].map(item=>{
+   const access=Object.hasOwn(authority,item.id)?authority[item.id]:null;
+   const permitted=access?.permitted===true,available=access?.available===true;
+   const preferred=current.values[item.id];
+   const reason=!permitted?'PERMISSION_REQUIRED':!available?'FEATURE_UNAVAILABLE':!preferred?'DISABLED':'ENABLED';
+   return Object.freeze({id:item.id,preferred,mandatory:item.mandatory,permitted,available,enabled:reason==='ENABLED',reason});
+  }));
+ }
+ return Object.freeze({defaults,normalize,change,resolve});
+}
+return {createModulePreferencePolicy};
+ })();
+ const part2=(()=>{
+'use strict';
+// Proposed fixture-only client contract, not an existing CoreStaxx endpoint.
+// Authority and compare-and-swap enforcement must be server-side.
+function readPreferenceRecord(record,verifiedUserId){
+ if(typeof verifiedUserId!=='string'||!(/^[1-9][0-9]*$/).test(verifiedUserId))throw Error('Verified account required');
+ if(!record||record.userId!==verifiedUserId||record.version!==1||!Number.isSafeInteger(record.revision)||record.revision<0||!record.values||typeof record.values!=='object'||Array.isArray(record.values))throw Error('Invalid account preference record');
+ const values=Object.create(null);
+ for(const [id,value] of Object.entries(record.values)){
+  if(!/^[a-z][a-z0-9.-]{0,79}$/.test(id)||typeof value!=='boolean')throw Error('Invalid stored preference');
+  values[id]=value;
+ }
+ return Object.freeze({userId:verifiedUserId,version:1,revision:record.revision,values:Object.freeze(values)});
+}
+function preparePreferenceWrite(base,latest,edits,verifiedUserId,allowedIds){
+ const original=readPreferenceRecord(base,verifiedUserId),remote=readPreferenceRecord(latest,verifiedUserId);
+ if(remote.revision<original.revision)throw Error('Stale server revision');
+ if(!Array.isArray(allowedIds)||!edits||typeof edits!=='object'||Array.isArray(edits))throw Error('Invalid preference edits');
+ const allowed=new Set(allowedIds),patch=Object.create(null),conflicts=[];
+ for(const [id,value] of Object.entries(edits)){
+  if(!/^[a-z][a-z0-9.-]{0,79}$/.test(id)||!allowed.has(id)||typeof value!=='boolean')throw Error('Invalid preference edit');
+  if(remote.values[id]===value)continue;
+  if(remote.values[id]!==original.values[id])conflicts.push(id);
+  else patch[id]=value;
+ }
+ const result=(status,write=null)=>Object.freeze({status,conflicts:Object.freeze(conflicts),write});
+ if(conflicts.length)return result('CONFLICT');
+ if(!Object.keys(patch).length)return result('UNCHANGED');
+ // Patch only intended fields: preserve unrelated/unknown stored preferences.
+ return result('READY',Object.freeze({version:1,expectedRevision:remote.revision,patch:Object.freeze(patch)}));
+}
+return {readPreferenceRecord,preparePreferenceWrite};
+ })();
+ const part3=(()=>{
+'use strict';
+// Fixture-only adapter for the existing v3(route,method,auth,body) transport.
+// No live requests, timers, persistence, consent migration or runtime activation.
+const {readPreferenceRecord,preparePreferenceWrite}=part2;
+function createPreferenceTransport({request,currentScope}){
+ if(typeof request!=='function'||typeof currentScope!=='function')throw Error('Invalid preference transport');
+ let busy=false;
+ function capture(){
+  const scope=currentScope();
+  if(!scope||scope.enabled!==true||scope.consent!==true||typeof scope.userId!=='string'||!/^[1-9][0-9]{0,9}$/.test(scope.userId)||typeof scope.auth!=='string'||!scope.auth||!Number.isSafeInteger(scope.epoch))return null;
+  return {userId:scope.userId,auth:scope.auth,epoch:scope.epoch};
+ }
+ function live(scope){
+  const now=capture();return !!now&&now.userId===scope.userId&&now.auth===scope.auth&&now.epoch===scope.epoch;
+ }
+ const status=(status,record=null,conflicts=[])=>Object.freeze({status,record,conflicts:Object.freeze([...conflicts])});
+ async function run(operation){
+  if(busy)return status('BUSY');
+  const scope=capture();if(!scope)return status('UNAVAILABLE');
+  busy=true;
+  try{return await operation(scope);}catch(e){
+   if(!live(scope))return status('STALE');
+   return status(e?.status===401||e?.status===403?'ACCESS_REQUIRED':e?.status===404||e?.status===503?'UNAVAILABLE':'FAILED');
+  }finally{busy=false;}
+ }
+ async function get(scope){
+  if(!live(scope))return null;
+  const data=await request('module-preferences','GET',scope.auth,null);
+  return live(scope)?readPreferenceRecord(data,scope.userId):null;
+ }
+ function load(){return run(async scope=>{const record=await get(scope);return record?status('READY',record):status('STALE');});}
+ function save(base,edits,allowedIds){
+  return run(async scope=>{
+   // Validate the local record against the active account before any network work.
+   const original=readPreferenceRecord(base,scope.userId);
+   const latest=await get(scope);if(!latest)return status('STALE');
+   const plan=preparePreferenceWrite(original,latest,edits,scope.userId,allowedIds);
+   if(plan.status!=='READY')return status(plan.status,latest,plan.conflicts);
+   if(!live(scope))return status('STALE');
+   try{
+    const data=await request('module-preferences','PUT',scope.auth,plan.write);
+    if(!live(scope))return status('STALE');
+    const record=readPreferenceRecord(data,scope.userId);
+    if(record.revision<=latest.revision||Object.entries(plan.write.patch).some(([id,value])=>record.values[id]!==value))return status('FAILED');
+    return status('SAVED',record);
+   }catch(e){
+    if(!live(scope))return status('STALE');
+    if(e?.status!==409)throw e;
+    // Existing v3 transport does not return the 409 response body. Re-read once,
+    // without silently retrying a write or applying a stale response.
+    const record=await get(scope);return record?status('CONFLICT',record):status('STALE');
+   }
+  });
+ }
+ return Object.freeze({load,save});
+}
+return {createPreferenceTransport};
+ })();
+ const part4=(()=>{
+'use strict';
+// Isolated settings presentation model. No DOM, persistence or authority grants.
+function buildModuleSettingsView(policy,record,authority,metadata){
+ if(!policy||typeof policy.resolve!=='function'||!Array.isArray(metadata))throw Error('Invalid settings model');
+ const labels=new Map();
+ for(const item of metadata){
+  if(!item||typeof item.id!=='string'||!item.id||labels.has(item.id)||typeof item.label!=='string'||!item.label.trim()||typeof item.group!=='string'||!item.group.trim()||typeof item.description!=='string')throw Error('Invalid module presentation');
+  labels.set(item.id,{label:item.label,group:item.group,description:item.description});
+ }
+ const groups=new Map();
+ for(const state of policy.resolve(record,authority)){
+  // Never expose restricted entries or infer authorization from presentation metadata.
+  if(state.permitted!==true)continue;
+  const item=labels.get(state.id);if(!item)continue;
+  if(!groups.has(item.group))groups.set(item.group,[]);
+  groups.get(item.group).push(Object.freeze({
+   id:state.id,label:item.label,description:item.description,
+   checked:state.preferred===true,effective:state.enabled===true,
+   editable:state.mandatory!==true&&state.available===true,
+   reason:state.available!==true?'FEATURE_UNAVAILABLE':state.mandatory===true?'MANDATORY':state.reason
+  }));
+ }
+ return Object.freeze([...groups].map(([label,rows])=>Object.freeze({label,rows:Object.freeze(rows)})));
+}
+function changeModuleSetting(policy,record,authority,metadata,id,enabled){
+ const rows=buildModuleSettingsView(policy,record,authority,metadata).flatMap(group=>group.rows);
+ const row=rows.find(item=>item.id===id);
+ if(!row||!row.editable||typeof enabled!=='boolean')throw Error('Module setting unavailable');
+ return policy.change(record,id,enabled);
+}
+return {buildModuleSettingsView,changeModuleSetting};
+ })();
+ const part5=(()=>{
+'use strict';
+// Development-only settings controller. No live UI, storage or runtime module activation.
+const {readPreferenceRecord}=part2;
+const {buildModuleSettingsView,changeModuleSetting}=part4;
+function createModuleSettingsController({policy,metadata,transport,currentScope,currentAuthority}){
+ if(!policy||!Array.isArray(metadata)||typeof transport?.load!=='function'||typeof transport?.save!=='function'||typeof currentScope!=='function'||typeof currentAuthority!=='function')throw Error('Invalid module settings controller');
+ let owner=null,record=null,state='IDLE',busy=false;
+ function capture(){
+  const s=currentScope();
+  return s?.enabled===true&&s.consent===true&&typeof s.userId==='string'&&/^[1-9][0-9]{0,9}$/.test(s.userId)&&typeof s.auth==='string'&&s.auth&&Number.isSafeInteger(s.epoch)?{userId:s.userId,auth:s.auth,epoch:s.epoch}:null;
+ }
+ const same=(a,b)=>!!a&&!!b&&a.userId===b.userId&&a.auth===b.auth&&a.epoch===b.epoch;
+ function reconcile(){
+  const s=capture();
+  if(!same(owner,s)){owner=s;record=null;state=s?'IDLE':'UNAVAILABLE';}
+  return s;
+ }
+ function snapshot(){
+  reconcile();
+  const groups=record?buildModuleSettingsView(policy,record,currentAuthority(),metadata):Object.freeze([]);
+  return Object.freeze({status:state,busy,revision:record?.revision??null,groups});
+ }
+ async function run(scope,operation){
+  busy=true;
+  try{
+   const response=await operation();
+   if(same(scope,reconcile())&&['READY','SAVED','UNCHANGED','CONFLICT'].includes(response?.status)&&response.record){
+    record=readPreferenceRecord(response.record,scope.userId);state=response.status;
+   }else if(same(scope,reconcile())){
+    state=['UNAVAILABLE','ACCESS_REQUIRED','STALE','BUSY'].includes(response?.status)?response.status:'FAILED';
+    record=null;
+   }
+  }catch{
+   if(same(scope,reconcile())){record=null;state='FAILED';}
+  }finally{busy=false;}
+  return snapshot();
+ }
+ async function load(){
+  const scope=reconcile();
+  if(!scope||busy)return snapshot();
+  record=null;state='LOADING';
+  return run(scope,()=>transport.load());
+ }
+ async function change(id,enabled){
+  const scope=reconcile();
+  if(!scope||busy||!record)return snapshot();
+  const authority=currentAuthority();
+  try{changeModuleSetting(policy,record,authority,metadata,id,enabled);}catch{state='SETTING_UNAVAILABLE';return snapshot();}
+  const base=record;
+  // Explicit single-field edit. Never write normalised defaults or unrelated fields.
+  state='SAVING';
+  return run(scope,()=>transport.save(base,{[id]:enabled},[id]));
+ }
+ return Object.freeze({snapshot,load,change});
+}
+return {createModuleSettingsController};
+ })();
+ const part6=(()=>{
+'use strict';
+// Isolated composition of the validated single-module pilot components.
+// No mount, storage or request occurs until the caller explicitly loads.
+const {createPreferencePilotScope,PILOT_ID}=part0;
+const {createModulePreferencePolicy}=part1;
+const {createPreferenceTransport}=part3;
+const {createModuleSettingsController}=part5;
+const metadata=Object.freeze([Object.freeze({id:PILOT_ID,label:'Gym Training Summary',group:'Training',description:'Show your available gym trains in the FactionStaxx status display.'})]);
+function createPilotSettings(dependencies){
+ const bridge=createPreferencePilotScope(dependencies);
+ const policy=createModulePreferencePolicy([{id:PILOT_ID,defaultEnabled:true,mandatory:false}]);
+ const transport=createPreferenceTransport({request:bridge.request,currentScope:bridge.currentScope});
+ const controller=createModuleSettingsController({policy,metadata,transport,currentScope:bridge.currentScope,currentAuthority:bridge.currentAuthority});
+ // Only an explicit, current, successfully loaded preference can suppress
+ // the existing presentation. Missing data, disabled pilot and unavailable
+ // access preserve legacy behavior; this never grants module access.
+ function presentationPreference(){
+  const s=controller.snapshot();
+  if(s.busy||!['READY','SAVED','UNCHANGED','CONFLICT'].includes(s.status))return null;
+  const row=s.groups.flatMap(group=>group.rows).find(row=>row.id===PILOT_ID&&row.editable===true);
+  return row?row.checked:null;
+ }
+ return Object.freeze({controller,presentationPreference});
+}
+return {createPilotSettings};
+ })();
+ const part7=(()=>{
+'use strict';
+// Isolated native DOM view for the module settings controller.
+// Explicit mounting only; no automatic load, styles, storage, or runtime activation.
+const MESSAGES=Object.freeze({
+ IDLE:'Load your module preferences.',UNAVAILABLE:'Module preferences are unavailable.',
+ LOADING:'Loading preferences\u2026',SAVING:'Saving preference\u2026',READY:'Preferences loaded.',
+ SAVED:'Preference saved.',UNCHANGED:'No changes needed.',
+ CONFLICT:'Settings changed elsewhere. Review the latest values before editing again.',
+ ACCESS_REQUIRED:'Reconnect your account to manage preferences.',
+ STALE:'Account changed. Reload preferences.',BUSY:'An operation is in progress.',
+ FAILED:'Preferences could not be synchronised. Reload to try again.',
+ SETTING_UNAVAILABLE:'This setting is no longer available.'
+});
+function mountModuleSettingsControls(host,controller,onPreferenceChange){
+ const notify=()=>{try{onPreferenceChange?.();}catch{}};
+ if(!host?.ownerDocument||typeof controller?.snapshot!=='function'||typeof controller.load!=='function'||typeof controller.change!=='function')throw Error('Invalid module settings mount');
+ const doc=host.ownerDocument,root=doc.createElement('section'),heading=doc.createElement('h2'),status=doc.createElement('p'),load=doc.createElement('button'),groups=doc.createElement('div');
+ let disposed=false,pending=false,generation=0,focusKey=null;
+ const controls=new Map(),reloadKey=Symbol('reload');
+ heading.textContent='Modules';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.tabIndex=-1;
+ load.type='button';load.textContent='Reload preferences';
+ root.append(heading,status,load,groups);host.append(root);
+ function render(){
+  if(disposed)return;
+  const epoch=++generation,s=controller.snapshot(),busy=pending||s.busy===true;
+  // Keep the keyboard position through replacement and disabled pending controls.
+  // The status is a temporary focus anchor; never steal focus from outside it.
+  const active=doc.activeElement;
+  if(active!==status){
+   focusKey=active===load?reloadKey:null;
+   for(const [id,control] of controls)if(active===control)focusKey=id;
+  }
+  const preserve=focusKey!==null;
+  controls.clear();
+  root.setAttribute('aria-busy',String(busy));status.textContent=MESSAGES[s.status]||MESSAGES.FAILED;
+  load.disabled=busy||s.status==='UNAVAILABLE';groups.replaceChildren();
+  for(const group of s.groups){
+   const fieldset=doc.createElement('fieldset'),legend=doc.createElement('legend');legend.textContent=group.label;fieldset.append(legend);
+   for(const row of group.rows){
+    const label=doc.createElement('label'),control=doc.createElement('input'),name=doc.createElement('span'),description=doc.createElement('small');
+    control.type='checkbox';control.checked=row.checked===true;control.disabled=busy||row.editable!==true;
+    name.textContent=row.label;description.textContent=row.description;
+    label.append(control,name,description);
+    if(row.editable!==true){const note=doc.createElement('small');note.textContent=row.reason==='MANDATORY'?'Required':'Unavailable';label.append(note);}
+    control.addEventListener('change',()=>{
+     if(disposed||epoch!==generation||pending||control.disabled)return;
+     const value=control.checked;
+     // Revalidate in the controller before any write; only render authoritative snapshots.
+     void perform(()=>controller.change(row.id,value));
+    });
+    controls.set(row.id,control);
+    fieldset.append(label);
+   }
+   groups.append(fieldset);
+  }
+  if(preserve){
+   const target=focusKey===reloadKey?load:controls.get(focusKey);
+   if(target&&!target.disabled){target.focus({preventScroll:true});}
+   else{
+    if(!target||!busy)focusKey=null;
+    status.focus({preventScroll:true});
+   }
+  }
+ }
+ async function perform(operation){
+  if(disposed||pending)return;
+  pending=true;
+  try{const task=operation();notify();render();await task;}catch{
+   // Never display raw provider or credential-containing errors.
+  }finally{pending=false;notify();if(!disposed)render();}
+ }
+ const reload=()=>{if(!disposed&&!load.disabled)void perform(()=>controller.load());};
+ load.addEventListener('click',reload);
+ render();
+ return Object.freeze({refresh:render,dispose(){if(disposed)return;disposed=true;generation++;load.removeEventListener('click',reload);root.remove();}});
+}
+return {mountModuleSettingsControls};
+ })();
+ const settings=part6.createPilotSettings(dependencies);
+ return Object.freeze({controller:settings.controller,presentationPreference:settings.presentationPreference,
+  mount:host=>part7.mountModuleSettingsControls(host,settings.controller,dependencies.onPreferenceChange),
+  bindGymSummary:()=>fsBindGymSummaryPreference(settings.presentationPreference)});
+}
+// END SETTINGS MODULE PILOT RUNTIME
+// BEGIN SETTINGS MODULE PILOT LIFECYCLE
+// Pilot admission remains disabled in the rolling release. A later approved
+// server-authoritative admission must supply the verified pilot player ID.
+function fsModulePilotApprovedPlayer(){return null;}
+let fsModulePilotInstance=null,fsModulePilotView=null,fsModulePilotGeneration=0;
+function fsModulePilotEligiblePlayer(){
+ const id=fsModulePilotApprovedPlayer();
+ return validId(id)&&identity?.id===id&&identity.member===true&&verified?.id===id&&session?.id===id&&session.expires>Date.now()&&/^[a-f0-9]{64}$/.test(session.token||'')&&consentFor(id)&&['personal','status_bar'].every(p=>verified.permissions?.includes(p))?id:null;
+}
+// A single session owner serializes teardown before a replacement can start.
+// The first contextual adapter is read-only; legacy data ownership is unchanged.
+let fsModulePilotIntegration=null,fsModulePilotIntegrationRequest=0,fsModulePilotIntegrationStatus='IDLE';
+function fsModulePilotIntegrationState(){
+ const instance=fsModulePilotInstance;
+ return {
+  pilotEnabled:!!instance&&fsModulePilotEligiblePlayer()===instance.id&&connectionEpoch===instance.connectionEpoch&&session?.token===instance.auth,
+  pilotPlayerId:instance?.id??null,identity,verified,session,
+  connectionConsent:!!instance&&consentFor(instance.id),preferenceConsent:instance?.optedIn===true,
+  connectionEpoch,consentEpoch:fsModulePilotGeneration
+ };
+}
+function fsPaintModulePilotIntegrationStatus(){
+ const node=fsModulePilotView?.integrationStatus;
+ if(!node)return;
+ const failed=['CLEANUP_FAILED','ACTIVATION_FAILED','TRANSITION_FAILED','START_FAILED'].includes(fsModulePilotIntegrationStatus);
+ node.hidden=!failed;
+ node.textContent=failed?'Module integration unavailable ('+fsModulePilotIntegrationStatus+'). Reopen Settings to retry.':'';
+}
+function fsSyncModulePilotIntegration(){
+ if(!fsModulePilotIntegration&&!fsModulePilotInstance?.optedIn)return;
+ const state=fsModulePilotIntegrationState();
+ if(!fsModulePilotIntegration&&!(state.pilotEnabled&&state.preferenceConsent))return;
+ const revision=++fsModulePilotIntegrationRequest;
+ const publish=status=>{
+  if(revision!==fsModulePilotIntegrationRequest)return;
+  fsModulePilotIntegrationStatus=status;
+  fsPaintModulePilotIntegrationStatus();
+ };
+ try{
+  if(!fsModulePilotIntegration){
+   const platform={window,document};
+   const registration=fsCreateTrainingContextRegistration({
+    platform,resolveAnchor:statusBarAnchor,
+    isAdmitted:()=>{
+     const current=fsModulePilotIntegrationState();
+     return current.pilotEnabled&&current.connectionConsent&&current.preferenceConsent;
+    },
+    readPreference:()=>fsModulePilotInstance?.pilot?.presentationPreference()??null,
+    isGymForeground:()=>!document.hidden&&document.hasFocus()&&location.pathname==='/gym.php'&&statusBarAllowed()&&['training','peace'].includes(verified?.war?.phase)&&!warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now()),
+    readSummary:fsReadSharedGymSummary,subscribeSummary:fsSubscribeSharedGymSummary
+   });
+   fsModulePilotIntegration=fsCreateVerifiedIntegrationSession({
+    readState:fsModulePilotIntegrationState,platform,...registration
+   });
+  }
+  void fsModulePilotIntegration.refresh().then(result=>publish(result.status),()=>publish('TRANSITION_FAILED'));
+ }catch{publish('START_FAILED');}
+}
+function fsDisposeModulePilotView(){
+ const view=fsModulePilotView;fsModulePilotView=null;
+ if(view){view.controls?.dispose();view.root.remove();}
+}
+function fsDisposeModulePilotInstance(){
+ fsDisposeModulePilotView();
+ const instance=fsModulePilotInstance;fsModulePilotInstance=null;
+ if(instance){instance.optedIn=false;fsModulePilotGeneration++;instance.unbind?.();}
+}
+function fsSyncModulePilotSettings(){
+ const id=fsModulePilotEligiblePlayer();
+ if(fsModulePilotInstance&&(id!==fsModulePilotInstance.id||connectionEpoch!==fsModulePilotInstance.connectionEpoch||session?.token!==fsModulePilotInstance.auth))fsDisposeModulePilotInstance();
+ fsSyncModulePilotIntegration();
+ const visible=id!==null&&!identityBox.hidden&&identityBox.dataset.fsSettingsCategory==='appearance';
+ if(!visible){fsDisposeModulePilotView();return;}
+ if(!fsModulePilotInstance){
+  const instance={id,connectionEpoch,auth:session.token,optedIn:false,unbind:null,pilot:null};
+  fsModulePilotInstance=instance;
+  instance.pilot=fsCreateModulePreferencePilot({
+   readState:()=>({
+    pilotEnabled:fsModulePilotInstance===instance&&fsModulePilotEligiblePlayer()===instance.id&&connectionEpoch===instance.connectionEpoch&&session?.token===instance.auth,
+    pilotPlayerId:instance.id,identity,verified,session,connectionConsent:consentFor(instance.id),
+    preferenceConsent:instance.optedIn,connectionEpoch,consentEpoch:fsModulePilotGeneration
+   }),request:v3Request,onPreferenceChange:()=>{
+    if(fsModulePilotInstance!==instance)return;
+    fsSyncModulePilotIntegration();fsNotifySharedGymSummary();
+   }
+  });
+ }
+ const instance=fsModulePilotInstance;
+ if(fsModulePilotView){fsModulePilotView.controls?.refresh();return;}
+ const root=make('section',null,fsDisplaySettings,'fs-module-pilot');
+ const opt=fsDsSwitch(root,{label:'Sync module preferences',hint:'Optional pilot. Save module display preferences to your faction account. Consent lasts for this verified session.',checked:instance.optedIn});
+ const host=make('div',null,root);
+ const integrationStatus=make('p','',root,'sx-caption');integrationStatus.setAttribute?.('role','status');
+ const view={root,opt,host,controls:null,integrationStatus};fsModulePilotView=view;
+ fsPaintModulePilotIntegrationStatus();
+ const refresh=()=>{
+  if(view.controls){view.controls.dispose();view.controls=null;}
+  if(instance.optedIn)view.controls=instance.pilot.mount(host);
+ };
+ opt.onchange=()=>{
+  if(fsModulePilotView!==view||fsModulePilotInstance!==instance||fsModulePilotEligiblePlayer()!==instance.id||connectionEpoch!==instance.connectionEpoch||session?.token!==instance.auth){fsSyncModulePilotSettings();return;}
+  if(instance.optedIn!==opt.checked){
+   instance.optedIn=opt.checked===true;fsModulePilotGeneration++;
+   if(instance.optedIn){instance.unbind=instance.pilot.bindGymSummary();}
+   else{instance.unbind?.();instance.unbind=null;}
+  }
+  fsSyncModulePilotIntegration();refresh();paintStatusBar();
+ };
+ refresh();
+}
+// END SETTINGS MODULE PILOT LIFECYCLE
 // BEGIN SETTINGS COMBAT INTERFACE
  const fsCombatSettings=make('section',null,identityBox,'fs-settings-section');fsCombatSettings.hidden=true; // Fail closed until combat access is verified.
 make('h3','Combat enhancements',fsCombatSettings);
@@ -1836,6 +3134,7 @@ function fsSettingsSelect(tab){
  fsSettingsCategoryHeading.textContent=fsSettingsCategories.find(x=>x[0]===group)?.[1]||'';
  if(group!=='privacy'&&!fsCPRPanel.hidden){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();}
  if(group!=='notifications'&&!fsDiscordPanel.hidden){fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();}
+ fsSyncModulePilotSettings();
 }
 for(const [group,label,hint] of fsSettingsCategories){
  const control=fsSettingsNavigation.navigationRow(label,{description:hint,iconName:({appearance:'display',account:'account',combat:'war',privacy:'shield',notifications:'bell',advanced:'storage'})[group],onClick:()=>{if(identityBox.hidden)return;if(fsUiAllowed('@settings')){if(fsUiRoute?.key==='@settings'&&fsUiRoute.tab===group)return;void fsUiGo({key:'@settings',tab:group});return;}fsSettingsSelect(group);if(group==='advanced')void fsCacheManagerPaint();panel.scrollTop=0;fsSettingsCategoryHeading.focus({preventScroll:true});}});
@@ -1956,7 +3255,7 @@ const preferenceInputs={};const preferenceStatus=make('p','',preferenceBox,'sx-c
 function memberPref(key){try{return localStorage.getItem('factionstaxx-pref-'+identity?.id+'-'+key)!=='0'}catch{return true}}
 const preferenceHints={alerts:'Suggested actions and reminders on your dashboard.',autoRefresh:'Refresh captured personal activity automatically.',resources:'Energy, cooldown and other live resources.',timeline:'Expandable history of captured personal activity.',extraActivity:'Show the additional activity counters.',tomorrow:'Preview objectives for tomorrow.'};
 for(const [key,label] of preferences){const row=make('label',null,preferenceBox,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong',label,copy);make('small',preferenceHints[key],copy,'sx-caption');const input=make('input',null,row);input.type='checkbox';input.setAttribute('role','switch');preferenceInputs[key]=input;input.onchange=()=>{if(!identity?.id)return;try{localStorage.setItem('factionstaxx-pref-'+identity.id+'-'+key,input.checked?'1':'0');preferenceStatus.textContent='Preference saved on this device.'}catch{input.checked=memberPref(key);preferenceStatus.textContent='Preference could not be saved.';return}if(activeFeature&&allowedFeature(activeFeature))void selectFeature(activeFeature);paintStatusBar()}}preferenceBox.append(preferenceStatus);
-function refreshPreferences(){preferenceBox.hidden=!verified;if(!verified)preferenceStatus.textContent='';for(const [key,input] of Object.entries(preferenceInputs))input.checked=memberPref(key)}
+function refreshPreferences(){preferenceBox.hidden=!verified;if(!verified)preferenceStatus.textContent='';for(const [key,input] of Object.entries(preferenceInputs))input.checked=memberPref(key);fsSyncModulePilotSettings()}
 // END SETTINGS DASHBOARD PREFERENCES
 
 // BEGIN SETTINGS PRIVACY ACTIONS

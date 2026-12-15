@@ -9,6 +9,7 @@
   "capabilities": [],
   "extensions": [],
   "sources": [
+    "src/core/registry/integration-runtime.js",
     "src/core/registry/runtime-registry.js"
   ],
   "required": [],

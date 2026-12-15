@@ -125,3 +125,27 @@ require('./module-settings-view-model.test.cjs');
 require('./module-preference-transport.test.cjs');
 
 require('./module-settings-controller.test.cjs');
+
+require('./module-settings-controls.test.cjs');
+
+require('./module-preference-pilot-scope.test.cjs');
+
+require('./module-pilot-settings.test.cjs');
+
+require('./gym-summary-preference.test.cjs');
+
+require('./module-pilot-runtime.test.cjs');
+
+require('./module-pilot-lifecycle.test.cjs');
+
+require('./context-activation-coordinator.test.cjs');
+
+require('./browser-activation-boundary.test.cjs');
+
+require('./browser-integration-runtime.test.cjs');
+
+require('./verified-integration-session.test.cjs');
+
+require('./training-context-adapter.test.cjs');
+
+require('./training-context-registration.test.cjs');
