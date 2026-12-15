@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {renderCoordinatedPilotRuntime,regions}=require('./sync-feature-sources.cjs');
 const read=p=>fs.readFileSync(path.resolve(__dirname,'..',p),'utf8');
-const source=renderCoordinatedPilotRuntime(read);
+const source=read('development/coordinated-pilot-runtime.js');
 test('coordinated pilot is deterministic, ASCII, dependency-closed and not installed',()=>{
  assert.equal(source,renderCoordinatedPilotRuntime(read));
  assert.doesNotMatch(source,/[^\x00-\x7f]/);
