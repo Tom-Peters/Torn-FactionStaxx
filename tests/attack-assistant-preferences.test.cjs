@@ -40,4 +40,10 @@ function fixtures(policyFactory,mount,check){
  check('mismatched record hides',()=>{ui.render({permitted:true,actorId:2,record:base});return ui.root.hidden});
  check('destroy removes form and listener',()=>{ui.destroy();return host.children.length===0&&!form.events.submit});
 }
-fixtures(createAttackPreferencePolicy,mountAttackSettings,(name,fn)=>test(name,()=>assert.equal(fn(),true)));
+// The fixture changes the same DOM between checks. Capture each result at
+// registration rather than deferring observations until node:test runs them.
+fixtures(createAttackPreferencePolicy,mountAttackSettings,(name,fn)=>{
+ let result,failure;
+ try{result=fn();}catch(error){failure=error;}
+ test(name,()=>{if(failure)throw failure;assert.equal(result,true);});
+});
