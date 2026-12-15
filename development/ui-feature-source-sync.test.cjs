@@ -161,3 +161,5 @@ require('./pilot-resource-lifecycle.test.cjs');
 require('./pilot-settings-integration.test.cjs');
 
 require('./coordinated-pilot-runtime.test.cjs');
+
+require('./registered-pilot-runtime.test.cjs');

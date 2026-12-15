@@ -1,0 +1,5 @@
+# Shared module runtime registration candidate
+
+This pass constructs the complete candidate userscript in memory, using the actual module catalog, source assembler and validated coordinated artifact. Existing registry and Settings regions retain their positions and public wrapper functions; the Settings candidate manifest adds its exact dependency on core.registry. The engine definitions are consolidated into one shared factory. The current null production pilot gate stays intact. No files under src or installed userscript are changed; version remains unchanged during candidate validation.
+
+Next: after exact-head CI/review, execute the existing legacy Settings/context tests against the new wrappers; stage the actual canonical source and manifest changes, update normal parity generation, regenerate installed bundle and bump version for the release. Do not enable server grants or live pilot. Actual user consent, session and fresh transport hooks and gym status binding remain outstanding.

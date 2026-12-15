@@ -202,4 +202,4 @@ if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-pi
  console.log('PASS module catalog: '+report.modules.length+' source groups, '+report.sourceCount+' canonical regions');
  main(process.argv.slice(2),path.resolve(__dirname,'..'),report);
 }
-module.exports={assemble,main,regions,renderModulePilotRuntime,renderIntegrationRuntime,renderCoordinatedPilotRuntime};
+module.exports={assemble,main,regions,renderModulePilotRuntime,renderIntegrationRuntime,renderCoordinatedPilotRuntime,coordinatedPilotSources};
