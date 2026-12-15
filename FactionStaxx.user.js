@@ -5337,7 +5337,9 @@ function fsReadNativeEnergy(doc){
 }
 function fsWarEnergy(now=Date.now()){
  if(!verified?.permissions?.includes('personal')||verified.id!==identity?.id)return null;
+ const ticket=typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
  const native=fsReadNativeEnergy(document);
+ if(ticket&&native)fsAttackRecordNativeEvidence('energy',ticket,{at:Date.now(),source:'native-energy',value:native});
  return native?.current??warStackSummary(freshWarResources(now),now).energy;
 }
 function fsNativeEnergyMutation(record){
@@ -6876,7 +6878,7 @@ function fsTornResponseTTL(url){
  if(/^\/v2\/faction\/(?:\d+\/)?attacks$/.test(p))return 10000;
  return 0;
 }
-async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false){
+async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservation=null){
  const key=apiKey+'|'+url,ttl=fresh?0:fsTornResponseTTL(url),now=Date.now(),cached=fsTornResponseCache.get(key);
  if(ttl&&cached&&Number.isFinite(cached.at)&&cached.at<=now&&now-cached.at<ttl){if(typeof fsApiMetric==='function')fsApiMetric('Torn','cached');return JSON.parse(cached.body);}
  if(fsTornPending.has(key)){if(typeof fsApiMetric==='function')fsApiMetric('Torn','shared');return JSON.parse(JSON.stringify(await fsTornPending.get(key)));}
@@ -6887,7 +6889,11 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false){
  const task=(async()=>{
   try{fsTornGuard();await staxxReserveTorn(priority);}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
   dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
+  const attackFFTicket=url==='https://api.torn.com/v2/user/basic'&&typeof fsAttackCaptureFFOwner==='function'?fsAttackCaptureFFOwner(apiKey):null;
   const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster);
+  if(attackFFTicket)fsAttackConfirmFFOwner(attackFFTicket,body,requestedAt);
+  // Report only a successful original dispatch, never a cache hit or joined read.
+  if(typeof onDispatchedObservation==='function')try{onDispatchedObservation(requestedAt);}catch{}
   return fsTornStampRoster(url,body,requestedAt);
  })();
  fsTornPending.set(key,task);
@@ -22316,9 +22322,11 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   });
   const sections=[...new Set(lanes.map(([kind])=>kind==='friendly'?'roster':kind))];
   if(!sections.length)return;
+  const attackChainTicket=sections.includes('chain')&&typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
   sharedFeed=fsReadUnifiedLiveFeed(key,session?.token,sections,visible&&sections.length>1);
   for(const [kind,interval,id,route,parse] of lanes){
    const item=fsLiveReads[kind],roster=route==='members';
+   const attackRosterTicket=roster&&typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
    item.at=now;item.pendingDue=0;const ticket={};fsLiveInFlight.set(kind,ticket);
    requests.push((async()=>{try{
     let body;
@@ -22349,7 +22357,11 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     }
     const parsed=parse(body);if(!parsed){if(roster)item.at=Date.now()-interval+3000;return;}
     item.value=parsed;item.observedAt=fsLiveObservedAt(body,Date.now());item.retryAt=0;
-    if(roster){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(kind,parsed,item.observedAt,Date.now(),true);}
+    if(kind==='chain'&&attackChainTicket)fsAttackRecordOfficialChain(attackChainTicket,body,parsed,Date.now());
+    if(roster){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(kind,parsed,item.observedAt,Date.now(),true);
+     const stamp=body.timestamp,at=Number.isSafeInteger(stamp)&&stamp>0?(stamp<1e12?stamp*1000:stamp):null;
+     if(attackRosterTicket&&Number.isSafeInteger(at)&&at<=Date.now()&&id===(kind==='friendly'?faction:w.opponentId))fsAttackRecordNativeEvidence(kind,attackRosterTicket,{at,source:item.shared?'core-war-roster':'official-war-roster',factionId:id,rows:parsed});
+    }
     if(kind==='score')fsNavHydrated.score=false;if(kind==='chain')fsNavHydrated.chain=false;
    }catch(e){if(fsLiveContext()===key&&roster){const delay=Number(e?.retryDelayMs);item.retryAt=Date.now()+(Number.isFinite(delay)&&delay>0?Math.max(3000,delay):3000);item.at=Date.now()-interval;}}
    finally{if(fsLiveInFlight.get(kind)===ticket)fsLiveInFlight.delete(kind);if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}})());
@@ -23405,14 +23417,17 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   // Warm the display cache during an active war even before the native list exists.
   if(!key||document.hidden||fsNativeMemberBusy||now-fsNativeMember.at<60000||!fsCombatPref('native')||document.getElementById('wsnw-toolbar'))return;
   fsNativeMemberBusy=true;fsNativeMember.at=now;
+  let attackReservationChanged=false;
   try{
+   const attackReservationTicket=typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
    const r=await v3('war-native-roster','GET',session.token);
    if(fsNativeMemberKey()!==key)return;
    if(r?.phase?.warId!==verified.war.warId||!Array.isArray(r.friendly)||!Array.isArray(r.roster?.rows))throw Error('Native roster unavailable');
+   if(attackReservationTicket)attackReservationChanged=fsAttackRecordNativeEvidence('reservations',attackReservationTicket,{at:r.asOf,body:r,opponentId:verified.war.opponentId});
    fsNativeMember.data={publicEstimates:r.publicEstimates&&typeof r.publicEstimates==='object'?r.publicEstimates:{},friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),enemies:new Map((r.roster.rosterFresh?r.roster.rows:[]).filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p]))};
    const observed=fsSharedPublicRoster(fsNativeMember.data.enemies,Date.now());if(observed&&warMode(verified.war)!=='war')fsWarDisplayObserve('roster',observed,Date.now());fsWarDisplayFlights(fsNativeMember.data.enemies);
   }catch{if(fsNativeMemberKey()===key)fsNativeMember.data=null;}
-  finally{fsNativeMemberBusy=false;if(fsNativeMemberKey()===key)fsSyncNativeCombat();}
+  finally{fsNativeMemberBusy=false;if(fsNativeMemberKey()===key){if(attackReservationChanged&&!document.hidden)fsQueueLiveTacticalRefresh();else fsSyncNativeCombat();}}
  }
  function fsNativeEnemyKey(){return canViewWarReadiness(verified)&&fsLiveContext()?fsLiveContext()+':'+session.token:'';}
  function fsNativeEnemyRows(now){
@@ -23586,9 +23601,12 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const from=Math.max(Math.floor(scope.start/1000),cache.marker>0?Math.floor(cache.marker/1000)-90:0);
   try{
    const url='https://api.torn.com/v2/user/attacksfull?sort=DESC&limit=1000&from='+from;
-   const body=await fsReadTornUrl(url);
+   const attackHistoryTicket=typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
+   let attackHistoryAt=null;
+   const body=await fsReadTornUrl(url,undefined,false,attackHistoryTicket?at=>{attackHistoryAt=at;}:null);
    if(cache!==fsPersonalFights||key!==fsPersonalFightKey()||fsWarFightScope()?.key!==scope.key)return;
    const parsed=fsPersonalAttackRows(body,scope.owner),updated=fsWarFightMerge(scope,cache.stored,parsed,body.attacks.length,from,Date.now());
+   if(attackHistoryTicket&&attackHistoryAt!==null)fsAttackRecordPersonalHistory(attackHistoryTicket,body,attackHistoryAt,Date.now());
    cache.rows=fsWarFightInflate(updated.records);cache.count=updated.records.length;cache.at=updated.at;cache.marker=updated.marker;cache.partial=updated.partial;cache.loaded=true;cache.stored=updated;cache.error='';cache.requestCount=body.attacks.length;
    cache.localSaved=fsWarFightSave(scope,updated);
   }catch(e){if(cache===fsPersonalFights){cache.error=fsPersonalFightError(e);}}
@@ -24175,7 +24193,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    fsTacticalFrame=null;const forced=fsTacticalForce;fsTacticalForce=false;
    if(document.hidden)return;
    const changed=fsTickNativeCombat(forced);
-   if(forced||changed){paintStatusBar();if(!panel.hidden)warViewNodes?.personalAdvice?.draw();}
+   if(forced||changed){paintStatusBar();fsAttackRuntimeNativeRefresh();if(!panel.hidden)warViewNodes?.personalAdvice?.draw();}
   });
  }
  // A timer tick does not read the roster, reorder players or request data.
@@ -24460,7 +24478,7 @@ fsDsInstall();fsDsInstallWorkspaceStyles(document);
 console.info('[FactionStaxx '+fsVersion+'] Launcher mounted; restoring connection.');
 void fsCacheStorage.init();void resumeOrRecognize();
 window.addEventListener('pagehide',()=>{fsApiHistory.flush();void fsCacheStorage.flush();});
-setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice();void fsPollWarPrepMonitor();if(!document.hidden&&warWorkspaceActive())void fsReadSharedPrep()},1000);
+setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();void fsAttackRuntimeShellTick();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice();void fsPollWarPrepMonitor();if(!document.hidden&&warWorkspaceActive())void fsReadSharedPrep()},1000);
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
 document.addEventListener('fs:member-evidence',()=>memberCoachView?.draw());
 setInterval(()=>{if(ocReadinessView&&!ocReadinessView.tick())ocReadinessView=null;updatePhaseCountdown();publishFactionActions();tickSeasonalWorkspace();if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
