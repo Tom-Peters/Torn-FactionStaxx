@@ -5,9 +5,9 @@ const {createNativeProducerAdapters}=require('./native-producers.cjs');
 function createNativeEvidenceBuffer({current}={}){
  if(typeof current!=='function')throw TypeError('Native evidence scope required');
  const producer=createNativeProducerAdapters({current});
- let active=null,issued=new WeakMap(),records=Object.create(null),closed=false;
+ let active=null,issued=new WeakMap(),records=Object.create(null),settled=Object.create(null),sequence=0,closed=false;
  const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.epoch===b.epoch&&a.pageToken===b.pageToken&&a.auth===b.auth&&a.warId===b.warId;
- function clear(){active=null;issued=new WeakMap();records=Object.create(null);}
+ function clear(){active=null;issued=new WeakMap();records=Object.create(null);settled=Object.create(null);sequence=0;}
  function scope(){
   if(closed)return null;
   let next=null;try{next=producer.capture();}catch{}
@@ -17,7 +17,7 @@ function createNativeEvidenceBuffer({current}={}){
  }
  function capture(){
   const s=scope();if(!s)return null;
-  const ticket=Object.freeze({});issued.set(ticket,s);return ticket;
+  const ticket=Object.freeze({});issued.set(ticket,{...s,sequence:++sequence});return ticket;
  }
  const methods={energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster',reservations:'reservations'};
  function record(kind,ticket,input){
@@ -26,7 +26,19 @@ function createNativeEvidenceBuffer({current}={}){
   let value;try{value=producer[methods[kind]](original,input);}catch{return false;}
   if(!value||!same(s,scope()))return false;
   const prior=records[kind];
-  if(prior&&value.at<=prior.at)return false;
+  // A delayed dispatch must not overwrite a newer accepted reservation,
+  // even if its response envelope has a later timestamp.
+  if(original.sequence<=(settled[kind]||0))return false;
+  if(prior&&value.at<prior.at)return false;
+  if(prior&&value.at===prior.at){
+   if(kind!=='reservations')return false;
+   settled[kind]=original.sequence;
+   if(JSON.stringify(value)===JSON.stringify(prior))return false;
+   // Conflicting decisions with the same provider timestamp cannot be
+   // ordered reliably. Withdraw eligibility until a newer observation.
+   records[kind]={...value,rows:[]};return true;
+  }
+  settled[kind]=original.sequence;
   records[kind]=value;return true;
  }
  function snapshot(){
