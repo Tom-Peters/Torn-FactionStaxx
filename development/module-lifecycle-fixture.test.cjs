@@ -27,3 +27,31 @@ async function verifyLifecycle(factory,assert){
  assert.equal(Object.isFrozen(pending.snapshot("a")),true);
 }
 test('isolated module lifecycle: dependencies, cleanup, failures and concurrency',()=>verifyLifecycle(createLifecycleManager,assert));
+
+test('failed teardown retains prerequisites and retries in strict reverse order',async()=>{
+ const events=[];let fail=true;
+ const manager=createLifecycleManager([
+  {id:'core',required:[],initialize(){},activate(s){s.own(()=>events.push('core'));}},
+  {id:'feature',required:['core'],initialize(s){s.own(()=>events.push('init'));},activate(s){
+   s.own(()=>events.push('older'));
+   s.own(()=>{events.push('newest');if(fail)throw Error('private details');});
+   s.own(()=>events.push('last'));
+  }}
+ ]);
+ await manager.initialize('core');await manager.activate('core');
+ await manager.initialize('feature');await manager.activate('feature');
+ const failed=await manager.dispose('feature');
+ assert.equal(failed.state,'failed');assert.equal(failed.error,'CLEANUP_FAILED');assert.equal(failed.pendingCleanup,3);
+ assert.deepEqual(events,['last','newest']);
+ await assert.rejects(()=>manager.dispose('core'),/Dependent/);
+ fail=false;assert.equal((await manager.dispose('feature')).state,'disposed');
+ assert.deepEqual(events,['last','newest','newest','older','init']);
+ await manager.dispose('core');assert.equal(events.at(-1),'core');
+});
+test('failed activation retains initialization resources until activation cleanup succeeds',async()=>{
+ let fail=true;const events=[];
+ const manager=createLifecycleManager([{id:'a',required:[],initialize(s){s.own(()=>events.push('init'));},activate(s){s.own(()=>{events.push('active');if(fail)throw Error('private');});throw Error('private');}}]);
+ await manager.initialize('a');const failed=await manager.activate('a');
+ assert.equal(failed.pendingCleanup,2);assert.equal(failed.error,'CLEANUP_FAILED');assert.deepEqual(events,['active']);
+ fail=false;assert.equal((await manager.dispose('a')).state,'disposed');assert.deepEqual(events,['active','active','init']);
+});
