@@ -129,3 +129,5 @@ require('./module-settings-controller.test.cjs');
 require('./module-settings-controls.test.cjs');
 
 require('./module-preference-pilot-scope.test.cjs');
+
+require('./module-pilot-settings.test.cjs');
