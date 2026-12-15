@@ -155,3 +155,5 @@ require('./server-pilot-admission.test.cjs');
 require('./pilot-admission-lifecycle.test.cjs');
 
 require('./pilot-expiry-lifecycle.test.cjs');
+
+require('./pilot-resource-lifecycle.test.cjs');
