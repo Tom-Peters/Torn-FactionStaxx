@@ -46,12 +46,17 @@ function createNativeProducerAdapters({current}={}){
  // Roster is availability evidence only; never infer relationship, FF or claims.
  function roster(scope,{at,source,factionId,rows}={}){
   const m=admit(scope,at);
-  if(!m||!id(scope.warId)||!id(factionId)||!['official-war-roster','core-war-roster'].includes(source)||!(rows instanceof Map)||rows.size<1||rows.size>250)return null;
+  if(!m||!id(scope.warId)||!id(factionId)||!['official-war-roster','core-war-roster'].includes(source)||!(rows instanceof Map)||rows.size>250)return null;
   const clean=[];
   for(const [target,r] of rows){
    if(!id(target)||!r||!['ready','hospital','away','jail','unknown','unavailable'].includes(r.status)||r.placeCached===true||r.locationProvisional===true)continue;
+   // An explicitly dated row may be older than the response envelope.
+   // Keep that age; never renew cached status or location on delivery.
+   const observedAt=Object.hasOwn(r,'observedAt')?r.observedAt:at;
+   const placeObservedAt=Object.hasOwn(r,'placeObservedAt')?r.placeObservedAt:observedAt;
+   if(![observedAt,placeObservedAt].every(t=>Number.isSafeInteger(t)&&t>0&&t<=at))continue;
    const text=k=>typeof r[k]==='string'?r[k].slice(0,250):'';
-   clean.push([target,{status:r.status,rawState:text('rawState'),description:text('description'),details:text('details'),location:text('location'),destination:text('destination'),until:Number.isSafeInteger(r.until)&&r.until>0?r.until:null,observedAt:at,placeObservedAt:at}]);
+   clean.push([target,{status:r.status,rawState:text('rawState'),description:text('description'),details:text('details'),location:text('location'),destination:text('destination'),until:Number.isSafeInteger(r.until)&&r.until>0?r.until:null,observedAt,placeObservedAt}]);
   }
   return {...m,warId:scope.warId,factionId,source,rows:clean};
  }
