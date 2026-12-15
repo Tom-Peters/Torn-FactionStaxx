@@ -28,9 +28,13 @@ function createLifecycleManager(adapters){
   try{await fn(scope);}finally{open=false;}
  }
  async function clean(resources){
-  const failed=[];
-  while(resources.length){const cleanup=resources.pop();try{await cleanup();}catch{failed.unshift(cleanup);}}
-  resources.push(...failed);return !failed.length;
+  // A failed cleanup may still depend on older resources. Retain the
+  // entire unprocessed stack and retry in the same order on disposal.
+  while(resources.length){
+   const cleanup=resources[resources.length-1];
+   try{await cleanup();resources.pop();}catch{return false;}
+  }
+  return true;
  }
  async function run(id,fn){
   if(busy)throw Error("Lifecycle transition already running");
@@ -51,7 +55,7 @@ function createLifecycleManager(adapters){
    if(r.state!=="ready")throw Error("Adapter not ready");
    checkDependencies(r);r.state="activating";
    try{await hook(r.activate,r.active);r.state="active";}
-   catch{const a=await clean(r.active),b=await clean(r.init);r.state="failed";r.error=a&&b?"ACTIVATE_FAILED":"CLEANUP_FAILED";}
+   catch{const a=await clean(r.active),b=a&&await clean(r.init);r.state="failed";r.error=a&&b?"ACTIVATE_FAILED":"CLEANUP_FAILED";}
   }),
   deactivate:id=>run(id,async r=>{
    if(r.state==="ready"||r.state==="uninitialised"||r.state==="disposed")return;
@@ -60,7 +64,7 @@ function createLifecycleManager(adapters){
   }),
   dispose:id=>run(id,async r=>{
    if(r.state==="disposed")return;
-   checkDependents(r);r.state="disposing";const a=await clean(r.active),b=await clean(r.init);r.state=a&&b?"disposed":"failed";r.error=a&&b?null:"CLEANUP_FAILED";
+   checkDependents(r);r.state="disposing";const a=await clean(r.active),b=a&&await clean(r.init);r.state=a&&b?"disposed":"failed";r.error=a&&b?null:"CLEANUP_FAILED";
   })
  });
 }
