@@ -96,3 +96,6 @@ test('catalog drift is checked and written with canonical source changes',t=>{
  fs.writeFileSync(path.join(root,r.file),'const invalid=;\n');
  assert.throws(()=>main(['--write'],root,{...report,appVersion:'0.7.999'}));assert.equal(fs.readFileSync(target,'utf8'),written);
 });
+
+// Run lifecycle fixtures through the existing explicit CI development test entry.
+require('./module-lifecycle-fixture.test.cjs');
