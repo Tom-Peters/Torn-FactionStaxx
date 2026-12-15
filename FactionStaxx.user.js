@@ -6948,7 +6948,7 @@ function drawIdentity(){
  fsPaintIdentityCooldown();
  resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';stackingEnergySharing.hidden=resourceSharing.hidden||!resourceConsentFor(identity?.id);stackingEnergySharing.textContent=stackingEnergyConsentFor(identity?.id)?'Disable 24h last seen energy':'Enable 24h last seen energy';stackingEnergySharing.dataset.sharing=stackingEnergyConsentFor(identity?.id)?'on':'off';stackingEnergyNotice.hidden=resourceSharing.hidden;stackingDrugNotice.hidden=resourceSharing.hidden;stackingDrugSharing.hidden=resourceSharing.hidden||!resourceConsentFor(identity?.id);stackingDrugSharing.textContent=stackingDrugConsentFor(identity?.id)?'Disable 24h last seen drug cooldown':'Enable 24h last seen drug cooldown';stackingDrugSharing.dataset.sharing=stackingDrugConsentFor(identity?.id)?'on':'off';activitySharing.hidden=resourceSharing.hidden;sharingSection.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';for(const [control,enabled] of [[resourceSharing,resourceConsentFor(identity?.id)],[activitySharing,activityConsentFor(identity?.id)]]){control.dataset.sharing=enabled?'on':'off';control.title=enabled?'Sharing enabled locally; select to disable':'Sharing disabled locally; select to enable'}refreshSharingNotice();refreshAdoptionNotice();refreshPreferences();
 }
-function invalidateConnection(){fsModulePilotTransportTransition();fsClearWarDisplay();setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
+function invalidateConnection(){fsModulePilotTransportTransition();fsAttackTransportTransition();fsClearWarDisplay();setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
 async function recognize(force=false){
  if(recognizing||connecting)return;
  if(Date.now()<Math.max(identityRetryAt,fsTornCooldownUntil())){fsPaintIdentityCooldown();return;}
@@ -6985,7 +6985,7 @@ async function enableConnection(){
  if(!identity?.member||connecting)return;
  const ok=confirm('Connect FactionStaxx to the faction Worker? Your Torn API key will be sent over HTTPS only to verify your account and, if enabled, read battle stats, refill flags, live resources and recognised activity logs. Activity sharing defaults to on, can be disabled in settings, and retains normalized activity for 30 days. Live resource sharing defaults to on and can be disabled in settings. Authorised leadership can see your latest energy, nerve, happiness and drug cooldown. Successful connections are recorded for a daily leadership-only Discord adoption report, independently of optional data sharing. The key is not stored. Authorised leadership may see verified stat history and refill information; members may see eligible objective rankings. Private stat collection is currently separately disabled until enabled by leadership. You can disconnect in FactionStaxx.');
  if(!ok)return;
- fsModulePilotTransportTransition();
+ fsModulePilotTransportTransition();fsAttackTransportTransition();
  try{localStorage.setItem('factionstaxx-consent-'+identity.id,SESSION_POLICY)}catch{}
  chooseDefaultGymSharing(identity.id);
  await connect();
@@ -7070,13 +7070,13 @@ async function v3Request(route,method,auth,body){
  let pilotHandle=null;
  try{
   pilotHandle=fsModulePilotTransportBegin(route,method,auth);
-  const res=await workerHttp(V3+route,method,{Authorization:(route==='session'?'ApiKey ':'Bearer ')+auth,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},body?JSON.stringify(body):undefined);
+  const res=await fsAttackTransportDispatch(route,method,auth,()=>workerHttp(V3+route,method,{Authorization:(route==='session'?'ApiKey ':'Bearer ')+auth,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},body?JSON.stringify(body):undefined));
   const data=res.data;
   if(!res.ok){const e=Error(data?.error||'Faction service unavailable');e.status=res.status;if(route==='session'&&(e.status===429||/rate limit|too many requests/i.test(e.message))){e.apiCode=5;fsTornRecordLimit(e);}throw e}
   if(method==='GET'&&/^war-/.test(route)&&session?.token===auth&&verified?.war?.warId){lastWarDataAt=Date.now();if(identityWarning)updateReliabilityUI();}
   fsModulePilotTransportComplete(pilotHandle,data);
   return data;
- }catch(e){fsModulePilotTransportFail(pilotHandle);if(e?.status===401&&route!=='session'&&auth===session?.token)fsModulePilotTransportTransition();throw e;}finally{if(background)finishBackgroundWorkerRead();}
+ }catch(e){fsModulePilotTransportFail(pilotHandle);if(e?.status===401&&route!=='session'&&auth===session?.token){fsModulePilotTransportTransition();fsAttackTransportTransition();}throw e;}finally{if(background)finishBackgroundWorkerRead();}
 }
 async function keyProof(){
  try{
@@ -7101,14 +7101,14 @@ function scheduleSessionSync(){
 }
 async function connect(force=false){
  if(!identity?.member||!consentFor(identity.id)||connecting)return;
- fsModulePilotTransportTransition();
+ fsModulePilotTransportTransition();fsAttackTransportTransition();
  const attempt=++connectionEpoch,memberId=identity.id,oldSessionToken=session?.token;
  const live=()=>attempt===connectionEpoch&&identity?.id===memberId&&consentFor(memberId);
  connecting=true;drawIdentity();identityNote.textContent='Verifying access with faction server\u2026';
  try{
   let d;const old=readSession(sessionCache);
   if(old?.id===identity.id&&old.expires>Date.now()&&/^[a-f0-9]{64}$/.test(old.token)){
-   session=old;try{d=await v3('me')}catch(e){if(e.status!==401)throw e;fsModulePilotTransportTransition();session=null;}
+   session=old;try{d=await v3('me')}catch(e){if(e.status!==401)throw e;fsModulePilotTransportTransition();fsAttackTransportTransition();session=null;}
    if(!live())return;
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
    const liveResourceDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&(resourceConsentFor(memberId)||activityConsentFor(memberId))&&Date.now()-lastSessionAttempt>=5*60000;
@@ -7118,14 +7118,14 @@ async function connect(force=false){
     else if((overdue||liveResourceDue||gymDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
    }
   }
-  if(!d){fsTornGuard();lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
+  if(!d){fsTornGuard();lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();fsAttackTransportTransition();session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
   if(!live())return;
   if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
   const previous=verified,previousToken=oldSessionToken;const phaseChanged=warMode(previous?.war)!==warMode(d.war)||previous?.war?.warId!==d.war?.warId;
   const sameAccess=previous&&accessSignature(previous)===accessSignature(d);
   if(!sameAccess||previousToken!==session.token)clearPageCache(Boolean(previous));
   await fsCacheStorage.init();if(!live())return;
-  if(!sameAccess||previousToken!==session.token)fsModulePilotTransportTransition();
+  if(!sameAccess||previousToken!==session.token){fsModulePilotTransportTransition();fsAttackTransportTransition();}
   verified=d;setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);fsRestoreNavSnapshot(d);updateBriefingNotice();
   // Hydrate cached native war rows as soon as access is verified, not on the next periodic tick.
   fsWarDisplayState();fsQueueLiveTacticalRefresh();void fsPollNativeMember();
@@ -7149,7 +7149,7 @@ async function connect(force=false){
  finally{connecting=false;drawIdentity();}
 }
 async function disconnect(){
- fsModulePilotTransportTransition();
+ fsModulePilotTransportTransition();fsAttackTransportTransition();
  const id=identity?.id;if(id)try{localStorage.removeItem('factionstaxx-consent-'+id)}catch{}
  const auth=session?.token;
  invalidateConnection();identityNote.textContent='Automatic faction connection disabled. Local recognition remains available.';drawIdentity();
@@ -19736,7 +19736,7 @@ async function selectFeatureLegacy(k,force=false){
   const data=k==='objectives'&&rawData?{...rawData,fields:Array.isArray(rawData.fields)?rawData.fields.map(field=>({...field})):[]}:rawData;
   if(!fresh())return;
   if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Invalid faction access');
-  const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed)fsModulePilotTransportTransition();verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
+  const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed){fsModulePilotTransportTransition();fsAttackTransportTransition();}verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
   if(changed){clearPageCache();clearProfile();if(!me.permissions.includes('status_bar'))hideBar();if(!me.permissions.includes('war')){clearOrders('War access changed.');metrics.hidden=true;refresh.hidden=true;}drawIdentity();renderFeatureAccess();return}
   
 if(!fresh())return;
@@ -20850,7 +20850,7 @@ function syncProfile(){
   try{
    const me=await v3('me','GET',auth);if(!fresh())return;
    if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Unverified profile session');
-   const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed)fsModulePilotTransportTransition();verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
+   const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed){fsModulePilotTransportTransition();fsAttackTransportTransition();}verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
    if(changed){clearProfile();renderFeatureAccess();syncProfile();return}
    const data=await v3('profile?player='+player+'&days='+profileDays,'GET',auth);if(!fresh())return;
    if(data?.id!==player||!Array.isArray(data.sections))throw Error('Invalid profile evidence');

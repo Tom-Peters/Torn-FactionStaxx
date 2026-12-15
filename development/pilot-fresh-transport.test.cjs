@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
-const bundle=read('FactionStaxx.user.js'),source=read('src/features/settings/module-pilot-lifecycle.js'),core=read('src/core/registry/integration-runtime.js');
+const bundle=read('FactionStaxx.user.js'),source=read('src/features/settings/module-pilot-lifecycle.js'),core=read('src/core/registry/integration-runtime.js'),attackTransport=read('src/features/attack-assistant/transport.js');
 const extract=(a,b)=>{const i=bundle.indexOf(a),j=bundle.indexOf(b,i);assert.ok(i>=0&&j>i);return bundle.slice(i,j);};
 const transport=extract('async function v3(route,','// Reserve the fast lane')+extract('async function v3Request(route,','async function keyProof()');
 function fixture(enabled){
@@ -15,7 +15,7 @@ function fixture(enabled){
   clearPageCache:()=>{},workerHttp:(url,method,headers)=>{calls++;requests.push({url,method,headers});return reply();}
  };
  const lifecycle=enabled?source.replace('function fsModulePilotTransportEnabled(){return false;}','function fsModulePilotTransportEnabled(){return true;}'):source;
- const api=vm.runInNewContext(core+'\n'+lifecycle+'\n'+transport+'\n({v3,v3Request,transition:fsModulePilotTransportTransition,owner:()=>fsModulePilotTransportOwner,gate:fsModulePilotApprovedPlayer})',env);
+ const api=vm.runInNewContext(core+'\n'+lifecycle+'\n'+attackTransport+'\n'+transport+'\n({v3,v3Request,transition:fsModulePilotTransportTransition,owner:()=>fsModulePilotTransportOwner,gate:fsModulePilotApprovedPlayer})',env);
  const grant={id:123,permissions:['personal','status_bar'],modulePreferencePilot:{version:1,enabled:true,modules:['training.gym-summary']}};
  return {api,env,token,grant,timers,requests,registered,calls:()=>calls,reply:fn=>{reply=fn;},consent:v=>{consent=v;},tick:n=>{now+=n;},storage:(key,area=localStorage)=>{const e=new Event('storage');Object.defineProperties(e,{key:{value:key},storageArea:{value:area}});window.dispatchEvent(e);}};
 }
