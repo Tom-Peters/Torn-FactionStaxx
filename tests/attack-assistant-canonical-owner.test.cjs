@@ -87,3 +87,23 @@ test('native energy uses the original visible read; fallback is never published'
  assert.equal(energy(),125);assert.equal(captures,1);assert.equal(reads,1);assert.equal(records,1);
  native=null;assert.equal(energy(),40);assert.equal(captures,2);assert.equal(reads,2);assert.equal(records,1);
 });
+
+test('official chain handoff uses original timestamp and never display-time fallback',()=>{
+ const source=read('src/features/attack-assistant/owner.js').replace('function fsAttackRuntimeOwner(){return null;}','function fsAttackRuntimeOwner(){return fixtureOwner;}');
+ const calls=[],ticket={},value={count:50,timeout:60,cooldown:0},now=2000000000000;
+ const record=vm.runInNewContext(source+'\nfsAttackRecordOfficialChain',{fixtureOwner:{recordNativeEvidence(...args){calls.push(args);return true}}});
+ assert.equal(record(ticket,{timestamp:now-1000},value,now),true);
+ assert.equal(calls[0][0],'chain');assert.equal(calls[0][1],ticket);assert.equal(calls[0][2].at,now-1000);assert.equal(calls[0][2].value,value);
+ assert.equal(record(ticket,{timestamp:(now-2000)/1000},value,now),true);
+ assert.equal(calls[1][2].at,now-2000);
+ for(const body of [{},{timestamp:null},{timestamp:0},{timestamp:now+1},{timestamp:String(now)},{timestamp:1.5}])assert.equal(record(ticket,body,value,now),false);
+ assert.equal(record(null,{timestamp:now},value,now),false);
+ assert.equal(calls.length,2);
+});
+test('chain lane captures before the existing combined request and records after context check',()=>{
+ const source=read('FactionStaxx.user.js'),start=source.indexOf('async function fsPollOfficialWar(){'),end=source.indexOf('let fsPrewarRosterScope=',start);
+ assert.ok(start>=0&&end>start);const lane=source.slice(start,end);
+ const capture=lane.indexOf('const attackChainTicket='),request=lane.indexOf('sharedFeed=fsReadUnifiedLiveFeed('),check=lane.indexOf('if(fsLiveContext()!==key)return;',request),parse=lane.indexOf('const parsed=parse(body)',check),record=lane.indexOf('fsAttackRecordOfficialChain(attackChainTicket,body,parsed,Date.now())');
+ assert.ok(capture>=0&&capture<request&&request<check&&check<parse&&parse<record);
+ assert.equal((lane.match(/fsAttackRecordOfficialChain\(/g)||[]).length,1);
+});
