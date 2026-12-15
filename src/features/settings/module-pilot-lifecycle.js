@@ -1,6 +1,37 @@
 // Pilot admission remains disabled in the rolling release. A later approved
 // server-authoritative admission must supply the verified pilot player ID.
 function fsModulePilotApprovedPlayer(){return null;}
+// Transport preparation only. Never enable independently of the approved
+// server grant, consent integration and operational pilot acceptance.
+function fsModulePilotTransportEnabled(){return false;}
+let fsModulePilotTransportOwner=null;
+function fsModulePilotTransportTransition(){
+ if(!fsModulePilotTransportOwner)return;
+ try{fsModulePilotTransportOwner.lifecycle.transition();}catch{/* never disrupt existing access */}
+}
+function fsModulePilotTransportBegin(route,method,auth){
+ if(!fsModulePilotTransportEnabled()||route!=='me'||method!=='GET')return null;
+ try{
+  if(typeof auth!=='string'||auth!==session?.token)return null;
+  if(!fsModulePilotTransportOwner){
+   fsModulePilotTransportOwner=fsCreateSharedModuleFactories().createCoordinated({
+    readState:()=>({identity,verified,session,connectionEpoch,connectionConsent:!!identity?.id&&consentFor(identity.id),preferenceConsent:false,consentEpoch:0}),
+    request:v3Request,now:Date.now,elapsedNow:()=>performance.now(),
+    setTimer:(fn,delay)=>setTimeout(fn,delay),clearTimer:handle=>clearTimeout(handle)
+   });
+  }
+  const owner=fsModulePilotTransportOwner,ticket=owner.lifecycle.beginDispatch(route,method,auth);
+  return ticket?{owner,ticket}:null;
+ }catch{fsModulePilotTransportTransition();return null;}
+}
+function fsModulePilotTransportComplete(handle,data){
+ if(!handle||handle.owner!==fsModulePilotTransportOwner)return;
+ try{handle.owner.lifecycle.completeDispatch(handle.ticket,data);}catch{fsModulePilotTransportTransition();}
+}
+function fsModulePilotTransportFail(handle){
+ if(!handle||handle.owner!==fsModulePilotTransportOwner)return;
+ try{handle.owner.lifecycle.failDispatch(handle.ticket);}catch{fsModulePilotTransportTransition();}
+}
 let fsModulePilotInstance=null,fsModulePilotView=null,fsModulePilotGeneration=0;
 function fsModulePilotEligiblePlayer(){
  const id=fsModulePilotApprovedPlayer();
