@@ -55,6 +55,11 @@ function createPilotAdmission({readState,now=Date.now,elapsedNow=()=>performance
   const current=observe();
   return current&&evidence?current.owner.id:null;
  }
- return Object.freeze({begin,accept,approvedPlayer,invalidate});
+ function remainingMs(){
+  const current=observe();
+  if(!current||!evidence)return 0;
+  return Math.max(0,Math.min(maxAge-(current.wall-evidence.wall),maxAge-(current.elapsed-evidence.elapsed),evidence.owner.expires-current.wall,current.owner.expires-current.wall));
+ }
+ return Object.freeze({begin,accept,approvedPlayer,remainingMs,invalidate});
 }
 module.exports={createPilotAdmission};

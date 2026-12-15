@@ -153,3 +153,5 @@ require('./training-context-registration.test.cjs');
 require('./server-pilot-admission.test.cjs');
 
 require('./pilot-admission-lifecycle.test.cjs');
+
+require('./pilot-expiry-lifecycle.test.cjs');
