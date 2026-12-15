@@ -18,7 +18,7 @@ function createResourceScope(makeController=()=>new AbortController()){
  const guard=fn=>{
   assertOpen();
   if(typeof fn!=="function")throw Error("Invalid guarded callback");
-  return (...args)=>{if(isCurrent())return fn(...args);};
+  return function(...args){if(isCurrent())return Reflect.apply(fn,this,args);};
  };
  const dispose=async()=>{
   if(disposing)throw Error("Resource disposal already running");
