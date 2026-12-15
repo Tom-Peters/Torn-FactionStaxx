@@ -56,6 +56,7 @@ const regions=Object.freeze([
  Object.freeze({"name":"Shared filter controls","file":"src/ui/workspace/filter-controls.js","begin":"// BEGIN SHARED UI FILTER CONTROLS\n","end":"\n// END SHARED UI FILTER CONTROLS"}),
  Object.freeze({"name":"Shared expandable rows","file":"src/ui/workspace/expandable-rows.js","begin":"// BEGIN SHARED UI EXPANDABLE ROWS\n","end":"\n// END SHARED UI EXPANDABLE ROWS"}),
  Object.freeze({"name":"Shared workspace error","file":"src/ui/workspace/workspace-error.js","begin":"// BEGIN SHARED UI WORKSPACE ERROR\n","end":"\n// END SHARED UI WORKSPACE ERROR"}),
+ Object.freeze({"name":"Native gym summary and reading service","file":"src/features/training/gym-summary.js","begin":"// BEGIN TRAINING GYM SUMMARY\n","end":"\n// END TRAINING GYM SUMMARY"}),
  Object.freeze({"name":"Read-only runtime module registry","file":"src/core/registry/runtime-registry.js","begin":"// BEGIN CORE RUNTIME MODULE REGISTRY\n","end":"\n// END CORE RUNTIME MODULE REGISTRY"})
 ]);
 const {syncCatalog,CATALOG_BEGIN,CATALOG_END}=require('./module-registry.cjs');
