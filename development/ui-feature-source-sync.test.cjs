@@ -169,3 +169,5 @@ require('./pilot-fresh-transport.test.cjs');
 require('./casino-module-foundation.test.cjs');
 
 require('./casino-dashboard-candidate.test.cjs');
+
+require('./casino-settings-candidate.test.cjs');
