@@ -1,0 +1,60 @@
+'use strict';
+// Disconnected controller; adapters supplied explicitly.
+function createAttackController(d){
+ const {mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort=()=>new AbortController(),onStatus=()=>{}}=d;
+ if([mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,makeAbort].some(f=>typeof f!=='function'))throw TypeError('Missing attack controller dependency');
+ let renderer=null,context=null,generation=0,pending=null,committed=false,destroyed=false;
+ const id=v=>Number.isSafeInteger(v)&&v>0;
+ const report=x=>{try{onStatus(x);}catch{}};
+ function read(){if(!context||destroyed)return null;const s=readSnapshot();return s?.actor?.id===context.actorId&&s.pageToken===context.pageToken?s:null;}
+ function model(s){
+  const view=topBarModel(s,buildPlan),chainSave=chainSaveModel(s,buildPlan),layout=compactLayout({...s.measurement,chainSave});
+  return {actorId:s.actor.id,view,chainSave,layout,presentation:presentation({...s,view,layout:{availableNamePx:layout.showName?s.measurement?.namePx:0,measuredNamePx:s.measurement?.namePx}})};
+ }
+ function refresh(){if(!renderer||destroyed)return;try{const s=read();if(!s){renderer.render(null);return;}const m=model(s);if(pending||committed){m.view={...m.view,canOpen:false,canSkip:false};m.chainSave={...m.chainSave,canOpen:false,targetId:null};m.presentation={...m.presentation,canOpen:false};}renderer.render(m);}catch{renderer.render(null);report('EVIDENCE_UNAVAILABLE');}}
+ function invalidate(){generation++;const p=pending;pending=null;committed=false;if(p)p.abort.abort();}
+ function detach(){invalidate();context=null;renderer?.destroy();renderer=null;}
+ function attach(c,slot){
+  if(destroyed)throw Error('Disposed');
+  if(!id(c?.actorId)||typeof c.pageToken!=='string'||!c.pageToken||!slot)throw TypeError('Invalid context');
+  if(!context||context.actorId!==c.actorId||context.pageToken!==c.pageToken||context.slot!==slot){detach();context={actorId:c.actorId,pageToken:c.pageToken,slot};try{renderer=mount(slot,dispatch);}catch(e){context=null;throw e;}}
+  refresh();
+ }
+ function selected(s,a){
+  const m=model(s);if(!m.presentation.visible||m.layout?.placement==='hidden')return null;
+  if(a.source==='chain-save'){if(a.mode!=='chain-save'||m.chainSave.visible!==true||m.chainSave.targetId!==a.targetId)return null;return {view:{...m.chainSave,queueMode:'chain-save',canSkip:true},warId:s.war?.id??null};}
+  if(a.source!=='next'||m.view.queueMode!==a.mode||m.view.targetId!==a.targetId)return null;
+  return {view:m.view,warId:s.war?.active===true?s.war.id:null};
+ }
+ function ready(s,c){const a=s.actor,age=s.limits?.energyMs;return c?.view.canOpen===true&&a.energyKnown===true&&Number.isFinite(a.energy)&&a.energy>=25&&Number.isFinite(s.now)&&Number.isFinite(a.energyAt)&&Number.isFinite(age)&&age>0&&a.energyAt<=s.now&&s.now-a.energyAt<=age;}
+ async function dispatch(a){
+  if(destroyed||!context||pending||committed||a?.actorId!==context.actorId)return false;
+  let op=null;
+  const current=()=>op&&pending===op&&generation===op.generation&&!destroyed&&!op.abort.signal.aborted;
+  try{
+   const s=read();if(!s)return false;const m=model(s);if(!m.presentation.visible||m.layout?.placement==='hidden')return false;
+   if(a.kind==='mode'){if(!m.presentation.dropdown?.modes?.some(x=>x.id===a.mode))return false;saveMode({actorId:a.actorId,mode:a.mode});refresh();return true;}
+   if(a.kind==='settings'){openSettings({actorId:a.actorId});return true;}
+   if(!id(a.targetId)||!['open','skip'].includes(a.kind))return false;
+   const choice=selected(s,a);if(!choice){report('TARGET_CHANGED');refresh();return false;}
+   if(a.kind==='skip'){const duration=skipDurationMs(s.preferences?.skipMinutes);if(!choice.view.canSkip||duration===null)return false;saveSkips({actorId:a.actorId,skips:skipRecommendation(s,choice.view,duration)});refresh();return true;}
+   if(!ready(s,choice)){report('NOT_READY');refresh();return false;}
+   op={generation,abort:makeAbort()};pending=op;refresh();
+   const request={actorId:a.actorId,targetId:a.targetId,source:a.source,mode:a.mode,warId:choice.warId,pageToken:context.pageToken};
+   const proof=await verifyOpen({...request,signal:op.abort.signal});
+   if(!current())return false;
+   const latest=read(),again=latest&&selected(latest,a);
+   if(!latest||!again||again.warId!==request.warId||!ready(latest,again)||proof?.allowed!==true||['actorId','targetId','source','mode','warId','pageToken'].some(k=>proof[k]!==request[k])){report('RECHECK_DENIED');return false;}
+   let intentId=null;
+   try{intentId=intentTracker?.prepare(request)||null;}catch{report('INTENT_UNAVAILABLE');}
+   committed=true;
+   let navigated=false;
+   try{navigated=navigate(request)===true;}finally{if(intentId){try{if(navigated)intentTracker.markDispatched(intentId);else intentTracker.cancel(intentId);}catch{report('INTENT_UNAVAILABLE');}}}
+   if(!navigated){committed=false;report('NAVIGATION_FAILED');return false;}
+   report('NAVIGATION_DISPATCHED');return true;
+  }catch{if(!op||current()){committed=false;report('ACTION_FAILED');}return false;}
+  finally{if(op&&pending===op){pending=null;refresh();}}
+ }
+ return {attach,refresh,detach,dispatch,destroy(){if(destroyed)return;detach();destroyed=true;}};
+}
+module.exports={createAttackController};

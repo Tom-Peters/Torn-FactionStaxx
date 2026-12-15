@@ -1,0 +1,12 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {renderAttackRuntime}=require('../development/attack-assistant/render-runtime.cjs');
+const direct=require('../development/attack-assistant/browser-entry.cjs');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const bundle=()=>renderAttackRuntime(read);
+const factory=()=>vm.runInNewContext(bundle()+'\nfsCreateAttackAssistantFactories();',{});
+test('deterministic static candidate bundle is ASCII and has no CommonJS loader',()=>{const s=bundle();assert.equal(s,bundle());assert.doesNotMatch(s,/[^\x00-\x7f]|\brequire\s*\(|\bmodule\.exports\b/);assert.doesNotThrow(()=>new vm.Script(s))});
+test('browser factory creation does not need browser globals or transport',()=>{assert.deepEqual(Object.keys(factory()).sort(),Object.keys(direct).sort())});
+test('invalid dependency fails generation',()=>{assert.throws(()=>renderAttackRuntime(p=>p.endsWith('/controller.cjs')?read(p).replace("'use strict';","'use strict';\nrequire('./missing.cjs');"):read(p)),/Unexpected attack dependency/)});
+test('candidate construction and callbacks remain inert before activation',async()=>{for(const api of [direct,factory()]){const entry=api.createAttackBrowserCandidate({manager:{snapshot:()=>({contexts:[],foreground:true}),subscribe:()=>()=>{}},isAdmitted:()=>false,isHostAvailable:()=>{throw Error('unexpected host read')},runtime:{current:()=>null,snapshot:()=>null},document:{},readInput:()=>{throw Error('unexpected data read')},readStatusHost:()=>{throw Error('unexpected host read')}});assert.equal(entry.adapter.id,'feature.attack-assistant');assert.equal(entry.readPlan().mounts[0].permitted,false);assert.equal(await entry.onShellTick(),false);assert.equal(entry.onNativeRefresh(),false)}});
+test('runtime projection parity for missing authority',()=>{assert.equal(direct.projectRuntimeInput({},{}),null);assert.equal(factory().projectRuntimeInput({},{}),null)});

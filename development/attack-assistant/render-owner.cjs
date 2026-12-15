@@ -1,0 +1,19 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+function renderAttackOwner(read){
+ let body=read('development/attack-assistant/runtime-owner.cjs');
+ const imports="const {createActivationExecutor}=require('../module-activation-executor.cjs');\nconst {createContextActivationCoordinator}=require('../context-activation-coordinator.cjs');\n";
+ if(body.split(imports).length!==2)throw Error('Unexpected owner imports');
+ body=body.replace(imports,'const {createActivationExecutor,createContextActivationCoordinator}=fsCreateSharedModuleFactories();\n');
+ const end='module.exports={createAttackRuntimeOwner};\n';
+ if(!body.endsWith(end))throw Error('Unexpected owner exports');
+ body=body.slice(0,-end.length);
+ const result='// Generated Attack Assistant owner; no automatic activation.\nfunction fsCreateAttackRuntimeOwner(dependencies){\n'+body+' return createAttackRuntimeOwner(dependencies);\n}\n'+
+ 'function fsAttackRuntimeOwner(){return null;}\n'+
+ 'async function fsAttackRuntimeShellTick(){try{const owner=fsAttackRuntimeOwner();return owner?await owner.tick()===true:false;}catch{return false;}}\n'+
+ 'function fsAttackRuntimeNativeRefresh(){try{const owner=fsAttackRuntimeOwner();return owner?owner.nativeRefresh()===true:false;}catch{return false;}}\n';
+ if(/[^\x00-\x7f]/.test(result)||/\brequire\s*\(|\bmodule\.exports\b/.test(result))throw Error('Invalid owner source');
+ new vm.Script(result);return result;
+}
+if(require.main===module){const root=path.resolve(__dirname,'../..');process.stdout.write(renderAttackOwner(p=>fs.readFileSync(path.join(root,p),'utf8')));}
+module.exports={renderAttackOwner};

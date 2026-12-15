@@ -1,0 +1,39 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {createIntentJournal,createReceiptDelivery}=require('../development/attack-assistant/intent-journal.cjs');
+const {createIntentTracker}=require('../development/attack-assistant/intent-tracker.cjs');
+async function fixtures(factory,delivery,tracker,check){
+ function setup(){
+  let now=100000,s={actorId:1,deviceScope:'tab-a',pageToken:'p1',warId:5,activeWar:true,permitted:true,consent:true,shareReceipts:true,foreground:true,providerAvailable:true,epoch:'e1',now},seq=0,fail=false;
+  const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem(k,v){if(fail)throw Error('quota');map.set(k,v)},removeItem:k=>map.delete(k)};
+  const make=()=>factory({storage,readScope:()=>s});
+  let j=make();const t=()=>tracker({readScope:()=>s,readRecord:j.readRecord,writeRecord:j.writeRecord,newId:()=>`intent-${++seq}`});
+  let tr=t();
+  const complete=()=>{const k=tr.prepare({actorId:1,targetId:20,source:'chain-save',mode:'chain-save',warId:5,pageToken:'p1'});tr.markDispatched(k);tr.observe({verified:true,source:'explicit-combat-id-link',actorId:1,targetId:20,intentId:k,warId:5,attackId:80,startedAt:s.now});return tr.settle({state:'complete',records:[{attackId:80,actorId:1,targetId:20,outgoing:true,endedAt:s.now,outcome:'win'}]});};
+  const count=()=>j.count(1,'tab-a'),claim=()=>j.claim(1,'tab-a'),ack=(c,extra={})=>({status:'durably-recorded',actorId:1,intentId:c.receipt.intentId,attackId:c.receipt.attackId,...extra});
+  return {complete,count,claim,ack,get j(){return j},get tr(){return tr},map,scope:()=>s,set:x=>s={...s,...x},advance:ms=>s={...s,now:s.now+ms},fail:()=>fail=true,reload(){j=make();tr=t();}};
+ }
+ const cases=[
+ ['resolved record and outbox committed together',()=>{const x=setup();return x.complete().state==='resolved'&&x.count()===1}],
+ ['reload preserves receipt and resolved state',()=>{const x=setup();x.complete();x.reload();return x.count()===1&&x.tr.settle({}).state==='resolved'}],
+ ['receipt excludes page and device identifiers',()=>{const x=setup();x.complete();const c=x.claim();return !Object.hasOwn(c.receipt,'deviceScope')&&!Object.hasOwn(c.receipt,'pageToken')}],
+ ['claim backoff before dispatch',()=>{const x=setup();x.complete();return x.claim().attempt===1&&x.claim()===null}],
+ ['retry same receipt id after deadline',()=>{const x=setup();x.complete();const a=x.claim();x.advance(60000);const b=x.claim();return b.attempt===2&&b.receipt.intentId===a.receipt.intentId}],
+ ['matching durable ack clears receipt',()=>{const x=setup();x.complete();const c=x.claim();return x.j.acknowledge(1,'tab-a',c,x.ack(c))&&x.count()===0}],
+ ['wrong attack ack not deleted',()=>{const x=setup();x.complete();const c=x.claim();return !x.j.acknowledge(1,'tab-a',c,x.ack(c,{attackId:81}))&&x.count()===1}],
+ ['unverified success not durable ack',()=>{const x=setup();x.complete();const c=x.claim();return !x.j.acknowledge(1,'tab-a',c,x.ack(c,{status:'ok'}))}],
+ ['old attempt ack cannot remove newer attempt',()=>{const x=setup();x.complete();const c=x.claim();x.advance(60000);x.claim();return !x.j.acknowledge(1,'tab-a',c,x.ack(c))}],
+ ['local tracking without sharing no upload',()=>{const x=setup();x.set({shareReceipts:false});return x.complete().state==='resolved'&&x.claim()===null}],
+ ['withdrawal stops delivery',()=>{const x=setup();x.complete();x.set({shareReceipts:false});return x.claim()===null}],
+ ['erase available after withdrawal',()=>{const x=setup();x.complete();x.set({consent:false});return x.j.erase(1,'tab-a')&&x.map.size===0}],
+ ['expired receipts unavailable',()=>{const x=setup();x.complete();x.advance(86400001);return x.count()===0&&x.claim()===null}],
+ ['account separation',()=>{const x=setup();x.complete();x.set({actorId:2});return x.count()===null&&x.j.readRecord(1,'tab-a')===null}],
+ ['quota failure not mistaken for saved',()=>{const x=setup();x.fail();return x.tr.prepare({actorId:1,targetId:20,source:'chain-save',mode:'chain-save',warId:5,pageToken:'p1'})===null}],
+ ['corrupt journal fails closed',()=>{const x=setup();x.complete();x.map.set([...x.map.keys()][0],'{');return x.claim()===null&&x.count()===null}],
+ ['explicit tick sends one receipt',async()=>{const x=setup();x.complete();let sent=0;const d=delivery({journal:x.j,readScope:x.scope,offer:async r=>{sent++;return {status:'durably-recorded',actorId:1,intentId:r.receipt.intentId,attackId:r.receipt.attackId}}});return sent===0&&await d.tick()==='recorded'&&sent===1&&x.count()===0}],
+ ['failed upload leaves receipt',async()=>{const x=setup();x.complete();const d=delivery({journal:x.j,readScope:x.scope,offer:async()=>{throw Error('offline')}});return await d.tick()==='deferred'&&x.count()===1}],
+ ['account change during delivery discards ack',async()=>{const x=setup();x.complete();const d=delivery({journal:x.j,readScope:x.scope,offer:async r=>{x.set({epoch:'e2'});return {status:'durably-recorded',actorId:1,intentId:r.receipt.intentId,attackId:r.receipt.attackId}}});return await d.tick()==='deferred'&&x.count()===1}],
+ ['background no delivery',async()=>{const x=setup();x.complete();x.set({foreground:false});const d=delivery({journal:x.j,readScope:x.scope,offer:async()=>{throw Error('should not send')}});return await d.tick()==='unavailable'&&x.count()===1}]
+ ];for(const [n,f] of cases)await check(n,f);
+}
+test('intent journal and delivery',async t=>{await fixtures(createIntentJournal,createReceiptDelivery,createIntentTracker,async(n,f)=>{await t.test(n,async()=>assert.equal(await f(),true));});});

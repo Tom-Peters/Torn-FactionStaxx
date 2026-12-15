@@ -1,0 +1,48 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {createReceiptConsentClient,createReceiptOffer}=require('../development/attack-assistant/receipt-client.cjs');
+async function fixtures(make,makeOffer,check){
+ const now=200000000;
+ function setup(){
+  let s={actorId:1,deviceScope:'tab-a',epoch:'e1',auth:'fixture-session',now,maxConsentAgeMs:60000,available:true,permitted:true,consent:true,activityConsent:true,foreground:true,providerAvailable:true},local=null,remote={revision:0,enabled:false,enabledAt:null},calls=[],erases=0,hook=null,failWrite=false;
+  const request=async(route,method,auth,body)=>{
+   calls.push({route,method,body});if(hook)await hook(route,method);
+   if(route==='attack-receipt-consent'){
+    if(method==='GET')return {...remote};
+    if(body.expectedRevision!==remote.revision)throw Object.assign(Error(),{status:409});
+    if(!body.enabled||!remote.enabled)remote={revision:remote.revision+1,enabled:body.enabled,enabledAt:body.enabled?s.now:null};
+    return {...remote};
+   }
+   return {status:'durably-recorded',actorId:body.actorId,attackId:body.attackId,intentId:body.intentId,combatState:'combat-confirmed',intentVerified:false};
+  };
+  const c=make({readScope:()=>s,readChoice:()=>local,writeChoice:(a,d,v)=>{if(failWrite)return false;local=v;return true;},eraseJournal:()=>{erases++;return true},request});
+  const offer=makeOffer({readScope:()=>s,consent:c,request});
+  const enable=async()=>{await c.load();await c.enable({confirmed:true,expectedRevision:c.snapshot().record.revision});};
+  const receipt={intentId:'i1',attackId:80,actorId:1,targetId:20,mode:'chain-save',warId:5,startedAt:now,endedAt:now,outcome:'win'};
+  return {c,offer,enable,receipt,calls,get local(){return local},get erases(){return erases},set:v=>s={...s,...v},remote:v=>remote=v,hook:f=>hook=f,failWrite:()=>failWrite=true};
+ }
+ const send=(x,r=x.receipt)=>x.offer({receipt:r,epoch:'e1',priority:'normal'});
+ const cases=[
+ ['construction no requests and sharing off',()=>{const x=setup();return !x.c.snapshot().shareReceipts&&x.calls.length===0}],
+ ['server enabled alone does not opt in local device',async()=>{const x=setup();x.remote({revision:1,enabled:true,enabledAt:now});await x.c.load();return !x.c.snapshot().shareReceipts}],
+ ['explicit opt-in after read',async()=>{const x=setup();await x.enable();return x.c.snapshot().shareReceipts&&x.local.revision===1&&x.erases===1}],
+ ['confirmation required',async()=>{const x=setup();await x.c.load();await x.c.enable({expectedRevision:0});return !x.c.snapshot().shareReceipts&&x.calls.length===1}],
+ ['activity sharing required',async()=>{const x=setup();x.set({activityConsent:false});await x.enable();return !x.c.snapshot().shareReceipts&&x.calls.every(c=>c.method!=='PUT')}],
+ ['stale consent stops delivery',async()=>{const x=setup();await x.enable();x.set({now:now+60001});return await send(x)===null}],
+ ['exact receipt sent through shared transport',async()=>{const x=setup();await x.enable();const ack=await send(x,{...x.receipt,deviceScope:'private',pageToken:'private'});return ack?.status==='durably-recorded'&&Object.keys(x.calls.at(-1).body).length===9&&!Object.hasOwn(ack,'intentVerified')}],
+ ['pre-opt-in receipt not sent',async()=>{const x=setup();await x.enable();return await send(x,{...x.receipt,startedAt:now-1})===null&&x.calls.every(c=>c.route!=='attack-receipts')}],
+ ['account mismatch blocked',async()=>{const x=setup();await x.enable();return await send(x,{...x.receipt,actorId:2})===null}],
+ ['background blocked',async()=>{const x=setup();await x.enable();x.set({foreground:false});return await send(x)===null}],
+ ['activity withdrawal stops receipt offer',async()=>{const x=setup();await x.enable();x.set({activityConsent:false});return await send(x)===null}],
+ ['server revision changed fails closed',async()=>{const x=setup();await x.enable();x.remote({revision:2,enabled:true,enabledAt:now});await x.c.load();return !x.c.snapshot().shareReceipts}],
+ ['explicit withdrawal clears local before server call',async()=>{const x=setup();await x.enable();let off=false;x.hook(()=>{off=x.local.enabled===false&&x.erases>=2;});await x.c.withdraw();return off&&!x.c.snapshot().shareReceipts&&x.c.snapshot().status==='WITHDRAWN'}],
+ ['failed withdrawal stays pending and blocked',async()=>{const x=setup();await x.enable();x.hook(()=>{throw Error('offline')});await x.c.withdraw();return x.local.withdrawalPending===true&&!x.c.snapshot().shareReceipts}],
+ ['pending withdrawal prevents opt-in',async()=>{const x=setup();await x.enable();x.hook(()=>{throw Error('offline')});await x.c.withdraw();x.hook(null);await x.c.load();await x.c.enable({confirmed:true,expectedRevision:1});return !x.c.snapshot().shareReceipts}],
+ ['late ack ignored after scope change',async()=>{const x=setup();await x.enable();x.hook(route=>{if(route==='attack-receipts')x.set({epoch:'e2'});});return await send(x)===null}],
+ ['local persistence failure never enables',async()=>{const x=setup();x.failWrite();await x.enable();return !x.c.snapshot().shareReceipts}],
+ ['consent revision conflict no silent retry',async()=>{const x=setup();await x.c.load();x.remote({revision:1,enabled:false,enabledAt:null});await x.c.enable({confirmed:true,expectedRevision:0});return x.c.snapshot().status==='CONFLICT'&&x.calls.every(c=>c.method!=='PUT')}],
+ ['withdrawal during pending opt-in blocks delayed completion',async()=>{const x=setup();await x.c.load();let done;x.hook((r,m)=>m==='PUT'?new Promise(resolve=>done=resolve):undefined);const p=x.c.enable({confirmed:true,expectedRevision:0});for(let i=0;i<10&&!done;i++)await Promise.resolve();if(!done)return false;await x.c.withdraw();done();await p;return !x.c.snapshot().shareReceipts&&x.local.withdrawalPending===true}],
+ ['disposed no delivery',async()=>{const x=setup();await x.enable();x.c.dispose();return await send(x)===null}]
+ ];for(const [n,f] of cases)await check(n,f);
+}
+test('receipt client',async t=>{await fixtures(createReceiptConsentClient,createReceiptOffer,async(n,f)=>{await t.test(n,async()=>assert.equal(await f(),true));});});
