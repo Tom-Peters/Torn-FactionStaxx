@@ -9,15 +9,15 @@ class Node{
 }
 function fixture(){
  const doc={createElement:()=>new Node(doc)},host=new Node(doc),calls=[];
- let time=1000,registered=true,fail=false;
+ let time=1000,registered=true,fail=false,disposeFails=false;
  const state={casinoEnabled:true,foreground:true,connectionConsent:true,identity:{id:123,member:true},
   verified:{id:123,permissions:['personal']},session:{id:123,token:'a'.repeat(64),expires:2000},
   casinoGrant:{owner:123,allowed:true,expiresAt:1900},connectionEpoch:1,admissionEpoch:1,consentEpoch:1,
   href:'https://www.torn.com/page.php?sid=russianRoulette'};
- const mount=tab=>root=>{calls.push('mount:'+tab);root.appendChild(new Node(doc));if(fail)throw Error('Synthetic mount failure');return {dispose(){calls.push('dispose:'+tab);}};};
+ const mount=tab=>root=>{calls.push('mount:'+tab);root.appendChild(new Node(doc));if(fail)throw Error('Synthetic mount failure');return {dispose(){calls.push('dispose:'+tab);if(disposeFails)throw Error('Synthetic cleanup failure');}};};
  const lifecycle=createCasinoNavigationLifecycle({readState:()=>state,readRegistry:()=>({get:id=>registered&&id==='feature.casino'?{id,version:'0.1.0'}:null}),
   now:()=>time,mountDashboard:mount('history'),mountSettings:mount('settings')});
- return {host,state,calls,lifecycle,setTime:v=>time=v,unregister:()=>registered=false,fail:()=>fail=true,newHost:()=>new Node(doc)};
+ return {host,state,calls,lifecycle,setTime:v=>time=v,unregister:()=>registered=false,fail:()=>fail=true,failDispose:()=>disposeFails=true,recoverDispose:()=>disposeFails=false,newHost:()=>new Node(doc)};
 }
 const history={key:'@casino'},settings={key:'@casino',tab:'settings'};
 test('only exact owner-independent history and settings routes are accepted',()=>{
@@ -56,4 +56,18 @@ test('expiry, permission loss, account change and disposal clear workspace',()=>
 test('partial mount failure removes only the owned container',()=>{
  const f=fixture(),outside=f.newHost();f.host.appendChild(outside);f.fail();
  assert.equal(f.lifecycle.transition(history,f.host).status,'FAILED');assert.deepEqual(f.host.children,[outside]);
+});
+
+test('failed disposer removes private root and stays unacknowledged until cleanup succeeds',()=>{
+ const f=fixture();f.lifecycle.transition(history,f.host);f.failDispose();
+ assert.equal(f.lifecycle.dispose().status,'FAILED');assert.equal(f.host.children.length,0);
+ assert.equal(f.lifecycle.dispose().status,'FAILED');assert.equal(f.lifecycle.model().available,false);
+ f.recoverDispose();assert.equal(f.lifecycle.dispose().status,'CLOSED');
+ assert.deepEqual(f.calls,['mount:history','dispose:history','dispose:history','dispose:history']);
+});
+test('failed replacement cleanup prevents new mount until successful retry',()=>{
+ const f=fixture();f.lifecycle.transition(history,f.host);f.failDispose();
+ assert.equal(f.lifecycle.transition(settings,f.host).status,'FAILED');assert.equal(f.host.children.length,0);
+ assert.equal(f.lifecycle.model().available,false);f.recoverDispose();
+ assert.equal(f.lifecycle.transition(settings,f.host).status,'MOUNTED');assert.equal(f.host.children.length,1);
 });
