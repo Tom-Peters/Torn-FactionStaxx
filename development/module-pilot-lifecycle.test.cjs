@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const source=fs.readFileSync(path.resolve(__dirname,'../src/features/settings/module-pilot-lifecycle.js'),'utf8');
 function fixture(enabled){
- const calls=[],env={Date,window:{},document:{},fsCreateVerifiedIntegrationSession:()=>({refresh:async()=>({status:'APPLIED'})}),validId:id=>Number.isSafeInteger(id)&&id>0,identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar']},session:{id:123,token:'a'.repeat(64),expires:Date.now()+60000},connectionEpoch:1,consentFor:()=>true,
+ const calls=[],env={Date,window:{},document:{},statusBarAnchor:()=>null,fsReadSharedGymSummary:()=>null,fsSubscribeSharedGymSummary:()=>()=>{},fsCreateTrainingContextRegistration:()=>({adapters:[],readPlan:()=>({mounts:[],services:[]})}),fsCreateVerifiedIntegrationSession:()=>({refresh:async()=>({status:'APPLIED'})}),validId:id=>Number.isSafeInteger(id)&&id>0,identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar']},session:{id:123,token:'a'.repeat(64),expires:Date.now()+60000},connectionEpoch:1,consentFor:()=>true,
   identityBox:{hidden:false,dataset:{fsSettingsCategory:'appearance'}},fsDisplaySettings:{},paintStatusBar:()=>calls.push('paint'),v3Request:()=>{throw Error('Unexpected network')},
   make:()=>({remove:()=>calls.push('remove')}),
   fsDsSwitch:(root,options)=>({checked:options.checked}),
@@ -44,10 +44,12 @@ const composedSource=[
  source.replace('function fsModulePilotApprovedPlayer(){return null;}','function fsModulePilotApprovedPlayer(){return 123;}')
 ].join('\n');
 class PilotNode extends EventTarget{
- constructor(tag,doc){super();this.tag=tag;this.ownerDocument=doc;this.children=[];this.disabled=false;this.checked=false;}
+ constructor(tag,doc){super();this.tag=tag;this.ownerDocument=doc;this.children=[];this.disabled=false;this.checked=false;this.attrs={};this.isConnected=true;}
  append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node);}}
  replaceChildren(...nodes){for(const node of this.children)node.parent=null;this.children=[];this.append(...nodes);}
- setAttribute(){}
+ setAttribute(k,v){this.attrs[k]=v;}
+ closest(){return null;}
+ getClientRects(){return [1];}
  focus(){this.ownerDocument.activeElement=this;}
  remove(){if(this.parent){this.parent.children=this.parent.children.filter(node=>node!==this);this.parent=null;}}
 }
@@ -57,7 +59,7 @@ function integratedFixture(){
  win.location={href:'https://www.torn.com/gym.php'};
  win.setInterval=fn=>{timers.set(++timerId,fn);return timerId;};win.clearInterval=id=>timers.delete(id);
  doc.createElement=tag=>new PilotNode(tag,doc);
- const display=doc.createElement('div'),barTrainCell={hidden:false,setAttribute(){}};
+ const display=doc.createElement('div'),gymHost=doc.createElement('main'),barTrainCell={hidden:false,setAttribute(){}};
  const store=()=>{const entries=new Map();return {getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value),removeItem:key=>entries.delete(key)};};
  let record={userId:'123',version:1,revision:0,values:{'training.gym-summary':true}},hold=null;
  const env={Date,URL,AbortController,window:win,document:doc,validId:id=>Number.isSafeInteger(id)&&id>0,
@@ -66,7 +68,7 @@ function integratedFixture(){
   identityBox:{hidden:false,dataset:{fsSettingsCategory:'appearance'}},fsDisplaySettings:display,
   make:(tag,text,parent)=>{const node=doc.createElement(tag);parent.append(node);return node;},
   fsDsSwitch:(parent,options)=>{const node=doc.createElement('input');node.checked=options.checked;parent.append(node);return node;},
-  paintStatusBar:()=>{},statusBarAllowed:()=>env.verified.permissions.includes('status_bar'),
+  statusBarAnchor:()=>gymHost,paintStatusBar:()=>{},statusBarAllowed:()=>env.verified.permissions.includes('status_bar'),
   barTrainCell,barData:{classList:{toggle(){}}},barValues:{trains:{textContent:'',style:{}}},
   localStorage:store(),sessionStorage:store(),location:{pathname:'/gym.php'},
   warWorkspaceActive:()=>false,fsChristmasDisplayMode:()=>'',fsOtherActiveEvent:()=>false,fsWarEnergy:()=>100,
@@ -81,8 +83,8 @@ function integratedFixture(){
    return response;
   }
  };
- const api=vm.runInNewContext(composedSource+'\n({sync:fsSyncModulePilotSettings,view:()=>fsModulePilotView,instance:()=>fsModulePilotInstance,paint:fsPaintGymTrains,enabled:fsGymSummaryEnabled,refresh:fsRefreshGymReading})',env);
- return {api,env,calls,gymCalls,now,barTrainCell,display,timers,holdNext(){let release;hold=new Promise(resolve=>{release=resolve;});return release;}};
+ const api=vm.runInNewContext(composedSource+'\n({sync:fsSyncModulePilotSettings,view:()=>fsModulePilotView,instance:()=>fsModulePilotInstance,paint:fsPaintGymTrains,enabled:fsGymSummaryEnabled,refresh:fsRefreshGymReading,notify:fsNotifySharedGymSummary})',env);
+ return {api,env,calls,gymCalls,now,barTrainCell,display,gymHost,timers,holdNext(){let release;hold=new Promise(resolve=>{release=resolve;});return release;}};
 }
 const settlePilot=()=>new Promise(resolve=>setImmediate(resolve));
 function descendants(node,tag){return [...(node.tag===tag?[node]:[]),...node.children.flatMap(child=>descendants(child,tag))];}
@@ -126,4 +128,27 @@ test('Settings lifecycle owns one admitted integration observer and retires it o
  f.env.session={...f.env.session,token:'b'.repeat(64)};f.api.sync();await settlePilot();assert.equal(f.timers.size,0);assert.equal(f.api.view().opt.checked,false);
  view=f.api.view();view.opt.checked=true;view.opt.onchange();await settlePilot();assert.equal(f.timers.size,1);
  f.env.verified.permissions=[];f.api.sync();await settlePilot();assert.equal(f.timers.size,0);assert.equal(f.api.view(),null);assert.deepEqual(f.calls,[]);assert.deepEqual(f.gymCalls,[]);
+});
+
+test('Settings-controlled Training mount requires a confirmed preference, cleans up and reuses the native cache',async()=>{
+ const f=integratedFixture(),panel=()=>f.gymHost.children.find(n=>n.attrs['data-fs-module']==='training.gym-context');
+ f.env.sessionStorage.setItem('factionstaxx-active-gym-v1:123',JSON.stringify({owner:123,at:f.now,cost:10,name:'Example gym'}));
+ f.api.sync();const view=f.api.view();view.opt.checked=true;view.opt.onchange();await settlePilot();
+ assert.equal(panel(),undefined);assert.deepEqual(f.calls,[]);
+ descendants(view.host,'button')[0].dispatchEvent(new Event('click'));await settlePilot();
+ assert.ok(panel());assert.equal(panel().children[2].textContent,'10 available trains');
+ f.env.fsWarEnergy=()=>80;f.api.notify();assert.equal(panel().children[2].textContent,'8 available trains');
+ const control=descendants(view.host,'input')[0];control.checked=false;control.dispatchEvent(new Event('change'));await settlePilot();
+ assert.equal(panel(),undefined);assert.deepEqual(f.calls,['GET','GET','PUT']);
+ const enable=descendants(view.host,'input')[0];enable.checked=true;enable.dispatchEvent(new Event('change'));await settlePilot();
+ assert.ok(panel());
+ f.env.window.location.href='https://www.torn.com/item.php';f.env.location.pathname='/item.php';
+ f.env.window.dispatchEvent(new Event('popstate'));await settlePilot();assert.equal(panel(),undefined);
+ f.env.window.location.href='https://www.torn.com/gym.php';f.env.location.pathname='/gym.php';
+ f.env.window.dispatchEvent(new Event('popstate'));await settlePilot();assert.ok(panel());
+ f.env.verified.war.phase='war';f.api.notify();assert.equal(panel().hidden,true);
+ f.api.sync();await settlePilot();assert.equal(panel(),undefined);
+ f.env.verified.war.phase='training';f.api.sync();await settlePilot();assert.ok(panel());
+ f.env.verified.permissions=[];f.api.sync();await settlePilot();
+ assert.equal(panel(),undefined);assert.equal(f.timers.size,0);assert.deepEqual(f.gymCalls,[]);
 });

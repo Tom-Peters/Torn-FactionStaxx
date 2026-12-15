@@ -7,7 +7,7 @@ function fsModulePilotEligiblePlayer(){
  return validId(id)&&identity?.id===id&&identity.member===true&&verified?.id===id&&session?.id===id&&session.expires>Date.now()&&/^[a-f0-9]{64}$/.test(session.token||'')&&consentFor(id)&&['personal','status_bar'].every(p=>verified.permissions?.includes(p))?id:null;
 }
 // A single session owner serializes teardown before a replacement can start.
-// No native adapters are registered yet; legacy feature ownership is unchanged.
+// The first contextual adapter is read-only; legacy data ownership is unchanged.
 let fsModulePilotIntegration=null,fsModulePilotIntegrationRequest=0,fsModulePilotIntegrationStatus='IDLE';
 function fsModulePilotIntegrationState(){
  const instance=fsModulePilotInstance;
@@ -36,10 +36,22 @@ function fsSyncModulePilotIntegration(){
   fsPaintModulePilotIntegrationStatus();
  };
  try{
-  if(!fsModulePilotIntegration)fsModulePilotIntegration=fsCreateVerifiedIntegrationSession({
-   readState:fsModulePilotIntegrationState,platform:{window,document},adapters:[],
-   readPlan:()=>({mounts:[],services:[]})
-  });
+  if(!fsModulePilotIntegration){
+   const platform={window,document};
+   const registration=fsCreateTrainingContextRegistration({
+    platform,resolveAnchor:statusBarAnchor,
+    isAdmitted:()=>{
+     const current=fsModulePilotIntegrationState();
+     return current.pilotEnabled&&current.connectionConsent&&current.preferenceConsent;
+    },
+    readPreference:()=>fsModulePilotInstance?.pilot?.presentationPreference()??null,
+    isGymForeground:()=>!document.hidden&&document.hasFocus()&&location.pathname==='/gym.php'&&statusBarAllowed()&&['training','peace'].includes(verified?.war?.phase)&&!warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now()),
+    readSummary:fsReadSharedGymSummary,subscribeSummary:fsSubscribeSharedGymSummary
+   });
+   fsModulePilotIntegration=fsCreateVerifiedIntegrationSession({
+    readState:fsModulePilotIntegrationState,platform,...registration
+   });
+  }
   void fsModulePilotIntegration.refresh().then(result=>publish(result.status),()=>publish('TRANSITION_FAILED'));
  }catch{publish('START_FAILED');}
 }
@@ -66,7 +78,10 @@ function fsSyncModulePilotSettings(){
     pilotEnabled:fsModulePilotInstance===instance&&fsModulePilotEligiblePlayer()===instance.id&&connectionEpoch===instance.connectionEpoch&&session?.token===instance.auth,
     pilotPlayerId:instance.id,identity,verified,session,connectionConsent:consentFor(instance.id),
     preferenceConsent:instance.optedIn,connectionEpoch,consentEpoch:fsModulePilotGeneration
-   }),request:v3Request
+   }),request:v3Request,onPreferenceChange:()=>{
+    if(fsModulePilotInstance!==instance)return;
+    fsSyncModulePilotIntegration();fsNotifySharedGymSummary();
+   }
   });
  }
  const instance=fsModulePilotInstance;

@@ -306,7 +306,8 @@ const MESSAGES=Object.freeze({
  FAILED:'Preferences could not be synchronised. Reload to try again.',
  SETTING_UNAVAILABLE:'This setting is no longer available.'
 });
-function mountModuleSettingsControls(host,controller){
+function mountModuleSettingsControls(host,controller,onPreferenceChange){
+ const notify=()=>{try{onPreferenceChange?.();}catch{}};
  if(!host?.ownerDocument||typeof controller?.snapshot!=='function'||typeof controller.load!=='function'||typeof controller.change!=='function')throw Error('Invalid module settings mount');
  const doc=host.ownerDocument,root=doc.createElement('section'),heading=doc.createElement('h2'),status=doc.createElement('p'),load=doc.createElement('button'),groups=doc.createElement('div');
  let disposed=false,pending=false,generation=0,focusKey=null;
@@ -359,9 +360,9 @@ function mountModuleSettingsControls(host,controller){
  async function perform(operation){
   if(disposed||pending)return;
   pending=true;
-  try{const task=operation();render();await task;}catch{
+  try{const task=operation();notify();render();await task;}catch{
    // Never display raw provider or credential-containing errors.
-  }finally{pending=false;if(!disposed)render();}
+  }finally{pending=false;notify();if(!disposed)render();}
  }
  const reload=()=>{if(!disposed&&!load.disabled)void perform(()=>controller.load());};
  load.addEventListener('click',reload);
@@ -372,6 +373,6 @@ return {mountModuleSettingsControls};
  })();
  const settings=part6.createPilotSettings(dependencies);
  return Object.freeze({controller:settings.controller,presentationPreference:settings.presentationPreference,
-  mount:host=>part7.mountModuleSettingsControls(host,settings.controller),
+  mount:host=>part7.mountModuleSettingsControls(host,settings.controller,dependencies.onPreferenceChange),
   bindGymSummary:()=>fsBindGymSummaryPreference(settings.presentationPreference)});
 }
