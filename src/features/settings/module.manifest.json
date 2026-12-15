@@ -21,6 +21,7 @@
     "src/features/settings/ffscouter-key.js",
     "src/features/settings/key-actions.js",
     "src/features/settings/key-form.js",
+    "src/features/settings/module-pilot-runtime.js",
     "src/features/settings/motion.js",
     "src/features/settings/navigation.js",
     "src/features/settings/oc-cpr.js",
