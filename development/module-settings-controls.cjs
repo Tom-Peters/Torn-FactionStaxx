@@ -14,13 +14,23 @@ const MESSAGES=Object.freeze({
 function mountModuleSettingsControls(host,controller){
  if(!host?.ownerDocument||typeof controller?.snapshot!=='function'||typeof controller.load!=='function'||typeof controller.change!=='function')throw Error('Invalid module settings mount');
  const doc=host.ownerDocument,root=doc.createElement('section'),heading=doc.createElement('h2'),status=doc.createElement('p'),load=doc.createElement('button'),groups=doc.createElement('div');
- let disposed=false,pending=false,generation=0;
- heading.textContent='Modules';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+ let disposed=false,pending=false,generation=0,focusKey=null;
+ const controls=new Map(),reloadKey=Symbol('reload');
+ heading.textContent='Modules';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.tabIndex=-1;
  load.type='button';load.textContent='Reload preferences';
  root.append(heading,status,load,groups);host.append(root);
  function render(){
   if(disposed)return;
   const epoch=++generation,s=controller.snapshot(),busy=pending||s.busy===true;
+  // Keep the keyboard position through replacement and disabled pending controls.
+  // The status is a temporary focus anchor; never steal focus from outside it.
+  const active=doc.activeElement;
+  if(active!==status){
+   focusKey=active===load?reloadKey:null;
+   for(const [id,control] of controls)if(active===control)focusKey=id;
+  }
+  const preserve=focusKey!==null;
+  controls.clear();
   root.setAttribute('aria-busy',String(busy));status.textContent=MESSAGES[s.status]||MESSAGES.FAILED;
   load.disabled=busy||s.status==='UNAVAILABLE';groups.replaceChildren();
   for(const group of s.groups){
@@ -37,9 +47,18 @@ function mountModuleSettingsControls(host,controller){
      // Revalidate in the controller before any write; only render authoritative snapshots.
      void perform(()=>controller.change(row.id,value));
     });
+    controls.set(row.id,control);
     fieldset.append(label);
    }
    groups.append(fieldset);
+  }
+  if(preserve){
+   const target=focusKey===reloadKey?load:controls.get(focusKey);
+   if(target&&!target.disabled){target.focus({preventScroll:true});}
+   else{
+    if(!target||!busy)focusKey=null;
+    status.focus({preventScroll:true});
+   }
   }
  }
  async function perform(operation){
