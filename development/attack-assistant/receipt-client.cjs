@@ -1,5 +1,16 @@
 'use strict';
 // Candidate adapters for shared v3 transport; no actual registration.
+function suiteDefaultDecision({acceptedPolicy,activityConsent,localChoice,serverRecord}={}){
+ // Current version must be explicitly accepted through the shared onboarding flow.
+ // This decision does not imply consent for new categories outside that notice.
+ if(acceptedPolicy!=='staxx-shared-data-v1'||activityConsent!==true)return 'blocked';
+ if(localChoice!==null)return 'preserve-local';
+ if(!serverRecord||typeof serverRecord.enabled!=='boolean'||!Number.isSafeInteger(serverRecord.revision)||serverRecord.revision<0)return 'blocked';
+ if(serverRecord.enabled===true&&serverRecord.revision>0&&Number.isSafeInteger(serverRecord.enabledAt)&&serverRecord.enabledAt>0)return 'adopt';
+ if(serverRecord.enabled===false&&serverRecord.revision===0&&serverRecord.enabledAt===null)return 'initialize';
+ // A disabled record at any positive revision is an opt-out/tombstone.
+ return 'preserve-server';
+}
 function createReceiptConsentClient({readScope,readChoice,writeChoice,eraseJournal,request,onChange=()=>{}}={}){
  if([readScope,readChoice,writeChoice,eraseJournal,request].some(f=>typeof f!=='function'))throw TypeError('Receipt consent services required');
  let owner=null,record=null,observedAt=null,pending=null,blocked=false,status='IDLE',disposed=false;
@@ -38,6 +49,7 @@ function createReceiptConsentClient({readScope,readChoice,writeChoice,eraseJourn
    if(pending){pending=null;record=null;observedAt=null;status='WITHDRAWAL_PENDING';notify();return snapshot();}
    if(!localOK){status='LOCAL_CLEANUP_REQUIRED';notify();return snapshot();}
   }else if(pending)return snapshot();
+  if(kind==='default'&&(s.suiteSharingPolicy!=='staxx-shared-data-v1'||s.activityConsent!==true||choice(s)!==null||blocked))return snapshot();
   if(kind==='enable'&&(edit?.confirmed!==true||s.activityConsent!==true||choice(s)?.withdrawalPending===true||!record||edit.expectedRevision!==record.revision)){status='CONFIRM_REQUIRED';notify();return snapshot();}
   const base=record,op={};pending=op;status=kind==='load'?'LOADING':'SAVING';notify();
   async function get(){const at=capture()?.now;const raw=await request('attack-receipt-consent','GET',s.auth,null);if(!live(s,op))return null;return {record:decode(raw,capture()),at};}
@@ -45,18 +57,25 @@ function createReceiptConsentClient({readScope,readChoice,writeChoice,eraseJourn
    const latest=await get();if(!latest||!live(s,op))return snapshot();
    record=latest.record;observedAt=latest.at;
    if(kind==='load'){status='READY';return snapshot();}
+   if(kind==='default'){
+    const current=capture(),decision=suiteDefaultDecision({acceptedPolicy:current?.suiteSharingPolicy,activityConsent:current?.activityConsent,localChoice:choice(current),serverRecord:record});
+    if(decision==='adopt'){
+     if(eraseJournal(s.actorId,s.deviceScope)===true&&writeChoice(s.actorId,s.deviceScope,{enabled:true,revision:record.revision,enabledAt:record.enabledAt,withdrawalPending:false})===true){blocked=false;status='READY';}else{localOff(s);status='LOCAL_CLEANUP_REQUIRED';}return snapshot();
+    }
+    if(decision!=='initialize'){status='READY';return snapshot();}
+   }
    if(kind==='enable'&&(base?.revision!==record.revision||capture()?.activityConsent!==true)){status='CONFLICT';return snapshot();}
    if(!live(s,op))return snapshot();
    const at=capture()?.now;
    try{
-    const desired=kind==='enable';
+    const desired=kind==='enable'||kind==='default';
     const raw=await request('attack-receipt-consent','PUT',s.auth,{enabled:desired,expectedRevision:record.revision});
     if(!live(s,op))return snapshot();
     const next=decode(raw,capture());
     if(next.enabled!==desired||next.revision<record.revision||!desired&&next.revision<=record.revision||desired&&(!record.enabled&&next.revision<=record.revision))throw Error('Unconfirmed consent change');
     record=next;observedAt=at;
     if(desired){
-     if(capture()?.activityConsent!==true||!eraseJournal(s.actorId,s.deviceScope)||writeChoice(s.actorId,s.deviceScope,{enabled:true,revision:next.revision,enabledAt:next.enabledAt,withdrawalPending:false})!==true){localOff(s);status='WITHDRAWAL_PENDING';return snapshot();}
+     if(capture()?.activityConsent!==true||kind==='default'&&capture()?.suiteSharingPolicy!=='staxx-shared-data-v1'||!eraseJournal(s.actorId,s.deviceScope)||writeChoice(s.actorId,s.deviceScope,{enabled:true,revision:next.revision,enabledAt:next.enabledAt,withdrawalPending:false})!==true){localOff(s);status='WITHDRAWAL_PENDING';return snapshot();}
      blocked=false;status='SAVED';
     }else{if(!localOff(s,false)){status='LOCAL_CLEANUP_REQUIRED';return snapshot();}blocked=false;status='WITHDRAWN';}
    }catch(e){
@@ -69,7 +88,7 @@ function createReceiptConsentClient({readScope,readChoice,writeChoice,eraseJourn
   finally{if(pending===op){pending=null;notify();}}
   return snapshot();
  }
- return {snapshot,load:()=>run('load'),enable:edit=>run('enable',edit),withdraw:()=>run('disable'),dispose(){disposed=true;record=null;pending=null;}};
+ return {snapshot,load:()=>run('load'),initializeDefault:()=>run('default'),enable:edit=>run('enable',edit),withdraw:()=>run('disable'),dispose(){disposed=true;record=null;pending=null;}};
 }
 function createReceiptOffer({readScope,consent,request}={}){
  if(typeof readScope!=='function'||typeof consent?.snapshot!=='function'||typeof request!=='function')throw TypeError('Receipt offer services required');
@@ -91,4 +110,4 @@ function createReceiptOffer({readScope,consent,request}={}){
   return {status:r.status,actorId:r.actorId,attackId:r.attackId,intentId:r.intentId};
  };
 }
-module.exports={createReceiptConsentClient,createReceiptOffer};
+module.exports={suiteDefaultDecision,createReceiptConsentClient,createReceiptOffer};
