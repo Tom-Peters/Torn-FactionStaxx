@@ -1379,7 +1379,7 @@ function createPilotSettingsIntegration({lifecycle,readState,request,now=Date.no
 }
 return {createPilotSettingsIntegration};
  })();
- return Object.freeze({createBoundary:part18.createBrowserActivationBoundary,createSession:part19.createVerifiedIntegrationSession,createTrainingRegistration:part21.createTrainingContextRegistration,resolveTrainingHost:part22.resolveTrainingContextHost,createSettings:part6.createPilotSettings,mountSettings:part7.mountModuleSettingsControls,createCoordinated:dependencies=>{
+ return Object.freeze({createActivationExecutor:part16.createActivationExecutor,createContextActivationCoordinator:part17.createContextActivationCoordinator,createBoundary:part18.createBrowserActivationBoundary,createSession:part19.createVerifiedIntegrationSession,createTrainingRegistration:part21.createTrainingContextRegistration,resolveTrainingHost:part22.resolveTrainingContextHost,createSettings:part6.createPilotSettings,mountSettings:part7.mountModuleSettingsControls,createCoordinated:dependencies=>{
  const lifecycle=part26.createPilotResourceLifecycle(dependencies);
  const integration=part27.createPilotSettingsIntegration({...dependencies,lifecycle});
  return Object.freeze({lifecycle,integration});

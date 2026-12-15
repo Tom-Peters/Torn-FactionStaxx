@@ -7,7 +7,7 @@ test('canonical transport factory exactly matches source and draft region',()=>{
  assert.equal(source,read('src/features/attack-assistant/transport.js'));
  assert.ok(installed.includes('// BEGIN ATTACK ASSISTANT TRANSPORT\n'+source.slice(0,-1)+'\n// END ATTACK ASSISTANT TRANSPORT'));
  assert.equal((installed.match(/fsAttackTransportDispatch\(route,method,auth,\(\)=>workerHttp\(/g)||[]).length,1);
- assert.ok(installed.includes('function invalidateConnection(){fsAttackTransportTransition();'));
+ assert.ok(installed.includes('function invalidateConnection(){fsModulePilotTransportTransition();fsAttackTransportTransition();'));
 });
 test('dormant transport forwards response and original error without constructing owner',async()=>{
  const c=vm.runInNewContext(renderAttackTransport(read)+'\n({owner:fsAttackTransportOwner,dispatch:fsAttackTransportDispatch,transition:fsAttackTransportTransition})',{});

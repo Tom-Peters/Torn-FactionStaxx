@@ -62,7 +62,8 @@ const regions=Object.freeze([
  Object.freeze({"name":"Private browser integration engine factory","file":"src/core/registry/integration-runtime.js","begin":"// BEGIN CORE INTEGRATION ENGINE RUNTIME\n","end":"\n// END CORE INTEGRATION ENGINE RUNTIME"}),
  Object.freeze({"name":"Read-only runtime module registry","file":"src/core/registry/runtime-registry.js","begin":"// BEGIN CORE RUNTIME MODULE REGISTRY\n","end":"\n// END CORE RUNTIME MODULE REGISTRY"}),
  Object.freeze({"name":"Attack Assistant browser candidate","file":"src/features/attack-assistant/runtime.js","begin":"// BEGIN ATTACK ASSISTANT RUNTIME\n","end":"\n// END ATTACK ASSISTANT RUNTIME"}),
- Object.freeze({"name":"Attack Assistant transport lifecycle","file":"src/features/attack-assistant/transport.js","begin":"// BEGIN ATTACK ASSISTANT TRANSPORT\n","end":"\n// END ATTACK ASSISTANT TRANSPORT"})
+ Object.freeze({"name":"Attack Assistant transport lifecycle","file":"src/features/attack-assistant/transport.js","begin":"// BEGIN ATTACK ASSISTANT TRANSPORT\n","end":"\n// END ATTACK ASSISTANT TRANSPORT"}),
+ Object.freeze({"name":"Attack Assistant runtime owner","file":"src/features/attack-assistant/owner.js","begin":"// BEGIN ATTACK ASSISTANT OWNER\n","end":"\n// END ATTACK ASSISTANT OWNER"})
 ]);
 
 // Explicit static dependency order for the browser-only pilot factory.
