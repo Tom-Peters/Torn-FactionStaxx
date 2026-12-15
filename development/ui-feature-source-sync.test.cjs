@@ -127,3 +127,5 @@ require('./module-preference-transport.test.cjs');
 require('./module-settings-controller.test.cjs');
 
 require('./module-settings-controls.test.cjs');
+
+require('./module-preference-pilot-scope.test.cjs');
