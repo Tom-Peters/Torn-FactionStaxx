@@ -17,9 +17,10 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
    const runtime=factories.createRuntime({readState:transport.guardedState,request,clock});
    scope.own(()=>runtime.dispose());
    const registration=factories.createAttackBrowserCandidate({...candidate,manager,runtime,isAdmitted:()=>scope.isCurrent()});
+   if(typeof registration.retireNativeEvidence==='function')scope.own(()=>registration.retireNativeEvidence());
    const executor=createActivationExecutor([registration.adapter]);
    const coordinator=createContextActivationCoordinator({manager:registration.contextManager,executor,readPlan:registration.readPlan});
-   e={scope,runtime,registration,coordinator,started:false};
+   e={scope,runtime,registration,coordinator,started:false,tickets:new WeakMap()};
    entry=e;
    // Cleanup first closes the coordinator; no replacement while disposal runs.
    scope.own(()=>{if(entry===e)entry=null;});
@@ -41,15 +42,33 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
   finally{if(busy===op)busy=null;}
  }
  function nativeRefresh(){const e=entry;return !!e?.scope.isCurrent()&&e.registration.onNativeRefresh()===true;}
+ // Observation hooks never initialise a runtime. One opaque ticket belongs
+ // to one admitted generation and one original native read.
+ function captureNativeEvidence(){
+  const e=entry;if(!e?.scope.isCurrent())return null;
+  try{
+   const inner=e.registration.captureNativeEvidence?.();
+   if(!inner||entry!==e||!e.scope.isCurrent())return null;
+   const ticket=Object.freeze({});e.tickets.set(ticket,inner);return ticket;
+  }catch{return null;}
+ }
+ function recordNativeEvidence(kind,ticket,input){
+  const e=entry;if(!e?.scope.isCurrent())return false;
+  const inner=e.tickets.get(ticket);if(!inner)return false;
+  e.tickets.delete(ticket);
+  try{return e.registration.recordNativeEvidence?.(kind,inner,input)===true&&entry===e&&e.scope.isCurrent();}catch{return false;}
+ }
  // The existing request scheduler or explicit Settings action chooses when
  // to load a record. Shell ticks cannot independently fetch preferences.
  async function load(kind){const e=ensure();if(!e||!['preferences','policy','seeds','contribution'].includes(kind))return false;return await e.runtime.load(kind)===true&&e.scope.isCurrent();}
  function transition(){transport.transition();}
  function close(){closed=true;return transport.close();}
- return Object.freeze({tick,nativeRefresh,load,transition,close});
+ return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,load,transition,close});
 }
  return createAttackRuntimeOwner(dependencies);
 }
 function fsAttackRuntimeOwner(){return null;}
 async function fsAttackRuntimeShellTick(){try{const owner=fsAttackRuntimeOwner();return owner?await owner.tick()===true:false;}catch{return false;}}
 function fsAttackRuntimeNativeRefresh(){try{const owner=fsAttackRuntimeOwner();return owner?owner.nativeRefresh()===true:false;}catch{return false;}}
+function fsAttackCaptureNativeEvidence(){try{return fsAttackRuntimeOwner()?.captureNativeEvidence()??null;}catch{return null;}}
+function fsAttackRecordNativeEvidence(kind,ticket,input){try{return fsAttackRuntimeOwner()?.recordNativeEvidence(kind,ticket,input)===true;}catch{return false;}}

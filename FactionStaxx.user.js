@@ -3183,9 +3183,10 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
    const runtime=factories.createRuntime({readState:transport.guardedState,request,clock});
    scope.own(()=>runtime.dispose());
    const registration=factories.createAttackBrowserCandidate({...candidate,manager,runtime,isAdmitted:()=>scope.isCurrent()});
+   if(typeof registration.retireNativeEvidence==='function')scope.own(()=>registration.retireNativeEvidence());
    const executor=createActivationExecutor([registration.adapter]);
    const coordinator=createContextActivationCoordinator({manager:registration.contextManager,executor,readPlan:registration.readPlan});
-   e={scope,runtime,registration,coordinator,started:false};
+   e={scope,runtime,registration,coordinator,started:false,tickets:new WeakMap()};
    entry=e;
    // Cleanup first closes the coordinator; no replacement while disposal runs.
    scope.own(()=>{if(entry===e)entry=null;});
@@ -3207,18 +3208,36 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
   finally{if(busy===op)busy=null;}
  }
  function nativeRefresh(){const e=entry;return !!e?.scope.isCurrent()&&e.registration.onNativeRefresh()===true;}
+ // Observation hooks never initialise a runtime. One opaque ticket belongs
+ // to one admitted generation and one original native read.
+ function captureNativeEvidence(){
+  const e=entry;if(!e?.scope.isCurrent())return null;
+  try{
+   const inner=e.registration.captureNativeEvidence?.();
+   if(!inner||entry!==e||!e.scope.isCurrent())return null;
+   const ticket=Object.freeze({});e.tickets.set(ticket,inner);return ticket;
+  }catch{return null;}
+ }
+ function recordNativeEvidence(kind,ticket,input){
+  const e=entry;if(!e?.scope.isCurrent())return false;
+  const inner=e.tickets.get(ticket);if(!inner)return false;
+  e.tickets.delete(ticket);
+  try{return e.registration.recordNativeEvidence?.(kind,inner,input)===true&&entry===e&&e.scope.isCurrent();}catch{return false;}
+ }
  // The existing request scheduler or explicit Settings action chooses when
  // to load a record. Shell ticks cannot independently fetch preferences.
  async function load(kind){const e=ensure();if(!e||!['preferences','policy','seeds','contribution'].includes(kind))return false;return await e.runtime.load(kind)===true&&e.scope.isCurrent();}
  function transition(){transport.transition();}
  function close(){closed=true;return transport.close();}
- return Object.freeze({tick,nativeRefresh,load,transition,close});
+ return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,load,transition,close});
 }
  return createAttackRuntimeOwner(dependencies);
 }
 function fsAttackRuntimeOwner(){return null;}
 async function fsAttackRuntimeShellTick(){try{const owner=fsAttackRuntimeOwner();return owner?await owner.tick()===true:false;}catch{return false;}}
 function fsAttackRuntimeNativeRefresh(){try{const owner=fsAttackRuntimeOwner();return owner?owner.nativeRefresh()===true:false;}catch{return false;}}
+function fsAttackCaptureNativeEvidence(){try{return fsAttackRuntimeOwner()?.captureNativeEvidence()??null;}catch{return null;}}
+function fsAttackRecordNativeEvidence(kind,ticket,input){try{return fsAttackRuntimeOwner()?.recordNativeEvidence(kind,ticket,input)===true;}catch{return false;}}
 // END ATTACK ASSISTANT OWNER
 // BEGIN GENERATED MODULE CATALOG
 const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.135","coreContract":"1.0.0","sourceCount":62,"order":["core.navigation","core.registry","feature.attack-assistant","ui.workspace","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.attack-assistant","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/attack-assistant/owner.js","src/features/attack-assistant/runtime.js","src/features/attack-assistant/transport.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
@@ -4060,7 +4079,9 @@ function fsReadNativeEnergy(doc){
 }
 function fsWarEnergy(now=Date.now()){
  if(!verified?.permissions?.includes('personal')||verified.id!==identity?.id)return null;
+ const ticket=typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
  const native=fsReadNativeEnergy(document);
+ if(ticket&&native)fsAttackRecordNativeEvidence('energy',ticket,{at:Date.now(),source:'native-energy',value:native});
  return native?.current??warStackSummary(freshWarResources(now),now).energy;
 }
 function fsNativeEnergyMutation(record){

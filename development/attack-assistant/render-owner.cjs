@@ -11,7 +11,9 @@ function renderAttackOwner(read){
  const result='// Generated Attack Assistant owner; no automatic activation.\nfunction fsCreateAttackRuntimeOwner(dependencies){\n'+body+' return createAttackRuntimeOwner(dependencies);\n}\n'+
  'function fsAttackRuntimeOwner(){return null;}\n'+
  'async function fsAttackRuntimeShellTick(){try{const owner=fsAttackRuntimeOwner();return owner?await owner.tick()===true:false;}catch{return false;}}\n'+
- 'function fsAttackRuntimeNativeRefresh(){try{const owner=fsAttackRuntimeOwner();return owner?owner.nativeRefresh()===true:false;}catch{return false;}}\n';
+ 'function fsAttackRuntimeNativeRefresh(){try{const owner=fsAttackRuntimeOwner();return owner?owner.nativeRefresh()===true:false;}catch{return false;}}\n'+
+ 'function fsAttackCaptureNativeEvidence(){try{return fsAttackRuntimeOwner()?.captureNativeEvidence()??null;}catch{return null;}}\n'+
+ 'function fsAttackRecordNativeEvidence(kind,ticket,input){try{return fsAttackRuntimeOwner()?.recordNativeEvidence(kind,ticket,input)===true;}catch{return false;}}\n';
  if(/[^\x00-\x7f]/.test(result)||/\brequire\s*\(|\bmodule\.exports\b/.test(result))throw Error('Invalid owner source');
  new vm.Script(result);return result;
 }

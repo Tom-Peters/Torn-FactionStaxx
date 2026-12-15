@@ -57,3 +57,33 @@ test('generated owner and transport retire an admitted generation with an outsta
  assert.equal(counts.refreshes,1);assert.equal(counts.pulses,2);
  assert.equal(await owner.close(),true);
 });
+
+test('owner evidence tickets are single-use and retired with their generation',async()=>{
+ let valid=true,cleanups=[],captureCount=0,recordCount=0,retired=0,constructed=0;
+ const scope={isCurrent:()=>valid,own:fn=>cleanups.push(fn)};
+ const shared={createActivationExecutor:()=>({}),createContextActivationCoordinator:()=>({start:async()=>({status:'APPLIED'}),refresh:async()=>({status:'APPLIED'}),close:async()=>({status:'APPLIED'})})};
+ const make=vm.runInNewContext(read('src/features/attack-assistant/owner.js')+'\nfsCreateAttackRuntimeOwner',{fsCreateSharedModuleFactories:()=>shared});
+ const transport={acquireScope:()=>valid?scope:null,guardedState:()=>({}),transition(){valid=false;},async close(){valid=false;for(const fn of cleanups.splice(0).reverse())await fn();return true;}};
+ const manager={snapshot:()=>({}),subscribe:()=>()=>{}};
+ const factories={createRuntime(){constructed++;return {dispose(){}}},createAttackBrowserCandidate(){return {adapter:{},contextManager:manager,readPlan:()=>({}),onShellTick:()=>true,captureNativeEvidence(){captureCount++;return {}},recordNativeEvidence(){recordCount++;return true},retireNativeEvidence(){retired++}}}};
+ const owner=make({transport,factories,manager,request:()=>{throw Error('unexpected request')}});
+ assert.equal(owner.captureNativeEvidence(),null);assert.equal(constructed,0);
+ assert.equal(await owner.tick(),true);const ticket=owner.captureNativeEvidence();assert.equal(captureCount,1);
+ assert.equal(owner.recordNativeEvidence('energy',{},{}),false);
+ assert.equal(owner.recordNativeEvidence('energy',ticket,{}),true);
+ assert.equal(owner.recordNativeEvidence('energy',ticket,{}),false);
+ const late=owner.captureNativeEvidence();valid=false;
+ assert.equal(owner.recordNativeEvidence('energy',late,{}),false);
+ assert.equal(owner.captureNativeEvidence(),null);
+ await owner.close();assert.equal(retired,1);assert.equal(recordCount,1);
+});
+test('native energy uses the original visible read; fallback is never published',()=>{
+ const source=read('FactionStaxx.user.js'),i=source.indexOf('function fsWarEnergy('),j=source.indexOf('function fsNativeEnergyMutation(',i);
+ assert.ok(i>=0&&j>i);
+ let native={current:125,maximum:150},captures=0,reads=0,records=0;
+ const ticket={},doc={};
+ const energy=new Function('verified','identity','document','fsAttackCaptureNativeEvidence','fsAttackRecordNativeEvidence','fsReadNativeEnergy','warStackSummary','freshWarResources',source.slice(i,j)+'return fsWarEnergy;')(
+  {id:1,permissions:['personal']},{id:1},doc,()=>{captures++;return ticket},(kind,t,payload)=>{assert.equal(kind,'energy');assert.equal(t,ticket);assert.equal(payload.source,'native-energy');assert.equal(payload.value,native);records++},d=>{assert.equal(d,doc);reads++;return native},()=>({energy:40}),()=>({}));
+ assert.equal(energy(),125);assert.equal(captures,1);assert.equal(reads,1);assert.equal(records,1);
+ native=null;assert.equal(energy(),40);assert.equal(captures,2);assert.equal(reads,2);assert.equal(records,1);
+});
