@@ -4,6 +4,7 @@ const {composeSnapshotWithParts,createWithParts}=require('../development/attack-
 const parts=Object.assign({},
  require('../development/attack-assistant/controller.cjs'),
  require('../development/attack-assistant/discovery.cjs'),
+ require('../development/attack-assistant/historical-seeds.cjs'),
  require('../development/attack-assistant/combat-evidence.cjs'),
  require('../development/attack-assistant/preferences.cjs'),
  require('../development/attack-assistant/top-bar.cjs'),
@@ -21,7 +22,29 @@ async function fixtures(compose,create,parts,check){
  const base={now,actor,limits,scope:{actorId:1,permitted:true,consent:true,at:now,pageToken:'p1'},preferenceRecord:{actorId:1,version:1,revision:0,values:{enabled:true}},war:{active:true,id:5,opponentFactionId:10,order:'attack',at:now},chain:{actorId:1,active:true,at:now,endsAt:now+25000},leadership:{verified:true,warId:5,at:now,mode:'always'},combat:{actorId:1,verified:true,at:now,state:'idle'},feeds:{war:feed([row(20,10,{warEligible:true,warId:5}),row(21,10,{warEligible:true,warId:5})],{warId:5}),chain:feed([row(30,11),row(31,11)])},ffCache:{actorId:1,keyOwnerId:1,verified:true,rows:new Map([[20,{ff:2,at:now}],[21,{ff:2.5,at:now}],[30,{ff:1,at:now}],[31,{ff:1,at:now}]])},attackEvidence:{actorId:1,verified:true,at:now,complete:true,records:[]},measurement:{availablePx:250,mainMinPx:80,saveMinPx:44,dropdownMinPx:44,namePx:30}};
  const snap=r=>compose(r,policy,parts),next=r=>parts.topBarModel(snap(r),parts.buildAttackPlan),save=r=>parts.chainSaveModel(snap(r),parts.buildAttackPlan);
  const evidence=(result,targetId=30)=>({...base.attackEvidence,records:[{attackId:100,attackerId:1,defenderId:targetId,result,endedAt:now-10}]});
+ const seedRow={id:40,historicalAwardedFF:1,lastObservedAt:now-100,source:'own-outgoing-win',requiresCurrentVerification:true};
+ const seeded={...base,limits:{...limits,seedMs:1000,maxStatusDemand:2},feeds:{war:base.feeds.war},historicalSeeds:{actorId:1,verified:true,at:now,value:{state:'available',source:'personal-faction-archive',actionable:false,coverage:'partial',candidates:[seedRow]}},historicalCurrent:{actorId:1,warId:5,verified:true,at:now,rows:new Map([[40,row(40,12)]])},ffCache:{...base.ffCache,rows:new Map([...base.ffCache.rows,[40,{ff:1,at:now}]])}};
  const cases=[
+ ['historical candidate with verified current data reaches save',()=>save(seeded).targetId===40&&save(seeded).canOpen],
+ ['historical candidate does not change normal chain queue',()=>!Object.hasOwn(snap(seeded).targets,'chain')],
+ ['historical result alone never enables save',()=>!save({...seeded,historicalCurrent:null}).canOpen],
+ ['unverified historical current produces status demand only',()=>snap({...seeded,historicalCurrent:null}).diagnostics.statusDemand.join()==='40'],
+ ['missing current personal FF excludes seed',()=>!save({...seeded,ffCache:base.ffCache}).canOpen],
+ ['verified current status permits FF demand',()=>snap({...seeded,ffCache:base.ffCache}).diagnostics.ffDemand.join()==='40'],
+ ['wrong current FF no FF1 recommendation',()=>!save({...seeded,ffCache:{...seeded.ffCache,rows:new Map([[40,{ff:1.01,at:now}]])}}).canOpen],
+ ['wrong seed actor excluded',()=>!save({...seeded,historicalSeeds:{...seeded.historicalSeeds,actorId:2}}).canOpen],
+ ['wrong current war excluded',()=>!save({...seeded,historicalCurrent:{...seeded.historicalCurrent,warId:6}}).canOpen],
+ ['current ranked opponent excluded',()=>!save({...seeded,historicalCurrent:{...seeded.historicalCurrent,rows:new Map([[40,row(40,10)]])}}).canOpen],
+ ['current ally excluded',()=>!save({...seeded,historicalCurrent:{...seeded.historicalCurrent,rows:new Map([[40,row(40,12,{relationship:'ally'})]])}}).canOpen],
+ ['reservation blocked excluded',()=>!save({...seeded,historicalCurrent:{...seeded.historicalCurrent,rows:new Map([[40,row(40,12,{reservation:{blocked:true,at:now}})]])}}).canOpen],
+ ['leadership never blocks demand',()=>snap({...seeded,leadership:{...seeded.leadership,mode:'never'},historicalCurrent:null}).diagnostics.statusDemand.length===0],
+ ['threshold blocks premature demand',()=>snap({...seeded,leadership:{...seeded.leadership,mode:'below',maxSeconds:10},historicalCurrent:null}).diagnostics.statusDemand.length===0],
+ ['active target not reused',()=>!save({...seeded,combat:{...seeded.combat,state:'active',targetId:40}}).canOpen],
+ ['fresh recorded loss excludes historical candidate',()=>!save({...seeded,attackEvidence:evidence('Lost',40)}).canOpen],
+ ['stale seed list excluded',()=>!save({...seeded,historicalSeeds:{...seeded.historicalSeeds,at:now-1001}}).canOpen],
+ ['duplicate seeds excluded',()=>!save({...seeded,historicalSeeds:{...seeded.historicalSeeds,value:{...seeded.historicalSeeds.value,candidates:[seedRow,seedRow]}}}).canOpen],
+ ['normal chain evidence cannot be bypassed by seed',()=>!save({...seeded,feeds:{...seeded.feeds,chain:feed([row(40,12,{excluded:true})])}}).canOpen],
+ ['status demand bounded',()=>snap({...seeded,limits:{...seeded.limits,maxStatusDemand:0},historicalCurrent:null}).diagnostics.statusDemand.length===0],
  ['war feed through actual planner',()=>next(base).targetId===20],
  ['outside FF1 through actual planner',()=>save(base).targetId===30&&save(base).ff===1],
  ['consent removed',()=>snap({...base,scope:{...base.scope,consent:false}})===null],

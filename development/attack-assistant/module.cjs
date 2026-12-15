@@ -3,6 +3,7 @@
 const parts=Object.assign({},
  require('./controller.cjs'),
  require('./discovery.cjs'),
+ require('./historical-seeds.cjs'),
  require('./combat-evidence.cjs'),
  require('./preferences.cjs'),
  require('./top-bar.cjs'),
@@ -22,8 +23,10 @@ function composeSnapshot(raw,policy,parts){
  const discovery=discoverTargets({...snapshot,feeds:raw.feeds,ffCache:raw.ffCache});
  const history=combatHistory({now,actorId:actor.id,evidence:raw.attackEvidence,limits});
  // Use normalized verified outcomes, never arbitrary history carried by candidate rows.
+ const historical=parts.historicalChainSeeds({...snapshot,seeds:raw.historicalSeeds,current:raw.historicalCurrent,existingIds:Array.isArray(raw.feeds?.chain?.rows)?raw.feeds.chain.rows.map(t=>t?.id):[]});
+ const extra=historical.feed?discoverTargets({...snapshot,feeds:{chain:historical.feed},ffCache:raw.ffCache,limits:{...limits,maxDemand:Math.max(0,(limits.maxDemand||0)-discovery.ffDemand.length)}}):null;
  const targets={};
- for(const [mode,rows] of Object.entries(discovery.targets))targets[mode]=rows.map(t=>{
+ const enrich=rows=>rows.map(t=>{
   const {history:ignored,...rest}=t;
   const known=history.history[t.id];
   // Partial logs may prove a loss, but cannot certify a prior win or absence of loss.
@@ -31,11 +34,14 @@ function composeSnapshot(raw,policy,parts){
   const conservativeLoss=last?.outcome==='loss'?{actorId:actor.id,targetId:t.id,verified:true,lastResult:'loss',at:raw.attackEvidence.at}:null;
   return {...rest,history:known||conservativeLoss||null};
  });
+ for(const [mode,rows] of Object.entries(discovery.targets))targets[mode]=enrich(rows);
  const recent=history.records.filter(r=>r.outgoing).map(r=>({actorId:actor.id,targetId:r.targetId,endedAt:r.endedAt,verified:true}));
  const combat=raw.combat&&{...raw.combat,recent:[...(Array.isArray(raw.combat.recent)?raw.combat.recent:[]),...recent]};
  const prepared=prepareCombatQueues({...snapshot,combat,targets});
+ const savePrepared=extra?prepareCombatQueues({...snapshot,combat,targets:{chain:enrich(extra.targets.chain||[])}}):null;
+ const chainSaveTargets=historical.feed?[...(prepared.targets.chain||[]),...(savePrepared?.targets.chain||[])]:undefined;
  // No ready recommendation when the current combat context cannot be established.
- return {...snapshot,targets:prepared.targets,fight:prepared.fight,diagnostics:{coverage:discovery.coverage,history:history.state,combat:prepared.state,upcoming:discovery.upcoming,ffDemand:discovery.ffDemand}};
+ return {...snapshot,targets:prepared.targets,chainSaveTargets,fight:prepared.fight,diagnostics:{coverage:discovery.coverage,history:history.state,combat:prepared.state,upcoming:discovery.upcoming,ffDemand:[...new Set([...discovery.ffDemand,...(extra?.ffDemand||[])])],historicalSeeds:historical.state,statusDemand:historical.statusDemand}};
 }
 function createUnifiedAttackAssistant(services,parts){
  const {createAttackPreferencePolicy,createAttackController,mountAttackBar,buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs}=parts;

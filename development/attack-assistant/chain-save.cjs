@@ -59,8 +59,9 @@ function chainSaveModel(input,buildPlan){
   if(!Number.isSafeInteger(leadership.maxSeconds)||leadership.maxSeconds<1||leadership.maxSeconds>300)return result('hold',{...extra,reason:'Invalid leadership threshold'});
   if(remainingMs>leadership.maxSeconds*1000)return result('hold',{...extra,reason:'Outside hits not yet permitted'});
  }
- if(!Array.isArray(targets?.chain))return result('checking',{...extra,reason:'Outside target evidence unavailable'});
- const filtered=targets.chain.filter(t=>{
+ const candidates=Array.isArray(input.chainSaveTargets)?input.chainSaveTargets:targets?.chain;
+ if(!Array.isArray(candidates))return result('checking',{...extra,reason:'Outside target evidence unavailable'});
+ const filtered=candidates.filter(t=>{
    // Explicit faction membership evidence; null faction ID only for confirmed factionless players.
    if(!id(t?.id)||!fresh(t.factionAt,limits?.relationshipMs)||t.factionKnown!==true||!(t.factionId===null||id(t.factionId))||t.factionId===war.opponentFactionId)return false;
    if(t.difficulty!=='standard')return false;
