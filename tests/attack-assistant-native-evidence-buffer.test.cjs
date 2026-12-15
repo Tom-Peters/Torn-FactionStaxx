@@ -1,0 +1,166 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {createNativeEvidenceBuffer}=require('../development/attack-assistant/native-evidence-buffer.cjs');
+function fixture(){
+ const s={actorId:1,epoch:'1',pageToken:'p1',auth:'fixture',warId:5,foreground:true,now:2000000000000};
+ const b=createNativeEvidenceBuffer({current:()=>s});
+ const energy=(ticket,at,current)=>b.record('energy',ticket,{at,source:'native-energy',value:{current}});
+ return {s,b,energy};
+}
+test('only captured original observation is admitted; snapshot is detached',()=>{
+ const {s,b,energy}=fixture(),ticket=b.capture();const at=s.now;
+ assert.deepEqual(Object.keys(ticket),[]);assert.equal(energy({},at,25),false);
+ assert.equal(energy(ticket,at,25),true);s.now+=100;
+ const value=b.snapshot();assert.equal(value.energy.at,at);assert.equal(value.energy.value.current,25);
+ value.energy.value.current=999;assert.equal(b.snapshot().energy.value.current,25);
+ assert.equal(JSON.stringify(b.snapshot()).includes('fixture'),false);
+});
+test('late and equal timestamp completions cannot replace newer evidence',()=>{
+ const {s,b,energy}=fixture(),old=b.capture();s.now+=100;const newer=b.capture();
+ assert.equal(energy(newer,s.now,50),true);
+ assert.equal(energy(old,s.now-50,25),false);assert.equal(energy(old,s.now,75),false);
+ assert.equal(b.snapshot().energy.value.current,50);
+});
+test('all authority and page changes retire captured responses and evidence',()=>{
+ for(const [key,value] of [['actorId',2],['epoch','2'],['pageToken','p2'],['auth','other'],['warId',6],['foreground',false]]){
+  const {s,b,energy}=fixture(),ticket=b.capture();assert.equal(energy(ticket,s.now,25),true);
+  s[key]=value;assert.deepEqual(b.snapshot(),{});s[key]=key==='actorId'?1:key==='epoch'?'1':key==='pageToken'?'p1':key==='auth'?'fixture':key==='warId'?5:true;
+  assert.equal(energy(ticket,s.now,50),false);assert.deepEqual(b.snapshot(),{});
+ }
+});
+test('explicit transition and close invalidate pending tickets even with identical scope',()=>{
+ const {s,b,energy}=fixture(),old=b.capture();b.transition();assert.equal(energy(old,s.now,25),false);
+ const next=b.capture();assert.equal(energy(next,s.now,25),true);b.close();
+ assert.equal(b.capture(),null);assert.equal(energy(next,s.now,50),false);assert.deepEqual(b.snapshot(),{});
+});
+test('chain and history retain original timestamps and no fabricated coverage',()=>{
+ const {s,b}=fixture(),ticket=b.capture(),at=s.now;
+ assert.equal(b.record('chain',ticket,{at,value:{count:50,cooldown:0,timeout:60}}),true);
+ assert.equal(b.record('history',ticket,{at,body:{attacks:[{id:7,attacker_id:1,defender_id:2,ended:1999999999,result:'Lost'}]}}),true);
+ s.now+=1000;const snapshot=b.snapshot();assert.equal(snapshot.chain.at,at);assert.equal(snapshot.chain.value.remaining,60);
+ assert.equal(snapshot.history.complete,false);assert.equal(snapshot.history.records.length,1);
+ assert.equal(b.record('unknown',ticket,{at}),false);
+});
+
+test('roster evidence is detached, scoped and does not imply target policy',()=>{
+ const {s,b}=fixture(),ticket=b.capture(),at=s.now,rows=new Map([[2,{status:'hospital',location:'Torn',until:at+60000,apiKey:'secret',observedAt:1}],[3,{status:'ready',locationProvisional:true}],[4,{status:'away',destination:'Japan'}]]);
+ assert.equal(b.record('roster',ticket,{at,source:'core-war-roster',factionId:9,rows}),true);
+ const r=b.snapshot().roster;assert.equal(r.factionId,9);assert.equal(r.rows.size,2);assert.equal(r.rows.get(2).until,at+60000);assert.equal(r.rows.get(2).observedAt,1);assert.equal(r.rows.get(2).placeObservedAt,1);assert.equal(r.rows.get(2).apiKey,undefined);assert.equal(r.rows.get(2).excluded,undefined);assert.equal(r.rows.get(2).reservation,undefined);assert.equal(r.rows.get(4).destination,'Japan');
+ r.rows.get(2).status='ready';assert.equal(b.snapshot().roster.rows.get(2).status,'hospital');
+ s.warId=6;assert.equal(b.snapshot().roster,undefined);
+});
+
+test('member-safe reservation snapshot preserves explicit decisions and expires claims',()=>{
+ const {s,b}=fixture(),at=s.now;
+ const rows=[{id:2,reservation:false,assignmentRole:'primary',claim:null},{id:3,reservation:true,assignmentRole:'backup',claim:null},{id:4,reservation:null},{id:5,reservation:false,claim:{mine:true,expires:at+1000}},{id:6,reservation:false,claim:{mine:false,expires:at+2000}},{id:7,reservation:false},{id:8,reservation:false,assignmentRole:'primary'},{id:8,reservation:true}];
+ const body={asOf:at,phase:{mode:'war',warId:5,opponentId:9},roster:{rosterFresh:true,planAvailable:true,rows}};
+ assert.equal(b.record('reservations',b.capture(),{at,body,opponentId:9}),true);
+ const r=b.snapshot().reservations;
+ assert.equal(r.ownerId,1);assert.equal(r.rows.size,4);
+ assert.equal(r.rows.get(2).blocked,false);assert.equal(r.rows.get(3).blocked,true);assert.equal(r.rows.get(6).blocked,true);assert.equal(r.rows.has(4),false);assert.equal(r.rows.has(7),false);assert.equal(r.rows.has(8),false);
+ s.now+=1000;assert.equal(b.snapshot().reservations.rows.has(5),false);
+ s.now+=1000;assert.equal(b.snapshot().reservations.rows.has(6),false);
+});
+test('new unavailable plan removes previous permission; wrong war and old timestamp cannot refresh',()=>{
+ const {s,b}=fixture(),at=s.now,body={asOf:at,phase:{mode:'war',warId:5,opponentId:9},roster:{rosterFresh:true,planAvailable:true,rows:[{id:2,reservation:false,assignmentRole:'primary'}]}};
+ assert.equal(b.record('reservations',b.capture(),{at,body,opponentId:9}),true);
+ s.now+=10;assert.equal(b.record('reservations',b.capture(),{at,body,opponentId:9}),false);
+ assert.equal(b.record('reservations',b.capture(),{at:s.now,body:{...body,asOf:s.now,phase:{...body.phase,warId:7}},opponentId:9}),false);
+ assert.equal(b.record('reservations',b.capture(),{at:s.now,body:{...body,asOf:s.now,roster:{...body.roster,planAvailable:false}},opponentId:9}),true);
+ assert.equal(b.snapshot().reservations.rows.size,0);
+});
+
+test('reservation claims fail closed across malformed rows, conflicting duplicates and authority changes',()=>{
+ const {s,b}=fixture(),at=s.now;
+ const rows=[
+  {id:2,reservation:false,assignmentRole:'primary',claim:{mine:'true',expires:at+1000}},
+  {id:3,reservation:false,assignmentRole:'primary',claim:{mine:true,expires:at}},
+  {id:4,reservation:false,assignmentRole:'primary'},
+  {id:4,reservation:null},
+  {id:5,reservation:true,assignmentRole:'primary',claim:{mine:true,expires:at+1000}},
+  {id:6,reservation:false,assignmentRole:'backup',claim:{mine:true,expires:at+1000}},
+  {id:7,reservation:false,assignmentRole:'primary'}
+ ];
+ const body={asOf:at,phase:{mode:'war',warId:5,opponentId:9},roster:{rosterFresh:true,planAvailable:true,rows}};
+ const ticket=b.capture();
+ assert.equal(b.record('reservations',ticket,{at,body,opponentId:9}),true);
+ const evidence=b.snapshot().reservations;
+ for(const id of [2,3,4])assert.equal(evidence.rows.has(id),false);
+ assert.equal(evidence.rows.get(5).blocked,true);
+ assert.equal(evidence.rows.get(6).blocked,true);
+ assert.equal(evidence.rows.get(7).blocked,false);
+ evidence.rows.get(7).blocked=true;
+ assert.equal(b.snapshot().reservations.rows.get(7).blocked,false);
+ s.actorId=10;
+ assert.deepEqual(b.snapshot(),{});
+ s.actorId=1;
+ assert.equal(b.record('reservations',ticket,{at,body,opponentId:9}),false);
+ assert.deepEqual(b.snapshot(),{});
+});
+test('reservation evidence is replaced by fresh incomplete coverage without carrying old permissions',()=>{
+ const {s,b}=fixture(),at=s.now;
+ const body={asOf:at,phase:{mode:'war',warId:5,opponentId:9},roster:{rosterFresh:true,planAvailable:true,rows:[{id:2,reservation:false,assignmentRole:'primary'},{id:3,reservation:true}]}};
+ assert.equal(b.record('reservations',b.capture(),{at,body,opponentId:9}),true);
+ const old=b.capture();s.now+=10;
+ const fresh={...body,asOf:s.now,roster:{...body.roster,rows:[{id:3,reservation:true}]}};
+ assert.equal(b.record('reservations',b.capture(),{at:s.now,body:fresh,opponentId:9}),true);
+ assert.equal(b.snapshot().reservations.rows.has(2),false);
+ assert.equal(b.snapshot().reservations.rows.get(3).blocked,true);
+ assert.equal(b.record('reservations',old,{at,body,opponentId:9}),false);
+ assert.equal(b.snapshot().reservations.rows.has(2),false);
+});
+
+test('empty fresh roster replaces previous ready targets and old responses cannot restore them',()=>{
+ const {s,b}=fixture(),at=s.now;
+ const input={at,source:'core-war-roster',factionId:9,rows:new Map([[2,{status:'ready',location:'Torn'}]])};
+ assert.equal(b.record('roster',b.capture(),input),true);
+ assert.equal(b.snapshot().roster.rows.get(2).observedAt,at);
+ const old=b.capture();s.now++;
+ assert.equal(b.record('roster',b.capture(),{...input,at:s.now,rows:new Map()}),true);
+ assert.equal(b.snapshot().roster.rows.size,0);
+ assert.equal(b.record('roster',old,input),false);
+ assert.equal(b.snapshot().roster.rows.size,0);
+});
+test('roster row ages survive refresh and malformed timestamps never become fresh',()=>{
+ const {s,b}=fixture(),at=s.now;
+ const rows=new Map([[2,{status:'ready',observedAt:at-60000,placeObservedAt:at-90000}],[3,{status:'ready',observedAt:at+1}],[4,{status:'ready',placeObservedAt:null}],[5,{status:'ready',observedAt:0}],[6,{status:'ready'}]]);
+ assert.equal(b.record('roster',b.capture(),{at,source:'core-war-roster',factionId:9,rows}),true);
+ const out=b.snapshot().roster.rows;
+ assert.deepEqual([...out.keys()],[2,6]);
+ assert.equal(out.get(2).observedAt,at-60000);
+ assert.equal(out.get(2).placeObservedAt,at-90000);
+ assert.equal(out.get(6).observedAt,at);
+});
+
+function reservationBody(at,blocked){
+ return {asOf:at,phase:{mode:'war',warId:5,opponentId:9},roster:{rosterFresh:true,planAvailable:true,rows:[{id:2,reservation:blocked,assignmentRole:'primary'}]}};
+}
+test('delayed older dispatch cannot reopen a newly reserved target even with a later envelope',()=>{
+ const {s,b}=fixture(),old=b.capture();s.now++;const next=b.capture();
+ const record=(ticket,blocked)=>b.record('reservations',ticket,{at:s.now,body:reservationBody(s.now,blocked),opponentId:9});
+ assert.equal(record(next,true),true);s.now++;
+ assert.equal(record(old,false),false);
+ assert.equal(b.snapshot().reservations.rows.get(2).blocked,true);
+});
+test('conflicting equal-time reservation evidence withdraws eligibility until a newer observation',()=>{
+ const {s,b}=fixture();
+ const record=(blocked)=>b.record('reservations',b.capture(),{at:s.now,body:reservationBody(s.now,blocked),opponentId:9});
+ assert.equal(record(false),true);
+ assert.equal(record(false),false);
+ assert.equal(record(true),true);
+ assert.equal(b.snapshot().reservations.rows.size,0);
+ assert.equal(record(false),true);
+ assert.equal(b.snapshot().reservations.rows.size,0);
+ s.now++;
+ assert.equal(record(false),true);
+ assert.equal(b.snapshot().reservations.rows.get(2).blocked,false);
+});
+test('dispatch ordering is independent per evidence kind and is reset on authority transition',()=>{
+ const {s,b,energy}=fixture(),first=b.capture(),second=b.capture();
+ assert.equal(b.record('reservations',second,{at:s.now,body:reservationBody(s.now,true),opponentId:9}),true);
+ assert.equal(energy(first,s.now,25),true);
+ b.transition();
+ assert.equal(energy(first,s.now,50),false);
+ assert.equal(energy(b.capture(),s.now,75),true);
+ assert.equal(b.snapshot().energy.value.current,75);
+});
