@@ -31,3 +31,51 @@ test('failed teardown blocks subsequent activation rather than skipping cleanup'
  assert.equal((await e.reconcile(['new'],()=>true)).status,'CLEANUP_FAILED');assert.deepEqual(events,[]);
  fail=false;assert.equal((await e.reconcile(['new'],()=>true)).status,'APPLIED');assert.deepEqual(events,['stop old','init new','start new']);
 });
+
+test('same desired set retries failed activation cleanup before reinitialising and retains active dependencies',async()=>{
+ const events=[];let failCleanup=true,attempts=0;
+ const e=createActivationExecutor([adapter('data',[],events),adapter('dashboard',['data'],events),{
+  id:'gym',required:['data'],initialize(){events.push('init gym');},activate(s){
+   events.push('start gym');attempts++;
+   s.own(()=>{events.push('cleanup gym');if(failCleanup)throw Error('private');});
+   if(attempts===1)throw Error('activation failed');
+  }
+ }]);
+ const desired=['data','dashboard','gym'];
+ const failed=await e.reconcile(desired,()=>true);
+ assert.equal(failed.status,'CLEANUP_FAILED');assert.equal(failed.id,'gym');
+ assert.equal(failed.modules.find(x=>x.id==='gym').pendingCleanup,1);
+ const blocked=await e.reconcile(desired,()=>true);
+ assert.equal(blocked.status,'CLEANUP_FAILED');assert.equal(blocked.id,'gym');assert.equal(attempts,1);
+ failCleanup=false;
+ assert.equal((await e.reconcile(desired,()=>true)).status,'APPLIED');
+ assert.deepEqual(events,['init data','start data','init dashboard','start dashboard','init gym','start gym','cleanup gym','cleanup gym','cleanup gym','init gym','start gym']);
+ assert.ok(e.snapshot().every(x=>x.state==='active'));
+ await e.reconcile([],()=>true);
+});
+test('same desired retry releases failed initialise resources before a fresh activation',async()=>{
+ let fail=true,attempts=0;const events=[];
+ const e=createActivationExecutor([{id:'fixture',required:[],initialize(s){
+  attempts++;s.own(()=>{events.push('cleanup init');if(fail)throw Error('private');});
+  if(attempts===1)throw Error('init failed');
+ },activate(){events.push('activate');}}]);
+ assert.equal((await e.reconcile(['fixture'],()=>true)).status,'CLEANUP_FAILED');
+ fail=false;
+ assert.equal((await e.reconcile(['fixture'],()=>true)).status,'APPLIED');
+ assert.deepEqual(events,['cleanup init','cleanup init','activate']);
+ await e.reconcile([],()=>true);
+});
+test('failed dependent cleanup completes before removal of its prerequisite',async()=>{
+ let fail=true;const events=[];
+ const e=createActivationExecutor([adapter('data',[],events),{
+  id:'gym',required:['data'],initialize(){},activate(s){
+   s.own(()=>{events.push('cleanup gym');if(fail)throw Error('private');});throw Error('activation failed');
+  }
+ }]);
+ await e.reconcile(['data','gym'],()=>true);
+ assert.equal((await e.reconcile([],()=>true)).status,'CLEANUP_FAILED');
+ assert.equal(e.snapshot().find(x=>x.id==='data').state,'active');
+ fail=false;
+ assert.equal((await e.reconcile([],()=>true)).status,'APPLIED');
+ assert.deepEqual(events,['init data','start data','cleanup gym','cleanup gym','cleanup gym','stop data']);
+});
