@@ -40,7 +40,9 @@ const regions=Object.freeze([
  Object.freeze({"name":"Faction briefing model","file":"src/features/dashboard/briefing.js","begin":"// BEGIN DASHBOARD BRIEFING MODEL\n","end":"\n// END DASHBOARD BRIEFING MODEL"}),
  Object.freeze({"name":"Action Centre evidence model","file":"src/features/dashboard/action-model.js","begin":"// BEGIN DASHBOARD ACTION MODEL\n","end":"\n// END DASHBOARD ACTION MODEL"}),
  Object.freeze({"name":"Action Centre request coordination","file":"src/features/dashboard/action-source.js","begin":"// BEGIN DASHBOARD ACTION SOURCE\n","end":"\n// END DASHBOARD ACTION SOURCE"}),
- Object.freeze({"name":"Action Centre renderer","file":"src/features/dashboard/action-centre.js","begin":"// BEGIN DASHBOARD ACTION CENTRE\n","end":"\n// END DASHBOARD ACTION CENTRE"})
+ Object.freeze({"name":"Action Centre renderer","file":"src/features/dashboard/action-centre.js","begin":"// BEGIN DASHBOARD ACTION CENTRE\n","end":"\n// END DASHBOARD ACTION CENTRE"}),
+ Object.freeze({"name":"Notification access and header bell","file":"src/features/notifications/access-bell.js","begin":"// BEGIN NOTIFICATIONS ACCESS AND BELL\n","end":"\n// END NOTIFICATIONS ACCESS AND BELL"}),
+ Object.freeze({"name":"Notification Centre inbox","file":"src/features/notifications/inbox.js","begin":"// BEGIN NOTIFICATIONS INBOX\n","end":"\n// END NOTIFICATIONS INBOX"})
 ]);
 function assemble(bundle,read){
  let result=bundle;
