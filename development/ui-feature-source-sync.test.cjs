@@ -207,3 +207,5 @@ require('./casino-authority-connection.test.cjs');
 require('./casino-core-transport.test.cjs');
 
 require('./casino-rr-history-client.test.cjs');
+
+require('./casino-rr-history-dashboard.test.cjs');
