@@ -147,3 +147,5 @@ require('./browser-integration-runtime.test.cjs');
 require('./verified-integration-session.test.cjs');
 
 require('./training-context-adapter.test.cjs');
+
+require('./training-context-registration.test.cjs');
