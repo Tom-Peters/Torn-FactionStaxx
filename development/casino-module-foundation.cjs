@@ -22,6 +22,14 @@ const manifest=Object.freeze({
 // This is a proposed catalogue only; the canonical file, manifest and bundle
 // must be generated together in a later separately validated release.
 function prepareCasinoCatalog(manifests,sourceFiles,appVersion,coreContract){
+ const installed=manifests.filter(m=>m.id===manifest.id);
+ if(installed.length){
+  if(installed.length!==1||!sourceFiles.includes(candidateSource))throw Error('Invalid installed Casino registration');
+  const report=validateCatalog(manifests,sourceFiles,appVersion,coreContract);
+  const expected=validateCatalog([...manifests.filter(m=>m.id!==manifest.id),manifest],sourceFiles,appVersion,coreContract);
+  if(JSON.stringify(report)!==JSON.stringify(expected))throw Error('Casino manifest parity required');
+  return report;
+ }
  return validateCatalog([...manifests,manifest],[...sourceFiles,candidateSource],appVersion,coreContract);
 }
 // Publicly documented page IDs only; all others remain unclassified until
