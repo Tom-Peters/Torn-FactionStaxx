@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.140
+// @version      0.7.141
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -172,7 +172,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.140';
+const fsVersion='0.7.141';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 // BEGIN CORE INTEGRATION ENGINE RUNTIME
@@ -1671,8 +1671,61 @@ function fsCasinoDashboardFactory(gameDefinitions){
 }
 function fsCreateCasinoDashboard(){return fsCasinoDashboardFactory([{"id":"blackjack","label":"Blackjack"},{"id":"poker","label":"Poker"},{"id":"high-low","label":"High-Low"},{"id":"roulette","label":"Roulette"},{"id":"russian-roulette","label":"Russian Roulette"},{"id":"slots","label":"Slots"},{"id":"spin-the-wheel","label":"Spin the Wheel"},{"id":"bookie","label":"Bookie"},{"id":"keno","label":"Keno"},{"id":"craps","label":"Craps"},{"id":"lottery","label":"Lottery"}]);}
 // END CASINO FOUNDATION
+// BEGIN CASINO SETTINGS
+// Dormant Casino settings; no automatic activation.
+function fsCasinoSettingsFactory(gameDefinitions){
+ const mounts=new WeakMap();
+ return Object.freeze({mount(host){
+  if(!host||typeof host.appendChild!=='function')throw Error('Invalid Casino settings host');
+  mounts.get(host)?.dispose();
+  const root=make('section',null,null,'fs-casino-settings');
+  root.setAttribute('aria-label','Private Casino settings');
+  fsToolbar(root,'Casino settings',null,{topLevel:true});
+  fsSetWorkspaceState(root,'unavailable');
+  const status=make('p','Settings unavailable until the private Casino service is released. No preferences or consent have been saved.',root,'sx-caption');
+  status.setAttribute('role','status');
+  function group(title){
+   const field=make('fieldset',null,root,'sx-card');field.disabled=true;
+   make('legend',title,field);return field;
+  }
+  function choice(parent,title,options,selected){
+   const label=make('label',null,parent);make('span',title,label);
+   const control=make('select',null,label);control.disabled=true;
+   for(const [value,text] of options){const item=make('option',text,control);item.value=value;}
+   control.value=selected;return control;
+  }
+  function unavailableCheck(parent,title){
+   const label=make('label',null,parent,'sx-row'),input=make('input',null,label);
+   input.type='checkbox';input.disabled=true;input.indeterminate=true;input.setAttribute('aria-checked','mixed');
+   make('span',title,label);make('small','Not loaded',label,'sx-caption');
+  }
+  const display=group('Presentation');
+  choice(display,'Mode',[['basic','Basic'],['advanced','Advanced']],'basic');
+  choice(display,'Theme',[['inherit','Follow FactionStaxx'],['light','Light'],['dark','Dark']],'inherit');
+  make('p','Proposed defaults, not saved settings.',display,'sx-caption');
+  const tools=group('Individual historical tools');
+  for(const game of gameDefinitions)unavailableCheck(tools,game.label);
+  const reporting=group('Historical reporting');
+  choice(reporting,'Default date range',[['today','Today'],['yesterday','Yesterday'],['7d','7 days'],['30d','30 days'],['90d','90 days'],['year','This year'],['lifetime','Lifetime'],['custom','Custom']],'30d');
+  const threshold=make('label',null,reporting);make('span','Session inactivity threshold (minutes)',threshold);
+  const minutes=make('input',null,threshold);minutes.type='number';minutes.min='1';minutes.max='1440';minutes.step='1';minutes.value='30';minutes.disabled=true;
+  make('p','Derived historical observation sessions, not actual playing duration.',reporting,'sx-caption');
+  const privacy=group('Private data and synchronisation');
+  unavailableCheck(privacy,'Opt in to personal history synchronisation');
+  make('p','Casino history must remain owner-only. No faction, leadership or Discord sharing. Consent is separate from display preferences.',privacy,'sx-caption');
+  for(const label of ['Synchronise history','Delete stored Casino history']){
+   const control=make('button',label,privacy);control.type='button';control.disabled=true;
+  }
+  make('p','Deletion and synchronisation are unavailable. No operation will be performed.',privacy,'sx-caption');
+  host.appendChild(root);
+  let disposed=false;const handle=Object.freeze({dispose(){if(disposed)return;disposed=true;root.remove();if(mounts.get(host)===handle)mounts.delete(host);}});
+  mounts.set(host,handle);return handle;
+ }});
+}
+function fsCreateCasinoSettings(){return fsCasinoSettingsFactory([{"id":"blackjack","label":"Blackjack"},{"id":"poker","label":"Poker"},{"id":"high-low","label":"High-Low"},{"id":"roulette","label":"Roulette"},{"id":"russian-roulette","label":"Russian Roulette"},{"id":"slots","label":"Slots"},{"id":"spin-the-wheel","label":"Spin the Wheel"},{"id":"bookie","label":"Bookie"},{"id":"keno","label":"Keno"},{"id":"craps","label":"Craps"},{"id":"lottery","label":"Lottery"}]);}
+// END CASINO SETTINGS
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.140","coreContract":"1.0.0","sourceCount":60,"order":["core.navigation","core.registry","ui.workspace","feature.casino","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.141","coreContract":"1.0.0","sourceCount":61,"order":["core.navigation","core.registry","ui.workspace","feature.casino","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 function boot(){
