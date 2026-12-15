@@ -149,3 +149,5 @@ require('./verified-integration-session.test.cjs');
 require('./training-context-adapter.test.cjs');
 
 require('./training-context-registration.test.cjs');
+
+require('./server-pilot-admission.test.cjs');
