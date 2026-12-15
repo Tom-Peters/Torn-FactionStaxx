@@ -107,3 +107,34 @@ test('chain lane captures before the existing combined request and records after
  assert.ok(capture>=0&&capture<request&&request<check&&check<parse&&parse<record);
  assert.equal((lane.match(/fsAttackRecordOfficialChain\(/g)||[]).length,1);
 });
+
+test('personal history uses conservative dispatch time and original provider timestamp if present',()=>{
+ const source=read('src/features/attack-assistant/owner.js').replace('function fsAttackRuntimeOwner(){return null;}','function fsAttackRuntimeOwner(){return fixtureOwner;}');
+ const calls=[],ticket={},now=2000000000000,start=now-1000,body={attacks:[]};
+ const record=vm.runInNewContext(source+'\nfsAttackRecordPersonalHistory',{fixtureOwner:{recordNativeEvidence(...args){calls.push(args);return true}}});
+ assert.equal(record(ticket,body,start,now),true);assert.equal(calls[0][0],'history');assert.equal(calls[0][2].at,start);assert.equal(calls[0][2].body,body);
+ assert.equal(record(ticket,{attacks:[],timestamp:(now-2000)/1000},start,now),true);assert.equal(calls[1][2].at,now-2000);
+ assert.equal(record(ticket,{attacks:[],timestamp:now},start,now),true);assert.equal(calls[2][2].at,start);
+ for(const invalid of [{},{attacks:[],timestamp:0},{attacks:[],timestamp:now+1},{attacks:[],timestamp:null}])assert.equal(record(ticket,invalid,start,now),false);
+ assert.equal(record(ticket,body,null,now),false);assert.equal(record(ticket,body,now+1,now),false);assert.equal(calls.length,3);
+});
+test('Torn observation callback only runs on successful original dispatch',async()=>{
+ const source=read('FactionStaxx.user.js'),i=source.indexOf('async function fsReadTornUrl('),j=source.indexOf('function fsTornStampRoster(',i);
+ assert.ok(i>=0&&j>i);
+ const cache=new Map(),pending=new Map(),calls=[],url='https://api.torn.com/v2/user/attacksfull?sort=DESC&limit=1000&from=1';
+ let finish,fetches=0,fail=false,now=2000000000000;
+ const readUrl=new Function('PDA_KEY','fsTornResponseTTL','fsTornResponseCache','fsTornPending','fsTornGuard','staxxReserveTorn','fsFetchTornUrl','fsTornStampRoster','Date',source.slice(i,j)+'return fsReadTornUrl;')(
+  'fixture',()=>10000,cache,pending,()=>{},async()=>{},()=>{fetches++;return new Promise((resolve,reject)=>{finish=()=>fail?reject(Error('failed')):resolve({attacks:[]});})},(_u,body)=>body,{now:()=>now});
+ const first=readUrl(url,undefined,false,at=>calls.push(['first',at]));
+ const joined=readUrl(url,undefined,false,at=>calls.push(['joined',at]));
+ await Promise.resolve();await Promise.resolve();assert.equal(fetches,1);now+=1000;finish();await first;await joined;
+ assert.equal(calls.length,1);assert.equal(calls[0][0],'first');assert.equal(calls[0][1],now-1000);
+ await readUrl(url,undefined,false,()=>calls.push(['cached']));assert.equal(fetches,1);assert.equal(calls.length,1);
+ now+=20000;fail=true;const failed=readUrl(url,undefined,false,()=>calls.push(['failed']));
+ await Promise.resolve();await Promise.resolve();finish();await assert.rejects(failed,/failed/);assert.equal(calls.length,1);
+});
+test('history poll captures before existing read and publishes only after context check and successful parse',()=>{
+ const source=read('FactionStaxx.user.js'),i=source.indexOf('async function fsPollPersonalFights(){'),j=source.indexOf('function fsPersonalAllocationRole(',i);
+ assert.ok(i>=0&&j>i);const body=source.slice(i,j),capture=body.indexOf('const attackHistoryTicket='),request=body.indexOf('const body=await fsReadTornUrl('),check=body.indexOf('if(cache!==fsPersonalFights',request),parse=body.indexOf('const parsed=fsPersonalAttackRows(',check),record=body.indexOf('fsAttackRecordPersonalHistory(');
+ assert.ok(capture>=0&&capture<request&&request<check&&check<parse&&parse<record);assert.equal((body.match(/fsReadTornUrl\(/g)||[]).length,1);
+});
