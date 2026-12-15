@@ -7,11 +7,12 @@ const root=path.resolve(__dirname,'..');
 test('Casino candidate extends the actual native registry without modifying installed catalogue',()=>{
  const existing=catalog(root,regions),manifests=discover(root),sources=regions.map(r=>r.file);
  const next=prepareCasinoCatalog(manifests,sources,existing.appVersion,CORE_CONTRACT);
- assert.equal(next.sourceCount,existing.sourceCount+1);
+ assert.equal(next.sourceCount,existing.sourceCount);
  const entry=next.modules.find(m=>m.id==='feature.casino');
  assert.deepEqual(entry.sources,[candidateSource]);
  for(const dep of manifest.required)assert.ok(next.order.indexOf(dep.id)<next.order.indexOf(manifest.id));
- assert.equal(existing.modules.some(m=>m.id===manifest.id),false);
+ assert.ok(existing.modules.some(m=>m.id===manifest.id));
+ assert.deepEqual(next,existing);
  assert.throws(()=>prepareCasinoCatalog([...manifests,manifest],sources,existing.appVersion,CORE_CONTRACT));
 });
 test('11 native tools remain unavailable with no fabricated data or gameplay assistance',()=>{
