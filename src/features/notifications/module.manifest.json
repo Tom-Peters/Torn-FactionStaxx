@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "feature.notifications",
+  "version": "0.1.0",
+  "appSeries": "0.7",
+  "coreContract": "1.0.0",
+  "stage": "source-only",
+  "loadingMode": "legacy-inline",
+  "capabilities": [],
+  "extensions": [],
+  "sources": [
+    "src/features/notifications/access-bell.js",
+    "src/features/notifications/inbox.js"
+  ],
+  "required": [
+    {
+      "id": "core.navigation",
+      "version": "0.1.0"
+    },
+    {
+      "id": "ui.workspace",
+      "version": "0.1.0"
+    }
+  ],
+  "optional": []
+}

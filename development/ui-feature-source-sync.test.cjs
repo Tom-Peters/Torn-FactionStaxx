@@ -34,3 +34,32 @@ test('check is read-only; deterministic write and late-region failures never par
  fs.writeFileSync(path.join(root,last.file),'const invalid=;\n');assert.throws(()=>main(['--write'],root));assert.equal(fs.readFileSync(target,'utf8'),result);
  fs.unlinkSync(path.join(root,last.file));assert.throws(()=>main(['--write'],root));assert.equal(fs.readFileSync(target,'utf8'),result);
 });
+
+const {validateCatalog,catalog}=require('./module-registry.cjs');
+const manifest=(id,source,required=[],optional=[])=>({schemaVersion:1,id,version:'0.1.0',appSeries:'0.7',coreContract:'1.0.0',stage:'source-only',loadingMode:'legacy-inline',capabilities:[],extensions:[],sources:[source],required,optional});
+const dep=id=>({id,version:'0.1.0'});
+const a=manifest('core.a','src/a.js'),b=manifest('feature.b','src/b.js',[dep('core.a')],[dep('feature.absent')]);
+const validate=(ms,files=['src/a.js','src/b.js'],app='0.7.122',core='1.0.0')=>validateCatalog(ms,files,app,core);
+test('module catalog covers every canonical source and emits stable dependency order',()=>{
+ const live=catalog(path.resolve(__dirname,'..'),regions);
+ assert.equal(live.sourceCount,regions.length);assert.ok(live.modules.length>=5);
+ assert.deepEqual(validate([a,b]),validate([b,a],['src/b.js','src/a.js']));
+ assert.deepEqual(validate([b,a]).order,['core.a','feature.b']);
+});
+test('module catalog rejects duplicate identities, unknown and duplicate ownership, uncovered sources',()=>{
+ assert.throws(()=>validate([a,a,b]),/duplicate ID/);
+ assert.throws(()=>validate([a,{...b,sources:['src/a.js']}]),/multiply owned/);
+ assert.throws(()=>validate([a,{...b,sources:['..\/unsafe.js']}]),/unknown/);
+ assert.throws(()=>validate([a]),/unowned source/);
+ assert.throws(()=>validate([a,b],['src/a.js','src/a.js','src/b.js']),/duplicate canonical/);
+});
+test('module catalog rejects incompatible contracts, missing required dependencies and cycles',()=>{
+ assert.throws(()=>validate([a,b],undefined,'0.8.0'),/incompatible manifest/);
+ assert.throws(()=>validate([a,b],undefined,undefined,'2.0.0'),/incompatible manifest/);
+ assert.throws(()=>validate([a,{...b,required:[dep('core.missing')]}]),/missing required/);
+ assert.throws(()=>validate([{...a,version:'0.2.0'},b]),/incompatible dependency/);
+ assert.throws(()=>validate([{...a,required:[dep('feature.b')]},b]),/dependency cycle/);
+ assert.throws(()=>validate([{...a,optional:[dep('feature.b')]},b]),/dependency cycle/);
+ assert.throws(()=>validate([a,{...b,optional:[dep('core.a')]}]),/duplicate dependency/);
+ assert.throws(()=>validate([a,{...b,optional:[{id:'core.a',version:'0.2.0'}],required:[]}]),/incompatible dependency/);
+});

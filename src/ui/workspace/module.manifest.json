@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "ui.workspace",
+  "version": "0.1.0",
+  "appSeries": "0.7",
+  "coreContract": "1.0.0",
+  "stage": "source-only",
+  "loadingMode": "legacy-inline",
+  "capabilities": [],
+  "extensions": [],
+  "sources": [
+    "src/ui/workspace/expandable-rows.js",
+    "src/ui/workspace/filter-controls.js",
+    "src/ui/workspace/icons.js",
+    "src/ui/workspace/loading-feedback.js",
+    "src/ui/workspace/member-preview.js",
+    "src/ui/workspace/metric-cards.js",
+    "src/ui/workspace/overlay.js",
+    "src/ui/workspace/readable-content.js",
+    "src/ui/workspace/search-control.js",
+    "src/ui/workspace/status.js",
+    "src/ui/workspace/view-state.js",
+    "src/ui/workspace/workspace-controls.js",
+    "src/ui/workspace/workspace-error.js"
+  ],
+  "required": [],
+  "optional": []
+}

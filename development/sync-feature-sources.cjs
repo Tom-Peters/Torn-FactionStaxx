@@ -82,5 +82,9 @@ function main(args=process.argv.slice(2),root=path.resolve(__dirname,'..')){
  }
  console.log('PASS canonical feature sources match standalone userscript');
 }
-if(require.main===module)main();
+if(require.main===module){
+ const report=require('./module-registry.cjs').catalog(path.resolve(__dirname,'..'),regions);
+ console.log('PASS module catalog: '+report.modules.length+' source groups, '+report.sourceCount+' canonical regions');
+ main();
+}
 module.exports={assemble,main,regions};

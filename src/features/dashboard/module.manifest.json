@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "feature.dashboard",
+  "version": "0.1.0",
+  "appSeries": "0.7",
+  "coreContract": "1.0.0",
+  "stage": "source-only",
+  "loadingMode": "legacy-inline",
+  "capabilities": [],
+  "extensions": [],
+  "sources": [
+    "src/features/dashboard/action-centre.js",
+    "src/features/dashboard/action-model.js",
+    "src/features/dashboard/action-source.js",
+    "src/features/dashboard/briefing.js",
+    "src/features/dashboard/home-renderer.js",
+    "src/features/dashboard/phase-state.js"
+  ],
+  "required": [
+    {
+      "id": "core.navigation",
+      "version": "0.1.0"
+    },
+    {
+      "id": "ui.workspace",
+      "version": "0.1.0"
+    }
+  ],
+  "optional": []
+}

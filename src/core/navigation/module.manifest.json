@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "core.navigation",
+  "version": "0.1.0",
+  "appSeries": "0.7",
+  "coreContract": "1.0.0",
+  "stage": "source-only",
+  "loadingMode": "legacy-inline",
+  "capabilities": [],
+  "extensions": [],
+  "sources": [
+    "src/core/navigation/history.js",
+    "src/core/navigation/navigation-renderer.js",
+    "src/core/navigation/related-workspaces.js",
+    "src/core/navigation/route-dispatch.js",
+    "src/core/navigation/route-policy.js",
+    "src/core/navigation/route-recording.js",
+    "src/core/navigation/route-snapshots.js",
+    "src/core/navigation/search-index.js",
+    "src/core/navigation/search-matching.js",
+    "src/core/navigation/search-overlay.js",
+    "src/core/navigation/search-records.js",
+    "src/core/navigation/view-preferences.js",
+    "src/core/navigation/workspace-directory.js",
+    "src/core/navigation/workspace-picker.js"
+  ],
+  "required": [],
+  "optional": []
+}
