@@ -17,10 +17,10 @@ test('native status, points and roster changes are observed but injected UI is i
 });
 test('live events coalesce to one animation frame and repaint on data arrival',()=>{
  const callbacks=[],calls=[],document={hidden:false};
- const schedule=new Function('document','requestAnimationFrame','fsTickNativeCombat','paintStatusBar','panel','warViewNodes','let fsTacticalFrame=null,fsTacticalForce=false;'+part('function fsQueueLiveTacticalRefresh(','function fsTickNativeCombat(')+'return fsQueueLiveTacticalRefresh')(document,cb=>{callbacks.push(cb);return callbacks.length;},force=>{calls.push(['tick',force]);return true;},()=>calls.push(['bar']),{hidden:false},{personalAdvice:{draw:()=>calls.push(['panel'])}});
+ const schedule=new Function('document','requestAnimationFrame','fsTickNativeCombat','paintStatusBar','fsAttackRuntimeNativeRefresh','panel','warViewNodes','let fsTacticalFrame=null,fsTacticalForce=false;'+part('function fsQueueLiveTacticalRefresh(','function fsTickNativeCombat(')+'return fsQueueLiveTacticalRefresh')(document,cb=>{callbacks.push(cb);return callbacks.length;},force=>{calls.push(['tick',force]);return true;},()=>calls.push(['bar']),()=>calls.push(['attack-refresh']),{hidden:false},{personalAdvice:{draw:()=>calls.push(['panel'])}});
  schedule(false);schedule(true);schedule(false);assert.equal(callbacks.length,1);
- callbacks.shift()();assert.deepEqual(calls,[['tick',true],['bar'],['panel']]);
- schedule(false);callbacks.shift()();assert.deepEqual(calls.slice(3),[['tick',false],['bar'],['panel']]);
+ callbacks.shift()();assert.deepEqual(calls,[['tick',true],['bar'],['attack-refresh'],['panel']]);
+ schedule(false);callbacks.shift()();assert.deepEqual(calls.slice(4),[['tick',false],['bar'],['attack-refresh'],['panel']]);
  document.hidden=true;schedule(true);assert.equal(callbacks.length,0);
 });
 test('advice, resources and native changes share refresh path without increasing polling frequency',()=>{
