@@ -22,5 +22,10 @@ test('native factories remain disabled even when caller supplies simulated posit
  const nav=f.createNavigation({...deps,readRegistry:()=>({get:()=>({id:'feature.casino',version:'0.1.0'})}),mountDashboard:unexpected,mountSettings:unexpected});
  assert.equal(nav.model().available,false);assert.equal(nav.model().entries.length,0);
  assert.equal(nav.transition({key:'@casino'},{}).status,'UNAVAILABLE');
- client.dispose();nav.dispose();
+ const admission=f.createAdmission({...deps,elapsedNow:()=>1000,request:unexpected});
+ assert.equal((await admission.load()).status,'UNAVAILABLE');
+ assert.equal(admission.model().available,false);
+ const withdrawal=f.createWithdrawal({...deps,readState:()=>({...state,privacyTransportEnabled:true}),elapsedNow:()=>1000,request:unexpected,blockPrivateAccess:unexpected});
+ assert.equal((await withdrawal.withdraw()).status,'UNAVAILABLE');
+ client.dispose();nav.dispose();admission.dispose();withdrawal.dispose();
 });

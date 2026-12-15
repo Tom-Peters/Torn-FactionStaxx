@@ -191,3 +191,6 @@ require('./module-extension-coordinator.test.cjs');
 require('./module-extension-context-plan.test.cjs');
 
 require('./module-extension-context-runtime.test.cjs');
+
+require('./casino-owner-admission-handshake.test.cjs');
+require('./casino-privacy-withdrawal.test.cjs');
