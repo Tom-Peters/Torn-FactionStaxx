@@ -123,3 +123,5 @@ require('./account-preference-sync.test.cjs');
 require('./module-settings-view-model.test.cjs');
 
 require('./module-preference-transport.test.cjs');
+
+require('./module-settings-controller.test.cjs');
