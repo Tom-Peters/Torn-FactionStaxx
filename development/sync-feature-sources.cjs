@@ -22,7 +22,11 @@ const regions=Object.freeze([
  Object.freeze({"name":"Settings panel lifecycle","file":"src/features/settings/panel-lifecycle.js","begin":"// BEGIN SETTINGS PANEL LIFECYCLE\n","end":"\n// END SETTINGS PANEL LIFECYCLE"}),
  Object.freeze({"name":"Account and privacy section containers","file":"src/features/settings/section-containers.js","begin":"// BEGIN SETTINGS SECTION CONTAINERS\n","end":"\n// END SETTINGS SECTION CONTAINERS"}),
  Object.freeze({"name":"Core route policy and state","file":"src/core/navigation/route-policy.js","begin":"// BEGIN CORE NAVIGATION ROUTE POLICY\n","end":"\n// END CORE NAVIGATION ROUTE POLICY"}),
- Object.freeze({"name":"Core navigation history handlers","file":"src/core/navigation/history.js","begin":"// BEGIN CORE NAVIGATION HISTORY HANDLERS\n","end":"\n// END CORE NAVIGATION HISTORY HANDLERS"})
+ Object.freeze({"name":"Core navigation history handlers","file":"src/core/navigation/history.js","begin":"// BEGIN CORE NAVIGATION HISTORY HANDLERS\n","end":"\n// END CORE NAVIGATION HISTORY HANDLERS"}),
+ Object.freeze({"name":"Navigation presentation preferences","file":"src/core/navigation/view-preferences.js","begin":"// BEGIN CORE NAVIGATION VIEW PREFERENCES\n","end":"\n// END CORE NAVIGATION VIEW PREFERENCES"}),
+ Object.freeze({"name":"Navigation route snapshots","file":"src/core/navigation/route-snapshots.js","begin":"// BEGIN CORE NAVIGATION ROUTE SNAPSHOTS\n","end":"\n// END CORE NAVIGATION ROUTE SNAPSHOTS"}),
+ Object.freeze({"name":"Navigation route recording","file":"src/core/navigation/route-recording.js","begin":"// BEGIN CORE NAVIGATION ROUTE RECORDING\n","end":"\n// END CORE NAVIGATION ROUTE RECORDING"}),
+ Object.freeze({"name":"Navigation route dispatch and restoration","file":"src/core/navigation/route-dispatch.js","begin":"// BEGIN CORE NAVIGATION ROUTE DISPATCH\n","end":"\n// END CORE NAVIGATION ROUTE DISPATCH"})
 ]);
 function assemble(bundle,read){
  let result=bundle;
