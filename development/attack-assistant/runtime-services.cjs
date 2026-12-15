@@ -2,7 +2,7 @@
 // Candidate adapter for existing authenticated v3Request; no shell registration.
 function createAttackRuntimeServices({readState,request,policy,clock=Date.now,onChange=()=>{}}={}){
  if([readState,request,clock].some(f=>typeof f!=='function')||typeof policy?.record!=='function')throw TypeError('Runtime services required');
- let owner=null,generation=0,records={},failures={},pending=new Map(),closed=false;
+ let owner=null,generation=0,warGeneration=0,warScope=null,records={},failures={},pending=new Map(),closed=false;
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const routes=Object.freeze({'attack-preferences':['GET','PUT'],'attack-war-policy':['GET','PUT'],'attack-receipt-consent':['GET','PUT'],'attack-receipts':['POST'],'attack-discovery':['GET'],'attack-contribution':['GET'],'attack-contribution?scope=all':['GET']});
  const denied=()=>Object.assign(Error('Attack Assistant scope unavailable'),{status:403});
@@ -15,8 +15,9 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
  function current(){
   const s=capture();
   if(!same(s,owner)){if(s||owner){generation++;records={};failures={};pending.clear();}owner=s;}
-  if(s){if(records.policy?.warId!==s.warId)delete records.policy;if(records.seeds?.warId!==s.warId)delete records.seeds;if(records.contribution?.warId!==s.warId)delete records.contribution;}
-  return s?{...s,epoch:String(generation)}:null;
+  const nextWar=s?.warId??null;
+  if(nextWar!==warScope){warScope=nextWar;warGeneration++;for(const kind of ['policy','seeds','contribution']){delete records[kind];delete failures[kind];pending.delete(kind);}}
+  return s?{...s,epoch:String(generation),warGeneration}:null;
  }
  const notify=()=>{try{onChange();}catch{}};
  function fresh(at,now,age){return Number.isSafeInteger(at)&&at>0&&at<=now&&now-at<=age;}
@@ -26,7 +27,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
   if(warScoped&&(!s.warId||!fresh(s.warAt,s.now,600000)))throw denied();
   if(route==='attack-contribution?scope=all'&&!['stats_all','reports'].every(p=>s.permissions.split(',').includes(p)))throw denied();
   const result=await request(route,method,auth,body);
-  const after=current();if(!after||!same(s,after)||s.epoch!==after.epoch||!after.foreground||warScoped&&(s.warId!==after.warId||!fresh(after.warAt,after.now,600000)))throw denied();
+  const after=current();if(!after||!same(s,after)||s.epoch!==after.epoch||!after.foreground||warScoped&&(s.warId!==after.warId||s.warGeneration!==after.warGeneration||!fresh(after.warAt,after.now,600000)))throw denied();
   return result;
  }
  async function load(kind){
@@ -51,7 +52,13 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
     records.contribution={...raw,at:Math.min(s.now,raw.at)};
    }
    return true;
-  }catch(e){if(pending.get(kind)===op){delete records[kind];failures[kind]={warId:op.warId,status:[401,403].includes(e?.status)?'access-required':[404,503].includes(e?.status)?'unavailable':'failed'};}return false;}
+  }catch(e){if(pending.get(kind)===op){
+   const status=[401,403].includes(e?.status)?'access-required':[404,503].includes(e?.status)?'unavailable':'failed';
+   // Only a temporary outage may retain a previously verified preference
+   // record. Never extend its original lifetime or retain tactical evidence.
+   if(kind!=='preferences'||![429,502,503,504].includes(e?.status))delete records[kind];
+   failures[kind]={warId:op.warId,status};
+  }return false;}
   finally{if(pending.get(kind)===op){pending.delete(kind);notify();}}
  }
  function snapshot(){
@@ -61,7 +68,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
    const warId=kind==='preferences'?null:s.warId,op=pending.get(kind),failure=failures[kind];
    if(kind!=='preferences'&&!warId)return {status:'not-applicable',ageMs:null};
    if(op?.warId===warId)return {status:'loading',ageMs:null};
-   if(failure?.warId===warId)return {status:failure.status,ageMs:null};
+   if(failure?.warId===warId){const retained=kind==='preferences'&&fresh(entry?.at,s.now,age);return {status:failure.status,ageMs:retained?s.now-entry.at:null,retained};}
    if(!entry)return {status:'not-loaded',ageMs:null};
    const ageMs=Number.isSafeInteger(entry.at)&&entry.at>0&&entry.at<=s.now?s.now-entry.at:null;
    return {status:!fresh(entry.at,s.now,age)||!usable?'stale':'ready',ageMs};
