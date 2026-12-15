@@ -4,13 +4,16 @@ const {mountModuleSettingsControls}=require('./module-settings-controls.cjs');
 class Node extends EventTarget{
  constructor(tag,doc){super();this.tag=tag;this.ownerDocument=doc;this.children=[];this.attrs={};this.disabled=false;this.checked=false;}
  append(...children){for(const child of children){child.parent=this;this.children.push(child);}}
- replaceChildren(...children){for(const child of this.children)child.parent=null;this.children=[];this.append(...children);}
+ replaceChildren(...children){if(this.children.some(child=>child.contains(this.ownerDocument.activeElement)))this.ownerDocument.activeElement=null;for(const child of this.children)child.parent=null;this.children=[];this.append(...children);}
+ contains(node){return this===node||this.children.some(child=>child.contains(node));}
+ focus(){if(!this.disabled)this.ownerDocument.activeElement=this;}
  setAttribute(k,v){this.attrs[k]=v;}
  remove(){if(this.parent){this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null;}}
 }
-const doc={createElement:tag=>new Node(tag,doc)};
+const doc={activeElement:null,createElement:tag=>new Node(tag,doc)};
 function find(node,tag){return [ ...(node.tag===tag?[node]:[]),...node.children.flatMap(n=>find(n,tag))];}
 function fixture(){
+ doc.activeElement=null;
  const host=doc.createElement('div'),calls=[];
  let s={status:'READY',busy:false,groups:[{label:'Training',rows:[{id:'gym',label:'Gym summary',description:'Show available trains',checked:true,editable:true},{id:'core',label:'Required',description:'Essential',checked:true,editable:false,reason:'MANDATORY'}]}]};
  let release;
@@ -42,4 +45,25 @@ test('refresh removes restricted rows and stale detached events cannot trigger a
 test('disposal during pending operation never remounts content',async()=>{
  const f=fixture(),mount=mountModuleSettingsControls(f.host,f.controller),old=find(f.host,'input')[0];old.dispatchEvent(new Event('change'));
  mount.dispose();f.release();await Promise.resolve();await Promise.resolve();assert.equal(f.host.children.length,0);
+});
+
+test('keyboard focus returns to the edited checkbox when the pending operation settles',async()=>{
+ const f=fixture(),mount=mountModuleSettingsControls(f.host,f.controller),old=find(f.host,'input')[0];
+ old.focus();old.checked=false;old.dispatchEvent(new Event('change'));
+ assert.equal(doc.activeElement,find(f.host,'p')[0]);
+ f.release();await Promise.resolve();await Promise.resolve();
+ assert.equal(doc.activeElement,find(f.host,'input')[0]);
+ assert.notEqual(doc.activeElement,old);mount.dispose();
+});
+test('completion does not steal focus from another control outside the view',async()=>{
+ const f=fixture(),mount=mountModuleSettingsControls(f.host,f.controller),old=find(f.host,'input')[0],outside=doc.createElement('button');
+ old.focus();old.dispatchEvent(new Event('change'));outside.focus();
+ f.release();await Promise.resolve();await Promise.resolve();
+ assert.equal(doc.activeElement,outside);mount.dispose();
+});
+test('refresh restores focus on a retained row without a write',()=>{
+ const f=fixture(),mount=mountModuleSettingsControls(f.host,f.controller),old=find(f.host,'input')[0];
+ old.focus();mount.refresh();
+ assert.equal(doc.activeElement,find(f.host,'input')[0]);assert.notEqual(doc.activeElement,old);
+ assert.deepEqual(f.calls,[]);mount.dispose();
 });
