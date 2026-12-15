@@ -1063,7 +1063,7 @@ return {resolveTrainingContextHost};
 // connection transition, including a loss and recovery between observations.
 const MODULE='training.gym-summary';
 const validId=id=>Number.isSafeInteger(id)&&id>0&&id<=9999999999;
-function createPilotAdmission({readState,now=Date.now,elapsedNow=()=>performance.now(),maxAge=60000}){
+function createPilotAdmission({readState,now=Date.now,elapsedNow=()=>performance.now(),maxAge=60000,retainDuringRefresh=false}){
  if(typeof readState!=='function'||typeof now!=='function'||typeof elapsedNow!=='function'||!Number.isSafeInteger(maxAge)||maxAge<=0||maxAge>60000)throw Error('Invalid pilot admission dependencies');
  let evidence=null,pending=null,lastClock=null;
  function invalidate(){evidence=null;pending=null;lastClock=null;}
@@ -1093,7 +1093,10 @@ function createPilotAdmission({readState,now=Date.now,elapsedNow=()=>performance
  // At most one opaque request ticket is retained; obsolete requests cannot
  // resurrect authority. Both elapsed and wall-clock expiry are enforced.
  function begin(){
-  invalidate();
+  // Renewal never extends evidence before a successful current response.
+  // If either deadline or authority has already been lost, observe clears
+  // both records; a subsequent fresh dispatch is required.
+  if(retainDuringRefresh!==true)invalidate();
   const current=observe();
   if(!current)return null;
   const ticket=Object.freeze({});
@@ -1103,11 +1106,11 @@ function createPilotAdmission({readState,now=Date.now,elapsedNow=()=>performance
  function accept(ticket,me){
   const current=observe();
   if(!current||!pending||pending.ticket!==ticket)return false;
-  const request=pending;pending=null;evidence=null;
+  const request=pending,previous=evidence;pending=null;evidence=null;
   const grant=me?.modulePreferencePilot;
   if(me?.id!==current.owner.id||!Array.isArray(me.permissions)||!['personal','status_bar'].every(p=>me.permissions.includes(p))||
    grant?.version!==1||grant.enabled!==true||!Array.isArray(grant.modules)||grant.modules.length!==1||grant.modules[0]!==MODULE)return false;
-  evidence={wall:request.wall,elapsed:request.elapsed,owner:{...current.owner,expires:Math.min(request.owner.expires,current.owner.expires)}};
+  evidence={wall:request.wall,elapsed:request.elapsed,owner:{...current.owner,expires:Math.min(request.owner.expires,current.owner.expires,previous?.owner.expires??Infinity)}};
   return true;
  }
  function approvedPlayer(){
@@ -1129,8 +1132,8 @@ const {createPilotAdmission}=part23;
 // Transport-facing bridge. Only an actual authenticated /me dispatch may
 // begin a ticket; cache hits, joined promises and restored snapshots must
 // never enter this path. No request, timer, storage or DOM ownership here.
-function createPilotAdmissionLifecycle({readState,now,elapsedNow,maxAge}){
- const admission=createPilotAdmission({readState,now,elapsedNow,maxAge});
+function createPilotAdmissionLifecycle({readState,now,elapsedNow,maxAge,retainDuringRefresh}){
+ const admission=createPilotAdmission({readState,now,elapsedNow,maxAge,retainDuringRefresh});
  let current=null;
  function transition(){
   current=null;
@@ -1212,10 +1215,15 @@ function createPilotExpiryLifecycle({setTimer,clearTimer,onRetire,...dependencie
   return ticket;
  }
  function completeDispatch(ticket,response){
-  if(closed||cleanupFailed||!bridge.completeDispatch(ticket,response))return false;
+  if(closed||cleanupFailed)return false;
+  if(!bridge.completeDispatch(ticket,response)){
+   if(active&&bridge.approvedPlayer()!==active.id)retire('AUTHORITY_LOST');
+   return false;
+  }
   const id=bridge.approvedPlayer(),remaining=bridge.remainingMs();
-  if(id===null||!Number.isFinite(remaining)||remaining<=0){bridge.transition();return false;}
-  const record={id,handle:null};active=record;
+  if(id===null||!Number.isFinite(remaining)||remaining<=0){retire('AUTHORITY_LOST');return false;}
+  const previous=active,record={id,handle:null};active=record;
+  clear(previous);
   try{
    const handle=setTimer(()=>{
     if(active===record)retire('EXPIRED');
