@@ -99,3 +99,5 @@ test('catalog drift is checked and written with canonical source changes',t=>{
 
 // Run lifecycle fixtures through the existing explicit CI development test entry.
 require('./module-lifecycle-fixture.test.cjs');
+
+require('./module-resource-scope.test.cjs');
