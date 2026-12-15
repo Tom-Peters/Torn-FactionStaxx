@@ -23,3 +23,6 @@ test('shared extension runtime denies synthetic positive authority for invocatio
  assert.equal((await runtime.context.start()).status,'APPLIED');assert.equal(reads,1);assert.equal(invoked,0);
  assert.equal((await runtime.context.close()).status,'CLOSED');assert.equal(subscribed,0);
 });
+
+// Dashboard boundary fixtures are owned by the extension runtime suite.
+require('./module-dashboard-extension-boundary.test.cjs');

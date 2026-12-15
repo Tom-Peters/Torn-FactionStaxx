@@ -32,5 +32,10 @@ test('native factories remain disabled even when caller supplies simulated posit
  assert.equal((await scope.loadPreferences()).status,'UNAVAILABLE');
  assert.equal((await scope.withdraw()).status,'UNAVAILABLE');
  assert.equal(scope.model().navigation.available,false);assert.equal(scope.model().privacy.blocked,true);
+ let attempted=0;
+ const authority=f.createScopeLifecycle({subscribe:()=>{attempted++;return ()=>{};},createScope:()=>{attempted++;return scope;}});
+ assert.equal(authority.open().status,'UNAVAILABLE');
+ for(const name of ['loadConsent','enableConsent','loadPreferences','savePreferences','navigate','model','withdraw'])assert.equal(authority[name]().status,'UNAVAILABLE');
+ assert.equal(authority.snapshot().open,false);assert.equal(authority.close().status,'CLOSED');assert.equal(attempted,0);
  scope.dispose();client.dispose();nav.dispose();admission.dispose();withdrawal.dispose();
 });
