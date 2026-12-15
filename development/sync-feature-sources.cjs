@@ -20,7 +20,9 @@ const regions=Object.freeze([
  Object.freeze({"name":"Privacy preferences","file":"src/features/settings/privacy-preferences.js","begin":"// BEGIN SETTINGS PRIVACY PREFERENCES\n","end":"\n// END SETTINGS PRIVACY PREFERENCES"}),
  Object.freeze({"name":"Privacy actions","file":"src/features/settings/privacy-actions.js","begin":"// BEGIN SETTINGS PRIVACY ACTIONS\n","end":"\n// END SETTINGS PRIVACY ACTIONS"}),
  Object.freeze({"name":"Settings panel lifecycle","file":"src/features/settings/panel-lifecycle.js","begin":"// BEGIN SETTINGS PANEL LIFECYCLE\n","end":"\n// END SETTINGS PANEL LIFECYCLE"}),
- Object.freeze({"name":"Account and privacy section containers","file":"src/features/settings/section-containers.js","begin":"// BEGIN SETTINGS SECTION CONTAINERS\n","end":"\n// END SETTINGS SECTION CONTAINERS"})
+ Object.freeze({"name":"Account and privacy section containers","file":"src/features/settings/section-containers.js","begin":"// BEGIN SETTINGS SECTION CONTAINERS\n","end":"\n// END SETTINGS SECTION CONTAINERS"}),
+ Object.freeze({"name":"Core route policy and state","file":"src/core/navigation/route-policy.js","begin":"// BEGIN CORE NAVIGATION ROUTE POLICY\n","end":"\n// END CORE NAVIGATION ROUTE POLICY"}),
+ Object.freeze({"name":"Core navigation history handlers","file":"src/core/navigation/history.js","begin":"// BEGIN CORE NAVIGATION HISTORY HANDLERS\n","end":"\n// END CORE NAVIGATION HISTORY HANDLERS"})
 ]);
 function assemble(bundle,read){
  let result=bundle;
