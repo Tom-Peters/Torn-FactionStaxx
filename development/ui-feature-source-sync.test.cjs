@@ -113,3 +113,5 @@ require('./torn-navigation-observer.test.cjs');
 require('./contextual-mount-policy.test.cjs');
 
 require('./shared-service-policy.test.cjs');
+
+require('./module-activation-executor.test.cjs');
