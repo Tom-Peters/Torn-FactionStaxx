@@ -32,3 +32,23 @@ test('advice, resources and native changes share refresh path without increasing
  assert.match(src,/fsPersonalQueue\(data,now,live\)/);
  assert.doesNotThrow(()=>new Function(src));
 });
+
+test('accepted member-safe reservation updates queue one tactical refresh after cache commit',async()=>{
+ const lane=part('async function fsPollNativeMember(){','function fsNativeEnemyKey(');
+ for(const scenario of ['accepted','disabled','rejected','failed','changed-context','hidden']){
+  let key='war:account',queued=0,synced=0,requests=0,records=0;
+  const state={key,at:0,data:null},document={hidden:false,getElementById:()=>null};
+  const response={phase:{warId:5},asOf:2000000000000,friendly:[],roster:{rosterFresh:true,rows:[{id:2,reservation:true}]}};
+  const poll=new Function('fsNativeMemberKey','fsNativeMember','document','fsCombatPref','fsAttackCaptureNativeEvidence','fsAttackRecordNativeEvidence','v3','session','verified','validId','fsSharedPublicRoster','warMode','fsWarDisplayObserve','fsWarDisplayFlights','fsSyncNativeCombat','fsQueueLiveTacticalRefresh','Date','let fsNativeMemberBusy=false;'+lane+'return fsPollNativeMember;')(
+   ()=>key,state,document,()=>true,()=>scenario==='disabled'?null:{},()=>{records++;return scenario!=='rejected'},
+   async()=>{requests++;if(scenario==='failed')throw Error('unavailable');if(scenario==='changed-context')key='other';if(scenario==='hidden')document.hidden=true;return response},
+   {token:'fixture'},{war:{warId:5,opponentId:9}},Number.isSafeInteger,()=>null,()=> 'war',()=>{},()=>{},
+   ()=>{synced++},()=>{queued++;assert.equal(state.data.enemies.get(2).reservation,true)}, {now:()=>2000000000000}
+  );
+  await poll();assert.equal(requests,1);
+  assert.equal(queued,scenario==='accepted'?1:0);
+  assert.equal(synced,['disabled','rejected','failed','hidden'].includes(scenario)?1:0);
+  assert.equal(records,['accepted','rejected','hidden'].includes(scenario)?1:0);
+  if(scenario==='changed-context')assert.equal(state.data,null);
+ }
+});
