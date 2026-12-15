@@ -34,7 +34,10 @@ const regions=Object.freeze([
  Object.freeze({"name":"Authorised discovery index","file":"src/core/navigation/search-index.js","begin":"// BEGIN CORE NAVIGATION DISCOVERY INDEX\n","end":"\n// END CORE NAVIGATION DISCOVERY INDEX"}),
  Object.freeze({"name":"Search record loading and labels","file":"src/core/navigation/search-records.js","begin":"// BEGIN CORE NAVIGATION SEARCH RECORDS\n","end":"\n// END CORE NAVIGATION SEARCH RECORDS"}),
  Object.freeze({"name":"Search matching and tool aliases","file":"src/core/navigation/search-matching.js","begin":"// BEGIN CORE NAVIGATION SEARCH MATCHING\n","end":"\n// END CORE NAVIGATION SEARCH MATCHING"}),
- Object.freeze({"name":"Search overlay and keyboard controls","file":"src/core/navigation/search-overlay.js","begin":"// BEGIN CORE NAVIGATION SEARCH OVERLAY\n","end":"\n// END CORE NAVIGATION SEARCH OVERLAY"})
+ Object.freeze({"name":"Search overlay and keyboard controls","file":"src/core/navigation/search-overlay.js","begin":"// BEGIN CORE NAVIGATION SEARCH OVERLAY\n","end":"\n// END CORE NAVIGATION SEARCH OVERLAY"}),
+ Object.freeze({"name":"Dashboard phase state","file":"src/features/dashboard/phase-state.js","begin":"// BEGIN DASHBOARD PHASE STATE\n","end":"\n// END DASHBOARD PHASE STATE"}),
+ Object.freeze({"name":"Command Centre renderer","file":"src/features/dashboard/home-renderer.js","begin":"// BEGIN DASHBOARD HOME RENDERER\n","end":"\n// END DASHBOARD HOME RENDERER"}),
+ Object.freeze({"name":"Faction briefing model","file":"src/features/dashboard/briefing.js","begin":"// BEGIN DASHBOARD BRIEFING MODEL\n","end":"\n// END DASHBOARD BRIEFING MODEL"})
 ]);
 function assemble(bundle,read){
  let result=bundle;
