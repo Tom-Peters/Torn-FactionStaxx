@@ -44,9 +44,10 @@ function createAttackPilotAdmission({readState,now=Date.now,elapsedNow=()=>perfo
   const id=evidence?c.owner.id:null;
   return {...c.state,pilotEnabled:id!==null,pilotPlayerId:id,featureConsent:id!==null&&c.state.featureConsent===true};
  }
+ function remainingMs(){const c=observe();return c&&evidence?Math.max(0,Math.min(maxAge-(c.wall-evidence.wall),maxAge-(c.elapsed-evidence.elapsed),evidence.owner.expires-c.wall,c.owner.expires-c.wall)):0;}
  function transition(){retire('TRANSITION');}
  function retryCleanup(){if(!failed)return true;try{if(onRetire('CLEANUP_RETRY')===true)failed=false;}catch{}return !failed;}
  function close(){closed=true;retire('CLOSED');}
- return Object.freeze({beginDispatch,completeDispatch,failDispatch,approvedPlayer,guardedState,transition,retryCleanup,close});
+ return Object.freeze({beginDispatch,completeDispatch,failDispatch,approvedPlayer,guardedState,remainingMs,transition,retryCleanup,close});
 }
 module.exports={createAttackPilotAdmission};

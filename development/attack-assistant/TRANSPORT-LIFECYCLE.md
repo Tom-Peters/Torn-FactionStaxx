@@ -1,0 +1,5 @@
+# Transport and retirement binding
+
+Reviewed current main ee5b913: v3() handles cached and coalesced reads; v3Request() alone dispatches workerHttp, after its background queue wait. Place the candidate dispatch wrapper around that actual workerHttp call only. Preserve ordinary response and error semantics. Never renew from cached /me, restored session snapshots or a session PUT response. The current pilot requires existing verified identity; a first session or reconnect without verified state must wait for a subsequent fresh /me response.
+
+One-shot expiry uses injected local timer callbacks, not polling; callbacks also independently recheck admission. Connection, consent, identity and permission transitions must invoke transition synchronously; resource cleanup blocks replacement activation until completion. The current installed script remains untouched. Actual hooks, canonical bundling of this lifecycle and verification of the CoreStaxx server grant are outstanding. No new network calls.
