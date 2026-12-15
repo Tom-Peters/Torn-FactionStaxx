@@ -4,7 +4,7 @@ const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p
 const core=read('src/core/registry/integration-runtime.js'),indexSource=read('src/core/registry/extension-index.js');
 test('shared extension runtime is installed exactly once with existing shared dependencies',()=>{
  const bundle=read('FactionStaxx.user.js');
- for(const name of ['createResourceScope','planContextualMounts','createExtensionIndex','createExtensionInvoker','createExtensionMount','createExtensionCoordinator','planExtensionContext','createContextualExtensionRuntime','createDashboardExtensionBoundary']){
+ for(const name of ['createResourceScope','planContextualMounts','createExtensionIndex','createExtensionInvoker','createExtensionMount','createExtensionCoordinator','planExtensionContext','createContextualExtensionRuntime','createDashboardExtensionBoundary','createDashboardLifecycle']){
   assert.equal((bundle.match(new RegExp('function '+name+'\\(','g'))||[]).length,1,name);
  }
  assert.ok(bundle.includes("// BEGIN CORE INTEGRATION ENGINE RUNTIME\n"+core.slice(0,-1)+"\n// END CORE INTEGRATION ENGINE RUNTIME"));
@@ -40,3 +40,18 @@ test('installed dashboard factory is dormant even with synthetic positive permis
 });
 
 require('./module-dashboard-lifecycle.test.cjs');
+
+test('shared dashboard lifecycle permits only explicit legacy redraw and rejects injected widget authority',async()=>{
+ const make=vm.runInNewContext(core+'\n'+indexSource+'\nfsCreateSharedModuleFactories',{Map,AbortController});
+ const id='widget.fixture',registry={list:()=>[{id:'feature.fixture',extensions:[id],capabilities:['personal.read']}]};
+ const contributions=[{id,moduleId:'feature.fixture',surface:'widget',capability:'personal.read'}];
+ let draws=0,unexpectedCalls=0,current=true;const unexpected=()=>{unexpectedCalls++;throw Error('unexpected');};
+ const parent={appendChild:unexpected},rules=[{id,surface:'widget',contexts:['dashboard'],enabled:true,available:true}];
+ const lifecycle=make().createDashboardLifecycle({registry,contributions,readEpoch:()=>1,authorize:()=>true,index:{get:()=>contributions[0]},isCurrent:()=>true,createElement:unexpected,handlers:new Map([[id,unexpected]]),boundary:{invalidate:unexpected,clear:unexpected,render:unexpected},readView:()=>({current,serial:1,parent,rules}),drawHome:host=>{assert.equal(host,parent);draws++;}});
+ assert.equal(draws,0);assert.equal(unexpectedCalls,0);
+ const results=await Promise.all([lifecycle.redraw(),lifecycle.refresh()]);
+ assert.equal(results[0].status,'UNAVAILABLE');assert.equal(results[1].status,'UNAVAILABLE');assert.equal(draws,1);
+ assert.equal((await lifecycle.refresh()).status,'UNAVAILABLE');assert.equal(draws,1);
+ current=false;assert.equal((await lifecycle.leave()).status,'CLEARED');
+ assert.equal((await lifecycle.redraw()).status,'UNAVAILABLE');assert.equal(draws,1);assert.equal(unexpectedCalls,0);
+});
