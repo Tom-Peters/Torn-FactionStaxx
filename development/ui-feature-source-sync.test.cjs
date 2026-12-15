@@ -187,3 +187,6 @@ require('./module-extension-invoker.test.cjs');
 require('./module-extension-mount.test.cjs');
 
 require('./module-extension-coordinator.test.cjs');
+
+require('./casino-owner-admission-handshake.test.cjs');
+require('./casino-privacy-withdrawal.test.cjs');
