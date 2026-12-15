@@ -1,4 +1,5 @@
-#factionstaxx-root .sx-panel {
+#factionstaxx-root .sx-panel,
+[data-fs-module="training.gym-context"] {
  --fs-ds-canvas:#101014;--fs-ds-surface:#19191f;--fs-ds-raised:#24232b;--fs-ds-border:#3c3945;
  --fs-ds-text:#f5f3fa;--fs-ds-muted:#bdb7cb;--fs-ds-accent:#cbbaff;--fs-ds-primary:#7254b5;
  --fs-ds-danger:#fecdd3;--fs-ds-danger-bg:#35212a;--fs-ds-control-radius:8px;--fs-ds-touch:44px;
