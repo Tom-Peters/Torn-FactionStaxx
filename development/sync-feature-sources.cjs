@@ -51,7 +51,11 @@ const regions=Object.freeze([
  Object.freeze({"name":"Shared loading and empty feedback","file":"src/ui/workspace/loading-feedback.js","begin":"// BEGIN SHARED UI LOADING FEEDBACK\n","end":"\n// END SHARED UI LOADING FEEDBACK"}),
  Object.freeze({"name":"Shared metric cards","file":"src/ui/workspace/metric-cards.js","begin":"// BEGIN SHARED UI METRIC CARDS\n","end":"\n// END SHARED UI METRIC CARDS"}),
  Object.freeze({"name":"Shared readable content","file":"src/ui/workspace/readable-content.js","begin":"// BEGIN SHARED UI READABLE CONTENT\n","end":"\n// END SHARED UI READABLE CONTENT"}),
- Object.freeze({"name":"Shared workspace controls","file":"src/ui/workspace/workspace-controls.js","begin":"// BEGIN SHARED UI WORKSPACE CONTROLS\n","end":"\n// END SHARED UI WORKSPACE CONTROLS"})
+ Object.freeze({"name":"Shared workspace controls","file":"src/ui/workspace/workspace-controls.js","begin":"// BEGIN SHARED UI WORKSPACE CONTROLS\n","end":"\n// END SHARED UI WORKSPACE CONTROLS"}),
+ Object.freeze({"name":"Shared workspace view state","file":"src/ui/workspace/view-state.js","begin":"// BEGIN SHARED UI VIEW STATE\n","end":"\n// END SHARED UI VIEW STATE"}),
+ Object.freeze({"name":"Shared filter controls","file":"src/ui/workspace/filter-controls.js","begin":"// BEGIN SHARED UI FILTER CONTROLS\n","end":"\n// END SHARED UI FILTER CONTROLS"}),
+ Object.freeze({"name":"Shared expandable rows","file":"src/ui/workspace/expandable-rows.js","begin":"// BEGIN SHARED UI EXPANDABLE ROWS\n","end":"\n// END SHARED UI EXPANDABLE ROWS"}),
+ Object.freeze({"name":"Shared workspace error","file":"src/ui/workspace/workspace-error.js","begin":"// BEGIN SHARED UI WORKSPACE ERROR\n","end":"\n// END SHARED UI WORKSPACE ERROR"})
 ]);
 function assemble(bundle,read){
  let result=bundle;

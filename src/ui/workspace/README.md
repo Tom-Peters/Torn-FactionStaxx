@@ -14,3 +14,12 @@ These are canonical in-place sources in the existing userscript closure, not ind
 - `workspace-controls.js`: toolbars, refresh controls, tab selection, subnavigation and busy-state presentation.
 
 The six regions remain in their original lexical positions, with existing callers, event behavior, accessibility and styles unchanged. No new runtime APIs or lifecycle guarantees are introduced. The existing design-system roadmap governs future consolidation.
+
+## View state and interaction helpers (v0.7.122)
+
+- `view-state.js`: existing in-memory view preferences, scoped by verified access signature, connection epoch and war ID, with the same 24-entry bound and reset behavior. No response payloads, credentials or DOM nodes.
+- `filter-controls.js`: existing select restoration, filter listeners and debounced search with connected/fresh checks.
+- `expandable-rows.js`: existing expanded-row state, incremental row display and lazy detail construction.
+- `workspace-error.js`: existing accessible section error and retry control.
+
+These regions retain their original lexical positions, callers, storage scope and event timing. This extraction does not add persistent storage, alter timer cleanup or establish independent module lifecycle guarantees.

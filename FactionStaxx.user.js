@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.121
+// @version      0.7.122
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.122: Extract workspace view state and interaction helpers without behavior changes.
 // Release 0.7.121: Extract shared presentation primitives without behavior changes.
 // Release 0.7.120: Extract shared workspace overlay, status feedback and authorised member previews without behavior changes.
 // Release 0.7.119: Extract notification access, header bell and inbox without behavior changes.
@@ -170,7 +171,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.121';
+const fsVersion='0.7.122';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -6962,6 +6963,7 @@ function fsSubnav(parent,label,classes='sx-tabs'){
 }
 function fsSetWorkspaceState(host,state){host.dataset.workspaceState=state;host.setAttribute('aria-busy',String(state==='loading'));}
 // END SHARED UI WORKSPACE CONTROLS
+// BEGIN SHARED UI VIEW STATE
 /* UI preferences only. No response payloads, credentials or DOM nodes in this store. */
 const fsViewStates=new Map();let fsViewStateOwner=null;
 function fsClearViewStates(){fsViewStates.clear();fsViewStateOwner=null;}
@@ -6972,11 +6974,15 @@ function fsViewState(key,initial){
  if(!fsViewStates.has(key)){if(fsViewStates.size>=24)fsViewStates.delete(fsViewStates.keys().next().value);fsViewStates.set(key,initial());}
  return fsViewStates.get(key);
 }
+// END SHARED UI VIEW STATE
+// BEGIN SHARED UI FILTER CONTROLS
 function fsRestoreSelect(select,value){if([...select.options].some(o=>o.value===value))select.value=value;}
 function fsBindSelects(state,controls){for(const [key,el] of Object.entries(controls)){fsRestoreSelect(el,state[key]);el.addEventListener('change',()=>{state[key]=el.value;});}}
 function fsDebouncedSearch(input,draw,fresh,delay=120){
  let timer=null;input.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{timer=null;if(input.isConnected&&fresh())draw();},delay);});
 }
+// END SHARED UI FILTER CONTROLS
+// BEGIN SHARED UI EXPANDABLE ROWS
 function fsCaptureRows(host,expanded){for(const el of host.querySelectorAll('details[data-player]')){const id=Number(el.dataset.player);if(el.open)expanded.add(id);else expanded.delete(id);}}
 function fsRememberRow(card,id,expanded){card.dataset.player=String(id);card.open=expanded.has(id);card.addEventListener('toggle',()=>{if(!card.isConnected)return;if(card.open)expanded.add(id);else expanded.delete(id);});}
 function fsMoreRows(host,total,limit,action){if(total<=limit)return;const row=make('div',null,host,'fs-more-rows');make('span','Showing '+Math.min(limit,total)+' of '+total,row,'sx-caption');button('Show '+Math.min(25,total-limit)+' more',row,action);}
@@ -6984,12 +6990,15 @@ function fsLazyDetails(card,fresh,render){
  let built=false;const build=()=>{if(built||!card.open||!card.isConnected||!fresh())return;built=true;render();};
  card.addEventListener('toggle',build);if(card.open)queueMicrotask(build);
 }
+// END SHARED UI EXPANDABLE ROWS
+// BEGIN SHARED UI WORKSPACE ERROR
 function fsWorkspaceError(parent,message,retry,label){
  const card=make('section',null,parent,'fs-empty fs-workspace-error');card.dataset.state='error';card.setAttribute('role','alert');const heading=make('div',null,card,'fs-empty-heading');fsControlIcon(heading,'empty');make('strong','Section unavailable',heading);
  make('p',message,card,'sx-caption');
  if(retry){const b=button('Retry this section',card,retry,'sx-primary');b.setAttribute('aria-label','Retry '+label);fsControlIcon(b,'refresh');}
  return card;
 }
+// END SHARED UI WORKSPACE ERROR
 function statEvidence(stats,now=Date.now()){
  if(!Number.isFinite(stats?.total)||!Number.isFinite(stats.at)||stats.at<=0||stats.at>now)return {key:'unknown',label:'No verified reading',age:null};
  const age=Math.floor((now-stats.at)/60000);
