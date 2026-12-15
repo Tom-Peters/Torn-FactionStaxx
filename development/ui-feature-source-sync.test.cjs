@@ -141,3 +141,5 @@ require('./module-pilot-lifecycle.test.cjs');
 require('./context-activation-coordinator.test.cjs');
 
 require('./browser-activation-boundary.test.cjs');
+
+require('./browser-integration-runtime.test.cjs');
