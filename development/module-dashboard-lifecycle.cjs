@@ -4,7 +4,7 @@
 function createDashboardLifecycle({boundary,readView,drawHome}={}){
  if(!boundary||!['invalidate','clear','render'].every(k=>typeof boundary[k]==='function')||
  typeof readView!=='function'||typeof drawHome!=='function')throw Error('Invalid dashboard lifecycle dependencies');
- let revision=0,pending=null,running=null;
+ let revision=0,pending=null,running=null,redrawRequired=null;
  let report=Object.freeze({status:'IDLE',revision:0});
  function capture(){
   try{
@@ -28,9 +28,14 @@ function createDashboardLifecycle({boundary,readView,drawHome}={}){
     else if(job.mode!=='leave'){
      const before=capture();
      if(!before)status='UNAVAILABLE';
+     else if(!same(job.view,before))status='STALE';
      else{
       try{
-       if(job.mode==='redraw')drawHome(before.parent);
+       if(same(redrawRequired,before)){
+        // Consume the obligation only when its exact view is actually drawn.
+        redrawRequired=null;
+        drawHome(before.parent);
+       }
        if(job.revision!==revision)continue;
        const fresh=capture();
        if(!same(before,fresh))status='STALE';
@@ -54,7 +59,10 @@ function createDashboardLifecycle({boundary,readView,drawHome}={}){
   }finally{running=null;}
  }
  function queue(mode){
-  pending={mode,revision:++revision};
+  const view=mode==='leave'?null:capture();
+  if(mode==='redraw')redrawRequired=view;
+  else if(mode==='leave'||!same(redrawRequired,view))redrawRequired=null;
+  pending={mode,view,revision:++revision};
   if(!running)running=Promise.resolve().then(drain);
   boundary.invalidate();
   return running;
