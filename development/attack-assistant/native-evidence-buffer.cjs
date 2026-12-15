@@ -19,7 +19,7 @@ function createNativeEvidenceBuffer({current}={}){
   const s=scope();if(!s)return null;
   const ticket=Object.freeze({});issued.set(ticket,s);return ticket;
  }
- const methods={energy:'energy',chain:'apiChain',history:'personalHistory'};
+ const methods={energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster'};
  function record(kind,ticket,input){
   const s=scope(),original=issued.get(ticket);
   if(!s||!same(s,original)||!Object.hasOwn(methods,kind))return false;
@@ -33,7 +33,9 @@ function createNativeEvidenceBuffer({current}={}){
   if(!scope())return {};
   // Producer output is normalized plain data. Never return credentials,
   // capture tickets, mutable internal references or render timestamps.
-  return JSON.parse(JSON.stringify(records));
+  const out=JSON.parse(JSON.stringify(records));
+  for(const kind of ['roster','friendly'])if(out[kind])out[kind].rows=new Map(out[kind].rows);
+  return out;
  }
  return Object.freeze({capture,record,snapshot,transition:clear,close(){closed=true;clear();}});
 }
@@ -50,8 +52,11 @@ function createNativeEvidenceInput({runtime,isAdmitted,readInput}={}){
   const raw=readInput(s);
   const evidence=buffer.snapshot();
   if(!raw||!same(s,current()))return null;
-  const {energy,chain,history,...other}=raw.sources||{};
-  return {...raw,sources:{...other,...evidence}};
+  const {energy,chain,history,friendly,...other}=raw.sources||{};
+  const {roster,ff,policy,reservations,...remaining}=raw.opponentEvidence||{};
+  const {roster:capturedRoster,friendly:capturedFriendly,...personal}=evidence;
+  const own=raw.sourceScope?.factionId,opponent=raw.verified?.war?.opponentId;
+  return {...raw,sources:{...other,...personal,friendly:capturedFriendly?.factionId===own?capturedFriendly:undefined},opponentEvidence:{...remaining,ff,policy,reservations,roster:capturedRoster?.factionId===opponent?capturedRoster:undefined}};
  }
  return Object.freeze({read,capture:buffer.capture,record:buffer.record,transition:buffer.transition,close:buffer.close});
 }

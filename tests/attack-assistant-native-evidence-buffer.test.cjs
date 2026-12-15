@@ -41,3 +41,11 @@ test('chain and history retain original timestamps and no fabricated coverage',(
  assert.equal(snapshot.history.complete,false);assert.equal(snapshot.history.records.length,1);
  assert.equal(b.record('unknown',ticket,{at}),false);
 });
+
+test('roster evidence is detached, scoped and does not imply target policy',()=>{
+ const {s,b}=fixture(),ticket=b.capture(),at=s.now,rows=new Map([[2,{status:'hospital',location:'Torn',until:at+60000,apiKey:'secret',observedAt:1}],[3,{status:'ready',locationProvisional:true}],[4,{status:'away',destination:'Japan'}]]);
+ assert.equal(b.record('roster',ticket,{at,source:'core-war-roster',factionId:9,rows}),true);
+ const r=b.snapshot().roster;assert.equal(r.factionId,9);assert.equal(r.rows.size,2);assert.equal(r.rows.get(2).until,at+60000);assert.equal(r.rows.get(2).observedAt,at);assert.equal(r.rows.get(2).apiKey,undefined);assert.equal(r.rows.get(2).excluded,undefined);assert.equal(r.rows.get(2).reservation,undefined);assert.equal(r.rows.get(4).destination,'Japan');
+ r.rows.get(2).status='ready';assert.equal(b.snapshot().roster.rows.get(2).status,'hospital');
+ s.warId=6;assert.equal(b.snapshot().roster,undefined);
+});

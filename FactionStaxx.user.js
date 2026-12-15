@@ -2436,7 +2436,19 @@ function createNativeProducerAdapters({current}={}){
   }
   return {...m,source:'torn-personal-attacks-raw',complete:false,records};
  }
- return Object.freeze({capture,energy,apiChain,personalHistory});
+ // Roster is availability evidence only; never infer relationship, FF or claims.
+ function roster(scope,{at,source,factionId,rows}={}){
+  const m=admit(scope,at);
+  if(!m||!id(scope.warId)||!id(factionId)||!['official-war-roster','core-war-roster'].includes(source)||!(rows instanceof Map)||rows.size<1||rows.size>250)return null;
+  const clean=[];
+  for(const [target,r] of rows){
+   if(!id(target)||!r||!['ready','hospital','away','jail','unknown','unavailable'].includes(r.status)||r.placeCached===true||r.locationProvisional===true)continue;
+   const text=k=>typeof r[k]==='string'?r[k].slice(0,250):'';
+   clean.push([target,{status:r.status,rawState:text('rawState'),description:text('description'),details:text('details'),location:text('location'),destination:text('destination'),until:Number.isSafeInteger(r.until)&&r.until>0?r.until:null,observedAt:at,placeObservedAt:at}]);
+  }
+  return {...m,warId:scope.warId,factionId,source,rows:clean};
+ }
+ return Object.freeze({capture,energy,apiChain,personalHistory,roster});
 }
 return {createNativeProducerAdapters};
  })();
@@ -2922,7 +2934,7 @@ function createNativeEvidenceBuffer({current}={}){
   const s=scope();if(!s)return null;
   const ticket=Object.freeze({});issued.set(ticket,s);return ticket;
  }
- const methods={energy:'energy',chain:'apiChain',history:'personalHistory'};
+ const methods={energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster'};
  function record(kind,ticket,input){
   const s=scope(),original=issued.get(ticket);
   if(!s||!same(s,original)||!Object.hasOwn(methods,kind))return false;
@@ -2936,7 +2948,9 @@ function createNativeEvidenceBuffer({current}={}){
   if(!scope())return {};
   // Producer output is normalized plain data. Never return credentials,
   // capture tickets, mutable internal references or render timestamps.
-  return JSON.parse(JSON.stringify(records));
+  const out=JSON.parse(JSON.stringify(records));
+  for(const kind of ['roster','friendly'])if(out[kind])out[kind].rows=new Map(out[kind].rows);
+  return out;
  }
  return Object.freeze({capture,record,snapshot,transition:clear,close(){closed=true;clear();}});
 }
@@ -2953,8 +2967,11 @@ function createNativeEvidenceInput({runtime,isAdmitted,readInput}={}){
   const raw=readInput(s);
   const evidence=buffer.snapshot();
   if(!raw||!same(s,current()))return null;
-  const {energy,chain,history,...other}=raw.sources||{};
-  return {...raw,sources:{...other,...evidence}};
+  const {energy,chain,history,friendly,...other}=raw.sources||{};
+  const {roster,ff,policy,reservations,...remaining}=raw.opponentEvidence||{};
+  const {roster:capturedRoster,friendly:capturedFriendly,...personal}=evidence;
+  const own=raw.sourceScope?.factionId,opponent=raw.verified?.war?.opponentId;
+  return {...raw,sources:{...other,...personal,friendly:capturedFriendly?.factionId===own?capturedFriendly:undefined},opponentEvidence:{...remaining,ff,policy,reservations,roster:capturedRoster?.factionId===opponent?capturedRoster:undefined}};
  }
  return Object.freeze({read,capture:buffer.capture,record:buffer.record,transition:buffer.transition,close:buffer.close});
 }
@@ -20946,6 +20963,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   sharedFeed=fsReadUnifiedLiveFeed(key,session?.token,sections,visible&&sections.length>1);
   for(const [kind,interval,id,route,parse] of lanes){
    const item=fsLiveReads[kind],roster=route==='members';
+   const attackRosterTicket=roster&&typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
    item.at=now;item.pendingDue=0;const ticket={};fsLiveInFlight.set(kind,ticket);
    requests.push((async()=>{try{
     let body;
@@ -20977,7 +20995,10 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
     const parsed=parse(body);if(!parsed){if(roster)item.at=Date.now()-interval+3000;return;}
     item.value=parsed;item.observedAt=fsLiveObservedAt(body,Date.now());item.retryAt=0;
     if(kind==='chain'&&attackChainTicket)fsAttackRecordOfficialChain(attackChainTicket,body,parsed,Date.now());
-    if(roster){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(kind,parsed,item.observedAt,Date.now(),true);}
+    if(roster){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(kind,parsed,item.observedAt,Date.now(),true);
+     const stamp=body.timestamp,at=Number.isSafeInteger(stamp)&&stamp>0?(stamp<1e12?stamp*1000:stamp):null;
+     if(attackRosterTicket&&Number.isSafeInteger(at)&&at<=Date.now()&&id===(kind==='friendly'?faction:w.opponentId))fsAttackRecordNativeEvidence(kind,attackRosterTicket,{at,source:item.shared?'core-war-roster':'official-war-roster',factionId:id,rows:parsed});
+    }
     if(kind==='score')fsNavHydrated.score=false;if(kind==='chain')fsNavHydrated.chain=false;
    }catch(e){if(fsLiveContext()===key&&roster){const delay=Number(e?.retryDelayMs);item.retryAt=Date.now()+(Number.isFinite(delay)&&delay>0?Math.max(3000,delay):3000);item.at=Date.now()-interval;}}
    finally{if(fsLiveInFlight.get(kind)===ticket)fsLiveInFlight.delete(kind);if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}})());

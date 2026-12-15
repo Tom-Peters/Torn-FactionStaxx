@@ -18,7 +18,7 @@ test('native input uses only captured observations and clears on authority loss'
   let reads=0;
   const input=api.createNativeEvidenceInput({runtime:{current:()=>s},isAdmitted:()=>admitted,readInput:()=>{reads++;return {sources:{energy:{value:{current:999}},chain:{invented:true},history:{invented:true},friendly:{marker:1}}}}});
   let result=input.read({...s});
-  assert.equal(result.sources.energy,undefined);assert.equal(result.sources.chain,undefined);assert.equal(result.sources.history,undefined);assert.equal(result.sources.friendly.marker,1);
+  assert.equal(result.sources.energy,undefined);assert.equal(result.sources.chain,undefined);assert.equal(result.sources.history,undefined);assert.equal(result.sources.friendly,undefined);
   const ticket=input.capture();assert.equal(input.record('energy',ticket,{at:s.now,source:'native-energy',value:{current:125}}),true);
   const at=s.now;s.now+=100;result=input.read({...s});assert.equal(result.sources.energy.value.current,125);assert.equal(result.sources.energy.at,at);
   admitted=false;assert.equal(input.read({...s}),null);assert.equal(reads,2);
@@ -31,5 +31,15 @@ test('candidate evidence hooks remain dormant without admission',()=>{
  for(const api of [direct,factory()]){
   const entry=api.createAttackBrowserCandidate({manager:{snapshot:()=>({contexts:[],foreground:true}),subscribe:()=>()=>{}},isAdmitted:()=>false,isHostAvailable:()=>false,runtime:{current:()=>{throw Error('unexpected runtime read')},snapshot:()=>null},document:{},readInput:()=>{throw Error('unexpected read')},readStatusHost:()=>null});
   assert.equal(entry.captureNativeEvidence(),null);assert.equal(entry.recordNativeEvidence('energy',{},{}),false);entry.retireNativeEvidence();assert.equal(entry.captureNativeEvidence(),null);
+ }
+});
+
+test('captured roster and friendly data only enter their matching faction projections',()=>{
+ for(const api of [direct,factory()]){
+  const s={actorId:1,epoch:'1',pageToken:'p1',auth:'fixture',warId:5,foreground:true,now:2000000000000};
+  // Construct Map in the producer's own realm using its exposed data path.
+  const input=api.createNativeEvidenceInput({runtime:{current:()=>s},isAdmitted:()=>true,readInput:()=>({sourceScope:{factionId:8},verified:{war:{opponentId:9}},sources:{friendly:{fake:true}},opponentEvidence:{roster:{fake:true},policy:{marker:1}}})});
+  const r=input.read({...s});assert.equal(r.sources.friendly,undefined);assert.equal(r.opponentEvidence.roster,undefined);assert.equal(r.opponentEvidence.policy.marker,1);
+  input.close();
  }
 });

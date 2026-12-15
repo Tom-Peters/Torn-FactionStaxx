@@ -138,3 +138,9 @@ test('history poll captures before existing read and publishes only after contex
  assert.ok(i>=0&&j>i);const body=source.slice(i,j),capture=body.indexOf('const attackHistoryTicket='),request=body.indexOf('const body=await fsReadTornUrl('),check=body.indexOf('if(cache!==fsPersonalFights',request),parse=body.indexOf('const parsed=fsPersonalAttackRows(',check),record=body.indexOf('fsAttackRecordPersonalHistory(');
  assert.ok(capture>=0&&capture<request&&request<check&&check<parse&&parse<record);assert.equal((body.match(/fsReadTornUrl\(/g)||[]).length,1);
 });
+
+test('existing roster lane captures before reading and publishes original provider time only',()=>{
+ const source=read('FactionStaxx.user.js'),i=source.indexOf('async function fsPollOfficialWar(){'),j=source.indexOf('let fsPrewarRosterScope=',i),lane=source.slice(i,j);
+ const cap=lane.indexOf('const attackRosterTicket='),request=lane.indexOf('if(roster)body=await readRoster(id)'),check=lane.indexOf('if(fsLiveContext()!==key)return;',request),record=lane.indexOf('fsAttackRecordNativeEvidence(kind,attackRosterTicket');
+ assert.ok(cap>=0&&cap<request&&request<check&&check<record);assert.ok(lane.includes('const stamp=body.timestamp'));assert.ok(lane.includes("id===(kind==='friendly'?faction:w.opponentId)"));
+});
