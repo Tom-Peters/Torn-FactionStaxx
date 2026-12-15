@@ -2,6 +2,7 @@
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({name:'Native Casino settings',file:'src/features/casino/casino-settings.js',begin:'// BEGIN CASINO SETTINGS\n',end:'\n// END CASINO SETTINGS'}),
  Object.freeze({name:'Native Casino dashboard',file:'src/features/casino/casino-foundation.js',begin:'// BEGIN CASINO FOUNDATION\n',end:'\n// END CASINO FOUNDATION'}),
  Object.freeze({name:'Settings category navigation',file:'src/features/settings/navigation.js',begin:'// BEGIN SETTINGS CATEGORY NAVIGATION\n',end:'\n// END SETTINGS CATEGORY NAVIGATION'}),
  Object.freeze({"name":"Global motion preference","file":"src/features/settings/motion.js","begin":"// BEGIN GLOBAL MOTION PREFERENCE\n","end":"\n// END GLOBAL MOTION PREFERENCE\n"}),
