@@ -111,3 +111,5 @@ require('./torn-context-manager.test.cjs');
 require('./torn-navigation-observer.test.cjs');
 
 require('./contextual-mount-policy.test.cjs');
+
+require('./shared-service-policy.test.cjs');
