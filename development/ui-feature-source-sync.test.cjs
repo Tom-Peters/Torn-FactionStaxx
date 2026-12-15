@@ -103,3 +103,5 @@ require('./module-lifecycle-fixture.test.cjs');
 require('./module-resource-scope.test.cjs');
 
 require('./module-owned-resources.test.cjs');
+
+require('./torn-page-context.test.cjs');
