@@ -107,3 +107,5 @@ require('./module-owned-resources.test.cjs');
 require('./torn-page-context.test.cjs');
 
 require('./torn-context-manager.test.cjs');
+
+require('./torn-navigation-observer.test.cjs');
