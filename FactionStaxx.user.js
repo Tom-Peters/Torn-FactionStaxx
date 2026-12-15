@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.130
+// @version      0.7.131
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -172,7 +172,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.130';
+const fsVersion='0.7.131';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 // BEGIN CORE INTEGRATION ENGINE RUNTIME
@@ -812,12 +812,102 @@ function createVerifiedIntegrationSession({readState,now=Date.now,createBoundary
 }
 return {createVerifiedIntegrationSession};
  })();
- return Object.freeze({createBoundary:part10.createBrowserActivationBoundary,createSession:part12.createVerifiedIntegrationSession});
+ const part13=(()=>{
+'use strict';
+// First native contextual adapter candidate. The host and cached data reader
+// are supplied by FactionStaxx; never locate or modify Torn training controls.
+const ID='training.gym-context';
+function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAllowed}){
+ if([resolveHost,readSummary,subscribeSummary,isAllowed].some(fn=>typeof fn!=='function'))throw Error('Invalid gym context dependencies');
+ const allowed=()=>{try{return isAllowed()===true;}catch{return false;}};
+ return Object.freeze({id:ID,required:Object.freeze([]),initialize(){},activate(scope){
+  if(!allowed())return;
+  const host=resolveHost();
+  if(!host?.ownerDocument||typeof host.append!=='function')throw Error('Gym context host unavailable');
+  const doc=host.ownerDocument,root=doc.createElement('section'),heading=doc.createElement('h2'),gym=doc.createElement('p'),trains=doc.createElement('p');
+  root.setAttribute('data-fs-module',ID);root.setAttribute('aria-label','Gym training summary');
+  heading.textContent='Training summary';trains.setAttribute('aria-live','polite');
+  root.append(heading,gym,trains);
+  const paint=scope.guard(()=>{
+   // Recheck authority on every shared-data notification, not only navigation.
+   if(!allowed()){root.hidden=true;gym.textContent='';trains.textContent='';return;}
+   let data;try{data=readSummary();}catch{data=null;}
+   const cost=data?.energyCost,count=data?.availableTrains;
+   const validCost=Number.isSafeInteger(cost)&&cost>0;
+   const validCount=validCost&&Number.isSafeInteger(count)&&count>=0;
+   const name=typeof data?.gymName==='string'&&data.gymName.trim()?data.gymName.trim().slice(0,80):'Active gym';
+   root.hidden=false;
+   gym.textContent=validCost?name+' - '+cost+' E per train':'Active gym not verified yet';
+   trains.textContent=validCount?count+' available '+(count===1?'train':'trains'):'Available trains not yet verified';
+  });
+  scope.own(()=>root.remove());host.append(root);
+  let unsubscribe=null;scope.own(()=>{if(unsubscribe)unsubscribe();});
+  unsubscribe=subscribeSummary(paint);
+  if(typeof unsubscribe!=='function'){unsubscribe=null;throw Error('Gym summary subscription unavailable');}
+  paint();
+ }});
+}
+function gymContextMountRule({permitted,available,enabled}){
+ return Object.freeze({id:ID,contexts:Object.freeze(['gym']),requires:Object.freeze([]),permitted:permitted===true,available:available===true,enabled:enabled===true});
+}
+return {createGymContextAdapter,gymContextMountRule};
+ })();
+ const part14=(()=>{
+'use strict';
+// First contextual module registration. Authority, host and shared cache are
+// supplied by FactionStaxx; this registration cannot grant access or fetch data.
+const {createGymContextAdapter,gymContextMountRule}=part13;
+function createTrainingContextRegistration({isAdmitted,readPreference,isGymForeground,resolveHost,readSummary,subscribeSummary}){
+ if([isAdmitted,readPreference,isGymForeground,resolveHost,readSummary,subscribeSummary].some(fn=>typeof fn!=='function'))throw Error('Invalid training registration dependencies');
+ function eligibility(){
+  let permitted=false,enabled=false,available=false;
+  try{
+   permitted=isAdmitted()===true;
+   if(permitted)enabled=readPreference()===true;
+   if(permitted&&enabled&&isGymForeground()===true){
+    const host=resolveHost();
+    available=!!host?.ownerDocument&&typeof host.append==='function';
+   }
+  }catch{available=false;}
+  return {permitted,enabled,available};
+ }
+ const adapter=createGymContextAdapter({
+  resolveHost,readSummary,subscribeSummary,
+  isAllowed:()=>{const s=eligibility();return s.permitted&&s.enabled&&s.available;}
+ });
+ const adapters=Object.freeze([adapter]);
+ function readPlan(){
+  return Object.freeze({mounts:Object.freeze([gymContextMountRule(eligibility())]),services:Object.freeze([])});
+ }
+ return Object.freeze({adapters,readPlan});
+}
+return {createTrainingContextRegistration};
+ })();
+ const part15=(()=>{
+'use strict';
+// Read-only placement selection. Reuse the existing verified status-bar
+// anchor resolver; never fall back to document.body or move native controls.
+function resolveTrainingContextHost({platform,resolveAnchor}){
+ try{
+  const doc=platform?.document,url=new URL(platform?.window?.location?.href);
+  if(!doc||url.protocol!=='https:'||!['torn.com','www.torn.com'].includes(url.host)||url.username||url.password||url.pathname.toLowerCase()!=='/gym.php'||doc.hidden||typeof resolveAnchor!=='function')return null;
+  const host=resolveAnchor(doc);
+  if(!host||host===doc.body||host===doc.documentElement||host.ownerDocument!==doc||host.isConnected!==true||typeof host.append!=='function'||typeof host.closest!=='function'||host.closest('#factionstaxx-root,#factionstaxx-status-host,[data-fs-module]')||!host.getClientRects?.().length)return null;
+  return host;
+ }catch{return null;}
+}
+return {resolveTrainingContextHost};
+ })();
+ return Object.freeze({createBoundary:part10.createBrowserActivationBoundary,createSession:part12.createVerifiedIntegrationSession,createTrainingRegistration:part14.createTrainingContextRegistration,resolveTrainingHost:part15.resolveTrainingContextHost});
 }
 function fsCreateBrowserActivationBoundary(dependencies){return fsCreateIntegrationFactories().createBoundary(dependencies);}
 function fsCreateVerifiedIntegrationSession({readState,now,platform,adapters,readPlan}){
  const factories=fsCreateIntegrationFactories();
  return factories.createSession({readState,now,createBoundary:({admitted})=>factories.createBoundary({platform,adapters,readPlan,admitted})});
+}
+function fsCreateTrainingContextRegistration({platform,resolveAnchor,...dependencies}){
+ const factories=fsCreateIntegrationFactories();
+ return factories.createTrainingRegistration({...dependencies,resolveHost:()=>factories.resolveTrainingHost({platform,resolveAnchor})});
 }
 // END CORE INTEGRATION ENGINE RUNTIME
 // BEGIN CORE RUNTIME MODULE REGISTRY
@@ -833,7 +923,7 @@ function fsCreateModuleRegistry(catalog){
 }
 // END CORE RUNTIME MODULE REGISTRY
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.130","coreContract":"1.0.0","sourceCount":59,"order":["core.navigation","core.registry","ui.workspace","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.131","coreContract":"1.0.0","sourceCount":59,"order":["core.navigation","core.registry","ui.workspace","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 function boot(){
