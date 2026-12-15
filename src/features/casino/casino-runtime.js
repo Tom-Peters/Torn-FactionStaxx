@@ -481,6 +481,86 @@ function createCasinoScopeLifecycle({subscribe,createScope}={}){
   ...Object.fromEntries(methods.map(name=>[name,(...args)=>invoke(name,args)]))});
 }
 return createCasinoScopeLifecycle;})();
+ const createCasinoAuthorityConnection=(()=>{
+function createCasinoAuthorityConnection({authority,context,request,readRegistry,mountDashboard,mountSettings,now=Date.now,elapsedNow=()=>performance.now()}={}){
+ if(![authority?.readState,authority?.subscribe,context?.snapshot,context?.subscribe,request,readRegistry,mountDashboard,mountSettings,now,elapsedNow].every(x=>typeof x==='function'))
+  throw Error('Invalid Casino authority connection');
+ function readState(){
+  const s=authority.readState(),c=context.snapshot();
+  return {...s,foreground:s?.foreground===true&&c?.foreground===true&&Number.isSafeInteger(c.revision)&&c.revision>=0};
+ }
+ function subscribe(notify){
+  const stops=[];let enabled=true;
+  const changed=()=>{if(enabled)notify();};
+  const stop=()=>{
+   enabled=false;let failure=false;
+   for(let i=stops.length-1;i>=0;i--){
+    try{stops[i]();stops.splice(i,1);}catch{failure=true;}
+   }
+   if(failure)throw Error('Casino authority cleanup failed');
+  };
+  try{
+   for(const source of [authority,context]){
+    const unsubscribe=source.subscribe(changed);
+    if(typeof unsubscribe!=='function')throw Error('Invalid authority unsubscribe');
+    stops.push(unsubscribe);
+   }
+  }catch{
+   try{stop();}catch{}
+   throw Error('Casino authority subscription failed');
+  }
+  return stop;
+ }
+ return createCasinoScopeLifecycle({subscribe,createScope:()=>{
+  const s=readState();
+  if(s.foreground!==true||s.casinoEnabled!==true||!Array.isArray(s.verified?.permissions)||!s.verified.permissions.includes('personal'))return null;
+  return createCasinoPrivateScope({readState,request,readRegistry,mountDashboard,mountSettings,now,elapsedNow});
+ }});
+}
+return createCasinoAuthorityConnection;})();
+ const createCasinoCoreTransport=(()=>{
+function createCasinoCoreTransport({readState,request,now=Date.now}={}){
+ if(![readState,request,now].every(v=>typeof v==='function'))throw Error('Invalid Casino transport dependencies');
+ const fail=status=>Object.assign(Error('Casino transport unavailable'),{status});
+ const exact=(v,keys)=>v!==null&&typeof v==='object'&&[Object.prototype,null].includes(Object.getPrototypeOf(v))&&Reflect.ownKeys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+ const counter=v=>Number.isSafeInteger(v)&&v>=0;
+ function capture(route,auth){
+  try{
+   const s=readState(),id=s?.identity?.id,t=s?.session;
+   if(!Number.isSafeInteger(id)||id<=0||id>9999999999||s.identity.member!==true||s.verified?.id!==id||
+    s.foreground!==true||s.connectionConsent!==true||t?.id!==id||t.token!==auth||typeof auth!=='string'||!/^[a-f0-9]{64}$/.test(auth)||
+    !counter(t.expires)||t.expires<=now()||!counter(s.connectionEpoch))return null;
+   if(route==='casino-settings-withdrawal'){if(s.privacyTransportEnabled!==true)return null;}
+   else if(s.casinoEnabled!==true||!Array.isArray(s.verified.permissions)||!s.verified.permissions.includes('personal')||
+    !counter(s.admissionEpoch)||!counter(s.settingsConsentEpoch))return null;
+   return JSON.stringify([id,auth,t.expires,s.connectionEpoch,route==='casino-settings-withdrawal'?null:[s.admissionEpoch,s.settingsConsentEpoch]]);
+  }catch{return null;}
+ }
+ let closed=false,generation=0;
+ async function send(route,method,auth,body){
+  if(closed)throw fail(403);
+  if(!['casino-preferences','casino-settings-consent','casino-settings-withdrawal'].includes(route))throw fail(404);
+  if(!['GET','PUT'].includes(method)||route==='casino-settings-withdrawal'&&method!=='PUT')throw fail(405);
+  if(method==='GET'){if(body!==null)throw fail(400);}
+  else if(route==='casino-settings-withdrawal'){
+   if(!exact(body,['version','enabled'])||body.version!==1||body.enabled!==false)throw fail(400);
+  }else{
+   const field=route==='casino-preferences'?'preferences':'enabled';
+   if(!exact(body,['version','expectedGeneration','expectedRevision',field])||body.version!==1||
+    !counter(body.expectedGeneration)||!counter(body.expectedRevision)||
+    (field==='enabled'?body.enabled!==true:!exact(body.preferences,['mode','theme','games','reportRange','inactivitySeconds'])))throw fail(400);
+  }
+  const key=capture(route,auth),ticket=generation;if(!key)throw fail(403);
+  const live=()=>!closed&&ticket===generation&&capture(route,auth)===key;
+  try{
+   const response=await request(route,method,auth,body);
+   if(!live())throw fail(403);
+   return response;
+  }catch(e){if(!live())throw fail(403);throw fail([400,401,403,404,405,409,413,429,503].includes(e?.status)?e.status:503);}
+ }
+ return Object.freeze({request:send,invalidate(){generation++;},dispose(){closed=true;generation++;}});
+}
+return createCasinoCoreTransport;})();
  const gated=deps=>({...deps,readState:()=>({...deps.readState(),casinoEnabled:false})});
- return Object.freeze({createTransport:deps=>transport(gated(deps)),createNavigation:deps=>navigation(gated(deps)),createAdmission:deps=>admission(gated(deps)),createWithdrawal:deps=>withdrawal({...deps,readState:()=>({...deps.readState(),privacyTransportEnabled:false})}),createPrivateScope:deps=>createCasinoPrivateScope({...deps,readState:()=>({...deps.readState(),casinoEnabled:false,privacyTransportEnabled:false})}),createScopeLifecycle:()=>createCasinoScopeLifecycle({subscribe:()=>()=>{},createScope:()=>null})});
+ return Object.freeze({createTransport:deps=>transport(gated(deps)),createNavigation:deps=>navigation(gated(deps)),createAdmission:deps=>admission(gated(deps)),createWithdrawal:deps=>withdrawal({...deps,readState:()=>({...deps.readState(),privacyTransportEnabled:false})}),createPrivateScope:deps=>createCasinoPrivateScope({...deps,readState:()=>({...deps.readState(),casinoEnabled:false,privacyTransportEnabled:false})}),createScopeLifecycle:()=>createCasinoScopeLifecycle({subscribe:()=>()=>{},createScope:()=>null}),createAuthorityConnection:()=>createCasinoAuthorityConnection({authority:{readState:()=>({}),subscribe:()=>()=>{}},context:{snapshot:()=>({revision:0,foreground:false}),subscribe:()=>()=>{}},request:()=>{throw Error('Casino runtime disabled');},readRegistry:()=>null,mountDashboard:()=>null,mountSettings:()=>null}),createCoreTransport:()=>createCasinoCoreTransport({readState:()=>({}),request:()=>null})});
 }
