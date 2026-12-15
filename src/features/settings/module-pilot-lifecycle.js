@@ -4,7 +4,43 @@ function fsModulePilotApprovedPlayer(){return null;}
 // Transport preparation only. Never enable independently of the approved
 // server grant, consent integration and operational pilot acceptance.
 function fsModulePilotTransportEnabled(){return false;}
-let fsModulePilotTransportOwner=null;
+let fsModulePilotTransportOwner=null,fsModulePilotTransportListeners=false;
+// Page-lifetime observers are installed only for a future enabled pilot.
+// No saved grants or consent replay; storage changes only revoke authority.
+function fsModulePilotInstallTransportListeners(){
+ if(fsModulePilotTransportListeners)return true;
+ const listeners=[];
+ const add=(target,type,fn)=>{
+  listeners.push([target,type,fn]);
+  target.addEventListener(type,fn);
+ };
+ const revoke=()=>fsModulePilotTransportTransition();
+ const check=()=>{
+  try{fsModulePilotTransportOwner?.lifecycle.approvedPlayer();}catch{revoke();}
+ };
+ const storage=event=>{
+  try{
+   if(event.storageArea!==localStorage)return;
+   const id=identity?.id;
+   // Invalidate on both withdrawal and restoration, even if the current
+   // stored value has already changed again before the event is delivered.
+   if(event.key===null||(id&&event.key==='factionstaxx-consent-'+id))revoke();
+  }catch{revoke();}
+ };
+ try{
+  add(window,'storage',storage);
+  add(window,'offline',revoke);
+  add(window,'pagehide',revoke);
+  add(window,'pageshow',check);
+  add(window,'focus',check);
+  add(document,'visibilitychange',check);
+  fsModulePilotTransportListeners=true;
+  return true;
+ }catch{
+  for(const [target,type,fn] of listeners.reverse())try{target.removeEventListener(type,fn);}catch{}
+  revoke();return false;
+ }
+}
 function fsModulePilotTransportTransition(){
  if(!fsModulePilotTransportOwner)return;
  try{fsModulePilotTransportOwner.lifecycle.transition();}catch{/* never disrupt existing access */}
@@ -13,6 +49,7 @@ function fsModulePilotTransportBegin(route,method,auth){
  if(!fsModulePilotTransportEnabled()||route!=='me'||method!=='GET')return null;
  try{
   if(typeof auth!=='string'||auth!==session?.token)return null;
+  if(!fsModulePilotInstallTransportListeners())return null;
   if(!fsModulePilotTransportOwner){
    fsModulePilotTransportOwner=fsCreateSharedModuleFactories().createCoordinated({
     readState:()=>({identity,verified,session,connectionEpoch,connectionConsent:!!identity?.id&&consentFor(identity.id),preferenceConsent:false,consentEpoch:0}),
