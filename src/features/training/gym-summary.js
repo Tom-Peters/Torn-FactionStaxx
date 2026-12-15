@@ -1,0 +1,59 @@
+const fsGymCatalogKey='factionstaxx-gym-catalog-v1',fsGymActiveKey='factionstaxx-active-gym-v1:';
+let fsGymReading=null,fsGymRequest=null,fsGymAttempt={owner:null,at:0};
+function fsGymCacheRead(key,store){try{return JSON.parse(store.getItem(key)||'null')}catch{return null}}
+function fsGymCacheWrite(key,store,value){try{store.setItem(key,JSON.stringify(value))}catch{}}
+function fsGymCost(gym,rows){
+ const active=gym?.gym??gym?.active_gym;
+ const id=Number(active?.id??active);
+ if(!Number.isSafeInteger(id)||id<=0)return null;
+ const row=(Array.isArray(rows)?rows:Object.values(rows||{})).find(x=>Number(x?.id)===id);
+ const cost=Number(row?.energy_cost);
+ return Number.isSafeInteger(cost)&&cost>0?{id,cost,name:String(row.name||active?.name||'Active gym').slice(0,80)}:null;
+}
+function fsAvailableGymTrains(energy,cost){
+ return Number.isSafeInteger(energy)&&energy>=0&&Number.isSafeInteger(cost)&&cost>0?Math.floor(energy/cost):null;
+}
+function fsGymReadingFor(owner,now){
+ if(!owner)return null;
+ if(fsGymReading?.owner!==owner){try{fsGymReading=fsGymCacheRead(fsGymActiveKey+owner,sessionStorage)}catch{fsGymReading=null}}
+ const g=fsGymReading;
+ return g?.owner===owner&&Number.isFinite(g.at)&&g.at<=now&&now-g.at<600000&&Number.isSafeInteger(g.cost)&&g.cost>0?g:null;
+}
+async function fsRefreshGymReading(now){
+ if(!statusBarAllowed()||!verified.permissions.includes('personal')||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||fsOtherActiveEvent(now)||!['training','peace'].includes(verified.war?.phase))return;
+ const owner=identity.id,epoch=connectionEpoch,reading=fsGymReadingFor(owner,now),onGym=location.pathname==='/gym.php';
+ const interval=onGym?60000:300000;
+ if(fsGymRequest||reading&&now-reading.at<interval||fsGymAttempt.owner===owner&&now-fsGymAttempt.at<60000)return;
+ fsGymAttempt={owner,at:now};
+ const fresh=()=>statusBarAllowed()&&identity?.id===owner&&connectionEpoch===epoch&&verified.permissions.includes('personal');
+ const task=(async()=>{
+  let catalog=null;try{catalog=fsGymCacheRead(fsGymCatalogKey,localStorage)}catch{}
+  if(!catalog||!Number.isFinite(catalog.at)||catalog.at>now||now-catalog.at>=86400000||!Array.isArray(catalog.rows)){
+   const {body,observedAt}=await fsReadPublicReference('gyms',()=>fsReadTornUrl('https://api.torn.com/v2/torn/gyms'),fresh);
+   if(!fresh())return;
+   if(!Array.isArray(body?.gyms)&&(!body?.gyms||typeof body.gyms!=='object'))return;
+   catalog={at:observedAt,rows:Object.values(body.gyms).map(g=>({id:g.id,name:g.name,energy_cost:g.energy_cost}))};
+   try{fsGymCacheWrite(fsGymCatalogKey,localStorage,catalog)}catch{}
+  }
+  const body=await tornRead('gym');if(!fresh())return;
+  const gym=fsGymCost(body,catalog.rows);
+  if(!gym){fsGymReading=null;try{sessionStorage.removeItem(fsGymActiveKey+owner)}catch{};paintStatusBar();return;}
+  fsGymReading={...gym,owner,at:Date.now()};
+  try{fsGymCacheWrite(fsGymActiveKey+owner,sessionStorage,fsGymReading)}catch{}
+  paintStatusBar();
+ })();
+ fsGymRequest=task;
+ try{await task}catch{}finally{if(fsGymRequest===task)fsGymRequest=null;}
+}
+function fsPaintGymTrains(now,phase){
+ const show=['training','peace'].includes(phase)&&verified.permissions.includes('personal');
+ barTrainCell.hidden=!show;barData.classList.toggle('fs-has-trains',show);
+ if(!show)return;
+ const gym=fsGymReadingFor(identity.id,now),energy=fsWarEnergy(now);
+ const count=fsAvailableGymTrains(energy,gym?.cost);
+ const value=count===null?'\u2014':String(count);
+ if(barValues.trains.textContent!==value)barValues.trains.textContent=value;
+ barValues.trains.style.color=count===null||count===0?'#94a3b8':'#4ade80';
+ barTrainCell.title=gym?gym.name+' \u00b7 '+gym.cost+' E per train'+(count===null?' \u00b7 energy unavailable':' \u00b7 '+count+' available'):'Active gym not verified yet';
+ barTrainCell.setAttribute('aria-label','Open gym; '+barTrainCell.title);
+}
