@@ -193,3 +193,5 @@ require('./module-extension-context-plan.test.cjs');
 require('./module-extension-context-runtime.test.cjs');
 
 require('./module-extension-shared-runtime.test.cjs');
+
+require('./module-dashboard-extension-boundary.test.cjs');
