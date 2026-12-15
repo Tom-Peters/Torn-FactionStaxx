@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.112
+// @version      0.7.113
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.113: Extract core navigation route policy and history handlers without behavior changes.
 // Release 0.7.112: Extract Settings panel lifecycle and section containers without behavior changes.
 // Release 0.7.111: Extract privacy and sharing settings without behavior changes.
 // Release 0.7.110: Extract cache manager settings without behavior changes.
@@ -161,7 +162,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.112';
+const fsVersion='0.7.113';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -7691,6 +7692,7 @@ let lastMemberWorkspace=null;
 
 // FactionStaxx 0.7.0 candidate UI shell. Injected within existing boot closure.
 // No new API routes or credentials; use verified legacy renderers.
+// BEGIN CORE NAVIGATION ROUTE POLICY
 const fsUiGroups=[
  ['Home',['circle_home','objectives']],
  ['Members',['stats_all','circle_member','personal','leaderboard']],
@@ -7738,6 +7740,7 @@ function fsUiGroup(k){return fsUiGroups.find(g=>g[1].includes(k))?.[0]||'Home';}
 function fsUiOptions(){return fsUiGroups.map(([n,keys])=>[n,keys.filter(fsUiAllowed)]).filter(([n,keys])=>n==='Home'||keys.length);}
 function fsUiCombatId(value){const v=String(value??'').trim();return /^[1-9][0-9]{0,9}$/.test(v)?Number(v):null;}
 function fsUiSame(a,b){return !!(a&&b&&a.key===b.key&&String(a.id??'')===String(b.id??'')&&String(a.tab??'')===String(b.tab??''));}
+// END CORE NAVIGATION ROUTE POLICY
 const fsUiActionCache=new Map(),fsUiActionPending=new Map();
 function fsUiOcPreferences(){return fsViewState('ui-oc-filters',()=>({query:'',participation:'all',historySort:'completed',roleSort:'lastAt',historyReverse:false,roleReverse:false}));}
 function fsUiRosterPrefs(){return fsViewState('member-roster',()=>({expanded:new Set(),limit:25,query:'',sort:'total',filter:'all',reversed:false,layout:'comparison',compareView:'overview',tableScroll:0}));}
@@ -7782,6 +7785,7 @@ function fsUiSnapshot(){
  if(r.key==='war_history'){const p=fsViewState('ui-war-archive',()=>({id:null})),w=fsUiWarReportPrefs();r.tab=fsUiWarHistoryMode(r);r.id=r.tab==='archive'?p.id:null;r.warReport={...w,selected:w.selected?{...w.selected}:null};}
  return r;
 }
+// BEGIN CORE NAVIGATION HISTORY HANDLERS
 // One distinct, same-document history entry while the panel is open.
 // Some native WebViews deduplicate identical URLs. Never change Torn's existing hash or query values.
 function fsUiHistoryURL(base,marker){
@@ -7822,6 +7826,7 @@ function fsUiPop(event){
  const remain=fsUiBack();
  if(remain&&!panel.hidden&&fsUiMarker&&!fsUiPushHistory()){fsUiMarker=null;fsUiURL=null;}
 }
+// END CORE NAVIGATION HISTORY HANDLERS
 function fsUiRecord(r,restore){
  if(!restore){const old=fsUiSnapshot();if(old&&!fsUiSame(old,r)){fsUiStack.push(old);if(fsUiStack.length>40)fsUiStack.shift()}}
  fsUiRoute={key:r.key,id:r.id??null,tab:r.tab??null,...(r.key==='@war'?{warContext:fsUiWarContext()}: {})};
