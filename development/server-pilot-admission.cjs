@@ -1,50 +1,60 @@
 'use strict';
-// Proposed contract for fresh authenticated /me evidence. Not yet emitted by
-// CoreStaxx and not wired into the installed script. Never persist this evidence.
+// Proposed fresh authenticated /me contract; not wired to the installed script.
+// Call invalidate() synchronously on every identity/session/permission/consent/
+// connection transition, including a loss and recovery between observations.
 const MODULE='training.gym-summary';
 const validId=id=>Number.isSafeInteger(id)&&id>0&&id<=9999999999;
-function createPilotAdmission({readState,now=Date.now,maxAge=60000}){
- if(typeof readState!=='function'||typeof now!=='function'||!Number.isSafeInteger(maxAge)||maxAge<=0||maxAge>60000)throw Error('Invalid pilot admission dependencies');
- let evidence=null;
- function scope(){
-  try{
-   const s=readState(),id=s?.identity?.id,session=s?.session,verified=s?.verified,t=now();
-   if(!validId(id)||s.identity.member!==true||verified?.id!==id||session?.id!==id||typeof session.token!=='string'||!/^[a-f0-9]{64}$/.test(session.token)||!Number.isFinite(session.expires)||session.expires<=t||s.connectionConsent!==true||!Number.isSafeInteger(s.connectionEpoch)||s.connectionEpoch<0||!Array.isArray(verified.permissions)||!['personal','status_bar'].every(p=>verified.permissions.includes(p)))return null;
-   return {id,token:session.token,epoch:s.connectionEpoch,expires:session.expires};
-  }catch{return null;}
+function createPilotAdmission({readState,now=Date.now,elapsedNow=()=>performance.now(),maxAge=60000}){
+ if(typeof readState!=='function'||typeof now!=='function'||typeof elapsedNow!=='function'||!Number.isSafeInteger(maxAge)||maxAge<=0||maxAge>60000)throw Error('Invalid pilot admission dependencies');
+ let evidence=null,pending=null,lastClock=null;
+ function invalidate(){evidence=null;pending=null;lastClock=null;}
+ function scope(wall){
+  const s=readState(),id=s?.identity?.id,session=s?.session,verified=s?.verified;
+  if(!validId(id)||s.identity.member!==true||verified?.id!==id||session?.id!==id||typeof session.token!=='string'||!/^[a-f0-9]{64}$/.test(session.token)||!Number.isFinite(session.expires)||session.expires<=wall||s.connectionConsent!==true||!Number.isSafeInteger(s.connectionEpoch)||s.connectionEpoch<0||!Array.isArray(verified.permissions)||!['personal','status_bar'].every(p=>verified.permissions.includes(p)))return null;
+  return {id,token:session.token,epoch:s.connectionEpoch,expires:session.expires};
  }
  const same=(a,b)=>!!a&&!!b&&a.id===b.id&&a.token===b.token&&a.epoch===b.epoch;
- // Called immediately before a non-cached authenticated /me request.
- // The opaque ticket stays in this closure; it exposes no credentials.
- const tickets=new WeakMap();
- let generation=0;
+ function observe(){
+  try{
+   const wall=now(),elapsed=elapsedNow();
+   if(!Number.isFinite(wall)||wall<0||!Number.isFinite(elapsed)||elapsed<0||
+      (lastClock&&(wall<lastClock.wall||elapsed<lastClock.elapsed))){invalidate();return null;}
+   const owner=scope(wall);
+   if(!owner){invalidate();return null;}
+   for(const record of [pending,evidence]){
+    if(record&&(!same(record.owner,owner)||wall-record.wall>=maxAge||
+       elapsed-record.elapsed>=maxAge||wall>=record.owner.expires)){
+     invalidate();return null;
+    }
+   }
+   lastClock={wall,elapsed};
+   return {owner,wall,elapsed};
+  }catch{invalidate();return null;}
+ }
+ // At most one opaque request ticket is retained; obsolete requests cannot
+ // resurrect authority. Both elapsed and wall-clock expiry are enforced.
  function begin(){
-  evidence=null;
-  const owner=scope(),g=++generation;
-  if(!owner)return null;
+  invalidate();
+  const current=observe();
+  if(!current)return null;
   const ticket=Object.freeze({});
-  tickets.set(ticket,{owner,g,at:now()});
+  pending={...current,ticket};
   return ticket;
  }
  function accept(ticket,me){
-  const pending=ticket&&tickets.get(ticket);
-  if(!pending)return false;
-  tickets.delete(ticket);
-  if(pending.g!==generation)return false;
-  evidence=null;
-  const current=scope(),t=now(),grant=me?.modulePreferencePilot;
-  if(!same(pending.owner,current)||!Number.isFinite(t)||t<pending.at||t-pending.at>=maxAge||me?.id!==current.id||
-   !Array.isArray(me.permissions)||!['personal','status_bar'].every(p=>me.permissions.includes(p))||
+  const current=observe();
+  if(!current||!pending||pending.ticket!==ticket)return false;
+  const request=pending;pending=null;evidence=null;
+  const grant=me?.modulePreferencePilot;
+  if(me?.id!==current.owner.id||!Array.isArray(me.permissions)||!['personal','status_bar'].every(p=>me.permissions.includes(p))||
    grant?.version!==1||grant.enabled!==true||!Array.isArray(grant.modules)||grant.modules.length!==1||grant.modules[0]!==MODULE)return false;
-  evidence={owner:current,until:Math.min(pending.at+maxAge,current.expires)};
+  evidence={wall:request.wall,elapsed:request.elapsed,owner:{...current.owner,expires:Math.min(request.owner.expires,current.owner.expires)}};
   return true;
  }
  function approvedPlayer(){
-  const current=scope(),t=now();
-  if(!evidence||!same(evidence.owner,current)||!Number.isFinite(t)||t>=evidence.until){evidence=null;return null;}
-  return current.id;
+  const current=observe();
+  return current&&evidence?current.owner.id:null;
  }
- function invalidate(){evidence=null;generation++;}
  return Object.freeze({begin,accept,approvedPlayer,invalidate});
 }
 module.exports={createPilotAdmission};
