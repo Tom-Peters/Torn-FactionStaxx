@@ -37,6 +37,33 @@ function fsGymReadingFor(owner,now){
  const g=fsGymReading;
  return g?.owner===owner&&Number.isFinite(g.at)&&g.at<=now&&now-g.at<600000&&Number.isSafeInteger(g.cost)&&g.cost>0?g:null;
 }
+// Read-only shared summary boundary for contextual consumers. The existing
+// status-bar scheduler continues to own all data acquisition and cache writes.
+function fsReadSharedGymSummary(now=Date.now()){
+ if(!statusBarAllowed()||!verified?.permissions?.includes('personal')||!identity?.id||
+  !fsGymSummaryEnabled()||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||
+  fsOtherActiveEvent(now)||!['training','peace'].includes(verified.war?.phase))return null;
+ const gym=fsGymReadingFor(identity.id,now);
+ return Object.freeze({gymName:gym?.name??null,energyCost:gym?.cost??null,
+  availableTrains:fsAvailableGymTrains(fsWarEnergy(now),gym?.cost)});
+}
+// Lazily allocate subscribers only when an admitted consumer actually mounts.
+// Subscribers receive an invalidation signal, never account data or credentials.
+let fsGymSummarySubscribers=null;
+function fsSubscribeSharedGymSummary(listener){
+ if(typeof listener!=='function')throw Error('Invalid gym summary listener');
+ const subscribers=fsGymSummarySubscribers??=new Set(),entry={listener};
+ subscribers.add(entry);
+ return ()=>{subscribers.delete(entry);if(!subscribers.size&&fsGymSummarySubscribers===subscribers)fsGymSummarySubscribers=null;};
+}
+function fsNotifySharedGymSummary(){
+ const subscribers=fsGymSummarySubscribers;
+ if(!subscribers?.size)return;
+ for(const entry of [...subscribers]){
+  if(!subscribers.has(entry))continue;
+  try{entry.listener();}catch{}
+ }
+}
 async function fsRefreshGymReading(now){
  if(!statusBarAllowed()||!verified.permissions.includes('personal')||!fsGymSummaryEnabled()||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||fsOtherActiveEvent(now)||!['training','peace'].includes(verified.war?.phase))return;
  const owner=identity.id,epoch=connectionEpoch,preferenceEpoch=fsGymSummaryPreferenceEpoch,reading=fsGymReadingFor(owner,now),onGym=location.pathname==='/gym.php';
