@@ -1,0 +1,29 @@
+# Attack Assistant — isolated v0.8.0 candidate
+
+Feature scope: #99, programme #102, architecture #156. This is an independently written preparation fixture inspired by the original Faction War Assistant 1.3.19 and Chain Assistant 1.5.3 by erebos_styx. No upstream implementation copied, no upstream credentials or namespace imported. Original code redistribution permission/license must be checked before any direct reuse. No real-name attribution in FS. Do not merge into production until the v0.7.x gate and approved v0.8 sequencing permit.
+
+## Evidence and parity
+| Original behaviour | FS reuse / implementation plan |
+|---|---|
+| War prepared opponents, up to five, continuous manual next target | Existing fsPersonalQueue, fsNativePlanSelection, fsSharedWarDecision; candidate consumes ordered, verified eligible rows; no separate war ranking or polls |
+| Chain, respect, mugging and overseas discovery | New mode-specific provider adapters using permitted visible/native and shared evidence; not implemented here; preserve source ordering and validate defaults with owner |
+| Own/allied exclusions and target availability | Shared authorization, relationship/status/location, reservation and exclusion adapters; fail closed in candidate |
+| Previous combat results, avoid losses | fsPersonalAttackRows/fsPersonalFightSummary and account-scoped history; no inference from page navigation |
+| Chain urgency | fsNativeChainAdvice and existing chain bar, not duplicate timer |
+| Medical cooldown, travel / pre-med-out preparation | Existing medical readiness and shared stock; future advisory adapter, actual perks/capacity and uncertainty; no item use. Candidate currently only queues confirmed available targets; upcoming/preparation separate later |
+| Retaliation and orders | Existing FS/CoreStaxx order and alert services; candidate checks war order and retaliation expiry; priority/order routing adapter still required |
+| Shared power, persistent overlay, per-mode settings | FS module preference policy, context manager, resource scope, shared UI workspace; no legacy hub import; future compact collapsible mobile-safe panel |
+| Source diagnostics, request limits, history | Shared scheduling/cache/error UI; candidate is synchronous and has no requests, timers, storage, navigation or DOM |
+| Mug results | Distinguish confirmed wins, actual known mug amount and unknown; no cash prediction guarantee; results adapter future |
+
+## Boundary
+`plan.cjs` is a pure, disconnected data contract prototype. It does not query Torn, open attack pages, issue reservations or interpret raw API responses. No registration under src: current source catalog accepts only canonical registered generated sources. The candidate stays under development until v0.8 manifest and adapters are ready. Default disabled; permission proof mandatory. All timestamps are milliseconds, FF is player-relative, limits are injected from shared freshness policy (no live TTL chosen), IDs are positive safe integers, unknown fields fail closed. Row order is the already-authorized provider's order, including any leadership priority; this candidate does not invent assignments. Reservations require authoritative explicit unblocked evidence; integration may need a defined not-applicable policy where supported. Queue size 1–5. Personal history requires matching actor and target and confirmed result. A verified prior win softens hard-target warning but never overrides configured FF range. No live gameplay or feature flag changes.
+
+## Integration sequence
+1. Confirm policy/permissions, rules, and exact mode defaults and upstream parity (including source licensing if copying).
+2. Map current shared services into a normalized adapter contract; use one scheduler, no independent API keys or polling. Account switch cancels old evidence; history remains private. Verify actual permissions, consent and source provenance.
+3. Add contextual persistent compact UI and module preference lifecycle; manual attack links only, manual finishing actions; show unavailable/stale/error state; no competing war engine. No automatic gameplay.
+4. Add mode-specific discovery/ranking, actual fight outcome reconciliation, medical reserves, retaliation/order routing, upcoming preparation and optional shared reservations via CoreStaxx. Recheck availability before recommendation; server enforces atomic claims where enabled.
+5. Register canonical module at v0.8, deterministic bundle, exact-head regression, browser + physical PDA verification, author trial, rollback. Credit erebos_styx discreetly in UI/release notes; verify profile ID before linking.
+
+Tests: `node --test tests/attack-assistant-preparation.test.cjs`. Fixture-only, not integration or device evidence. No production version bump or installer modification.
