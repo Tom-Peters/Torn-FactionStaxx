@@ -1,0 +1,26 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {renderCasinoRuntimeSource}=require('./casino-runtime-source.cjs');
+const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
+test('canonical Casino runtime is generated from tested components and matches the installed region',()=>{
+ const source=renderCasinoRuntimeSource(read),bundle=read('FactionStaxx.user.js');
+ assert.equal(source,read('src/features/casino/casino-runtime.js'));
+ assert.ok(bundle.includes('// BEGIN CASINO RUNTIME\n'+source.slice(0,-1)+'\n// END CASINO RUNTIME'));
+ assert.equal((bundle.match(/function fsCreateCasinoRuntime\(/g)||[]).length,1);
+ assert.throws(()=>renderCasinoRuntimeSource(p=>p.endsWith('casino-private-client-transport.cjs')?read(p).replace('const plain=','const altered='):read(p)));
+});
+test('native factories remain disabled even when caller supplies simulated positive admission',async()=>{
+ const unexpected=()=>{throw Error('Unexpected live work');};
+ const api=vm.runInNewContext(renderCasinoRuntimeSource(read)+'\n({enabled:fsCasinoRuntimeEnabled,create:fsCreateCasinoRuntime})',{URL,fetch:unexpected,localStorage:{getItem:unexpected,setItem:unexpected}});
+ assert.equal(api.enabled(),false);
+ const state={casinoEnabled:true,foreground:true,connectionConsent:true,settingsAdmitted:true,settingsConsent:true,
+ identity:{id:123,member:true},verified:{id:123,permissions:['personal']},session:{id:123,token:'a'.repeat(64),expires:2000},
+ casinoGrant:{owner:123,allowed:true,expiresAt:1900},connectionEpoch:1,admissionEpoch:1,consentEpoch:1,settingsConsentEpoch:1};
+ const f=api.create(),deps={readState:()=>state,now:()=>1000};
+ const client=f.createTransport({...deps,request:unexpected});
+ assert.equal((await client.load()).status,'UNAVAILABLE');
+ const nav=f.createNavigation({...deps,readRegistry:()=>({get:()=>({id:'feature.casino',version:'0.1.0'})}),mountDashboard:unexpected,mountSettings:unexpected});
+ assert.equal(nav.model().available,false);assert.equal(nav.model().entries.length,0);
+ assert.equal(nav.transition({key:'@casino'},{}).status,'UNAVAILABLE');
+ client.dispose();nav.dispose();
+});

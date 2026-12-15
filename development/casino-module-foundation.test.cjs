@@ -9,7 +9,7 @@ test('Casino candidate extends the actual native registry without modifying inst
  const next=prepareCasinoCatalog(manifests,sources,existing.appVersion,CORE_CONTRACT);
  assert.equal(next.sourceCount,existing.sourceCount);
  const entry=next.modules.find(m=>m.id==='feature.casino');
- assert.deepEqual(entry.sources,[candidateSource,'src/features/casino/casino-settings.js']);
+ assert.deepEqual(entry.sources,[candidateSource,'src/features/casino/casino-runtime.js','src/features/casino/casino-settings.js']);
  for(const dep of manifest.required)assert.ok(next.order.indexOf(dep.id)<next.order.indexOf(manifest.id));
  assert.ok(existing.modules.some(m=>m.id===manifest.id));
  assert.deepEqual(next,existing);

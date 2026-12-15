@@ -10,7 +10,8 @@
   "extensions": [],
   "sources": [
     "src/features/casino/casino-foundation.js",
-    "src/features/casino/casino-settings.js"
+    "src/features/casino/casino-settings.js",
+    "src/features/casino/casino-runtime.js"
   ],
   "required": [
     {

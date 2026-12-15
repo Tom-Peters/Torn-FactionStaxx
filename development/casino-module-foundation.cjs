@@ -14,7 +14,7 @@ const candidateSource='src/features/casino/casino-foundation.js';
 const manifest=Object.freeze({
  schemaVersion:1,id:'feature.casino',version:'0.1.0',appSeries:'0.7',coreContract:'1.0.0',
  stage:'source-only',loadingMode:'legacy-inline',capabilities:Object.freeze([]),extensions:Object.freeze([]),
- sources:Object.freeze([candidateSource,'src/features/casino/casino-settings.js']),
+ sources:Object.freeze([candidateSource,'src/features/casino/casino-runtime.js','src/features/casino/casino-settings.js']),
  required:Object.freeze(['core.registry','core.navigation','ui.workspace'].map(id=>Object.freeze({id,version:'0.1.0'}))),
  optional:Object.freeze([])
 });
