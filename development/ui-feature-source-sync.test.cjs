@@ -133,3 +133,5 @@ require('./module-preference-pilot-scope.test.cjs');
 require('./module-pilot-settings.test.cjs');
 
 require('./gym-summary-preference.test.cjs');
+
+require('./module-pilot-runtime.test.cjs');
