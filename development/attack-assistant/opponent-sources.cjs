@@ -4,9 +4,9 @@
 function projectOpponentSources({scope,now,limits,roster,policy,reservations,ff}={}){
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const out={diagnostics:[]};
- if(!id(scope?.actorId)||typeof scope.epoch!=='string'||!scope.epoch||!id(scope.warId)||!id(scope.opponentId)||!Number.isFinite(now))return out;
+ if(!id(scope?.actorId)||typeof scope.epoch!=='string'||!scope.epoch||!Number.isFinite(now))return out;
  const fresh=(at,age)=>Number.isFinite(at)&&Number.isFinite(age)&&age>0&&at>0&&at<=now&&now-at<age;
- const matches=(v,age)=>v?.verified===true&&v.actorId===scope.actorId&&v.epoch===scope.epoch&&v.warId===scope.warId&&fresh(v.at,age)&&v.rows instanceof Map;
+ const matches=(v,age)=>id(scope.warId)&&id(scope.opponentId)&&v?.verified===true&&v.actorId===scope.actorId&&v.epoch===scope.epoch&&v.warId===scope.warId&&fresh(v.at,age)&&v.rows instanceof Map;
  const meta=v=>({actorId:scope.actorId,epoch:scope.epoch,warId:scope.warId,verified:true,at:v.at});
  const rows=new Map(),claims=new Map();
  if(matches(roster,limits?.statusMs)&&roster.factionId===scope.opponentId&&['official-war-roster','core-war-roster'].includes(roster.source)&&matches(policy,limits?.relationshipMs)&&policy.opponentId===scope.opponentId&&policy.source==='verified-war-target-policy'){

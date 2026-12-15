@@ -1,7 +1,7 @@
 'use strict';
 // Existing FS helper-shape adapter, no direct shell access or network.
 function adaptExistingFS(input,helpers){
- const {now,identity,verified,session,scope,limits,warActive,warAdvice,localDecision,personalRows,observations,energy,location,chain,ff,combat}=input||{};
+ const {now,identity,verified,session,scope,limits,warActive,warAdvice,localDecision,personalRows,observations,energy,location,chain,ff,combat,retaliation}=input||{};
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const fresh=(at,age)=>Number.isFinite(now)&&Number.isFinite(at)&&Number.isFinite(age)&&age>0&&at<=now&&now-at<=age;
  const actorId=Number(identity?.id);
@@ -29,6 +29,7 @@ function adaptExistingFS(input,helpers){
   for(const [target,v] of ff.rows)if(id(target)&&target!==actorId&&Number.isFinite(v?.ff)&&v.ff>=1&&fresh(v.at,limits?.ffMs)&&(!Number.isFinite(v.updatedAt)||fresh(v.updatedAt,limits?.ffSourceMs)))rows.set(target,{ff:v.ff,at:v.at,updatedAt:v.updatedAt});
   result.ffCache={actorId,keyOwnerId:actorId,verified:true,rows};
  }
+ if(retaliation?.actorId===actorId&&retaliation.verified===true&&retaliation.source==='verified-faction-retaliation'&&fresh(retaliation.at,limits?.discoveryMs)&&Array.isArray(retaliation.rows))result.feeds.retaliation={actorId,verified:true,at:retaliation.at,complete:false,rows:retaliation.rows};
  const w=verified.war;
  if(typeof warActive!=='boolean'||!fresh(scope.warAt,limits?.orderMs)){result.diagnostics.push('WAR_PHASE_UNCONFIRMED');return result;}
  if(!warActive){result.war={active:false,at:scope.warAt};return result;}

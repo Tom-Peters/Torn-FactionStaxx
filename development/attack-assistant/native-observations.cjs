@@ -9,7 +9,7 @@ function projectNativeObservations(input,helpers){
  const admitted=(s,age)=>s?.actorId===actorId&&s.epoch===epoch&&s.verified===true&&fresh(s.at,age);
  const warId=verified.war?.warId,opponent=verified.war?.opponentId;
  const warActive=verified.war?.mode==='war'&&id(warId)&&id(opponent);
- if(fresh(verified.war?.observed,limits.orderMs)&&['war','peace','preparing','stacking','recovery'].includes(verified.war?.mode)){
+ if(fresh(verified.war?.observed,limits.orderMs)&&['war','peace','preparing','stacking','recovery'].includes(verified.war?.mode)&&(verified.war.mode!=='war'||warActive)){
   out.warActive=warActive;out.scope={...scope,warAt:verified.war.observed};
  }
  const e=sources.energy;
