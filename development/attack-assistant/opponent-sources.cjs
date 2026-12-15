@@ -19,7 +19,7 @@ function projectOpponentSources({scope,now,limits,roster,policy,reservations,ff}
   }
   out.enemies={...meta(roster),rows};
  }else out.diagnostics.push('OPPONENT_EVIDENCE_UNAVAILABLE');
- if(matches(reservations,limits?.reservationMs)&&reservations.source==='verified-personal-reservations'&&reservations.ownerId===scope.actorId){
+ if(matches(reservations,limits?.reservationMs)&&reservations.source==='verified-personal-reservations'&&reservations.ownerId===scope.actorId&&reservations.opponentId===scope.opponentId){
   for(const [target,r] of reservations.rows){
    if(!id(target)||target===scope.actorId||typeof r?.blocked!=='boolean'||!fresh(r.at,limits.reservationMs)||r.at>reservations.at)continue;
    // A claim expiry does not prove a reservation has cleared.
