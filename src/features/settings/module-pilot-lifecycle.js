@@ -5,6 +5,81 @@ function fsModulePilotApprovedPlayer(){return null;}
 // server grant, consent integration and operational pilot acceptance.
 function fsModulePilotTransportEnabled(){return false;}
 let fsModulePilotTransportOwner=null,fsModulePilotTransportListeners=false;
+// The coordinated owner has its own explicit, memory-only consent epoch.
+// Do not infer preference consent from stored values or a server grant.
+let fsModulePilotCoordinatedConsent=null,fsModulePilotConsentEpoch=0;
+let fsModulePilotCoordinatedView=null,fsModulePilotCoordinatedBinding=null;
+function fsModulePilotConsentState(){
+ const c=fsModulePilotCoordinatedConsent;
+ return {preferenceConsent:!!c&&c.id===identity?.id&&c.auth===session?.token&&c.epoch===connectionEpoch,consentEpoch:fsModulePilotConsentEpoch};
+}
+function fsModulePilotClearCoordinatedConsent(){
+ if(fsModulePilotCoordinatedConsent){fsModulePilotCoordinatedConsent=null;fsModulePilotConsentEpoch++;}
+}
+function fsModulePilotDropCoordinatedView(detach=true){
+ const view=fsModulePilotCoordinatedView;fsModulePilotCoordinatedView=null;
+ if(!view)return;
+ try{if(detach)fsModulePilotCoordinatedBinding?.detach();}finally{view.root.remove();}
+}
+function fsModulePilotCoordinatedId(){
+ if(!fsModulePilotTransportEnabled())return null;
+ const id=fsModulePilotEligiblePlayer();
+ return id!==null&&fsModulePilotTransportOwner?.lifecycle.approvedPlayer()===id?id:null;
+}
+function fsModulePilotCoordinatedChanged(){
+ // Called by the resource owner on preference changes and synchronous abort.
+ // Do not create a replacement during retirement.
+ if(fsModulePilotCoordinatedId()===null){
+  fsModulePilotClearCoordinatedConsent();fsModulePilotCoordinatedBinding=null;
+  fsModulePilotDropCoordinatedView(false);
+ }
+ fsNotifySharedGymSummary();paintStatusBar();
+}
+function fsSyncCoordinatedPilotSettings(){
+ const owner=fsModulePilotTransportOwner,id=fsModulePilotCoordinatedId();
+ if(id===null||(!fsModulePilotConsentState().preferenceConsent&&fsModulePilotCoordinatedConsent)){
+  fsModulePilotClearCoordinatedConsent();fsModulePilotCoordinatedBinding=null;
+  fsModulePilotDropCoordinatedView(false);
+  return;
+ }
+ const visible=!identityBox.hidden&&identityBox.dataset.fsSettingsCategory==='appearance';
+ if(!visible){fsModulePilotDropCoordinatedView();return;}
+ const previous=fsModulePilotCoordinatedView;
+ if(previous&&(previous.owner!==owner||previous.id!==id||previous.auth!==session.token||previous.epoch!==connectionEpoch))fsModulePilotDropCoordinatedView();
+ let view=fsModulePilotCoordinatedView;
+ if(!view){
+  const root=make('section',null,fsDisplaySettings,'fs-module-pilot');
+  const opt=fsDsSwitch(root,{label:'Sync module preferences',hint:'Optional pilot. Consent is limited to the current verified admission.',checked:fsModulePilotConsentState().preferenceConsent});
+  const host=make('div',null,root);
+  const status=make('p','',root,'sx-caption');status.setAttribute?.('role','status');
+  view={root,opt,host,status,owner,id,auth:session.token,epoch:connectionEpoch};
+  fsModulePilotCoordinatedView=view;
+  opt.onchange=()=>{
+   if(fsModulePilotCoordinatedView!==view||fsModulePilotCoordinatedId()!==view.id||fsModulePilotTransportOwner!==view.owner||session?.token!==view.auth||connectionEpoch!==view.epoch)return;
+   if(opt.checked!==true){
+    fsModulePilotClearCoordinatedConsent();
+    fsModulePilotTransportTransition();
+    return;
+   }
+   if(!fsModulePilotConsentState().preferenceConsent){
+    fsModulePilotCoordinatedConsent={id:view.id,auth:view.auth,epoch:view.epoch};
+    fsModulePilotConsentEpoch++;
+   }
+   fsSyncCoordinatedPilotSettings();
+  };
+ }
+ if(!fsModulePilotConsentState().preferenceConsent)return;
+ try{
+  const binding=owner.integration.attach(view.host);
+  if(!binding)throw Error('Module integration unavailable');
+  fsModulePilotCoordinatedBinding=binding;
+  void binding.refresh().then(result=>{
+   if(fsModulePilotCoordinatedView===view&&fsModulePilotCoordinatedBinding===binding)view.status.textContent=['APPLIED','IDLE','UNAVAILABLE'].includes(result.status)?'':'Module integration unavailable ('+result.status+').';
+  },()=>{if(fsModulePilotCoordinatedView===view)view.status.textContent='Module integration unavailable.';});
+ }catch{
+  fsModulePilotClearCoordinatedConsent();fsModulePilotTransportTransition();
+ }
+}
 // Page-lifetime observers are installed only for a future enabled pilot.
 // No saved grants or consent replay; storage changes only revoke authority.
 function fsModulePilotInstallTransportListeners(){
@@ -16,7 +91,7 @@ function fsModulePilotInstallTransportListeners(){
  };
  const revoke=()=>fsModulePilotTransportTransition();
  const check=()=>{
-  try{fsModulePilotTransportOwner?.lifecycle.approvedPlayer();}catch{revoke();}
+  try{fsModulePilotTransportOwner?.lifecycle.approvedPlayer();if(fsModulePilotCoordinatedView)fsSyncCoordinatedPilotSettings();}catch{revoke();}
  };
  const storage=event=>{
   try{
@@ -42,8 +117,11 @@ function fsModulePilotInstallTransportListeners(){
  }
 }
 function fsModulePilotTransportTransition(){
+ fsModulePilotClearCoordinatedConsent();
  if(!fsModulePilotTransportOwner)return;
  try{fsModulePilotTransportOwner.lifecycle.transition();}catch{/* never disrupt existing access */}
+ fsModulePilotCoordinatedBinding=null;
+ try{fsModulePilotDropCoordinatedView(false);}catch{/* preserve existing access */}
 }
 function fsModulePilotTransportBegin(route,method,auth){
  if(!fsModulePilotTransportEnabled()||route!=='me'||method!=='GET')return null;
@@ -52,13 +130,13 @@ function fsModulePilotTransportBegin(route,method,auth){
   if(!fsModulePilotInstallTransportListeners())return null;
   if(!fsModulePilotTransportOwner){
    fsModulePilotTransportOwner=fsCreateSharedModuleFactories().createCoordinated({
-    readState:()=>({identity,verified,session,connectionEpoch,connectionConsent:!!identity?.id&&consentFor(identity.id),preferenceConsent:false,consentEpoch:0}),
+    readState:()=>({identity,verified,session,connectionEpoch,connectionConsent:!!identity?.id&&consentFor(identity.id),...fsModulePilotConsentState()}),
     request:v3Request,now:Date.now,elapsedNow:()=>performance.now(),
     setTimer:(fn,delay)=>setTimeout(fn,delay),clearTimer:handle=>clearTimeout(handle),
     platform:{window,document},resolveHost:()=>fsCreateSharedModuleFactories().resolveTrainingHost({platform:{window,document},resolveAnchor:statusBarAnchor}),
     isGymForeground:()=>!document.hidden&&document.hasFocus()&&location.pathname==='/gym.php'&&statusBarAllowed()&&['training','peace'].includes(verified?.war?.phase)&&!warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now()),
     readSummary:(...args)=>fsReadSharedGymSummary(...args),subscribeSummary:fn=>fsSubscribeSharedGymSummary(fn),
-    bindGymSummary:reader=>fsBindGymSummaryPreference(reader),onPreferenceChange:()=>{fsNotifySharedGymSummary();paintStatusBar();}
+    bindGymSummary:reader=>fsBindGymSummaryPreference(reader),onPreferenceChange:fsModulePilotCoordinatedChanged
    });
   }
   const owner=fsModulePilotTransportOwner,ticket=owner.lifecycle.beginDispatch(route,method,auth);
@@ -137,6 +215,7 @@ function fsDisposeModulePilotInstance(){
  if(instance){instance.optedIn=false;fsModulePilotGeneration++;instance.unbind?.();}
 }
 function fsSyncModulePilotSettings(){
+ if(fsModulePilotTransportEnabled()){fsSyncCoordinatedPilotSettings();return;}
  const id=fsModulePilotEligiblePlayer();
  if(fsModulePilotInstance&&(id!==fsModulePilotInstance.id||connectionEpoch!==fsModulePilotInstance.connectionEpoch||session?.token!==fsModulePilotInstance.auth))fsDisposeModulePilotInstance();
  fsSyncModulePilotIntegration();
