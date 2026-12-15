@@ -1148,17 +1148,17 @@ function fsDsInstall(){
 #factionstaxx-root[data-open=true] .sx-panel #fs-account-settings [data-fs-ui=switch-row]>input[type=checkbox][role=switch]:disabled {opacity:.5;cursor:not-allowed}
 /* Native contextual Training card: only the owned module, never Torn controls. */
 [data-fs-module="training.gym-context"] {
- box-sizing:border-box;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));
+ box-sizing:border-box;display:flex;flex-wrap:wrap;
  gap:8px;width:100%;max-width:100%;min-width:0;clear:both;margin:8px 0;padding:12px;
  border:1px solid var(--fs-ds-border);border-radius:12px;background:var(--fs-ds-surface);color:var(--fs-ds-text);
  font:400 14px/1.4 system-ui,sans-serif;text-align:left;
 }
 [data-fs-module="training.gym-context"][hidden] {display:none!important}
 [data-fs-module="training.gym-context"]>[data-fs-part=heading] {
- grid-column:1/-1;min-width:0;margin:0;padding:0;color:var(--fs-ds-accent);font:700 15px/1.35 system-ui,sans-serif;
+ flex:0 0 100%;min-width:0;margin:0;padding:0;color:var(--fs-ds-accent);font:700 15px/1.35 system-ui,sans-serif;
 }
 [data-fs-module="training.gym-context"]>[data-fs-part=metric] {
- box-sizing:border-box;min-width:0;margin:0;padding:9px 10px;border:1px solid var(--fs-ds-border);
+ box-sizing:border-box;flex:1 1 180px;min-width:0;margin:0;padding:9px 10px;border:1px solid var(--fs-ds-border);
  border-radius:var(--fs-ds-control-radius);background:var(--fs-ds-raised);color:var(--fs-ds-text);
  font:600 14px/1.4 system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;
 }
