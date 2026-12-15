@@ -1,0 +1,43 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {createNativeEvidenceBuffer}=require('../development/attack-assistant/native-evidence-buffer.cjs');
+function fixture(){
+ const s={actorId:1,epoch:'1',pageToken:'p1',auth:'fixture',warId:5,foreground:true,now:2000000000000};
+ const b=createNativeEvidenceBuffer({current:()=>s});
+ const energy=(ticket,at,current)=>b.record('energy',ticket,{at,source:'native-energy',value:{current}});
+ return {s,b,energy};
+}
+test('only captured original observation is admitted; snapshot is detached',()=>{
+ const {s,b,energy}=fixture(),ticket=b.capture();const at=s.now;
+ assert.deepEqual(Object.keys(ticket),[]);assert.equal(energy({},at,25),false);
+ assert.equal(energy(ticket,at,25),true);s.now+=100;
+ const value=b.snapshot();assert.equal(value.energy.at,at);assert.equal(value.energy.value.current,25);
+ value.energy.value.current=999;assert.equal(b.snapshot().energy.value.current,25);
+ assert.equal(JSON.stringify(b.snapshot()).includes('fixture'),false);
+});
+test('late and equal timestamp completions cannot replace newer evidence',()=>{
+ const {s,b,energy}=fixture(),old=b.capture();s.now+=100;const newer=b.capture();
+ assert.equal(energy(newer,s.now,50),true);
+ assert.equal(energy(old,s.now-50,25),false);assert.equal(energy(old,s.now,75),false);
+ assert.equal(b.snapshot().energy.value.current,50);
+});
+test('all authority and page changes retire captured responses and evidence',()=>{
+ for(const [key,value] of [['actorId',2],['epoch','2'],['pageToken','p2'],['auth','other'],['warId',6],['foreground',false]]){
+  const {s,b,energy}=fixture(),ticket=b.capture();assert.equal(energy(ticket,s.now,25),true);
+  s[key]=value;assert.deepEqual(b.snapshot(),{});s[key]=key==='actorId'?1:key==='epoch'?'1':key==='pageToken'?'p1':key==='auth'?'fixture':key==='warId'?5:true;
+  assert.equal(energy(ticket,s.now,50),false);assert.deepEqual(b.snapshot(),{});
+ }
+});
+test('explicit transition and close invalidate pending tickets even with identical scope',()=>{
+ const {s,b,energy}=fixture(),old=b.capture();b.transition();assert.equal(energy(old,s.now,25),false);
+ const next=b.capture();assert.equal(energy(next,s.now,25),true);b.close();
+ assert.equal(b.capture(),null);assert.equal(energy(next,s.now,50),false);assert.deepEqual(b.snapshot(),{});
+});
+test('chain and history retain original timestamps and no fabricated coverage',()=>{
+ const {s,b}=fixture(),ticket=b.capture(),at=s.now;
+ assert.equal(b.record('chain',ticket,{at,value:{count:50,cooldown:0,timeout:60}}),true);
+ assert.equal(b.record('history',ticket,{at,body:{attacks:[{id:7,attacker_id:1,defender_id:2,ended:1999999999,result:'Lost'}]}}),true);
+ s.now+=1000;const snapshot=b.snapshot();assert.equal(snapshot.chain.at,at);assert.equal(snapshot.chain.value.remaining,60);
+ assert.equal(snapshot.history.complete,false);assert.equal(snapshot.history.records.length,1);
+ assert.equal(b.record('unknown',ticket,{at}),false);
+});
