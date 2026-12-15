@@ -230,6 +230,46 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await visual.locator('#factionstaxx-status-host .fs-combat-controls button[aria-pressed=false]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(36, 35, 43)');
     assert.equal(await visual.locator('#factionstaxx-status-host .fs-war-comp-rank').evaluate(n=>getComputedStyle(n).color),'rgb(255, 224, 138)');
     assert(await visual.locator('.sx-panel').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Horizontal panel overflow at '+width);
+    // Exercise the actual generated Training adapter with its exact canonical CSS.
+    const integration=src.split('// BEGIN CORE INTEGRATION ENGINE RUNTIME\n')[1]?.split('\n// END CORE INTEGRATION ENGINE RUNTIME')[0];
+    const designCss=src.match(/function fsDsInstall\(\)\{[\s\S]*?skin\.textContent=\x60([\s\S]*?)\x60;/)?.[1];
+    assert(integration&&designCss,'Missing generated Training runtime or design stylesheet');
+    await visual.addStyleTag({content:designCss});
+    await visual.addScriptTag({content:integration});
+    await visual.evaluate(()=>{
+     const host=document.createElement('main');host.id='fs-training-visual-fixture';
+     host.style.cssText='width:100%;padding:8px;box-sizing:border-box';
+     const native=document.createElement('button');native.id='fs-native-train-fixture';native.textContent='Native Train';
+     host.append(native);document.body.append(host);
+     let permitted=true,summary={gymName:'Example long gym name '.repeat(4),energyCost:10,availableTrains:15};
+     const cleanups=[];let notify;
+     const registration=fsCreateIntegrationFactories().createTrainingRegistration({
+      isAdmitted:()=>permitted,readPreference:()=>true,isGymForeground:()=>true,resolveHost:()=>host,
+      readSummary:()=>summary,subscribeSummary:fn=>{notify=fn;return ()=>{notify=null;};}
+     });
+     registration.adapters[0].activate({guard:fn=>fn,own:fn=>cleanups.push(fn)});
+     window.fsTrainingVisualFixture={
+      set:value=>{summary=value;notify();},
+      deny:()=>{permitted=false;notify();},
+      close:()=>{for(const fn of cleanups.reverse())fn();}
+     };
+    });
+    const training=visual.locator('[data-fs-module="training.gym-context"]');
+    assert.equal(await training.count(),1);
+    assert.equal(await training.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(25, 25, 31)');
+    assert.equal(await training.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<420?1:2);
+    assert(await training.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Training card overflow at '+width);
+    const trains=training.locator('[data-fs-part=metric]').last();
+    assert.equal(await trains.textContent(),'15 available trains');
+    assert.equal(await trains.getAttribute('data-state'),'ready');
+    await visual.evaluate(()=>window.fsTrainingVisualFixture.set({gymName:'Gym',energyCost:10,availableTrains:0}));
+    assert.equal(await trains.getAttribute('data-state'),'zero');assert.equal(await trains.textContent(),'0 available trains');
+    await visual.evaluate(()=>window.fsTrainingVisualFixture.set(null));
+    assert.equal(await trains.getAttribute('data-state'),'unavailable');assert.equal(await trains.textContent(),'Available trains not yet verified');
+    await visual.evaluate(()=>window.fsTrainingVisualFixture.deny());
+    assert.equal(await training.isVisible(),false);assert.equal(await trains.textContent(),'');
+    await visual.evaluate(()=>window.fsTrainingVisualFixture.close());
+    assert.equal(await training.count(),0);assert.equal(await visual.locator('#fs-native-train-fixture').textContent(),'Native Train');
     console.log('PASS exact userscript disconnected boot and representative UI at '+width+'px');
    }finally{await context.close();}
   }
