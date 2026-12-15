@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.111
+// @version      0.7.112
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.112: Extract Settings panel lifecycle and section containers without behavior changes.
 // Release 0.7.111: Extract privacy and sharing settings without behavior changes.
 // Release 0.7.110: Extract cache manager settings without behavior changes.
 // Release 0.7.109: Extract Discord settings without behavior changes.
@@ -160,7 +161,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.111';
+const fsVersion='0.7.112';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1521,12 +1522,14 @@ function setCircleExpanded(value){
  expandCircle.setAttribute('aria-label',enabled?'Restore faction panel':'Expand faction panel');
  expandCircle.setAttribute('aria-pressed',String(enabled));
 }
+// BEGIN SETTINGS PANEL LIFECYCLE
 const identityBox=make('section',null,panel,'fs-account');identityBox.id='fs-account-settings';identityBox.hidden=true;
 const accountHead=make('div',null,identityBox,'sx-row fs-settings-head');const accountTitle=make('strong','Settings',accountHead);make('small','v'+fsVersion,accountHead,'sx-caption');accountTitle.id='fs-account-title';identityBox.setAttribute('aria-labelledby',accountTitle.id);
 const accountDone=button('Done',accountHead,()=>{if(fsUiRoute?.key==='@settings'&&fsUiAllowed('@settings')){if(fsUiStack.length)fsUiBack();else void fsUiGo({key:'@home'},true);}else showAccountSettings(false);});
 head.after(identityBox);
 const reliabilityNotice=make('p','',null,'fs-reliability-notice');reliabilityNotice.hidden=true;reliabilityNotice.setAttribute('role','status');identityBox.after(reliabilityNotice);
 function showAccountSettings(show){const opening=show&&identityBox.hidden;identityBox.hidden=!show;if(opening)fsSettingsSelect('account');settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
+// END SETTINGS PANEL LIFECYCLE
 // BEGIN SETTINGS CONNECTION STATUS
 function updateConnectionStatus(){
  const live=!!(verified&&session?.expires>Date.now()&&identity?.id===verified.id);
@@ -1538,9 +1541,11 @@ function updateConnectionStatus(){
  settingsButton.dataset.attention=String(!live&&state!=='pending');
 }
 // END SETTINGS CONNECTION STATUS
+// BEGIN SETTINGS SECTION CONTAINERS
 const identityNote=make('p','Your identity is checked directly with Torn first.',identityBox,'sx-caption');
 const connectionSection=make('div',null,identityBox,'fs-settings-section');make('h3','Connection',connectionSection);connectionSection.append(identityNote);const identityActions=make('div',null,connectionSection,'sx-tabs');const sharingSection=make('div',null,identityBox,'fs-settings-section');make('h3','Data sharing',sharingSection);const sharingControls=make('div',null,sharingSection,'fs-sharing-controls');sharingControls.setAttribute('role','group');sharingControls.setAttribute('aria-label','Data sharing controls');
 make('p','Successful FactionStaxx connections are recorded for the daily leadership-only Discord adoption report, independently of optional resource and activity sharing. The report shows only confirmed connection counts and members whose connection has not yet been confirmed.',connectionSection,'sx-caption');
+// END SETTINGS SECTION CONTAINERS
 // BEGIN SETTINGS KEY FORM
 // PDA injects its own key; desktop userscript managers keep a separate local key.
 const injectedPdaKey='###PDA-APIKEY###',browserKeySlot='factionstaxx-browser-api-key-v1';
