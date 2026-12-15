@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.118
+// @version      0.7.119
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.119: Extract notification access, header bell and inbox without behavior changes.
 // Release 0.7.118: Extract Action Centre evidence, request coordination and renderer without behavior changes.
 // Release 0.7.117: Extract dashboard phase state, Command Centre renderer and briefing without behavior changes.
 // Release 0.7.116: Extract authorised workspace discovery and search without behavior changes.
@@ -167,7 +168,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.118';
+const fsVersion='0.7.119';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -7911,6 +7912,7 @@ function fsUiName(r,now=Date.now()){
  return r.id!=null&&['reports','circle_development','case_management','circle_member'].includes(r.key)?label+' / #'+r.id:label;
 }
 // END CORE NAVIGATION SEARCH RECORDS
+// BEGIN NOTIFICATIONS ACCESS AND BELL
 // Use existing authenticated member session and inbox; do not revive retired routes.
 function fsNotificationsAllowed(){return !!(identity?.member&&verified?.id===identity.id&&session?.token&&session.expires>Date.now()&&verified.permissions?.includes('inbox'));}
 function fsPaintNotificationBell(){
@@ -7920,6 +7922,8 @@ function fsPaintNotificationBell(){
  fsNotificationBell.textContent='\ud83d\udd14'+(count>0?' '+(count>99?'99+':count):'');
  fsNotificationBell.title=label;fsNotificationBell.setAttribute('aria-label',label);
 }
+// END NOTIFICATIONS ACCESS AND BELL
+// BEGIN NOTIFICATIONS INBOX
 async function fsOpenNotifications(){
  if(!fsNotificationsAllowed())return;
  open(true);if(!fsUiValid()||!fsNotificationsAllowed()||featureHost.hidden)return;
@@ -7957,6 +7961,7 @@ async function fsOpenNotifications(){
  };
  await render();
 }
+// END NOTIFICATIONS INBOX
 function fsUiOpenOverlay(title){const previous=fsUiOverlay?fsUiOverlayReturn:document.activeElement;fsUiCloseOverlay(false);fsUiOverlayReturn=previous;const o=make('section',null,featureTabs,'fs-ui-overlay sx-card');fsUiOverlay=o;o.setAttribute('role','region');o.setAttribute('aria-label',title);const h=make('div',null,o,'sx-row fs-ui-overlay-head');const heading=make('strong',title,h);heading.setAttribute('role','heading');heading.setAttribute('aria-level','2');const close=button('Close',h,()=>fsUiCloseOverlay());close.focus({preventScroll:true});return o;}
 
 function fsUiStatus(parent,state,title,detail,retry=null){
