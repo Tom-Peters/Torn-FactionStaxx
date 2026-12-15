@@ -131,3 +131,36 @@ test('roster row ages survive refresh and malformed timestamps never become fres
  assert.equal(out.get(2).placeObservedAt,at-90000);
  assert.equal(out.get(6).observedAt,at);
 });
+
+function reservationBody(at,blocked){
+ return {asOf:at,phase:{mode:'war',warId:5,opponentId:9},roster:{rosterFresh:true,planAvailable:true,rows:[{id:2,reservation:blocked,assignmentRole:'primary'}]}};
+}
+test('delayed older dispatch cannot reopen a newly reserved target even with a later envelope',()=>{
+ const {s,b}=fixture(),old=b.capture();s.now++;const next=b.capture();
+ const record=(ticket,blocked)=>b.record('reservations',ticket,{at:s.now,body:reservationBody(s.now,blocked),opponentId:9});
+ assert.equal(record(next,true),true);s.now++;
+ assert.equal(record(old,false),false);
+ assert.equal(b.snapshot().reservations.rows.get(2).blocked,true);
+});
+test('conflicting equal-time reservation evidence withdraws eligibility until a newer observation',()=>{
+ const {s,b}=fixture();
+ const record=(blocked)=>b.record('reservations',b.capture(),{at:s.now,body:reservationBody(s.now,blocked),opponentId:9});
+ assert.equal(record(false),true);
+ assert.equal(record(false),false);
+ assert.equal(record(true),true);
+ assert.equal(b.snapshot().reservations.rows.size,0);
+ assert.equal(record(false),true);
+ assert.equal(b.snapshot().reservations.rows.size,0);
+ s.now++;
+ assert.equal(record(false),true);
+ assert.equal(b.snapshot().reservations.rows.get(2).blocked,false);
+});
+test('dispatch ordering is independent per evidence kind and is reset on authority transition',()=>{
+ const {s,b,energy}=fixture(),first=b.capture(),second=b.capture();
+ assert.equal(b.record('reservations',second,{at:s.now,body:reservationBody(s.now,true),opponentId:9}),true);
+ assert.equal(energy(first,s.now,25),true);
+ b.transition();
+ assert.equal(energy(first,s.now,50),false);
+ assert.equal(energy(b.capture(),s.now,75),true);
+ assert.equal(b.snapshot().energy.value.current,75);
+});
