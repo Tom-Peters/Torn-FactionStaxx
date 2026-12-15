@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.150
+// @version      0.7.151
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -172,7 +172,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.150';
+const fsVersion='0.7.151';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 // BEGIN CORE INTEGRATION ENGINE RUNTIME
@@ -2753,12 +2753,172 @@ function createCasinoCoreTransport({readState,request,now=Date.now}={}){
  return Object.freeze({request:send,invalidate(){generation++;},dispose(){closed=true;generation++;}});
 }
 return createCasinoCoreTransport;})();
+ const rrHistory=(()=>{
+const exact=(v,keys)=>v!==null&&typeof v==='object'&&[Object.prototype,null].includes(Object.getPrototypeOf(v))&&Reflect.ownKeys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+const count=n=>Number.isSafeInteger(n)&&n>=0;
+const time=n=>count(n)&&n>0&&n<=253402300799;
+const fail=()=>{throw Error('Invalid RR historical report');};
+const queryKeys=['from','to','groupBy','inactivitySeconds'];
+function normalizeQuery(q,now){
+ if(!exact(q,queryKeys)||!time(q.from)||!time(q.to)||q.from>q.to||q.to-q.from+1>366*86400||q.to>Math.floor(now/1000)||
+ !['day','month'].includes(q.groupBy)||!count(q.inactivitySeconds)||q.inactivitySeconds<60||q.inactivitySeconds>86400)fail();
+ return Object.freeze({from:q.from,to:q.to,groupBy:q.groupBy,inactivitySeconds:q.inactivitySeconds});
+}
+function readRrReport(value,owner,generation,query){
+ if(!exact(value,['version','owner','generation','query','report'])||value.version!==1||value.owner!==owner||value.generation!==generation||
+ !exact(value.query,queryKeys)||!queryKeys.every(k=>value.query[k]===query[k]))fail();
+ const r=value.report,c=r?.coverage;
+ if(!exact(r,['scope','financialCoverageVerified','coverage','calendar','sessions'])||r.scope!=='rr-settled-outcomes-v1'||r.financialCoverageVerified!==false||
+ !exact(c,['from','to','coveredSeconds','totalSeconds','state','gaps'])||c.from!==query.from||c.to!==query.to||
+ !Array.isArray(c.gaps)||c.gaps.length>513||!Array.isArray(r.calendar)||r.calendar.length>367||!Array.isArray(r.sessions)||r.sessions.length>2000)fail();
+ let last=query.from-2;
+ const gaps=c.gaps.map(g=>{
+  if(!exact(g,['from','to'])||!time(g.from)||!time(g.to)||g.from<query.from||g.to>query.to||g.to<g.from||g.from<=last+1)fail();
+  last=g.to;return Object.freeze({from:g.from,to:g.to});
+ });
+ const covered=(from,to)=>to-from+1-gaps.reduce((n,g)=>n+Math.max(0,Math.min(to,g.to)-Math.max(from,g.from)+1),0);
+ const coverageState=(n,total)=>n===total?'verified':n===0?'missing':'partial';
+ const total=query.to-query.from+1,known=covered(query.from,query.to);
+ if(c.totalSeconds!==total||c.coveredSeconds!==known||c.state!==coverageState(known,total))fail();
+ const counts=v=>count(v.wins)&&count(v.losses)&&count(v.observed)&&v.observed===v.wins+v.losses&&v.observed<=2000;
+ let start=query.from,wins=0,losses=0;
+ const calendar=r.calendar.map(b=>{
+  const date=new Date(start*1000),period=date.toISOString().slice(0,query.groupBy==='day'?10:7);
+  let next;if(query.groupBy==='day')next=(Math.floor(start/86400)+1)*86400;
+  else{date.setUTCDate(1);date.setUTCHours(0,0,0,0);date.setUTCMonth(date.getUTCMonth()+1);next=date.getTime()/1000;}
+  const end=Math.min(query.to,next-1),seconds=end-start+1,n=covered(start,end),state=coverageState(n,seconds);
+  if(start>query.to||!exact(b,['period','from','to','coverage','coveredSeconds','totalSeconds','observed','wins','losses','count'])||
+   b.period!==period||b.from!==start||b.to!==end||b.totalSeconds!==seconds||b.coveredSeconds!==n||b.coverage!==state||!counts(b)||b.count!==(state==='verified'?b.observed:null))fail();
+  start=end+1;wins+=b.wins;losses+=b.losses;return Object.freeze({...b});
+ });
+ if(start!==query.to+1||wins+losses>2000)fail();
+ let prior=0,sw=0,sl=0;
+ const sessions=r.sessions.map(s=>{
+  if(!exact(s,['first','last','observed','wins','losses','observedSpanSeconds','complete','kind'])||!time(s.first)||!time(s.last)||s.first<query.from||s.last>query.to||s.last<s.first||s.first<prior||
+  !counts(s)||s.observed===0||s.observedSpanSeconds!==s.last-s.first||s.kind!=='derived-observation-cluster')fail();
+  const left=s.first-query.inactivitySeconds,right=s.last+query.inactivitySeconds;
+  const complete=left>=query.from&&right<=query.to&&covered(left,right)===right-left+1;
+  if(s.complete!==complete)fail();
+  prior=s.last;sw+=s.wins;sl+=s.losses;return Object.freeze({...s});
+ });
+ if(sw!==wins||sl!==losses)fail();
+ return Object.freeze({version:1,owner,generation,query,report:Object.freeze({scope:r.scope,financialCoverageVerified:false,
+ coverage:Object.freeze({from:c.from,to:c.to,coveredSeconds:known,totalSeconds:total,state:c.state,gaps:Object.freeze(gaps)}),
+ calendar:Object.freeze(calendar),sessions:Object.freeze(sessions)})});
+}
+function createCasinoRrHistoryClient({readState,request,now=Date.now,elapsedNow=()=>performance.now()}={}){
+ if(![readState,request,now,elapsedNow].every(v=>typeof v==='function'))throw Error('Invalid RR history dependencies');
+ let closed=false,pending=null;
+ const result=(status,record=null)=>Object.freeze({status,record});
+ function capture(){
+  try{
+   const s=readState(),id=s?.identity?.id,t=s?.session,g=s?.casinoGrant,w=now(),e=elapsedNow();
+   if(closed||s.casinoEnabled!==true||s.foreground!==true||s.connectionConsent!==true||s.historyConsent!==true||
+   !count(id)||id===0||id>9999999999||s.identity.member!==true||s.verified?.id!==id||!Array.isArray(s.verified.permissions)||!s.verified.permissions.includes('personal')||
+   t?.id!==id||typeof t.token!=='string'||!/^[a-f0-9]{64}$/.test(t.token)||!count(t.expires)||t.expires<=w||
+   g?.owner!==id||g.allowed!==true||!count(g.expiresAt)||g.expiresAt<=w||!count(s.historyGeneration)||s.historyGeneration===0||
+   ![s.connectionEpoch,s.admissionEpoch,s.consentEpoch,w].every(count)||!Number.isFinite(e)||e<0)return null;
+   return {id,auth:t.token,generation:s.historyGeneration,w,e,key:JSON.stringify([id,t.token,t.expires,g.expiresAt,s.historyGeneration,s.connectionEpoch,s.admissionEpoch,s.consentEpoch])};
+  }catch{return null;}
+ }
+ const live=t=>{const s=capture();return pending===t&&s&&s.key===t.key&&s.w>=t.w&&s.e>=t.e&&s.w-t.w<30000&&s.e-t.e<30000;};
+ async function load(input){
+  if(pending)return result('BUSY');
+  const t=capture();if(!t)return result('UNAVAILABLE');
+  let q;try{q=normalizeQuery(input,t.w);}catch{return result('INVALID_QUERY');}
+  pending=t;
+  try{
+   const route='casino-rr-history?from='+q.from+'&to='+q.to+'&groupBy='+q.groupBy+'&inactivitySeconds='+q.inactivitySeconds;
+   const value=await request(route,'GET',t.auth,null);
+   if(!live(t))return result('STALE');
+   return result('READY',readRrReport(value,t.id,t.generation,q));
+  }catch(e){if(!live(t))return result('STALE');return result([401,403].includes(e?.status)?'ACCESS_REQUIRED':e?.status===413?'RANGE_TOO_LARGE':[404,503].includes(e?.status)?'UNAVAILABLE':'FAILED');}
+  finally{if(pending===t)pending=null;}
+ }
+ return Object.freeze({load,invalidate(){pending=null;},dispose(){closed=true;pending=null;}});
+}
+return {createCasinoRrHistoryClient,readRrReport};})();
+ const createRrHistoricalDashboard=(()=>{
+const {readRrReport}=rrHistory;
+function createRrHistoricalDashboard({make,toolbar,metricCard,setWorkspaceState,authority,now=Date.now}={}){
+ if(![make,toolbar,metricCard,setWorkspaceState,authority?.readState,authority?.subscribe,now].every(v=>typeof v==='function'))
+  throw Error('Invalid historical dashboard dependencies');
+ const views=new WeakMap();
+ const counter=n=>Number.isSafeInteger(n)&&n>=0;
+ function capture(){
+  try{
+   const s=authority.readState(),id=s?.identity?.id,t=s?.session,g=s?.casinoGrant,w=now();
+   if(s?.casinoEnabled!==true||s.foreground!==true||s.connectionConsent!==true||s.historyConsent!==true||
+    !counter(id)||id===0||id>9999999999||s.identity.member!==true||s.verified?.id!==id||
+    !Array.isArray(s.verified.permissions)||!s.verified.permissions.includes('personal')||
+    t?.id!==id||typeof t.token!=='string'||!/^[a-f0-9]{64}$/.test(t.token)||!counter(t.expires)||t.expires<=w||
+    g?.owner!==id||g.allowed!==true||!counter(g.expiresAt)||g.expiresAt<=w||!counter(s.historyGeneration)||s.historyGeneration===0||
+    ![s.connectionEpoch,s.admissionEpoch,s.consentEpoch,w].every(counter))return null;
+   return {id,generation:s.historyGeneration,key:JSON.stringify([id,t.token,t.expires,g.expiresAt,s.historyGeneration,s.connectionEpoch,s.admissionEpoch,s.consentEpoch])};
+  }catch{return null;}
+ }
+ function mount(host,record,query){
+  if(!host||typeof host.appendChild!=='function')throw Error('Invalid historical dashboard host');
+  views.get(host)?.dispose();
+  const first=capture();if(!first)return Object.freeze({status:'UNAVAILABLE'});
+  let data;try{data=readRrReport(record,first.id,first.generation,query);}catch{return Object.freeze({status:'INVALID_REPORT'});}
+  // Snapshot every field before rendering; no external reference is retained.
+  const r=data.report,c=r.coverage;
+  let root=null,stop=null,closed=false;
+  const dispose=()=>{
+   closed=true;if(root){root.remove();root=null;}
+   if(views.get(host)===handle)views.delete(host);
+   if(stop){const unsubscribe=stop;stop=null;try{unsubscribe();}catch{stop=unsubscribe;}}
+  };
+  const handle=Object.freeze({status:'MOUNTED',dispose});
+  try{
+   const unsubscribe=authority.subscribe(dispose);
+   if(typeof unsubscribe!=='function')throw Error('Invalid authority subscription');
+   stop=unsubscribe;
+   if(closed||capture()?.key!==first.key){dispose();return Object.freeze({status:'STALE'});}
+   root=make('section',null,null,'fs-casino-workspace');
+   root.setAttribute('aria-label','Private Russian Roulette historical report');
+   toolbar(root,'Russian Roulette history',null,{topLevel:true});
+   setWorkspaceState(root,'ready');
+   const note=make('div',null,root,'fs-empty');note.setAttribute('role','status');
+   make('strong',c.state==='verified'?'Verified outcome coverage':c.state==='partial'?'Partial outcome coverage':'Outcome coverage unavailable',note);
+   make('p','Settled outcomes only. Missing history is not zero activity. Financial results and actual playing time are not verified.',note,'sx-caption');
+   const totals=r.calendar.reduce((a,b)=>({wins:a.wins+b.wins,losses:a.losses+b.losses}),{wins:0,losses:0});
+   const metrics=make('div',null,root,'fs-ui-category-grid');
+   metricCard(metrics,'Recorded wins',String(totals.wins),{note:'Observed only'});
+   metricCard(metrics,'Recorded losses',String(totals.losses),{note:'Observed only'});
+   metricCard(metrics,'Outcome coverage',(100*c.coveredSeconds/c.totalSeconds).toFixed(1)+'%',{note:'Requested UTC period'});
+   metricCard(metrics,'Financial results','--',{note:'Not verified'});
+   make('h3','Historical calendar (UTC)',root,'fs-ui-home-section');
+   const table=make('div',null,root,'fs-ui-category-grid');table.setAttribute('role','list');table.setAttribute('aria-label','Historical periods');
+   for(const b of r.calendar){
+    const tile=make('div',null,table,'sx-card');tile.setAttribute('role','listitem');tile.dataset.coverage=b.coverage;
+    make('strong',b.period,tile);
+    make('p',b.coverage==='verified'?String(b.count)+' recorded outcomes':String(b.observed)+' observed; total unknown',tile,'sx-caption');
+    make('p',b.coverage==='verified'?'Verified':b.coverage==='partial'?'Partial coverage':'Missing coverage',tile,'sx-caption');
+   }
+   make('h3','Observed session clusters',root,'fs-ui-home-section');
+   const list=make('div',null,root,'fs-ui-category-grid');list.setAttribute('role','list');list.setAttribute('aria-label','Observed sessions');
+   if(!r.sessions.length)make('p','No observed sessions in this report.',list,'sx-caption');
+   for(const s of r.sessions){
+    const tile=make('div',null,list,'sx-card');tile.setAttribute('role','listitem');
+    make('strong',new Date(s.first*1000).toISOString(),tile);
+    make('p',String(s.observed)+' recorded outcomes',tile,'sx-caption');
+    make('p',s.complete?'Verified cluster boundaries':'Incomplete cluster boundaries',tile,'sx-caption');
+   }
+   if(closed||capture()?.key!==first.key){dispose();return Object.freeze({status:'STALE'});}
+   host.appendChild(root);views.set(host,handle);return handle;
+  }catch{dispose();return Object.freeze({status:'FAILED'});}
+ }
+ return Object.freeze({mount});
+}
+return createRrHistoricalDashboard;})();
  const gated=deps=>({...deps,readState:()=>({...deps.readState(),casinoEnabled:false})});
- return Object.freeze({createTransport:deps=>transport(gated(deps)),createNavigation:deps=>navigation(gated(deps)),createAdmission:deps=>admission(gated(deps)),createWithdrawal:deps=>withdrawal({...deps,readState:()=>({...deps.readState(),privacyTransportEnabled:false})}),createPrivateScope:deps=>createCasinoPrivateScope({...deps,readState:()=>({...deps.readState(),casinoEnabled:false,privacyTransportEnabled:false})}),createScopeLifecycle:()=>createCasinoScopeLifecycle({subscribe:()=>()=>{},createScope:()=>null}),createAuthorityConnection:()=>createCasinoAuthorityConnection({authority:{readState:()=>({}),subscribe:()=>()=>{}},context:{snapshot:()=>({revision:0,foreground:false}),subscribe:()=>()=>{}},request:()=>{throw Error('Casino runtime disabled');},readRegistry:()=>null,mountDashboard:()=>null,mountSettings:()=>null}),createCoreTransport:()=>createCasinoCoreTransport({readState:()=>({}),request:()=>null})});
+ return Object.freeze({createTransport:deps=>transport(gated(deps)),createNavigation:deps=>navigation(gated(deps)),createAdmission:deps=>admission(gated(deps)),createWithdrawal:deps=>withdrawal({...deps,readState:()=>({...deps.readState(),privacyTransportEnabled:false})}),createPrivateScope:deps=>createCasinoPrivateScope({...deps,readState:()=>({...deps.readState(),casinoEnabled:false,privacyTransportEnabled:false})}),createScopeLifecycle:()=>createCasinoScopeLifecycle({subscribe:()=>()=>{},createScope:()=>null}),createAuthorityConnection:()=>createCasinoAuthorityConnection({authority:{readState:()=>({}),subscribe:()=>()=>{}},context:{snapshot:()=>({revision:0,foreground:false}),subscribe:()=>()=>{}},request:()=>{throw Error('Casino runtime disabled');},readRegistry:()=>null,mountDashboard:()=>null,mountSettings:()=>null}),createCoreTransport:()=>createCasinoCoreTransport({readState:()=>({}),request:()=>null}),createRrHistoryClient:()=>rrHistory.createCasinoRrHistoryClient({readState:()=>({}),request:()=>null}),createRrHistoryDashboard:()=>createRrHistoricalDashboard({make:()=>null,toolbar:()=>null,metricCard:()=>null,setWorkspaceState:()=>null,authority:{readState:()=>({}),subscribe:()=>()=>{}}})});
 }
 // END CASINO RUNTIME
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.150","coreContract":"1.0.0","sourceCount":63,"order":["core.navigation","core.registry","ui.workspace","feature.casino","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.151","coreContract":"1.0.0","sourceCount":63,"order":["core.navigation","core.registry","ui.workspace","feature.casino","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 function boot(){

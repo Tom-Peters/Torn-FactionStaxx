@@ -19,6 +19,8 @@ function renderCasinoRuntimeSource(read){
  const authority=section(read('development/casino-scope-lifecycle.cjs'),'function createCasinoScopeLifecycle(','module.exports=');
  const connection=section(read('development/casino-authority-connection.cjs'),'function createCasinoAuthorityConnection(','module.exports=');
  const coreTransport=section(read('development/casino-core-transport.cjs'),'function createCasinoCoreTransport(','module.exports=');
+ const historyClient=section(read('development/casino-rr-history-client.cjs'),'const exact=','module.exports=');
+ const historyDashboard=section(read('development/casino-rr-history-dashboard.cjs'),'function createRrHistoricalDashboard(','module.exports=');
  const classify=section(foundation,'const routes=Object.freeze(','const validPlayer=');
  const normalize=section(settings,'const ids=new Set(','// Defaults are proposed');
  const client=section(transport,'const plain=','module.exports=');
@@ -41,8 +43,10 @@ function renderCasinoRuntimeSource(read){
  ' const createCasinoScopeLifecycle=(()=>{',authority,'return createCasinoScopeLifecycle;})();',
  ' const createCasinoAuthorityConnection=(()=>{',connection,'return createCasinoAuthorityConnection;})();',
  ' const createCasinoCoreTransport=(()=>{',coreTransport,'return createCasinoCoreTransport;})();',
+ ' const rrHistory=(()=>{',historyClient,'return {createCasinoRrHistoryClient,readRrReport};})();',
+ ' const createRrHistoricalDashboard=(()=>{','const {readRrReport}=rrHistory;',historyDashboard,'return createRrHistoricalDashboard;})();',
  ' const gated=deps=>({...deps,readState:()=>({...deps.readState(),casinoEnabled:false})});',
- ' return Object.freeze({createTransport:deps=>transport(gated(deps)),createNavigation:deps=>navigation(gated(deps)),createAdmission:deps=>admission(gated(deps)),createWithdrawal:deps=>withdrawal({...deps,readState:()=>({...deps.readState(),privacyTransportEnabled:false})}),createPrivateScope:deps=>createCasinoPrivateScope({...deps,readState:()=>({...deps.readState(),casinoEnabled:false,privacyTransportEnabled:false})}),createScopeLifecycle:()=>createCasinoScopeLifecycle({subscribe:()=>()=>{},createScope:()=>null}),createAuthorityConnection:()=>createCasinoAuthorityConnection({authority:{readState:()=>({}),subscribe:()=>()=>{}},context:{snapshot:()=>({revision:0,foreground:false}),subscribe:()=>()=>{}},request:()=>{throw Error(\'Casino runtime disabled\');},readRegistry:()=>null,mountDashboard:()=>null,mountSettings:()=>null}),createCoreTransport:()=>createCasinoCoreTransport({readState:()=>({}),request:()=>null})});',
+ ' return Object.freeze({createTransport:deps=>transport(gated(deps)),createNavigation:deps=>navigation(gated(deps)),createAdmission:deps=>admission(gated(deps)),createWithdrawal:deps=>withdrawal({...deps,readState:()=>({...deps.readState(),privacyTransportEnabled:false})}),createPrivateScope:deps=>createCasinoPrivateScope({...deps,readState:()=>({...deps.readState(),casinoEnabled:false,privacyTransportEnabled:false})}),createScopeLifecycle:()=>createCasinoScopeLifecycle({subscribe:()=>()=>{},createScope:()=>null}),createAuthorityConnection:()=>createCasinoAuthorityConnection({authority:{readState:()=>({}),subscribe:()=>()=>{}},context:{snapshot:()=>({revision:0,foreground:false}),subscribe:()=>()=>{}},request:()=>{throw Error(\'Casino runtime disabled\');},readRegistry:()=>null,mountDashboard:()=>null,mountSettings:()=>null}),createCoreTransport:()=>createCasinoCoreTransport({readState:()=>({}),request:()=>null}),createRrHistoryClient:()=>rrHistory.createCasinoRrHistoryClient({readState:()=>({}),request:()=>null}),createRrHistoryDashboard:()=>createRrHistoricalDashboard({make:()=>null,toolbar:()=>null,metricCard:()=>null,setWorkspaceState:()=>null,authority:{readState:()=>({}),subscribe:()=>()=>{}}})});',
  '}',''
  ].join('\n');
  if(/[^\x00-\x7f]|\brequire\s*\(|\bmodule\.exports\b/.test(out))throw Error('Unsafe Casino browser source');

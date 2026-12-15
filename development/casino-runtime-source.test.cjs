@@ -45,6 +45,11 @@ test('native factories remain disabled even when caller supplies simulated posit
  const auth=state.session.token;
  for(const route of ['casino-settings-consent','casino-preferences'])await assert.rejects(core.request(route,'GET',auth,null),{status:403});
  await assert.rejects(core.request('casino-settings-withdrawal','PUT',auth,api.withdrawalBody()),{status:403});
+ const history=f.createRrHistoryClient({readState:unexpected,request:unexpected,now:unexpected,elapsedNow:unexpected});
+ assert.equal((await history.load({from:1,to:2,groupBy:'day',inactivitySeconds:1800})).status,'UNAVAILABLE');
+ history.dispose();
+ const historicalDashboard=f.createRrHistoryDashboard({make:unexpected,toolbar:unexpected,metricCard:unexpected,setWorkspaceState:unexpected,authority:{readState:unexpected,subscribe:unexpected}});
+ assert.equal(historicalDashboard.mount({appendChild:unexpected},{},{}).status,'UNAVAILABLE');
  core.dispose();
  scope.dispose();client.dispose();nav.dispose();admission.dispose();withdrawal.dispose();
 });
