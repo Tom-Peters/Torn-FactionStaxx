@@ -55,3 +55,37 @@ test('failed activation retains initialization resources until activation cleanu
  assert.equal(failed.pendingCleanup,2);assert.equal(failed.error,'CLEANUP_FAILED');assert.deepEqual(events,['active']);
  fail=false;assert.equal((await manager.dispose('a')).state,'disposed');assert.deepEqual(events,['active','active','init']);
 });
+
+test('cancelling an in-flight hook closes admission and waits for settlement before retry',async()=>{
+ let finish,scope,cleaned=0,attempt=0,applied=0;
+ const manager=createLifecycleManager([{id:'a',required:[],initialize(s){
+  attempt++;scope=s;s.own(()=>cleaned++);
+  if(attempt===1)return new Promise(resolve=>{finish=resolve;}).then(s.guard(()=>applied++));
+ },activate(){}}]);
+ const pending=manager.initialize('a');
+ assert.equal(manager.cancel('a'),true);assert.equal(scope.signal.aborted,true);
+ assert.equal(manager.cancel('a'),false);assert.equal(scope.isCurrent(),false);
+ assert.throws(()=>scope.own(()=>{}),/ownership/);
+ await assert.rejects(()=>manager.initialize('a'),/already running/);
+ assert.equal(cleaned,0);finish();assert.equal((await pending).error,'CANCELLED');
+ assert.equal(cleaned,1);assert.equal(applied,0);
+ assert.equal((await manager.initialize('a')).state,'ready');assert.equal(scope.signal.aborted,false);
+});
+test('deactivation invalidates only the active scope and reactivation gets a fresh lifetime',async()=>{
+ const active=[],events=[];let init;
+ const manager=createLifecycleManager([{id:'a',required:[],initialize(s){init=s;s.own(()=>events.push('init cleanup'));},activate(s){active.push(s);s.own(()=>events.push('active cleanup'));}}]);
+ await manager.initialize('a');await manager.activate('a');const old=active[0].guard(()=>events.push('old callback'));
+ await manager.deactivate('a');old();assert.equal(active[0].signal.aborted,true);assert.equal(init.signal.aborted,false);
+ await manager.activate('a');assert.equal(active[1].signal.aborted,false);old();
+ await manager.dispose('a');assert.equal(init.signal.aborted,true);assert.equal(active[1].signal.aborted,true);
+ assert.deepEqual(events,['active cleanup','active cleanup','init cleanup']);
+});
+test('cancelled activation preserves initialization until active cleanup succeeds',async()=>{
+ let finish,init,active;let fail=true;const events=[];
+ const manager=createLifecycleManager([{id:'a',required:[],initialize(s){init=s;s.own(()=>events.push('init cleanup'));},activate(s){active=s;s.own(()=>{events.push('active cleanup');if(fail)throw Error('private');});return new Promise(resolve=>{finish=resolve;});}}]);
+ await manager.initialize('a');const pending=manager.activate('a');
+ assert.equal(manager.cancel('a'),true);assert.equal(active.signal.aborted,true);finish();
+ const failed=await pending;assert.equal(failed.error,'CLEANUP_FAILED');assert.equal(failed.pendingCleanup,2);assert.equal(init.signal.aborted,false);
+ fail=false;assert.equal((await manager.dispose('a')).state,'disposed');assert.equal(init.signal.aborted,true);
+ assert.deepEqual(events,['active cleanup','active cleanup','init cleanup']);
+});
