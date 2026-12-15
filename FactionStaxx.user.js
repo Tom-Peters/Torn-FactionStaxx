@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.126
+// @version      0.7.127
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -172,7 +172,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.126';
+const fsVersion='0.7.127';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 // BEGIN CORE RUNTIME MODULE REGISTRY
@@ -188,7 +188,7 @@ function fsCreateModuleRegistry(catalog){
 }
 // END CORE RUNTIME MODULE REGISTRY
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.126","coreContract":"1.0.0","sourceCount":57,"order":["core.navigation","core.registry","ui.workspace","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.127","coreContract":"1.0.0","sourceCount":58,"order":["core.navigation","core.registry","ui.workspace","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 function boot(){
@@ -1575,7 +1575,7 @@ const accountHead=make('div',null,identityBox,'sx-row fs-settings-head');const a
 const accountDone=button('Done',accountHead,()=>{if(fsUiRoute?.key==='@settings'&&fsUiAllowed('@settings')){if(fsUiStack.length)fsUiBack();else void fsUiGo({key:'@home'},true);}else showAccountSettings(false);});
 head.after(identityBox);
 const reliabilityNotice=make('p','',null,'fs-reliability-notice');reliabilityNotice.hidden=true;reliabilityNotice.setAttribute('role','status');identityBox.after(reliabilityNotice);
-function showAccountSettings(show){const opening=show&&identityBox.hidden;identityBox.hidden=!show;if(opening)fsSettingsSelect('account');settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}}
+function showAccountSettings(show){const opening=show&&identityBox.hidden;identityBox.hidden=!show;if(opening)fsSettingsSelect('account');settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}fsSyncModulePilotSettings();}
 // END SETTINGS PANEL LIFECYCLE
 // BEGIN SETTINGS CONNECTION STATUS
 function updateConnectionStatus(){
@@ -2008,6 +2008,62 @@ return {mountModuleSettingsControls};
   bindGymSummary:()=>fsBindGymSummaryPreference(settings.presentationPreference)});
 }
 // END SETTINGS MODULE PILOT RUNTIME
+// BEGIN SETTINGS MODULE PILOT LIFECYCLE
+// Pilot admission remains disabled in the rolling release. A later approved
+// server-authoritative admission must supply the verified pilot player ID.
+function fsModulePilotApprovedPlayer(){return null;}
+let fsModulePilotInstance=null,fsModulePilotView=null,fsModulePilotGeneration=0;
+function fsModulePilotEligiblePlayer(){
+ const id=fsModulePilotApprovedPlayer();
+ return validId(id)&&identity?.id===id&&identity.member===true&&verified?.id===id&&session?.id===id&&session.expires>Date.now()&&/^[a-f0-9]{64}$/.test(session.token||'')&&consentFor(id)&&['personal','status_bar'].every(p=>verified.permissions?.includes(p))?id:null;
+}
+function fsDisposeModulePilotView(){
+ const view=fsModulePilotView;fsModulePilotView=null;
+ if(view){view.controls?.dispose();view.root.remove();}
+}
+function fsDisposeModulePilotInstance(){
+ fsDisposeModulePilotView();
+ const instance=fsModulePilotInstance;fsModulePilotInstance=null;
+ if(instance){instance.optedIn=false;fsModulePilotGeneration++;instance.unbind?.();}
+}
+function fsSyncModulePilotSettings(){
+ const id=fsModulePilotEligiblePlayer();
+ if(fsModulePilotInstance&&(id!==fsModulePilotInstance.id||connectionEpoch!==fsModulePilotInstance.connectionEpoch||session?.token!==fsModulePilotInstance.auth))fsDisposeModulePilotInstance();
+ const visible=id!==null&&!identityBox.hidden&&identityBox.dataset.fsSettingsCategory==='appearance';
+ if(!visible){fsDisposeModulePilotView();return;}
+ if(!fsModulePilotInstance){
+  const instance={id,connectionEpoch,auth:session.token,optedIn:false,unbind:null,pilot:null};
+  fsModulePilotInstance=instance;
+  instance.pilot=fsCreateModulePreferencePilot({
+   readState:()=>({
+    pilotEnabled:fsModulePilotInstance===instance&&fsModulePilotEligiblePlayer()===instance.id&&connectionEpoch===instance.connectionEpoch&&session?.token===instance.auth,
+    pilotPlayerId:instance.id,identity,verified,session,connectionConsent:consentFor(instance.id),
+    preferenceConsent:instance.optedIn,connectionEpoch,consentEpoch:fsModulePilotGeneration
+   }),request:v3Request
+  });
+ }
+ const instance=fsModulePilotInstance;
+ if(fsModulePilotView){fsModulePilotView.controls?.refresh();return;}
+ const root=make('section',null,fsDisplaySettings,'fs-module-pilot');
+ const opt=fsDsSwitch(root,{label:'Sync module preferences',hint:'Optional pilot. Save module display preferences to your faction account. Consent lasts for this verified session.',checked:instance.optedIn});
+ const host=make('div',null,root);
+ const view={root,opt,host,controls:null};fsModulePilotView=view;
+ const refresh=()=>{
+  if(view.controls){view.controls.dispose();view.controls=null;}
+  if(instance.optedIn)view.controls=instance.pilot.mount(host);
+ };
+ opt.onchange=()=>{
+  if(fsModulePilotView!==view||fsModulePilotInstance!==instance||fsModulePilotEligiblePlayer()!==instance.id||connectionEpoch!==instance.connectionEpoch||session?.token!==instance.auth){fsSyncModulePilotSettings();return;}
+  if(instance.optedIn!==opt.checked){
+   instance.optedIn=opt.checked===true;fsModulePilotGeneration++;
+   if(instance.optedIn){instance.unbind=instance.pilot.bindGymSummary();}
+   else{instance.unbind?.();instance.unbind=null;}
+  }
+  refresh();paintStatusBar();
+ };
+ refresh();
+}
+// END SETTINGS MODULE PILOT LIFECYCLE
 // BEGIN SETTINGS COMBAT INTERFACE
  const fsCombatSettings=make('section',null,identityBox,'fs-settings-section');fsCombatSettings.hidden=true; // Fail closed until combat access is verified.
 make('h3','Combat enhancements',fsCombatSettings);
@@ -2235,6 +2291,7 @@ function fsSettingsSelect(tab){
  fsSettingsCategoryHeading.textContent=fsSettingsCategories.find(x=>x[0]===group)?.[1]||'';
  if(group!=='privacy'&&!fsCPRPanel.hidden){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();}
  if(group!=='notifications'&&!fsDiscordPanel.hidden){fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();}
+ fsSyncModulePilotSettings();
 }
 for(const [group,label,hint] of fsSettingsCategories){
  const control=fsSettingsNavigation.navigationRow(label,{description:hint,iconName:({appearance:'display',account:'account',combat:'war',privacy:'shield',notifications:'bell',advanced:'storage'})[group],onClick:()=>{if(identityBox.hidden)return;if(fsUiAllowed('@settings')){if(fsUiRoute?.key==='@settings'&&fsUiRoute.tab===group)return;void fsUiGo({key:'@settings',tab:group});return;}fsSettingsSelect(group);if(group==='advanced')void fsCacheManagerPaint();panel.scrollTop=0;fsSettingsCategoryHeading.focus({preventScroll:true});}});
@@ -2355,7 +2412,7 @@ const preferenceInputs={};const preferenceStatus=make('p','',preferenceBox,'sx-c
 function memberPref(key){try{return localStorage.getItem('factionstaxx-pref-'+identity?.id+'-'+key)!=='0'}catch{return true}}
 const preferenceHints={alerts:'Suggested actions and reminders on your dashboard.',autoRefresh:'Refresh captured personal activity automatically.',resources:'Energy, cooldown and other live resources.',timeline:'Expandable history of captured personal activity.',extraActivity:'Show the additional activity counters.',tomorrow:'Preview objectives for tomorrow.'};
 for(const [key,label] of preferences){const row=make('label',null,preferenceBox,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong',label,copy);make('small',preferenceHints[key],copy,'sx-caption');const input=make('input',null,row);input.type='checkbox';input.setAttribute('role','switch');preferenceInputs[key]=input;input.onchange=()=>{if(!identity?.id)return;try{localStorage.setItem('factionstaxx-pref-'+identity.id+'-'+key,input.checked?'1':'0');preferenceStatus.textContent='Preference saved on this device.'}catch{input.checked=memberPref(key);preferenceStatus.textContent='Preference could not be saved.';return}if(activeFeature&&allowedFeature(activeFeature))void selectFeature(activeFeature);paintStatusBar()}}preferenceBox.append(preferenceStatus);
-function refreshPreferences(){preferenceBox.hidden=!verified;if(!verified)preferenceStatus.textContent='';for(const [key,input] of Object.entries(preferenceInputs))input.checked=memberPref(key)}
+function refreshPreferences(){preferenceBox.hidden=!verified;if(!verified)preferenceStatus.textContent='';for(const [key,input] of Object.entries(preferenceInputs))input.checked=memberPref(key);fsSyncModulePilotSettings()}
 // END SETTINGS DASHBOARD PREFERENCES
 
 // BEGIN SETTINGS PRIVACY ACTIONS
