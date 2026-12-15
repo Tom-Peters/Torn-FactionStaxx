@@ -93,7 +93,7 @@ function renderModulePilotRuntime(read){
 }
 
 // Static browser integration factory; dependency graph is intentionally explicit.
-const integrationSources=Object.freeze(['module-resource-scope','module-owned-resources','torn-page-context','torn-context-manager','torn-navigation-observer','contextual-mount-policy','shared-service-policy','module-lifecycle-fixture','module-activation-executor','context-activation-coordinator','browser-activation-boundary']);
+const integrationSources=Object.freeze(['module-resource-scope','module-owned-resources','torn-page-context','torn-context-manager','torn-navigation-observer','contextual-mount-policy','shared-service-policy','module-lifecycle-fixture','module-activation-executor','context-activation-coordinator','browser-activation-boundary','module-preference-pilot-scope','verified-integration-session']);
 function renderIntegrationRuntime(read){
  const aliases=new Map(),parts=[];
  for(const name of integrationSources){
@@ -112,8 +112,12 @@ function renderIntegrationRuntime(read){
   parts.push(' const '+alias+'=(()=>{\n'+body+' })();\n');
  }
  const result='// Generated from tested integration components; no automatic activation.\n'+
-  'function fsCreateBrowserActivationBoundary(dependencies){\n'+parts.join('')+
-  ' return '+aliases.get('browser-activation-boundary')+'.createBrowserActivationBoundary(dependencies);\n}\n';
+  'function fsCreateIntegrationFactories(){\n'+parts.join('')+
+  ' return Object.freeze({createBoundary:'+aliases.get('browser-activation-boundary')+'.createBrowserActivationBoundary,createSession:'+aliases.get('verified-integration-session')+'.createVerifiedIntegrationSession});\n}\n'+
+  'function fsCreateBrowserActivationBoundary(dependencies){return fsCreateIntegrationFactories().createBoundary(dependencies);}\n'+
+  'function fsCreateVerifiedIntegrationSession({readState,now,platform,adapters,readPlan}){\n'+
+  ' const factories=fsCreateIntegrationFactories();\n'+
+  ' return factories.createSession({readState,now,createBoundary:({admitted})=>factories.createBoundary({platform,adapters,readPlan,admitted})});\n}\n';
  if(/[^\x00-\x7f]/.test(result))throw Error('Non-ASCII integration source');
  return result;
 }
