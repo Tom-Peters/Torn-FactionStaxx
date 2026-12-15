@@ -257,7 +257,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     const training=visual.locator('[data-fs-module="training.gym-context"]');
     assert.equal(await training.count(),1);
     assert.equal(await training.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(25, 25, 31)');
-    assert.equal(await training.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<420?1:2);
+    assert.equal(await training.evaluate(n=>{const [a,b]=n.querySelectorAll('[data-fs-part=metric]');return Math.abs(a.getBoundingClientRect().top-b.getBoundingClientRect().top)<1;}),width>=420);
     assert(await training.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'Training card overflow at '+width);
     const trains=training.locator('[data-fs-part=metric]').last();
     assert.equal(await trains.textContent(),'15 available trains');
