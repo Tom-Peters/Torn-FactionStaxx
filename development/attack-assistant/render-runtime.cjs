@@ -1,7 +1,7 @@
 'use strict';
 // Static candidate factory generation, intentionally outside installed bundle.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const sources=Object.freeze(['controller','discovery','historical-seeds','combat-evidence','preferences','top-bar','top-bar-presentation','chain-save','plan','top-bar-renderer','module','native-observations','opponent-sources','combat-sources','runtime-input','native-producers','runtime-services','protected-layout','fs-adapter','verification-bridge','lifecycle-adapter','native-handoff','shell-registration','shell-binding','registry-entry','native-evidence-buffer','browser-entry']);
+const sources=Object.freeze(['controller','discovery','historical-seeds','combat-evidence','preferences','top-bar','top-bar-presentation','chain-save','plan','top-bar-renderer','module','native-observations','opponent-sources','combat-sources','runtime-input','native-producers','runtime-services','protected-layout','fs-adapter','verification-bridge','lifecycle-adapter','native-handoff','shell-registration','shell-binding','registry-entry','native-evidence-buffer','ff-evidence-bridge','browser-entry']);
 function renderAttackRuntime(read){
  const aliases=new Map(),parts=[];
  for(const name of sources){

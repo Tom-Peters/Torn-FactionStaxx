@@ -2979,6 +2979,48 @@ return {createNativeEvidenceBuffer,createNativeEvidenceInput};
  })();
  const part26=(()=>{
 'use strict';
+// Read-only handoff for the existing FFScouter cache and Torn identity proof.
+// No key storage, provider requests, timers, or inferred key ownership.
+function createFFEvidenceBridge({current,maxOwnerAgeMs=300000}={}){
+ if(typeof current!=='function'||!Number.isSafeInteger(maxOwnerAgeMs)||maxOwnerAgeMs<=0)throw TypeError('FF evidence dependencies required');
+ const id=v=>Number.isSafeInteger(v)&&v>0;
+ let active=null,proof=null,generation=0,closed=false,tickets=new WeakMap();
+ function clear(){active=null;proof=null;tickets=new WeakMap();}
+ function same(a,b){return !!a&&!!b&&a.actorId===b.actorId&&a.epoch===b.epoch&&a.auth===b.auth&&a.key===b.key&&a.cacheScope===b.cacheScope&&a.combatEpoch===b.combatEpoch;}
+ function scope(){
+  if(closed)return null;
+  let s;try{s=current();}catch{clear();return null;}
+  if(!id(s?.actorId)||s.foreground!==true||s.consent!==true||s.enabled!==true||typeof s.epoch!=='string'||!s.epoch||typeof s.auth!=='string'||!s.auth||typeof s.key!=='string'||!s.key||typeof s.cacheScope!=='string'||!s.cacheScope||!Number.isSafeInteger(s.combatEpoch)||!Number.isSafeInteger(s.now)||s.now<=0){clear();return null;}
+  if(!same(active,s)){clear();active={...s};generation++;}
+  return s;
+ }
+ function capture(){
+  const s=scope();if(!s)return null;
+  const ticket=Object.freeze({});tickets.set(ticket,{...s});return ticket;
+ }
+ function confirmOwner(ticket,{playerId,at,source}={}){
+  const s=scope(),before=tickets.get(ticket);if(!s||!same(s,before))return false;
+  tickets.delete(ticket);
+  if(source!=='torn-basic'||playerId!==s.actorId||!Number.isSafeInteger(at)||at<before.now||at>s.now||s.now-at>=maxOwnerAgeMs){proof=null;return false;}
+  proof={at,generation:'ff-'+generation};return true;
+ }
+ function snapshot(rows){
+  const s=scope();if(!s||!proof||s.now-proof.at>=maxOwnerAgeMs||proof.at>s.now||!(rows instanceof Map))return null;
+  const clean=new Map();
+  for(const [target,r] of rows){
+   if(clean.size>=1500)break;
+   if(!id(target)||target===s.actorId||!Number.isFinite(r?.ff)||r.ff<1||!Number.isSafeInteger(r.at)||r.at<=0||r.at>s.now||r.updatedAt!=null&&(!Number.isSafeInteger(r.updatedAt)||r.updatedAt<=0||r.updatedAt>s.now))continue;
+   clean.set(target,{ff:r.ff,at:r.at,updatedAt:r.updatedAt??undefined});
+  }
+  return {verified:true,actorId:s.actorId,epoch:s.epoch,keyOwnerId:s.actorId,ownerVerified:true,at:proof.at,ownerGeneration:proof.generation,cacheGeneration:proof.generation,rows:clean};
+ }
+ // Caller must pass the exact currently loaded cache, not a display merge.
+ return Object.freeze({capture,confirmOwner,snapshot,transition:clear,close(){closed=true;clear();}});
+}
+return {createFFEvidenceBridge};
+ })();
+ const part27=(()=>{
+'use strict';
 // Browser composition root. Construction alone does not register or activate.
 const {createAttackShellBinding}=part23;
 const {createAttackRegistryEntry}=part24;
@@ -2994,17 +3036,26 @@ const {createAttackRuntimeServices}=part16;
 const {createAttackPreferencePolicy}=part4;
 const {createNativeProducerAdapters}=part15;
 const {createNativeEvidenceInput}=part25;
+const {createFFEvidenceBridge}=part26;
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null}={}){
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
- const binding=createAttackShellBinding({runtime,document,readInput:evidence.read,readStatusHost,helpers,services,parts});
+ const ffCurrent=()=>{if(isAdmitted()!==true)return null;const s=runtime.current(),f=readFFState();return s&&f?{...s,key:f.key,cacheScope:f.cacheScope,combatEpoch:f.combatEpoch,consent:f.consent,enabled:f.enabled}:null;};
+ const ff=createFFEvidenceBridge({current:ffCurrent});
+ function captureFF(key){const s=ffCurrent();return s&&s.key===key?ff.capture():null;}
+ function read(s){
+  const raw=evidence.read(s);if(!raw)return null;
+  let verifiedFF=null;try{verifiedFF=ff.snapshot(readFFState()?.rows);}catch{}
+  return {...raw,sourceScope:raw.sourceScope?{...raw.sourceScope,ffGeneration:verifiedFF?.ownerGeneration}:raw.sourceScope,opponentEvidence:{...raw.opponentEvidence,ff:verifiedFF}};
+ }
+ const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services,parts});
  const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
- return Object.freeze({...entry,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,retireNativeEvidence:evidence.close});
+ return Object.freeze({...entry,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
 return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput};
  })();
- return Object.freeze(part26);
+ return Object.freeze(part27);
 }
 // END ATTACK ASSISTANT RUNTIME
 // BEGIN ATTACK ASSISTANT TRANSPORT
@@ -3232,23 +3283,31 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
   try{
    const inner=e.registration.captureNativeEvidence?.();
    if(!inner||entry!==e||!e.scope.isCurrent())return null;
-   const ticket=Object.freeze({});e.tickets.set(ticket,inner);return ticket;
+   const ticket=Object.freeze({});e.tickets.set(ticket,{native:inner});return ticket;
   }catch{return null;}
  }
  function recordNativeEvidence(kind,ticket,input){
   const e=entry;if(!e?.scope.isCurrent())return false;
-  const inner=e.tickets.get(ticket);if(!inner)return false;
+  const inner=e.tickets.get(ticket)?.native;if(!inner)return false;
   e.tickets.delete(ticket);
   try{return e.registration.recordNativeEvidence?.(kind,inner,input)===true&&entry===e&&e.scope.isCurrent();}catch{return false;}
+ }
+ function captureFFOwner(key){
+  const e=entry;if(!e?.scope.isCurrent())return null;
+  try{const inner=e.registration.captureFFOwner?.(key);if(!inner||entry!==e||!e.scope.isCurrent())return null;const ticket=Object.freeze({});e.tickets.set(ticket,{ff:inner});return ticket;}catch{return null;}
+ }
+ function confirmFFOwner(ticket,input){
+  const e=entry;if(!e?.scope.isCurrent())return false;const inner=e.tickets.get(ticket)?.ff;if(!inner)return false;e.tickets.delete(ticket);
+  try{return e.registration.confirmFFOwner?.(inner,input)===true&&entry===e&&e.scope.isCurrent();}catch{return false;}
  }
  // The existing request scheduler or explicit Settings action chooses when
  // to load a record. Shell ticks cannot independently fetch preferences.
  async function load(kind){const e=ensure();if(!e||!['preferences','policy','seeds','contribution'].includes(kind))return false;return await e.runtime.load(kind)===true&&e.scope.isCurrent();}
  function transition(){transport.transition();}
  function close(){closed=true;return transport.close();}
- return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,load,transition,close});
+ return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,transition,close});
 }
- return createAttackRuntimeOwner(dependencies);
+ return createAttackRuntimeOwner({...dependencies,candidate:{readFFState:fsAttackReadFFState,...dependencies?.candidate}});
 }
 function fsAttackRuntimeOwner(){return null;}
 async function fsAttackRuntimeShellTick(){try{const owner=fsAttackRuntimeOwner();return owner?await owner.tick()===true:false;}catch{return false;}}
@@ -3257,6 +3316,9 @@ function fsAttackCaptureNativeEvidence(){try{return fsAttackRuntimeOwner()?.capt
 function fsAttackRecordNativeEvidence(kind,ticket,input){try{return fsAttackRuntimeOwner()?.recordNativeEvidence(kind,ticket,input)===true;}catch{return false;}}
 function fsAttackRecordOfficialChain(ticket,body,parsed,now){if(!ticket||!Number.isSafeInteger(now)||now<=0)return false;const raw=body?.timestamp;if(!Number.isSafeInteger(raw)||raw<=0)return false;const at=raw<1e12?raw*1000:raw;if(!Number.isSafeInteger(at)||at>now)return false;return fsAttackRecordNativeEvidence('chain',ticket,{at,value:parsed});}
 function fsAttackRecordPersonalHistory(ticket,body,requestedAt,now){if(!ticket||!Array.isArray(body?.attacks)||!Number.isSafeInteger(requestedAt)||requestedAt<=0||!Number.isSafeInteger(now)||requestedAt>now)return false;let at=requestedAt;if(Object.hasOwn(body,'timestamp')){const raw=body.timestamp;if(!Number.isSafeInteger(raw)||raw<=0)return false;const observed=raw<1e12?raw*1000:raw;if(!Number.isSafeInteger(observed)||observed>now)return false;at=Math.min(at,observed);}return fsAttackRecordNativeEvidence('history',ticket,{at,body});}
+function fsAttackReadFFState(){try{if(!fsCombatAllowed()||!fsCombatPref('ff')||!fsCombatPref('ff-consent'))return null;const key=fsFFKey(),cacheScope=fsFFRequestScope(key);if(!cacheScope)return null;return {key,cacheScope,combatEpoch:fsCombatEpoch,consent:true,enabled:true,rows:fsFFDeviceScope===cacheScope?fsFFCache:null};}catch{return null;}}
+function fsAttackCaptureFFOwner(key){try{return fsAttackRuntimeOwner()?.captureFFOwner(key)??null;}catch{return null;}}
+function fsAttackConfirmFFOwner(ticket,body,at){try{return !!ticket&&fsAttackRuntimeOwner()?.confirmFFOwner(ticket,{playerId:(body?.profile||body?.basic)?.id,at,source:'torn-basic'})===true;}catch{return false;}}
 // END ATTACK ASSISTANT OWNER
 // BEGIN GENERATED MODULE CATALOG
 const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.135","coreContract":"1.0.0","sourceCount":62,"order":["core.navigation","core.registry","feature.attack-assistant","ui.workspace","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.attack-assistant","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/attack-assistant/owner.js","src/features/attack-assistant/runtime.js","src/features/attack-assistant/transport.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
@@ -5530,7 +5592,9 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
  const task=(async()=>{
   try{fsTornGuard();await staxxReserveTorn(priority);}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
   dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
+  const attackFFTicket=url==='https://api.torn.com/v2/user/basic'&&typeof fsAttackCaptureFFOwner==='function'?fsAttackCaptureFFOwner(apiKey):null;
   const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster);
+  if(attackFFTicket)fsAttackConfirmFFOwner(attackFFTicket,body,requestedAt);
   // Report only a successful original dispatch, never a cache hit or joined read.
   if(typeof onDispatchedObservation==='function')try{onDispatchedObservation(requestedAt);}catch{}
   return fsTornStampRoster(url,body,requestedAt);

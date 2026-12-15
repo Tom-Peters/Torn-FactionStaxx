@@ -144,3 +144,10 @@ test('existing roster lane captures before reading and publishes original provid
  const cap=lane.indexOf('const attackRosterTicket='),request=lane.indexOf('if(roster)body=await readRoster(id)'),check=lane.indexOf('if(fsLiveContext()!==key)return;',request),record=lane.indexOf('fsAttackRecordNativeEvidence(kind,attackRosterTicket');
  assert.ok(cap>=0&&cap<request&&request<check&&check<record);assert.ok(lane.includes('const stamp=body.timestamp'));assert.ok(lane.includes("id===(kind==='friendly'?faction:w.opponentId)"));
 });
+
+test('FF proof hooks only attach to actual original Torn basic dispatch',()=>{
+ const source=read('FactionStaxx.user.js'),i=source.indexOf('async function fsReadTornUrl('),j=source.indexOf('function fsTornStampRoster(',i),body=source.slice(i,j);
+ const cache=body.indexOf('if(ttl&&cached'),join=body.indexOf('if(fsTornPending.has(key))'),cap=body.indexOf('const attackFFTicket='),send=body.indexOf('body=await fsFetchTornUrl('),confirm=body.indexOf('fsAttackConfirmFFOwner(attackFFTicket,body,requestedAt)');
+ assert.ok(cache>=0&&cache<join&&join<cap&&cap<send&&send<confirm);
+ assert.ok(body.includes("url==='https://api.torn.com/v2/user/basic'"));
+});

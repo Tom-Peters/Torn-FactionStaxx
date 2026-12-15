@@ -49,23 +49,31 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
   try{
    const inner=e.registration.captureNativeEvidence?.();
    if(!inner||entry!==e||!e.scope.isCurrent())return null;
-   const ticket=Object.freeze({});e.tickets.set(ticket,inner);return ticket;
+   const ticket=Object.freeze({});e.tickets.set(ticket,{native:inner});return ticket;
   }catch{return null;}
  }
  function recordNativeEvidence(kind,ticket,input){
   const e=entry;if(!e?.scope.isCurrent())return false;
-  const inner=e.tickets.get(ticket);if(!inner)return false;
+  const inner=e.tickets.get(ticket)?.native;if(!inner)return false;
   e.tickets.delete(ticket);
   try{return e.registration.recordNativeEvidence?.(kind,inner,input)===true&&entry===e&&e.scope.isCurrent();}catch{return false;}
+ }
+ function captureFFOwner(key){
+  const e=entry;if(!e?.scope.isCurrent())return null;
+  try{const inner=e.registration.captureFFOwner?.(key);if(!inner||entry!==e||!e.scope.isCurrent())return null;const ticket=Object.freeze({});e.tickets.set(ticket,{ff:inner});return ticket;}catch{return null;}
+ }
+ function confirmFFOwner(ticket,input){
+  const e=entry;if(!e?.scope.isCurrent())return false;const inner=e.tickets.get(ticket)?.ff;if(!inner)return false;e.tickets.delete(ticket);
+  try{return e.registration.confirmFFOwner?.(inner,input)===true&&entry===e&&e.scope.isCurrent();}catch{return false;}
  }
  // The existing request scheduler or explicit Settings action chooses when
  // to load a record. Shell ticks cannot independently fetch preferences.
  async function load(kind){const e=ensure();if(!e||!['preferences','policy','seeds','contribution'].includes(kind))return false;return await e.runtime.load(kind)===true&&e.scope.isCurrent();}
  function transition(){transport.transition();}
  function close(){closed=true;return transport.close();}
- return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,load,transition,close});
+ return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,transition,close});
 }
- return createAttackRuntimeOwner(dependencies);
+ return createAttackRuntimeOwner({...dependencies,candidate:{readFFState:fsAttackReadFFState,...dependencies?.candidate}});
 }
 function fsAttackRuntimeOwner(){return null;}
 async function fsAttackRuntimeShellTick(){try{const owner=fsAttackRuntimeOwner();return owner?await owner.tick()===true:false;}catch{return false;}}
@@ -74,3 +82,6 @@ function fsAttackCaptureNativeEvidence(){try{return fsAttackRuntimeOwner()?.capt
 function fsAttackRecordNativeEvidence(kind,ticket,input){try{return fsAttackRuntimeOwner()?.recordNativeEvidence(kind,ticket,input)===true;}catch{return false;}}
 function fsAttackRecordOfficialChain(ticket,body,parsed,now){if(!ticket||!Number.isSafeInteger(now)||now<=0)return false;const raw=body?.timestamp;if(!Number.isSafeInteger(raw)||raw<=0)return false;const at=raw<1e12?raw*1000:raw;if(!Number.isSafeInteger(at)||at>now)return false;return fsAttackRecordNativeEvidence('chain',ticket,{at,value:parsed});}
 function fsAttackRecordPersonalHistory(ticket,body,requestedAt,now){if(!ticket||!Array.isArray(body?.attacks)||!Number.isSafeInteger(requestedAt)||requestedAt<=0||!Number.isSafeInteger(now)||requestedAt>now)return false;let at=requestedAt;if(Object.hasOwn(body,'timestamp')){const raw=body.timestamp;if(!Number.isSafeInteger(raw)||raw<=0)return false;const observed=raw<1e12?raw*1000:raw;if(!Number.isSafeInteger(observed)||observed>now)return false;at=Math.min(at,observed);}return fsAttackRecordNativeEvidence('history',ticket,{at,body});}
+function fsAttackReadFFState(){try{if(!fsCombatAllowed()||!fsCombatPref('ff')||!fsCombatPref('ff-consent'))return null;const key=fsFFKey(),cacheScope=fsFFRequestScope(key);if(!cacheScope)return null;return {key,cacheScope,combatEpoch:fsCombatEpoch,consent:true,enabled:true,rows:fsFFDeviceScope===cacheScope?fsFFCache:null};}catch{return null;}}
+function fsAttackCaptureFFOwner(key){try{return fsAttackRuntimeOwner()?.captureFFOwner(key)??null;}catch{return null;}}
+function fsAttackConfirmFFOwner(ticket,body,at){try{return !!ticket&&fsAttackRuntimeOwner()?.confirmFFOwner(ticket,{playerId:(body?.profile||body?.basic)?.id,at,source:'torn-basic'})===true;}catch{return false;}}

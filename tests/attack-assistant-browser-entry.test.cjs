@@ -43,3 +43,18 @@ test('captured roster and friendly data only enter their matching faction projec
   input.close();
  }
 });
+
+test('candidate FF owner hooks stay closed without admission or exact key',()=>{
+ for(const api of [direct,factory()]){
+  const s={actorId:1,epoch:'1',pageToken:'p',auth:'session',warId:5,foreground:true,now:2000000000000};
+  let admitted=false,key='owned';
+  const entry=api.createAttackBrowserCandidate({manager:{snapshot:()=>({contexts:[],foreground:true}),subscribe:()=>()=>{}},isAdmitted:()=>admitted,isHostAvailable:()=>false,runtime:{current:()=>s,snapshot:()=>null},document:{},readInput:()=>null,readStatusHost:()=>null,readFFState:()=>({key,cacheScope:'slot-'+key,combatEpoch:1,consent:true,enabled:true})});
+  assert.equal(entry.captureFFOwner(key),null);admitted=true;
+  assert.equal(entry.captureFFOwner('wrong'),null);
+  const ticket=entry.captureFFOwner(key);assert.ok(ticket);
+  assert.equal(entry.confirmFFOwner(ticket,{playerId:1,at:s.now,source:'torn-basic'}),true);
+  assert.equal(entry.confirmFFOwner(ticket,{playerId:1,at:s.now,source:'torn-basic'}),false);
+  const late=entry.captureFFOwner(key);key='new';assert.equal(entry.confirmFFOwner(late,{playerId:1,at:s.now,source:'torn-basic'}),false);
+  entry.retireNativeEvidence();assert.equal(entry.captureFFOwner(key),null);
+ }
+});

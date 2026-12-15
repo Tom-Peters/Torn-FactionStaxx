@@ -48,20 +48,28 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
   try{
    const inner=e.registration.captureNativeEvidence?.();
    if(!inner||entry!==e||!e.scope.isCurrent())return null;
-   const ticket=Object.freeze({});e.tickets.set(ticket,inner);return ticket;
+   const ticket=Object.freeze({});e.tickets.set(ticket,{native:inner});return ticket;
   }catch{return null;}
  }
  function recordNativeEvidence(kind,ticket,input){
   const e=entry;if(!e?.scope.isCurrent())return false;
-  const inner=e.tickets.get(ticket);if(!inner)return false;
+  const inner=e.tickets.get(ticket)?.native;if(!inner)return false;
   e.tickets.delete(ticket);
   try{return e.registration.recordNativeEvidence?.(kind,inner,input)===true&&entry===e&&e.scope.isCurrent();}catch{return false;}
+ }
+ function captureFFOwner(key){
+  const e=entry;if(!e?.scope.isCurrent())return null;
+  try{const inner=e.registration.captureFFOwner?.(key);if(!inner||entry!==e||!e.scope.isCurrent())return null;const ticket=Object.freeze({});e.tickets.set(ticket,{ff:inner});return ticket;}catch{return null;}
+ }
+ function confirmFFOwner(ticket,input){
+  const e=entry;if(!e?.scope.isCurrent())return false;const inner=e.tickets.get(ticket)?.ff;if(!inner)return false;e.tickets.delete(ticket);
+  try{return e.registration.confirmFFOwner?.(inner,input)===true&&entry===e&&e.scope.isCurrent();}catch{return false;}
  }
  // The existing request scheduler or explicit Settings action chooses when
  // to load a record. Shell ticks cannot independently fetch preferences.
  async function load(kind){const e=ensure();if(!e||!['preferences','policy','seeds','contribution'].includes(kind))return false;return await e.runtime.load(kind)===true&&e.scope.isCurrent();}
  function transition(){transport.transition();}
  function close(){closed=true;return transport.close();}
- return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,load,transition,close});
+ return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,transition,close});
 }
 module.exports={createAttackRuntimeOwner};

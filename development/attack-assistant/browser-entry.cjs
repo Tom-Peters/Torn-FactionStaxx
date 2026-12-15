@@ -14,12 +14,21 @@ const {createAttackRuntimeServices}=require('./runtime-services.cjs');
 const {createAttackPreferencePolicy}=require('./preferences.cjs');
 const {createNativeProducerAdapters}=require('./native-producers.cjs');
 const {createNativeEvidenceInput}=require('./native-evidence-buffer.cjs');
+const {createFFEvidenceBridge}=require('./ff-evidence-bridge.cjs');
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null}={}){
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
- const binding=createAttackShellBinding({runtime,document,readInput:evidence.read,readStatusHost,helpers,services,parts});
+ const ffCurrent=()=>{if(isAdmitted()!==true)return null;const s=runtime.current(),f=readFFState();return s&&f?{...s,key:f.key,cacheScope:f.cacheScope,combatEpoch:f.combatEpoch,consent:f.consent,enabled:f.enabled}:null;};
+ const ff=createFFEvidenceBridge({current:ffCurrent});
+ function captureFF(key){const s=ffCurrent();return s&&s.key===key?ff.capture():null;}
+ function read(s){
+  const raw=evidence.read(s);if(!raw)return null;
+  let verifiedFF=null;try{verifiedFF=ff.snapshot(readFFState()?.rows);}catch{}
+  return {...raw,sourceScope:raw.sourceScope?{...raw.sourceScope,ffGeneration:verifiedFF?.ownerGeneration}:raw.sourceScope,opponentEvidence:{...raw.opponentEvidence,ff:verifiedFF}};
+ }
+ const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services,parts});
  const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
- return Object.freeze({...entry,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,retireNativeEvidence:evidence.close});
+ return Object.freeze({...entry,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
 module.exports={createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput};
