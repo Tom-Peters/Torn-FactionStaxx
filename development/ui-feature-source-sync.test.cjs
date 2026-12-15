@@ -151,3 +151,5 @@ require('./training-context-adapter.test.cjs');
 require('./training-context-registration.test.cjs');
 
 require('./server-pilot-admission.test.cjs');
+
+require('./pilot-admission-lifecycle.test.cjs');
