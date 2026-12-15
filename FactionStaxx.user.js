@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.113
+// @version      0.7.114
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.114: Extract route snapshots, view preferences and navigation restoration without behavior changes.
 // Release 0.7.113: Extract core navigation route policy and history handlers without behavior changes.
 // Release 0.7.112: Extract Settings panel lifecycle and section containers without behavior changes.
 // Release 0.7.111: Extract privacy and sharing settings without behavior changes.
@@ -162,7 +163,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.113';
+const fsVersion='0.7.114';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -7742,6 +7743,7 @@ function fsUiCombatId(value){const v=String(value??'').trim();return /^[1-9][0-9
 function fsUiSame(a,b){return !!(a&&b&&a.key===b.key&&String(a.id??'')===String(b.id??'')&&String(a.tab??'')===String(b.tab??''));}
 // END CORE NAVIGATION ROUTE POLICY
 const fsUiActionCache=new Map(),fsUiActionPending=new Map();
+// BEGIN CORE NAVIGATION VIEW PREFERENCES
 function fsUiOcPreferences(){return fsViewState('ui-oc-filters',()=>({query:'',participation:'all',historySort:'completed',roleSort:'lastAt',historyReverse:false,roleReverse:false}));}
 function fsUiRosterPrefs(){return fsViewState('member-roster',()=>({expanded:new Set(),limit:25,query:'',sort:'total',filter:'all',reversed:false,layout:'comparison',compareView:'overview',tableScroll:0}));}
 function fsUiWarHistoryMode(r){return r?.tab==='archive'||(r?.tab!=='comparison'&&validId(Number(r?.id)))?'archive':'comparison';}
@@ -7754,6 +7756,8 @@ function fsUiMemberFold(card,prefs,key,defaultOpen=false){
  card.addEventListener('toggle',()=>{if(card.isConnected)folds[key]=card.open;});
  return card;
 }
+// END CORE NAVIGATION VIEW PREFERENCES
+// BEGIN CORE NAVIGATION ROUTE SNAPSHOTS
 function fsUiScrollValue(value){return Number.isFinite(value)?Math.max(0,value):0;}
 function fsUiRestoreScroll(value,live){
  const top=fsUiScrollValue(value);
@@ -7785,6 +7789,7 @@ function fsUiSnapshot(){
  if(r.key==='war_history'){const p=fsViewState('ui-war-archive',()=>({id:null})),w=fsUiWarReportPrefs();r.tab=fsUiWarHistoryMode(r);r.id=r.tab==='archive'?p.id:null;r.warReport={...w,selected:w.selected?{...w.selected}:null};}
  return r;
 }
+// END CORE NAVIGATION ROUTE SNAPSHOTS
 // BEGIN CORE NAVIGATION HISTORY HANDLERS
 // One distinct, same-document history entry while the panel is open.
 // Some native WebViews deduplicate identical URLs. Never change Torn's existing hash or query values.
@@ -7827,11 +7832,13 @@ function fsUiPop(event){
  if(remain&&!panel.hidden&&fsUiMarker&&!fsUiPushHistory()){fsUiMarker=null;fsUiURL=null;}
 }
 // END CORE NAVIGATION HISTORY HANDLERS
+// BEGIN CORE NAVIGATION ROUTE RECORDING
 function fsUiRecord(r,restore){
  if(!restore){const old=fsUiSnapshot();if(old&&!fsUiSame(old,r)){fsUiStack.push(old);if(fsUiStack.length>40)fsUiStack.shift()}}
  fsUiRoute={key:r.key,id:r.id??null,tab:r.tab??null,...(r.key==='@war'?{warContext:fsUiWarContext()}: {})};
  if(r.key!=='@home')fsUiRecent=[fsUiRoute,...fsUiRecent.filter(x=>!fsUiSame(x,fsUiRoute))].slice(0,12);
 }
+// END CORE NAVIGATION ROUTE RECORDING
 function fsUiIndexRows(key,items){
  fsUiSyncOwner();if(!fsUiAllowed(key)||!Array.isArray(items))return;
  fsUiIndexScans.set(key,{at:Date.now(),revision:featureCacheRevision});
@@ -8261,6 +8268,7 @@ function fsUiShowSettingsTab(tab,restore=false){
  if(discord){if(fsDiscordPanel.hidden){fsDiscordPanel.hidden=false;void fsLoadDiscordSettings();}if(!restore)fsDiscordSettings.scrollIntoView({block:'nearest'});}
  if(tab==='ffscouter'&&!restore)fsCombatSettings.scrollIntoView({block:'nearest'});
 }
+// BEGIN CORE NAVIGATION ROUTE DISPATCH
 async function fsUiGo(r,restore=false,force=false){
  fsUiSyncOwner();if(!fsUiRouteAllowed(r))return;if(r.key==='war_history')r={...r,tab:fsUiWarHistoryMode(r),id:fsUiWarHistoryMode(r)==='archive'?(r.id??null):null};const k=r.key,serial=++fsUiSerial;if(!restore&&fsUiAllowed('@war')&&(k==='@home'||k==='@war'))fsUiDashboardChoice={context:verified.id+':'+verified.war.warId,key:k};fsUiRecord(r,restore);if(!restore){r.prepare?.();fsUiApplyMemberContext(r);}
  if(k==='circle_member'){circleMemberId=validId(Number(r.id))?Number(r.id):null;if(restore){circleMemberDays=r.memberDays||7;circleMemberFrom=r.memberFrom||'stats_all';}}
@@ -8301,6 +8309,7 @@ function renderFeatureAccess(){
  fsUiPruneRoutes();void fsUiGo(fsUiLanding(prior),true);
 }
 
+// END CORE NAVIGATION ROUTE DISPATCH
 const FS_FRYING_PAN_ID=439;
 const FS_WAR_TEMPLATE_OVERRIDES={
  standard:{mode:'Tug of War',rules:[]},
