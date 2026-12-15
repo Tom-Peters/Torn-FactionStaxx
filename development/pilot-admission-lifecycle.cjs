@@ -35,6 +35,6 @@ function createPilotAdmissionLifecycle({readState,now,elapsedNow,maxAge}){
  // Explicit transition() remains mandatory for every authority change,
  // including a loss/recovery that occurs between calls to approvedPlayer().
  function approvedPlayer(){return admission.approvedPlayer();}
- return Object.freeze({beginDispatch,completeDispatch,failDispatch,transition,approvedPlayer});
+ return Object.freeze({beginDispatch,completeDispatch,failDispatch,transition,approvedPlayer,remainingMs:admission.remainingMs});
 }
 module.exports={createPilotAdmissionLifecycle};
