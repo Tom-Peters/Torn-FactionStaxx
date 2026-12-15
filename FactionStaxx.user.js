@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.115
+// @version      0.7.116
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.116: Extract authorised workspace discovery and search without behavior changes.
 // Release 0.7.115: Extract navigation rendering, workspace directory and picker without behavior changes.
 // Release 0.7.114: Extract route snapshots, view preferences and navigation restoration without behavior changes.
 // Release 0.7.113: Extract core navigation route policy and history handlers without behavior changes.
@@ -164,7 +165,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.115';
+const fsVersion='0.7.116';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -7840,6 +7841,7 @@ function fsUiRecord(r,restore){
  if(r.key!=='@home')fsUiRecent=[fsUiRoute,...fsUiRecent.filter(x=>!fsUiSame(x,fsUiRoute))].slice(0,12);
 }
 // END CORE NAVIGATION ROUTE RECORDING
+// BEGIN CORE NAVIGATION DISCOVERY INDEX
 function fsUiIndexRows(key,items){
  fsUiSyncOwner();if(!fsUiAllowed(key)||!Array.isArray(items))return;
  fsUiIndexScans.set(key,{at:Date.now(),revision:featureCacheRevision});
@@ -7855,6 +7857,7 @@ function fsUiIndexData(k,d){
   fsUiIndexRows(k,d.competitions.filter(c=>c.status!=='scheduled'&&(c.status!=='finished'||manage||mine.some(h=>h.title===c.title))||c.status==='scheduled'&&manage).map(c=>({id:c.id,name:c.title,tab:c.status==='finished'||c.awaitingResults?'history':c.status==='scheduled'?'queue':'overview'})));
  }
 }
+// END CORE NAVIGATION DISCOVERY INDEX
 function fsUiEventYears(now=Date.now()){
  if(!fsUiAllowed('@event_archive'))return [];
  const prefix='factionstaxx-christmas-sessions-v1:'+verified.id+':',years=new Set(),current=new Date(now).getUTCFullYear();
@@ -7879,6 +7882,7 @@ function fsUiDrawEventArchive(route){
  if(fsUiAllowed('seasonal'))button('Current Christmas Town',featureBody,()=>void fsUiGo({key:'seasonal'}));
  if(fsUiAllowed('competitions'))button('Related competitions',featureBody,()=>void fsUiGo({key:'competitions',tab:'history'}));
 }
+// BEGIN CORE NAVIGATION SEARCH RECORDS
 function fsUiIndexFresh(key,now=Date.now()){
  const scan=fsUiIndexScans.get(key),age=now-Number(scan?.at);
  return fsUiAllowed(key)&&!!scan&&scan.revision===featureCacheRevision&&age>=0&&age<300000;
@@ -7904,6 +7908,7 @@ function fsUiName(r,now=Date.now()){
  if(e&&now-e.at<300000&&fsUiAllowed(r.key))return e.name;
  return r.id!=null&&['reports','circle_development','case_management','circle_member'].includes(r.key)?label+' / #'+r.id:label;
 }
+// END CORE NAVIGATION SEARCH RECORDS
 // Use existing authenticated member session and inbox; do not revive retired routes.
 function fsNotificationsAllowed(){return !!(identity?.member&&verified?.id===identity.id&&session?.token&&session.expires>Date.now()&&verified.permissions?.includes('inbox'));}
 function fsPaintNotificationBell(){
@@ -7975,6 +7980,7 @@ function fsUiPreview(id,name){
  void(async()=>{try{const d=await v3('profile?player='+Number(id)+'&days=7','GET',auth);if(!live())return;if(d?.id!==Number(id)||!Array.isArray(d.sections))throw Error('Profile unavailable');evidence.replaceChildren();const sections=new Set(d.sections);if(sections.has('activity')&&verified.permissions.includes('activity_all')){const a=fsIntelExternalModel(d);featureCard(evidence,'Last Torn action',a.elapsed);featureCard(evidence,'Recorded activity',a.level);}if(sections.has('stats')&&verified.permissions.includes('stats_all')){const total=profileStatModel(d.stats,d.gymGains).total;featureCard(evidence,'Verified stats',fmt(total));if(Number.isFinite(d.scouter?.bse))featureCard(evidence,'FFScouter estimate','~'+fmt(d.scouter.bse));}if(!evidence.children.length)fsUiStatus(evidence,'empty','No preview evidence','No authorised preview metrics available.');}catch{if(live()){evidence.replaceChildren();fsUiStatus(evidence,'error','Preview unavailable','Open the full profile or retry this preview.',()=>{if(live())fsUiPreview(id,name)});}}})();
  button('Full member profile',o,()=>void fsUiGo({key:'circle_member',id:Number(id)}),'sx-primary');link('Torn profile','profiles.php?XID='+id,o);
 }
+// BEGIN CORE NAVIGATION SEARCH MATCHING
 const fsUiSearchAliases={
  '@home':'dashboard home command centre overview',circle_home:'faction overview leadership briefing',objectives:'daily goals tasks targets today',
  stats_all:'roster players members battle stats strength defense dexterity speed',circle_member:'member intel intelligence profile activity timeline',
@@ -8001,6 +8007,8 @@ function fsUiSearchMatches(query,now=Date.now()){
  }).filter(x=>x.score>=0).sort((a,b)=>b.score-a.score||a.i-b.i);
  return rows.map(x=>x.r);
 }
+// END CORE NAVIGATION SEARCH MATCHING
+// BEGIN CORE NAVIGATION SEARCH OVERLAY
 function fsUiSearch(){
  if(!fsUiValid())return;
  const o=fsUiOpenOverlay('All tools'),current=fsUiSnapshot();
@@ -8022,6 +8030,7 @@ function fsUiSearch(){
  let requested=false,pending=false;input.oninput=()=>{if(!requested&&input.value.trim().length>=2){requested=true;pending=true;fsUiLoadSearchRecords(live,()=>{pending=false;draw();},note);}draw();};draw();input.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key==='ArrowDown')&&live()){const first=results.querySelector('button');if(first){e.preventDefault();if(e.key==='Enter')first.click();else first.focus();}}});results.addEventListener('keydown',e=>{if(!live()||!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;const buttons=[...results.querySelectorAll('button[data-fs-ui-result]')],index=buttons.indexOf(document.activeElement);if(index<0)return;e.preventDefault();if(e.key==='ArrowUp'&&index===0){input.focus();return;}const next=e.key==='Home'?0:e.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,index+(e.key==='ArrowDown'?1:-1)));buttons[next]?.focus();});
 }
 
+// END CORE NAVIGATION SEARCH OVERLAY
 function fsUiActionSourceAllowed(key){return key==='discord-personal'?fsUiAllowed('@settings'):fsUiAllowed(key);}
 function fsUiContextRoute(r,key){
  const id=Number(r?.id);const memberViews=['circle_member','reports','circle_development','case_management'];return memberViews.includes(r?.key)&&memberViews.includes(key)&&validId(id)?{key,id}:{key};
