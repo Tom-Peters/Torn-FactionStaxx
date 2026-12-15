@@ -91,3 +91,16 @@ test('same consent generation controls gym presentation and opt-out invalidates 
  await f.lifecycle.whenSettled();f.state.preferenceConsent=true;f.state.consentEpoch++;
  assert.equal(f.integration.attach(f.settingsHost),null);assert.equal(f.bound(),null);
 });
+
+test('reopened Settings receives pending GET and PUT completion without another request',async()=>{
+ const f=fixture();assert.equal(f.admit(),true);const view=f.integration.attach(f.settingsHost);
+ let release=f.hold('GET');f.find(f.settingsHost,'button')[0].dispatchEvent(new Event('click'));
+ assert.equal(view.detach(),true);const second=f.newHost();assert.equal(f.integration.attach(second),view);
+ release();await flush();await view.refresh();
+ const control=f.find(second,'input')[0];assert.ok(control);assert.equal(control.disabled,false);assert.equal(control.checked,true);
+ release=f.hold('PUT');control.checked=false;control.dispatchEvent(new Event('change'));await flush();
+ assert.equal(view.detach(),true);const third=f.newHost();assert.equal(f.integration.attach(third),view);
+ release();await flush();await view.refresh();
+ assert.equal(f.find(third,'input')[0].disabled,false);assert.equal(f.find(third,'input')[0].checked,false);
+ assert.deepEqual(f.calls,['GET','GET','PUT']);await f.integration.retire();
+});

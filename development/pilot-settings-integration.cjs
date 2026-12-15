@@ -65,6 +65,8 @@ function createPilotSettingsIntegration({lifecycle,readState,request,now=Date.no
   };
   function changed(){
    if(!current())return;
+   // Completion may belong to a detached view. Render the current host.
+   try{e.view?.refresh();}catch{lifecycle.transition();return;}
    void refresh().catch(()=>{});
    notify();
   }
