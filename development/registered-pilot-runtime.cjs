@@ -14,7 +14,12 @@ function renderRegisteredPilotFactories(read){
  if(!generated.startsWith(header)||!generated.endsWith(footer))throw Error('Unexpected coordinated factory boundaries');
  const bodies=generated.slice(header.length,-footer.length);
  const core='// Generated shared module factories; no automatic activation.\nfunction fsCreateSharedModuleFactories(){\n'+bodies+
-  ' return Object.freeze({createBoundary:'+alias('browser-activation-boundary')+'.createBrowserActivationBoundary,createSession:'+alias('verified-integration-session')+'.createVerifiedIntegrationSession,createTrainingRegistration:'+alias('training-context-registration')+'.createTrainingContextRegistration,resolveTrainingHost:'+alias('training-context-host')+'.resolveTrainingContextHost,createSettings:'+alias('module-pilot-settings')+'.createPilotSettings,mountSettings:'+alias('module-settings-controls')+'.mountModuleSettingsControls,createCoordinated:dependencies=>{\n'+
+  ' return Object.freeze({createDormantExtensions:({registry,contributions,readEpoch,handlers,manager,readPlan})=>{\n'+
+  ' const index=fsCreateExtensionIndex({registry,contributions});\n'+
+  ' const invoker='+alias('module-extension-invoker')+'.createExtensionInvoker({index,readEpoch,handlers});\n'+
+  ' const coordinator='+alias('module-extension-coordinator')+'.createExtensionCoordinator({index,readEpoch,handlers});\n'+
+  ' const context='+alias('module-extension-context-runtime')+'.createContextualExtensionRuntime({manager,coordinator,index,readPlan});\n'+
+  ' return Object.freeze({index,invoker,context});\n },createBoundary:'+alias('browser-activation-boundary')+'.createBrowserActivationBoundary,createSession:'+alias('verified-integration-session')+'.createVerifiedIntegrationSession,createTrainingRegistration:'+alias('training-context-registration')+'.createTrainingContextRegistration,resolveTrainingHost:'+alias('training-context-host')+'.resolveTrainingContextHost,createSettings:'+alias('module-pilot-settings')+'.createPilotSettings,mountSettings:'+alias('module-settings-controls')+'.mountModuleSettingsControls,createCoordinated:dependencies=>{\n'+
   footer.slice(0,-2)+' }});\n}\n'+
   'function fsCreateIntegrationFactories(){return fsCreateSharedModuleFactories();}\n'+
   'function fsCreateBrowserActivationBoundary(dependencies){return fsCreateIntegrationFactories().createBoundary(dependencies);}\n'+

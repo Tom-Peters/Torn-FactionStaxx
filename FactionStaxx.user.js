@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.144
+// @version      0.7.145
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -172,7 +172,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.144';
+const fsVersion='0.7.145';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 // BEGIN CORE INTEGRATION ENGINE RUNTIME
@@ -1608,7 +1608,351 @@ function createPilotSettingsIntegration({lifecycle,readState,request,now=Date.no
 }
 return {createPilotSettingsIntegration};
  })();
- return Object.freeze({createBoundary:part18.createBrowserActivationBoundary,createSession:part19.createVerifiedIntegrationSession,createTrainingRegistration:part21.createTrainingContextRegistration,resolveTrainingHost:part22.resolveTrainingContextHost,createSettings:part6.createPilotSettings,mountSettings:part7.mountModuleSettingsControls,createCoordinated:dependencies=>{
+ const part28=(()=>{
+'use strict';
+// One-shot development fixture, not a live mount or permission authority.
+// readEpoch must be a trusted monotonic account/session/permission generation.
+// The eventual integration must call refresh/invalidate on authority changes.
+const {createResourceScope}=part8;
+function createExtensionInvoker({index,readEpoch,handlers}={}){
+ if(!index||typeof index.get!=='function'||typeof readEpoch!=='function'||!(handlers instanceof Map))throw Error('Invalid invocation dependencies');
+ const registered=new Map(handlers);
+ for(const [id,handler] of registered)if(typeof id!=='string'||typeof handler!=='function')throw Error('Invalid invocation handler');
+ const report=status=>Object.freeze({status});
+ let active=null,blocked=null,cleaning=false;
+ function capture(id){
+  try{
+   const epoch=readEpoch();
+   if(!Number.isSafeInteger(epoch)||epoch<0)return null;
+   const row=index.get(id);
+   return row&&row.id===id&&readEpoch()===epoch?{epoch,row}:null;
+  }catch{return null;}
+ }
+ function current(job){
+  if(active!==job||!job.scope.isCurrent())return false;
+  const now=capture(job.id);
+  if(now&&now.epoch===job.epoch&&now.row===job.row)return true;
+  job.scope.close();return false;
+ }
+ function refresh(){return report(!active?'IDLE':current(active)?'CURRENT':'STALE');}
+ function invalidate(){if(active){active.scope.close();return report('STALE');}return report('IDLE');}
+ async function retryCleanup(){
+  if(active||cleaning)return report('BUSY');
+  if(!blocked)return report('IDLE');
+  cleaning=true;
+  try{const result=await blocked.dispose();if(result.error)return report('CLEANUP_FAILED');blocked=null;return report('CLEANED');}
+  catch{return report('CLEANUP_FAILED');}
+  finally{cleaning=false;}
+ }
+ async function invoke(id){
+  if(active||cleaning)return report('BUSY');
+  if(blocked)return report('CLEANUP_FAILED');
+  const evidence=capture(id),handler=registered.get(id);
+  if(!evidence||!handler)return report('UNAVAILABLE');
+  const scope=createResourceScope(),job={id,...evidence,scope};
+  active=job;
+  let status='FAILED',admitting=true;
+  const owned=Object.freeze({
+   signal:scope.signal,isCurrent:()=>current(job),
+   own(fn){if(!admitting||!current(job))throw Error('Invocation scope unavailable');scope.own(fn);},
+   guard(fn){
+    if(!admitting||!current(job)||typeof fn!=='function')throw Error('Invalid invocation guard');
+    return function(...args){if(current(job))return Reflect.apply(fn,this,args);};
+   }
+  });
+  try{
+   if(!current(job))status='STALE';
+   else{await handler(owned);status=current(job)?'COMPLETED':'STALE';}
+  }catch{status=current(job)?'FAILED':'STALE';}
+  finally{
+   admitting=false;
+   try{const cleaned=await scope.dispose();if(cleaned.error){blocked=scope;status='CLEANUP_FAILED';}}
+   catch{blocked=scope;status='CLEANUP_FAILED';}
+   active=null;
+  }
+  return report(status);
+ }
+ return Object.freeze({invoke,refresh,invalidate,retryCleanup});
+}
+return {createExtensionInvoker};
+ })();
+ const part29=(()=>{
+'use strict';
+// Development-only single persistent extension mount. No live host or authority wiring.
+const {createResourceScope}=part8;
+function createExtensionMount({index,readEpoch,handlers}={}){
+ if(!index||typeof index.get!=='function'||typeof readEpoch!=='function'||!(handlers instanceof Map))throw Error('Invalid mount dependencies');
+ const registered=new Map(handlers);
+ for(const [id,handler] of registered)if(typeof id!=='string'||typeof handler!=='function')throw Error('Invalid mount handler');
+ let active=null,busy=false,closed=false,revision=0;
+ const report=status=>Object.freeze({status});
+ function capture(id){
+  try{
+   const epoch=readEpoch(),row=index.get(id);
+   return Number.isSafeInteger(epoch)&&epoch>=0&&row&&row.id===id&&readEpoch()===epoch?{epoch,row}:null;
+  }catch{return null;}
+ }
+ function current(job){
+  if(closed||active!==job||!job.scope.isCurrent())return false;
+  const now=capture(job.id);
+  if(now&&now.epoch===job.epoch&&now.row===job.row)return true;
+  job.scope.close();return false;
+ }
+ async function release(){
+  if(!active)return true;
+  const job=active;
+  try{const result=await job.scope.dispose();if(result.error)return false;}
+  catch{return false;}
+  active=null;return true;
+ }
+ function invalidate(){
+  revision++;
+  if(active)active.scope.close();
+ }
+ async function transition(id,host){
+  if(busy)return report('BUSY');
+  if(closed)return report('CLOSED');
+  busy=true;
+  const generation=revision;
+  try{
+   const requested=capture(id),handler=registered.get(id);
+   const valid=requested&&handler&&host!==null&&typeof host==='object';
+   if(valid&&active&&active.id===id&&active.host===host&&current(active))return report('UNCHANGED');
+   if(!await release())return report('CLEANUP_FAILED');
+   if(closed||revision!==generation)return report('STALE');
+   if(!valid)return report('UNAVAILABLE');
+   const evidence=capture(id);
+   if(!evidence||evidence.epoch!==requested.epoch||evidence.row!==requested.row)return report('STALE');
+   const scope=createResourceScope(),job={id,host,...evidence,scope};active=job;
+   let admitting=true,status='FAILED';
+   const owned=Object.freeze({
+    signal:scope.signal,isCurrent:()=>current(job),
+    own(fn){if(!admitting||!current(job))throw Error('Mount scope unavailable');scope.own(fn);},
+    guard(fn){
+     if(!admitting||!current(job)||typeof fn!=='function')throw Error('Invalid mount guard');
+     return function(...args){if(current(job))return Reflect.apply(fn,this,args);};
+    }
+   });
+   try{
+    if(current(job)){await handler(host,owned);status=current(job)?'MOUNTED':'STALE';}
+    else status='STALE';
+   }catch{status=current(job)?'FAILED':'STALE';}
+   finally{admitting=false;}
+   if(status!=='MOUNTED'&&!await release())return report('CLEANUP_FAILED');
+   return report(status);
+  }finally{busy=false;}
+ }
+ async function refresh(){
+  if(active&&current(active))return report(busy?'BUSY':'CURRENT');
+  if(busy)return report('BUSY');
+  busy=true;
+  try{return report(await release()?'IDLE':'CLEANUP_FAILED');}
+  finally{busy=false;}
+ }
+ async function close(){
+  closed=true;invalidate();
+  if(busy)return report('BUSY');
+  busy=true;
+  try{return report(await release()?'CLOSED':'CLEANUP_FAILED');}
+  finally{busy=false;}
+ }
+ return Object.freeze({transition,refresh,invalidate,close});
+}
+return {createExtensionMount};
+ })();
+ const part30=(()=>{
+'use strict';
+// Development-only coordinator. Each extension gets an exclusive host and resource scope.
+// Caller supplies a trusted desired plan and monotonic authority generation.
+const {createExtensionMount}=part29;
+function createExtensionCoordinator({index,readEpoch,handlers}={}){
+ if(!index||typeof index.get!=='function'||typeof readEpoch!=='function'||!(handlers instanceof Map))throw Error('Invalid coordinator dependencies');
+ const registered=new Map(handlers),records=new Map();
+ for(const [id,handler] of registered)if(typeof id!=='string'||typeof handler!=='function')throw Error('Invalid coordinator handler');
+ let busy=false,closed=false,revision=0;
+ const report=status=>Object.freeze({status});
+ function epoch(){try{const n=readEpoch();return Number.isSafeInteger(n)&&n>=0?n:null;}catch{return null;}}
+ function invalidate(){revision++;for(const r of records.values())r.mount.invalidate();}
+ async function retire(id,r){
+  try{if((await r.mount.close()).status!=='CLOSED')return false;}
+  catch{return false;}
+  records.delete(id);return true;
+ }
+ async function retireAll(){
+  let ok=true;
+  for(const [id,r] of [...records].reverse())if(!await retire(id,r))ok=false;
+  return ok;
+ }
+ function normalize(rows){
+  if(!Array.isArray(rows))return null;
+  const desired=new Map(),hosts=new Set();
+  for(const r of rows){
+   if(!r||typeof r!=='object'||Reflect.ownKeys(r).length!==2||!Object.hasOwn(r,'id')||!Object.hasOwn(r,'host')||
+      typeof r.id!=='string'||!registered.has(r.id)||!r.host||typeof r.host!=='object'||desired.has(r.id)||hosts.has(r.host))return null;
+   desired.set(r.id,r.host);hosts.add(r.host);
+  }
+  return desired;
+ }
+ async function reconcile(rows){
+  if(busy)return report('BUSY');
+  if(closed)return report('CLOSED');
+  const desired=normalize(rows);
+  if(!desired)return report('INVALID_PLAN');
+  busy=true;
+  const generation=revision,startEpoch=epoch();
+  const current=()=>!closed&&generation===revision&&startEpoch!==null&&epoch()===startEpoch;
+  async function stale(){invalidate();return report(await retireAll()?'STALE':'CLEANUP_FAILED');}
+  try{
+   if(!current())return await stale();
+   let cleanupOk=true;
+   // Remove obsolete/relocated mounts before acquiring any new host.
+   for(const [id,r] of [...records].reverse()){
+    if(!current())return await stale();
+    if(desired.get(id)!==r.host){if(!await retire(id,r))cleanupOk=false;}
+    else{
+     const result=await r.mount.refresh();
+     if(result.status==='IDLE'){if(!await retire(id,r))cleanupOk=false;}
+     else if(result.status!=='CURRENT')cleanupOk=false;
+    }
+   }
+   if(!current())return await stale();
+   if(!cleanupOk)return report('CLEANUP_FAILED');
+   let unavailable=false,failed=false;
+   for(const [id,host] of desired){
+    if(!current())return await stale();
+    let r=records.get(id);
+    if(!r){r={host,mount:createExtensionMount({index,readEpoch,handlers:registered})};records.set(id,r);}
+    const result=await r.mount.transition(id,host);
+    if(!current())return await stale();
+    if(result.status==='CLEANUP_FAILED')return report('CLEANUP_FAILED');
+    if(result.status==='STALE')return await stale();
+    if(result.status!=='MOUNTED'&&result.status!=='UNCHANGED'){
+     if(!await retire(id,r))return report('CLEANUP_FAILED');
+     if(result.status==='UNAVAILABLE')unavailable=true;else failed=true;
+    }
+   }
+   if(!current())return await stale();
+   return report(failed?'FAILED':unavailable?'PARTIAL':'APPLIED');
+  }finally{busy=false;}
+ }
+ async function close(){
+  closed=true;invalidate();
+  if(busy)return report('BUSY');
+  busy=true;
+  try{return report(await retireAll()?'CLOSED':'CLEANUP_FAILED');}
+  finally{busy=false;}
+ }
+ return Object.freeze({reconcile,invalidate,close});
+}
+return {createExtensionCoordinator};
+ })();
+ const part31=(()=>{
+'use strict';
+// Pure advisory planning. Hosts are exclusive, pre-resolved by a trusted adapter.
+const {planContextualMounts}=part13;
+const fields=['id','surface','contexts','enabled','available'];
+const surfaces=new Set(['widget','header','page-panel','profile','settings','diagnostic']);
+function planExtensionContext({index,snapshot,rules,hosts}={}){
+ if(!index||typeof index.get!=='function'||!Array.isArray(rules)||!(hosts instanceof Map))throw Error('Invalid extension plan dependencies');
+ const seen=new Set(),policies=[],eligible=new Map();
+ for(const rule of rules){
+  if(!rule||typeof rule!=='object'||Reflect.ownKeys(rule).length!==fields.length||!fields.every(k=>Object.hasOwn(rule,k))||
+   typeof rule.id!=='string'||!rule.id||seen.has(rule.id)||!surfaces.has(rule.surface)||
+   !Array.isArray(rule.contexts)||!rule.contexts.length||new Set(rule.contexts).size!==rule.contexts.length||
+   rule.contexts.some(x=>typeof x!=='string'||!x))throw Error('Invalid extension context rule');
+  seen.add(rule.id);
+  let row=null;
+  try{row=index.get(rule.id);}catch{}
+  const permitted=!!row&&row.id===rule.id&&row.surface===rule.surface;
+  if(permitted)eligible.set(rule.id,row);
+  policies.push({id:rule.id,contexts:[...rule.contexts],enabled:rule.enabled,available:rule.available,permitted});
+ }
+ const decisions=planContextualMounts(policies,snapshot),plan=[],claimed=new Set();
+ for(const decision of decisions){
+  if(!decision.selected)continue;
+  let fresh=null;
+  try{fresh=index.get(decision.id);}catch{}
+  if(fresh!==eligible.get(decision.id))continue;
+  const host=hosts.get(decision.id);
+  if(!host||typeof host!=='object')continue;
+  if(claimed.has(host))throw Error('Conflicting extension hosts');
+  claimed.add(host);plan.push(Object.freeze({id:decision.id,host}));
+ }
+ return Object.freeze(plan);
+}
+return {planExtensionContext};
+ })();
+ const part32=(()=>{
+'use strict';
+// Development-only context-to-extension bridge. No browser subscriptions or authority source.
+const {planExtensionContext}=part31;
+function createContextualExtensionRuntime({manager,coordinator,index,readPlan}={}){
+ if(!manager||typeof manager.snapshot!=='function'||typeof manager.subscribe!=='function'||
+ !coordinator||typeof coordinator.reconcile!=='function'||typeof coordinator.invalidate!=='function'||typeof coordinator.close!=='function'||
+ !index||typeof index.get!=='function'||typeof readPlan!=='function')throw Error('Invalid contextual extension runtime');
+ let state='idle',generation=0,pending=null,running=null,unsubscribe=null;
+ let report=Object.freeze({status:'IDLE',generation:0});
+ async function drain(){
+  try{
+   while(pending){
+    const job=pending;pending=null;
+    let result,invalid=false;
+    if(job.close){
+     try{result=await coordinator.close();}catch{result={status:'CLEANUP_FAILED'};}
+    }else{
+     let plan;
+     try{
+      const snapshot=manager.snapshot(),{rules,hosts}=readPlan(snapshot);
+      plan=planExtensionContext({index,snapshot,rules,hosts});
+     }catch{plan=[];invalid=true;}
+     if(job.generation!==generation)continue;
+     try{result=await coordinator.reconcile(plan);}catch{result={status:'TRANSITION_FAILED'};}
+     if(job.generation!==generation)continue;
+     if(['INVALID_PLAN','TRANSITION_FAILED','BUSY'].includes(result.status)){
+      coordinator.invalidate();
+      try{
+       const cleared=await coordinator.reconcile([]);
+       result={status:['APPLIED','STALE'].includes(cleared.status)?'PLAN_FAILED':'CLEANUP_FAILED'};
+      }catch{result={status:'CLEANUP_FAILED'};}
+     }
+    }
+    if(job.generation!==generation)continue;
+    report=Object.freeze({generation:job.generation,status:invalid&&['APPLIED','STALE'].includes(result.status)?'PLAN_FAILED':result.status});
+   }
+   return report;
+  }finally{running=null;}
+ }
+ function queue(close=false){
+  pending={generation:++generation,close};
+  if(!running)running=Promise.resolve().then(drain);
+  // Conservative: every explicit refresh/navigation invalidates previous scopes immediately.
+  coordinator.invalidate();
+  return running;
+ }
+ function start(){
+  if(state!=='idle')throw Error('Contextual extension runtime already started or closed');
+  state='active';unsubscribe=manager.subscribe(()=>{if(state==='active')void queue();});
+  return queue();
+ }
+ function refresh(){
+  if(state!=='active')throw Error('Contextual extension runtime inactive');
+  return queue();
+ }
+ function close(){
+  if(state==='closed')return running||(report.status==='CLOSED'?Promise.resolve(report):queue(true));
+  state='closed';if(unsubscribe){unsubscribe();unsubscribe=null;}return queue(true);
+ }
+ return Object.freeze({start,refresh,close,snapshot:()=>report});
+}
+return {createContextualExtensionRuntime};
+ })();
+ return Object.freeze({createDormantExtensions:({registry,contributions,readEpoch,handlers,manager,readPlan})=>{
+ const index=fsCreateExtensionIndex({registry,contributions});
+ const invoker=part28.createExtensionInvoker({index,readEpoch,handlers});
+ const coordinator=part30.createExtensionCoordinator({index,readEpoch,handlers});
+ const context=part32.createContextualExtensionRuntime({manager,coordinator,index,readPlan});
+ return Object.freeze({index,invoker,context});
+ },createBoundary:part18.createBrowserActivationBoundary,createSession:part19.createVerifiedIntegrationSession,createTrainingRegistration:part21.createTrainingContextRegistration,resolveTrainingHost:part22.resolveTrainingContextHost,createSettings:part6.createPilotSettings,mountSettings:part7.mountModuleSettingsControls,createCoordinated:dependencies=>{
  const lifecycle=part26.createPilotResourceLifecycle(dependencies);
  const integration=part27.createPilotSettingsIntegration({...dependencies,lifecycle});
  return Object.freeze({lifecycle,integration});
@@ -1974,7 +2318,7 @@ return createCasinoNavigationLifecycle;})();
 }
 // END CASINO RUNTIME
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.144","coreContract":"1.0.0","sourceCount":63,"order":["core.navigation","core.registry","ui.workspace","feature.casino","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.145","coreContract":"1.0.0","sourceCount":63,"order":["core.navigation","core.registry","ui.workspace","feature.casino","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 function boot(){
