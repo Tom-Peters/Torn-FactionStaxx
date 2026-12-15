@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.110
+// @version      0.7.111
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.111: Extract privacy and sharing settings without behavior changes.
 // Release 0.7.110: Extract cache manager settings without behavior changes.
 // Release 0.7.109: Extract Discord settings without behavior changes.
 // Release 0.7.108: Extract organised crime CPR settings without behavior changes.
@@ -159,7 +160,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.110';
+const fsVersion='0.7.111';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1898,6 +1899,7 @@ function fsPaintIdentityCooldown(){
  updateConnectionStatus();updateReliabilityUI();
  if(ended&&!recognizing&&!connecting&&(!identity||!verified||Date.now()-identityCheckedAt>=300000||gymWithdrawalPending(identity.id)))void recognize();
 }
+// BEGIN SETTINGS PRIVACY PREFERENCES
 const consentFor=id=>{try{return localStorage.getItem('factionstaxx-consent-'+id)===SESSION_POLICY}catch{return false}};
 const gymChoice=id=>{try{return localStorage.getItem('factionstaxx-gym-consent-'+id)}catch{return null}};
 const gymConsentFor=id=>gymChoice(id)==='1';
@@ -1912,6 +1914,7 @@ const stackingEnergySharing=button('Enable 24h last seen energy',sharingControls
 const stackingDrugConsentFor=id=>{try{return resourceConsentFor(id)&&localStorage.getItem('factionstaxx-stacking-drug-consent-'+id)==='1'}catch{return false}};
 const stackingDrugSharing=button('Enable 24h last seen drug cooldown',sharingControls,()=>void toggleStackingDrugSharing());stackingDrugSharing.hidden=true;
 const activitySharing=button('Disable activity sharing',sharingControls,()=>void toggleActivitySharing());activitySharing.hidden=true;
+// END SETTINGS PRIVACY PREFERENCES
 // BEGIN SETTINGS DASHBOARD PREFERENCES
 const preferenceBox=make('details',null,identityBox,'fs-settings-section fs-member-detail');make('summary','Dashboard preferences',preferenceBox);
 preferenceBox.hidden=true; // Fail closed until drawIdentity refreshes verified preferences.
@@ -1924,6 +1927,7 @@ for(const [key,label] of preferences){const row=make('label',null,preferenceBox,
 function refreshPreferences(){preferenceBox.hidden=!verified;if(!verified)preferenceStatus.textContent='';for(const [key,input] of Object.entries(preferenceInputs))input.checked=memberPref(key)}
 // END SETTINGS DASHBOARD PREFERENCES
 
+// BEGIN SETTINGS PRIVACY ACTIONS
 const activityNotice=make('p','Activity sharing defaults to on. Only recognised gym, item, attack, refill, points and flight records are retained for 30 days. Authorised leadership can access them. Switch off here to stop collection and request deletion.',identityBox,'sx-caption');activityNotice.hidden=true;
 async function toggleActivitySharing(){
  if(!identity?.member||!session?.token)return;
@@ -2000,6 +2004,7 @@ async function toggleGymConsent(){
  lastSessionAttempt=0;await recognize(true);
  if(activeFeature==='personal')void selectFeature('personal');
 }
+// END SETTINGS PRIVACY ACTIONS
 const validId=v=>Number.isSafeInteger(v)&&v>0;
 // BEGIN SETTINGS CONNECTION ACTIONS
 const verifyButton=button('Check account',identityActions,()=>void recognize(true));
