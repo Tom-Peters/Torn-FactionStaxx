@@ -51,3 +51,12 @@ test('lifecycle adapter disposes timers on deactivate and gets a new scope on re
  await manager.activate('fixture');callbacks[0]();callbacks[1]();assert.equal(hits,2);await manager.dispose('fixture');
  assert.deepEqual(events,['interval','clear interval','interval','clear interval']);
 });
+
+test('owned listener preserves native EventTarget receiver and detaches on disposal',async()=>{
+ const scope=createResourceScope(),target=new EventTarget(),owned=createOwnedResources(scope,{});
+ let received,receiver,count=0;
+ owned.listen(target,'change',function(event){received=event;receiver=this;count++;});
+ const event=new Event('change');target.dispatchEvent(event);
+ assert.equal(received,event);assert.equal(receiver,target);assert.equal(count,1);
+ await scope.dispose();target.dispatchEvent(new Event('change'));assert.equal(count,1);
+});
