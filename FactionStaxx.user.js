@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.116
+// @version      0.7.117
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.117: Extract dashboard phase state, Command Centre renderer and briefing without behavior changes.
 // Release 0.7.116: Extract authorised workspace discovery and search without behavior changes.
 // Release 0.7.115: Extract navigation rendering, workspace directory and picker without behavior changes.
 // Release 0.7.114: Extract route snapshots, view preferences and navigation restoration without behavior changes.
@@ -165,7 +166,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.116';
+const fsVersion='0.7.117';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -8205,6 +8206,7 @@ function fsUiPaintNav(){
  if(hadFocus)([...tools.querySelectorAll('button')].find(b=>b.textContent.trim()===label)||home).focus({preventScroll:true});
 }
 // END CORE NAVIGATION MAIN RENDERER
+// BEGIN DASHBOARD PHASE STATE
 function fsUiPhaseTiming(w=verified?.war,now=Date.now()){
  const mode=warMode(w,now);
  if((mode==='preparing'||mode==='stacking')&&Number.isFinite(w.startAt))return w.startAt>now?'War starts in '+warTime(w.startAt,now):'Scheduled start passed; awaiting verified phase';
@@ -8224,6 +8226,8 @@ function fsUiTickPhase(){
  // Keep the current workspace and its filters; only refresh the navigation.
  fsUiPaintNav();return false;
 }
+// END DASHBOARD PHASE STATE
+// BEGIN DASHBOARD HOME RENDERER
 function fsUiDrawHome(){
  featureBody.replaceChildren();
  const h=make('div',null,featureBody,'fs-ui-home-summary');
@@ -8262,6 +8266,8 @@ function fsUiDrawHome(){
  const quick=make('div',null,featureBody,'fs-ui-native-links');link('Gym','gym.php',quick);link('Faction','factions.php?step=your&type=1',quick);
 }
 
+// END DASHBOARD HOME RENDERER
+// BEGIN DASHBOARD BRIEFING MODEL
 function fsUiBriefingRows(now=Date.now()){
  const defs=[
   {id:'cases-due',label:'Leadership cases due',source:'case_management',key:'case_management',prepare:()=>{caseFilter='due';caseQuery='';}},
@@ -8275,6 +8281,7 @@ function fsUiBriefingRows(now=Date.now()){
  return defs.filter(r=>fsUiAllowed(r.key)&&fsUiActionSourceAllowed(r.source)).map(r=>({...r,value:fsUiActionValue(r.source,r.id,now)}));
 }
 
+// END DASHBOARD BRIEFING MODEL
 function fsUiShowSettingsTab(tab,restore=false){
  showAccountSettings(true);fsSettingsSelect(tab);
  if(tab==='advanced')void fsCacheManagerPaint();
