@@ -194,4 +194,8 @@ require('./module-extension-context-runtime.test.cjs');
 
 require('./module-extension-shared-runtime.test.cjs');
 
+require('./casino-owner-admission-handshake.test.cjs');
+require('./casino-privacy-withdrawal.test.cjs');
+require('./casino-privacy-fence.test.cjs');
+
 require('./module-dashboard-extension-boundary.test.cjs');
