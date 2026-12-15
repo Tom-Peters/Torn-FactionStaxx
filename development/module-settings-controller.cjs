@@ -24,10 +24,9 @@ function createModuleSettingsController({policy,metadata,transport,currentScope,
   busy=true;
   try{
    const response=await operation();
-   if(!same(scope,reconcile()))return snapshot();
-   if(['READY','SAVED','UNCHANGED','CONFLICT'].includes(response?.status)&&response.record){
+   if(same(scope,reconcile())&&['READY','SAVED','UNCHANGED','CONFLICT'].includes(response?.status)&&response.record){
     record=readPreferenceRecord(response.record,scope.userId);state=response.status;
-   }else{
+   }else if(same(scope,reconcile())){
     state=['UNAVAILABLE','ACCESS_REQUIRED','STALE','BUSY'].includes(response?.status)?response.status:'FAILED';
     record=null;
    }
