@@ -13,6 +13,12 @@ function additional(model,settings,summary,buildPlan,check){
  const stats={actorId:1,war:{id:5,opponentFactionId:10,startedAt:now-1000,until:now+1000},coverageComplete:true,records:[win]};
  const s=x=>summary(x);
  const cases=[
+ ['conflicting RW and outside identity rejected before filtering',()=>v({...input,targets:{chain:[row(21),{...row(21),factionId:10},row(22)]}}).targetId===22],
+ ['duplicate with unknown faction rejected before filtering',()=>v({...input,targets:{chain:[row(21),{...row(21),factionKnown:false},row(22)]}}).targetId===22],
+ ['duplicate across explicit chain save feed rejected',()=>v({...input,chainSaveTargets:[row(21),{...row(21),difficulty:'hard'}]}).state==='empty'],
+ ['countdown uses fixed deadline across redraws',()=>{const x={...input,limits:Object.fromEntries(Object.keys(input.limits).map(k=>[k,120000])),chain:{...input.chain,endsAt:now+90000}};const a=v(x),b=v({...x,now:now+30000}),c=v({...x,now:now+60000}),d=v({...x,now:now+90000});return a.remainingMs===90000&&!a.canOpen&&b.remainingMs===60000&&b.tone==='amber'&&b.canOpen&&c.remainingMs===30000&&c.tone==='red'&&c.canOpen&&!d.canOpen&&d.targetId===null}],
+ ['blocked outside target replaced by next verified target',()=>v({...input,targets:{chain:[{...row(21),reservation:{blocked:true,at:now}},row(22)]}}).targetId===22],
+ ['stale outside target cannot be recommended',()=>v({...input,targets:{chain:[{...row(21),statusAt:now-1001},row(22)]}}).targetId===22],
  ['default exact FF1',()=>settings().minFF===1&&settings().maxFF===1&&v(input).targetId===21],
  ['separate FF range',()=>v({...input,preferences:{...prefs,chainSave:{enabled:true,minFF:2,maxFF:2}}}).targetId===20],
  ['invalid FF range rejected',()=>settings({minFF:2,maxFF:1})===null],

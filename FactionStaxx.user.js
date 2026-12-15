@@ -2002,9 +2002,12 @@ function chainSaveModel(input,buildPlan){
  }
  const candidates=Array.isArray(input.chainSaveTargets)?input.chainSaveTargets:targets?.chain;
  if(!Array.isArray(candidates))return result('checking',{...extra,reason:'Outside target evidence unavailable'});
+ // Reject ambiguous identities before filtering; a conflicting ranked-war row
+ // must not disappear and leave an apparently eligible outside duplicate.
+ const counts=new Map();for(const t of candidates)if(id(t?.id))counts.set(t.id,(counts.get(t.id)||0)+1);
  const filtered=candidates.filter(t=>{
    // Explicit faction membership evidence; null faction ID only for confirmed factionless players.
-   if(!id(t?.id)||!fresh(t.factionAt,limits?.relationshipMs)||t.factionKnown!==true||!(t.factionId===null||id(t.factionId))||t.factionId===war.opponentFactionId)return false;
+   if(!id(t?.id)||counts.get(t.id)!==1||!fresh(t.factionAt,limits?.relationshipMs)||t.factionKnown!==true||!(t.factionId===null||id(t.factionId))||t.factionId===war.opponentFactionId)return false;
    if(t.difficulty!=='standard')return false;
    return !Array.isArray(skips)||!skips.some(s=>s?.actorId===actor.id&&['chain','chain-save'].includes(s.mode)&&s.targetId===t.id&&Number.isFinite(s.until)&&s.until>now);
  });
