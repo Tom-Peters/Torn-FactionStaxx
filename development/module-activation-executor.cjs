@@ -32,8 +32,9 @@ function createActivationExecutor(adapters){
    if(!current())return report('STALE');
    for(const id of [...order].reverse()){
     if(!current())return await rollback();
-    const state=lifecycle.snapshot(id).state;
-    if(!desired.has(id)&&!['uninitialised','disposed'].includes(state)){
+    const {state,error}=lifecycle.snapshot(id);
+    // A failed cleanup must be retried even when this module remains desired.
+    if((state==='failed'&&error==='CLEANUP_FAILED')||(!desired.has(id)&&!['uninitialised','disposed'].includes(state))){
      const result=await lifecycle.dispose(id);
      if(result.state!=='disposed')return report('CLEANUP_FAILED',id);
     }
