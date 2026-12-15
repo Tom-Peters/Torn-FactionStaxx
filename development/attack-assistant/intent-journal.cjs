@@ -85,7 +85,9 @@ function createIntentJournal({storage,readScope,receiptRetentionMs=86400000,maxR
  }
  function acknowledge(a,d,claim,ack){
   return transact(a,d,j=>{
-   const i=j.outbox.findIndex(e=>e.receipt.intentId===claim?.receipt?.intentId&&e.receipt.attackId===claim?.receipt?.attackId&&e.attempts===claim.attempt);
+   if(!Number.isSafeInteger(claim?.attempt)||claim.attempt<1)return null;
+   const receipt=cleanReceipt(claim.receipt,a);
+   const i=j.outbox.findIndex(e=>e.attempts===claim.attempt&&JSON.stringify(e.receipt)===JSON.stringify(receipt));
    if(i<0||ack?.status!=='durably-recorded'||ack.intentId!==j.outbox[i].receipt.intentId||ack.attackId!==j.outbox[i].receipt.attackId||ack.actorId!==a)return null;
    j.outbox.splice(i,1);return true;
   },true)===true;
@@ -103,9 +105,9 @@ function createReceiptDelivery({journal,readScope,offer}={}){
  let busy=false,disposed=false;
  function scope(){
   const s=readScope();
-  return !disposed&&s?.permitted===true&&s.consent===true&&s.shareReceipts===true&&s.foreground===true&&s.providerAvailable===true&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.deviceScope==='string'&&typeof s.epoch==='string'&&s.epoch?s:null;
+  return !disposed&&s?.permitted===true&&s.consent===true&&s.shareReceipts===true&&s.foreground===true&&s.providerAvailable===true&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.deviceScope==='string'&&typeof s.epoch==='string'&&s.epoch?{...s}:null;
  }
- const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.deviceScope===b.deviceScope&&a.epoch===b.epoch;
+ const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.deviceScope===b.deviceScope&&a.epoch===b.epoch&&a.auth===b.auth&&a.sharingRevision===b.sharingRevision&&a.sharingEnabledAt===b.sharingEnabledAt;
  async function tick(){
   if(busy||disposed)return 'idle';
   try{
