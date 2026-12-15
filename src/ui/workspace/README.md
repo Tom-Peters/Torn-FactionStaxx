@@ -1,0 +1,5 @@
+# Shared workspace UI sources
+
+`overlay.js` owns the existing overlay creation, accessible heading/region, close control and initial focus. Closing, focus restoration and owner reset remain in `src/core/navigation/route-policy.js`; the existing shared overlay state and navigation contract are unchanged. `status.js` owns existing accessible loading, empty, error and retry feedback. `member-preview.js` owns authorised member links and the existing profile preview flow, including identity checks, permission filtering, session/owner/overlay response guards and retry/full-profile navigation. The preview is not a generic unauthorised player lookup.
+
+These are canonical in-place sources in the existing userscript closure, not independent runtime modules. No new requests, permissions, dependencies, styling or backend changes. After editing, run `node development/sync-feature-sources.cjs --write`, `node development/sync-feature-sources.cjs` and `node --test development/ui-feature-source-sync.test.cjs`. The installed artifact remains `FactionStaxx.user.js`. Future shared UI lifecycle and design-system work follows #156 and #107.

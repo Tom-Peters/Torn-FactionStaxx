@@ -42,7 +42,10 @@ const regions=Object.freeze([
  Object.freeze({"name":"Action Centre request coordination","file":"src/features/dashboard/action-source.js","begin":"// BEGIN DASHBOARD ACTION SOURCE\n","end":"\n// END DASHBOARD ACTION SOURCE"}),
  Object.freeze({"name":"Action Centre renderer","file":"src/features/dashboard/action-centre.js","begin":"// BEGIN DASHBOARD ACTION CENTRE\n","end":"\n// END DASHBOARD ACTION CENTRE"}),
  Object.freeze({"name":"Notification access and header bell","file":"src/features/notifications/access-bell.js","begin":"// BEGIN NOTIFICATIONS ACCESS AND BELL\n","end":"\n// END NOTIFICATIONS ACCESS AND BELL"}),
- Object.freeze({"name":"Notification Centre inbox","file":"src/features/notifications/inbox.js","begin":"// BEGIN NOTIFICATIONS INBOX\n","end":"\n// END NOTIFICATIONS INBOX"})
+ Object.freeze({"name":"Notification Centre inbox","file":"src/features/notifications/inbox.js","begin":"// BEGIN NOTIFICATIONS INBOX\n","end":"\n// END NOTIFICATIONS INBOX"}),
+ Object.freeze({"name":"Shared workspace overlay creation","file":"src/ui/workspace/overlay.js","begin":"// BEGIN SHARED UI OVERLAY\n","end":"\n// END SHARED UI OVERLAY"}),
+ Object.freeze({"name":"Shared workspace status feedback","file":"src/ui/workspace/status.js","begin":"// BEGIN SHARED UI STATUS\n","end":"\n// END SHARED UI STATUS"}),
+ Object.freeze({"name":"Authorised member links and previews","file":"src/ui/workspace/member-preview.js","begin":"// BEGIN SHARED UI MEMBER PREVIEW\n","end":"\n// END SHARED UI MEMBER PREVIEW"})
 ]);
 function assemble(bundle,read){
  let result=bundle;

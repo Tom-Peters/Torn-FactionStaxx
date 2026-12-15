@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.119
+// @version      0.7.120
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.120: Extract shared workspace overlay, status feedback and authorised member previews without behavior changes.
 // Release 0.7.119: Extract notification access, header bell and inbox without behavior changes.
 // Release 0.7.118: Extract Action Centre evidence, request coordination and renderer without behavior changes.
 // Release 0.7.117: Extract dashboard phase state, Command Centre renderer and briefing without behavior changes.
@@ -168,7 +169,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.119';
+const fsVersion='0.7.120';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -7962,8 +7963,11 @@ async function fsOpenNotifications(){
  await render();
 }
 // END NOTIFICATIONS INBOX
+// BEGIN SHARED UI OVERLAY
 function fsUiOpenOverlay(title){const previous=fsUiOverlay?fsUiOverlayReturn:document.activeElement;fsUiCloseOverlay(false);fsUiOverlayReturn=previous;const o=make('section',null,featureTabs,'fs-ui-overlay sx-card');fsUiOverlay=o;o.setAttribute('role','region');o.setAttribute('aria-label',title);const h=make('div',null,o,'sx-row fs-ui-overlay-head');const heading=make('strong',title,h);heading.setAttribute('role','heading');heading.setAttribute('aria-level','2');const close=button('Close',h,()=>fsUiCloseOverlay());close.focus({preventScroll:true});return o;}
+// END SHARED UI OVERLAY
 
+// BEGIN SHARED UI STATUS
 function fsUiStatus(parent,state,title,detail,retry=null){
  const card=make('section',null,parent,'fs-ui-status');card.dataset.state=state;
  card.setAttribute('role',state==='error'?'alert':'status');card.setAttribute('aria-live',state==='error'?'assertive':'polite');
@@ -7973,6 +7977,8 @@ function fsUiStatus(parent,state,title,detail,retry=null){
  if(retry&&state==='error'){const b=button('Retry',card,retry);b.setAttribute('aria-label','Retry '+title);fsControlIcon(b,'refresh');}
  return card;
 }
+// END SHARED UI STATUS
+// BEGIN SHARED UI MEMBER PREVIEW
 function fsUiMemberLink(parent,id,name,fresh,label=null){
  const m=fsUiIndex.get('circle_member:'+String(id));
  if(!fsUiAllowed('circle_member')||!validId(Number(id))){if(label==='Member preview')return;return make('span',label||name,parent);}
@@ -7987,6 +7993,7 @@ function fsUiPreview(id,name){
  void(async()=>{try{const d=await v3('profile?player='+Number(id)+'&days=7','GET',auth);if(!live())return;if(d?.id!==Number(id)||!Array.isArray(d.sections))throw Error('Profile unavailable');evidence.replaceChildren();const sections=new Set(d.sections);if(sections.has('activity')&&verified.permissions.includes('activity_all')){const a=fsIntelExternalModel(d);featureCard(evidence,'Last Torn action',a.elapsed);featureCard(evidence,'Recorded activity',a.level);}if(sections.has('stats')&&verified.permissions.includes('stats_all')){const total=profileStatModel(d.stats,d.gymGains).total;featureCard(evidence,'Verified stats',fmt(total));if(Number.isFinite(d.scouter?.bse))featureCard(evidence,'FFScouter estimate','~'+fmt(d.scouter.bse));}if(!evidence.children.length)fsUiStatus(evidence,'empty','No preview evidence','No authorised preview metrics available.');}catch{if(live()){evidence.replaceChildren();fsUiStatus(evidence,'error','Preview unavailable','Open the full profile or retry this preview.',()=>{if(live())fsUiPreview(id,name)});}}})();
  button('Full member profile',o,()=>void fsUiGo({key:'circle_member',id:Number(id)}),'sx-primary');link('Torn profile','profiles.php?XID='+id,o);
 }
+// END SHARED UI MEMBER PREVIEW
 // BEGIN CORE NAVIGATION SEARCH MATCHING
 const fsUiSearchAliases={
  '@home':'dashboard home command centre overview',circle_home:'faction overview leadership briefing',objectives:'daily goals tasks targets today',
