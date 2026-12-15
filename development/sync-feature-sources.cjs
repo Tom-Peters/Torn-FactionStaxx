@@ -15,7 +15,8 @@ const regions=Object.freeze([
  Object.freeze({"name":"FFScouter key management","file":"src/features/settings/ffscouter-key.js","begin":"// BEGIN SETTINGS FFSCOUTER KEY\n","end":"\n// END SETTINGS FFSCOUTER KEY"}),
  Object.freeze({"name":"FFScouter connection verification","file":"src/features/settings/ffscouter-connection.js","begin":"// BEGIN SETTINGS FFSCOUTER CONNECTION\n","end":"\n// END SETTINGS FFSCOUTER CONNECTION"}),
  Object.freeze({"name":"Organised crime CPR settings","file":"src/features/settings/oc-cpr.js","begin":"// BEGIN SETTINGS OC CPR\n","end":"\n// END SETTINGS OC CPR"}),
- Object.freeze({"name":"Discord settings","file":"src/features/settings/discord.js","begin":"// BEGIN SETTINGS DISCORD\n","end":"\n// END SETTINGS DISCORD"})
+ Object.freeze({"name":"Discord settings","file":"src/features/settings/discord.js","begin":"// BEGIN SETTINGS DISCORD\n","end":"\n// END SETTINGS DISCORD"}),
+ Object.freeze({"name":"Cache manager settings","file":"src/features/settings/cache-manager.js","begin":"// BEGIN SETTINGS CACHE MANAGER\n","end":"\n// END SETTINGS CACHE MANAGER"})
 ]);
 function assemble(bundle,read){
  let result=bundle;

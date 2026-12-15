@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.109
+// @version      0.7.110
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.110: Extract cache manager settings without behavior changes.
 // Release 0.7.109: Extract Discord settings without behavior changes.
 // Release 0.7.108: Extract organised crime CPR settings without behavior changes.
 // Release 0.7.107: Extract combat and FFScouter settings without behavior changes.
@@ -158,7 +159,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.109';
+const fsVersion='0.7.110';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -1592,6 +1593,7 @@ fsDsButton(fsFFKeyActions,'Save FFScouter key',()=>fsSaveFFKey(false),'primary')
 fsDsButton(fsFFKeyActions,'Use Torn key',()=>fsSaveFFKey(true));
 fsDsButton(fsFFKeyActions,'Check FFScouter',()=>void fsCheckFFConnection());
 // END SETTINGS COMBAT INTERFACE
+// BEGIN SETTINGS CACHE MANAGER
 const fsCacheSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Cache manager',fsCacheSettings);
 make('p','Native storage is preferred. Only historical display snapshots are saved; access and live readiness are always verified separately.',fsCacheSettings,'sx-caption');
@@ -1605,6 +1607,7 @@ async function fsCacheManagerPaint(){
 const fsCacheControls=make('div',null,fsCacheSettings,'sx-tabs');
 button('Refresh cache status',fsCacheControls,()=>void fsCacheManagerPaint());
 button('Clear display cache',fsCacheControls,()=>{fsClearWarDisplay();clearPageCache();void fsCacheStorage.flush().then(fsCacheManagerPaint);},'fs-settings-caution');
+// END SETTINGS CACHE MANAGER
 // BEGIN SETTINGS OC CPR
 const fsCPRSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Organised crime CPR',fsCPRSettings);
