@@ -11,7 +11,7 @@ test('canonical Casino runtime is generated from tested components and matches t
 });
 test('native factories remain disabled even when caller supplies simulated positive admission',async()=>{
  const unexpected=()=>{throw Error('Unexpected live work');};
- const api=vm.runInNewContext(renderCasinoRuntimeSource(read)+'\n({enabled:fsCasinoRuntimeEnabled,create:fsCreateCasinoRuntime})',{URL,fetch:unexpected,localStorage:{getItem:unexpected,setItem:unexpected}});
+ const api=vm.runInNewContext(renderCasinoRuntimeSource(read)+'\n({enabled:fsCasinoRuntimeEnabled,create:fsCreateCasinoRuntime,withdrawalBody:()=>({version:1,enabled:false})})',{URL,fetch:unexpected,localStorage:{getItem:unexpected,setItem:unexpected}});
  assert.equal(api.enabled(),false);
  const state={casinoEnabled:true,foreground:true,connectionConsent:true,settingsAdmitted:true,settingsConsent:true,
  identity:{id:123,member:true},verified:{id:123,permissions:['personal']},session:{id:123,token:'a'.repeat(64),expires:2000},
@@ -37,5 +37,14 @@ test('native factories remain disabled even when caller supplies simulated posit
  assert.equal(authority.open().status,'UNAVAILABLE');
  for(const name of ['loadConsent','enableConsent','loadPreferences','savePreferences','navigate','model','withdraw'])assert.equal(authority[name]().status,'UNAVAILABLE');
  assert.equal(authority.snapshot().open,false);assert.equal(authority.close().status,'CLOSED');assert.equal(attempted,0);
+ const connection=f.createAuthorityConnection({authority:{readState:unexpected,subscribe:unexpected},context:{snapshot:unexpected,subscribe:unexpected},request:unexpected,readRegistry:unexpected,mountDashboard:unexpected,mountSettings:unexpected});
+ assert.equal(connection.open().status,'UNAVAILABLE');assert.equal(connection.snapshot().open,false);
+ for(const name of ['loadConsent','enableConsent','loadPreferences','savePreferences','navigate','model','withdraw'])assert.equal(connection[name]().status,'UNAVAILABLE');
+ assert.equal(connection.close().status,'CLOSED');
+ const core=f.createCoreTransport({readState:unexpected,request:unexpected,now:unexpected});
+ const auth=state.session.token;
+ for(const route of ['casino-settings-consent','casino-preferences'])await assert.rejects(core.request(route,'GET',auth,null),{status:403});
+ await assert.rejects(core.request('casino-settings-withdrawal','PUT',auth,api.withdrawalBody()),{status:403});
+ core.dispose();
  scope.dispose();client.dispose();nav.dispose();admission.dispose();withdrawal.dispose();
 });
