@@ -26,6 +26,7 @@ function fsPaintModulePilotIntegrationStatus(){
  node.textContent=failed?'Module integration unavailable ('+fsModulePilotIntegrationStatus+'). Reopen Settings to retry.':'';
 }
 function fsSyncModulePilotIntegration(){
+ if(!fsModulePilotIntegration&&!fsModulePilotInstance?.optedIn)return;
  const state=fsModulePilotIntegrationState();
  if(!fsModulePilotIntegration&&!(state.pilotEnabled&&state.preferenceConsent))return;
  const revision=++fsModulePilotIntegrationRequest;
