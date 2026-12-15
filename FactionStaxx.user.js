@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.117
+// @version      0.7.118
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,6 +17,7 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
+// Release 0.7.118: Extract Action Centre evidence, request coordination and renderer without behavior changes.
 // Release 0.7.117: Extract dashboard phase state, Command Centre renderer and briefing without behavior changes.
 // Release 0.7.116: Extract authorised workspace discovery and search without behavior changes.
 // Release 0.7.115: Extract navigation rendering, workspace directory and picker without behavior changes.
@@ -166,7 +167,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.117';
+const fsVersion='0.7.118';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 function boot(){
@@ -8046,6 +8047,7 @@ function fsUiRelatedRoutes(r){
  const byKey={circle_home:['stats_all','circle_summary'],stats_all:['circle_development','circle_summary'],circle_member:['reports','circle_development','case_management'],personal:['development','objectives','competitions'],leaderboard:['competitions','circle_summary'],reports:['circle_member','war_history','stats_all'],development:['personal','objectives','my_oc'],circle_development:['circle_member','stats_all','case_management','circle_summary'],my_oc:['development','objectives'],circle_oc:['circle_resources','stats_all'],circle_resources:['circle_oc','circle_summary'],competitions:['leaderboard','war_history','seasonal'],seasonal:['competitions','@event_archive'], '@event_archive':['seasonal','competitions'],war_history:['reports','competitions','circle_summary'],circle_summary:['stats_all','war_history','circle_resources'],manage_faction:['@settings','case_management','circle_summary'],case_management:['circle_member','circle_development','stats_all'],'@war':['competitions','war_history'],'@settings':['manage_faction']};
  return (byKey[r.key]||[]).filter(k=>k!==r.key&&fsUiAllowed(k)&&(k!=='circle_member'||validId(Number(r.id)))).map(key=>fsUiContextRoute(r,key));
 }
+// BEGIN DASHBOARD ACTION MODEL
 function fsUiActionModel(key,d,now=Date.now(),manage=false){
  const result={},count=(id,n,note)=>{result[id]={n:Number.isFinite(n)&&n>=0?n:null,note};};
  if(key==='discord-personal'){
@@ -8071,6 +8073,8 @@ function fsUiActionModel(key,d,now=Date.now(),manage=false){
  return result;
 }
 function fsUiCanManageCompetitions(d){return d?.manage===true&&['inner_circle','leadership'].some(g=>verified.groups?.includes(g))&&['reports','targets'].every(p=>verified.permissions?.includes(p));}
+// END DASHBOARD ACTION MODEL
+// BEGIN DASHBOARD ACTION SOURCE
 function fsUiActionRemember(key,d){
  if(!fsUiActionSourceAllowed(key)||!['circle_development','competitions','circle_oc','case_management','discord-personal'].includes(key))return;
  const at=Date.now(),model=fsUiActionModel(key,d,at,key==='competitions'&&fsUiCanManageCompetitions(d));
@@ -8092,6 +8096,8 @@ async function fsUiReadActionSource(key,force=false){
  fsUiActionPending.set(key,task);
  try{await task}finally{if(fsUiActionPending.get(key)===task)fsUiActionPending.delete(key);}
 }
+// END DASHBOARD ACTION SOURCE
+// BEGIN DASHBOARD ACTION CENTRE
 function fsUiActionGroup(source,value){
  if(!source)return 'shortcuts';
  if(!Number.isFinite(value?.n))return 'unknown';
@@ -8133,6 +8139,7 @@ function fsUiActions(parent){
  draw();
  if(!parent)void load();
 }
+// END DASHBOARD ACTION CENTRE
 
 // BEGIN CORE NAVIGATION RELATED WORKSPACES
 function fsUiRelatedLabel(r){return r.id&&r.key==='circle_member'?'Member profile':r.id&&r.key==='reports'?'Member combat':r.id&&r.key==='circle_development'?'Member growth review':r.id&&r.key==='case_management'?'Member cases':fsUiLabels[r.key]||r.key;}
