@@ -36,7 +36,7 @@ function mountAttackSettings({document,host,policy,onSave}){
   event.preventDefault();if(destroyed||root.hidden||busy||!baseline)return;
   const edits=Object.create(null);
   for(const [k,{f,input}] of controls){const v=f.type==='boolean'?input.checked:f.type==='number'?(input.value.trim()===''?NaN:Number(input.value)):input.value;if(v!==baseline[k])edits[k]=v;}
-  try{policy.resolve({...baseline,...edits});if(!Object.keys(edits).length){status.textContent='No changes';return;}onSave({actorId,expectedRevision:revision,edits});}catch{status.textContent='Check FF ranges, warning thresholds and required settings.';}
+  try{policy.resolve({...baseline,...edits});if(!Object.keys(edits).length){status.textContent='No changes';return;}busy=true;setDisabled(true);const task=onSave({actorId,expectedRevision:revision,edits});if(task&&typeof task.then==='function')void Promise.resolve(task).catch(()=>{if(!destroyed){busy=false;setDisabled(false);status.textContent='Could not save settings. Reload to try again.';}});else{busy=false;setDisabled(false);}}catch{busy=false;setDisabled(false);status.textContent='Check FF ranges, warning thresholds and required settings.';}
  }
  form.addEventListener('submit',submit);setDisabled(true);
  return {root,render,destroy(){if(destroyed)return;destroyed=true;baseline=null;actorId=null;form.removeEventListener('submit',submit);root.remove();}};
