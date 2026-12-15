@@ -165,3 +165,5 @@ require('./coordinated-pilot-runtime.test.cjs');
 require('./registered-pilot-runtime.test.cjs');
 
 require('./pilot-fresh-transport.test.cjs');
+
+require('./casino-module-foundation.test.cjs');
