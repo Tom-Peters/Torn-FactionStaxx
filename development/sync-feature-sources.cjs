@@ -87,7 +87,7 @@ function renderModulePilotRuntime(read){
   'function fsCreateModulePreferencePilot(dependencies){\n'+parts.join('')+
   ' const settings='+aliases.get('module-pilot-settings')+'.createPilotSettings(dependencies);\n'+
   ' return Object.freeze({controller:settings.controller,presentationPreference:settings.presentationPreference,\n'+
-  '  mount:host=>'+aliases.get('module-settings-controls')+'.mountModuleSettingsControls(host,settings.controller),\n'+
+  '  mount:host=>'+aliases.get('module-settings-controls')+'.mountModuleSettingsControls(host,settings.controller,dependencies.onPreferenceChange),\n'+
   '  bindGymSummary:()=>fsBindGymSummaryPreference(settings.presentationPreference)});\n}\n';
  return result.replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
 }
