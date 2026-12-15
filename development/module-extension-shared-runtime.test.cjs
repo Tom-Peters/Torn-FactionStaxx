@@ -38,3 +38,5 @@ test('installed dashboard factory is dormant even with synthetic positive permis
  assert.equal((await boundary.clear()).status,'CLEARED');
  assert.equal(calls,0);
 });
+
+require('./module-dashboard-lifecycle.test.cjs');
