@@ -35,6 +35,22 @@ test('check is read-only; deterministic write and late-region failures never par
  fs.unlinkSync(path.join(root,last.file));assert.throws(()=>main(['--write'],root));assert.equal(fs.readFileSync(target,'utf8'),result);
 });
 
+test('explicit readable assembly is checked and regenerated without changing the root installer',t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'fs-readable-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const target=path.join(root,'FactionStaxx.user.js'),alternate=path.join(root,'readable.user.js');
+ for(const x of regions){const p=path.join(root,x.file);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,reader(x.file));}
+ fs.writeFileSync(target,'// untouched installer\n');fs.writeFileSync(alternate,bundle);
+ main(['--source','readable.user.js'],root);
+ const changed=new Map(sources);changed.set(r.file,'const alternateChanged=before;\n');
+ fs.writeFileSync(path.join(root,r.file),changed.get(r.file));
+ assert.throws(()=>main(['--source','readable.user.js'],root));
+ assert.equal(fs.readFileSync(alternate,'utf8'),bundle);
+ main(['--write','--source','readable.user.js'],root);
+ assert.equal(fs.readFileSync(alternate,'utf8'),build(changed));
+ assert.equal(fs.readFileSync(target,'utf8'),'// untouched installer\n');
+ for(const args of [['--source'],['--write','--write'],['--source','readable.user.js','--source','other.js']])assert.throws(()=>main(args,root),/Usage/);
+});
 const {validateCatalog,catalog}=require('./module-registry.cjs');
 const manifest=(id,source,required=[],optional=[])=>({schemaVersion:1,id,version:'0.1.0',appSeries:'0.7',coreContract:'1.0.0',stage:'source-only',loadingMode:'legacy-inline',capabilities:[],extensions:[],sources:[source],required,optional});
 const dep=id=>({id,version:'0.1.0'});
@@ -66,6 +82,17 @@ test('module catalog rejects incompatible contracts, missing required dependenci
 
 const {syncCatalog,CATALOG_BEGIN,CATALOG_END}=require('./module-registry.cjs');
 const vm=require('node:vm');
+test('catalog uses version markers from the selected readable assembly',t=>{
+ const root=path.resolve(__dirname,'..'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'fs-catalog-source-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const alternate=path.join(dir,'readable.user.js');
+ const original=catalog(root,regions);
+ fs.writeFileSync(alternate,'// @version 0.7.999\nconst fsVersion=\'0.7.999\';\n');
+ assert.equal(catalog(root,regions,alternate).appVersion,'0.7.999');
+ fs.writeFileSync(alternate,'// @version 0.7.999\nconst fsVersion=\'0.7.998\';\n');
+ assert.throws(()=>catalog(root,regions,alternate),/version markers mismatch/);
+ assert.deepEqual(catalog(root,regions),original);
+});
 test('embedded runtime catalog matches actual manifests and canonical sources',()=>{
  const root=path.resolve(__dirname,'..'),installed=fs.readFileSync(path.join(root,'FactionStaxx.user.js'),'utf8'),report=catalog(root,regions);
  assert.equal(syncCatalog(installed,report),installed);
