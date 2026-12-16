@@ -106,3 +106,50 @@ test('optimized actual war-energy model retains deduplication and opposing-facti
  })();`);
  assert.deepEqual(result.energy,{ours:25,theirs:25});assert.deepEqual(result.last,{ours:100000,theirs:101000});assert.equal(result.enemy[0][1].outgoing,1);assert.equal(result.enemy[0][1].recentHits,0);assert.deepEqual(result.shared,{ours:50,theirs:25});assert.deepEqual(result.unknown,{ours:null,theirs:null});
 });
+
+const {stripRuleComments,normalizeStyleComments}=require('./strip-style-comments.cjs');
+test('CSS cleanup only strips rule-boundary comments and preserves every other byte',()=>{
+ const input='/* old revision */\n.a{/* internal */color:red;content:"/* string */"}\n/* old pass */\n.b/* selector */.c{color:blue}\n/*! license */\n/* @preserve keep */\n/*# sourceMappingURL=file.css */\n.c{color:green}/*adjacent*/.d{color:black}';
+ const cleaned=stripRuleComments(input);
+ assert.equal(cleaned.complete,true);assert.equal(cleaned.removed,2);
+ assert.equal(cleaned.css,input.replace('/* old revision */','').replace('/* old pass */',''));
+ assert.equal(stripRuleComments(cleaned.css).css,cleaned.css);
+});
+test('ambiguous styles, escapes, partial fragments, URL comment-like data and malformed quotes are unchanged',()=>{
+ for(const css of ['/* old */\n.a{color:red','/* old */\n.a{content:"broken}', '/* old */\n.a{background:url(data:/*keep*/thing)}','/* old */\n.a\\+{color:red}', '/* old */\n.a{color:red;/* unterminated', '/* old */\n.a{color:rgb([1)}']){
+  const result=stripRuleComments(css);assert.equal(result.complete,false);assert.equal(result.css,css);assert.equal(result.removed,0);
+ }
+ assert.equal(stripRuleComments('/* comment-only */').removed,0);
+});
+test('style cleanup only rewrites direct static boot stylesheet writes, never other strings or dynamic bindings',async()=>{
+ const initial='/* old revision */\n.a{color:red}',next='/* append revision */\n.b{color:blue}',conditional='/* dynamic revision */\n.c{color:green}';
+ const body='(function(){function boot(){const style=document.createElement("style");style.textContent='+JSON.stringify(initial)+';style.textContent+='+JSON.stringify(next)+';const fake={textContent:""};fake.textContent='+JSON.stringify(initial)+';const dynamic=document.createElement("style");dynamic.textContent='+JSON.stringify(conditional)+';dynamic.textContent+=suffix;function nested(){const innerStyle=document.createElement("style");innerStyle.textContent='+JSON.stringify(initial)+';return innerStyle.textContent;}globalThis.result={fake:fake.textContent,dynamic:dynamic.textContent,nested:nested()};}boot();})();';
+ const context=()=>{const created=[];return {created,document:{createElement:()=>{const element={textContent:''};created.push(element);return element;}},suffix:'\n.d{}'};};
+ const source=header+body+'\n',out=await compact(source),a=context(),b=context();
+ vm.runInNewContext(source,a);vm.runInNewContext(out,b);
+ assert.equal(b.created[0].textContent,initial.replace('/* old revision */','')+next.replace('/* append revision */',''));
+ for(const k of ['fake','dynamic','nested'])assert.equal(b.result[k],a.result[k]);
+ assert.equal(normalizeStyleComments('const text='+JSON.stringify(initial)+';').removed,0);
+});
+test('stylesheet text reads, computed writes and nested textContent access opt out; unknown make helpers are untouched',()=>{
+ const css=JSON.stringify('/* old */\n.a{}');
+ for(const code of [
+  'const style=document.createElement("style");style.textContent='+css+';globalThis.read=style.textContent;',
+  'const style=document.createElement("style");style.textContent='+css+';style["textContent"]+=suffix;',
+  'const style=document.createElement("style");style.textContent='+css+';function later(){style.textContent+=suffix;}',
+  'const make=()=>({textContent:""});const style=make("style",null,document.head);style.textContent='+css+';'
+ ]){
+  const body='(function(){function boot(){'+code+'}boot();})();';
+  assert.equal(normalizeStyleComments(body).body,body);
+ }
+});
+test('actual source has stripped distributed stylesheet notes while readable source remains intact and no runtime data changes',()=>{
+ const source=readReadableBundle(),body=splitUserscript(source).body,normalized=normalizeStyleComments(body);
+ assert.ok(normalized.removed>0);assert.ok(normalized.fragments>0);
+ const fixture='/* UI polish pass 1:';
+ assert.ok(body.includes(fixture));assert.ok(!normalized.body.includes(fixture));
+ assert.equal(normalizeStyleComments(normalized.body).body,normalized.body);
+ assert.doesNotThrow(()=>new vm.Script(normalized.body));
+ assert.ok(body.includes('const fsModuleCatalog='));
+ assert.equal(normalized.body.match(/^const fsModuleCatalog=(.+);$/m)[1],body.match(/^const fsModuleCatalog=(.+);$/m)[1]);
+});
