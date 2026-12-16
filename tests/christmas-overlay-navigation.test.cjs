@@ -89,7 +89,9 @@ test('Christmas compact skin adapts to available width and preserves minimum tou
  assert.ok(compactSkin.includes('button:focus-visible{outline:2px solid #86efac!important'));
 });
 test('compact polish is Christmas-scoped CSS only and never overrides hidden or active gameplay states',()=>{
- assert.ok(compactSkin.trim().startsWith('fsUiTypography.textContent+='));
+ // Source extraction adds only the exact paired canonical region markers.
+ const statement=compactSkin.trim().replace(/^\/\/ BEGIN MODULAR STYLES CHRISTMAS COMMAND CENTRE\r?\n([\s\S]*)\r?\n\/\/ END MODULAR STYLES CHRISTMAS COMMAND CENTRE$/,'$1');
+ assert.ok(statement.startsWith('fsUiTypography.textContent+='));
  const css=compactSkin.slice(compactSkin.indexOf('`')+1,compactSkin.lastIndexOf('`'));
  const selectors=css.split('\n').map(s=>s.trim()).filter(s=>s.startsWith('#'));
  assert.ok(selectors.length>15);

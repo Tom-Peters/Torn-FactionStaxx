@@ -28,3 +28,19 @@ Source-only module ownership for existing player profile and FFScouter intellige
 - `badge-layout.js`: Existing responsive badge layout and synchronization.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## Remaining native combat and presentation source ownership (v0.7.173)
+
+- `native-presence.js`: Native roster presence, status and ordering.
+- `native-sort-state.js`: Stable sort evidence and original order restoration.
+- `personal-fight-archive.js`: Owner-scoped local fight history and archive.
+- `personal-fight-reads.js`: Existing personal attack evidence and polling.
+- `native-personal-display.js`: Personal allocation, advice and history presentation.
+- `native-row-details.js`: Native chips, cleanup and expanded combat details.
+- `native-render.js`: Existing native rendering and badge synchronization.
+- `native-refresh-queue.js`: DOM mutation filtering and animation-frame refresh.
+- `native-clocks.js`: Display clock refresh without new requests.
+- `native-observer.js`: Existing tactical observer and chain clock hooks.
+- `badge-observers.js`: Existing badge observers and sync timers.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
