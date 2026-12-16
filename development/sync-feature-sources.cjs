@@ -180,12 +180,22 @@ function assemble(bundle,read,report=null){
  new vm.Script(result,{filename:'FactionStaxx.user.js'});
  return result;
 }
+function parseSyncArgs(args,root){
+ const usage='Usage: node development/sync-feature-sources.cjs [--source readable.user.js] [--write]';
+ let write=false,source=null;
+ for(let i=0;i<args.length;i++){
+  const flag=args[i];
+  if(flag==='--write'&&!write){write=true;continue;}
+  if(flag==='--source'&&source===null&&args[i+1]&&!args[i+1].startsWith('-')){source=args[++i];continue;}
+  throw Error(usage);
+ }
+ return {file:path.resolve(root,source??'FactionStaxx.user.js'),write};
+}
 function main(args=process.argv.slice(2),root=path.resolve(__dirname,'..'),report=null){
- if(args.length>1||(args.length===1&&args[0]!=='--write'))throw Error('Usage: node development/sync-feature-sources.cjs [--write]');
- const file=path.join(root,'FactionStaxx.user.js'),original=fs.readFileSync(file,'utf8');
+ const {file,write}=parseSyncArgs(args,root),original=fs.readFileSync(file,'utf8');
  const next=assemble(original,p=>fs.readFileSync(path.join(root,p),'utf8'),report);
  if(next!==original){
-  if(args[0]!=='--write')throw Error('Feature source differs from installed bundle. Run node development/sync-feature-sources.cjs --write');
+  if(!write)throw Error('Feature source differs from selected bundle. Re-run with --write and the same source path');
   fs.writeFileSync(file,next);
  }
  console.log('PASS canonical feature sources match standalone userscript');
@@ -211,7 +221,8 @@ if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-pi
  if(fs.readFileSync(integrationFile,'utf8')!==renderIntegrationRuntime(p=>fs.readFileSync(path.join(root,p),'utf8')))throw Error('Integration source differs from tested components. Regenerate with --write-integration then --write.');
  const coordinatedFile=path.join(root,'development/coordinated-pilot-runtime.js');
  if(fs.readFileSync(coordinatedFile,'utf8')!==renderCoordinatedPilotRuntime(p=>fs.readFileSync(path.join(root,p),'utf8')))throw Error('Coordinated pilot source differs from tested components. Regenerate with --write-coordinated-pilot.');
- const report=require('./module-registry.cjs').catalog(root,regions);
+ const {file}=parseSyncArgs(process.argv.slice(2),root);
+ const report=require('./module-registry.cjs').catalog(root,regions,file);
  console.log('PASS module catalog: '+report.modules.length+' source groups, '+report.sourceCount+' canonical regions');
  main(process.argv.slice(2),path.resolve(__dirname,'..'),report);
 }
