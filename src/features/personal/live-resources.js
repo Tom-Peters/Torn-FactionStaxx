@@ -23,7 +23,7 @@ async function readLiveResources(player,force=false){
 }
 function renderLiveResources(parent,fresh,planned){
  const player=identity?.id,reset=tctResetAt(),card=make('div',null,parent,'sx-card fs-live-card');
- const h=make('div',null,card,'sx-row');make('h3','Live resources',h);const reload=button('\u21bb',h,()=>void refresh(true));reload.setAttribute('aria-label','Refresh resources');
+ const h=fsHeadingRow(card,'Live resources','h3');const reload=button('\u21bb',h,()=>void refresh(true));reload.setAttribute('aria-label','Refresh resources');
  const grid=make('div',null,card,'fs-live-grid'),tiles={},tracks={};
  for(const [key,label,color] of [['energy','Energy','#38bdf8'],['nerve','Nerve','#a78bfa'],['happy','Happiness','#fbbf24'],['drug','Drug cooldown','#4ade80']]){
   const cell=make('div',null,grid,'fs-live-tile');make('div',label,cell,'sx-caption');const value=make('strong','\u2014',cell,'fs-live-value');value.style.color=color;tiles[key]=value;

@@ -70,7 +70,7 @@ function renderProfileSections(output,data,me,player,daysRange,openCases,workspa
     make(compact?'summary':'h3','Leadership cases \u00b7 latest 3 entries',caseHost);
     for(const e of Array.isArray(data.cases)?data.cases:[]){
      const c=make('article',null,caseHost,'sx-card fs-profile-case');
-     const h=make('div',null,c,'fs-profile-case-head');make('strong',caseLabel(caseKinds,e.kind),h);make('span',caseLabel(caseStates,e.state),h,'fs-profile-case-state');
+     const h=fsHeadingRow(c,caseLabel(caseKinds,e.kind),'strong','fs-profile-case-head');make('span',caseLabel(caseStates,e.state),h,'fs-profile-case-state');
      fsProfileFacts(c,[['Revision','#'+e.revision],['Author','['+e.actor+']'],['Recorded',stamp(e.at)],...(Number.isFinite(e.due)?[['Follow-up',tctDate(e.due)]]:[])]);
      const note=make('div',null,c,'fs-profile-case-note');make('h4','Case note',note);make('p',String(e.note||''),note);
     }

@@ -39,13 +39,13 @@ function renderAttention(parent,data){
  const result=make('p',null,card,'sx-caption');result.setAttribute('role','status');
  const list=make('div',null,card,'fs-scan-list');const draw=()=>{list.replaceChildren();let shown=0;const query=search.value.trim().toLowerCase();
  for(const m of items){if(query&&!String(m.name).toLowerCase().includes(query))continue;const matched=(m.items||[]).filter(i=>filter.value==='all'||i.kind===filter.value);if(!matched.length)continue;shown++;
- const row=make('div',null,list,'sx-card fs-scan-player');row.style.setProperty('--fs-scan-colour','#fbbf24');const head=make('div',null,row,'fs-scan-title');make('strong',m.name,head);make('small',matched.length+' review flag'+(matched.length===1?'':'s'),head,'sx-warn');
+ const row=make('div',null,list,'sx-card fs-scan-player');row.style.setProperty('--fs-scan-colour','#fbbf24');const head=fsHeadingRow(row,m.name,'strong','fs-scan-title');make('small',matched.length+' review flag'+(matched.length===1?'':'s'),head,'sx-warn');
  const reasons=make('ul',null,row,'fs-decision-list fs-decision-warnings');for(const i of matched)make('li',i.label,reasons);}
  result.textContent=shown+' of '+items.length+' members';if(!shown)make('p','No matching flags',list,'sx-caption');};filter.onchange=draw;search.oninput=draw;draw();
 }
 function renderFactionGoals(parent,goals){
  for(const g of goals||[]){const card=make('section',null,parent,'sx-card fs-development-goal');
- const head=make('div',null,card,'fs-goal-head');make('h3',g.days+'-day faction goal',head);make('strong','+'+g.percent+'%',head,'sx-accent');
+ const head=fsHeadingRow(card,g.days+'-day faction goal','h3','fs-goal-head');make('strong','+'+g.percent+'%',head,'sx-accent');
  make('p','Due '+tctDate(g.due)+' TCT / '+({met:'Captured target met',ended:'Window ended; evidence may be incomplete',active:'In progress'}[g.status]||'Unknown'),card,g.status==='met'?'sx-good':'sx-caption');
  const grid=make('div',null,card,'sx-grid');featureCard(grid,'Captured gains',fmt(g.gain));featureCard(grid,'Target gains',fmt(g.target));
  const progress=make('div',null,card,'fs-visual-line');make('span','Goal progress',progress);make('strong',Number.isFinite(g.progress)?g.progress+'%':'Unknown',progress);fsVisualTrack(progress,g.progress,100,g.status==='met'?'#4ade80':'#38bdf8');

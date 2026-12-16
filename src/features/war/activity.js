@@ -83,7 +83,7 @@ function renderWarActivity(parent){
  function draw(){
   if(!live())return;box.insertBefore(detail,methodology);chart.replaceChildren();detail.replaceChildren();detail.hidden=true;
   if(!data)return;
-  const source=make('div',null,chart,'fs-war-chart-context');make('strong',metric.options[metric.selectedIndex].textContent,source);make('small',days.value+' days | '+period.options[period.selectedIndex].textContent+' | TCT',source,'sx-caption');
+  const source=fsHeadingRow(chart,metric.options[metric.selectedIndex].textContent,'strong','fs-war-chart-context');make('small',days.value+' days | '+period.options[period.selectedIndex].textContent+' | TCT',source,'sx-caption');
   const peaks=make('div',null,chart,'fs-activity-peaks');
   for(const g of data.groups){
    const top=fsPeakActivityHours(g.series,metric.value,period.value),card=make('div',null,peaks,'fs-activity-peak-card');

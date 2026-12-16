@@ -131,7 +131,7 @@ function renderPersonalTornCalendar(parent,fresh){
   if(!rows.length)make('p','No upcoming calendar entries in this reading.',list,'sx-caption');
   for(const row of rows){
    const line=make('div',null,list,'sx-card fs-personal-calendar-row');
-   const heading=make('div',null,line,'fs-personal-calendar-heading');make('strong',row.title,heading);make('span',row.kind==='competition'?'Competition':'Event',heading,'fs-personal-calendar-kind');
+   const heading=fsHeadingRow(line,row.title,'strong','fs-personal-calendar-heading');make('span',row.kind==='competition'?'Competition':'Event',heading,'fs-personal-calendar-kind');
    const times=make('div',null,line,'fs-personal-calendar-times');
    const timing=(label,at)=>{const cell=make('div',null,times);make('small',label,cell,'sx-caption');make('span',fsPersonalCalendarClock(at),cell);};
    if(row.opens===null)timing('Calendar date',row.start);else{timing('Opens',row.opens);timing('Closes',row.closes);}

@@ -87,7 +87,7 @@ function renderFactionXanax(parent,valid=()=>true){
    prefs.selected=m?.id??null;detail.replaceChildren();detail.hidden=!m;
    for(const tr of body.children)tr.dataset.selected=String(!!m&&Number(tr.dataset.player)===m.id);
    if(!m)return;
-   const h=make('div',null,detail,'sx-row');make('strong',m.name+(funding?' \u00b7 Xanax supply by day':' \u00b7 Energy by day'),h);button('Close',h,()=>select(null));
+   const h=fsHeadingRow(detail,m.name+(funding?' \u00b7 Xanax supply by day':' \u00b7 Energy by day'));button('Close',h,()=>select(null));
    const w=make('div',null,detail,'fs-xan-scroll'),t=make('table',null,w,'fs-xan-table'),head=make('tr',null,make('thead',null,t));
    for(const l of ['Date',...keys.map(k=>k[1])])make('th',l,head).scope='col';
    if(funding)make('p',(m.funding?.completeDays??0)+'/'+(m.funding?.eligibleDays??0)+' days with complete parsed armoury evidence \u00b7 '+(m.funding?.conflictDays??0)+' mismatches',detail,'sx-caption');
@@ -141,7 +141,7 @@ function renderFactionXanax(parent,valid=()=>true){
    prefs.selected=m?.id??null;detail.replaceChildren();detail.hidden=!m;
    for(const tr of body.children)tr.dataset.selected=String(!!m&&Number(tr.dataset.player)===m.id);
    if(!m)return;
-   const h=make('div',null,detail,'sx-row');make('strong',m.name+' \u00b7 daily history',h);button('Close',h,()=>selectMember(null));
+   const h=fsHeadingRow(detail,m.name+' \u00b7 daily history');button('Close',h,()=>selectMember(null));
    make('p','Today checked '+(good(m.today)&&Number.isFinite(m.todayAt)?stamp(m.todayAt*1000):'not available')+' \u00b7 '+m.knownDays+'/'+data.days+' completed days observed',detail,'sx-caption');
    if(m.performance){const p=m.performance;make('p','Last 7 completed days \u00b7 '+p.met+'/'+p.known+' observed Xanax target days met \u00b7 '+p.refillMet+'/'+p.refillKnown+' observed refill days met \u00b7 '+(p.review?'persistent shortfall':p.known>=3?'no persistent shortfall identified':'insufficient target evidence'),detail,'sx-caption');}
    const history=new Map((m.days||[]).map(d=>[d.day,d.value]));

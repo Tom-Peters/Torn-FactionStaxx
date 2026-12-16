@@ -184,3 +184,7 @@ The development-only compact builder now substitutes repeated literal CSS tokens
 ### Reusable workspace metric and evidence blocks (v0.7.181 candidate)
 
 21 existing plain metric tile construction sites across 13 feature source regions now use the shared compact metric renderer, retaining their original tags, classes, literal values and mutable value nodes. Three further feature regions reuse the existing definition-list renderer with their original workspace class. The feature-specific interactive metric card, evidence interpretation and input/permission gates are unchanged. Ownership remains at 337 regions; no backend, request, storage or CSS changes. Compact distribution: 1,770,079 bytes (1,618 bytes smaller than v0.7.180). Validation includes exact-head source and compact regression, parity checks and offline browser fixtures; physical Torn PDA acceptance remains pending.
+
+### Reusable heading and action rows (v0.7.182 candidate)
+
+36 legacy heading rows and 15 compact action/filter containers across 31 feature source regions now reuse the shared workspace control source. Retained heading tags, exact class strings, caller-owned controls, accessibility attributes and handler ordering. Existing toolbar/subnavigation presentation and isolated baseline-renderer contracts are unchanged. No CSS, API, permissions, storage or lifecycle changes; inventory remains 337 regions. Deterministic compact installer: 1,769,264 bytes, 815 bytes smaller than v0.7.181. Physical Torn PDA acceptance remains pending.

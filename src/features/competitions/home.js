@@ -3,7 +3,7 @@ async function renderCompetitionHome(parent,auth,fresh){
  try{
   const data=await v3('competition-home','GET',auth);
   if(!fresh()||!host.isConnected||!Array.isArray(data?.competitions))return;
-  host.hidden=false;const heading=make('div',null,host,'sx-row');make('h3','Faction competitions',heading);
+  host.hidden=false;const heading=fsHeadingRow(host,'Faction competitions','h3');
   if(allowedFeature('competitions'))button('View competitions',heading,()=>{if(fresh())void selectFeature('competitions')});
   const openLanes=openCompetitionLanes(data.competitions).filter(c=>!c.awaitingResults);
   const pendingCount=data.competitions.filter(c=>c.awaitingResults).length;

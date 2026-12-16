@@ -86,7 +86,7 @@ function renderWarRollCall(parent,leadership=false){
    }
    if(!filtered.length)make('p','No members match these filters.',roster,'sx-caption');
    make('h3','Declared reinforcements',timeline);
-   for(const p of r.reinforcements){const row=make('div',null,timeline,'sx-row');make('strong',p.name+(p.skull?' [Skull]':''),row);make('span',time(p.from)+' to '+time(p.until)+(p.expired?' (elapsed)':''),row,'sx-caption');}
+   for(const p of r.reinforcements){const row=fsHeadingRow(timeline,p.name+(p.skull?' [Skull]':''));make('span',time(p.from)+' to '+time(p.until)+(p.expired?' (elapsed)':''),row,'sx-caption');}
    if(!r.reinforcements.length)make('p','No dated later availability reported.',timeline,'sx-caption');
    note.textContent=r.method;meta.textContent='Updated '+time(data.asOf)+' | Scheduled start '+time(data.phase.startAt);
   }

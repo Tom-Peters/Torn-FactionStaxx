@@ -104,7 +104,7 @@ function renderChristmasLeadership(parent,year,fresh){
   rows.sort((a,b)=>Number(b.rewards!==null)-Number(a.rewards!==null)||(b.rewards??-1)-(a.rewards??-1)||String(a.name).localeCompare(String(b.name)));
   if(!rows.length)make('p','No matching members.',content,'sx-caption');
   for(const r of rows){
-   const line=make('div',null,content,'sx-card');const top=make('div',null,line,'sx-row');make('strong',r.name,top);make('span',fsEventMemberLabel(r),top,r.rewards===8?'sx-good':'sx-caption');
+   const line=make('div',null,content,'sx-card');const top=fsHeadingRow(line,r.name);make('span',fsEventMemberLabel(r),top,r.rewards===8?'sx-good':'sx-caption');
    if(r.rewards!==null){const bar=make('progress',null,line);bar.max=8;bar.value=r.rewards;bar.style.cssText='width:100%;accent-color:#4ade80';bar.setAttribute('aria-label',r.name+' reward progress');}
    if(r.window){const now=Date.now(),countdown=now<r.window.startAt?'Opens in '+warTime(r.window.startAt,now):now<r.window.endAt?'Closes in '+warTime(r.window.endAt,now):'Entered event ended';make('strong',countdown,line);make('p','Entered window: '+stamp(r.window.startAt)+' to '+stamp(r.window.endAt),line,'sx-caption');}
    if(r.updated!==null)make('small','Last shared: '+stamp(r.updated),line,'sx-caption');

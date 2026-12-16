@@ -175,7 +175,7 @@ function renderTacticalWindows(parent){
   if(w.attendance){
    const a=w.attendance,roll=detail('attendance','Declared availability / reinforcements');
    make('p',a.starting+' at scheduled start ('+a.startingSkulls+' Skulls) | '+a.declaredWindows+' overlapping later windows | '+a.unknown+' unknown.',roll,'sx-caption');
-   for(const p of a.joins){const t=make('div',null,roll,'sx-row');make('strong',p.name+(p.skull?' [Skull]':''),t);make('span',time(p.from)+' to '+time(p.until),t,'sx-caption');}
+   for(const p of a.joins){const t=fsHeadingRow(roll,p.name+(p.skull?' [Skull]':''));make('span',time(p.from)+' to '+time(p.until),t,'sx-caption');}
    make('p',a.method,roll,'sx-caption');
   }
   const evidence=detail('coverage','Detailed energy and activity coverage');const eg=make('div',null,evidence,'sx-grid');

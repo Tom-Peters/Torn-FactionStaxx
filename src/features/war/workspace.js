@@ -62,7 +62,7 @@ function renderWarWorkspace(mode,route=null){
    n.warPrep=renderWarTemplateReadiness(content);
    const card=make('section',null,content,'sx-card fs-war-focus-card fs-war-phase-hero');
    content.insertBefore(card,content.firstElementChild);
-   const heading=make('div',null,card,'sx-row fs-war-readiness-heading');make('h3',mode==='war'?'Energy and cooldown':'Your readiness',heading);
+   const heading=fsHeadingRow(card,mode==='war'?'Energy and cooldown':'Your readiness','h3','sx-row fs-war-readiness-heading');
    const resourceAllowed=verified.permissions.includes('personal');
    if(resourceAllowed){n.resourceRefresh=button('Refresh',heading,()=>refreshWarResources(true));n.resourceRefresh.setAttribute('aria-label','Refresh personal energy and cooldown');}
    const grid=make('div',null,card,'sx-grid');

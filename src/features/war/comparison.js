@@ -111,9 +111,9 @@ function renderWarComparison(parent,navigate){
   extrasBusy=true;extrasAt=Date.now();const serial=++extraSerial;
   supplement.replaceChildren();
   const activityCard=make('section',null,supplement,'sx-card'),historyCard=make('section',null,supplement,'sx-card');
-  const activityHead=make('div',null,activityCard,'sx-row');make('strong','Peak activity (7 days)',activityHead);if(navigate)button('Heatmaps',activityHead,()=>go('activity'));
+  const activityHead=fsHeadingRow(activityCard,'Peak activity (7 days)');if(navigate)button('Heatmaps',activityHead,()=>go('activity'));
   const activityBody=make('div',null,activityCard);loadingState(activityBody,'Loading activity');
-  const historyHead=make('div',null,historyCard,'sx-row');make('strong','Recent enemy wars',historyHead);if(navigate){button('War history',historyHead,()=>go('opponentHistory'));button('Opponent scouting',historyHead,()=>go('scouting'));}
+  const historyHead=fsHeadingRow(historyCard,'Recent enemy wars');if(navigate){button('War history',historyHead,()=>go('opponentHistory'));button('Opponent scouting',historyHead,()=>go('scouting'));}
   const historyBody=make('div',null,historyCard);loadingState(historyBody,'Loading history');
   const valid=r=>live()&&serial===extraSerial&&r?.phase?.warId===warId&&r.phase.opponentId===opponentId;
   const current=()=>live()&&serial===extraSerial;
@@ -128,7 +128,7 @@ function renderWarComparison(parent,navigate){
      const series=groups.find(g=>g.key===key)?.series||[],peaks=fsPeakActivityHours(series,metric),cell=make('div',null,grid);
      const h=make('strong',label,cell);h.style.color=colour;
      if(!peaks.length)make('small','Insufficient data',cell,'sx-caption');
-     for(const p of peaks){const row=make('div',null,cell,'sx-row');make('strong',String(p.hour).padStart(2,'0')+':00',row);make('small',number(p.value)+(['online','recent'].includes(metric)?'%':''),row,'sx-caption');}
+     for(const p of peaks){const row=fsHeadingRow(cell,String(p.hour).padStart(2,'0')+':00');make('small',number(p.value)+(['online','recent'].includes(metric)?'%':''),row,'sx-caption');}
     }
    }catch(e){if(current()){activityBody.replaceChildren();make('small','Activity unavailable',activityBody,'sx-caption');}}})(),
    (async()=>{try{
