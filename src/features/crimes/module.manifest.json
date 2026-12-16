@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "feature.crimes",
+  "version": "0.1.0",
+  "appSeries": "0.7",
+  "coreContract": "1.0.0",
+  "stage": "source-only",
+  "loadingMode": "legacy-inline",
+  "capabilities": [],
+  "extensions": [],
+  "sources": [
+    "src/features/crimes/oc-readiness.js",
+    "src/features/crimes/personal-oc.js",
+    "src/features/crimes/faction-oc.js"
+  ],
+  "required": [],
+  "optional": []
+}

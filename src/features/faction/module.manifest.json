@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "feature.faction",
+  "version": "0.1.0",
+  "appSeries": "0.7",
+  "coreContract": "1.0.0",
+  "stage": "source-only",
+  "loadingMode": "legacy-inline",
+  "capabilities": [],
+  "extensions": [],
+  "sources": [
+    "src/features/faction/resource-model.js",
+    "src/features/faction/resource-workspace.js"
+  ],
+  "required": [],
+  "optional": []
+}
