@@ -25,7 +25,12 @@ Optionally supply `--source path/to/readable.user.js` to build from a separate\n
 `.preview.user.js`; the tool deliberately cannot overwrite the distributed
 `FactionStaxx.user.js`. The compact preview workflow requires deterministic
 output, exact metadata parity, syntax validation, and offline desktop/mobile
-browser checks executing the actual compact artifact.
+browser checks executing the actual compact artifact. CI also copies the readable
+assembly into its temporary directory, temporarily removes the root installer
+from the isolated checkout, verifies both source-sync tools against the copy,
+and runs the complete regression suite with `FS_READABLE_BUNDLE` pointing to
+that copy. It restores the root file on exit and checks exact byte parity before
+building the compact preview from the independent readable assembly.
 
 ## Release qualification
 
