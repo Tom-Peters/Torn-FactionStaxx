@@ -24,10 +24,11 @@ test('planner is explicitly manual, account scoped and backed up without live re
  const ui=section('CHRISTMAS SAVED MAP ROUTES');
  assert.ok(ui.includes('not an optimal route'));
  assert.ok(ui.includes('Current coordinates (not saved)'));
- assert.ok(ui.includes('verified?.id===member'));
+ assert.ok(ui.includes('fsSeasonalOwnerCurrent(active,member,year)'));assert.ok(src.includes('function fsSeasonalOwnerCurrent(check,member,year){return check()&&verified?.id===member&&fsSeasonalContext().event.year===year;}'));
  assert.ok(ui.includes('map-routes-v1:'));
  assert.doesNotMatch(ui,/\b(?:fetch|v3|fsReadTornUrl|querySelector|setInterval|MutationObserver|dispatchEvent)\s*\(/);
  assert.ok(src.includes('renderChristmasSavedRoutes(locations,active,member,year)'));
  assert.ok(src.includes("mapRoutes:base+'map-routes-v1:'+suffix"));
  assert.ok(src.includes("const plans=fsCtRoutePlans(raw,year);if(!plans)return null;result.mapRoutes=plans;"));
 });
+

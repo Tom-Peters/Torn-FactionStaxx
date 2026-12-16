@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const src=require('./support/readable-bundle.cjs').readReadableBundle();
 function segment(name){const i=src.indexOf('function '+name+'('),j=src.indexOf('\nfunction ',i+1);return src.slice(i,j<0?src.length:j);}
 test('role navigation never adds features outside the available permission set',()=>{
- const groups=new Function('circleNavGroups',segment('fsNavigationGroups')+';return fsNavigationGroups')((a)=>[['Faction',a]]);
+ const groups=new Function('circleNavGroups',segment('fsGroupPermittedNavigation')+'\n'+segment('fsNavigationGroups')+';return fsNavigationGroups')((a)=>[['Faction',a]]);
  const small=[['objectives','Today'],['personal','Activity']];assert.equal(groups(small,false).length,0);
  const available=[...small,['development','Growth'],['leaderboard','Rankings'],['competitions','Competitions'],['manage_faction','Overview'],['future','Future']];
  const result=groups(available,false),keys=result.flatMap(([,rows])=>rows.map(([key])=>key));
@@ -32,3 +32,4 @@ test('visual matchup evidence is cleared on refresh, failure and close',()=>{
  assert.ok(segment('renderCircleSummary').includes("totalsByKey.get('hitE')"));
  assert.doesNotThrow(()=>new Function(src));assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
+

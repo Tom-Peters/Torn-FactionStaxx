@@ -78,7 +78,7 @@ function fsChristmasQuickPriorities(phase,m){
 }
 // END CHRISTMAS QUICK PRIORITIES
 function fsChristmasOverviewData(member,year,now=Date.now()){
- const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}};
+ const read=fsSeasonalReadJson;
  const globes=fsGlobeSummary(read('factionstaxx-christmas-globes-v1:'+member,[]));
  const ornaments=fsOrnamentPlan(read('factionstaxx-christmas-ornaments-v1:'+member,{}),globes.bonus);
  const prefix='factionstaxx-christmas-sessions-v1:'+member+':'+year;
@@ -123,7 +123,7 @@ function fsChristmasPersonalText(window,now=Date.now()){
 function renderChristmasPersonalWindow(parent,member,year,fresh){
  const key='factionstaxx-christmas-personal-window-v1:'+member+':'+year;
  const box=make('details',null,parent,'sx-card fs-ct-personal-editor');const summary=make('summary',null,box);make('strong','My event times (TCT)',summary);
- const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year&&box.isConnected;
+ const current=()=>fsSeasonalOwnerCurrent(fresh,member,year)&&box.isConnected;
  const saved=fsChristmasPersonalRead(member,year);
  const status=make('div',fsChristmasPersonalText(saved),summary,'sx-caption');status.dataset.ctPersonalWindow=String(year);
  make('p','Manual fallback when the personal API calendar is unavailable; does not unlock rewards, prove eligibility or confirm official dates.',box,'sx-caption');

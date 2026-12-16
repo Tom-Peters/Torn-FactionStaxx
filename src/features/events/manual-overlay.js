@@ -15,7 +15,7 @@ function fsCtOverlayLootSnapshot(raw,year,now){
 function renderChristmasOverlayDailyControls(parent,host,body){
  const member=verified?.id,year=fsSeasonalContext().event.year,prefix='factionstaxx-christmas-sessions-v1:'+member+':'+year;
  const current=()=>host.isConnected&&!body.hidden&&parent.open&&fsChristmasOverlayCurrent()&&verified?.id===member&&fsSeasonalContext().event.year===year&&fsChristmasDisplayMode()==='event';
- const read=(suffix,fallback)=>{try{return JSON.parse(localStorage.getItem(prefix+suffix)||'null')??fallback}catch{return fallback}};
+ const read=(suffix,fallback)=>fsSeasonalReadPrefixedJson(prefix,suffix,fallback);
  const controls=make('div',null,parent);controls.style.cssText='display:grid;gap:4px;padding:4px 0';
  make('small','Mark only rewards already collected in Torn.',controls,'sx-caption');
  const note=make('p','',controls,'sx-caption');note.setAttribute('role','status');

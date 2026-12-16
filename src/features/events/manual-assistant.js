@@ -19,7 +19,7 @@ function fsCtReadiness(input){
 }
 function renderChristmasReadiness(parent,fresh){
  const member=verified?.id,year=fsSeasonalContext().event.year;
- const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const current=()=>fsSeasonalOwnerCurrent(fresh,member,year);
  const card=make('details',null,parent,'sx-card fs-christmas-readiness');
  make('summary','Christmas settings & readiness',card);
  make('p','Read-only checks of local configuration and event state. No API requests, game data scans or compatibility claims. Refresh after changing settings.',card,'sx-caption');
@@ -56,7 +56,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const gameEmpty=make('p','No optional helpers enabled. Configure only after checking current rules.',nav,'sx-caption');
  const chest=make('details',null,card);chest.classList.add('fs-ct-chest-panel');chest.open=true;make('summary','Combination chest calculator',chest);
  const member=verified.id,year=fsSeasonalContext().event.year,state=fsChristmasScratchpad(member,year);
- const active=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const active=()=>fsSeasonalOwnerCurrent(fresh,member,year);
  const history=state.history;const guess=make('input',null,chest);guess.type='text';guess.inputMode='numeric';guess.maxLength=3;guess.placeholder='Your actual guess';guess.setAttribute('aria-label','Three distinct digits guessed');guess.style.width='100%';
  const colours=make('div',null,chest);colours.classList.add('fs-ct-chest-clues');colours.style.cssText='display:grid;gap:5px;margin:6px 0';
  const selects=[],clueButtons=[],digitLabels=[];

@@ -43,7 +43,7 @@ function fsChristmasChallengeCalendar(context,rewards,sessions){
 }
 function renderChristmasFactionChallenge(parent,member,context,fresh,show){
  const prefix='factionstaxx-christmas-sessions-v1:'+member+':'+context.event.year;
- const read=(suffix,fallback)=>{try{return JSON.parse(localStorage.getItem(prefix+suffix)||'null')??fallback}catch{return fallback}};
+ const read=(suffix,fallback)=>fsSeasonalReadPrefixedJson(prefix,suffix,fallback);
  const challenge=fsChristmasDailyChallenge(context,read(':daily',{}),read(':sessions',[]));if(!challenge)return;
  const card=make('section',null,parent,'sx-card fs-ct-faction-challenge');card.style.cssText='display:grid;gap:8px;border:1px solid #477e70;border-radius:12px;padding:10px';
  make('h4','Syndicate daily challenge',card).style.margin='0';

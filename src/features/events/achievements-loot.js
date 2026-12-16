@@ -20,7 +20,7 @@ function fsChristmasAchievements(m,review){
 }
 function renderChristmasAchievements(parent,m,member,year){
  const prefix='factionstaxx-christmas-sessions-v1:'+member+':'+year;
- const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}};
+ const read=fsSeasonalReadJson;
  const review=fsCtSeasonReview(read(prefix+':sessions',[]),read(prefix+':daily',{}),year);
  const badges=fsChristmasAchievements(m,review);
  const card=make('details',null,parent,'sx-card fs-ct-achievements');

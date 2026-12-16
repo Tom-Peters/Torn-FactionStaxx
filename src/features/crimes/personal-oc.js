@@ -1,3 +1,4 @@
+function fsPersonalOcMoney(v){return Number.isSafeInteger(v)&&v>=0?'$'+v.toLocaleString('en-US'):'Not enough data';}
 function renderPersonalOC(parent,data,player,fresh){
  if(data?.version!==1||data.player!==player||!Number.isFinite(data.validUntil)){fsUiStatus(parent,'error','My OC unavailable','This feature requires the updated Worker.');return;}
  const body=make('div',null,parent,'fs-member-section');
@@ -25,7 +26,7 @@ function renderPersonalOC(parent,data,player,fresh){
    const ctx=a.personalContext;
    if(ctx&&Number.isInteger(ctx.samples)&&ctx.samples>=0){
     make('h4','What this means for you',card);
-    const moneyText=v=>Number.isSafeInteger(v)&&v>=0?'$'+v.toLocaleString('en-US'):'Not enough data';
+    const moneyText=fsPersonalOcMoney;
     const grid=make('div',null,card,'fs-member-grid');
     memberTile(grid,'Estimated share per attempt',moneyText(ctx.averageShare),'#38bdf8');
     memberTile(grid,'Estimated share per joined day',moneyText(ctx.sharePerDay),'#c084fc');
@@ -63,7 +64,7 @@ function renderPersonalOC(parent,data,player,fresh){
   if(money&&money.days===30&&Number.isInteger(money.attempts)&&Number.isInteger(money.known)&&money.known>=0&&money.known<=money.attempts){
    const earnings=make('section',null,body,'sx-card');
    make('h3','My OC profitability',earnings);
-   const cash=v=>Number.isSafeInteger(v)&&v>=0?'$'+v.toLocaleString('en-US'):'Not enough data';
+   const cash=fsPersonalOcMoney;
    const grid=make('div',null,earnings,'fs-member-grid');
    memberTile(grid,'Estimated gross share (30d)',cash(money.grossShare),'#4ade80');
    memberTile(grid,'Average per attempt',cash(money.averageShare),'#38bdf8');

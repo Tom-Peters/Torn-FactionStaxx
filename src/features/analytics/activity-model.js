@@ -9,14 +9,19 @@ const STATS=['strength','defense','speed','dexterity'];
 
 const numeric=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^\d+(?:,\d{3})*(?:\.\d+)?$/.test(v)?Number(v.replace(/,/g,'')):null;
 const nonnegative=v=>{const n=numeric(v);return n!==null&&n>=0?n:null};
-function parseGymLog(row,from,to){
- if(typeof row?.id!=='string'||!row.id.length||row.id.length>128||!Number.isSafeInteger(row.timestamp)||row.timestamp<from||row.timestamp>to)return null;
- if(String(row.details?.category||'').toLowerCase()!=='gym')return null;
+function fsGymLogEvidence(row){
  const d=row.data||{},v=d.result&&typeof d.result==='object'?{...d,...d.result}:d;
  const matched=STATS.filter(k=>(numeric(v[k+'_increased'])??0)>0);
  if(matched.length>1)return null;
  const stat=matched[0]||STATS.find(k=>k===String(v.stat||v.stat_name||v.attribute||v.stat_type||'').toLowerCase().replace('defence','defense'));
  const gain=numeric(matched.length===1?v[stat+'_increased']:(v.stat_gain??v.gain??v.gained??v.stats_gained??v.increased_by));
+ return {v,stat,gain};
+}
+function parseGymLog(row,from,to){
+ if(typeof row?.id!=='string'||!row.id.length||row.id.length>128||!Number.isSafeInteger(row.timestamp)||row.timestamp<from||row.timestamp>to)return null;
+ if(String(row.details?.category||'').toLowerCase()!=='gym')return null;
+ const evidence=fsGymLogEvidence(row);if(!evidence)return null;
+ const {v,stat,gain}=evidence;
  if(!stat||gain===null||gain<=0||!Number.isFinite(gain))return null;
  return {id:row.id,at:row.timestamp*1000,stat,gain,energy:nonnegative(v.energy_used),trains:nonnegative(v.trains)};
 }

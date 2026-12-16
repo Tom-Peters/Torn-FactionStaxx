@@ -1,7 +1,7 @@
 function renderSeasonalSessions(parent,fresh){
  const context=fsSeasonalContext(),account=verified.id,prefix='factionstaxx-christmas-sessions-v1:'+account+':'+context.event.year;
  const dailyKey=prefix+':daily',sessionsKey=prefix+':sessions';
- const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}};
+ const read=fsSeasonalReadJson;
  const card=make('section',null,parent,'sx-card fs-christmas-sessions');card.style.cssText='display:grid;gap:8px;border:1px solid #477e70;border-radius:12px;padding:12px;margin:8px 0';
  make('h3','Daily rewards & loot journal',card).style.margin='0';
  const notice=make('p','Manual records on this device. Not verified for competition scoring or shared statistics.',card,'sx-caption');

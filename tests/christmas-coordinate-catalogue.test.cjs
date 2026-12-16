@@ -23,8 +23,9 @@ test('merge preserves existing references and identifies duplicate/conflicting i
 });
 test('UI requires preview and current account, and does not auto fetch or promote coordinates',()=>{
  assert.ok(section.includes('pending.text!==input.value'));assert.ok(section.includes('JSON.stringify(before)!==pending.before'));
- assert.ok(section.includes('verified?.id===member'));assert.ok(section.includes('All unverified'));
+ assert.ok(section.includes('fsSeasonalOwnerCurrent(active,member,year)'));assert.ok(src.includes('function fsSeasonalOwnerCurrent(check,member,year){return check()&&verified?.id===member&&fsSeasonalContext().event.year===year;}'));assert.ok(section.includes('All unverified'));
  assert.doesNotMatch(section,/\b(?:fetch|v3|fsReadTornUrl|setInterval|MutationObserver|dispatchEvent)\s*\(/);
  assert.ok(src.includes("coordinateCatalogue:base+'coordinate-catalogue-v1:'+suffix"));
  assert.ok(src.includes('result.coordinateCatalogue=catalogue'));
 });
+

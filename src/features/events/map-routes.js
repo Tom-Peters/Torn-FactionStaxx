@@ -121,7 +121,7 @@ function renderChristmasSavedRoutes(parent,active,member,year){
  const progressFilter=make('select',null,progress);progressFilter.setAttribute('aria-label','Filter saved checkpoints');progressFilter.style.cssText='width:100%;min-height:44px';
  for(const [id,label] of [['remaining','Remaining checkpoints'],['all','All checkpoints'],['completed','Completed checkpoints']]){const option=make('option',label,progressFilter);option.value=id;}
  const progressRows=make('div',null,progress);
- const current=()=>active()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const current=()=>fsSeasonalOwnerCurrent(active,member,year);
  const read=()=>{try{const raw=localStorage.getItem(key);return raw===null?{year,maps:[]}:fsCtRoutePlans(JSON.parse(raw),year)}catch{return null}};
  function invalidate(){confirm.checked=false;result.replaceChildren();}
  function paintProgress(data){

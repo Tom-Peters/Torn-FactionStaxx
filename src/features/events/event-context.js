@@ -8,6 +8,10 @@ function fsSeasonalContext(now=Date.now()){
 function fsSeasonalAllowed(member,account,grant,warActive,now=Date.now()){
  return !!(account?.member&&member?.id===account.id&&grant?.token&&grant.expires>now&&!warActive&&fsSeasonalContext(now).phase!=='off-season');
 }
+// Preserve caller-supplied visibility/authority and only then inspect the owner and event year.
+function fsSeasonalOwnerCurrent(check,member,year){return check()&&verified?.id===member&&fsSeasonalContext().event.year===year;}
+function fsSeasonalReadJson(key,fallback){try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}}
+function fsSeasonalReadPrefixedJson(prefix,suffix,fallback){try{return fsSeasonalReadJson(prefix+suffix,fallback)}catch{return fallback}}
 function fsSeasonalTiming(context){
  const {event,phase,now}=context;
  if(phase==='preparation')return warTime(event.startMs,now)+(event.confirmed?' to opening':' to estimated opening');

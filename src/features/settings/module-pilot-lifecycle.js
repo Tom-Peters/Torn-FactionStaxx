@@ -124,6 +124,7 @@ function fsModulePilotTransportTransition(){
  fsModulePilotCoordinatedBinding=null;
  try{fsModulePilotDropCoordinatedView(false);}catch{/* preserve existing access */}
 }
+function fsModulePilotGymForeground(){return !document.hidden&&document.hasFocus()&&location.pathname==='/gym.php'&&statusBarAllowed()&&['training','peace'].includes(verified?.war?.phase)&&!warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now());}
 function fsModulePilotTransportBegin(route,method,auth){
  if(!fsModulePilotTransportEnabled()||route!=='me'||method!=='GET')return null;
  try{
@@ -135,7 +136,7 @@ function fsModulePilotTransportBegin(route,method,auth){
     request:v3Request,now:Date.now,elapsedNow:()=>performance.now(),retainDuringRefresh:true,
     setTimer:(fn,delay)=>setTimeout(fn,delay),clearTimer:handle=>clearTimeout(handle),
     platform:{window,document},resolveHost:()=>fsCreateSharedModuleFactories().resolveTrainingHost({platform:{window,document},resolveAnchor:statusBarAnchor}),
-    isGymForeground:()=>!document.hidden&&document.hasFocus()&&location.pathname==='/gym.php'&&statusBarAllowed()&&['training','peace'].includes(verified?.war?.phase)&&!warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now()),
+    isGymForeground:fsModulePilotGymForeground,
     readSummary:(...args)=>fsReadSharedGymSummary(...args),subscribeSummary:fn=>fsSubscribeSharedGymSummary(fn),
     bindGymSummary:reader=>fsBindGymSummaryPreference(reader),onPreferenceChange:fsModulePilotCoordinatedChanged
    });
@@ -196,7 +197,7 @@ function fsSyncModulePilotIntegration(){
      return current.pilotEnabled&&current.connectionConsent&&current.preferenceConsent;
     },
     readPreference:()=>fsModulePilotInstance?.pilot?.presentationPreference()??null,
-    isGymForeground:()=>!document.hidden&&document.hasFocus()&&location.pathname==='/gym.php'&&statusBarAllowed()&&['training','peace'].includes(verified?.war?.phase)&&!warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now()),
+    isGymForeground:fsModulePilotGymForeground,
     readSummary:fsReadSharedGymSummary,subscribeSummary:fsSubscribeSharedGymSummary
    });
    fsModulePilotIntegration=fsCreateVerifiedIntegrationSession({
