@@ -42,6 +42,14 @@ function fsPersonalCalendarRecord(raw,member,now){
  return {v:1,member,at:raw.at,minutes:raw.minutes,rows};
 }
 function fsPersonalCalendarClock(at){return new Date(at).toISOString().slice(0,16).replace('T',' ')+' TCT';}
+function fsPersonalCalendarLocalClock(at,timeZone){
+ if(!Number.isFinite(at)||!Number.isFinite(new Date(at).getTime()))return 'Local time unavailable';
+ try{
+  const options={year:'numeric',month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'};
+  if(timeZone!==undefined)options.timeZone=timeZone;
+  return 'Local: '+new Intl.DateTimeFormat('en-GB',options).format(new Date(at));
+ }catch{return 'Local time unavailable'}
+}
 function fsPersonalCalendarChristmas(record,event,now){
  if(!record||now-record.at>=86400000||!event||!Number.isInteger(event.year))return null;
  const rows=record.rows.filter(r=>r.kind==='event'||r.kind==='competition').filter(r=>/^christmas town$/i.test(r.title.trim())&&r.start>=Date.UTC(event.year,11,1)&&r.start<Date.UTC(event.year+1,0,1));
@@ -133,7 +141,7 @@ function renderPersonalTornCalendar(parent,fresh){
    const line=make('div',null,list,'sx-card fs-personal-calendar-row');
    const heading=fsHeadingRow(line,row.title,'strong','fs-personal-calendar-heading');make('span',row.kind==='competition'?'Competition':'Event',heading,'fs-personal-calendar-kind');
    const times=make('div',null,line,'fs-personal-calendar-times');
-   const timing=(label,at)=>{const cell=make('div',null,times);make('small',label,cell,'sx-caption');make('span',fsPersonalCalendarClock(at),cell);};
+   const timing=(label,at)=>{const cell=make('div',null,times);make('small',label,cell,'sx-caption');make('span',fsPersonalCalendarClock(at),cell);make('small',fsPersonalCalendarLocalClock(at),cell,'sx-caption');};
    if(row.opens===null)timing('Calendar date',row.start);else{timing('Opens',row.opens);timing('Closes',row.closes);}
    make('small',row.basis==='fixed'?'Fixed calendar time':row.basis==='short-estimate'?'Estimated short event window - verify in Torn':row.basis==='personal-estimate'?'Calculated personal time - verify in Torn':'Personal timing unavailable - start-time rule unknown',line,'sx-caption fs-personal-calendar-basis');
   }
