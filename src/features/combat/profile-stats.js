@@ -12,8 +12,8 @@ function compactProfileStats(parent,data,daysRange,prefs=null){
  tile('Verified total',fmt(model.total),({fresh:'Fresh',delayed:'Delayed',stale:'Stale',unknown:'Unknown'})[ev.key]+' / '+ev.label,ev.key==='fresh'?'good':ev.key==='unknown'?'unknown':'warn');
  const health=gymHealthLabel(gym?.health);
  tile('Logged gains / '+daysRange+'d',model.gain===null?fmt(null):'+'+fmt(model.gain),health.label,model.gain===null?'unknown':'good');
- const table=make('table',null,parent,'fs-profile-compare'),head=make('tr',null,make('thead',null,table));
- for(const label of ['Stat','Verified snapshot','Gym log gain']){const th=make('th',label,head);th.scope='col'}
+ const table=fsWorkspaceTable(parent,'fs-profile-compare'),head=fsTableHead(table);
+ for(const label of ['Stat','Verified snapshot','Gym log gain']){const th=fsColumnHeader(head,label);}
  const body=make('tbody',null,table);
  for(const row of model.rows){
   const tr=make('tr',null,body),name=make('th',row.label,tr);name.scope='row';

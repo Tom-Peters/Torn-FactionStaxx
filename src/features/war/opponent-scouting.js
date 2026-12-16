@@ -67,9 +67,9 @@ function renderOpponentScouting(parent,targetId){
    return (metric(b)??-1)-(metric(a)??-1)||byName;
   });
   const wrap=mobileTableWrap(matrix,'Opponent ranked war scores by player');
-  const table=make('table',null,wrap,'fs-wide-table fs-scout-table');
-  const header=make('tr',null,make('thead',null,table));
-  for(const h of ['Player','Level','FFS estimate',...wars.map(w=>new Date(w.end*1000).toISOString().slice(0,10)),'Reported total'])make('th',h,header).scope='col';
+  const table=fsWorkspaceTable(wrap,'fs-wide-table fs-scout-table');
+  const header=fsTableHead(table);
+  for(const h of ['Player','Level','FFS estimate',...wars.map(w=>new Date(w.end*1000).toISOString().slice(0,10)),'Reported total'])fsColumnHeader(header,h);
   const tbody=make('tbody',null,table);
   for(const p of ordered){
    const line=make('tr',null,tbody),name=make('th',null,line);name.scope='row';

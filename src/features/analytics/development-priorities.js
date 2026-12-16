@@ -23,7 +23,7 @@ function renderWeeklySummary(parent,data,members){
  if(brief)fsVisualBars(card,'Completed-day outcomes',[['Met',brief.met,'#4ade80'],['Missed',brief.missed,'#fbbf24'],['Excluded',brief.excluded,'#94a3b8']]);
  const rows=members.slice().sort((a,b)=>(b.weekly?.missed||0)-(a.weekly?.missed||0)||String(a.name).localeCompare(String(b.name)));
  const roster=fsVisualDetails(card,'Member-by-member weekly results ('+rows.length+')');
- const table=make('table',null,roster,'fs-roster-table fs-weekly-table');table.style.cssText='width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed';
+ const table=make('table',null,roster,'fs-workspace-table fs-roster-table fs-weekly-table');table.style.cssText='width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed';
  const header=make('tr',null,make('thead',null,table));
  for(const [label,width] of [['Member','40%'],['Met','15%'],['Missed','15%'],['Gap','15%'],['Excl.','15%']]){const h=make('th',label,header);h.scope='col';h.style.cssText='width:'+width+';text-align:left;padding:4px;color:#94a3b8'}
  const body=make('tbody',null,table);

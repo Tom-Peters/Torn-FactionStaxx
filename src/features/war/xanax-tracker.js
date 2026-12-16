@@ -79,8 +79,8 @@ function renderFactionXanax(parent,valid=()=>true){
   });
   const sortbar=make('div',null,output,'fs-xan-controls');for(const [key,label] of keys){const b=button(label,sortbar,()=>{prefs[sortKey]=key;draw()});fsSetPressed(b,chosen===key);}
   const wrap=make('div',null,output,'fs-xan-scroll');wrap.setAttribute('role','region');wrap.setAttribute('aria-label',funding?'Seven-day faction supply comparison':'Seven-day energy comparison');wrap.tabIndex=0;
-  const table=make('table',null,wrap,'fs-xan-table'),header=make('tr',null,make('thead',null,table));
-  for(const label of ['Member',...keys.map(k=>k[1])]){const th=make('th',label,header);th.scope='col';}
+  const table=fsWorkspaceTable(wrap,'fs-xan-table'),header=fsTableHead(table);
+  for(const label of ['Member',...keys.map(k=>k[1])]){const th=fsColumnHeader(header,label);}
   const body=make('tbody',null,table),detail=make('section',null,output,'fs-xan-history');detail.hidden=true;
   const format=v=>good(v)?v.toLocaleString('en-GB'):'\u2014';
   function select(m){
@@ -88,8 +88,8 @@ function renderFactionXanax(parent,valid=()=>true){
    for(const tr of body.children)tr.dataset.selected=String(!!m&&Number(tr.dataset.player)===m.id);
    if(!m)return;
    const h=fsHeadingRow(detail,m.name+(funding?' \u00b7 Xanax supply by day':' \u00b7 Energy by day'));button('Close',h,()=>select(null));
-   const w=make('div',null,detail,'fs-xan-scroll'),t=make('table',null,w,'fs-xan-table'),head=make('tr',null,make('thead',null,t));
-   for(const l of ['Date',...keys.map(k=>k[1])])make('th',l,head).scope='col';
+   const w=make('div',null,detail,'fs-xan-scroll'),t=fsWorkspaceTable(w,'fs-xan-table'),head=fsTableHead(t);
+   for(const l of ['Date',...keys.map(k=>k[1])])fsColumnHeader(head,l);
    if(funding)make('p',(m.funding?.completeDays??0)+'/'+(m.funding?.eligibleDays??0)+' days with complete parsed armoury evidence \u00b7 '+(m.funding?.conflictDays??0)+' mismatches',detail,'sx-caption');
    const b=make('tbody',null,t);for(const d of m[field]?.days||[]){const tr=make('tr',null,b);const date=make('td',dayLabel(d.day),tr);if(funding&&d.inconsistent){date.textContent+=' !';date.title='Recorded faction use exceeds public count';}for(const [k] of keys)make('td',format(d[k]),tr);}
    link('Torn profile','profiles.php?XID='+m.id,detail);
@@ -133,9 +133,9 @@ function renderFactionXanax(parent,valid=()=>true){
   if(!shown.length){emptyState(output,'No matching members','Try a different filter.');return;}
   const daily=prefs.layout==='daily',dates=Array.from({length:data.days},(_,i)=>data.day-(i+1)*86400);
   const wrap=make('div',null,output,'fs-xan-scroll');wrap.setAttribute('role','region');wrap.setAttribute('aria-label','Xanax comparison table');wrap.tabIndex=0;
-  const table=make('table',null,wrap,'fs-xan-table');table.setAttribute('aria-label','Xanax taken by faction member');
-  const header=make('tr',null,make('thead',null,table));
-  for(const label of ['Member','Today',...(daily?dates.map(dayLabel):['Yday']),data.days+'d avg',...(!daily&&members.some(m=>m.performance)?['Refills 7d','Review']:[])]){const th=make('th',label,header);th.scope='col';}
+  const table=fsWorkspaceTable(wrap,'fs-xan-table');table.setAttribute('aria-label','Xanax taken by faction member');
+  const header=fsTableHead(table);
+  for(const label of ['Member','Today',...(daily?dates.map(dayLabel):['Yday']),data.days+'d avg',...(!daily&&members.some(m=>m.performance)?['Refills 7d','Review']:[])]){const th=fsColumnHeader(header,label);}
   const body=make('tbody',null,table),detail=make('section',null,output,'fs-xan-history');detail.hidden=true;
   function selectMember(m){
    prefs.selected=m?.id??null;detail.replaceChildren();detail.hidden=!m;

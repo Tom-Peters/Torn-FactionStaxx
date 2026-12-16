@@ -51,9 +51,9 @@ function renderProfileSections(output,data,me,player,daysRange,openCases,workspa
     const history=compact?make('details',null,output,'fs-profile-fold'):output;
     if(prefs)fsUiMemberFold(history,prefs,'dailyHistory');if(compact)make('summary','Daily contribution history / '+daysRange+'d',history);else make('h4','Daily contribution history / '+daysRange+'d',history);
     const wrap=mobileTableWrap(history,'Recorded member contribution history');
-    const table=make('table',null,wrap,'fs-wide-table');table.style.cssText='width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px';
-    table.classList.add('fs-profile-history-table');const tr=make('tr',null,make('thead',null,table));
-    for(const h of ['TCT day','Gym E','Hits','War E','Friendly E','Xanax','Refills']){const th=make('th',h,tr);th.scope='col';th.style.padding='5px'}
+    const table=fsWorkspaceTable(wrap,'fs-wide-table');table.style.cssText='width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px';
+    table.classList.add('fs-profile-history-table');const tr=fsTableHead(table);
+    for(const h of ['TCT day','Gym E','Hits','War E','Friendly E','Xanax','Refills']){const th=fsColumnHeader(tr,h);th.style.padding='5px'}
     const historyBody=make('tbody',null,table);for(const d of days){
      const row=make('tr',null,historyBody);
      for(const value of [new Date(d.day*1000).toISOString().slice(5,10),...['gym','hits','warE','friendlyE','xanax','refills'].map(k=>fmt(d.recorded?d[k]:null))]){

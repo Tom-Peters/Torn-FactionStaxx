@@ -164,3 +164,19 @@ test('shared details panels preserve the native details and summary hierarchy, c
 test('production collapsible panels use shared native detail construction without implicit expansion',()=>{
  assert.equal((src.match(/\bfsDetailPanel\(/g)||[]).length,65);
 });
+test('shared table construction keeps native table hierarchy, legacy classes and scoped column labels',()=>{
+ const table=new Function('make',segment('fsWorkspaceTable')+'\n;return fsWorkspaceTable')(make);
+ const header=new Function('make',segment('fsTableHead')+'\n;return fsTableHead')(make);
+ const cell=new Function('make',segment('fsColumnHeader')+'\n;return fsColumnHeader')(make);
+ const host=make('div'),grid=table(host,'fs-roster-table fs-wide-table'),head=header(grid),name=cell(head,'Member','sx-caption'),score=cell(head,'Score');
+ assert.equal(host.children[0],grid);assert.equal(grid.tag,'table');assert.equal(grid.className,'fs-workspace-table fs-roster-table fs-wide-table');
+ assert.equal(grid.children[0].tag,'thead');assert.equal(grid.children[0].children[0],head);assert.equal(head.tag,'tr');
+ assert.deepEqual(head.children,[name,score]);assert.equal(name.tag,'th');assert.equal(name.scope,'col');assert.equal(score.scope,'col');assert.equal(name.className,'sx-caption');assert.equal(score.textContent,'Score');
+ assert.equal(table(host).className,'fs-workspace-table');
+});
+test('ordinary production tables reuse shared factory and semantic header constructors; specialised heatmap remains separate',()=>{
+ assert.equal((src.match(/\bfsWorkspaceTable\(/g)||[]).length,21);
+ assert.equal((src.match(/\bfsTableHead\(/g)||[]).length,21);
+ assert.equal((src.match(/\bfsColumnHeader\(/g)||[]).length,11);
+ assert.ok(src.includes("make('table',null,wrap,'fs-scout-heatmap')"));
+});

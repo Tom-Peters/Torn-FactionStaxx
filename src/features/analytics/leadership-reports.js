@@ -72,8 +72,8 @@ async function renderCircleSummary(host,members,period,auth,fresh){
   function drawNames(){
    if(!fresh())return;membersBox.replaceChildren();membersBox.hidden=!names.checked;if(!names.checked)return;
    make('h3','Member breakdown',membersBox);
-   const table=make('table',null,membersBox,'fs-roster-table fs-report-table');table.style.cssText='width:100%;font-size:11px;table-layout:fixed;border-collapse:collapse;overflow-wrap:anywhere';
-   const h=make('tr',null,make('thead',null,table));for(const title of ['Member','Gym E','Trains','Gain','Hits','Mugs']){const c=make('th',title,h);c.style.width=title==='Member'?'28%':'14.4%'}
+   const table=fsWorkspaceTable(membersBox,'fs-roster-table fs-report-table');table.style.cssText='width:100%;font-size:11px;table-layout:fixed;border-collapse:collapse;overflow-wrap:anywhere';
+   const h=fsTableHead(table);for(const title of ['Member','Gym E','Trains','Gain','Hits','Mugs']){const c=make('th',title,h);c.style.width=title==='Member'?'28%':'14.4%'}
    const body=make('tbody',null,table);
    for(const r of report.rows.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)))){
     const tr=make('tr',null,body);make('td',r.name,tr);
@@ -91,8 +91,8 @@ async function renderCircleSummary(host,members,period,auth,fresh){
   if(items===null)make('p','Item data unavailable for the selected period.',itemBody,'sx-warn');
   else if(!items.length)make('p','No captured item use; not confirmed zero.',itemBody,'sx-caption');
   else{
-   const table=make('table',null,itemBody,'fs-roster-table fs-report-table');table.style.cssText='width:100%;font-size:12px;table-layout:fixed;border-collapse:collapse;overflow-wrap:anywhere';
-   const h=make('tr',null,make('thead',null,table));for(const title of ['Item','Faction','Own','Unknown']){const c=make('th',title,h);c.style.width=title==='Item'?'46%':'18%'}
+   const table=fsWorkspaceTable(itemBody,'fs-roster-table fs-report-table');table.style.cssText='width:100%;font-size:12px;table-layout:fixed;border-collapse:collapse;overflow-wrap:anywhere';
+   const h=fsTableHead(table);for(const title of ['Item','Faction','Own','Unknown']){const c=make('th',title,h);c.style.width=title==='Item'?'46%':'18%'}
    const body=make('tbody',null,table);for(const i of items){const row=make('tr',null,body);for(const [k,v] of [['name',i.label],['faction',fmt(i.faction)],['personal',fmt(i.personal)],['unknown',fmt(i.unknown)]]){const cell=make('td',v,row);cell.dataset.metric=k}}
   }
   copy.disabled=false;

@@ -29,8 +29,8 @@ function fsRenderWarEfficiency(host,e,n){
   fsVisualBars(charts,metric.label,[['Us',metric.ours,'#a78bfa'],['Them',metric.theirs,'#f87171']],v=>n(v)+metric.suffix,metric.suffix==='%'?100:null);
  }
  const tableDetails=fsVisualDetails(section,'Exact comparison table');
- const table=make('table',null,tableDetails);table.style.cssText='width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums';
- const header=make('tr',null,make('thead',null,table));
+ const table=fsWorkspaceTable(tableDetails);table.style.cssText='width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums';
+ const header=fsTableHead(table);
  for(const [i,v] of ['Captured metric','Us','Them'].entries()){const cell=make('th',v,header);cell.style.cssText='text-align:'+(i?'right':'left')+';padding:5px 3px;'+(!i?'width:48%':'');}
  const body=make('tbody',null,table);
  for(const r of view.rows){const tr=make('tr',null,body);for(const [i,v] of [r.label,r.ours===null?'Unknown':n(r.ours)+r.suffix,r.theirs===null?'Unknown':n(r.theirs)+r.suffix].entries()){const cell=make(i?'td':'th',v,tr);cell.style.cssText='padding:5px 3px;border-top:1px solid #ffffff18;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere;'+(!i?'font-weight:500':'');}}

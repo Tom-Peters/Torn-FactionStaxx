@@ -44,7 +44,7 @@ function fsCreateTableComponents(doc){
   if(filter){const label=node('label','fs-ds-table-control','Filter by '+byKey.get(filterKey).label);label.append(filter);controls.append(label);}
   const clear=node('button','fs-ds-table-action','Clear filters');clear.type='button';controls.append(clear);el.append(controls);
   const scroll=node('div','fs-ds-table-scroll');scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label',title+' table');
-  const grid=node('table','fs-ds-table-grid'),caption=node('caption','',title),head=node('thead'),heading=node('tr'),body=node('tbody');
+  const grid=node('table','fs-ds-table-grid fs-workspace-table'),caption=node('caption','',title),head=node('thead'),heading=node('tr'),body=node('tbody');
   const headers=new Map();
   for(const col of cols){
    const th=node('th');th.scope='col';

@@ -198,6 +198,18 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     const visual=await context.newPage();
     await visual.setContent(fixture);
     await visual.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}.sx-panel{width:100%;max-width:100%;padding:8px;overflow:auto}'+Object.values(styles).join('\n')});
+    // Compare formerly independent native data-table surfaces using the real common CSS.
+    await visual.evaluate(()=>{
+     const markup='<thead><tr><th>Member</th><th>Amount</th></tr></thead><tbody><tr><td>A</td><td>0</td></tr><tr><td>B</td><td>Unknown</td></tr></tbody>';
+     const host=document.createElement('div');host.id='fs-table-baseline';host.innerHTML='<table class="fs-workspace-table">'+markup+'</table><table class="fs-workspace-table fs-xan-table">'+markup+'</table><table class="fs-workspace-table fs-report-table">'+markup+'</table>';
+     document.querySelector('#factionstaxx-root .sx-panel .fs-feature-body').append(host);
+     const outside=document.createElement('table');outside.id='fs-native-table-probe';outside.className='fs-workspace-table';outside.innerHTML=markup;document.body.append(outside);
+    });
+    const tableStyles=await visual.locator('#fs-table-baseline table').evaluateAll(tables=>tables.map(t=>({header:getComputedStyle(t.querySelector('th')).backgroundColor,odd:getComputedStyle(t.querySelector('tbody tr:first-child td')).backgroundColor,even:getComputedStyle(t.querySelector('tbody tr:last-child td')).backgroundColor})));
+    assert.deepEqual(tableStyles[0],tableStyles[1],'Regular tables use the same header and row palette');
+    assert.deepEqual(tableStyles[0],{header:'rgb(42, 38, 52)',odd:'rgb(25, 25, 31)',even:'rgb(36, 33, 44)'});
+    assert.notDeepEqual(tableStyles[2],tableStyles[0],'Report-specific surface is not restyled');
+    assert.notEqual(await visual.locator('#fs-native-table-probe th').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(42, 38, 52)','Native Torn table is outside the scope');
     const nav=visual.locator('.fs-ui-simple-tools');
     assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<560?2:4);
     assert.equal(await nav.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(50, 39, 68)');
