@@ -56,7 +56,7 @@ function fsRenderWarMedical(host,player,warId,live){
     card.dataset.stockState=!Number.isFinite(r.stock)||!Number.isFinite(r.target)||!Number.isFinite(r.missing)?'unknown':r.missing>0?'short':r.target>0?'ready':'paused';
     make('span',r.stock===null?'Unknown':r.stock.toLocaleString('en-GB')+' in stock',row,'sx-caption');
     make('p',r.stock===null?'Stock not verified':r.stock+' / '+r.target+' \u00b7 '+(r.missing?'Short '+r.missing:r.target?'Target met':'Target disabled'),card,r.stock===null||r.missing?'sx-warn':'sx-good');
-    if(r.target&&r.stock!==null){const bar=make('progress',null,card);bar.max=r.target;bar.value=Math.min(r.stock,r.target);bar.setAttribute('aria-label',r.name+' stock coverage');}
+    if(r.target&&r.stock!==null){const bar=fsProgressBar(card);bar.max=r.target;bar.value=Math.min(r.stock,r.target);bar.setAttribute('aria-label',r.name+' stock coverage');}
     if(r.name==='Xanax'&&r.trainingAvailable!==null)make('p',r.trainingAvailable+' available after protecting the war reserve.',card,'sx-caption');
     if(r.name==='Refill points'&&r.stock!==null)make('p',Math.floor(r.stock/30)+' full refills at 30 points each \u00b7 positive member balances excluded conservatively.',card,'sx-caption');
     if(r.name!=='Refill points')make('small',r.daily===null?'Insufficient verified consumption history':r.daily.toFixed(1)+' used/day \u00b7 '+(r.daysLeft===null?'No exhaustion estimate':r.daysLeft.toFixed(1)+' days remaining'),card,'sx-caption');
@@ -130,7 +130,7 @@ function fsRenderWarMedical(host,player,warId,live){
     card.dataset.stockState=r.missing>0?'short':r.target>0?'ready':'paused';
     make('strong',r.type,row);make('span',r.members+' IV trained \u00b7 '+r.stock+' exact stock',row,'sx-caption');
     make('p',r.target?r.allocated+' / '+r.target+' allocated \u00b7 '+(r.missing?'Buy '+r.missing+' '+r.type+' bags':'Target met'):'No known eligible demand',card,r.missing?'sx-warn':r.target?'sx-good':'sx-caption');
-    if(r.target){const bar=make('progress',null,card);bar.max=r.target;bar.value=r.allocated;bar.setAttribute('aria-label',r.type+' allocation');}
+    if(r.target){const bar=fsProgressBar(card);bar.max=r.target;bar.value=r.allocated;bar.setAttribute('aria-label',r.type+' allocation');}
     if(r.donors.length)make('small','Allocated from '+r.donors.map(d=>d.type+' \u00d7 '+d.quantity).join(', '),card,'sx-caption');
    }
    make('p','Empty bags are unfilled and never count toward recovery stock. Ipecac is tracked separately for in-game self-hospitalisation, not recovery.',output,'sx-caption');

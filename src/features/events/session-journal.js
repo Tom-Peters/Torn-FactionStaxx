@@ -7,7 +7,7 @@ function renderSeasonalSessions(parent,fresh){
  const notice=make('p','Manual records on this device. Not verified for competition scoring or shared statistics.',card,'sx-caption');
  const save=(key,data)=>{if(!fresh()||verified?.id!==account||fsSeasonalContext().event.year!==context.event.year)return false;try{localStorage.setItem(key,JSON.stringify(data));notice.textContent='Saved locally. Manual data, not verified.';return true}catch{notice.textContent='Unable to save on this device.';return false}};
  const daily=fsSurfaceCard(card,'section');make('h4','Daily rewards (TCT)',daily).style.margin='0';
- const dayLabel=make('p',null,daily,'sx-caption'),dailyProgress=make('progress',null,daily);dailyProgress.max=8;dailyProgress.style.cssText='width:100%;accent-color:#4ade80';dailyProgress.setAttribute('aria-label','Daily rewards progress');
+ const dayLabel=make('p',null,daily,'sx-caption'),dailyProgress=fsProgressBar(daily);dailyProgress.max=8;dailyProgress.style.cssText='width:100%;accent-color:#4ade80';dailyProgress.setAttribute('aria-label','Daily rewards progress');
  const dailyControls=make('div',null,daily);dailyControls.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
  let dayState=fsCtDaily(read(dailyKey,{}),fsCtDay());
  const minus=button('- coupon',dailyControls,()=>changeDaily('coupons',-1)),plus=button('+ coupon',dailyControls,()=>changeDaily('coupons',1));minus.style.minHeight=plus.style.minHeight='44px';
@@ -164,7 +164,7 @@ function renderSeasonalSessions(parent,fresh){
   make('small','Missing counts can overlap. Recorded zero is a known value; blanks remain unknown.',reviewSummary,'sx-caption');
   for(const [label,n] of [['Loot value coverage',valuedMinutes],['Net estimate coverage',costedMinutes]]){
    const line=make('div',null,coverageBars);make('small',label+' | '+n+'/'+review.minutes+' min',line,'sx-caption');
-   if(review.minutes){const p=make('progress',null,line);p.max=review.minutes;p.value=n;p.setAttribute('aria-label',label+' by recorded minutes');p.style.cssText='width:100%;accent-color:#4ade80';}
+   if(review.minutes){const p=make('progress',null,line,'fs-progress-bar');p.max=review.minutes;p.value=n;p.setAttribute('aria-label',label+' by recorded minutes');p.style.cssText='width:100%;accent-color:#4ade80';}
   }
   coverage.textContent=s.rows.length+' sessions | '+s.valued+' valued ('+valuedMinutes+'/'+s.minutes+' min) | '+s.netCount+' with costs ('+costedMinutes+'/'+s.minutes+' min) | '+s.presents+' presents | '+s.chests+' chests | '+s.bucks+' Bucks | '+s.coupons+' coupons. Hourly estimates use only sessions with the required values; not realised profit.';
   mapRows.replaceChildren();const comparison=fsCtMapComparison(s.maps,mapMetric.value),maxHourly=Math.max(1,...comparison.map(g=>Math.abs(g.comparison??0)));
@@ -209,7 +209,7 @@ function renderChristmasChecklist(parent,fresh,onChange=()=>{}){
  const card=make('section',null,parent,'sx-card fs-seasonal-prep');
  card.style.cssText='border:1px solid #477e70;border-radius:12px;display:grid;gap:8px;margin:8px 0;padding:12px';
  const heading=make('h4','Preparation tasks',card);heading.style.margin='0';
- const count=make('strong',null,card);const track=make('progress',null,card);track.max=fsSeasonalObjectives.length;track.style.cssText='width:100%;height:10px;accent-color:#4ade80';track.setAttribute('aria-label','Christmas preparation progress');
+ const count=make('strong',null,card);const track=fsProgressBar(card);track.max=fsSeasonalObjectives.length;track.style.cssText='width:100%;height:10px;accent-color:#4ade80';track.setAttribute('aria-label','Christmas preparation progress');
  const controls=make('div',null,card);controls.style.cssText='display:grid;gap:6px';
  const buttons=new Map();let completed=fsSeasonalRead(key);
  const draw=()=>{

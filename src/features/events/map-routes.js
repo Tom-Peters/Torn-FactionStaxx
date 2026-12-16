@@ -131,7 +131,7 @@ function renderChristmasSavedRoutes(parent,active,member,year){
   const view=fsCtRouteProgressView(p,progressFilter.value);
   if(!view){make('p','Invalid saved checkpoint progress.',progressRows,'sx-caption');return;}
   make('p',p.map+' | '+view.done+' / '+view.total+' manually completed | '+view.remaining+' remaining',progressRows,'sx-caption');
-  const bar=make('progress',null,progressRows);bar.max=view.total;bar.value=view.done;bar.setAttribute('aria-label',p.map+' completed checkpoints');bar.style.width='100%';
+  const bar=fsProgressBar(progressRows);bar.max=view.total;bar.value=view.done;bar.setAttribute('aria-label',p.map+' completed checkpoints');bar.style.width='100%';
   if(!view.rows.length)make('p',view.remaining===0&&progressFilter.value==='remaining'?'All saved checkpoints marked complete.':'No checkpoints match this filter.',progressRows,'sx-caption');
   for(const point of view.rows){
    const {id,done}=point,line=fsSurfaceCard(progressRows);

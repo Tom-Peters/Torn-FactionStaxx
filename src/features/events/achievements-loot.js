@@ -29,7 +29,7 @@ function renderChristmasAchievements(parent,m,member,year){
  const grid=make('div',null,card,'sx-grid');
  for(const b of badges){const tile=make('div',null,grid,'fs-ct-achievement');tile.dataset.earned=String(b.earned);
   make('strong',(b.earned?'\u2605 ':'\u2606 ')+b.title,tile);make('div',b.description,tile,'sx-caption');
-  const p=make('progress',null,tile);p.max=Math.max(1,b.target);p.value=Math.min(b.target,b.value);p.style.cssText='width:100%;accent-color:#d4af37';p.setAttribute('aria-label',b.title+' progress');
+  const p=fsProgressBar(tile);p.max=Math.max(1,b.target);p.value=Math.min(b.target,b.value);p.style.cssText='width:100%;accent-color:#d4af37';p.setAttribute('aria-label',b.title+' progress');
   make('small',b.earned?'Earned':b.value.toLocaleString('en-GB')+' / '+b.target.toLocaleString('en-GB'),tile,'sx-caption');
  }
 }

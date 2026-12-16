@@ -150,7 +150,7 @@ function renderChristmasDailyGuide(parent,m,context,fresh,show,member,year,openP
   const dailyKey='factionstaxx-christmas-sessions-v1:'+member+':'+year+':daily';
   const read=()=>{try{return JSON.parse(localStorage.getItem(dailyKey)||'null')??{}}catch{return {}}};
   const notice=make('p','Mark rewards only after collecting them in Torn. Manual records reset at midnight TCT.',card,'sx-caption');
-  const progress=make('progress',null,card);progress.max=8;progress.value=m.done;progress.setAttribute('aria-label','Daily Christmas reward progress');progress.style.cssText='width:100%;accent-color:#4ade80';
+  const progress=fsProgressBar(card);progress.max=8;progress.value=m.done;progress.setAttribute('aria-label','Daily Christmas reward progress');progress.style.cssText='width:100%;accent-color:#4ade80';
   make('strong',m.done===8?'All 8 daily rewards recorded!':m.done+'/8 rewards recorded | '+(8-m.done)+' remaining',card);
   const segments=make('div',null,card,'fs-ct-reward-segments');segments.setAttribute('aria-hidden','true');
   for(const done of [m.rewards.santa,...Array.from({length:5},(_,i)=>i<m.rewards.coupons),m.rewards.wheel,m.rewards.present]){

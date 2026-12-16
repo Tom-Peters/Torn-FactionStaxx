@@ -59,7 +59,7 @@ function renderSeasonalPreparation(parent,fresh){
    const next=fsSurfaceCard(section);make('h4',context.phase==='preparation'?'Prepare for opening':context.phase==='awaiting-confirmation'?'Opening not confirmed':context.phase==='review'?'Event review':'Daily reward progress',next).style.margin='0';next.hidden=context.phase==='preparation';
    if(['active','ending'].includes(context.phase)){
     make('strong',m.done+'/8 recorded rewards',next);
-    const track=make('progress',null,next);track.max=8;track.value=m.done;track.style.cssText='width:100%;accent-color:#4ade80';track.setAttribute('aria-label','Daily rewards progress');
+    const track=fsProgressBar(next);track.max=8;track.value=m.done;track.style.cssText='width:100%;accent-color:#4ade80';track.setAttribute('aria-label','Daily rewards progress');
     button('Daily rewards & loot',next,()=>show('rewards'));
    }else{
     make('p',context.phase==='awaiting-confirmation'?'Check the official event announcement before playing.':context.phase==='review'?'Review your saved collection and loot history.':m.globes.next?'Review '+m.globes.next.map+' and your collection.':'Review your saved collection.',next,'sx-caption');
@@ -68,7 +68,7 @@ function renderSeasonalPreparation(parent,fresh){
    const collection=fsSurfaceCard(section,'section');make('h4','Collection progress',collection).style.margin='0';
    for(const [label,done,total] of [['Snow globes',m.globes.owned,m.globes.total],['Spawn ornaments',m.ornaments.spawn.filter(o=>o.owned).length,m.ornaments.spawn.length],['Speed upgrades',m.ornaments.speed.filter(o=>o.owned).length,m.ornaments.speed.length]]){
     const line=make('div',null,collection,'sx-row');make('span',label,line);make('strong',done+'/'+total,line);
-    const bar=make('progress',null,collection);bar.max=total;bar.value=done;bar.setAttribute('aria-label',label+' progress');bar.style.cssText='width:100%;height:9px;accent-color:#4ade80';
+    const bar=fsProgressBar(collection);bar.max=total;bar.value=done;bar.setAttribute('aria-label',label+' progress');bar.style.cssText='width:100%;height:9px;accent-color:#4ade80';
    }
    make('p','Tracked historical items only; availability may change.',collection,'sx-caption');
    const shortcuts=make('div',null,collection,'sx-grid');
@@ -96,7 +96,7 @@ function renderSeasonalPreparation(parent,fresh){
    make('p',personal.targets.length?personal.met+'/'+personal.targets.length+' targets reached':'No personal targets configured',goalShortcut,'sx-caption');
    for(const target of personal.targets.filter(row=>!row.met)){
     const line=make('div',null,goalShortcut,'sx-row');make('span',target.label,line);make('strong',(target.target-target.done)+' remaining',line);
-    const progress=make('progress',null,goalShortcut);progress.max=100;progress.value=target.percent;progress.setAttribute('aria-label',target.label+' goal progress');progress.style.cssText='width:100%;accent-color:#4ade80';
+    const progress=fsProgressBar(goalShortcut);progress.max=100;progress.value=target.percent;progress.setAttribute('aria-label',target.label+' goal progress');progress.style.cssText='width:100%;accent-color:#4ade80';
    }
    button('Open goals & review',goalShortcut,()=>{if(overviewFresh())show('goals')}).style.cssText='width:100%;min-height:44px';
    const prep=make('details',null,section,'sx-card');const prepTitle=make('summary','Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total,prep);prep.open=false;
