@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const code=src.slice(src.indexOf('const fsNativeSortStates='),src.indexOf('function fsRestoreNativeOrder('));
 const rows=new Map();
 const env=new Function('fsCombatRows','fsNativePlace',code+';return {state:fsNativeSortState,observe:fsNativeSortObservation,roster:fsNativeSortRoster,hold:fsNativeSortHold};')(rows,p=>({country:p.country||'Unknown'}));

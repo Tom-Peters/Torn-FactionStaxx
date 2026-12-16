@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const engine=src.slice(src.indexOf('// BEGIN SEASONAL ENGINE\n')+'// BEGIN SEASONAL ENGINE\n'.length,src.indexOf('\nconst fsSeasonalObjectives'));
 const helpers=src.slice(src.indexOf('function fsSeasonalContext('),src.indexOf('function fsSeasonalTiming('));
 const build=verified=>new Function('verified',engine+'\n'+helpers+'\nreturn {fsSeasonalContext,fsSeasonalAllowed}')(verified);

@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 
 test('member-safe hit polling continues after native roster status has populated',()=>{
  const a=src.indexOf('function fsSyncCombat(fetchData=true)'),b=src.indexOf('const fsCombatCSS=',a);

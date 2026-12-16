@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const a=src.indexOf('function fsNativeSkullSignal('),b=src.indexOf('function fsNativeAssignmentMatch(',a);
 const signal=new Function(src.slice(a,b)+'return fsNativeSkullSignal')();
 const now=200000,base={skullTarget:'assigned',reservation:true,actionStatus:'Online',observedAt:now-10000};

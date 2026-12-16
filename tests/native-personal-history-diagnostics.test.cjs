@@ -1,9 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const source=require('./support/readable-bundle.cjs').readReadableBundle();
 const start=source.indexOf('function fsPersonalFightError(');
 const end=source.indexOf('function fsPersonalHistoryText(',start);
 assert.ok(start>=0&&end>start,'diagnostic helpers are present');

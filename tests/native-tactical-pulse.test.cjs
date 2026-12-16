@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const p=new Function(src.slice(src.indexOf('function fsPulseEnemy('),src.indexOf('function fsNativeEnemyHeader('))+';return {enemy:fsPulseEnemy,count:fsPulseCount,label:fsPulseLabel,self:fsPulseSelfThreat}')();
 test('pulse distinguishes complete counts, lower bounds and unknown evidence',()=>{
  const rows=[p.enemy('ready',null,{heavy:'assigned',recentHits:2},3,{recommended:true}),p.enemy('hospital',{seconds:45},{heavy:'unresolved',recentHits:null},0,null),p.enemy('ready',null,null,null,null)];

@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const p=new Function(src.slice(src.indexOf('function fsPersonalAttackRows('),src.indexOf('function fsPersonalFightState('))+src.slice(src.indexOf('function fsPersonalAllocationRole('),src.indexOf('function fsPersonalHistoryText('))+';return {parse:fsPersonalAttackRows,summary:fsPersonalFightSummary,target:fsNativePersonalTarget,select:fsNativePlanSelection,chain:fsNativeChainAdvice}')();
 const now=1700000000000;
 test('personal records distinguish outgoing wins and losses from incoming and unrelated fights',()=>{

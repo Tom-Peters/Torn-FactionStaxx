@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const p=new Function(src.slice(src.indexOf('function fsNativeReservation('),src.indexOf('function fsPulseEnemy('))+';return {reservation:fsNativeReservation,match:fsNativeAssignmentMatch}')();
 test('personal assignments and live reservations override recommendations without revealing other hitter IDs',()=>{
  const now=1000,rec={label:'Proven target',recommended:true,tone:'good'};
