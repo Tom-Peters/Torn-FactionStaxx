@@ -1,3 +1,5 @@
+// Scan containers retain the caller's element, classes, ordering and action ownership.
+function fsScanSurface(parent,classes,tag='div'){return make(tag,null,parent,classes);}
 // Explicit presentation components: no truncation, inferred metrics or automatic rewriting of player text.
 function fsUiExplain(parent,title,summary,items){
  const note=make('p',summary,parent,'sx-caption');

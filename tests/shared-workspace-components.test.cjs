@@ -232,3 +232,12 @@ test('shared native progress preserves caller-owned readings and unknown state',
  p.max=8;p.value=0;p.hidden=true;p.setAttribute('aria-label','Recorded rewards');
  assert.equal(p.value,0);assert.equal(p.hidden,true);assert.equal(p.attrs['aria-label'],'Recorded rewards');
 });
+test('shared scan containers retain original tags, classes, child order and evidence',()=>{
+ const scan=new Function('make',segment('fsScanSurface')+'\n;return fsScanSurface')(make);
+ const root=make('div'),list=scan(root,'fs-scan-list'),row=scan(list,'sx-card fs-scan-player','details');
+ assert.equal(list.tag,'div');assert.equal(row.tag,'details');assert.equal(row.className,'sx-card fs-scan-player');
+ row.open=true;row.style.setProperty('--fs-scan-colour','#fbbf24');row.dataset.scanState='unknown';
+ const title=scan(row,'fs-scan-title'),name=make('a','Member',title),value=make('strong','Unknown',title);
+ assert.deepEqual(title.children,[name,value]);assert.equal(row.open,true);assert.equal(row.dataset.scanState,'unknown');assert.equal(row.style['--fs-scan-colour'],'#fbbf24');
+ assert.deepEqual(root.children,[list]);assert.deepEqual(list.children,[row]);
+});

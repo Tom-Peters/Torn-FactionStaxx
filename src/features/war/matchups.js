@@ -21,7 +21,7 @@ function renderWarMatchups(parent,targetId=null){
  for(const [v,t] of [['all','All enemies'],['limited','1-2 regular hitters'],['none','No known regular hitter'],['skulls','Skull coverage only'],['unresolved','Unresolved'],['assigned','Assigned'],['covered','Regular coverage']]){const o=make('option',t,filter);o.value=v;}
  const sort=fsLabeledSelect(controls,'Sort enemy targets');
  for(const [v,t] of [['coverage','Least covered first'],['strength','Highest BSE first'],['easy','Most covered first'],['name','Name']]){const o=make('option',t,sort);o.value=v;}
- const list=make('div',null,box,'fs-scan-list fs-matchup-scan-list'),sources=fsDetailPanel(box,'How to read the results','sx-card');
+ const list=fsScanSurface(box,'fs-scan-list fs-matchup-scan-list'),sources=fsDetailPanel(box,'How to read the results','sx-card');
  const labels={P:'Proven favourable',F:'Possible favourable',E:'Estimated favourable',C:'Close matchup',A:'Avoid / reassess',U:'Insufficient evidence',R:'Reserved target'};
  const colours={P:'#4ade80',F:'#38bdf8',E:'#a3e635',C:'#fbbf24',A:'#f87171',U:'#94a3b8',R:'#c084fc'};
  const legend=make('div',null,sources,'sx-grid');
@@ -97,10 +97,10 @@ function renderWarMatchups(parent,targetId=null){
    const c=p.counts,candidates=fsEnemyMatchupCandidates(data,p.id),known=candidates.filter(x=>favorable(x.code));
    const priority=known.filter(x=>x.priority==='P'),backup=known.filter(x=>x.priority==='B'),review=candidates.filter(x=>x.priority==='P'&&x.code==='C'),unbanded=known.filter(x=>!['P','B'].includes(x.priority));
    const bandsAvailable=data.friendly.some(x=>typeof x.priorityCells==='string'&&x.priorityCells.length===data.enemies.length),regular=priority.filter(x=>!x.player.skull),skulls=priority.filter(x=>x.player.skull);
-   const card=make('section',null,list,'sx-card fs-player-card fs-scan-player fs-matchup-target');
+   const card=fsScanSurface(list,'sx-card fs-player-card fs-scan-player fs-matchup-target', 'section');
    const colour=!data.rosterFresh||!bandsAvailable?'#94a3b8':p.assigned?'#c084fc':priority.length?'#4ade80':review.length?'#fbbf24':backup.length?'#94a3b8':c.unknown>0?'#94a3b8':'#f87171';
    card.style.setProperty('--fs-scan-colour',colour);
-   const header=make('div',null,card,'fs-scan-title');link(p.name,'profiles.php?XID='+p.id,header);make('strong',number(p.bse)+' BSE',header);
+   const header=fsScanSurface(card,'fs-scan-title');link(p.name,'profiles.php?XID='+p.id,header);make('strong',number(p.bse)+' BSE',header);
    const context=make('div',null,card,'fs-scan-context');const coverageState=!data.rosterFresh?'Stale roster':p.assigned?'Assigned target':!bandsAvailable?'Strength bands unavailable':priority.length?'Priority favourable coverage':review.length?'Priority matchup - review':backup.length?'Backup coverage only':unbanded.length?'Favourable - allocation unverified':c.unknown>0?'Unresolved':'No known favourable hitter';const state=make('strong',coverageState,context);state.style.color=colour;
    const chips=make('div',null,card,'fs-scan-metrics');
    for(const [label,value,tone] of [['Priority',bandsAvailable?fmtCount(priority.length):'Unknown','#4ade80'],['Review',bandsAvailable?fmtCount(review.length):'Unknown','#fbbf24'],['Backup',bandsAvailable?fmtCount(backup.length):'Unknown','#94a3b8']]){const t=make('div',null,chips);make('small',label,t,'sx-caption');const n=make('strong',value,t);n.style.color=tone;}

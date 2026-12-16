@@ -35,7 +35,7 @@ function renderLiveWarCommand(parent,navigate){
   const b=button(l,filters,()=>{filter=k;limit=25;drawMembers()});filterButtons.push([k,b]);
  }
  const search=fsInputControl(controls,'search');search.placeholder='Find member';search.style.width='100%';search.setAttribute('aria-label','Find war member');search.value=query;const searchUI=fsSearchControl(search);fsDebouncedSearch(search,()=>{query=search.value.toLowerCase().trim();limit=25;drawMembers()},()=>live());
- const count=make('p','',controls,'sx-caption');const list=make('div',null,membersSection,'fs-stacking-members fs-scan-list');
+ const count=make('p','',controls,'sx-caption');const list=fsScanSurface(membersSection,'fs-stacking-members fs-scan-list');
   membersSection.addEventListener('toggle',()=>{if(!membersSection.isConnected)return;prefs.membersOpen=membersSection.open;if(membersSection.open)drawMembers();else list.replaceChildren();});
  const auth=session.token,playerId=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===playerId&&verified?.war?.warId===warId&&warMode(verified.war)==='war'&&featureEpoch===epoch&&canViewWarCommand(verified);

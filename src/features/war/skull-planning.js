@@ -11,7 +11,7 @@ function renderSkullPlanning(parent,targetId=null){
  const search=fsInputControl(box,'search');search.placeholder='Find enemy target';search.style.width='100%';search.setAttribute('aria-label','Search Black Skull targets');
  const filter=fsLabeledSelect(box,'Black Skull coverage filter');filter.style.width='100%';
  for(const [v,t] of [['targets','Specialist targets'],['unassigned','Unassigned targets'],['gap','No favourable Skull'],['review','Close matchup review'],['assigned','Assigned'],['locked','Locked'],['all','All enemies / manual additions']]){const o=make('option',t,filter);o.value=v;}
- const status=make('small','',box,'sx-caption'),list=make('div',null,box,'fs-scan-list'),audit=make('details',null,box,'sx-card'),sources=fsDetailPanel(box,'Data sources & limitations','sx-card');const note=make('p','',sources,'sx-caption');
+ const status=make('small','',box,'sx-caption'),list=fsScanSurface(box,'fs-scan-list'),audit=make('details',null,box,'sx-card'),sources=fsDetailPanel(box,'Data sources & limitations','sx-card');const note=make('p','',sources,'sx-caption');
  make('summary','Assignment audit history',audit);const events=make('div',null,audit);
  const auth=session.token,id=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  const prefs=fsViewState('war-skulls',()=>({query:'',filter:'targets',limit:15,expanded:new Set()}));let data=null,canManage=false,busy=false,mutating=false,serial=0,last=0,limit=prefs.limit,expanded=prefs.expanded;
@@ -51,7 +51,7 @@ function renderSkullPlanning(parent,targetId=null){
   const q=search.value.trim().toLowerCase(),f=filter.value;
   const rows=data.rows.filter(p=>(!q||p.name.toLowerCase().includes(q)||String(p.id).includes(q))&&matchesSkull(p,f));prefs.query=search.value;prefs.filter=filter.value;prefs.limit=limit;resultCount.textContent='Showing '+Math.min(limit,rows.length)+' of '+rows.length+' matching targets';
   for(const p of rows.slice(0,limit)){
-   const item=make('details',null,list,'sx-card fs-player-card fs-scan-player');item.style.setProperty('--fs-scan-colour',p.claim||p.assignment?.lock?'#c084fc':p.assignment?'#4ade80':p.candidate&&!p.viable?'#f87171':p.candidate?'#fbbf24':'#94a3b8');fsRememberRow(item,p.id,expanded);
+   const item=fsScanSurface(list,'sx-card fs-player-card fs-scan-player', 'details');item.style.setProperty('--fs-scan-colour',p.claim||p.assignment?.lock?'#c084fc':p.assignment?'#4ade80':p.candidate&&!p.viable?'#f87171':p.candidate?'#fbbf24':'#94a3b8');fsRememberRow(item,p.id,expanded);
    const title=fsPlayerSummary(item,p.name,p.assignment?(p.assignment.lock?'Locked':'Assigned'):p.reviewProposal?'Needs matchup review':p.candidate?'Unassigned':'Not classified',num(p.value)+(data.metric==='legacy'?' BSS':' BSE'),!data.enemyFresh?'Stale intel':p.viable+' favourable',p.assignment?'good':p.candidate?'warn':'unknown');
    const who=title.querySelector('.fs-war-roster-identity');if(p.assignment)make('small','Primary: '+hitter(p.assignment.primary),who,'sx-caption');else if(p.proposal)make('small','Suggested: '+hitter(p.proposal.primary),who,'sx-caption');if(p.reviewProposal)make('small','Close priority review: '+hitter(p.reviewProposal.primary),who,'sx-warn');
    if(p.assignment)make('small',p.assignment.backups.length+' backups | '+String(p.state||'UNKNOWN_STATUS').replaceAll('_',' ').toLowerCase(),who,'sx-caption');

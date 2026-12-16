@@ -69,7 +69,7 @@ function renderOCIntel(parent,data,fresh){
     if(c.state==='ready-review')make('p','Verify all conditions in Torn before execution.',card,'sx-good');
     if(c.state==='waiting')make('p','No recorded blockers. Wait for the planning timer.',card,'sx-caption');
     for(const x of c.actions){
-     const row=make('div',null,card,'sx-row fs-scan-flat'),info=make('div',null,row);
+     const row=fsScanSurface(card,'sx-row fs-scan-flat'),info=make('div',null,row);
      make('strong',reasons[x.reason]||'Review in Torn',info);
      if(x.role)make('p',x.role,info,'sx-caption');
      if(Number.isSafeInteger(x.player)&&x.player>0)link(name(x.player),'/profiles.php?XID='+x.player,info);
@@ -121,7 +121,7 @@ function renderOCIntel(parent,data,fresh){
    if(!roleRows.length)make('p','No matching role evidence.',body,'sx-caption');
    make('h4','Crime assembly times',body);
    for(const t of intel.types.filter(t=>matches(t.name,t.level))){
-    const row=make('div',null,body,'sx-row fs-scan-flat'),left=make('div',null,row);
+    const row=fsScanSurface(body,'sx-row fs-scan-flat'),left=make('div',null,row);
     make('strong',t.name+' / Level '+t.level,left);make('p',t.samples+' / '+t.observed+' captured records with valid joining times',left,'sx-caption');
     make('strong',duration(t.medianAssembly),row);
    }
@@ -155,7 +155,7 @@ function renderOCIntel(parent,data,fresh){
    make('p',fmt(o.next24h.valued)+' / '+fmt(o.next24h.due)+' due crimes have sufficient historical reward evidence. Assumes execution within 24 hours; verify conditions in Torn.',body,'sx-caption');
    make('h4','Current crime priorities',body);
    for(const c of o.queue.filter(c=>(!c.expires||c.expires>at)&&matches(c.name,c.level,c.crime))){
-    const row=make('div',null,body,'sx-row fs-scan-flat'),left=make('div',null,row);
+    const row=fsScanSurface(body,'sx-row fs-scan-flat'),left=make('div',null,row);
     make('strong',c.name+' / Level '+c.level,left);make('p','Crime #'+c.crime+' / '+c.proposed+' of '+c.remaining+' vacancies matched / '+c.review+' checks required',left,'sx-caption');
     make('p','Gross per slot-day: '+cash(c.grossPerSlotDay)+' / '+c.attempts+' captured attempts',left,'sx-caption');
     fsStatusIndicator(row,c.canFill?'Fillable plan':'Needs review',c.canFill?'good':'warn','strong');
@@ -163,7 +163,7 @@ function renderOCIntel(parent,data,fresh){
    make('p','Fillable plan means current recommended placements and recorded checks cover the crime; it is not an instruction to initiate.',body,'sx-caption');
    make('h4','Higher-level development opportunities',body);
    const progression=o.progression.filter(a=>(!a.expires||a.expires>at)&&matches(a.name,a.role,name(a.player),a.player));
-   for(const a of progression){const row=make('div',null,body,'sx-row fs-scan-flat'),left=make('div',null,row);link(name(a.player),'/profiles.php?XID='+a.player,left);make('strong','Level '+a.previousLevel+' \u2192 '+a.level+' / '+a.name+' / '+a.role,left);make('span',a.cpr+'%',row,'sx-good');}
+   for(const a of progression){const row=fsScanSurface(body,'sx-row fs-scan-flat'),left=make('div',null,row);link(name(a.player),'/profiles.php?XID='+a.player,left);make('strong','Level '+a.previousLevel+' \u2192 '+a.level+' / '+a.name+' / '+a.role,left);make('span',a.cpr+'%',row,'sx-good');}
    if(!progression.length)make('p','No current higher-level placements with a captured successful lower-level baseline and suitable shared CPR.',body,'sx-caption');
    make('p','Development suggestions use the selected report period and the shared placement plan. They are not a complete record of member experience.',body,'sx-caption');
    return;
@@ -181,7 +181,7 @@ function renderOCIntel(parent,data,fresh){
    const assignments=(plan.assignments||[]).filter(a=>(!a.expires||a.expires>at)&&matches(a.name,a.role,name(a.player),a.player,a.crime));
    count.textContent=assignments.length+' recommended placement(s)';
    for(const a of assignments){
-    const row=make('div',null,body,'sx-row fs-scan-flat');row.style.setProperty('--fs-scan-colour','#4ade80');
+    const row=fsScanSurface(body,'sx-row fs-scan-flat');row.style.setProperty('--fs-scan-colour','#4ade80');
     const left=make('div',null,row);link(name(a.player),'/profiles.php?XID='+a.player,left);
     make('strong',a.name+' / '+a.role,left);make('p','Level '+a.level+' / Crime #'+a.crime+' / Slot '+(a.slot+1),left,'sx-caption');
     make('strong',a.cpr+'%',row,'sx-good');
@@ -190,7 +190,7 @@ function renderOCIntel(parent,data,fresh){
    const reasons={'item-verification':'Verify required item in Torn','no-eligible-cpr':'No free member with known suitable CPR','member-allocated-elsewhere':'Suitable members allocated to other roles'};
    const gaps=(plan.unmatched||[]).filter(a=>(!a.expires||a.expires>at)&&matches(a.name,a.role,a.crime));
    make('h4','Unfilled positions to review',body);
-   for(const a of gaps){const row=make('div',null,body,'sx-row fs-scan-flat'),left=make('div',null,row);make('strong',a.name+' / '+a.role,left);make('p','Level '+a.level+' / Crime #'+a.crime+' / Slot '+(a.slot+1),left,'sx-caption');make('span',reasons[a.reason]||'Review',row,'sx-warn');}
+   for(const a of gaps){const row=fsScanSurface(body,'sx-row fs-scan-flat'),left=make('div',null,row);make('strong',a.name+' / '+a.role,left);make('p','Level '+a.level+' / Crime #'+a.crime+' / Slot '+(a.slot+1),left,'sx-caption');make('span',reasons[a.reason]||'Review',row,'sx-warn');}
    if(!gaps.length)make('p','No matching unresolved positions.',body,'sx-caption');
    link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',body);
    return;
@@ -200,7 +200,7 @@ function renderOCIntel(parent,data,fresh){
    const shown=(data.members||[]).filter(m=>matches(m.name,m.id)&&(memberFilter.value==='all'||(memberFilter.value==='in'?m.oc===true:memberFilter.value==='out'?m.oc===false:m.oc!==true&&m.oc!==false))).sort((a,b)=>Number(b.oc===false)-Number(a.oc===false)||a.name.localeCompare(b.name));
    count.textContent=shown.length+' / '+(data.members||[]).length+' members';if(!shown.length)make('p','No matching members.',body,'sx-caption');
    for(const m of shown){
-    const row=make('div',null,body,'sx-row fs-oc-member fs-scan-flat');row.style.setProperty('--fs-scan-colour',m.oc===true?'#4ade80':m.oc===false?'#fbbf24':'#94a3b8');const left=make('div',null,row);link(m.name,'/profiles.php?XID='+m.id,left);circleMemberButton(left,m.id,'circle_oc',fresh,'Intel');
+    const row=fsScanSurface(body,'sx-row fs-oc-member fs-scan-flat');row.style.setProperty('--fs-scan-colour',m.oc===true?'#4ade80':m.oc===false?'#fbbf24':'#94a3b8');const left=make('div',null,row);link(m.name,'/profiles.php?XID='+m.id,left);circleMemberButton(left,m.id,'circle_oc',fresh,'Intel');
     make('p',[m.status,m.actionStatus].filter(Boolean).join(' / '),left,'sx-caption');
     const status=make('strong',m.oc===true?'In OC':m.oc===false?'Not in OC':'Unknown',row,'fs-oc-participation');status.dataset.tone=m.oc===true?'good':m.oc===false?'warn':'unknown';
    }

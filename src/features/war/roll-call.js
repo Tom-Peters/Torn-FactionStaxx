@@ -79,7 +79,7 @@ function renderWarRollCall(parent,leadership=false){
    const filtered=r.rows.filter(p=>(!q||p.name.toLowerCase().includes(q)||String(p.id).includes(q))&&(f==='all'||f==='start'&&p.atStart||f==='later'&&p.choice==='later'&&!p.atStart||f==='unavailable'&&p.choice==='unavailable'||f==='unknown'&&!p.choice||f==='skulls'&&p.skull)) .sort((a,b)=>Number(b.atStart)-Number(a.atStart)||a.name.localeCompare(b.name));
    count.textContent=filtered.length+' of '+t.members+' members';
    for(const p of filtered){
-    const c=make('div',null,roster,'fs-attendance-member fs-scan-flat'),row=make('div',null,c,'fs-scan-title');c.style.setProperty('--fs-scan-colour',p.stale||p.expired?'#94a3b8':p.atStart?'#4ade80':p.choice==='later'?'#38bdf8':p.choice==='unavailable'?'#f87171':'#94a3b8');link(p.name+(p.skull?' [Skull]':''),'profiles.php?XID='+p.id,row);
+    const c=fsScanSurface(roster,'fs-attendance-member fs-scan-flat'),row=fsScanSurface(c,'fs-scan-title');c.style.setProperty('--fs-scan-colour',p.stale||p.expired?'#94a3b8':p.atStart?'#4ade80':p.choice==='later'?'#38bdf8':p.choice==='unavailable'?'#f87171':'#94a3b8');link(p.name+(p.skull?' [Skull]':''),'profiles.php?XID='+p.id,row);
     const state=make('strong',label(p),row);state.style.color=p.stale||p.expired?'#94a3b8':p.atStart?'#4ade80':p.choice==='later'?'#38bdf8':p.choice==='unavailable'?'#f87171':'#94a3b8';
     if(p.windowKnown)make('p',time(p.from)+' to '+time(p.until)+' TCT',c,'sx-caption');
     const metrics=make('div',null,c,'fs-scan-metrics');for(const [key,value] of [['Energy',num(p.energy)],['BSE',num(p.bse)]]){const cell=make('div',null,metrics);make('small',key,cell,'sx-caption');make('strong',value,cell);}make('small','Response '+time(p.at),c,'sx-caption');

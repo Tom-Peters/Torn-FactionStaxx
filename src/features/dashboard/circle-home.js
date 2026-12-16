@@ -45,8 +45,8 @@ function renderCircleHome(parent,data,me,auth,live){
   make('p',shown.length+' / '+members.length+' members',results,'sx-caption');
   const fragment=document.createDocumentFragment();
   for(const r of shown){
-   const row=make('div',null,fragment,'sx-card fs-scan-flat');row.style.setProperty('--fs-scan-colour',r.stats.key==='fresh'?'#4ade80':r.stats.key==='unknown'?'#94a3b8':'#fbbf24');
-   const title=make('div',null,row,'fs-scan-title');link(r.member.name||String(r.member.id),'profiles.php?XID='+r.member.id,title);circleMemberButton(row,r.member.id,'circle_home',live);
+   const row=fsScanSurface(fragment,'sx-card fs-scan-flat');row.style.setProperty('--fs-scan-colour',r.stats.key==='fresh'?'#4ade80':r.stats.key==='unknown'?'#94a3b8':'#fbbf24');
+   const title=fsScanSurface(row,'fs-scan-title');link(r.member.name||String(r.member.id),'profiles.php?XID='+r.member.id,title);circleMemberButton(row,r.member.id,'circle_home',live);
    fsStatusIndicator(title,r.stats.key==='unknown'?'Unknown':r.stats.key[0].toUpperCase()+r.stats.key.slice(1),r.stats.key==='fresh'?'good':r.stats.key==='unknown'?'caption':'warn');
    fsReadableMetrics(row,[['Stat snapshot',r.stats.label],['Gym sync',r.gym.label]]);
   }
@@ -83,7 +83,7 @@ function renderCircleHome(parent,data,me,auth,live){
     const method=fsVisualDetails(content,'How faction health is calculated');make('p',h.method,method,'sx-caption');
     const hasReview=Array.isArray(report.members),flagged=hasReview?report.members.filter(m=>Array.isArray(m.actions)&&m.actions.length).sort((a,b)=>b.actions.length-a.actions.length||String(a.name).localeCompare(String(b.name))):[];
     make('h3','Attention required / '+(hasReview?flagged.length:'Unknown'),content);
-    for(const m of flagged.slice(0,5)){const row=make('article',null,content,'fs-home-attention-row');const header=make('div',null,row,'fs-scan-title');link(m.name,'profiles.php?XID='+m.id,header);make('small',m.actions.length+' flags',header,'sx-warn');const list=make('ul',null,row,'fs-readable-list');for(const a of m.actions)make('li',a.text,list);circleMemberButton(row,m.id,'circle_home',live)}
+    for(const m of flagged.slice(0,5)){const row=make('article',null,content,'fs-home-attention-row');const header=fsScanSurface(row,'fs-scan-title');link(m.name,'profiles.php?XID='+m.id,header);make('small',m.actions.length+' flags',header,'sx-warn');const list=make('ul',null,row,'fs-readable-list');for(const a of m.actions)make('li',a.text,list);circleMemberButton(row,m.id,'circle_home',live)}
     if(flagged.length>5)make('small','Showing 5 of '+flagged.length+' members. Full review below.',content,'sx-caption');
     if(!hasReview)make('p','Member review evidence unavailable.',content,'sx-caption');
     else if(!flagged.length)make('p','No evidence-backed flags. Missing data is not proof of compliance.',content,'sx-caption');
