@@ -13,7 +13,8 @@
     "src/core/data/cache-storage.js",
     "src/core/data/leaderboard-cache.js",
     "src/core/data/feature-cache.js",
-    "src/core/data/public-reference.js"
+    "src/core/data/public-reference.js",
+    "src/core/data/valid-id.js"
   ],
   "required": [],
   "optional": []

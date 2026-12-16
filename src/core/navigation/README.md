@@ -19,3 +19,9 @@ Existing source-only inline code in original lexical positions. Access, refresh,
 - `live-nav-snapshot.js`: Display-only navigation snapshot.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## Final residual source ownership (v0.7.175)
+
+- `context-routes.js`: Existing permitted action and member-related route context.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

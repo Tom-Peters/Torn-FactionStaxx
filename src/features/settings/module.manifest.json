@@ -29,7 +29,9 @@
     "src/features/settings/panel-lifecycle.js",
     "src/features/settings/privacy-actions.js",
     "src/features/settings/privacy-preferences.js",
-    "src/features/settings/section-containers.js"
+    "src/features/settings/section-containers.js",
+    "src/features/settings/navigation-mount.js",
+    "src/features/settings/open-tab.js"
   ],
   "required": [
     {

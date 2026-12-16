@@ -35,7 +35,8 @@
     "src/features/events/participation.js",
     "src/features/events/workspace.js",
     "src/features/events/competition-preview.js",
-    "src/features/events/enrolment-preview.js"
+    "src/features/events/enrolment-preview.js",
+    "src/features/events/archive-view.js"
   ],
   "required": [],
   "optional": []

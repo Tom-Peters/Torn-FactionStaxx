@@ -14,3 +14,9 @@ Edit canonical source files, run `node development/sync-feature-sources.cjs --wr
 - `public-reference.js`: Validated public reference data and fallback.
 
 Source-only extraction in original lexical positions; existing behavior, authority, privacy, and requests retained. No new automation or permissions. Deterministic compact release regenerated after source sync.
+
+## Final residual source ownership (v0.7.175)
+
+- `valid-id.js`: Shared positive safe-integer ID validator.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

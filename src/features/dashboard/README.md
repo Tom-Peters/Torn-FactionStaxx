@@ -21,3 +21,9 @@ No new requests, ranking rules, automated actions, or permissions.
 - `briefing-notices.js`: Existing seen-state and generic action notices.
 
 Source-only extraction in original lexical positions; existing behavior, authority, privacy, and requests retained. No new automation or permissions. Deterministic compact release regenerated after source sync.
+
+## Final residual source ownership (v0.7.175)
+
+- `action-cache-state.js`: Existing dashboard action read cache and pending state.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

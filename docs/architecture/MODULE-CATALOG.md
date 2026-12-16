@@ -142,3 +142,13 @@ design-system source remains untouched. Inventory: 22 groups / 225 regions.
 ## Boot and compact workspace source ownership (v0.7.174 candidate)
 
 32 canonical regions (740 existing lines) extend shell and legacy presentation ownership with base styles, compact workspace overrides and startup lifecycle. The generated design system stays under its separate source sync and is not duplicated. Existing original text, execution position, permissions, privacy, polling and visual behavior are unchanged. Inventory: 22 groups / 322 regions.
+
+## Final residual source ownership (v0.7.175 candidate)
+
+13 canonical regions (86 existing lines) close the remaining ordinary code gaps with shared state, presentation, permission-scoped archive and settings routes, and small UI helpers. The generated design system stays under its separate source sync and is not duplicated. Existing original text, execution position, permissions, privacy, polling and visual behavior are unchanged. Inventory: 22 groups / 335 regions.
+
+### Source ownership completion
+
+`node development/source-ownership-audit.cjs` checks all canonical region boundaries and both independent generated sections. It rejects repeated, overlapping or missing boundaries and executable lines outside the explicit installer envelope. Regression tests cover unexpected source and boundary failures.
+
+The readable assembly has 335 canonical regions covering 22,677 lines, 465 independently generated design-system lines, one generated catalog line, 674 ownership boundary lines, 12 intentional bootstrap lines and 63 remaining metadata, blank or comment-only lines. No unowned implementation lines remain according to the line-level audit. This is source ownership, not a claim that the standalone install artifact dynamically loads modules: the validated compact installer continues to embed the full assembly for offline, Tampermonkey and PDA compatibility. Deliberate changes to bootstrap configuration or entry wiring must update the explicit ownership envelope in the same reviewed change.

@@ -20,7 +20,8 @@
     "src/features/dashboard/circle-home.js",
     "src/features/dashboard/leadership-home.js",
     "src/features/dashboard/development-alerts.js",
-    "src/features/dashboard/briefing-notices.js"
+    "src/features/dashboard/briefing-notices.js",
+    "src/features/dashboard/action-cache-state.js"
   ],
   "required": [
     {

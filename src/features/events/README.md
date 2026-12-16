@@ -50,3 +50,9 @@ before publishing, and retain physical PDA acceptance as a separate gate.
 - `enrolment-preview.js`: Existing Christmas enrolment preview (read-only/demo).
 
 Source-only extraction in original lexical positions; existing behavior, authority, privacy, and requests retained. No new automation or permissions. Deterministic compact release regenerated after source sync.
+
+## Final residual source ownership (v0.7.175)
+
+- `archive-view.js`: Permission-scoped personal seasonal archive projection.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
