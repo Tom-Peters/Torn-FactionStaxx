@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "feature.analytics",
+  "version": "0.1.0",
+  "appSeries": "0.7",
+  "coreContract": "1.0.0",
+  "stage": "source-only",
+  "loadingMode": "legacy-inline",
+  "capabilities": [],
+  "extensions": [],
+  "sources": [
+    "src/features/analytics/growth-model.js",
+    "src/features/analytics/leadership-development.js",
+    "src/features/analytics/personal-development.js",
+    "src/features/analytics/member-development.js"
+  ],
+  "required": [],
+  "optional": []
+}

@@ -2,6 +2,15 @@
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"OC readiness, history model and distribution","file":"src/features/crimes/oc-readiness.js","begin":"// BEGIN MODULAR OC READINESS\n","end":"\n// END MODULAR OC READINESS"}),
+ Object.freeze({"name":"Personal organised crime workspace","file":"src/features/crimes/personal-oc.js","begin":"// BEGIN MODULAR PERSONAL OC\n","end":"\n// END MODULAR PERSONAL OC"}),
+ Object.freeze({"name":"Faction organised crime intelligence","file":"src/features/crimes/faction-oc.js","begin":"// BEGIN MODULAR FACTION OC\n","end":"\n// END MODULAR FACTION OC"}),
+ Object.freeze({"name":"Faction resource valuation and comparisons","file":"src/features/faction/resource-model.js","begin":"// BEGIN MODULAR FACTION RESOURCE MODEL\n","end":"\n// END MODULAR FACTION RESOURCE MODEL"}),
+ Object.freeze({"name":"Faction resource workspace","file":"src/features/faction/resource-workspace.js","begin":"// BEGIN MODULAR FACTION RESOURCE WORKSPACE\n","end":"\n// END MODULAR FACTION RESOURCE WORKSPACE"}),
+ Object.freeze({"name":"Development review model and filtering","file":"src/features/analytics/growth-model.js","begin":"// BEGIN MODULAR GROWTH REVIEW MODEL\n","end":"\n// END MODULAR GROWTH REVIEW MODEL"}),
+ Object.freeze({"name":"Leadership development review","file":"src/features/analytics/leadership-development.js","begin":"// BEGIN MODULAR LEADERSHIP DEVELOPMENT\n","end":"\n// END MODULAR LEADERSHIP DEVELOPMENT"}),
+ Object.freeze({"name":"Personal development workspace","file":"src/features/analytics/personal-development.js","begin":"// BEGIN MODULAR PERSONAL DEVELOPMENT\n","end":"\n// END MODULAR PERSONAL DEVELOPMENT"}),
+ Object.freeze({"name":"Member development workspace","file":"src/features/analytics/member-development.js","begin":"// BEGIN MODULAR MEMBER DEVELOPMENT\n","end":"\n// END MODULAR MEMBER DEVELOPMENT"}),
  Object.freeze({"name":"Seasonal event engine","file":"src/features/events/event-engine.js","begin":"// BEGIN SEASONAL SOURCE EVENT ENGINE\n","end":"\n// END SEASONAL SOURCE EVENT ENGINE"}),
  Object.freeze({"name":"Personal Torn calendar","file":"src/features/events/personal-calendar.js","begin":"// BEGIN SEASONAL SOURCE PERSONAL CALENDAR\n","end":"\n// END SEASONAL SOURCE PERSONAL CALENDAR"}),
  Object.freeze({"name":"Seasonal context and event display","file":"src/features/events/event-context.js","begin":"// BEGIN SEASONAL SOURCE EVENT CONTEXT\n","end":"\n// END SEASONAL SOURCE EVENT CONTEXT"}),
