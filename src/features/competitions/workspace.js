@@ -15,7 +15,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  const modeName=competitionScoringName;
  const scoreName=n=>Number.isFinite(n)?n.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked';
  const statusName=c=>c.awaitingResults?'Awaiting verification':c.status==='paused'?'Paused':c.status==='active'?'Active':c.status==='scheduled'?'Scheduled':'Finished';
- const actionNotice=make('p','',host,'sx-caption');actionNotice.setAttribute('role','status');actionNotice.setAttribute('aria-live','polite');
+ const actionNotice=fsStatusNotice(host,'','sx-caption','p',true);
  let busy=false;
  async function save(body,control){
   if(!fresh()||!canManage||busy)return;
@@ -37,13 +37,13 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  // direct Torn API calls, invented winners, or modifications to prize records.
  async function requestWarLeaderboard(post,control){
   if(!fresh()||!warOnly||!canManage||!current||current.status!=='active'||busy)return;
-  busy=true;control.disabled=true;actionNotice.textContent=post?'Requesting a fresh leaderboard and Discord post...':'Recalculating from captured war attacks...';actionNotice.className='sx-caption';
+  busy=true;control.disabled=true;fsPaintStatusNotice(actionNotice,post?'Requesting a fresh leaderboard and Discord post...':'Recalculating from captured war attacks...','sx-caption');
   try{
    const response=await v3('competitions','PUT',auth,{type:'refresh_leaderboard',id:current.id,post});
    if(!fresh())return;
    const result=response?.leaderboardRefresh;
    if(!result)throw Error('Leaderboard refresh was not confirmed');
-   if(result.status==='no-evidence'){actionNotice.textContent='No captured war-attack standings yet. Check evidence collection.';actionNotice.className='sx-warn';return;}
+   if(result.status==='no-evidence'){fsPaintStatusNotice(actionNotice,'No captured war-attack standings yet. Check evidence collection.','sx-warn');return;}
    if(result.status!=='ok'||result.competitionId!==current.id)throw Error('The active war competition changed. Refresh the page.');
    const previous=competitionStandingsFor(data,current.id)||{};
    const preview={...previous,asOf:result.asOf,rankings:result.rankings,unrankedCount:result.unrankedCount,provisionalIds:result.rankings.filter(r=>r.partial).map(r=>r.id),mine:result.rankings.find(r=>r.id===me.id)||null};
@@ -52,7 +52,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    actionNotice.textContent=outcome+' Snapshot '+stamp(result.asOf)+'. '+(result.refreshed?'Recalculated from captured evidence.':'Recent snapshot reused (2-minute cooldown).')+' Torn collection may lag.';
    actionNotice.className=post&&!result.queued?'sx-warn':'sx-good';
    if(!post)show('overview');
-  }catch(e){if(fresh()){actionNotice.textContent=e.message||'Leaderboard request failed';actionNotice.className='sx-warn';}}
+  }catch(e){if(fresh()){fsPaintStatusNotice(actionNotice,e.message||'Leaderboard request failed','sx-warn');}}
   finally{busy=false;if(control.isConnected)control.disabled=false;}
  }
  const nav=fsSubnav(host,'Competition sections','sx-tabs fs-period'),body=make('div',null,host,'fs-workspace-surface');
@@ -63,7 +63,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  const syncPicker=fsUiWorkspacePicker(nav,'More competition views',[['overview','Overview'],['history','History']],[['Seasonal',tabs.filter(t=>t[0]==='christmas').map(t=>t.slice(0,2))],['Management',tabs.filter(t=>['create','queue','prizes','delivery'].includes(t[0])).map(t=>t.slice(0,2))]],navigateCompetition);
  function competitionSyncReminderButton(parent,competition,entry,feedbackParent=parent){
   if(!canManage||!competition.awaitingResults||competition.metric!=='gym_energy'||entry.reason!=='awaiting-logs')return;
-  const status=make('p','',feedbackParent,'sx-caption');status.setAttribute('role','status');
+  const status=fsStatusNotice(feedbackParent,'');
   const send=button('Send reminder',parent,async()=>{
    if(!fresh()||busy||!send.isConnected)return;
    send.disabled=true;status.textContent='Sending Discord reminder...';
@@ -83,13 +83,13 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   const host=make('div',null,parent,'sx-card');
   const controls=fsActionGroup(host);
   const result=make('div',null,host);
-  const notice=make('p','',host,'sx-caption');notice.setAttribute('role','status');
+  const notice=fsStatusNotice(host,'');
   const refresh=button('View completion report',controls,()=>void loadReport(false));
   const retry=competition.awaitingResults?button('Retry verification',controls,()=>void loadReport(true),'sx-primary'):null;
   const playerRetries=[];
   async function loadReport(recover){
    if(!fresh()||!canManage||busy)return;
-   busy=true;refresh.disabled=true;if(retry)retry.disabled=true;for(const b of playerRetries)b.disabled=true;playerRetries.length=0;result.replaceChildren();notice.textContent=recover?'Recovering missing evidence and recalculating...':'Checking final evidence...';notice.className='sx-caption';
+   busy=true;refresh.disabled=true;if(retry)retry.disabled=true;for(const b of playerRetries)b.disabled=true;playerRetries.length=0;result.replaceChildren();fsPaintStatusNotice(notice,recover?'Recovering missing evidence and recalculating...':'Checking final evidence...','sx-caption');
    try{
     const response=recover?await v3('competitions','PUT',auth,{type:'retry_verification',id:competition.id}):await v3('competitions','PUT',auth,{type:'completion_report',id:competition.id});
     if(!fresh()||!host.isConnected)return;
@@ -157,7 +157,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
      make('span',report.practice===true?(fsPracticeMockPrizes[entry.rank-1]?'SIMULATED '+competitionMoney(fsPracticeMockPrizes[entry.rank-1]):'No mock prize')+' - not payable':entry.items?.length?competitionItemText(entry.items)+(final?(entry.itemPaidAt!=null?' sent':' due'):''):competitionMoney(entry.prize)+(final&&entry.prize>0?(entry.paidAt!=null?' paid':' due'):''),row);
     }
     refresh.textContent='Refresh completion report';
-   }catch(e){if(fresh()&&host.isConnected){notice.textContent=e.message||'Completion report unavailable';notice.className='sx-warn';}}
+   }catch(e){if(fresh()&&host.isConnected){fsPaintStatusNotice(notice,e.message||'Completion report unavailable','sx-warn');}}
    finally{busy=false;if(refresh.isConnected)refresh.disabled=false;if(retry?.isConnected)retry.disabled=false;}
   }
   if(competition.awaitingResults)void loadReport(false);
@@ -229,7 +229,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     const max=Math.max(0,...standings.rankings.filter(r=>Number.isFinite(r.score)&&r.score>=0).map(r=>r.score));
     const tools=make('div',null,out,'fs-comp-rank-tools'),search=make('input',null,tools);search.type='search';search.placeholder='Find member';search.setAttribute('aria-label','Search competition leaderboard');
     const mine=button('My position',tools,()=>{if(!fresh())return;search.value='';drawRanks();const target=list.querySelector('[data-mine=true]');if(target){target.scrollIntoView({block:'nearest'});target.focus({preventScroll:true});}});mine.disabled=!standings.rankings.some(r=>r.id===me.id);
-    const count=make('p',null,out,'sx-caption fs-comp-rank-count');count.setAttribute('role','status');const list=make('div',null,out,'fs-comp-rank-list');list.setAttribute('role','group');list.setAttribute('aria-label','Competition standings');
+    const count=fsStatusNotice(out,null,'sx-caption fs-comp-rank-count');const list=make('div',null,out,'fs-comp-rank-list');list.setAttribute('role','group');list.setAttribute('aria-label','Competition standings');
     function drawRanks(){list.replaceChildren();const q=search.value.trim().toLowerCase(),rows=standings.rankings.filter(r=>!q||String(r.name).toLowerCase().includes(q)||String(r.rank)===q);count.textContent=rows.length+' of '+standings.rankings.length+' ranked members';
      for(const row of rows){const card=make('div',null,list,'fs-visual-rank');card.dataset.mine=String(row.id===me.id);card.dataset.place=String(row.rank);card.tabIndex=-1;const line=make('div',null,card,'fs-visual-line'),identity=make('span',null,line,'fs-rank-name');const place=make('span','#'+row.rank,identity,'fs-rank-number fs-comp-place');place.dataset.place=String(row.rank);fsUiMemberLink(identity,row.id,row.name,fresh,row.name+(row.id===me.id?' (you)':''));
       make('strong',scoreName(row.score),line,'sx-accent');fsVisualTrack(line,row.score,max,row.rank===1?'#4ade80':row.id===me.id?'#38bdf8':'#64748b');
@@ -247,7 +247,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     const sendReview=(type,control,player)=>{
      if(!fresh()||busy)return;
      const why=reason.value.trim();
-     if(why.length<10||why.length>300||/[\x00-\x1f\x7f]/.test(why)){actionNotice.textContent='Enter a single-line review reason of 10-300 characters.';actionNotice.className='sx-warn';return;}
+     if(why.length<10||why.length>300||/[\x00-\x1f\x7f]/.test(why)){fsPaintStatusNotice(actionNotice,'Enter a single-line review reason of 10-300 characters.','sx-warn');return;}
      const message=type==='cancel_open'?'Cancel this competition without awarding prizes?':'Exclude this unverified participant from the final ranking?';
      if(confirm(message))void save({type,id:current.id,expectedRevision:current.revision,reason:why,...(player?{player}:{})},control);
     };
@@ -306,7 +306,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   const syncMetric=()=>{const ranked=isRanked();kind.disabled=ranked&&!(data.launch?.rankedCoverage&&data.launch?.rankedSettlement);mode.disabled=ranked;if(ranked){mode.value='standard';const earliest=Math.max(Date.now()+60000,data.rankedMatch.startAt);const chosen=Date.parse(date.value+'T'+time.value+':00Z');if(chosen<earliest){const iso=new Date(Math.ceil(earliest/60000)*60000).toISOString();date.value=iso.slice(0,10);time.value=iso.slice(11,16);}matchHint.textContent='Bound to '+(data.rankedMatch.opponentName||'opponent '+data.rankedMatch.opponentId)+' | war #'+data.rankedMatch.warId+' | Starts '+stamp(data.rankedMatch.startAt)+(kind.disabled?' | Practice only during verification':'');challengeHint.textContent=metric.value==='ranked_war'?'One point per successful attack against the matched opponent.':metric.value==='ranked_war_respect'?'Recorded respect earned from successful attacks, not official individual score.':'25 E per recognised ranked attack, including losses and stalemates.';scoringHint.textContent='Raw scoring only. Ends at the earlier of configured duration or war completion.';}else{challengeHint.textContent='Counts energy actually spent on gym training. Attacking and refills do not count.';scoringHint.textContent='Adjusted modes require a verified 30-day baseline.';}matchHint.hidden=!ranked;syncKind();syncTiming();};
   syncMetric();metric.addEventListener('change',syncMetric);kind.addEventListener('change',syncKind);
   let requestId=null,previewRevision=0;
-  const notice=make('p','',card,'sx-caption');notice.setAttribute('role','status');
+  const notice=fsStatusNotice(card,'');
   const actions=fsActionGroup(card);
   const previewOutput=make('div',null,card,'sx-card');previewOutput.hidden=true;previewOutput.setAttribute('role','status');
   const draft=()=>{
@@ -318,9 +318,9 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   for(const control of [kind,title,date,time,duration,custom,metric,mode,prizes,prizeType,itemInput]){control.addEventListener('input',invalidatePreview);control.addEventListener('change',invalidatePreview);}
   const preview=button('Check readiness',actions,async()=>{
    if(!fresh()||!canManage||busy)return;
-   let payload;try{payload=draft()}catch(e){notice.textContent=e.message;notice.className='sx-warn';return;}
+   let payload;try{payload=draft()}catch(e){fsPaintStatusNotice(notice,e.message,'sx-warn');return;}
    const revision=++previewRevision;busy=true;preview.disabled=true;create.disabled=true;previewOutput.hidden=true;
-   notice.textContent='Checking verified faction evidence...';notice.className='sx-caption';
+   fsPaintStatusNotice(notice,'Checking verified faction evidence...','sx-caption');
    try{
     const result=await v3('competitions','PUT',auth,{...payload,type:'preview'});
     if(!fresh()||revision!==previewRevision||!card.isConnected)return;
@@ -340,7 +340,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     if(payload.practice){competitionPrizeBreakdown(previewOutput,{practice:true,prizes:[]});make('p','Actual prize funding and payments: $0.',previewOutput,'sx-caption');}else if(r.itemPrizes?.length)competitionPrizeBreakdown(previewOutput,{prizes:[],itemPrizes:r.itemPrizes});else make('p','Prize pool: '+competitionMoney(r.prizes.total)+' / '+count(r.prizes.positions)+' positions',previewOutput);
     if(r.prizes.twoWayFirstTie)make('p','Example: two tied first-place players receive '+competitionMoney(r.prizes.twoWayFirstTie.each)+' each; '+competitionMoney(r.prizes.twoWayFirstTie.unallocated)+' remains unallocated from the tied pool.',previewOutput,'sx-caption');
     make('p','Checked '+stamp(r.asOf)+'. '+(r.ranked?'Ranked contest is tied to the verified match; final coverage is checked separately.':'Recent evidence means verified gym coverage within 24 hours, not current consent or guaranteed eligibility. Baselines and roster are checked again at enrolment.')+' This preview does not allocate prizes.',previewOutput,'sx-caption');
-   }catch(e){if(fresh()&&revision===previewRevision&&card.isConnected){notice.textContent=e.message||'Readiness check unavailable';notice.className='sx-warn';}}
+   }catch(e){if(fresh()&&revision===previewRevision&&card.isConnected){fsPaintStatusNotice(notice,e.message||'Readiness check unavailable','sx-warn');}}
    finally{busy=false;if(preview.isConnected)preview.disabled=false;if(create.isConnected)create.disabled=false;}
   });
   const create=button('Review & confirm competition',actions,()=>{
@@ -350,7 +350,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     const timing=payload.timingPolicy==='now-24h'?'Start now for 24 hours (ends earlier if the war ends)':payload.timingPolicy==='now-war-end'?'Start now until war ends':'Schedule for '+stamp(payload.startAt)+' / '+competitionDuration(payload.durationMs);
     const pool=payload.practice?'PRACTICE - SIMULATED $10,000,000 ($5m / $3m / $2m); actual prizes $0':payload.itemPrizes?.length?competitionItemText(payload.itemPrizes):competitionMoney(payload.prizes.reduce((a,b)=>a+b,0))+' in prizes';
     if(confirm(timing+'\n'+payload.title+'\n'+competitionChallengeName(payload.metric)+(payload.warId?' | War #'+payload.warId:'')+'\n'+pool+'\n'+(payload.timingPolicy?'Only qualifying attacks after confirmation count.\nStart competition?':'Schedule competition?')))void save(payload,create);
-   }catch(e){notice.textContent=e.message;notice.className='sx-warn';}
+   }catch(e){fsPaintStatusNotice(notice,e.message,'sx-warn');}
   },'sx-primary');
   const createSaveStatus=make('p','',card,'sx-caption');createSaveStatus.dataset.competitionCreateStatus='1';createSaveStatus.setAttribute('role','status');
  }
@@ -393,7 +393,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   else{
    for(const [key,label] of [['lifecycle','Automatic lifecycle'],['scoring','Verified scoring'],['collection','Gym evidence collection'],['settlement','Automatic settlement'],['discord','Discord announcements'],['destinationConfigured','Separate Discord destination']]){
     const row=fsHeadingRow(setup,label);
-    make('span',launch[key]===true?(key==='destinationConfigured'?'Configured':'Enabled'):'Not enabled',row,launch[key]===true?'sx-good':'sx-warn');
+    fsStatusIndicator(row,launch[key]===true?(key==='destinationConfigured'?'Configured':'Enabled'):'Not enabled',launch[key]===true?'good':'warn');
    }
    if(!launch.destinationConfigured)make('p','Configure a dedicated competition webhook and channel in Cloudflare. The adoption report webhook is never used as a fallback.',setup,'sx-warn');
    make('p','Configuration status only: Discord verifies the actual destination before publishing. Settings are managed in Cloudflare; no credentials or channel IDs are displayed here.',setup,'sx-caption');

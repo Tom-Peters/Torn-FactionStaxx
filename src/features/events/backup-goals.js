@@ -106,7 +106,7 @@ function renderChristmasBackup(parent,member,year,fresh,onRestore){
  const d=make('details',null,parent,'sx-card');make('summary','Personal backup & restore',d);
  make('p','Copy this account and season backup somewhere private. Includes collection, goals, dates, bookmarks, manual journal, activity IDs/dates/types, manual reward annotations, saved map checkpoints, unverified imported coordinate references and radar/game preferences. No API keys, raw reward payloads, prices or faction records. Ledger recovery requires confirmed season dates. Restore fills missing sections only, never overwrites existing data, and restores saved helper opt-ins.',d,'sx-caption');
  const label=make('label','Backup JSON',d,'sx-field'),input=make('textarea',null,label);input.rows=5;input.maxLength=fsChristmasBackupLimit;input.style.cssText='width:100%;font-family:monospace';
- const note=make('p','',d,'sx-caption');note.setAttribute('role','status');
+ const note=fsStatusNotice(d,'');
  const keys=fsChristmasBackupKeys(member,year);
  const event=()=>fsSeasonalEngine.christmasTown(year,fsOfficialChristmasWindow(year));
  const current=()=>fsSeasonalOwnerCurrent(fresh,member,year);
@@ -146,7 +146,7 @@ function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
  const editor=make('details',null,card,'sx-card');make('summary','Set or change targets',editor);
  const fields=make('div',null,editor,'sx-grid'),inputs=new Map(),saved=fsChristmasGoals(read(key,{}),year);
  for(const [id,label,max] of fsChristmasGoalDefs){const l=make('label',label,fields,'sx-field'),input=make('input',null,l);input.type='number';input.min='0';input.max=String(max);input.step='1';input.inputMode='numeric';input.value=saved.targets[id]??'';input.placeholder='No target';inputs.set(id,input)}
- const note=make('p','',editor,'sx-caption');note.setAttribute('role','status');
+ const note=fsStatusNotice(editor,'');
  button('Save targets',editor,()=>{
   if(!fresh())return;const raw={year,targets:{}};
   for(const [id,,max] of fsChristmasGoalDefs){const v=inputs.get(id).value;if(v==='')continue;const n=fsCtInt(v,max);if(n===null){note.textContent='Use whole numbers within the field limits.';return}if(n>0)raw.targets[id]=n}

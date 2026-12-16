@@ -36,7 +36,7 @@ function renderChristmasCoordinateGuide(parent,active){
  const axisLabel=make('label','Confirmed map Y-axis direction',card,'sx-field'),axis=make('select',null,axisLabel);
  for(const [value,label] of [['','Choose the map convention'],['down','Increasing Y moves down'],['up','Increasing Y moves up']]){const option=make('option',label,axis);option.value=value;}
  const confirmLabel=make('label',null,card,'sx-row'),sameMap=make('input',null,confirmLabel);sameMap.type='checkbox';make('span','All coordinates are on the same current map',confirmLabel);
- const result=make('div',null,card,'sx-card');result.setAttribute('role','status');
+ const result=fsStatusNotice(card,null,'sx-card','div');
  const clear=()=>{result.replaceChildren();make('p','Enter and confirm coordinates to calculate. Recalculate after moving.',result,'sx-caption');};
  for(const input of [from,targets,axis,sameMap]){input.addEventListener('input',clear);input.addEventListener('change',clear);}
  button('Calculate directions',card,e=>{
@@ -116,7 +116,7 @@ function renderChristmasSavedRoutes(parent,active,member,year){
  const axisRow=make('label','Map Y-axis direction',card,'sx-field'),axis=make('select',null,axisRow);
  for(const [id,label] of [['','Choose convention'],['down','Increasing Y moves down'],['up','Increasing Y moves up']]){const o=make('option',label,axis);o.value=id;}
  const cl=make('label',null,card,'sx-row'),confirm=make('input',null,cl);confirm.type='checkbox';make('span','I checked the map, coordinates and axis for this route',cl);
- const note=make('p',null,card,'sx-caption');note.setAttribute('role','status');const result=make('div',null,card);
+ const note=fsStatusNotice(card,null);const result=make('div',null,card);
  const progress=make('section',null,card,'sx-card');make('strong','Saved checkpoint progress (manual)',progress);
  const progressFilter=make('select',null,progress);progressFilter.setAttribute('aria-label','Filter saved checkpoints');progressFilter.style.cssText='width:100%;min-height:44px';
  for(const [id,label] of [['remaining','Remaining checkpoints'],['all','All checkpoints'],['completed','Completed checkpoints']]){const option=make('option',label,progressFilter);option.value=id;}

@@ -117,7 +117,7 @@ function renderPersonalTornCalendar(parent,fresh){
  if(!allowedFeature('personal'))return;
  const member=identity?.id,box=make('details',null,parent,'sx-card fs-personal-calendar');
  make('summary','My Torn event calendar',box);
- const status=make('p',null,box,'sx-caption fs-personal-calendar-status');status.setAttribute('role','status');
+ const status=fsStatusNotice(box,null,'sx-caption fs-personal-calendar-status');
  const list=make('div',null,box,'fs-personal-calendar-list');
  const current=()=>fresh()&&identity?.id===member&&box.isConnected&&allowedFeature('personal');
  function draw(){

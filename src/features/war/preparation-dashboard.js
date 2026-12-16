@@ -6,7 +6,7 @@ function renderPreparationDashboard(parent,navigate){
  const metrics=make('div',null,box,'fs-prep-dash-metrics');
  const alerts=make('section',null,box,'sx-card fs-prep-dash-alerts');make('h3','Needs attention',alerts);const alertBody=make('div',null,alerts);loadingState(alertBody,'Checking preparation',true);
  const assignment=make('section',null,box,'sx-card fs-prep-dash-assign');make('h3','Quick target assignment',assignment);button('Assign any faction member',assignment,()=>{if(live())navigate('skulls','factionTargets')},'sx-primary');make('small','Specialist Black Skull assignments',assignment,'sx-caption');const assignmentBody=make('div',null,assignment);loadingState(assignmentBody,'Checking shared assignments',true);
- const notice=make('p','',assignment,'sx-caption');notice.setAttribute('role','status');
+ const notice=fsStatusNotice(assignment,'');
  const detail=make('section',null,box,'fs-prep-dash-links');make('h3','Detailed intelligence',detail);
  const shortcuts=make('div',null,detail,'fs-prep-dash-shortcuts');
  for(const [label,section,view] of [['Stacking roster','command','stacking'],['Attendance','command','attendance'],['Opening strategy','command','opening'],['Matchups','enemy','matchups'],['Enemy roster','enemy','enemies'],['Opponent scouting','enemy','scouting'],['Full target planning','skulls','skulls'],['Activity','enemy','activity'],['Tactical windows','command','tactical']])button(label,shortcuts,()=>{if(live())navigate(section,view)});
@@ -102,7 +102,7 @@ function renderWarCompetitionWorkspace(parent){
  const shell=make('section',null,parent,'fs-war-competition-workspace');
  const bar=make('div',null,shell,'sx-row');
  make('h3','War competitions',bar);
- const status=make('p','Loading ranked-war competitions...',shell,'sx-caption');status.setAttribute('role','status');
+ const status=fsStatusNotice(shell,'Loading ranked-war competitions...');
  const host=make('div',null,shell);
  const auth=session?.token,player=verified?.id,warId=verified?.war?.warId,epoch=featureEpoch;
  let loading=false;
@@ -110,13 +110,13 @@ function renderWarCompetitionWorkspace(parent){
  const refresh=button('Refresh',bar,()=>void load());
  async function load(){
   if(!fresh()||loading)return;
-  loading=true;refresh.disabled=true;status.hidden=false;status.textContent='Loading verified war competitions...';status.className='sx-caption';
+  loading=true;refresh.disabled=true;status.hidden=false;fsPaintStatusNotice(status,'Loading verified war competitions...','sx-caption');
   try{
    const {data,me}=await loadFeatureRead('competitions',auth);
    if(!fresh())return;
    if(me?.id!==player||accessSignature(me)!==accessSignature(verified))throw Error('Faction access changed. Reopen war mode to refresh permissions.');
    host.replaceChildren();renderCompetitions(host,data,me,auth,fresh,{warOnly:true,onSaved:()=>void load(),onReload:()=>void load()});status.hidden=true;
-  }catch(e){if(fresh()){status.hidden=false;status.textContent=e.message||'Unable to load war competitions';status.className='sx-warn';}}
+  }catch(e){if(fresh()){status.hidden=false;fsPaintStatusNotice(status,e.message||'Unable to load war competitions','sx-warn');}}
   finally{loading=false;if(refresh.isConnected)refresh.disabled=false;}
  }
  void load();

@@ -264,7 +264,7 @@ function renderSeasonalGlobes(parent,fresh){
     const label=make('label','Your last checkpoint / coordinates',details,'sx-field');
     const input=make('input',null,label);input.type='text';input.maxLength=120;input.value=mark.checkpoint;input.placeholder='e.g. last NPC or junction';input.style.width='100%';
     const checkLabel=make('label',' In progress',details,'sx-caption');const check=make('input',null);check.type='checkbox';check.checked=mark.inProgress;checkLabel.prepend(check);
-    const feedback=make('p','',details,'sx-caption');feedback.setAttribute('role','status');
+    const feedback=fsStatusNotice(details,'');
     button('Save bookmark',details,()=>{
      if(!fresh()||fsSeasonalContext().event.year!==year)return;
      const all=readBookmarks(),checkpoint=input.value.trim().slice(0,120);

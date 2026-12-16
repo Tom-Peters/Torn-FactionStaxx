@@ -20,7 +20,7 @@ function renderCircleDevelopment(parent,data,fresh){
  const direction=button('Reverse sort',controls,()=>{if(fresh()){circleReviewReverse=!circleReviewReverse;draw()}});
  const reset=button('Clear filters',controls,()=>{if(!fresh())return;circleReviewMode='all';circleReviewQuery='';search.value='';sort.value=circleReviewSort='attention';circleReviewReverse=false;fsUiRefreshRelated();draw()});
  const options=fsCompactDetails(parent,'More filters & display',[grid,filters,sort.parentElement,controls]);
- const count=make('p','',parent,'sx-caption');count.setAttribute('role','status');
+ const count=fsStatusNotice(parent,'');
  const results=make('div',null,parent);const prefs=fsViewState('growth-review',()=>({expanded:new Set(),limit:25,filtersOpen:false}));const expanded=prefs.expanded;let limit=prefs.limit;options.open=prefs.filtersOpen;options.addEventListener('toggle',()=>{if(options.isConnected)prefs.filtersOpen=options.open;});
  const matches=m=>growthReviewMatches(m,models.get(m.id),circleReviewMode);
  function draw(){

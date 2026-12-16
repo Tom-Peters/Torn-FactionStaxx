@@ -2,7 +2,7 @@ function renderWarRollCall(parent,leadership=false){
  const box=make('section',null,parent,'sx-card fs-roll-call');
  const {bar:head,refresh}=fsToolbar(box,leadership?'Opening force / attendance':'War availability',()=>void load(true));
  const meta=make('p','Loading shared roll call...',box,'sx-caption');
- const message=make('p','',box,'sx-caption');message.setAttribute('role','status');
+ const message=fsStatusNotice(box,'');
  const auth=session.token,id=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  let busy=false,mutating=false,serial=0,last=0,data=null,dirty=false,choice=null,from=null,until=null,save=null,filter=null,query=null;
  const content=make('div',null,box,leadership?'fs-attendance-content':'fs-availability-content');
@@ -14,7 +14,7 @@ function renderWarRollCall(parent,leadership=false){
  const tctInput=n=>Number.isFinite(n)?new Date(n-new Date(n).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
  if(!leadership){
   make('p','Tell leadership when you expect to be available. Times below use your device time zone. Update this if your plans change.',content,'sx-caption');
-  const current=make('div','Awaiting verified response',content,'fs-availability-current');current.setAttribute('role','status');
+  const current=fsStatusNotice(content,'Awaiting verified response','fs-availability-current','div');
   choice=make('select',null,content);choice.style.width='100%';choice.setAttribute('aria-label','War availability');
   for(const [v,l] of [['','Select availability'],['at start','Available at war start'],['later','Joining later'],['unavailable','Unavailable']]){const o=make('option',l,choice);o.value=v;}
   const windowBox=make('div',null,content,'sx-grid');windowBox.hidden=true;

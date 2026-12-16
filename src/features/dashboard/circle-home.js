@@ -47,7 +47,7 @@ function renderCircleHome(parent,data,me,auth,live){
   for(const r of shown){
    const row=make('div',null,fragment,'sx-card fs-scan-flat');row.style.setProperty('--fs-scan-colour',r.stats.key==='fresh'?'#4ade80':r.stats.key==='unknown'?'#94a3b8':'#fbbf24');
    const title=make('div',null,row,'fs-scan-title');link(r.member.name||String(r.member.id),'profiles.php?XID='+r.member.id,title);circleMemberButton(row,r.member.id,'circle_home',live);
-   make('span',r.stats.key==='unknown'?'Unknown':r.stats.key[0].toUpperCase()+r.stats.key.slice(1),title,r.stats.key==='fresh'?'sx-good':r.stats.key==='unknown'?'sx-caption':'sx-warn');
+   fsStatusIndicator(title,r.stats.key==='unknown'?'Unknown':r.stats.key[0].toUpperCase()+r.stats.key.slice(1),r.stats.key==='fresh'?'good':r.stats.key==='unknown'?'caption':'warn');
    fsReadableMetrics(row,[['Stat snapshot',r.stats.label],['Gym sync',r.gym.label]]);
   }
   results.append(fragment);

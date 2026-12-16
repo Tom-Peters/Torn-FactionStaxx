@@ -86,7 +86,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  restoreDraft();
  make('p','Clues and unfinished entries survive switching between this panel and the CT overlay on the same page. A page reload clears them. Choose New chest when moving to a different chest.',chest,'sx-caption');
  const controls=make('div',null,chest);controls.classList.add('fs-ct-chest-actions');controls.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
- const status=make('p',null,chest,'sx-status');status.setAttribute('role','status');
+ const status=fsStatusNotice(chest,null,'sx-status');
  chest.insertBefore(status,guess);
  const suggestion=button('Use suggested digits in calculator',chest,e=>{
   if(e?.isTrusted!==true||!active())return;
@@ -138,7 +138,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const settings=make('details',null,card);settings.dataset.ctToolDestination='games';const settingsTitle=make('summary','Configure game helpers',settings);
  button('Configure',gameHeader,()=>{if(!active())return;settings.open=true;settingsTitle.focus({preventScroll:true});settings.scrollIntoView({block:'nearest'});}).style.minHeight='44px';
  make('p','Optional previews. Each helper starts off for this account and event year. Enable only after checking current Torn rules; 2026 compatibility is unverified. Settings stay on this device.',settings,'sx-caption');
- const settingNote=make('p',null,settings,'sx-caption');settingNote.setAttribute('role','status');
+ const settingNote=fsStatusNotice(settings,null);
  const games=renderChristmasWordGames(card,active,enabled);
  const garland=renderChristmasGarland(card,()=>enabled('garland'));
  const typo=renderChristmasTypocalypse(card,()=>enabled('typo')),visual=renderChristmasVisualGames(card,active,enabled);
@@ -178,7 +178,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  if(contextOptions?.overlay===true){
   const contextCard=make('section',null,card,'sx-card');
   card.insertBefore(contextCard,nav);
-  const hint=make('p',null,contextCard,'sx-caption');hint.setAttribute('role','status');
+  const hint=fsStatusNotice(contextCard,null);
   function showContext(key){
    const label=fsChristmasGameDefs.find(([id])=>id===key)?.[1];
    if(!active()||!label){hint.textContent='No unique visible game recognised. Choose a helper manually.';return;}

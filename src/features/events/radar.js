@@ -101,7 +101,7 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const priorityLabel=make('label','Show first',settings,'sx-field'),priority=make('select',null,priorityLabel);
  for(const [key,label] of [['none','No priority'],...fsCtRadarGroups]){const option=make('option',label,priority);option.value=key;}
  const noticeLabel=make('label',null,settings,'sx-row'),notice=make('input',null,noticeLabel);notice.type='checkbox';make('span','Show priority notice after a manual scan',noticeLabel);
- const prefStatus=make('p',null,settings,'sx-caption');prefStatus.setAttribute('role','status');
+ const prefStatus=fsStatusNotice(settings,null);
  priority.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),priority:priority.value});else paintSettings();});
  notice.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),notice:notice.checked});else paintSettings();});
  function paintSettings(){

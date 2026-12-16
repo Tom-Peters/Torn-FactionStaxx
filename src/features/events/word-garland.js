@@ -31,7 +31,7 @@ function renderChristmasWordGames(parent,active,enabled=()=>true){
  const makeTool=(title,description)=>{const detail=make('details',null,parent);make('summary',title,detail);make('p',description,detail,'sx-caption');return detail;};
  const field=(host,label,placeholder,max)=>{const wrap=make('label',label,host);wrap.style.cssText='display:grid;gap:3px;margin:6px 0';const input=make('input',null,wrap);input.type='text';input.placeholder=placeholder;input.maxLength=max;input.autocomplete='off';input.autocapitalize='off';input.spellcheck=false;input.style.cssText='min-width:0;width:100%;box-sizing:border-box;min-height:40px';return input;};
  const extraField=host=>{const extra=make('details',null,host);make('summary','Additional dictionary words (optional)',extra);return field(extra,'Comma-separated words','Add known seasonal words',500);};
- const resultBox=host=>{const node=make('div',null,host,'sx-card');node.setAttribute('role','status');node.style.cssText='margin:6px 0;overflow-wrap:anywhere';return node;};
+ const resultBox=host=>{const node=fsStatusNotice(host,null,'sx-card','div');node.style.cssText='margin:6px 0;overflow-wrap:anywhere';return node;};
  const showWords=(output,words)=>{make('strong',words.length+' dictionary match'+(words.length===1?'':'es'),output);if(words.length){
   const list=make('div',null,output);list.style.cssText='display:flex;flex-wrap:wrap;gap:4px;margin:6px 0';
   for(const word of words.slice(0,20)){const chip=make('span',word.toUpperCase(),list);chip.style.cssText='border:1px solid #64748b;border-radius:5px;padding:4px 7px;overflow-wrap:anywhere;max-width:100%;font-weight:600';}
@@ -136,8 +136,8 @@ function renderChristmasGarland(parent,active){
  const glyphs=['','\u2502','\u2500','\u2514','\u250c','\u2510','\u2518','\u253c'];
  const grid=make('div',null,detail);grid.classList.add('fs-ct-garland-grid');grid.style.cssText='display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px';
  const cells=[];
- const entryStatus=make('p','Copy the grid and both endpoints.',detail,'sx-caption');entryStatus.setAttribute('role','status');
- const output=make('div',null,detail,'sx-card');output.setAttribute('role','status');
+ const entryStatus=fsStatusNotice(detail,'Copy the grid and both endpoints.');
+ const output=fsStatusNotice(detail,null,'sx-card','div');
  const invalidate=()=>{output.replaceChildren();for(const select of cells)select.style.outline='';};
  detail.addEventListener('toggle',()=>{if(!detail.open)invalidate();});
  for(let i=0;i<25;i++){

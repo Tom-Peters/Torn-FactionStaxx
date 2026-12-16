@@ -15,7 +15,7 @@ function fsRenderWarMedical(host,player,warId,live){
   const diagnostic=fsMedicalCollectionView(overview);
   const health=make('section',null,output,'sx-card');make('h4','Shared stock collection',health);
   const labels={fresh:'Verified stock',partial:'Partial stock',stale:'Stock expired',invalid:'Invalid stock evidence',unavailable:'Stock unavailable',unsupported:'Older CoreStaxx response'};
-  make('strong',labels[diagnostic.state],health,diagnostic.state==='fresh'?'sx-good':diagnostic.state==='unsupported'?'sx-caption':'sx-warn');
+  fsStatusIndicator(health,labels[diagnostic.state],diagnostic.state==='fresh'?'good':diagnostic.state==='unsupported'?'caption':'warn','strong');
   make('p',diagnostic.at===null?'Stock observation unknown':'Stock observed '+fsWarLocalTime(diagnostic.at),health,'sx-caption');
   if(diagnostic.state!=='unsupported'){
    make('p','Last collection: '+diagnostic.attempt+(diagnostic.attemptAt===null?'':' | '+fsWarLocalTime(diagnostic.attemptAt)),health,'sx-caption');
@@ -134,7 +134,7 @@ function fsRenderWarMedical(host,player,warId,live){
     if(r.donors.length)make('small','Allocated from '+r.donors.map(d=>d.type+' \u00d7 '+d.quantity).join(', '),card,'sx-caption');
    }
    make('p','Empty bags are unfilled and never count toward recovery stock. Ipecac is tracked separately for in-game self-hospitalisation, not recovery.',output,'sx-caption');
-   for(const [name,n] of itemTargets){const row=make('div',null,output,'sx-row'),target=n*members.length,missing=Math.max(0,target-totals[name]);make('span',name+' \u00b7 '+totals[name]+' / '+target,row);make('strong',missing?'Short '+missing:'Target met',row,missing?'sx-warn':'sx-good');}
+   for(const [name,n] of itemTargets){const row=make('div',null,output,'sx-row'),target=n*members.length,missing=Math.max(0,target-totals[name]);make('span',name+' \u00b7 '+totals[name]+' / '+target,row);fsStatusIndicator(row,missing?'Short '+missing:'Target met',missing?'warn':'good','strong');}
   }
   make('h3','Armoury stock',output);
   if(totals){const count=members?.length??null;for(const name of FS_WAR_MEDICAL_NAMES){

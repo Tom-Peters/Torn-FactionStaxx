@@ -20,7 +20,7 @@ function renderChristmasEnrolmentPreview(parent,me,fresh,canManage=false){
  }
  const scoring=choice('Scoring consent (demo)','Count verified reward events in a future challenge.',value=>{state=fsChristmasConsentPreview({...state,scoring:value})});
  const publication=choice('Discord visibility (demo)','Separately permit your name and score on Discord.',value=>{state=fsChristmasConsentPreview({...state,publication:value})});
- const note=make('p','',card,'sx-caption');note.setAttribute('role','status');
+ const note=fsStatusNotice(card,'');
  function drawChoices(){scoring.checked=state.scoring;publication.checked=state.publication;publication.disabled=!state.scoring;note.textContent='Example: '+(state.scoring?'scoring allowed':'not participating')+' | '+(state.publication?'Discord allowed':'Discord private')+'. No consent recorded.';}
  drawChoices();
  button('Reset example',card,()=>{if(current()){state=fsChristmasConsentPreview({});drawChoices()}}).style.minHeight='44px';
