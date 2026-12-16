@@ -38,6 +38,38 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
   await require('./ui-charts-browser-check.cjs')(browser);
   await require('./ui-tables-browser-check.cjs')(browser);
   await require('./ui-layout-browser-check.cjs')(browser);
+  // Fast boundary sweep using the actual workspace CSS, including complementary media cutoffs.
+  const boundary=await browser.newPage({viewport:{width:320,height:850}});
+  try{
+   await boundary.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><button id="native-audit">Native control</button><div id="factionstaxx-root" data-open="true"><main class="sx-panel"><nav class="fs-ui-tools fs-ui-simple-tools"><button>Back</button><button aria-current="page">Home</button><button>VeryLongWorkspaceLabel012345678901234567890</button><button>Notifications</button></nav><div class="fs-ui-quick-list"><button class="fs-ui-direct-tool">VeryLongQuickToolName012345678901234567890</button><button class="fs-ui-direct-tool">Faction members</button></div><div class="fs-ui-directory-grid"><section class="fs-ui-directory-group">One</section><section class="fs-ui-directory-group">Two</section></div><div class="fs-feature-body"><div class="fs-table-scroll" role="region" aria-label="Member evidence" tabindex="0"><table style="min-width:720px"><thead><tr><th>Member</th><th>Evidence</th></tr></thead><tbody><tr><td>A</td><td>Unknown</td></tr></tbody></table></div><div class="fs-heading-actions"><button data-fs-ui-action="true">LongActionName012345678901234567890</button><button data-fs-ui-action="true" hidden>Restricted action</button></div></div><div class="fs-ui-workspace-host"><nav class="fs-ui-nav">Tools</nav><div class="fs-feature-body">Workspace</div></div></main></div>');
+   await boundary.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}.sx-panel{width:100%;max-width:100%;padding:8px;overflow:auto}'+Object.values(styles).join('\n')});
+   const widths=[320,321,340,341,359,360,361,380,381,390,419,420,479,480,481,559,560,561,719,720,721,759,760,761,999,1000,1001,1280];
+   for(const width of widths){
+    await boundary.setViewportSize({width,height:850});
+    const v=await boundary.evaluate(()=>{
+     const panel=document.querySelector('.sx-panel'),nav=panel.querySelector('.fs-ui-simple-tools'),quick=panel.querySelector('.fs-ui-quick-list'),directory=panel.querySelector('.fs-ui-directory-grid'),tables=panel.querySelector('.fs-table-scroll');
+     const columns=n=>getComputedStyle(n).gridTemplateColumns.trim().split(/\s+/).length;const host=panel.querySelector('.fs-ui-workspace-host');
+     const bounds=n=>n.scrollWidth<=n.clientWidth+1;
+     return {nav:columns(nav),quick:columns(quick),directory:columns(directory),wideHost:getComputedStyle(host).display==='grid'&&columns(host)===2,fits:bounds(panel)&&bounds(host)&&bounds(nav)&&bounds(quick)&&bounds(directory),longLabels:[nav.children[2],quick.children[0]].every(bounds),touch:[...nav.children].every(n=>n.getBoundingClientRect().height>=44),tableScroll:tables.scrollWidth>tables.clientWidth,hidden:panel.querySelector('[hidden]').getBoundingClientRect().height===0,complements:[560,720,760].every(n=>matchMedia('not all and (min-width:'+n+'px)').matches!==matchMedia('(min-width:'+n+'px)').matches)};
+    });
+    assert.equal(v.nav,width<560?2:4,'Navigation boundary '+width);
+    assert.equal(v.quick,width<720?2:4,'Quick tools boundary '+width);
+    assert.equal(v.directory,width<760?1:2,'Directory boundary '+width);
+    assert.equal(v.wideHost,width>=1000,'Wide workspace boundary '+width);
+    assert(v.fits&&v.longLabels&&v.touch&&v.hidden&&v.complements,'Responsive/visibility boundary '+width+' '+JSON.stringify(v));
+    if(width<720)assert(v.tableScroll,'Table scroll at '+width);
+   }
+   await boundary.setViewportSize({width:320,height:850});
+   await boundary.locator('#native-audit').focus();await boundary.keyboard.press('Tab');
+   const first=boundary.locator('.fs-ui-simple-tools button').first();
+   assert(await first.evaluate(n=>n===document.activeElement&&n.matches(':focus-visible')&&getComputedStyle(n).outlineStyle!=='none'),'Keyboard-visible navigation focus');
+   const scroll=boundary.locator('.fs-table-scroll');await scroll.focus();await boundary.keyboard.press('ArrowRight');
+   await boundary.waitForFunction(()=>document.querySelector('.fs-table-scroll').scrollLeft>0,null,{timeout:3000});
+   assert.equal(await scroll.getAttribute('aria-label'),'Member evidence');
+   assert(await scroll.evaluate(n=>getComputedStyle(n).outlineStyle!=='none'),'Scrollable region has visible keyboard focus');
+   assert.equal(await boundary.locator('[data-fs-ui-action][hidden]').isVisible(),false);
+   console.log('PASS 28 responsive boundary widths, long labels, keyboard focus, scrollable data and hidden actions');
+  }finally{await boundary.close();}
   for(const width of [320,390,1280]){
    const context=await browser.newContext({viewport:{width,height:850},isMobile:width<720,hasTouch:width<720});
    try{
