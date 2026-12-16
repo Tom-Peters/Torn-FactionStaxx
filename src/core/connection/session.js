@@ -1,0 +1,77 @@
+async function keyProof(){
+ try{
+  if(!/^[A-Za-z0-9]{16}$/.test(PDA_KEY)||!window.crypto?.subtle)return null;
+  const bytes=await window.crypto.subtle.digest('SHA-256',new TextEncoder().encode('FactionStaxx resume v1:'+PDA_KEY));
+  return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
+ }catch{return null}
+}
+function saveResume(d){
+ if(!identityKeyProof||!session?.token||d?.id!==identity?.id)return;
+ writeSession(resumeCache,{id:d.id,proof:identityKeyProof,at:Date.now(),lastSync:lastSessionAttempt,bar:d.permissions.includes('status_bar'),personal:d.permissions.includes('personal'),phase:d.war?.phase||'unknown',startAt:Number.isFinite(d.war?.startAt)?d.war.startAt:null,warId:d.war?.warId,opponentId:d.war?.opponentId,activeWar:d.permissions.includes('war')&&warMode(d.war)==='war'});
+}
+function scheduleSessionSync(){
+ if(sessionSyncTimer)return;
+ const player=identity?.id,deadline=Date.now()+60000;
+ sessionSyncTimer=setTimeout(function run(){
+  sessionSyncTimer=null;
+  if(identity?.id!==player||!consentFor(player)||!session?.token)return;
+  if(document.hidden||connecting||(!panel.hidden&&Date.now()<deadline)){sessionSyncTimer=setTimeout(run,5000);return}
+  void connect(true);
+ },2000);
+}
+async function connect(force=false){
+ if(!identity?.member||!consentFor(identity.id)||connecting)return;
+ fsModulePilotTransportTransition();
+ const attempt=++connectionEpoch,memberId=identity.id,oldSessionToken=session?.token;
+ const live=()=>attempt===connectionEpoch&&identity?.id===memberId&&consentFor(memberId);
+ connecting=true;drawIdentity();identityNote.textContent='Verifying access with faction server\u2026';
+ try{
+  let d;const old=readSession(sessionCache);
+  if(old?.id===identity.id&&old.expires>Date.now()&&/^[a-f0-9]{64}$/.test(old.token)){
+   session=old;try{d=await v3('me')}catch(e){if(e.status!==401)throw e;fsModulePilotTransportTransition();session=null;}
+   if(!live())return;
+   const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
+   const liveResourceDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&(resourceConsentFor(memberId)||activityConsentFor(memberId))&&Date.now()-lastSessionAttempt>=5*60000;
+   const gymDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&gymConsentFor(memberId)&&d.competitionsEnabled===true&&(!Number.isFinite(d.gymSyncHealth?.at)||Date.now()-d.gymSyncHealth.at>=5*60000)&&Date.now()-lastSessionAttempt>=5*60000;
+   if(!fsTornCooldownUntil()){
+    if(gymWithdrawalPending(memberId)||(force&&Date.now()-lastSessionAttempt>=120000)||old.expires<=Date.now()+300000)d=null;
+    else if((overdue||liveResourceDue||gymDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
+   }
+  }
+  if(!d){fsTornGuard();lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
+  if(!live())return;
+  if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
+  const previous=verified,previousToken=oldSessionToken;const phaseChanged=warMode(previous?.war)!==warMode(d.war)||previous?.war?.warId!==d.war?.warId;
+  const sameAccess=previous&&accessSignature(previous)===accessSignature(d);
+  if(!sameAccess||previousToken!==session.token)clearPageCache(Boolean(previous));
+  await fsCacheStorage.init();if(!live())return;
+  if(!sameAccess||previousToken!==session.token)fsModulePilotTransportTransition();
+  verified=d;setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);fsRestoreNavSnapshot(d);updateBriefingNotice();
+  // Hydrate cached native war rows as soon as access is verified, not on the next periodic tick.
+  fsWarDisplayState();fsQueueLiveTacticalRefresh();void fsPollNativeMember();
+  if(!sameAccess||previousToken!==session.token||phaseChanged||(!fsUiRoute&&!activeFeature&&!warViewNodes)){clearProfile();renderFeatureAccess();syncProfile();}
+  identityNote.textContent='Server verified \u00b7 '+(Array.isArray(d.groups)?d.groups.join(', '):'Member')+(d.collectionEnabled?' \u00b7 Stat sync enabled':' \u00b7 Stat sync disabled');
+  if(d.war?.warId&&d.permissions.includes('war')){war.value=String(d.war.warId);try{sessionStorage.setItem('factionstaxx-war',war.value)}catch{}}
+  clearOrders('Faction connection verified.');
+  const phase=d.war?.phase||'unknown';
+  if(!d.permissions.includes('war')){current.textContent='Faction connection verified';note.textContent='War tools are not enabled for your role.';status.textContent='Connected';metrics.hidden=true;}
+  else if(d.war?.warId){metrics.hidden=false;current.textContent=phase==='preparation'?'Preparing for ranked war':'Ranked war recognised';note.textContent='Checking your personal orders';void load();}
+  else{metrics.hidden=true;current.textContent=phaseName(phase);note.textContent=phase==='training'?'Focus on gym training, refills and personal development.':phase==='recovery'?'Recover energy and cooldowns before resuming training.':phase==='preparation'?'Prepare for ranked war; follow leadership orders.':phase==='unknown'?'Current war status unavailable; awaiting verified faction scan.':'No current ranked war assignments to display.';status.textContent='Connected automatically';}
+  if(d.permissions.includes('status_bar'))updateBar(d.war?.warId?'Checking orders':'Connected');
+  if(!d.war?.warId)void refreshRecommendation(d,attempt);
+  if(!d.permissions.includes('status_bar'))hideBar();
+  void refreshDevelopmentAlerts();
+
+ }catch(e){if(live()){
+ if((temporaryWorkerError(e)||e.cooldownActive)&&verified?.id===memberId&&session?.expires>Date.now()){setReliabilityWarning('Faction server temporarily unavailable');identityNote.textContent='Existing verified session remains active; reconnecting automatically.';}
+ else{invalidateConnection();identityNote.textContent=(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.');}
+}}
+ finally{connecting=false;drawIdentity();}
+}
+async function disconnect(){
+ fsModulePilotTransportTransition();
+ const id=identity?.id;if(id)try{localStorage.removeItem('factionstaxx-consent-'+id)}catch{}
+ const auth=session?.token;
+ invalidateConnection();identityNote.textContent='Automatic faction connection disabled. Local recognition remains available.';drawIdentity();
+ try{if(auth){try{await v3('resources','PUT',auth,{})}catch{}try{await v3('activity','PUT',auth,{})}catch{}await v3('logout','PUT',auth)}}catch{}
+}

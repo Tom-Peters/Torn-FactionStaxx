@@ -1,0 +1,58 @@
+function fsTornResponseTTL(url){
+ const u=new URL(url),p=u.pathname;
+ if(u.origin!=='https://api.torn.com')return 0;
+ // Chain countdowns must be sampled live; never replay a relative timer.
+ if(/^\/v2\/faction\/(?:\d+\/)?(?:members|wars)$/.test(p))return 10000;
+ if(/^\/v2\/faction\/(?:\d+\/)?rankedwars$/.test(p))return 120000;
+ if(/^\/v2\/torn\/(?:gyms|rankedwartemplates)$/.test(p)||p==='/torn/'&&['items','education','logtypes'].includes(u.searchParams.get('selections')))return 3600000;
+ if(p==='/v2/torn/attacklog')return 3600000;
+ if(/^\/v2\/faction\/(?:\d+\/)?inventory$/.test(p))return 60000;
+ if(/^\/v2\/faction\/(?:\d+\/)?attacks$/.test(p))return 10000;
+ return 0;
+}
+async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false){
+ const key=apiKey+'|'+url,ttl=fresh?0:fsTornResponseTTL(url),now=Date.now(),cached=fsTornResponseCache.get(key);
+ if(ttl&&cached&&Number.isFinite(cached.at)&&cached.at<=now&&now-cached.at<ttl){if(typeof fsApiMetric==='function')fsApiMetric('Torn','cached');return JSON.parse(cached.body);}
+ if(fsTornPending.has(key)){if(typeof fsApiMetric==='function')fsApiMetric('Torn','shared');return JSON.parse(JSON.stringify(await fsTornPending.get(key)));}
+
+ const priority=/\/v2\/user\/(?:basic|faction|bars|cooldowns)(?:\?|$)|\/v2\/faction\/\d+\/(?:chain|members|rankedwars)(?:\?|$)/.test(url);
+ // Publish the pending promise before the asynchronous budget reservation.
+ let dispatched=false;
+ const task=(async()=>{
+  try{fsTornGuard();await staxxReserveTorn(priority);}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
+  dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
+  const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster);
+  return fsTornStampRoster(url,body,requestedAt);
+ })();
+ fsTornPending.set(key,task);
+ try{const body=await task;if(ttl){const encoded=JSON.stringify(body);if(encoded.length<=500000){fsTornResponseCache.set(key,{at:Date.now(),body:encoded});while(fsTornResponseCache.size>64)fsTornResponseCache.delete(fsTornResponseCache.keys().next().value);}}return body;}catch(e){if(dispatched&&typeof fsApiMetric==='function')fsApiMetric('Torn','failed');throw e;}finally{if(fsTornPending.get(key)===task)fsTornPending.delete(key)}
+}
+function fsTornStampRoster(url,body,requestedAt){
+ if(!/^https:\/\/api\.torn\.com\/v2\/faction\/\d+\/members$/.test(url)||!body?.members)return body;
+ const ts=Number(body.timestamp),at=ts>0?(ts<1e12?ts*1000:ts):0;
+ return {...body,timestamp:Number.isFinite(at)&&at>0&&at<=requestedAt?at:requestedAt};
+}
+async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false){
+ const headers={Authorization:'ApiKey '+apiKey,Accept:'application/json'};
+ let res,body,timer;
+ const controller=new AbortController();
+ // Prefer an available cross-origin bridge for active-war roster reads,
+ // avoiding a page-fetch timeout before the first native request.
+ const nativeFirst=liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');
+ if(nativeFirst){
+  try{res=await workerHttp(url,'GET',headers);body=res.data;}
+  catch{fsTornGuard();await staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');}
+ }
+ if(!res)try{
+  timer=setTimeout(()=>controller.abort(),liveRoster?4000:10000);
+  res=await fetch(url,{headers,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
+  try{body=await res.json();}catch{body=null;}
+ }catch(e){
+  if(nativeFirst)throw e;
+  fsTornGuard();await staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');const native=await workerHttp(url,'GET',headers);
+  res=native;body=native.data;
+ }finally{clearTimeout(timer)}
+ const problem=tornApiError(res,body);
+ if(problem){fsTornRecordLimit(problem);throw problem;}
+ return body;
+}
