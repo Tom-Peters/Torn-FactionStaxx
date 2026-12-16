@@ -267,3 +267,15 @@ test('workspace palette has one effective scoped token declaration, with no hist
  assert.match(styles,/#factionstaxx-root\[data-open=true\] \.sx-panel \{\s*\/\* Canonical workspace tokens/);
  assert.match(styles,/#factionstaxx-profile-intel[^{}]*\{[^{}]*var\(--fs-type-muted,#c1bdcc\)/);
 });
+test('workspace spacing, radius, typography and touch tokens have one scoped owner',()=>{
+ const styles=[...src.matchAll(/fsUiTypography\.textContent\s*\+?=\s*("(?:\\.|[^"\\])*")/g)].map(m=>JSON.parse(m[1])).join('\n');
+ const expected=Object.fromEntries([...([4,6,8,10,12,16].map(n=>['--fs-space-'+n,n+'px'])),...([6,8,10,12].map(n=>['--fs-radius-'+n,n+'px'])),...([11,12,13,14,15,16,18,20].map(n=>['--fs-font-'+n,n+'px'])),['--fs-line-135','1.35'],['--fs-line-140','1.4'],['--fs-line-145','1.45'],['--fs-line-150','1.5'],['--fs-touch-min','44px']]);
+ for(const [name,value] of Object.entries(expected)){
+  const declarations=[...styles.matchAll(new RegExp(name+':([^;]+);','g'))];
+  assert.equal(declarations.length,1,name);assert.equal(declarations[0][1],value);
+  assert.ok(styles.includes('var('+name+')'),name+' is used');
+ }
+ // CSS custom properties cannot set media-query conditions. Existing responsive cutoffs remain literal.
+ for(const n of [320,360,380,559,560,719,720,760])assert.match(styles,new RegExp('@media\\((?:min|max)-width:'+n+'px\\)'));
+ assert.doesNotMatch(styles,/@media\([^{}]*var\(--fs-/);
+});
