@@ -1,4 +1,5 @@
 'use strict';
+const {readReadableBundle}=require('./readable-bundle.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {renderCoordinatedPilotRuntime,regions}=require('./sync-feature-sources.cjs');
 const read=p=>fs.readFileSync(path.resolve(__dirname,'..',p),'utf8');
@@ -8,7 +9,7 @@ test('coordinated pilot is deterministic, ASCII, dependency-closed and not insta
  assert.doesNotMatch(source,/[^\x00-\x7f]/);
  assert.doesNotMatch(source,/\brequire\s*\(|\bmodule\.exports\b/);
  assert.equal(regions.some(r=>r.file.includes('coordinated-pilot')),false);
- assert.doesNotMatch(read('FactionStaxx.user.js'),/function fsCreateCoordinatedPilot\(/);
+ assert.doesNotMatch(readReadableBundle(),/function fsCreateCoordinatedPilot\(/);
  assert.throws(()=>renderCoordinatedPilotRuntime(p=>p.endsWith('pilot-settings-integration.cjs')?read(p).replace('./module-pilot-settings.cjs','./unknown.cjs'):read(p)),/Unexpected coordinated pilot dependency/);
  assert.throws(()=>renderCoordinatedPilotRuntime(p=>p.endsWith('pilot-resource-lifecycle.cjs')?null:read(p)),/Missing coordinated pilot source/);
 });

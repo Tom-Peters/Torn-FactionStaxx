@@ -1,12 +1,13 @@
 'use strict';
+const {readReadableBundle,readableBundlePath}=require('./readable-bundle.cjs');
 // Offline browser checks against the exact PR userscript, not the demo copy.
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require('playwright');
-require('./sync-ui-design-system.cjs');
+require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'sync-ui-design-system.cjs'),'--source',readableBundlePath()],{stdio:'inherit'});
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'ui-source-sync.test.cjs')],{stdio:'inherit'});
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const src=readReadableBundle();
 // The compact preview exercises the actual executable in the same offline page fixtures.
 // Static region/style assertions still use the canonical readable source.
 const artifact=process.env.FS_COMPACT_PREVIEW;

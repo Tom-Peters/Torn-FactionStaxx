@@ -1,10 +1,11 @@
 'use strict';
+const {readReadableBundle,readableBundlePath}=require('./readable-bundle.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {renderRegisteredPilotFactories,prepareRegisteredPilot}=require('./registered-pilot-runtime.cjs');
 const {catalog,discover,CORE_CONTRACT}=require('./module-registry.cjs');
 const {regions}=require('./sync-feature-sources.cjs');
 const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
-const bundle=read('FactionStaxx.user.js'),original=catalog(root,regions),rawManifests=discover(root);
+const bundle=readReadableBundle(),original=catalog(root,regions,readableBundlePath()),rawManifests=discover(root);
 const candidate=()=>prepareRegisteredPilot({read,bundle,manifests:rawManifests,appVersion:original.appVersion,coreContract:CORE_CONTRACT});
 test('installed registration is deterministic and matches canonical sources and manifest',()=>{
  const a=candidate(),b=candidate();
@@ -17,7 +18,7 @@ test('installed registration is deterministic and matches canonical sources and 
  assert.equal((a.candidate.match(/function createPreferencePilotScope\(/g)||[]).length,1);
  assert.equal((a.candidate.match(/function fsCreateSharedModuleFactories\(/g)||[]).length,1);
  assert.equal((a.candidate.match(/function fsModulePilotApprovedPlayer\(\)\{return null;\}/g)||[]).length,1);
- assert.equal(read('FactionStaxx.user.js'),bundle);
+ assert.equal(readReadableBundle(),bundle);
  assert.equal(a.report.appVersion,original.appVersion);
  assert.throws(()=>prepareRegisteredPilot({read,bundle:bundle.replace('function fsModulePilotApprovedPlayer(){return null;}','function fsModulePilotApprovedPlayer(){return 123;}'),manifests:rawManifests,appVersion:original.appVersion,coreContract:CORE_CONTRACT}),/Disabled production pilot gate/);
 });

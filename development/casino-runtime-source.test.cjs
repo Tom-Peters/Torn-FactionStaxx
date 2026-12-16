@@ -1,9 +1,10 @@
 'use strict';
+const {readReadableBundle}=require('./readable-bundle.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {renderCasinoRuntimeSource}=require('./casino-runtime-source.cjs');
 const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
 test('canonical Casino runtime is generated from tested components and matches the installed region',()=>{
- const source=renderCasinoRuntimeSource(read),bundle=read('FactionStaxx.user.js');
+ const source=renderCasinoRuntimeSource(read),bundle=readReadableBundle();
  assert.equal(source,read('src/features/casino/casino-runtime.js'));
  assert.ok(bundle.includes('// BEGIN CASINO RUNTIME\n'+source.slice(0,-1)+'\n// END CASINO RUNTIME'));
  assert.equal((bundle.match(/function fsCreateCasinoRuntime\(/g)||[]).length,1);

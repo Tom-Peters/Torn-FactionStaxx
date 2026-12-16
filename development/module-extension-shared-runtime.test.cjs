@@ -1,9 +1,10 @@
 'use strict';
+const {readReadableBundle}=require('./readable-bundle.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const core=read('src/core/registry/integration-runtime.js'),indexSource=read('src/core/registry/extension-index.js');
 test('shared extension runtime is installed exactly once with existing shared dependencies',()=>{
- const bundle=read('FactionStaxx.user.js');
+ const bundle=readReadableBundle();
  for(const name of ['createResourceScope','planContextualMounts','createExtensionIndex','createExtensionInvoker','createExtensionMount','createExtensionCoordinator','planExtensionContext','createContextualExtensionRuntime','createDashboardExtensionBoundary']){
   assert.equal((bundle.match(new RegExp('function '+name+'\\(','g'))||[]).length,1,name);
  }

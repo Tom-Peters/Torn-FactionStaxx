@@ -1,8 +1,8 @@
 'use strict';
+const {readReadableBundle}=require('./readable-bundle.cjs');
 // Browser fixtures execute the exact generated workspace region from the distributable.
-const fs=require('node:fs'),path=require('node:path');
 const {BEGIN,END}=require('./ui-workspace-bundle.cjs');
-const bundle=fs.readFileSync(path.join(__dirname,'../FactionStaxx.user.js'),'utf8');
+const bundle=readReadableBundle();
 if(bundle.split(BEGIN).length!==2||bundle.split(END).length!==2)throw Error('Missing or repeated generated workspace region');
 const from=bundle.indexOf(BEGIN)+BEGIN.length,to=bundle.indexOf(END,from);
 if(to<from)throw Error('Invalid generated workspace region');

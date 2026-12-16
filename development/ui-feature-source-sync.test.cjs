@@ -1,4 +1,5 @@
 'use strict';
+const {readReadableBundle,readableBundlePath}=require('./readable-bundle.cjs');
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {assemble,main,regions}=require('./sync-feature-sources.cjs');
 const prefix='// @version 0.7.105\nconst before=1;\n',suffix='\nconst after=2;\n';
@@ -57,7 +58,7 @@ const dep=id=>({id,version:'0.1.0'});
 const a=manifest('core.a','src/a.js'),b=manifest('feature.b','src/b.js',[dep('core.a')],[dep('feature.absent')]);
 const validate=(ms,files=['src/a.js','src/b.js'],app='0.7.122',core='1.0.0')=>validateCatalog(ms,files,app,core);
 test('module catalog covers every canonical source and emits stable dependency order',()=>{
- const live=catalog(path.resolve(__dirname,'..'),regions);
+ const live=catalog(path.resolve(__dirname,'..'),regions,readableBundlePath());
  assert.equal(live.sourceCount,regions.length);assert.ok(live.modules.length>=5);
  assert.deepEqual(validate([a,b]),validate([b,a],['src/b.js','src/a.js']));
  assert.deepEqual(validate([b,a]).order,['core.a','feature.b']);
@@ -86,15 +87,15 @@ test('catalog uses version markers from the selected readable assembly',t=>{
  const root=path.resolve(__dirname,'..'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'fs-catalog-source-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const alternate=path.join(dir,'readable.user.js');
- const original=catalog(root,regions);
+ const original=catalog(root,regions,readableBundlePath());
  fs.writeFileSync(alternate,'// @version 0.7.999\nconst fsVersion=\'0.7.999\';\n');
  assert.equal(catalog(root,regions,alternate).appVersion,'0.7.999');
  fs.writeFileSync(alternate,'// @version 0.7.999\nconst fsVersion=\'0.7.998\';\n');
  assert.throws(()=>catalog(root,regions,alternate),/version markers mismatch/);
- assert.deepEqual(catalog(root,regions),original);
+ assert.deepEqual(catalog(root,regions,readableBundlePath()),original);
 });
 test('embedded runtime catalog matches actual manifests and canonical sources',()=>{
- const root=path.resolve(__dirname,'..'),installed=fs.readFileSync(path.join(root,'FactionStaxx.user.js'),'utf8'),report=catalog(root,regions);
+ const root=path.resolve(__dirname,'..'),installed=readReadableBundle(),report=catalog(root,regions,readableBundlePath());
  assert.equal(syncCatalog(installed,report),installed);
  assert.equal(assemble(installed,p=>fs.readFileSync(path.join(root,p),'utf8'),report),installed);
  for(const invalid of [installed.replace(CATALOG_BEGIN,''),installed+CATALOG_BEGIN,installed.replace(CATALOG_END,'')])assert.throws(()=>syncCatalog(invalid,report),/expected one/);
