@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const select=new Function(src.slice(src.indexOf('function fsSharedPanStock('),src.indexOf('function fsFryingAttackCompliance('))+'return fsSharedPanStock')();
 test('shared preparation stock is fresh, internally consistent and never assumes unknown zero',()=>{
  const now=1797174600000,panStock={at:now-1000,available:4,loaned:1,total:5,loans:[{id:9,name:'Member'}]};

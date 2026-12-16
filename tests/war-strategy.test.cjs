@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 test('live strategy shows official scores, stale chain estimates and drafts only',()=>{
  const code=src.slice(src.indexOf('function renderLiveWarCommand('),src.indexOf('function renderWarComparison('));
  for(const t of ["drawStrategy()","Official score","Observed score momentum","age>120000","chain break not confirmed","Review suggested order","confirm.checked=false","Draft only","canViewWarCommand(verified)","r?.phase?.warId!==warId"])assert.ok(code.includes(t),t);

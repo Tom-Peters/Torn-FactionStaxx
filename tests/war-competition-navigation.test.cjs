@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const warView=src.slice(src.indexOf('function renderWarCompetitionWorkspace('),src.indexOf('function warWorkspaceSections('));
 const warNav=src.slice(src.indexOf('function warWorkspaceSections('),src.indexOf('let warResourceAttempt='));
 const manager=src.slice(src.indexOf('function renderCompetitions('),src.indexOf('function featureRoute('));

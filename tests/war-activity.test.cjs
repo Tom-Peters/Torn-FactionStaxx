@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 test('activity heatmaps are lazy, restricted, scoped to current war and distinguish sources',()=>{
  const code=src.slice(src.indexOf('function renderWarActivity('),src.indexOf('function periodButtons('));
  for(const text of ["v3('war-activity'+query,'GET',auth)","canViewWarReadiness(verified)","r?.phase?.warId!==warId","!parent.open","token!==serial","Weekday averages","Hourly averages","FFScouter scanner score","Captured attacks","- = unknown | 0 = observed","warViewNodes.activity?.tick()"])assert.ok(code.includes(text),text);

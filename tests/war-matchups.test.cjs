@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 test('enemy-first matchups are lazy, war scoped, permission gated and paginated',()=>{
  const code=src.slice(src.indexOf('function renderWarMatchups('),src.indexOf('function periodButtons('));
  for(const text of ["v3('war-matchups'+query,'GET',auth)","canViewWarReadiness(verified)","r?.phase?.warId!==warId","featureEpoch===epoch","!parent.open","serial!==requestSerial","?side=enemy&player=","Priority hitters","All hitters & evidence","warViewNodes.matchups?.tick()","rows.slice(0,limit)"])assert.ok(code.includes(text),text);

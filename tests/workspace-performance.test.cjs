@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 function segment(name){const i=src.indexOf('function '+name+'('),j=src.indexOf('\nfunction ',i+1);return src.slice(i,j<0?src.length:j);}
 test('workspace UI state is bounded and isolated by permissions, connection and war',()=>{
  const factory=new Function("let verified={id:1,war:{warId:7},permissions:['war']},connectionEpoch=1;const accessSignature=a=>JSON.stringify([a.id,a.permissions]);const fsViewStates=new Map();let fsViewStateOwner=null;\n"+['fsClearViewStates','fsViewOwner','fsViewState'].map(segment).join('\n')+"\nreturn {state:fsViewState,clear:fsClearViewStates,change:()=>verified.permissions=[],war:()=>verified.war.warId++,reconnect:()=>connectionEpoch++,size:()=>fsViewStates.size};");

@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 test('background read scopes results to access revision and validates envelope age',async()=>{
  const start=src.indexOf('async function fsReadBackgroundSections('),end=src.indexOf('function fsSharedMedicalStock(',start);
  assert.ok(start>=0&&end>start);

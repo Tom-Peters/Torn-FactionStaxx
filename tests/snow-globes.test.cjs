@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const block=src.split('// BEGIN SNOW GLOBE CATALOG\n')[1].split('// END SNOW GLOBE CATALOG')[0];
 const summary=new Function(block+'return fsGlobeSummary')();
 test('historical catalog, missing targets and no duplicate ownership',()=>{

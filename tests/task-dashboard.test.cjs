@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const groups=new Function(src.slice(src.indexOf('function fsTaskGroups('),src.indexOf('function fsTaskStage('))+';return fsTaskGroups')();
 test('task categories preserve each permitted tool exactly once, including future tools',()=>{
  const defs=new Function(src.slice(src.indexOf('const featureDefs='),src.indexOf('let featureEpoch='))+';return featureDefs')();

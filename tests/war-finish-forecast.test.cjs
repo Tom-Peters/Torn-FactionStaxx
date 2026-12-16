@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const finishSrc=src.slice(src.indexOf('const fsFinishHour='),src.indexOf('function fsFinishElapsed('));
 const chooseSrc=src.slice(src.indexOf('function fsFinishScoreChoice('),src.indexOf('function fsPaintWarFinish('));
 const fixed=new Function(finishSrc+';return fsFixedWarFinish')();

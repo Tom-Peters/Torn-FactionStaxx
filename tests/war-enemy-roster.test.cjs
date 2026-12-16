@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 test('enemy roster is lazy, permission gated, war scoped and paginated',()=>{
  const code=src.slice(src.indexOf('function renderEnemyRoster('),src.indexOf('function periodButtons('));
  for(const text of ["v3('war-enemies','GET',auth)","canViewWarReadiness(verified)","r?.phase?.warId!==warId","featureEpoch===epoch","!parent.open","rows.slice(0,limit)","warViewNodes.enemies?.tick()","token!==serial","serial++;busy=false;refresh.disabled=false;data=null","fsLazyDetails(item,live"])assert.ok(code.includes(text),text);
