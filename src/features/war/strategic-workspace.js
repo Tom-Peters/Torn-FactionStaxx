@@ -64,7 +64,7 @@ function renderStrategicWar(host,auth,fresh){
     make('p','Grouped by opposing faction; multiple wars against the same faction may be combined. Net wins do not measure war score.',area,'sx-caption');
    }drawOpponents();
   };
-  const contribution=make('div',null,body,'sx-card');make('h4','Member ranked contribution',contribution);
+  const contribution=fsSurfaceCard(body);make('h4','Member ranked contribution',contribution);
   const search=fsInputControl(contribution,'search','fs-table-search');search.placeholder='Member name or ID';search.autocomplete='off';search.setAttribute('aria-label','Find ranked war contributor');search.style.width='100%';
   const columns=[['name','Member'],['wins','Wins'],['conceded','Conceded'],['outgoing','Outgoing'],['incoming','Incoming'],['net','Net wins'],['winShare','Win share'],['knownEnergy','Known E'],['unknownEnergy','Unknown E outcomes']];
   const filterGrid=make('div',null,contribution,'fs-operation-filters');const sort=caseSelect(filterGrid,'Sort by',columns,'wins');

@@ -45,7 +45,7 @@ function renderChristmasCoordinateGuide(parent,active){
   if(!rows){result.textContent='Check coordinate pairs, duplicate target positions, same-map confirmation and axis direction.';return;}
   result.replaceChildren();make('strong','Closest by grid distance (not route length)',result);
   for(const row of rows){
-   const line=make('div',null,result,'sx-card');make('strong',row.label+' | '+row.target.x+', '+row.target.y,line);
+   const line=fsSurfaceCard(result);make('strong',row.label+' | '+row.target.x+', '+row.target.y,line);
    make('p',row.direction+' | '+row.horizontal+' horizontal, '+row.vertical+' vertical',line,'sx-caption');
    make('small',row.gridDistance+' grid units; obstacles and paths unknown',line,'sx-caption');
   }
@@ -117,7 +117,7 @@ function renderChristmasSavedRoutes(parent,active,member,year){
  for(const [id,label] of [['','Choose convention'],['down','Increasing Y moves down'],['up','Increasing Y moves up']]){const o=make('option',label,axis);o.value=id;}
  const cl=make('label',null,card,'sx-row'),confirm=fsInputControl(cl,'checkbox');make('span','I checked the map, coordinates and axis for this route',cl);
  const note=fsStatusNotice(card,null);const result=make('div',null,card);
- const progress=make('section',null,card,'sx-card');make('strong','Saved checkpoint progress (manual)',progress);
+ const progress=fsSurfaceCard(card,'section');make('strong','Saved checkpoint progress (manual)',progress);
  const progressFilter=fsLabeledSelect(progress,'Filter saved checkpoints');progressFilter.style.cssText='width:100%;min-height:44px';
  for(const [id,label] of [['remaining','Remaining checkpoints'],['all','All checkpoints'],['completed','Completed checkpoints']]){const option=make('option',label,progressFilter);option.value=id;}
  const progressRows=make('div',null,progress);
@@ -134,7 +134,7 @@ function renderChristmasSavedRoutes(parent,active,member,year){
   const bar=make('progress',null,progressRows);bar.max=view.total;bar.value=view.done;bar.setAttribute('aria-label',p.map+' completed checkpoints');bar.style.width='100%';
   if(!view.rows.length)make('p',view.remaining===0&&progressFilter.value==='remaining'?'All saved checkpoints marked complete.':'No checkpoints match this filter.',progressRows,'sx-caption');
   for(const point of view.rows){
-   const {id,done}=point,line=make('div',null,progressRows,'sx-card');
+   const {id,done}=point,line=fsSurfaceCard(progressRows);
    line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center';
    const info=make('div',null,line);make('strong',point.label,info);make('div',id+' | '+(done?'Completed':'Remaining'),info,'sx-caption');
    const b=button(done?'Mark incomplete':'Mark completed',line,e=>{
@@ -181,7 +181,7 @@ function renderChristmasSavedRoutes(parent,active,member,year){
   if(!route.steps.length){make('p','All saved checkpoints marked complete.',result,'sx-caption');return;}
   make('strong',route.total+' grid units (not walkable distance)',result);
   for(const [i,step] of route.steps.entries()){
-   const line=make('div',null,result,'sx-card');make('strong',(i+1)+'. '+step.label+' | '+step.target.x+', '+step.target.y,line);
+   const line=fsSurfaceCard(result);make('strong',(i+1)+'. '+step.label+' | '+step.target.x+', '+step.target.y,line);
    make('small',step.direction+' | '+step.gridDistance+' grid units from previous point',line,'sx-caption');
   }
  });

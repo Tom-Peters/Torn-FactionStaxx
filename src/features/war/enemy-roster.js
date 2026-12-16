@@ -103,7 +103,7 @@ function renderEnemyRoster(parent,navigate){
    make('small',(p.source||'Unknown')+' | '+p.estimateState,source,'sx-caption');make('small','BSE '+time(p.bseAt)+' | BSS '+time(p.bssAt),source,'sx-caption');make('small','Country '+(p.country||'Unknown')+' | Destination '+(p.destination||'Unknown')+' | Release '+time(p.hospitalUntil),source,'sx-caption');
    if(p.history){
     const h=p.history;
-    const history=make('div',null,item,'sx-card');make('strong','Captured combat record',history);
+    const history=fsSurfaceCard(item);make('strong','Captured combat record',history);
     for(const [label,record,colour] of [['Enemy attacking us',h.attack,'#f87171'],['Our attacks on enemy',h.defence,'#38bdf8']]){const row=make('div',null,history,'sx-row');make('small',label,row,'sx-caption');make('strong',record.wins+'W / '+record.losses+'L / '+record.stalemates+'S',row);fsVisualTrack(history,record.wins,record.encounters,colour);}
     make('small','Last encounter '+time(h.lastAt),history,'sx-caption');
    }else make('p','Combat archive unavailable.',item,'sx-caption');

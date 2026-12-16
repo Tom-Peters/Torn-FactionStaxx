@@ -56,7 +56,7 @@ function renderSeasonalPreparation(parent,fresh){
    for(const [label,value] of [['Tracked spawn bonus','+'+(m.ornaments.spawnBonus+m.globes.bonus)+'%'],['Tracked speed','+'+m.ornaments.speedBonus+'%'],['Christmas Bucks',m.ornaments.bucks===null?'Unknown':String(m.ornaments.bucks)]]){
     fsPlainMetricValue(grid,label,value);
    }
-   const next=make('div',null,section,'sx-card');make('h4',context.phase==='preparation'?'Prepare for opening':context.phase==='awaiting-confirmation'?'Opening not confirmed':context.phase==='review'?'Event review':'Daily reward progress',next).style.margin='0';next.hidden=context.phase==='preparation';
+   const next=fsSurfaceCard(section);make('h4',context.phase==='preparation'?'Prepare for opening':context.phase==='awaiting-confirmation'?'Opening not confirmed':context.phase==='review'?'Event review':'Daily reward progress',next).style.margin='0';next.hidden=context.phase==='preparation';
    if(['active','ending'].includes(context.phase)){
     make('strong',m.done+'/8 recorded rewards',next);
     const track=make('progress',null,next);track.max=8;track.value=m.done;track.style.cssText='width:100%;accent-color:#4ade80';track.setAttribute('aria-label','Daily rewards progress');
@@ -65,7 +65,7 @@ function renderSeasonalPreparation(parent,fresh){
     make('p',context.phase==='awaiting-confirmation'?'Check the official event announcement before playing.':context.phase==='review'?'Review your saved collection and loot history.':m.globes.next?'Review '+m.globes.next.map+' and your collection.':'Review your saved collection.',next,'sx-caption');
     button('Review collection',next,()=>show('collection'));
    }
-   const collection=make('section',null,section,'sx-card');make('h4','Collection progress',collection).style.margin='0';
+   const collection=fsSurfaceCard(section,'section');make('h4','Collection progress',collection).style.margin='0';
    for(const [label,done,total] of [['Snow globes',m.globes.owned,m.globes.total],['Spawn ornaments',m.ornaments.spawn.filter(o=>o.owned).length,m.ornaments.spawn.length],['Speed upgrades',m.ornaments.speed.filter(o=>o.owned).length,m.ornaments.speed.length]]){
     const line=make('div',null,collection,'sx-row');make('span',label,line);make('strong',done+'/'+total,line);
     const bar=make('progress',null,collection);bar.max=total;bar.value=done;bar.setAttribute('aria-label',label+' progress');bar.style.cssText='width:100%;height:9px;accent-color:#4ade80';
@@ -78,7 +78,7 @@ function renderSeasonalPreparation(parent,fresh){
    const personal=m.dashboard,format=fsCtLootFormat;
    const periods=make('div',null,summary);periods.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:6px';
    for(const [label,reading] of [['Today (TCT)',personal.today],['Recorded season',personal.season]]){
-    const tile=make('div',null,periods,'sx-card');tile.style.minWidth='0';make('strong',label,tile);
+    const tile=fsSurfaceCard(periods);tile.style.minWidth='0';make('strong',label,tile);
     make('small','Estimated loot',tile,'sx-caption');make('div',format(reading.gross),tile,'sx-number').style.overflowWrap='anywhere';
     make('small','Estimated net',tile,'sx-caption');const net=make('div',format(reading.net),tile,'sx-number');net.style.overflowWrap='anywhere';if(reading.net!==null)net.style.color=reading.net<0?'var(--sx-danger)':'var(--sx-good)';
     make('p',reading.sessions+' sessions | '+reading.minutes+' min',tile,'sx-caption');
@@ -88,11 +88,11 @@ function renderSeasonalPreparation(parent,fresh){
    if(['active','ending'].includes(context.phase)&&context.event.confirmed===true)make('p',personal.daily===null?'Today: no daily reward record yet':'Today: '+personal.daily+'/8 rewards recorded',summary,'sx-caption');
    make('p','Full reward days: '+personal.fullDays+'/'+personal.recordedDays+' recorded days (missing days unknown)',summary,'sx-caption');
    button('Quick log session',summary,()=>{if(!current())return;show('rewards');views.get('rewards')?.dispatchEvent(new Event('fs:ct-open-session'))}).style.cssText='width:100%;min-height:44px';
-   const mapShortcut=make('div',null,summary,'sx-card');make('strong','Recorded map performance',mapShortcut);
+   const mapShortcut=fsSurfaceCard(summary);make('strong','Recorded map performance',mapShortcut);
    if(personal.best){make('p',personal.best.map+' | '+format(personal.best.hourly)+'/valued hour',mapShortcut);make('small','Highest recorded gross rate among maps with at least 3 valued sessions; '+personal.best.valued+'/'+personal.best.sessions+' valued. Not a prediction.',mapShortcut,'sx-caption');}
    else make('p',personal.mapCount?personal.mapCount+' recorded maps; at least 3 valued sessions on one map needed for a rate highlight.':'No recorded maps yet.',mapShortcut,'sx-caption');
    button('Compare maps',mapShortcut,()=>{if(!overviewFresh())return;show('rewards');if(current()&&selected==='rewards')views.get('rewards')?.dispatchEvent(new Event('fs:ct-open-map-performance'))}).style.cssText='width:100%;min-height:44px';
-   const goalShortcut=make('div',null,section,'sx-card');make('h4','Personal targets & season review',goalShortcut).style.margin='0';
+   const goalShortcut=fsSurfaceCard(section);make('h4','Personal targets & season review',goalShortcut).style.margin='0';
    make('p',personal.targets.length?personal.met+'/'+personal.targets.length+' targets reached':'No personal targets configured',goalShortcut,'sx-caption');
    for(const target of personal.targets.filter(row=>!row.met)){
     const line=make('div',null,goalShortcut,'sx-row');make('span',target.label,line);make('strong',(target.target-target.done)+' remaining',line);

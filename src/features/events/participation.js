@@ -55,7 +55,7 @@ function fsEventScheduleSync(member,year){
  },1200));
 }
 function renderChristmasParticipation(parent,member,year,fresh){
- const card=make('section',null,parent,'sx-card'),auth=session?.token;
+ const card=fsSurfaceCard(parent,'section'),auth=session?.token;
  const live=()=>fresh()&&verified?.id===member&&session?.token===auth&&session.expires>Date.now()&&card.isConnected;
  const route='event-participation?year='+year;
  make('h4','Share my event progress',card).style.margin='0';
@@ -80,7 +80,7 @@ function renderChristmasParticipation(parent,member,year,fresh){
  fsTouchButton('Stop sharing & remove reports',controls,()=>{if(!live())return;fsEventAutoSet(member,year,false);auto.checked=false;void run('PUT',{share:false});});
 }
 function renderChristmasLeadership(parent,year,fresh){
- const card=make('section',null,parent,'sx-card'),auth=session?.token,member=verified.id;
+ const card=fsSurfaceCard(parent,'section'),auth=session?.token,member=verified.id;
  const live=()=>fresh()&&verified?.id===member&&session?.token===auth&&session.expires>Date.now()&&fsEventLeadership(verified)&&card.isConnected;
  make('h3','Faction event participation',card).style.margin='0';
  make('p','Voluntary member reports, not verified gameplay or competition standings. No report does not mean a member is inactive.',card,'sx-caption');
@@ -97,14 +97,14 @@ function renderChristmasLeadership(parent,year,fresh){
   }
   const track=make('progress',null,content);track.max=Math.max(1,summary.reported);track.value=summary.complete;track.setAttribute('aria-label','Completed among members reporting today');track.style.cssText='width:100%;accent-color:#4ade80';
   make('p',summary.complete+' of '+summary.reported+' reporting members completed today. '+(summary.members-summary.reported)+' members have no report today.',content,'sx-caption');
-  const community=make('section',null,content,'sx-card');make('h4','Community challenge: complete all daily rewards',community).style.margin='0';
+  const community=fsSurfaceCard(content,'section');make('h4','Community challenge: complete all daily rewards',community).style.margin='0';
   make('strong',summary.complete+'/'+summary.reported+' reporting members',community);make('p','Optional shared goal, not a mandatory target or competition score.',community,'sx-caption');
   const query=search.value.trim().toLowerCase(),mode=select.value;
   const rows=data.members.filter(r=>String(r.name).toLowerCase().includes(query)&&(mode==='all'||mode==='complete'&&r.rewards===8||mode==='partial'&&r.rewards!==null&&r.rewards<8||mode==='missing'&&r.rewards===null||mode==='window'&&r.window));
   rows.sort((a,b)=>Number(b.rewards!==null)-Number(a.rewards!==null)||(b.rewards??-1)-(a.rewards??-1)||String(a.name).localeCompare(String(b.name)));
   if(!rows.length)make('p','No matching members.',content,'sx-caption');
   for(const r of rows){
-   const line=make('div',null,content,'sx-card');const top=fsHeadingRow(line,r.name);fsStatusIndicator(top,fsEventMemberLabel(r),r.rewards===8?'good':'caption');
+   const line=fsSurfaceCard(content);const top=fsHeadingRow(line,r.name);fsStatusIndicator(top,fsEventMemberLabel(r),r.rewards===8?'good':'caption');
    if(r.rewards!==null){const bar=make('progress',null,line);bar.max=8;bar.value=r.rewards;bar.style.cssText='width:100%;accent-color:#4ade80';bar.setAttribute('aria-label',r.name+' reward progress');}
    if(r.window){const now=Date.now(),countdown=now<r.window.startAt?'Opens in '+warTime(r.window.startAt,now):now<r.window.endAt?'Closes in '+warTime(r.window.endAt,now):'Entered event ended';make('strong',countdown,line);make('p','Entered window: '+stamp(r.window.startAt)+' to '+stamp(r.window.endAt),line,'sx-caption');}
    if(r.updated!==null)make('small','Last shared: '+stamp(r.updated),line,'sx-caption');

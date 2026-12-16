@@ -6,7 +6,7 @@ function renderSeasonalSessions(parent,fresh){
  make('h3','Daily rewards & loot journal',card).style.margin='0';
  const notice=make('p','Manual records on this device. Not verified for competition scoring or shared statistics.',card,'sx-caption');
  const save=(key,data)=>{if(!fresh()||verified?.id!==account||fsSeasonalContext().event.year!==context.event.year)return false;try{localStorage.setItem(key,JSON.stringify(data));notice.textContent='Saved locally. Manual data, not verified.';return true}catch{notice.textContent='Unable to save on this device.';return false}};
- const daily=make('section',null,card,'sx-card');make('h4','Daily rewards (TCT)',daily).style.margin='0';
+ const daily=fsSurfaceCard(card,'section');make('h4','Daily rewards (TCT)',daily).style.margin='0';
  const dayLabel=make('p',null,daily,'sx-caption'),dailyProgress=make('progress',null,daily);dailyProgress.max=8;dailyProgress.style.cssText='width:100%;accent-color:#4ade80';dailyProgress.setAttribute('aria-label','Daily rewards progress');
  const dailyControls=make('div',null,daily);dailyControls.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px';
  let dayState=fsCtDaily(read(dailyKey,{}),fsCtDay());
@@ -30,14 +30,14 @@ function renderSeasonalSessions(parent,fresh){
   daily.tabIndex=-1;daily.focus({preventScroll:true});daily.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
  });
  renderChristmasRewardEvidence(card,fresh);
- const journalFilters=make('section',null,card,'sx-card');journalFilters.classList.add('fs-ct-journal-filters');make('h4','Personal activity',journalFilters).style.margin='0';
+ const journalFilters=fsSurfaceCard(card,'section');journalFilters.classList.add('fs-ct-journal-filters');make('h4','Personal activity',journalFilters).style.margin='0';
  const filterRow=make('div',null,journalFilters,'sx-grid');const period=fsLabeledSelect(filterRow,'Journal date range');
  for(const [v,l] of [['all','All sessions'],['today','Today (TCT)'],['7','Last 7 days'],['14','Last 14 days']]){const o=make('option',l,period);o.value=v;}
  const mapFilter=fsLabeledSelect(filterRow,'Journal map filter');
  const stats=make('div',null,card,'sx-grid');stats.classList.add('fs-ct-journal-metrics');
  const tiles=['Estimated loot value','Estimated net value','Value / valued hour','Logged playtime','Net / costed hour','Presents / hour'].map(label=>{return fsPlainMetricValue(stats,label,null)});
  const coverage=make('p',null,card,'sx-caption');
- const valuationReview=make('section',null,card,'sx-card');valuationReview.classList.add('fs-ct-journal-review');make('h4','Valuation completeness',valuationReview).style.margin='0';
+ const valuationReview=fsSurfaceCard(card,'section');valuationReview.classList.add('fs-ct-journal-review');make('h4','Valuation completeness',valuationReview).style.margin='0';
  const reviewSummary=make('div',null,valuationReview);
  const coverageBars=make('div',null,valuationReview);coverageBars.style.cssText='display:grid;gap:6px';
  button('Review missing values or costs',valuationReview,()=>{if(fresh()){historyFilter.value='needs-review';historyPage=0;draw();history.open=true;history.scrollIntoView({block:'nearest'});historyFilter.focus({preventScroll:true});}}).style.cssText='width:100%;min-height:44px;margin-top:6px';
@@ -112,7 +112,7 @@ function renderSeasonalSessions(parent,fresh){
   if(save(sessionsKey,next)){const corrected=!!editing;resetEditor();historyPage=0;drawShortcuts();draw();if(corrected)notice.textContent='Correction saved locally; totals recalculated.';}
  },'sx-primary');
  const cancel=button('Cancel correction',add,()=>{if(fresh()){resetEditor();drawShortcuts();notice.textContent='Correction cancelled; existing record unchanged.'}});cancel.hidden=true;
- const trends=make('section',null,card,'sx-card');trends.classList.add('fs-ct-journal-trends');make('h4','Loot trends',trends).style.margin='0 0 6px';
+ const trends=fsSurfaceCard(card,'section');trends.classList.add('fs-ct-journal-trends');make('h4','Loot trends',trends).style.margin='0 0 6px';
  const trendControls=make('div',null,trends);trendControls.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
  const metric=fsLabeledSelect(trendControls,'Loot trend metric');
  for(const [key,label] of [['value','Loot value'],['cumulativeValue','Cumulative estimated loot'],['hourly','Value per hour'],['net','Estimated net'],['cumulativeNet','Cumulative estimated net'],['netHourly','Net per costed hour'],['minutes','Playtime'],['presents','Presents'],['chests','Chests']]){const opt=make('option',label,metric);opt.value=key}
@@ -169,7 +169,7 @@ function renderSeasonalSessions(parent,fresh){
   coverage.textContent=s.rows.length+' sessions | '+s.valued+' valued ('+valuedMinutes+'/'+s.minutes+' min) | '+s.netCount+' with costs ('+costedMinutes+'/'+s.minutes+' min) | '+s.presents+' presents | '+s.chests+' chests | '+s.bucks+' Bucks | '+s.coupons+' coupons. Hourly estimates use only sessions with the required values; not realised profit.';
   mapRows.replaceChildren();const comparison=fsCtMapComparison(s.maps,mapMetric.value),maxHourly=Math.max(1,...comparison.map(g=>Math.abs(g.comparison??0)));
   for(const g of comparison){
-   const row=make('div',null,mapRows,'sx-card');make('strong',g.map,row);
+   const row=fsSurfaceCard(mapRows);make('strong',g.map,row);
    make('p',g.sessions+' sessions | '+g.minutes+' min | '+g.valued+' valued',row,'sx-caption');
    const gross=g.hourly===null?'No valuation':money(g.hourly)+'/valued hour';make('strong',gross,row);
    const k=mapMetric.value,comparisonLabel=g.comparison===null?'Unknown':['hourly','netHourly'].includes(k)?money(g.comparison)+'/h':g.comparison+(k==='minutes'?' min':'/h');

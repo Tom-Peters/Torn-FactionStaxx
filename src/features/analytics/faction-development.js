@@ -1,5 +1,5 @@
 function renderFactionGains(parent,data,members){
- const known=members.filter(m=>Number.isFinite(m.growth?.baseline)),card=make('div',null,parent,'sx-card');
+ const known=members.filter(m=>Number.isFinite(m.growth?.baseline)),card=fsSurfaceCard(parent);
  make('h3','Faction battle-stat milestones',card);make('p',known.length+' / '+members.length+' members with a recent verified total. Incomplete roster coverage is not a faction total.',card,'sx-caption');
  if(known.length){const baseline=known.reduce((n,m)=>n+m.growth.baseline,0),milestone=nextStatMilestone({baseline});featureCard(card,'Verified subtotal',fmt(baseline));if(milestone){make('p','Next subtotal milestone: '+fmt(milestone.target)+' \u00b7 '+milestone.progress+'%',card,'sx-caption');const progress=make('progress',null,card);progress.max=100;progress.value=milestone.progress;progress.style.cssText='width:100%;accent-color:#38bdf8'}}
  const history=Array.isArray(data.gainHistory)?data.gainHistory:[],values=history.filter(d=>Number.isFinite(d.gain));

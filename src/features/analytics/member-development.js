@@ -16,7 +16,7 @@ function renderMemberDevelopment(parent,data,leadership=false){
   renderFactionGoals(parent,data.factionGoals);
   renderFactionGains(parent,data,members);
   const qualified=members.filter(m=>Number.isFinite(m.growth?.daily));
-  const total=make('div',null,parent,'sx-card');make('strong','Faction growth scenario',total);
+  const total=fsSurfaceCard(parent);make('strong','Faction growth scenario',total);
   make('p',qualified.length+' / '+members.length+' members have sufficient captured gym evidence.',total,'sx-caption');
   const tiles=make('div',null,total,'sx-grid');
   for(const d of [30,60,90])featureCard(tiles,d+'-day logged pace',qualified.length?'+'+fmt(qualified.reduce((n,m)=>n+m.growth.projections.find(p=>p.days===d).gain,0)):'Unknown');
@@ -39,7 +39,7 @@ function renderMemberDevelopment(parent,data,leadership=false){
    fsReadableMetrics(card,[['Review days',fmt(r.missed),r.missed>0?'sx-warn':''],['Insufficient evidence',fmt(r.unknown)],['Unknown phase',fmt(r.unverified)],['Excluded days',fmt(r.excluded)]]);
    if(m.consistency){const c=m.consistency,g=make('div',null,card,'sx-grid');featureCard(g,'Gym streak',fmt(c.current)+' days');featureCard(g,'Longest streak',fmt(c.longest)+' days');featureCard(g,'Gym evidence',Number.isFinite(c.coverage)?c.coverage+'%':'Unknown');featureCard(g,'Verified zero streak',fmt(c.zero)+' days');make('p','Completed eligible days only. Unknown data interrupts streaks.',card,'sx-caption');}
    const priorities=developmentPriorities(r);
-   if(priorities.length){const plan=make('div',null,card,'sx-card');make('strong','Suggested improvement plan',plan);for(const f of priorities)fsFocusRow(plan,f.label,f.missed+' verified missed days'+(f.priority==='priority'?' / Priority':''),developmentAdvice(f.key),f.priority==='priority');make('p','Review suggestions with leadership; missing evidence is not a missed objective.',plan,'sx-caption')}
+   if(priorities.length){const plan=fsSurfaceCard(card);make('strong','Suggested improvement plan',plan);for(const f of priorities)fsFocusRow(plan,f.label,f.missed+' verified missed days'+(f.priority==='priority'?' / Priority':''),developmentAdvice(f.key),f.priority==='priority');make('p','Review suggestions with leadership; missing evidence is not a missed objective.',plan,'sx-caption')}
    make('h3','Previous completed TCT week',card);
    make('p',stamp(data.week?.start)+' to '+stamp(data.week?.end)+' (end exclusive)',card,'sx-caption');
    const wk=make('div',null,card,'sx-grid');featureCard(wk,'Days met',fmt(w.met));featureCard(wk,'Review days',fmt(w.missed));featureCard(wk,'Evidence gaps',fmt((w.unknown||0)+(w.unverified||0)));featureCard(wk,'Excluded',fmt(w.excluded));
@@ -48,7 +48,7 @@ function renderMemberDevelopment(parent,data,leadership=false){
    for(const day of w.days||[]){const row=make('div',null,detail,'sx-row');make('span',stamp(day.day).slice(0,10),row);make('span',statusName[day.status]||'Unknown',row,day.status==='review'?'sx-warn':day.status==='met'?'sx-good':'sx-caption')}
    renderTrendWeeks(card,m.trends);
    renderEfficiency(card,m.efficiency);
-   if(m.recommendations?.length){const rc=make('div',null,card,'sx-card');make('strong','Suggested targets at captured pace',rc);for(const g of m.recommendations)make('p',g.days+' days \u00b7 '+fmt(g.target),rc,'sx-caption');make('p','Linear captured gym pace, not guaranteed.',rc,'sx-caption')}
+   if(m.recommendations?.length){const rc=fsSurfaceCard(card);make('strong','Suggested targets at captured pace',rc);for(const g of m.recommendations)make('p',g.days+' days \u00b7 '+fmt(g.target),rc,'sx-caption');make('p','Linear captured gym pace, not guaranteed.',rc,'sx-caption')}
    if(m.goals?.length){make('h3','Leadership goals',card);for(const goal of m.goals)renderGoalCard(card,goal)}
    if(m.trainingPlans?.length){make('h3','Individual training plans',card);for(const plan of m.trainingPlans)renderTrainingPlan(card,plan)}
    make('h3','Battle-stat growth scenario',card);
@@ -57,7 +57,7 @@ function renderMemberDevelopment(parent,data,leadership=false){
    const forecast=make('div',null,card,'sx-grid');
    for(const p of g.projections||[]){const c=featureCard(forecast,p.days+' days',Number.isFinite(p.gain)?'+'+fmt(p.gain):'Insufficient evidence');if(Number.isFinite(p.total))make('p','Scenario total '+fmt(p.total),c,'sx-caption')}
    const milestone=nextStatMilestone(g);
-   if(milestone){const goal=make('div',null,card,'sx-card');make('strong','Next battle-stat milestone: '+fmt(milestone.target),goal);make('p',fmt(milestone.remaining)+' remaining \u00b7 '+milestone.progress+'% of milestone',goal,'sx-caption');const bar=make('progress',null,goal);bar.max=100;bar.value=milestone.progress;bar.style.cssText='width:100%;accent-color:#38bdf8';make('p',milestone.days===null?'No reliable pace estimate':'Scenario at captured pace: '+fmt(milestone.days)+' days',goal,'sx-caption')}
+   if(milestone){const goal=fsSurfaceCard(card);make('strong','Next battle-stat milestone: '+fmt(milestone.target),goal);make('p',fmt(milestone.remaining)+' remaining \u00b7 '+milestone.progress+'% of milestone',goal,'sx-caption');const bar=make('progress',null,goal);bar.max=100;bar.value=milestone.progress;bar.style.cssText='width:100%;accent-color:#38bdf8';make('p',milestone.days===null?'No reliable pace estimate':'Scenario at captured pace: '+fmt(milestone.days)+' days',goal,'sx-caption')}
    make('p','Captured calendar-day pace only; missing logs may understate growth. No compounding or assumed future training schedule.',card,'sx-caption');
   }
  }

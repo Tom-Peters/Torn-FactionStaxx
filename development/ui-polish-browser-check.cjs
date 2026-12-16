@@ -222,6 +222,17 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert(await neutral.locator('.fs-table-search').evaluate(n=>n.getBoundingClientRect().height>=44));
     assert(await neutral.locator('.fs-more-rows button').evaluate(n=>n.getBoundingClientRect().height>=44));
     assert.equal(await surfaces.locator('section').last().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(17, 61, 40)');
+    await visual.evaluate(()=>{
+     const host=document.createElement('div');host.id='fs-action-layout-probe';host.innerHTML='<div data-fs-ui-action-group="true"><button data-fs-ui-action="true"><svg class="fs-control-icon" viewBox="0 0 24 24" aria-hidden="true"></svg>Refresh evidence</button><button>Longer action label</button></div><div class="fs-workspace-toolbar"><h3>Workspace title</h3><div class="fs-toolbar-actions"><button>Refresh</button></div></div>';
+     document.querySelector('#factionstaxx-root .sx-panel .fs-feature-body').append(host);
+    });
+    const actions=visual.locator('#fs-action-layout-probe'),group=actions.locator('[data-fs-ui-action-group]');
+    assert.equal(await group.evaluate(n=>getComputedStyle(n).flexWrap),'wrap');
+    assert.equal(await group.evaluate(n=>getComputedStyle(n).gap),'6px');
+    assert(await group.locator('button').first().evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert.equal(await group.locator('.fs-control-icon').evaluate(n=>getComputedStyle(n).width),'16px');
+    assert.equal(await group.locator('.fs-control-icon').evaluate(n=>getComputedStyle(n).height),'16px');
+    assert.equal(await actions.locator('.fs-toolbar-actions').evaluate(n=>getComputedStyle(n).justifyContent),'flex-end');
     const nav=visual.locator('.fs-ui-simple-tools');
     assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<560?2:4);
     assert.equal(await nav.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(50, 39, 68)');

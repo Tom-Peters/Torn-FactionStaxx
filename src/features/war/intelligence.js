@@ -72,7 +72,7 @@ function renderWarIntel(output,data,auth,fresh){
   make('p','War '+plan.warId+' \u00b7 revision '+plan.revision+' \u00b7 plan updated '+stamp(plan.updated),output,'sx-caption');
   const assignments=Array.isArray(plan.assignments)?plan.assignments:[];
   for(const a of assignments.sort((a,b)=>(b.priority||0)-(a.priority||0))){
-   const c=make('div',null,output,'sx-card');c.style.marginBottom='6px';
+   const c=fsSurfaceCard(output);c.style.marginBottom='6px';
    link(names.get(a.target)||'Target #'+a.target,'/profiles.php?XID='+a.target,c);
    make('p','Primary #'+a.primary+' \u00b7 Backups '+(a.backups?.length?a.backups.map(x=>'#'+x).join(' \u2192 '):'None')+(a.locked?' \u00b7 Locked':''),c,'sx-caption');
    make('p',Number.isFinite(a.stateObserved)&&now-a.stateObserved>=0&&now-a.stateObserved<=300000?'Recorded state: '+a.state:'Current availability not verified',c,'sx-caption');

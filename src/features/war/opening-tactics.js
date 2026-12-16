@@ -62,7 +62,7 @@ function renderOpeningStrategy(parent,navigate){
   make('p','Historical matched hours (TCT), not a live forecast.',activityChart,'sx-caption');
   content.insertBefore(activityChart,more);
   for(const w of d.windows){
-   const item=make('div',null,history,'sx-card');make('strong',time(w.from)+' to '+time(w.until),item);
+   const item=fsSurfaceCard(history);make('strong',time(w.from)+' to '+time(w.until),item);
    if(!w.metric){make('p','Insufficient paired samples.',item,'sx-caption');continue;}
    const unit=w.metric==='online'?'% observed online':' scanner players';
    const g=make('div',null,item,'sx-grid');
@@ -73,13 +73,13 @@ function renderOpeningStrategy(parent,navigate){
   }
   const priority=detail(content,'specialist','Priority specialist targets ('+c.specialist+')');
   for(const p of d.priorityTargets){
-   const item=make('div',null,priority,'sx-card');link(p.name+' ['+p.id+']','profiles.php?XID='+p.id,item);
+   const item=fsSurfaceCard(priority);link(p.name+' ['+p.id+']','profiles.php?XID='+p.id,item);
    const t=make('p','Priority '+p.priority+' | '+(p.favourablePrimary?'Favourable assigned primary':'Coverage gap'),item);t.style.color=p.favourablePrimary?'#4ade80':'#fbbf24';
    make('p',p.reasons.join(' | '),item,'sx-caption');make('p','Primary '+(p.primary?'#'+p.primary:'Unassigned')+' | Backups '+(p.backups.join(', ')||'None')+(p.proposedPrimary?' | Suggested #'+p.proposedPrimary:''),item,'sx-caption');
   }
   if(!d.priorityTargets.length)make('p','No specialist targets classified in current evidence.',priority,'sx-caption');
   const limited=detail(content,'limited','Members with limited opportunities ('+c.limited+')');
-  for(const p of d.limited){const item=make('div',null,limited,'sx-card');link(p.name,'profiles.php?XID='+p.id,item);make('p',p.targets+' favourable targets | '+p.exposure+' exposure indicators | '+p.readiness,item,'sx-caption');}
+  for(const p of d.limited){const item=fsSurfaceCard(limited);link(p.name,'profiles.php?XID='+p.id,item);make('p',p.targets+' favourable targets | '+p.exposure+' exposure indicators | '+p.readiness,item,'sx-caption');}
   if(!d.limited.length)make('p','No limited-coverage member in current observations.',limited,'sx-caption');
   const attendance=detail(content,'attendance','Existing opening attendance records');
   make('p',d.roll.confirmed+' at start | '+d.roll.unavailable+' unavailable | '+d.roll.unknown+' unreported / stale.',attendance,'sx-caption');
@@ -134,7 +134,7 @@ function renderTacticalWindows(parent){
    if(radar.best){const best=make('div',null,radarBoard,'sx-action');make('small','Strongest dated review window',best,'sx-caption');make('strong',time(radar.best.from)+' - '+time(radar.best.to),best);make('small',num(radar.best.distinct)+' distinct possible matchups | '+num(radar.best.onlineHitters)+' currently present online / idle hitters',best,'sx-caption');}
    else make('small','No dated transition supports a distinct review window.',radarBoard,'sx-caption');
    const bucketMax=Math.max(1,...(radar.buckets||[]).map(b=>b.distinct||0));for(const b of radar.buckets||[]){const row=make('div',null,radarBoard,'fs-visual-line');make('span',new Date(b.from).toISOString().slice(11,16)+' TCT',row);make('strong',num(b.distinct),row);fsVisualTrack(row,b.distinct,bucketMax,b.from===radar.best?.from?'#4ade80':'#38bdf8');}
-   const arrivals=make('details',null,radarBoard);make('summary','Review dated targets ('+num(radar.datedTargets)+')',arrivals);for(const p of radar.rows||[]){const row=make('div',null,arrivals,'sx-card');link(String(p.name||p.id),'profiles.php?XID='+p.id,row);make('small',p.kind+' | '+p.country+' | '+time(p.latest),row,'sx-caption');make('small',num(p.hitters)+' potential hitters | '+num(p.observedHitters)+' observed-win matches',row,'sx-caption');}
+   const arrivals=make('details',null,radarBoard);make('summary','Review dated targets ('+num(radar.datedTargets)+')',arrivals);for(const p of radar.rows||[]){const row=fsSurfaceCard(arrivals);link(String(p.name||p.id),'profiles.php?XID='+p.id,row);make('small',p.kind+' | '+p.country+' | '+time(p.latest),row,'sx-caption');make('small',num(p.hitters)+' potential hitters | '+num(p.observedHitters)+' observed-win matches',row,'sx-caption');}
    if(radar.best?.history?.length){const h=fsDetailPanel(radarBoard,'Historical activity context');for(const p of radar.best.history)make('small',p.samples+' paired hours | Ours '+num(p.ours)+' / enemy '+num(p.theirs)+(p.metric==='online'?' % online':' scanner players'),h,'sx-caption');}
    make('small','Each 15-minute bucket is independent. Historical activity does not predict future login or attacks.',radarBoard,'sx-caption');
   }else make('small','Dated outlook unavailable. Verify current roster and assignment coverage.',radarBoard,'sx-caption');
@@ -159,18 +159,18 @@ function renderTacticalWindows(parent){
    const metrics=make('div',null,allocation,'sx-grid');
    for(const [label,value] of [['Distinct pairings',coordinated.count],['Candidate hitters',coordinated.hitters],['Candidate targets',coordinated.targets],['Uncertain pairs excluded',coordinated.uncertainPairs]])fsMetricCard(metrics,label,num(value),{labelTag:'small'});
    const preview=fsDetailPanel(allocation,'Review possible pairings');
-   for(const p of coordinated.rows||[]){const row=make('div',null,preview,'sx-card');make('strong',String(p.hitterName)+' / '+String(p.targetName),row);make('small',(p.country||'Unknown location')+' | '+time(p.earliest)+' to '+time(p.latest),row,'sx-caption');}
+   for(const p of coordinated.rows||[]){const row=fsSurfaceCard(preview);make('strong',String(p.hitterName)+' / '+String(p.targetName),row);make('small',(p.country||'Unknown location')+' | '+time(p.earliest)+' to '+time(p.latest),row,'sx-caption');}
    if(coordinated.count>(coordinated.rows||[]).length)make('small','First '+coordinated.rows.length+' pairings shown.',preview,'sx-caption');
    make('small',coordinated.method,allocation,'sx-caption');
   }else make('small','Distinct coverage unavailable; verify shared roster and energy evidence.',allocation,'sx-caption');
   const targets=detail('targets','Conditional target opportunities ('+num(c?.targets)+')');
   for(const p of c?.rows||[]){
-   const t=make('div',null,targets,'sx-card');link(p.name,'profiles.php?XID='+p.id,t);make('p',p.country+' | Earliest '+time(p.earliest)+(p.latest!==p.earliest?' | Later bound '+time(p.latest):''),t,'sx-caption');
+   const t=fsSurfaceCard(targets);link(p.name,'profiles.php?XID='+p.id,t);make('p',p.country+' | Earliest '+time(p.earliest)+(p.latest!==p.earliest?' | Later bound '+time(p.latest):''),t,'sx-caption');
    const hitters=make('div',null,t,'fs-war-hitter-chips');make('strong','Potential hitters ('+p.hitters.length+')',hitters);for(const name of p.hitters)make('span',String(name),hitters,'fs-war-hitter-chip');if(p.uncertainArrival)make('p','Arrival may fall outside this window.',t,'sx-caption');if(p.specialist)make('p','Specialist target; existing reservations respected.',t,'sx-caption');
   }
   if(!c?.rows?.length)make('p','No supported conditional opportunities in this view.',targets,'sx-caption');
   const gaps=detail('gaps','Potential specialist coverage gaps ('+num(w.specialist?.uncovered)+')');
-  for(const p of w.specialist?.rows||[]){const t=make('div',null,gaps,'sx-card');link(p.name,'profiles.php?XID='+p.id,t);make('p',p.primary?'Assigned #'+p.primary+' | Eligible primary not established':'No assigned primary',t,'sx-caption');}
+  for(const p of w.specialist?.rows||[]){const t=fsSurfaceCard(gaps);link(p.name,'profiles.php?XID='+p.id,t);make('p',p.primary?'Assigned #'+p.primary+' | Eligible primary not established':'No assigned primary',t,'sx-caption');}
   if(!w.specialist?.rows?.length)make('p','No gap established from available evidence.',gaps,'sx-caption');
   if(w.attendance){
    const a=w.attendance,roll=detail('attendance','Declared availability / reinforcements');

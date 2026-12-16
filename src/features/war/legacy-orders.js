@@ -21,7 +21,7 @@ function show(data){
  current.textContent=duty?'Duty: '+duty:targets.length?'Review assigned targets':'No assigned orders';
  ordersLastAt=Date.now();lastWarDataAt=ordersLastAt;note.textContent='Verified at '+new Date(ordersLastAt).toISOString().slice(11,16)+' TCT \u00b7 assignments are not live target availability';
  updateBar((duty?'Duty: '+duty:'Orders verified')+' \u00b7 '+targets.length+' assigned');
- for(const target of targets){const c=make('div',null,results,'sx-card');c.style.marginBottom='8px';make('strong',String(target.role)+' \u00b7 '+target.id,c);
+ for(const target of targets){const c=fsSurfaceCard(results);c.style.marginBottom='8px';make('strong',String(target.role)+' \u00b7 '+target.id,c);
  if(target.claim)make('p',target.claim==='mine'?'Your active claim':'Already claimed',c,'sx-warn');
  link('Open profile','profiles.php?XID='+target.id,c);make('span',' \u00b7 ',c);link('Open attack page','loader.php?sid=attack&user2ID='+target.id,c)}
  if(!duty&&!targets.length)make('p','No assigned orders returned.',results,'sx-caption');

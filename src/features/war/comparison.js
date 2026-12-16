@@ -39,7 +39,7 @@ function renderWarComparison(parent,navigate){
   }
   const grid=make('div',null,content,'sx-grid');
   for(const [label,side] of [['Our faction',a],['Opposition',b]]){
-   const card=make('div',null,grid,'sx-card');make('strong',label,card);
+   const card=fsSurfaceCard(grid);make('strong',label,card);
    make('div',number(side.count),card,'sx-number');make('small','Roster observed'+(side.rosterFresh?'':' (stale / unavailable)'),card,'sx-caption');
    make('small','BSE '+ratio(side.bse.known,side.count)+' | BSS '+ratio(side.bss.known,side.count),card,'sx-caption');
    make('small','Online '+(side.activityKnown>0?ratio(side.online,side.activityKnown)+' known':'Unknown'),card,'sx-caption');
@@ -110,7 +110,7 @@ function renderWarComparison(parent,navigate){
   if(!live()||extrasBusy||!force&&Date.now()-extrasAt<300000)return;
   extrasBusy=true;extrasAt=Date.now();const serial=++extraSerial;
   supplement.replaceChildren();
-  const activityCard=make('section',null,supplement,'sx-card'),historyCard=make('section',null,supplement,'sx-card');
+  const activityCard=fsSurfaceCard(supplement,'section'),historyCard=fsSurfaceCard(supplement,'section');
   const activityHead=fsHeadingRow(activityCard,'Peak activity (7 days)');if(navigate)button('Heatmaps',activityHead,()=>go('activity'));
   const activityBody=make('div',null,activityCard);loadingState(activityBody,'Loading activity');
   const historyHead=fsHeadingRow(historyCard,'Recent enemy wars');if(navigate){button('War history',historyHead,()=>go('opponentHistory'));button('Opponent scouting',historyHead,()=>go('scouting'));}

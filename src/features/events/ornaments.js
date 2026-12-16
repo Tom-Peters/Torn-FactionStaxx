@@ -71,7 +71,7 @@ function renderSeasonalOrnaments(parent,fresh){
  const bucks=field('Current Bucks',state.bucks),reserve=field('Keep in reserve',state.reserve);
  const result=make('p',null,card,'sx-status');
  const plan=make('div',null,card);plan.classList.add('fs-ct-budget-plan');plan.style.cssText='display:grid;gap:5px';
- const roadmap=make('section',null,card,'sx-card');roadmap.classList.add('fs-ct-collection-roadmap');make('h4','Your collection roadmap',roadmap).style.margin='0';const roadmapBody=make('div',null,roadmap);roadmapBody.style.cssText='display:grid;gap:5px';
+ const roadmap=fsSurfaceCard(card,'section');roadmap.classList.add('fs-ct-collection-roadmap');make('h4','Your collection roadmap',roadmap).style.margin='0';const roadmapBody=make('div',null,roadmap);roadmapBody.style.cssText='display:grid;gap:5px';
  const status=fsStatusNotice(card,null);
  function save(next){
   if(!fresh())return false;

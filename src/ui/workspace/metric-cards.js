@@ -15,3 +15,6 @@ function fsPlainMetricValue(parent,label,value,valueClass='sx-number'){
  const card=make('div',null,parent,'sx-card');make('small',label,card,'sx-caption');
  return make('strong',value,card,valueClass);
 }
+
+// Neutral surface kept separate from metric, alert and interactive-card contracts.
+function fsSurfaceCard(parent,tag='div'){return make(tag,null,parent,'sx-card');}

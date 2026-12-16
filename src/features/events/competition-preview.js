@@ -142,7 +142,7 @@ function renderChristmasEarningsPreview(parent){
  const result=fsCtEarningsPreview(base);
  if(!result)return;
  for(const row of result.rows){
-  const line=make('div',null,card,'sx-card'),top=make('div',null,line,'sx-row');
+  const line=fsSurfaceCard(card),top=make('div',null,line,'sx-row');
   make('strong',(row.rank===null?'Unranked':'#'+row.rank)+' | Example '+String.fromCharCode(64+row.id),top);
   make('strong',row.value===null?'Unknown':'$'+row.value.toLocaleString('en-GB'),top);
   make('small',row.status==='complete'?'Complete example evidence':row.status==='incomplete'?'Partial example - not ranked':'Not enrolled - no score',line,'sx-caption');
