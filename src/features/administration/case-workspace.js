@@ -22,7 +22,7 @@ function renderCases(parent,data,auth,fresh){
    shown.sort((a,b)=>Number(!!due(b.case))-Number(!!due(a.case))||(b.case?.at||0)-(a.case?.at||0)||a.name.localeCompare(b.name));
    make('p',shown.length+' members \u00b7 use All current members to open a new case.',rows,'sx-caption');
    for(const m of shown){
-    const card=make('div',null,rows,'sx-card');card.style.margin='6px 0';
+    const card=fsSurfaceCard(rows);card.style.margin='6px 0';
     const b=button(m.name+' ['+m.id+']',card,()=>void showCase(m));b.style.width='100%';b.style.textAlign='left';
     make('p',m.case?caseLabel(caseStates,m.case.state)+' \u00b7 '+caseLabel(caseKinds,m.case.kind):'No recorded case',card,'sx-caption');
     if(Number.isFinite(m.case?.due))make('p','Follow-up '+tctDate(m.case.due)+(due(m.case)?' \u00b7 Due / overdue':''),card,due(m.case)?'sx-warn':'sx-caption');
@@ -44,7 +44,7 @@ function renderCases(parent,data,auth,fresh){
    area.replaceChildren();
    const latest=result.events[0],revision=latest?.revision??0;
    m.case=latest||null;
-   const editor=make('div',null,area,'sx-card');
+   const editor=fsSurfaceCard(area);
    make('strong',latest?'Add case update':'Open leadership case',editor);
    const state=caseSelect(editor,'Status',caseStates,latest?.state||'open');
    const kind=caseSelect(editor,'Category',caseKinds,latest?.kind||'general');
@@ -75,7 +75,7 @@ function renderCases(parent,data,auth,fresh){
    const authors=new Map(members.map(p=>[p.id,p.name]));
    function appendEvents(events){
     for(const e of events){
-     const card=make('div',null,history,'sx-card');card.style.margin='6px 0';
+     const card=fsSurfaceCard(history);card.style.margin='6px 0';
      make('strong','#'+e.revision+' \u00b7 '+caseLabel(caseStates,e.state)+' \u00b7 '+caseLabel(caseKinds,e.kind),card);
      make('p',stamp(e.at)+' \u00b7 '+(authors.get(e.actor)||'Player '+e.actor),card,'sx-caption');
      const p=make('p',String(e.note||''),card);p.style.whiteSpace='pre-wrap';p.style.overflowWrap='anywhere';

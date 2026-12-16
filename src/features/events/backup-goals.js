@@ -140,7 +140,7 @@ function renderChristmasBackup(parent,member,year,fresh,onRestore){
 function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
  const key='factionstaxx-christmas-goals-v1:'+member+':'+year,prefix='factionstaxx-christmas-sessions-v1:'+member+':'+year;
  const read=fsSeasonalReadJson;
- const card=make('section',null,parent,'sx-card');card.classList.add('fs-ct-personal-goals');make('h3','Personal Christmas goals',card).style.margin='0';
+ const card=fsSurfaceCard(parent,'section');card.classList.add('fs-ct-personal-goals');make('h3','Personal Christmas goals',card).style.margin='0';
  make('p','Optional private targets. Collection totals include earlier years; journal totals cover this season only.',card,'sx-caption');
  const progress=make('div',null,card);progress.style.cssText='display:grid;gap:6px';
  const editor=fsDetailPanel(card,'Set or change targets','sx-card');
@@ -152,7 +152,7 @@ function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
   for(const [id,,max] of fsChristmasGoalDefs){const v=inputs.get(id).value;if(v==='')continue;const n=fsCtInt(v,max);if(n===null){note.textContent='Use whole numbers within the field limits.';return}if(n>0)raw.targets[id]=n}
   try{localStorage.setItem(key,JSON.stringify(fsChristmasGoals(raw,year)));note.textContent='Targets saved locally.';editor.open=false;draw()}catch{note.textContent='Unable to save targets.'}
  },'sx-primary');
- const review=make('section',null,parent,'sx-card');review.classList.add('fs-ct-season-review');make('h3','Season review',review).style.margin='0';
+ const review=fsSurfaceCard(parent,'section');review.classList.add('fs-ct-season-review');make('h3','Season review',review).style.margin='0';
  const totals=make('div',null,review,'sx-grid'),history=make('details',null,review);const historyTitle=make('summary','Daily reward history',history),days=make('div',null,history);
  make('p','Only manually recorded days and completed sessions are shown. Missing days are unknown, not failed. Loot values are estimates, not realised profits.',review,'sx-caption');
  function draw(){

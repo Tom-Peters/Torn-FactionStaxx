@@ -78,7 +78,7 @@ function renderFactionResources(parent,data,fresh){
    const daily=Array.isArray(data.daily)?data.daily:[];if(!daily.length){make('p','Trends require a server update.',result,'sx-caption');return}
    const vals=daily.map(d=>({...d,value:resourceValuation(d.items||[],prices)})),peak=Math.max(1,...vals.map(d=>d.value.faction||0));
    make('h3','Daily estimated faction item costs',result);
-   const spikes=resourceSpikes(daily);const reviews=make('div',null,result,'sx-card');make('strong','Resource usage review',reviews);
+   const spikes=resourceSpikes(daily);const reviews=fsSurfaceCard(result);make('strong','Resource usage review',reviews);
    for(const a of spikes){const flag=make('section',null,reviews,'fs-resource-spike');make('h4',a.label,flag);const bars=fsVisualBars(flag,'Armory usage',[['Yesterday',a.qty,'#fbbf24'],['Historical median',a.median,'#38bdf8']]);make('small',a.days+' evidenced comparison days',bars,'sx-caption');}
    if(!spikes.length)make('p','No qualifying usage spike, or insufficient comparable evidence. Use 7d or 30d.',reviews,'sx-caption');
    make('p','Review only: a war or planned activity may explain changes.',reviews,'sx-caption');

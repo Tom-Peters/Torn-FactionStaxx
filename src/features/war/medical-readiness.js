@@ -81,7 +81,7 @@ async function fsDetectMedicalBlood(live=()=>true){
  return fsMedicalBloodFromLogs(logs?.log,allowed);
 }
 function fsRenderPersonalMedical(host,live){
- const auth=session.token,box=make('section',null,host,'sx-card');
+ const auth=session.token,box=fsSurfaceCard(host,'section');
  make('h3','Your Torn medical profile',box);
  make('p','Share only your in-game blood type and Intravenous Therapy completion with authorised faction leadership. This is optional and can be removed here. No real-world medical information is requested.',box,'sx-caption');
  const blood=make('select',null,box),iv=make('select',null,box);blood.setAttribute('aria-label','In-game blood type');iv.setAttribute('aria-label','Intravenous Therapy completion');

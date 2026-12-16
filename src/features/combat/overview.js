@@ -1,5 +1,5 @@
 function fsIntelEstimateHistory(parent,data,range){
- const card=make('section',null,parent,'sx-card');make('h3','Estimated battle stat growth',card);
+ const card=fsSurfaceCard(parent,'section');make('h3','Estimated battle stat growth',card);
  const rows=(Array.isArray(data.scouterHistory)?data.scouterHistory:[]).filter(r=>Number.isFinite(r.at)&&Number.isFinite(r.value)&&r.value>0).sort((a,b)=>a.at-b.at);
  const latest=rows.at(-1),same=latest?rows.filter(r=>r.source===latest.source):[];
  if(!latest){make('p','No dated FFScouter estimates in this period yet. Daily history is collected automatically.',card,'sx-caption');return;}

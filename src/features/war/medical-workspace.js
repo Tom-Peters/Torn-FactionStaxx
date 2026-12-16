@@ -13,7 +13,7 @@ function fsRenderWarMedical(host,player,warId,live){
   if(!c.data){status.textContent=c.error||'Stock not yet verified. Open this panel and check the armoury.';return;}
   const {members,overview}=c.data,totals=fsSharedMedicalStock(overview),policy={...FS_MEDICAL_DEFAULTS,...overview?.policy};status.textContent=(totals?'CoreStaxx stock checked '+fsWarLocalTime(overview.at):'Waiting for verified CoreStaxx stock')+' \u00b7 '+c.error;
   const diagnostic=fsMedicalCollectionView(overview);
-  const health=make('section',null,output,'sx-card');make('h4','Shared stock collection',health);
+  const health=fsSurfaceCard(output,'section');make('h4','Shared stock collection',health);
   const labels={fresh:'Verified stock',partial:'Partial stock',stale:'Stock expired',invalid:'Invalid stock evidence',unavailable:'Stock unavailable',unsupported:'Older CoreStaxx response'};
   fsStatusIndicator(health,labels[diagnostic.state],diagnostic.state==='fresh'?'good':diagnostic.state==='unsupported'?'caption':'warn','strong');
   make('p',diagnostic.at===null?'Stock observation unknown':'Stock observed '+fsWarLocalTime(diagnostic.at),health,'sx-caption');
@@ -66,7 +66,7 @@ function fsRenderWarMedical(host,player,warId,live){
   }else{
    make('p','Shared supply forecast is not available yet; unknown stock is not treated as zero.',output,'sx-warn');
    for(const [name,k] of [['Xanax','xanax'],['Vicodin','vicodin']]){
-    const card=make('div',null,output,'sx-card');make('strong',name,card);const stock=totals?.[name],target=members?policy[k]*members.length:null;
+    const card=fsSurfaceCard(output);make('strong',name,card);const stock=totals?.[name],target=members?policy[k]*members.length:null;
     make('p',Number.isSafeInteger(stock)?stock+' in armoury'+(target===null?'':' \u00b7 base target '+target):'Stock unknown',card,'sx-caption');
    }
   }

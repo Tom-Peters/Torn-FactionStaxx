@@ -6,7 +6,7 @@ function fsCtLocationDirectory(rows,query='',category='all'){
  .sort((a,b)=>a.name.localeCompare(b.name));
 }
 function renderChristmasLocationDirectory(parent,active){
- const host=make('section',null,parent,'sx-card');host.classList.add('fs-ct-location-directory');
+ const host=fsSurfaceCard(parent,'section');host.classList.add('fs-ct-location-directory');
  make('strong','Historical location directory',host);
  make('p','Official map references only; source year not verified. None of these locations is confirmed for 2026. Search or use as a reference, then independently check Torn before entering a saved checkpoint.',host,'sx-caption');
  const search=fsInputControl(host,'search');search.maxLength=80;search.placeholder='Search name or coordinates';search.setAttribute('aria-label','Search historical locations');
@@ -16,7 +16,7 @@ function renderChristmasLocationDirectory(parent,active){
  function draw(){
   const rows=fsCtLocationDirectory(fsChristmasLocations,search.value,filter.value);
   results.replaceChildren();make('small',rows.length+' historical references | 0 verified for 2026',results,'sx-caption');
-  for(const row of rows){const line=make('div',null,results,'sx-card');make('strong',row.name,line);make('p',row.x+', '+row.y+' | Historical - unverified',line,'sx-caption');}
+  for(const row of rows){const line=fsSurfaceCard(results);make('strong',row.name,line);make('p',row.x+', '+row.y+' | Historical - unverified',line,'sx-caption');}
  }
  search.oninput=filter.onchange=()=>{if(active())draw();};draw();
 }
@@ -127,7 +127,7 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
   make('p','Showing '+Math.min(limit,view.rows.length)+' of '+view.rows.length+' matching references.',saved,'sx-caption');
   if(!view.rows.length)make('p','No references match these filters.',saved,'sx-caption');
   for(const {row,state} of view.rows.slice(0,limit)){
-   const line=make('div',null,saved,'sx-card');make('strong',row.map+' | '+row.name,line);
+   const line=fsSurfaceCard(saved);make('strong',row.map+' | '+row.name,line);
    make('p',row.x+', '+row.y+' | Y '+row.axis+' | '+row.category,line,'sx-caption');
    make('small','Unverified | '+row.observed+' | Source: '+row.source,line,'sx-caption');
    const reviewLabel=make('p',({unchecked:'Not personally checked',checked:'Personally checked (self-reported)',outdated:'Personal check outdated',mismatch:'Personal mismatch reported'})[state]+(row.review?' | '+row.review.day+' TCT':''),line,'sx-caption');

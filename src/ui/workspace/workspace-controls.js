@@ -19,18 +19,18 @@ function fsHeadingRow(parent,title,tag='strong',classes='sx-row'){
  const row=make('div',null,parent,classes);row.dataset.fsUiHeading='true';make(tag,title,row);return row;
 }
 // Shared legacy action container: no automatic tab or click semantics.
-function fsActionGroup(parent){return make('div',null,parent,'sx-tabs');}
+function fsActionGroup(parent){const group=make('div',null,parent,'sx-tabs');group.dataset.fsUiActionGroup='true';return group;}
 
 // Preserve existing action creation, handlers, visible glyph and accessible name.
 function fsActionButton(parent,label,action,{classes,ariaLabel,icon}={}){
- const control=button(label,parent,action,classes);
+ const control=button(label,parent,action,classes);control.dataset.fsUiAction='true';
  if(ariaLabel!==undefined)control.setAttribute('aria-label',ariaLabel);
  if(icon!==undefined)fsControlIcon(control,icon);
  return control;
 }
 // Compact touchscreen action uses the exact minimum height of migrated callers.
 function fsTouchButton(label,parent,action,classes){
- const control=button(label,parent,action,classes);control.style.minHeight='44px';return control;
+ const control=button(label,parent,action,classes);control.dataset.fsUiAction='true';control.style.minHeight='44px';return control;
 }
 // Caller owns the selected state and activation. No implicit clicks or toggling.
 function fsSetPressed(control,selected){control.setAttribute('aria-pressed',String(selected));}

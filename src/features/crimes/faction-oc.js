@@ -100,7 +100,7 @@ function renderOCIntel(parent,data,fresh){
    make('h4','Expiry warnings',body);
    const shown=risks.filter(c=>matches(c.name,c.level,c.crime,...c.reasons.map(r=>riskLabels[r])));
    for(const c of shown){
-    const card=make('section',null,body,'sx-card');
+    const card=fsSurfaceCard(body,'section');
     make('strong',c.name+' / Level '+c.level,card);
     make('p','Crime #'+c.crime+' / Expires '+when(c.expires),card,'sx-caption');
     for(const r of c.reasons)make('p',riskLabels[r]||'Review in Torn',card,'sx-warn');
@@ -111,7 +111,7 @@ function renderOCIntel(parent,data,fresh){
    make('h4','Role development priorities',body);
    const roleRows=roles.filter(r=>matches(r.name,r.level,r.role));
    for(const r of roleRows){
-    const card=make('section',null,body,'sx-card');
+    const card=fsSurfaceCard(body,'section');
     make('strong',r.name+' / Level '+r.level+' / '+r.role,card);
     if(r.open)make('p',r.open+' open / '+r.noEligible+' without eligible CPR / '+r.allocatedElsewhere+' allocated elsewhere / '+r.itemChecks+' item checks',card,r.noEligible?'sx-warn':'sx-caption');
     if(r.noEligible)make('p','Prioritise developing or collecting current CPR for this role. Do not join below 60%.',card,'sx-warn');

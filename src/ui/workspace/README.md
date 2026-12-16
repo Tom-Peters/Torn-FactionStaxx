@@ -75,3 +75,9 @@ No new styling, UI controls, request paths, permission changes or data inference
 `fsPaintTableSort` gives the roster, activity and strategic tables the same ascending/descending arrows and ARIA sort state, retaining their distinct caller-owned comparator and selection logic. `fsMarkTableControls` and the shared search class unify existing filter/search toolbars without attaching handlers or changing values. `fsMoreRows` accepts the caller's actual increment; contribution, completed wars and opponent history now use the correct 20/15-row step. Existing event journal pagination uses the shared touch layout.
 
 Shared heading rows are marked without changing their HTML tag, existing classes, order or event handlers. Neutral feature canvas and plain cards use the graphite palette and consistent spacing; nested neutral cards share the raised shade. Specialist layout rules retain priority, explicitly coloured or status-tagged cards are excluded, and native Torn is not styled.
+
+## Shared card and action construction (v0.7.189)
+
+`fsSurfaceCard` in `metric-cards.js` now constructs 92 ordinary neutral cards (div/section/article) with their original class and parent ownership. Specialist cards, interactive metric cards, native Torn UI, settings/Casino and isolated evidence renderers maintain their independent contracts. Neutral cards retain the graphite padding/borders from v0.7.188.
+
+`fsStrokeIcon` in `icons.js` is the shared decorative SVG creation path for navigation and controls, preserving existing path data, stroke weight, accessible label placement and icons' unknown-key no-op behavior. The action group and button helpers mark their existing native elements for the common responsive action spacing, 44px button minimum, 16px inline control icon, and right-aligned toolbar actions. Explicit tones, caller classes, handlers, state and specialist geometry remain unchanged.

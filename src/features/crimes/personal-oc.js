@@ -8,7 +8,7 @@ function renderPersonalOC(parent,data,player,fresh){
   body.replaceChildren();
   const now=Date.now()/1000,valid=Number.isFinite(data.asOf)&&now>=data.asOf&&now<data.validUntil;
   const status=valid?data.status:'stale',a=data.recommendation,c=data.current;
-  const card=make('section',null,body,'sx-card');
+  const card=fsSurfaceCard(body,'section');
   const headings={assigned:'Your current OC',recommended:'Your recommended OC','no-placement':'No suitable allocation','no-cpr':'Share your CPR',unavailable:'You are not currently available',unknown:'OC status needs checking',stale:'Refresh for current OC advice'};
   make('h3',headings[status]||'OC status unavailable',card);
   if(status==='assigned'&&c){
@@ -40,7 +40,7 @@ function renderPersonalOC(parent,data,player,fresh){
   }
   const p=data.progression;
   if(p&&p.days===30&&Number.isInteger(p.attempts)&&p.attempts>=0&&Number.isInteger(p.successful)&&p.successful>=0&&p.successful<=p.attempts){
-   const progress=make('section',null,body,'sx-card');
+   const progress=fsSurfaceCard(body,'section');
    make('h3','My OC progression',progress);
    const grid=make('div',null,progress,'fs-member-grid');
    memberTile(grid,'Recorded attempts',String(p.attempts),'#38bdf8');
@@ -62,7 +62,7 @@ function renderPersonalOC(parent,data,player,fresh){
   }else if(p===null)make('p','Personal OC history is temporarily unavailable. Current advice is unaffected.',body,'sx-caption');
   const money=data.profitability;
   if(money&&money.days===30&&Number.isInteger(money.attempts)&&Number.isInteger(money.known)&&money.known>=0&&money.known<=money.attempts){
-   const earnings=make('section',null,body,'sx-card');
+   const earnings=fsSurfaceCard(body,'section');
    make('h3','My OC profitability',earnings);
    const cash=fsPersonalOcMoney;
    const grid=make('div',null,earnings,'fs-member-grid');
@@ -86,7 +86,7 @@ function renderPersonalOC(parent,data,player,fresh){
   else make('p','OC profitability requires a server update.',body,'sx-caption');
   const dev=data.development;
   if(valid&&dev?.minimum===60&&Array.isArray(dev.targets)){
-   const section=make('section',null,body,'sx-card');make('h3','My OC development plan',section);
+   const section=fsSurfaceCard(body,'section');make('h3','My OC development plan',section);
    make('p','Faction needs first: improve the roles below while continuing your safe current allocation.',section,'sx-caption');
    const tips={
     muscle:'Train Strength and Defence in the gym.',enforcer:'Train Strength and Defence in the gym.',
@@ -105,7 +105,7 @@ function renderPersonalOC(parent,data,player,fresh){
    };
    const targets=dev.targets.filter(t=>typeof t.name==='string'&&typeof t.role==='string'&&Number.isInteger(t.level)&&t.level>=1&&t.level<=10&&(t.cpr===null||Number.isInteger(t.cpr)&&t.cpr>=0&&t.cpr<60)).slice(0,5);
    for(const t of targets){
-    const card=make('div',null,section,'sx-card'),row=make('div',null,card,'sx-row');
+    const card=fsSurfaceCard(section),row=make('div',null,card,'sx-row');
     make('strong',t.name+' / Level '+t.level+' / '+t.role,row);
     make('span',t.cpr===null?'CPR unknown':t.cpr+'% / 60%',row,'sx-warn');
     if(t.currentReview)make('p','Current role below guidance: review with OC leadership, do not leave automatically.',card,'sx-warn');

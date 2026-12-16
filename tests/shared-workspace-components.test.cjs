@@ -201,3 +201,26 @@ test('shared load-more uses actual page size and does not render or trigger acti
  more(host,42,20,fn,20);assert.equal(host.children[0].children[0].textContent,'Showing 20 of 42');assert.equal(host.children[0].children[1].textContent,'Show 20 more');
  more(host,42,40,fn,20);assert.equal(host.children[1].children[1].textContent,'Show 2 more');more(host,42,42,fn,20);assert.equal(host.children.length,2);assert.equal(clicked,0);host.children[0].children[1].onclick();assert.equal(clicked,1);
 });
+test('neutral surface factory preserves the original tag and class without assigning interaction or tone',()=>{
+ const surface=new Function('make',segment('fsSurfaceCard')+'\n;return fsSurfaceCard')(make),root=make('div');
+ for(const tag of ['div','section','article']){const c=surface(root,tag);assert.equal(c,root.children.at(-1));assert.equal(c.tag,tag);assert.equal(c.className,'sx-card');assert.equal(c.textContent,null);assert.equal(c.onclick,undefined);assert.deepEqual(c.dataset,{});}
+ assert.equal(surface(root).tag,'div');
+});
+test('shared stroke icon factory preserves exact accessible decorative SVG properties and stroke weights',()=>{
+ const doc={createElementNS(ns,tag){return {...make(tag),ns,append(n){this.children.push(n);}};}};
+ const render=new Function('document',segment('fsStrokeIcon')+'\n;return fsStrokeIcon')(doc);
+ for(const [cls,weight] of [['fs-nav-icon','1.7'],['fs-control-icon','1.8']]){
+  const icon=render('M4 4v16',cls,weight),line=icon.children[0];
+  assert.equal(icon.ns,'http://www.w3.org/2000/svg');assert.equal(icon.tag,'svg');assert.deepEqual(icon.attrs,{viewBox:'0 0 24 24','aria-hidden':'true',class:cls});
+  assert.equal(line.tag,'path');assert.deepEqual(line.attrs,{d:'M4 4v16',fill:'none',stroke:'currentColor','stroke-width':weight,'stroke-linecap':'round','stroke-linejoin':'round'});
+ }
+});
+test('shared action markers retain the original callback and class',()=>{
+ const group=new Function('make',segment('fsActionGroup')+'\n;return fsActionGroup')(make),action=new Function('button','fsControlIcon',segment('fsActionButton')+'\n;return fsActionButton')(button,()=>{});
+ const root=make('div'),row=group(root);assert.equal(row.dataset.fsUiActionGroup,'true');assert.equal(row.className,'sx-tabs');
+ const fn=()=>42,b=action(row,'Retry',fn,{classes:'sx-primary'});assert.equal(b.dataset.fsUiAction,'true');assert.equal(b.className,'sx-primary');assert.equal(b.onclick,fn);
+});
+test('production ordinary surfaces use shared construction and both decorative icon paths reuse the stroke factory',()=>{
+ assert.equal((src.match(/\bfsSurfaceCard\(/g)||[]).length,93);
+ assert.equal((src.match(/\bfsStrokeIcon\(/g)||[]).length,3);
+});

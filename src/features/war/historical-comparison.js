@@ -54,7 +54,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
    return Number(finite(y))-Number(finite(x))||(finite(x)&&finite(y)?y-x:0)||a.name.localeCompare(b.name);
   });
   function showMember(p,warId=null){
-   selected={id:p.id,warId};remember();detail.replaceChildren();const card=make('section',null,detail,'sx-card');
+   selected={id:p.id,warId};remember();detail.replaceChildren();const card=fsSurfaceCard(detail,'section');
    const top=fsHeadingRow(card,p.name+' \u2014 war history','h4','fs-history-detail-head');button('Close',top,()=>{selected=null;remember();detail.replaceChildren()});const hdr=make('div',null,card,'sx-row');make('span',num(p.stats.active.value)+' / '+p.stats.active.known+' official attack observations; '+p.byWar.size+' roster observations',hdr,'sx-caption');make('p','Official score coverage '+p.stats.officialScore.known+'/'+p.byWar.size+' | Net coverage '+p.stats.net.known+'/'+p.byWar.size,card,'sx-caption');
    make('p',num(p.stats.negative.value)+' negative wars / '+p.stats.net.known+' with known net; '+num(p.stats.concededWars.value)+' wars with traced conceded points.',card,'sx-caption');
    const g=make('div',null,card,'sx-grid');for(const [l,k] of [['Attacks / war','hitsPerWar'],['Score / war','scorePerWar'],['Attacks / 24h','hitsPerDay'],['Score / 24h','scorePerDay'],['Given / known war','givenPerWar'],['Net / known war','netPerWar']])fsMetricCard(g,l,num(p.stats[k].value),{labelTag:'small'});

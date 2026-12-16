@@ -11,13 +11,13 @@ function renderCompletedWarArchive(parent,auth,fresh,auto=false){
  function draw(){
   content.replaceChildren();if(!report)return;
   const a=report,r=a.report,official=a.finalScore;
-  const title=make('div',null,content,'sx-card');make('h3',a.opponentName||'Faction #'+a.opponent,title);
+  const title=fsSurfaceCard(content);make('h3',a.opponentName||'Faction #'+a.opponent,title);
   make('p','Ranked war #'+a.warId+' | Started '+time(a.start)+' | '+(a.end?'Ended '+time(a.end):'Exact finish unknown; last verified active '+time(a.cutoff)),title,'sx-caption');
   make('p','End evidence: '+a.endEvidence+' | Observed closed '+time(a.closedAt),title,'sx-caption');
   const final=official||a.lastScore;
   fsVisualBars(title,official?'Final official score':'Last observed score (not final)',[['Our faction',final?.ours,'#38bdf8'],['Opposition',final?.theirs,'#f87171']],n);
   if(!official)make('p','Result not verified; the last observed score is not a final result.',title,'sx-caption');
-  if(a.officialReport){const o=make('section',null,content,'sx-card');make('h4','Official ranked war member scores',o);const table=fsWorkspaceTable(mobileTableWrap(o,'Official member scores'),'fs-roster-table');const h=fsTableHead(table);for(const label of ['Member','Attacks','Score'])make('th',label,h);const body=make('tbody',null,table);for(const p of a.officialReport.members||[]){const tr=make('tr',null,body);link(p.name||String(p.id),'profiles.php?XID='+p.id,make('td',null,tr));make('td',n(p.attacks),tr);make('td',n(p.score),tr);}make('p','Official score does not identify points conceded by each member.',o,'sx-caption');}
+  if(a.officialReport){const o=fsSurfaceCard(content,'section');make('h4','Official ranked war member scores',o);const table=fsWorkspaceTable(mobileTableWrap(o,'Official member scores'),'fs-roster-table');const h=fsTableHead(table);for(const label of ['Member','Attacks','Score'])make('th',label,h);const body=make('tbody',null,table);for(const p of a.officialReport.members||[]){const tr=make('tr',null,body);link(p.name||String(p.id),'profiles.php?XID='+p.id,make('td',null,tr));make('td',n(p.attacks),tr);make('td',n(p.score),tr);}make('p','Official score does not identify points conceded by each member.',o,'sx-caption');}
   if(!r){make('p','Combat report pending or unavailable. Official scores are still available.',content,'sx-caption');return;}
   const c=r.contribution,s=c.summary;
   const summary=make('div',null,content,'sx-grid');
@@ -26,7 +26,7 @@ function renderCompletedWarArchive(parent,auth,fresh,auto=false){
   fsVisualBars(content,'Traced combat respect',[['Earned',c.trace?.earned,'#4ade80'],['Conceded',c.trace?.conceded,'#f87171']],n);
   make('small','Traced respect is distinct from the official faction score.',content,'sx-caption');
   make('p','Captured interval: '+time(c.coverage?.earliest)+' to '+time(c.coverage?.latest)+' | Generated '+time(r.generatedAt),content,'sx-caption');
-  const lessons=make('div',null,content,'sx-card');make('h4','Priorities for the next war',lessons);
+  const lessons=fsSurfaceCard(content);make('h4','Priorities for the next war',lessons);
   const findings=make('ul',null,lessons,'fs-decision-list fs-decision-warnings');for(const p of r.lessons)make('li',p,findings);
   if(!r.lessons.length)make('p','No specific evidence gap flagged by the current rules. Review individual results.',lessons,'sx-caption');
   const sk=fsDetailPanel(content,'Black Skull contribution and retained assignments','sx-card');

@@ -5,7 +5,7 @@ function renderApiHealth(parent,auth,valid){
  const live=()=>card.isConnected&&valid()&&session?.token===auth&&session.expires>Date.now()&&permitted();
  const status=fsStatusNotice(card,'Open to check request usage and provider cooldowns.');
  const actions=make('div',null,card,'sx-row'),refresh=button('Refresh API health',actions,()=>void load(true));
- const local=make('div',null,card,'sx-card'),output=make('div',null,card);let last=0,busy=false,report=null;
+ const local=fsSurfaceCard(card),output=make('div',null,card);let last=0,busy=false,report=null;
  const number=v=>Number.isSafeInteger(v)&&v>=0?v.toLocaleString('en-GB'):'\u2014';
  const cooldown=until=>Number.isFinite(until)&&until>Date.now()?warTime(until):'None recorded';
  function paintLocal(){
@@ -18,9 +18,9 @@ function renderApiHealth(parent,auth,valid){
   make('p','Torn cooldown: '+cooldown(Math.max(fsTornCooldownUntil(),staxxTornUntil()))+' \u00b7 FFScouter: '+(scope?cooldown(ff):'Unavailable'),local,'sx-caption');
  }
  function paint(){
-  if(!live())return;paintLocal();const reuse=make('div',null,local,'sx-card');fsPaintApiMetrics(reuse);output.replaceChildren();if(!report)return;
+  if(!live())return;paintLocal();const reuse=fsSurfaceCard(local);fsPaintApiMetrics(reuse);output.replaceChildren();if(!report)return;
   if(report.sharedBudgetEnabled===true){
-   const b=report.sharedBudget,c=make('section',null,output,'sx-card');
+   const b=report.sharedBudget,c=fsSurfaceCard(output,'section');
    make('h4','Shared server collector budget',c);
    if(b&&Number.isSafeInteger(b.used)&&Number.isSafeInteger(b.totalLimit)&&b.totalLimit>0){
     fsVisualBars(c,'Reserved requests / rolling minute',[['Used',b.used,'#38bdf8']],String,b.totalLimit);
@@ -33,7 +33,7 @@ function renderApiHealth(parent,auth,valid){
   make('h4','CoreStaxx observed traffic',output);make('p','Worker isolate / instrumented transport only \u00b7 '+(observed===null?'window unavailable':observed+' minutes observed')+' \u00b7 not account-wide totals.',output,'sx-caption');
   const grid=make('div',null,output,'sx-grid');
   for(const [id,label] of [['torn','Torn API'],['ffscouter','FFScouter']]){
-   const p=u?.providers?.[id],c=make('section',null,grid,'sx-card');make('h4',label,c);
+   const p=u?.providers?.[id],c=fsSurfaceCard(grid,'section');make('h4',label,c);
    const saved=Number.isSafeInteger(p?.cacheHits)&&Number.isSafeInteger(p?.deduplicated)?p.cacheHits+p.deduplicated:null;
    const metrics=[['Requests (observed window)',p?.attempted],['Current minute (partial)',p?.currentMinuteAttempts],['Previous minute',p?.previousMinuteAttempts],['Cache hits',p?.cacheHits],['Joined requests',p?.deduplicated],['Provider limited',p?.providerLimited],['Local blocks',p?.locallyThrottled],['Failed',p?.failed]];
    for(const [name,value] of metrics){const row=make('div',null,c,'sx-row');make('span',name,row,'sx-caption');const n=make('strong',number(value),row);if((name==='Provider limited'||name==='Failed')&&value>0)n.style.color='#fbbf24';}
@@ -42,7 +42,7 @@ function renderApiHealth(parent,auth,valid){
   }
   const scouter=fsScouterCollectionView(report.overview?.ffscouter?.collection);
   {
-   const c=make('section',null,output,'sx-card');make('h4','Shared FFScouter collection',c);
+   const c=fsSurfaceCard(output,'section');make('h4','Shared FFScouter collection',c);
    make('p','Last collection attempt only. Not live roster coverage or measured API savings.',c,'sx-caption');
    if(scouter.status!=='available')make('p',scouter.status==='unsupported'?'Collection diagnostics not supplied by this CoreStaxx version.':scouter.status==='disabled'?'Shared estimate collector disabled.':'Collection diagnostics unavailable.',c,'sx-caption');
    else for(const r of scouter.rows){
@@ -55,7 +55,7 @@ function renderApiHealth(parent,auth,valid){
    }
   }
   if(report.feedUsage?.rows){
-   const c=make('section',null,output,'sx-card');make('h4','Unified feeds / response times',c);
+   const c=fsSurfaceCard(output,'section');make('h4','Unified feeds / response times',c);
    make('p','Last 60 minutes observed in this Worker isolate; not a fleet-wide baseline.',c,'sx-caption');
    for(const [id,label] of [['live','Live'],['operational','Operational'],['background','Background'],['legacyRoster','Individual roster / telemetry'],['legacyCombat','Individual combat'],['legacyContribution','Individual contribution']]){
     const p=report.feedUsage.rows[id],row=make('div',null,c,'sx-row');
@@ -64,7 +64,7 @@ function renderApiHealth(parent,auth,valid){
    }
   }
   if(report.feedFreshness){
-   const c=make('section',null,output,'sx-card');make('h4','Central data freshness',c);
+   const c=fsSurfaceCard(output,'section');make('h4','Central data freshness',c);
    const now=Date.now();
    for(const [id,label] of [['roster','Live roster'],['chain','Chain'],['score','Ranked score'],['combatTail','Recent combat collection'],['medical','Medical stock'],['armoury','Pan armoury'],['oc','Organised crimes'],['estimates','Friendly stat estimates']]){
     const p=report.feedFreshness[id],age=Number.isSafeInteger(p?.at)&&p.at>0&&p.at<=now?now-p.at:null;

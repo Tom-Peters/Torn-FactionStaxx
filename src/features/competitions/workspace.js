@@ -80,7 +80,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  }
  function completionCard(parent,competition){
   if(!canManage)return;
-  const host=make('div',null,parent,'sx-card');
+  const host=fsSurfaceCard(parent);
   const controls=fsActionGroup(host);
   const result=make('div',null,host);
   const notice=fsStatusNotice(host,'');
@@ -122,7 +122,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
      const waiting=Array.isArray(diagnostics?.members)?diagnostics.members:[];
      if(diagnostics&&Array.isArray(diagnostics.blockers)){
       const labels={'cutoff-roster-unverified':'Finish roster evidence is missing. Retry verification to recover matching saved roster observations.','phase-gap':'A gap in the verified competition phase prevents settlement.','war-end-unverified':'The exact war finish has not been verified.','no-eligible-members':'No eligible participants have a scoring window.','member-evidence-incomplete':waiting.length+' member(s) still require complete scoring evidence.'};
-      const panel=make('div',null,result,'sx-card');make('h4','What is blocking completion?',panel);
+      const panel=fsSurfaceCard(result);make('h4','What is blocking completion?',panel);
       if(Number.isFinite(diagnostics.percent))make('strong',fmt(diagnostics.verified)+' of '+fmt(diagnostics.eligible)+' members verified ('+diagnostics.percent.toFixed(1)+'%)',panel);
       for(const reason of diagnostics.blockers)make('p',labels[reason]||'Additional server verification required.',panel,'sx-warn');
       if(!diagnostics.blockers.length)make('p','All evidence checks passed. Awaiting server finalisation.',panel,'sx-good');
@@ -130,7 +130,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
      const pending=new Map((report.capturedPending||[]).map(e=>[e.id,e.score]));
      if(report.phaseGap||report.closeReason==='war-ended-unverified')make('p','War timing evidence is incomplete. The server must verify the scoring cutoff.',result,'sx-warn');
      for(const entry of report.unranked||[]){
-      const row=make('div',null,result,'sx-card'),line=make('div',null,row,'sx-row');fsUiMemberLink(line,entry.id,entry.name,fresh);make('span',pending.has(entry.id)?scoreName(pending.get(entry.id))+' captured': 'No verified score',line,'sx-caption');
+      const row=fsSurfaceCard(result),line=make('div',null,row,'sx-row');fsUiMemberLink(line,entry.id,entry.name,fresh);make('span',pending.has(entry.id)?scoreName(pending.get(entry.id))+' captured': 'No verified score',line,'sx-caption');
       const v=entry.verification;
       if(entry.reason==='baseline-unavailable')make('p','Required training baseline unavailable.',row,'sx-warn');
       else if(v&&Number.isFinite(v.requiredMs)&&v.requiredMs>0&&Number.isFinite(v.verifiedMs)){
@@ -205,7 +205,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    if(partial.has(me.id))make('p','Your score may change as more logs arrive. Final prizes require complete evidence.',out,'sx-caption');
    if(standings?.mine?.reason)make('p',standings.mine.reason==='baseline-unavailable'?'Your handicap baseline is unavailable.':fsWarCompetitionMetric(current.metric)?'Your ranked attack coverage is awaiting verification.':'Your gym activity is awaiting verification.',out,'sx-caption');
    if(current.metric==='gym_energy'&&!entryBlocked&&(!standings?.mine?.rank||partial.has(me.id))){
-    const diag=make('section',null,out,'sx-card'),health=verified?.gymSyncHealth,sharing=gymConsentFor(me.id);
+    const diag=fsSurfaceCard(out,'section'),health=verified?.gymSyncHealth,sharing=gymConsentFor(me.id);
     make('strong','Gym score synchronisation',diag);
     const descriptions={disabled:'Server gym collection is disabled.',permission_disabled:'Your faction role does not permit gym-log collection.',not_attempted:'No gym-log sync has been recorded.',key_restricted:'Your Torn API key cannot read the required gym logs.',selection_denied:'Torn denied access to gym logs.',rate_limited:'Torn API rate limit reached; retry after cooldown.',timeout:'The last Torn request timed out.',request_failed:'The last gym-log request failed.',captured:'Gym logs captured; standings may need the next collector update.',history_pending:'Recent gym logs captured; older pages are still being checked.',pagination_blocked:'Torn log pagination blocked complete coverage.',partial:'Some logs or history are incomplete.'};
     make('p',!sharing?'Gym-log sharing is off. It is separate from general activity sharing.':descriptions[health?.status]||'Gym sync status not yet available from the server.',diag,'sx-caption');
@@ -220,7 +220,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     sync.disabled=sharing&&(verified?.collectionEnabled===false||!verified?.permissions?.includes('stats_sync')||!verified?.permissions?.includes('personal'));
    }
    make('h3','Leaderboard',out);
-   if(current.awaitingResults&&standings?.capturedPending?.length){const pending=make('section',null,out,'sx-card');make('strong','Captured scores \u2014 verification pending',pending);make('p','Not final rankings or prize allocations.',pending,'sx-caption');for(const e of standings.capturedPending){const line=fsHeadingRow(pending,e.name);make('span',scoreName(e.score),line);}}
+   if(current.awaitingResults&&standings?.capturedPending?.length){const pending=fsSurfaceCard(out,'section');make('strong','Captured scores \u2014 verification pending',pending);make('p','Not final rankings or prize allocations.',pending,'sx-caption');for(const e of standings.capturedPending){const line=fsHeadingRow(pending,e.name);make('span',scoreName(e.score),line);}}
    if(!standings?.rankings?.length){if(!standings?.capturedPending?.length)emptyState(out,'Awaiting verified evidence',competitionLaneName(current)==='Ranked-war competition'?'Scores will appear when ranked-war combat evidence is collected. Missing evidence does not count as zero.':'Captured energy will appear after member gym log synchronisation. Missing logs do not count as zero.');}
    else{
     if(current.awaitingResults)make('p','Verified scores only - positions may change as more logs arrive.',out,'sx-warn');
@@ -269,7 +269,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  function drawCreate(out){
   if(warOnly){const issue=fsWarCompetitionCreateIssue(data,verified?.war?.warId);if(issue){emptyState(out,'War competition not ready',issue);button('Recheck war verification',out,()=>options.onReload?.(),'sx-primary');return;}}
   if(!warOnly&&fsSeasonalContext().phase!=='off-season'&&!warWorkspaceActive())renderChristmasCompetitionPlanner(out,me,fresh,canManage);
-  const card=make('div',null,out,'sx-card');const heading=make('h3',warOnly?'Create War Competition':'Schedule a competition',card);
+  const card=fsSurfaceCard(out);const heading=make('h3',warOnly?'Create War Competition':'Schedule a competition',card);
   make('p',warOnly?'Only attacks in the current ranked war count. Gym and regular competitions are managed separately.':'Choose the challenge separately from how scores are calculated. Training challenges pause when ranked war is matched.',card,'sx-caption');
   const field=(label,type,value)=>{const l=make('label',label,card,'sx-field'),n=make('input',null,l);n.type=type;n.value=value;return n;};
   const kind=caseSelect(card,'Competition type',warOnly?[['practice','Practice - no cash prizes'],['regular','War competition with prizes']]:[['practice','Practice - no cash prizes'],['regular','Regular competition']],'practice');
@@ -308,7 +308,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   let requestId=null,previewRevision=0;
   const notice=fsStatusNotice(card,'');
   const actions=fsActionGroup(card);
-  const previewOutput=make('div',null,card,'sx-card');previewOutput.hidden=true;previewOutput.setAttribute('role','status');
+  const previewOutput=fsSurfaceCard(card);previewOutput.hidden=true;previewOutput.setAttribute('role','status');
   const draft=()=>{
    if(!requestId)requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
    if(warOnly&&!fsWarCompetitionMetric(metric.value))throw Error('Only ranked-war competitions can be created in war mode.');
@@ -357,7 +357,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  function drawQueue(out){
   make('h3','Scheduled competitions',out);
   if(!queue.length)emptyState(out,'Queue empty','Create a competition to schedule it.');
-  for(const c of queue){const card=make('div',null,out,'sx-card');make('strong',c.title,card);make('p',stamp(c.startAt)+' / '+competitionDuration(c.durationMs)+' / '+competitionChallengeName(c.metric)+' / '+modeName(c.mode,c.metric),card,'sx-caption');competitionPrizeBreakdown(card,c);
+  for(const c of queue){const card=fsSurfaceCard(out);make('strong',c.title,card);make('p',stamp(c.startAt)+' / '+competitionDuration(c.durationMs)+' / '+competitionChallengeName(c.metric)+' / '+modeName(c.mode,c.metric),card,'sx-caption');competitionPrizeBreakdown(card,c);
    const b=button('Cancel scheduled competition',card,()=>{if(fresh()&&confirm('Cancel '+c.title+'?'))void save({type:'cancel',id:c.id,expectedRevision:c.revision},b);});}
  }
  function drawPrizes(out){
@@ -366,7 +366,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   featureCard(out,'Outstanding total (listed)',competitionMoney(pending.reduce((a,b)=>a+b.prize,0)));
   make('p','Send money in Torn separately. Mark paid only after confirming the transfer.',out,'sx-caption');
   if(!pending.length)emptyState(out,'No outstanding prizes','Verified prize obligations will appear here.');
-  for(const p of pending){const card=make('div',null,out,'sx-card');make('strong',p.title+(p.rank===null?' / History erased':' / #'+p.rank),card);link('Player '+p.player,'profiles.php?XID='+p.player,card);make('p',competitionMoney(p.prize),card);
+  for(const p of pending){const card=fsSurfaceCard(out);make('strong',p.title+(p.rank===null?' / History erased':' / #'+p.rank),card);link('Player '+p.player,'profiles.php?XID='+p.player,card);make('p',competitionMoney(p.prize),card);
    const b=button('Mark paid',card,()=>{if(fresh()&&confirm('Confirm '+competitionMoney(p.prize)+' already paid to player '+p.player+'?'))void save({type:'mark_paid',id:p.competition,player:p.player},b);},'sx-primary');}
  }
  function drawDelivery(out){
@@ -380,15 +380,15 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     make('p','Posts a verified-evidence snapshot, not live Torn API scores. 2-minute shared cooldown; older manual posts are replaced.',out,'sx-caption');
    }
    const items=(Array.isArray(data.outstandingItems)?data.outstandingItems:[]).filter(p=>competitionIds.has(p.competition));
-   if(items.length){make('h3','Outstanding war item prizes',out);for(const p of items){const card=make('div',null,out,'sx-card');make('strong',p.title,card);link('Player '+p.player,'profiles.php?XID='+p.player,card);make('p',competitionItemText(p.items),card);const b=button('Mark items sent',card,()=>{if(fresh()&&confirm('Confirm items sent to player '+p.player+'?'))void save({type:'mark_item_paid',id:p.competition,player:p.player},b);},'sx-primary');}}
+   if(items.length){make('h3','Outstanding war item prizes',out);for(const p of items){const card=fsSurfaceCard(out);make('strong',p.title,card);link('Player '+p.player,'profiles.php?XID='+p.player,card);make('p',competitionItemText(p.items),card);const b=button('Mark items sent',card,()=>{if(fresh()&&confirm('Confirm items sent to player '+p.player+'?'))void save({type:'mark_item_paid',id:p.competition,player:p.player},b);},'sx-primary');}}
    const issues=(Array.isArray(data.deliveryIssues)?data.deliveryIssues:[]).filter(i=>competitionIds.has(i.competition));
    make('h3','War competition delivery review',out);
    if(!issues.length)emptyState(out,'No unresolved bot deliveries','Uncertain sends are not retried automatically.');
-   for(const issue of issues){const card=make('div',null,out,'sx-card');make('strong',issue.title,card);make('p',issue.eventKey+' / '+issue.state+' / '+stamp(issue.updatedAt),card,'sx-caption');const actions=fsActionGroup(card);for(const [decision,label,question] of [['retry','Retry','I checked Discord and confirmed this message was not posted. Retry?'],['skip','Skip','Close this delivery without sending another message?']]){const b=button(label,actions,()=>{if(fresh()&&confirm(question))void save({type:'resolve_delivery',id:issue.competition,eventKey:issue.eventKey,decision,confirmed:true,expectedUpdatedAt:issue.updatedAt},b);});}}
+   for(const issue of issues){const card=fsSurfaceCard(out);make('strong',issue.title,card);make('p',issue.eventKey+' / '+issue.state+' / '+stamp(issue.updatedAt),card,'sx-caption');const actions=fsActionGroup(card);for(const [decision,label,question] of [['retry','Retry','I checked Discord and confirmed this message was not posted. Retry?'],['skip','Skip','Close this delivery without sending another message?']]){const b=button(label,actions,()=>{if(fresh()&&confirm(question))void save({type:'resolve_delivery',id:issue.competition,eventKey:issue.eventKey,decision,confirmed:true,expectedUpdatedAt:issue.updatedAt},b);});}}
    return;
   }
   const launch=data.launch;
-  const setup=make('div',null,out,'sx-card');make('h3','Competition launch controls',setup);
+  const setup=fsSurfaceCard(out);make('h3','Competition launch controls',setup);
   if(!launch)make('p','Launch configuration is not reported by this Worker version.',setup,'sx-warn');
   else{
    for(const [key,label] of [['lifecycle','Automatic lifecycle'],['scoring','Verified scoring'],['collection','Gym evidence collection'],['settlement','Automatic settlement'],['discord','Discord announcements'],['destinationConfigured','Separate Discord destination']]){
@@ -399,13 +399,13 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    make('p','Configuration status only: Discord verifies the actual destination before publishing. Settings are managed in Cloudflare; no credentials or channel IDs are displayed here.',setup,'sx-caption');
   }
   const itemPending=Array.isArray(data.outstandingItems)?data.outstandingItems:[];
-  if(data.itemPrizesEnabled===true){make('h3','Outstanding item prizes',out);if(!itemPending.length)make('p','No outstanding item prizes.',out,'sx-caption');for(const p of itemPending){const card=make('div',null,out,'sx-card');make('strong',p.title+(p.rank===null?' / History erased':' / #'+p.rank),card);link('Player '+p.player,'profiles.php?XID='+p.player,card);make('p',competitionItemText(p.items),card);const b=button('Mark items sent',card,()=>{if(fresh()&&confirm('Confirm '+competitionItemText(p.items)+' already sent to player '+p.player+' in Torn?'))void save({type:'mark_item_paid',id:p.competition,player:p.player},b);},'sx-primary');}}
+  if(data.itemPrizesEnabled===true){make('h3','Outstanding item prizes',out);if(!itemPending.length)make('p','No outstanding item prizes.',out,'sx-caption');for(const p of itemPending){const card=fsSurfaceCard(out);make('strong',p.title+(p.rank===null?' / History erased':' / #'+p.rank),card);link('Player '+p.player,'profiles.php?XID='+p.player,card);make('p',competitionItemText(p.items),card);const b=button('Mark items sent',card,()=>{if(fresh()&&confirm('Confirm '+competitionItemText(p.items)+' already sent to player '+p.player+' in Torn?'))void save({type:'mark_item_paid',id:p.competition,player:p.player},b);},'sx-primary');}}
   make('h3','Discord delivery review',out);
   const issues=Array.isArray(data.deliveryIssues)?data.deliveryIssues:[];
   make('p','Check the configured Discord channel before retrying. An uncertain request may already have posted.',out,'sx-caption');
   if(!issues.length)emptyState(out,'No unresolved announcement deliveries','Rate limits are retried automatically; uncertain sends are not.');
   for(const issue of issues){
-   const card=make('div',null,out,'sx-card');make('strong',issue.title,card);make('p',issue.eventKey+' / '+issue.state+' / '+stamp(issue.updatedAt),card,'sx-caption');
+   const card=fsSurfaceCard(out);make('strong',issue.title,card);make('p',issue.eventKey+' / '+issue.state+' / '+stamp(issue.updatedAt),card,'sx-caption');
    const actions=fsActionGroup(card);
    for(const [decision,label,question] of [['retry','Retry','I checked Discord and confirmed this message was not posted. Retry?'],['skip','Skip','Close this delivery without sending another message?']]){
     const b=button(label,actions,()=>{if(fresh()&&confirm(question))void save({type:'resolve_delivery',id:issue.competition,eventKey:issue.eventKey,decision,confirmed:true,expectedUpdatedAt:issue.updatedAt},b);});
@@ -419,7 +419,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   if(pendingHistory.length){
    make('h3','Scoring complete \u2014 verification pending',out);
    for(const c of pendingHistory){
-    const card=make('section',null,out,'sx-card');card.dataset.fsArchiveName=c.title;make('strong',c.title,card);make('p',c.finishedAt?'Scoring closed '+stamp(c.finishedAt):'Scoring closed; exact finish unavailable',card,'sx-caption');
+    const card=fsSurfaceCard(out,'section');card.dataset.fsArchiveName=c.title;make('strong',c.title,card);make('p',c.finishedAt?'Scoring closed '+stamp(c.finishedAt):'Scoring closed; exact finish unavailable',card,'sx-caption');
     if(c.closeReason==='war-ended-unverified')make('p','War ended; exact finish time is awaiting evidence.',card,'sx-warn');
     const snapshot=competitionStandingsFor(data,c.id),mine=snapshot?.capturedPending?.find(e=>e.id===me.id)||snapshot?.rankings?.find(e=>e.id===me.id);
     if(Number.isFinite(mine?.score))make('p','Your captured score: '+scoreName(mine.score),card,'sx-caption');
