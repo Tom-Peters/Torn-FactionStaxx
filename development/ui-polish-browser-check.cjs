@@ -121,6 +121,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await choose('Appearance & display');
     assert.equal(await settings.getByRole('heading',{name:'Torn API key',exact:true}).isVisible(),false);
     await choose('Privacy & data sharing');
+    assert.equal(await settings.getByRole('button',{name:'Open Russian Roulette history'}).count(),0,'Unapproved Casino remains invisible');
     assert.equal(await display.isVisible(),false);
     assert.equal(await settings.getByRole('heading',{name:'Data sharing',exact:true}).isVisible(),false);
     assert.equal(await settings.getByRole('heading',{name:'Organised crime CPR',exact:true}).isVisible(),true);

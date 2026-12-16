@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.153
+// @version      0.7.154
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -172,7 +172,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.153';
+const fsVersion='0.7.154';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 // BEGIN CORE INTEGRATION ENGINE RUNTIME
@@ -3148,12 +3148,380 @@ function createRrImportTransport({enabled=false,readState,readKey,send,now=Date.
  return Object.freeze({importRange,invalidate(){epoch++;},dispose(){closed=true;epoch++;}});
 }
 return createRrImportTransport;})();
+ const createRrPilotController=(()=>{
+function createRrPilotController({enabled=false,privacyEnabled=false,authority,request,send,readKey,make,toolbar,metricCard,setWorkspaceState,
+ now=Date.now,elapsedNow=()=>performance.now(),scheduleExpiry,cancelExpiry}={}){
+ if(![authority?.readState,authority?.subscribe,request,send,readKey,make,toolbar,metricCard,setWorkspaceState,now,elapsedNow,scheduleExpiry,cancelExpiry].every(f=>typeof f==='function'))
+  throw Error('Invalid RR pilot dependencies');
+ const integer=n=>Number.isSafeInteger(n)&&n>=0;
+ const result=(status,record=null)=>Object.freeze({status,record});
+ let active=null,closed=false,importPending=null;
+ function readBase(){
+  try{
+   const s=authority.readState(),id=s?.identity?.id,t=s?.session,w=now(),e=elapsedNow();
+   if(closed||!integer(id)||id===0||id>9999999999||s.identity.member!==true||s.verified?.id!==id||
+    s.foreground!==true||s.connectionConsent!==true||t?.id!==id||typeof t.token!=='string'||!/^[a-f0-9]{64}$/.test(t.token)||
+    ![t.expires,s.connectionEpoch,s.admissionEpoch,s.consentEpoch,w].every(integer)||t.expires<=w||!Number.isFinite(e)||e<0)return null;
+   const personal=Array.isArray(s.verified.permissions)&&s.verified.permissions.includes('personal');
+   const normal=enabled===true&&s.casinoEnabled===true&&personal,privacy=privacyEnabled===true&&s.privacyTransportEnabled===true;
+   if(!normal&&!privacy)return null;
+   const key=JSON.stringify([id,t.token,t.expires,s.connectionEpoch,s.admissionEpoch,s.consentEpoch,normal,privacy]);
+   // Do not propagate caller-supplied historyConsent, generation or grant.
+   const state={casinoEnabled:normal,privacyTransportEnabled:privacy,foreground:true,connectionConsent:true,
+    identity:{id,member:true},verified:{id,permissions:personal?['personal']:[]},session:{id,token:t.token,expires:t.expires},
+    connectionEpoch:s.connectionEpoch,admissionEpoch:s.admissionEpoch,consentEpoch:s.consentEpoch};
+   return {key,state,w,e};
+  }catch{return null;}
+ }
+ function retirePrivate(s){
+  s.privateRevision++;s.importer?.invalidate();
+  if(!s.workspace)return true;
+  try{if(s.workspace.close().status!=='CLOSED')return false;s.workspace=null;return true;}catch{return false;}
+ }
+ function retire(s){
+  if(!s)return true;
+  s.closed=true;s.importer?.dispose();
+  let clean=retirePrivate(s);
+  try{if(s.admission&&!s.admission.dispose())clean=false;}catch{clean=false;}
+  if(s.stop){try{s.stop();s.stop=null;}catch{clean=false;}}
+  if(clean&&active===s)active=null;
+  return clean;
+ }
+ function open(host,onImportIdle=()=>{}){
+  if(typeof onImportIdle!=='function')return result('UNAVAILABLE');
+  if(closed||(enabled!==true&&privacyEnabled!==true)||!retire(active)||!host||typeof host.appendChild!=='function')return result('UNAVAILABLE');
+  const initial=readBase();if(!initial)return result('UNAVAILABLE');
+  const s={closed:false,key:initial.key,lastW:initial.w,lastE:initial.e,stop:null,workspace:null,importer:null,admission:null,privateRevision:0,busy:false,withdrawBusy:false,onImportIdle};
+  active=s;
+  function base(){
+   if(active!==s||s.closed)return null;
+   const b=readBase();
+   if(!b||b.key!==s.key||b.w<s.lastW||b.e<s.lastE){retire(s);return null;}
+   s.lastW=b.w;s.lastE=b.e;return b.state;
+  }
+  function privateState(){
+   const b=base();if(!b||!s.admission)return {};
+   const a=s.admission.model();
+   if(s.closed)return {};
+   return {...b,historyConsent:a.historyConsent===true,historyGeneration:a.historyGeneration,casinoGrant:a.casinoGrant};
+  }
+  try{
+   s.admission=createCasinoHistoryAdmission({enabled,privacyEnabled,readState:()=>base()||{},request,blockHistoryAccess:()=>retirePrivate(s),now,elapsedNow});
+   s.importer=createRrImportTransport({enabled,readState:privateState,readKey,send,now,elapsedNow});
+   const stop=authority.subscribe(()=>retire(s));
+   if(typeof stop!=='function')throw Error('Invalid authority subscription');
+   s.stop=stop;
+   if(!base()){retire(s);return result('STALE');}
+   function model(){
+    const b=base();
+    if(!b)return Object.freeze({status:'STALE',consent:null,remainingMs:0,busy:false,canCheck:false,canOptIn:false,canRead:false,canImport:false,canWithdraw:false});
+    const a=s.admission.model(),busy=s.busy||s.withdrawBusy,ready=!s.closed&&a.available&&a.historyConsent===true&&!!a.casinoGrant;
+    return Object.freeze({status:s.closed?'STALE':'OPEN',consent:a.available?a.historyConsent:null,remainingMs:a.remainingMs,busy,
+     canCheck:!s.closed&&b.casinoEnabled&&!busy,canOptIn:!s.closed&&b.casinoEnabled&&!busy&&a.available&&a.historyConsent===false,
+     canRead:ready&&!busy,canImport:ready&&!busy&&!importPending,canWithdraw:!s.closed&&b.privacyTransportEnabled&&!s.withdrawBusy});
+   }
+   async function run(action,privateRead=false){
+    if(!base())return result('STALE');
+    if(s.busy||s.withdrawBusy)return result('BUSY');
+    s.busy=true;const revision=s.privateRevision;
+    try{
+     const x=await action();
+     if(!base()||(privateRead&&revision!==s.privateRevision))return result('STALE');
+     return result(x.status,x.status==='OBSERVED'?x.record:null);
+    }catch{return result('FAILED');}finally{s.busy=false;}
+   }
+   async function loadReport(query){
+    return run(async()=>{
+     if(!privateState().casinoGrant)return result('ACCESS_REQUIRED');
+     if(s.workspace&&s.workspace.close().status!=='CLOSED')return result('CLEANUP_REQUIRED');
+     s.workspace=createRrHistoryWorkspace({authority:{readState:privateState,subscribe:fn=>authority.subscribe(fn)},request,make,toolbar,metricCard,setWorkspaceState,now,elapsedNow,scheduleExpiry,cancelExpiry});
+     const w=s.workspace.open(host);if(w.status!=='OPEN')return w;
+     return w.load(query);
+    },true);
+   }
+   async function importRange(input){
+    if(importPending)return result('BUSY');
+    return run(async()=>{
+     // Keep the global lock even if the former owner scope is retired before
+     // the transport settles. The backend also enforces its durable lease.
+     const ticket={};importPending=ticket;
+     try{return await s.importer.importRange(input);}
+     finally{
+      if(importPending===ticket){
+       importPending=null;
+       // Only notify the current replacement; never publish the retired
+       // operation's result or restore its authority. Same-view completion
+       // is already rendered by its own click handler after busy clears.
+       const replacement=active;
+       if(replacement&&replacement!==s&&!replacement.closed){
+        try{replacement.onImportIdle();}catch{retire(replacement);}
+       }
+      }
+     }
+    },true);
+   }
+   async function withdraw(){
+    if(!base())return result('STALE');
+    if(s.withdrawBusy)return result('BUSY');
+    s.withdrawBusy=true;
+    try{
+     const x=await s.admission.withdraw();
+     return base()?result(x.status):result('STALE');
+    }catch{return result('FAILED');}finally{s.withdrawBusy=false;}
+   }
+   return Object.freeze({status:'OPEN',model,checkConsent:()=>run(()=>s.admission.load()),optIn:()=>run(()=>{
+    const a=s.admission.model();
+    return a.available?s.admission.optIn(a.record):result('ACCESS_REQUIRED');
+   }),loadReport,importRange,withdraw,dispose:()=>retire(s)});
+  }catch{retire(s);return result('UNAVAILABLE');}
+ }
+ return Object.freeze({open,close:()=>result(retire(active)?'CLOSED':'CLEANUP_REQUIRED'),dispose(){closed=true;return result(retire(active)?'CLOSED':'CLEANUP_REQUIRED');}});
+}
+return createRrPilotController;})();
+ const createRrPilotView=(()=>{
+function createRrPilotView({controller,authority,make,toolbar,now=Date.now,scheduleExpiry,cancelExpiry,isManualEvent=()=>true}={}){
+ if(![controller?.open,authority?.subscribe,make,toolbar,now,scheduleExpiry,cancelExpiry,isManualEvent].every(f=>typeof f==='function'))
+  throw Error('Invalid RR pilot UI dependencies');
+ let active=null;
+ const messages=Object.freeze({READY:'Access checked.',SAVED:'History consent enabled.',UNCHANGED:'History consent already enabled.',
+  WITHDRAWN:'History sync paused. Existing records are retained.',OBSERVED:'Import completed. Select Load report to view observations.',
+  MOUNTED:'Historical report loaded.',BUSY:'An operation is already running.',STALE:'Access changed. Reopen or check access before continuing.',
+  ACCESS_REQUIRED:'Current private history access is required.',UNAVAILABLE:'The private history service is not available.',
+  CONFLICT:'Consent changed. Check access again.',RATE_LIMITED:'Rate limit reached. Wait before manually trying again.',
+  INVALID_QUERY:'Choose a valid historical range.',INVALID_RESPONSE:'Unable to verify the service response.',FAILED:'Operation failed. No automatic retry.',
+  CLEANUP_REQUIRED:'Close this workspace before continuing.'});
+ function retire(s){
+  if(!s)return true;
+  s.closed=true;let clean=true;
+  if(s.timer!==null){try{cancelExpiry(s.timer);s.timer=null;}catch{clean=false;}}
+  try{if(s.handle&&!s.handle.dispose())clean=false;}catch{clean=false;}
+  if(s.stop){try{s.stop();s.stop=null;}catch{clean=false;}}
+  try{s.root.remove();}catch{clean=false;}
+  if(clean&&active===s)active=null;
+  return clean;
+ }
+ function mount(host){
+  if(!retire(active)||!host||typeof host.appendChild!=='function')return Object.freeze({status:'UNAVAILABLE'});
+  const root=make('section',null,null,'fs-casino-rr-pilot');
+  root.setAttribute('aria-label','Private Russian Roulette history');
+  toolbar(root,'Russian Roulette history',null,{topLevel:true});
+  make('p','Review settled outcomes only. History is private to your account; no betting controls or live advice.',root,'sx-caption');
+  const status=make('p','Check access to begin.',root,'sx-caption');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const privacy=make('div',null,root,'sx-card');
+  make('p','Opt in to sync your permitted history to CoreStaxx. Withdrawing pauses sync but retains existing records.',privacy,'sx-caption');
+  const check=make('button','Check private access',privacy),optIn=make('button','Allow history sync',privacy),withdraw=make('button','Pause history sync',privacy);
+  const controls=make('div',null,root,'sx-card');
+  const rangeLabel=make('label','Report range',controls),range=make('select',null,rangeLabel);
+  for(const [value,label] of [['7','Last 7 days'],['30','Last 30 days']]){const option=make('option',label,range);option.value=value;}
+  range.value='7';
+  const consentLabel=make('label',null,controls,'sx-row'),confirmation=make('input',null,consentLabel);
+  confirmation.type='checkbox';confirmation.checked=false;make('span','Confirm one manual history import',consentLabel);
+  const importButton=make('button','Import observations',controls),reportButton=make('button','Load report',controls);
+  for(const button of [check,optIn,withdraw,importButton,reportButton])button.type='button';
+  make('p','Imports contain settled observations, not verified financial totals or complete coverage.',controls,'sx-caption');
+  const reportHost=make('div',null,root);
+  const handle=controller.open(reportHost,()=>{
+   if(live())try{render();}catch{retire(s);}
+  });
+  if(handle.status!=='OPEN'){root.remove();return Object.freeze({status:'UNAVAILABLE'});}
+  const s={root,handle,timer:null,stop:null,closed:false,serial:0,confirmed:false};active=s;
+  const live=()=>active===s&&!s.closed;
+  function render(){
+   if(!live())return;
+   if(s.timer!==null){cancelExpiry(s.timer);s.timer=null;}
+   const m=handle.model();
+   if(m.status!=='OPEN'){retire(s);return;}
+   check.disabled=!m.canCheck;optIn.disabled=!m.canOptIn;withdraw.disabled=!m.canWithdraw;
+   range.disabled=m.busy||(!m.canRead&&!m.canImport);confirmation.disabled=!m.canImport;
+   if(!m.canImport){confirmation.checked=false;s.confirmed=false;}
+   importButton.disabled=!m.canImport||!confirmation.checked||!s.confirmed;reportButton.disabled=!m.canRead;
+   if(m.remainingMs>0){
+    s.timer=scheduleExpiry(()=>{s.timer=null;if(live())try{status.textContent='History access expired. Check access again.';render();}catch{retire(s);}},m.remainingMs+1);
+    if(s.timer===null||s.timer===undefined)throw Error('Unable to schedule access expiry');
+   }
+  }
+  function rangeQuery(){
+   const days=Number(range.value),seconds=Math.floor(now()/1000);
+   if(![7,30].includes(days)||!Number.isSafeInteger(seconds)||seconds<1||seconds>253402300799)return null;
+   return {from:Math.max(1,seconds-days*86400+1),to:seconds,groupBy:'day',inactivitySeconds:1800};
+  }
+  function bind(button,operation){
+   button.addEventListener('click',async event=>{
+    if(!live()||button.disabled||!isManualEvent(event))return;
+    const ticket=++s.serial;
+    try{
+     const op=operation();render();
+     const reply=await op;
+     if(!live())return;
+     // A newer operation owns the status, but older completion can release
+     // a controller busy flag. Always render current controls while alive.
+     // Do not keep private counts or raw responses in the controls.
+     if(ticket===s.serial)status.textContent=messages[reply?.status]||messages.FAILED;
+     render();
+    }catch{if(live()){if(ticket===s.serial)status.textContent=messages.FAILED;try{render();}catch{retire(s);}}}
+   });
+  }
+  bind(check,()=>handle.checkConsent());
+  bind(optIn,()=>handle.optIn());
+  bind(withdraw,()=>handle.withdraw());
+  bind(importButton,()=>{
+   const q=rangeQuery();
+   if(!s.confirmed||!confirmation.checked||!q)return Promise.resolve({status:'INVALID_QUERY'});
+   confirmation.checked=false;s.confirmed=false;
+   return handle.importRange({version:1,confirmed:true,from:q.from,to:q.to});
+  });
+  bind(reportButton,()=>{const q=rangeQuery();return q?handle.loadReport(q):Promise.resolve({status:'INVALID_QUERY'});});
+  confirmation.addEventListener('change',event=>{s.confirmed=isManualEvent(event)&&confirmation.checked===true;if(!s.confirmed)confirmation.checked=false;if(live())try{render();}catch{retire(s);}});
+  try{
+   const stop=authority.subscribe(()=>retire(s));
+   if(typeof stop!=='function')throw Error('Invalid authority unsubscribe');
+   s.stop=stop;
+   if(!live()){retire(s);return Object.freeze({status:'STALE'});}
+   host.appendChild(root);render();
+   if(!live())return Object.freeze({status:'STALE'});
+   return Object.freeze({status:'MOUNTED',dispose:()=>retire(s)});
+  }catch{retire(s);return Object.freeze({status:'UNAVAILABLE'});}
+ }
+ return Object.freeze({mount,close:()=>retire(active)});
+}
+return createRrPilotView;})();
+ const createNativeRrPilot=(()=>{
+function createNativeRrPilot({readState,readKey,workerHttp,baseUrl,make,toolbar,metricCard,setWorkspaceState,
+ now=Date.now,elapsedNow=()=>performance.now(),scheduleExpiry,cancelExpiry,isManualEvent=e=>e?.isTrusted===true}={}){
+ if(![readState,readKey,workerHttp,make,toolbar,metricCard,setWorkspaceState,now,elapsedNow,scheduleExpiry,cancelExpiry,isManualEvent].every(f=>typeof f==='function')||
+ typeof baseUrl!=='string'||!/^https:\/\/[^/?#]+\/v3\/faction\/$/.test(baseUrl))throw Error('Invalid native Casino dependencies');
+ const listeners=new Set();let scope=null,revision=0,timer=null,view=null,retiring=false;
+ const count=n=>Number.isSafeInteger(n)&&n>=0;
+ const keys=(v,expected)=>v&&typeof v==='object'&&Object.keys(v).length===expected.length&&expected.every(k=>Object.hasOwn(v,k));
+ const deny=()=>Object.assign(Error('Private Casino access unavailable'),{status:403});
+ function current(){
+  try{
+   const s=readState(),id=s?.identity?.id,t=s?.session,w=now();
+   if(!count(id)||id===0||id>9999999999||s.approvedOwner!==id||s.identity.member!==true||s.verified?.id!==id||
+    s.connectionConsent!==true||s.foreground!==true||t?.id!==id||!/^[a-f0-9]{64}$/.test(t.token||'')||
+    !count(t.expires)||!count(w)||t.expires<=w||!count(s.connectionEpoch))return null;
+   const normal=s.casinoEnabled===true&&s.verified.permissions?.includes('personal')===true,privacy=s.privacyTransportEnabled===true;
+   if(!normal&&!privacy)return null;
+   const key=JSON.stringify([id,t.token,t.expires,s.connectionEpoch,normal,privacy,s.context]);
+   return {key,normal,privacy,wall:w,state:{identity:{id,member:true},verified:{id,permissions:normal?['personal']:[]},
+    session:{id,token:t.token,expires:t.expires},foreground:true,connectionConsent:true,casinoEnabled:normal,privacyTransportEnabled:privacy,
+    connectionEpoch:s.connectionEpoch,admissionEpoch:revision,consentEpoch:revision}};
+  }catch{return null;}
+ }
+ function transition(){
+  if(retiring)return;retiring=true;scope=null;revision++;
+  try{
+   if(timer!==null){cancelExpiry(timer);timer=null;}
+   for(const fn of [...listeners])try{fn();}catch{}
+   view?.close();
+  }finally{retiring=false;}
+ }
+ function live(){
+  const c=current();
+  if(!scope||!c||c.key!==scope.key||c.wall<scope.wall){if(scope)transition();return null;}
+  scope.wall=c.wall;return c;
+ }
+ const authority={readState:()=>live()?.state||{},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
+ function range(from,to,max){return count(from)&&from>0&&count(to)&&to>=from&&to<=253402300799&&to<=Math.floor(now()/1000)&&to-from+1<=max*86400;}
+ async function dispatch(route,method,headers,body,privacy=false){
+  const c=live(),ticket=scope;
+  if(!c||!(privacy?c.privacy:c.normal)||headers.Authorization!=='Bearer '+c.state.session.token)throw deny();
+  let res;
+  try{res=await workerHttp(baseUrl+route,method,headers,body);}catch{throw Object.assign(Error('Private Casino service unavailable'),{status:503});}
+  if(!live()||scope!==ticket)throw deny();
+  if(res?.status===401||res?.status===403){transition();throw deny();}
+  return res;
+ }
+ async function request(route,method,auth,body){
+  const c=live();if(!c||auth!==c.state.session.token)throw deny();
+  const privacy=route==='casino-history-withdrawal';
+  const m=typeof route==='string'&&/^casino-rr-history\?from=([1-9][0-9]{0,11})&to=([1-9][0-9]{0,11})&groupBy=(day|month)&inactivitySeconds=([1-9][0-9]{0,4})$/.exec(route);
+  const allowed=privacy?method==='PUT'&&keys(body,['version','enabled'])&&body.version===1&&body.enabled===false:
+   route==='casino-history-consent'?(method==='GET'&&body===null)||(method==='PUT'&&keys(body,['version','expectedGeneration','enabled'])&&body.version===1&&body.enabled===true&&count(body.expectedGeneration)):
+   m&&m[0]===route&&method==='GET'&&body===null&&range(Number(m[1]),Number(m[2]),366)&&Number(m[4])>=60&&Number(m[4])<=86400;
+  if(!allowed)throw deny();
+  const res=await dispatch(route,method,{Authorization:'Bearer '+auth,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},body?JSON.stringify(body):undefined,privacy);
+  if(res?.ok!==true)throw Object.assign(Error('Private Casino service unavailable'),{status:[400,404,405,409,413,429,503].includes(res?.status)?res.status:503});
+  return res.data;
+ }
+ function ownKey(){const c=live();if(!c?.normal)return null;const k=readKey();return typeof k==='string'&&/^[A-Za-z0-9]{16}$/.test(k)?k:null;}
+ async function send(route,method,headers,body){
+  const c=live(),k=ownKey();let input;
+  try{input=JSON.parse(body);}catch{throw deny();}
+  if(!c?.normal||!k||route!=='casino-rr-import'||method!=='PUT'||!keys(headers,['Authorization','X-CoreStaxx-Casino-Key','Accept','Content-Type'])||
+   headers.Authorization!=='Bearer '+c.state.session.token||headers['X-CoreStaxx-Casino-Key']!=='ApiKey '+k||headers.Accept!=='application/json'||headers['Content-Type']!=='application/json'||
+   !keys(input,['version','confirmed','from','to'])||input.version!==1||input.confirmed!==true||!range(input.from,input.to,31))throw deny();
+  return dispatch(route,method,headers,JSON.stringify(input));
+ }
+ const controller=createRrPilotController({enabled:true,privacyEnabled:true,authority,request,send,readKey:ownKey,make,toolbar,metricCard,setWorkspaceState,now,elapsedNow,scheduleExpiry,cancelExpiry});
+ view=createRrPilotView({controller,authority,make,toolbar,now,scheduleExpiry,cancelExpiry,isManualEvent});
+ function mount(host){
+  transition();const c=current();if(!c)return {status:'UNAVAILABLE'};
+  scope={key:c.key,wall:c.wall};
+  try{
+   timer=scheduleExpiry(transition,Math.min(2147483647,c.state.session.expires-now()));
+   if(timer===null||timer===undefined)throw deny();
+   const result=view.mount(host);if(result.status!=='MOUNTED')transition();return result;
+  }catch{transition();return {status:'UNAVAILABLE'};}
+ }
+ return Object.freeze({mount,transition,available:()=>!!current()});
+}
+return createNativeRrPilot;})();
  const gated=deps=>({...deps,readState:()=>({...deps.readState(),casinoEnabled:false})});
- return Object.freeze({createTransport:deps=>transport(gated(deps)),createNavigation:deps=>navigation(gated(deps)),createAdmission:deps=>admission(gated(deps)),createWithdrawal:deps=>withdrawal({...deps,readState:()=>({...deps.readState(),privacyTransportEnabled:false})}),createPrivateScope:deps=>createCasinoPrivateScope({...deps,readState:()=>({...deps.readState(),casinoEnabled:false,privacyTransportEnabled:false})}),createScopeLifecycle:()=>createCasinoScopeLifecycle({subscribe:()=>()=>{},createScope:()=>null}),createAuthorityConnection:()=>createCasinoAuthorityConnection({authority:{readState:()=>({}),subscribe:()=>()=>{}},context:{snapshot:()=>({revision:0,foreground:false}),subscribe:()=>()=>{}},request:()=>{throw Error('Casino runtime disabled');},readRegistry:()=>null,mountDashboard:()=>null,mountSettings:()=>null}),createCoreTransport:()=>createCasinoCoreTransport({readState:()=>({}),request:()=>null}),createRrHistoryClient:()=>rrHistory.createCasinoRrHistoryClient({readState:()=>({}),request:()=>null}),createRrHistoryDashboard:()=>createRrHistoricalDashboard({make:()=>null,toolbar:()=>null,metricCard:()=>null,setWorkspaceState:()=>null,authority:{readState:()=>({}),subscribe:()=>()=>{}}}),createRrHistoryWorkspace:()=>createRrHistoryWorkspace({authority:{readState:()=>({}),subscribe:()=>()=>{}},request:()=>null,make:()=>null,toolbar:()=>null,metricCard:()=>null,setWorkspaceState:()=>null,scheduleExpiry:()=>null,cancelExpiry:()=>{}}),createHistoryAdmission:()=>createCasinoHistoryAdmission({readState:()=>({}),request:()=>null,blockHistoryAccess:()=>true}),createRrImportTransport:()=>createRrImportTransport({readState:()=>({}),readKey:()=>null,send:()=>null})});
+ return Object.freeze({createNativeRrPilot:deps=>createNativeRrPilot({...deps,readState:()=>fsCasinoRuntimeEnabled()||fsCasinoPrivacyTransportEnabled()?({...deps.readState(),approvedOwner:fsCasinoApprovedOwner(),casinoEnabled:fsCasinoRuntimeEnabled(),privacyTransportEnabled:fsCasinoPrivacyTransportEnabled()}):({})}),createTransport:deps=>transport(gated(deps)),createNavigation:deps=>navigation(gated(deps)),createAdmission:deps=>admission(gated(deps)),createWithdrawal:deps=>withdrawal({...deps,readState:()=>({...deps.readState(),privacyTransportEnabled:false})}),createPrivateScope:deps=>createCasinoPrivateScope({...deps,readState:()=>({...deps.readState(),casinoEnabled:false,privacyTransportEnabled:false})}),createScopeLifecycle:()=>createCasinoScopeLifecycle({subscribe:()=>()=>{},createScope:()=>null}),createAuthorityConnection:()=>createCasinoAuthorityConnection({authority:{readState:()=>({}),subscribe:()=>()=>{}},context:{snapshot:()=>({revision:0,foreground:false}),subscribe:()=>()=>{}},request:()=>{throw Error('Casino runtime disabled');},readRegistry:()=>null,mountDashboard:()=>null,mountSettings:()=>null}),createCoreTransport:()=>createCasinoCoreTransport({readState:()=>({}),request:()=>null}),createRrHistoryClient:()=>rrHistory.createCasinoRrHistoryClient({readState:()=>({}),request:()=>null}),createRrHistoryDashboard:()=>createRrHistoricalDashboard({make:()=>null,toolbar:()=>null,metricCard:()=>null,setWorkspaceState:()=>null,authority:{readState:()=>({}),subscribe:()=>()=>{}}}),createRrHistoryWorkspace:()=>createRrHistoryWorkspace({authority:{readState:()=>({}),subscribe:()=>()=>{}},request:()=>null,make:()=>null,toolbar:()=>null,metricCard:()=>null,setWorkspaceState:()=>null,scheduleExpiry:()=>null,cancelExpiry:()=>{}}),createHistoryAdmission:()=>createCasinoHistoryAdmission({readState:()=>({}),request:()=>null,blockHistoryAccess:()=>true}),createRrImportTransport:()=>createRrImportTransport({readState:()=>({}),readKey:()=>null,send:()=>null})});
+}
+// Native private Settings entry. All three release gates remain deliberately
+// unavailable until CoreStaxx provisioning, compliance and pilot acceptance.
+function fsCasinoPrivacyTransportEnabled(){return false;}
+function fsCasinoApprovedOwner(){return null;}
+let fsCasinoNativePilot=null,fsCasinoNativeEntry=null,fsCasinoNativeCleanup=null;
+function fsCasinoNativeState(){
+ return {identity,verified,session,connectionEpoch,approvedOwner:fsCasinoApprovedOwner(),
+  casinoEnabled:fsCasinoRuntimeEnabled(),privacyTransportEnabled:fsCasinoPrivacyTransportEnabled(),
+  connectionConsent:!!identity?.id&&consentFor(identity.id),
+  foreground:!connecting&&!recognizing&&!identityWarning&&!panel.hidden&&!identityBox.hidden&&identityBox.dataset.fsSettingsCategory==='privacy'&&!document.hidden&&document.hasFocus(),
+  context:location.href};
+}
+function fsCasinoNativeTransition(){
+ if(fsCasinoNativeCleanup){fsCasinoNativeCleanup();fsCasinoNativeCleanup=null;}
+ fsCasinoNativePilot?.transition();
+ if(fsCasinoNativeEntry){fsCasinoNativeEntry.remove();fsCasinoNativeEntry=null;}
+}
+function fsCasinoSyncNativeSettings(){
+ // No native allocation, listeners, entry or transport while gated off.
+ if(!fsCasinoRuntimeEnabled()&&!fsCasinoPrivacyTransportEnabled()){fsCasinoNativeTransition();return;}
+ try{
+  const s=fsCasinoNativeState();
+  if(!s.foreground||s.approvedOwner!==s.identity?.id||s.verified?.id!==s.approvedOwner||!s.connectionConsent||s.session?.id!==s.approvedOwner||s.session.expires<=Date.now()||
+   !(s.privacyTransportEnabled||s.casinoEnabled&&s.verified.permissions?.includes('personal'))){fsCasinoNativeTransition();return;}
+  if(fsCasinoNativeEntry)return;
+  const entry=make('section',null,identityBox,'fs-settings-section');entry.dataset.fsSettingsGroup='privacy';fsCasinoNativeEntry=entry;
+  make('h3','Private Casino history',entry);
+  const launch=make('button','Open Russian Roulette history',entry);launch.type='button';
+  const close=make('button','Close private history',entry);close.type='button';
+  const host=make('div',null,entry);
+  close.addEventListener('click',e=>{if(e.isTrusted===true&&fsCasinoNativeEntry===entry){fsCasinoNativePilot?.transition();host.replaceChildren();launch.textContent='Open Russian Roulette history';}});
+  launch.addEventListener('click',e=>{
+   if(e.isTrusted!==true||fsCasinoNativeEntry!==entry||!fsCasinoNativeState().foreground)return;
+   try{
+    if(!fsCasinoNativePilot)fsCasinoNativePilot=fsCreateCasinoRuntime().createNativeRrPilot({readState:fsCasinoNativeState,readKey:()=>PDA_KEY,
+     workerHttp,baseUrl:V3,make,toolbar:fsToolbar,metricCard:fsMetricCard,setWorkspaceState:fsSetWorkspaceState,
+     scheduleExpiry:(fn,ms)=>setTimeout(fn,ms),cancelExpiry:clearTimeout});
+    host.replaceChildren();
+    const result=fsCasinoNativePilot.mount(host);
+    if(result.status!=='MOUNTED')make('p','Private history unavailable.',host,'sx-caption');
+    launch.textContent='Reopen Russian Roulette history';
+   }catch{fsCasinoNativeTransition();}
+  });
+  const events=[[window,'blur'],[window,'pagehide'],[window,'offline'],[window,'popstate'],[window,'hashchange'],[window,'storage'],[document,'visibilitychange']];
+  const revoke=()=>fsCasinoNativeTransition();
+  fsCasinoNativeCleanup=()=>{for(const [target,type] of events)target.removeEventListener(type,revoke);};
+  for(const [target,type] of events)target.addEventListener(type,revoke);
+ }catch{fsCasinoNativeTransition();}
 }
 // END CASINO RUNTIME
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.153","coreContract":"1.0.0","sourceCount":63,"order":["core.navigation","core.registry","ui.workspace","feature.casino","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.154","coreContract":"1.0.0","sourceCount":63,"order":["core.navigation","core.registry","ui.workspace","feature.casino","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 function boot(){
@@ -4771,6 +5139,7 @@ function fsModulePilotInstallTransportListeners(){
  }
 }
 function fsModulePilotTransportTransition(){
+ if(typeof fsCasinoNativeTransition==='function')fsCasinoNativeTransition();
  fsModulePilotClearCoordinatedConsent();
  if(!fsModulePilotTransportOwner)return;
  try{fsModulePilotTransportOwner.lifecycle.transition();}catch{/* never disrupt existing access */}
@@ -4869,6 +5238,7 @@ function fsDisposeModulePilotInstance(){
  if(instance){instance.optedIn=false;fsModulePilotGeneration++;instance.unbind?.();}
 }
 function fsSyncModulePilotSettings(){
+ if(typeof fsCasinoSyncNativeSettings==='function')fsCasinoSyncNativeSettings();
  if(fsModulePilotTransportEnabled()){fsSyncCoordinatedPilotSettings();return;}
  const id=fsModulePilotEligiblePlayer();
  if(fsModulePilotInstance&&(id!==fsModulePilotInstance.id||connectionEpoch!==fsModulePilotInstance.connectionEpoch||session?.token!==fsModulePilotInstance.auth))fsDisposeModulePilotInstance();
@@ -5194,7 +5564,7 @@ function updateReliabilityUI(){
  barRetryNotice.textContent=show?(war?'Cached '+lastWarUpdateLabel():'Retrying'):'';
  barRetryNotice.title=reliabilityNotice.textContent;
 }
-function setReliabilityWarning(text){identityWarning=text||'';updateReliabilityUI();}
+function setReliabilityWarning(text){if(text&&typeof fsCasinoNativeTransition==='function')fsCasinoNativeTransition();identityWarning=text||'';updateReliabilityUI();}
 function temporaryWorkerError(e){return e?.status===408||e?.status===429||e?.status>=500||!e?.status&&/unavailable|timed out|cross-origin|transport|network|connection failed/i.test(e?.message||'');}
 const readSession=k=>{try{return JSON.parse(sessionStorage.getItem(k)||'null')}catch{return null}};
 const writeSession=(k,v)=>{try{if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v))}catch{}};
@@ -5602,7 +5972,7 @@ async function recognize(force=false){
  if(recognizing||connecting)return;
  if(Date.now()<Math.max(identityRetryAt,fsTornCooldownUntil())){fsPaintIdentityCooldown();return;}
  if(!validApiKey(PDA_KEY)){identityName.textContent='API key required';identityNote.textContent='Add your Torn API key in Account settings, or configure it in Torn PDA.';current.textContent='Set up FactionStaxx';note.textContent='Enter your Torn API key to connect.';updateConnectionStatus();if(!panel.hidden)showAccountSettings(true);return;}
- recognizing=true;verifyButton.disabled=true;identityNote.textContent='Checking your account with Torn\u2026';updateConnectionStatus();
+ fsCasinoNativeTransition();recognizing=true;verifyButton.disabled=true;identityNote.textContent='Checking your account with Torn\u2026';updateConnectionStatus();
  try{
   const basic=await tornRead('basic'),member=await tornRead('faction');
   const result=identityFrom(basic,member);if(!result)throw Error('Torn returned an unrecognised identity response.');
