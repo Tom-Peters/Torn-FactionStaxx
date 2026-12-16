@@ -153,3 +153,75 @@ test('actual source has stripped distributed stylesheet notes while readable sou
  assert.ok(body.includes('const fsModuleCatalog='));
  assert.equal(normalized.body.match(/^const fsModuleCatalog=(.+);$/m)[1],body.match(/^const fsModuleCatalog=(.+);$/m)[1]);
 });
+
+const {packStaticStyles,locateStaticWrites}=require('./pack-static-styles.cjs');
+const acorn=require('acorn');
+const packedDecoderName='fsUnpackStaticStyle';
+function inspectPacked(program){
+ const ast=acorn.parse(program,{ecmaVersion:'latest'}),defs=[],calls=[];
+ function walk(node){
+  if(!node?.type)return;
+  if(node.type==='FunctionDeclaration'&&node.id?.name===packedDecoderName)defs.push(node);
+  if(node.type==='CallExpression'&&node.callee.type==='Identifier'&&node.callee.name===packedDecoderName)calls.push(node);
+  for(const value of Object.values(node)){if(Array.isArray(value))value.forEach(walk);else if(value?.type)walk(value);}
+ }
+ walk(ast);assert.equal(defs.length,1);
+ const helper=program.slice(defs[0].start,defs[0].end);
+ // The generated function is a literal dictionary plus a string replacement,
+ // not a loader, evaluator or executable payload.
+ assert.doesNotMatch(helper,/\beval\b|\bFunction\b|\bfetch\b|import\(|atob\(|document\.|window\./);
+ const decode=vm.runInNewContext(helper+';'+packedDecoderName);
+ return calls.sort((a,b)=>a.start-b.start).map(call=>{
+  assert.equal(call.arguments.length,1);assert.equal(call.arguments[0].type,'Literal');assert.equal(typeof call.arguments[0].value,'string');
+  return {start:call.start,end:call.end,css:decode(call.arguments[0].value)};
+ });
+}
+const packedFixture=Array.from({length:36},(_,i)=>'#factionstaxx-root .sx-panel .item'+i+'{display:grid;grid-template-columns:minmax(0,1fr) auto;border-radius:12px;color:#fff!important;background:rgba(0,0,0,.2);font-size:12px!important;}').join('\n');
+test('lossless stylesheet packing handles repeated tokens without altering a single CSS byte',()=>{
+ const original='#factionstaxx-root .sx-panel{content:"!important #factionstaxx-root";white-space:pre-wrap}\n'+packedFixture;
+ const body='(function(){function boot(){const style=document.createElement("style");style.textContent='+JSON.stringify(original)+';globalThis.result=style.textContent;}boot();})();';
+ const packed=packStaticStyles(body);
+ assert.equal(packed.fragments,1);assert.ok(packed.savedBytes>1000);assert.ok(packed.entries>5);
+ const decoded=inspectPacked(packed.body);
+ assert.deepEqual(decoded.map(x=>x.css),[original]);assert.equal(packStaticStyles(packed.body).body,packed.body);
+ const context=()=>({document:{createElement:()=>({textContent:''})}});
+ const a=context(),b=context();vm.runInNewContext(body,a);vm.runInNewContext(packed.body,b);
+ assert.equal(b.result,a.result);
+});
+test('only direct, statically identified boot style writes are packed; marker, dynamic and non-style strings stay untouched',()=>{
+ const quoted=JSON.stringify(packedFixture),marker=JSON.stringify(packedFixture+'\n.a{content:"~!a"}');
+ const body='(function(){function boot(){const style=document.createElement("style");style.textContent='+quoted+';style.textContent+='+marker+';style.textContent+=suffix;const other={textContent:'+quoted+'};function nested(){const style=document.createElement("style");style.textContent='+quoted+';return style.textContent;}globalThis.result=[style.textContent,other.textContent,nested()];}boot();})();';
+ const packed=packStaticStyles(body);assert.equal(packed.fragments,1);assert.equal(inspectPacked(packed.body)[0].css,packedFixture);
+ const context=()=>({document:{createElement:()=>({textContent:''})},suffix:'\n.dynamic{color:red}'});
+ const a=context(),b=context();vm.runInNewContext(body,a);vm.runInNewContext(packed.body,b);
+ assert.equal(JSON.stringify(a.result),JSON.stringify(b.result));
+ assert.equal(packStaticStyles(body.replace('function boot()','function otherBoot()').replace('}boot();','}otherBoot();')).fragments,0);
+ assert.equal(packStaticStyles(body+'\n// fsUnpackStaticStyle').fragments,0);
+ const fake='(function(){function boot(){const make=()=>({textContent:""});const style=make("style",null,document.head);style.textContent='+quoted+';}boot();})();';
+ assert.equal(packStaticStyles(fake).body,fake);
+});
+test('packed stylesheet reconstruction survives guarded minification and retains append/read order',async()=>{
+ const literal=JSON.stringify(packedFixture),append=JSON.stringify(packedFixture.replace(/\.item/g,'.second'));
+ const code='(function(){function boot(){"use strict";const style=document.createElement("style");style.textContent='+literal+';globalThis.first=style.textContent;style.textContent+='+append+';globalThis.result=style.textContent;}boot();})();';
+ const out=await compact(header+code+'\n'),decoded=inspectPacked(splitUserscript(out).body);
+ assert.equal(decoded.length,2);
+ const context=()=>({document:{createElement:()=>({textContent:''})}});
+ const a=context(),b=context();vm.runInNewContext(header+code,a);vm.runInNewContext(out,b);
+ assert.equal(b.first,a.first);assert.equal(b.result,a.result);assert.ok(out.length<code.length);
+});
+test('actual full normalized stylesheet sequence is byte-identical after packing and compact release minification',()=>{
+ const source=readReadableBundle(),normalized=normalizeStyleComments(splitUserscript(source).body).body;
+ const before=locateStaticWrites(normalized).writes.map(w=>w.css),packed=packStaticStyles(normalized);
+ assert.ok(packed.fragments>100);assert.ok(packed.savedBytes>100000);assert.ok(packed.entries>30);
+ const decoded=inspectPacked(packed.body);assert.equal(decoded.length,packed.fragments);
+ // Reverse only the generated calls, retaining every direct write and its order.
+ let restored=packed.body;
+ for(const w of [...decoded].reverse())restored=restored.slice(0,w.start)+JSON.stringify(w.css)+restored.slice(w.end);
+ assert.deepEqual(locateStaticWrites(restored).writes.map(w=>w.css),before);
+ // The shipped installer must contain exactly the same decoded sequence.
+ const release=fs.readFileSync(path.resolve(__dirname,'../../FactionStaxx.user.js'),'utf8');
+ assert.equal(splitUserscript(release).header,splitUserscript(source).header);
+ assert.deepEqual(inspectPacked(splitUserscript(release).body).map(w=>w.css),decoded.map(w=>w.css));
+ // The source is never overwritten with packed data.
+ assert.doesNotMatch(source,/\bfsUnpackStaticStyle\b/);
+});
