@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const section=src.split('// BEGIN CHRISTMAS DASHBOARD SHORTCUTS')[1].split('// END CHRISTMAS DASHBOARD SHORTCUTS')[0];
 const shortcuts=new Function(section+'\nreturn fsCtDashboardShortcuts;')();
 const m={done:3,globes:{owned:5,total:17}};

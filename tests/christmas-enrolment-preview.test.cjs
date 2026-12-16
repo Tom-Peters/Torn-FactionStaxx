@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const block=src.split('// BEGIN CHRISTMAS ENROLMENT PREVIEW')[1].split('// END CHRISTMAS ENROLMENT PREVIEW')[0];
 const f=new Function(block+'return {fsChristmasConsentPreview,fsChristmasEnrolmentPreview}')();
 test('demo consent defaults to private and cannot permit publication without scoring',()=>{

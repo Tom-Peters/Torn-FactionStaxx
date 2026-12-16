@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const section=src.split('// BEGIN CHRISTMAS COORDINATE CATALOGUE')[1].split('// END CHRISTMAS COORDINATE CATALOGUE')[0];
 const {parse,model,merge}=new Function(section+'\nreturn {parse:fsCtCatalogueParse,model:fsCtCatalogue,merge:fsCtCatalogueMerge};')();
 const year=2026,now=Date.UTC(2026,11,23),row={map:'Town',name:'Checkpoint',category:'game',x:1,y:-2,axis:'down',source:'Manual source',observed:'2026-12-20',status:'verified'},data=locations=>({version:1,year,locations});
