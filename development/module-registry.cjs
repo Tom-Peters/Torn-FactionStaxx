@@ -61,8 +61,8 @@ function discover(root){
  }
  walk(path.join(root,'src'));return manifests;
 }
-function catalog(root,regions){
- const bundle=fs.readFileSync(path.join(root,'FactionStaxx.user.js'),'utf8');
+function catalog(root,regions,bundlePath=path.join(root,'FactionStaxx.user.js')){
+ const bundle=fs.readFileSync(bundlePath,'utf8');
  const metadata=bundle.match(/^\/\/ @version\s+(\d+\.\d+\.\d+)\s*$/m),runtime=bundle.match(/^const fsVersion='(\d+\.\d+\.\d+)';$/m);
  if(!metadata||!runtime||metadata[1]!==runtime[1])throw Error('Module registry: app version markers mismatch');
  return validateCatalog(discover(root),regions.map(r=>r.file),metadata[1],CORE_CONTRACT);
