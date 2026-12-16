@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.154
+// @version      0.7.155
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -172,7 +172,7 @@
 // Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.154';
+const fsVersion='0.7.155';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 // BEGIN CORE INTEGRATION ENGINE RUNTIME
@@ -3521,7 +3521,7 @@ function fsCasinoSyncNativeSettings(){
 }
 // END CASINO RUNTIME
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.154","coreContract":"1.0.0","sourceCount":63,"order":["core.navigation","core.registry","ui.workspace","feature.casino","feature.dashboard","feature.notifications","feature.settings","feature.training"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.155","coreContract":"1.0.0","sourceCount":68,"order":["core.navigation","core.registry","ui.workspace","feature.casino","feature.dashboard","feature.notifications","feature.settings","feature.training","feature.war"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"feature.war","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/war/medical-readiness.js","src/features/war/medical-workspace.js","src/features/war/preparation-service.js","src/features/war/preparation-workspace.js","src/features/war/template-model.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 function boot(){
@@ -12075,6 +12075,7 @@ function renderFeatureAccess(){
 }
 
 // END CORE NAVIGATION ROUTE DISPATCH
+// BEGIN WAR TEMPLATE MODEL
 const FS_FRYING_PAN_ID=439;
 const FS_WAR_TEMPLATE_OVERRIDES={
  standard:{mode:'Tug of War',rules:[]},
@@ -12161,6 +12162,8 @@ function fsFryingAttackCompliance(attack,body){
  const wrong=hits.filter(x=>Number(x?.attacker?.item?.id)!==FS_FRYING_PAN_ID).map(x=>String(x?.attacker?.item?.name||'Unarmed or unknown damaging hit'));
  return wrong.length?{state:'noncompliant',hits:hits.length,wrong,message:wrong.length+' damaging hit(s) did not use a frying pan.'}:{state:'compliant',hits:hits.length,wrong:[],message:'All recorded damaging hits used a frying pan.'};
 }
+// END WAR TEMPLATE MODEL
+// BEGIN WAR PREPARATION SERVICE
 function fsSharedPrepKey(){const w=verified?.war;return session?.token&&verified?.permissions?.includes('war')&&validId(w?.warId)&&validId(w?.opponentId)?session.token+':'+verified.id+':'+w.warId+':'+w.opponentId:'';}
 function fsSharedPrepValid(data,w){return data?.warId===w?.warId&&data?.opponentId===w?.opponentId&&Number.isSafeInteger(data.revision)&&data.revision>=0&&['auto','frying','day','reduced','standard'].includes(data.template)&&Number.isSafeInteger(data.energyTarget)&&data.energyTarget>=0&&data.energyTarget<=5000;}
 function fsCentralWarTemplate(){const d=fsSharedPrepCurrent(),t=d?.officialTemplate;return t&&typeof t.mode==='string'&&t.mode.trim()&&Array.isArray(t.rules)&&t.rules.every(x=>typeof x==='string')&&Number.isFinite(d.templateObserved)&&Date.now()-d.templateObserved<=600000&&d.templateObserved<=Date.now()?t:null;}
@@ -12294,6 +12297,8 @@ async function fsPollWarPrepMonitor(){
   if(!barHost.hidden&&frying)paintWarBar(warMode(war),Date.now());
  }finally{m.busy=false;}
 }
+// END WAR PREPARATION SERVICE
+// BEGIN WAR MEDICAL READINESS
 const FS_WAR_BLOOD_TYPES=['O-','O+','A-','A+','B-','B+','AB-','AB+'];
 const FS_WAR_MEDICAL_NAMES=['Ipecac Syrup','Morphine','First Aid Kit','Small First Aid Kit','Empty Blood Bag',...FS_WAR_BLOOD_TYPES.map(t=>'Blood Bag : '+t)];
 const FS_WAR_DRUG_NAMES=['Xanax','Vicodin'];
@@ -12441,6 +12446,8 @@ function fsMedicalCollectionView(overview,now=Date.now()){
  const unknown=state==='partial'&&Array.isArray(e?.unknown)?[...new Set(e.unknown.filter(n=>typeof n==='string'&&n.length>0&&n.length<=80))].slice(0,40):[];
  return {state,at,attempt,attemptAt,retryAt,budget,budgetAt,used:budgetAt!==null&&used!==null&&limit>0?used:null,limit:budgetAt!==null&&limit>0?limit:null,unknown};
 }
+// END WAR MEDICAL READINESS
+// BEGIN WAR MEDICAL WORKSPACE
 function fsRenderWarMedical(host,player,warId,live){
  const auth=session?.token,authorized=()=>live()&&session?.token===auth&&canViewWarMedical(verified);
  if(!authorized())return;
@@ -12614,6 +12621,8 @@ function fsRenderWarMedical(host,player,warId,live){
  draw();host.addEventListener('toggle',()=>{if(host.open&&!c.data)void load();});
  if((host.tagName!=='DETAILS'||host.open)&&(!c.data||Date.now()-c.at>=300000))void load();
 }
+// END WAR MEDICAL WORKSPACE
+// BEGIN WAR PREPARATION WORKSPACE
 function renderWarTemplateReadiness(parent){
  const box=make('section',null,parent,'sx-card fs-war-template-readiness');
  const {actions,refresh}=fsToolbar(box,'Preparation actions',()=>void load(true,false),{topLevel:true});
@@ -12730,6 +12739,7 @@ function renderWarTemplateReadiness(parent){
 function canViewWarReadiness(member){
  return !!member?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['war','stats_all','activity_all','reports','review'].every(p=>member.permissions?.includes(p));
 }
+// END WAR PREPARATION WORKSPACE
 function fsXanaxCellTone(value){
  return !Number.isSafeInteger(value)||value<0?'unknown':value>=3?'good':value===2?'two':value===1?'warn':'zero';
 }
