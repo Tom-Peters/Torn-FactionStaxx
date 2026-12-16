@@ -1,0 +1,46 @@
+# Seasonal events
+
+Source-only legacy-inline boundary for the already shipped seasonal engine,
+personal event calendar and Christmas Town workspaces. The 26 canonical files
+own 3,989 existing lines:
+
+- Event engine, calendar, context, festive countdown and dashboard hints.
+- Achievements, loot valuation, challenges, globe/ornament reference and collection.
+- Existing manual scratchpad, radar, word/garland, visual/typing, preferences,
+  coordinate and saved-route tools.
+- Readiness, manual assistant and overlay lifecycle.
+- Session analytics, reward classifications/evidence, journal, overview,
+  local backup/goals, participation and workspace routing.
+- Existing competition draft/earnings/enrolment previews.
+
+The original execution order and closure state are preserved. Historical
+internal Christmas region markers remain intact for existing source tests;
+new outer source boundaries do not supply independent runtime activation.
+The shared verified session, event timing, visibility, war and permission gates
+remain authoritative. Manual tools retain their existing restrictions; no
+requests, consent, gameplay, timers, storage keys or scoring behavior change.
+No new event dates, game features, live sharing or automation are introduced.
+
+## Build and tests
+
+Run the standard feature source synchronizer and application regressions:
+
+```sh
+node development/sync-feature-sources.cjs --write
+node development/sync-feature-sources.cjs
+node development/sync-ui-design-system.cjs
+node --test development/ui-feature-source-sync.test.cjs
+node --test tests/*.test.cjs
+```
+
+The Christmas readiness, event timing, manual-helper, privacy, backup and
+workspace tests remain mandatory. Verify the exact candidate browser checks
+before publishing, and retain physical PDA acceptance as a separate gate.
+
+## Changelog and roadmap
+
+- v0.7.157 candidate: source-only extraction of 3,989 existing lines into 26
+  canonical files, with legacy test markers and event behavior preserved.
+- Future work under #156: isolate shared event services, central lifecycle,
+  permission-safe context mounts and event UI/style ownership. No additional
+  Christmas behavior is in scope for this extraction.

@@ -1,0 +1,228 @@
+// BEGIN CHRISTMAS VISIBLE LOOT RADAR
+// Explicit foreground scan of already rendered, unobscured map items. No response interception or gameplay requests.
+function fsChristmasVisibleLootKind(path){
+ if(typeof path!=='string'||!path.startsWith('/'))return null;
+ const p=path.toLowerCase();
+ if(p.includes('/combinationchest/'))return 'Combination chest';
+ if(p.includes('/keys/'))return p.includes('bronze')?'Bronze key':p.includes('silver')?'Silver key':p.includes('gold')?'Gold key':'Unknown key';
+ if(p.includes('/chests/'))return /\/1\.gif$/.test(p)?'Gold chest':/\/2\.gif$/.test(p)?'Silver chest':/\/3\.gif$/.test(p)?'Bronze chest':'Unknown chest';
+ return 'Gift / other item';
+}
+function fsChristmasRadarAllowed(active,event,gesture){
+ return active===true&&event===true&&gesture===true;
+}
+function fsChristmasRadarPoint(rect,width,height){
+ if(!rect||![rect.left,rect.top,rect.right,rect.bottom,width,height].every(Number.isFinite))return null;
+ const l=Math.max(0,rect.left),t=Math.max(0,rect.top),r=Math.min(width,rect.right),b=Math.min(height,rect.bottom);
+ if(r<=l||b<=t)return null;
+ return {x:(l+r)/2,y:(t+b)/2};
+}
+// Historical NPC marker convention; a colour alone does not establish identity.
+function fsChristmasRadarNpcKind(fill){
+ return typeof fill==='string'&&fill.trim().toUpperCase()==='#FA5B27'?'Possible Santa':'NPC';
+}
+function fsChristmasRadarRegion(point,width,height){
+ if(!point||![point.x,point.y,width,height].every(Number.isFinite)||width<=0||height<=0||point.x<0||point.y<0||point.x>width||point.y>height)return null;
+ const h=point.x<width/3?-1:point.x>width*2/3?1:0,v=point.y<height/3?-1:point.y>height*2/3?1:0;
+ const region=[['Upper left','Upper centre','Upper right'],['Left','Centre','Right'],['Lower left','Lower centre','Lower right']];
+ const arrows=[['\u2196','\u2191','\u2197'],['\u2190','\u2022','\u2192'],['\u2199','\u2193','\u2198']];
+ return {label:region[v+1][h+1],arrow:arrows[v+1][h+1]};
+}
+// END CHRISTMAS VISIBLE LOOT RADAR
+// BEGIN CHRISTMAS RADAR FILTERS
+const fsCtRadarGroups=Object.freeze([['gifts','Gifts / other items'],['chests','Chests'],['keys','Keys'],['santa','Possible Santa'],['npc','Other NPCs']]);
+function fsCtRadarGroup(kind){
+ if(kind==='Possible Santa')return 'santa';
+ if(kind==='NPC')return 'npc';
+ if(['Combination chest','Gold chest','Silver chest','Bronze chest','Unknown chest'].includes(kind))return 'chests';
+ if(['Gold key','Silver key','Bronze key','Unknown key'].includes(kind))return 'keys';
+ return kind==='Gift / other item'?'gifts':null;
+}
+function fsCtRadarPrefs(raw){
+ const groups=Object.fromEntries(fsCtRadarGroups.map(([key])=>[key,raw?.groups?.[key]!==false]));
+ const priority=fsCtRadarGroups.some(([key])=>key===raw?.priority&&groups[key])?raw.priority:'none';
+ return {groups,priority,notice:raw?.notice===true};
+}
+function fsCtRadarFilter(rows,raw){
+ const prefs=fsCtRadarPrefs(raw);
+ const included=rows.filter(row=>{const group=fsCtRadarGroup(row.kind);return group!==null&&prefs.groups[group]===true;});
+ included.sort((a,b)=>Number(fsCtRadarGroup(b.kind)===prefs.priority)-Number(fsCtRadarGroup(a.kind)===prefs.priority)||a.kind.localeCompare(b.kind)||a.region.label.localeCompare(b.region.label));
+ return {rows:included,hidden:rows.length-included.length,priorityCount:prefs.priority==='none'?0:included.filter(row=>fsCtRadarGroup(row.kind)===prefs.priority).length};
+}
+// Radar presentation consumes only the already filtered snapshot; no DOM reads.
+function fsCtRadarSummary(rows,raw){
+ const prefs=fsCtRadarPrefs(raw),groups=new Map();
+ for(const row of rows){
+  const key=fsCtRadarGroup(row.kind);
+  if(!key||!prefs.groups[key])continue;
+  if(!groups.has(key))groups.set(key,{key,label:fsCtRadarGroups.find(([id])=>id===key)[1],priority:key===prefs.priority,count:0,kinds:new Map()});
+  const group=groups.get(key);group.count++;
+  if(!group.kinds.has(row.kind))group.kinds.set(row.kind,{kind:row.kind,count:0,regions:new Map()});
+  const kind=group.kinds.get(row.kind);kind.count++;
+  const region=kind.regions.get(row.region.label)||{label:row.region.label,arrow:row.region.arrow,count:0};region.count++;kind.regions.set(region.label,region);
+ }
+ return [...groups.values()].sort((a,b)=>Number(b.priority)-Number(a.priority)||fsCtRadarGroups.findIndex(([key])=>key===a.key)-fsCtRadarGroups.findIndex(([key])=>key===b.key)).map(group=>({...group,kinds:[...group.kinds.values()].sort((a,b)=>a.kind.localeCompare(b.kind)).map(kind=>({...kind,regions:[...kind.regions.values()].sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label))}))}));
+}
+const fsCtRadarPalette=Object.freeze({gifts:'#a7f3d0',chests:'#fcd34d',keys:'#93c5fd',santa:'#fca5a5',npc:'#67e8f9'});
+const fsCtRadarRegions=Object.freeze(['Upper left','Upper centre','Upper right','Left','Centre','Right','Lower left','Lower centre','Lower right']);
+function fsCtRadarScreenSummary(rows,raw){
+ const prefs=fsCtRadarPrefs(raw),cells=fsCtRadarRegions.map(label=>({label,count:0,priorityCount:0}));
+ const categories=fsCtRadarGroups.filter(([key])=>prefs.groups[key]).map(([key,label])=>({key,label,count:0,priority:key===prefs.priority}));
+ for(const row of rows){
+  const key=fsCtRadarGroup(row.kind),category=categories.find(entry=>entry.key===key),cell=cells.find(entry=>entry.label===row.region?.label);
+  if(!category||!cell)continue;
+  category.count++;cell.count++;if(category.priority)cell.priorityCount++;
+ }
+ return {cells,categories:categories.sort((a,b)=>Number(b.priority)-Number(a.priority))};
+}
+// END CHRISTMAS RADAR FILTERS
+function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
+ const card=make('section',null,parent,'sx-card fs-christmas-radar');
+ if(!settingsOnly){
+  make('strong','Nearby loot radar - preview',card);
+  make('p','Scan visible gifts, chests, keys and NPCs. Directions refer to the screen, not your character. Historical marker conventions; 2026 layout not yet verified.',card,'sx-caption');
+ }
+ const actions=settingsOnly?null:make('div',null,card,'sx-row');
+ if(actions){actions.classList.add('fs-ct-radar-actions');actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';}
+ const output=make('div','No scan yet.',card,'sx-caption');output.classList.add('fs-ct-radar-results');output.setAttribute('role','status');output.hidden=settingsOnly;
+ const marks=new Set();let timer=null,style=null,observer=null;
+ const member=verified?.id,year=fsSeasonalContext().event.year,prefKey='factionstaxx-christmas-radar-prefs-v1:'+member+':'+year;
+ const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const readPrefs=()=>{try{return fsCtRadarPrefs(JSON.parse(localStorage.getItem(prefKey)||'null'));}catch{return fsCtRadarPrefs(null);}};
+ let prefs=readPrefs();
+ const settings=make('details',null,card,'sx-card');settings.classList.add('fs-ct-radar-settings');settings.dataset.ctToolDestination='radar';make('summary','Radar filters & priorities',settings);
+ make('p','Choose what appears in your next manual scan. Priorities affect display order only, not loot value or travel distance.',settings,'sx-caption');
+ const checks=new Map();
+ for(const [key,label] of fsCtRadarGroups){
+  const row=make('label',null,settings);row.style.cssText='display:flex;align-items:center;gap:8px;min-height:44px';
+  const input=make('input',null,row);input.type='checkbox';make('span',label,row);checks.set(key,input);
+  input.addEventListener('change',e=>{if(!e.isTrusted||!current()){paintSettings();return;}const latest=readPrefs();savePrefs({...latest,groups:{...latest.groups,[key]:input.checked}});});
+ }
+ const priorityLabel=make('label','Show first',settings,'sx-field'),priority=make('select',null,priorityLabel);
+ for(const [key,label] of [['none','No priority'],...fsCtRadarGroups]){const option=make('option',label,priority);option.value=key;}
+ const noticeLabel=make('label',null,settings,'sx-row'),notice=make('input',null,noticeLabel);notice.type='checkbox';make('span','Show priority notice after a manual scan',noticeLabel);
+ const prefStatus=make('p',null,settings,'sx-caption');prefStatus.setAttribute('role','status');
+ priority.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),priority:priority.value});else paintSettings();});
+ notice.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),notice:notice.checked});else paintSettings();});
+ function paintSettings(){
+  for(const [key,input] of checks)input.checked=prefs.groups[key];
+  for(const option of priority.options)option.disabled=option.value!=='none'&&!prefs.groups[option.value];
+  priority.value=prefs.priority;notice.checked=prefs.notice;
+ }
+ function savePrefs(value){
+  const next=fsCtRadarPrefs(value);
+  try{localStorage.setItem(prefKey,JSON.stringify(next));prefs=next;prefStatus.textContent='Saved for this account and event year.';}
+  catch{prefStatus.textContent='Could not save radar settings.';}
+  paintSettings();clear('Filters changed. Scan again.');
+ }
+ settings.addEventListener('toggle',()=>{if(settings.open&&current()){prefs=readPrefs();paintSettings();}});
+ paintSettings();
+ const clear=(message='Scan cleared. Scan again after moving.')=>{
+  for(const node of marks)node.removeAttribute('data-fs-ct-radar-mark');
+  observer?.disconnect();observer=null;marks.clear();style?.remove();style=null;clearTimeout(timer);timer=null;
+  if(output.isConnected)output.textContent=message;
+  document.removeEventListener('pointerdown',outside,true);
+  document.removeEventListener('keydown',outside,true);
+  window.removeEventListener('blur',lose);
+  document.removeEventListener('visibilitychange',lose);
+  window.removeEventListener('resize',lose);document.removeEventListener('scroll',lose,true);
+ };
+ function outside(e){if(!e.composedPath().includes(card))clear();}
+ function lose(){clear();}
+ if(settingsOnly){settings.open=true;return clear;}
+ const scan=make('button','Scan visible loot',actions);scan.type='button';
+ scan.style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
+ // Capture a real user click on this specific control; never scan from timers or background events.
+ scan.addEventListener('click',e=>{
+  if(!e.isTrusted)return;
+  clear('No scan yet.');
+  if(!fsChristmasRadarAllowed(fresh(),fsChristmasDisplayMode()==='event',e.isTrusted)||!current()){output.textContent='Radar available only during the confirmed event on the active page.';return;}
+  prefs=readPrefs();paintSettings();
+  if(!Object.values(prefs.groups).some(Boolean)){output.textContent='All radar categories are disabled. Enable a filter before scanning.';return;}
+  const town=document.querySelector('#christmastownroot'),map=town?.querySelector('.items-layer');
+  if(!map){output.textContent='Map layout not recognised. No scan performed.';return;}
+  const rows=[],width=window.innerWidth,height=window.innerHeight;
+  function visiblePoint(marker,owner){
+   if(!marker?.getClientRects().length)return null;
+   for(let el=marker;el;el=el.parentElement){
+    const css=getComputedStyle(el);
+    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0)return null;
+    if(el===town)break;
+   }
+   const point=fsChristmasRadarPoint(marker.getBoundingClientRect(),width,height);
+   if(!point)return null;
+   const top=document.elementFromPoint(point.x,point.y);
+   return top&&(top===owner||owner.contains(top))?point:null;
+  }
+  function record(node,kind,point,category){
+   if(!point||marks.has(node))return;
+   const region=fsChristmasRadarRegion(point,width,height);if(!region)return;
+   marks.add(node);rows.push({node,kind,region,category});
+  }
+  for(const item of map.querySelectorAll('.ct-item')){
+   const img=item.querySelector('img'),point=visiblePoint(img,item);if(!point)continue;
+   let url;try{url=new URL(img.currentSrc||img.src,location.href)}catch{continue}
+   if(url.origin!==location.origin)continue;
+   const kind=fsChristmasVisibleLootKind(url.pathname);if(!kind)continue;
+   record(item,kind,point,'loot');
+  }
+  for(const npc of town.querySelectorAll('.ct-user.npc')){
+   const marker=npc.querySelector('svg');if(!marker)continue;
+   const point=visiblePoint(marker,npc);if(!point)continue;
+   const kind=fsChristmasRadarNpcKind(marker.getAttribute('fill'));
+   record(npc,kind,point,kind==='Possible Santa'?'santa':'npc');
+  }
+  if(!fresh()){clear();return;}
+  if(!rows.length){output.textContent='No recognised unobscured loot or NPCs in the current view. The rest of the map is unknown.';return;}
+  const filtered=fsCtRadarFilter(rows,prefs);marks.clear();
+  if(!filtered.rows.length){output.textContent='No visible markers match your filters. '+filtered.hidden+' recognised markers excluded. The rest of the map is unknown.';return;}
+  for(const row of filtered.rows)marks.add(row.node);
+  style=document.createElement('style');style.textContent=Object.entries(fsCtRadarPalette).map(([key,colour])=>'#christmastownroot [data-fs-ct-radar-mark="'+key+'"] {outline:3px solid '+colour+'!important;outline-offset:2px!important}').join(' ');document.head.append(style);
+  for(const row of filtered.rows)row.node.setAttribute('data-fs-ct-radar-mark',fsCtRadarGroup(row.kind));
+  output.replaceChildren();const loot=filtered.rows.filter(r=>r.category==='loot').length;
+  make('strong',loot+' matching visible loot / '+(filtered.rows.length-loot)+' NPC markers',output);
+  if(filtered.hidden)make('p',filtered.hidden+' recognised visible markers excluded by filters.',output,'sx-caption');
+  if(prefs.notice&&filtered.priorityCount){const label=fsCtRadarGroups.find(([key])=>key===prefs.priority)[1];make('p','Priority match: '+filtered.priorityCount+' '+label+' in this scan.',output,'sx-good');}
+  const palette=fsCtRadarPalette,screen=fsCtRadarScreenSummary(filtered.rows,prefs);
+  const legend=make('div',null,output);legend.classList.add('fs-ct-radar-legend');legend.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:4px;margin:6px 0';
+  legend.setAttribute('aria-label','Matching visible marker categories');legend.setAttribute('role','group');
+  for(const category of screen.categories){
+   const chip=make('div',null,legend);chip.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px;padding:4px 5px;border:1px solid var(--sx-action);border-left:3px solid '+palette[category.key]+';border-radius:6px;min-width:0';
+   const label=make('span',category.label+(category.priority?' (priority)':''),chip);label.style.overflowWrap='anywhere';make('strong',String(category.count),chip);
+  }
+  make('small','Current screen snapshot (0 = no matching recognised markers)',output,'sx-caption');
+  const screenGrid=make('div',null,output);screenGrid.classList.add('fs-ct-radar-screen');screenGrid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:4px 0';
+  screenGrid.setAttribute('role','group');screenGrid.setAttribute('aria-label','Counts in nine screen regions, not a map');
+  for(const cell of screen.cells){
+   const tile=make('div',null,screenGrid);tile.style.cssText='min-width:0;padding:3px 2px;text-align:center;border:1px solid '+(cell.priorityCount?palette[prefs.priority]:'var(--sx-action)')+';border-radius:5px;'+(cell.count?'background:var(--sx-action);':'');
+   make('small',cell.label,tile).style.cssText='display:block;overflow-wrap:anywhere';
+   make('strong',String(cell.count),tile);if(cell.priorityCount)make('small',' | '+cell.priorityCount+' priority',tile,'sx-caption');
+  }
+  const groups=fsCtRadarSummary(filtered.rows,prefs);
+  for(const group of groups){
+   const block=make('section',null,output);block.style.cssText='border-top:1px solid #475569;padding:5px 0;display:grid;gap:3px;min-width:0';
+   const heading=make('div',null,block,'sx-row');heading.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap';
+   const label=make('strong',group.label,heading);label.style.cssText='border-left:3px solid '+palette[group.key]+';padding-left:5px';
+   make('strong',String(group.count)+(group.priority?' | Priority':''),heading);
+   for(const kind of group.kinds){
+    const line=make('div',null,block);line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:start';
+    make('span',kind.kind,line);make('strong',String(kind.count),line);
+    const directions=make('div',null,line);directions.style.cssText='grid-column:1/-1;display:flex;flex-wrap:wrap;gap:3px 8px';
+    for(const region of kind.regions){
+     const entry=make('span',region.arrow+' '+region.label+(region.count>1?' x'+region.count:''),directions,'sx-caption');
+     entry.style.cssText='white-space:normal;overflow-wrap:anywhere';
+    }
+   }
+  }
+  make('p','Screen regions only. Player-relative direction, map coordinates and tile distance are not verified.',output,'sx-caption');
+  document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',outside,true);
+  window.addEventListener('blur',lose);document.addEventListener('visibilitychange',lose);
+  window.addEventListener('resize',lose);document.addEventListener('scroll',lose,true);
+  // Invalidate only: never rescan, read changed nodes or follow a moving player automatically.
+  observer=new MutationObserver(()=>clear('Map changed. Scan again.'));
+  observer.observe(town,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','src','transform','viewBox','x','y']});
+  timer=setTimeout(()=>clear('Snapshot expired. Scan again.'),10000);
+ });
+ button('Clear scan',actions,()=>clear()).style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
+ return clear;
+}
