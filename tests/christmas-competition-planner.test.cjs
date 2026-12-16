@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const block=src.slice(src.indexOf('const fsChristmasChallenges='),src.indexOf('function renderChristmasCompetitionPlanner'));
 const f=new Function(block+'return {fsChristmasDraft,fsChristmasSplit,fsChristmasDraftAnnouncement}')();
 const draft=f.fsChristmasDraft;

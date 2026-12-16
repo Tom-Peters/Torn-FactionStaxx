@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const block=(a,b)=>src.split(a)[1].split(b)[0];
 const review=new Function(block('// BEGIN CHRISTMAS ROUTE BOOKMARKS','// END CHRISTMAS ROUTE BOOKMARKS')+'return fsGlobeReviewRows')();
 const budget=new Function(block('// BEGIN CHRISTMAS ORNAMENT OPTIMISER','// END CHRISTMAS ORNAMENT OPTIMISER')+'return {fsOrnamentPlan,fsChristmasBudgetSummary}')();

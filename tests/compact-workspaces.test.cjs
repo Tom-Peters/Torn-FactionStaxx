@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 function segment(name){const i=src.indexOf('function '+name+'('),j=src.indexOf('\nfunction ',i+1);return src.slice(i,j<0?src.length:j);}
 function node(tag){return {tag,children:[],classList:{add(){}},append(n){if(n.parent)n.parent.children.splice(n.parent.children.indexOf(n),1);this.children.push(n);n.parent=this;},insertBefore(n,b){if(n.parent)n.parent.children.splice(n.parent.children.indexOf(n),1);const i=this.children.indexOf(b);if(i<0)throw Error('Not a child');this.children.splice(i,0,n);n.parent=this;}};}
 test('compact disclosures move original controls and preserve input state and handlers',()=>{

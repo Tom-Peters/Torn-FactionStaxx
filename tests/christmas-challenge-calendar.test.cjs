@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const extract=name=>src.split('// BEGIN '+name)[1].split('// END '+name)[0];
 const f=new Function(extract('CHRISTMAS SESSION ANALYTICS')+extract('CHRISTMAS PERSONAL GOALS')+extract('CHRISTMAS DAILY FACTION CHALLENGES')+'return fsChristmasChallengeCalendar')();
 const day=86400000,start=Date.UTC(2026,11,19,10),now=start+day;
