@@ -91,3 +91,22 @@ Run `node development/sync-feature-sources.cjs --write` and `node development/co
 - `legacy-orders.js`: Existing read-only legacy order view.
 
 Source-only extraction in original lexical positions; existing behavior, authority, privacy, and requests retained. No new automation or permissions. Deterministic compact release regenerated after source sync.
+
+## Native combat and telemetry source ownership (v0.7.172)
+
+- `live-observation-state.js`: Existing live read lanes.
+- `official-telemetry-model.js`: Official score, chain and roster parsing.
+- `public-roster-reads.js`: Public roster projections and read coordination.
+- `shared-live-feed.js`: Verified shared readings and lane freshness.
+- `official-telemetry-poll.js`: Existing official and shared telemetry polling.
+- `prewar-roster.js`: Preparation and stacking roster reads.
+- `shared-public-roster.js`: Shared public roster observation model.
+- `display-cache.js`: Display-only war observations and flight cache.
+- `display-observations.js`: Existing last-seen and arrival display evidence.
+- `effective-roster.js`: Fresh/effective roster merge and clock formatting.
+- `native-chain.js`: Read-only native chain clock and API fallback.
+- `hospital-radar.js`: Read-only hospital countdown and availability evidence.
+- `finish-forecast-model.js`: Existing finish and pace forecast model.
+- `finish-forecast-native.js`: Existing native score/finish observations and forecasts.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

@@ -130,3 +130,7 @@ Thirteen complete existing stylesheet assignment regions (595 lines) add
 and profile presentation. They preserve the original CSS values, insertion order
 and cascade; no redesign or removal of rules. The existing separately generated
 design-system source remains untouched. Inventory: 22 groups / 225 regions.
+
+## Native combat and telemetry source ownership (v0.7.172 candidate)
+
+26 canonical regions (1441 existing lines) extend combat, war, navigation and shell with FFScouter estimates and badge layout, native and shared telemetry, read-only observation models, display-only caches and resume, chain/hospital clocks, and finish forecasts. Existing original text, execution position, permissions, privacy, polling and visual behavior are unchanged. Inventory: 22 groups / 251 regions.

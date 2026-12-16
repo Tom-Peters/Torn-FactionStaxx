@@ -20,7 +20,9 @@
     "src/ui/shell/phase-display.js",
     "src/ui/shell/header-structure.js",
     "src/ui/shell/workspace-host.js",
-    "src/ui/shell/bridge-focus.js"
+    "src/ui/shell/bridge-focus.js",
+    "src/ui/shell/status-resume.js",
+    "src/ui/shell/live-war-status.js"
   ],
   "required": [],
   "optional": []

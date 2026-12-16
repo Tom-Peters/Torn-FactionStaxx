@@ -13,3 +13,9 @@ Edit these canonical files, then run `node development/sync-feature-sources.cjs 
 - `legacy-workspace-dispatch.js`: Existing verified legacy workspace dispatcher.
 
 Existing source-only inline code in original lexical positions. Access, refresh, rendering, focus, navigation and request behavior unchanged. No new lifecycle or runtime loading. Shared styles retained separately.
+
+## Native combat and telemetry source ownership (v0.7.172)
+
+- `live-nav-snapshot.js`: Display-only navigation snapshot.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

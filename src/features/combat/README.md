@@ -14,3 +14,17 @@ Source-only module ownership for existing player profile and FFScouter intellige
 - `profile-sync.js`: Profile mount and synchronisation.
 
 535 existing lines extracted. Manifest ownership does not declare independent runtime lifecycle or a full dependency graph. Edit owning source files, use `node development/sync-feature-sources.cjs --write`, and regenerate the compact installer with `node development/compact-installer/release-compact.cjs --write`. Exact-head regression and browser gates precede the release; physical PDA acceptance is separate.
+
+## Native combat and telemetry source ownership (v0.7.172)
+
+- `integration-state.js`: Native combat integration state.
+- `player-identity.js`: Player identifier and estimate display helpers.
+- `ffscouter-device-cache.js`: Device-scoped estimate cache and expiry.
+- `ffscouter-estimate-display.js`: Estimate presentation, errors, and response validation.
+- `ffscouter-transport.js`: FFScouter scoped requests, registration/cooldown and lock.
+- `ffscouter-batches.js`: Coalesced estimate batches and reads.
+- `badge-geometry.js`: Read-only page badge geometry.
+- `badge-mount.js`: Badge hosts, attach and popup lifecycle.
+- `badge-layout.js`: Existing responsive badge layout and synchronization.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
