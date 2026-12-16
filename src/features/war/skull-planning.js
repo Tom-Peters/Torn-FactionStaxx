@@ -8,8 +8,8 @@ function renderSkullPlanning(parent,targetId=null){
  const {bar:head,refresh}=fsToolbar(box,'Black Skull planning',()=>void load(true));
  const meta=make('p','Loading shared assignments...',box,'sx-caption');
  const summary=make('div',null,box,'sx-grid'),workload=make('div',null,box,'fs-skull-workload'),policy=make('div',null,box);
- const search=make('input',null,box);search.type='search';search.placeholder='Find enemy target';search.style.width='100%';search.setAttribute('aria-label','Search Black Skull targets');
- const filter=make('select',null,box);filter.setAttribute('aria-label','Black Skull coverage filter');filter.style.width='100%';
+ const search=fsInputControl(box,'search');search.placeholder='Find enemy target';search.style.width='100%';search.setAttribute('aria-label','Search Black Skull targets');
+ const filter=fsLabeledSelect(box,'Black Skull coverage filter');filter.style.width='100%';
  for(const [v,t] of [['targets','Specialist targets'],['unassigned','Unassigned targets'],['gap','No favourable Skull'],['review','Close matchup review'],['assigned','Assigned'],['locked','Locked'],['all','All enemies / manual additions']]){const o=make('option',t,filter);o.value=v;}
  const status=make('small','',box,'sx-caption'),list=make('div',null,box,'fs-scan-list'),audit=make('details',null,box,'sx-card'),sources=make('details',null,box,'sx-card');make('summary','Data sources & limitations',sources);const note=make('p','',sources,'sx-caption');
  make('summary','Assignment audit history',audit);const events=make('div',null,audit);
@@ -23,7 +23,7 @@ function renderSkullPlanning(parent,targetId=null){
  const editable=()=>canManage&&data?.rosterComplete&&!busy&&!mutating;
  const input=(host,label,type,value)=>{const l=make('label',label,host,'sx-caption');const e=make('input',null,l);e.type=type;e.value=value??'';e.style.width='100%';return e;};
  function confirmed(host,label,action){
-  const l=make('label',null,host,'sx-caption');const c=make('input',null,l);c.type='checkbox';make('span',' Confirm shared plan change',l);
+  const l=make('label',null,host,'sx-caption');const c=fsInputControl(l,'checkbox');make('span',' Confirm shared plan change',l);
   const b=button(label,host,()=>{if(!c.checked){status.textContent='Confirm before publishing.';return;}if(editable())void action();});b.disabled=!editable();return b;
  }
  function matchesSkull(p,f){return f==='all'||f==='targets'&&p.candidate||f==='unassigned'&&p.candidate&&!p.assignment||f==='gap'&&p.candidate&&!p.viable||f==='review'&&p.candidate&&!!p.reviewProposal||f==='assigned'&&p.assignment||f==='locked'&&p.assignment?.lock;}
@@ -80,7 +80,7 @@ function renderSkullPlanning(parent,targetId=null){
     else button('Remove manual designation',item,()=>{if(editable()&&window.confirm('Remove manual designation for '+p.name+'? Existing assignment is retained.'))void mutate({type:'policy',metric:data.metric,holdMinutes:data.holdMinutes,manual:data.manual.filter(x=>x!==p.id)});}).disabled=!editable();
     if(!p.assignment?.lock&&!p.claim){
      const editor=make('details',null,item,'fs-skull-editor');make('summary','Edit / publish assignment',editor);
-     const primary=make('select',null,editor);primary.setAttribute('aria-label','Primary Skull');
+     const primary=fsLabeledSelect(editor,'Primary Skull');
      for(const [v,t] of [['','Select primary'],...data.hitters.map(h=>[String(h.id),h.name])]){const o=make('option',t,primary);o.value=v;}
      primary.value=String(p.assignment?.primary??p.proposal?.primary??'');
      const backups=input(editor,'Ordered backup IDs (comma-separated)','text',(p.assignment?.backups??p.proposal?.backups??[]).join(', '));

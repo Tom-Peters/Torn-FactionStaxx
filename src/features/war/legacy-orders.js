@@ -1,6 +1,6 @@
 const settings=make('details',null,panel);settings.open=false;make('summary','Legacy connection settings',settings);
 const label=make('label','Ranked war ID',settings,'sx-field'),war=make('input',null,label);war.inputMode='numeric';war.autocomplete='off';
-const keyLabel=make('label','Personal member access token',settings,'sx-field'),token=make('input',null,keyLabel);token.type='password';token.autocomplete='off';
+const keyLabel=make('label','Personal member access token',settings,'sx-field'),token=fsInputControl(keyLabel,'password');token.autocomplete='off';
 try{war.value=sessionStorage.getItem('factionstaxx-war')||''}catch{}
 make('p','Use only your personal member grant. Never enter a Torn API key, leadership token or private installer token here.',settings,'sx-caption');
 let generation=0,busy=false,controller=null,expiry=null;

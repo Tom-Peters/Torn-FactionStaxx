@@ -82,7 +82,7 @@ function renderFactionTargetBoard(parent,navigate){
   function option(sel,id,t){const o=make('option',t,sel);o.value=String(id);}
   for(const d of plan.drafts){
    const p=currentTargets.get(d.target);if(!p)continue;
-   const row=make('article',null,rows,'fs-faction-target-row fs-target-draft-row'),head=make('div',null,row,'sx-row'),checkLabel=make('label',null,head),check=make('input',null,checkLabel);check.type='checkbox';check.checked=d.selected;check.disabled=saving||planning||d.status!=='draft';make('strong',p.name,checkLabel);make('small',d.status==='saved'?'Published':d.status==='failed'?'Review / retry':'Draft',head,d.status==='saved'?'sx-good':d.status==='failed'?'sx-warn':'sx-caption');
+   const row=make('article',null,rows,'fs-faction-target-row fs-target-draft-row'),head=make('div',null,row,'sx-row'),checkLabel=make('label',null,head),check=fsInputControl(checkLabel,'checkbox');check.checked=d.selected;check.disabled=saving||planning||d.status!=='draft';make('strong',p.name,checkLabel);make('small',d.status==='saved'?'Published':d.status==='failed'?'Review / retry':'Draft',head,d.status==='saved'?'sx-good':d.status==='failed'?'sx-warn':'sx-caption');
    check.onchange=()=>{d.selected=check.checked;sync()};
    const select=make('select',null,row);select.setAttribute('aria-label','Primary for '+p.name);const candidates=ordered(p).filter(m=>eligible(p,m));for(const m of candidates)option(select,m.id,name(m.id)+' - '+label(m)+(m.band==='P'?' / priority':''));select.value=String(d.primary);select.disabled=saving||planning||d.status!=='draft';
    const fit=make('small','',row,'sx-caption');
@@ -138,11 +138,11 @@ function renderFactionTargetBoard(parent,navigate){
   if(!data.available)make('p','Editing paused: fresh complete roster and command room required.',form,'sx-warn');
   else if(!data.canManage)make('p','Read-only: leadership target and order permissions required.',form,'sx-caption');
   const targetTitle=make('h3','Assign or reassign a target',form);
-  const query=make('input',null,form);query.type='search';query.placeholder='Find enemy by name or ID';query.setAttribute('aria-label','Find enemy');
+  const query=fsInputControl(form,'search');query.placeholder='Find enemy by name or ID';query.setAttribute('aria-label','Find enemy');
   const fields=make('div',null,form,'fs-prep-dash-fields'),targetWrap=make('label','Enemy target',fields),target=make('select',null,targetWrap),primaryWrap=make('label','Primary attacker',fields),primary=make('select',null,primaryWrap);
   const info=make('div',null,form,'fs-prep-dash-assignment-info');
   const backupDetails=make('details',null,form,'sx-card fs-faction-target-backups'),backupTitle=make('summary','Ordered backups (0)',backupDetails),backupBody=make('div',null,backupDetails);
-  const backupSearch=make('input',null,backupDetails);backupSearch.type='search';backupSearch.placeholder='Find backup member';backupSearch.setAttribute('aria-label','Find backup member');
+  const backupSearch=fsInputControl(backupDetails,'search');backupSearch.placeholder='Find backup member';backupSearch.setAttribute('aria-label','Find backup member');
   const actions=make('div',null,form,'fs-prep-dash-shortcuts'),publish=button('Publish assignment',actions,()=>void save(false),'sx-primary'),clear=button('Remove assignment',actions,()=>void save(true));
   let backups=[];function option(sel,v,t){const o=make('option',t,sel);o.value=String(v);}
   const selected=()=>targets.find(p=>String(p.id)===target.value);
@@ -174,15 +174,15 @@ function renderFactionTargetBoard(parent,navigate){
   const title=make('h3','Battle assignment matrix',listBody);
   if(!data.available)make('p','Roster or command-room evidence is stale. Counts and matchups are unverified; editing disabled.',listBody,'sx-warn');
   const filters=make('div',null,listBody,'fs-target-matrix-filters');
-  const search=make('input',null,filters);search.type='search';search.placeholder='Find enemy or assigned member';search.setAttribute('aria-label','Search assignment matrix');search.value=matrixPrefs.query;
-  const filter=make('select',null,filters);filter.setAttribute('aria-label','Assignment status');
+  const search=fsInputControl(filters,'search');search.placeholder='Find enemy or assigned member';search.setAttribute('aria-label','Search assignment matrix');search.value=matrixPrefs.query;
+  const filter=fsLabeledSelect(filters,'Assignment status');
   const states=[['all','All targets'],['attention','Needs attention'],['unassigned','Unassigned'],['noMatch','No favourable match'],['assigned','Assigned'],['noBackup','No backup'],['suspended','Suspended'],['reserved','Reserved / blocked'],['highLoad','High primary workload']];
-  const sort=make('select',null,filters);sort.setAttribute('aria-label','Sort targets');
+  const sort=fsLabeledSelect(filters,'Sort targets');
   for(const [v,t] of [['attention','Attention first'],['strength','Highest BSE first'],['name','Enemy name'],['primary','Primary name'],['load','Highest primary workload']])option(sort,v,t);
   sort.value=matrixPrefs.sort;
-  const member=make('select',null,filters);member.setAttribute('aria-label','Filter assigned member');option(member,0,'All faction members');for(const p of data.people.slice().sort((a,b)=>a.name.localeCompare(b.name)))option(member,p.id,p.name);
+  const member=fsLabeledSelect(filters,'Filter assigned member');option(member,0,'All faction members');for(const p of data.people.slice().sort((a,b)=>a.name.localeCompare(b.name)))option(member,p.id,p.name);
   if(!loads.has(matrixPrefs.member))matrixPrefs.member=0;member.value=String(matrixPrefs.member);
-  const threshold=make('select',null,filters);threshold.setAttribute('aria-label','High workload threshold');for(const n of [2,3,4,5,6,8,10])option(threshold,n,n+'+ primary targets');threshold.value=String(matrixPrefs.threshold);
+  const threshold=fsLabeledSelect(filters,'High workload threshold');for(const n of [2,3,4,5,6,8,10])option(threshold,n,n+'+ primary targets');threshold.value=String(matrixPrefs.threshold);
   const quick=make('div',null,listBody,'fs-target-matrix-chips'),count=make('small','',listBody,'sx-caption'),rowsHost=make('div',null,listBody,'fs-target-matrix-rows');
   const showAll=button('Reset filters',listBody,()=>{Object.assign(matrixPrefs,{filter:'all',member:0,query:'',sort:'attention',limit:25});search.value='';member.value='0';sort.value='attention';renderRows();});
   function chooseFilter(v){matrixPrefs.filter=v;matrixPrefs.limit=25;renderRows();}

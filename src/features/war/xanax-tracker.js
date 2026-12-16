@@ -50,7 +50,7 @@ function renderFactionXanax(parent,valid=()=>true){
  const detailed=id=>id==='energy'||id==='funding';
  for(const d of [7,14,30])periods.push([d,button(d+'d',controls,()=>{if(live()&&!detailed(prefs.layout)&&prefs.days!==d){prefs.days=d;void load()}})]);
  for(const [id,label] of [['summary','Summary'],['daily','Daily grid'],['energy','Energy'],['funding','Faction supply']])layouts.push([id,button(label,controls,()=>{if(!live()||prefs.layout===id)return;const changed=detailed(prefs.layout)!==detailed(id);prefs.layout=id;if(changed){data=null;overview.replaceChildren();output.replaceChildren();void load()}else draw()})]);
- const search=make('input',null,box);search.type='search';search.placeholder='Find member';search.setAttribute('aria-label','Find Xanax tracker member');search.value=prefs.query;search.style.width='100%';
+ const search=fsInputControl(box,'search');search.placeholder='Find member';search.setAttribute('aria-label','Find Xanax tracker member');search.value=prefs.query;search.style.width='100%';
  const options=make('div',null,box,'fs-operation-filters');
  const sort=caseSelect(options,'Sort',[['yesterday','Yesterday: lowest first'],['today','Today: lowest first'],['average','Average: lowest first'],['highest','Average: highest first'],['name','Name A-Z']],prefs.sort);
  const filters=make('div',null,box,'fs-xan-controls'),filterButtons=[];

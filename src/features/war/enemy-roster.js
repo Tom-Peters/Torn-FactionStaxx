@@ -28,11 +28,11 @@ function renderEnemyRoster(parent,navigate){
  const {bar:top,refresh}=fsToolbar(box,'Enemy intelligence',()=>void load());
  const meta=make('small','Loading enemy roster...',box,'sx-caption');
  const summary=make('div',null,box,'sx-grid');
- const search=make('input',null,box);search.type='search';search.placeholder='Search enemy name or ID';search.setAttribute('aria-label','Search enemy roster');search.style.width='100%';
+ const search=fsInputControl(box,'search');search.placeholder='Search enemy name or ID';search.setAttribute('aria-label','Search enemy roster');search.style.width='100%';
  const filters=make('div',null,box,'sx-grid fs-filter-pair');
- const filter=make('select',null,filters);filter.setAttribute('aria-label','Enemy filter');
+ const filter=fsLabeledSelect(filters,'Enemy filter');
  for(const [v,l] of [['all','All enemies'],['online','Online'],['hospital','In hospital'],['travel','Travelling / abroad'],['heavy','Black Skull / heavy'],['coverage','Regular candidates'],['unknown','Unresolved'],['claimed','Reserved / claimed'],['recent','Recent attacks on us'],['history','Captured combat history'],['ranked','Previous ranked war participants']]){const o=make('option',l,filter);o.value=v;}
- const sort=make('select',null,filters);sort.setAttribute('aria-label','Enemy sort');
+ const sort=fsLabeledSelect(filters,'Enemy sort');
  for(const [v,l] of [['bse','BSE high to low'],['bss','BSS high to low'],['hits','Recent captured hits'],['history','Captured wins against us'],['rankedScore','Previous wars: score'],['rankedAttacks','Previous wars: attacks'],['rankedEfficiency','Previous wars: score / attack'],['hospital','Hospital release'],['coverage','Fewest suitable hitters'],['name','Name']]){const o=make('option',l,sort);o.value=v;}
  const quick=make('div',null,box,'fs-enemy-quick-filters');box.insertBefore(quick,search);const quickButtons=new Map();for(const [k,label] of [['all','All'],['online','Online'],['hospital','Hospital'],['travel','Travel'],['heavy','Heavy'],['claimed','Reserved']]){const b=button(label,quick,()=>{if(!live()||!data)return;filter.value=k;if(k==='hospital')sort.value='hospital';limit=20;draw();});quickButtons.set(k,{b,label});b.disabled=true;}
  const searchUI=fsSearchControl(search);const count=make('small','',box,'sx-caption fs-scan-count');const list=make('div',null,box,'fs-scan-list'),evidence=make('details',null,box,'sx-card');make('summary','Data sources & coverage',evidence);const note=make('p','',evidence,'sx-caption');searchUI.wrap.hidden=filters.hidden=true;loadingState(list,'Reading enemy roster',true);

@@ -65,7 +65,7 @@ function renderStrategicWar(host,auth,fresh){
    }drawOpponents();
   };
   const contribution=make('div',null,body,'sx-card');make('h4','Member ranked contribution',contribution);
-  const search=make('input',null,contribution);search.type='search';search.placeholder='Member name or ID';search.autocomplete='off';search.setAttribute('aria-label','Find ranked war contributor');search.style.width='100%';
+  const search=fsInputControl(contribution,'search');search.placeholder='Member name or ID';search.autocomplete='off';search.setAttribute('aria-label','Find ranked war contributor');search.style.width='100%';
   const columns=[['name','Member'],['wins','Wins'],['conceded','Conceded'],['outgoing','Outgoing'],['incoming','Incoming'],['net','Net wins'],['winShare','Win share'],['knownEnergy','Known E'],['unknownEnergy','Unknown E outcomes']];
   const filterGrid=make('div',null,contribution,'fs-operation-filters');const sort=caseSelect(filterGrid,'Sort by',columns,'wins');
   const filter=caseSelect(filterGrid,'Show',[['all','All archived contributors'],['outgoing','Outgoing encounters'],['conceded','Wins conceded'],['net-negative','Negative net wins'],['energy-gap','Incomplete energy evidence']],'all');

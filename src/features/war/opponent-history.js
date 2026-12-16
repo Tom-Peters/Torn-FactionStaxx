@@ -28,7 +28,7 @@ function renderOpponentHistory(parent){
   for(const w of recent){const row=make('div',null,scores,'fs-history-series-row');const h=fsHeadingRow(row,w.opponentName||'Faction #'+w.opponentId,'strong','fs-scan-title');make('small',date(w.end),h,'sx-caption');for(const [label,v,col] of [['Opposition',w.score,'#f87171'],['Other faction',w.against,'#94a3b8']]){const line=make('div',null,row,'fs-visual-line');make('span',label,line);make('strong',fmt(v),line);fsVisualTrack(line,v,peak,col);}}
   make('small','Shared scale: 0 - '+fmt(peak)+' points | oldest first',scores,'sx-caption');
   const list=make('div',null,body,'fs-scan-list');make('h3','Individual war reports',list);
-  const filter=make('select',null,list);filter.setAttribute('aria-label','Filter historical results');for(const [v,label] of [['all','All '+wars.length],['win','Wins '+wins],['loss','Losses '+losses],['unknown','Unknown '+(wars.length-wins-losses)]]){const o=make('option',label,filter);o.value=v;}fsRestoreSelect(filter,prefs.result);fsWarSegmented(filter,[...filter.options].map(o=>[o.value,o.textContent]),'Filter historical results');filter.onchange=()=>{prefs.result=filter.value;limit=prefs.limit=6;draw();};
+  const filter=fsLabeledSelect(list,'Filter historical results');for(const [v,label] of [['all','All '+wars.length],['win','Wins '+wins],['loss','Losses '+losses],['unknown','Unknown '+(wars.length-wins-losses)]]){const o=make('option',label,filter);o.value=v;}fsRestoreSelect(filter,prefs.result);fsWarSegmented(filter,[...filter.options].map(o=>[o.value,o.textContent]),'Filter historical results');filter.onchange=()=>{prefs.result=filter.value;limit=prefs.limit=6;draw();};
   const shown=wars.filter(w=>prefs.result==='all'||prefs.result==='unknown'&&!['win','loss'].includes(w.result)||w.result===prefs.result);make('small','Showing '+Math.min(limit,shown.length)+' of '+shown.length+' matching wars',list,'sx-caption');
   for(const w of shown.slice(0,limit)){
    const card=make('div',null,list,'sx-card fs-history-scorecard');
@@ -51,7 +51,7 @@ function renderOpponentHistory(parent){
       const efficiency=(score,attacks)=>Number.isFinite(score)&&Number.isFinite(attacks)&&attacks>0?score/attacks:null;
       const grid=make('div',null,content,'sx-grid');
       for(const [label,value] of [['Attacks',fmt(p.attacks)],['Score / attack',fmt(efficiency(p.score,p.attacks))],['Reported members',String(p.members.length)]])fsMetricCard(grid,label,value,{labelTag:'small'});
-      const board=make('div',null,content),sort=make('select',null,content);sort.setAttribute('aria-label','Sort historical enemy performance');content.insertBefore(sort,board);
+      const board=make('div',null,content),sort=fsLabeledSelect(content,'Sort historical enemy performance');content.insertBefore(sort,board);
       for(const [v,label] of [['score','Highest score'],['attacks','Most attacks'],['efficiency','Score per attack'],['low','Lowest observed score']]){const option=make('option',label,sort);option.value=v;}
       let memberLimit=5;
       function drawMembers(){

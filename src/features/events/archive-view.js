@@ -10,7 +10,7 @@ function fsUiDrawEventArchive(route){
  make('p','Completed years with saved personal Christmas Town journal records on this device. This is not a faction-wide archive.',featureBody,'sx-caption');
  const years=fsUiEventYears();fsUiIndexEvents();
  if(!years.length){fsUiStatus(featureBody,'empty','No saved event history','No earlier seasonal journal records are available on this device.');return;}
- const pick=make('select',null,featureBody);pick.setAttribute('aria-label','Archived event year');
+ const pick=fsLabeledSelect(featureBody,'Archived event year');
  for(const year of years){const o=make('option','Christmas Town '+year,pick);o.value=String(year);}
  pick.value=String(years.includes(Number(route.id))?Number(route.id):years[0]);
  pick.onchange=()=>void fsUiGo({key:'@event_archive',id:pick.value});

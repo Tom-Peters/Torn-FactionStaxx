@@ -18,9 +18,9 @@ function renderLiveWarCommand(parent,navigate){
  const scope=field('Scope',[['all','Entire faction'],['regular','Regular members'],['skulls','Black Skulls'],['member','Individual member']]);
  const duration=field('Duration',[['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['manual','Until cancelled']]);duration.value='60';
  const member=field('Member',[['','Choose member']]);member.parentElement.hidden=true;scope.onchange=()=>{member.parentElement.hidden=scope.value!=='member'};
- const startWrap=make('label','Start (TCT, optional)',form),start=make('input',null,startWrap);start.type='datetime-local';start.style.width='100%';
- const reason=make('input',null,commands);reason.type='text';reason.placeholder='Reason for order (required)';reason.maxLength=180;reason.style.width='100%';reason.setAttribute('aria-label','Order reason');
- const confirmWrap=make('label','',commands),confirm=make('input',null,confirmWrap);confirm.type='checkbox';make('span',' Confirm issue to selected members',confirmWrap);
+ const startWrap=make('label','Start (TCT, optional)',form),start=fsInputControl(startWrap,'datetime-local');start.style.width='100%';
+ const reason=fsInputControl(commands,'text');reason.placeholder='Reason for order (required)';reason.maxLength=180;reason.style.width='100%';reason.setAttribute('aria-label','Order reason');
+ const confirmWrap=make('label','',commands),confirm=fsInputControl(confirmWrap,'checkbox');make('span',' Confirm issue to selected members',confirmWrap);
  const issue=button('Issue order',commands,()=>void mutateIssue(),'sx-primary');issue.disabled=true;
  const message=fsStatusNotice(commands,'Orders expire automatically. Existing target restrictions still apply.');
  const audit=make('div',null,commands);const orderStatus=make('div',null,box,'fs-war-order-status');strategyBox.after(orderStatus);make('strong','Leadership orders',orderStatus);const orderCount=make('small','Awaiting verified orders',orderStatus,'sx-caption');const openOrders=button('Review orders',orderStatus,()=>{if(!live()||!data?.summary)return;commands.open=true;commands.scrollIntoView?.({block:'nearest'});});openOrders.disabled=true;
@@ -34,7 +34,7 @@ function renderLiveWarCommand(parent,navigate){
  for(const [k,l] of [['all','All'],['attack','Attack'],['turtle','Turtle'],['travel','Travel'],['hold','Hold'],['unknown','Unknown'],['exposed','Exposed'],['unmatched','Unmatched']]){
   const b=button(l,filters,()=>{filter=k;limit=25;drawMembers()});filterButtons.push([k,b]);
  }
- const search=make('input',null,controls);search.type='search';search.placeholder='Find member';search.style.width='100%';search.setAttribute('aria-label','Find war member');search.value=query;const searchUI=fsSearchControl(search);fsDebouncedSearch(search,()=>{query=search.value.toLowerCase().trim();limit=25;drawMembers()},()=>live());
+ const search=fsInputControl(controls,'search');search.placeholder='Find member';search.style.width='100%';search.setAttribute('aria-label','Find war member');search.value=query;const searchUI=fsSearchControl(search);fsDebouncedSearch(search,()=>{query=search.value.toLowerCase().trim();limit=25;drawMembers()},()=>live());
  const count=make('p','',controls,'sx-caption');const list=make('div',null,membersSection,'fs-stacking-members fs-scan-list');
   membersSection.addEventListener('toggle',()=>{if(!membersSection.isConnected)return;prefs.membersOpen=membersSection.open;if(membersSection.open)drawMembers();else list.replaceChildren();});
  const auth=session.token,playerId=verified.id,warId=verified.war.warId,epoch=featureEpoch;

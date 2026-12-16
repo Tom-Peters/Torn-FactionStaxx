@@ -133,3 +133,21 @@ test('production action helpers are wired without new implicit handlers',()=>{
  assert.equal((src.match(/\bfsTouchButton\(/g)||[]).length,44);
  assert.equal((src.match(/\bfsSetPressed\(/g)||[]).length,51);
 });
+test('shared typed inputs preserve DOM identity, class and caller-owned constraints',()=>{
+ const input=new Function('make',segment('fsInputControl')+'\n;return fsInputControl')(make);
+ const root=make('div');
+ for(const type of ['text','number','search','checkbox','date']){
+  const n=input(root,type,'sx-input');assert.equal(n,root.children.at(-1));assert.equal(n.tag,'input');assert.equal(n.type,type);assert.equal(n.textContent,null);assert.equal(n.className,'sx-input');assert.deepEqual(n.attrs,{});
+  n.min='1';n.max='10';n.value='4';n.checked=false;assert.equal(n.value,'4');assert.equal(n.checked,false);assert.equal(n.min,'1');assert.equal(n.max,'10');
+ }
+});
+test('shared labeled selects preserve parent, accessible name and caller-owned option population',()=>{
+ const select=new Function('make',segment('fsLabeledSelect')+'\n;return fsLabeledSelect')(make);
+ const root=make('div'),n=select(root,'Filter by member','sx-select');
+ assert.equal(root.children[0],n);assert.equal(n.tag,'select');assert.equal(n.className,'sx-select');assert.deepEqual(n.attrs,{'aria-label':'Filter by member'});assert.deepEqual(n.children,[]);
+ const option=make('option','All',n);assert.equal(n.children[0],option);n.value='all';assert.equal(n.value,'all');
+});
+test('production form controls reuse typed input and labeled select factories',()=>{
+ assert.equal((src.match(/\bfsInputControl\(/g)||[]).length,57);
+ assert.equal((src.match(/\bfsLabeledSelect\(/g)||[]).length,41);
+});

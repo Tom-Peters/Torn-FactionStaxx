@@ -3,3 +3,10 @@ function fsBindSelects(state,controls){for(const [key,el] of Object.entries(cont
 function fsDebouncedSearch(input,draw,fresh,delay=120){
  let timer=null;input.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{timer=null;if(input.isConnected&&fresh())draw();},delay);});
 }
+
+function fsInputControl(parent,type,classes){
+ const input=make('input',null,parent,classes);input.type=type;return input;
+}
+function fsLabeledSelect(parent,label,classes){
+ const select=make('select',null,parent,classes);select.setAttribute('aria-label',label);return select;
+}

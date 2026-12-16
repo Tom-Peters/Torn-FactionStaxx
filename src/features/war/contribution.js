@@ -48,7 +48,7 @@ function renderWarContribution(parent,all=false,memberScope=false){
  const mode=select('Contribution view',[['points','Points & attacks'],['energy','Energy & flights']]);
  const scope=select('Member group',[['all','All members'],['skulls','Black Skulls'],['regular','Regular members']]);scope.hidden=!all;
  const sort=select('Sort contribution',[['earned','Traced respect earned'],['conceded','Traced respect conceded'],['net','Net traced respect'],['hits','Successful hits'],['losses','Defeats received'],['failed','Failed attacks'],['efficiency','Respect per 100 E'],['war','Ranked energy'],['outside','Outside energy'],['friendly','Same-faction energy'],['flights','Flights'],['name','Name']]);sort.hidden=!all;
- const search=make('input',null,box);search.type='search';search.placeholder='Find member';search.style.width='100%';search.hidden=!all;
+ const search=fsInputControl(box,'search');search.placeholder='Find member';search.style.width='100%';search.hidden=!all;
  const content=make('div',null,box),info=fsVisualDetails(box,'About these figures'),note=make('p','',info,'sx-caption');loadingState(content,'Reading captured contribution',true);
  const auth=session.token,id=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  const prefs=fsViewState(memberScope?'war-contribution-members':all?'war-contribution-all':'war-contribution-own',()=>({limit:20,query:'',sort:all?'net':'earned',expanded:new Set(),reconciliation:false}));const expanded=prefs.expanded;let data=null,busy=false,last=0,serial=0,limit=prefs.limit,summaryData=null;

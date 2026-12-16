@@ -34,7 +34,7 @@ function renderCircleHome(parent,data,me,auth,live){
  make('summary','Data coverage & sync diagnostics',evidence);
  make('p','Collection problems and missing evidence are not member performance flags.',evidence,'sx-caption');
  const filter=caseSelect(evidence,'Show',[['all','All members'],['fresh','Fresh stats'],['aged','Delayed / stale stats'],['unknown','Missing stats'],['sync','Gym sync review']],'all');
- const query=make('input',null,evidence);query.type='search';query.placeholder='Find member or ID';query.style.width='100%';
+ const query=fsInputControl(evidence,'search');query.placeholder='Find member or ID';query.style.width='100%';
  const results=make('div',null,evidence);
  function drawEvidence(){
   if(!live())return;

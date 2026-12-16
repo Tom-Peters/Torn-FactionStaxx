@@ -10,7 +10,7 @@ function renderOCIntel(parent,data,fresh){
  const syncPicker=fsUiWorkspacePicker(tabs,'More organised crime views',[['readiness','Next actions'],['active','Active crimes']],[['Planning',[['optimise','Optimise'],['planning','Planning'],['bottlenecks','Bottlenecks']]],['Crime status',[['ready','Ready'],['open','Open positions'],['blocked','Review']]],['Members and history',[['members','Members'],['history','History'],['roles','Role history']]]],go);
  const tiles=new Map();for(const [label,color,mode] of [['Recruiting','#38bdf8','active'],['Planning','#38bdf8','active'],['Ready to review','#4ade80','ready'],['Open slots','#fbbf24','open'],['Missing items','#fbbf24','blocked'],['Not in OC','#a78bfa','members']]){const t=operationMetric(grid,label,'--',color,()=>go(mode));tiles.set(label,{...t,mode});}
  const ocChart=make('section',null,overview,'fs-oc-charts');const chartBody=make('div',null,ocChart);
- const search=make('input',null,parent);search.type='search';search.placeholder='Crime, role or member';search.autocomplete='off';search.setAttribute('aria-label','Find OC crime, role or member');search.style.width='100%';
+ const search=fsInputControl(parent,'search');search.placeholder='Crime, role or member';search.autocomplete='off';search.setAttribute('aria-label','Find OC crime, role or member');search.style.width='100%';
  // Keep the search above the results, not below a long list.
  parent.insertBefore(search,body);
  const memberFilter=caseSelect(parent,'Participation',[['all','Everyone'],['in','In OC'],['out','Not in OC'],['unknown','Unknown']],'all');parent.insertBefore(memberFilter.parentElement,body);

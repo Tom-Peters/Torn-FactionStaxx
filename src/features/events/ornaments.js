@@ -66,7 +66,7 @@ function renderSeasonalOrnaments(parent,fresh){
  const note=make('p','Manual ownership and balance. Wiki catalog may not include every reward; totals are tracked subtotals, not live game stats.',card,'sx-caption');
  const inputs=make('div',null,card,'sx-grid');
  function field(label,val){
-  const l=make('label',label,inputs,'sx-field'),i=make('input',null,l);i.type='number';i.min='0';i.max='1000000';i.step='1';i.inputMode='numeric';i.value=val??'';return i;
+  const l=make('label',label,inputs,'sx-field'),i=fsInputControl(l,'number');i.min='0';i.max='1000000';i.step='1';i.inputMode='numeric';i.value=val??'';return i;
  }
  const bucks=field('Current Bucks',state.bucks),reserve=field('Keep in reserve',state.reserve);
  const result=make('p',null,card,'sx-status');
@@ -85,8 +85,8 @@ function renderSeasonalOrnaments(parent,fresh){
  make('h3','Speed upgrades',card);
  const speedList=make('div',null,card);
  const spawnDetails=make('details',null,card);make('summary','Spawn ornament collection',spawnDetails);
- const search=make('input',null,spawnDetails);search.type='search';search.placeholder='Find ornament';search.setAttribute('aria-label','Find spawn ornament');
- const filter=make('select',null,spawnDetails);filter.setAttribute('aria-label','Filter spawn ornaments');
+ const search=fsInputControl(spawnDetails,'search');search.placeholder='Find ornament';search.setAttribute('aria-label','Find spawn ornament');
+ const filter=fsLabeledSelect(spawnDetails,'Filter spawn ornaments');
  for(const [v,l] of [['all','All named ornaments'],['missing','Not marked owned'],['owned','Owned']]){const o=make('option',l,filter);o.value=v;}
  const spawnList=make('div',null,spawnDetails);
  function toggle(id){

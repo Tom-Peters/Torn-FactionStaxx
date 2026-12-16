@@ -62,7 +62,7 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
  const controls=make('div',null,host,'sx-tabs fs-activity-presets');controls.setAttribute('role','group');controls.setAttribute('aria-label','Activity column presets');
  const options=make('details',null,host,'sx-card fs-member-detail');make('summary','Customize activity columns',options);
  const checks=new Map();
- for(const [key,label] of columns){const row=make('label',null,options,'sx-row'),check=make('input',null,row);check.type='checkbox';make('span',label,row);checks.set(key,check);check.onchange=()=>{if(check.checked)chosen.add(key);else if(chosen.size>1)chosen.delete(key);save();draw()}}
+ for(const [key,label] of columns){const row=make('label',null,options,'sx-row'),check=fsInputControl(row,'checkbox');make('span',label,row);checks.set(key,check);check.onchange=()=>{if(check.checked)chosen.add(key);else if(chosen.size>1)chosen.delete(key);save();draw()}}
  const presetButtons=new Map();for(const [name,keys] of Object.entries(presets)){const b=button(name,controls,()=>{if(!fresh())return;chosen=new Set(keys);save();draw()});presetButtons.set(name,b);}
  let reportMode=false;
  const compact=button('Report view',controls,()=>{reportMode=!reportMode;host.classList.toggle('fs-activity-report',reportMode);compact.textContent=reportMode?'Exit report':'Report view';fsSetPressed(compact,reportMode)});compact.classList.add('fs-report-toggle');
@@ -88,8 +88,8 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
   const blob=new Blob([out.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=make('a',null,document.body);
   a.href=url;a.download='factionstaxx-activity-'+new Date(end*1000).toISOString().slice(0,10)+'-'+days+'d.csv';a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  });
- const label=make('label','Find member',host,'sx-field'),search=make('input',null,label);
- search.type='search';search.placeholder='Name or ID';search.autocomplete='off';search.value=circleRosterQueries.activity;
+ const label=make('label','Find member',host,'sx-field'),search=fsInputControl(label,'search');
+ search.placeholder='Name or ID';search.autocomplete='off';search.value=circleRosterQueries.activity;
  const filters=fsActionGroup(host),buttons=[];
  let mode=['Everyone','Trained','Attacked','Data gaps'].includes(saved?.mode)?saved.mode:'Everyone',sort=columns.some(([key])=>key===saved?.sort)?saved.sort:'name',reverse=saved?.reverse===true;
  for(const name of ['Everyone','Trained','Attacked','Data gaps'])buttons.push([name,button(name,filters,()=>{mode=name;save();draw()})]);

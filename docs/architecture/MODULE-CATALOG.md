@@ -196,3 +196,7 @@ The development-only compact builder now substitutes repeated literal CSS tokens
 ### Reusable action buttons and pressed states (v0.7.184 candidate)
 
 43 existing 44px minimum-height button creations, 50 existing pressed-state updates and five labelled/icon actions (including the shared status retry) use the central workspace control helpers. The existing button factory, exact style and attribute values, original handlers, event/trust checks, permissions, disabled state, icon ordering and caller-owned selection remain intact. No CSS, data, API, navigation or gameplay changes; native Torn controls and baseline-isolated toolbar/section-error controls left unchanged. Ownership remains 337 regions. Deterministic installer 1,765,760 bytes, 1,670 bytes smaller than v0.7.183. Physical Torn PDA acceptance pending.
+
+### Reusable input and dropdown controls (v0.7.185 candidate)
+
+56 typed inputs and 40 labelled dropdowns across 42 feature files use shared workspace factories. Existing native controls, values, options, validation constraints, access checks, event handlers and storage remain caller-owned. No CSS or lifecycle changes. Inventory remains 337 regions. Deterministic installer 1,763,993 bytes, 1,767 bytes smaller than v0.7.184. Physical Torn PDA acceptance pending.

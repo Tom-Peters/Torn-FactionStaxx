@@ -31,11 +31,11 @@ function fsCtCoordinateTargets(text,from,axis,sameMap){
 function renderChristmasCoordinateGuide(parent,active){
  const card=make('details',null,parent,'sx-card fs-christmas-coordinate-guide');make('summary','Coordinate direction calculator',card);
  make('p','Manually enter coordinates shown by Torn or confirmed on your current map. Nothing is read from hidden game data. Directions and grid distances are arithmetic, not walkable routes or live loot positions.',card,'sx-caption');
- const l=make('label','Your current coordinates (x, y)',card,'sx-field'),from=make('input',null,l);from.type='text';from.maxLength=30;from.placeholder='70, 20';
+ const l=make('label','Your current coordinates (x, y)',card,'sx-field'),from=fsInputControl(l,'text');from.maxLength=30;from.placeholder='70, 20';
  const t=make('label','Targets (name | x, y; one per line)',card,'sx-field'),targets=make('textarea',null,t);targets.rows=4;targets.maxLength=2000;targets.placeholder='Gift | 73, 24\nChest | 68, 20';targets.style.cssText='width:100%;box-sizing:border-box';
  const axisLabel=make('label','Confirmed map Y-axis direction',card,'sx-field'),axis=make('select',null,axisLabel);
  for(const [value,label] of [['','Choose the map convention'],['down','Increasing Y moves down'],['up','Increasing Y moves up']]){const option=make('option',label,axis);option.value=value;}
- const confirmLabel=make('label',null,card,'sx-row'),sameMap=make('input',null,confirmLabel);sameMap.type='checkbox';make('span','All coordinates are on the same current map',confirmLabel);
+ const confirmLabel=make('label',null,card,'sx-row'),sameMap=fsInputControl(confirmLabel,'checkbox');make('span','All coordinates are on the same current map',confirmLabel);
  const result=fsStatusNotice(card,null,'sx-card','div');
  const clear=()=>{result.replaceChildren();make('p','Enter and confirm coordinates to calculate. Recalculate after moving.',result,'sx-caption');};
  for(const input of [from,targets,axis,sameMap]){input.addEventListener('input',clear);input.addEventListener('change',clear);}
@@ -109,16 +109,16 @@ function renderChristmasSavedRoutes(parent,active,member,year){
  const key='factionstaxx-christmas-map-routes-v1:'+member+':'+year;
  const card=make('details',null,parent,'sx-card');card.classList.add('fs-ct-saved-route');make('summary','Saved map route planner',card);
  make('p','Save up to 20 maps with 20 manually entered checkpoints each. Historical coordinates must be rechecked. This is a nearest-next geometric estimate, not an optimal route, live position or obstacle-aware path. No game movement or collection.',card,'sx-caption');
- const picker=make('select',null,card);picker.setAttribute('aria-label','Saved map routes');picker.style.cssText='width:100%;min-width:0;min-height:44px';
+ const picker=fsLabeledSelect(card,'Saved map routes');picker.style.cssText='width:100%;min-width:0;min-height:44px';
  const field=(title,tag,max)=>{const l=make('label',title,card,'sx-field'),i=make(tag,null,l);i.maxLength=max;i.style.cssText='width:100%;box-sizing:border-box';return i;};
  const map=field('Map name','input',80),targets=field('Checkpoints (name | x, y)','textarea',2000),from=field('Current coordinates (not saved)','input',30);
  targets.rows=4;targets.placeholder='Checkpoint | 73, 24';
  const axisRow=make('label','Map Y-axis direction',card,'sx-field'),axis=make('select',null,axisRow);
  for(const [id,label] of [['','Choose convention'],['down','Increasing Y moves down'],['up','Increasing Y moves up']]){const o=make('option',label,axis);o.value=id;}
- const cl=make('label',null,card,'sx-row'),confirm=make('input',null,cl);confirm.type='checkbox';make('span','I checked the map, coordinates and axis for this route',cl);
+ const cl=make('label',null,card,'sx-row'),confirm=fsInputControl(cl,'checkbox');make('span','I checked the map, coordinates and axis for this route',cl);
  const note=fsStatusNotice(card,null);const result=make('div',null,card);
  const progress=make('section',null,card,'sx-card');make('strong','Saved checkpoint progress (manual)',progress);
- const progressFilter=make('select',null,progress);progressFilter.setAttribute('aria-label','Filter saved checkpoints');progressFilter.style.cssText='width:100%;min-height:44px';
+ const progressFilter=fsLabeledSelect(progress,'Filter saved checkpoints');progressFilter.style.cssText='width:100%;min-height:44px';
  for(const [id,label] of [['remaining','Remaining checkpoints'],['all','All checkpoints'],['completed','Completed checkpoints']]){const option=make('option',label,progressFilter);option.value=id;}
  const progressRows=make('div',null,progress);
  const current=()=>fsSeasonalOwnerCurrent(active,member,year);

@@ -47,7 +47,7 @@ async function renderCircleSummary(host,members,period,auth,fresh){
  }).catch(e=>{if(fresh()&&(e.status===401||e.status===403)){invalidateConnection();drawIdentity()}return null});
  await renderRosterActivity(host,members,period,auth,fresh,async report=>{
   if(!fresh())return;
-  const controls=make('div',null,host,'sx-card fs-report-controls'),label=make('label',null,controls,'sx-row'),names=make('input',null,label);names.type='checkbox';make('span','Include named member breakdown (leadership only)',label);
+  const controls=make('div',null,host,'sx-card fs-report-controls'),label=make('label',null,controls,'sx-row'),names=fsInputControl(label,'checkbox');make('span','Include named member breakdown (leadership only)',label);
   const status=make('p','Aggregate report by default. Check the audience before sharing named or personal-item information.',controls,'sx-caption');
   const reportActions=make('div',null,controls,'fs-report-actions');const copy=button('Copy Discord text',reportActions,async()=>{
    if(!fresh())return;const content=circleReportText(report,items,names.checked);
