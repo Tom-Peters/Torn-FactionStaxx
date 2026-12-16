@@ -59,3 +59,11 @@ Six more `feature.war` source regions (589 existing lines) own strategic
 war metrics and workspace, historical metrics/comparisons, completed-war archive
 and war intelligence. The inventory contains 14 groups and 131 canonical regions.
 All existing execution positions, evidence requirements and permissions remain unchanged.
+
+## Player intelligence source ownership (v0.7.163 candidate)
+
+The new `feature.combat` manifest owns ten canonical regions (535 existing
+lines) for profile state, evidence, FFScouter access/activity, assessment,
+overview, navigation, workspace and profile sync. Inventory: 15 groups and 141
+canonical regions. Shared member stylesheet remains in place; execution order,
+visibility, permissions and API request behavior are unchanged.
