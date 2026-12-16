@@ -22,7 +22,12 @@
     "src/ui/shell/workspace-host.js",
     "src/ui/shell/bridge-focus.js",
     "src/ui/shell/status-resume.js",
-    "src/ui/shell/live-war-status.js"
+    "src/ui/shell/live-war-status.js",
+    "src/ui/shell/dom-primitives.js",
+    "src/ui/shell/native-link-primitive.js",
+    "src/ui/shell/startup-restore.js",
+    "src/ui/shell/startup-event-hooks.js",
+    "src/ui/shell/startup-dom-navigation.js"
   ],
   "required": [],
   "optional": []

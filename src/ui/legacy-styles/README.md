@@ -34,3 +34,35 @@ Edit source files, run `node development/sync-feature-sources.cjs --write`, then
 - `christmas-collection.js`: Collection and target presentation.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## Boot and compact workspace source ownership (v0.7.174)
+
+- `boot-design-tokens.js`: Existing base design tokens and initial style installation.
+- `boot-historical-reports.js`: Historical report styles.
+- `boot-christmas-mobile.js`: Legacy Christmas mobile skin with original boundary.
+- `boot-christmas-festive.js`: Existing festive skin with original boundary.
+- `boot-christmas-snow.js`: Existing event snow skin with original boundary.
+- `boot-workspace-snow.js`: Workspace snowfall with original boundary.
+- `boot-reliability-notice.js`: Existing reliability notice styles.
+- `compact-workspace-context.js`: Compact workspace context and shortcut layout.
+- `compact-grouped-navigation.js`: Grouped circle navigation presentation.
+- `compact-search-controls.js`: Search controls and icons.
+- `compact-dashboard-shell.js`: Shared dashboard shell and roster disclosures.
+- `compact-activity-cards.js`: Activity peaks and related dashboard presentation.
+- `compact-hierarchy.js`: Shared visual hierarchy.
+- `compact-charts-resources.js`: Chart, crime and resource presentation.
+- `compact-scan-lists.js`: Compact scan rows and headings.
+- `compact-shared-scan.js`: Shared scan hierarchy.
+- `compact-member-detail.js`: Member detail and metrics presentation.
+- `compact-history-goals.js`: Historical series and development goal presentation.
+- `compact-competition.js`: Competition prizes and timing.
+- `compact-resource-mix.js`: Resource evidence presentation.
+- `compact-finishing.js`: Common control and content layout.
+- `compact-responsive-charts.js`: Responsive chart pairs and workspace presentation.
+- `compact-command.js`: Existing command dashboard visual hierarchy.
+- `compact-enemy-filters.js`: Enemy filter, war scanner and reporting presentation.
+- `compact-skull-load.js`: Skull load and assignment presentation.
+- `compact-contribution-defence.js`: Contribution and defence metric presentation.
+- `compact-feature-overrides.js`: Final existing feature and task navigation overrides.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

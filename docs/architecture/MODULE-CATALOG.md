@@ -138,3 +138,7 @@ design-system source remains untouched. Inventory: 22 groups / 225 regions.
 ## Remaining native combat and presentation source ownership (v0.7.173 candidate)
 
 39 canonical regions (1489 existing lines) extend combat, war and legacy presentation ownership with native roster, permission-scoped observation, personal history, display rendering, DOM observers, and existing styles. Existing original text, execution position, permissions, privacy, polling and visual behavior are unchanged. Inventory: 22 groups / 290 regions.
+
+## Boot and compact workspace source ownership (v0.7.174 candidate)
+
+32 canonical regions (740 existing lines) extend shell and legacy presentation ownership with base styles, compact workspace overrides and startup lifecycle. The generated design system stays under its separate source sync and is not duplicated. Existing original text, execution position, permissions, privacy, polling and visual behavior are unchanged. Inventory: 22 groups / 322 regions.

@@ -28,3 +28,13 @@ Existing source-only inline code in original lexical positions. Access, refresh,
 - `live-war-status.js`: Existing live war status rendering.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## Boot and compact workspace source ownership (v0.7.174)
+
+- `dom-primitives.js`: Existing basic DOM and button constructors.
+- `native-link-primitive.js`: Same-site native link constructor.
+- `startup-restore.js`: Existing design initialization, cache restore and pagehide flush.
+- `startup-event-hooks.js`: Existing timed UI refresh and visibility hooks.
+- `startup-dom-navigation.js`: Existing status bar observer and navigation lifecycle.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
