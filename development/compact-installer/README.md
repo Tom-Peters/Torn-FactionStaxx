@@ -33,6 +33,22 @@ and runs the complete regression suite with `FS_READABLE_BUNDLE` pointing to
 that copy. It restores the root file on exit and checks exact byte parity before
 building the compact preview from the independent readable assembly.
 
+## Manual device qualification artifact
+
+Successful compact preview workflow runs attach a ZIP artifact called
+`compact-preview-<run-id>-<attempt>`, containing the exact Chromium-tested
+`FactionStaxx.preview.user.js`, a checkout commit/source hash manifest and
+SHA-256 checksums. Download from the successful GitHub Actions run's Artifacts
+section and verify the files (for example, `sha256sum -c SHA256SUMS` on Linux).
+The artifact expires after seven days. No GitHub release or update URL changes.
+
+The preview retains the original userscript identity, version, and update URLs
+for metadata parity. Do not install alongside or overwrite the live script in
+your normal profile: use a separate disposable test profile with the production
+script disabled, and keep automatic updates disabled in that test profile.
+Record the artifact checkout commit, checksum, device/PDA version, and observed
+results. A successful automated run is not physical PDA acceptance.
+
 ## Release qualification
 
 The existing source tests intentionally inspect readable function and region

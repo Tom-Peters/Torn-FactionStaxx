@@ -71,3 +71,27 @@ jobs:
           FS_READABLE_BUNDLE="$RUNNER_TEMP/FactionStaxx.readable.user.js" FS_COMPACT_PREVIEW="$RUNNER_TEMP/FactionStaxx.preview.user.js" node development/ui-polish-browser-check.cjs
           test ! -e FactionStaxx.user.js
           cmp -- "$original" "$RUNNER_TEMP/FactionStaxx.readable.user.js"
+      - name: Package validated manual test artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/compact-qualification"
+          mkdir -- "$out"
+          cp -- "$RUNNER_TEMP/FactionStaxx.preview.user.js" "$out/FactionStaxx.preview.user.js"
+          cmp -- "$RUNNER_TEMP/FactionStaxx.preview.user.js" "$out/FactionStaxx.preview.user.js"
+          {
+            printf 'checkout_commit=%s\n' "$(git rev-parse HEAD)"
+            printf 'source_blob=%s\n' "$(git hash-object development/FactionStaxx.readable.user.js)"
+            printf 'source_sha256=%s\n' "$(sha256sum development/FactionStaxx.readable.user.js | cut -d ' ' -f 1)"
+            printf 'version=%s\n' "$(sed -n 's/^\/\/ @version[[:space:]]*//p' development/FactionStaxx.readable.user.js)"
+            printf 'preview_bytes=%s\n' "$(wc -c < "$out/FactionStaxx.preview.user.js")"
+            printf 'qualification=automated_only; physical_PDA=unverified; production_release=no\n'
+          } > "$out/qualification.txt"
+          (cd "$out" && sha256sum FactionStaxx.preview.user.js qualification.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - name: Upload qualified preview for manual testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: compact-preview-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/compact-qualification/
+          if-no-files-found: error
+          retention-days: 7
