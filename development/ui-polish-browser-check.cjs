@@ -209,7 +209,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.deepEqual(tableStyles[0],tableStyles[1],'Regular tables use the same header and row palette');
     assert.deepEqual(tableStyles[0],{header:'rgb(42, 38, 52)',odd:'rgb(25, 25, 31)',even:'rgb(36, 33, 44)'});
     assert.notDeepEqual(tableStyles[2],tableStyles[0],'Report-specific surface is not restyled');
-    assert.notEqual(await visual.locator('#fs-native-table-probe th').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(42, 38, 52)','Native Torn table is outside the scope');
+    assert.notEqual(await visual.locator('#fs-native-table-probe th').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(42, 38, 52)','Native Torn table is outside the scope');
     const nav=visual.locator('.fs-ui-simple-tools');
     assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<560?2:4);
     assert.equal(await nav.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(50, 39, 68)');
