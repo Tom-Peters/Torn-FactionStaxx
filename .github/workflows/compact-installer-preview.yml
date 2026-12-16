@@ -1,0 +1,33 @@
+name: Compact installer preview
+on:
+  pull_request:
+    paths:
+      - 'development/compact-installer/**'
+      - 'development/ui-polish-browser-check.cjs'
+      - '.github/workflows/compact-installer-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned build-only minifier
+        working-directory: development/compact-installer
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify determinism and build preview
+        run: |
+          npm --prefix development/compact-installer test
+          node development/compact-installer/compact-installer.cjs --out "$RUNNER_TEMP/FactionStaxx.preview.user.js"
+          node --check "$RUNNER_TEMP/FactionStaxx.preview.user.js"
+      - name: Install isolated Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Run actual compact executable in offline responsive fixtures
+        run: FS_COMPACT_PREVIEW="$RUNNER_TEMP/FactionStaxx.preview.user.js" node development/ui-polish-browser-check.cjs
