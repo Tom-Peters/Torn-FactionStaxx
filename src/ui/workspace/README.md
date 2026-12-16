@@ -23,3 +23,11 @@ The six regions remain in their original lexical positions, with existing caller
 - `workspace-error.js`: existing accessible section error and retry control.
 
 These regions retain their original lexical positions, callers, storage scope and event timing. This extraction does not add persistent storage, alter timer cleanup or establish independent module lifecycle guarantees.
+
+## Legacy workspace and shared UI source ownership (v0.7.170)
+
+- `formatters.js`: Existing number and timestamp display formats.
+- `legacy-visual-components.js`: Shared evidence charts, bars and player details.
+- `mobile-table-wrapper.js`: Existing accessible scrolling table wrapper.
+
+Existing source-only inline code in original lexical positions. Access, refresh, rendering, focus, navigation and request behavior unchanged. No new lifecycle or runtime loading. Shared styles retained separately.

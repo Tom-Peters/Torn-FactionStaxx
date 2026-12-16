@@ -18,7 +18,9 @@
     "src/ui/shell/status-paint-poll.js",
     "src/ui/shell/panel-visibility.js",
     "src/ui/shell/phase-display.js",
-    "src/ui/shell/header-structure.js"
+    "src/ui/shell/header-structure.js",
+    "src/ui/shell/workspace-host.js",
+    "src/ui/shell/bridge-focus.js"
   ],
   "required": [],
   "optional": []

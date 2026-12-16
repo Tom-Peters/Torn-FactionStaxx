@@ -114,3 +114,11 @@ advice and legacy order reading, public reference data, connection state and
 resume, API cooldown, dashboard notices, and Christmas enrolment preview.
 Inventory: 21 groups / 202 regions. Exact original order and behavior preserved;
 no feature activation, new data collection, automated actions or authority changes.
+
+## Legacy workspace and shared UI source ownership (v0.7.170 candidate)
+
+Ten source regions (616 existing lines) extend navigation, workspace and
+shell ownership. The verified legacy dispatcher remains intact; section state,
+permissions, category grouping, charts, table wrapper, host and accessible focus
+handling retain original order and behavior. Inventory: 21 groups / 212 regions.
+No stylesheet edits, request changes or independent runtime activation.
