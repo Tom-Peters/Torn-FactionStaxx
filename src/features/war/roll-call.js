@@ -56,7 +56,7 @@ function renderWarRollCall(parent,leadership=false){
   var draw=drawMine;
  }else{
   const summary=make('div',null,content,'sx-grid');
-  const coverage=make('div',null,content,'sx-card fs-attendance-coverage');const response=make('strong','',coverage);const progress=make('progress',null,coverage);progress.max=1;progress.hidden=true;progress.setAttribute('aria-label','Attendance response coverage');const missing=make('p','',coverage,'sx-caption');
+  const coverage=make('div',null,content,'sx-card fs-attendance-coverage');const response=make('strong','',coverage);const progress=fsProgressBar(coverage);progress.max=1;progress.hidden=true;progress.setAttribute('aria-label','Attendance response coverage');const missing=make('p','',coverage,'sx-caption');
   const attendanceChart=make('div',null,content,'fs-war-chart-slot');const timeline=make('div',null,content,'sx-card fs-attendance-timeline');
   const controls=make('div',null,content,'fs-attendance-controls');controls.hidden=true;make('h3','Member responses',controls);
   filter=make('select',null,controls);filter.style.width='100%';filter.setAttribute('aria-label','Attendance filter');

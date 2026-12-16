@@ -226,7 +226,7 @@ function renderSeasonalGlobes(parent,fresh){
  card.style.cssText='border:1px solid #477e70;border-radius:12px;padding:12px;margin:8px 0;display:grid;gap:8px';
  make('h3','Snow globe collection',card).style.margin='0';
  const stats=make('div',null,card,'sx-number');stats.classList.add('fs-ct-globe-total');
- const progress=make('progress',null,card);progress.max=fsGlobeCatalog.length;progress.style.cssText='width:100%;height:10px;accent-color:#4ade80';progress.setAttribute('aria-label','Documented snow globes collected');
+ const progress=fsProgressBar(card);progress.max=fsGlobeCatalog.length;progress.style.cssText='width:100%;height:10px;accent-color:#4ade80';progress.setAttribute('aria-label','Documented snow globes collected');
  const recommendation=make('p',null,card,'sx-caption');const resume=make('div',null,card);resume.classList.add('fs-ct-globe-resume');resume.style.cssText='display:grid;gap:5px';
  const hint=make('p','Historical guides, not verified 2026 routes. Check current map availability before following a guide.',card,'sx-caption');
  const index=make('a','Open community guide index',card);index.href='https://www.torn.com/forums.php?p=threads&t=16439440';index.target='_blank';index.rel='noopener noreferrer';

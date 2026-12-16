@@ -53,7 +53,7 @@ function renderWarTemplateReadiness(parent){
   const complete=!!fsSharedPrepCurrent()&&kind!=='unknown'&&applicable.every(t=>t.state==='ready'),knownEquipment=kind!=='unknown'&&(!relevant||!!equipment&&equipment.state!=='unverified');
   const progress=make('div',null,checks,'fs-war-prep-progress');
   make('strong',done.length+' of '+applicable.length+' requirements complete',progress);
-  const track=make('progress',null,progress);track.max=Math.max(1,applicable.length);track.value=done.length;track.setAttribute('aria-label','Preparation progress');
+  const track=fsProgressBar(progress);track.max=Math.max(1,applicable.length);track.value=done.length;track.setAttribute('aria-label','Preparation progress');
   function renderTask(host,t){
    const d=fold(host,t.id,'');d.classList.add('fs-war-prep-task');d.dataset.state=t.state;
    const heading=d.firstElementChild;make('strong',t.state==='ready'?'\u2713':t.state==='action'?'!':t.state==='later'?'\u25f7':'?',heading,'fs-war-prep-task-icon');make('span',t.label,heading);make('span','\u203a',heading,'fs-war-prep-chevron');

@@ -233,6 +233,19 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await group.locator('.fs-control-icon').evaluate(n=>getComputedStyle(n).width),'16px');
     assert.equal(await group.locator('.fs-control-icon').evaluate(n=>getComputedStyle(n).height),'16px');
     assert.equal(await actions.locator('.fs-toolbar-actions').evaluate(n=>getComputedStyle(n).justifyContent),'flex-end');
+    await visual.evaluate(()=>{
+     const host=document.createElement('div');host.id='fs-visual-baseline-probe';host.innerHTML='<section class="fs-visual-board"><progress class="fs-progress-bar" max="10" value="0" aria-label="Zero"></progress><progress class="fs-progress-bar" max="10" value="3" style="accent-color:rgb(74,222,128);height:12px"></progress><progress class="fs-progress-bar" hidden></progress><div class="fs-visual-track" data-known="false"></div><div class="fs-chart-key"><span style="--fs-key-color:#38bdf8">Recorded</span><span style="--fs-key-color:#4ade80">Goal</span></div></section>';
+     document.querySelector('#factionstaxx-root .sx-panel .fs-feature-body').append(host);
+    });
+    const dataVisuals=visual.locator('#fs-visual-baseline-probe'),bars=dataVisuals.locator('progress');
+    assert.equal(await bars.nth(0).evaluate(n=>n.value),0);
+    assert.equal(await bars.nth(0).evaluate(n=>getComputedStyle(n).height),'10px');
+    assert.equal(await bars.nth(1).evaluate(n=>getComputedStyle(n).height),'12px');
+    assert.equal(await bars.nth(1).evaluate(n=>getComputedStyle(n).accentColor),'rgb(74, 222, 128)');
+    assert.equal(await bars.nth(2).evaluate(n=>getComputedStyle(n).display),'none');
+    assert.equal(await dataVisuals.locator('.fs-chart-key').evaluate(n=>getComputedStyle(n).flexWrap),'wrap');
+    assert.equal(await dataVisuals.locator('.fs-chart-key span').first().evaluate(n=>getComputedStyle(n).fontSize),'12px');
+    assert.match(await dataVisuals.locator('.fs-visual-track').evaluate(n=>getComputedStyle(n).backgroundImage),/repeating-linear-gradient/);
     const nav=visual.locator('.fs-ui-simple-tools');
     assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<560?2:4);
     assert.equal(await nav.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(50, 39, 68)');

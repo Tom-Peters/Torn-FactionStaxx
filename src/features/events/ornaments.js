@@ -118,7 +118,7 @@ function renderSeasonalOrnaments(parent,fresh){
    for(const [label,value] of [['Spendable Bucks',state.spendable],['Planned spend',budget.spent],['Balance after plan',budget.balanceAfter],['Projected speed','+'+budget.projectedSpeed+'%']]){
     fsPlainMetricValue(metrics,label,String(value),'');
    }
-   const track=make('progress',null,plan);track.max=Math.max(1,budget.missing);track.value=budget.affordable;track.style.cssText='width:100%;accent-color:#4ade80';track.setAttribute('aria-label','Affordable missing speed upgrades');
+   const track=fsProgressBar(plan);track.max=Math.max(1,budget.missing);track.value=budget.affordable;track.style.cssText='width:100%;accent-color:#4ade80';track.setAttribute('aria-label','Affordable missing speed upgrades');
    make('small',budget.affordable+'/'+budget.missing+' missing speed upgrades affordable | '+budget.remainingGap+' additional Bucks for all missing upgrades',plan,'sx-caption');
    for(const o of state.plan){const line=make('div',null,plan,'sx-row');make('span',o.name,line);make('strong',o.cost+' Bucks',line);}
   }

@@ -51,7 +51,7 @@ function renderChristmasFactionChallenge(parent,member,context,fresh,show){
  make('p',challenge.live?challenge.detail:fsChristmasDailyChallenges[0].detail,card,'sx-caption');
  if(challenge.live){
   make('strong',challenge.progress+' / '+challenge.target+(challenge.complete?' | Completed':''),card,challenge.complete?'sx-good':'');
-  const p=make('progress',null,card);p.max=challenge.target;p.value=Math.min(challenge.progress,challenge.target);p.setAttribute('aria-label','Personal practice challenge progress');p.style.cssText='width:100%;accent-color:#4ade80';
+  const p=fsProgressBar(card);p.max=challenge.target;p.value=Math.min(challenge.progress,challenge.target);p.setAttribute('aria-label','Personal practice challenge progress');p.style.cssText='width:100%;accent-color:#4ade80';
   fsTouchButton(challenge.view==='tools'?'Open chest tools':'Open daily rewards & journal',card,()=>{if(fresh())show(challenge.view)});
  }else make('p','Challenges begin only when the general event is confirmed open. Check your individual access in Torn.',card,'sx-caption');
  make('p','Same daily challenge for all members (TCT). Your progress is local practice, not verified faction standings, and earns no prizes.',card,'sx-caption');

@@ -224,3 +224,11 @@ test('production ordinary surfaces use shared construction and both decorative i
  assert.equal((src.match(/\bfsSurfaceCard\(/g)||[]).length,93);
  assert.equal((src.match(/\bfsStrokeIcon\(/g)||[]).length,3);
 });
+test('shared native progress preserves caller-owned readings and unknown state',()=>{
+ const create=new Function('make',src.match(/^function fsProgressBar\(parent\)\{[^\n]+\}$/m)[0]+'\n;return fsProgressBar')(make);
+ const root=make('div'),p=create(root);
+ assert.equal(root.children[0],p);assert.equal(p.tag,'progress');assert.equal(p.className,'fs-progress-bar');
+ assert.equal(p.value,undefined);assert.equal(p.max,undefined);assert.equal(p.hidden,undefined);
+ p.max=8;p.value=0;p.hidden=true;p.setAttribute('aria-label','Recorded rewards');
+ assert.equal(p.value,0);assert.equal(p.hidden,true);assert.equal(p.attrs['aria-label'],'Recorded rewards');
+});

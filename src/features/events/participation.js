@@ -95,7 +95,7 @@ function renderChristmasLeadership(parent,year,fresh){
   for(const [label,value] of [['Faction members',summary.members],['Sharing',summary.sharing],['Reported today',summary.reported],['Completed today',summary.complete],['Shared event times',summary.windows]]){
    fsPlainMetricValue(grid,label,String(value));
   }
-  const track=make('progress',null,content);track.max=Math.max(1,summary.reported);track.value=summary.complete;track.setAttribute('aria-label','Completed among members reporting today');track.style.cssText='width:100%;accent-color:#4ade80';
+  const track=fsProgressBar(content);track.max=Math.max(1,summary.reported);track.value=summary.complete;track.setAttribute('aria-label','Completed among members reporting today');track.style.cssText='width:100%;accent-color:#4ade80';
   make('p',summary.complete+' of '+summary.reported+' reporting members completed today. '+(summary.members-summary.reported)+' members have no report today.',content,'sx-caption');
   const community=fsSurfaceCard(content,'section');make('h4','Community challenge: complete all daily rewards',community).style.margin='0';
   make('strong',summary.complete+'/'+summary.reported+' reporting members',community);make('p','Optional shared goal, not a mandatory target or competition score.',community,'sx-caption');
@@ -105,7 +105,7 @@ function renderChristmasLeadership(parent,year,fresh){
   if(!rows.length)make('p','No matching members.',content,'sx-caption');
   for(const r of rows){
    const line=fsSurfaceCard(content);const top=fsHeadingRow(line,r.name);fsStatusIndicator(top,fsEventMemberLabel(r),r.rewards===8?'good':'caption');
-   if(r.rewards!==null){const bar=make('progress',null,line);bar.max=8;bar.value=r.rewards;bar.style.cssText='width:100%;accent-color:#4ade80';bar.setAttribute('aria-label',r.name+' reward progress');}
+   if(r.rewards!==null){const bar=fsProgressBar(line);bar.max=8;bar.value=r.rewards;bar.style.cssText='width:100%;accent-color:#4ade80';bar.setAttribute('aria-label',r.name+' reward progress');}
    if(r.window){const now=Date.now(),countdown=now<r.window.startAt?'Opens in '+warTime(r.window.startAt,now):now<r.window.endAt?'Closes in '+warTime(r.window.endAt,now):'Entered event ended';make('strong',countdown,line);make('p','Entered window: '+stamp(r.window.startAt)+' to '+stamp(r.window.endAt),line,'sx-caption');}
    if(r.updated!==null)make('small','Last shared: '+stamp(r.updated),line,'sx-caption');
   }
