@@ -4,6 +4,7 @@ on:
     paths:
       - 'FactionStaxx.user.js'
       - 'src/**'
+      - 'tests/**'
       - 'development/sync-feature-sources.cjs'
       - 'development/sync-ui-design-system.cjs'
       - 'development/module-registry.cjs'
@@ -27,13 +28,28 @@ jobs:
         run: |
           node development/sync-feature-sources.cjs
           node development/sync-ui-design-system.cjs
+      - name: Run full regression against independent readable assembly
+        shell: bash
+        run: |
+          set -euo pipefail
+          readable="$RUNNER_TEMP/FactionStaxx.readable.user.js"
+          original="$RUNNER_TEMP/FactionStaxx.original.user.js"
+          cp -- FactionStaxx.user.js "$readable"
+          mv -- FactionStaxx.user.js "$original"
+          trap 'mv -- "$original" FactionStaxx.user.js' EXIT
+          test ! -e FactionStaxx.user.js
+          node development/sync-feature-sources.cjs --source "$readable"
+          node development/sync-ui-design-system.cjs --source "$readable"
+          FS_READABLE_BUNDLE="$readable" node --test tests/*.test.cjs | awk '/^not ok |^ok |^TAP version|^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)/ {print;next} /^  (location|failureType|error|code|name|operator):/ {print substr($0,1,400);next} /^    at / {print substr($0,1,300)}'
+          test ! -e FactionStaxx.user.js
+          cmp -- "$original" "$readable"
       - name: Install pinned build-only minifier
         working-directory: development/compact-installer
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify determinism and build preview
         run: |
           npm --prefix development/compact-installer test
-          node development/compact-installer/compact-installer.cjs --out "$RUNNER_TEMP/FactionStaxx.preview.user.js"
+          node development/compact-installer/compact-installer.cjs --source "$RUNNER_TEMP/FactionStaxx.readable.user.js" --out "$RUNNER_TEMP/FactionStaxx.preview.user.js"
           node --check "$RUNNER_TEMP/FactionStaxx.preview.user.js"
       - name: Install isolated Chromium
         run: |
