@@ -5,7 +5,7 @@ function renderStrategicWar(host,auth,fresh){
  const share=n=>Number.isFinite(n)?(100*n).toFixed(1)+'%':'--';
  async function load(){
   const turn=++epoch,days=strategicDays,live=()=>fresh()&&turn===epoch&&panel.isConnected;
-  for(const [d,b] of buttons)b.setAttribute('aria-pressed',String(d===days));
+  for(const [d,b] of buttons)fsSetPressed(b,d===days);
   body.replaceChildren();loadingState(body,'Reading ranked combat history');
   try{
    const payload=await v3('war-intel?section=strategy&days='+days+'&strategic=1&withAccess=1','GET',auth);
@@ -77,8 +77,8 @@ function renderStrategicWar(host,auth,fresh){
   const rows=make('div',null,contribution);
   function drawMembers(){
    if(!live())return;rows.replaceChildren();const q=search.value.trim().toLowerCase(),list=players.filter(m=>(String(m.name).toLowerCase().includes(q)||String(m.player).includes(q))&&strategicWarMatches(strategicWarMetrics(m),filter.value)).sort((a,b)=>strategicWarCompare(a,b,sort.value,reverse));
-   for(const [key,b] of presetButtons)b.setAttribute('aria-pressed',String(view===key));
-   count.textContent=list.length+' / '+players.length+' archived contributors';direction.setAttribute('aria-pressed',String(reverse));direction.textContent=reverse?'Reversed sort':'Default sort';reset.disabled=!q&&sort.value==='wins'&&filter.value==='all'&&!reverse;
+   for(const [key,b] of presetButtons)fsSetPressed(b,view===key);
+   count.textContent=list.length+' / '+players.length+' archived contributors';fsSetPressed(direction,reverse);direction.textContent=reverse?'Reversed sort':'Default sort';reset.disabled=!q&&sort.value==='wins'&&filter.value==='all'&&!reverse;
    if(!list.length){emptyState(rows,'No matching archived contributors','Change the search, filters or archive period.');return;}
    const wrap=mobileTableWrap(rows,'Ranked war member contribution table');
    const table=make('table',null,wrap,'fs-roster-table fs-wide-table fs-roster-compare');table.style.width='100%';const head=make('tr',null,make('thead',null,table));

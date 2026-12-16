@@ -65,7 +65,7 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
  for(const [key,label] of columns){const row=make('label',null,options,'sx-row'),check=make('input',null,row);check.type='checkbox';make('span',label,row);checks.set(key,check);check.onchange=()=>{if(check.checked)chosen.add(key);else if(chosen.size>1)chosen.delete(key);save();draw()}}
  const presetButtons=new Map();for(const [name,keys] of Object.entries(presets)){const b=button(name,controls,()=>{if(!fresh())return;chosen=new Set(keys);save();draw()});presetButtons.set(name,b);}
  let reportMode=false;
- const compact=button('Report view',controls,()=>{reportMode=!reportMode;host.classList.toggle('fs-activity-report',reportMode);compact.textContent=reportMode?'Exit report':'Report view';compact.setAttribute('aria-pressed',String(reportMode))});compact.classList.add('fs-report-toggle');
+ const compact=button('Report view',controls,()=>{reportMode=!reportMode;host.classList.toggle('fs-activity-report',reportMode);compact.textContent=reportMode?'Exit report':'Report view';fsSetPressed(compact,reportMode)});compact.classList.add('fs-report-toggle');
  const shownColumns=()=>columns.filter(([k])=>chosen.has(k));
  const metricTotal=(key)=>{const known=rows.filter(r=>Number.isFinite(r[key]));return {value:known.length?known.reduce((n,r)=>n+r[key],0):null,coverage:key==='gain'?known.length:rows.reduce((n,r)=>n+(r[key+'Days']||0),0),possible:key==='gain'?rows.length:rows.length*days}};
  let lastTotalsColumns='';
@@ -122,8 +122,8 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
   resetFilters.disabled=!search.value&&mode==='Everyone'&&sort==='name'&&!reverse;
   for(const [key,title,b,th] of headers){th.hidden=key!=='name'&&!chosen.has(key);const asc=key==='name'?!reverse:reverse;b.textContent=title+(sort===key?(asc?' \u2191':' \u2193'):'');th.setAttribute('aria-sort',sort===key?(asc?'ascending':'descending'):'none')}
   drawTotals();
-  for(const [name,b] of presetButtons){const keys=presets[name];b.setAttribute('aria-pressed',String(keys.length===chosen.size&&keys.every(key=>chosen.has(key))))}
-  for(const [name,b] of buttons)b.setAttribute('aria-pressed',String(name===mode));
+  for(const [name,b] of presetButtons){const keys=presets[name];fsSetPressed(b,keys.length===chosen.size&&keys.every(key=>chosen.has(key)))}
+  for(const [name,b] of buttons)fsSetPressed(b,name===mode);
   body.replaceChildren();
   const total=make('tr',null,body,'fs-faction-total');make('td','Faction total',total);for(const [k] of cols){const t=metricTotal(k),cell=make('td',fmt(t.value)+(Number.isFinite(t.value)&&t.coverage<t.possible?' *':''),total);if(!Number.isFinite(t.value))cell.dataset.unknown='true';}
   const frag=document.createDocumentFragment();

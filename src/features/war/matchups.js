@@ -9,7 +9,7 @@ function fsEnemyMatchupCandidates(matrix,targetId){
 function fsWarQuickFilters(host,select,options,change){
  const bar=make('div',null,host,'fs-war-quick-filters');bar.setAttribute('role','group');bar.setAttribute('aria-label',select.getAttribute('aria-label')||'Quick filters');
  const buttons=options.map(([key,label])=>{const b=button(label,bar,()=>{if(b.disabled)return;select.value=key;change();});b.disabled=true;b.setAttribute('aria-pressed','false');return {key,label,b};});
- return (rows,known,predicate)=>{bar.hidden=!rows;for(const {key,label,b} of buttons){b.disabled=!rows;b.setAttribute('aria-pressed',String(select.value===key));b.textContent=label+(rows?' '+(known?rows.filter(p=>predicate(p,key)).length:'?'):'');b.title='Counts from captured roster, before text search';}};
+ return (rows,known,predicate)=>{bar.hidden=!rows;for(const {key,label,b} of buttons){b.disabled=!rows;fsSetPressed(b,select.value===key);b.textContent=label+(rows?' '+(known?rows.filter(p=>predicate(p,key)).length:'?'):'');b.title='Counts from captured roster, before text search';}};
 }
 function renderWarMatchups(parent,targetId=null){
  const box=make('section',null,parent,'sx-card fs-war-matchups');

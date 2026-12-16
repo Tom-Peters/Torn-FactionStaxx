@@ -38,7 +38,7 @@ function renderChristmasReadiness(parent,fresh){
    make('span',label,line);make('small',value,line,'sx-caption');
   }
  }
- button('Refresh readiness',card,e=>{if(e.isTrusted&&current())draw();}).style.minHeight='44px';
+ fsTouchButton('Refresh readiness',card,e=>{if(e.isTrusted&&current())draw();});
  card.addEventListener('toggle',()=>{if(card.open&&current())draw();});
  draw();
 }
@@ -136,7 +136,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const readPrefs=()=>{try{return fsChristmasGamePrefs(JSON.parse(localStorage.getItem(prefKey)||'null'))}catch{return fsChristmasGamePrefs(null)}};
  const enabled=key=>active()&&readPrefs()[key]===true;
  const settings=make('details',null,card);settings.dataset.ctToolDestination='games';const settingsTitle=make('summary','Configure game helpers',settings);
- button('Configure',gameHeader,()=>{if(!active())return;settings.open=true;settingsTitle.focus({preventScroll:true});settings.scrollIntoView({block:'nearest'});}).style.minHeight='44px';
+ fsTouchButton('Configure',gameHeader,()=>{if(!active())return;settings.open=true;settingsTitle.focus({preventScroll:true});settings.scrollIntoView({block:'nearest'});});
  make('p','Optional previews. Each helper starts off for this account and event year. Enable only after checking current Torn rules; 2026 compatibility is unverified. Settings stay on this device.',settings,'sx-caption');
  const settingNote=fsStatusNotice(settings,null);
  const games=renderChristmasWordGames(card,active,enabled);

@@ -20,3 +20,17 @@ function fsHeadingRow(parent,title,tag='strong',classes='sx-row'){
 }
 // Shared legacy action container: no automatic tab or click semantics.
 function fsActionGroup(parent){return make('div',null,parent,'sx-tabs');}
+
+// Preserve existing action creation, handlers, visible glyph and accessible name.
+function fsActionButton(parent,label,action,{classes,ariaLabel,icon}={}){
+ const control=button(label,parent,action,classes);
+ if(ariaLabel!==undefined)control.setAttribute('aria-label',ariaLabel);
+ if(icon!==undefined)fsControlIcon(control,icon);
+ return control;
+}
+// Compact touchscreen action uses the exact minimum height of migrated callers.
+function fsTouchButton(label,parent,action,classes){
+ const control=button(label,parent,action,classes);control.style.minHeight='44px';return control;
+}
+// Caller owns the selected state and activation. No implicit clicks or toggling.
+function fsSetPressed(control,selected){control.setAttribute('aria-pressed',String(selected));}

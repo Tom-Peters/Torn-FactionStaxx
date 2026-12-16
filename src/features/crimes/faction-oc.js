@@ -27,7 +27,7 @@ function renderOCIntel(parent,data,fresh){
   snapshot.textContent=data.activeAt?'OC snapshot '+when(data.activeAt)+(liveSnapshot?'':' / stale'):'Awaiting first OC scan';snapshot.className='fs-operation-status fs-oc-snapshot '+(liveSnapshot?'sx-caption':'sx-warn');snapshot.dataset.state=liveSnapshot?'fresh':'unknown';
   const valid=data.crimes.filter(c=>models.get(c).state!=='expired');const values={'Recruiting':summary.recruiting,'Planning':summary.planning,'Ready to review':valid.filter(c=>models.get(c).ready).length,'Open slots':valid.reduce((n,c)=>n+models.get(c).open,0),'Missing items':valid.reduce((n,c)=>n+models.get(c).missing,0),'Not in OC':summary.unassigned};
   overviewSummary.textContent=liveSnapshot?'OC summary / '+fmt(values['Ready to review'])+' ready / '+fmt(values['Open slots'])+' open slots':'OC summary / Current scan unavailable';
-  for(const [label,t] of tiles){const value=liveSnapshot||label==='Not in OC'?values[label]:null;t.value.textContent=fmt(value);t.card.dataset.unknown=String(!Number.isFinite(value));t.card.setAttribute('aria-pressed',String(t.mode===ocView));}
+  for(const [label,t] of tiles){const value=liveSnapshot||label==='Not in OC'?values[label]:null;t.value.textContent=fmt(value);t.card.dataset.unknown=String(!Number.isFinite(value));fsSetPressed(t.card,t.mode===ocView);}
   chartBody.replaceChildren();
   const chart=make('section',null,chartBody,'fs-visual-board fs-oc-distribution');make('h3','OC participation & readiness',chart);const pair=make('div',null,chart,'fs-responsive-chart-pair');
   const peopleRows=Array.isArray(data.members)?data.members:null;

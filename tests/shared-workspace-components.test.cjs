@@ -106,3 +106,30 @@ test('production status notices, repaint paths and inline indicators reuse share
  assert.equal((src.match(/\bfsPaintStatusNotice\(/g)||[]).length,15);
  assert.equal((src.match(/\bfsStatusIndicator\(/g)||[]).length,10);
 });
+test('shared labelled and icon actions retain the same manual handler, text, classes and accessible name',()=>{
+ const render=new Function('button','fsControlIcon',segment('fsActionButton')+'\n;return fsActionButton')(button,(b,key)=>{b.icon=key;});
+ const root=make('div'),handler=e=>e.isTrusted;
+ const glyph=render(root,'\u21bb',handler,{ariaLabel:'Refresh resources'});
+ assert.equal(glyph.textContent,'\u21bb');assert.equal(glyph.attrs['aria-label'],'Refresh resources');assert.equal(glyph.onclick,handler);
+ assert.equal(glyph.onclick({isTrusted:false}),false);assert.equal(glyph.icon,undefined);
+ const retry=render(root,'Retry',handler,{classes:'sx-primary',ariaLabel:'Retry evidence',icon:'refresh'});
+ assert.equal(retry.className,'sx-primary');assert.equal(retry.icon,'refresh');assert.equal(retry.attrs['aria-label'],'Retry evidence');
+ assert.deepEqual(root.children,[glyph,retry]);
+});
+test('touch buttons keep the original minimum height and callback without invoking it during creation',()=>{
+ const render=new Function('button',segment('fsTouchButton')+'\n;return fsTouchButton')(button);
+ let called=0;const root=make('div'),fn=e=>{called++;return e;};
+ const b=render('Open',root,fn,'sx-primary');assert.equal(root.children[0],b);assert.equal(b.style.minHeight,'44px');assert.equal(b.className,'sx-primary');
+ assert.equal(called,0);assert.equal(b.onclick('manual'),'manual');assert.equal(called,1);
+});
+test('shared pressed state only updates aria-pressed, without changing click, disabled or navigation state',()=>{
+ const press=new Function(segment('fsSetPressed')+'\n;return fsSetPressed')();
+ const root=make('div'),action=()=>42,b=button('Filter',root,action);b.disabled=true;b.setAttribute('aria-current','page');
+ press(b,true);assert.equal(b.attrs['aria-pressed'],'true');press(b,false);assert.equal(b.attrs['aria-pressed'],'false');
+ assert.equal(b.attrs['aria-current'],'page');assert.equal(b.disabled,true);assert.equal(b.onclick,action);assert.equal(b.textContent,'Filter');
+});
+test('production action helpers are wired without new implicit handlers',()=>{
+ assert.equal((src.match(/\bfsActionButton\(/g)||[]).length,6);
+ assert.equal((src.match(/\bfsTouchButton\(/g)||[]).length,44);
+ assert.equal((src.match(/\bfsSetPressed\(/g)||[]).length,51);
+});

@@ -75,9 +75,9 @@ function renderChristmasParticipation(parent,member,year,fresh){
   finally{busy=false;if(live()){auto.disabled=false;auto.checked=fsEventAutoEnabled(member,year);for(const b of controls.querySelectorAll('button'))b.disabled=false;}}
  }
  auto.onchange=()=>{if(!live()||busy){auto.checked=fsEventAutoEnabled(member,year);return;}if(!auto.checked){fsEventAutoSet(member,year,false);status.textContent='Automatic updates off on this device. Existing shared records remain until removed.';return;}auto.disabled=true;void run('PUT',fsEventCurrentPayload(member,year),true);};
- button('Check shared status',controls,()=>void run('GET')).style.minHeight='44px';
- button('Share / update my progress',controls,()=>{if(live())void run('PUT',fsEventCurrentPayload(member,year));}).style.minHeight='44px';
- button('Stop sharing & remove reports',controls,()=>{if(!live())return;fsEventAutoSet(member,year,false);auto.checked=false;void run('PUT',{share:false});}).style.minHeight='44px';
+ fsTouchButton('Check shared status',controls,()=>void run('GET'));
+ fsTouchButton('Share / update my progress',controls,()=>{if(live())void run('PUT',fsEventCurrentPayload(member,year));});
+ fsTouchButton('Stop sharing & remove reports',controls,()=>{if(!live())return;fsEventAutoSet(member,year,false);auto.checked=false;void run('PUT',{share:false});});
 }
 function renderChristmasLeadership(parent,year,fresh){
  const card=make('section',null,parent,'sx-card'),auth=session?.token,member=verified.id;
@@ -85,7 +85,7 @@ function renderChristmasLeadership(parent,year,fresh){
  make('h3','Faction event participation',card).style.margin='0';
  make('p','Voluntary member reports, not verified gameplay or competition standings. No report does not mean a member is inactive.',card,'sx-caption');
  const status=fsStatusNotice(card,'');
- const filters=make('div',null,card,'sx-row'),refresh=button('Refresh',filters,()=>void load());refresh.style.minHeight='44px';
+ const filters=make('div',null,card,'sx-row'),refresh=fsTouchButton('Refresh',filters,()=>void load());
  const search=make('input',null,filters);search.type='search';search.placeholder='Find member';search.setAttribute('aria-label','Find event member');search.style.minWidth='0';
  const select=make('select',null,filters);select.setAttribute('aria-label','Filter participation');for(const [value,label] of [['all','Everyone'],['complete','Complete today'],['partial','In progress'],['missing','No report today'],['window','Event window shared']]){const o=make('option',label,select);o.value=value;}
  const content=make('div',null,card);let data=null,busy=false;

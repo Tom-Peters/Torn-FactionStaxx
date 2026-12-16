@@ -28,7 +28,7 @@ function syncProfile(){
    const profileTitle=fsHeadingRow(output,String(data.name||player),'strong','fs-native-profile-title');make('span','['+player+']',profileTitle,'sx-caption');
    fsProfileFacts(output,[['Membership','Current faction member'],['Tenure',Number.isSafeInteger(data.days)?data.days+' days':'Unavailable']]);
    const controls=make('div',null,output,'sx-tabs fs-native-period');controls.setAttribute('role','group');controls.setAttribute('aria-label','Profile reporting period');
-   for(const n of [7,14,30]){const b=button(n+'d',controls,()=>{if(profileLoading||profileDays===n)return;profileDays=n;void loadProfile()});b.setAttribute('aria-pressed',String(n===profileDays))}
+   for(const n of [7,14,30]){const b=button(n+'d',controls,()=>{if(profileLoading||profileDays===n)return;profileDays=n;void loadProfile()});fsSetPressed(b,n===profileDays)}
    button('Refresh',controls,()=>void loadProfile());
    renderProfileSections(output,data,me,player,profileDays,()=>{open(true);caseFilter='all';caseQuery=String(player);void selectFeature('case_management')});
   }catch(e){

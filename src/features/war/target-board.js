@@ -195,7 +195,7 @@ function renderFactionTargetBoard(parent,navigate){
   function renderRows(){
    if(!live())return;
    filter.replaceChildren();quick.replaceChildren();rowsHost.replaceChildren();
-   for(const [v,t] of states){const n=matrix.rows.filter(r=>fsTargetMatrixFilter(r,v,0,loads,matrixPrefs.threshold)).length;option(filter,v,t+(data.available?' ('+n+')':''));if(['all','attention','unassigned','reserved','highLoad'].includes(v)){const b=button(t+(data.available?' '+n:''),quick,()=>chooseFilter(v));b.setAttribute('aria-pressed',String(matrixPrefs.filter===v));}}
+   for(const [v,t] of states){const n=matrix.rows.filter(r=>fsTargetMatrixFilter(r,v,0,loads,matrixPrefs.threshold)).length;option(filter,v,t+(data.available?' ('+n+')':''));if(['all','attention','unassigned','reserved','highLoad'].includes(v)){const b=button(t+(data.available?' '+n:''),quick,()=>chooseFilter(v));fsSetPressed(b,matrixPrefs.filter===v);}}
    filter.value=matrixPrefs.filter;
    const q=matrixPrefs.query.trim().toLowerCase(),matched=matrix.rows.filter(r=>fsTargetMatrixFilter(r,matrixPrefs.filter,matrixPrefs.member,loads,matrixPrefs.threshold)&&(!q||r.p.name.toLowerCase().includes(q)||String(r.p.id).includes(q)||(r.p.assignment?[r.p.assignment.primary,...r.p.assignment.backups].some(id=>name(id).toLowerCase().includes(q)||String(id).includes(q)):false)));
    const order={suspended:0,unassigned:1,assigned:2,reserved:3};

@@ -48,8 +48,8 @@ function renderLiveWarCommand(parent,navigate){
   const exposed=m=>m.repeatedAttackers?.length>0&&['okay','abroad'].includes(String(m.state).toLowerCase());
    const unmatched=m=>data?.allocation?.ready===true&&m.order==='attack'&&data.allocation.rows?.some(r=>r.hitter===m.id&&!r.primary);
   const filterCounts={all:data.members.length,exposed:data.members.filter(exposed).length,unmatched:data.members.filter(unmatched).length,...data.summary.orders};
-  for(const [k,tile] of actionTiles){tile.disabled=false;tile.setAttribute('aria-pressed',String(filter===k));}
-  for(const [k,b] of filterButtons){b.setAttribute('aria-pressed',String(filter===k));b.textContent=({all:'All',attack:'Attack',turtle:'Turtle',travel:'Travel',hold:'Hold',unknown:'Unknown',exposed:'Exposed',unmatched:'Unmatched'})[k]+' ('+(filterCounts[k]??0)+')';}
+  for(const [k,tile] of actionTiles){tile.disabled=false;fsSetPressed(tile,filter===k);}
+  for(const [k,b] of filterButtons){fsSetPressed(b,filter===k);b.textContent=({all:'All',attack:'Attack',turtle:'Turtle',travel:'Travel',hold:'Hold',unknown:'Unknown',exposed:'Exposed',unmatched:'Unmatched'})[k]+' ('+(filterCounts[k]??0)+')';}
   const members=data.members.filter(m=>(!query||String(m.name).toLowerCase().includes(query)||String(m.id).includes(query))&&(filter==='all'||filter==='exposed'&&exposed(m)||filter==='unmatched'&&unmatched(m)||filter===m.order)).sort((a,b)=>Number(exposed(b))-Number(exposed(a))||Number(b.online)-Number(a.online)||(rank[a.order]??9)-(rank[b.order]??9)||(b.energy??-1)-(a.energy??-1));
   prefs.filter=filter;prefs.query=query;prefs.limit=limit;count.textContent=members.length+' of '+data.members.length+' members';
   for(const m of members.slice(0,limit)){

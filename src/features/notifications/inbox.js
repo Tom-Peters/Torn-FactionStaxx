@@ -28,7 +28,7 @@ async function fsOpenNotifications(){
     });
    }
    if(n!==null&&data.messages.length===100)make('p','Showing up to 100 current messages. Unread messages appear first.',host,'sx-caption');
-   const actions=make('div',null,host,'fs-notification-actions');const refresh=button('Refresh notifications',actions,()=>void render());fsControlIcon(refresh,'refresh');
+   const actions=make('div',null,host,'fs-notification-actions');const refresh=fsActionButton(actions,'Refresh notifications',()=>void render(),{icon:'refresh'});
    if(fsUiAllowed('@settings'))button('Discord notification settings',actions,()=>{if(live())void fsUiGo({key:'@settings',tab:'discord'});});
   }catch{if(live()){host.replaceChildren();make('p','Notifications unavailable. Please retry.',host,'sx-warn');button('Retry',host,()=>void render());}}
   finally{busy=false;}

@@ -81,10 +81,10 @@ function syncChristmasManualOverlay(){
     body.style.maxHeight=CSS.supports('max-height',dynamic)?dynamic:fallback;
     size.textContent=expanded?'Compact':'Expand';size.setAttribute('aria-pressed',String(expanded));
    });size.style.cssText='min-height:44px;padding:4px 8px';size.setAttribute('aria-pressed','false');
-   button('Close',heading,()=>{
+   fsTouchButton('Close',heading,()=>{
     fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;
     body.hidden=true;toggle.setAttribute('aria-expanded','false');fsChristmasPaintOverlayStatus();toggle.focus({preventScroll:true});
-   }).style.minHeight='44px';
+   });
    const daily=make('details',null,body,'sx-card');daily.dataset.ctOverlayDaily='1';daily.style.cssText='padding:6px;margin:4px 0';
    const status=make('summary',null,daily);status.dataset.ctOverlayProgress='1';status.style.cssText='font-weight:600;min-height:44px;align-content:center';
    const progress=make('progress',null,daily);progress.max=8;progress.dataset.ctOverlayBar='1';progress.setAttribute('aria-label','Daily Christmas rewards');progress.style.cssText='width:100%;height:8px;accent-color:#4ade80';

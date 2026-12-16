@@ -70,14 +70,14 @@ function renderChristmasRewardEvidence(parent,fresh){
   removeAnnotation.hidden=!current;editor.hidden=false;editor.open=true;editor.scrollIntoView({block:'nearest'});
  }
  function closeAnnotation(){editing=null;editor.open=false;editor.hidden=true;}
- const saveAnnotation=button('Save manual reward',editor,e=>{
+ const saveAnnotation=fsTouchButton('Save manual reward',editor,e=>{
   if(!e.isTrusted||!fresh()||verified?.id!==member||fsSeasonalContext().event.year!==year||!editing)return;
   const rows=read(windowNow()),current=annotations(rows),entry=fsCtRewardAnnotation({kind:type.value,items:fsCtRewardItems(itemText.value),coupons:coupons.value===''?null:fsCtInt(coupons.value,100000),bucks:bucks.value===''?null:fsCtInt(bucks.value,100000)});
   if(!current||!entry||!rows.some(r=>r.id===editing)||coupons.validity.badInput||bucks.validity.badInput||coupons.value!==''&&entry.coupons===null||bucks.value!==''&&entry.bucks===null){annotationStatus.textContent='Check item IDs, quantities and the selected activity.';return;}
   try{current[editing]=entry;localStorage.setItem(annotationKey,JSON.stringify(current));closeAnnotation();draw();}
   catch{annotationStatus.textContent='Unable to save on this device.';}
- });saveAnnotation.style.minHeight='44px';
- const removeAnnotation=button('Remove manual annotation',editor,e=>{
+ });
+ const removeAnnotation=fsTouchButton('Remove manual annotation',editor,e=>{
   const active=()=>fsSeasonalOwnerCurrent(fresh,member,year)&&!!editing;
   if(!e.isTrusted||!active())return;
   const id=editing,rows=read(windowNow()),current=annotations(rows);
@@ -87,9 +87,9 @@ function renderChristmasRewardEvidence(parent,fresh){
   if(!latest||!Object.hasOwn(latest,id)||JSON.stringify(latest[id])!==JSON.stringify(current[id])){annotationStatus.textContent='Annotation changed. Reopen the activity and retry.';return;}
   try{delete latest[id];localStorage.setItem(annotationKey,JSON.stringify(latest));closeAnnotation();draw();}
   catch{annotationStatus.textContent='Unable to remove annotation on this device.';}
- });removeAnnotation.style.minHeight='44px';removeAnnotation.hidden=true;
- button('Cancel',editor,closeAnnotation).style.minHeight='44px';
- const priceButton=button('Load shared market values',estimates,async e=>{
+ });removeAnnotation.hidden=true;
+ fsTouchButton('Cancel',editor,closeAnnotation);
+ const priceButton=fsTouchButton('Load shared market values',estimates,async e=>{
   if(!e.isTrusted||pricePending||!canRead())return;
   const auth=session?.token,scope=fsDashboardReadScope(auth,'item-prices'),revision=featureCacheRevision;
   const live=()=>canRead()&&auth===session?.token&&scope===fsDashboardReadScope(auth,'item-prices')&&revision===featureCacheRevision;
@@ -98,7 +98,7 @@ function renderChristmasRewardEvidence(parent,fresh){
   try{const value=fsChristmasSharedPrices(await v3('item-prices','GET',auth),Date.now());if(!live())return;snapshot=value;priceStatus.textContent=value?'Shared market catalogue loaded.':'Fresh shared prices unavailable. No direct fallback.';}
   catch{if(live())priceStatus.textContent='Shared prices unavailable. No direct fallback.';}
   finally{pricePending=false;if(fresh())draw();}
- });priceButton.style.minHeight='44px';
+ });
  filter.onchange=()=>{if(fresh()){page=0;draw();}};
  const windowNow=()=>fsCtEvidenceWindow(fsSeasonalContext().event,Date.now());
  function read(window){
@@ -148,7 +148,7 @@ function renderChristmasRewardEvidence(parent,fresh){
     const annotation=manual?.[row.id],kind=annotation?.kind??fsCtActivityKind(row.details.title);
     make('p',(annotation?'Manual category: ':'Suggested category: ')+fsCtRewardKinds.find(([id])=>id===kind)[1],line,'sx-caption');
     if(annotation)make('small',annotation.items.length+' item lines | Coupons: '+(annotation.coupons??'Unknown')+' | Bucks: '+(annotation.bucks??'Unknown'),line,'sx-caption');
-    if(manual!==null)button(annotation?'Edit manual rewards':'Record manual rewards',line,()=>openAnnotation(row,annotation)).style.minHeight='44px';
+    if(manual!==null)fsTouchButton(annotation?'Edit manual rewards':'Record manual rewards',line,()=>openAnnotation(row,annotation));
    }
    if(pages>1){
     const controls=make('div',null,list,'sx-row');
@@ -188,8 +188,8 @@ function renderChristmasRewardEvidence(parent,fresh){
   }catch{if(live())status.textContent='Import unavailable: check key permissions, event dates and connection. Existing records retained.';}
   finally{pending=false;if(fresh())draw();}
  }
- const latest=button('Import latest activity',card,e=>void load(e,false));latest.style.minHeight='44px';
- const older=button('Import older page',card,e=>void load(e,true));older.style.minHeight='44px';
+ const latest=fsTouchButton('Import latest activity',card,e=>void load(e,false));
+ const older=fsTouchButton('Import older page',card,e=>void load(e,true));
  const imports=make('div',null,card,'sx-grid');imports.classList.add('fs-ct-ledger-imports');imports.append(latest,older);card.insertBefore(imports,list);card.insertBefore(filter,list);
  card.addEventListener('toggle',()=>{if(card.open&&fresh())draw()});
  parent.addEventListener('fs:ct-day-change',()=>{if(fresh())draw()});

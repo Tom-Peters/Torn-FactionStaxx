@@ -53,3 +53,7 @@ No new styling, UI controls, request paths, permission changes or data inference
 ## Reusable status, warning and evidence indicators (v0.7.183)
 
 `status.js` now provides `fsStatusNotice` for 51 existing live-region notices, `fsPaintStatusNotice` for 14 existing text/class updates, and `fsStatusIndicator` for 9 inline status/evidence labels. The helpers return the original DOM node shape, retain the existing role and explicit live-region attributes, and leave status classification, unknown labels, tone decisions, refresh and authorization with the caller. The existing status cards, loading skeletons, error actions, Casino candidate and settings boot notices retain their independent contracts. No CSS, transport, accessibility semantics or gameplay changes.
+
+## Reusable buttons and selected-state controls (v0.7.184)
+
+`workspace-controls.js` now owns `fsTouchButton` (43 existing explicit 44px minimum-height actions), `fsSetPressed` (50 existing pressed-state updates), and `fsActionButton` (five existing labelled, icon refresh and retry actions, including the shared status card). Their callers own activation, eligibility, click handling, disabled and selected state. Existing toolbar and section-error baseline contracts, native Torn controls and selected isolated state fixtures remain unchanged. The helper only recreates prior DOM attributes/styles, without changing appearance, navigation, access, API requests or gameplay.
