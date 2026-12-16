@@ -3,6 +3,13 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Case types, states and shared case form","file":"src/features/administration/case-model.js","begin":"// BEGIN MODULAR ADMIN CASE MODEL\n","end":"\n// END MODULAR ADMIN CASE MODEL"}),
+ Object.freeze({"name":"Existing leadership case management","file":"src/features/administration/case-workspace.js","begin":"// BEGIN MODULAR ADMIN CASE WORKSPACE\n","end":"\n// END MODULAR ADMIN CASE WORKSPACE"}),
+ Object.freeze({"name":"Existing leadership administration workspace","file":"src/features/administration/leadership-workspace.js","begin":"// BEGIN MODULAR ADMIN LEADERSHIP WORKSPACE\n","end":"\n// END MODULAR ADMIN LEADERSHIP WORKSPACE"}),
+ Object.freeze({"name":"Feature route and verified access-envelope reads","file":"src/core/data/feature-reads.js","begin":"// BEGIN MODULAR CORE VERIFIED FEATURE READS\n","end":"\n// END MODULAR CORE VERIFIED FEATURE READS"}),
+ Object.freeze({"name":"Bounded native-first cache storage adapter","file":"src/core/data/cache-storage.js","begin":"// BEGIN MODULAR CORE CACHE STORAGE ADAPTER\n","end":"\n// END MODULAR CORE CACHE STORAGE ADAPTER"}),
+ Object.freeze({"name":"Scope-verified leaderboard snapshot cache","file":"src/core/data/leaderboard-cache.js","begin":"// BEGIN MODULAR CORE LEADERBOARD SNAPSHOT CACHE\n","end":"\n// END MODULAR CORE LEADERBOARD SNAPSHOT CACHE"}),
+ Object.freeze({"name":"Access-scoped request caching and prefetch","file":"src/core/data/feature-cache.js","begin":"// BEGIN MODULAR CORE FEATURE REQUEST CACHE\n","end":"\n// END MODULAR CORE FEATURE REQUEST CACHE"}),
  Object.freeze({"name":"Development priorities, weekly summary and goals","file":"src/features/analytics/development-priorities.js","begin":"// BEGIN MODULAR ANALYTICS DEVELOPMENT PRIORITIES\n","end":"\n// END MODULAR ANALYTICS DEVELOPMENT PRIORITIES"}),
  Object.freeze({"name":"Completed-week progress and trend charts","file":"src/features/analytics/weekly-progress.js","begin":"// BEGIN MODULAR ANALYTICS WEEKLY PROGRESS\n","end":"\n// END MODULAR ANALYTICS WEEKLY PROGRESS"}),
  Object.freeze({"name":"Faction gains, efficiency, attention, goals, monthly reporting and plan","file":"src/features/analytics/faction-development.js","begin":"// BEGIN MODULAR ANALYTICS FACTION DEVELOPMENT\n","end":"\n// END MODULAR ANALYTICS FACTION DEVELOPMENT"}),

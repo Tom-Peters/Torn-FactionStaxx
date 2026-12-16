@@ -81,3 +81,11 @@ Nine more regions (512 existing lines) extend `feature.analytics` and
 `feature.dashboard` with development summaries, weekly progress, faction reports,
 collector health, leadership home and member coaching. Inventory: 15 groups / 158
 canonical regions. Execution order, access, evidence and request behavior unchanged.
+
+## Administration and core data source ownership (v0.7.166 candidate)
+
+Seven existing regions (504 lines) are owned by `feature.administration`
+(case and leadership management) and `core.data` (verified reads and cache
+services). Inventory: 17 groups / 165 regions. Existing access envelopes,
+cache scoping, permission checks, mutation confirmations and request lifecycle
+remain untouched. This is source ownership only, not independent runtime loading.

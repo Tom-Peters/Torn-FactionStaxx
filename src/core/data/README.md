@@ -1,0 +1,10 @@
+# Core data services
+
+Source-only legacy-inline ownership for existing functionality. Original execution positions, closure bindings, access and consent checks, request and storage behavior remain unchanged. New module metadata is not runtime authority or an independent lifecycle.
+
+- `feature-reads.js`: Feature route and verified access-envelope reads.
+- `cache-storage.js`: Bounded native-first cache storage adapter.
+- `leaderboard-cache.js`: Scope-verified leaderboard snapshot cache.
+- `feature-cache.js`: Access-scoped request caching and prefetch.
+
+Edit canonical source files, run `node development/sync-feature-sources.cjs --write` and `node development/compact-installer/release-compact.cjs --write`. Exact-head regression, source parity and browser validation required before release. No new permissions, requests, gameplay automation or private backend implementation.
