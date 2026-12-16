@@ -117,6 +117,7 @@ function fsModulePilotInstallTransportListeners(){
  }
 }
 function fsModulePilotTransportTransition(){
+ if(typeof fsCasinoNativeTransition==='function')fsCasinoNativeTransition();
  fsModulePilotClearCoordinatedConsent();
  if(!fsModulePilotTransportOwner)return;
  try{fsModulePilotTransportOwner.lifecycle.transition();}catch{/* never disrupt existing access */}
@@ -215,6 +216,7 @@ function fsDisposeModulePilotInstance(){
  if(instance){instance.optedIn=false;fsModulePilotGeneration++;instance.unbind?.();}
 }
 function fsSyncModulePilotSettings(){
+ if(typeof fsCasinoSyncNativeSettings==='function')fsCasinoSyncNativeSettings();
  if(fsModulePilotTransportEnabled()){fsSyncCoordinatedPilotSettings();return;}
  const id=fsModulePilotEligiblePlayer();
  if(fsModulePilotInstance&&(id!==fsModulePilotInstance.id||connectionEpoch!==fsModulePilotInstance.connectionEpoch||session?.token!==fsModulePilotInstance.auth))fsDisposeModulePilotInstance();

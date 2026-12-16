@@ -2,8 +2,8 @@
 // Private RR historical pilot UI. No game-page interaction, polling, automatic
 // import, raw history exposure or persistent UI state. The caller supplies the
 // verified authority and shared workspace primitives; controller owns privacy.
-function createRrPilotView({controller,authority,make,toolbar,now=Date.now,scheduleExpiry,cancelExpiry}={}){
- if(![controller?.open,authority?.subscribe,make,toolbar,now,scheduleExpiry,cancelExpiry].every(f=>typeof f==='function'))
+function createRrPilotView({controller,authority,make,toolbar,now=Date.now,scheduleExpiry,cancelExpiry,isManualEvent=()=>true}={}){
+ if(![controller?.open,authority?.subscribe,make,toolbar,now,scheduleExpiry,cancelExpiry,isManualEvent].every(f=>typeof f==='function'))
   throw Error('Invalid RR pilot UI dependencies');
  let active=null;
  const messages=Object.freeze({READY:'Access checked.',SAVED:'History consent enabled.',UNCHANGED:'History consent already enabled.',
@@ -47,7 +47,7 @@ function createRrPilotView({controller,authority,make,toolbar,now=Date.now,sched
    if(live())try{render();}catch{retire(s);}
   });
   if(handle.status!=='OPEN'){root.remove();return Object.freeze({status:'UNAVAILABLE'});}
-  const s={root,handle,timer:null,stop:null,closed:false,serial:0};active=s;
+  const s={root,handle,timer:null,stop:null,closed:false,serial:0,confirmed:false};active=s;
   const live=()=>active===s&&!s.closed;
   function render(){
    if(!live())return;
@@ -56,8 +56,8 @@ function createRrPilotView({controller,authority,make,toolbar,now=Date.now,sched
    if(m.status!=='OPEN'){retire(s);return;}
    check.disabled=!m.canCheck;optIn.disabled=!m.canOptIn;withdraw.disabled=!m.canWithdraw;
    range.disabled=m.busy||(!m.canRead&&!m.canImport);confirmation.disabled=!m.canImport;
-   if(!m.canImport)confirmation.checked=false;
-   importButton.disabled=!m.canImport||!confirmation.checked;reportButton.disabled=!m.canRead;
+   if(!m.canImport){confirmation.checked=false;s.confirmed=false;}
+   importButton.disabled=!m.canImport||!confirmation.checked||!s.confirmed;reportButton.disabled=!m.canRead;
    if(m.remainingMs>0){
     s.timer=scheduleExpiry(()=>{s.timer=null;if(live())try{status.textContent='History access expired. Check access again.';render();}catch{retire(s);}},m.remainingMs+1);
     if(s.timer===null||s.timer===undefined)throw Error('Unable to schedule access expiry');
@@ -69,8 +69,8 @@ function createRrPilotView({controller,authority,make,toolbar,now=Date.now,sched
    return {from:Math.max(1,seconds-days*86400+1),to:seconds,groupBy:'day',inactivitySeconds:1800};
   }
   function bind(button,operation){
-   button.addEventListener('click',async()=>{
-    if(!live()||button.disabled)return;
+   button.addEventListener('click',async event=>{
+    if(!live()||button.disabled||!isManualEvent(event))return;
     const ticket=++s.serial;
     try{
      const op=operation();render();
@@ -89,12 +89,12 @@ function createRrPilotView({controller,authority,make,toolbar,now=Date.now,sched
   bind(withdraw,()=>handle.withdraw());
   bind(importButton,()=>{
    const q=rangeQuery();
-   if(!confirmation.checked||!q)return Promise.resolve({status:'INVALID_QUERY'});
-   confirmation.checked=false;
+   if(!s.confirmed||!confirmation.checked||!q)return Promise.resolve({status:'INVALID_QUERY'});
+   confirmation.checked=false;s.confirmed=false;
    return handle.importRange({version:1,confirmed:true,from:q.from,to:q.to});
   });
   bind(reportButton,()=>{const q=rangeQuery();return q?handle.loadReport(q):Promise.resolve({status:'INVALID_QUERY'});});
-  confirmation.addEventListener('change',()=>{if(live())try{render();}catch{retire(s);}});
+  confirmation.addEventListener('change',event=>{s.confirmed=isManualEvent(event)&&confirmation.checked===true;if(!s.confirmed)confirmation.checked=false;if(live())try{render();}catch{retire(s);}});
   try{
    const stop=authority.subscribe(()=>retire(s));
    if(typeof stop!=='function')throw Error('Invalid authority unsubscribe');

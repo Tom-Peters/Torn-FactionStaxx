@@ -17,6 +17,8 @@ test('native factories remain disabled even when caller supplies simulated posit
  identity:{id:123,member:true},verified:{id:123,permissions:['personal']},session:{id:123,token:'a'.repeat(64),expires:2000},
  casinoGrant:{owner:123,allowed:true,expiresAt:1900},connectionEpoch:1,admissionEpoch:1,consentEpoch:1,settingsConsentEpoch:1};
  const f=api.create(),deps={readState:()=>state,now:()=>1000};
+ const native=f.createNativeRrPilot({readState:unexpected,readKey:unexpected,workerHttp:unexpected,baseUrl:'https://example.test/v3/faction/',make:unexpected,toolbar:unexpected,metricCard:unexpected,setWorkspaceState:unexpected,now:unexpected,elapsedNow:unexpected,scheduleExpiry:unexpected,cancelExpiry:unexpected});
+ assert.equal(native.available(),false);assert.equal(native.mount({appendChild:unexpected}).status,'UNAVAILABLE');
  const client=f.createTransport({...deps,request:unexpected});
  assert.equal((await client.load()).status,'UNAVAILABLE');
  const nav=f.createNavigation({...deps,readRegistry:()=>({get:()=>({id:'feature.casino',version:'0.1.0'})}),mountDashboard:unexpected,mountSettings:unexpected});
