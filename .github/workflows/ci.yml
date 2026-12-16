@@ -24,6 +24,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install pinned compact builder
+        working-directory: development/compact-installer
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Syntax and scoped regression
         shell: bash
         env:
@@ -31,7 +34,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          cmp -- development/FactionStaxx.readable.user.js FactionStaxx.user.js
+          node development/compact-installer/release-compact.cjs
           node --check FactionStaxx.user.js
           node --check development/FactionStaxx.readable.user.js
           node development/sync-ui-design-system.cjs
@@ -111,11 +114,12 @@ jobs:
       - name: Install isolated Chromium
         if: ${{ !cancelled() }}
         run: |
+          npm --prefix development/compact-installer ci --ignore-scripts --no-audit --no-fund
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
       - name: Exact userscript and responsive fixture checks
         if: ${{ !cancelled() }}
-        run: node development/ui-polish-browser-check.cjs
+        run: FS_COMPACT_PREVIEW="$PWD/FactionStaxx.user.js" node development/ui-polish-browser-check.cjs
   candidate:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_demo_regression == true }}
     name: v0.7.0 candidate regression
@@ -149,7 +153,9 @@ jobs:
           scratch="$(mktemp -d)"
           trap 'rm -rf "$scratch"' EXIT
           cp -R tests "$scratch/tests"
-          cp development/FactionStaxx-0.7.0-candidate.js "$scratch/FactionStaxx.user.js"
+          mkdir -p "$scratch/development"
+          cp development/readable-bundle.cjs "$scratch/development/"
+          cp development/FactionStaxx-0.7.0-candidate.js "$scratch/development/FactionStaxx.readable.user.js"
           cd "$scratch"
           node --test tests/*.test.cjs
 

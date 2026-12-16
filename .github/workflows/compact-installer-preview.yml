@@ -38,7 +38,6 @@ jobs:
           set -euo pipefail
           readable="$RUNNER_TEMP/FactionStaxx.readable.user.js"
           original="$RUNNER_TEMP/FactionStaxx.original.user.js"
-          cmp -- development/FactionStaxx.readable.user.js FactionStaxx.user.js
           cp -- development/FactionStaxx.readable.user.js "$readable"
           mv -- FactionStaxx.user.js "$original"
           trap 'mv -- "$original" FactionStaxx.user.js' EXIT
@@ -48,7 +47,7 @@ jobs:
           FS_READABLE_BUNDLE="$readable" node --test tests/*.test.cjs | awk '/^not ok |^ok |^TAP version|^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)/ {print;next} /^  (location|failureType|error|code|name|operator):/ {print substr($0,1,400);next} /^    at / {print substr($0,1,300)}'
           FS_READABLE_BUNDLE="$readable" node --test development/ui-feature-source-sync.test.cjs
           test ! -e FactionStaxx.user.js
-          cmp -- "$original" "$readable"
+          cmp -- development/FactionStaxx.readable.user.js "$readable"
       - name: Install pinned build-only minifier
         working-directory: development/compact-installer
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -57,6 +56,7 @@ jobs:
           FS_READABLE_BUNDLE="$RUNNER_TEMP/FactionStaxx.readable.user.js" npm --prefix development/compact-installer test
           node development/compact-installer/compact-installer.cjs --source "$RUNNER_TEMP/FactionStaxx.readable.user.js" --out "$RUNNER_TEMP/FactionStaxx.preview.user.js"
           node --check "$RUNNER_TEMP/FactionStaxx.preview.user.js"
+          cmp -- FactionStaxx.user.js "$RUNNER_TEMP/FactionStaxx.preview.user.js"
       - name: Install isolated Chromium
         run: |
           npm install --no-save --package-lock=false playwright@1.56.1
@@ -70,7 +70,8 @@ jobs:
           trap 'mv -- "$original" FactionStaxx.user.js' EXIT
           FS_READABLE_BUNDLE="$RUNNER_TEMP/FactionStaxx.readable.user.js" FS_COMPACT_PREVIEW="$RUNNER_TEMP/FactionStaxx.preview.user.js" node development/ui-polish-browser-check.cjs
           test ! -e FactionStaxx.user.js
-          cmp -- "$original" "$RUNNER_TEMP/FactionStaxx.readable.user.js"
+          cmp -- "$original" "$RUNNER_TEMP/FactionStaxx.preview.user.js"
+          cmp -- development/FactionStaxx.readable.user.js "$RUNNER_TEMP/FactionStaxx.readable.user.js"
       - name: Package validated manual test artifact
         shell: bash
         run: |
@@ -85,7 +86,7 @@ jobs:
             printf 'source_sha256=%s\n' "$(sha256sum development/FactionStaxx.readable.user.js | cut -d ' ' -f 1)"
             printf 'version=%s\n' "$(sed -n 's/^\/\/ @version[[:space:]]*//p' development/FactionStaxx.readable.user.js)"
             printf 'preview_bytes=%s\n' "$(wc -c < "$out/FactionStaxx.preview.user.js")"
-            printf 'qualification=automated_only; physical_PDA=unverified; production_release=no\n'
+            printf 'qualification=automated_only; physical_PDA=unverified; artifact_is_preview=yes\n'
           } > "$out/qualification.txt"
           (cd "$out" && sha256sum FactionStaxx.preview.user.js qualification.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
       - name: Upload qualified preview for manual testing
