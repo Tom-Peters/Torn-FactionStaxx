@@ -257,3 +257,13 @@ test('overlay notices and notification cards preserve exact copy, status and pri
  const note=card(root,'Title','Unread / Priority','Line one\nLine two',false,true);
  assert.equal(note.tag,'section');assert.equal(note.className,'sx-card fs-notification-card');assert.deepEqual(note.dataset,{read:'false',priority:'true'});assert.equal(note.children[2].textContent,'Line one\nLine two');assert.match(note.children[2].style.cssText,/white-space:pre-wrap/);
 });
+test('workspace palette has one effective scoped token declaration, with no historical redeclarations',()=>{
+ const styles=[...src.matchAll(/fsUiTypography\.textContent\s*\+?=\s*("(?:\\.|[^"\\])*")/g)].map(m=>JSON.parse(m[1])).join('\n');
+ const expected={'--fs-polish-bg':'#101014','--fs-polish-surface':'#19191f','--fs-polish-raised':'#24232b','--fs-polish-border':'#3c3945','--fs-polish-accent':'#cbbaff','--fs-polish-active':'#322744','--fs-type-title':'#f5f3fa','--fs-type-body':'#e5e2eb','--fs-type-muted':'#c1bdcc','--fs-type-divider':'#35343e','--fs-type-accent':'var(--fs-polish-accent)'};
+ for(const [name,value] of Object.entries(expected)){
+  const declarations=[...styles.matchAll(new RegExp(name+':([^;]+);','g'))];
+  assert.equal(declarations.length,1,name);assert.equal(declarations[0][1],value);
+ }
+ assert.match(styles,/#factionstaxx-root\[data-open=true\] \.sx-panel \{\s*\/\* Canonical workspace tokens/);
+ assert.match(styles,/#factionstaxx-profile-intel[^{}]*\{[^{}]*var\(--fs-type-muted,#c1bdcc\)/);
+});
