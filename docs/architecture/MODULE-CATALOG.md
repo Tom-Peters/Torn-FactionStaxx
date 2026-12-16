@@ -43,3 +43,12 @@ previews. See [seasonal module documentation](../../src/features/events/README.m
 The catalog now has ten source groups and 111 canonical regions. Legacy
 Christmas region comments are retained for source fixtures; executable behavior,
 permission fences, official-event timing, gameplay and install path are unchanged.
+
+## Competition source ownership (v0.7.161 candidate)
+
+The `feature.competitions` manifest owns five canonical source regions (641
+existing lines): model, presentation, home, ranked policy and workspace. See
+[competition module documentation](../../src/features/competitions/README.md).
+The inventory contains 14 source groups and 125 canonical regions. The existing
+seasonal preview remains in place; no runtime loading or feature behavior changes.
+The compact production installer is regenerated from the readable assembly.
