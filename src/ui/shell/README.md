@@ -14,3 +14,10 @@ Source-only legacy-inline ownership. Original lexical positions, UI, resource re
 - `header-structure.js`: Application header, controls and expansion.
 
 Run `node development/sync-feature-sources.cjs --write` and `node development/compact-installer/release-compact.cjs --write` after editing sources. Exact-head regression and browser gates required before release. No new permissions, requests, or automation.
+
+## Legacy workspace and shared UI source ownership (v0.7.170)
+
+- `workspace-host.js`: Workspace host and existing navigation controls.
+- `bridge-focus.js`: Existing open-only DOM bridge and keyboard focus lifecycle.
+
+Existing source-only inline code in original lexical positions. Access, refresh, rendering, focus, navigation and request behavior unchanged. No new lifecycle or runtime loading. Shared styles retained separately.

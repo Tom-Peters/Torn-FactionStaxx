@@ -22,7 +22,12 @@
     "src/core/navigation/search-records.js",
     "src/core/navigation/view-preferences.js",
     "src/core/navigation/workspace-directory.js",
-    "src/core/navigation/workspace-picker.js"
+    "src/core/navigation/workspace-picker.js",
+    "src/core/navigation/legacy-feature-state.js",
+    "src/core/navigation/legacy-feature-access.js",
+    "src/core/navigation/legacy-nav-groups.js",
+    "src/core/navigation/task-launcher.js",
+    "src/core/navigation/legacy-workspace-dispatch.js"
   ],
   "required": [],
   "optional": []

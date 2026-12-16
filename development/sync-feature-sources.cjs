@@ -3,6 +3,16 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Workspace host and existing navigation controls","file":"src/ui/shell/workspace-host.js","begin":"// BEGIN MODULAR SHELL WORKSPACE HOST\n","end":"\n// END MODULAR SHELL WORKSPACE HOST"}),
+ Object.freeze({"name":"Legacy section definitions and session-local navigation state","file":"src/core/navigation/legacy-feature-state.js","begin":"// BEGIN MODULAR CORE LEGACY FEATURE STATE\n","end":"\n// END MODULAR CORE LEGACY FEATURE STATE"}),
+ Object.freeze({"name":"Existing number and timestamp display formats","file":"src/ui/workspace/formatters.js","begin":"// BEGIN MODULAR UI SHARED FORMATTERS\n","end":"\n// END MODULAR UI SHARED FORMATTERS"}),
+ Object.freeze({"name":"Existing permission checks and member navigation","file":"src/core/navigation/legacy-feature-access.js","begin":"// BEGIN MODULAR CORE LEGACY FEATURE ACCESS\n","end":"\n// END MODULAR CORE LEGACY FEATURE ACCESS"}),
+ Object.freeze({"name":"Shared evidence charts, bars and player details","file":"src/ui/workspace/legacy-visual-components.js","begin":"// BEGIN MODULAR UI LEGACY VISUAL COMPONENTS\n","end":"\n// END MODULAR UI LEGACY VISUAL COMPONENTS"}),
+ Object.freeze({"name":"Permission-filtered navigation categories","file":"src/core/navigation/legacy-nav-groups.js","begin":"// BEGIN MODULAR CORE LEGACY NAV GROUPS\n","end":"\n// END MODULAR CORE LEGACY NAV GROUPS"}),
+ Object.freeze({"name":"Existing accessible scrolling table wrapper","file":"src/ui/workspace/mobile-table-wrapper.js","begin":"// BEGIN MODULAR UI MOBILE TABLE WRAPPER\n","end":"\n// END MODULAR UI MOBILE TABLE WRAPPER"}),
+ Object.freeze({"name":"Existing conditional task launcher and page-local destination","file":"src/core/navigation/task-launcher.js","begin":"// BEGIN MODULAR CORE TASK LAUNCHER\n","end":"\n// END MODULAR CORE TASK LAUNCHER"}),
+ Object.freeze({"name":"Existing verified legacy workspace dispatcher","file":"src/core/navigation/legacy-workspace-dispatch.js","begin":"// BEGIN MODULAR CORE LEGACY WORKSPACE DISPATCH\n","end":"\n// END MODULAR CORE LEGACY WORKSPACE DISPATCH"}),
+ Object.freeze({"name":"Existing open-only DOM bridge and keyboard focus lifecycle","file":"src/ui/shell/bridge-focus.js","begin":"// BEGIN MODULAR SHELL DOM BRIDGE FOCUS\n","end":"\n// END MODULAR SHELL DOM BRIDGE FOCUS"}),
  Object.freeze({"name":"Existing advice state and context","file":"src/features/war/advice-context.js","begin":"// BEGIN MODULAR WAR ADVICE CONTEXT\n","end":"\n// END MODULAR WAR ADVICE CONTEXT"}),
  Object.freeze({"name":"Existing availability and hold evidence","file":"src/features/war/availability-policy.js","begin":"// BEGIN MODULAR WAR AVAILABILITY POLICY\n","end":"\n// END MODULAR WAR AVAILABILITY POLICY"}),
  Object.freeze({"name":"Existing verified travel evidence and preferences","file":"src/features/war/travel-evidence.js","begin":"// BEGIN MODULAR WAR TRAVEL EVIDENCE\n","end":"\n// END MODULAR WAR TRAVEL EVIDENCE"}),
