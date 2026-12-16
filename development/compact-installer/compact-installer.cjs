@@ -21,10 +21,10 @@ function splitUserscript(source){
 async function compact(source){
  const {header,body}=splitUserscript(source);
  new vm.Script(source,{filename:'FactionStaxx.user.js'});
- // No optimizer, property mangling or top-level renaming. Keep function/class names.
- // Local lexical mangling and whitespace removal only; preserve ASCII for PDA.
+ // Guarded standard compression; never assume pure property reads or perform unsafe transforms.
+ // Preserve callable/class identity and arity, top-level bindings, properties and ASCII for PDA.
  const result=await minify(body,{
-  compress:false,
+  compress:{defaults:true,unsafe:false,pure_getters:false,keep_fnames:true,keep_classnames:true,keep_fargs:true,toplevel:false,drop_console:false,drop_debugger:false,passes:1},
   mangle:{toplevel:false,keep_fnames:true,keep_classnames:true},
   format:{ascii_only:true,comments:false,max_line_len:1000}
  });
@@ -62,3 +62,4 @@ async function main(args=process.argv.slice(2)){
 }
 module.exports={splitUserscript,compact,measure,parseArgs};
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
+
