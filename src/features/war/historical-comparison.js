@@ -26,7 +26,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
  const sums=(rows,key)=>{const known=rows.map(p=>p[key]).filter(finite);return {value:known.length?known.reduce((a,b)=>a+b,0):null,known:known.length};};
  const tone=(el,value)=>{if(finite(value))el.dataset.tone=value>0?'positive':value<0?'negative':'neutral';};
  function scroll(host){const box=make('div',null,host,'fs-history-scroll');box.tabIndex=0;box.setAttribute('role','region');box.setAttribute('aria-label','Scrollable war report table');return box;}
- function table(host,labels){const t=make('table',null,scroll(host),'fs-history-table');const tr=make('tr',null,make('thead',null,t));for(const label of labels){const th=make('th',label,tr);th.scope='col';}return make('tbody',null,t);}
+ function table(host,labels){const t=fsWorkspaceTable(scroll(host),'fs-history-table');const tr=fsTableHead(t);for(const label of labels){const th=fsColumnHeader(tr,label);}return make('tbody',null,t);}
  function cell(tr,value){const td=make('td',String(value),tr);if(value==='\u2014')td.dataset.tone='unknown';return td;}
  function draw(){
   if(!live())return;body.replaceChildren();const list=visible();

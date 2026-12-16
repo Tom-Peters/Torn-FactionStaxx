@@ -56,7 +56,7 @@ function renderStrategicWar(host,auth,fresh){
    const area=make('div',null,history);let key='wins',reverse=false;
    function drawOpponents(){
     if(!live())return;area.replaceChildren();
-    const wrap=mobileTableWrap(area,'Ranked opposition history'),table=make('table',null,wrap,'fs-roster-table fs-wide-table fs-roster-compare'),head=make('tr',null,make('thead',null,table));
+    const wrap=mobileTableWrap(area,'Ranked opposition history'),table=fsWorkspaceTable(wrap,'fs-roster-table fs-wide-table fs-roster-compare'),head=fsTableHead(table);
     for(const [k,label] of [['name','Faction'],['wins','Wins'],['conceded','Conceded'],['net','Net wins'],['winShare','Win share']]){const th=make('th',null,head);warSortHeader(th,label,k,key,reverse,()=>{if(live()){reverse=key===k?!reverse:false;key=k;drawOpponents()}});}
     const tbody=make('tbody',null,table);
     for(const o of (data.opponents||[]).slice().sort((a,b)=>strategicWarCompare(a,b,key,reverse))){const tr=make('tr',null,tbody),name=make('td',null,tr),v=strategicWarMetrics(o);link('Faction #'+o.opponent,'/factions.php?step=profile&ID='+o.opponent,name);make('div',tctDate(o.earliest*1000)+' to '+tctDate(o.latest*1000),name,'sx-caption');for(const [value,tone] of [[fmt(v.wins),'good'],[fmt(v.conceded),'warn'],[fmt(v.net),v.net===null?'unknown':v.net<0?'warn':'normal'],[share(v.winShare),v.winShare===null?'unknown':'normal']]){const td=make('td',value,tr);td.dataset.tone=tone;}}
@@ -81,7 +81,7 @@ function renderStrategicWar(host,auth,fresh){
    count.textContent=list.length+' / '+players.length+' archived contributors';fsSetPressed(direction,reverse);direction.textContent=reverse?'Reversed sort':'Default sort';reset.disabled=!q&&sort.value==='wins'&&filter.value==='all'&&!reverse;
    if(!list.length){emptyState(rows,'No matching archived contributors','Change the search, filters or archive period.');return;}
    const wrap=mobileTableWrap(rows,'Ranked war member contribution table');
-   const table=make('table',null,wrap,'fs-roster-table fs-wide-table fs-roster-compare');table.style.width='100%';const head=make('tr',null,make('thead',null,table));
+   const table=fsWorkspaceTable(wrap,'fs-roster-table fs-wide-table fs-roster-compare');table.style.width='100%';const head=fsTableHead(table);
    const visible=warColumnPreset(view);for(const key of visible){const label=columns.find(([k])=>k===key)[1],th=make('th',null,head);warSortHeader(th,label,key,sort.value,reverse,()=>{if(!live())return;reverse=sort.value===key?!reverse:false;sort.value=key;drawMembers()});}
    const tbody=make('tbody',null,table),frag=document.createDocumentFragment();
    for(const m of list){const tr=make('tr',null,frag),name=make('td',null,tr),v=strategicWarMetrics(m);link(m.name||'#'+m.player,'/profiles.php?XID='+m.player,name);circleMemberButton(name,m.player,'reports',live,'Intel');

@@ -204,3 +204,7 @@ The development-only compact builder now substitutes repeated literal CSS tokens
 ### Reusable native expandable panels (v0.7.186 candidate)
 
 64 existing native detail/summary pairs across 34 feature files reuse the expandable-row source. Preserves summary markup, classes and child order; no implicit open-state changes, toggle handlers, lazy rendering, access or transport changes. Dynamic and interactive summaries remain caller-owned. Inventory remains 337 regions. Deterministic installer 1,762,401 bytes, 1,592 bytes smaller than v0.7.185. Physical Torn PDA acceptance pending.
+
+### Shared ordinary table layout (v0.7.187 candidate)
+
+20 native table constructors, 20 header-row constructions and 10 scoped-column initialisations across 14 feature/navigation files use shared helpers. Two isolated evidence renderers retain their constructors but adopt the same common class, so all 22 ordinary native tables share the presentation. The opt-in design-system table shares the base class; the existing graphite table palette extends to ordinary workspace tables, with fixed/scrollable widths, sorting, row selection and evidence semantics preserved. Native Torn tables, print report layouts and the FFScouter heatmap remain isolated. Browser fixtures compare shared table header/row colours and verify report/native exclusions. Inventory remains 337 regions. Deterministic installer 1,763,246 bytes (+845 versus v0.7.186, for shared styling). Physical Torn PDA acceptance pending.

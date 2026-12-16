@@ -65,3 +65,7 @@ No new styling, UI controls, request paths, permission changes or data inference
 ## Reusable native expandable panels (v0.7.186)
 
 `expandable-rows.js` owns `fsDetailPanel` for 64 existing literal-labelled details/summary pairs. It returns the native details element, preserving the first-child summary, exact classes and default collapsed state. The caller owns open/hidden states, dynamic summary content, nested controls, lazy rendering and toggle events. Existing interactive or dynamically labelled summaries, native Torn UI and baseline-isolated fixtures retain their previous construction.
+
+## Shared ordinary table layout (v0.7.187)
+
+`mobile-table-wrapper.js` owns `fsWorkspaceTable`, `fsTableHead` and `fsColumnHeader`. Two isolated evidence renderers retain their constructors. All ordinary native tables use the common `fs-workspace-table` class while preserving their old classes, table semantics, caller-owned columns, sorting, data, evidence and scroll regions. The common graphite header and alternating rows build on the existing table palette. Specialist fixed-width columns, selected-row indicators, sticky columns and inline evidence retain their existing rules. The opt-in design-system table also uses the common class; print-oriented report tables and the FFScouter heatmap retain their specialist appearance. No native Torn tables are styled by the shared class.

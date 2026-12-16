@@ -36,7 +36,7 @@ function trainingCoverage(days,today,range){
 function renderBriefingComparison(output,brief,week){
  const metrics=[['gym','Gym E'],['trains','Trains'],['attacks','Hits'],['hitE','Attack E'],['mugs','Mugs'],['drugCount','Drugs'],['refills','Refills'],['points','Points']];
  const box=make('div',null,output,'sx-card');box.style.cssText='padding:8px;margin:8px 0';
- const table=make('table',null,box);table.style.cssText='width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;font-variant-numeric:tabular-nums';
+ const table=make('table',null,box,'fs-workspace-table');table.style.cssText='width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;font-variant-numeric:tabular-nums';
  const head=make('thead',null,table),tr=make('tr',null,head);
  for(const [label,width] of [['Metric','32%'],['Daily','34%'],['Weekly','34%']]){const th=make('th',label,tr);th.scope='col';th.style.cssText='width:'+width+';text-align:left;padding:5px;color:#94a3b8'}
  const body=make('tbody',null,table);
