@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const part=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert.ok(i>=0&&j>i);return src.slice(i,j);};
 const p=new Function(part('function fsPulseEnemy(','function fsNativeEnemyHeader(')+part('function fsHospitalShort(','function fsHospitalRadar(')+part('function fsWarFinishDate(','function fsPaintWarFinish(')+part('function fsNativeEnergySplit(','function fsNativeEnergyLabel(')+'return {enemy:fsPulseEnemy,count:fsObservedPulseCount,label:fsObservedPulseLabel,tone:fsNativeEvidenceTone,hospital:fsHospitalShort,date:fsWarFinishDate,split:fsNativeEnergySplit}')();
 test('short hospital countdowns display minutes and seconds without changing longer timers',()=>{

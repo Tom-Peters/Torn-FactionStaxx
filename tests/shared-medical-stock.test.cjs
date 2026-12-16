@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const medical=['Morphine','Blood Bag : O-'],drugs=['Xanax','Vicodin'];
 const select=new Function('FS_WAR_MEDICAL_NAMES','FS_WAR_DRUG_NAMES',src.slice(src.indexOf('function fsSharedMedicalStock('),src.indexOf('function fsWarBloodCompatible('))+'return fsSharedMedicalStock')(medical,drugs);
 const at=1797174600000,summary={medicalStock:[{name:'Morphine',stock:0}],bloodStock:[{name:'Blood Bag : O-',stock:4}],supply:[{name:'Xanax',stock:12},{name:'Vicodin',stock:null}]};

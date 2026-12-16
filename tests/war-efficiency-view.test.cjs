@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const view=new Function(src.slice(src.indexOf('function fsWarEfficiencyView('),src.indexOf('function fsRenderWarEfficiency('))+'return fsWarEfficiencyView')();
 test('ranked efficiency retains unknowns and distinguishes traced conceded respect',()=>{
  const v=view({ours:{respectPer25:0,winPct:0,energy:75,tracedRespect:0},theirs:{respectPer25:3,winPct:50,energy:50,tracedRespect:6},advantage:'theirs',energyDelta:25});

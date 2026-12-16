@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const code=src.slice(src.indexOf('function fsReferenceData('),src.indexOf('const fsGymCatalogKey='));
 const now=1797208000000,session={token:'fixture',expires:now+60000},verified={permissions:['personal','war']};
 const {fsReferenceData:select,fsReadPublicReference:read}=new Function('session','verified','Date','v3',code+'return {fsReferenceData,fsReadPublicReference}')(session,verified,{now:()=>now},null);

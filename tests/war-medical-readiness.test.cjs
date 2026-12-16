@@ -1,8 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const source=fs.readFileSync(require('node:path').join(__dirname,'../FactionStaxx.user.js'),'utf8');
+const source=require('./support/readable-bundle.cjs').readReadableBundle();
 const start=source.indexOf('const FS_WAR_BLOOD_TYPES='),end=source.indexOf('function fsRenderWarMedical(',start);
 assert.ok(start>=0&&end>start);
 const {fsMedicalPlan,fsWarBloodCompatible,fsWarMedicalCounts}=new Function(source.slice(start,end)+';return {fsMedicalPlan,fsWarBloodCompatible,fsWarMedicalCounts};')();

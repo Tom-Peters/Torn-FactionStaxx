@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 function segment(name){const i=src.indexOf('function '+name+'('),j=src.indexOf('\nfunction ',i+1);return src.slice(i,j<0?src.length:j);}
 function make(tag,text,parent,cls){const n={tag,textContent:text,className:cls||'',children:[],dataset:{},attrs:{},style:{setProperty(k,v){this[k]=v;}},classList:{add(k){n.className+=' '+k;}},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},querySelectorAll(){return this.children.filter(c=>c.tag==='button'&&c.dataset.tab);}};if(parent)parent.children.push(n);return n;}
 function button(text,parent,fn,cls){const b=make('button',text,parent,cls);b.onclick=fn;return b;}

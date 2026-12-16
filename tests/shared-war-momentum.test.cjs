@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const shared=new Function(src.slice(src.indexOf('function fsSharedWarPace('),src.indexOf('// Find the earliest signed lead crossing'))+'return fsSharedWarPace')();
 const M=60000,now=1700000000000;
 const p={ours:120,theirs:60,net:60,minutes:15,from:now-16*M,at:now-M,samples:4,last:{ours:130,theirs:65},source:'CoreStaxx'};

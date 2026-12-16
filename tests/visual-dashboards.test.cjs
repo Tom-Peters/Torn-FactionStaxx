@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 function make(tag,text,parent,cls){const el={tag,textContent:text,className:cls,dataset:{},children:[],attrs:{},style:{setProperty(k,v){this[k]=v}},setAttribute(k,v){this.attrs[k]=v}};if(parent)parent.children.push(el);return el;}
 const helperCode=src.slice(src.indexOf('function fsVisualTrack('),src.indexOf('function featureCard('));
 const h=new Function('make','fmt',helperCode+';return {fsVisualTrack,fsVisualBars,fsVisualDetails}')(make,String);
