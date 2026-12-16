@@ -7,5 +7,5 @@ function fsUiDrawRelatedStrip(host,route,go=fsUiGo,allowed=fsUiRouteAllowed){
 function fsUiShowRelated(){
  const routes=fsUiRelatedRoutes(fsUiSnapshot());if(!routes.length)return;
  const o=fsUiOpenOverlay('Related workspaces');
- for(const r of routes){const b=button(null,o,()=>{if(fsUiOverlay===o&&fsUiAllowed(r.key))void fsUiGo(r)},'fs-ui-result');make('strong',fsUiRelatedLabel(r),b);make('small',fsUiGroup(r.key),b,'sx-caption');}
+ for(const r of routes)fsOverlayResult(o,fsUiRelatedLabel(r),fsUiGroup(r.key),()=>{if(fsUiOverlay===o&&fsUiAllowed(r.key))void fsUiGo(r)});
 }

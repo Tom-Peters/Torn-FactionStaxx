@@ -9,8 +9,8 @@ function fsUiSearch(){
   if(!live())return;const focused=results.contains(document.activeElement)?document.activeElement.closest('button[data-fs-ui-result]')?.dataset.fsUiResult:null;results.replaceChildren();const q=input.value.trim();note.hidden=!q;if(!q){fsUiDrawDirectory(results,o);if(focused){const target=[...results.querySelectorAll('button[data-fs-ui-result]')].find(b=>b.dataset.fsUiResult===focused);(target||input).focus({preventScroll:true});}return;}const rows=fsUiSearchMatches(q);
   make('p',rows.length+' '+(rows.length===1?'match':'matches')+(pending?' - checking records':''),results,'sx-caption fs-ui-result-count');
   for(const r of rows.slice(0,30)){
-   const b=button(null,results,()=>{if(!live()||!fsUiRouteAllowed(r))return;if(fsUiSame(fsUiSnapshot(),r)){fsUiCloseOverlay();return;}void fsUiGo(r)},'fs-ui-result');
-   b.dataset.fsUiResult=JSON.stringify([r.key,r.id??null,r.tab??null]);const active=fsUiSame(current,r);if(active)b.setAttribute('aria-current','page');make('strong',r.label||fsUiName(r),b);make('small',fsUiGroup(r.key)+(r.id!=null?' / Record':' / Tool')+(active?' / Current workspace':''),b,'sx-caption');
+   const active=fsUiSame(current,r),b=fsOverlayResult(results,r.label||fsUiName(r),fsUiGroup(r.key)+(r.id!=null?' / Record':' / Tool')+(active?' / Current workspace':''),()=>{if(!live()||!fsUiRouteAllowed(r))return;if(fsUiSame(fsUiSnapshot(),r)){fsUiCloseOverlay();return;}void fsUiGo(r)});
+   b.dataset.fsUiResult=JSON.stringify([r.key,r.id??null,r.tab??null]);if(active)b.setAttribute('aria-current','page');
   }
   if(!rows.length){if(q&&pending)fsUiStatus(results,'loading','Checking available records','More results may appear when the authorised lookup completes.');else fsUiStatus(results,'empty',q?'No matches':'No recent pages',q?'Try a player ID, shorter name or another search term.':'Search to find a tool or record.');}
   if(rows.length>30)make('p','Showing 30 of '+rows.length+'. Refine your search to narrow results.',results,'sx-caption');

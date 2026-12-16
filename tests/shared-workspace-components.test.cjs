@@ -241,3 +241,19 @@ test('shared scan containers retain original tags, classes, child order and evid
  assert.deepEqual(title.children,[name,value]);assert.equal(row.open,true);assert.equal(row.dataset.scanState,'unknown');assert.equal(row.style['--fs-scan-colour'],'#fbbf24');
  assert.deepEqual(root.children,[list]);assert.deepEqual(list.children,[row]);
 });
+test('overlay heading and result preserve dismissal, accessible heading and caller-owned action',()=>{
+ const heading=new Function('make','button',segment('fsOverlayHeading')+'\n;return fsOverlayHeading')(make,button);
+ const result=new Function('make','button',segment('fsOverlayResult')+'\n;return fsOverlayResult')(make,button);
+ const root=make('div'),h=heading(root,'All tools',()=>42);
+ assert.equal(h.heading.attrs.role,'heading');assert.equal(h.heading.attrs['aria-level'],'2');assert.equal(h.close.textContent,'Close');assert.equal(h.close.onclick(),42);
+ const row=result(root,'Member name','Record / Current workspace',()=>17);row.dataset.fsUiResult='key';row.setAttribute('aria-current','page');
+ assert.equal(row.className,'fs-ui-result');assert.equal(row.onclick(),17);assert.deepEqual(row.children.map(n=>[n.tag,n.textContent]),[['strong','Member name'],['small','Record / Current workspace']]);assert.equal(row.attrs['aria-current'],'page');
+});
+test('overlay notices and notification cards preserve exact copy, status and priority',()=>{
+ const feedback=new Function('make',segment('fsOverlayFeedback')+'\n;return fsOverlayFeedback')(make);
+ const card=new Function('make',src.match(/function fsNotificationCard\([\s\S]*?\n\}/)[0]+'\n;return fsNotificationCard')(make);
+ const root=make('div'),loading=feedback(root,'Saving'),failure=feedback(root,'Unavailable','sx-warn',true);
+ assert.deepEqual(loading.attrs,{role:'status','aria-live':'polite'});assert.deepEqual(failure.attrs,{role:'alert','aria-live':'assertive'});
+ const note=card(root,'Title','Unread / Priority','Line one\nLine two',false,true);
+ assert.equal(note.tag,'section');assert.equal(note.className,'sx-card fs-notification-card');assert.deepEqual(note.dataset,{read:'false',priority:'true'});assert.equal(note.children[2].textContent,'Line one\nLine two');assert.match(note.children[2].style.cssText,/white-space:pre-wrap/);
+});

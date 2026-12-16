@@ -296,6 +296,12 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await visual.locator('.fs-fixture-overlay').evaluate(n=>{n.classList.add('fs-ui-overlay');n.hidden=false;});
     assert.equal(await visual.locator('.fs-feature-body').isVisible(),false,'Open overlay hides underlying workspace');
     assert(await visual.locator('.fs-ui-overlay-head button').evaluate(n=>n.getBoundingClientRect().height>=44));
+    await visual.locator('.fs-fixture-overlay').evaluate(n=>{const b=document.createElement('button');b.className='fs-ui-result';b.innerHTML='<strong>LongWorkspaceNameWithoutSpaces0123456789</strong><small>Current workspace</small>';n.append(b);});
+    const overlayResult=visual.locator('.fs-fixture-overlay .fs-ui-result').last();
+    assert.equal(await overlayResult.evaluate(n=>getComputedStyle(n).whiteSpace),'normal');
+    assert.equal(await overlayResult.evaluate(n=>getComputedStyle(n).overflowWrap),'anywhere');
+    assert.equal(await visual.locator('.fs-ui-overlay-head').evaluate(n=>getComputedStyle(n).flexWrap),'wrap');
+    assert.equal(await visual.locator('.fs-fixture-overlay').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(25, 25, 31)');
     await visual.locator('.fs-fixture-overlay').evaluate(n=>{n.classList.remove('fs-ui-overlay');n.hidden=true;});
     assert.equal(await visual.locator('.fs-feature-body').isVisible(),true,'Closing overlay restores workspace');
     assert.equal(await visual.locator('#factionstaxx-status-host .fs-combat-controls button[aria-pressed=true]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(50, 39, 68)');
