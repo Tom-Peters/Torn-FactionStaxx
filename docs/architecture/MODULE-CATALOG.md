@@ -67,3 +67,10 @@ lines) for profile state, evidence, FFScouter access/activity, assessment,
 overview, navigation, workspace and profile sync. Inventory: 15 groups and 141
 canonical regions. Shared member stylesheet remains in place; execution order,
 visibility, permissions and API request behavior are unchanged.
+
+## Activity and leadership reporting source ownership (v0.7.164 candidate)
+
+Eight additional `feature.analytics` regions (646 lines) own development evidence,
+personal logs and reports, roster models and activity comparisons, and leadership
+summaries. Inventory: 15 groups / 149 regions. Original scope, privacy, API calls,
+and evidence coverage remain unchanged.

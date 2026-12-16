@@ -3,6 +3,14 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Development, training coverage and briefing evidence","file":"src/features/analytics/development-evidence.js","begin":"// BEGIN MODULAR ANALYTICS DEVELOPMENT EVIDENCE\n","end":"\n// END MODULAR ANALYTICS DEVELOPMENT EVIDENCE"}),
+ Object.freeze({"name":"Personal log normalization, activity events and contribution progress","file":"src/features/analytics/activity-model.js","begin":"// BEGIN MODULAR ANALYTICS ACTIVITY MODEL\n","end":"\n// END MODULAR ANALYTICS ACTIVITY MODEL"}),
+ Object.freeze({"name":"Personal item and gym log summaries and cache reads","file":"src/features/analytics/personal-log-service.js","begin":"// BEGIN MODULAR ANALYTICS PERSONAL LOG SERVICE\n","end":"\n// END MODULAR ANALYTICS PERSONAL LOG SERVICE"}),
+ Object.freeze({"name":"Personal item usage, gains, growth and statistics display","file":"src/features/analytics/personal-reports.js","begin":"// BEGIN MODULAR ANALYTICS PERSONAL REPORTS\n","end":"\n// END MODULAR ANALYTICS PERSONAL REPORTS"}),
+ Object.freeze({"name":"Roster metrics, comparators and live values","file":"src/features/analytics/roster-model.js","begin":"// BEGIN MODULAR ANALYTICS ROSTER MODEL\n","end":"\n// END MODULAR ANALYTICS ROSTER MODEL"}),
+ Object.freeze({"name":"Completed-day activity comparison and presentation","file":"src/features/analytics/daily-comparison.js","begin":"// BEGIN MODULAR ANALYTICS DAILY COMPARISON\n","end":"\n// END MODULAR ANALYTICS DAILY COMPARISON"}),
+ Object.freeze({"name":"Roster activity reporting","file":"src/features/analytics/roster-activity.js","begin":"// BEGIN MODULAR ANALYTICS ROSTER ACTIVITY\n","end":"\n// END MODULAR ANALYTICS ROSTER ACTIVITY"}),
+ Object.freeze({"name":"Leadership report summaries and export text","file":"src/features/analytics/leadership-reports.js","begin":"// BEGIN MODULAR ANALYTICS LEADERSHIP REPORTS\n","end":"\n// END MODULAR ANALYTICS LEADERSHIP REPORTS"}),
  Object.freeze({"name":"Profile state, detection and cleanup","file":"src/features/combat/profile-state.js","begin":"// BEGIN MODULAR PROFILE STATE\n","end":"\n// END MODULAR PROFILE STATE"}),
  Object.freeze({"name":"Profile statistics and evidence display","file":"src/features/combat/profile-stats.js","begin":"// BEGIN MODULAR PROFILE STATS\n","end":"\n// END MODULAR PROFILE STATS"}),
  Object.freeze({"name":"External evidence and activity calendar","file":"src/features/combat/external-evidence.js","begin":"// BEGIN MODULAR INTEL EXTERNAL\n","end":"\n// END MODULAR INTEL EXTERNAL"}),

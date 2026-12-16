@@ -16,3 +16,18 @@ Run `node development/sync-feature-sources.cjs`, `node development/sync-ui-desig
 ## Roadmap
 
 Later #156 work will isolate lifecycle and shared services without changing permission boundaries. No additional feature scope in this extraction.
+
+## Evidence, activity, and leadership reporting (v0.7.164)
+
+Eight additional canonical source regions (646 existing lines), with the original execution order and existing access, cached evidence, privacy and requests preserved:
+
+- `development-evidence.js`: Development, training coverage and briefing evidence.
+- `activity-model.js`: Personal log normalization, activity events and contribution progress.
+- `personal-log-service.js`: Personal item and gym log summaries and cache reads.
+- `personal-reports.js`: Personal item usage, gains, growth and statistics display.
+- `roster-model.js`: Roster metrics, comparators and live values.
+- `daily-comparison.js`: Completed-day activity comparison and presentation.
+- `roster-activity.js`: Roster activity reporting.
+- `leadership-reports.js`: Leadership report summaries and export text.
+
+These are existing reporting functions, not changes to native gym page integration. Regenerate the compact release with `node development/compact-installer/release-compact.cjs --write` after source sync.

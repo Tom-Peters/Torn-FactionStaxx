@@ -12,7 +12,15 @@
     "src/features/analytics/growth-model.js",
     "src/features/analytics/leadership-development.js",
     "src/features/analytics/personal-development.js",
-    "src/features/analytics/member-development.js"
+    "src/features/analytics/member-development.js",
+    "src/features/analytics/development-evidence.js",
+    "src/features/analytics/activity-model.js",
+    "src/features/analytics/personal-log-service.js",
+    "src/features/analytics/personal-reports.js",
+    "src/features/analytics/roster-model.js",
+    "src/features/analytics/daily-comparison.js",
+    "src/features/analytics/roster-activity.js",
+    "src/features/analytics/leadership-reports.js"
   ],
   "required": [],
   "optional": []
