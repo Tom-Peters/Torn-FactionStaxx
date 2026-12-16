@@ -15,7 +15,8 @@
     "src/core/api/torn-transport.js",
     "src/core/api/worker-http.js",
     "src/core/api/worker-reads.js",
-    "src/core/api/worker-scheduler.js"
+    "src/core/api/worker-scheduler.js",
+    "src/core/api/torn-cooldown.js"
   ],
   "required": [],
   "optional": []

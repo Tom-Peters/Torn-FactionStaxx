@@ -18,7 +18,9 @@
     "src/features/dashboard/evidence-coverage.js",
     "src/features/dashboard/api-health.js",
     "src/features/dashboard/circle-home.js",
-    "src/features/dashboard/leadership-home.js"
+    "src/features/dashboard/leadership-home.js",
+    "src/features/dashboard/development-alerts.js",
+    "src/features/dashboard/briefing-notices.js"
   ],
   "required": [
     {

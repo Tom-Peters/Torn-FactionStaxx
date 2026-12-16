@@ -10,7 +10,10 @@
   "extensions": [],
   "sources": [
     "src/core/connection/identity.js",
-    "src/core/connection/session.js"
+    "src/core/connection/session.js",
+    "src/core/connection/state.js",
+    "src/core/connection/cooldown-view.js",
+    "src/core/connection/resume.js"
   ],
   "required": [],
   "optional": []

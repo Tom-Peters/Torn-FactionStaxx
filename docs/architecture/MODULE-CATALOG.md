@@ -106,3 +106,11 @@ conditional shortcuts, status polling, header, phase displays, native energy
 observations and personal resource views retain exact execution positions.
 Inventory: 21 groups / 188 regions. Shared styling and war-advice policy remain
 in their existing positions; no behavior, layout, request or access changes.
+
+## Remaining war, connection and dashboard source ownership (v0.7.169 candidate)
+
+Fourteen regions (441 existing lines) extend six existing modules: war
+advice and legacy order reading, public reference data, connection state and
+resume, API cooldown, dashboard notices, and Christmas enrolment preview.
+Inventory: 21 groups / 202 regions. Exact original order and behavior preserved;
+no feature activation, new data collection, automated actions or authority changes.

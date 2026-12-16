@@ -38,7 +38,13 @@
     "src/features/war/completed-archive.js",
     "src/features/war/intelligence.js",
     "src/features/war/status-mode.js",
-    "src/features/war/native-energy.js"
+    "src/features/war/native-energy.js",
+    "src/features/war/advice-context.js",
+    "src/features/war/availability-policy.js",
+    "src/features/war/travel-evidence.js",
+    "src/features/war/shared-decision.js",
+    "src/features/war/advice-refresh.js",
+    "src/features/war/legacy-orders.js"
   ],
   "required": [],
   "optional": []
