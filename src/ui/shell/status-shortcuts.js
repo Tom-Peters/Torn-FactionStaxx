@@ -1,0 +1,34 @@
+const fsCombatControls=make('div',null,barHost,'fs-combat-controls');
+const fsNativeToggle=button('War List',fsCombatControls,()=>fsSetCombatToggle('native'));
+fsNativeToggle.setAttribute('aria-pressed','false');fsNativeToggle.title='Toggle enhanced war list';
+const fsFFToggle=button('FFS',fsCombatControls,()=>fsSetCombatToggle('ff'));
+fsFFToggle.setAttribute('aria-pressed','false');
+const fsTravelJump=button('Travel',fsCombatControls,()=>{if(fsCombatAllowed()&&warWorkspaceActive())location.href='https://www.torn.com/travelagency.php';});
+fsTravelJump.classList.add('fs-travel-jump');fsTravelJump.hidden=true;fsTravelJump.title='Open Torn travel agency';fsTravelJump.setAttribute('aria-label','Open Torn travel agency');
+const fsFactionPath='https://www.torn.com/factions.php?step=your&type=1';
+ const fsMedicalJump=button('Meds',fsCombatControls,()=>{location.href=fsFactionPath+'#/tab=armoury&start=0&sub=medical';});
+ fsMedicalJump.classList.add('fs-medical-jump');fsMedicalJump.title='Faction medical armoury';fsMedicalJump.setAttribute('aria-label','Faction medical items');
+ const fsWarJump=button('War',fsCombatControls,()=>{
+  if(!fsCombatAllowed()||!warWorkspaceActive())return;
+  // Explicit War navigation opens the enhanced list, even after its toggle was disabled.
+  try{localStorage.setItem('fs-combat-'+identity.id+'-native','1');}catch{}
+  const target=fsFactionPath+'#/war';
+  if(location.href===target){fsSyncCombat();fsQueueLiveTacticalRefresh();}else location.href=target;
+ });
+ fsWarJump.classList.add('fs-war-jump');fsWarJump.title='Open enhanced faction war list';fsWarJump.setAttribute('aria-label','Open enhanced faction war list');
+const fsTrainingJumps=[
+ ['Faction drugs',fsFactionPath+'#/tab=armoury&start=0&sub=drugs'],
+ ['Gym','https://www.torn.com/gym.php'],
+ ['Crimes','https://www.torn.com/loader.php?sid=crimes']
+].map(([label,url])=>{const b=button(label,fsCombatControls,()=>{location.href=url;});b.classList.add('fs-training-jump');b.hidden=true;return b;});
+const fsChristmasJump=button('Christmas',fsCombatControls,()=>fsOpenChristmasStatus());fsChristmasJump.hidden=true;fsChristmasJump.setAttribute('aria-label','Open Christmas Town event workspace');fsChristmasJump.style.borderColor='#477e70';
+fsCombatControls.hidden=true;
+function fsSyncStatusShortcuts(){
+ if(barResuming)return;
+ const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),event=allowed&&!war?fsChristmasDisplayMode():null,other=allowed&&!war?fsOtherActiveEvent():null,training=allowed&&!war&&event!=='event'&&!other&&['training','peace','recovery'].includes(verified?.war?.phase);
+ fsCombatControls.hidden=!allowed;
+ fsNativeToggle.hidden=fsTravelJump.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;
+ fsFFToggle.hidden=!allowed;
+ for(const b of fsTrainingJumps)b.hidden=!training;
+ fsChristmasJump.hidden=!event;
+}

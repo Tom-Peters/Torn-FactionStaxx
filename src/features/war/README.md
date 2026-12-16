@@ -71,3 +71,12 @@ Six additional source regions (589 existing lines), preserving original executio
 - `intelligence.js`: War intelligence workspace.
 
 The installer remains one deterministic compact distribution. No new gameplay, polling, or permissions are introduced.
+
+## War status and native energy (v0.7.168)
+
+Source-only legacy-inline ownership. Original lexical positions, UI, resource reads, permission guards and polling retained. Shared legacy styling left untouched.
+
+- `status-mode.js`: War phase status and stack resource interpretation.
+- `native-energy.js`: Native energy parsing and mutation evidence.
+
+Run `node development/sync-feature-sources.cjs --write` and `node development/compact-installer/release-compact.cjs --write` after editing sources. Exact-head regression and browser gates required before release. No new permissions, requests, or automation.

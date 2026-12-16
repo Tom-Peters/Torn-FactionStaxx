@@ -3,6 +3,20 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Launcher, panel and status bar mounting elements","file":"src/ui/shell/status-structure.js","begin":"// BEGIN MODULAR SHELL STATUS STRUCTURE\n","end":"\n// END MODULAR SHELL STATUS STRUCTURE"}),
+ Object.freeze({"name":"Contextual status bar shortcuts","file":"src/ui/shell/status-shortcuts.js","begin":"// BEGIN MODULAR SHELL STATUS SHORTCUTS\n","end":"\n// END MODULAR SHELL STATUS SHORTCUTS"}),
+ Object.freeze({"name":"Status bar visibility, mounting, and permission guards","file":"src/ui/shell/status-lifecycle.js","begin":"// BEGIN MODULAR SHELL STATUS LIFECYCLE\n","end":"\n// END MODULAR SHELL STATUS LIFECYCLE"}),
+ Object.freeze({"name":"Objective and competition display summaries","file":"src/ui/shell/status-summaries.js","begin":"// BEGIN MODULAR SHELL STATUS SUMMARIES\n","end":"\n// END MODULAR SHELL STATUS SUMMARIES"}),
+ Object.freeze({"name":"War phase status and stack resource interpretation","file":"src/features/war/status-mode.js","begin":"// BEGIN MODULAR WAR STATUS MODE\n","end":"\n// END MODULAR WAR STATUS MODE"}),
+ Object.freeze({"name":"Native energy parsing and mutation evidence","file":"src/features/war/native-energy.js","begin":"// BEGIN MODULAR WAR NATIVE ENERGY\n","end":"\n// END MODULAR WAR NATIVE ENERGY"}),
+ Object.freeze({"name":"War status cells and normal mode restore","file":"src/ui/shell/war-status-cells.js","begin":"// BEGIN MODULAR SHELL WAR STATUS CELLS\n","end":"\n// END MODULAR SHELL WAR STATUS CELLS"}),
+ Object.freeze({"name":"War status bar rendering","file":"src/ui/shell/war-status-paint.js","begin":"// BEGIN MODULAR SHELL WAR STATUS PAINT\n","end":"\n// END MODULAR SHELL WAR STATUS PAINT"}),
+ Object.freeze({"name":"Status rendering and guarded polling","file":"src/ui/shell/status-paint-poll.js","begin":"// BEGIN MODULAR SHELL STATUS PAINT POLL\n","end":"\n// END MODULAR SHELL STATUS PAINT POLL"}),
+ Object.freeze({"name":"Panel opening, focus and body scrolling","file":"src/ui/shell/panel-visibility.js","begin":"// BEGIN MODULAR SHELL PANEL VISIBILITY\n","end":"\n// END MODULAR SHELL PANEL VISIBILITY"}),
+ Object.freeze({"name":"Phase labels, colors and countdowns","file":"src/ui/shell/phase-display.js","begin":"// BEGIN MODULAR SHELL PHASE DISPLAY\n","end":"\n// END MODULAR SHELL PHASE DISPLAY"}),
+ Object.freeze({"name":"Personal resource reading, caching and view","file":"src/features/personal/live-resources.js","begin":"// BEGIN MODULAR PERSONAL LIVE RESOURCES\n","end":"\n// END MODULAR PERSONAL LIVE RESOURCES"}),
+ Object.freeze({"name":"Existing phase recommendation and refresh","file":"src/features/personal/recommendation.js","begin":"// BEGIN MODULAR PERSONAL RECOMMENDATION\n","end":"\n// END MODULAR PERSONAL RECOMMENDATION"}),
+ Object.freeze({"name":"Application header, controls and expansion","file":"src/ui/shell/header-structure.js","begin":"// BEGIN MODULAR SHELL HEADER STRUCTURE\n","end":"\n// END MODULAR SHELL HEADER STRUCTURE"}),
  Object.freeze({"name":"Torn response errors and read entry","file":"src/core/api/torn-errors.js","begin":"// BEGIN MODULAR CORE TORN API ERRORS\n","end":"\n// END MODULAR CORE TORN API ERRORS"}),
  Object.freeze({"name":"Aggregate API usage, minute bucket history and diagnostics","file":"src/core/api/metrics.js","begin":"// BEGIN MODULAR CORE API METRICS\n","end":"\n// END MODULAR CORE API METRICS"}),
  Object.freeze({"name":"Shared request budget, cooldown and browser locks","file":"src/core/api/torn-governor.js","begin":"// BEGIN MODULAR CORE TORN REQUEST GOVERNOR\n","end":"\n// END MODULAR CORE TORN REQUEST GOVERNOR"}),

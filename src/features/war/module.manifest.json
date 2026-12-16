@@ -36,7 +36,9 @@
     "src/features/war/historical-model.js",
     "src/features/war/historical-comparison.js",
     "src/features/war/completed-archive.js",
-    "src/features/war/intelligence.js"
+    "src/features/war/intelligence.js",
+    "src/features/war/status-mode.js",
+    "src/features/war/native-energy.js"
   ],
   "required": [],
   "optional": []

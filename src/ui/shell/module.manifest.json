@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "ui.shell",
+  "version": "0.1.0",
+  "appSeries": "0.7",
+  "coreContract": "1.0.0",
+  "stage": "source-only",
+  "loadingMode": "legacy-inline",
+  "capabilities": [],
+  "extensions": [],
+  "sources": [
+    "src/ui/shell/status-structure.js",
+    "src/ui/shell/status-shortcuts.js",
+    "src/ui/shell/status-lifecycle.js",
+    "src/ui/shell/status-summaries.js",
+    "src/ui/shell/war-status-cells.js",
+    "src/ui/shell/war-status-paint.js",
+    "src/ui/shell/status-paint-poll.js",
+    "src/ui/shell/panel-visibility.js",
+    "src/ui/shell/phase-display.js",
+    "src/ui/shell/header-structure.js"
+  ],
+  "required": [],
+  "optional": []
+}
