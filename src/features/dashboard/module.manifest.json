@@ -14,7 +14,11 @@
     "src/features/dashboard/action-source.js",
     "src/features/dashboard/briefing.js",
     "src/features/dashboard/home-renderer.js",
-    "src/features/dashboard/phase-state.js"
+    "src/features/dashboard/phase-state.js",
+    "src/features/dashboard/evidence-coverage.js",
+    "src/features/dashboard/api-health.js",
+    "src/features/dashboard/circle-home.js",
+    "src/features/dashboard/leadership-home.js"
   ],
   "required": [
     {

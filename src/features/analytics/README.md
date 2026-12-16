@@ -31,3 +31,15 @@ Eight additional canonical source regions (646 existing lines), with the origina
 - `leadership-reports.js`: Leadership report summaries and export text.
 
 These are existing reporting functions, not changes to native gym page integration. Regenerate the compact release with `node development/compact-installer/release-compact.cjs --write` after source sync.
+
+## Development and leadership dashboard expansion (v0.7.165)
+
+5 added canonical regions, preserving original execution position and existing access and evidence handling:
+
+- `development-priorities.js`: Development priorities, weekly summary and goals.
+- `weekly-progress.js`: Completed-week progress and trend charts.
+- `faction-development.js`: Faction gains, efficiency, attention, goals, monthly reporting and plan.
+- `member-activity.js`: Member activity dashboard.
+- `member-coach.js`: Member coaching, alerts and tomorrow briefing.
+
+No new requests, ranking rules, automated actions, or permissions.

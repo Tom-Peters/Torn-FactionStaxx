@@ -74,3 +74,10 @@ Eight additional `feature.analytics` regions (646 lines) own development evidenc
 personal logs and reports, roster models and activity comparisons, and leadership
 summaries. Inventory: 15 groups / 149 regions. Original scope, privacy, API calls,
 and evidence coverage remain unchanged.
+
+## Development and leadership dashboard source ownership (v0.7.165 candidate)
+
+Nine more regions (512 existing lines) extend `feature.analytics` and
+`feature.dashboard` with development summaries, weekly progress, faction reports,
+collector health, leadership home and member coaching. Inventory: 15 groups / 158
+canonical regions. Execution order, access, evidence and request behavior unchanged.
