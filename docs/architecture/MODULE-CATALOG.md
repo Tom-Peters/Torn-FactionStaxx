@@ -52,3 +52,10 @@ existing lines): model, presentation, home, ranked policy and workspace. See
 The inventory contains 14 source groups and 125 canonical regions. The existing
 seasonal preview remains in place; no runtime loading or feature behavior changes.
 The compact production installer is regenerated from the readable assembly.
+
+## War history and intelligence source ownership (v0.7.162 candidate)
+
+Six more `feature.war` source regions (589 existing lines) own strategic
+war metrics and workspace, historical metrics/comparisons, completed-war archive
+and war intelligence. The inventory contains 14 groups and 131 canonical regions.
+All existing execution positions, evidence requirements and permissions remain unchanged.
