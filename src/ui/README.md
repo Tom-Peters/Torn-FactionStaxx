@@ -71,3 +71,9 @@ Each cohesive, independently testable extraction or migration is a patch release
 ## Feature extraction
 
 Settings navigation is now canonical in `src/features/settings/navigation.js`. Use `development/sync-feature-sources.cjs` to verify and regenerate feature regions in place, separately from the UI component generator. Both checks run in ordinary CI.
+
+## Canonical legacy workspace palette (v0.7.193)
+
+The existing installed workspace typography stylesheet, `legacy-styles/workspace-typography.js`, owns the 11 effective `--fs-polish-*` and `--fs-type-*` tokens in the open workspace panel scope. Earlier palette definitions in the feature and final polish passes were superseded at runtime and have been removed. New workspace CSS should use these tokens rather than introduce another definition of the same neutral colour. The opt-in design-system tokens in `theme/tokens.css` remain an independent contract for the Settings/training pilot; native Torn, detached profile/print surfaces, and specialist semantic palettes are not migrated implicitly.
+
+27 superseded or identical unconditional declarations were removed from the three workspace typography passes. Only exact same-selector/property/priority duplicates or supported literal overrides were removed; media queries, selector specificity, semantic colours and detached fallbacks were retained. 32 scoped literal colours now use canonical tokens, and 183 scoped token fallback references omit redundant literals where the owning panel guarantees the declaration. Browser checks assert all 11 effective values plus the existing responsive and semantic-colour fixtures.

@@ -258,6 +258,10 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await scanProbe.locator('.fs-scan-title').evaluate(n=>getComputedStyle(n).flexWrap),'wrap');
     assert.equal(await scanProbe.locator('.fs-scan-flat').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(17, 61, 40)');
     assert.equal(await scanProbe.locator('.fs-loading').getAttribute('aria-live'),'polite');
+    const workspaceTokens=await visual.locator('#factionstaxx-root .sx-panel').evaluate(n=>{
+     const s=getComputedStyle(n);return Object.fromEntries(['--fs-polish-bg','--fs-polish-surface','--fs-polish-raised','--fs-polish-border','--fs-polish-accent','--fs-polish-active','--fs-type-title','--fs-type-body','--fs-type-muted','--fs-type-divider','--fs-type-accent'].map(k=>[k,s.getPropertyValue(k).trim()]));
+    });
+    assert.deepEqual(workspaceTokens,{'--fs-polish-bg':'#101014','--fs-polish-surface':'#19191f','--fs-polish-raised':'#24232b','--fs-polish-border':'#3c3945','--fs-polish-accent':'#cbbaff','--fs-polish-active':'#322744','--fs-type-title':'#f5f3fa','--fs-type-body':'#e5e2eb','--fs-type-muted':'#c1bdcc','--fs-type-divider':'#35343e','--fs-type-accent':'#cbbaff'});
     const nav=visual.locator('.fs-ui-simple-tools');
     assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<560?2:4);
     assert.equal(await nav.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(50, 39, 68)');
