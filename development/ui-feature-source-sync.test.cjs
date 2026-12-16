@@ -23,7 +23,7 @@ test('missing, duplicate or reversed markers and unsafe source fail closed in ev
 test('check is read-only; deterministic write and late-region failures never partially update',t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'fs-feature-'));
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- const target=path.join(root,'FactionStaxx.user.js');
+ const target=path.join(root,'development','FactionStaxx.readable.user.js');fs.mkdirSync(path.dirname(target),{recursive:true});
  for(const x of regions){const p=path.join(root,x.file);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,reader(x.file));}
  fs.writeFileSync(target,bundle);
  const changed=new Map(sources);changed.set(r.file,'const changed=before;\n');changed.set(last.file,'const changedLast=before;\n');
@@ -114,7 +114,7 @@ test('runtime registry exposes immutable metadata without activation authority',
 test('catalog drift is checked and written with canonical source changes',t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'fs-module-'));
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- const target=path.join(root,'FactionStaxx.user.js'),report=validate([a,b]);
+ const target=path.join(root,'development','FactionStaxx.readable.user.js'),report=validate([a,b]);fs.mkdirSync(path.dirname(target),{recursive:true});
  for(const x of regions){const p=path.join(root,x.file);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,reader(x.file));}
  const original=bundle+'\n'+CATALOG_BEGIN+'const fsModuleCatalog={};'+CATALOG_END+'\n';
  fs.writeFileSync(target,original);

@@ -1,4 +1,5 @@
 'use strict';
+const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // Canonical source -> standalone userscript. No network or dependencies.
 // Default: check exact parity; --write: regenerate only the marked region.
 const fs=require('node:fs'),path=require('node:path');
@@ -12,7 +13,7 @@ function parseArgs(args){
   if(flag==='--source'&&source===null&&args[i+1]&&!args[i+1].startsWith('-')){source=args[++i];continue;}
   throw Error(usage);
  }
- return {target:path.resolve(root,source??'FactionStaxx.user.js'),write};
+ return {target:source===null?canonicalReadableBundlePath(root):path.resolve(root,source),write};
 }
 // Imports always check the default bundle; caller arguments cannot redirect or write.
 const {target,write}=parseArgs(require.main===module?process.argv.slice(2):[]);

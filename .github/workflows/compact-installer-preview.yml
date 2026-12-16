@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'FactionStaxx.user.js'
+      - 'development/FactionStaxx.readable.user.js'
       - 'src/**'
       - 'tests/**'
       - 'development/*.test.cjs'
@@ -37,7 +38,8 @@ jobs:
           set -euo pipefail
           readable="$RUNNER_TEMP/FactionStaxx.readable.user.js"
           original="$RUNNER_TEMP/FactionStaxx.original.user.js"
-          cp -- FactionStaxx.user.js "$readable"
+          cmp -- development/FactionStaxx.readable.user.js FactionStaxx.user.js
+          cp -- development/FactionStaxx.readable.user.js "$readable"
           mv -- FactionStaxx.user.js "$original"
           trap 'mv -- "$original" FactionStaxx.user.js' EXIT
           test ! -e FactionStaxx.user.js

@@ -1,9 +1,10 @@
 'use strict';
+const {canonicalReadableBundlePath}=require('../readable-bundle.cjs');
 // Development-only compact installer. Never overwrites the distributed userscript.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {minify}=require('terser');
 const root=path.resolve(__dirname,'../..');
-const installer=path.join(root,'FactionStaxx.user.js');
+const installer=canonicalReadableBundlePath(root);
 function splitUserscript(source){
  if(typeof source!=='string'||!source.startsWith('// ==UserScript==\n'))throw Error('Missing userscript metadata');
  const end='// ==/UserScript==\n';

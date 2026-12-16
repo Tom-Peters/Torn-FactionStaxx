@@ -1,4 +1,5 @@
 'use strict';
+const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
@@ -189,7 +190,7 @@ function parseSyncArgs(args,root){
   if(flag==='--source'&&source===null&&args[i+1]&&!args[i+1].startsWith('-')){source=args[++i];continue;}
   throw Error(usage);
  }
- return {file:path.resolve(root,source??'FactionStaxx.user.js'),write};
+ return {file:source===null?canonicalReadableBundlePath(root):path.resolve(root,source),write};
 }
 function main(args=process.argv.slice(2),root=path.resolve(__dirname,'..'),report=null){
  const {file,write}=parseSyncArgs(args,root),original=fs.readFileSync(file,'utf8');
