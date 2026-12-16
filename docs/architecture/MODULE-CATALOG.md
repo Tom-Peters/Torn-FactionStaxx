@@ -89,3 +89,11 @@ Seven existing regions (504 lines) are owned by `feature.administration`
 services). Inventory: 17 groups / 165 regions. Existing access envelopes,
 cache scoping, permission checks, mutation confirmations and request lifecycle
 remain untouched. This is source ownership only, not independent runtime loading.
+
+## Core API and connection source ownership (v0.7.167 candidate)
+
+Nine existing regions (454 lines) are owned by `core.api` (Torn and Worker
+transport, metrics, request budget, cache/coalescing, priority) and
+`core.connection` (recognition, session authority, and cleanup). Inventory:
+19 groups / 174 regions. Existing authentication, credential handling, limits,
+consent, priority and request lifecycle are unchanged. Source ownership only.

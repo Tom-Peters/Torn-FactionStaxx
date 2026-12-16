@@ -3,6 +3,15 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Torn response errors and read entry","file":"src/core/api/torn-errors.js","begin":"// BEGIN MODULAR CORE TORN API ERRORS\n","end":"\n// END MODULAR CORE TORN API ERRORS"}),
+ Object.freeze({"name":"Aggregate API usage, minute bucket history and diagnostics","file":"src/core/api/metrics.js","begin":"// BEGIN MODULAR CORE API METRICS\n","end":"\n// END MODULAR CORE API METRICS"}),
+ Object.freeze({"name":"Shared request budget, cooldown and browser locks","file":"src/core/api/torn-governor.js","begin":"// BEGIN MODULAR CORE TORN REQUEST GOVERNOR\n","end":"\n// END MODULAR CORE TORN REQUEST GOVERNOR"}),
+ Object.freeze({"name":"Torn response TTL, coalescing and transport","file":"src/core/api/torn-transport.js","begin":"// BEGIN MODULAR CORE TORN REQUEST TRANSPORT\n","end":"\n// END MODULAR CORE TORN REQUEST TRANSPORT"}),
+ Object.freeze({"name":"Account recognition, identity view and invalidation","file":"src/core/connection/identity.js","begin":"// BEGIN MODULAR CORE CONNECTION IDENTITY\n","end":"\n// END MODULAR CORE CONNECTION IDENTITY"}),
+ Object.freeze({"name":"Existing Worker HTTP transport","file":"src/core/api/worker-http.js","begin":"// BEGIN MODULAR CORE WORKER HTTP\n","end":"\n// END MODULAR CORE WORKER HTTP"}),
+ Object.freeze({"name":"Scoped Worker reads, cache invalidation and coalescing","file":"src/core/api/worker-reads.js","begin":"// BEGIN MODULAR CORE WORKER READ COORDINATION\n","end":"\n// END MODULAR CORE WORKER READ COORDINATION"}),
+ Object.freeze({"name":"Tactical priority and background request scheduling","file":"src/core/api/worker-scheduler.js","begin":"// BEGIN MODULAR CORE WORKER REQUEST SCHEDULER\n","end":"\n// END MODULAR CORE WORKER REQUEST SCHEDULER"}),
+ Object.freeze({"name":"Key proof, resume state, session sync and disconnection","file":"src/core/connection/session.js","begin":"// BEGIN MODULAR CORE CONNECTION SESSION\n","end":"\n// END MODULAR CORE CONNECTION SESSION"}),
  Object.freeze({"name":"Case types, states and shared case form","file":"src/features/administration/case-model.js","begin":"// BEGIN MODULAR ADMIN CASE MODEL\n","end":"\n// END MODULAR ADMIN CASE MODEL"}),
  Object.freeze({"name":"Existing leadership case management","file":"src/features/administration/case-workspace.js","begin":"// BEGIN MODULAR ADMIN CASE WORKSPACE\n","end":"\n// END MODULAR ADMIN CASE WORKSPACE"}),
  Object.freeze({"name":"Existing leadership administration workspace","file":"src/features/administration/leadership-workspace.js","begin":"// BEGIN MODULAR ADMIN LEADERSHIP WORKSPACE\n","end":"\n// END MODULAR ADMIN LEADERSHIP WORKSPACE"}),

@@ -1,0 +1,62 @@
+function identityFrom(basic,member){
+ const p=basic?.profile||basic?.basic;
+ if(!validId(p?.id)||typeof p.name!=='string'||!Object.hasOwn(member||{},'faction'))return null;
+ const f=member.faction;
+ if(f===null)return {id:p.id,name:p.name,member:false,position:''};
+ const id=f?.id??f?.faction_id;
+ if(!Number.isSafeInteger(id)||id<0)return null;
+ return {id:p.id,name:p.name.slice(0,80),member:id===faction,position:typeof f.position==='string'?f.position.slice(0,80):''};
+}
+function drawIdentity(){
+ settings.hidden=!!verified;
+ refresh.hidden=!!verified&&(!verified.permissions.includes('war')||!verified.war?.warId);
+ if(verified){token.value='';settings.open=false;}
+ identityName.textContent=identity?'Welcome, '+identity.name:fsTornCooldownUntil()>Date.now()?'Account verification delayed':'Account not verified';
+ updateConnectionStatus();updateReliabilityUI();
+ connectButton.hidden=!identity?.member||!!verified||connecting;
+ signOut.hidden=!identity?.member||!consentFor(identity.id);
+ fsPaintIdentityCooldown();
+ resourceSharing.hidden=!verified?.permissions?.includes('personal')||!verified?.permissions?.includes('stats_sync');resourceSharing.textContent=resourceConsentFor(identity?.id)?'Disable resource sharing':'Enable resource sharing';stackingEnergySharing.hidden=resourceSharing.hidden||!resourceConsentFor(identity?.id);stackingEnergySharing.textContent=stackingEnergyConsentFor(identity?.id)?'Disable 24h last seen energy':'Enable 24h last seen energy';stackingEnergySharing.dataset.sharing=stackingEnergyConsentFor(identity?.id)?'on':'off';stackingEnergyNotice.hidden=resourceSharing.hidden;stackingDrugNotice.hidden=resourceSharing.hidden;stackingDrugSharing.hidden=resourceSharing.hidden||!resourceConsentFor(identity?.id);stackingDrugSharing.textContent=stackingDrugConsentFor(identity?.id)?'Disable 24h last seen drug cooldown':'Enable 24h last seen drug cooldown';stackingDrugSharing.dataset.sharing=stackingDrugConsentFor(identity?.id)?'on':'off';activitySharing.hidden=resourceSharing.hidden;sharingSection.hidden=resourceSharing.hidden;activityNotice.hidden=resourceSharing.hidden;activitySharing.textContent=activityConsentFor(identity?.id)?'Disable activity sharing':'Enable activity sharing';for(const [control,enabled] of [[resourceSharing,resourceConsentFor(identity?.id)],[activitySharing,activityConsentFor(identity?.id)]]){control.dataset.sharing=enabled?'on':'off';control.title=enabled?'Sharing enabled locally; select to disable':'Sharing disabled locally; select to enable'}refreshSharingNotice();refreshAdoptionNotice();refreshPreferences();
+}
+function invalidateConnection(){fsModulePilotTransportTransition();fsClearWarDisplay();setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
+async function recognize(force=false){
+ if(recognizing||connecting)return;
+ if(Date.now()<Math.max(identityRetryAt,fsTornCooldownUntil())){fsPaintIdentityCooldown();return;}
+ if(!validApiKey(PDA_KEY)){identityName.textContent='API key required';identityNote.textContent='Add your Torn API key in Account settings, or configure it in Torn PDA.';current.textContent='Set up FactionStaxx';note.textContent='Enter your Torn API key to connect.';updateConnectionStatus();if(!panel.hidden)showAccountSettings(true);return;}
+ fsCasinoNativeTransition();recognizing=true;verifyButton.disabled=true;identityNote.textContent='Checking your account with Torn\u2026';updateConnectionStatus();
+ try{
+  const basic=await tornRead('basic'),member=await tornRead('faction');
+  const result=identityFrom(basic,member);if(!result)throw Error('Torn returned an unrecognised identity response.');
+  if((identity&&identity.id!==result.id)||!result.member){invalidateConnection();}
+  identity=result;identityCheckedAt=Date.now();identityRetryAt=0;setReliabilityWarning('');
+  writeSession(identityCache,{...result,at:identityCheckedAt});
+  if(!identityKeyProof)identityKeyProof=await keyProof();
+  identityNote.textContent=result.member?'Faction membership recognised'+(result.position?' \u00b7 '+result.position:'')+'.':'This account is not a current member of this faction.';
+  drawIdentity();
+  if(result.member&&consentFor(result.id)){chooseDefaultGymSharing(result.id);await connect(force);}
+ }catch(e){
+  const retryable=e?.retryable!==false;
+  const liveSession=retryable&&identity?.member&&verified?.id===identity.id&&session?.expires>Date.now();
+  identityRetryAt=Math.max(fsTornCooldownUntil(),Date.now()+(retryable?(Number.isFinite(e?.retryDelayMs)?e.retryDelayMs:60000):60000));
+  if(liveSession){
+   // The server has already verified this session. Keep it only until its existing expiry.
+   setReliabilityWarning(e.message||'Torn API temporarily unavailable');identityNote.textContent='Verified session retained; Torn API retry scheduled.';
+  }else{
+   identity=null;identityCheckedAt=0;
+   if(!retryable)writeSession(identityCache,null);
+   invalidateConnection();
+   identityNote.textContent=(e.message||'Could not verify Torn account.')+(retryable?' Retrying automatically.':'');
+  }
+  drawIdentity();
+ }
+ finally{recognizing=false;drawIdentity();}
+}
+async function enableConnection(){
+ if(!identity?.member||connecting)return;
+ const ok=confirm('Connect FactionStaxx to the faction Worker? Your Torn API key will be sent over HTTPS only to verify your account and, if enabled, read battle stats, refill flags, live resources and recognised activity logs. Activity sharing defaults to on, can be disabled in settings, and retains normalized activity for 30 days. Live resource sharing defaults to on and can be disabled in settings. Authorised leadership can see your latest energy, nerve, happiness and drug cooldown. Successful connections are recorded for a daily leadership-only Discord adoption report, independently of optional data sharing. The key is not stored. Authorised leadership may see verified stat history and refill information; members may see eligible objective rankings. Private stat collection is currently separately disabled until enabled by leadership. You can disconnect in FactionStaxx.');
+ if(!ok)return;
+ fsModulePilotTransportTransition();
+ try{localStorage.setItem('factionstaxx-consent-'+identity.id,SESSION_POLICY)}catch{}
+ chooseDefaultGymSharing(identity.id);
+ await connect();
+}
