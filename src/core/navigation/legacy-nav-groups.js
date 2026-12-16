@@ -12,21 +12,20 @@ const CIRCLE_NAV_GROUPS=[
  ['Operations',['reports','my_oc','circle_oc','competitions','seasonal','case_management','manage_faction']],
  ['Personal',['objectives','personal','development','leaderboard']]
 ];
-function circleNavGroups(available){
+function fsGroupPermittedNavigation(available,sections){
  const byKey=new Map(available),used=new Set();
- const groups=CIRCLE_NAV_GROUPS.map(([label,keys])=>[label,keys.filter(k=>byKey.has(k)).map(k=>{used.add(k);return [k,byKey.get(k)]})]).filter(([,items])=>items.length);
+ const groups=sections.map(([label,keys])=>[label,keys.filter(k=>byKey.has(k)).map(k=>{used.add(k);return [k,byKey.get(k)]})]).filter(([,items])=>items.length);
  const extra=available.filter(([k])=>!used.has(k));if(extra.length)groups.push(['Other',extra]);
  return groups;
 }
+function circleNavGroups(available){return fsGroupPermittedNavigation(available,CIRCLE_NAV_GROUPS);}
 function sectionLabel(key,label,circle){return circle&&key==='manage_faction'?'Management':label}
 // Group larger permission sets; retain direct access for small menus.
 function fsNavigationGroups(available,circle){
  if(circle)return circleNavGroups(available);
  if(available.length<=5)return [];
- const byKey=new Map(available),used=new Set();
  const sections=[['Personal',['objectives','personal','development','leaderboard']],['Faction',['manage_faction','circle_home','stats_all','circle_member','circle_summary','circle_development','circle_resources']],['Operations',['competitions','seasonal','reports','my_oc','circle_oc','case_management']]];
- const groups=sections.map(([label,keys])=>[label,keys.filter(k=>byKey.has(k)).map(k=>{used.add(k);return [k,byKey.get(k)]})]).filter(([,items])=>items.length);
- const rest=available.filter(([k])=>!used.has(k));if(rest.length)groups.push(['Other',rest]);return groups;
+ return fsGroupPermittedNavigation(available,sections);
 }
 function circleGroupFor(groups,key){return groups.find(([,items])=>items.some(([id])=>id===key))?.[0]||null;}
 function syncCircleSectionNav(key){

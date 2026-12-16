@@ -109,7 +109,7 @@ function renderChristmasBackup(parent,member,year,fresh,onRestore){
  const note=make('p','',d,'sx-caption');note.setAttribute('role','status');
  const keys=fsChristmasBackupKeys(member,year);
  const event=()=>fsSeasonalEngine.christmasTown(year,fsOfficialChristmasWindow(year));
- const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const current=()=>fsSeasonalOwnerCurrent(fresh,member,year);
  button('Generate backup',d,()=>{
   if(!current())return;
   try{
@@ -139,7 +139,7 @@ function renderChristmasBackup(parent,member,year,fresh,onRestore){
 }
 function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
  const key='factionstaxx-christmas-goals-v1:'+member+':'+year,prefix='factionstaxx-christmas-sessions-v1:'+member+':'+year;
- const read=(k,fallback)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??fallback}catch{return fallback}};
+ const read=fsSeasonalReadJson;
  const card=make('section',null,parent,'sx-card');card.classList.add('fs-ct-personal-goals');make('h3','Personal Christmas goals',card).style.margin='0';
  make('p','Optional private targets. Collection totals include earlier years; journal totals cover this season only.',card,'sx-caption');
  const progress=make('div',null,card);progress.style.cssText='display:grid;gap:6px';

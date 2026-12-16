@@ -9,7 +9,8 @@ function resourceValuation(items,prices){
  }
  return v;
 }
-function resourceItemCompare(a,b,key,prices){const name=()=>String(a.label).localeCompare(String(b.label));if(key==='name')return name();const value=i=>key==='units'?i.faction+i.personal:resourceValuation([i],prices)[key],x=value(a),y=value(b),knownX=Number.isFinite(x),knownY=Number.isFinite(y);return knownX!==knownY?(knownX?-1:1):knownX&&x!==y?y-x:name();}
+function resourceItemMetric(i,key,prices){return key==='units'?i.faction+i.personal:resourceValuation([i],prices)[key];}
+function resourceItemCompare(a,b,key,prices){const name=()=>String(a.label).localeCompare(String(b.label));if(key==='name')return name();const value=i=>resourceItemMetric(i,key,prices),x=value(a),y=value(b),knownX=Number.isFinite(x),knownY=Number.isFinite(y);return knownX!==knownY?(knownX?-1:1):knownX&&x!==y?y-x:name();}
 function resourceMemberRows(members,prices){
  return members.map(m=>({member:m,value:resourceValuation(m.items||[],prices)}));
 }

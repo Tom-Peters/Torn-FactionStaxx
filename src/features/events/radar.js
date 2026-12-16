@@ -87,7 +87,7 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const output=make('div','No scan yet.',card,'sx-caption');output.classList.add('fs-ct-radar-results');output.setAttribute('role','status');output.hidden=settingsOnly;
  const marks=new Set();let timer=null,style=null,observer=null;
  const member=verified?.id,year=fsSeasonalContext().event.year,prefKey='factionstaxx-christmas-radar-prefs-v1:'+member+':'+year;
- const current=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const current=()=>fsSeasonalOwnerCurrent(fresh,member,year);
  const readPrefs=()=>{try{return fsCtRadarPrefs(JSON.parse(localStorage.getItem(prefKey)||'null'));}catch{return fsCtRadarPrefs(null);}};
  let prefs=readPrefs();
  const settings=make('details',null,card,'sx-card');settings.classList.add('fs-ct-radar-settings');settings.dataset.ctToolDestination='radar';make('summary','Radar filters & priorities',settings);

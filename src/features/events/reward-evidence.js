@@ -78,7 +78,7 @@ function renderChristmasRewardEvidence(parent,fresh){
   catch{annotationStatus.textContent='Unable to save on this device.';}
  });saveAnnotation.style.minHeight='44px';
  const removeAnnotation=button('Remove manual annotation',editor,e=>{
-  const active=()=>fresh()&&verified?.id===member&&fsSeasonalContext().event.year===year&&!!editing;
+  const active=()=>fsSeasonalOwnerCurrent(fresh,member,year)&&!!editing;
   if(!e.isTrusted||!active())return;
   const id=editing,rows=read(windowNow()),current=annotations(rows);
   if(!current||!Object.hasOwn(current,id))return;

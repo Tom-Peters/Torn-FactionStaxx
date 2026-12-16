@@ -69,7 +69,7 @@ function renderFactionResources(parent,data,fresh){
   tableButton.setAttribute('aria-pressed',String(memberLayout==='table'));cardButton.setAttribute('aria-pressed',String(memberLayout==='cards'));direction.setAttribute('aria-pressed',String(reverse));direction.textContent=reverse?'Reversed sort':'Default sort';
   reset.disabled=!q&&filter.value==='all'&&sort.value==='faction'&&!reverse;
   if(mode.value==='items'){const shown=all.filter(i=>i.label.toLowerCase().includes(q)).sort((a,b)=>resourceItemCompare(a,b,itemSort,prices));count.textContent=shown.length+' / '+all.length+' item types';
-   const key=itemSort==='name'?'units':itemSort,metric=i=>key==='units'?i.faction+i.personal:resourceValuation([i],prices)[key];
+   const key=itemSort==='name'?'units':itemSort,metric=i=>resourceItemMetric(i,key,prices);
    const top=shown.filter(i=>Number.isFinite(metric(i))).sort((a,b)=>metric(b)-metric(a)).slice(0,5);
    if(top.length)fsVisualBars(result,key==='units'?'Most used sourced items':key==='faction'?'Top estimated faction item values':'Top estimated personal item values',top.map(i=>[i.label,metric(i),key==='personal'?'#a78bfa':'#38bdf8']),key==='units'?fmt:money);
    if(shown.length){const legend=chartKey(result,[['Faction-funded','#38bdf8'],['Personally funded','#a78bfa']]);make('small','Item bars show known-source proportions only.',legend,'sx-caption');}

@@ -27,15 +27,11 @@ function summarizeOwnItemLogs(rows,from,to){
  return {items:[...items.values()].sort((a,b)=>b.quantity-a.quantity||a.label.localeCompare(b.label)),skipped,gym:summarizeOwnGym(rows,from,to),activity:summarizeActivityEvents(rows.map(r=>parseActivityEvent(r,from,to)).filter(Boolean),from*1000,to*1000)};
 }
 function summarizeOwnGym(rows,from,to){
- const seen=new Set(),totals={gain:null,energy:null,trains:null},stats=['strength','defense','speed','dexterity'];
- const numeric=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^\d+(?:,\d{3})*(?:\.\d+)?$/.test(v)?Number(v.replace(/,/g,'')):null;
+ const seen=new Set(),totals={gain:null,energy:null,trains:null};
  for(const row of rows){
   if(typeof row?.id!=='string'||seen.has(row.id)||!Number.isSafeInteger(row.timestamp)||row.timestamp<from||row.timestamp>to||String(row.details?.category||'').toLowerCase()!=='gym')continue;
-  const d=row.data||{},v=d.result&&typeof d.result==='object'?{...d,...d.result}:d;
-  const matched=stats.filter(k=>(numeric(v[k+'_increased'])??0)>0);
-  if(matched.length>1)continue;
-  const stat=matched[0]||stats.find(k=>k===String(v.stat||v.stat_name||v.attribute||v.stat_type||'').toLowerCase().replace('defence','defense'));
-  const gain=numeric(matched.length===1?v[stat+'_increased']:(v.stat_gain??v.gain??v.gained??v.stats_gained??v.increased_by));
+  const evidence=fsGymLogEvidence(row);if(!evidence)continue;
+  const {v,stat,gain}=evidence;
   if(!stat||!Number.isFinite(gain)||gain<=0)continue;
   seen.add(row.id);
   for(const [k,n] of [['gain',gain],['energy',numeric(v.energy_used)],['trains',numeric(v.trains)]])if(Number.isFinite(n)&&n>=0)totals[k]=(totals[k]??0)+n;

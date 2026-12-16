@@ -109,7 +109,7 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
  for(const [id,label] of [['all','All references'],['needs-review','Needs personal review'],['outdated','Outdated personal checks'],['mismatch','Reported mismatches'],['unchecked','Not personally checked'],['checked','Recently checked (personal)']]){const option=make('option',label,filter);option.value=id;}
  const saved=make('div',null,card);
  let limit=30;
- const current=()=>active()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const current=()=>fsSeasonalOwnerCurrent(active,member,year);
  const canReview=()=>current()&&fsCtCatalogueReviewAllowed(fsSeasonalContext().event,year,Date.now());
  const routeKey='factionstaxx-christmas-map-routes-v1:'+member+':'+year;
  const readRoutes=()=>{try{const raw=localStorage.getItem(routeKey);return raw===null?{year,maps:[]}:fsCtRoutePlans(JSON.parse(raw),year)}catch{return null}};
