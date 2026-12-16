@@ -7,6 +7,16 @@ const {chromium}=require('playwright');
 require('./sync-ui-design-system.cjs');
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'ui-source-sync.test.cjs')],{stdio:'inherit'});
 const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+// The compact preview exercises the actual executable in the same offline page fixtures.
+// Static region/style assertions still use the canonical readable source.
+const artifact=process.env.FS_COMPACT_PREVIEW;
+const runtimeSource=artifact?fs.readFileSync(artifact,'utf8'):src;
+if(artifact){
+ const {splitUserscript}=require('./compact-installer/compact-installer.cjs');
+ assert.equal(splitUserscript(runtimeSource).header,splitUserscript(src).header);
+ assert.notEqual(runtimeSource,src);
+ new (require('node:vm').Script)(runtimeSource);
+}
 const styles={};
 for(const m of src.matchAll(/(fsUiSkin|fsUiBeta\d+Style|fsUiTypography)\.textContent\s*(\+?=)\s*("(?:\\.|[^"\\])*")/g)){
  styles[m[1]]=(m[2]==='+='?(styles[m[1]]||''):'')+JSON.parse(m[3]);
@@ -35,7 +45,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await page.route('**/*',r=>{if(r.request().url()==='https://fixture.invalid/torn')return r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main>Offline fixture</main>'});outbound.push(r.request().url());return r.abort();});
     await page.addInitScript(()=>{window.GM_getValue=(k,d)=>d;window.GM_setValue=()=>{};window.GM_deleteValue=()=>{};window.GM_xmlhttpRequest=()=>{throw Error('Unexpected network request');};});
     await page.goto('https://fixture.invalid/torn');
-    await page.addScriptTag({content:src});
+    await page.addScriptTag({content:runtimeSource});
     await page.locator('#factionstaxx-root').waitFor({state:'attached'});
     assert.equal(await page.locator('#fsnw-chain-bubble').count(),0);
     await page.locator('#factionstaxx-root .sx-launch').click();
@@ -163,7 +173,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      await page.goto('about:blank');
      await page.goto('https://fixture.invalid/torn');
      assert.equal(await page.evaluate(()=>localStorage.getItem('factionstaxx-animations-on')),'0');
-     await page.addScriptTag({content:src});
+     await page.addScriptTag({content:runtimeSource});
      await page.locator('#factionstaxx-root .sx-launch').click();
      if(await settingsControl.getAttribute('aria-expanded')!=='true')await settingsControl.click();
      await choose('Appearance & display');
