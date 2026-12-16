@@ -215,3 +215,5 @@ require('./casino-rr-history-workspace.test.cjs');
 require('./casino-rr-import-transport.test.cjs');
 
 require('./casino-history-admission.test.cjs');
+
+require('./casino-rr-pilot-controller.test.cjs');
