@@ -14,3 +14,10 @@ After editing these sources, run `node development/sync-feature-sources.cjs --wr
 - `leadership-home.js`: Leadership home workspace.
 
 No new requests, ranking rules, automated actions, or permissions.
+
+## Shared and remaining source ownership (v0.7.169)
+
+- `development-alerts.js`: Existing permission-gated development alerts.
+- `briefing-notices.js`: Existing seen-state and generic action notices.
+
+Source-only extraction in original lexical positions; existing behavior, authority, privacy, and requests retained. No new automation or permissions. Deterministic compact release regenerated after source sync.

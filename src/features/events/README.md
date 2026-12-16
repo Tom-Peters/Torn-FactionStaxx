@@ -44,3 +44,9 @@ before publishing, and retain physical PDA acceptance as a separate gate.
 - Future work under #156: isolate shared event services, central lifecycle,
   permission-safe context mounts and event UI/style ownership. No additional
   Christmas behavior is in scope for this extraction.
+
+## Shared and remaining source ownership (v0.7.169)
+
+- `enrolment-preview.js`: Existing Christmas enrolment preview (read-only/demo).
+
+Source-only extraction in original lexical positions; existing behavior, authority, privacy, and requests retained. No new automation or permissions. Deterministic compact release regenerated after source sync.

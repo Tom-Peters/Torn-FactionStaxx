@@ -80,3 +80,14 @@ Source-only legacy-inline ownership. Original lexical positions, UI, resource re
 - `native-energy.js`: Native energy parsing and mutation evidence.
 
 Run `node development/sync-feature-sources.cjs --write` and `node development/compact-installer/release-compact.cjs --write` after editing sources. Exact-head regression and browser gates required before release. No new permissions, requests, or automation.
+
+## Shared and remaining source ownership (v0.7.169)
+
+- `advice-context.js`: Existing advice state and context.
+- `availability-policy.js`: Existing availability and hold evidence.
+- `travel-evidence.js`: Existing verified travel evidence and preferences.
+- `shared-decision.js`: Existing shared decision and labels.
+- `advice-refresh.js`: Existing evidence-triggered advice refresh.
+- `legacy-orders.js`: Existing read-only legacy order view.
+
+Source-only extraction in original lexical positions; existing behavior, authority, privacy, and requests retained. No new automation or permissions. Deterministic compact release regenerated after source sync.

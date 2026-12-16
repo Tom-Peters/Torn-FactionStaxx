@@ -11,3 +11,9 @@ Source-only legacy-inline ownership of existing browser runtime, at the original
 - `worker-scheduler.js`: Tactical priority and background request scheduling.
 
 Run `node development/sync-feature-sources.cjs --write` and `node development/compact-installer/release-compact.cjs --write` after editing sources. Exact-head regression, browser and source-parity validation required before release. No private backend implementation, credentials, or new API calls added.
+
+## Shared and remaining source ownership (v0.7.169)
+
+- `torn-cooldown.js`: Existing cooldown state and guard.
+
+Source-only extraction in original lexical positions; existing behavior, authority, privacy, and requests retained. No new automation or permissions. Deterministic compact release regenerated after source sync.

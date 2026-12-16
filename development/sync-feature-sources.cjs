@@ -3,6 +3,20 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Existing advice state and context","file":"src/features/war/advice-context.js","begin":"// BEGIN MODULAR WAR ADVICE CONTEXT\n","end":"\n// END MODULAR WAR ADVICE CONTEXT"}),
+ Object.freeze({"name":"Existing availability and hold evidence","file":"src/features/war/availability-policy.js","begin":"// BEGIN MODULAR WAR AVAILABILITY POLICY\n","end":"\n// END MODULAR WAR AVAILABILITY POLICY"}),
+ Object.freeze({"name":"Existing verified travel evidence and preferences","file":"src/features/war/travel-evidence.js","begin":"// BEGIN MODULAR WAR TRAVEL EVIDENCE\n","end":"\n// END MODULAR WAR TRAVEL EVIDENCE"}),
+ Object.freeze({"name":"Existing shared decision and labels","file":"src/features/war/shared-decision.js","begin":"// BEGIN MODULAR WAR SHARED DECISION\n","end":"\n// END MODULAR WAR SHARED DECISION"}),
+ Object.freeze({"name":"Existing evidence-triggered advice refresh","file":"src/features/war/advice-refresh.js","begin":"// BEGIN MODULAR WAR ADVICE REFRESH\n","end":"\n// END MODULAR WAR ADVICE REFRESH"}),
+ Object.freeze({"name":"Validated public reference data and fallback","file":"src/core/data/public-reference.js","begin":"// BEGIN MODULAR CORE PUBLIC REFERENCE DATA\n","end":"\n// END MODULAR CORE PUBLIC REFERENCE DATA"}),
+ Object.freeze({"name":"Existing connection state, reliability status and session storage","file":"src/core/connection/state.js","begin":"// BEGIN MODULAR CORE CONNECTION STATE\n","end":"\n// END MODULAR CORE CONNECTION STATE"}),
+ Object.freeze({"name":"Existing cooldown state and guard","file":"src/core/api/torn-cooldown.js","begin":"// BEGIN MODULAR CORE TORN COOLDOWN\n","end":"\n// END MODULAR CORE TORN COOLDOWN"}),
+ Object.freeze({"name":"Existing identity cooldown display and recovery","file":"src/core/connection/cooldown-view.js","begin":"// BEGIN MODULAR CORE CONNECTION COOLDOWN VIEW\n","end":"\n// END MODULAR CORE CONNECTION COOLDOWN VIEW"}),
+ Object.freeze({"name":"Existing read-only legacy order view","file":"src/features/war/legacy-orders.js","begin":"// BEGIN MODULAR WAR LEGACY ORDERS\n","end":"\n// END MODULAR WAR LEGACY ORDERS"}),
+ Object.freeze({"name":"Existing permission-gated development alerts","file":"src/features/dashboard/development-alerts.js","begin":"// BEGIN MODULAR DASHBOARD DEVELOPMENT ALERTS\n","end":"\n// END MODULAR DASHBOARD DEVELOPMENT ALERTS"}),
+ Object.freeze({"name":"Existing seen-state and generic action notices","file":"src/features/dashboard/briefing-notices.js","begin":"// BEGIN MODULAR DASHBOARD BRIEFING NOTICES\n","end":"\n// END MODULAR DASHBOARD BRIEFING NOTICES"}),
+ Object.freeze({"name":"Existing Christmas enrolment preview (read-only/demo)","file":"src/features/events/enrolment-preview.js","begin":"// BEGIN MODULAR EVENT ENROLMENT PREVIEW UI\n","end":"\n// END MODULAR EVENT ENROLMENT PREVIEW UI"}),
+ Object.freeze({"name":"Existing authorised session resume and recognition","file":"src/core/connection/resume.js","begin":"// BEGIN MODULAR CORE CONNECTION RESUME\n","end":"\n// END MODULAR CORE CONNECTION RESUME"}),
  Object.freeze({"name":"Launcher, panel and status bar mounting elements","file":"src/ui/shell/status-structure.js","begin":"// BEGIN MODULAR SHELL STATUS STRUCTURE\n","end":"\n// END MODULAR SHELL STATUS STRUCTURE"}),
  Object.freeze({"name":"Contextual status bar shortcuts","file":"src/ui/shell/status-shortcuts.js","begin":"// BEGIN MODULAR SHELL STATUS SHORTCUTS\n","end":"\n// END MODULAR SHELL STATUS SHORTCUTS"}),
  Object.freeze({"name":"Status bar visibility, mounting, and permission guards","file":"src/ui/shell/status-lifecycle.js","begin":"// BEGIN MODULAR SHELL STATUS LIFECYCLE\n","end":"\n// END MODULAR SHELL STATUS LIFECYCLE"}),
