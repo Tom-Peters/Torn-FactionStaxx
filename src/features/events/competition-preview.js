@@ -66,7 +66,7 @@ function renderChristmasCompetitionPlanner(parent,me,fresh,canManage){
  const itemLabel=make('label','Item prizes, one per place (quantity x item name; - for no prize)',itemFields,'sx-field'),itemText=make('textarea',null,itemLabel);itemText.rows=3;itemText.value=(saved?.itemPrizes||[]).map(p=>p?p.quantity+' x '+p.name:'-').join('\n');itemText.placeholder='10 x Xanax\n5 x Xanax\n2 x Xanax';itemText.style.cssText=prizes.style.cssText;
  const preview=make('div',null,card),notice=make('p','',card,'sx-caption');notice.setAttribute('role','status');
  button('Apply 60/30/10 split',cashFields,()=>{if(!fresh()||!canManage)return;const split=/^\d+$/.test(pool.value.trim())?fsChristmasSplit(Number(pool.value)):null;if(!split){notice.textContent='Enter a valid whole-dollar pool.';return;}prizes.value=split.join('\n');notice.textContent='Cash split applied to draft.';draw();});
- const announcement=make('details',null,card,'sx-card');make('summary','Discord announcement preview (not sent)',announcement);const message=make('pre',null,announcement);message.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit';
+ const announcement=fsDetailPanel(card,'Discord announcement preview (not sent)','sx-card');const message=make('pre',null,announcement);message.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit';
  function draft(){
   const raw=prizeType.value==='cash'&&prizes.value.trim()?prizes.value.trim().split(/[\n,]/).map(x=>x.trim()):[];
   if(raw.some(x=>!/^\d+$/.test(x)))return null;
@@ -136,7 +136,7 @@ function fsCtEarningsPreview(input){
  return {priceVersion:input.priceVersion,rows:[...ranked,...rows.filter(r=>r.status!=='complete').sort((a,b)=>a.id-b.id)]};
 }
 function renderChristmasEarningsPreview(parent){
- const card=make('details',null,parent,'sx-card fs-christmas-earnings-preview');make('summary','Loot earnings leaderboard (example only)',card);
+ const card=fsDetailPanel(parent,'Loot earnings leaderboard (example only)','sx-card fs-christmas-earnings-preview');
  make('p','Fictional examples, not faction members or actual earnings. A fixed common item price version is used for all entrants; no live scoring, enrolment or payments.',card,'sx-caption');
  const base={from:1,to:100,priceVersion:'example-v1',prices:[{id:1,price:500000},{id:2,price:100000}],roster:[{id:1,eligible:true,consent:true,complete:true},{id:2,eligible:true,consent:true,complete:true},{id:3,eligible:true,consent:true,complete:false},{id:4,eligible:true,consent:false,complete:false}],events:[{id:'demo-1',member:1,at:10,source:'fixture',kind:'reward',items:[{id:1,quantity:3}]},{id:'demo-2',member:2,at:20,source:'fixture',kind:'reward',items:[{id:1,quantity:2},{id:2,quantity:1}]},{id:'demo-3',member:3,at:30,source:'fixture',kind:'reward',items:[{id:1,quantity:2},{id:3,quantity:1}]}]};
  const result=fsCtEarningsPreview(base);

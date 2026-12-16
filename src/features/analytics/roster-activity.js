@@ -60,7 +60,7 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
  let chosen=new Set(presets.Essential),saved=null;
  try{saved=JSON.parse(localStorage.getItem(prefsKey));if(Array.isArray(saved?.columns)){const valid=saved.columns.filter(k=>columns.some(([id])=>id===k));if(valid.length)chosen=new Set(valid)}}catch{}
  const controls=make('div',null,host,'sx-tabs fs-activity-presets');controls.setAttribute('role','group');controls.setAttribute('aria-label','Activity column presets');
- const options=make('details',null,host,'sx-card fs-member-detail');make('summary','Customize activity columns',options);
+ const options=fsDetailPanel(host,'Customize activity columns','sx-card fs-member-detail');
  const checks=new Map();
  for(const [key,label] of columns){const row=make('label',null,options,'sx-row'),check=fsInputControl(row,'checkbox');make('span',label,row);checks.set(key,check);check.onchange=()=>{if(check.checked)chosen.add(key);else if(chosen.size>1)chosen.delete(key);save();draw()}}
  const presetButtons=new Map();for(const [name,keys] of Object.entries(presets)){const b=button(name,controls,()=>{if(!fresh())return;chosen=new Set(keys);save();draw()});presetButtons.set(name,b);}

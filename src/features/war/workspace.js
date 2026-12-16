@@ -33,7 +33,7 @@ function renderWarWorkspace(mode,route=null){
  const buttons=new Map();
  let currentSection=null,currentView=null,moreSummary=null;
  function mountLazy(host,fn){
-  const wrapper=make('details',null,host,'fs-war-lazy-view');make('summary','Section content',wrapper);
+  const wrapper=fsDetailPanel(host,'Section content','fs-war-lazy-view');
   const controller=fn(wrapper);wrapper.open=true;
   return controller;
  }

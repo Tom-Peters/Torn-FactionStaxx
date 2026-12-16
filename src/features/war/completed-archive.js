@@ -1,5 +1,5 @@
 function renderCompletedWarArchive(parent,auth,fresh,auto=false){
- const box=make('details',null,parent,'sx-card fs-war-archive');make('summary','Completed war reports',box);if(auto)box.classList.add('fs-ui-single-report');
+ const box=fsDetailPanel(parent,'Completed war reports','sx-card fs-war-archive');if(auto)box.classList.add('fs-ui-single-report');
  const header=make('div',null,box,'sx-row'),select=fsLabeledSelect(header,'Completed ranked war');select.style.maxWidth='100%';
  const refresh=button('Refresh',header,()=>void loadList());
  const meta=make('p','Open to load archived wars.',box,'sx-caption'),content=make('div',null,box);
@@ -29,14 +29,14 @@ function renderCompletedWarArchive(parent,auth,fresh,auto=false){
   const lessons=make('div',null,content,'sx-card');make('h4','Priorities for the next war',lessons);
   const findings=make('ul',null,lessons,'fs-decision-list fs-decision-warnings');for(const p of r.lessons)make('li',p,findings);
   if(!r.lessons.length)make('p','No specific evidence gap flagged by the current rules. Review individual results.',lessons,'sx-caption');
-  const sk=make('details',null,content,'sx-card');make('summary','Black Skull contribution and retained assignments',sk);
+  const sk=fsDetailPanel(content,'Black Skull contribution and retained assignments','sx-card');
   const sg=make('div',null,sk,'sx-grid');
   for(const [l,v] of [['Observed Skull members',r.specialist.members],['Captured ranked wins',r.specialist.rankedWins],['Ranked energy',r.specialist.rankedEnergy],['Traced respect',r.specialist.tracedRespect],['Retained assigned targets',r.specialist.assignedTargets],['Retained locks',r.specialist.lockedTargets],['Assignment edits',r.specialist.assignmentChanges]])tile(sg,l,n(v));
   make('p','Retained assignments are not proof of successful suppression.',sk,'sx-caption');
-  const opening=make('details',null,content,'sx-card');make('summary','Opening attendance',opening);
+  const opening=fsDetailPanel(content,'Opening attendance','sx-card');
   if(r.opening){const g=make('div',null,opening,'sx-grid');for(const [l,v] of [['Observed roster',r.opening.roster],['Reported before start',r.opening.reported],['Declared at start',r.opening.declaredStart],['Declared opening Skulls',r.opening.declaredSkulls]])tile(g,l,n(v));make('p','Snapshot '+time(r.opening.at)+(r.opening.late?' | Late / potentially incomplete':'')+' | Declarations, not verified attendance.',opening,'sx-caption');}
   else make('p','No retained opening roll-call snapshot.',opening,'sx-caption');
-  const orders=make('details',null,content,'sx-card');make('summary','Issued leadership orders',orders);
+  const orders=fsDetailPanel(content,'Issued leadership orders','sx-card');
   if(r.orders){for(const o of r.orders){const row=fsHeadingRow(orders,o.orderType+' | '+o.scope);make('span',o.count+' issued | '+o.cancelled+' cancelled',row,'sx-caption');}if(!r.orders.length)make('p','No issued orders recorded.',orders,'sx-caption');}
   else make('p','Order history unavailable.',orders,'sx-caption');
   const members=make('section',null,content,'sx-card fs-archive-members');make('h3','Historical member performance ('+c.rows.length+')',members);

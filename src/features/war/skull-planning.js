@@ -11,7 +11,7 @@ function renderSkullPlanning(parent,targetId=null){
  const search=fsInputControl(box,'search');search.placeholder='Find enemy target';search.style.width='100%';search.setAttribute('aria-label','Search Black Skull targets');
  const filter=fsLabeledSelect(box,'Black Skull coverage filter');filter.style.width='100%';
  for(const [v,t] of [['targets','Specialist targets'],['unassigned','Unassigned targets'],['gap','No favourable Skull'],['review','Close matchup review'],['assigned','Assigned'],['locked','Locked'],['all','All enemies / manual additions']]){const o=make('option',t,filter);o.value=v;}
- const status=make('small','',box,'sx-caption'),list=make('div',null,box,'fs-scan-list'),audit=make('details',null,box,'sx-card'),sources=make('details',null,box,'sx-card');make('summary','Data sources & limitations',sources);const note=make('p','',sources,'sx-caption');
+ const status=make('small','',box,'sx-caption'),list=make('div',null,box,'fs-scan-list'),audit=make('details',null,box,'sx-card'),sources=fsDetailPanel(box,'Data sources & limitations','sx-card');const note=make('p','',sources,'sx-caption');
  make('summary','Assignment audit history',audit);const events=make('div',null,audit);
  const auth=session.token,id=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  const prefs=fsViewState('war-skulls',()=>({query:'',filter:'targets',limit:15,expanded:new Set()}));let data=null,canManage=false,busy=false,mutating=false,serial=0,last=0,limit=prefs.limit,expanded=prefs.expanded;
@@ -39,7 +39,7 @@ function renderSkullPlanning(parent,targetId=null){
   else chartKey(board,[['Assigned primary','#38bdf8'],['Suggested','#4ade80'],['Close review','#fbbf24']]);
   make('small',canManage?(data.rosterComplete?'Shared editing enabled':'Editing paused - incomplete roster'):'Read-only planning',policy,'sx-caption');
   if(data.orphanAssignments.length)make('small',data.orphanAssignments.length+' retained assignments outside roster',policy,'sx-caption');
-  const policyBox=make('details',null,policy,'sx-card fs-skull-editor');make('summary','Shared policy and manual targets',policyBox);
+  const policyBox=fsDetailPanel(policy,'Shared policy and manual targets','sx-card fs-skull-editor');
   make('small','Revision '+data.revision+' | '+(data.metric==='legacy'?'Relative BSS':'Relative BSE'),policyBox,'sx-caption');make('small',data.strongest?'Strongest known regular: '+data.strongest.name+' ('+num(data.strongest.value)+')':'Strongest regular unknown',policyBox,'sx-caption');make('small',data.missingRegular+' regulars missing strength',policyBox,'sx-caption');
   make('p','Return hold: '+data.holdMinutes+' minutes | Manual targets: '+(data.manual.join(', ')||'None'),policyBox,'sx-caption');
   if(canManage){
@@ -59,11 +59,11 @@ function renderSkullPlanning(parent,targetId=null){
    fsLazyDetails(item,live,()=>{
    link('Torn profile ['+p.id+']','profiles.php?XID='+p.id,item);
    make('small','Priority '+p.priority+' | '+(p.enemyState||'Unknown')+' | '+(p.country||'Unknown'),item,'sx-caption');
-   const why=make('details',null,item,'fs-visual-section');make('summary','Target classification',why);for(const reason of p.reasons)make('small',reason,why,'sx-caption');if(!p.reasons.length)make('small','No specialist classification established',why,'sx-caption');
+   const why=fsDetailPanel(item,'Target classification','fs-visual-section');for(const reason of p.reasons)make('small',reason,why,'sx-caption');if(!p.reasons.length)make('small','No specialist classification established',why,'sx-caption');
    if(p.assignment){
     const x=p.assignment;
     const assign=make('div',null,item,'sx-grid');fsMetricCard(assign,'Primary',hitter(x.primary),{labelTag:'small',valueClass:''});fsMetricCard(assign,'Backups',String(x.backups.length),{labelTag:'small'});
-    const details=make('details',null,item,'fs-visual-section');make('summary','Backups & assignment state',details);for(const [i,backup] of x.backups.entries())make('small',(i+1)+'. '+hitter(backup),details,'sx-caption');make('small','State '+(p.state||'UNKNOWN_STATUS')+(p.stateReason?' | '+p.stateReason:'')+' | Verified '+time(p.verifiedAt),details,'sx-caption');
+    const details=fsDetailPanel(item,'Backups & assignment state','fs-visual-section');for(const [i,backup] of x.backups.entries())make('small',(i+1)+'. '+hitter(backup),details,'sx-caption');make('small','State '+(p.state||'UNKNOWN_STATUS')+(p.stateReason?' | '+p.stateReason:'')+' | Verified '+time(p.verifiedAt),details,'sx-caption');
     if(x.lock)make('p','Locked: '+(x.lock.reason||'Manual lock'),item,'sx-caption');
    }
    if(p.claim)make('p','Active claim: '+hitter(p.claim.hitter)+' until '+time(p.claim.expires),item,'sx-caption');
@@ -72,14 +72,14 @@ function renderSkullPlanning(parent,targetId=null){
     const line=make('div',null,choices,'fs-skull-candidate');const main=make('div',null,line,'fs-skull-candidate-main');make('strong',c.name,main);make('small',c.classification+' | '+c.availability,main,'sx-caption');if(c.priority){const fit=make('small',c.priority.tier==='priority'?'Priority strength band':c.priority.tier==='backup'?'Lower-strength backup':c.priority.tier==='above'?'Above strength band':'Band unknown',main,'fs-target-fit');fit.dataset.tier=c.priority.tier==='priority'?'P':c.priority.tier==='backup'?'B':'U';}
     const metrics=make('div',null,line,'fs-skull-candidate-metrics');make('strong','Est. FF '+(Number.isFinite(c.estimatedFF)?c.estimatedFF.toFixed(2):'?'),metrics);make('small',c.wins+'W / '+c.losses+'L',metrics,'sx-caption');make('small',c.country||'Location unknown',metrics,'sx-caption');
    }
-   if(p.proposal){const proposal=make('details',null,item,'fs-visual-section');make('summary','Suggested assignment',proposal);make('strong',hitter(p.proposal.primary),proposal);for(const [i,backup] of p.proposal.backups.entries())make('small',(i+1)+'. '+hitter(backup),proposal,'sx-caption');}
+   if(p.proposal){const proposal=fsDetailPanel(item,'Suggested assignment','fs-visual-section');make('strong',hitter(p.proposal.primary),proposal);for(const [i,backup] of p.proposal.backups.entries())make('small',(i+1)+'. '+hitter(backup),proposal,'sx-caption');}
    else make('small','No known favourable Skull',item,'sx-caption');
    if(p.reviewProposal){make('p','Review '+hitter(p.reviewProposal.primary)+': '+p.reviewProposal.reason,item,'sx-warn');if(p.reviewProposal.backups?.length)make('small','Favourable backup options: '+p.reviewProposal.backups.map(hitter).join(', '),item,'sx-caption');}
    if(canManage){
     if(!p.manual)button('Add to manual targets',item,()=>{if(editable()&&window.confirm('Add '+p.name+' to shared manual targets?'))void mutate({type:'policy',metric:data.metric,holdMinutes:data.holdMinutes,manual:[...new Set([...data.manual,p.id])]});}).disabled=!editable();
     else button('Remove manual designation',item,()=>{if(editable()&&window.confirm('Remove manual designation for '+p.name+'? Existing assignment is retained.'))void mutate({type:'policy',metric:data.metric,holdMinutes:data.holdMinutes,manual:data.manual.filter(x=>x!==p.id)});}).disabled=!editable();
     if(!p.assignment?.lock&&!p.claim){
-     const editor=make('details',null,item,'fs-skull-editor');make('summary','Edit / publish assignment',editor);
+     const editor=fsDetailPanel(item,'Edit / publish assignment','fs-skull-editor');
      const primary=fsLabeledSelect(editor,'Primary Skull');
      for(const [v,t] of [['','Select primary'],...data.hitters.map(h=>[String(h.id),h.name])]){const o=make('option',t,primary);o.value=v;}
      primary.value=String(p.assignment?.primary??p.proposal?.primary??'');
@@ -90,7 +90,7 @@ function renderSkullPlanning(parent,targetId=null){
      backups.addEventListener('input',syncPicks);primary.addEventListener('change',()=>{const current=readBackups();if(current.every(validId))backups.value=current.filter(id=>String(id)!==primary.value).join(', ');syncPicks();});syncPicks();
      if(p.reviewProposal&&!p.assignment)button('Load close-match review draft',editor,()=>{if(!editable())return;primary.value=String(p.reviewProposal.primary);backups.value=(p.reviewProposal.backups||[]).filter(id=>id!==p.reviewProposal.primary).join(', ');syncPicks();status.textContent='Review draft loaded; confirm only after checking combat evidence.';}).disabled=!editable();
      const priority=input(editor,'Priority 0-100','number',p.priority);priority.min=0;priority.max=100;
-     const ids=make('details',null,editor,'fs-visual-section');make('summary','Candidate IDs',ids);for(const h of data.hitters){const line=make('div',null,ids,'sx-row');make('span',h.name,line);make('small',String(h.id),line,'sx-caption');}
+     const ids=fsDetailPanel(editor,'Candidate IDs','fs-visual-section');for(const h of data.hitters){const line=make('div',null,ids,'sx-row');make('span',h.name,line);make('small',String(h.id),line,'sx-caption');}
      confirmed(editor,'Publish shared assignment',()=>{const b=readBackups(),chosen=Number(primary.value),eligible=new Set(data.hitters.map(h=>h.id));if(!eligible.has(chosen)||b.length>20||b.some(id=>!eligible.has(id)||id===chosen)||new Set(b).size!==b.length){status.textContent='Select an eligible primary and distinct eligible backups (maximum 20).';return;}return mutate({type:'assign',target:p.id,primary:chosen,backups:b,priority:Number(priority.value)});});
     }
     if(p.assignment){

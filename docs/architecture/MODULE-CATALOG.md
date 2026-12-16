@@ -200,3 +200,7 @@ The development-only compact builder now substitutes repeated literal CSS tokens
 ### Reusable input and dropdown controls (v0.7.185 candidate)
 
 56 typed inputs and 40 labelled dropdowns across 42 feature files use shared workspace factories. Existing native controls, values, options, validation constraints, access checks, event handlers and storage remain caller-owned. No CSS or lifecycle changes. Inventory remains 337 regions. Deterministic installer 1,763,993 bytes, 1,767 bytes smaller than v0.7.184. Physical Torn PDA acceptance pending.
+
+### Reusable native expandable panels (v0.7.186 candidate)
+
+64 existing native detail/summary pairs across 34 feature files reuse the expandable-row source. Preserves summary markup, classes and child order; no implicit open-state changes, toggle handlers, lazy rendering, access or transport changes. Dynamic and interactive summaries remain caller-owned. Inventory remains 337 regions. Deterministic installer 1,762,401 bytes, 1,592 bytes smaller than v0.7.185. Physical Torn PDA acceptance pending.

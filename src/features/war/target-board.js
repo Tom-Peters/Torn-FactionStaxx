@@ -45,7 +45,7 @@ function fsTargetMatrixFilter(row,filter,member,loads,threshold){
 function renderFactionTargetBoard(parent,navigate){
  const box=make('section',null,parent,'fs-prep-dashboard fs-faction-target-board');const {refresh}=fsToolbar(box,'Faction target assignments',()=>void load());
  const summary=make('div',null,box,'fs-prep-dash-metrics'),list=make('section',null,box,'sx-card fs-target-matrix'),listBody=make('div',null,list);
- const workload=make('details',null,box,'sx-card fs-target-workload');make('summary','Member workload',workload);const workBody=make('div',null,workload);
+ const workload=fsDetailPanel(box,'Member workload','sx-card fs-target-workload');const workBody=make('div',null,workload);
  const generator=make('section',null,box,'sx-card fs-target-generator'),form=make('details',null,box,'sx-card fs-target-manual'),message=make('p','',box,'sx-caption');message.setAttribute('role','status');
  make('small','Advisory assignments only. Black Skull reservations take precedence. No attacks or claims are triggered.',box,'sx-caption');
  const auth=session.token,id=verified.id,warId=verified.war.warId,epoch=featureEpoch;
@@ -207,7 +207,7 @@ function renderFactionTargetBoard(parent,navigate){
     const state=make('div',null,item,'fs-target-matrix-state');make('strong',!data.available?'Unverified':({assigned:'Assigned',unassigned:'Unassigned',reserved:'Reserved / blocked',suspended:'Suspended'})[r.state],state,r.state==='assigned'?'sx-good':r.state==='reserved'?'sx-caption':'sx-warn');
     make('small',data.available?r.favourable+' favourable': 'Matchups unverified',state,'sx-caption');
     const attacker=make('div',null,item,'fs-target-matrix-attacker');make('small','Primary',attacker,'sx-caption');make('strong',a?name(a.primary):r.state==='reserved'?'Specialist plan':'Not assigned',attacker);if(a){make('small',label(r.primaryMatch),attacker,['P','F','E'].includes(r.primaryMatch?.code)?'sx-good':'sx-warn');if(r.active&&l?.primary>=matrixPrefs.threshold)make('small',l.primary+' primary targets',attacker,'sx-warn');}
-    const backup=make('div',null,item,'fs-target-matrix-backup');make('small','Backups',backup,'sx-caption');if(a?.backups?.length){make('strong',String(a.backups.length),backup);const names=make('details',null,backup);make('summary','Names',names);for(const [i,id] of a.backups.entries())make('small',(i+1)+'. '+name(id),names);if(r.backupReview)make('small','Review fit',backup,'sx-warn');}else make('strong',a?'None':'--',backup,a?'sx-warn':'sx-caption');
+    const backup=make('div',null,item,'fs-target-matrix-backup');make('small','Backups',backup,'sx-caption');if(a?.backups?.length){make('strong',String(a.backups.length),backup);const names=fsDetailPanel(backup,'Names');for(const [i,id] of a.backups.entries())make('small',(i+1)+'. '+name(id),names);if(r.backupReview)make('small','Review fit',backup,'sx-warn');}else make('strong',a?'None':'--',backup,a?'sx-warn':'sx-caption');
     const action=button(r.state==='reserved'?'Specialist plan':!data.canManage||!data.available?'View':a?'Reassign':'Assign',item,()=>openTarget(p),'fs-target-matrix-action');action.disabled=saving||planning||busy||r.state==='reserved'&&!navigate;
    }
    if(!matched.length)make('p','No targets match these filters.',rowsHost,'sx-caption');

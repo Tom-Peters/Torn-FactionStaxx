@@ -11,7 +11,7 @@ function renderMemberDevelopment(parent,data,leadership=false){
   const priorities=members.filter(m=>developmentPriorities(m.rolling).some(f=>f.priority==='priority'));
   const alert=featureCard(grid,'Repeated missed objectives',fmt(priorities.length));if(priorities.length)alert.classList.add('sx-warn');
   if(priorities.length){const urgent=make('details',null,parent,'sx-card');urgent.open=true;make('summary','Priority review \u00b7 '+priorities.length+' members',urgent,'sx-warn');for(const m of priorities){const row=make('div',null,urgent,'sx-row');make('span',m.name,row);make('span',developmentPriorities(m.rolling).filter(f=>f.priority==='priority').map(f=>f.label+' \u00d7'+f.missed).join(', '),row,'sx-warn')}}
-  const summary=make('details',null,parent,'sx-card');make('summary','Compact weekly report',summary);renderWeeklySummary(summary,data,members);
+  const summary=fsDetailPanel(parent,'Compact weekly report','sx-card');renderWeeklySummary(summary,data,members);
   renderAttention(parent,data);
   renderFactionGoals(parent,data.factionGoals);
   renderFactionGains(parent,data,members);
@@ -44,7 +44,7 @@ function renderMemberDevelopment(parent,data,leadership=false){
    make('p',stamp(data.week?.start)+' to '+stamp(data.week?.end)+' (end exclusive)',card,'sx-caption');
    const wk=make('div',null,card,'sx-grid');featureCard(wk,'Days met',fmt(w.met));featureCard(wk,'Review days',fmt(w.missed));featureCard(wk,'Evidence gaps',fmt((w.unknown||0)+(w.unverified||0)));featureCard(wk,'Excluded',fmt(w.excluded));
    for(const f of Object.values(w.fields||{})){const row=make('div',null,card,'sx-row');make('span',f.label,row);make('span',f.met+' met / '+f.missed+' missed / '+f.unknown+' unknown',row,'sx-caption')}
-   const detail=make('details',null,card);make('summary','Daily evidence',detail);
+   const detail=fsDetailPanel(card,'Daily evidence');
    for(const day of w.days||[]){const row=make('div',null,detail,'sx-row');make('span',stamp(day.day).slice(0,10),row);make('span',statusName[day.status]||'Unknown',row,day.status==='review'?'sx-warn':day.status==='met'?'sx-good':'sx-caption')}
    renderTrendWeeks(card,m.trends);
    renderEfficiency(card,m.efficiency);

@@ -102,7 +102,7 @@ function renderSeasonalPreparation(parent,fresh){
    const prep=make('details',null,section,'sx-card');const prepTitle=make('summary','Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total,prep);prep.open=false;
    drawPriorities();
    renderChristmasChecklist(prep,()=>current()&&selected==='overview'&&prep.isConnected,()=>{m.prep=fsChristmasOverviewData(member,year).prep;prepTitle.textContent='Preparation checklist & guide | '+m.prep.done+'/'+m.prep.total;drawPriorities()});
-   const extras=make('details',null,section,'sx-card');make('summary','Advent, challenges, achievements & prizes',extras);
+   const extras=fsDetailPanel(section,'Advent, challenges, achievements & prizes','sx-card');
    renderChristmasAdvent(extras,year,overviewFresh,show);
    renderChristmasFactionChallenge(extras,member,fsSeasonalContext(),overviewFresh,show);
    renderChristmasAchievements(extras,m,member,year);

@@ -1,6 +1,6 @@
 function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
- const panel=make('details',null,parent,'sx-card fs-war-comparison fs-history-report');
- make('summary','War comparison report',panel);
+ const panel=fsDetailPanel(parent,'War comparison report','sx-card fs-war-comparison fs-history-report');
+
  const header=make('div',null,panel,'sx-row fs-history-toolbar'),range=fsLabeledSelect(header,'Compare wars');
  for(const [v,l] of [['5','Last 5 wars'],['6','Last 6 wars'],['10','Last 10 wars'],['all','All archived wars']]){const o=make('option',l,range);o.value=v;}const prefs=fsUiWarReportPrefs();range.value=prefs.range;
  const refresh=button('Refresh',header,()=>void load(true));if(auto){refresh.hidden=true;panel.classList.add('fs-ui-single-report');}
@@ -19,7 +19,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
   make('p',sync.discoveryComplete?'History list scanned; new wars checked regularly.':'Discovering older wars'+(sync.nextOffset?' / '+num(sync.nextOffset)+' list entries checked':'')+'.',box,'sx-caption');
   make('p',num(sync.checkedWars)+' war windows independently checked. Attack-feed checks do not guarantee complete historical records.',box,'sx-caption');
   if(finite(sync.lastDiscoveryAt))make('small','Last list update '+new Date(sync.lastDiscoveryAt*1000).toISOString().slice(0,16).replace('T',' ')+' TCT',box,'sx-caption');
-  if(sync.lastError&&finite(sync.lastErrorAt)){const d=make('details',null,box);make('summary','Last import issue',d);make('p',String(sync.lastError)+' / '+new Date(sync.lastErrorAt*1000).toISOString().slice(0,16).replace('T',' ')+' TCT. Automatic retry enabled.',d,'sx-caption');}
+  if(sync.lastError&&finite(sync.lastErrorAt)){const d=fsDetailPanel(box,'Last import issue');make('p',String(sync.lastError)+' / '+new Date(sync.lastErrorAt*1000).toISOString().slice(0,16).replace('T',' ')+' TCT. Automatic retry enabled.',d,'sx-caption');}
  }
  const opponent=w=>w.opponentName||'Faction #'+w.opponent;
  const visible=()=>[...wars].sort((a,b)=>(b.start||0)-(a.start||0)||b.warId-a.warId).slice(0,range.value==='all'?undefined:Number(range.value));
@@ -40,7 +40,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
   const grid=make('div',null,body,'fs-history-kpis');grid.setAttribute('role','group');grid.setAttribute('aria-label','War comparison summary');
   const tile=(label,value,color)=>fsMetricCard(grid,label,String(value),{labelTag:'small',color});
   tile('Wars',list.length,'#7dd3fc');tile('Won / lost',victories+' / '+defeats,'#86efac');tile('Reports',list.filter(w=>w.officialReportReady).length+'/'+list.length,'#7dd3fc');
-  const coverage=make('details',null,body,'fs-history-method');make('summary','Data coverage & calculation notes',coverage);
+  const coverage=fsDetailPanel(body,'Data coverage & calculation notes','fs-history-method');
   const extra=make('div',null,coverage,'sx-grid fs-ui-evidence-grid');extra.setAttribute('role','group');extra.setAttribute('aria-label','War comparison evidence');
   for(const [label,value] of [['Captured wars',ready.length+'/'+list.length],['Final scores',official.length+'/'+list.length],['Traced earned',num(sums(ready.map(w=>({v:w.trace?.earned})),'v').value)],['Traced conceded',num(sums(ready.map(w=>({v:w.trace?.conceded})),'v').value)]])fsMetricCard(extra,label,String(value),{labelTag:'small'});
   fsUiExplain(coverage,'How war scores are calculated','Official scores and attack-log values are separate. Missing values are unknown.',['Given and net use recorded attack logs.','Averages use known observations only.','Per 24h measures war duration, not online time.']);

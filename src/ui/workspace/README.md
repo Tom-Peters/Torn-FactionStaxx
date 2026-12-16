@@ -61,3 +61,7 @@ No new styling, UI controls, request paths, permission changes or data inference
 ## Reusable input and dropdown controls (v0.7.185)
 
 `filter-controls.js` provides `fsInputControl` for existing typed input initialisation and `fsLabeledSelect` for existing explicitly labelled dropdowns. Callers continue to own labels beyond the initial dropdown ARIA label, values, limits, options, switch roles, disabled state, validation, persistence, and handlers. Native Torn, settings, Casino and isolated feature fixtures retain their existing contracts. No styling, permission, transport or gameplay changes.
+
+## Reusable native expandable panels (v0.7.186)
+
+`expandable-rows.js` owns `fsDetailPanel` for 64 existing literal-labelled details/summary pairs. It returns the native details element, preserving the first-child summary, exact classes and default collapsed state. The caller owns open/hidden states, dynamic summary content, nested controls, lazy rendering and toggle events. Existing interactive or dynamically labelled summaries, native Torn UI and baseline-isolated fixtures retain their previous construction.

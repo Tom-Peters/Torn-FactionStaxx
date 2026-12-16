@@ -31,7 +31,7 @@ function renderStrategicWar(host,auth,fresh){
   make('p','Energy covers archived ranked encounters only, not total energy spent during war. Non-ranked attacks, friendly attacks, travel and missing records are not included.',body,'sx-caption');
   make('p','Archive window: '+tctDate(data.start*1000)+' to '+tctDate(data.asOf*1000)+' TCT. '+fmt(t.encounters)+' matching records. '+data.method,body,'sx-caption');
   if(!t.encounters){make('p','No qualifying ranked encounters captured in this period.',body,'sx-caption');return}
-  const activity=make('details',null,body,'sx-card fs-member-detail');make('summary','Daily and hourly patterns',activity);
+  const activity=fsDetailPanel(body,'Daily and hourly patterns','sx-card fs-member-detail');
   activity.ontoggle=()=>{
    if(!activity.open||!live()||activity.childElementCount>1)return;
    const daily=new Map((data.daily||[]).map(d=>[d.day,d])),values=[];

@@ -35,17 +35,17 @@ function renderOwnDevelopment(parent,data,player){
  for(const f of priorities.slice(0,3))fsFocusRow(plan,f.label,f.missed+' missed',developmentAdvice(f.key),f.priority==='priority');
  if(allowedFeature('objectives'))button('View today\u2019s objectives',plan,()=>{objectivePeriod='today';void selectFeature('objectives')},'sx-primary');
  if(m.goals?.length){const goals=fsVisualDetails(parent,'Your goals ('+m.goals.length+')');for(const goal of m.goals)renderGoalCard(goals,goal)}
- if(m.trainingPlans?.length){const plans=make('details',null,parent,'sx-card fs-member-detail');make('summary','Individual training plans',plans);for(const p of m.trainingPlans)renderTrainingPlan(plans,p)}
+ if(m.trainingPlans?.length){const plans=fsDetailPanel(parent,'Individual training plans','sx-card fs-member-detail');for(const p of m.trainingPlans)renderTrainingPlan(plans,p)}
  const milestone=nextStatMilestone(g);
  if(milestone){
   const card=make('div',null,parent,'sx-card fs-member-detail');parent.insertBefore(card,calendar);make('div','NEXT STAT MILESTONE',card,'sx-caption');make('strong',fmt(milestone.target),card,'fs-summary-value');
   const bar=make('div',null,card,'fs-objective-track'),fill=make('span',null,bar);fill.style.width=milestone.progress+'%';
   make('p',fmt(milestone.remaining)+' remaining \u00b7 '+(milestone.days===null?'No reliable ETA':'~'+fmt(milestone.days)+' days at captured pace'),card,'sx-caption');
  }
- const evidence=make('details',null,parent,'sx-card fs-member-detail');make('summary','Weekly objective history',evidence);
+ const evidence=fsDetailPanel(parent,'Weekly objective history','sx-card fs-member-detail');
  for(const day of m.weekly?.days||[]){const row=make('div',null,evidence,'sx-row');make('span',stamp(day.day).slice(0,10),row);make('span',({met:'Met',review:'Review',insufficient:'Incomplete',excluded:'Excluded',unknown_phase:'Unknown phase',no_targets:'No targets'})[day.status]||'Unknown',row,day.status==='met'?'sx-good':day.status==='review'?'sx-warn':'sx-caption')}
  renderTrendWeeks(evidence,m.trends);
- const more=make('details',null,parent,'sx-card fs-member-detail');make('summary','Training efficiency & growth scenarios',more);renderEfficiency(more,m.efficiency);
+ const more=fsDetailPanel(parent,'Training efficiency & growth scenarios','sx-card fs-member-detail');renderEfficiency(more,m.efficiency);
  const projections=make('div',null,more,'fs-member-grid');for(const p of g?.projections||[])memberTile(projections,p.days+' days',Number.isFinite(p.gain)?'+'+fmt(p.gain):'\u2014','#38bdf8','Captured pace');
  make('p','Missing evidence is not a missed target. Growth scenarios use historical captured gains, not a guaranteed forecast.',more,'sx-caption');
 }

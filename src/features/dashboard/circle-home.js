@@ -30,8 +30,8 @@ function renderCircleHome(parent,data,me,auth,live){
  for(const [key,label,n,color] of [...readingGroups,['sync','Gym sync review',needsSync.length,'#a78bfa']]){const b=button(null,coverageGrid,()=>showEvidence(key));make('span',label,b);const v=make('strong',count(n),b);v.style.color=color;b.disabled=!rosterAvailable;}
  make('p','Fresh: within 45m. Missing data is not zero contribution.',coverage,'sx-caption');
  if(!rosterAvailable)make('p','Roster data unavailable. Member totals and coverage are unknown.',parent,'sx-warn');
- const evidence=make('details',null,parent,'sx-card fs-home-evidence');
- make('summary','Data coverage & sync diagnostics',evidence);
+ const evidence=fsDetailPanel(parent,'Data coverage & sync diagnostics','sx-card fs-home-evidence');
+
  make('p','Collection problems and missing evidence are not member performance flags.',evidence,'sx-caption');
  const filter=caseSelect(evidence,'Show',[['all','All members'],['fresh','Fresh stats'],['aged','Delayed / stale stats'],['unknown','Missing stats'],['sync','Gym sync review']],'all');
  const query=fsInputControl(evidence,'search');query.placeholder='Find member or ID';query.style.width='100%';
@@ -88,7 +88,7 @@ function renderCircleHome(parent,data,me,auth,live){
     if(!hasReview)make('p','Member review evidence unavailable.',content,'sx-caption');
     else if(!flagged.length)make('p','No evidence-backed flags. Missing data is not proof of compliance.',content,'sx-caption');
     if(allowedFeature('circle_development'))button('Open member review',content,()=>{if(!live())return;circleReviewMode='attention';circleReviewQuery='';void selectFeature('circle_development')},'sx-primary');
-    const details=make('details',null,content,'sx-card');make('summary','Full development review',details);details.ontoggle=()=>{if(details.open&&live()&&details.childElementCount===1)renderDevelopment(details,report)};
+    const details=fsDetailPanel(content,'Full development review','sx-card');details.ontoggle=()=>{if(details.open&&live()&&details.childElementCount===1)renderDevelopment(details,report)};
    }catch(e){if(!live())return;if(e.status===401||e.status===403){invalidateConnection();drawIdentity();return}content.replaceChildren();make('p','Health report unavailable.',content,'sx-caption');button('Retry',content,()=>void load())}
   };
   setTimeout(()=>{if(live())void load()},250);

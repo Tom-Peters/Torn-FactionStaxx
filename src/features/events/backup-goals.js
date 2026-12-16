@@ -103,7 +103,7 @@ function fsChristmasRestoreMissing(plan,storage){
 }
 // END CHRISTMAS BACKUP
 function renderChristmasBackup(parent,member,year,fresh,onRestore){
- const d=make('details',null,parent,'sx-card');make('summary','Personal backup & restore',d);
+ const d=fsDetailPanel(parent,'Personal backup & restore','sx-card');
  make('p','Copy this account and season backup somewhere private. Includes collection, goals, dates, bookmarks, manual journal, activity IDs/dates/types, manual reward annotations, saved map checkpoints, unverified imported coordinate references and radar/game preferences. No API keys, raw reward payloads, prices or faction records. Ledger recovery requires confirmed season dates. Restore fills missing sections only, never overwrites existing data, and restores saved helper opt-ins.',d,'sx-caption');
  const label=make('label','Backup JSON',d,'sx-field'),input=make('textarea',null,label);input.rows=5;input.maxLength=fsChristmasBackupLimit;input.style.cssText='width:100%;font-family:monospace';
  const note=fsStatusNotice(d,'');
@@ -143,7 +143,7 @@ function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
  const card=make('section',null,parent,'sx-card');card.classList.add('fs-ct-personal-goals');make('h3','Personal Christmas goals',card).style.margin='0';
  make('p','Optional private targets. Collection totals include earlier years; journal totals cover this season only.',card,'sx-caption');
  const progress=make('div',null,card);progress.style.cssText='display:grid;gap:6px';
- const editor=make('details',null,card,'sx-card');make('summary','Set or change targets',editor);
+ const editor=fsDetailPanel(card,'Set or change targets','sx-card');
  const fields=make('div',null,editor,'sx-grid'),inputs=new Map(),saved=fsChristmasGoals(read(key,{}),year);
  for(const [id,label,max] of fsChristmasGoalDefs){const l=make('label',label,fields,'sx-field'),input=fsInputControl(l,'number');input.min='0';input.max=String(max);input.step='1';input.inputMode='numeric';input.value=saved.targets[id]??'';input.placeholder='No target';inputs.set(id,input)}
  const note=fsStatusNotice(editor,'');

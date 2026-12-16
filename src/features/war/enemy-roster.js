@@ -35,7 +35,7 @@ function renderEnemyRoster(parent,navigate){
  const sort=fsLabeledSelect(filters,'Enemy sort');
  for(const [v,l] of [['bse','BSE high to low'],['bss','BSS high to low'],['hits','Recent captured hits'],['history','Captured wins against us'],['rankedScore','Previous wars: score'],['rankedAttacks','Previous wars: attacks'],['rankedEfficiency','Previous wars: score / attack'],['hospital','Hospital release'],['coverage','Fewest suitable hitters'],['name','Name']]){const o=make('option',l,sort);o.value=v;}
  const quick=make('div',null,box,'fs-enemy-quick-filters');box.insertBefore(quick,search);const quickButtons=new Map();for(const [k,label] of [['all','All'],['online','Online'],['hospital','Hospital'],['travel','Travel'],['heavy','Heavy'],['claimed','Reserved']]){const b=button(label,quick,()=>{if(!live()||!data)return;filter.value=k;if(k==='hospital')sort.value='hospital';limit=20;draw();});quickButtons.set(k,{b,label});b.disabled=true;}
- const searchUI=fsSearchControl(search);const count=make('small','',box,'sx-caption fs-scan-count');const list=make('div',null,box,'fs-scan-list'),evidence=make('details',null,box,'sx-card');make('summary','Data sources & coverage',evidence);const note=make('p','',evidence,'sx-caption');searchUI.wrap.hidden=filters.hidden=true;loadingState(list,'Reading enemy roster',true);
+ const searchUI=fsSearchControl(search);const count=make('small','',box,'sx-caption fs-scan-count');const list=make('div',null,box,'fs-scan-list'),evidence=fsDetailPanel(box,'Data sources & coverage','sx-card');const note=make('p','',evidence,'sx-caption');searchUI.wrap.hidden=filters.hidden=true;loadingState(list,'Reading enemy roster',true);
  const auth=session.token,player=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  const prefs=fsViewState('war-enemies',()=>({limit:20,expanded:new Set(),query:''}));const expanded=prefs.expanded;let busy=false,last=0,data=null,limit=prefs.limit,summaryData=null,serial=0;
  search.value=prefs.query;searchUI.update();fsBindSelects(prefs,{filter,sort});
@@ -99,7 +99,7 @@ function renderEnemyRoster(parent,navigate){
    const tile=(label,v)=>{const t=make('div',null,grid);make('small',label,t,'sx-caption');make('strong',v,t);};
    tile('BSE',number(p.bse));tile('BSS',number(p.bss));if(Number.isFinite(p.priorityCandidates)){tile('Priority hitters',number(p.priorityCandidates));tile('Backup hitters',number(p.backupCandidates));}tile('Activity',p.activity||'Unknown');tile('Last action',time(p.lastAction));tile('Recent hits (5m)',number(p.recentHits));tile('Potential hitters',number(p.candidateCount));tile('Regular candidates',number(p.regularCandidates));tile('Specialist candidates',Number.isFinite(p.regularCandidates)&&Number.isFinite(p.candidateCount)?number(Math.max(0,p.candidateCount-p.regularCandidates)):'Unknown');
    if(p.arrival)make('p','Estimated arrival: '+time(p.arrival.earliest)+' to '+time(p.arrival.latest)+' | observed '+time(p.arrival.at),item,'sx-caption');
-   const source=make('details',null,item,'fs-visual-section');make('summary','Estimates and locations',source);
+   const source=fsDetailPanel(item,'Estimates and locations','fs-visual-section');
    make('small',(p.source||'Unknown')+' | '+p.estimateState,source,'sx-caption');make('small','BSE '+time(p.bseAt)+' | BSS '+time(p.bssAt),source,'sx-caption');make('small','Country '+(p.country||'Unknown')+' | Destination '+(p.destination||'Unknown')+' | Release '+time(p.hospitalUntil),source,'sx-caption');
    if(p.history){
     const h=p.history;
@@ -107,7 +107,7 @@ function renderEnemyRoster(parent,navigate){
     for(const [label,record,colour] of [['Enemy attacking us',h.attack,'#f87171'],['Our attacks on enemy',h.defence,'#38bdf8']]){const row=make('div',null,history,'sx-row');make('small',label,row,'sx-caption');make('strong',record.wins+'W / '+record.losses+'L / '+record.stalemates+'S',row);fsVisualTrack(history,record.wins,record.encounters,colour);}
     make('small','Last encounter '+time(h.lastAt),history,'sx-caption');
    }else make('p','Combat archive unavailable.',item,'sx-caption');
-   const ranked=make('details',null,item,'fs-visual-section');make('summary','Previous ranked war performance',ranked);
+   const ranked=fsDetailPanel(item,'Previous ranked war performance','fs-visual-section');
    const historyCoverage=data.rankedCoverage;
    if(historyCoverage)make('small',historyCoverage.collected+' / '+historyCoverage.expected+' recent war reports collected',ranked,'sx-caption');
    if(p.rankedPerformance){const h=p.rankedPerformance;const board=make('div',null,ranked,'sx-grid');for(const [label,value] of [['Wars reported',number(h.wars)],['Total score',number(h.score)],['Attacks',number(h.attacks)],['Score / attack',Number.isFinite(h.efficiency)?h.efficiency.toFixed(2):'Unknown']])fsMetricCard(board,label,value,{labelTag:'small'});make('small','Score: '+h.scoreWars+' wars | Attacks: '+h.attackWars+' | Paired: '+h.pairedWars,ranked,'sx-caption');make('small','Last reported war '+time(h.lastAt),ranked,'sx-caption');}else make('small','No collected participation record; not evidence of inactivity.',ranked,'sx-caption');
