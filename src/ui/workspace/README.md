@@ -69,3 +69,9 @@ No new styling, UI controls, request paths, permission changes or data inference
 ## Shared ordinary table layout (v0.7.187)
 
 `mobile-table-wrapper.js` owns `fsWorkspaceTable`, `fsTableHead` and `fsColumnHeader`. Two isolated evidence renderers retain their constructors. All ordinary native tables use the common `fs-workspace-table` class while preserving their old classes, table semantics, caller-owned columns, sorting, data, evidence and scroll regions. The common graphite header and alternating rows build on the existing table palette. Specialist fixed-width columns, selected-row indicators, sticky columns and inline evidence retain their existing rules. The opt-in design-system table also uses the common class; print-oriented report tables and the FFScouter heatmap retain their specialist appearance. No native Torn tables are styled by the shared class.
+
+## Shared table interactions and neutral surfaces (v0.7.188)
+
+`fsPaintTableSort` gives the roster, activity and strategic tables the same ascending/descending arrows and ARIA sort state, retaining their distinct caller-owned comparator and selection logic. `fsMarkTableControls` and the shared search class unify existing filter/search toolbars without attaching handlers or changing values. `fsMoreRows` accepts the caller's actual increment; contribution, completed wars and opponent history now use the correct 20/15-row step. Existing event journal pagination uses the shared touch layout.
+
+Shared heading rows are marked without changing their HTML tag, existing classes, order or event handlers. Neutral feature canvas and plain cards use the graphite palette and consistent spacing; nested neutral cards share the raised shade. Specialist layout rules retain priority, explicitly coloured or status-tagged cards are excluded, and native Torn is not styled.

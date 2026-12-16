@@ -60,7 +60,7 @@ function renderOpponentHistory(parent){
        const shown=rows.filter(m=>Number.isFinite(metric(m))&&metric(m)>=0).slice(0,5);
        if(shown.length)fsVisualBars(board,(key==='low'?'Lowest observed score':key==='attacks'?'Most attacks':key==='efficiency'?'Score per attack':'Highest score'),shown.map(m=>[m.name||'Player #'+m.id,metric(m),'#f87171']),fmt);
        for(const m of rows.slice(0,memberLimit)){const row=make('div',null,board,'fs-history-member');const who=make('div',null,row);link(m.name||'Player #'+m.id,'profiles.php?XID='+m.id,who);make('small',fmt(m.score)+' pts | '+fmt(m.attacks)+' hits',who,'sx-caption');const metricBox=make('div',null,row);make('strong',fmt(efficiency(m.score,m.attacks)),metricBox);make('small','pts/hit',metricBox,'sx-caption');}
-       if(rows.length>memberLimit)button('Show more ('+(rows.length-memberLimit)+')',board,()=>{memberLimit+=15;drawMembers();});
+       fsMoreRows(board,rows.length,memberLimit,()=>{memberLimit+=15;drawMembers();},15);
       }
       sort.onchange=()=>{memberLimit=5;drawMembers();};drawMembers();
       make('small','Official historical score per attack; not energy efficiency or battle strength.',content,'sx-caption');loaded=true;

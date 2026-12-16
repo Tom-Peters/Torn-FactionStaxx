@@ -88,9 +88,9 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
   const blob=new Blob([out.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=make('a',null,document.body);
   a.href=url;a.download='factionstaxx-activity-'+new Date(end*1000).toISOString().slice(0,10)+'-'+days+'d.csv';a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  });
- const label=make('label','Find member',host,'sx-field'),search=fsInputControl(label,'search');
+ const label=make('label','Find member',host,'sx-field'),search=fsInputControl(label,'search','fs-table-search');
  search.placeholder='Name or ID';search.autocomplete='off';search.value=circleRosterQueries.activity;
- const filters=fsActionGroup(host),buttons=[];
+ const filters=fsActionGroup(host),buttons=[];fsMarkTableControls(filters);
  let mode=['Everyone','Trained','Attacked','Data gaps'].includes(saved?.mode)?saved.mode:'Everyone',sort=columns.some(([key])=>key===saved?.sort)?saved.sort:'name',reverse=saved?.reverse===true;
  for(const name of ['Everyone','Trained','Attacked','Data gaps'])buttons.push([name,button(name,filters,()=>{mode=name;save();draw()})]);
  const resetFilters=button('Clear filters',filters,()=>{if(!fresh())return;search.value='';mode='Everyone';sort='name';reverse=false;save();draw()});
@@ -120,7 +120,7 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
   const visible=filteredRows(),cols=shownColumns();
   resultCount.textContent=visible.length+' of '+rows.length+' members shown / totals cover the whole faction';
   resetFilters.disabled=!search.value&&mode==='Everyone'&&sort==='name'&&!reverse;
-  for(const [key,title,b,th] of headers){th.hidden=key!=='name'&&!chosen.has(key);const asc=key==='name'?!reverse:reverse;b.textContent=title+(sort===key?(asc?' \u2191':' \u2193'):'');th.setAttribute('aria-sort',sort===key?(asc?'ascending':'descending'):'none')}
+  for(const [key,title,b,th] of headers){th.hidden=key!=='name'&&!chosen.has(key);const asc=key==='name'?!reverse:reverse;fsPaintTableSort(th,b,title,sort===key,asc)}
   drawTotals();
   for(const [name,b] of presetButtons){const keys=presets[name];fsSetPressed(b,keys.length===chosen.size&&keys.every(key=>chosen.has(key)))}
   for(const [name,b] of buttons)fsSetPressed(b,name===mode);

@@ -50,7 +50,7 @@ function renderFactionXanax(parent,valid=()=>true){
  const detailed=id=>id==='energy'||id==='funding';
  for(const d of [7,14,30])periods.push([d,button(d+'d',controls,()=>{if(live()&&!detailed(prefs.layout)&&prefs.days!==d){prefs.days=d;void load()}})]);
  for(const [id,label] of [['summary','Summary'],['daily','Daily grid'],['energy','Energy'],['funding','Faction supply']])layouts.push([id,button(label,controls,()=>{if(!live()||prefs.layout===id)return;const changed=detailed(prefs.layout)!==detailed(id);prefs.layout=id;if(changed){data=null;overview.replaceChildren();output.replaceChildren();void load()}else draw()})]);
- const search=fsInputControl(box,'search');search.placeholder='Find member';search.setAttribute('aria-label','Find Xanax tracker member');search.value=prefs.query;search.style.width='100%';
+ const search=fsInputControl(box,'search','fs-table-search');search.placeholder='Find member';search.setAttribute('aria-label','Find Xanax tracker member');search.value=prefs.query;search.style.width='100%';
  const options=make('div',null,box,'fs-operation-filters');
  const sort=caseSelect(options,'Sort',[['yesterday','Yesterday: lowest first'],['today','Today: lowest first'],['average','Average: lowest first'],['highest','Average: highest first'],['name','Name A-Z']],prefs.sort);
  const filters=make('div',null,box,'fs-xan-controls'),filterButtons=[];
@@ -77,7 +77,7 @@ function renderFactionXanax(parent,valid=()=>true){
   const shown=members.filter(m=>!q||String(m.name).toLowerCase().includes(q)||String(m.id).includes(q)).sort((a,b)=>{
    const x=a[field]?.[chosen]?.value,y=b[field]?.[chosen]?.value;return Number(!good(x))-Number(!good(y))||(good(x)&&good(y)?y-x:0)||String(a.name).localeCompare(String(b.name));
   });
-  const sortbar=make('div',null,output,'fs-xan-controls');for(const [key,label] of keys){const b=button(label,sortbar,()=>{prefs[sortKey]=key;draw()});fsSetPressed(b,chosen===key);}
+  const sortbar=make('div',null,output,'fs-xan-controls');fsMarkTableControls(sortbar);for(const [key,label] of keys){const b=button(label,sortbar,()=>{prefs[sortKey]=key;draw()});fsSetPressed(b,chosen===key);}
   const wrap=make('div',null,output,'fs-xan-scroll');wrap.setAttribute('role','region');wrap.setAttribute('aria-label',funding?'Seven-day faction supply comparison':'Seven-day energy comparison');wrap.tabIndex=0;
   const table=fsWorkspaceTable(wrap,'fs-xan-table'),header=fsTableHead(table);
   for(const label of ['Member',...keys.map(k=>k[1])]){const th=fsColumnHeader(header,label);}
