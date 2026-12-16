@@ -132,3 +132,27 @@ test('withdrawal status survives a superseded import completion and current cont
   await check.fire('click');assert.equal(optIn.disabled,false);view.close();
  }
 });
+
+test('replacement pilot view refreshes when retired import settles without restoring stale status',async()=>{
+ for(const reject of [false,true]){
+  const f=fixture(),view=buildView(f);assert.equal(view.mount(f.host).status,'MOUNTED');
+  const find=text=>nodes(f.host).find(n=>n.textContent===text);
+  await find('Check private access').fire('click');await find('Allow history sync').fire('click');
+  const oldConfirm=nodes(f.host).find(n=>n.type==='checkbox');
+  oldConfirm.checked=true;await oldConfirm.fire('change');
+  let settle;
+  f.sendRespond(()=>new Promise((resolve,rejectFn)=>{settle=()=>reject?rejectFn(Error('synthetic failure')):resolve(receipt());}));
+  const pending=find('Import observations').fire('click');
+  assert.equal(f.sends.length,1);f.state.connectionEpoch++;f.notify();
+  assert.equal(f.host.children.length,0);assert.equal(f.listeners.size,0);
+  assert.equal(view.mount(f.host).status,'MOUNTED');await find('Check private access').fire('click');
+  const confirmation=nodes(f.host).find(n=>n.type==='checkbox'),button=find('Import observations');
+  assert.equal(confirmation.disabled,true);assert.equal(button.disabled,true);
+  const requests=f.calls.length;
+  settle();await pending;
+  assert.equal(confirmation.disabled,false);assert.equal(confirmation.checked,false);assert.equal(button.disabled,true);
+  assert.ok(find('Access checked.'));assert.equal(f.calls.length,requests);assert.equal(f.sends.length,1);
+  confirmation.checked=true;await confirmation.fire('change');assert.equal(button.disabled,false);
+  view.close();assert.equal(f.listeners.size,0);assert.equal(f.timers.size,0);
+ }
+});
