@@ -211,3 +211,5 @@ require('./casino-rr-history-client.test.cjs');
 require('./casino-rr-history-dashboard.test.cjs');
 
 require('./casino-rr-history-workspace.test.cjs');
+
+require('./casino-rr-import-transport.test.cjs');
