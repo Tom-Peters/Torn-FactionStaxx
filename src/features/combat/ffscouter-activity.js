@@ -48,7 +48,7 @@ function renderFFHeatmap(parent,model,type){
    const pending=hour.values.filter(v=>v==='future').length,missing=hour.values.length-hour.known-pending;
    const label=day.date+' '+hourLabel(i)+' TCT | '+(hour.known?(player?hour.sum+' sightings in '+hour.known+' returned slots':hour.sum+' players observed'):'No returned observations')+(missing?' | '+missing+' missing slots':'')+(pending?' | '+pending+' slots outside returned time range':'');
    const b=button(hour.known?String(hour.sum):'-',row,()=>{
-    for(const el of overview.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el===b));
+    for(const el of overview.querySelectorAll('button'))fsSetPressed(el,el===b);
     detail.replaceChildren();make('strong',day.date+' '+hourLabel(i)+' TCT',detail);make('p',label,detail,'sx-caption');
     if(player){const band=make('div',null,detail,'fs-scout-heat-band');for(let j=0;j<hour.values.length;j++){const value=hour.values[j],part=make('span',null,band);part.dataset.state=value==='future'?'pending':value===null?'missing':value>0?'seen':'quiet';part.title=hourLabel(i).slice(0,3)+String(j*5).padStart(2,'0')+' TCT: '+part.dataset.state;}}
    });

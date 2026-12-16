@@ -21,7 +21,7 @@ function renderSeasonalSessions(parent,fresh){
  function drawDaily(){
   dayState=fsCtDaily(read(dailyKey,{}),fsCtDay());dayLabel.textContent=dayState.day+' | '+dayState.coupons+'/5 coupons | '+[dayState.santa,dayState.wheel,dayState.present].filter(Boolean).length+'/3 other rewards';
   dailyProgress.value=dayState.coupons+[dayState.santa,dayState.wheel,dayState.present].filter(Boolean).length;const active=['active','ending'].includes(fsSeasonalContext().phase);minus.disabled=!active||dayState.coupons===0;plus.disabled=!active||dayState.coupons===5;
-  for(const [key,{b,label}] of flags){b.textContent=(dayState[key]?'Done: ':'To do: ')+label;b.setAttribute('aria-pressed',String(dayState[key]));b.disabled=!active;b.style.cssText='min-height:44px;white-space:normal;'+(dayState[key]?'border-color:#4ade80;background:#193e36;':'');}
+  for(const [key,{b,label}] of flags){b.textContent=(dayState[key]?'Done: ':'To do: ')+label;fsSetPressed(b,dayState[key]);b.disabled=!active;b.style.cssText='min-height:44px;white-space:normal;'+(dayState[key]?'border-color:#4ade80;background:#193e36;':'');}
  }
  daily.dataset.ctDailyDay=fsCtDay();daily.addEventListener('fs:ct-day-change',()=>{daily.dataset.ctDailyDay=fsCtDay();drawDaily()});drawDaily();
  make('p',['active','ending'].includes(context.phase)?'Historical reward limits; verify current rules. Coupons are completion counts, not inventory.':'Daily reward editing opens only during the confirmed event. Saved session journal remains available.',daily,'sx-caption');
@@ -59,8 +59,8 @@ function renderSeasonalSessions(parent,fresh){
   make('p','Loot '+format(estimate.gross)+' | Cost '+format(estimate.expense)+' | Net '+format(estimate.net),entryPreview);
  }
  const amountActions=make('div',null,add);amountActions.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px';
- button('Known zero cost',amountActions,()=>{if(fresh()){cost.value='0';paintEntryEstimate();}}).style.minHeight='44px';
- button('Cost unknown',amountActions,()=>{if(fresh()){cost.value='';paintEntryEstimate();}}).style.minHeight='44px';
+ fsTouchButton('Known zero cost',amountActions,()=>{if(fresh()){cost.value='0';paintEntryEstimate();}});
+ fsTouchButton('Cost unknown',amountActions,()=>{if(fresh()){cost.value='';paintEntryEstimate();}});
  for(const input of [value,cost])input.addEventListener('input',paintEntryEstimate);
  const clearValuation=renderChristmasLootValuation(add,value,fresh,paintEntryEstimate);
  const inputs={map,minutes,presents,chests,bucks,coupons,value,cost};paintEntryEstimate();
@@ -77,7 +77,7 @@ function renderSeasonalSessions(parent,fresh){
   }
   make('small','Played for (manual estimate)',shortcuts,'sx-caption');
   const durations=make('div',null,shortcuts);durations.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
-  for(const n of [15,30,45,60,90,120])button(n+'m',durations,()=>{if(fresh())minutes.value=String(n)}).style.minHeight='44px';
+  for(const n of [15,30,45,60,90,120])fsTouchButton(n+'m',durations,()=>{if(fresh())minutes.value=String(n)});
  }
  function openEditor(){
   if(!fresh())return;add.open=true;add.scrollIntoView({block:'nearest'});
@@ -215,7 +215,7 @@ function renderChristmasChecklist(parent,fresh,onChange=()=>{}){
  const draw=()=>{
   const summary=fsSeasonalEngine.summarizeObjectives(fsSeasonalObjectives,completed);
   count.textContent=summary.done+' / '+summary.total+' preparation tasks';track.value=summary.done;
-  for(const row of summary.rows){const b=buttons.get(row.id);b.textContent=(row.done?'Done: ':'To do: ')+row.label;b.setAttribute('aria-pressed',String(row.done));}
+  for(const row of summary.rows){const b=buttons.get(row.id);b.textContent=(row.done?'Done: ':'To do: ')+row.label;fsSetPressed(b,row.done);}
  };
  const notice=make('p','Checklist stored on this device only. No loot or member statistics are shared.',card,'sx-caption');
  for(const row of fsSeasonalObjectives){

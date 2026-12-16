@@ -246,7 +246,7 @@ function renderSeasonalGlobes(parent,fresh){
    make('strong','Resume saved map',resume);
    for(const g of saved.slice(0,3)){
     const line=make('div',null,resume,'sx-row'),info=make('div',null,line);make('strong',g.map,info);make('small',bookmarks[g.id].checkpoint||'Marked in progress',info,'sx-caption');
-    button('Resume',line,()=>{if(!fresh())return;filter.value='progress';search.value='';draw(g.id)}).style.minHeight='44px';
+    fsTouchButton('Resume',line,()=>{if(!fresh())return;filter.value='progress';search.value='';draw(g.id)});
    }
   }
   make('small',rows.length+' matching globes',list,'sx-caption');

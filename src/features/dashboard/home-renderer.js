@@ -5,7 +5,7 @@ function fsUiDrawHome(){
  const phase=make('strong',fsUiPhaseLabel(),h,'fs-ui-phase-label');phase.style.color=fsChristmasDisplayMode()==='event'||fsOtherActiveEvent()?'#a7f3d0':phaseColor(warMode(verified.war)==='stacking'?'stacking':verified.war?.phase);
  const timing=make('p',fsUiPhaseTiming(),h,'sx-caption');timing.dataset.fsUiPhaseTiming='1';
  if(fsChristmasDisplayMode()==='event'){
-  const p=fsChristmasStatusProgress();button('Christmas Town | '+p.done+'/8 rewards | '+p.next,h,()=>fsOpenChristmasStatus()).style.minHeight='44px';
+  const p=fsChristmasStatusProgress();fsTouchButton('Christmas Town | '+p.done+'/8 rewards | '+p.next,h,()=>fsOpenChristmasStatus());
  }
  const action=button(null,featureBody,()=>{if(fsUiValid()&&fsUiRoute?.key==='@home')fsUiActions();},'fs-ui-home-action');
  const actionText=make('span',null,action);make('strong','Action Centre',actionText);make('small','Outstanding tasks, verification and reminders',actionText);make('span','Open',action,'fs-ui-home-action-open');

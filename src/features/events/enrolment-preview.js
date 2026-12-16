@@ -23,7 +23,7 @@ function renderChristmasEnrolmentPreview(parent,me,fresh,canManage=false){
  const note=fsStatusNotice(card,'');
  function drawChoices(){scoring.checked=state.scoring;publication.checked=state.publication;publication.disabled=!state.scoring;note.textContent='Example: '+(state.scoring?'scoring allowed':'not participating')+' | '+(state.publication?'Discord allowed':'Discord private')+'. No consent recorded.';}
  drawChoices();
- button('Reset example',card,()=>{if(current()){state=fsChristmasConsentPreview({});drawChoices()}}).style.minHeight='44px';
+ fsTouchButton('Reset example',card,()=>{if(current()){state=fsChristmasConsentPreview({});drawChoices()}});
  let draft=null;
  if(canManage){try{draft=fsChristmasDraft(JSON.parse(localStorage.getItem('factionstaxx-christmas-comp-draft-v1:'+me.id+':'+year)||'null'),year)}catch{}}
  const review=fsChristmasEnrolmentPreview({personal,draft,manage:canManage});

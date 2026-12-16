@@ -24,7 +24,7 @@ function fsHourlyPairedActivity(groups,metric,period='all'){
 function fsWarSegmented(select,options,label){
  const host=select.parentElement,bar=make('div',null,host,'fs-war-segments');host.insertBefore(bar,select);bar.setAttribute('role','group');bar.setAttribute('aria-label',label);select.hidden=true;
  const controls=options.map(([value,text])=>[value,button(text,bar,()=>{if(select.value===value)return;select.value=value;select.dispatchEvent(new Event('change',{bubbles:true}));sync();})]);
- function sync(){for(const [value,b] of controls)b.setAttribute('aria-pressed',String(select.value===value));}
+ function sync(){for(const [value,b] of controls)fsSetPressed(b,select.value===value);}
  select.addEventListener('change',sync);sync();return sync;
 }
 function renderWarActivity(parent){
@@ -109,7 +109,7 @@ function renderWarActivity(parent){
    const graph=make('div',null,overview,'fs-hour-pairs');graph.tabIndex=0;graph.setAttribute('role','region');graph.setAttribute('aria-label','24-hour matched activity values');
    for(const {hour,pair} of pairedHours){const column=make('div',null,graph,'fs-hour-column');const plot=make('button',null,column,'fs-hour-pair');plot.type='button';const label=String(hour).padStart(2,'0')+':00 TCT';plot.setAttribute('aria-label',label+(pair?' | Ours '+fmt(pair.left)+' | Enemy '+fmt(pair.right)+' | '+pair.count+' paired samples':' | No paired sample'));plot.title=plot.getAttribute('aria-label');
     for(const [v,colour] of [[pair?.left,'#38bdf8'],[pair?.right,'#f87171']]){const bar=make('span',null,plot);evidenceBar(bar,v,max,colour);}
-    plot.onclick=()=>{if(!live())return;for(const el of graph.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el===plot));readout.replaceChildren();make('strong',label,readout);if(pair){fsVisualBars(readout,'Matched sample averages',[['Our faction',pair.left,'#38bdf8'],['Opposition',pair.right,'#f87171']],v=>fmt(v)+(isPct?'%':''),max);make('small',pair.count+' paired samples',readout,'sx-caption');}else make('small','No paired observations',readout,'sx-caption');};
+    plot.onclick=()=>{if(!live())return;for(const el of graph.querySelectorAll('button'))fsSetPressed(el,el===plot);readout.replaceChildren();make('strong',label,readout);if(pair){fsVisualBars(readout,'Matched sample averages',[['Our faction',pair.left,'#38bdf8'],['Opposition',pair.right,'#f87171']],v=>fmt(v)+(isPct?'%':''),max);make('small',pair.count+' paired samples',readout,'sx-caption');}else make('small','No paired observations',readout,'sx-caption');};
     make('small',String(hour).padStart(2,'0'),column,'sx-caption');
     const oursValue=make('span',pair?fmt(pair.left)+(isPct?'%':''):'-',column,'fs-hour-value');oursValue.dataset.side='friendly';
     const enemyValue=make('span',pair?fmt(pair.right)+(isPct?'%':''):'-',column,'fs-hour-value');enemyValue.dataset.side='enemy';
@@ -128,10 +128,10 @@ function renderWarActivity(parent){
     for(const {row,cells} of rs){
      const line=make('div',null,block,'fs-activity-grid');line.dataset.side=g.key==='friendly'?'friendly':'enemy';make('small',view.value==='hour'?name:row.name,line,'sx-caption');
      for(let h=0;h<24;h++){
-      const c=cells[h],key=[g.key,row.name,h].join('|'),b=button(c?fmt(c.value):'-',line,()=>{selectedCell=key;for(const el of chart.querySelectorAll('button[data-activity-cell]'))el.setAttribute('aria-pressed',String(el.dataset.activityCell===key));block.after(detail);cellDetail(g,row,h,c,tables);});b.dataset.activityCell=key;b.dataset.known=String(!!c);b.dataset.partial=String(!!c?.partial);
+      const c=cells[h],key=[g.key,row.name,h].join('|'),b=button(c?fmt(c.value):'-',line,()=>{selectedCell=key;for(const el of chart.querySelectorAll('button[data-activity-cell]'))fsSetPressed(el,el.dataset.activityCell===key);block.after(detail);cellDetail(g,row,h,c,tables);});b.dataset.activityCell=key;b.dataset.known=String(!!c);b.dataset.partial=String(!!c?.partial);
       const alpha=c?Math.max(.09,Math.min(.85,c.value/peak*.8)):.04;
       b.style.cssText='background:rgba('+colour+','+alpha+');border-color:'+(c?.partial?'#64748b':'#24364d')+';color:'+(c?'#f1f5f9':'#94a3b8');
-      b.title=name+' '+row.name+' '+h+':00 TCT | '+(c?fmt(c.value)+' / '+c.n+' sampled hour(s)':'Unknown');b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(selectedCell===key));
+      b.title=name+' '+row.name+' '+h+':00 TCT | '+(c?fmt(c.value)+' / '+c.n+' sampled hour(s)':'Unknown');b.setAttribute('aria-label',b.title);fsSetPressed(b,selectedCell===key);
       if(selectedCell===key){block.after(detail);cellDetail(g,row,h,c,tables);}
      }
     }

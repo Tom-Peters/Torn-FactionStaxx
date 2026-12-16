@@ -95,7 +95,7 @@ function renderSeasonalOrnaments(parent,fresh){
  }
  function row(o,host,type){
   const b=button((o.owned?'Owned: ':'Not marked: ')+o.name+' | '+(type==='speed'?o.cost+' Bucks | +5% speed':'+'+o.bonus+'% spawn'),host,()=>toggle(o.id));
-  b.dataset.ornamentId=o.id;b.setAttribute('aria-pressed',String(o.owned));b.style.cssText='display:block;text-align:left;width:100%;margin:4px 0;min-height:44px;'+(o.owned?'border-color:#4ade80;background:#193e36;':'');return b;
+  b.dataset.ornamentId=o.id;fsSetPressed(b,o.owned);b.style.cssText='display:block;text-align:left;width:100%;margin:4px 0;min-height:44px;'+(o.owned?'border-color:#4ade80;background:#193e36;':'');return b;
  }
  function drawSpawn(){
   spawnList.replaceChildren();const q=search.value.trim().toLowerCase();

@@ -40,13 +40,13 @@ function renderChristmasWordGames(parent,active,enabled=()=>true){
  const word=makeTool('Word Fixer','Enter the displayed letters yourself. Suggestions use a limited local vocabulary; enter any answer in Torn manually.');
  const letters=field(word,'Jumbled letters','e.g. N S O W',60),wordExtra=extraField(word),wordOut=resultBox(word);
  clearOnEdit([letters,wordExtra],wordOut);
- button('Find words',word,()=>{if(!active()||!enabled('word'))return;wordOut.replaceChildren();const r=fsChristmasWordFix(letters.value,wordExtra.value);if(!r.valid){make('p','Enter letters A-Z and optional spaces.',wordOut);return;}showWords(wordOut,r.words);}).style.minHeight='44px';
- button('Clear',word,()=>{if(!active()||!enabled('word'))return;letters.value='';wordExtra.value='';wordOut.replaceChildren();}).style.minHeight='44px';
+ fsTouchButton('Find words',word,()=>{if(!active()||!enabled('word'))return;wordOut.replaceChildren();const r=fsChristmasWordFix(letters.value,wordExtra.value);if(!r.valid){make('p','Enter letters A-Z and optional spaces.',wordOut);return;}showWords(wordOut,r.words);});
+ fsTouchButton('Clear',word,()=>{if(!active()||!enabled('word'))return;letters.value='';wordExtra.value='';wordOut.replaceChildren();});
  const hang=makeTool('Hangman','Enter the current pattern, using ? or _ for each hidden letter and spaces between words. Include all revealed occurrences of each letter.');
  const pattern=field(hang,'Revealed pattern','e.g. ?N?W',60),misses=field(hang,'Incorrect letters','e.g. A,E,I',80),hangExtra=extraField(hang),hangOut=resultBox(hang);
  clearOnEdit([pattern,misses,hangExtra],hangOut);
- button('Find possibilities',hang,()=>{if(!active()||!enabled('hang'))return;hangOut.replaceChildren();const r=fsChristmasHangman(pattern.value,misses.value,hangExtra.value);if(!r.valid){make('p','Check the pattern and incorrect letters; revealed letters cannot also be incorrect.',hangOut);return;}showWords(hangOut,r.words);if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=fsHeadingRow(hangOut,x.letter.toUpperCase());make('span',x.percent+'% of matching words',row);const bar=make('progress',null,hangOut);bar.max=100;bar.value=x.percent;bar.setAttribute('aria-label',x.letter.toUpperCase()+' dictionary match frequency');bar.style.cssText='width:100%;height:7px;accent-color:#4ade80';}make('p','Dictionary frequency only, not a guaranteed game probability.',hangOut,'sx-caption');}}).style.minHeight='44px';
- button('Clear',hang,()=>{if(!active()||!enabled('hang'))return;pattern.value='';misses.value='';hangExtra.value='';hangOut.replaceChildren();}).style.minHeight='44px';
+ fsTouchButton('Find possibilities',hang,()=>{if(!active()||!enabled('hang'))return;hangOut.replaceChildren();const r=fsChristmasHangman(pattern.value,misses.value,hangExtra.value);if(!r.valid){make('p','Check the pattern and incorrect letters; revealed letters cannot also be incorrect.',hangOut);return;}showWords(hangOut,r.words);if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=fsHeadingRow(hangOut,x.letter.toUpperCase());make('span',x.percent+'% of matching words',row);const bar=make('progress',null,hangOut);bar.max=100;bar.value=x.percent;bar.setAttribute('aria-label',x.letter.toUpperCase()+' dictionary match frequency');bar.style.cssText='width:100%;height:7px;accent-color:#4ade80';}make('p','Dictionary frequency only, not a guaranteed game probability.',hangOut,'sx-caption');}});
+ fsTouchButton('Clear',hang,()=>{if(!active()||!enabled('hang'))return;pattern.value='';misses.value='';hangExtra.value='';hangOut.replaceChildren();});
  return {word,hang,clearWord:()=>wordOut.replaceChildren(),clearHang:()=>hangOut.replaceChildren()};
 }
 // BEGIN CHRISTMAS MANUAL GARLAND
@@ -166,7 +166,7 @@ function renderChristmasGarland(parent,active){
  paintEntry();
  const actions=make('div',null,detail);actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';
  detail.insertBefore(actions,output);
- button('Calculate rotations',actions,()=>{
+ fsTouchButton('Calculate rotations',actions,()=>{
   if(!active())return;invalidate();
   const tiles=cells.map(c=>{const [kind,rotation]=options[Number(c.value)];return {kind,rotation};});
   const ends=inputs.map(e=>({cell:e.cell.value===''?NaN:Number(e.cell.value),side:e.side.value===''?NaN:Number(e.side.value)}));
@@ -189,7 +189,7 @@ function renderChristmasGarland(parent,active){
    for(const step of list){const row=make('div',null,steps,'sx-row');make('span','Row '+step.row+', column '+step.column,row);make('strong',step.turns+' clockwise',row);}
   }
   make('p','Yellow tiles need the shown number of clockwise turns. Each symbol shows the target orientation. Keep means unchanged. This is an edge-matching candidate, not a verified game win.',output,'sx-caption');
- }).style.minHeight='44px';
- button('Reset grid',actions,()=>{if(!active())return;if((cells.some(c=>c.value!=='0')||inputs.some(e=>e.cell.value!==''||e.side.value!==''))&&!window.confirm('Clear the entered Garland grid and endpoints?'))return;if(!active())return;for(const c of cells)c.value='0';for(const e of inputs){e.cell.value='';e.side.value='';}invalidate();paintEntry();}).style.minHeight='44px';
+ });
+ fsTouchButton('Reset grid',actions,()=>{if(!active())return;if((cells.some(c=>c.value!=='0')||inputs.some(e=>e.cell.value!==''||e.side.value!==''))&&!window.confirm('Clear the entered Garland grid and endpoints?'))return;if(!active())return;for(const c of cells)c.value='0';for(const e of inputs){e.cell.value='';e.side.value='';}invalidate();paintEntry();});
  return detail;
 }

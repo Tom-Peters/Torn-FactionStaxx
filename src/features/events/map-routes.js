@@ -39,7 +39,7 @@ function renderChristmasCoordinateGuide(parent,active){
  const result=fsStatusNotice(card,null,'sx-card','div');
  const clear=()=>{result.replaceChildren();make('p','Enter and confirm coordinates to calculate. Recalculate after moving.',result,'sx-caption');};
  for(const input of [from,targets,axis,sameMap]){input.addEventListener('input',clear);input.addEventListener('change',clear);}
- button('Calculate directions',card,e=>{
+ fsTouchButton('Calculate directions',card,e=>{
   if(!e.isTrusted||!active())return;
   clear();const rows=fsCtCoordinateTargets(targets.value,fsCtCoordinate(from.value),axis.value,sameMap.checked);
   if(!rows){result.textContent='Check coordinate pairs, duplicate target positions, same-map confirmation and axis direction.';return;}
@@ -49,8 +49,8 @@ function renderChristmasCoordinateGuide(parent,active){
    make('p',row.direction+' | '+row.horizontal+' horizontal, '+row.vertical+' vertical',line,'sx-caption');
    make('small',row.gridDistance+' grid units; obstacles and paths unknown',line,'sx-caption');
   }
- }).style.minHeight='44px';
- button('Reset coordinates',card,()=>{if(active()){from.value=targets.value=axis.value='';sameMap.checked=false;clear();}}).style.minHeight='44px';
+ });
+ fsTouchButton('Reset coordinates',card,()=>{if(active()){from.value=targets.value=axis.value='';sameMap.checked=false;clear();}});
  clear();
 }
 // END CHRISTMAS MANUAL COORDINATE GUIDE
@@ -145,7 +145,7 @@ function renderChristmasSavedRoutes(parent,active,member,year){
     const next=fsCtRoutePlans({year,maps:latest.maps.map(x=>x.map===p.map?{...x,completed}:x)},year);
     if(!next)return;
     try{localStorage.setItem(key,JSON.stringify(next));invalidate();list(p.map);note.textContent='Manual checkpoint progress saved.';}catch{note.textContent='Unable to save progress.';}
-   });b.style.cssText='min-height:44px;max-width:120px;white-space:normal;padding:4px';b.setAttribute('aria-pressed',String(done));
+   });b.style.cssText='min-height:44px;max-width:120px;white-space:normal;padding:4px';fsSetPressed(b,done);
   }
  }
  function list(selected=''){const data=read();picker.replaceChildren();const opt=make('option','Choose a saved map',picker);opt.value='';for(const p of data?.maps||[]){const v=fsCtRouteProgressView(p),o=make('option',p.map+(v?' | '+v.remaining+' remaining':''),picker);o.value=p.map;}picker.value=selected;paintProgress(data);return data;}
@@ -153,7 +153,7 @@ function renderChristmasSavedRoutes(parent,active,member,year){
  picker.onchange=()=>{load();paintProgress(read());};progressFilter.onchange=()=>{if(current())paintProgress(read());};card.addEventListener('toggle',()=>{if(card.open&&current())list(picker.value)});
  for(const input of [map,targets,from,axis])input.addEventListener('input',invalidate);
  confirm.addEventListener('change',()=>result.replaceChildren());
- button('Save map checkpoints',card,e=>{
+ fsTouchButton('Save map checkpoints',card,e=>{
   if(!e.isTrusted||!current())return;
   const data=read(),name=fsCtRouteName(map.value);
   if(!data||!name){note.textContent='Check map name or saved data.';return;}
@@ -164,14 +164,14 @@ function renderChristmasSavedRoutes(parent,active,member,year){
   if(old&&!window.confirm('Replace saved checkpoints for '+old.map+'?'))return;
   if(!current()||JSON.stringify(read())!==before){note.textContent='Saved routes changed. Reload and retry.';return;}
   try{localStorage.setItem(key,JSON.stringify(next));list(name);invalidate();note.textContent='Manual checkpoints saved locally.';}catch{note.textContent='Unable to save map checkpoints.';}
- }).style.minHeight='44px';
- button('Remove selected map',card,e=>{
+ });
+ fsTouchButton('Remove selected map',card,e=>{
   if(!e.isTrusted||!current()||!picker.value)return;
   const data=read(),name=picker.value;if(!data||!data.maps.some(p=>p.map===name)||!window.confirm('Remove saved checkpoints for '+name+'?'))return;
   if(!current()||JSON.stringify(read())!==JSON.stringify(data))return;
   try{localStorage.setItem(key,JSON.stringify({year,maps:data.maps.filter(p=>p.map!==name)}));list();load();note.textContent='Saved map removed.';}catch{note.textContent='Unable to remove map.';}
- }).style.minHeight='44px';
- button('Plan manual checkpoint order',card,e=>{
+ });
+ fsTouchButton('Plan manual checkpoint order',card,e=>{
   if(!e.isTrusted||!current())return;
   result.replaceChildren();const name=fsCtRouteName(map.value),plan=name?fsCtRoutePlans({year,maps:[{map:name,axis:axis.value,targets:targets.value}]},year)?.maps[0]:null;
   const stored=plan&&read()?.maps.find(p=>p.map.toLowerCase()===plan.map.toLowerCase()&&p.axis===plan.axis&&p.targets===plan.targets);
@@ -184,7 +184,7 @@ function renderChristmasSavedRoutes(parent,active,member,year){
    const line=make('div',null,result,'sx-card');make('strong',(i+1)+'. '+step.label+' | '+step.target.x+', '+step.target.y,line);
    make('small',step.direction+' | '+step.gridDistance+' grid units from previous point',line,'sx-caption');
   }
- }).style.minHeight='44px';
+ });
  list();
 }
 // END CHRISTMAS SAVED MAP ROUTES

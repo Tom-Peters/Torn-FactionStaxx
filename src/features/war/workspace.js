@@ -48,11 +48,11 @@ function renderWarWorkspace(mode,route=null){
   featureEpoch++;warReadinessView=null;warViewNodes={};content.replaceChildren();sub.replaceChildren();
   const activeNav=mode==='war'?section.id+':'+view[0]:section.id;
   const primaryNav=mode==='war'&&section.id==='contribution'?section.id+':'+section.views[0][0]:mode==='war'&&section.id==='skulls'?(view[0]==='factionTargets'&&buttons.has('skulls:factionTargets')?'skulls:factionTargets':'enemy:enemies'):activeNav;
-  for(const [id,control] of buttons){control.setAttribute('aria-pressed',String(id===primaryNav));if(id===primaryNav)control.setAttribute('aria-current','page');else control.removeAttribute('aria-current');}
-  if(moreSummary){const isMore=!buttons.has(activeNav)&&section.id!=='contribution'&&section.id!=='skulls';moreSummary.textContent=isMore?'More tools: '+view[1]:'More tools';moreSummary.setAttribute('aria-pressed',String(isMore));moreSummary.parentElement.open=false;}
+  for(const [id,control] of buttons){fsSetPressed(control,id===primaryNav);if(id===primaryNav)control.setAttribute('aria-current','page');else control.removeAttribute('aria-current');}
+  if(moreSummary){const isMore=!buttons.has(activeNav)&&section.id!=='contribution'&&section.id!=='skulls';moreSummary.textContent=isMore?'More tools: '+view[1]:'More tools';fsSetPressed(moreSummary,isMore);moreSummary.parentElement.open=false;}
   const subViews=mode!=='war'?section.views:section.id==='contribution'?section.views:section.id==='enemy'||section.id==='skulls'?[['enemies','Enemy roster','enemy'],...((sections.find(s=>s.id==='skulls')?.views||[]).map(([id,label])=>[id,label,'skulls']))]:[];
   sub.hidden=subViews.length<2;
-  for(const [id,label,dest] of subViews){const control=button(label,sub,()=>show(dest||section.id,id));control.setAttribute('aria-pressed',String(id===view[0]));if(id===view[0])control.setAttribute('aria-current','page');}
+  for(const [id,label,dest] of subViews){const control=button(label,sub,()=>show(dest||section.id,id));fsSetPressed(control,id===view[0]);if(id===view[0])control.setAttribute('aria-current','page');}
   const n=warViewNodes;
   if(view[0]==='medical'&&medicalAllowed){
    const player=verified.id,warId=verified.war.warId,epoch=featureEpoch,auth=session.token;
@@ -64,7 +64,7 @@ function renderWarWorkspace(mode,route=null){
    content.insertBefore(card,content.firstElementChild);
    const heading=fsHeadingRow(card,mode==='war'?'Energy and cooldown':'Your readiness','h3','sx-row fs-war-readiness-heading');
    const resourceAllowed=verified.permissions.includes('personal');
-   if(resourceAllowed){n.resourceRefresh=button('Refresh',heading,()=>refreshWarResources(true));n.resourceRefresh.setAttribute('aria-label','Refresh personal energy and cooldown');}
+   if(resourceAllowed){n.resourceRefresh=fsActionButton(heading,'Refresh',()=>refreshWarResources(true),{ariaLabel:'Refresh personal energy and cooldown'});}
    const grid=make('div',null,card,'sx-grid');
    const value=label=>fsMetricCard(grid,label,'\u2014',{labelTag:'span'}).value;
    n.countdown=value(mode==='war'?'War status':'War starts');n.energy=value('Current energy');n.drug=value('Drug cooldown');n.remaining=value('Energy remaining to target');

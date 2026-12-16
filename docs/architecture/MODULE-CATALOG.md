@@ -192,3 +192,7 @@ The development-only compact builder now substitutes repeated literal CSS tokens
 ### Reusable status notices and evidence indicators (v0.7.183 candidate)
 
 51 live-region notice constructions, 14 text/class updates and 9 inline evidence/status indicators across 36 feature source regions now reuse the shared workspace status source. Retained DOM node identity, heading/tag/class distinctions, explicitly polite live attributes only where present previously, caller-selected tone, text and status decisions; no changes to CSS, permission gates, refresh, transport or gameplay. Existing isolated Casino/settings and legacy controls retain their contracts. Inventory remains 337 regions. Deterministic installer 1,767,430 bytes, 1,834 bytes smaller than v0.7.182. Physical Torn PDA validation remains pending.
+
+### Reusable action buttons and pressed states (v0.7.184 candidate)
+
+43 existing 44px minimum-height button creations, 50 existing pressed-state updates and five labelled/icon actions (including the shared status retry) use the central workspace control helpers. The existing button factory, exact style and attribute values, original handlers, event/trust checks, permissions, disabled state, icon ordering and caller-owned selection remain intact. No CSS, data, API, navigation or gameplay changes; native Torn controls and baseline-isolated toolbar/section-error controls left unchanged. Ownership remains 337 regions. Deterministic installer 1,765,760 bytes, 1,670 bytes smaller than v0.7.183. Physical Torn PDA acceptance pending.

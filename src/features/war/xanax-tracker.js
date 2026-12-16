@@ -77,7 +77,7 @@ function renderFactionXanax(parent,valid=()=>true){
   const shown=members.filter(m=>!q||String(m.name).toLowerCase().includes(q)||String(m.id).includes(q)).sort((a,b)=>{
    const x=a[field]?.[chosen]?.value,y=b[field]?.[chosen]?.value;return Number(!good(x))-Number(!good(y))||(good(x)&&good(y)?y-x:0)||String(a.name).localeCompare(String(b.name));
   });
-  const sortbar=make('div',null,output,'fs-xan-controls');for(const [key,label] of keys){const b=button(label,sortbar,()=>{prefs[sortKey]=key;draw()});b.setAttribute('aria-pressed',String(chosen===key));}
+  const sortbar=make('div',null,output,'fs-xan-controls');for(const [key,label] of keys){const b=button(label,sortbar,()=>{prefs[sortKey]=key;draw()});fsSetPressed(b,chosen===key);}
   const wrap=make('div',null,output,'fs-xan-scroll');wrap.setAttribute('role','region');wrap.setAttribute('aria-label',funding?'Seven-day faction supply comparison':'Seven-day energy comparison');wrap.tabIndex=0;
   const table=make('table',null,wrap,'fs-xan-table'),header=make('tr',null,make('thead',null,table));
   for(const label of ['Member',...keys.map(k=>k[1])]){const th=make('th',label,header);th.scope='col';}
@@ -104,7 +104,7 @@ function renderFactionXanax(parent,valid=()=>true){
  function draw(){
   if(!live()||!data)return;
   overview.replaceChildren();output.replaceChildren();
-  for(const [id,b] of layouts)b.setAttribute('aria-pressed',String((prefs.layout||'summary')===id));
+  for(const [id,b] of layouts)fsSetPressed(b,(prefs.layout||'summary')===id);
   const energy=detailed(prefs.layout);options.hidden=energy;filters.hidden=energy;legend.hidden=energy;for(const [,b] of periods)b.hidden=energy;
   if(energy){const funding=prefs.layout==='funding';if((funding?data.fundingDays:data.energyDays)===7)drawEnergy(funding);else emptyState(output,funding?'Faction supply comparison unavailable':'Energy comparison unavailable','Refresh after CoreStaxx has updated.');return;}
   const members=data.members,today=members.filter(m=>good(m.today)),prev=members.filter(m=>good(yesterday(m))),known=members.reduce((n,m)=>n+(m.knownDays||0),0);
@@ -124,7 +124,7 @@ function renderFactionXanax(parent,valid=()=>true){
    make('p','All faction members; no reading is not zero use. Today is incomplete. Leave and phase-specific targets are assessed separately.',output,'sx-caption');
   }
   const matches=(m,id)=>id==='all'||id==='missing'&&!good(m.today)||id==='below'&&good(yesterday(m))&&yesterday(m)<2||id==='zero'&&yesterday(m)===0||id==='review'&&m.performance?.review===true&&!m.todayAbsent||id==='leave'&&m.todayAbsent===true;
-  for(const [id,label,b] of filterButtons){b.setAttribute('aria-pressed',String(prefs.filter===id));b.textContent=label+' ('+members.filter(m=>matches(m,id)).length+')';}
+  for(const [id,label,b] of filterButtons){fsSetPressed(b,prefs.filter===id);b.textContent=label+' ('+members.filter(m=>matches(m,id)).length+')';}
   const key=m=>prefs.sort==='today'?m.today:prefs.sort==='yesterday'?yesterday(m):m.average,q=prefs.query.trim().toLowerCase();
   const shown=members.filter(m=>(!q||String(m.name).toLowerCase().includes(q)||String(m.id).includes(q))&&matches(m,prefs.filter)).sort((a,b)=>{
    const x=key(a),y=key(b);return (prefs.sort==='name'?0:Number(!Number.isFinite(x))-Number(!Number.isFinite(y))||(Number.isFinite(x)&&Number.isFinite(y)?(prefs.sort==='highest'?y-x:x-y):0))||String(a.name).localeCompare(String(b.name));
@@ -165,8 +165,8 @@ function renderFactionXanax(parent,valid=()=>true){
  search.addEventListener('input',()=>{prefs.query=search.value;draw()});sort.onchange=()=>{prefs.sort=sort.value;draw()};
  async function load(){
   if(!live())return;const token=++serial,energy=detailed(prefs.layout),days=energy?7:prefs.days;refresh.disabled=true;
-  for(const [id,b] of layouts)b.setAttribute('aria-pressed',String((prefs.layout||'summary')===id));options.hidden=energy;filters.hidden=energy;legend.hidden=energy;for(const [,b] of periods)b.hidden=energy;
-  for(const [d,b] of periods)b.setAttribute('aria-pressed',String(d===days));
+  for(const [id,b] of layouts)fsSetPressed(b,(prefs.layout||'summary')===id);options.hidden=energy;filters.hidden=energy;legend.hidden=energy;for(const [,b] of periods)b.hidden=energy;
+  for(const [d,b] of periods)fsSetPressed(b,d===days);
   meta.textContent='Reading '+days+' completed TCT days...';
   try{const result=await v3('roster?xanax='+days+(energy?'&energy=1':''),'GET',auth);if(!live()||token!==serial)return;if(!Array.isArray(result?.members)||result.days!==days||!Number.isFinite(result.day))throw Error('Invalid tracker response');data=result;meta.textContent='Report read '+stamp(result.asOf)+' \u00b7 public readings may lag';draw();}
   catch(e){if(live()&&token===serial){meta.textContent=data?'Refresh failed \u00b7 showing previous report ('+data.days+'d)':'Xanax tracker unavailable; refresh to retry.';if(!data){output.replaceChildren();emptyState(output,'No verified data','Check connection and CoreStaxx deployment.');}}}

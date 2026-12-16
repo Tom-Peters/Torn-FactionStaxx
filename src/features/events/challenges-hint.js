@@ -52,7 +52,7 @@ function renderChristmasFactionChallenge(parent,member,context,fresh,show){
  if(challenge.live){
   make('strong',challenge.progress+' / '+challenge.target+(challenge.complete?' | Completed':''),card,challenge.complete?'sx-good':'');
   const p=make('progress',null,card);p.max=challenge.target;p.value=Math.min(challenge.progress,challenge.target);p.setAttribute('aria-label','Personal practice challenge progress');p.style.cssText='width:100%;accent-color:#4ade80';
-  button(challenge.view==='tools'?'Open chest tools':'Open daily rewards & journal',card,()=>{if(fresh())show(challenge.view)}).style.minHeight='44px';
+  fsTouchButton(challenge.view==='tools'?'Open chest tools':'Open daily rewards & journal',card,()=>{if(fresh())show(challenge.view)});
  }else make('p','Challenges begin only when the general event is confirmed open. Check your individual access in Torn.',card,'sx-caption');
  make('p','Same daily challenge for all members (TCT). Your progress is local practice, not verified faction standings, and earns no prizes.',card,'sx-caption');
 
@@ -68,7 +68,7 @@ function renderChristmasFactionChallenge(parent,member,context,fresh,show){
    make('span',label,line,d.complete?'sx-good':'sx-caption').style.textAlign='right';
   }
  }
- if(allowedFeature('competitions'))button('Christmas competitions & readiness',card,()=>{if(fresh()&&!warWorkspaceActive()&&allowedFeature('competitions')){fsViewState('competition-tab',()=>({tab:'overview',id:null})).tab='christmas';void selectFeature('competitions',true)}}).style.minHeight='44px';
+ if(allowedFeature('competitions'))fsTouchButton('Christmas competitions & readiness',card,()=>{if(fresh()&&!warWorkspaceActive()&&allowedFeature('competitions')){fsViewState('competition-tab',()=>({tab:'overview',id:null})).tab='christmas';void selectFeature('competitions',true)}});
 }
 // END CHRISTMAS DAILY FACTION CHALLENGES
 // BEGIN CHRISTMAS DASHBOARD HINT

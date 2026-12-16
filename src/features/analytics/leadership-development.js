@@ -25,12 +25,12 @@ function renderCircleDevelopment(parent,data,fresh){
  const matches=m=>growthReviewMatches(m,models.get(m.id),circleReviewMode);
  function draw(){
   if(!fresh())return;searchUI.update();
-  for(const [key,b] of tabs)b.setAttribute('aria-pressed',String(key===circleReviewMode));for(const b of parent.querySelectorAll('button[data-review-mode]'))b.setAttribute('aria-pressed',String(b.dataset.reviewMode===circleReviewMode));
+  for(const [key,b] of tabs)fsSetPressed(b,key===circleReviewMode);for(const b of parent.querySelectorAll('button[data-review-mode]'))fsSetPressed(b,b.dataset.reviewMode===circleReviewMode);
   const q=search.value.trim().toLowerCase();
   const shown=members.filter(m=>matches(m)&&(!q||m.name.toLowerCase().includes(q)||String(m.id).includes(q)));
   shown.sort((a,b)=>compareGrowthReview(a,b,sort.value,circleReviewReverse,models));
-  for(const [key,b] of layouts)b.setAttribute('aria-pressed',String(key===circleReviewLayout));
-  direction.setAttribute('aria-pressed',String(circleReviewReverse));direction.textContent=circleReviewReverse?'Reversed sort':'Default sort';
+  for(const [key,b] of layouts)fsSetPressed(b,key===circleReviewLayout);
+  fsSetPressed(direction,circleReviewReverse);direction.textContent=circleReviewReverse?'Reversed sort':'Default sort';
   reset.disabled=!q&&circleReviewMode==='all'&&sort.value==='attention'&&!circleReviewReverse;
   options.querySelector('summary').textContent='Filters & display / '+(choices.find(([key])=>key===circleReviewMode)?.[1]||'Everyone');
   count.textContent=shown.length+' / '+members.length+' members match';fsCaptureRows(results,expanded);results.replaceChildren();prefs.limit=limit;

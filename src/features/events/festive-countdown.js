@@ -87,7 +87,7 @@ function renderChristmasAdvent(parent,year,fresh,show){
    const link=make('a',view==='guide'?'Christmas Town guide':'Check Torn calendar',actions);
    link.href=view==='guide'?'https://wiki.torn.com/wiki/Christmas_Town':'https://wiki.torn.com/wiki/Calendar';link.target='_blank';link.rel='noopener noreferrer';
   }else button('Open '+({collection:'collection',goals:'goals',tools:'tools',rewards:'daily rewards'}[view]),actions,()=>{if(fresh())show(view)});
-  doors.forEach((b,i)=>b.setAttribute('aria-pressed',String(i+1===day)));
+  doors.forEach((b,i)=>fsSetPressed(b,i+1===day));
  }
  for(let day=1;day<=25;day++){
   const b=button(String(day),grid,()=>pick(day));b.disabled=day>today;b.setAttribute('aria-label','December '+day+(day>today?' - locked':''));
@@ -139,12 +139,12 @@ function renderChristmasDailyGuide(parent,m,context,fresh,show,member,year,openP
  const openLink=(label,url,host=card)=>{const a=make('a',label,host);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a};
  if(!active){
   make('p','Until the event is confirmed open, prepare your collection and plan your route. Historical locations may change.',card,'sx-caption');
-  const prep=fsHeadingRow(card,m.prep.done+'/'+m.prep.total+' preparation tasks');button('Checklist',prep,()=>{if(fresh())openPrep()}).style.minHeight='44px';
+  const prep=fsHeadingRow(card,m.prep.done+'/'+m.prep.total+' preparation tasks');fsTouchButton('Checklist',prep,()=>{if(fresh())openPrep()});
   for(const [name,detail,view] of [
    ['Missing snow globe',m.globes.next?m.globes.next.map:'All tracked historical globes recorded','collection'],
    ['Speed upgrades',m.ornaments.next?m.ornaments.next.name+' | '+m.ornaments.next.cost+' Bucks':'All tracked speed upgrades recorded','collection'],
    ['Personal goals','Plan your time and collection targets','goals']
-  ]){const row=make('div',null,card,'fs-ct-route-line'),copy=make('div',null,row);make('strong',name,copy);make('div',detail,copy,'sx-caption');button('Open',row,()=>{if(fresh())show(view)}).style.minHeight='44px'}
+  ]){const row=make('div',null,card,'fs-ct-route-line'),copy=make('div',null,row);make('strong',name,copy);make('div',detail,copy,'sx-caption');fsTouchButton('Open',row,()=>{if(fresh())show(view)})}
   openLink('Check the official Torn calendar','https://wiki.torn.com/wiki/Calendar');
  }else{
   const dailyKey='factionstaxx-christmas-sessions-v1:'+member+':'+year+':daily';
@@ -178,13 +178,13 @@ function renderChristmasDailyGuide(parent,m,context,fresh,show,member,year,openP
     const minus=button('\u2212',controls,()=>change(key,-1)),plus=button('+',controls,()=>change(key,1));
     minus.setAttribute('aria-label','Remove recorded coupon');plus.setAttribute('aria-label','Add recorded coupon');minus.disabled=m.rewards.coupons===0;plus.disabled=m.rewards.coupons===5;minus.style.minHeight=plus.style.minHeight='44px';
    }else{
-    const done=m.rewards[key],b=button(done?'Done \u2713':'Mark done',controls,()=>change(key));b.setAttribute('aria-pressed',String(done));b.setAttribute('aria-label',name+(done?' \u2014 undo completion':' \u2014 mark complete'));b.style.cssText='min-height:44px;white-space:normal;'+(done?'border-color:#4ade80;background:#193e36;':'');
+    const done=m.rewards[key],b=button(done?'Done \u2713':'Mark done',controls,()=>change(key));fsSetPressed(b,done);b.setAttribute('aria-label',name+(done?' \u2014 undo completion':' \u2014 mark complete'));b.style.cssText='min-height:44px;white-space:normal;'+(done?'border-color:#4ade80;background:#193e36;':'');
    }
   }
   openLink('Open Christmas Town','https://www.torn.com/christmas_town.php');
   const extra=make('div',null,card,'sx-grid');
-  button('Log completed loot session',extra,()=>{if(fresh())logSession()}).style.minHeight='44px';
-  button('Review collection & upgrades',extra,()=>{if(fresh())show('collection')}).style.minHeight='44px';
+  fsTouchButton('Log completed loot session',extra,()=>{if(fresh())logSession()});
+  fsTouchButton('Review collection & upgrades',extra,()=>{if(fresh())show('collection')});
  }
  const route=make('details',null,card);route.open=true;
  make('summary',active?'Your remaining route':'Your personal preparation plan',route).style.cssText='cursor:pointer;font-weight:600;min-height:36px';
@@ -196,7 +196,7 @@ function renderChristmasDailyGuide(parent,m,context,fresh,show,member,year,openP
   const line=make('div',null,route,'fs-ct-route-line'),copy=make('div',null,line);
   make('strong',(i+1)+'. '+step.label,copy);make('div',step.detail,copy,'sx-caption');
   if(step.url)openLink('Historical guide',step.url,copy);
-  button(step.view==='journal'?'Log':step.view==='prep'?'Checklist':'Open',line,()=>{if(!fresh())return;if(step.view==='journal')logSession();else if(step.view==='prep')openPrep();else show(step.view)}).style.minHeight='44px';
+  fsTouchButton(step.view==='journal'?'Log':step.view==='prep'?'Checklist':'Open',line,()=>{if(!fresh())return;if(step.view==='journal')logSession();else if(step.view==='prep')openPrep();else show(step.view)});
  }
  const locations=make('details',null,card);make('summary','Historical official-map locations',locations);
  make('p','Suggested visiting order, not a verified walkable route. Coordinates may change in 2026.',locations,'sx-caption');

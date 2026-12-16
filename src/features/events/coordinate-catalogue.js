@@ -145,7 +145,7 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
      try{localStorage.setItem(key,JSON.stringify(next));invalidate();draw();note.textContent='Personal review saved locally; source remains unverified.';}catch{note.textContent='Unable to save review.';}
     });b.style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';b.disabled=!canReview();
    }
-   const add=button('Add checked point to saved route',line,e=>{
+   const add=fsTouchButton('Add checked point to saved route',line,e=>{
     if(!e.isTrusted||!canReview())return;
     const before=read(),stored=before?.locations.find(x=>fsCtCatalogueIdentity(x)===fsCtCatalogueIdentity(row)),routes=readRoutes();
     if(!stored||JSON.stringify(stored)!==JSON.stringify(row))return;
@@ -154,16 +154,16 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
     if(!window.confirm('Add this personally checked reference to '+row.map+' saved checkpoints?'))return;
     if(!canReview()||JSON.stringify(read())!==JSON.stringify(before)||JSON.stringify(readRoutes())!==JSON.stringify(routes)||!fsCtCatalogueAddRoute(routes,stored,year,Date.now()))return;
     try{localStorage.setItem(routeKey,JSON.stringify(next));note.textContent='Checkpoint added. Reopen the saved route planner to review it.';}catch{note.textContent='Unable to add checkpoint.';}
-   });add.style.minHeight='44px';add.disabled=!canReview()||state!=='checked';
+   });add.disabled=!canReview()||state!=='checked';
   }
-  if(view.rows.length>limit)button('Show more references',saved,()=>{if(current()){limit=Math.min(200,limit+30);draw();}}).style.minHeight='44px';
+  if(view.rows.length>limit)fsTouchButton('Show more references',saved,()=>{if(current()){limit=Math.min(200,limit+30);draw();}});
  }
- button('Show JSON template',card,e=>{
+ fsTouchButton('Show JSON template',card,e=>{
   if(!e.isTrusted||!current())return;
   input.value=JSON.stringify({version:1,year,locations:[{map:'Example map',name:'Example checkpoint',category:'landmark',x:0,y:0,axis:'down',source:'Replace with source attribution',observed:year+'-12-19'}]},null,2);
   invalidate();note.textContent='Example only. Replace every example value with observed data before importing.';
- }).style.minHeight='44px';
- button('Preview import',card,e=>{
+ });
+ fsTouchButton('Preview import',card,e=>{
   if(!e.isTrusted||!current())return;
   invalidate();const now=Date.now(),before=read(),incoming=fsCtCatalogueParse(input.value,year,now),plan=fsCtCatalogueMerge(before,incoming,year,now);
   if(!plan){note.textContent='Invalid catalogue, wrong season, duplicate map/location, future observation, invalid coordinates or limit exceeded.';return;}
@@ -176,15 +176,15 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
   }
   if(plan.added.length+plan.conflicts.length>30)make('small','Preview shows first 30 new/conflicting references.',preview,'sx-caption');
   apply.disabled=!plan.added.length;
- }).style.minHeight='44px';
- const apply=button('Save new unverified references',card,e=>{
+ });
+ const apply=fsTouchButton('Save new unverified references',card,e=>{
   if(!e.isTrusted||!current()||!pending||pending.text!==input.value)return;
   const now=Date.now(),before=read(),incoming=fsCtCatalogueParse(input.value,year,now);
   if(JSON.stringify(before)!==pending.before){invalidate();note.textContent='Saved references changed. Preview again.';return;}
   const plan=fsCtCatalogueMerge(before,incoming,year,now);
   if(!plan||!plan.added.length)return;
   try{localStorage.setItem(key,JSON.stringify(plan.merged));invalidate();draw();note.textContent=plan.added.length+' unverified references saved. Existing references preserved.';}catch{note.textContent='Unable to save catalogue.';}
- });apply.style.minHeight='44px';apply.disabled=true;
+ });apply.disabled=true;
  input.addEventListener('input',invalidate);const refilter=()=>{if(current()){limit=30;draw();}};search.oninput=refilter;filter.onchange=refilter;card.addEventListener('toggle',()=>{if(current()&&card.open){invalidate();draw();}});draw();
 }
 // END CHRISTMAS COORDINATE CATALOGUE
