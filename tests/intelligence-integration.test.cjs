@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 test('Hub projection contains only fixed action categories and expires',()=>{
  const code=src.slice(src.indexOf('function publishFactionActions(){'),src.indexOf('function updateBriefingNotice(){'));
  const attrs={},root={getAttribute:k=>attrs[k],setAttribute:(k,v)=>attrs[k]=v};

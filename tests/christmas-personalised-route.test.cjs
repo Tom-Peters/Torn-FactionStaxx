@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const f=new Function(src.split('// BEGIN CHRISTMAS PERSONALISED ROUTE')[1].split('// END CHRISTMAS PERSONALISED ROUTE')[0]+'return fsChristmasPersonalRoute')();
 const fixture=()=>({rewards:{present:true,coupons:3,wheel:false,santa:true},prep:{done:2,total:4},globes:{next:{id:'a'},rows:[{id:'a',name:'Tree',map:'Map A'},{id:'b',name:'Ship',map:'Map B'},{id:'c',name:'Owned',owned:true},{id:'d',name:'Unavailable',reportedUnavailable:true}]},ornaments:{next:{name:'Upgrade',cost:10},spendable:15,gap:0}});
 test('only unfinished rewards are recommended; resume bookmarked missing globe',()=>{const rows=f('active',fixture(),{b:{checkpoint:'Gate'},c:{inProgress:true},d:{inProgress:true}});assert.deepEqual(rows.map(x=>x.id),['coupons','wheel','speed','globe','journal']);assert.match(rows[3].detail,/Gate/);assert.match(rows[0].detail,/2 left/);});

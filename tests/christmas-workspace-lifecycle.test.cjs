@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 test('overview distinguishes unconfirmed opening and finished event from active rewards',()=>{
  assert.ok(src.includes("if(['active','ending'].includes(context.phase))"));
  assert.ok(src.includes("context.phase==='awaiting-confirmation'?'Opening not confirmed'"));

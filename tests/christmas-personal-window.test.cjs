@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const block=src.split('// BEGIN CHRISTMAS PERSONAL WINDOW')[1].split('// END CHRISTMAS PERSONAL WINDOW')[0];
 const f=new Function(block+'return {fsChristmasPersonalWindow,fsChristmasPersonalStatus}')();
 const base={year:2026,start:'2026-12-19T14:15',end:'2026-12-31T14:15'};

@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const block=src.split('// BEGIN CHRISTMAS QUICK PRIORITIES')[1].split('// END CHRISTMAS QUICK PRIORITIES')[0];
 const priorities=new Function(block+'return fsChristmasQuickPriorities')();
 const m={prep:{done:1,total:4},globes:{next:{map:'Example map'}},ornaments:{next:{name:'Skis',cost:85},bucks:null},rewards:{coupons:2,santa:true,wheel:false,present:false}};

@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const extract=(name)=>src.slice(src.indexOf('// BEGIN CHRISTMAS '+name),src.indexOf('// END CHRISTMAS '+name));
 const readiness=new Function(extract('RADAR FILTERS')+extract('GAME PREFERENCES')+extract('READINESS')+'\nreturn fsCtReadiness;')();
 test('readiness distinguishes event dates, war pause and access from actual compatibility',()=>{

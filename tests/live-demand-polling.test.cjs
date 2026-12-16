@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const helpers=new Function(src.slice(src.indexOf('function fsLiveLaneAge('),src.indexOf('async function fsPollOfficialWar('))+'return {fsLiveLaneInterval,fsRetainPendingLive,fsLiveObservationFresh}')();
 const now=1797173400000,w={warId:7,opponentId:8};
 const item=(value,age=1000,shared=true)=>({value,observedAt:now-age,shared});

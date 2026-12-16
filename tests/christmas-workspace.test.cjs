@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const code=src.slice(src.indexOf('const fsChristmasViews='),src.indexOf('function fsChristmasOverviewData('));
 const pick=new Function(code+'return fsChristmasWorkspaceView')();
 test('four compact seasonal destinations and safe fallback',()=>{

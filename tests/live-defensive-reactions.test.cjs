@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const part=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert.ok(i>=0&&j>i);return src.slice(i,j);};
 const code=part('function effectiveWarOrder(',' const adviceLabel=');
 const setup=(rows=[],official=null,verified=true,local=null)=>new Function('document','location','identity','adviceContext','fsLiveValue','fsCombatPlayerId','fsLocalWarDecision',code+'return {state:fsOwnAvailabilityState,availability:fsOwnWarAvailability,base:fsWarBaseDecision,repeated:fsLocalRepeatedThreat,hold:fsLocalDefensiveHold,shared:fsSharedWarDecision}')({querySelectorAll:()=>rows},{pathname:'/factions.php',hash:'#/war'},{id:7},()=>verified?'session':null,()=>official?new Map([[7,official]]):null,()=>null,local);

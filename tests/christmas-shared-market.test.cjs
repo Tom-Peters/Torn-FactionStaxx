@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const now=1797173400000,raw={version:1,source:'Torn market value',status:'fresh',observedAt:now-1000,items:[{id:206,name:'Xanax',price:800000}],missing:[]};
 const code=src.slice(src.indexOf('function fsChristmasSharedPrices('),src.indexOf('function renderChristmasLootValuation('));
 const make=(worker,direct)=>new Function('v3','fsReadTornUrl','fsChristmasMarketCatalog','Date','validId',`let session={token:'fixture'},featureCacheRevision=0;const fsDashboardReadScope=auth=>auth?'scope':'';`+code+'return {load:fsChristmasLoadPrices,change:()=>{featureCacheRevision++;},project:fsChristmasSharedPrices}')(worker,direct,r=>Object.values(r.items),{now:()=>now},n=>Number.isSafeInteger(n)&&n>0);

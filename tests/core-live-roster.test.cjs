@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const select=new Function(src.slice(src.indexOf('function fsCoreLiveRosterSide('),src.indexOf('async function fsReadCoreLiveRosters('))+'return fsCoreLiveRosterSide')();
 const now=1797173400000,friendly={timestamp:now-1000,members:[{id:1}]},enemy={timestamp:now-10000,members:[{id:3}]};
 const data={status:'fresh',warId:2,opponentId:3,friendly,enemy};

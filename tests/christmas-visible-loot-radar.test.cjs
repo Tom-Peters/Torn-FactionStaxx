@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const start=src.indexOf('// BEGIN CHRISTMAS VISIBLE LOOT RADAR'),end=src.indexOf('// END CHRISTMAS VISIBLE LOOT RADAR');
 assert.ok(start>=0&&end>start);
 const radar=new Function(src.slice(start,end)+'\nreturn {kind:fsChristmasVisibleLootKind,allowed:fsChristmasRadarAllowed,point:fsChristmasRadarPoint,npc:fsChristmasRadarNpcKind,region:fsChristmasRadarRegion};')();

@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const a=src.indexOf('function syncChristmasManualOverlay()'),b=src.indexOf('// BEGIN CHRISTMAS SESSION ANALYTICS',a);
 assert.ok(a>=0&&b>a);
 const ui=src.slice(a,b);
