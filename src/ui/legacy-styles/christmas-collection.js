@@ -1,0 +1,20 @@
+fsUiTypography.textContent+=`/* Collection progress and personal targets: presentation only. */
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison){min-width:0;box-sizing:border-box;border-radius:9px!important;padding:8px!important}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(button,select,input:not([type=checkbox])){min-height:44px;min-width:0;box-sizing:border-box}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) button{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(.sx-row,.fs-ct-map-summary){min-width:0;flex-wrap:wrap;gap:5px!important;overflow-wrap:anywhere}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(.sx-number,.fs-ct-globe-total){font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.35}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) progress{min-height:9px;max-width:100%}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) summary{font-weight:700;min-height:44px;align-content:center;line-height:1.35}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(.fs-ct-collection-metrics,.fs-ct-budget-plan .sx-grid,.fs-ct-collection-roadmap .sx-grid){grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr))!important;gap:6px!important}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .sx-grid>.sx-card{min-width:0;padding:8px!important;margin:0!important;border-radius:8px!important;overflow-wrap:anywhere}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-collection-roadmap{padding:8px!important;border-radius:9px!important;min-width:0}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-globe-resume:not(:empty){border:1px solid #36584c;border-radius:8px;padding:6px}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-globe-resume>.sx-row>div{flex:1;min-width:0}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-map-summary>span{min-width:0;overflow-wrap:anywhere}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) .fs-ct-map-state{font-weight:650;line-height:1.35}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) label:has(>input[type=checkbox]){min-height:44px;align-content:center}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) label>input[type=checkbox]{width:20px;height:20px;vertical-align:middle;accent-color:#4ade80}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) button[data-ornament-id]{border-radius:7px!important}
+#factionstaxx-root :is(.fs-seasonal-globes,.fs-seasonal-ornaments,.fs-ct-personal-goals,.fs-ct-season-review,.fs-ct-season-comparison) :is(button,input,select,summary,a):focus-visible{outline:2px solid #86efac;outline-offset:1px}
+`;

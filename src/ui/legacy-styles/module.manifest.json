@@ -21,7 +21,19 @@
     "src/ui/legacy-styles/member-workspace.js",
     "src/ui/legacy-styles/member-detail.js",
     "src/ui/legacy-styles/member-polish.js",
-    "src/ui/legacy-styles/profile-intel.js"
+    "src/ui/legacy-styles/profile-intel.js",
+    "src/ui/legacy-styles/native-combat.js",
+    "src/ui/legacy-styles/native-compact-overrides.js",
+    "src/ui/legacy-styles/workspace-skin.js",
+    "src/ui/legacy-styles/workspace-typography.js",
+    "src/ui/legacy-styles/workspace-feature-polish.js",
+    "src/ui/legacy-styles/workspace-final-polish.js",
+    "src/ui/legacy-styles/christmas-command-centre.js",
+    "src/ui/legacy-styles/christmas-manual-helper.js",
+    "src/ui/legacy-styles/christmas-manual-tools.js",
+    "src/ui/legacy-styles/christmas-radar.js",
+    "src/ui/legacy-styles/christmas-journal.js",
+    "src/ui/legacy-styles/christmas-collection.js"
   ],
   "required": [],
   "optional": []

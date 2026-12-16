@@ -110,3 +110,24 @@ Source-only extraction in original lexical positions; existing behavior, authori
 - `finish-forecast-native.js`: Existing native score/finish observations and forecasts.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## Remaining native combat and presentation source ownership (v0.7.173)
+
+- `country-model.js`: Country and travel-place classification.
+- `native-impact-state.js`: Scoped member contribution projection.
+- `operational-feed.js`: Shared operational envelope and contribution reads.
+- `native-contribution.js`: Native member combat metrics.
+- `native-template.js`: War template and manual audit mode.
+- `pan-audit-evidence.js`: Existing attack evidence and scoped audit cache.
+- `pan-audit-summary.js`: Shared audit summaries and evidence partition.
+- `pan-audit-poll.js`: Existing bounded audit read cadence.
+- `native-friendly-header.js`: Friendly contribution sorting and roster summary.
+- `native-combat-model.js`: Scoped combat state, score, archive and energy presentation.
+- `native-combat-poll.js`: Existing native combat feed reads.
+- `native-member-feed.js`: Member-safe roster feed and observation.
+- `native-enemy-intel.js`: Permission-scoped enemy observations and arrival windows.
+- `native-reservations.js`: Already projected claim and protected target display.
+- `native-pulse.js`: Observed pulse counts and enemy summary.
+- `native-country-groups.js`: Flight countdowns, country grouping and heading updates.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

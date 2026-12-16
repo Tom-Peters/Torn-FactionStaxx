@@ -17,3 +17,20 @@ These files preserve complete existing JavaScript style assignments, including C
 - `profile-intel.js`: Existing profile intelligence presentation.
 
 Edit source files, run `node development/sync-feature-sources.cjs --write`, then `node development/compact-installer/release-compact.cjs --write`. Require source parity, the existing design-system sync gate and exact-head regression/browser checks before publication. The original stylesheet cascade is preserved exactly.
+
+## Remaining native combat and presentation source ownership (v0.7.173)
+
+- `native-combat.js`: Native roster, status bar and badge styles.
+- `native-compact-overrides.js`: Final native compact overrides.
+- `workspace-skin.js`: Existing workspace skin and adaptive navigation.
+- `workspace-typography.js`: Existing typography, controls and layout.
+- `workspace-feature-polish.js`: Existing feature presentation and polish.
+- `workspace-final-polish.js`: Final workspace polish and legacy bubble cleanup.
+- `christmas-command-centre.js`: Christmas command centre and companion styles.
+- `christmas-manual-helper.js`: Manual Christmas helper styles.
+- `christmas-manual-tools.js`: Chest, map and key tool styles.
+- `christmas-radar.js`: Existing manual radar presentation.
+- `christmas-journal.js`: Personal journal and ledger presentation.
+- `christmas-collection.js`: Collection and target presentation.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

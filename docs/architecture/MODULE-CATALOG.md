@@ -134,3 +134,7 @@ design-system source remains untouched. Inventory: 22 groups / 225 regions.
 ## Native combat and telemetry source ownership (v0.7.172 candidate)
 
 26 canonical regions (1441 existing lines) extend combat, war, navigation and shell with FFScouter estimates and badge layout, native and shared telemetry, read-only observation models, display-only caches and resume, chain/hospital clocks, and finish forecasts. Existing original text, execution position, permissions, privacy, polling and visual behavior are unchanged. Inventory: 22 groups / 251 regions.
+
+## Remaining native combat and presentation source ownership (v0.7.173 candidate)
+
+39 canonical regions (1489 existing lines) extend combat, war and legacy presentation ownership with native roster, permission-scoped observation, personal history, display rendering, DOM observers, and existing styles. Existing original text, execution position, permissions, privacy, polling and visual behavior are unchanged. Inventory: 22 groups / 290 regions.

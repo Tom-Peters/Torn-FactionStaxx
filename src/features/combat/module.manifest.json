@@ -27,7 +27,18 @@
     "src/features/combat/ffscouter-batches.js",
     "src/features/combat/badge-geometry.js",
     "src/features/combat/badge-mount.js",
-    "src/features/combat/badge-layout.js"
+    "src/features/combat/badge-layout.js",
+    "src/features/combat/native-presence.js",
+    "src/features/combat/native-sort-state.js",
+    "src/features/combat/personal-fight-archive.js",
+    "src/features/combat/personal-fight-reads.js",
+    "src/features/combat/native-personal-display.js",
+    "src/features/combat/native-row-details.js",
+    "src/features/combat/native-render.js",
+    "src/features/combat/native-refresh-queue.js",
+    "src/features/combat/native-clocks.js",
+    "src/features/combat/native-observer.js",
+    "src/features/combat/badge-observers.js"
   ],
   "required": [],
   "optional": []
