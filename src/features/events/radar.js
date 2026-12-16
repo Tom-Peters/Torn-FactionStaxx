@@ -95,12 +95,12 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const checks=new Map();
  for(const [key,label] of fsCtRadarGroups){
   const row=make('label',null,settings);row.style.cssText='display:flex;align-items:center;gap:8px;min-height:44px';
-  const input=make('input',null,row);input.type='checkbox';make('span',label,row);checks.set(key,input);
+  const input=fsInputControl(row,'checkbox');make('span',label,row);checks.set(key,input);
   input.addEventListener('change',e=>{if(!e.isTrusted||!current()){paintSettings();return;}const latest=readPrefs();savePrefs({...latest,groups:{...latest.groups,[key]:input.checked}});});
  }
  const priorityLabel=make('label','Show first',settings,'sx-field'),priority=make('select',null,priorityLabel);
  for(const [key,label] of [['none','No priority'],...fsCtRadarGroups]){const option=make('option',label,priority);option.value=key;}
- const noticeLabel=make('label',null,settings,'sx-row'),notice=make('input',null,noticeLabel);notice.type='checkbox';make('span','Show priority notice after a manual scan',noticeLabel);
+ const noticeLabel=make('label',null,settings,'sx-row'),notice=fsInputControl(noticeLabel,'checkbox');make('span','Show priority notice after a manual scan',noticeLabel);
  const prefStatus=fsStatusNotice(settings,null);
  priority.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),priority:priority.value});else paintSettings();});
  notice.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),notice:notice.checked});else paintSettings();});

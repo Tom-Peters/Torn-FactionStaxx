@@ -31,7 +31,7 @@ function fsProfileDailyRows(days,today,range,key){
 function fsProfileContributionChart(parent,days,today,range){
  const card=make('section',null,parent,'sx-card fs-profile-contribution-chart');make('h3','Daily contribution',card);
  const options=[['gym','Gym energy','#4ade80'],['hitE','Attack energy','#f87171'],['warE','War energy','#38bdf8'],['friendlyE','Friendly attack energy','#a78bfa'],['hits','Hits','#38bdf8'],['xanax','Xanax','#a78bfa'],['refills','Refills','#38bdf8']];
- const controls=make('div',null,card,'fs-profile-chart-controls'),select=make('select',null,controls);select.setAttribute('aria-label','Contribution chart metric');for(const [key,label] of options){const o=make('option',label,select);o.value=key;}
+ const controls=make('div',null,card,'fs-profile-chart-controls'),select=fsLabeledSelect(controls,'Contribution chart metric');for(const [key,label] of options){const o=make('option',label,select);o.value=key;}
  const chart=make('div',null,card),draw=()=>{chart.replaceChildren();const [key,label,colour]=options.find(o=>o[0]===select.value)||options[0];const rows=fsProfileDailyRows(days,today,range,key),known=rows.filter(d=>Number.isFinite(d.value));const unit=['gym','hitE','warE','friendlyE'].includes(key)?' E':'',format=v=>fmt(v)+unit;
  const totals=make('div',null,chart,'sx-grid');featureCard(totals,'Captured total',known.length?format(known.reduce((n,d)=>n+d.value,0)):'Unknown');featureCard(totals,'Observed days',known.length+' / '+range);
  fsDailyLine(chart,label,rows,format,colour);};select.onchange=draw;draw();

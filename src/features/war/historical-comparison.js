@@ -1,8 +1,8 @@
 function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
  const panel=make('details',null,parent,'sx-card fs-war-comparison fs-history-report');
  make('summary','War comparison report',panel);
- const header=make('div',null,panel,'sx-row fs-history-toolbar'),range=make('select',null,header);
- range.setAttribute('aria-label','Compare wars');for(const [v,l] of [['5','Last 5 wars'],['6','Last 6 wars'],['10','Last 10 wars'],['all','All archived wars']]){const o=make('option',l,range);o.value=v;}const prefs=fsUiWarReportPrefs();range.value=prefs.range;
+ const header=make('div',null,panel,'sx-row fs-history-toolbar'),range=fsLabeledSelect(header,'Compare wars');
+ for(const [v,l] of [['5','Last 5 wars'],['6','Last 6 wars'],['10','Last 10 wars'],['all','All archived wars']]){const o=make('option',l,range);o.value=v;}const prefs=fsUiWarReportPrefs();range.value=prefs.range;
  const refresh=button('Refresh',header,()=>void load(true));if(auto){refresh.hidden=true;panel.classList.add('fs-ui-single-report');}
  const status=make('p','Open to load the completed war comparison.',panel,'sx-caption'),syncInfo=make('div',null,panel),body=make('div',null,panel);
  const id=verified.id,live=()=>fresh()&&panel.isConnected&&panel.open&&session?.token===auth&&verified?.id===id&&canViewWarReadiness(verified);
@@ -44,8 +44,8 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
   const extra=make('div',null,coverage,'sx-grid fs-ui-evidence-grid');extra.setAttribute('role','group');extra.setAttribute('aria-label','War comparison evidence');
   for(const [label,value] of [['Captured wars',ready.length+'/'+list.length],['Final scores',official.length+'/'+list.length],['Traced earned',num(sums(ready.map(w=>({v:w.trace?.earned})),'v').value)],['Traced conceded',num(sums(ready.map(w=>({v:w.trace?.conceded})),'v').value)]])fsMetricCard(extra,label,String(value),{labelTag:'small'});
   fsUiExplain(coverage,'How war scores are calculated','Official scores and attack-log values are separate. Missing values are unknown.',['Given and net use recorded attack logs.','Averages use known observations only.','Per 24h measures war duration, not online time.']);
-  const views=make('div',null,body,'fs-history-tabs');const controls=make('div',null,body,'fs-history-controls'),search=make('input',null,controls);search.type='search';search.placeholder='Search member';search.setAttribute('aria-label','Search war comparison members');search.value=query;search.style.minWidth='0';search.style.flex='1';
-  controls.setAttribute('role','group');controls.setAttribute('aria-label','War comparison filters');const order=make('select',null,controls);order.setAttribute('aria-label','Sort war comparison');
+  const views=make('div',null,body,'fs-history-tabs');const controls=make('div',null,body,'fs-history-controls'),search=fsInputControl(controls,'search');search.placeholder='Search member';search.setAttribute('aria-label','Search war comparison members');search.value=query;search.style.minWidth='0';search.style.flex='1';
+  controls.setAttribute('role','group');controls.setAttribute('aria-label','War comparison filters');const order=fsLabeledSelect(controls,'Sort war comparison');
   for(const [v,l] of [['officialScore','Official score'],['officialHits','Official attacks'],['hitsPerWar','Attacks / war'],['scorePerWar','Score / war'],['hitsPerDay','Attacks / 24h'],['scorePerDay','Score / 24h'],['zeroHits','Official zero-hit wars'],['givenPerWar','Given / known war'],['netPerWar','Net / known war'],['negativeRate','Negative wars %'],['concededRate','Conceded wars %'],['net','Captured net'],['hits','Captured attacks'],['wins','Captured wins'],['earned','Traced respect earned'],['given','Points conceded'],['negative','Negative wars'],['concededWars','Wars conceding'],['defeats','Defensive losses'],['losses','Failed attacks'],['active','Wars with attacks'],['name','Name']]){const o=make('option',l,order);o.value=v;}order.value=sortKey;
   const detail=make('div',null,body,'fs-history-detail'),results=make('div',null,body,'fs-history-results');const viewButtons=[];
   const ranked=()=>members.filter(p=>!query||p.name.toLowerCase().includes(query)||String(p.id).includes(query)).sort((a,b)=>{
@@ -73,7 +73,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
    if(view==='trends'){
     make('h3','Performance trends',results);
     fsUiExplain(results,'How trends are calculated','Last 3 wars compared with the previous 3. Six known observations required.',['Change must exceed 20% or the absolute minimum, whichever is greater.','Minimum: 2 attacks per 24h or 10 score per 24h.','The threshold must be met in the group average and at least 2 recent wars.']);
-    const bar=make('div',null,results,'sx-row'),filter=make('select',null,bar);filter.setAttribute('aria-label','Filter performance trends');
+    const bar=make('div',null,results,'sx-row'),filter=fsLabeledSelect(bar,'Filter performance trends');
     for(const [key,label] of [['all','All members'],['improving','Improving'],['declining','Declining'],['consistent','Consistent contributors'],['defence','Defence review'],['inactive','Repeated zero hits'],['unknown','Insufficient evidence']]){const o=make('option',label,filter);o.value=key;}filter.value=trendFilter;
     const counts=make('div',null,results,'sx-grid');
     const matches=(p,key)=>{const t=p.trends,g=t.flags;
@@ -135,7 +135,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
    if(!rows.length)make('p','No matching members.',results,'sx-caption');
    make('p','Tap a member for coverage and full history. Given and net are captured values; \u2014 means unknown.',results,'sx-caption');return;
    }
-   const line=fsHeadingRow(results,'Member timeline','h3');const mode=make('select',null,line);mode.setAttribute('aria-label','Timeline metric');
+   const line=fsHeadingRow(results,'Member timeline','h3');const mode=fsLabeledSelect(line,'Timeline metric');
    for(const [v,l] of [['officialScore','Official score'],['officialHits','Official attacks'],['net','Captured net'],['hits','Captured attacks'],['given','Points conceded'],['earned','Points earned']]){const o=make('option',l,mode);o.value=v;}mode.value=metric;
    const chart=make('div',null,results);
    function drawTimeline(){

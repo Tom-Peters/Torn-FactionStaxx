@@ -45,7 +45,7 @@ function renderOpponentScouting(parent,targetId){
   matrix.replaceChildren();
   if(!rows.length){emptyState(matrix,'No current roster returned','Refresh to check the current Torn roster.');return;}
   const head=make('div',null,matrix,'sx-row');
-  const sort=make('select',null,head);sort.setAttribute('aria-label','Sort opponent scouting roster');
+  const sort=fsLabeledSelect(head,'Sort opponent scouting roster');
   for(const [value,label] of [['score','Highest reported score'],['stats','Highest loaded estimate'],['name','Player name']])make('option',label,sort).value=value;
   sort.value=prefs.sort;sort.disabled=estimateBusy;sort.onchange=()=>{prefs.sort=sort.value;draw();matrix.querySelector('select')?.focus();};
   const estimateOutput=fsStatusNotice(matrix,'');

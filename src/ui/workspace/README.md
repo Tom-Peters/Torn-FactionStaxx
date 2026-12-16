@@ -57,3 +57,7 @@ No new styling, UI controls, request paths, permission changes or data inference
 ## Reusable buttons and selected-state controls (v0.7.184)
 
 `workspace-controls.js` now owns `fsTouchButton` (43 existing explicit 44px minimum-height actions), `fsSetPressed` (50 existing pressed-state updates), and `fsActionButton` (five existing labelled, icon refresh and retry actions, including the shared status card). Their callers own activation, eligibility, click handling, disabled and selected state. Existing toolbar and section-error baseline contracts, native Torn controls and selected isolated state fixtures remain unchanged. The helper only recreates prior DOM attributes/styles, without changing appearance, navigation, access, API requests or gameplay.
+
+## Reusable input and dropdown controls (v0.7.185)
+
+`filter-controls.js` provides `fsInputControl` for existing typed input initialisation and `fsLabeledSelect` for existing explicitly labelled dropdowns. Callers continue to own labels beyond the initial dropdown ARIA label, values, limits, options, switch roles, disabled state, validation, persistence, and handlers. Native Torn, settings, Casino and isolated feature fixtures retain their existing contracts. No styling, permission, transport or gameplay changes.

@@ -93,10 +93,10 @@ function renderChristmasAdvent(parent,year,fresh,show){
   const b=button(String(day),grid,()=>pick(day));b.disabled=day>today;b.setAttribute('aria-label','December '+day+(day>today?' - locked':''));
   if(day===today)b.setAttribute('aria-current','date');doors.push(b);
  }
- const label=make('label',null,card,'sx-row'),pref=make('input',null,label);pref.type='checkbox';pref.checked=fsChristmasFestiveDisabled();
+ const label=make('label',null,card,'sx-row'),pref=fsInputControl(label,'checkbox');pref.checked=fsChristmasFestiveDisabled();
  make('span','Disable festive colours on this device',label);
  pref.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-festive-off',pref.checked?'1':'0')}catch{pref.checked=fsChristmasFestiveDisabled()}syncChristmasFestive()});
- const snowLabel=make('label',null,card,'sx-row'),snow=make('input',null,snowLabel);snow.type='checkbox';snow.checked=fsChristmasSnowEnabled();
+ const snowLabel=make('label',null,card,'sx-row'),snow=fsInputControl(snowLabel,'checkbox');snow.checked=fsChristmasSnowEnabled();
  make('span','Show snow on the FactionStaxx header and page (movement follows Display settings)',snowLabel);
  snow.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-snow-on',snow.checked?'1':'0')}catch{snow.checked=fsChristmasSnowEnabled()}syncChristmasFestive()});
  pick(today);

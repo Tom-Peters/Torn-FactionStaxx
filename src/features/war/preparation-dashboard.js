@@ -46,10 +46,10 @@ function renderPreparationDashboard(parent,navigate){
   if(!plan.rosterComplete||!plan.enemyFresh){make('p','Editing paused until the enemy roster is complete and fresh.',assignmentBody,'sx-warn');button('Review target planning',assignmentBody,()=>navigate('skulls','skulls'));return;}
   const rows=plan.rows.filter(p=>!p.assignment?.lock&&!p.claim);
   if(!rows.length||!plan.hitters.length){make('p','No editable targets or eligible Black Skulls in the current plan.',assignmentBody,'sx-caption');return;}
-  const search=make('input',null,assignmentBody);search.type='search';search.placeholder='Find enemy by name or ID';search.setAttribute('aria-label','Find enemy to assign');
+  const search=fsInputControl(assignmentBody,'search');search.placeholder='Find enemy by name or ID';search.setAttribute('aria-label','Find enemy to assign');
   const fields=make('div',null,assignmentBody,'fs-prep-dash-fields');
-  const label1=make('label','Enemy target',fields),target=make('select',null,label1);target.setAttribute('aria-label','Enemy target');
-  const label2=make('label','Assign Black Skull',fields),primary=make('select',null,label2);primary.setAttribute('aria-label','Assign Black Skull');
+  const label1=make('label','Enemy target',fields),target=fsLabeledSelect(label1,'Enemy target');
+  const label2=make('label','Assign Black Skull',fields),primary=fsLabeledSelect(label2,'Assign Black Skull');
   const info=make('div',null,assignmentBody,'fs-prep-dash-assignment-info');
   const publish=button('Publish assignment',assignmentBody,()=>void save(),'sx-primary');
   function option(sel,value,label){const o=make('option',label,sel);o.value=String(value);}

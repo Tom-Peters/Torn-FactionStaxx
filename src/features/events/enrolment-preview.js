@@ -14,7 +14,7 @@ function renderChristmasEnrolmentPreview(parent,me,fresh,canManage=false){
  let state=fsChristmasConsentPreview({});
  function choice(label,description,change){
   const host=make('label',null,choices,'sx-card');host.style.cssText='display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:8px;min-height:44px';
-  const input=make('input',null,host);input.type='checkbox';
+  const input=fsInputControl(host,'checkbox');
   const info=make('div',null,host);make('strong',label,info);make('div',description,info,'sx-caption');
   input.onchange=()=>{if(current())change(input.checked);drawChoices()};return input;
  }

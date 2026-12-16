@@ -9,8 +9,8 @@ function renderChristmasLocationDirectory(parent,active){
  const host=make('section',null,parent,'sx-card');host.classList.add('fs-ct-location-directory');
  make('strong','Historical location directory',host);
  make('p','Official map references only; source year not verified. None of these locations is confirmed for 2026. Search or use as a reference, then independently check Torn before entering a saved checkpoint.',host,'sx-caption');
- const search=make('input',null,host);search.type='search';search.maxLength=80;search.placeholder='Search name or coordinates';search.setAttribute('aria-label','Search historical locations');
- const filter=make('select',null,host);filter.setAttribute('aria-label','Location category');
+ const search=fsInputControl(host,'search');search.maxLength=80;search.placeholder='Search name or coordinates';search.setAttribute('aria-label','Search historical locations');
+ const filter=fsLabeledSelect(host,'Location category');
  for(const [key,label] of [['all','All locations'],['game','Mini-games'],['daily','Daily reward locations'],['other','Other references']]){const opt=make('option',label,filter);opt.value=key;}
  const results=make('div',null,host);results.setAttribute('aria-live','polite');
  function draw(){
@@ -104,8 +104,8 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
  const input=make('textarea',null,card);input.rows=5;input.maxLength=150000;input.setAttribute('aria-label','Coordinate catalogue JSON');input.style.cssText='width:100%;box-sizing:border-box';
  const note=fsStatusNotice(card,null);
  const preview=make('div',null,card);
- const search=make('input',null,card);search.type='search';search.maxLength=80;search.placeholder='Find map, location or source';search.setAttribute('aria-label','Search imported coordinates');search.style.cssText='width:100%;min-height:44px';
- const filter=make('select',null,card);filter.setAttribute('aria-label','Personal coordinate review status');filter.style.cssText='width:100%;min-height:44px';
+ const search=fsInputControl(card,'search');search.maxLength=80;search.placeholder='Find map, location or source';search.setAttribute('aria-label','Search imported coordinates');search.style.cssText='width:100%;min-height:44px';
+ const filter=fsLabeledSelect(card,'Personal coordinate review status');filter.style.cssText='width:100%;min-height:44px';
  for(const [id,label] of [['all','All references'],['needs-review','Needs personal review'],['outdated','Outdated personal checks'],['mismatch','Reported mismatches'],['unchecked','Not personally checked'],['checked','Recently checked (personal)']]){const option=make('option',label,filter);option.value=id;}
  const saved=make('div',null,card);
  let limit=30;

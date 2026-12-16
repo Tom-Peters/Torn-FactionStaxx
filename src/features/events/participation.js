@@ -61,7 +61,7 @@ function renderChristmasParticipation(parent,member,year,fresh){
  make('h4','Share my event progress',card).style.margin='0';
  make('p','Optional. Shares your entered event times and daily reward total with authorised leadership and Inner Circle only. No loot values or competition scores. Enable automatic updates on this device or update manually after collecting rewards.',card,'sx-caption');
  const status=fsStatusNotice(card,'Select Check shared status to load your record.');
- const opt=make('label',null,card,'sx-row'),auto=make('input',null,opt);auto.type='checkbox';auto.checked=fsEventAutoEnabled(member,year);make('span','Automatically share changes from this device',opt);
+ const opt=make('label',null,card,'sx-row'),auto=fsInputControl(opt,'checkbox');auto.checked=fsEventAutoEnabled(member,year);make('span','Automatically share changes from this device',opt);
  const controls=make('div',null,card,'sx-grid');let busy=false;
  async function run(method,body,enableAuto=false){
   if(!live()||busy)return;busy=true;auto.disabled=true;for(const b of controls.querySelectorAll('button'))b.disabled=true;
@@ -86,8 +86,8 @@ function renderChristmasLeadership(parent,year,fresh){
  make('p','Voluntary member reports, not verified gameplay or competition standings. No report does not mean a member is inactive.',card,'sx-caption');
  const status=fsStatusNotice(card,'');
  const filters=make('div',null,card,'sx-row'),refresh=fsTouchButton('Refresh',filters,()=>void load());
- const search=make('input',null,filters);search.type='search';search.placeholder='Find member';search.setAttribute('aria-label','Find event member');search.style.minWidth='0';
- const select=make('select',null,filters);select.setAttribute('aria-label','Filter participation');for(const [value,label] of [['all','Everyone'],['complete','Complete today'],['partial','In progress'],['missing','No report today'],['window','Event window shared']]){const o=make('option',label,select);o.value=value;}
+ const search=fsInputControl(filters,'search');search.placeholder='Find member';search.setAttribute('aria-label','Find event member');search.style.minWidth='0';
+ const select=fsLabeledSelect(filters,'Filter participation');for(const [value,label] of [['all','Everyone'],['complete','Complete today'],['partial','In progress'],['missing','No report today'],['window','Event window shared']]){const o=make('option',label,select);o.value=value;}
  const content=make('div',null,card);let data=null,busy=false;
  function draw(){
   if(!live()||!data)return;content.replaceChildren();

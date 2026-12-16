@@ -12,7 +12,7 @@ function renderCases(parent,data,auth,fresh){
  let viewEpoch=0;
  function drawList(){
   viewEpoch++;casePlayer=null;list.replaceChildren();
-  const search=make('input',null,list);search.type='search';search.placeholder='Find member or ID';search.value=caseQuery;search.style.width='100%';
+  const search=fsInputControl(list,'search');search.placeholder='Find member or ID';search.value=caseQuery;search.style.width='100%';
   const filter=caseSelect(list,'Case queue',[['open','Open / monitoring / follow-up'],['due','Due / overdue'],['recruits','Recruits \u226430 days'],['resolved','Resolved'],['all','All current members']],caseFilter);
   const rows=make('div',null,list);
   function drawRows(){
@@ -49,7 +49,7 @@ function renderCases(parent,data,auth,fresh){
    const state=caseSelect(editor,'Status',caseStates,latest?.state||'open');
    const kind=caseSelect(editor,'Category',caseKinds,latest?.kind||'general');
    const dueLabel=make('label','Follow-up date (TCT, optional)',editor);dueLabel.style.display='block';
-   const date=make('input',null,dueLabel);date.type='date';date.min=tctDate(today);date.max=tctDate(today+365*86400000);date.style.width='100%';
+   const date=fsInputControl(dueLabel,'date');date.min=tctDate(today);date.max=tctDate(today+365*86400000);date.style.width='100%';
    if(Number.isFinite(latest?.due)&&latest.due>=today)date.value=tctDate(latest.due);
    const note=make('textarea',null,editor);note.maxLength=1000;note.placeholder='Evidence, development target, decision or follow-up\u2026';note.style.cssText='width:100%;min-height:95px;margin:8px 0;background:#10263e;color:#e8f6ff;border:1px solid #396e93;border-radius:8px;padding:8px;font:inherit';
    const feedback=fsStatusNotice(editor,'Every update creates an attributed, dated revision.');

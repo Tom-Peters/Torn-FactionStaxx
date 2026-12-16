@@ -231,9 +231,9 @@ function renderSeasonalGlobes(parent,fresh){
  const hint=make('p','Historical guides, not verified 2026 routes. Check current map availability before following a guide.',card,'sx-caption');
  const index=make('a','Open community guide index',card);index.href='https://www.torn.com/forums.php?p=threads&t=16439440';index.target='_blank';index.rel='noopener noreferrer';
  const mapNotes=make('details',null,card,'fs-ct-compact-notes');make('summary','Historical map availability',mapNotes);make('p','Torn Wiki reports that discontinued map globes may instead be rare Santa gifts. Do not assume unavailable maps can be entered.',mapNotes,'sx-caption');
- const filter=make('select',null,card);filter.setAttribute('aria-label','Filter snow globes');
+ const filter=fsLabeledSelect(card,'Filter snow globes');
  for(const [value,label] of [['missing','Not marked owned / accessible in 2025'],['progress','Saved checkpoints'],['all','All documented globes'],['owned','Collected'],['unavailable','Reported unavailable in 2025']]){const opt=make('option',label,filter);opt.value=value;}
- const search=make('input',null,card);search.type='search';search.placeholder='Find map or globe';search.setAttribute('aria-label','Find map or snow globe');
+ const search=fsInputControl(card,'search');search.placeholder='Find map or globe';search.setAttribute('aria-label','Find map or snow globe');
  const list=make('div',null,card);list.style.cssText='display:grid;gap:6px';
  const draw=(openId=null)=>{
   const s=fsGlobeSummary(owned);stats.textContent=s.owned+' / '+s.total+' collected | +'+s.bonus+'% reported spawn bonus';progress.value=s.owned;
@@ -262,7 +262,7 @@ function renderSeasonalGlobes(parent,fresh){
    if(!g.owned){
     const mark=bookmarks[g.id]||{checkpoint:'',inProgress:false};
     const label=make('label','Your last checkpoint / coordinates',details,'sx-field');
-    const input=make('input',null,label);input.type='text';input.maxLength=120;input.value=mark.checkpoint;input.placeholder='e.g. last NPC or junction';input.style.width='100%';
+    const input=fsInputControl(label,'text');input.maxLength=120;input.value=mark.checkpoint;input.placeholder='e.g. last NPC or junction';input.style.width='100%';
     const checkLabel=make('label',' In progress',details,'sx-caption');const check=make('input',null);check.type='checkbox';check.checked=mark.inProgress;checkLabel.prepend(check);
     const feedback=fsStatusNotice(details,'');
     button('Save bookmark',details,()=>{

@@ -18,7 +18,7 @@ function renderWarRollCall(parent,leadership=false){
   choice=make('select',null,content);choice.style.width='100%';choice.setAttribute('aria-label','War availability');
   for(const [v,l] of [['','Select availability'],['at start','Available at war start'],['later','Joining later'],['unavailable','Unavailable']]){const o=make('option',l,choice);o.value=v;}
   const windowBox=make('div',null,content,'sx-grid');windowBox.hidden=true;
-  function dateField(label){const l=make('label',label,windowBox,'sx-caption'),e=make('input',null,l);e.type='datetime-local';e.style.width='100%';return e;}
+  function dateField(label){const l=make('label',label,windowBox,'sx-caption'),e=fsInputControl(l,'datetime-local');e.style.width='100%';return e;}
   from=dateField('Available from (local time)');until=dateField('Available until (local time)');
   const edited=()=>{dirty=true;message.textContent='Unsaved changes';save.disabled=mutating||!data||!choice.value;};
   choice.onchange=()=>{windowBox.hidden=choice.value!=='later';edited();};

@@ -33,9 +33,9 @@ function renderAttention(parent,data){
  const counts=categories.map(([key,label])=>[key,label,items.filter(m=>(m.items||[]).some(i=>i.kind===key)).length]);
  fsVisualBars(card,'Members affected by category',counts.map(([,label,n])=>[label,n,'#fbbf24']),fmt,items.length);
  make('p','Members can appear in multiple categories. Review evidence before taking action; missing data is not a failure.',card,'sx-caption');
- const tools=make('div',null,card,'fs-attention-tools'),filter=make('select',null,tools);filter.setAttribute('aria-label','Filter review flags');
+ const tools=make('div',null,card,'fs-attention-tools'),filter=fsLabeledSelect(tools,'Filter review flags');
  for(const [k,v,n] of [['all','All categories',items.length],...counts]){const o=make('option',v+' ('+n+')',filter);o.value=k;}
- const search=make('input',null,tools);search.type='search';search.placeholder='Find member';search.setAttribute('aria-label','Find member requiring review');
+ const search=fsInputControl(tools,'search');search.placeholder='Find member';search.setAttribute('aria-label','Find member requiring review');
  const result=fsStatusNotice(card,null);
  const list=make('div',null,card,'fs-scan-list');const draw=()=>{list.replaceChildren();let shown=0;const query=search.value.trim().toLowerCase();
  for(const m of items){if(query&&!String(m.name).toLowerCase().includes(query))continue;const matched=(m.items||[]).filter(i=>filter.value==='all'||i.kind===filter.value);if(!matched.length)continue;shown++;
@@ -63,7 +63,7 @@ function renderMonthly(parent,data){
  const grid=make('div',null,parent,'sx-grid');featureCard(grid,'Captured gym gains',gain.length?fmt(gain.reduce((n,m)=>n+m.monthly.captured.gain,0)):'Unknown');
  const unchanged=members.filter(m=>Number.isFinite(m.monthly.change)&&m.monthly.change===0).length,unknown=members.filter(m=>!Number.isFinite(m.monthly.change)).length;
  fsVisualBars(parent,'Monthly change by member count',[['Improved',up.length,'#4ade80'],['Unchanged',unchanged,'#38bdf8'],['Declined',down.length,'#fbbf24'],['Not comparable',unknown,'#94a3b8']],fmt,members.length);
- const filter=make('select',null,parent);filter.setAttribute('aria-label','Rank monthly results by');for(const [k,v] of [['gain','Captured gains'],['compliance','Compliance'],['change','Improvement'],['review','Attention required']]){const o=make('option',v,filter);o.value=k}
+ const filter=fsLabeledSelect(parent,'Rank monthly results by');for(const [k,v] of [['gain','Captured gains'],['compliance','Compliance'],['change','Improvement'],['review','Attention required']]){const o=make('option',v,filter);o.value=k}
  const list=make('div',null,parent);function draw(){list.replaceChildren();const metric=m=>filter.value==='gain'?m.monthly.captured?.gain:filter.value==='compliance'?m.monthly.compliance:filter.value==='change'?m.monthly.change:m.monthly.review?.missed;
  const ranked=members.filter(m=>Number.isFinite(metric(m))).sort((a,b)=>metric(b)-metric(a)||a.id-b.id);
  const unknown=members.filter(m=>!Number.isFinite(metric(m)));let rank=0,last=null;

@@ -31,9 +31,9 @@ function renderSeasonalSessions(parent,fresh){
  });
  renderChristmasRewardEvidence(card,fresh);
  const journalFilters=make('section',null,card,'sx-card');journalFilters.classList.add('fs-ct-journal-filters');make('h4','Personal activity',journalFilters).style.margin='0';
- const filterRow=make('div',null,journalFilters,'sx-grid');const period=make('select',null,filterRow);period.setAttribute('aria-label','Journal date range');
+ const filterRow=make('div',null,journalFilters,'sx-grid');const period=fsLabeledSelect(filterRow,'Journal date range');
  for(const [v,l] of [['all','All sessions'],['today','Today (TCT)'],['7','Last 7 days'],['14','Last 14 days']]){const o=make('option',l,period);o.value=v;}
- const mapFilter=make('select',null,filterRow);mapFilter.setAttribute('aria-label','Journal map filter');
+ const mapFilter=fsLabeledSelect(filterRow,'Journal map filter');
  const stats=make('div',null,card,'sx-grid');stats.classList.add('fs-ct-journal-metrics');
  const tiles=['Estimated loot value','Estimated net value','Value / valued hour','Logged playtime','Net / costed hour','Presents / hour'].map(label=>{return fsPlainMetricValue(stats,label,null)});
  const coverage=make('p',null,card,'sx-caption');
@@ -114,18 +114,18 @@ function renderSeasonalSessions(parent,fresh){
  const cancel=button('Cancel correction',add,()=>{if(fresh()){resetEditor();drawShortcuts();notice.textContent='Correction cancelled; existing record unchanged.'}});cancel.hidden=true;
  const trends=make('section',null,card,'sx-card');trends.classList.add('fs-ct-journal-trends');make('h4','Loot trends',trends).style.margin='0 0 6px';
  const trendControls=make('div',null,trends);trendControls.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
- const metric=make('select',null,trendControls);metric.setAttribute('aria-label','Loot trend metric');
+ const metric=fsLabeledSelect(trendControls,'Loot trend metric');
  for(const [key,label] of [['value','Loot value'],['cumulativeValue','Cumulative estimated loot'],['hourly','Value per hour'],['net','Estimated net'],['cumulativeNet','Cumulative estimated net'],['netHourly','Net per costed hour'],['minutes','Playtime'],['presents','Presents'],['chests','Chests']]){const opt=make('option',label,metric);opt.value=key}
- const range=make('select',null,trendControls);range.setAttribute('aria-label','Number of recorded days');
+ const range=fsLabeledSelect(trendControls,'Number of recorded days');
  for(const n of [7,14,30]){const opt=make('option',n+' recorded days',range);opt.value=String(n)}range.value='14';
  const trendRows=make('div',null,trends);trendRows.classList.add('fs-ct-trend-rows');trendRows.style.cssText='display:grid;gap:7px;margin-top:8px';
  make('p','TCT date of session entry. Unrecorded days are omitted; unknown values are not zero. Cumulative amounts include earlier sessions in the selected date/map filter, not just visible days. Only known estimates are summed. Estimated net is not realised sale profit.',trends,'sx-caption');
- const mapSection=make('details',null,card);mapSection.classList.add('fs-ct-map-performance');mapSection.open=true;make('summary','Map performance',mapSection);const mapMetric=make('select',null,mapSection);mapMetric.setAttribute('aria-label','Compare maps by');for(const [v,l] of [['hourly','Gross value / valued hour'],['netHourly','Net / costed hour'],['presents','Presents / hour'],['chests','Chests / hour'],['minutes','Recorded minutes']]){const o=make('option',l,mapMetric);o.value=v;}const mapRows=make('div',null,mapSection);
+ const mapSection=make('details',null,card);mapSection.classList.add('fs-ct-map-performance');mapSection.open=true;make('summary','Map performance',mapSection);const mapMetric=fsLabeledSelect(mapSection,'Compare maps by');for(const [v,l] of [['hourly','Gross value / valued hour'],['netHourly','Net / costed hour'],['presents','Presents / hour'],['chests','Chests / hour'],['minutes','Recorded minutes']]){const o=make('option',l,mapMetric);o.value=v;}const mapRows=make('div',null,mapSection);
  parent.addEventListener('fs:ct-open-map-performance',()=>{
   if(!fresh())return;mapSection.open=true;mapSection.querySelector('summary')?.focus({preventScroll:true});mapSection.scrollIntoView({block:'nearest'});
  });
  const history=make('details',null,card);history.classList.add('fs-ct-session-history');const historyTitle=make('summary','Session history',history);
- const historyFilter=make('select',null,history);historyFilter.setAttribute('aria-label','Session valuation status');historyFilter.style.cssText='width:100%;min-height:44px';
+ const historyFilter=fsLabeledSelect(history,'Session valuation status');historyFilter.style.cssText='width:100%;min-height:44px';
  for(const [key,label] of [['all','All selected sessions'],['needs-review','Missing value or cost'],['missing-value','Missing estimated loot value'],['missing-cost','Missing session cost'],['complete','Value and cost recorded']]){const option=make('option',label,historyFilter);option.value=key;}
  const entries=make('div',null,history),pager=make('div',null,history);let historyPage=0;
  const money=n=>(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-GB');

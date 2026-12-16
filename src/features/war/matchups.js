@@ -16,10 +16,10 @@ function renderWarMatchups(parent,targetId=null){
  const {refresh}=fsToolbar(box,'Enemy target coverage',()=>void load(true));
  const meta=make('small','Loading matchups...',box,'sx-caption');
  const coverage=make('div',null,box,'sx-grid'),controls=make('div',null,box,'sx-grid');
- const search=make('input',null,controls);search.type='search';search.placeholder='Find enemy';search.setAttribute('aria-label','Find enemy target');if(Number.isSafeInteger(targetId)&&targetId>0)search.value=String(targetId);
- const filter=make('select',null,controls);filter.setAttribute('aria-label','Target coverage filter');
+ const search=fsInputControl(controls,'search');search.placeholder='Find enemy';search.setAttribute('aria-label','Find enemy target');if(Number.isSafeInteger(targetId)&&targetId>0)search.value=String(targetId);
+ const filter=fsLabeledSelect(controls,'Target coverage filter');
  for(const [v,t] of [['all','All enemies'],['limited','1-2 regular hitters'],['none','No known regular hitter'],['skulls','Skull coverage only'],['unresolved','Unresolved'],['assigned','Assigned'],['covered','Regular coverage']]){const o=make('option',t,filter);o.value=v;}
- const sort=make('select',null,controls);sort.setAttribute('aria-label','Sort enemy targets');
+ const sort=fsLabeledSelect(controls,'Sort enemy targets');
  for(const [v,t] of [['coverage','Least covered first'],['strength','Highest BSE first'],['easy','Most covered first'],['name','Name']]){const o=make('option',t,sort);o.value=v;}
  const list=make('div',null,box,'fs-scan-list fs-matchup-scan-list'),sources=make('details',null,box,'sx-card');make('summary','How to read the results',sources);
  const labels={P:'Proven favourable',F:'Possible favourable',E:'Estimated favourable',C:'Close matchup',A:'Avoid / reassess',U:'Insufficient evidence',R:'Reserved target'};

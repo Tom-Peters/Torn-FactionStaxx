@@ -20,10 +20,10 @@ function renderWarTemplateReadiness(parent){
   else if(kind==='unknown')make('p','Template is unverified. Do not assume standard rules; refresh before attacking.',hero,'fs-war-template-warning');
   const officialDescription=(effective?.rules||[]).map(x=>descriptions.get(x)).filter(Boolean).join(' ');if(officialDescription)make('p',officialDescription,hero,'sx-caption');
   if(leader){
-   const settings=fold(content,'settings','Leadership settings');const controls=make('div',null,settings,'fs-war-prep-leadership'),select=make('select',null,controls);select.setAttribute('aria-label','War template override');
+   const settings=fold(content,'settings','Leadership settings');const controls=make('div',null,settings,'fs-war-prep-leadership'),select=fsLabeledSelect(controls,'War template override');
    for(const [value,label] of [['auto','Official template (automatic)'],['frying','Frying Pans'],['day','Day War'],['reduced','50% Reduced score'],['standard','Standard ranked war']]){const option=make('option',label,select);option.value=value;}select.value=readOverride();
    const shared=fsSharedPrepCurrent(),revision=shared?.revision;
-   const energy=make('input',null,controls);energy.type='number';energy.min='0';energy.max='5000';energy.step='25';energy.value=String(energyTarget);energy.setAttribute('aria-label','Leadership energy target');
+   const energy=fsInputControl(controls,'number');energy.min='0';energy.max='5000';energy.step='25';energy.value=String(energyTarget);energy.setAttribute('aria-label','Leadership energy target');
    const save=button('Publish to faction',controls,async()=>{if(publishing||!live()||!shared)return;publishing=true;save.disabled=select.disabled=energy.disabled=true;try{await fsPublishSharedPrep(select.value,fsWarPrepEnergyTarget(energy.value),revision);publishMessage='Published to faction.';}catch(e){publishMessage=e?.status===409?'Settings changed; review and publish again.':'Publication failed; no change confirmed.';await fsReadSharedPrep(true);}finally{publishing=false;if(live())draw();}});
    select.disabled=energy.disabled=save.disabled=!shared||publishing;
    const officialRefreshButton=button('Refresh official rules',controls,()=>void load(true,true));officialRefreshButton.disabled=!shared||publishing;

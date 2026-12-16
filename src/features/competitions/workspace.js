@@ -227,7 +227,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     make('p','Updated '+stamp(standings.asOf),out,'sx-caption');
     const changes=new Map((standings.dailyTop10||[]).map(r=>[r.id,r.change]));
     const max=Math.max(0,...standings.rankings.filter(r=>Number.isFinite(r.score)&&r.score>=0).map(r=>r.score));
-    const tools=make('div',null,out,'fs-comp-rank-tools'),search=make('input',null,tools);search.type='search';search.placeholder='Find member';search.setAttribute('aria-label','Search competition leaderboard');
+    const tools=make('div',null,out,'fs-comp-rank-tools'),search=fsInputControl(tools,'search');search.placeholder='Find member';search.setAttribute('aria-label','Search competition leaderboard');
     const mine=button('My position',tools,()=>{if(!fresh())return;search.value='';drawRanks();const target=list.querySelector('[data-mine=true]');if(target){target.scrollIntoView({block:'nearest'});target.focus({preventScroll:true});}});mine.disabled=!standings.rankings.some(r=>r.id===me.id);
     const count=fsStatusNotice(out,null,'sx-caption fs-comp-rank-count');const list=make('div',null,out,'fs-comp-rank-list');list.setAttribute('role','group');list.setAttribute('aria-label','Competition standings');
     function drawRanks(){list.replaceChildren();const q=search.value.trim().toLowerCase(),rows=standings.rankings.filter(r=>!q||String(r.name).toLowerCase().includes(q)||String(r.rank)===q);count.textContent=rows.length+' of '+standings.rankings.length+' ranked members';
@@ -414,7 +414,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  }
  function drawHistory(out){
    function selectArchive(c){if(!fresh()||String(prefs.archiveId??'')===String(c.id))return;if(!warOnly&&fsUiRoute?.key==='competitions')fsUiRecord({key:'competitions',tab:'history',id:c.id},false);prefs.archiveId=c.id;}
-   const search=make('input',null,out);search.type='search';search.placeholder='Search competition history';search.setAttribute('aria-label','Search competition history');search.value=prefs.historyQuery||'';const archive=make('div',null,out);out=archive;
+   const search=fsInputControl(out,'search');search.placeholder='Search competition history';search.setAttribute('aria-label','Search competition history');search.value=prefs.historyQuery||'';const archive=make('div',null,out);out=archive;
    const apply=()=>{prefs.historyQuery=search.value;const q=search.value.trim().toLowerCase();for(const row of archive.querySelectorAll('[data-fs-archive-name]'))row.hidden=!!q&&!row.dataset.fsArchiveName.toLowerCase().includes(q);};search.oninput=apply;queueMicrotask(()=>{if(fresh()&&search.isConnected)apply()});
   if(pendingHistory.length){
    make('h3','Scoring complete \u2014 verification pending',out);

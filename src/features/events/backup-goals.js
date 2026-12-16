@@ -145,7 +145,7 @@ function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
  const progress=make('div',null,card);progress.style.cssText='display:grid;gap:6px';
  const editor=make('details',null,card,'sx-card');make('summary','Set or change targets',editor);
  const fields=make('div',null,editor,'sx-grid'),inputs=new Map(),saved=fsChristmasGoals(read(key,{}),year);
- for(const [id,label,max] of fsChristmasGoalDefs){const l=make('label',label,fields,'sx-field'),input=make('input',null,l);input.type='number';input.min='0';input.max=String(max);input.step='1';input.inputMode='numeric';input.value=saved.targets[id]??'';input.placeholder='No target';inputs.set(id,input)}
+ for(const [id,label,max] of fsChristmasGoalDefs){const l=make('label',label,fields,'sx-field'),input=fsInputControl(l,'number');input.min='0';input.max=String(max);input.step='1';input.inputMode='numeric';input.value=saved.targets[id]??'';input.placeholder='No target';inputs.set(id,input)}
  const note=fsStatusNotice(editor,'');
  button('Save targets',editor,()=>{
   if(!fresh())return;const raw={year,targets:{}};

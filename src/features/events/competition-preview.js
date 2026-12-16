@@ -60,7 +60,7 @@ function renderChristmasCompetitionPlanner(parent,me,fresh,canManage){
  const end=field('Proposed finish (TCT)','datetime-local',saved?.end.slice(0,16)||(year+1)+'-01-01T00:00');
  const prizeType=caseSelect(card,'Prize type',[['cash','Cash'],['items','Items'],['none','No prizes']],saved?.itemPrizes?.length?'items':saved?.prizes?.some(n=>n>0)?'cash':'none');
  const cashFields=make('div',null,card),itemFields=make('div',null,card);
- const poolLabel=make('label','Total cash pool for 60/30/10 split',cashFields,'sx-field'),pool=make('input',null,poolLabel);pool.type='text';pool.inputMode='numeric';pool.placeholder='1000000';
+ const poolLabel=make('label','Total cash pool for 60/30/10 split',cashFields,'sx-field'),pool=fsInputControl(poolLabel,'text');pool.inputMode='numeric';pool.placeholder='1000000';
  const l=make('label','Proposed cash prizes, one per place (whole dollars)',cashFields,'sx-field'),prizes=make('textarea',null,l);prizes.rows=3;prizes.value=saved?saved.prizes.join('\n'):'';
  prizes.placeholder='600000\n300000\n100000';prizes.style.cssText='width:100%;background:var(--sx-card);color:inherit;padding:8px;border:1px solid var(--sx-border);border-radius:8px';
  const itemLabel=make('label','Item prizes, one per place (quantity x item name; - for no prize)',itemFields,'sx-field'),itemText=make('textarea',null,itemLabel);itemText.rows=3;itemText.value=(saved?.itemPrizes||[]).map(p=>p?p.quantity+' x '+p.name:'-').join('\n');itemText.placeholder='10 x Xanax\n5 x Xanax\n2 x Xanax';itemText.style.cssText=prizes.style.cssText;

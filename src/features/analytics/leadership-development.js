@@ -10,7 +10,7 @@ function renderCircleDevelopment(parent,data,fresh){
   const tile=['attention','gaps','streaks'].includes(mode)?warVisualMeasure(visual,label,n,members.length,fmt(n)+' / '+members.length,color,()=>pick(mode)):operationMetric(grid,label,fmt(n),color,()=>pick(mode)).card;
   tile.dataset.reviewMode=mode;
  }
- const search=make('input',null,parent);search.type='search';search.placeholder='Find member or ID';search.value=circleReviewQuery;search.autocomplete='off';search.setAttribute('aria-label','Find development review member');search.style.width='100%';
+ const search=fsInputControl(parent,'search');search.placeholder='Find member or ID';search.value=circleReviewQuery;search.autocomplete='off';search.setAttribute('aria-label','Find development review member');search.style.width='100%';
  const searchUI=fsSearchControl(search);
  const choices=[['all','Everyone'],['attention','Needs review'],['gaps','Data gaps'],['streaks','Training streaks'],['improving','Improving'],['declining','Declining'],['absence','Approved absence'],['clear','No current flags'],['excluded','No eligible days']].filter(([mode])=>showAbsenceApprovals||mode!=='absence');
  if(!showAbsenceApprovals&&circleReviewMode==='absence')circleReviewMode='all';

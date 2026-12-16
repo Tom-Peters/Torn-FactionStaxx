@@ -128,7 +128,7 @@ function renderChristmasPersonalWindow(parent,member,year,fresh){
  const status=make('div',fsChristmasPersonalText(saved),summary,'sx-caption');status.dataset.ctPersonalWindow=String(year);
  make('p','Manual fallback when the personal API calendar is unavailable; does not unlock rewards, prove eligibility or confirm official dates.',box,'sx-caption');
  const fields=make('div',null,box,'sx-grid');
- const field=(label,value)=>{const l=make('label',label,fields,'sx-field'),i=make('input',null,l);i.type='datetime-local';i.value=value||'';return i};
+ const field=(label,value)=>{const l=make('label',label,fields,'sx-field'),i=fsInputControl(l,'datetime-local');i.value=value||'';return i};
  const start=field('Your opening (TCT)',saved?.start),end=field('Your closing (TCT)',saved?.end);
  const notice=fsStatusNotice(box,'');
  button('Save personal times',box,()=>{
