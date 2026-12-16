@@ -27,7 +27,8 @@
     "src/ui/shell/native-link-primitive.js",
     "src/ui/shell/startup-restore.js",
     "src/ui/shell/startup-event-hooks.js",
-    "src/ui/shell/startup-dom-navigation.js"
+    "src/ui/shell/startup-dom-navigation.js",
+    "src/ui/shell/legacy-version-attribute.js"
   ],
   "required": [],
   "optional": []

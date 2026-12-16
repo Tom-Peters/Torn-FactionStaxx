@@ -38,3 +38,9 @@ All existing execution positions, private key handling, request cadence, read-on
 - `startup-dom-navigation.js`: Existing status bar observer and navigation lifecycle.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## Final residual source ownership (v0.7.175)
+
+- `legacy-version-attribute.js`: Existing root compatibility attribute, unchanged.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

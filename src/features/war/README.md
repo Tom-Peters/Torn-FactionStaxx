@@ -131,3 +131,9 @@ All existing execution positions, private key handling, request cadence, read-on
 - `native-country-groups.js`: Flight countdowns, country grouping and heading updates.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## Final residual source ownership (v0.7.175)
+
+- `shared-preparation-state.js`: Existing shared-war preparation read state.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

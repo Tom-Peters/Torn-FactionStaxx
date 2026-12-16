@@ -60,7 +60,9 @@
     "src/ui/legacy-styles/compact-enemy-filters.js",
     "src/ui/legacy-styles/compact-skull-load.js",
     "src/ui/legacy-styles/compact-contribution-defence.js",
-    "src/ui/legacy-styles/compact-feature-overrides.js"
+    "src/ui/legacy-styles/compact-feature-overrides.js",
+    "src/ui/legacy-styles/global-motion-rule.js",
+    "src/ui/legacy-styles/panel-status-skin.js"
   ],
   "required": [],
   "optional": []

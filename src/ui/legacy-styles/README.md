@@ -66,3 +66,10 @@ All existing execution positions, private key handling, request cadence, read-on
 - `compact-feature-overrides.js`: Final existing feature and task navigation overrides.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## Final residual source ownership (v0.7.175)
+
+- `global-motion-rule.js`: Existing global motion-disable rule within original skin boundaries.
+- `panel-status-skin.js`: Panel fit and native status bar skin.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

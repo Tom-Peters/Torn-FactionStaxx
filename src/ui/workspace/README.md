@@ -31,3 +31,10 @@ These regions retain their original lexical positions, callers, storage scope an
 - `mobile-table-wrapper.js`: Existing accessible scrolling table wrapper.
 
 Existing source-only inline code in original lexical positions. Access, refresh, rendering, focus, navigation and request behavior unchanged. No new lifecycle or runtime loading. Shared styles retained separately.
+
+## Final residual source ownership (v0.7.175)
+
+- `operation-chart-helpers.js`: Existing operation metric and evidence-chart helpers.
+- `period-buttons.js`: Existing accessible reporting period controls.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

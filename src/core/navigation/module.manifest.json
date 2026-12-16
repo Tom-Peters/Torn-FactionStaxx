@@ -28,7 +28,8 @@
     "src/core/navigation/legacy-nav-groups.js",
     "src/core/navigation/task-launcher.js",
     "src/core/navigation/legacy-workspace-dispatch.js",
-    "src/core/navigation/live-nav-snapshot.js"
+    "src/core/navigation/live-nav-snapshot.js",
+    "src/core/navigation/context-routes.js"
   ],
   "required": [],
   "optional": []

@@ -43,3 +43,9 @@ These are existing reporting functions, not changes to native gym page integrati
 - `member-coach.js`: Member coaching, alerts and tomorrow briefing.
 
 No new requests, ranking rules, automated actions, or permissions.
+
+## Final residual source ownership (v0.7.175)
+
+- `captured-hours.js`: Matched activity hours and deduplicated capture counts.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

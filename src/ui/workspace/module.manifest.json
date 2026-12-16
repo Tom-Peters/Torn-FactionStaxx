@@ -24,7 +24,9 @@
     "src/ui/workspace/workspace-error.js",
     "src/ui/workspace/formatters.js",
     "src/ui/workspace/legacy-visual-components.js",
-    "src/ui/workspace/mobile-table-wrapper.js"
+    "src/ui/workspace/mobile-table-wrapper.js",
+    "src/ui/workspace/operation-chart-helpers.js",
+    "src/ui/workspace/period-buttons.js"
   ],
   "required": [],
   "optional": []
