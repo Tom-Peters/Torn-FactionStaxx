@@ -2,6 +2,23 @@
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Faction Xanax tracker","file":"src/features/war/xanax-tracker.js","begin":"// BEGIN WAR XANAX TRACKER\n","end":"\n// END WAR XANAX TRACKER"}),
+ Object.freeze({"name":"Stacking command and protection","file":"src/features/war/stacking-command.js","begin":"// BEGIN WAR STACKING COMMAND\n","end":"\n// END WAR STACKING COMMAND"}),
+ Object.freeze({"name":"Personal war advice and command access","file":"src/features/war/personal-advice.js","begin":"// BEGIN WAR PERSONAL ADVICE\n","end":"\n// END WAR PERSONAL ADVICE"}),
+ Object.freeze({"name":"Live war command and evidence","file":"src/features/war/live-command.js","begin":"// BEGIN WAR LIVE COMMAND\n","end":"\n// END WAR LIVE COMMAND"}),
+ Object.freeze({"name":"War comparison","file":"src/features/war/comparison.js","begin":"// BEGIN WAR COMPARISON\n","end":"\n// END WAR COMPARISON"}),
+ Object.freeze({"name":"Enemy roster","file":"src/features/war/enemy-roster.js","begin":"// BEGIN WAR ENEMY ROSTER\n","end":"\n// END WAR ENEMY ROSTER"}),
+ Object.freeze({"name":"War matchups","file":"src/features/war/matchups.js","begin":"// BEGIN WAR MATCHUPS\n","end":"\n// END WAR MATCHUPS"}),
+ Object.freeze({"name":"War activity","file":"src/features/war/activity.js","begin":"// BEGIN WAR ACTIVITY\n","end":"\n// END WAR ACTIVITY"}),
+ Object.freeze({"name":"Opponent history","file":"src/features/war/opponent-history.js","begin":"// BEGIN WAR OPPONENT HISTORY\n","end":"\n// END WAR OPPONENT HISTORY"}),
+ Object.freeze({"name":"Opponent scouting","file":"src/features/war/opponent-scouting.js","begin":"// BEGIN WAR OPPONENT SCOUTING\n","end":"\n// END WAR OPPONENT SCOUTING"}),
+ Object.freeze({"name":"Skull planning","file":"src/features/war/skull-planning.js","begin":"// BEGIN WAR SKULL PLANNING\n","end":"\n// END WAR SKULL PLANNING"}),
+ Object.freeze({"name":"Opening strategy and tactical windows","file":"src/features/war/opening-tactics.js","begin":"// BEGIN WAR OPENING TACTICS\n","end":"\n// END WAR OPENING TACTICS"}),
+ Object.freeze({"name":"War roll call","file":"src/features/war/roll-call.js","begin":"// BEGIN WAR ROLL CALL\n","end":"\n// END WAR ROLL CALL"}),
+ Object.freeze({"name":"War contribution and efficiency","file":"src/features/war/contribution.js","begin":"// BEGIN WAR CONTRIBUTION\n","end":"\n// END WAR CONTRIBUTION"}),
+ Object.freeze({"name":"Faction target board","file":"src/features/war/target-board.js","begin":"// BEGIN WAR TARGET BOARD\n","end":"\n// END WAR TARGET BOARD"}),
+ Object.freeze({"name":"Preparation dashboard and competitions","file":"src/features/war/preparation-dashboard.js","begin":"// BEGIN WAR PREPARATION DASHBOARD\n","end":"\n// END WAR PREPARATION DASHBOARD"}),
+ Object.freeze({"name":"War workspace routes and lifecycle","file":"src/features/war/workspace.js","begin":"// BEGIN WAR WORKSPACE\n","end":"\n// END WAR WORKSPACE"}),
  Object.freeze({"name":"War template and equipment model","file":"src/features/war/template-model.js","begin":"// BEGIN WAR TEMPLATE MODEL\n","end":"\n// END WAR TEMPLATE MODEL"}),
  Object.freeze({"name":"War preparation evidence and monitoring","file":"src/features/war/preparation-service.js","begin":"// BEGIN WAR PREPARATION SERVICE\n","end":"\n// END WAR PREPARATION SERVICE"}),
  Object.freeze({"name":"War medical readiness data and personal view","file":"src/features/war/medical-readiness.js","begin":"// BEGIN WAR MEDICAL READINESS\n","end":"\n// END WAR MEDICAL READINESS"}),

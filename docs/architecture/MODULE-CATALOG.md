@@ -21,3 +21,15 @@ in the generated installer. See [the module documentation](../../src/features/wa
 The inventory now contains nine source groups and 68 canonical regions. The
 installer line count is not a measure of the size of editable source modules:
 it must still contain all runtime code for Torn PDA's single-install contract.
+
+## War Room source ownership (v0.7.156 candidate)
+
+Seventeen additional existing War Room slices (2,672 lines) are owned by
+`feature.war`, bringing it to 22 canonical sources, and the application catalog
+to nine groups / 85 regions. See [war source ownership](../../src/features/war/README.md).
+The 153 historical release-summary comments following the userscript metadata
+were removed; Git commit history remains intact. Preserve functional metadata,
+bundle region markers and code comments used by source/test tooling. Future
+release-size optimization must retain the single installer/update URL and
+verify the actual optimized executable in browser and PDA, not merely the
+readable development source.

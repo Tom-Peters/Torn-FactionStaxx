@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.155
+// @version      0.7.156
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -17,162 +17,9 @@
 // @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js
 // ==/UserScript==
-// Release 0.7.123: Embed a read-only module catalog and registry without feature activation.
-// Release 0.7.122: Extract workspace view state and interaction helpers without behavior changes.
-// Release 0.7.121: Extract shared presentation primitives without behavior changes.
-// Release 0.7.120: Extract shared workspace overlay, status feedback and authorised member previews without behavior changes.
-// Release 0.7.119: Extract notification access, header bell and inbox without behavior changes.
-// Release 0.7.118: Extract Action Centre evidence, request coordination and renderer without behavior changes.
-// Release 0.7.117: Extract dashboard phase state, Command Centre renderer and briefing without behavior changes.
-// Release 0.7.116: Extract authorised workspace discovery and search without behavior changes.
-// Release 0.7.115: Extract navigation rendering, workspace directory and picker without behavior changes.
-// Release 0.7.114: Extract route snapshots, view preferences and navigation restoration without behavior changes.
-// Release 0.7.113: Extract core navigation route policy and history handlers without behavior changes.
-// Release 0.7.112: Extract Settings panel lifecycle and section containers without behavior changes.
-// Release 0.7.111: Extract privacy and sharing settings without behavior changes.
-// Release 0.7.110: Extract cache manager settings without behavior changes.
-// Release 0.7.109: Extract Discord settings without behavior changes.
-// Release 0.7.108: Extract organised crime CPR settings without behavior changes.
-// Release 0.7.107: Extract combat and FFScouter settings without behavior changes.
-// Release 0.7.106: Extract account connection status and key controls without behavior changes.
-// Release 0.7.105: Extract appearance controls, motion and dashboard preferences without behavior changes.
-// Release 0.7.104: Extract Settings category navigation into canonical source; preserve runtime behavior.
-// Release 0.7.103: Shared UI source architecture, generated components and Settings navigation pilot.
-// Release 0.7.102: Dedicated settings categories, accessible controls and navigation.
-// Release 0.7.100: Add device-local animation preference with static snowfall and reduced-motion support.
-// Release 0.7.99: Personal event calendar using the existing Torn key, with local cached event timings.
-// Release 0.7.98: Increase Christmas snowfall size and density each TCT day until the event opens.
-// Release 0.7.97: Extend optional Christmas snowfall to the FactionStaxx header, status bar and workspace.
-// Release 0.7.96: Add foreground-only Christmas radar and individually configurable manual word, garland, typing and visual game aids.
-// Release 0.7.95: Prefer shared public gym, education, ranked-war and blood-log references.
-// Release 0.7.94: Surface shared medical collection diagnostics and validate stock evidence.
-// Release 0.7.93: Add shared FFScouter collection diagnostics to leadership API health.
-// Release 0.7.92: Recover PDA account verification from stalled browser API coordination; retain rate limits.
-// Release 0.7.91: Consolidate demand-driven shared combat, travel, competition and market data on 0.7.90 UI.
-// Release 0.7.90: Reduce nested workspace surfaces; unify disclosure and metric hierarchy.
-// Release 0.7.89: Integrate shared CoreStaxx feeds on validated 0.7.88 UI.
-// Release 0.7.88: Refine home hierarchy, responsive navigation and loading readability.
-// Release 0.7.86: Unify navigation, native war-list typography and war readiness; preserve live war geometry and PDA text.
-// Release 0.7.85: Reconcile shared pan summary with the member evidence partition.
-// Release 0.7.84: Separate unavailable weapon evidence from pending pan checks.
-// Release 0.7.82: Preserve live official target and decay inputs while using shared member combat.
-// Release 0.7.81: Reconcile pan counts to the same shared outgoing totals and label recorded respect.
-// Release 0.7.80: Use CoreStaxx combat statistics for both war rosters and all contribution columns.
-// Release 0.7.79: Distinguish violating attacks, verified compliant attacks and pending evidence.
-// Release 0.7.78: Use shared CoreStaxx frying-pan audit; stop per-device attack-log polling.
-// Release 0.7.77: Show per-member non-pan audit coverage and use official attack-log parameters.
-// Release 0.7.76: Recover failed non-pan attack audits and expose pending coverage.
-// Release 0.7.75: Retain last confirmed action and hospital deadlines during active-war refresh gaps.
-// Release 0.7.74: Compact five-button war shortcuts with Travel and direct enhanced war-list navigation.
-// Release 0.7.73: Prefer available native transport for fresh war rosters and resume polling on visibility.
-// Release 0.7.72: Independent live roster refresh, fresh shared evidence and native activity recognition.
-// Release 0.7.71: Native presence on first paint and stable friendly country order.
-// Release 0.7.70: Active-war fresh roster reads and travel-only display fallback.
-// Release 0.7.69: Serialize browser Torn budget reservations and reuse short-lived scoped war roster observations.
-// Release 0.7.68: Merge device estimate snapshots and coordinate same-origin FFScouter batches across tabs.
-// Release 0.7.67: Preserve valid FFScouter estimates during empty refreshes with a bounded retry interval.
-// Release 0.7.66: Retain bounded rolling API metrics across same-tab navigation.
-// Release 0.7.65: Measured local request reuse and API cache diagnostics.
-// Release 0.7.64: Phase-aware browser API reserves and cooldown-safe transport fallback.
-// Release 0.7.63: Share equivalent CoreStaxx reads and scope short war report caches.
-// Release 0.7.62: Coalesce overlapping FFScouter estimate batches across features.
-// Release 0.7.61: Split hospital clock updates from full tactical roster processing.
-// Release 0.7.60: Patch native war chips and country headings in place.
-// Release 0.7.59: Separate last-action freshness from country and travel history.
-// Release 0.7.58: Persist roster-derived travel estimates with explicit provenance.
-// Release 0.7.57: Retain failed display-cache writes and retry the newest queued snapshots.
-// Release 0.7.56: Restore ASCII-safe source encoding for mobile userscript compatibility.
-// Release 0.7.55: Native-first persistent display cache with batched writes and Cache Manager.
-// Release 0.7.54: Reuse bounded dashboard reads and persist objective leaderboard snapshots.
-// Release 0.7.53: Persistent display cache and phase-aware public roster polling.
-// Release 0.7.52: Reuse registered-key verification across navigation and stop before provider cooldown.
-// Release 0.7.51: Show separately labelled departure-window estimates when Premium timing is unavailable.
-// Release 0.7.50: Keep dated flight estimates across provider gaps until landing and clear changed trips.
-// Release 0.7.49: Enable cached shared flight estimates during matched war preparation.
-// Release 0.7.48: Warm shared roster before navigation and batch war-list layout reads.
-// Release 0.7.47: Preserve original roster field observation times and prefer explicit native location changes.
-// Release 0.7.46: Keep display-only country, last action and flight observations across navigation.
-// Release 0.7.45: Display durable shared collector request budget and cooldown.
-// Release 0.7.44: Keep chain countdown reads live under API caching.
-// Release 0.7.43: Leadership API health, measured traffic and cooldown diagnostics.
-// Release 0.7.42: Shared FFScouter cooldown and response caching, reserved Torn API capacity.
-// Release 0.7.41: Preserve historical stacking bars and live countdown to last observed drug deadline.
-// Release 0.7.40: Faction Xanax supply comparison with withdrawals and returns.
-// Release 0.7.39: Seven-day energy generation and captured spending comparison.
-// Release 0.7.38: Phase-aware Xanax targets, refill consistency and absence-aware reviews.
-// Release 0.7.37: Compact colour-coded Xanax comparison and daily grid.
-// Release 0.7.36: Faction-wide daily Xanax tracker using public Torn statistics.
-// Release 0.7.35: Separate live, last seen and unavailable energy coverage and filters.
-// Release 0.7.34: Optional 24-hour last seen energy sharing for stacking readiness.
-// Release 0.7.33: Show last seen stacking energy separately from current readiness.
-// Release 0.7.32: Open My War directly from private leadership and assignment notifications.
-// Release 0.7.31: Secure notification bell and faction message inbox.
-// Release 0.7.30: Personal Discord mute-all and quiet-hour controls.
-// Release 0.7.29: Actionable competition verification diagnostics and exact missing log coverage.
-// Release 0.7.28: Opt-in change-driven event sharing and community completion goals.
-// Release 0.7.27: Optional Christmas event sharing and authorised faction participation dashboard.
-// Release 0.7.26: Server-confirmed event calendar, personal Christmas countdown and generic Event Time display.
-// Release 0.7.25: Event Time display, Christmas top-bar rewards and live manual assistant shortcuts.
-// Release 0.7.24: Personalised remaining reward route, saved globe checkpoints and reserve-aware upgrade priorities.
-// Release 0.7.23: Christmas challenge calendar, personal completion history and provisional date handling.
-// Release 0.7.22: Faction-wide daily practice challenge calendar, competition shortcuts and seasonal regression repairs.
-// Release 0.7.21: Actionable daily Christmas checklist, preparation priorities and consistent daily reward records.
-// Release 0.7.20: Optional snowfall, personal Christmas achievements, local advent prize drafts and API loot valuation.
-// Release 0.7.19: Progressive Christmas theme, advent calendar and daily activity guide.
-// Release 0.7.18: Supply expenditure estimates, member usage, energy can value and daily logistics.
-// Release 0.7.17: War supplies forecast, reserves, energy cans and refill points.
-// Release 0.7.16: Xanax and Vicodin readiness, shared targets and shortage alerts.
-// Release 0.7.15: Shared medical targets, cost estimates and shortage alerts.
-// Release 0.7.14: Actionable blood bank allocation, profile coverage and medical stock refresh.
-// Release 0.7.12: Move dashboard switch to header and medical readiness into Preparation tabs.
-// Release 0.7.11: Dedicated medical workspace and explicit normal dashboard navigation.
-// Release 0.7.10: Expose leadership medical readiness directly in war preparation.
-// Release 0.7.9: Medical item IDs and stock coverage, shared availability evidence.
-// Release 0.7.8: Correct frying pan rules, temporary item guidance, leadership medical stock and local war times.
-// Release 0.7.7: Acquire before equip; shared cached equipment verification.
-// Release 0.7.6: Actionable war preparation and automatic readiness checks.
-// Release 0.6.71: Decision-first member assessment, growth history and contribution tabs.
-// Release 0.6.70: Independent Torn activity and cached FFScouter evidence in Member intel.
-// Release 0.6.69: Decision-focused member intelligence overview and readable detail views.
-// Release 0.6.68: Search and select current faction members directly in Member intel.
-// Release 0.6.67: Show automatic Discord controls and missing-backend diagnostics.
-// Release 0.6.66: Discord activity and priority notification settings.
-// Release 0.6.65: Match ranked verification actions to the backend evidence reason.
-// Release 0.6.64: Compact per-player competition verification actions and shared combat retry.
-// Release 0.6.63: Preserve ASCII userscript compatibility in reminder status text.
-// Release 0.6.62: Automatic competition reminders and manager per-player reminder buttons.
-// Release 0.6.61: Opt-in private competition gym-log reminders.
-// Release 0.6.60: Correct displayed version to match installed userscript.
-// Release 0.6.59: Manager verification retry, coverage diagnostics and provisional ranking labels.
-// Release 0.6.58: Mobile-readable historical war reports, explicit contrast and separate timeline views.
-// Release 0.6.57: Evidence-gated member trends and recognition across consecutive ranked wars.
-// Release 0.6.56: Compact activity, defence and efficiency comparisons with evidence-aware averages.
-// Release 0.6.55: Historical import progress and clearer official versus captured evidence coverage.
-// Release 0.6.53: Show imported official ranked-war scores and attacks alongside captured evidence.
-// Release 0.6.52: Dedicated historical ranked war reports under Reports.
-// Release 0.6.51: Leadership-only cross-war comparisons, member timelines and captured evidence coverage.
-// Release 0.6.50: Hide empty leaderboard notice when captured results exist.
-// Release 0.6.49: Separate completed scoring from active competition cards; show pending results in History.
-// Release 0.6.48: Show competition entry status and pending captured war scores without claiming final ranks.
-// Release 0.6.47: Compact competition lane selector, gym evidence diagnostics and consent-aware sync.
-// Release 0.6.46: Show affordable gym trains in training mode using active gym energy cost.
-// Release 0.6.45: Phase-aware status shortcuts with independent FFS and training navigation.
-// Release 0.6.44: Show remaining respect to win in the compact ranked-war score bar.
-// Release 0.6.43: Compact dual FFS/BSE values and native inline badges in prose and events.
-// Release 0.6.42: Anchor page badges to native scrolling rows and retain placement during scroll.
-// Release 0.6.41: Recover FFS badges in narrow name cells using actual content and multi-direction placement.
-// Release 0.6.40: Space-aware, out-of-flow page FFScouter badges; compact and minimal fallbacks.
-// Release 0.6.39: Clarify war-wide fight history and stabilize enemy sorting.
-// Release 0.6.38: War-specific locally saved personal fight history with incremental markers and previous-war recall.
-// Release 0.6.37: Explain personal attack history loading and API errors in expanded war rows.
-// Release 0.6.36: Restore compact single-line war roster without reverting unique countries or status clarity.
-// Release 0.6.35: Unique country headings, clearer Okay/online distinction, compact mobile war roster.
-// Release 0.6.0: Task-first dashboard, permission-filtered category tiles and clearer heading hierarchy.
-// Release 0.5.204: Full-width grouped war tools and direct contribution reporting.
-// Release 0.5.203: Restore a scoped war-bar snapshot during navigation; refresh using existing verified routes.
 (function(){
 'use strict';
-const fsVersion='0.7.155';
+const fsVersion='0.7.156';
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 if(window.top!==window.self)return;
 // BEGIN CORE INTEGRATION ENGINE RUNTIME
@@ -3521,7 +3368,7 @@ function fsCasinoSyncNativeSettings(){
 }
 // END CASINO RUNTIME
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.155","coreContract":"1.0.0","sourceCount":68,"order":["core.navigation","core.registry","ui.workspace","feature.casino","feature.dashboard","feature.notifications","feature.settings","feature.training","feature.war"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"feature.war","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/war/medical-readiness.js","src/features/war/medical-workspace.js","src/features/war/preparation-service.js","src/features/war/preparation-workspace.js","src/features/war/template-model.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.7.156","coreContract":"1.0.0","sourceCount":85,"order":["core.navigation","core.registry","ui.workspace","feature.casino","feature.dashboard","feature.notifications","feature.settings","feature.training","feature.war"],"modules":[{"id":"core.navigation","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/history.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/briefing.js","src/features/dashboard/home-renderer.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"feature.war","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/war/activity.js","src/features/war/comparison.js","src/features/war/contribution.js","src/features/war/enemy-roster.js","src/features/war/live-command.js","src/features/war/matchups.js","src/features/war/medical-readiness.js","src/features/war/medical-workspace.js","src/features/war/opening-tactics.js","src/features/war/opponent-history.js","src/features/war/opponent-scouting.js","src/features/war/personal-advice.js","src/features/war/preparation-dashboard.js","src/features/war/preparation-service.js","src/features/war/preparation-workspace.js","src/features/war/roll-call.js","src/features/war/skull-planning.js","src/features/war/stacking-command.js","src/features/war/target-board.js","src/features/war/template-model.js","src/features/war/workspace.js","src/features/war/xanax-tracker.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.7","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/icons.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/overlay.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 function boot(){
@@ -12740,6 +12587,7 @@ function canViewWarReadiness(member){
  return !!member?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['war','stats_all','activity_all','reports','review'].every(p=>member.permissions?.includes(p));
 }
 // END WAR PREPARATION WORKSPACE
+// BEGIN WAR XANAX TRACKER
 function fsXanaxCellTone(value){
  return !Number.isSafeInteger(value)||value<0?'unknown':value>=3?'good':value===2?'two':value===1?'warn':'zero';
 }
@@ -12916,6 +12764,8 @@ function renderFactionXanax(parent,valid=()=>true){
  }
  void load();
 }
+// END WAR XANAX TRACKER
+// BEGIN WAR STACKING COMMAND
 function renderStackingCommand(parent){
  const box=make('section',null,parent,'fs-stacking-command fs-stacking-polish');
  const {bar:header,refresh}=fsToolbar(box,'Stacking readiness',()=>void load());
@@ -13083,6 +12933,8 @@ function renderWarProtection(parent,data){
  method.onchange=change;book.onchange=change;goal.onchange=draw;draw();
  make('p','Flight times depend on your selected travel method and book. Clear at last scan does not guarantee safety on arrival; enemy movements can change. Travel remains manual.',card,'sx-caption');
 }
+// END WAR STACKING COMMAND
+// BEGIN WAR PERSONAL ADVICE
 function fsPersonalQueue(data,now,live=null){
  const fresh=!!data&&Number.isFinite(data.enemyAt)&&data.enemyAt<=now&&now-data.enemyAt<=120000;
  const candidates=(data?.targets||[]).filter(t=>Number.isSafeInteger(t?.id)&&t.id>0);
@@ -13171,6 +13023,8 @@ function renderPersonalWarAdvice(parent){
 function canViewWarCommand(member){
  return !!member?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['war','orders','stats_all','activity_all','reports','review'].every(p=>member.permissions?.includes(p));
 }
+// END WAR PERSONAL ADVICE
+// BEGIN WAR LIVE COMMAND
 function renderLiveWarCommand(parent,navigate){
  const box=make('section',null,parent,'fs-stacking-command fs-live-command');
  const {bar:head,refresh}=fsToolbar(box,'War command',()=>void load());
@@ -13406,6 +13260,8 @@ function warEvidenceNote(r){
 function warProjectionError(r,warId){
  return Object.assign(Error('Invalid war intelligence response'),{code:r?.phase?.warId!==warId?'war-changed':'projection-missing'});
 }
+// END WAR LIVE COMMAND
+// BEGIN WAR COMPARISON
 function renderWarComparison(parent,navigate){
  const box=make('section',null,parent,'sx-card fs-war-comparison');
  const {bar:header,refresh}=fsToolbar(box,'Opposition overview',()=>void load(true));
@@ -13564,6 +13420,8 @@ function renderWarComparison(parent,navigate){
  }
  void load();return {tick:()=>{if(live()&&Date.now()-last>=60000)void load();}};
 }
+// END WAR COMPARISON
+// BEGIN WAR ENEMY ROSTER
 function fsEnemyCoverageLabel(p){
  if(p.activeClaim)return {label:'Claimed',tone:'warn'};
  if(p.assignment)return {label:p.assignment.locked?'Assigned / locked':'Assigned',tone:'warn'};
@@ -13705,6 +13563,8 @@ function renderEnemyRoster(parent,navigate){
  return {tick:()=>{if(live()&&parent.open&&Date.now()-last>=60000)void load();}};
 }
 // Read the existing compact cross-product from the target's perspective.
+// END WAR ENEMY ROSTER
+// BEGIN WAR MATCHUPS
 function fsEnemyMatchupCandidates(matrix,targetId){
  const index=matrix.enemies.findIndex(p=>p.id===targetId);
  if(index<0)return [];
@@ -13850,6 +13710,8 @@ function renderWarMatchups(parent,targetId=null){
  parent.ontoggle=()=>{if(parent.open)void load(true);else{requestSerial++;detailSerial++;busy=false;data=null;openId=null;coverage.replaceChildren();drawRows();note.textContent='';}};
  return {tick:()=>{if(live()&&parent.open&&openId===null&&Date.now()-last>=60000)void load();}};
 }
+// END WAR MATCHUPS
+// BEGIN WAR ACTIVITY
 function fsPreferredActivityMetric(groups,scope){
  const enemy=groups.find(g=>g.key==='enemy'),ours=groups.find(g=>g.key==='friendly');
  const has=(g,k)=>g?.series?.some(c=>Number.isFinite(c[k]));
@@ -14020,6 +13882,8 @@ function renderWarActivity(parent){
  parent.ontoggle=()=>{if(parent.open)void load(true);else{serial++;busy=false;data=null;selectedCell=null;chart.replaceChildren();detail.replaceChildren();detail.hidden=true;player.replaceChildren();note.textContent='';}};
  return {tick:()=>{if(live()&&parent.open&&Date.now()-last>=300000)void load();}};
 }
+// END WAR ACTIVITY
+// BEGIN WAR OPPONENT HISTORY
 function fsOpponentResults(wars){
  const wins=wars.filter(w=>w.result==='win').length,losses=wars.filter(w=>w.result==='loss').length;
  const decided=wins+losses;
@@ -14108,6 +13972,8 @@ function renderOpponentHistory(parent){
  }
  void load();return {tick:()=>{if(live()&&!body.querySelector('details[open]')&&Date.now()-last>=300000)void load();}};
 }
+// END WAR OPPONENT HISTORY
+// BEGIN WAR OPPONENT SCOUTING
 function fsScoutingWars(wars,now=Date.now()){
  const completed=new Map();
  for(const war of wars){
@@ -14256,6 +14122,8 @@ function renderOpponentScouting(parent,targetId){
  }
  void load();
 }
+// END WAR OPPONENT SCOUTING
+// BEGIN WAR SKULL PLANNING
 function fsSkullWorkload(rows,hitters){
  const byId=new Map(hitters.map(h=>[h.id,{id:h.id,name:h.name,primary:0,backup:0,proposed:0,review:0}]));
  for(const p of rows){if(p.assignment){const x=byId.get(p.assignment.primary);if(x)x.primary++;for(const id of new Set(p.assignment.backups||[])){if(id===p.assignment.primary)continue;const b=byId.get(id);if(b)b.backup++;}}else if(p.candidate){const x=byId.get(p.proposal?.primary);if(x)x.proposed++;const y=byId.get(p.reviewProposal?.primary);if(y)y.review++;}}
@@ -14394,6 +14262,8 @@ function warVisualMeasure(parent,label,value,total,display,colour,action){
  if(action)make('span','View details >',tile,'sx-caption');
  return tile;
 }
+// END WAR SKULL PLANNING
+// BEGIN WAR OPENING TACTICS
 function renderOpeningStrategy(parent,navigate){
  const box=make('section',null,parent,'sx-card fs-opening-strategy');
  const {bar:head,refresh}=fsToolbar(box,'Opening strategy',()=>void load(true));
@@ -14601,6 +14471,8 @@ function renderTacticalWindows(parent){
  parent.ontoggle=()=>{if(parent.open)void load(true);else{serial++;busy=false;data=null;content.replaceChildren();}};
  return {tick:()=>{if(live()&&parent.open&&Date.now()-last>=60000)void load();},refresh:()=>void load(true)};
 }
+// END WAR OPENING TACTICS
+// BEGIN WAR ROLL CALL
 function renderWarRollCall(parent,leadership=false){
  const box=make('section',null,parent,'sx-card fs-roll-call');
  const {bar:head,refresh}=fsToolbar(box,leadership?'Opening force / attendance':'War availability',()=>void load(true));
@@ -14711,6 +14583,8 @@ function renderWarRollCall(parent,leadership=false){
  else void load();
  return {tick:()=>{if(visible()&&Date.now()-last>=60000)void load();},refresh:()=>void load(true)};
 }
+// END WAR ROLL CALL
+// BEGIN WAR CONTRIBUTION
 function fsContributionEnergyMix(p){
  const parts=[['Ranked war',p.war?.energy,'#38bdf8'],['Outside faction',p.outside?.energy,'#a78bfa'],['Same faction',p.friendly?.energy,'#fbbf24'],['Unclassified',p.unknown?.energy,'#94a3b8']];
  const known=parts.filter(x=>Number.isFinite(x[1])&&x[1]>=0),total=known.reduce((n,x)=>n+x[1],0);
@@ -14847,6 +14721,8 @@ function renderWarContribution(parent,all=false,memberScope=false){
 // A war workspace is one task at a time. Do not mount hidden intelligence
 // panels: their refresh timers and permission-scoped data belong to that view.
 // Draft only: no API mutations, no specialist reservation changes.
+// END WAR CONTRIBUTION
+// BEGIN WAR TARGET BOARD
 function fsSuggestedTargetPlan(data,readiness=[],attendance=[]){
  const people=new Map(data.people.map(p=>[p.id,p])),energy=new Map(readiness.map(p=>[p.id,p])),roll=new Map(attendance.map(p=>[p.id,p]));
  const load=new Map(data.people.map(p=>[p.id,{primary:0,backup:0}]));
@@ -15101,6 +14977,8 @@ function renderMyFactionTargets(parent){
  }
  loadingState(body,'Checking your assignments',true);void load();return {tick:()=>{if(live()&&Date.now()-last>=60000)void load();}};
 }
+// END WAR TARGET BOARD
+// BEGIN WAR PREPARATION DASHBOARD
 function renderPreparationDashboard(parent,navigate){
  const box=make('section',null,parent,'fs-prep-dashboard');
  const {refresh}=fsToolbar(box,'Preparation dashboard',()=>void load());
@@ -15225,6 +15103,8 @@ function renderWarCompetitionWorkspace(parent){
  void load();
  return {refresh:load};
 }
+// END WAR PREPARATION DASHBOARD
+// BEGIN WAR WORKSPACE
 function warWorkspaceSections(mode,personal,readiness,command,warCompetitions=false,medical=false){
  const active=mode==='war',sections=[{id:'mine',label:'My war',views:[['mine','My actions']]}];
  if(readiness||command||medical){
@@ -15412,6 +15292,7 @@ function tickWarWorkspace(){
  const target=fsSharedPrepCurrent()?.energyTarget??1000;n.track.hidden=mode==='war'||stack.energy===null;n.track.max=Math.max(1,target);if(stack.energy!==null)n.track.value=target===0?1:Math.min(target,stack.energy);
  n.advice.textContent=mode==='stacking'?(stack.remaining===null?'Waiting for live energy data.':stack.remaining===0?'Stack complete. Preserve energy and clear drug cooldown.':stack.drug==='Ready'?'Xanax cooldown is clear. Review your next stack action.':'Preserve energy while drug cooldown clears.'):mode==='preparing'?'Stacking starts in '+warTime(w.stackAt)+'. Check supplies and availability.':'';
 }
+// END WAR WORKSPACE
 function periodButtons(parent,values,current,change){
  const row=make('div',null,parent,'sx-tabs fs-period fs-workspace-period');row.setAttribute?.('role','group');row.setAttribute?.('aria-label','Reporting period or view');row.dataset.periodCount=String(values.length);
  for(const [v,label] of values){const b=button(label,row,()=>{if(v!==current&&row.isConnected)change(v)});b.setAttribute('aria-pressed',String(v===current))}

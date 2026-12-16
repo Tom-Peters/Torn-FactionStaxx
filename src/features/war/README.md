@@ -30,3 +30,31 @@ The existing regression suite includes war preparation, equipment/strategy, shar
 
 - v0.7.155 candidate: 655 existing lines extracted into five canonical files without changing execution order, code or access behaviour.
 - Future slices: war roster/targets, contribution views and history, then independent lifecycle/service boundaries under #156 and #102. Do not introduce new war features or change permissions during source extraction.
+
+## War Room source expansion (v0.7.156)
+
+The existing War Room is now also owned by 17 additional focused sources:
+
+| Source | Ownership |
+| --- | --- |
+| xanax-tracker.js | Faction Xanax distribution and tracker |
+| stacking-command.js | Stacking readiness and protection |
+| personal-advice.js | Personal queue/advice and command access |
+| live-command.js | Live command and evidence diagnostics |
+| comparison.js | Opponent comparison |
+| enemy-roster.js | Roster availability, timing and presentation |
+| matchups.js | Matchup model and workspace |
+| activity.js | War activity and hourly evidence |
+| opponent-history.js | Completed opponent war results |
+| opponent-scouting.js | Scouting coverage and workspace |
+| skull-planning.js | Skull workload and planning |
+| opening-tactics.js | Opening strategy and tactical windows |
+| roll-call.js | Attendance and roll call |
+| contribution.js | Contribution and efficiency views |
+| target-board.js | Faction target board and personal assignments |
+| preparation-dashboard.js | Preparation dashboard and war competition view |
+| workspace.js | War Room navigation, resource refresh and lifecycle |
+
+All 2,672 lines retain their original execution positions and closure bindings.
+This is source ownership only, not permission, behavior or polling changes.
+The production installer remains self-contained.
