@@ -20,7 +20,12 @@
     "src/features/analytics/roster-model.js",
     "src/features/analytics/daily-comparison.js",
     "src/features/analytics/roster-activity.js",
-    "src/features/analytics/leadership-reports.js"
+    "src/features/analytics/leadership-reports.js",
+    "src/features/analytics/development-priorities.js",
+    "src/features/analytics/weekly-progress.js",
+    "src/features/analytics/faction-development.js",
+    "src/features/analytics/member-activity.js",
+    "src/features/analytics/member-coach.js"
   ],
   "required": [],
   "optional": []

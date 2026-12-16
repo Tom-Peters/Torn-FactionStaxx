@@ -3,6 +3,15 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Development priorities, weekly summary and goals","file":"src/features/analytics/development-priorities.js","begin":"// BEGIN MODULAR ANALYTICS DEVELOPMENT PRIORITIES\n","end":"\n// END MODULAR ANALYTICS DEVELOPMENT PRIORITIES"}),
+ Object.freeze({"name":"Completed-week progress and trend charts","file":"src/features/analytics/weekly-progress.js","begin":"// BEGIN MODULAR ANALYTICS WEEKLY PROGRESS\n","end":"\n// END MODULAR ANALYTICS WEEKLY PROGRESS"}),
+ Object.freeze({"name":"Faction gains, efficiency, attention, goals, monthly reporting and plan","file":"src/features/analytics/faction-development.js","begin":"// BEGIN MODULAR ANALYTICS FACTION DEVELOPMENT\n","end":"\n// END MODULAR ANALYTICS FACTION DEVELOPMENT"}),
+ Object.freeze({"name":"Leadership evidence and collector coverage","file":"src/features/dashboard/evidence-coverage.js","begin":"// BEGIN MODULAR DASHBOARD EVIDENCE COVERAGE\n","end":"\n// END MODULAR DASHBOARD EVIDENCE COVERAGE"}),
+ Object.freeze({"name":"Existing API health and diagnostics panel","file":"src/features/dashboard/api-health.js","begin":"// BEGIN MODULAR DASHBOARD API HEALTH\n","end":"\n// END MODULAR DASHBOARD API HEALTH"}),
+ Object.freeze({"name":"Inner Circle home workspace","file":"src/features/dashboard/circle-home.js","begin":"// BEGIN MODULAR DASHBOARD CIRCLE HOME\n","end":"\n// END MODULAR DASHBOARD CIRCLE HOME"}),
+ Object.freeze({"name":"Leadership home workspace","file":"src/features/dashboard/leadership-home.js","begin":"// BEGIN MODULAR DASHBOARD LEADERSHIP HOME\n","end":"\n// END MODULAR DASHBOARD LEADERSHIP HOME"}),
+ Object.freeze({"name":"Member activity dashboard","file":"src/features/analytics/member-activity.js","begin":"// BEGIN MODULAR ANALYTICS MEMBER ACTIVITY\n","end":"\n// END MODULAR ANALYTICS MEMBER ACTIVITY"}),
+ Object.freeze({"name":"Member coaching, alerts and tomorrow briefing","file":"src/features/analytics/member-coach.js","begin":"// BEGIN MODULAR ANALYTICS MEMBER COACH\n","end":"\n// END MODULAR ANALYTICS MEMBER COACH"}),
  Object.freeze({"name":"Development, training coverage and briefing evidence","file":"src/features/analytics/development-evidence.js","begin":"// BEGIN MODULAR ANALYTICS DEVELOPMENT EVIDENCE\n","end":"\n// END MODULAR ANALYTICS DEVELOPMENT EVIDENCE"}),
  Object.freeze({"name":"Personal log normalization, activity events and contribution progress","file":"src/features/analytics/activity-model.js","begin":"// BEGIN MODULAR ANALYTICS ACTIVITY MODEL\n","end":"\n// END MODULAR ANALYTICS ACTIVITY MODEL"}),
  Object.freeze({"name":"Personal item and gym log summaries and cache reads","file":"src/features/analytics/personal-log-service.js","begin":"// BEGIN MODULAR ANALYTICS PERSONAL LOG SERVICE\n","end":"\n// END MODULAR ANALYTICS PERSONAL LOG SERVICE"}),
