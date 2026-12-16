@@ -5,9 +5,9 @@ function renderCompletedWarArchive(parent,auth,fresh,auto=false){
  const meta=make('p','Open to load archived wars.',box,'sx-caption'),content=make('div',null,box);
  const id=verified.id,live=()=>fresh()&&box.isConnected&&box.open&&session?.token===auth&&verified?.id===id&&canViewWarReadiness(verified);
  let serial=0,loaded=false,limit=20,selectedWar=fsViewState('ui-war-archive',()=>({id:null})).id,report=null;
- const time=n=>Number.isFinite(n)?new Date(n*1000).toISOString().slice(0,16).replace('T',' ')+' TCT':'Unknown';
- const n=v=>Number.isFinite(v)?new Intl.NumberFormat('en-GB',{maximumFractionDigits:2}).format(v):'Unknown';
- function tile(host,label,value){return fsMetricCard(host,label,String(value),{labelTag:'small'}).card;}
+ const time=fsWarEvidenceTime;
+ const n=fsWarEvidenceNumber;
+ const tile=fsWarMetricTile;
  function draw(){
   content.replaceChildren();if(!report)return;
   const a=report,r=a.report,official=a.finalScore;

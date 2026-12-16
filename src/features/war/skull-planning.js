@@ -16,8 +16,8 @@ function renderSkullPlanning(parent,targetId=null){
  const auth=session.token,id=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  const prefs=fsViewState('war-skulls',()=>({query:'',filter:'targets',limit:15,expanded:new Set()}));let data=null,canManage=false,busy=false,mutating=false,serial=0,last=0,limit=prefs.limit,expanded=prefs.expanded;
  search.value=prefs.query;fsBindSelects(prefs,{filter});if(Number.isSafeInteger(targetId)&&targetId>0){search.value=String(targetId);filter.value='all';limit=15;}fsSearchControl(search);const quickHost=make('div',null,box);box.insertBefore(quickHost,status);const updateQuick=fsWarQuickFilters(quickHost,filter,[['targets','Targets'],['unassigned','Unassigned'],['gap','Coverage gap'],['review','Review'],['assigned','Assigned'],['locked','Locked'],['all','All']],()=>changeFilters());const resultCount=make('small','',box,'sx-caption fs-war-result-count');box.insertBefore(resultCount,list);loadingState(list,'Reading shared assignments',true);
- const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===id&&verified?.war?.warId===warId&&featureEpoch===epoch&&canViewWarReadiness(verified)&&['preparing','stacking','war'].includes(warMode(verified.war));
- const num=n=>Number.isFinite(n)?new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:2}).format(n):'Unknown';
+ const live=()=>fsWarReadinessViewLive(box,auth,id,warId,epoch);
+ const num=fsWarCompactNumber;
  const time=n=>Number.isFinite(n)?stamp(n):'Unknown';
  const hitter=id=>data?.hitters.find(p=>p.id===id)?.name||'#'+id;
  const editable=()=>canManage&&data?.rosterComplete&&!busy&&!mutating;

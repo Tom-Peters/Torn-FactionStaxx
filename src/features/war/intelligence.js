@@ -1,6 +1,6 @@
 function renderWarIntel(output,data,auth,fresh){
  const clock=n=>Number.isFinite(n)?new Date(n*1000).toISOString().slice(11,16)+' TCT':'Unknown';
- const time=n=>Number.isFinite(n)?new Date(n*1000).toISOString().slice(0,16).replace('T',' ')+' TCT':'Unknown';
+ const time=fsWarEvidenceTime;
  const windowText=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)?clock(a)+' \u2013 '+clock(b):'Not observed';
  if(data.unavailable?.length)make('p','Temporarily unavailable: '+data.unavailable.join(', '),output,'sx-warn');
  const brief=data.briefing?.briefing,split=data.section==='summary',player=intelPlayer,strategic=innerCircleMember(verified);

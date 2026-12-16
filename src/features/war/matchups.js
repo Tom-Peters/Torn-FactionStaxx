@@ -31,8 +31,8 @@ function renderWarMatchups(parent,targetId=null){
  const prefs=fsViewState('war-matchups',()=>({query:'',filter:'all',sort:'coverage',limit:20}));let data=null,busy=false,requestSerial=0,last=0,limit=prefs.limit,openId=null,detailSerial=0;
  fsBindSelects(prefs,{filter,sort});search.value=prefs.query;if(Number.isSafeInteger(targetId)&&targetId>0){search.value=String(targetId);filter.value='all';limit=20;}
  fsSearchControl(search);const updateQuick=fsWarQuickFilters(controls,filter,[['all','All'],['limited','Limited'],['none','No regular'],['skulls','Skull only'],['unresolved','Unresolved'],['assigned','Assigned']],()=>changeFilters());const resultCount=make('small','',box,'sx-caption fs-war-result-count');box.insertBefore(resultCount,list);loadingState(list,'Reading enemy matchups',true);
- const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===player&&verified?.war?.warId===warId&&featureEpoch===epoch&&canViewWarReadiness(verified)&&['preparing','stacking','war'].includes(warMode(verified.war));
- const number=n=>Number.isFinite(n)?new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:2}).format(n):'Unknown';
+ const live=()=>fsWarReadinessViewLive(box,auth,player,warId,epoch);
+ const number=fsWarCompactNumber;
  const decimal=n=>Number.isFinite(n)?n.toFixed(2):'Unknown';
  const favorable=k=>['P','F','E'].includes(k);
  const fmtCount=n=>data?.rosterFresh&&data.friendly.length&&Number.isFinite(n)?String(n):'Unknown';

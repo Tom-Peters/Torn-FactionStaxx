@@ -39,7 +39,7 @@ function renderChristmasOverlayDailyControls(parent,host,body){
  }
  function drawLoot(){
   if(!current())return;
-  const snapshot=fsCtOverlayLootSnapshot(read(':sessions',[]),year,Date.now()),format=n=>n===null?'Unknown':(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-GB');
+  const snapshot=fsCtOverlayLootSnapshot(read(':sessions',[]),year,Date.now()),format=fsCtLootFormat;
   value.textContent='Loot '+format(snapshot.gross)+' | Net '+format(snapshot.net)+' | '+snapshot.minutes+' min | '+snapshot.valued+'/'+snapshot.sessions+' valued, '+snapshot.costed+'/'+snapshot.sessions+' costed. Manual estimates; not realised profit.';
  }
  function change(e,key,delta){

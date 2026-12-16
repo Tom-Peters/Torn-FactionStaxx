@@ -137,3 +137,7 @@ All existing execution positions, private key handling, request cadence, read-on
 - `shared-preparation-state.js`: Existing shared-war preparation read state.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## Shared readiness presentation (v0.7.178)
+
+- `shared-readiness-presentation.js`: Identical visibility/session/war/epoch/readiness checks for seven readiness views and shared number, ratio, TCT timestamp and metric tile formatting. Opponent-specific, command, contribution and preparation-only guards remain separate. Existing callers retain their own refresh, request, serial and disposal logic.

@@ -75,7 +75,8 @@
     "src/features/war/native-reservations.js",
     "src/features/war/native-pulse.js",
     "src/features/war/native-country-groups.js",
-    "src/features/war/shared-preparation-state.js"
+    "src/features/war/shared-preparation-state.js",
+    "src/features/war/shared-readiness-presentation.js"
   ],
   "required": [],
   "optional": []

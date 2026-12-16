@@ -3,6 +3,8 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Signed seasonal manual loot estimate formatter","file":"src/features/events/loot-presentation.js","begin":"// BEGIN MODULAR SEASONAL LOOT PRESENTATION\n","end":"\n// END MODULAR SEASONAL LOOT PRESENTATION"}),
+ Object.freeze({"name":"Shared war readiness lifecycle and presentation helpers","file":"src/features/war/shared-readiness-presentation.js","begin":"// BEGIN MODULAR WAR SHARED READINESS PRESENTATION\n","end":"\n// END MODULAR WAR SHARED READINESS PRESENTATION"}),
  Object.freeze({"name":"Existing shared-war preparation read state","file":"src/features/war/shared-preparation-state.js","begin":"// BEGIN MODULAR WAR SHARED PREPARATION STATE\n","end":"\n// END MODULAR WAR SHARED PREPARATION STATE"}),
  Object.freeze({"name":"Existing global motion-disable rule within original skin boundaries","file":"src/ui/legacy-styles/global-motion-rule.js","begin":"// BEGIN MODULAR STYLES GLOBAL MOTION RULE\n","end":"\n// END MODULAR STYLES GLOBAL MOTION RULE"}),
  Object.freeze({"name":"Panel fit and native status bar skin","file":"src/ui/legacy-styles/panel-status-skin.js","begin":"// BEGIN MODULAR STYLES PANEL STATUS SKIN\n","end":"\n// END MODULAR STYLES PANEL STATUS SKIN"}),
