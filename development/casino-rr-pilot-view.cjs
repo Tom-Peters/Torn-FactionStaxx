@@ -43,7 +43,9 @@ function createRrPilotView({controller,authority,make,toolbar,now=Date.now,sched
   for(const button of [check,optIn,withdraw,importButton,reportButton])button.type='button';
   make('p','Imports contain settled observations, not verified financial totals or complete coverage.',controls,'sx-caption');
   const reportHost=make('div',null,root);
-  const handle=controller.open(reportHost);
+  const handle=controller.open(reportHost,()=>{
+   if(live())try{render();}catch{retire(s);}
+  });
   if(handle.status!=='OPEN'){root.remove();return Object.freeze({status:'UNAVAILABLE'});}
   const s={root,handle,timer:null,stop:null,closed:false,serial:0};active=s;
   const live=()=>active===s&&!s.closed;
