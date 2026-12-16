@@ -117,7 +117,7 @@ function renderWarIntel(output,data,auth,fresh){
  const ranked=caseSelect(filters,'War status',[['all','All encounters'],['ranked','Ranked war'],['other','Non-ranked'],['unknown','Unknown']],'all');
  const outcomes=Array.from(new Set(hits.map(a=>String(a.result||'Unknown')))).sort();
  const outcome=caseSelect(filters,'Outcome',[['all','All outcomes'],...outcomes.map(x=>['result:'+x,x])],'all');
- const combatCount=make('p','',archivePanel,'sx-caption'),combatCharts=make('div',null,archivePanel),combatRows=make('div',null,archivePanel,'fs-scan-list');combatCount.setAttribute('role','status');let limit=25;
+ const combatCount=make('p','',archivePanel,'sx-caption'),combatCharts=make('div',null,archivePanel),combatRows=fsScanSurface(archivePanel,'fs-scan-list');combatCount.setAttribute('role','status');let limit=25;
  function drawCombat(){
  if(!fresh())return;
  combatRows.replaceChildren();combatCharts.replaceChildren();
@@ -129,7 +129,7 @@ function renderWarIntel(output,data,auth,fresh){
  fsVisualBars(combatCharts,'War classification',[['Ranked',filtered.filter(a=>a.ranked===true).length,'#38bdf8'],['Non-ranked',filtered.filter(a=>a.ranked===false).length,'#a78bfa'],['Unknown',filtered.filter(a=>typeof a.ranked!=='boolean').length,'#94a3b8']],fmt);
  make('small','Returned encounters only; not a full war win rate.',combatCharts,'sx-caption');}
  for(const a of filtered.slice(0,limit)){
-  const c=make('div',null,combatRows,'sx-card fs-combat-card fs-scan-player');c.style.setProperty('--fs-scan-colour',/^(lost|loss|lose)$/i.test(a.result)?'#f87171':/stalemate|escape/i.test(a.result)?'#fbbf24':a.ranked===true?'#38bdf8':a.ranked===false?'#a78bfa':'#94a3b8');
+  const c=fsScanSurface(combatRows,'sx-card fs-combat-card fs-scan-player');c.style.setProperty('--fs-scan-colour',/^(lost|loss|lose)$/i.test(a.result)?'#f87171':/stalemate|escape/i.test(a.result)?'#fbbf24':a.ranked===true?'#38bdf8':a.ranked===false?'#a78bfa':'#94a3b8');
   const pair=make('div',null,c,'fs-combat-pair');link(a.attackerName||'#'+a.attacker,'/profiles.php?XID='+a.attacker,pair);make('span',' \u2192 ',pair,'sx-caption');link(a.defenderName||'#'+a.defender,'/profiles.php?XID='+a.defender,pair);
   const meta=make('div',null,c,'fs-combat-meta');make('strong',String(a.result||'Unknown'),meta);const kind=make('span',a.ranked===true?'Ranked war':a.ranked===false?'Non-ranked':'War status unknown',meta,'fs-combat-kind');kind.dataset.ranked=String(a.ranked);make('span','FF '+(Number.isFinite(a.fairFight)?a.fairFight.toFixed(2):'Unknown'),meta,'sx-caption');
   make('small',time(a.at),c,'sx-caption');

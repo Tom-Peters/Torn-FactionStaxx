@@ -35,7 +35,7 @@ function renderEnemyRoster(parent,navigate){
  const sort=fsLabeledSelect(filters,'Enemy sort');
  for(const [v,l] of [['bse','BSE high to low'],['bss','BSS high to low'],['hits','Recent captured hits'],['history','Captured wins against us'],['rankedScore','Previous wars: score'],['rankedAttacks','Previous wars: attacks'],['rankedEfficiency','Previous wars: score / attack'],['hospital','Hospital release'],['coverage','Fewest suitable hitters'],['name','Name']]){const o=make('option',l,sort);o.value=v;}
  const quick=make('div',null,box,'fs-enemy-quick-filters');box.insertBefore(quick,search);const quickButtons=new Map();for(const [k,label] of [['all','All'],['online','Online'],['hospital','Hospital'],['travel','Travel'],['heavy','Heavy'],['claimed','Reserved']]){const b=button(label,quick,()=>{if(!live()||!data)return;filter.value=k;if(k==='hospital')sort.value='hospital';limit=20;draw();});quickButtons.set(k,{b,label});b.disabled=true;}
- const searchUI=fsSearchControl(search);const count=make('small','',box,'sx-caption fs-scan-count');const list=make('div',null,box,'fs-scan-list'),evidence=fsDetailPanel(box,'Data sources & coverage','sx-card');const note=make('p','',evidence,'sx-caption');searchUI.wrap.hidden=filters.hidden=true;loadingState(list,'Reading enemy roster',true);
+ const searchUI=fsSearchControl(search);const count=make('small','',box,'sx-caption fs-scan-count');const list=fsScanSurface(box,'fs-scan-list'),evidence=fsDetailPanel(box,'Data sources & coverage','sx-card');const note=make('p','',evidence,'sx-caption');searchUI.wrap.hidden=filters.hidden=true;loadingState(list,'Reading enemy roster',true);
  const auth=session.token,player=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  const prefs=fsViewState('war-enemies',()=>({limit:20,expanded:new Set(),query:''}));const expanded=prefs.expanded;let busy=false,last=0,data=null,limit=prefs.limit,summaryData=null,serial=0;
  search.value=prefs.query;searchUI.update();fsBindSelects(prefs,{filter,sort});
@@ -63,7 +63,7 @@ function renderEnemyRoster(parent,navigate){
   rows.sort((a,b)=>{const k=sort.value;if(k==='name')return a.name.localeCompare(b.name)||a.id-b.id;if(k==='coverage')return a.candidateCount-b.candidateCount||metric(b,'bse')-metric(a,'bse');if(k==='hospital')return (a.hospitalUntil??Infinity)-(b.hospitalUntil??Infinity)||a.id-b.id;if(k==='history')return (b.history?.attack?.wins??-1)-(a.history?.attack?.wins??-1)||a.id-b.id;if(k.startsWith('ranked'))return rankedOrder(a,b,k);return metric(b,k==='hits'?'recentHits':k)-metric(a,k==='hits'?'recentHits':k)||a.id-b.id;});
   count.textContent=rows.length+' / '+data.rows.length+' enemies';
   for(const p of rows.slice(0,limit)){
-   const item=make('details',null,list,'sx-card fs-scan-player');fsRememberRow(item,p.id,expanded);
+   const item=fsScanSurface(list,'sx-card fs-scan-player', 'details');fsRememberRow(item,p.id,expanded);
    item.classList.add('fs-player-card');
    const coverageLabel=fsEnemyCoverageLabel(p),location=p.destination?'To '+p.destination:p.country||'',status=p.state&&p.state!=='Okay'?p.state:(p.activity||'Unknown');
    const special=!!p.assignment||!!p.activeClaim||p.heavy==='potential',unresolved=coverageLabel.tone==='unknown';

@@ -246,6 +246,18 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await dataVisuals.locator('.fs-chart-key').evaluate(n=>getComputedStyle(n).flexWrap),'wrap');
     assert.equal(await dataVisuals.locator('.fs-chart-key span').first().evaluate(n=>getComputedStyle(n).fontSize),'12px');
     assert.match(await dataVisuals.locator('.fs-visual-track').evaluate(n=>getComputedStyle(n).backgroundImage),/repeating-linear-gradient/);
+    await visual.evaluate(()=>{
+     const host=document.createElement('div');host.id='fs-scan-layout-probe';host.innerHTML='<div class="fs-scan-list"><details class="sx-card fs-scan-player" style="--fs-scan-colour:#4ade80"><summary>Member A</summary></details><details class="sx-card fs-scan-player" style="--fs-scan-colour:#fbbf24"><summary>Member B</summary></details><details class="sx-card fs-scan-player" open style="--fs-scan-colour:#94a3b8"><summary>Missing evidence</summary><div class="fs-scan-title"><a href="#">LongMemberNameWithoutSpaces0123456789</a><strong>Unknown</strong></div></details><div class="fs-scan-flat" style="background:rgb(17,61,40)!important">Explicit colour</div></div><div class="fs-loading" role="status" aria-live="polite"><div class="fs-loading-line">Reading evidence</div></div>';
+     document.querySelector('#factionstaxx-root .sx-panel .fs-feature-body').append(host);
+    });
+    const scanProbe=visual.locator('#fs-scan-layout-probe'),scanRows=scanProbe.locator('details');
+    assert.equal(await scanRows.nth(0).evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(25, 25, 31)');
+    assert.equal(await scanRows.nth(1).evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(32, 32, 41)');
+    assert.equal(await scanRows.nth(2).evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(38, 36, 46)');
+    assert.equal(await scanRows.nth(1).evaluate(n=>getComputedStyle(n).borderLeftColor),'rgb(251, 191, 36)');
+    assert.equal(await scanProbe.locator('.fs-scan-title').evaluate(n=>getComputedStyle(n).flexWrap),'wrap');
+    assert.equal(await scanProbe.locator('.fs-scan-flat').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(17, 61, 40)');
+    assert.equal(await scanProbe.locator('.fs-loading').getAttribute('aria-live'),'polite');
     const nav=visual.locator('.fs-ui-simple-tools');
     assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<560?2:4);
     assert.equal(await nav.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(50, 39, 68)');

@@ -27,7 +27,7 @@ function renderOpponentHistory(parent){
   const scores=make('div',null,overview,'fs-history-series');make('h4','Score comparison across recent wars',scores);chartKey(scores,[['Opposition','#f87171'],['Their opponent','#94a3b8']]);
   for(const w of recent){const row=make('div',null,scores,'fs-history-series-row');const h=fsHeadingRow(row,w.opponentName||'Faction #'+w.opponentId,'strong','fs-scan-title');make('small',date(w.end),h,'sx-caption');for(const [label,v,col] of [['Opposition',w.score,'#f87171'],['Other faction',w.against,'#94a3b8']]){const line=make('div',null,row,'fs-visual-line');make('span',label,line);make('strong',fmt(v),line);fsVisualTrack(line,v,peak,col);}}
   make('small','Shared scale: 0 - '+fmt(peak)+' points | oldest first',scores,'sx-caption');
-  const list=make('div',null,body,'fs-scan-list');make('h3','Individual war reports',list);
+  const list=fsScanSurface(body,'fs-scan-list');make('h3','Individual war reports',list);
   const filter=fsLabeledSelect(list,'Filter historical results');for(const [v,label] of [['all','All '+wars.length],['win','Wins '+wins],['loss','Losses '+losses],['unknown','Unknown '+(wars.length-wins-losses)]]){const o=make('option',label,filter);o.value=v;}fsRestoreSelect(filter,prefs.result);fsWarSegmented(filter,[...filter.options].map(o=>[o.value,o.textContent]),'Filter historical results');filter.onchange=()=>{prefs.result=filter.value;limit=prefs.limit=6;draw();};
   const shown=wars.filter(w=>prefs.result==='all'||prefs.result==='unknown'&&!['win','loss'].includes(w.result)||w.result===prefs.result);make('small','Showing '+Math.min(limit,shown.length)+' of '+shown.length+' matching wars',list,'sx-caption');
   for(const w of shown.slice(0,limit)){
