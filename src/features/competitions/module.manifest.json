@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "feature.competitions",
+  "version": "0.1.0",
+  "appSeries": "0.7",
+  "coreContract": "1.0.0",
+  "stage": "source-only",
+  "loadingMode": "legacy-inline",
+  "capabilities": [],
+  "extensions": [],
+  "sources": [
+    "src/features/competitions/model.js",
+    "src/features/competitions/presentation.js",
+    "src/features/competitions/home.js",
+    "src/features/competitions/ranked-policy.js",
+    "src/features/competitions/workspace.js"
+  ],
+  "required": [],
+  "optional": []
+}

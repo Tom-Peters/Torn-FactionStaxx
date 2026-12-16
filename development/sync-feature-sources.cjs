@@ -3,6 +3,11 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Competition formatting and data model","file":"src/features/competitions/model.js","begin":"// BEGIN MODULAR COMPETITION MODEL\n","end":"\n// END MODULAR COMPETITION MODEL"}),
+ Object.freeze({"name":"Competition prize, standings and timing presentation","file":"src/features/competitions/presentation.js","begin":"// BEGIN MODULAR COMPETITION PRESENTATION\n","end":"\n// END MODULAR COMPETITION PRESENTATION"}),
+ Object.freeze({"name":"Competition home and overview","file":"src/features/competitions/home.js","begin":"// BEGIN MODULAR COMPETITION HOME\n","end":"\n// END MODULAR COMPETITION HOME"}),
+ Object.freeze({"name":"Ranked competition mutation policy","file":"src/features/competitions/ranked-policy.js","begin":"// BEGIN MODULAR COMPETITION RANKED POLICY\n","end":"\n// END MODULAR COMPETITION RANKED POLICY"}),
+ Object.freeze({"name":"Competition workspace","file":"src/features/competitions/workspace.js","begin":"// BEGIN MODULAR COMPETITION WORKSPACE\n","end":"\n// END MODULAR COMPETITION WORKSPACE"}),
  Object.freeze({"name":"OC readiness, history model and distribution","file":"src/features/crimes/oc-readiness.js","begin":"// BEGIN MODULAR OC READINESS\n","end":"\n// END MODULAR OC READINESS"}),
  Object.freeze({"name":"Personal organised crime workspace","file":"src/features/crimes/personal-oc.js","begin":"// BEGIN MODULAR PERSONAL OC\n","end":"\n// END MODULAR PERSONAL OC"}),
  Object.freeze({"name":"Faction organised crime intelligence","file":"src/features/crimes/faction-oc.js","begin":"// BEGIN MODULAR FACTION OC\n","end":"\n// END MODULAR FACTION OC"}),
