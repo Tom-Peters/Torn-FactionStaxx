@@ -18,7 +18,7 @@ function renderChristmasOverlayDailyControls(parent,host,body){
  const read=(suffix,fallback)=>fsSeasonalReadPrefixedJson(prefix,suffix,fallback);
  const controls=make('div',null,parent);controls.style.cssText='display:grid;gap:4px;padding:4px 0';
  make('small','Mark only rewards already collected in Torn.',controls,'sx-caption');
- const note=make('p','',controls,'sx-caption');note.setAttribute('role','status');
+ const note=fsStatusNotice(controls,'');
  const couponRow=make('div',null,controls);couponRow.style.cssText='display:grid;grid-template-columns:1fr auto auto;gap:4px;align-items:center';
  const couponLabel=make('strong',null,couponRow);
  const minus=button('-',couponRow,e=>change(e,'coupons',-1)),plus=button('+',couponRow,e=>change(e,'coupons',1));

@@ -22,7 +22,7 @@ function renderLiveWarCommand(parent,navigate){
  const reason=make('input',null,commands);reason.type='text';reason.placeholder='Reason for order (required)';reason.maxLength=180;reason.style.width='100%';reason.setAttribute('aria-label','Order reason');
  const confirmWrap=make('label','',commands),confirm=make('input',null,confirmWrap);confirm.type='checkbox';make('span',' Confirm issue to selected members',confirmWrap);
  const issue=button('Issue order',commands,()=>void mutateIssue(),'sx-primary');issue.disabled=true;
- const message=make('p','Orders expire automatically. Existing target restrictions still apply.',commands,'sx-caption');message.setAttribute('role','status');
+ const message=fsStatusNotice(commands,'Orders expire automatically. Existing target restrictions still apply.');
  const audit=make('div',null,commands);const orderStatus=make('div',null,box,'fs-war-order-status');strategyBox.after(orderStatus);make('strong','Leadership orders',orderStatus);const orderCount=make('small','Awaiting verified orders',orderStatus,'sx-caption');const openOrders=button('Review orders',orderStatus,()=>{if(!live()||!data?.summary)return;commands.open=true;commands.scrollIntoView?.({block:'nearest'});});openOrders.disabled=true;
  const membersSection=make('details',null,box,'sx-card fs-command-member-panel');const membersSummary=make('summary','Members - review and filter',membersSection);
   const controls=make('div',null,membersSection,'fs-command-controls');controls.hidden=true;make('h3','Member actions',controls);

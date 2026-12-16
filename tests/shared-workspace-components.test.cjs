@@ -76,3 +76,33 @@ test('production legacy header and action groups are wired to shared controls',(
  assert.equal((src.match(/\bfsActionGroup\(/g)||[]).length,16);
  for(const example of ["fsHeadingRow(activityCard,'Peak activity (7 days)')","fsHeadingRow(section,'Leaderboard','h3','fs-comp-board-heading')","fsActionGroup(contribution)"]){assert.ok(src.includes(example),example);}
 });
+test('shared live status notices retain tag, exact class, initial null or text and optional explicit live attributes',()=>{
+ const notice=new Function('make',segment('fsStatusNotice')+'\n;return fsStatusNotice')(make);
+ const root=make('div');
+ for(const [value,cls,tag,polite] of [[null,'sx-caption','p',false],['','sx-caption','p',true],['Awaiting verified response','fs-availability-current','div',false],['No active highlight.','sx-caption','div',false]]){
+  const n=notice(root,value,cls,tag,polite);
+  assert.equal(root.children.at(-1),n);assert.equal(n.tag,tag);assert.equal(n.textContent,value);assert.equal(n.className,cls);
+  assert.deepEqual(n.attrs,polite?{role:'status','aria-live':'polite'}:{role:'status'});
+ }
+ const standard=notice(root,'Unknown');assert.equal(standard.tag,'p');assert.equal(standard.className,'sx-caption');
+});
+test('status repaint replaces only text and class while preserving node identity and existing accessibility',()=>{
+ const repaint=new Function(segment('fsPaintStatusNotice')+'\n;return fsPaintStatusNotice')();
+ const n=make('p','Checking',null,'sx-caption');n.setAttribute('role','status');n.setAttribute('aria-live','polite');n.dataset.state='pending';
+ repaint(n,'Missing evidence','sx-warn');assert.equal(n.textContent,'Missing evidence');assert.equal(n.className,'sx-warn');
+ repaint(n,'Verified','sx-good');assert.equal(n.textContent,'Verified');assert.equal(n.className,'sx-good');
+ assert.deepEqual(n.attrs,{role:'status','aria-live':'polite'});assert.equal(n.dataset.state,'pending');
+});
+test('inline status indicators preserve the caller-selected tone and explicit evidence label',()=>{
+ const indicator=new Function('make',segment('fsStatusIndicator')+'\n;return fsStatusIndicator')(make);
+ const root=make('div');
+ for(const [label,tone,tag] of [['Verified','good','strong'],['Stale','warn','span'],['Unknown','caption','strong'],[0,'danger','span']]){
+  const n=indicator(root,label,tone,tag);assert.equal(n.textContent,label);assert.equal(n.className,'sx-'+tone);assert.equal(n.tag,tag);
+ }
+ assert.equal(indicator(root,'Unavailable','caption').tag,'span');
+});
+test('production status notices, repaint paths and inline indicators reuse shared status source',()=>{
+ assert.equal((src.match(/\bfsStatusNotice\(/g)||[]).length,52);
+ assert.equal((src.match(/\bfsPaintStatusNotice\(/g)||[]).length,15);
+ assert.equal((src.match(/\bfsStatusIndicator\(/g)||[]).length,10);
+});

@@ -59,7 +59,7 @@ function renderFactionXanax(parent,valid=()=>true){
  const good=v=>Number.isSafeInteger(v)&&v>=0,number=v=>good(v)?String(v):'\u2014',yesterday=m=>m.days?.[0]?.value??null;
  const pill=(host,v)=>{const el=make('span',number(v),host,'fs-xan-value');el.dataset.tone=fsXanaxCellTone(v);el.setAttribute('aria-label',good(v)?v+' Xanax':'No reading');return el;};
  for(const v of [3,2,1,0,null])pill(legend,v);make('span','3+ / 2 / 1 / 0 / no reading',legend);
- const meta=make('p','Reading cached public statistics...',box,'sx-caption');meta.setAttribute('role','status');
+ const meta=fsStatusNotice(box,'Reading cached public statistics...');
  const output=make('div',null,box);let data=null,serial=0;
  const dayLabel=d=>new Date(d*1000).toISOString().slice(5,10).split('-').reverse().join('/');
  const kpi=(label,value,note)=>{const c=make('div',null,overview,'fs-xan-kpi');make('small',label,c);make('strong',value,c);make('small',note,c);};

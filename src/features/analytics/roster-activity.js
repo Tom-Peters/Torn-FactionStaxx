@@ -94,7 +94,7 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
  let mode=['Everyone','Trained','Attacked','Data gaps'].includes(saved?.mode)?saved.mode:'Everyone',sort=columns.some(([key])=>key===saved?.sort)?saved.sort:'name',reverse=saved?.reverse===true;
  for(const name of ['Everyone','Trained','Attacked','Data gaps'])buttons.push([name,button(name,filters,()=>{mode=name;save();draw()})]);
  const resetFilters=button('Clear filters',filters,()=>{if(!fresh())return;search.value='';mode='Everyone';sort='name';reverse=false;save();draw()});
- const resultCount=make('p','',host,'sx-caption');resultCount.setAttribute('role','status');
+ const resultCount=fsStatusNotice(host,'');
  const wrap=mobileTableWrap(host,'Faction member activity table');
  const table=make('table',null,wrap,'fs-roster-table fs-wide-table');table.style.cssText='width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums';
  const head=make('tr',null,make('thead',null,table)),headers=[];

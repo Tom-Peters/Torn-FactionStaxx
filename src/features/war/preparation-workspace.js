@@ -2,7 +2,7 @@ function renderWarTemplateReadiness(parent){
  const box=make('section',null,parent,'sx-card fs-war-template-readiness');
  const {actions,refresh}=fsToolbar(box,'Preparation actions',()=>void load(true,false),{topLevel:true});
  const warId=verified.war.warId,player=verified.id,epoch=featureEpoch,leader=canViewWarReadiness(verified),manual=fsWarPrepManual(player,warId);
- const status=make('p','Checking official war template and your equipment...',box,'sx-caption');status.setAttribute('role','status');
+ const status=fsStatusNotice(box,'Checking official war template and your equipment...');
  const content=make('div',null,box),auth=session.token;
  let official=null,template=null,equipment=null,stock=null,stockError='',equipmentError='',descriptions=new Map(),busy=false,last=0,serial=0;
  const live=()=>box.isConnected&&fsUiValid()&&!usualWarView&&session.token===auth&&verified.id===player&&verified.war?.warId===warId&&featureEpoch===epoch&&verified.permissions.includes('war');

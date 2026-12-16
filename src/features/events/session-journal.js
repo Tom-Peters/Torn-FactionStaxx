@@ -51,7 +51,7 @@ function renderSeasonalSessions(parent,fresh){
  }
  const map=field('Map name','map','text',80,'Christmas Town'),minutes=field('Minutes played','minutes','number',1440),presents=field('Presents found','presents','number',10000,'0'),chests=field('Chests opened','chests','number',10000,'0'),bucks=field('Bucks earned','bucks','number',100000,'0'),coupons=field('Coupons earned','coupons','number',10000,'0'),value=field('Estimated loot value ($)','value','number',100000000000),cost=field('Session cost ($)','cost','number',100000000000);
  make('p','Leave value or cost blank if unknown. Enter each completed session once; estimated net value is not realised sale profit.',add,'sx-caption');
- const entryPreview=make('div',null,add,'sx-card');entryPreview.setAttribute('role','status');
+ const entryPreview=fsStatusNotice(add,null,'sx-card','div');
  function paintEntryEstimate(){
   const estimate=fsCtEntryEstimate(value.value,cost.value),format=fsCtLootFormat;
   entryPreview.replaceChildren();make('strong','Session estimate (not realised profit)',entryPreview);

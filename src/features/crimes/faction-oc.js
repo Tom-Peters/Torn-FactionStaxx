@@ -14,7 +14,7 @@ function renderOCIntel(parent,data,fresh){
  // Keep the search above the results, not below a long list.
  parent.insertBefore(search,body);
  const memberFilter=caseSelect(parent,'Participation',[['all','Everyone'],['in','In OC'],['out','Not in OC'],['unknown','Unknown']],'all');parent.insertBefore(memberFilter.parentElement,body);
- const count=make('p','',parent,'sx-caption');count.setAttribute('role','status');parent.insertBefore(count,body);
+ const count=fsStatusNotice(parent,'');parent.insertBefore(count,body);
  const filters=make('div',null,parent,'fs-oc-filter-bar');filters.setAttribute('role','group');filters.setAttribute('aria-label','Organised crime filters');parent.insertBefore(filters,body);filters.append(search,memberFilter.parentElement,count);
  search.value=prefs.query;fsRestoreSelect(memberFilter,prefs.participation);
  let {historySort,roleSort,historyReverse,roleReverse}=prefs;const openCrimes=new Set();
@@ -63,7 +63,7 @@ function renderOCIntel(parent,data,fresh){
    for(const c of shown){
     const card=make('section',null,body,'sx-card fs-oc-action-card');card.dataset.priority=c.state;const head=make('div',null,card,'sx-row'),left=make('div',null,head);
     make('strong',c.name+' / Level '+c.level,left);make('p','Crime #'+c.crime+' / '+c.proposed+' of '+c.remaining+' vacancies matched',left,'sx-caption');
-    make('strong',labels[c.state]||'Review',head,c.state==='ready-review'?'sx-good':c.state==='blocked'?'sx-warn':'sx-caption');
+    fsStatusIndicator(head,labels[c.state]||'Review',c.state==='ready-review'?'good':c.state==='blocked'?'warn':'caption','strong');
     make('p','Ready: '+when(c.ready)+' / Expires: '+when(c.expires),card,'sx-caption');
     if(Number.isFinite(c.expires)&&c.expires-at<=86400)make('p','Expires within 24 hours',card,'sx-warn');
     if(c.state==='ready-review')make('p','Verify all conditions in Torn before execution.',card,'sx-good');
@@ -158,7 +158,7 @@ function renderOCIntel(parent,data,fresh){
     const row=make('div',null,body,'sx-row fs-scan-flat'),left=make('div',null,row);
     make('strong',c.name+' / Level '+c.level,left);make('p','Crime #'+c.crime+' / '+c.proposed+' of '+c.remaining+' vacancies matched / '+c.review+' checks required',left,'sx-caption');
     make('p','Gross per slot-day: '+cash(c.grossPerSlotDay)+' / '+c.attempts+' captured attempts',left,'sx-caption');
-    make('strong',c.canFill?'Fillable plan':'Needs review',row,c.canFill?'sx-good':'sx-warn');
+    fsStatusIndicator(row,c.canFill?'Fillable plan':'Needs review',c.canFill?'good':'warn','strong');
    }
    make('p','Fillable plan means current recommended placements and recorded checks cover the crime; it is not an instruction to initiate.',body,'sx-caption');
    make('h4','Higher-level development opportunities',body);

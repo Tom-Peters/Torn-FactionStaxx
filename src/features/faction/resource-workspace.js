@@ -40,7 +40,7 @@ function renderFactionResources(parent,data,fresh){
  const memberOptions=fsCompactDetails(parent,'Member filters & layout',[filterGrid,controls]);
  const resourceEvidence=make('section',null,parent,'sx-card fs-resource-evidence');parent.insertBefore(resourceEvidence,modeTabs);make('h3','Resource usage and totals',resourceEvidence);const funding=make('div',null,resourceEvidence,'fs-responsive-chart-pair');funding.append(costChart);const sourceChart=make('div',null,funding);resourceEvidence.append(coverage,summary);
  parent.insertBefore(pricing,modeTabs);
- const count=make('p','',parent,'sx-caption');count.setAttribute('role','status');
+ const count=fsStatusNotice(parent,'');
  const result=make('div',null,parent);
  function breakdown(host,i){
   const cost=resourceValuation([i],prices),row=make('div',null,host,'fs-resource-item'),left=make('div',null,row);

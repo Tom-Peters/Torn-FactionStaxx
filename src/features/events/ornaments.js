@@ -72,7 +72,7 @@ function renderSeasonalOrnaments(parent,fresh){
  const result=make('p',null,card,'sx-status');
  const plan=make('div',null,card);plan.classList.add('fs-ct-budget-plan');plan.style.cssText='display:grid;gap:5px';
  const roadmap=make('section',null,card,'sx-card');roadmap.classList.add('fs-ct-collection-roadmap');make('h4','Your collection roadmap',roadmap).style.margin='0';const roadmapBody=make('div',null,roadmap);roadmapBody.style.cssText='display:grid;gap:5px';
- const status=make('p',null,card,'sx-caption');status.setAttribute('role','status');
+ const status=fsStatusNotice(card,null);
  function save(next){
   if(!fresh())return false;
   try{localStorage.setItem(key,JSON.stringify({owned:next.owned,bucks:next.bucks,reserve:next.reserve}));state=next;status.textContent='Saved on this device.';return true}catch{status.textContent='Could not save on this device.';return false}

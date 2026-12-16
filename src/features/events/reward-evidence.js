@@ -40,7 +40,7 @@ function renderChristmasRewardEvidence(parent,fresh){
  const member=verified.id,year=fsSeasonalContext().event.year,storageKey='factionstaxx-christmas-evidence-v1:'+member+':'+year;
  const card=make('details',null,parent,'sx-card');card.classList.add('fs-ct-reward-ledger');make('summary','Torn activity ledger - preview',card);
  make('p','Import your Christmas Town activity using your own authorised API key. Imported log IDs, dates and activity types stay on this device. Optional manual reward annotations are kept separately. Automatic reward quantities and maps are not yet validated. These records are not competition scores or session totals.',card,'sx-caption');
- const status=make('p',null,card,'sx-caption');status.setAttribute('role','status');
+ const status=fsStatusNotice(card,null);
  const summary=make('p',null,card),list=make('div',null,card);let pending=false,cursor=null,category=null,page=0;
  const annotationKey=storageKey+':annotations';
  const filter=make('select',null,card);filter.setAttribute('aria-label','Filter activity category');
@@ -59,7 +59,7 @@ function renderChristmasRewardEvidence(parent,fresh){
  const field=name=>{const l=make('label',name,editor,'sx-field'),i=make('input',null,l);i.type='number';i.min='0';i.max='100000';i.step='1';i.inputMode='numeric';return i;};
  const coupons=field('Coupons received (blank if unknown)'),bucks=field('Christmas Bucks received (blank if unknown)');
  make('p','Record only newly received rewards, never inventory or spending. Entries are self-reported and excluded from competition scores. Purchase, key, collection and unclassified entries are excluded from earnings estimates.',editor,'sx-caption');
- const annotationStatus=make('p',null,editor,'sx-caption');annotationStatus.setAttribute('role','status');
+ const annotationStatus=fsStatusNotice(editor,null);
  function annotations(rows){try{return fsCtRewardAnnotations(JSON.parse(localStorage.getItem(annotationKey)||'{}'),rows)}catch{return null;}}
  function openAnnotation(row,current){
   if(!fresh())return;

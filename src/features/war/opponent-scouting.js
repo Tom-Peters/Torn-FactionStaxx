@@ -24,7 +24,7 @@ function renderOpponentScouting(parent,targetId){
  if(!validId(opponentId)){refresh.disabled=true;make('p','Waiting for a verified opponent faction.',box,'sx-caption');return;}
  fsFFExternalLink(actions,'FFScouter faction profile','/faction-profile/'+opponentId);
  const live=()=>box.isConnected&&fsUiValid()&&!usualWarView&&session.token===auth&&verified.id===viewer&&verified.war?.warId===warId&&verified.war?.opponentId===opponentId&&featureEpoch===epoch&&canViewWarReadiness(verified);
- const status=make('p','',box,'sx-caption');status.setAttribute('role','status');
+ const status=fsStatusNotice(box,'');
  const matrix=make('div',null,box);
  renderFFActivity(box,'faction',opponentId,opponentName||'Faction #'+opponentId,live);
  const playerActivity=make('div',null,box);
@@ -48,7 +48,7 @@ function renderOpponentScouting(parent,targetId){
   const sort=make('select',null,head);sort.setAttribute('aria-label','Sort opponent scouting roster');
   for(const [value,label] of [['score','Highest reported score'],['stats','Highest loaded estimate'],['name','Player name']])make('option',label,sort).value=value;
   sort.value=prefs.sort;sort.disabled=estimateBusy;sort.onchange=()=>{prefs.sort=sort.value;draw();matrix.querySelector('select')?.focus();};
-  const estimateOutput=make('p','',matrix,'sx-caption');estimateOutput.setAttribute('role','status');
+  const estimateOutput=fsStatusNotice(matrix,'');
   const estimate=button('Load FFScouter estimates',head,()=>void loadEstimates(estimate,sort,estimateOutput));
   estimate.disabled=estimateBusy;estimate.title='Uses your own registered FFScouter key';
   if(estimateAccess&&!estimateAccess.live()){estimates.clear();estimateAccess=null;}

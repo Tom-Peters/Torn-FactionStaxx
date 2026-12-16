@@ -188,3 +188,7 @@ The development-only compact builder now substitutes repeated literal CSS tokens
 ### Reusable heading and action rows (v0.7.182 candidate)
 
 36 legacy heading rows and 15 compact action/filter containers across 31 feature source regions now reuse the shared workspace control source. Retained heading tags, exact class strings, caller-owned controls, accessibility attributes and handler ordering. Existing toolbar/subnavigation presentation and isolated baseline-renderer contracts are unchanged. No CSS, API, permissions, storage or lifecycle changes; inventory remains 337 regions. Deterministic compact installer: 1,769,264 bytes, 815 bytes smaller than v0.7.181. Physical Torn PDA acceptance remains pending.
+
+### Reusable status notices and evidence indicators (v0.7.183 candidate)
+
+51 live-region notice constructions, 14 text/class updates and 9 inline evidence/status indicators across 36 feature source regions now reuse the shared workspace status source. Retained DOM node identity, heading/tag/class distinctions, explicitly polite live attributes only where present previously, caller-selected tone, text and status decisions; no changes to CSS, permission gates, refresh, transport or gameplay. Existing isolated Casino/settings and legacy controls retain their contracts. Inventory remains 337 regions. Deterministic installer 1,767,430 bytes, 1,834 bytes smaller than v0.7.182. Physical Torn PDA validation remains pending.

@@ -32,7 +32,7 @@ function renderChristmasVisualGames(parent,active,enabled=()=>true){
   const legend=make('div',null,detail,'sx-row');legend.style.cssText='display:flex;gap:6px;align-items:center;flex-wrap:wrap';
   const swatch=make('span',null,legend);swatch.style.cssText='width:16px;height:16px;box-sizing:border-box;border:3px solid '+config.colour+';border-radius:3px';
   make('small',mode==='clawz'?'Contrast only - not prize identification':mode==='wreath'?'Visible labelled wreath images':'Visible labelled Santa images',legend,'sx-caption');
-  const out=make('div','No active highlight.',detail,'sx-caption');out.setAttribute('role','status');
+  const out=fsStatusNotice(detail,'No active highlight.','sx-caption','div');
   const outlines=[];let layer=null,timer=null,observer=null;
   function clear(message='No active highlight.'){
    clearTimeout(timer);timer=null;observer?.disconnect();observer=null;
@@ -101,7 +101,7 @@ function renderChristmasTypocalypse(parent,active){
  const detail=make('details',null,parent);make('summary','Typocalypse',detail);
  make('p','Reading aid: open Typocalypse yourself, then take a short snapshot of its visible words. Bottom of screen first, not guaranteed game priority. Type into Torn yourself. Historical layout; 2026 not yet verified.',detail,'sx-caption');
  const actions=make('div',null,detail);actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';
- const out=make('div',null,detail,'sx-card');out.setAttribute('role','status');
+ const out=fsStatusNotice(detail,null,'sx-card','div');
  let timer=null,observer=null;
  const clear=(message='No current snapshot.')=>{
   clearTimeout(timer);timer=null;observer?.disconnect();observer=null;

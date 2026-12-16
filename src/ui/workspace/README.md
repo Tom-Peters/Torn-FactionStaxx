@@ -49,3 +49,7 @@ No new styling, UI controls, request paths, permission changes or data inference
 ## Reusable heading and action blocks (v0.7.182)
 
 `workspace-controls.js` now owns `fsHeadingRow` (36 existing heading/label rows) and `fsActionGroup` (15 existing compact action/filter containers). These preserve the existing tag hierarchy, class names, child order and caller-defined controls and accessibility attributes. The richer `fsToolbar` and `fsSubnav` retain their existing independent contracts. Existing isolated renderers whose baseline fixtures do not load these primitives deliberately remain unchanged for now. No CSS, permissions, event handlers, API activity, navigation or runtime-loading changes.
+
+## Reusable status, warning and evidence indicators (v0.7.183)
+
+`status.js` now provides `fsStatusNotice` for 51 existing live-region notices, `fsPaintStatusNotice` for 14 existing text/class updates, and `fsStatusIndicator` for 9 inline status/evidence labels. The helpers return the original DOM node shape, retain the existing role and explicit live-region attributes, and leave status classification, unknown labels, tone decisions, refresh and authorization with the caller. The existing status cards, loading skeletons, error actions, Casino candidate and settings boot notices retain their independent contracts. No CSS, transport, accessibility semantics or gameplay changes.

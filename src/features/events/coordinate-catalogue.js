@@ -102,7 +102,7 @@ function renderChristmasCoordinateCatalogue(parent,active,member,year){
  const card=make('details',null,parent,'sx-card');card.classList.add('fs-ct-coordinate-catalogue');make('summary','Coordinate catalogue import (preview)',card);
  make('p','Paste structured location references from a source you are allowed to use. All imported records remain unverified, even if their input claims verification. No automatic source fetch, map lookup, route import or game movement. Source labels are self-reported, not authenticated.',card,'sx-caption');
  const input=make('textarea',null,card);input.rows=5;input.maxLength=150000;input.setAttribute('aria-label','Coordinate catalogue JSON');input.style.cssText='width:100%;box-sizing:border-box';
- const note=make('p',null,card,'sx-caption');note.setAttribute('role','status');
+ const note=fsStatusNotice(card,null);
  const preview=make('div',null,card);
  const search=make('input',null,card);search.type='search';search.maxLength=80;search.placeholder='Find map, location or source';search.setAttribute('aria-label','Search imported coordinates');search.style.cssText='width:100%;min-height:44px';
  const filter=make('select',null,card);filter.setAttribute('aria-label','Personal coordinate review status');filter.style.cssText='width:100%;min-height:44px';

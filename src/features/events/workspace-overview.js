@@ -130,7 +130,7 @@ function renderChristmasPersonalWindow(parent,member,year,fresh){
  const fields=make('div',null,box,'sx-grid');
  const field=(label,value)=>{const l=make('label',label,fields,'sx-field'),i=make('input',null,l);i.type='datetime-local';i.value=value||'';return i};
  const start=field('Your opening (TCT)',saved?.start),end=field('Your closing (TCT)',saved?.end);
- const notice=make('p','',box,'sx-caption');notice.setAttribute('role','status');
+ const notice=fsStatusNotice(box,'');
  button('Save personal times',box,()=>{
   if(!current())return;
   const next=fsChristmasPersonalWindow({year,start:start.value,end:end.value},year);

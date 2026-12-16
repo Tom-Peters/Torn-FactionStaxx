@@ -3,7 +3,7 @@ function renderApiHealth(parent,auth,valid){
  if(!permitted())return;
  const card=make('details',null,parent,'sx-card fs-home-evidence fs-api-health');make('summary','API health & caching',card);
  const live=()=>card.isConnected&&valid()&&session?.token===auth&&session.expires>Date.now()&&permitted();
- const status=make('p','Open to check request usage and provider cooldowns.',card,'sx-caption');status.setAttribute('role','status');
+ const status=fsStatusNotice(card,'Open to check request usage and provider cooldowns.');
  const actions=make('div',null,card,'sx-row'),refresh=button('Refresh API health',actions,()=>void load(true));
  const local=make('div',null,card,'sx-card'),output=make('div',null,card);let last=0,busy=false,report=null;
  const number=v=>Number.isSafeInteger(v)&&v>=0?v.toLocaleString('en-GB'):'\u2014';
@@ -48,7 +48,7 @@ function renderApiHealth(parent,auth,valid){
    else for(const r of scouter.rows){
     const row=make('div',null,c,'sx-row');make('span',r.label,row);
     const labels={success:'Complete attempt',partial:'Partial attempt',pending:'Pending',failed:'Failed',unavailable:'Unknown'};
-    make('strong',labels[r.status],row,r.status==='success'?'sx-good':r.status==='partial'||r.status==='failed'?'sx-warn':'sx-caption');
+    fsStatusIndicator(row,labels[r.status],r.status==='success'?'good':r.status==='partial'||r.status==='failed'?'warn':'caption','strong');
     if(r.percent!==null)fsVisualBars(c,r.covered+' / '+r.total+' estimates',[['Covered',r.covered,'#5bd9b2']],String,r.total);
     else if(r.covered!==null)make('p',number(r.covered)+' estimates recorded; total unknown.',c,'sx-caption');
     make('p',(r.percent===null?'Coverage unknown':r.percent+'% covered')+(r.missing===null?'':' | '+number(r.missing)+' missing')+' | '+(r.at===null?'Attempt time unknown':stamp(r.at)),c,'sx-caption');
@@ -69,7 +69,7 @@ function renderApiHealth(parent,auth,valid){
    for(const [id,label] of [['roster','Live roster'],['chain','Chain'],['score','Ranked score'],['combatTail','Recent combat collection'],['medical','Medical stock'],['armoury','Pan armoury'],['oc','Organised crimes'],['estimates','Friendly stat estimates']]){
     const p=report.feedFreshness[id],age=Number.isSafeInteger(p?.at)&&p.at>0&&p.at<=now?now-p.at:null;
     const state=p?.status==='not-applicable'?'Not applicable':age===null||!Number.isFinite(p?.maxAgeMs)?'Unknown':age>=p.maxAgeMs?'Stale':'Fresh';
-    const row=make('div',null,c,'sx-row');make('span',label,row);make('strong',state+(age===null?'':' \u00b7 '+(age<60000?Math.floor(age/1000)+'s':Math.floor(age/60000)+'m')+' old'),row,state==='Fresh'?'sx-good':state==='Stale'?'sx-warn':'sx-caption');
+    const row=make('div',null,c,'sx-row');make('span',label,row);fsStatusIndicator(row,state+(age===null?'':' \u00b7 '+(age<60000?Math.floor(age/1000)+'s':Math.floor(age/60000)+'m')+' old'),state==='Fresh'?'good':state==='Stale'?'warn':'caption','strong');
    }
    make('p','Observation age is not proof of full historical coverage. Combat-tail freshness indicates collection, not the last attack.',c,'sx-caption');
   }

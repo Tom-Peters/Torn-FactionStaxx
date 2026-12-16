@@ -61,7 +61,7 @@ function renderFactionTargetBoard(parent,navigate){
  function ordered(p){const score=m=>({P:0,F:1,E:2,C:3,U:4,A:5,R:6})[m.code]??7;return matches(p).slice().sort((a,b)=>Number(!['P','F','E'].includes(a.code))-Number(!['P','F','E'].includes(b.code))||Number(a.band!=='P')-Number(b.band!=='P')||score(a)-score(b)||String(name(a.id)).localeCompare(name(b.id)));}
  function drawGenerator(){
   generator.replaceChildren();make('h3','Suggested battle plan',generator);
-  const status=make('p','',generator,'sx-caption');status.setAttribute('role','status');
+  const status=fsStatusNotice(generator,'');
   if(!data?.available||!data?.canManage){status.textContent='Available when the target plan is verified and editable.';return;}
   const generate=button(plan?'Regenerate draft':'Generate suggested assignments',generator,()=>void generatePlan(),'sx-primary');generate.disabled=!editable();
   make('small','Fills unassigned targets only. Uses favourable matchups, strength bands, attendance, readiness and workload. Existing assignments and specialist reservations remain unchanged.',generator,'sx-caption');

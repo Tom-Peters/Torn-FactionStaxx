@@ -6,12 +6,12 @@ function renderLeadership(parent,data,auth,fresh){
  const members=Array.isArray(data.members)?data.members:[];
  const section=make('details',null,parent,'sx-card fs-ui-workspace-summary');section.hidden=true;make('summary','Faction status',section);const phaseGrid=make('div',null,section,'sx-grid');
  featureCard(phaseGrid,'Current phase',phaseName(data.effectivePhase));featureCard(phaseGrid,'Next phase',phaseCountdown(data.nextPhase)||'No change scheduled');featureCard(phaseGrid,'Members',fmt(members.length));featureCard(phaseGrid,'Role objectives',data.roleObjectivesEnabled?'Enabled':'Disabled');
- const message=make('p','Changes are server-verified. Scheduled settings apply at Torn midnight.',parent,'sx-caption');message.setAttribute('role','status');message.setAttribute('aria-live','polite');
+ const message=fsStatusNotice(parent,'Changes are server-verified. Scheduled settings apply at Torn midnight.','sx-caption','p',true);
  let saving=false;
  const save=async body=>{
   if(saving||!fresh())return;saving=true;message.textContent='Saving\u2026';
   try{const result=await v3('admin','PUT',auth,body);if(!fresh())return;if(result?.saved!==true)throw Error('Save not confirmed');void selectFeature('manage_faction')}
-  catch(e){if(fresh()){message.textContent=e.message||'Unable to save';message.className='sx-warn'}}finally{saving=false}
+  catch(e){if(fresh()){fsPaintStatusNotice(message,e.message||'Unable to save','sx-warn')}}finally{saving=false}
  };
  const nav=fsSubnav(parent,'Leadership sections','sx-tabs fs-admin-nav'),body=make('div',null,parent,'fs-workspace-surface fs-admin-body');
  const select=(host,label,options,value)=>{const l=make('label',label,host,'sx-field'),el=make('select',null,l);for(const [v,t] of options){const o=make('option',t,el);o.value=v}el.value=value;return el};
@@ -99,14 +99,14 @@ function renderLeadership(parent,data,auth,fresh){
  async function drawDiscord(){
   const host=make('section',null,body,'fs-admin-block fs-discord-control-centre');
   make('h3','Discord Control Centre',host);
-  const status=make('p','Loading Discord settings\u2026',host,'sx-caption');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const status=fsStatusNotice(host,'Loading Discord settings\u2026','sx-caption','p',true);
   const panel=make('div',null,host);
   let data=null,busy=false;
   const current=()=>fresh()&&host.isConnected;
   const date=at=>at?new Date(at).toISOString().slice(0,16).replace('T',' ')+' TCT':'Not confirmed';
   async function load(){
    try{data=await v3('admin?view=discord','GET',auth);if(!current())return;draw();}
-   catch(e){if(current()){status.textContent=e.message||'Discord settings unavailable. The backend may still be updating.';status.className='sx-warn';button('Retry',panel,()=>void load());}}
+   catch(e){if(current()){fsPaintStatusNotice(status,e.message||'Discord settings unavailable. The backend may still be updating.','sx-warn');button('Retry',panel,()=>void load());}}
   }
   function draw(){
    panel.replaceChildren();status.textContent=data.configured?'Bot destination configured':'Bot configuration incomplete';status.className=data.configured?'sx-caption':'sx-warn';
