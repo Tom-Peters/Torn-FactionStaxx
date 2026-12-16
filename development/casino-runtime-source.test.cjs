@@ -53,6 +53,14 @@ test('native factories remain disabled even when caller supplies simulated posit
  const workspace=f.createRrHistoryWorkspace({authority:{readState:unexpected,subscribe:unexpected},request:unexpected,make:unexpected,toolbar:unexpected,metricCard:unexpected,setWorkspaceState:unexpected,scheduleExpiry:unexpected,cancelExpiry:unexpected});
  assert.equal(workspace.open({appendChild:unexpected}).status,'UNAVAILABLE');
  assert.equal(workspace.close().status,'CLOSED');
+ const historyAdmission=f.createHistoryAdmission({enabled:true,privacyEnabled:true,readState:unexpected,request:unexpected,blockHistoryAccess:unexpected,now:unexpected,elapsedNow:unexpected});
+ assert.equal((await historyAdmission.load()).status,'UNAVAILABLE');
+ assert.equal((await historyAdmission.withdraw()).status,'UNAVAILABLE');
+ assert.equal(historyAdmission.model().casinoGrant,null);
+ historyAdmission.dispose();
+ const rrImport=f.createRrImportTransport({enabled:true,readState:unexpected,readKey:unexpected,send:unexpected,now:unexpected,elapsedNow:unexpected});
+ assert.equal((await rrImport.importRange({version:1,confirmed:true,from:1,to:2})).status,'UNAVAILABLE');
+ rrImport.dispose();
  core.dispose();
  scope.dispose();client.dispose();nav.dispose();admission.dispose();withdrawal.dispose();
 });
