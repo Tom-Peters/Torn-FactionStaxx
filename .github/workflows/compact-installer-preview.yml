@@ -2,6 +2,12 @@ name: Compact installer preview
 on:
   pull_request:
     paths:
+      - 'FactionStaxx.user.js'
+      - 'src/**'
+      - 'development/sync-feature-sources.cjs'
+      - 'development/sync-ui-design-system.cjs'
+      - 'development/module-registry.cjs'
+      - 'development/ui-workspace-bundle.cjs'
       - 'development/compact-installer/**'
       - 'development/ui-polish-browser-check.cjs'
       - '.github/workflows/compact-installer-preview.yml'
@@ -17,6 +23,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check canonical readable installer parity
+        run: |
+          node development/sync-feature-sources.cjs
+          node development/sync-ui-design-system.cjs
       - name: Install pinned build-only minifier
         working-directory: development/compact-installer
         run: npm ci --ignore-scripts --no-audit --no-fund
