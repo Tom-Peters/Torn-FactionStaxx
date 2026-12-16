@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "ui.legacy-styles",
+  "version": "0.1.0",
+  "appSeries": "0.7",
+  "coreContract": "1.0.0",
+  "stage": "source-only",
+  "loadingMode": "legacy-inline",
+  "capabilities": [],
+  "extensions": [],
+  "sources": [
+    "src/ui/legacy-styles/compact-base.js",
+    "src/ui/legacy-styles/circle-base.js",
+    "src/ui/legacy-styles/circle-detail.js",
+    "src/ui/legacy-styles/circle-reporting.js",
+    "src/ui/legacy-styles/shared-hierarchy.js",
+    "src/ui/legacy-styles/operations-visual.js",
+    "src/ui/legacy-styles/shared-finishing.js",
+    "src/ui/legacy-styles/compact-navigation.js",
+    "src/ui/legacy-styles/member-base.js",
+    "src/ui/legacy-styles/member-workspace.js",
+    "src/ui/legacy-styles/member-detail.js",
+    "src/ui/legacy-styles/member-polish.js",
+    "src/ui/legacy-styles/profile-intel.js"
+  ],
+  "required": [],
+  "optional": []
+}

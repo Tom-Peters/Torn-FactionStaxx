@@ -3,6 +3,19 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Compact workspace base and responsive layout","file":"src/ui/legacy-styles/compact-base.js","begin":"// BEGIN MODULAR LEGACY COMPACT BASE\n","end":"\n// END MODULAR LEGACY COMPACT BASE"}),
+ Object.freeze({"name":"Inner Circle base stylesheet","file":"src/ui/legacy-styles/circle-base.js","begin":"// BEGIN MODULAR LEGACY CIRCLE BASE\n","end":"\n// END MODULAR LEGACY CIRCLE BASE"}),
+ Object.freeze({"name":"Inner Circle detail stylesheet","file":"src/ui/legacy-styles/circle-detail.js","begin":"// BEGIN MODULAR LEGACY CIRCLE DETAIL\n","end":"\n// END MODULAR LEGACY CIRCLE DETAIL"}),
+ Object.freeze({"name":"Existing report and comparison styles","file":"src/ui/legacy-styles/circle-reporting.js","begin":"// BEGIN MODULAR LEGACY CIRCLE REPORTING\n","end":"\n// END MODULAR LEGACY CIRCLE REPORTING"}),
+ Object.freeze({"name":"Shared hierarchy, role navigation and dashboard density","file":"src/ui/legacy-styles/shared-hierarchy.js","begin":"// BEGIN MODULAR LEGACY SHARED HIERARCHY\n","end":"\n// END MODULAR LEGACY SHARED HIERARCHY"}),
+ Object.freeze({"name":"Comparison, profile and operations visual layer","file":"src/ui/legacy-styles/operations-visual.js","begin":"// BEGIN MODULAR LEGACY OPERATIONS VISUAL\n","end":"\n// END MODULAR LEGACY OPERATIONS VISUAL"}),
+ Object.freeze({"name":"Shared finishing, feedback, settings and reports","file":"src/ui/legacy-styles/shared-finishing.js","begin":"// BEGIN MODULAR LEGACY SHARED FINISHING\n","end":"\n// END MODULAR LEGACY SHARED FINISHING"}),
+ Object.freeze({"name":"Compact navigation and overview layout","file":"src/ui/legacy-styles/compact-navigation.js","begin":"// BEGIN MODULAR LEGACY COMPACT NAVIGATION\n","end":"\n// END MODULAR LEGACY COMPACT NAVIGATION"}),
+ Object.freeze({"name":"Member stylesheet base","file":"src/ui/legacy-styles/member-base.js","begin":"// BEGIN MODULAR LEGACY MEMBER BASE\n","end":"\n// END MODULAR LEGACY MEMBER BASE"}),
+ Object.freeze({"name":"Member workspace and evidence styling","file":"src/ui/legacy-styles/member-workspace.js","begin":"// BEGIN MODULAR LEGACY MEMBER WORKSPACE\n","end":"\n// END MODULAR LEGACY MEMBER WORKSPACE"}),
+ Object.freeze({"name":"Member detail and activity surfaces","file":"src/ui/legacy-styles/member-detail.js","begin":"// BEGIN MODULAR LEGACY MEMBER DETAIL\n","end":"\n// END MODULAR LEGACY MEMBER DETAIL"}),
+ Object.freeze({"name":"Existing density, reporting and war presentation overrides","file":"src/ui/legacy-styles/member-polish.js","begin":"// BEGIN MODULAR LEGACY MEMBER POLISH\n","end":"\n// END MODULAR LEGACY MEMBER POLISH"}),
+ Object.freeze({"name":"Existing profile intelligence presentation","file":"src/ui/legacy-styles/profile-intel.js","begin":"// BEGIN MODULAR LEGACY PROFILE INTEL\n","end":"\n// END MODULAR LEGACY PROFILE INTEL"}),
  Object.freeze({"name":"Workspace host and existing navigation controls","file":"src/ui/shell/workspace-host.js","begin":"// BEGIN MODULAR SHELL WORKSPACE HOST\n","end":"\n// END MODULAR SHELL WORKSPACE HOST"}),
  Object.freeze({"name":"Legacy section definitions and session-local navigation state","file":"src/core/navigation/legacy-feature-state.js","begin":"// BEGIN MODULAR CORE LEGACY FEATURE STATE\n","end":"\n// END MODULAR CORE LEGACY FEATURE STATE"}),
  Object.freeze({"name":"Existing number and timestamp display formats","file":"src/ui/workspace/formatters.js","begin":"// BEGIN MODULAR UI SHARED FORMATTERS\n","end":"\n// END MODULAR UI SHARED FORMATTERS"}),
