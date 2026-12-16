@@ -39,8 +39,8 @@ function renderEnemyRoster(parent,navigate){
  const auth=session.token,player=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  const prefs=fsViewState('war-enemies',()=>({limit:20,expanded:new Set(),query:''}));const expanded=prefs.expanded;let busy=false,last=0,data=null,limit=prefs.limit,summaryData=null,serial=0;
  search.value=prefs.query;searchUI.update();fsBindSelects(prefs,{filter,sort});
- const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===player&&verified?.war?.warId===warId&&featureEpoch===epoch&&canViewWarReadiness(verified)&&['preparing','stacking','war'].includes(warMode(verified.war));
- const number=n=>Number.isFinite(n)?new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:2}).format(n):'Unknown';
+ const live=()=>fsWarReadinessViewLive(box,auth,player,warId,epoch);
+ const number=fsWarCompactNumber;
  const time=n=>Number.isFinite(n)?stamp(n):'Unknown';
  const labels={assigned:'Black Skull assigned',potential:'Potential heavy target',regular_coverage:'Regular coverage',unresolved:'Unresolved'};
  const matchLabels={proven:'Proven favourable',possible:'Possible favourable',estimated:'Estimated favourable'};

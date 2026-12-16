@@ -54,9 +54,9 @@ function renderWarContribution(parent,all=false,memberScope=false){
  const prefs=fsViewState(memberScope?'war-contribution-members':all?'war-contribution-all':'war-contribution-own',()=>({limit:20,query:'',sort:all?'net':'earned',expanded:new Set(),reconciliation:false}));const expanded=prefs.expanded;let data=null,busy=false,last=0,serial=0,limit=prefs.limit,summaryData=null;
  search.value=prefs.query;fsBindSelects(prefs,{mode,scope,sort});if(!memberScope)fsWarSegmented(mode,[['points','Points & attacks'],['energy','Energy & flights']],'Contribution view');else{mode.value='points';mode.hidden=true;for(const o of [...sort.options])if(!['earned','conceded','net','hits','losses','failed','efficiency','name'].includes(o.value))o.remove();if(!sort.value)sort.value='net';}if(all){fsWarSegmented(scope,[['all','All'],['skulls','Black Skulls'],['regular','Regulars']],'Member group');fsSearchControl(search);}
  const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===id&&verified?.war?.warId===warId&&featureEpoch===epoch&&verified.permissions.includes('war')&&(!all||memberScope||canViewWarReadiness(verified)&&canViewWarCommand(verified))&&warMode(verified.war)==='war';
- const n=v=>Number.isFinite(v)?new Intl.NumberFormat('en-GB',{maximumFractionDigits:2}).format(v):'Unknown';
+ const n=fsWarEvidenceNumber;
  const rank={earned:p=>p.war.respect,conceded:p=>p.conceded.respect,net:p=>p.netRespect,hits:p=>p.war.wins,losses:p=>p.conceded.wins,failed:p=>p.war.losses,efficiency:p=>p.war.efficiency,war:p=>p.war.energy,outside:p=>p.outside.energy,friendly:p=>p.friendly.energy,flights:p=>p.flights};
- function tile(host,label,value){return fsMetricCard(host,label,String(value),{labelTag:'small'}).card;}
+ const tile=fsWarMetricTile;
  function draw(){
   fsCaptureRows(content,expanded);content.replaceChildren();note.textContent='';if(!data){totals.replaceChildren();score.replaceChildren();summaryData=null;return;}
   if(summaryData!==data){summaryData=data;totals.replaceChildren();score.replaceChildren();const d=data.summary||{};

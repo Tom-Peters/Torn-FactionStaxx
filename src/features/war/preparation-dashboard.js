@@ -14,7 +14,7 @@ function renderPreparationDashboard(parent,navigate){
  const auth=session.token,id=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  let busy=false,mutating=false,dirty=false,last=0,plan=null,canManage=false;
  const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===id&&verified?.war?.warId===warId&&featureEpoch===epoch&&canViewWarReadiness(verified)&&['preparing','stacking'].includes(warMode(verified.war));
- const ratio=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&b>0?a+' / '+b:'Unknown';
+ const ratio=fsWarRatio;
  const current=r=>r?.phase?.warId===warId?r:null;
  const editable=()=>live()&&canManage&&plan?.rosterComplete&&plan?.enemyFresh&&!busy&&!mutating;
  function metric(label,value,tone,section,view){const tile=button(null,metrics,()=>{if(live())navigate(section,view)},'fs-prep-dash-tile');make('span',label,tile,'sx-caption');const v=make('strong',value,tile);v.dataset.tone=tone;make('small','View >',tile,'sx-caption');}

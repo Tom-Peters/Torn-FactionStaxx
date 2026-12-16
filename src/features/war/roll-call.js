@@ -9,7 +9,7 @@ function renderWarRollCall(parent,leadership=false){
  const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===id&&verified?.war?.warId===warId&&featureEpoch===epoch&&verified.permissions.includes('war')&&(!leadership||canViewWarReadiness(verified))&&['preparing','stacking','war'].includes(warMode(verified.war));
  const visible=()=>live()&&(!leadership||parent.open);
  const time=n=>Number.isFinite(n)?stamp(n):'Unknown';
- const num=n=>Number.isFinite(n)?new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:2}).format(n):'Unknown';
+ const num=fsWarCompactNumber;
  const label=r=>r.stale?'Needs reconfirmation':r.atStart?'At war start':r.choice==='later'?(r.expired?'Window elapsed':r.windowKnown?'Joining later':'Later - no dated window'):r.choice==='unavailable'?'Unavailable':'Not reported';
  const tctInput=n=>Number.isFinite(n)?new Date(n-new Date(n).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
  if(!leadership){

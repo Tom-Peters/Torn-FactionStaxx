@@ -75,7 +75,7 @@ function renderSeasonalPreparation(parent,fresh){
    button('Snow globes',shortcuts,()=>{if(!current())return;show('collection');views.get('collection')?.querySelector('.fs-seasonal-globes')?.scrollIntoView({block:'nearest'})});
    button('Ornaments & Bucks',shortcuts,()=>{if(!current())return;show('collection');const o=views.get('collection')?.querySelector('.fs-seasonal-ornaments');if(o){o.open=true;o.scrollIntoView({block:'nearest'})}});
    const summary=make('section',null,section,'sx-card fs-ct-personal-dashboard');make('h4','Personal loot journal',summary).style.margin='0';
-   const personal=m.dashboard,format=n=>n===null?'Unknown':(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-GB');
+   const personal=m.dashboard,format=fsCtLootFormat;
    const periods=make('div',null,summary);periods.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:6px';
    for(const [label,reading] of [['Today (TCT)',personal.today],['Recorded season',personal.season]]){
     const tile=make('div',null,periods,'sx-card');tile.style.minWidth='0';make('strong',label,tile);

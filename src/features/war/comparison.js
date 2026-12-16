@@ -8,9 +8,9 @@ function renderWarComparison(parent,navigate){
  const opponentId=verified.war.opponentId;
  const expanded=new Set();
  function detail(key,label){const el=make('details',null,content,'sx-card');el.dataset.comparisonSection=key;make('summary',label,el);el.open=expanded.has(key);return el;}
- const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===player&&verified?.war?.warId===warId&&featureEpoch===epoch&&canViewWarReadiness(verified)&&['preparing','stacking','war'].includes(warMode(verified.war));
- const number=n=>Number.isFinite(n)?new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:2}).format(n):'Unknown';
- const ratio=(n,d)=>Number.isFinite(n)&&Number.isFinite(d)&&d>0?n+' / '+d:'Unknown';
+ const live=()=>fsWarReadinessViewLive(box,auth,player,warId,epoch);
+ const number=fsWarCompactNumber;
+ const ratio=fsWarRatio;
  function go(view,section='enemy'){if(live()&&navigate)navigate(section,view);}
  function compareRow(host,label,ours,theirs,format=number){const line=make('div',null,host,'sx-row fs-compare-score-row');line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);gap:4px;text-align:center';const left=make('strong',format(ours),line);left.style.color='#38bdf8';make('small',label,line,'sx-caption');const right=make('strong',format(theirs),line);right.style.color='#f87171';return line;}
  function draw(r){

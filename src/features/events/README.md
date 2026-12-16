@@ -56,3 +56,7 @@ Source-only extraction in original lexical positions; existing behavior, authori
 - `archive-view.js`: Permission-scoped personal seasonal archive projection.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## Shared manual loot presentation (v0.7.178)
+
+- `loot-presentation.js`: Shared signed currency estimate formatter for manual overlay, journal and workspace; preserves unknown, zero and negative values without changing collection, storage or sharing.

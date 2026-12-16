@@ -16,9 +16,10 @@ test('personal heatmap deduplicates and filters events while leaving missing hou
 });
 test('interactive charts retain filtering, permission and cleanup checks',()=>{
  const war=segment('renderWarActivity'),personal=segment('renderActivityDashboard');
- assert.ok(war.includes('canViewWarReadiness(verified)'));assert.ok(war.includes('if(!live()||!parent.open||token!==serial)return'));
+ assert.ok(war.includes('fsWarReadinessViewLive(box,auth,id,warId,epoch)'));assert.ok(segment('fsWarReadinessViewLive').includes('canViewWarReadiness(verified)'));assert.ok(war.includes('if(!live()||!parent.open||token!==serial)return'));
  assert.ok(war.includes('fsPairedActivity(ours?.cells,enemy?.cells,metric.value)'));assert.ok(war.includes('chart.replaceChildren();detail.replaceChildren()'));
  assert.ok(personal.includes("if(!memberPref('timeline'))"));assert.ok(personal.includes('selectedHour===null||new Date(e.at).getUTCHours()===selectedHour'));
  assert.ok(segment('fsSearchControl').includes("new Event('input',{bubbles:true})"));
  assert.doesNotThrow(()=>new Function(src));assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
+

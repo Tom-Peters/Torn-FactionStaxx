@@ -7,10 +7,10 @@ function renderOpeningStrategy(parent,navigate){
  let busy=false,serial=0,last=0;
  const openSections=new Set();
  function detail(host,key,label){const el=make('details',null,host,'sx-card');el.dataset.openingSection=key;make('summary',label,el);el.open=openSections.has(key);return el;}
- const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===id&&verified?.war?.warId===warId&&featureEpoch===epoch&&canViewWarReadiness(verified)&&['preparing','stacking','war'].includes(warMode(verified.war));
- const num=n=>Number.isFinite(n)?new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:2}).format(n):'Unknown';
+ const live=()=>fsWarReadinessViewLive(box,auth,id,warId,epoch);
+ const num=fsWarCompactNumber;
  const percent=n=>Number.isFinite(n)?Math.round(n*100)+'%':'Unknown';
- const ratio=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&b>0?a+' / '+b:'Unknown';
+ const ratio=fsWarRatio;
  const time=n=>Number.isFinite(n)?stamp(n):'Unknown';
  const colours={prepare:'#38bdf8',hold:'#94a3b8',recovery:'#fbbf24',defensive:'#f87171',suppression:'#c084fc',aggressive:'#4ade80',balanced:'#38bdf8'};
  function draw(d){
@@ -107,10 +107,10 @@ function renderTacticalWindows(parent){
  const prefs=fsViewState('war-tactical',()=>({selected:30}));let busy=false,serial=0,last=0,data=null,selected=prefs.selected;
  const openByWindow=new Map();let displayed=null;
  function detail(key,label){const el=make('details',null,content,'sx-card');el.dataset.tacticalSection=key;make('summary',label,el);el.open=openByWindow.get(selected)?.has(key)||false;return el;}
- const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===id&&verified?.war?.warId===warId&&featureEpoch===epoch&&canViewWarReadiness(verified)&&['preparing','stacking','war'].includes(warMode(verified.war));
- const num=n=>Number.isFinite(n)?new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:2}).format(n):'Unknown';
+ const live=()=>fsWarReadinessViewLive(box,auth,id,warId,epoch);
+ const num=fsWarCompactNumber;
  const time=n=>Number.isFinite(n)?stamp(n):'Unknown';
- const ratio=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&b>0?a+' / '+b:'Unknown';
+ const ratio=fsWarRatio;
  const controls=[30,60,120].map(n=>{const b=button(n+' min',tabs,()=>{selected=prefs.selected=n;draw();});b.setAttribute('aria-pressed',String(n===selected));return [n,b];});
  function draw(){
   if(displayed!==null)openByWindow.set(displayed,new Set([...content.querySelectorAll('details[data-tactical-section]')].filter(el=>el.open).map(el=>el.dataset.tacticalSection)));

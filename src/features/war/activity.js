@@ -45,7 +45,7 @@ function renderWarActivity(parent){
  const auth=session.token,id=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  const prefs=fsViewState('war-activity',()=>({days:'7',view:'hour',metric:'online',period:'all',manualMetric:false}));fsBindSelects(prefs,{days,view,metric,period});let data=null,busy=false,serial=0,last=0,selectedCell=null,manualMetric=prefs.manualMetric;
  fsWarSegmented(days,[['3','3d'],['7','7d'],['14','14d'],['30','30d']],'Activity period');fsWarSegmented(view,[['hour','Hourly'],['daily','Daily'],['weekday','Weekday']],'Activity layout');
- const live=()=>box.isConnected&&!panel.hidden&&!document.hidden&&!usualWarView&&session?.token===auth&&session.expires>Date.now()&&verified?.id===id&&verified?.war?.warId===warId&&featureEpoch===epoch&&canViewWarReadiness(verified)&&['preparing','stacking','war'].includes(warMode(verified.war));
+ const live=()=>fsWarReadinessViewLive(box,auth,id,warId,epoch);
  const fmt=n=>Number.isFinite(n)?n.toFixed(n%1===0?0:1):'Unknown';
  const utc=t=>new Date(t*1000).toISOString(),H=3600,D=86400;
  const selectedPlayer=()=>['friendly','enemy'].includes(scope.value)?Number(player.value)||null:null;

@@ -53,7 +53,7 @@ function renderSeasonalSessions(parent,fresh){
  make('p','Leave value or cost blank if unknown. Enter each completed session once; estimated net value is not realised sale profit.',add,'sx-caption');
  const entryPreview=make('div',null,add,'sx-card');entryPreview.setAttribute('role','status');
  function paintEntryEstimate(){
-  const estimate=fsCtEntryEstimate(value.value,cost.value),format=n=>n===null?'Unknown':(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-GB');
+  const estimate=fsCtEntryEstimate(value.value,cost.value),format=fsCtLootFormat;
   entryPreview.replaceChildren();make('strong','Session estimate (not realised profit)',entryPreview);
   if(!estimate.valid){make('p','Enter valid whole-number values or leave unknown amounts blank.',entryPreview,'sx-caption');return;}
   make('p','Loot '+format(estimate.gross)+' | Cost '+format(estimate.expense)+' | Net '+format(estimate.net),entryPreview);
