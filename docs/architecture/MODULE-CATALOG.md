@@ -97,3 +97,12 @@ transport, metrics, request budget, cache/coalescing, priority) and
 `core.connection` (recognition, session authority, and cleanup). Inventory:
 19 groups / 174 regions. Existing authentication, credential handling, limits,
 consent, priority and request lifecycle are unchanged. Source ownership only.
+
+## Shell and personal resources source ownership (v0.7.168 candidate)
+
+Fourteen existing source regions (459 lines) add `ui.shell` and
+`feature.personal` and extend `feature.war`. The launcher, status bar,
+conditional shortcuts, status polling, header, phase displays, native energy
+observations and personal resource views retain exact execution positions.
+Inventory: 21 groups / 188 regions. Shared styling and war-advice policy remain
+in their existing positions; no behavior, layout, request or access changes.

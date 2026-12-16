@@ -1,0 +1,33 @@
+function paintWarBar(mode,now){
+ const w=verified.war,stack=warStackSummary(freshWarResources(now),now);
+ const advice=mode==='war'?fsSharedWarDecision(currentWarAdvice(now),fsWarEnergy(now),now):null;
+ barText.textContent=mode==='preparing'?'Preparing':mode==='stacking'?'Stacking':adviceLabel(advice.order);barText.style.color=advice?adviceColor(advice.order):phaseColor(mode==='preparing'?'preparation':mode);
+ barPlan.textContent=mode==='war'?'Ranked war #'+w.warId:'Starts in '+warTime(w.startAt,now);barPlan.style.color=barText.style.color;
+ barTrainCell.hidden=true;barData.classList.remove('fs-no-objectives','fs-has-trains');barData.classList.add('fs-war-bar');barHost.classList.toggle('fs-active-war',mode==='war');fsWarDetails.hidden=mode!=='war';
+ const cachedDrug=mode==='war'&&stack.drug==='Unknown'&&verified.permissions.includes('personal')?fsNavFresh(fsNavForVerified()?.drug,now,180000):null;
+  setWarBarCell('drug',mode==='war'?'Drug':'Drug cooldown',cachedDrug?warStackSummary({drugReadyAt:cachedDrug.value},now).drug:stack.drug,mode==='preparing');
+  barValues.drug.title=cachedDrug?'Cached cooldown; awaiting Torn':'Drug cooldown';
+ setWarBarCell('objectives','Energy remaining',stack.remaining===null?'\u2014':stack.remaining+' E',mode!=='stacking');
+ fsChainCell.hidden=mode!=='war';fsFinishCell.hidden=mode!=='war';
+ const intel=mode==='war'?currentWarAdvice(now):null;
+ if(mode==='war'){
+  setWarBarCell('reset','Verified matches',intel?String(intel.targets.length):'Unknown',true);
+  const first=advice.next,next=intel?.upcoming?.[0];
+  barPlan.textContent=first&&advice.order==='attack'?'Next: '+String(first.name||first.id):next&&Number.isFinite(next.availableAt)?'Release: '+warTime(next.availableAt,now):'Ranked war #'+w.warId;
+ }else setWarBarCell('reset','War starts',warTime(w.startAt,now));
+ // War top row uses the single position shortcut, avoiding duplicates below.
+ barCompCell.hidden=true;barData.classList.remove('fs-has-comp');
+ const comp=allowedFeature('competitions')?competitionBarSummary(barCompetition,now):null;
+ fsWarCompetitionPosition.hidden=!comp;
+ if(comp){
+  fsWarCompetitionPosition.textContent='Comp \u00b7'+(competitionOrdinal(comp.rank)||comp.text)+(comp.rank&&comp.partial?'*':'');
+  fsWarCompetitionPosition.title=comp.title+'; open competition leaderboard';
+  fsWarCompetitionPosition.setAttribute('aria-label',comp.title+'; open competition leaderboard');
+  fsWarCompetitionPosition.dataset.rank=comp.rank===1?'first':comp.rank?'ranked':'unranked';
+ }
+ const prep=fsWarPrepBarState?.warId===verified?.war?.warId?fsWarPrepBarState:null;
+ barHint.textContent=prep?.frying&&prep.state!=='ready'?'FRYING PAN: '+prep.message:mode==='preparing'?'Check medical supplies and equipment':mode==='stacking'?(stack.energy===null?'Energy unknown':stack.energy+' / '+(fsSharedPrepCurrent()?.energyTarget??1000)+' E \u00b7 '+(stack.remaining?'Preserve energy':'Stack complete')):advice.reason;
+ if(mode==='war'){const cue=fsChainTacticalCue(fsChainSnapshot(now),advice.order,advice.next);barPlan.title=barPlan.textContent;if(cue){barHint.textContent=cue.short+' | '+(advice.order==='attack'&&advice.next?'Coordinate chain hit':advice.reason);barPlan.title=barPlan.textContent+' | '+cue.text;}}
+ bar.style.borderBottomColor=barText.style.color;barText.title=mode==='war'?advice.reason:'';barHint.title=barHint.textContent;
+ fsPaintLiveWarStrip(now);
+}
