@@ -36,7 +36,10 @@ function createCasinoHistoryAdmission({enabled=false,privacyEnabled=false,readSt
  const fresh=(t,s)=>s&&s.key===t.key&&s.w>=t.w&&s.e>=t.e&&s.w-t.w<maxAge&&s.e-t.e<maxAge&&s.w<t.expires;
  function model(){
   const s=capture(false);
-  if(evidence&&!fresh(evidence,s))retire();
+  // An observed invalid foreground/session/clock state must permanently fence
+  // an in-flight request even when evidence was already cleared at dispatch.
+  if((evidence&&!fresh(evidence,s))||(pending&&pending.epoch===epoch&&!fresh(pending,s))||
+    (withdrawPending&&withdrawPending.epoch===epoch&&!fresh(withdrawPending,capture(true))))retire();
   if(!evidence)return Object.freeze({available:false,historyConsent:null,historyGeneration:null,casinoGrant:null,record:null,remainingMs:0});
   const r=evidence.record,expiresAt=Math.min(evidence.expires,evidence.w+maxAge);
   const remainingMs=Math.max(0,Math.floor(Math.min(expiresAt-s.w,maxAge-(s.e-evidence.e))));
@@ -44,7 +47,7 @@ function createCasinoHistoryAdmission({enabled=false,privacyEnabled=false,readSt
   return Object.freeze({available:true,historyConsent:r.enabled,historyGeneration:r.generation,casinoGrant:grant,record:r,remainingMs});
  }
  async function readOrOptIn(base,write){
-  if(pending||withdrawPending)return result('BUSY');
+  if(pending||withdrawPending){model();return result('BUSY');}
   const first=capture(false);if(!first){if(evidence)retire();return result('UNAVAILABLE');}
   if(write){
    const current=model();let r;
@@ -71,7 +74,7 @@ function createCasinoHistoryAdmission({enabled=false,privacyEnabled=false,readSt
   }finally{if(pending===ticket)pending=null;}
  }
  async function withdraw(){
-  if(withdrawPending)return result('BUSY');
+  if(withdrawPending){model();return result('BUSY');}
   // Immediately retire even if the privacy transport is unavailable. A
   // withdrawal may overlap an older opt-in: server generation CAS plus
   // unconditional withdrawal fences that older request in either order.

@@ -72,3 +72,11 @@ test('late reads and malformed caller changes cannot publish a replacement owner
  assert.equal((await op).status,'STALE');assert.equal(f.admission.model().casinoGrant,null);
  const blocked=fixture({blockHistoryAccess:()=>false});assert.equal((await blocked.admission.load()).status,'FAILED');assert.equal(blocked.calls.length,0);
 });
+test('observed transient lack of foreground or privacy transport permanently fences pending acknowledgements',async()=>{
+ let resolve;const f=fixture({request:()=>new Promise(r=>{resolve=r;})});
+ let op=f.admission.load();f.state.foreground=false;assert.equal(f.admission.model().available,false);
+ f.state.foreground=true;resolve(record(1,true));assert.equal((await op).status,'STALE');
+ assert.equal(f.admission.model().casinoGrant,null);
+ op=f.admission.withdraw();f.state.privacyTransportEnabled=false;f.admission.model();
+ f.state.privacyTransportEnabled=true;resolve({version:1,withdrawn:true});assert.equal((await op).status,'STALE');
+});
