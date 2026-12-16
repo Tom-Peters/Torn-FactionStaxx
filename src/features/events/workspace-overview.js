@@ -130,6 +130,14 @@ function renderChristmasPersonalWindow(parent,member,year,fresh){
  const fields=make('div',null,box,'sx-grid');
  const field=(label,value)=>{const l=make('label',label,fields,'sx-field'),i=make('input',null,l);i.type='datetime-local';i.value=value||'';return i};
  const start=field('Your opening (TCT)',saved?.start),end=field('Your closing (TCT)',saved?.end);
+ const localPreview=make('p','',box,'sx-caption');
+ const previewLocal=()=>{
+  if(!current())return;
+  const window=fsChristmasPersonalWindow({year,start:start.value,end:end.value},year);
+  localPreview.textContent=window?'Opening — '+fsPersonalCalendarLocalClock(window.startAt)+' | Closing — '+fsPersonalCalendarLocalClock(window.endAt):'Enter both valid TCT times to see their local equivalents.';
+ };
+ start.addEventListener('input',previewLocal);end.addEventListener('input',previewLocal);
+ previewLocal();
  const notice=make('p','',box,'sx-caption');notice.setAttribute('role','status');
  button('Save personal times',box,()=>{
   if(!current())return;
@@ -137,6 +145,6 @@ function renderChristmasPersonalWindow(parent,member,year,fresh){
   if(!next){notice.textContent='Enter valid December-season UTC times with closing after opening.';return}
   try{localStorage.setItem(key,JSON.stringify(next));status.textContent=fsChristmasPersonalText(next);syncChristmasFestive();notice.textContent=fsEventAutoEnabled(member,year)?'Saved locally; automatic sharing queued.':'Saved on this device only.';fsEventScheduleSync(member,year)}catch{notice.textContent='Could not save personal times.'}
  },'sx-primary');
- button('Clear personal times',box,()=>{if(!current())return;try{localStorage.removeItem(key);start.value=end.value='';status.textContent=fsChristmasPersonalText(null);syncChristmasFestive();notice.textContent='Cleared.';fsEventScheduleSync(member,year)}catch{notice.textContent='Could not clear personal times.'}});
+ button('Clear personal times',box,()=>{if(!current())return;try{localStorage.removeItem(key);start.value=end.value='';previewLocal();status.textContent=fsChristmasPersonalText(null);syncChristmasFestive();notice.textContent='Cleared.';fsEventScheduleSync(member,year)}catch{notice.textContent='Could not clear personal times.'}});
  const guide=make('a','Torn calendar help',box);guide.href='https://wiki.torn.com/wiki/Calendar';guide.target='_blank';guide.rel='noopener noreferrer';
 }

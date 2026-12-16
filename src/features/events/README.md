@@ -44,3 +44,5 @@ before publishing, and retain physical PDA acceptance as a separate gate.
 - Future work under #156: isolate shared event services, central lifecycle,
   permission-safe context mounts and event UI/style ownership. No additional
   Christmas behavior is in scope for this extraction.
+
+- v0.7.159 candidate: display device-local equivalents alongside TCT in the personal calendar and manual Christmas window editor. TCT input, event authority, reset, war gates and storage remain unchanged; invalid local formatting fails safely. Added timezone rollover and daylight-saving regression coverage.

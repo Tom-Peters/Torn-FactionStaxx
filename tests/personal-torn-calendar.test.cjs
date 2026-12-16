@@ -69,3 +69,19 @@ test('personal schedule only affects display and snow; existing calendar eligibi
  assert.ok(eventState.includes("context.event.confirmed===true"));
  assert.doesNotMatch(eventState,/fsPersonalCalendar/);
 });
+
+test('calendar local display preserves UTC authority and handles date rollover and daylight saving',()=>{
+ const {fsPersonalCalendarClock:utc,fsPersonalCalendarLocalClock:local}=new Function(model+'return {fsPersonalCalendarClock,fsPersonalCalendarLocalClock}')();
+ const at=Date.UTC(2026,11,19,1,15);
+ assert.equal(utc(at),'2026-12-19 01:15 TCT');
+ assert.match(local(at,'America/Los_Angeles'),/18 Dec 2026.*17:15/);
+ assert.match(local(at,'Asia/Tokyo'),/19 Dec 2026.*10:15/);
+ assert.match(local(Date.UTC(2026,6,1,12),'Europe/London'),/13:00/);
+ assert.match(local(Date.UTC(2026,11,1,12),'Europe/London'),/12:00/);
+ assert.equal(local(NaN),'Local time unavailable');
+ assert.equal(local(at,'Invalid/Zone'),'Local time unavailable');
+ assert.match(local(at),/^Local: /);
+ assert.ok(src.includes("make('small',fsPersonalCalendarLocalClock(at),cell,'sx-caption')"));
+ assert.ok(src.includes("start.addEventListener('input',previewLocal);end.addEventListener('input',previewLocal)"));
+ assert.ok(src.includes("start.value=end.value='';previewLocal()"));
+});
