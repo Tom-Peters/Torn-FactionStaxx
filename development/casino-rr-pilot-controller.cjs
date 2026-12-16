@@ -43,10 +43,11 @@ function createRrPilotController({enabled=false,privacyEnabled=false,authority,r
   if(clean&&active===s)active=null;
   return clean;
  }
- function open(host){
+ function open(host,onImportIdle=()=>{}){
+  if(typeof onImportIdle!=='function')return result('UNAVAILABLE');
   if(closed||(enabled!==true&&privacyEnabled!==true)||!retire(active)||!host||typeof host.appendChild!=='function')return result('UNAVAILABLE');
   const initial=readBase();if(!initial)return result('UNAVAILABLE');
-  const s={closed:false,key:initial.key,lastW:initial.w,lastE:initial.e,stop:null,workspace:null,importer:null,admission:null,privateRevision:0,busy:false,withdrawBusy:false};
+  const s={closed:false,key:initial.key,lastW:initial.w,lastE:initial.e,stop:null,workspace:null,importer:null,admission:null,privateRevision:0,busy:false,withdrawBusy:false,onImportIdle};
   active=s;
   function base(){
    if(active!==s||s.closed)return null;
@@ -101,7 +102,18 @@ function createRrPilotController({enabled=false,privacyEnabled=false,authority,r
      // the transport settles. The backend also enforces its durable lease.
      const ticket={};importPending=ticket;
      try{return await s.importer.importRange(input);}
-     finally{if(importPending===ticket)importPending=null;}
+     finally{
+      if(importPending===ticket){
+       importPending=null;
+       // Only notify the current replacement; never publish the retired
+       // operation's result or restore its authority. Same-view completion
+       // is already rendered by its own click handler after busy clears.
+       const replacement=active;
+       if(replacement&&replacement!==s&&!replacement.closed){
+        try{replacement.onImportIdle();}catch{retire(replacement);}
+       }
+      }
+     }
     },true);
    }
    async function withdraw(){
