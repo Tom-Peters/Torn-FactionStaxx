@@ -198,7 +198,7 @@ function renderChristmasDailyGuide(parent,m,context,fresh,show,member,year,openP
   if(step.url)openLink('Historical guide',step.url,copy);
   fsTouchButton(step.view==='journal'?'Log':step.view==='prep'?'Checklist':'Open',line,()=>{if(!fresh())return;if(step.view==='journal')logSession();else if(step.view==='prep')openPrep();else show(step.view)});
  }
- const locations=make('details',null,card);make('summary','Historical official-map locations',locations);
+ const locations=fsDetailPanel(card,'Historical official-map locations');
  make('p','Suggested visiting order, not a verified walkable route. Coordinates may change in 2026.',locations,'sx-caption');
  for(const [name,xy] of fsChristmasGuideLocations){const line=make('div',null,locations,'fs-ct-route-line');make('span',name,line);make('strong',xy,line)}
  openLink('Official wiki: games & locations','https://wiki.torn.com/wiki/Christmas_Town#Games',locations);

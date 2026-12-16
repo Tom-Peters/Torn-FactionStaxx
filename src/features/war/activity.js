@@ -41,7 +41,7 @@ function renderWarActivity(parent){
  const scope=select(advancedGrid,'Activity group',[['all','Both factions'],['heavy','Black Skulls / assigned enemy targets'],['friendly','Our individual member'],['enemy','Enemy individual']],'all');
  const player=select(advancedGrid,'Select player',[],'');player.hidden=true;
  const chart=make('div',null,box,'fs-activity-chart'),detail=make('div',null,box,'sx-card fs-activity-detail');detail.hidden=true;loadingState(chart,'Reading comparative activity');
- const methodology=make('details',null,box,'sx-card');make('summary','Data sources and limitations',methodology);const note=make('p','',methodology,'sx-caption');
+ const methodology=fsDetailPanel(box,'Data sources and limitations','sx-card');const note=make('p','',methodology,'sx-caption');
  const auth=session.token,id=verified.id,warId=verified.war.warId,epoch=featureEpoch;
  const prefs=fsViewState('war-activity',()=>({days:'7',view:'hour',metric:'online',period:'all',manualMetric:false}));fsBindSelects(prefs,{days,view,metric,period});let data=null,busy=false,serial=0,last=0,selectedCell=null,manualMetric=prefs.manualMetric;
  fsWarSegmented(days,[['3','3d'],['7','7d'],['14','14d'],['30','30d']],'Activity period');fsWarSegmented(view,[['hour','Hourly'],['daily','Daily'],['weekday','Weekday']],'Activity layout');

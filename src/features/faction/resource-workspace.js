@@ -9,7 +9,7 @@ function renderFactionResources(parent,data,fresh){
  for(const m of members)for(const i of m.items||[]){const a=items.get(i.key)||{key:i.key,label:i.label,personal:0,faction:0,unknown:0};for(const k of ['personal','faction','unknown'])a[k]+=i[k];items.set(i.key,a)}
  const all=[...items.values()].sort((a,b)=>b.faction+b.personal-a.faction-a.personal),money=n=>Number.isFinite(n)?'$'+fmt(n):'--';
  const sumKnown=(key)=>{const known=members.filter(m=>Number.isFinite(m[key]));return known.length?known.reduce((n,m)=>n+m[key],0):null};
- const xanax=make('details',null,parent,'sx-card');make('summary','Faction Xanax tracker',xanax);xanax.ontoggle=()=>{if(xanax.open&&fresh()&&xanax.children.length===1)renderFactionXanax(xanax,fresh);};
+ const xanax=fsDetailPanel(parent,'Faction Xanax tracker','sx-card');xanax.ontoggle=()=>{if(xanax.open&&fresh()&&xanax.children.length===1)renderFactionXanax(xanax,fresh);};
  make('h3','Resource & expenditure intelligence',parent);
  make('p',tctDate(data.from)+' to '+tctDate(data.to)+' TCT',parent,'sx-caption');
  const feedCoverage=make('section',null,parent,'fs-visual-board fs-resource-feed');make('h3','Collection coverage',feedCoverage);
@@ -17,7 +17,7 @@ function renderFactionResources(parent,data,fresh){
  make('small','Complete feed days, not a measure of individual contribution.',feedCoverage,'sx-caption');
  const summary=make('div',null,parent,'fs-member-grid fs-resource-overview');
  const coverage=make('div',null,parent,'fs-resource-coverage'),costChart=make('div',null,parent);
- const pricing=make('details',null,parent,'sx-card');make('summary','Estimated unit prices (Torn dollars)',pricing);
+ const pricing=fsDetailPanel(parent,'Estimated unit prices (Torn dollars)','sx-card');
  fsReadableMetrics(pricing,[['Market price cache',Object.keys(market).length?stamp(data.market.at):'Awaiting catalogue'],['Price age',Object.keys(market).length?(marketAge>86400000?'Older than 24h':'Within 24h'):'Unknown']]);
  fsUiExplain(pricing,'Valuation rules','Historical totals use current cached prices, not purchase prices.',['Manual overrides take priority.']);
  const priceStatus=make('p','',pricing,'sx-caption'),priceList=make('div',null,pricing);priceStatus.setAttribute('role','status');

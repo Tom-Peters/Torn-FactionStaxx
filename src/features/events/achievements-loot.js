@@ -43,7 +43,7 @@ function renderChristmasPrizeDraft(parent,year,member,fresh){
  const canManage=()=>fresh()&&verified?.id===member&&(innerCircleMember(verified)||verified?.groups?.includes('leadership'))&&allowedFeature('manage_faction');
  if(!canManage())return;
  const key='factionstaxx-christmas-advent-drafts-v1:'+member+':'+year,read=()=>{try{const rows=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(rows)?rows.map(r=>fsChristmasPrizeDraft(r,year)).filter(Boolean).slice(0,25):[]}catch{return []}};
- const card=make('details',null,parent,'sx-card');make('summary','Leadership: advent prize drafts',card);
+ const card=fsDetailPanel(parent,'Leadership: advent prize drafts','sx-card');
  make('p','Private planning only. Drafts are not published to members, do not reserve faction funds and do not award prizes.',card,'sx-caption');
  const field=(label,type)=>{const l=make('label',label,card,'sx-field'),input=make('input',null,l);input.type=type;return input};
  const day=field('December door (1-25)','number');day.min='1';day.max='25';day.value=String(Math.max(1,fsChristmasAdventDay(Date.now(),year)));
@@ -101,7 +101,7 @@ async function fsChristmasLoadPrices(){
  fsChristmasPricePending=pending;return pending.task;
 }
 function renderChristmasLootValuation(parent,value,fresh,onApply=()=>{}){
- const card=make('details',null,parent,'sx-card');make('summary','Estimate loot from Torn market values',card);
+ const card=fsDetailPanel(parent,'Estimate loot from Torn market values','sx-card');
  make('p','Enter only items collected in this session. One line per item: quantity x exact item name (or item ID). Fetches official market-value estimates; does not read inventory, buy or sell items.',card,'sx-caption');
  const label=make('label','Collected items',card,'sx-field'),input=make('textarea',null,label);input.rows=4;input.maxLength=12000;input.placeholder='2 x Energy Drink Name\n1 x Item ID';input.style.cssText='width:100%;box-sizing:border-box';
  const note=make('p','',card,'sx-caption'),result=make('div',null,card);

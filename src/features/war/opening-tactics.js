@@ -135,7 +135,7 @@ function renderTacticalWindows(parent){
    else make('small','No dated transition supports a distinct review window.',radarBoard,'sx-caption');
    const bucketMax=Math.max(1,...(radar.buckets||[]).map(b=>b.distinct||0));for(const b of radar.buckets||[]){const row=make('div',null,radarBoard,'fs-visual-line');make('span',new Date(b.from).toISOString().slice(11,16)+' TCT',row);make('strong',num(b.distinct),row);fsVisualTrack(row,b.distinct,bucketMax,b.from===radar.best?.from?'#4ade80':'#38bdf8');}
    const arrivals=make('details',null,radarBoard);make('summary','Review dated targets ('+num(radar.datedTargets)+')',arrivals);for(const p of radar.rows||[]){const row=make('div',null,arrivals,'sx-card');link(String(p.name||p.id),'profiles.php?XID='+p.id,row);make('small',p.kind+' | '+p.country+' | '+time(p.latest),row,'sx-caption');make('small',num(p.hitters)+' potential hitters | '+num(p.observedHitters)+' observed-win matches',row,'sx-caption');}
-   if(radar.best?.history?.length){const h=make('details',null,radarBoard);make('summary','Historical activity context',h);for(const p of radar.best.history)make('small',p.samples+' paired hours | Ours '+num(p.ours)+' / enemy '+num(p.theirs)+(p.metric==='online'?' % online':' scanner players'),h,'sx-caption');}
+   if(radar.best?.history?.length){const h=fsDetailPanel(radarBoard,'Historical activity context');for(const p of radar.best.history)make('small',p.samples+' paired hours | Ours '+num(p.ours)+' / enemy '+num(p.theirs)+(p.metric==='online'?' % online':' scanner players'),h,'sx-caption');}
    make('small','Each 15-minute bucket is independent. Historical activity does not predict future login or attacks.',radarBoard,'sx-caption');
   }else make('small','Dated outlook unavailable. Verify current roster and assignment coverage.',radarBoard,'sx-caption');
   const compare=detail('comparison','Compare horizons and target coverage');compare.append(horizon,charts);
@@ -158,7 +158,7 @@ function renderTacticalWindows(parent){
   if(coordinated&&Number.isFinite(coordinated.count)){
    const metrics=make('div',null,allocation,'sx-grid');
    for(const [label,value] of [['Distinct pairings',coordinated.count],['Candidate hitters',coordinated.hitters],['Candidate targets',coordinated.targets],['Uncertain pairs excluded',coordinated.uncertainPairs]])fsMetricCard(metrics,label,num(value),{labelTag:'small'});
-   const preview=make('details',null,allocation);make('summary','Review possible pairings',preview);
+   const preview=fsDetailPanel(allocation,'Review possible pairings');
    for(const p of coordinated.rows||[]){const row=make('div',null,preview,'sx-card');make('strong',String(p.hitterName)+' / '+String(p.targetName),row);make('small',(p.country||'Unknown location')+' | '+time(p.earliest)+' to '+time(p.latest),row,'sx-caption');}
    if(coordinated.count>(coordinated.rows||[]).length)make('small','First '+coordinated.rows.length+' pairings shown.',preview,'sx-caption');
    make('small',coordinated.method,allocation,'sx-caption');

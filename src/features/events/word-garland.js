@@ -30,7 +30,7 @@ function renderChristmasWordGames(parent,active,enabled=()=>true){
  const clearOnEdit=(fields,output)=>{for(const input of fields)input.addEventListener('input',()=>{output.replaceChildren();});};
  const makeTool=(title,description)=>{const detail=make('details',null,parent);make('summary',title,detail);make('p',description,detail,'sx-caption');return detail;};
  const field=(host,label,placeholder,max)=>{const wrap=make('label',label,host);wrap.style.cssText='display:grid;gap:3px;margin:6px 0';const input=fsInputControl(wrap,'text');input.placeholder=placeholder;input.maxLength=max;input.autocomplete='off';input.autocapitalize='off';input.spellcheck=false;input.style.cssText='min-width:0;width:100%;box-sizing:border-box;min-height:40px';return input;};
- const extraField=host=>{const extra=make('details',null,host);make('summary','Additional dictionary words (optional)',extra);return field(extra,'Comma-separated words','Add known seasonal words',500);};
+ const extraField=host=>{const extra=fsDetailPanel(host,'Additional dictionary words (optional)');return field(extra,'Comma-separated words','Add known seasonal words',500);};
  const resultBox=host=>{const node=fsStatusNotice(host,null,'sx-card','div');node.style.cssText='margin:6px 0;overflow-wrap:anywhere';return node;};
  const showWords=(output,words)=>{make('strong',words.length+' dictionary match'+(words.length===1?'':'es'),output);if(words.length){
   const list=make('div',null,output);list.style.cssText='display:flex;flex-wrap:wrap;gap:4px;margin:6px 0';
@@ -130,7 +130,7 @@ function fsGarlandRotationList(clicks){
  return clicks.flatMap((turns,i)=>turns?[{row:Math.floor(i/5)+1,column:i%5+1,turns}]:[]);
 }
 function renderChristmasGarland(parent,active){
- const detail=make('details',null,parent);make('summary','Garland Assemble',detail);
+ const detail=fsDetailPanel(parent,'Garland Assemble');
  make('p','Copy the 5 x 5 grid and both open ends from Torn. This checks matching tile edges only, using historical tile shapes. Apply rotations manually; verify the game accepts the result.',detail,'sx-caption');
  const options=[['empty',0,'Empty'],['straight',0,'NS'],['straight',1,'EW'],['angle',0,'NE'],['angle',1,'ES'],['angle',2,'SW'],['angle',3,'WN'],['cross',0,'NESW']];
  const glyphs=['','\u2502','\u2500','\u2514','\u250c','\u2510','\u2518','\u253c'];

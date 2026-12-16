@@ -22,7 +22,7 @@ function renderActivityDashboard(parent,days,yesterday,fresh,gains){
  const extra=fsVisualDetails(parent,'Additional activity metrics');extra.hidden=!memberPref('extraActivity');const extraGrid=make('div',null,extra,'fs-member-grid fs-compact-metrics');
  for(const [key,label,color] of specs){const primary=['gymGain','gymEnergy','gymTrains','attacks','attackEnergy','mugs','items','xanax'].includes(key);tiles[key]=memberTile(primary?grid:extraGrid,label,'--',color);}
  const sync=make('p','Reading activity evidence...',parent,'sx-caption');parent.insertBefore(sync,chart);sync.setAttribute('role','status');const overview=make('div',null,parent,'fs-responsive-chart-pair fs-personal-activity-overview');parent.insertBefore(overview,chart);overview.append(chart,grid);
- const reconcile=make('details',null,parent,'sx-card fs-member-detail');make('summary','Item source reconciliation',reconcile);const itemSources=make('div',null,reconcile);
+ const reconcile=fsDetailPanel(parent,'Item source reconciliation','sx-card fs-member-detail');const itemSources=make('div',null,reconcile);
  const detail=make('details',null,parent,'sx-card fs-member-detail');detail.open=false;detail.hidden=!memberPref('timeline');const timelineTitle=make('summary','Activity timeline',detail,'fs-timeline-summary');
  const filter=fsLabeledSelect(detail,'Filter activity timeline');
  for(const [key,label] of [['all','All captured activity'],['gym','Gym'],['item','Items'],['attack','Attacks'],['refill','Refills'],['points','Points'],['flight','Travel']]){const o=make('option',label,filter);o.value=key}

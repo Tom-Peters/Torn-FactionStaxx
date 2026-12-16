@@ -152,7 +152,7 @@ function renderLiveWarCommand(parent,navigate){
    const tiles=make('div',null,allocationCard,'sx-grid');for(const [label,value] of [['Primary targets',allocation.matched],['Backups',allocation.backupCount],['Unmatched hitters',allocation.unmatched],['Contested targets',allocation.contested],['Awaiting recheck',allocation.recentChanges]])fsMetricCard(tiles,label,n(value),{labelTag:'small'});
    make('small','Effective attack-ready members only | '+stamp(allocation.asOf),allocationCard,'sx-caption');make('small','Contested = multiple eligible hitters before allocation; not duplicate assignments. Awaiting recheck = successful attacks newer than the roster observation.',allocationCard,'sx-caption');
    const see=button('Review member targets',allocationCard,()=>{if(!live()||!data?.summary)return;filter='attack';query='';search.value='';searchUI.update();limit=25;membersSection.open=true;prefs.membersOpen=true;drawMembers();membersSection.scrollIntoView({block:'nearest'});});see.disabled=!allocation.ready;
-   const details=make('details',null,allocationCard);make('summary','Allocation rules',details);make('p',allocation.method,details,'sx-caption');
+   const details=fsDetailPanel(allocationCard,'Allocation rules');make('p',allocation.method,details,'sx-caption');
   }else make('small','Allocation unavailable. An up-to-date, complete roster and server update are required.',allocationCard,'sx-caption');
   strategyBox.insertBefore(allocationCard,reasoning);
   const allocationDetail=detail('allocationDetail','Target allocation | '+n(allocation?.matched)+' primary / '+n(allocation?.unmatched)+' unmatched');allocationDetail.append(allocationCard);
@@ -187,7 +187,7 @@ function renderLiveWarCommand(parent,navigate){
    button('Cancel order',r,()=>{if(live()&&window.confirm('Cancel this leadership order?'))void mutate({type:'cancel',id:o.id})});
   }
   if(!active.length)make('p','Automatic recommendations active.',audit,'sx-caption');
-  const history=make('details',null,audit);make('summary','Order history',history);history.open=!!prefs.orderHistory;history.addEventListener('toggle',()=>{if(history.isConnected)prefs.orderHistory=history.open;});
+  const history=fsDetailPanel(audit,'Order history');history.open=!!prefs.orderHistory;history.addEventListener('toggle',()=>{if(history.isConnected)prefs.orderHistory=history.open;});
   for(const o of data.orders||[]){make('p',stamp(o.createdAt)+' | '+nameFor(o.actor)+' | '+o.order+' | '+o.reason+(o.cancelledAt?' | Cancelled by '+nameFor(o.cancelledBy):''),history,'sx-caption');}
   drawMembers();
  }

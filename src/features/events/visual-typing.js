@@ -98,7 +98,7 @@ function fsChristmasTypocalypseAllowed(active,event,path,visible,focused,trusted
 }
 // END CHRISTMAS TYPOCALYPSE READING AID
 function renderChristmasTypocalypse(parent,active){
- const detail=make('details',null,parent);make('summary','Typocalypse',detail);
+ const detail=fsDetailPanel(parent,'Typocalypse');
  make('p','Reading aid: open Typocalypse yourself, then take a short snapshot of its visible words. Bottom of screen first, not guaranteed game priority. Type into Torn yourself. Historical layout; 2026 not yet verified.',detail,'sx-caption');
  const actions=make('div',null,detail);actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';
  const out=fsStatusNotice(detail,null,'sx-card','div');

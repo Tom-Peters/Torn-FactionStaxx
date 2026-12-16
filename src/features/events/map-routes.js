@@ -29,7 +29,7 @@ function fsCtCoordinateTargets(text,from,axis,sameMap){
  return rows.sort((a,b)=>a.gridDistance-b.gridDistance||a.label.localeCompare(b.label));
 }
 function renderChristmasCoordinateGuide(parent,active){
- const card=make('details',null,parent,'sx-card fs-christmas-coordinate-guide');make('summary','Coordinate direction calculator',card);
+ const card=fsDetailPanel(parent,'Coordinate direction calculator','sx-card fs-christmas-coordinate-guide');
  make('p','Manually enter coordinates shown by Torn or confirmed on your current map. Nothing is read from hidden game data. Directions and grid distances are arithmetic, not walkable routes or live loot positions.',card,'sx-caption');
  const l=make('label','Your current coordinates (x, y)',card,'sx-field'),from=fsInputControl(l,'text');from.maxLength=30;from.placeholder='70, 20';
  const t=make('label','Targets (name | x, y; one per line)',card,'sx-field'),targets=make('textarea',null,t);targets.rows=4;targets.maxLength=2000;targets.placeholder='Gift | 73, 24\nChest | 68, 20';targets.style.cssText='width:100%;box-sizing:border-box';

@@ -24,7 +24,7 @@ function fsRenderWarMedical(host,player,warId,live){
    if(diagnostic.retryAt!==null)make('p','Retry lease eligible '+fsWarLocalTime(diagnostic.retryAt)+'; actual refresh depends on budget and schedule.',health,'sx-caption');
    if(diagnostic.unknown.length)make('p','Not verified: '+diagnostic.unknown.join(', '),health,'sx-warn');
   }else make('p','Detailed collection diagnostics require the updated backend. Existing verified stock remains compatible.',health,'sx-caption');
-  const settings=make('details',null,output,'fs-war-prep-fold');make('summary','War supplies targets and alerts',settings);
+  const settings=fsDetailPanel(output,'War supplies targets and alerts','fs-war-prep-fold');
   const fields={};for(const [label,key] of FS_MEDICAL_TARGET_FIELDS){const row=make('label',label+(['trainingDays','stackingDays','refillDays'].includes(key)?'':key==='blood'?' per eligible member':' per member'),settings,'sx-row');const input=fsInputControl(row,'number');input.min='0';input.max='1000';input.value=String(policy[key]);fields[key]=input;}
   const label=make('label','Discord shortage notifications',settings,'sx-row'),notify=fsInputControl(label,'checkbox');notify.checked=policy.notify;
   make('p',overview?.discordConfigured?'New shortages and verified replenishment notify; routine updates edit.':'Leadership medical Discord destination not configured.',settings,'sx-caption');
@@ -79,11 +79,11 @@ function fsRenderWarMedical(host,player,warId,live){
     fsPlainMetricValue(logisticsGrid,label,String(value));
    }
    if(log.unpriced)make('p',log.unpriced+' units have no reliable market price; the estimate excludes their value.',output,'sx-warn');
-   const history=make('details',null,output,'fs-war-prep-fold');make('summary','Daily expenditure estimates',history);
+   const history=fsDetailPanel(output,'Daily expenditure estimates','fs-war-prep-fold');
    for(const d of [...log.daily].reverse()){
     const row=make('div',null,history,'sx-row');make('span',new Date(d.day*1000).toISOString().slice(0,10)+' \u00b7 '+(d.complete?'Complete':'Partial')+' \u00b7 '+d.quantity+' units',row,'sx-caption');make('strong',log.priceAt?money(d.cost)+(d.unpriced?' + unknown':''):'Price unknown',row);
    }
-   const items=make('details',null,output,'fs-war-prep-fold');make('summary','Supply usage by item',items);
+   const items=fsDetailPanel(output,'Supply usage by item','fs-war-prep-fold');
    for(const x of log.items){const row=make('div',null,items,'sx-row');make('span',x.name+' \u00d7 '+x.quantity,row);make('strong',log.priceAt?money(x.cost)+(x.unpriced?' + unknown':''):'Price unknown',row);}
    const people=make('details',null,output,'fs-war-prep-fold');make('summary','Member supply usage \u00b7 '+log.players.length+' recorded consumers',people);
    make('p','Ranked by priced replacement value. No log evidence is not proof of zero usage; personal supplies are excluded.',people,'sx-caption');

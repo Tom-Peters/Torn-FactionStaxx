@@ -115,8 +115,8 @@ async function fsRefreshPersonalCalendar(manual=false){
 }
 function renderPersonalTornCalendar(parent,fresh){
  if(!allowedFeature('personal'))return;
- const member=identity?.id,box=make('details',null,parent,'sx-card fs-personal-calendar');
- make('summary','My Torn event calendar',box);
+ const member=identity?.id,box=fsDetailPanel(parent,'My Torn event calendar','sx-card fs-personal-calendar');
+
  const status=fsStatusNotice(box,null,'sx-caption fs-personal-calendar-status');
  const list=make('div',null,box,'fs-personal-calendar-list');
  const current=()=>fresh()&&identity?.id===member&&box.isConnected&&allowedFeature('personal');

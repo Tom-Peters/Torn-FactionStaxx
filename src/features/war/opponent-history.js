@@ -37,7 +37,7 @@ function renderOpponentHistory(parent){
    const result=make('strong',w.result==='win'?'WIN':w.result==='loss'?'LOSS':'UNKNOWN',row,'fs-history-result');result.dataset.result=w.result;
    const scoreGrid=make('div',null,card,'fs-war-history-scoreline');for(const [label,value,color] of [['Enemy',w.score,'#f87171'],['Other faction',w.against,'#94a3b8']]){const cell=make('div',null,scoreGrid);make('small',label,cell,'sx-caption');const val=make('strong',fmt(value),cell);val.style.color=color;}const gap=Number.isFinite(w.score)&&Number.isFinite(w.against)?w.score-w.against:null;const margin=make('div',null,card,'fs-war-history-margin');make('small','Score difference',margin,'sx-caption');const value=make('strong',Number.isFinite(gap)?(gap>0?'+':'')+fmt(gap):'Unknown',margin);value.style.color=gap===null?'#94a3b8':gap>0?'#4ade80':gap<0?'#f87171':'#e8f6ff';const max=Math.max(1,...[w.score,w.against].filter(Number.isFinite));for(const [v,col] of [[w.score,'#f87171'],[w.against,'#94a3b8']])fsVisualTrack(card,v,max,col);
    if(wars.indexOf(w)<6){
-    const details=make('details',null,card,'fs-visual-section');make('summary','Attack efficiency & member results',details);
+    const details=fsDetailPanel(card,'Attack efficiency & member results','fs-visual-section');
     const content=make('div',null,details);let loaded=false,serial=0;
     async function loadReport(){
      const token=++serial;content.replaceChildren();loadingState(content,'Reading official report');

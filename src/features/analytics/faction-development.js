@@ -8,7 +8,7 @@ function renderFactionGains(parent,data,members){
  chartScale(card,fmt(max),'Peak daily gain');card.insertBefore(card.lastElementChild,chart);
  for(const d of history){const bar=make('div',null,chart);evidenceBar(bar,d.gain,max,d.gain===0?'#4ade80':'#38bdf8');bar.title=tctDate(d.day)+': '+(Number.isFinite(d.gain)?fmt(d.gain)+' from '+d.players+' members':'No captured data');}
  chartDates(card,tctDate(history[0].day),tctDate(history.at(-1).day));chartKey(card,[['Captured gain','#38bdf8'],['Captured zero','#4ade80'],['No evidence','#526176']]);
- const details=make('details',null,card);make('summary','Daily values and coverage',details);for(const d of history.slice().reverse()){const row=make('div',null,details,'sx-row');make('span',tctDate(d.day),row);make('span',Number.isFinite(d.gain)?fmt(d.gain)+' \u00b7 '+d.players+' members':'Unknown',row,'sx-caption')}}
+ const details=fsDetailPanel(card,'Daily values and coverage');for(const d of history.slice().reverse()){const row=make('div',null,details,'sx-row');make('span',tctDate(d.day),row);make('span',Number.isFinite(d.gain)?fmt(d.gain)+' \u00b7 '+d.players+' members':'Unknown',row,'sx-caption')}}
  make('p','Gains are from captured player gym logs, not observed stat differences. Uncaptured data is unknown.',card,'sx-caption');
 }
 function renderEfficiency(parent,e){

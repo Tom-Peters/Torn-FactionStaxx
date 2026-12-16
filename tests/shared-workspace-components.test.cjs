@@ -151,3 +151,16 @@ test('production form controls reuse typed input and labeled select factories',(
  assert.equal((src.match(/\bfsInputControl\(/g)||[]).length,57);
  assert.equal((src.match(/\bfsLabeledSelect\(/g)||[]).length,41);
 });
+test('shared details panels preserve the native details and summary hierarchy, classes and initial state',()=>{
+ const render=new Function('make',segment('fsDetailPanel')+'\n;return fsDetailPanel')(make);
+ const root=make('div'),panel=render(root,'Evidence','sx-card fs-member-detail','sx-caption');
+ assert.equal(root.children[0],panel);assert.equal(panel.tag,'details');assert.equal(panel.className,'sx-card fs-member-detail');
+ assert.equal(panel.children.length,1);assert.equal(panel.children[0].tag,'summary');assert.equal(panel.children[0].textContent,'Evidence');assert.equal(panel.children[0].className,'sx-caption');
+ assert.equal(panel.open,undefined);assert.deepEqual(panel.attrs,{});assert.equal(panel.ontoggle,undefined);
+ const child=make('div','Caller-owned content',panel);panel.open=true;panel.hidden=false;panel.ontoggle=()=>42;
+ assert.equal(panel.children[1],child);assert.equal(panel.ontoggle(),42);assert.equal(panel.open,true);
+ const plain=render(root,'History');assert.equal(plain.className,'');assert.equal(plain.children[0].className,'');
+});
+test('production collapsible panels use shared native detail construction without implicit expansion',()=>{
+ assert.equal((src.match(/\bfsDetailPanel\(/g)||[]).length,65);
+});

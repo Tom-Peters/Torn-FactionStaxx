@@ -84,7 +84,7 @@ function renderSeasonalOrnaments(parent,fresh){
  });
  make('h3','Speed upgrades',card);
  const speedList=make('div',null,card);
- const spawnDetails=make('details',null,card);make('summary','Spawn ornament collection',spawnDetails);
+ const spawnDetails=fsDetailPanel(card,'Spawn ornament collection');
  const search=fsInputControl(spawnDetails,'search');search.placeholder='Find ornament';search.setAttribute('aria-label','Find spawn ornament');
  const filter=fsLabeledSelect(spawnDetails,'Filter spawn ornaments');
  for(const [v,l] of [['all','All named ornaments'],['missing','Not marked owned'],['owned','Owned']]){const o=make('option',l,filter);o.value=v;}

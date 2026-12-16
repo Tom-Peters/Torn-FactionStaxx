@@ -5,3 +5,7 @@ function fsLazyDetails(card,fresh,render){
  let built=false;const build=()=>{if(built||!card.open||!card.isConnected||!fresh())return;built=true;render();};
  card.addEventListener('toggle',build);if(card.open)queueMicrotask(build);
 }
+
+function fsDetailPanel(parent,label,classes,summaryClasses){
+ const panel=make('details',null,parent,classes);make('summary',label,panel,summaryClasses);return panel;
+}

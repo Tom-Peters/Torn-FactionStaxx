@@ -64,8 +64,8 @@ function renderWarRollCall(parent,leadership=false){
   query=make('input',null,controls);query.type='search';query.placeholder='Find member by name or ID';query.style.width='100%';
   const count=make('p','',controls,'sx-caption');
   const roster=make('div',null,content,'fs-attendance-roster');
-  const strength=make('details',null,content,'sx-card');make('summary','Opening force strength and energy',strength);const stats=make('div',null,strength,'sx-grid');
-  const method=make('details',null,content,'sx-card');make('summary','Data sources and limitations',method);const note=make('p','',method,'sx-caption');
+  const strength=fsDetailPanel(content,'Opening force strength and energy','sx-card');const stats=make('div',null,strength,'sx-grid');
+  const method=fsDetailPanel(content,'Data sources and limitations','sx-card');const note=make('p','',method,'sx-caption');
   function drawReport(){
    summary.replaceChildren();attendanceChart.replaceChildren();roster.replaceChildren();timeline.replaceChildren();stats.replaceChildren();note.textContent='';controls.hidden=coverage.hidden=timeline.hidden=strength.hidden=method.hidden=!data?.report;if(!data?.report)return;
    const r=data.report,t=r.summary;
