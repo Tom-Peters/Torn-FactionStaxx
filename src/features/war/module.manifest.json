@@ -44,7 +44,21 @@
     "src/features/war/travel-evidence.js",
     "src/features/war/shared-decision.js",
     "src/features/war/advice-refresh.js",
-    "src/features/war/legacy-orders.js"
+    "src/features/war/legacy-orders.js",
+    "src/features/war/live-observation-state.js",
+    "src/features/war/official-telemetry-model.js",
+    "src/features/war/public-roster-reads.js",
+    "src/features/war/shared-live-feed.js",
+    "src/features/war/official-telemetry-poll.js",
+    "src/features/war/prewar-roster.js",
+    "src/features/war/shared-public-roster.js",
+    "src/features/war/display-cache.js",
+    "src/features/war/display-observations.js",
+    "src/features/war/effective-roster.js",
+    "src/features/war/native-chain.js",
+    "src/features/war/hospital-radar.js",
+    "src/features/war/finish-forecast-model.js",
+    "src/features/war/finish-forecast-native.js"
   ],
   "required": [],
   "optional": []

@@ -18,7 +18,16 @@
     "src/features/combat/overview.js",
     "src/features/combat/timeline-navigation.js",
     "src/features/combat/profile-workspace.js",
-    "src/features/combat/profile-sync.js"
+    "src/features/combat/profile-sync.js",
+    "src/features/combat/integration-state.js",
+    "src/features/combat/player-identity.js",
+    "src/features/combat/ffscouter-device-cache.js",
+    "src/features/combat/ffscouter-estimate-display.js",
+    "src/features/combat/ffscouter-transport.js",
+    "src/features/combat/ffscouter-batches.js",
+    "src/features/combat/badge-geometry.js",
+    "src/features/combat/badge-mount.js",
+    "src/features/combat/badge-layout.js"
   ],
   "required": [],
   "optional": []

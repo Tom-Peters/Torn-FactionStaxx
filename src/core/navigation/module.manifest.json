@@ -27,7 +27,8 @@
     "src/core/navigation/legacy-feature-access.js",
     "src/core/navigation/legacy-nav-groups.js",
     "src/core/navigation/task-launcher.js",
-    "src/core/navigation/legacy-workspace-dispatch.js"
+    "src/core/navigation/legacy-workspace-dispatch.js",
+    "src/core/navigation/live-nav-snapshot.js"
   ],
   "required": [],
   "optional": []

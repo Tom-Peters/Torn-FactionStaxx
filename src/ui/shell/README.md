@@ -21,3 +21,10 @@ Run `node development/sync-feature-sources.cjs --write` and `node development/co
 - `bridge-focus.js`: Existing open-only DOM bridge and keyboard focus lifecycle.
 
 Existing source-only inline code in original lexical positions. Access, refresh, rendering, focus, navigation and request behavior unchanged. No new lifecycle or runtime loading. Shared styles retained separately.
+
+## Native combat and telemetry source ownership (v0.7.172)
+
+- `status-resume.js`: Display-only status layout, resume and snapshot writes.
+- `live-war-status.js`: Existing live war status rendering.
+
+All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
