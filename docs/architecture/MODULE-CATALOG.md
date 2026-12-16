@@ -122,3 +122,11 @@ shell ownership. The verified legacy dispatcher remains intact; section state,
 permissions, category grouping, charts, table wrapper, host and accessible focus
 handling retain original order and behavior. Inventory: 21 groups / 212 regions.
 No stylesheet edits, request changes or independent runtime activation.
+
+## Legacy stylesheet source ownership (v0.7.171 candidate)
+
+Thirteen complete existing stylesheet assignment regions (595 lines) add
+`ui.legacy-styles` for compact workspace, role hierarchy, operations, member
+and profile presentation. They preserve the original CSS values, insertion order
+and cascade; no redesign or removal of rules. The existing separately generated
+design-system source remains untouched. Inventory: 22 groups / 225 regions.
