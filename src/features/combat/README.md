@@ -1,0 +1,16 @@
+# Combat and player intelligence
+
+Source-only module ownership for existing player profile and FFScouter intelligence. Each region is assembled in its original lexical position; no new runtime loader, permissions, visibility, requests, caching, error handling, or game actions. Shared legacy member stylesheet remains in place.
+
+- `profile-state.js`: Profile state, detection and cleanup.
+- `profile-stats.js`: Profile statistics and evidence display.
+- `external-evidence.js`: External evidence and activity calendar.
+- `ffscouter-access.js`: FFScouter access, retry and error handling.
+- `ffscouter-activity.js`: FFScouter activity model and views.
+- `assessment.js`: Intelligence activity and assessment.
+- `overview.js`: Intelligence estimate, contribution and overview.
+- `timeline-navigation.js`: Intelligence timeline, navigation and views.
+- `profile-workspace.js`: Authorised profile workspace sections.
+- `profile-sync.js`: Profile mount and synchronisation.
+
+535 existing lines extracted. Manifest ownership does not declare independent runtime lifecycle or a full dependency graph. Edit owning source files, use `node development/sync-feature-sources.cjs --write`, and regenerate the compact installer with `node development/compact-installer/release-compact.cjs --write`. Exact-head regression and browser gates precede the release; physical PDA acceptance is separate.

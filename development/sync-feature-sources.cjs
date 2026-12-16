@@ -3,6 +3,16 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Profile state, detection and cleanup","file":"src/features/combat/profile-state.js","begin":"// BEGIN MODULAR PROFILE STATE\n","end":"\n// END MODULAR PROFILE STATE"}),
+ Object.freeze({"name":"Profile statistics and evidence display","file":"src/features/combat/profile-stats.js","begin":"// BEGIN MODULAR PROFILE STATS\n","end":"\n// END MODULAR PROFILE STATS"}),
+ Object.freeze({"name":"External evidence and activity calendar","file":"src/features/combat/external-evidence.js","begin":"// BEGIN MODULAR INTEL EXTERNAL\n","end":"\n// END MODULAR INTEL EXTERNAL"}),
+ Object.freeze({"name":"FFScouter access, retry and error handling","file":"src/features/combat/ffscouter-access.js","begin":"// BEGIN MODULAR FFSCOUTER PROFILE ACCESS\n","end":"\n// END MODULAR FFSCOUTER PROFILE ACCESS"}),
+ Object.freeze({"name":"FFScouter activity model and views","file":"src/features/combat/ffscouter-activity.js","begin":"// BEGIN MODULAR FFSCOUTER PROFILE ACTIVITY\n","end":"\n// END MODULAR FFSCOUTER PROFILE ACTIVITY"}),
+ Object.freeze({"name":"Intelligence activity and assessment","file":"src/features/combat/assessment.js","begin":"// BEGIN MODULAR INTEL ASSESSMENT\n","end":"\n// END MODULAR INTEL ASSESSMENT"}),
+ Object.freeze({"name":"Intelligence estimate, contribution and overview","file":"src/features/combat/overview.js","begin":"// BEGIN MODULAR INTEL OVERVIEW\n","end":"\n// END MODULAR INTEL OVERVIEW"}),
+ Object.freeze({"name":"Intelligence timeline, navigation and views","file":"src/features/combat/timeline-navigation.js","begin":"// BEGIN MODULAR INTEL TIMELINE\n","end":"\n// END MODULAR INTEL TIMELINE"}),
+ Object.freeze({"name":"Authorised profile workspace sections","file":"src/features/combat/profile-workspace.js","begin":"// BEGIN MODULAR PROFILE SECTIONS\n","end":"\n// END MODULAR PROFILE SECTIONS"}),
+ Object.freeze({"name":"Profile mount and synchronisation","file":"src/features/combat/profile-sync.js","begin":"// BEGIN MODULAR PROFILE SYNC\n","end":"\n// END MODULAR PROFILE SYNC"}),
  Object.freeze({"name":"Strategic war metrics and filtering","file":"src/features/war/strategic-model.js","begin":"// BEGIN MODULAR STRATEGIC WAR MODEL\n","end":"\n// END MODULAR STRATEGIC WAR MODEL"}),
  Object.freeze({"name":"Strategic war workspace","file":"src/features/war/strategic-workspace.js","begin":"// BEGIN MODULAR STRATEGIC WAR WORKSPACE\n","end":"\n// END MODULAR STRATEGIC WAR WORKSPACE"}),
  Object.freeze({"name":"Historical war metrics, trend and focus models","file":"src/features/war/historical-model.js","begin":"// BEGIN MODULAR HISTORICAL WAR MODEL\n","end":"\n// END MODULAR HISTORICAL WAR MODEL"}),
