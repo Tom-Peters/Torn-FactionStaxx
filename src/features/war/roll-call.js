@@ -72,9 +72,9 @@ function renderWarRollCall(parent,leadership=false){
    fsVisualBars(attendanceChart,'Declared attendance',[['At war start',t.starting,'#4ade80'],['Joining later',t.later,'#38bdf8'],['Unavailable',t.unavailable,'#f87171'],['Unreported / stale',t.unknown,'#94a3b8']],String,t.members);
    response.textContent=t.reported+' / '+t.members+' responses';progress.hidden=!t.members;progress.value=t.members?t.reported/t.members:0;missing.textContent=t.unknown?t.unknown+' members still need to respond or reconfirm.':'All observed members have responded.';
    for(const [l,v] of [['At war start',t.starting],['Joining later',t.later],['Unavailable',t.unavailable],['Unreported / stale',t.unknown],['Opening Black Skulls',t.startingSkulls+' / '+t.skulls]]){
-    const c=make('div',null,summary,'sx-card');make('small',l,c,'sx-caption');make('strong',String(v),c,'sx-number');
+    fsPlainMetricValue(summary,l,String(v));
    }
-   for(const [l,v] of [['Opening verified total',num(t.openingExact.total)+' ('+t.openingExact.known+' known)'],['Opening BSE',num(t.openingBSE.total)+' ('+t.openingBSE.known+' known)'],['Opening BSS',num(t.openingBSS.total)+' ('+t.openingBSS.known+' known)'],['Current opening-cohort energy',num(t.openingEnergy.total)+' ('+t.openingEnergy.known+' known)']]){const cell=make('div',null,stats,'sx-card');make('small',l,cell,'sx-caption');make('strong',v,cell,'sx-number');}
+   for(const [l,v] of [['Opening verified total',num(t.openingExact.total)+' ('+t.openingExact.known+' known)'],['Opening BSE',num(t.openingBSE.total)+' ('+t.openingBSE.known+' known)'],['Opening BSS',num(t.openingBSS.total)+' ('+t.openingBSS.known+' known)'],['Current opening-cohort energy',num(t.openingEnergy.total)+' ('+t.openingEnergy.known+' known)']]){fsPlainMetricValue(stats,l,v);}
    const q=query.value.trim().toLowerCase(),f=filter.value;
    const filtered=r.rows.filter(p=>(!q||p.name.toLowerCase().includes(q)||String(p.id).includes(q))&&(f==='all'||f==='start'&&p.atStart||f==='later'&&p.choice==='later'&&!p.atStart||f==='unavailable'&&p.choice==='unavailable'||f==='unknown'&&!p.choice||f==='skulls'&&p.skull)) .sort((a,b)=>Number(b.atStart)-Number(a.atStart)||a.name.localeCompare(b.name));
    count.textContent=filtered.length+' of '+t.members+' members';

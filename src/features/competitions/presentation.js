@@ -19,8 +19,7 @@ function competitionPrizeBreakdown(parent,competition){
  make('p',simulated?'Example prize positions only; no payouts or settlement.':'Tied positions share their combined cash prizes.',section,'sx-caption');
 }
 function fsCompetitionChallenge(parent,challenge,scoring){
- const grid=make('dl',null,parent,'fs-comp-challenge-grid');
- for(const [label,value] of [['Challenge',challenge],['Scoring',scoring]]){const cell=make('div',null,grid);make('dt',label,cell);make('dd',value,cell);}
+ fsReadableMetrics(parent,[['Challenge',challenge],['Scoring',scoring]],'fs-comp-challenge-grid');
 }
 function fsCompetitionTiming(parent,c){
  const line=make('div',null,parent,'fs-competition-timing');const paused=c.status==='paused';

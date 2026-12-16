@@ -30,7 +30,7 @@ function renderChristmasEnrolmentPreview(parent,me,fresh,canManage=false){
  if(canManage){
   const management=make('section',null,parent,'sx-card fs-christmas-management');make('h3','Leadership readiness',management).style.margin='0';
   const grid=make('div',null,management,'sx-grid');
-  for(const label of ['Enrolled','Scoring consent','Discord consent','Verified slots']){const tile=make('div',null,grid,'sx-card');make('small',label,tile,'sx-caption');make('strong','Unavailable',tile,'sx-number');}
+  for(const label of ['Enrolled','Scoring consent','Discord consent','Verified slots']){fsPlainMetricValue(grid,label,'Unavailable');}
   if(draft){make('h4',draft.title,management);fsCompetitionChallenge(management,fsChristmasChallenges.find(x=>x.id===draft.metric).label,'Draft - no scoring');competitionPrizeBreakdown(management,{prizes:draft.prizes,itemPrizes:draft.itemPrizes,practice:false});}
   for(const item of review.rows){const line=make('div',null,management);line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;border-top:1px solid var(--sx-border);padding:7px 0';make('span',item.label,line);make('small',item.detail,line,'sx-caption');}
   make('p','Roster locking, real enrolment, data erasure and publishing require the authenticated service. No live counts or audit records are available.',management,'sx-caption');

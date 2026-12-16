@@ -162,7 +162,7 @@ function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
   progress.replaceChildren();
   for(const r of rows){const line=make('div',null,progress,'sx-row');make('span',r.label,line);make('strong',r.target===null?r.done+' | No target':r.done+'/'+r.target+(r.met?' | Reached':''),line,r.met?'sx-accent':'');if(r.target!==null){const bar=make('progress',null,progress);bar.max=100;bar.value=r.percent;bar.setAttribute('aria-label',r.label+' goal progress');bar.style.cssText='width:100%;height:9px;accent-color:#4ade80'}}
   totals.replaceChildren();const s=summary.sessions;
-  for(const [label,value] of [['Completed personal targets',rows.filter(r=>r.met).length+'/'+rows.filter(r=>r.target!==null).length],['Days with sessions',summary.sessionDays],['Full recorded reward days',summary.fullDays+'/'+summary.recordedDays],['Playtime',s.minutes+' min'],['Presents',s.presents],['Chests',s.chests],['Estimated loot',s.valued?'$'+s.value.toLocaleString('en-GB'):'Unknown'],['Estimated net',s.netCount?(s.net<0?'-$':'$')+Math.abs(s.net).toLocaleString('en-GB'):'Unknown']]){const tile=make('div',null,totals,'sx-card');make('small',label,tile,'sx-caption');make('strong',String(value),tile,'sx-number')}
+  for(const [label,value] of [['Completed personal targets',rows.filter(r=>r.met).length+'/'+rows.filter(r=>r.target!==null).length],['Days with sessions',summary.sessionDays],['Full recorded reward days',summary.fullDays+'/'+summary.recordedDays],['Playtime',s.minutes+' min'],['Presents',s.presents],['Chests',s.chests],['Estimated loot',s.valued?'$'+s.value.toLocaleString('en-GB'):'Unknown'],['Estimated net',s.netCount?(s.net<0?'-$':'$')+Math.abs(s.net).toLocaleString('en-GB'):'Unknown']]){fsPlainMetricValue(totals,label,String(value))}
   historyTitle.textContent='Daily reward history ('+summary.recordedDays+' recorded days)';days.replaceChildren();
   for(const r of summary.daily.slice().reverse()){const line=make('div',null,days,'sx-row');make('span',r.day,line);make('strong',r.done+'/8',line,r.done===8?'sx-accent':'');const bar=make('progress',null,days);bar.max=8;bar.value=r.done;bar.setAttribute('aria-label',r.day+' recorded rewards');bar.style.cssText='width:100%;height:8px;accent-color:#4ade80'}
   if(!summary.daily.length)make('p','No saved daily reward records.',days,'sx-caption');
@@ -177,7 +177,7 @@ function renderChristmasGoals(parent,member,year,fresh,onRestore=()=>{}){
   const values=r=>[r.sessions.rows.length?r.sessions.minutes+' min':'Unknown',r.sessions.rows.length?r.sessions.presents:'Unknown',r.sessions.rows.length?r.sessions.chests:'Unknown',r.sessions.valued?'$'+r.sessions.value.toLocaleString('en-GB'):'Unknown',r.recordedDays?r.fullDays+'/'+r.recordedDays:'Unknown'];
   const a=values(current),b=values(previous),labels=['Playtime','Presents','Chests','Estimated loot','Full recorded reward days'];
   const grid=make('div',null,compare,'sx-grid');make('strong',String(year-1),grid);make('strong',String(year),grid);
-  for(let i=0;i<labels.length;i++){for(const value of [b[i],a[i]]){const tile=make('div',null,grid,'sx-card');make('small',labels[i],tile,'sx-caption');make('strong',String(value),tile)}}
+  for(let i=0;i<labels.length;i++){for(const value of [b[i],a[i]]){fsPlainMetricValue(grid,labels[i],String(value),'')}}
   make('p','Recorded data only; partial seasons are not directly comparable. Collection ownership is not historical.',compare,'sx-caption');
  }
  renderChristmasBackup(parent,member,year,fresh,onRestore);

@@ -61,7 +61,7 @@ function renderSeasonalOrnaments(parent,fresh){
  make('summary','Ornaments & Christmas Bucks',card).style.cssText='font-weight:750;font-size:17px';
  const metrics=make('div',null,card,'sx-grid');metrics.classList.add('fs-ct-collection-metrics');
  const tiles=['Tracked spawn bonus','Walking speed','Christmas Bucks','Remaining speed upgrades'].map(label=>{
-  const tile=make('div',null,metrics,'sx-card');make('small',label,tile,'sx-caption');return make('strong',null,tile,'sx-number');
+  return fsPlainMetricValue(metrics,label,null);
  });
  const note=make('p','Manual ownership and balance. Wiki catalog may not include every reward; totals are tracked subtotals, not live game stats.',card,'sx-caption');
  const inputs=make('div',null,card,'sx-grid');
@@ -116,7 +116,7 @@ function renderSeasonalOrnaments(parent,fresh){
   if(state.bucks!==null){
    const metrics=make('div',null,plan,'sx-grid');
    for(const [label,value] of [['Spendable Bucks',state.spendable],['Planned spend',budget.spent],['Balance after plan',budget.balanceAfter],['Projected speed','+'+budget.projectedSpeed+'%']]){
-    const tile=make('div',null,metrics,'sx-card');make('small',label,tile,'sx-caption');make('strong',String(value),tile);
+    fsPlainMetricValue(metrics,label,String(value),'');
    }
    const track=make('progress',null,plan);track.max=Math.max(1,budget.missing);track.value=budget.affordable;track.style.cssText='width:100%;accent-color:#4ade80';track.setAttribute('aria-label','Affordable missing speed upgrades');
    make('small',budget.affordable+'/'+budget.missing+' missing speed upgrades affordable | '+budget.remainingGap+' additional Bucks for all missing upgrades',plan,'sx-caption');
@@ -131,7 +131,7 @@ function renderSeasonalOrnaments(parent,fresh){
   make('small','Uses your saved personal targets, or all tracked missing items when no target is set.',roadmapBody,'sx-caption');
   const tiles=make('div',null,roadmapBody,'sx-grid');
   for(const [label,value] of [['Speed target cost',route.cost+' Bucks'],['Additional Bucks',route.gap===null?'Unknown':route.gap+' Bucks'],['Affordable now',route.affordable.length+'/'+route.speedNeeded],['Projected speed','+'+route.projectedSpeed+'%']]){
-   const tile=make('div',null,tiles,'sx-card');make('small',label,tile,'sx-caption');make('strong',String(value),tile);
+   fsPlainMetricValue(tiles,label,String(value),'');
   }
   if(route.speedNeeded){
    for(const o of route.wanted){const line=make('div',null,roadmapBody,'sx-row');make('span',o.name,line);make('strong',o.cost+' Bucks',line);make('small',state.spendable===null?'Unknown':route.affordable.some(a=>a.id===o.id)?'In budget':'Save for later',line,'sx-caption')}

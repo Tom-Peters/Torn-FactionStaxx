@@ -30,7 +30,7 @@ function fsRenderWarMedical(host,player,warId,live){
   make('p',overview?.discordConfigured?'New shortages and verified replenishment notify; routine updates edit.':'Leadership medical Discord destination not configured.',settings,'sx-caption');
   const save=button('Save faction targets',settings,async()=>{if(!authorized())return;const next=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()===''?NaN:Number(v.value)]));if(Object.values(next).some(n=>!Number.isInteger(n)||n<0||n>1000)){status.textContent='Enter whole numbers from 0 to 1000.';return;}save.disabled=true;try{const result=await v3('medical-readiness','PUT',auth,{...next,notify:notify.checked});if(authorized()){c.data.overview=result;draw();}}catch{if(authorized())status.textContent='Could not save shared medical targets.';}finally{save.disabled=false;}},'sx-primary');save.disabled=!overview;
   const summary=make('div',null,output,'sx-grid fs-medical-kpis');
-  const metric=(label,value)=>{const tile=make('div',null,summary,'sx-card');make('small',label,tile,'sx-caption');make('strong',String(value),tile,'sx-number');};
+  const metric=(label,value)=>{fsPlainMetricValue(summary,label,String(value));};
   metric('Blood bags',totals?FS_WAR_BLOOD_TYPES.reduce((n,t)=>n+totals['Blood Bag : '+t],0):'Unknown');
   metric('Blood types reported',members?members.filter(m=>m.bloodType).length+' / '+members.length:'Unknown');
   metric('IV trained',members?members.filter(m=>m.iv===true).length+' / '+members.length:'Unknown');
@@ -48,7 +48,7 @@ function fsRenderWarMedical(host,player,warId,live){
   if(targets){
    const stats=make('div',null,output,'sx-grid');
    for(const [label,value] of [['Days until war',targets.days??'No verified upcoming start'],['Training reserve days',targets.trainingDays],['War Xanax reserve',targets.warXanax],['Training Xanax reserve',targets.trainingXanax]]){
-    const tile=make('div',null,stats,'sx-card');make('small',label,tile,'sx-caption');make('strong',String(value),tile,'sx-number');
+    fsPlainMetricValue(stats,label,String(value));
    }
    make('p','Consumption: '+shared.usageDays+' complete days in the last seven. Estimates use recorded faction use; three complete days required.',output,'sx-caption');
    for(const r of shared.supply||[]){
@@ -76,7 +76,7 @@ function fsRenderWarMedical(host,player,warId,live){
    make('p','Official faction armoury records include members regardless of script installation. Values are current market replacement estimates, not actual cash expenditure. Partial days are recorded minimums.',output,'sx-caption');
    const logisticsGrid=make('div',null,output,'sx-grid'),money=n=>'$'+Math.round(n).toLocaleString('en-GB');
    for(const [label,value] of [['Estimated supplies consumed',log.priceAt?money(log.cost):'Prices unavailable'],['Points used',log.points.toLocaleString('en-GB')],['Recorded consumers',log.players.length],['Complete days',log.completeDays+' / '+log.totalDays]]){
-    const tile=make('div',null,logisticsGrid,'sx-card');make('small',label,tile,'sx-caption');make('strong',String(value),tile,'sx-number');
+    fsPlainMetricValue(logisticsGrid,label,String(value));
    }
    if(log.unpriced)make('p',log.unpriced+' units have no reliable market price; the estimate excludes their value.',output,'sx-warn');
    const history=make('details',null,output,'fs-war-prep-fold');make('summary','Daily expenditure estimates',history);

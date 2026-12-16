@@ -49,7 +49,7 @@ function renderPersonalWarAdvice(parent){
   make('p','Opponent roster: '+observed+' | '+(data.scouterConfigured?'FFScouter: '+(data.scouterCovered??0)+' covered opponents':'FFScouter worker key not configured; historical advice only.'),evidenceSummary,'sx-caption');
   const grid=make('div',null,evidenceSummary,'sx-grid');
   for(const [label,n] of [['Beatable evidence',data.targets.length],['Avoid',data.avoid],['Unassessed',data.unknown],['Reserved',data.reserved]]){
-   const c=make('div',null,grid,'sx-card');make('small',label,c,'sx-caption');make('strong',String(n??'--'),c,'sx-number');
+   fsPlainMetricValue(grid,label,String(n??'--'));
   }
   function targetRow(t,upcoming=false,host=body,allowAttack=false){
    if(!Number.isSafeInteger(t?.id)||t.id<=0)return;

@@ -96,7 +96,7 @@ function renderWarComparison(parent,navigate){
   const coverageDetail=detail('heavy','Provisional heavy-hitter coverage');
   const coverageGrid=make('div',null,coverageDetail,'sx-grid');
   for(const [label,n] of [['Our Black Skulls',a.skulls],['Our regular members',a.regulars],['Enemies with estimated favourable regular matchup',b.rosterFresh?m.enemiesWithEstimatedFavourable:null],['Potential heavy targets',b.rosterFresh?m.potentialHeavyTargets:null],['Unresolved enemy matchups',b.rosterFresh?m.unresolved:null],['Regulars with known strength',m.knownRegulars]]){
-   const t=make('div',null,coverageGrid,'sx-card');make('small',label,t,'sx-caption');make('strong',number(n),t,'sx-number');
+   fsPlainMetricValue(coverageGrid,label,number(n));
   }
   content.insertBefore(coverage,rosterDetail);
   if(a.skulls===0)make('small','No Black Skulls classified',coverage,'sx-caption');

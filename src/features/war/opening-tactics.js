@@ -46,7 +46,7 @@ function renderOpeningStrategy(parent,navigate){
   content.insertBefore(risks,plan);
   const more=detail(content,'coverage','Detailed readiness and coverage');
   const extra=make('div',null,more,'sx-grid');
-  for(const [label,v] of [['Fresh energy coverage',ratio(r.known,c.friendly)],['Ready with favourable targets',ratio(c.readyWithTargets,c.friendly)],['Specialist targets covered',ratio(c.coveredSpecialist,c.specialist)],['Limited target opportunities',ratio(c.limited,c.friendly)]]){const t=make('div',null,extra,'sx-card');make('small',label,t,'sx-caption');make('strong',v,t,'sx-number');}
+  for(const [label,v] of [['Fresh energy coverage',ratio(r.known,c.friendly)],['Ready with favourable targets',ratio(c.readyWithTargets,c.friendly)],['Specialist targets covered',ratio(c.coveredSpecialist,c.specialist)],['Limited target opportunities',ratio(c.limited,c.friendly)]]){fsPlainMetricValue(extra,label,v);}
   const history=detail(content,'history','Historical opening-hour activity');
   make('p','Matched historical TCT hours, not guaranteed future availability. Sources are never blended.',history,'sx-caption');
   const activityChart=make('div',null,content,'fs-war-opening-chart');make('h3','Opening activity outlook',activityChart);
@@ -123,7 +123,7 @@ function renderTacticalWindows(parent){
   make('p',data.current?'Active ranked war | Verify before acting.':'Preparation outlook only | No immediate ranked-war attacks.',hero,'sx-caption');
   const g=make('div',null,content,'sx-grid'),i=w.immediate,c=w.conditional,e=data.energy,a=data.activity;
   for(const [label,v] of [['Immediate favourable targets',num(i?.targets)],['Immediate energy-ready hitters',num(i?.hitters)],['Conditional targets',num(c?.targets)],['Specialist coverage gaps',num(w.specialist?.uncovered)]]){
-   const t=make('div',null,g,'sx-card');make('small',label,t,'sx-caption');make('strong',v,t,'sx-number');
+   fsPlainMetricValue(g,label,v);
   }
   if(i||c)make('p','Pairings: '+num(i?.pairs)+' immediate / '+num(c?.pairs)+' conditional. Counts are unique hitters and targets, not promised attacks.',hero,'sx-caption');
   const charts=make('div',null,content,'fs-responsive-chart-pair fs-tactical-chart-pair');fsVisualBars(charts,'Target opportunities',[['Immediate',i?.targets,'#4ade80'],['Conditional',c?.targets,'#38bdf8']],num);
@@ -179,7 +179,7 @@ function renderTacticalWindows(parent){
    make('p',a.method,roll,'sx-caption');
   }
   const evidence=detail('coverage','Detailed energy and activity coverage');const eg=make('div',null,evidence,'sx-grid');
-  for(const [label,v] of [['Conditional hitters',num(c?.hitters)],['Shared energy coverage',ratio(e.known,e.members)],['Known energy',num(e.total)],['Our online / known',ratio(a.friendlyOnline,a.friendlyKnown)],['Enemy online / known',ratio(a.enemyOnline,a.enemyKnown)],['Immediate hitters with unknown E',num(i?.unknownEnergyHitters)]]){const t=make('div',null,eg,'sx-card');make('small',label,t,'sx-caption');make('strong',v,t,'sx-number');}
+  for(const [label,v] of [['Conditional hitters',num(c?.hitters)],['Shared energy coverage',ratio(e.known,e.members)],['Known energy',num(e.total)],['Our online / known',ratio(a.friendlyOnline,a.friendlyKnown)],['Enemy online / known',ratio(a.enemyOnline,a.enemyKnown)],['Immediate hitters with unknown E',num(i?.unknownEnergyHitters)]]){fsPlainMetricValue(eg,label,v);}
   const history=detail('history','Historical activity and observed score pace');
   if(w.pace){const p=w.pace;const pace=make('section',null,content,'sx-card fs-tactical-pace');content.insertBefore(pace,risks);make('h3','Official score change',pace);
    const max=Math.max(1,...[p.ours,p.theirs].filter(Number.isFinite).map(Math.abs));for(const [label,value,colour] of [['Our faction',p.ours,'#38bdf8'],['Opposition',p.theirs,'#f87171']]){const line=make('div',null,pace,'fs-visual-line');make('span',label,line);make('strong',Number.isFinite(value)?(value>0?'+':'')+num(value):'Unknown',line);fsVisualTrack(line,Number.isFinite(value)?Math.abs(value):null,max,colour);}make('small','Bar length = magnitude of change | '+time(p.from)+' to '+time(p.to),pace,'sx-caption');
