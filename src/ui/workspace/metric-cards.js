@@ -9,3 +9,9 @@ function fsMetricCard(parent,label,value,{classes='sx-card fs-feature-tile',colo
  return {card,value:number,note:caption};
 }
 function featureCard(parent,label,value){return fsMetricCard(parent,label,value).card}
+
+// Legacy compact metric variant: keep the exact tags and classes of existing tiles.
+function fsPlainMetricValue(parent,label,value,valueClass='sx-number'){
+ const card=make('div',null,parent,'sx-card');make('small',label,card,'sx-caption');
+ return make('strong',value,card,valueClass);
+}

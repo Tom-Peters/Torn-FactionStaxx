@@ -142,7 +142,7 @@ function renderLiveWarCommand(parent,navigate){
   const chainDetail=detail('chainDetail','Chain status and coverage');chainDetail.append(chain);if(d.chainPlan?.urgency==='critical')chainDetail.open=true;
   const g=make('div',null,strategyBox,'sx-grid fs-command-priority-metrics'),o=d.opportunities;
   for(const [label,v] of [['Push-ready matches',o.commandDistinct],['Effective attack-ready',o.attackReady],['Specialist coverage gaps',o.specialistGaps],['Repeated-hit exposure',o.exposed]]){
-   const t=make('div',null,g,'sx-card');make('small',label,t,'sx-caption');make('strong',typeof v==='string'?v:n(v),t,'sx-number');
+   fsPlainMetricValue(g,label,typeof v==='string'?v:n(v));
   }
   strategyBox.insertBefore(g,reasoning);strategyBox.insertBefore(distribution,reasoning);
   const membersDetail=detail('membersDetail','Member recommendations and readiness');membersDetail.append(distribution,g);

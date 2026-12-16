@@ -35,7 +35,7 @@ function renderSeasonalSessions(parent,fresh){
  for(const [v,l] of [['all','All sessions'],['today','Today (TCT)'],['7','Last 7 days'],['14','Last 14 days']]){const o=make('option',l,period);o.value=v;}
  const mapFilter=make('select',null,filterRow);mapFilter.setAttribute('aria-label','Journal map filter');
  const stats=make('div',null,card,'sx-grid');stats.classList.add('fs-ct-journal-metrics');
- const tiles=['Estimated loot value','Estimated net value','Value / valued hour','Logged playtime','Net / costed hour','Presents / hour'].map(label=>{const tile=make('div',null,stats,'sx-card');make('small',label,tile,'sx-caption');return make('strong',null,tile,'sx-number')});
+ const tiles=['Estimated loot value','Estimated net value','Value / valued hour','Logged playtime','Net / costed hour','Presents / hour'].map(label=>{return fsPlainMetricValue(stats,label,null)});
  const coverage=make('p',null,card,'sx-caption');
  const valuationReview=make('section',null,card,'sx-card');valuationReview.classList.add('fs-ct-journal-review');make('h4','Valuation completeness',valuationReview).style.margin='0';
  const reviewSummary=make('div',null,valuationReview);

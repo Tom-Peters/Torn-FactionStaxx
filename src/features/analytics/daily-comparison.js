@@ -19,11 +19,7 @@ function fsUiDailyActivityComparison(sheets,memberIds,end,today){
 }
 // Shared read-only comparison layout; preserve explicit unknowns and neutral descriptive deltas.
 function fsUiComparisonValues(parent,beforeLabel,before,afterLabel,after,change,tone='sx-caption'){
- const grid=make('dl',null,parent,'fs-ui-comparison-values');
- for(const [label,value,cls] of [[beforeLabel,before,''],[afterLabel,after,''],['Change',change,tone]]){
-  const cell=make('div',null,grid);make('dt',label,cell);make('dd',value,cell,cls);
- }
- return grid;
+ return fsReadableMetrics(parent,[[beforeLabel,before,''],[afterLabel,after,''],['Change',change,tone]],'fs-ui-comparison-values');
 }
 function fsUiDrawDailyActivityComparison(host,comparison){
  const group=make('section',null,host,'fs-history-war-list fs-ui-comparison');

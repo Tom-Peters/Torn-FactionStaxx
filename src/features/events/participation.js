@@ -93,7 +93,7 @@ function renderChristmasLeadership(parent,year,fresh){
   if(!live()||!data)return;content.replaceChildren();
   const summary=data.summary,grid=make('div',null,content,'sx-grid');
   for(const [label,value] of [['Faction members',summary.members],['Sharing',summary.sharing],['Reported today',summary.reported],['Completed today',summary.complete],['Shared event times',summary.windows]]){
-   const tile=make('div',null,grid,'sx-card');make('small',label,tile,'sx-caption');make('strong',String(value),tile,'sx-number');
+   fsPlainMetricValue(grid,label,String(value));
   }
   const track=make('progress',null,content);track.max=Math.max(1,summary.reported);track.value=summary.complete;track.setAttribute('aria-label','Completed among members reporting today');track.style.cssText='width:100%;accent-color:#4ade80';
   make('p',summary.complete+' of '+summary.reported+' reporting members completed today. '+(summary.members-summary.reported)+' members have no report today.',content,'sx-caption');

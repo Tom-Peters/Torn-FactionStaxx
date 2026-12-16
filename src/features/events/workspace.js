@@ -54,7 +54,7 @@ function renderSeasonalPreparation(parent,fresh){
    }
    const grid=make('div',null,section,'sx-grid fs-seasonal-overview-metrics');grid.setAttribute('role','group');grid.setAttribute('aria-label','Tracked seasonal bonuses and currency');
    for(const [label,value] of [['Tracked spawn bonus','+'+(m.ornaments.spawnBonus+m.globes.bonus)+'%'],['Tracked speed','+'+m.ornaments.speedBonus+'%'],['Christmas Bucks',m.ornaments.bucks===null?'Unknown':String(m.ornaments.bucks)]]){
-    const tile=make('div',null,grid,'sx-card');make('small',label,tile,'sx-caption');make('strong',value,tile,'sx-number');
+    fsPlainMetricValue(grid,label,value);
    }
    const next=make('div',null,section,'sx-card');make('h4',context.phase==='preparation'?'Prepare for opening':context.phase==='awaiting-confirmation'?'Opening not confirmed':context.phase==='review'?'Event review':'Daily reward progress',next).style.margin='0';next.hidden=context.phase==='preparation';
    if(['active','ending'].includes(context.phase)){

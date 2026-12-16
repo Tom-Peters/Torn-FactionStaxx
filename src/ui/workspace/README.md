@@ -38,3 +38,10 @@ Existing source-only inline code in original lexical positions. Access, refresh,
 - `period-buttons.js`: Existing accessible reporting period controls.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## Reusable metric and evidence blocks (v0.7.181)
+
+- `metric-cards.js`: `fsPlainMetricValue` centralises the existing plain compact tile markup used by 21 War, Medical and Christmas rendering sites. It returns the actual value node for live painting and preserves the optional number class. The existing richer interactive metric card remains unchanged.
+- `readable-content.js`: `fsReadableMetrics` accepts the existing workspace grid class, unifying member profile facts, competition challenge/scoring and comparative evidence while keeping their semantic definition-list markup and display tones.
+
+No new styling, UI controls, request paths, permission changes or data inference. Both zero and explicit unknown values retain their existing presentation. Regression fixtures exercise legacy markup equality and live-value updates, evidence ordering, class variants and production wiring.

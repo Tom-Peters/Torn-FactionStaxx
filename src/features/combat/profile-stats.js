@@ -38,9 +38,7 @@ function fsProfileContributionChart(parent,days,today,range){
  make('small','Today is partial. Missing days are not zero; energy categories may overlap.',card,'sx-caption');
 }
 function fsProfileFacts(parent,items){
- const grid=make('dl',null,parent,'fs-profile-facts');
- for(const [label,value,tone] of items){const cell=make('div',null,grid);make('dt',label,cell);make('dd',value,cell,tone||'');}
- return grid;
+ return fsReadableMetrics(parent,items,'fs-profile-facts');
 }
 function fsProfileEvidenceNotes(parent,items){
  const section=make('section',null,parent,'fs-profile-evidence-notes');make('h4','Evidence notes',section);

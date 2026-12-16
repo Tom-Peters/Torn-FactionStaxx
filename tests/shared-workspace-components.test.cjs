@@ -22,3 +22,34 @@ test('workspace loading remains access checked and cached pages avoid skeletons'
  const code=segment(src.includes('function selectFeatureLegacy(')?'selectFeatureLegacy':'selectFeature');assert.ok(code.includes("if(!allowedFeature(k)){clearFeatureAccess();return}"));assert.ok(code.includes("if(!cached)loadingState(output"));assert.ok(code.includes("if(!fresh())return"));assert.ok(code.includes("fsSetWorkspaceState(output,'error')"));assert.ok(code.includes("if(e.status===401||e.status===403)"));
  assert.doesNotThrow(()=>new Function(src));assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
+test('plain metric tiles preserve legacy tag/class shape, explicit unknowns, zero and live value handles',()=>{
+ const render=new Function('make',segment('fsPlainMetricValue')+'\n;return fsPlainMetricValue')(make);
+ const actual=make('div'),expected=make('div');
+ function legacy(parent,label,value,cls){
+  const tile=make('div',null,parent,'sx-card');make('small',label,tile,'sx-caption');return make('strong',value,tile,cls);
+ }
+ for(const [label,value,cls] of [['Energy',0,'sx-number'],['Coverage','Unknown','sx-number'],['Status','Unavailable',''],['Live value',null,'sx-number']]){
+  const a=cls?render(actual,label,value):render(actual,label,value,'');
+  const b=legacy(expected,label,value,cls);
+  assert.equal(a,actual.children.at(-1).children[1]);
+  if(value===null){a.textContent='Updated';b.textContent='Updated';}
+ }
+ const shape=n=>[n.tag,n.textContent,n.className,n.children.map(shape)];
+ assert.deepEqual(shape(actual),shape(expected));
+});
+test('shared definition lists preserve each workspace class, ordering, unformatted evidence and tone',()=>{
+ const render=new Function('make',segment('fsReadableMetrics')+'\n;return fsReadableMetrics')(make);
+ const items=[['Observed',0,'sx-good'],['Missing','Unknown'],['Coverage','0 / 10','sx-warn']];
+ for(const cls of ['fs-readable-metrics','fs-profile-facts','fs-comp-challenge-grid','fs-ui-comparison-values']){
+  const parent=make('div'),grid=render(parent,items,cls);
+  assert.equal(parent.children[0],grid);assert.equal(grid.tag,'dl');assert.equal(grid.className,cls);
+  assert.deepEqual(grid.children.map(c=>c.children.map(n=>[n.tag,n.textContent,n.className])),items.map(([label,value,tone])=>[['dt',label,''],['dd',value,tone||'']]));
+ }
+ assert.equal(render(make('div'),[]).className,'fs-readable-metrics');
+});
+test('legacy metric and fact grid callers use the shared workspace sources',()=>{
+ assert.equal((src.match(/\bfsPlainMetricValue\(/g)||[]).length,22);
+ for(const cls of ['fs-profile-facts','fs-comp-challenge-grid','fs-ui-comparison-values']){
+  assert.match(src,new RegExp("fsReadableMetrics\\([^\\n]+,'"+cls+"'\\)"));
+ }
+});

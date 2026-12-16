@@ -12,8 +12,8 @@ function fsReadableNotes(parent,title,items){
  for(const item of items)make('li',String(item),list);
  return section;
 }
-function fsReadableMetrics(parent,items){
- const grid=make('dl',null,parent,'fs-readable-metrics');
+function fsReadableMetrics(parent,items,classes='fs-readable-metrics'){
+ const grid=make('dl',null,parent,classes);
  for(const [label,value,tone] of items){const cell=make('div',null,grid);make('dt',label,cell);make('dd',value,cell,tone||'');}
  return grid;
 }

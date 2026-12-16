@@ -31,7 +31,7 @@ function renderChristmasReadiness(parent,fresh){
   summary.textContent=report.mode;rows.replaceChildren();
   const grid=make('div',null,rows,'sx-grid');
   for(const [label,value] of [['Game previews enabled',report.gameCount+'/7'],['Radar categories enabled',report.radarCount+'/5'],['Priority notice',report.notice?'On':'Off']]){
-   const tile=make('div',null,grid,'sx-card');make('small',label,tile,'sx-caption');make('strong',value,tile);
+   fsPlainMetricValue(grid,label,value,'');
   }
   for(const [label,value] of report.rows){
    const line=make('div',null,rows,'sx-row');line.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;padding:5px 0;border-top:1px solid var(--sx-border)';
