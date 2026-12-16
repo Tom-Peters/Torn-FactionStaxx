@@ -113,7 +113,7 @@ function renderWarIntel(output,data,auth,fresh){
  const hits=Array.isArray(combat.encounters)?combat.encounters:[];
  if(!hits.length)make('p','No matching archived encounters yet.',archivePanel,'sx-caption');
  if(combat.more)make('p','Showing latest 100 matching encounters. Search by player ID to narrow results.',archivePanel,'sx-caption');
- const filters=make('div',null,archivePanel,'sx-tabs');
+ const filters=fsActionGroup(archivePanel);
  const ranked=caseSelect(filters,'War status',[['all','All encounters'],['ranked','Ranked war'],['other','Non-ranked'],['unknown','Unknown']],'all');
  const outcomes=Array.from(new Set(hits.map(a=>String(a.result||'Unknown')))).sort();
  const outcome=caseSelect(filters,'Outcome',[['all','All outcomes'],...outcomes.map(x=>['result:'+x,x])],'all');

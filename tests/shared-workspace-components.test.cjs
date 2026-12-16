@@ -53,3 +53,26 @@ test('legacy metric and fact grid callers use the shared workspace sources',()=>
   assert.match(src,new RegExp("fsReadableMetrics\\([^\\n]+,'"+cls+"'\\)"));
  }
 });
+test('legacy heading rows retain heading levels, exact classes and caller-owned actions',()=>{
+ const heading=new Function('make',segment('fsHeadingRow')+'\n;return fsHeadingRow')(make);
+ for(const [title,tag,classes] of [['Energy','strong','sx-row'],['Leaderboard','h3','fs-comp-board-heading'],['Member history','h4','fs-history-detail-head']]){
+  const root=make('div');const row=heading(root,title,tag,classes);
+  assert.equal(root.children[0],row);assert.equal(row.tag,'div');assert.equal(row.className,classes);
+  assert.deepEqual(row.children.map(n=>[n.tag,n.textContent,n.className]),[[tag,title,'']]);
+  const action=button('Refresh',row,()=>title);assert.equal(row.children[1],action);assert.equal(action.onclick(),title);
+ }
+ const defaultRow=heading(make('div'),'Unknown');assert.equal(defaultRow.children[0].tag,'strong');assert.equal(defaultRow.className,'sx-row');
+});
+test('legacy action groups preserve class, button order and existing caller-owned accessibility',()=>{
+ const group=new Function('make',segment('fsActionGroup')+'\n;return fsActionGroup')(make);
+ const root=make('div'),row=group(root);row.setAttribute('aria-label','Actions');
+ const first=button('Refresh',row,()=>1),second=button('Close',row,()=>2);
+ assert.equal(root.children[0],row);assert.equal(row.tag,'div');assert.equal(row.className,'sx-tabs');
+ assert.deepEqual(row.children,[first,second]);assert.deepEqual([first.onclick(),second.onclick()],[1,2]);
+ assert.deepEqual(row.attrs,{'aria-label':'Actions'});
+});
+test('production legacy header and action groups are wired to shared controls',()=>{
+ assert.equal((src.match(/\bfsHeadingRow\(/g)||[]).length,37);
+ assert.equal((src.match(/\bfsActionGroup\(/g)||[]).length,16);
+ for(const example of ["fsHeadingRow(activityCard,'Peak activity (7 days)')","fsHeadingRow(section,'Leaderboard','h3','fs-comp-board-heading')","fsActionGroup(contribution)"]){assert.ok(src.includes(example),example);}
+});

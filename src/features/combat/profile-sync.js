@@ -25,7 +25,7 @@ function syncProfile(){
    const data=await v3('profile?player='+player+'&days='+profileDays,'GET',auth);if(!fresh())return;
    if(data?.id!==player||!Array.isArray(data.sections))throw Error('Invalid profile evidence');
    output.replaceChildren();profileLast=Date.now();
-   const profileTitle=make('div',null,output,'fs-native-profile-title');make('strong',String(data.name||player),profileTitle);make('span','['+player+']',profileTitle,'sx-caption');
+   const profileTitle=fsHeadingRow(output,String(data.name||player),'strong','fs-native-profile-title');make('span','['+player+']',profileTitle,'sx-caption');
    fsProfileFacts(output,[['Membership','Current faction member'],['Tenure',Number.isSafeInteger(data.days)?data.days+' days':'Unavailable']]);
    const controls=make('div',null,output,'sx-tabs fs-native-period');controls.setAttribute('role','group');controls.setAttribute('aria-label','Profile reporting period');
    for(const n of [7,14,30]){const b=button(n+'d',controls,()=>{if(profileLoading||profileDays===n)return;profileDays=n;void loadProfile()});b.setAttribute('aria-pressed',String(n===profileDays))}

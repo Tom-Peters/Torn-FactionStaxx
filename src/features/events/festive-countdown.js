@@ -139,7 +139,7 @@ function renderChristmasDailyGuide(parent,m,context,fresh,show,member,year,openP
  const openLink=(label,url,host=card)=>{const a=make('a',label,host);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a};
  if(!active){
   make('p','Until the event is confirmed open, prepare your collection and plan your route. Historical locations may change.',card,'sx-caption');
-  const prep=make('div',null,card,'sx-row');make('strong',m.prep.done+'/'+m.prep.total+' preparation tasks',prep);button('Checklist',prep,()=>{if(fresh())openPrep()}).style.minHeight='44px';
+  const prep=fsHeadingRow(card,m.prep.done+'/'+m.prep.total+' preparation tasks');button('Checklist',prep,()=>{if(fresh())openPrep()}).style.minHeight='44px';
   for(const [name,detail,view] of [
    ['Missing snow globe',m.globes.next?m.globes.next.map:'All tracked historical globes recorded','collection'],
    ['Speed upgrades',m.ornaments.next?m.ornaments.next.name+' | '+m.ornaments.next.cost+' Bucks':'All tracked speed upgrades recorded','collection'],

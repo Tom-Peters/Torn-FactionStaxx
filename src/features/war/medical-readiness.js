@@ -88,7 +88,7 @@ function fsRenderPersonalMedical(host,live){
  for(const t of ['',...FS_WAR_BLOOD_TYPES]){const o=make('option',t||'Blood type unknown',blood);o.value=t;}
  for(const [v,l] of [['','IV therapy unknown'],['yes','IV therapy completed'],['no','IV therapy not completed']]){const o=make('option',l,iv);o.value=v;}
  const status=make('p','Checking shared profile\u2026',box,'sx-caption');status.setAttribute('role','status');
- const controls=make('div',null,box,'sx-tabs');let busy=false,available=false;
+ const controls=fsActionGroup(box);let busy=false,available=false;
  const save=button('Save and share',controls,()=>void write(true),'sx-primary');
  const remove=button('Remove shared profile',controls,()=>void write(false));
  const detect=button('Detect from Torn',controls,()=>void checkEducation());

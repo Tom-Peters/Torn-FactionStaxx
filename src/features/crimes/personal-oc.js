@@ -125,7 +125,7 @@ function renderPersonalOC(parent,data,player,fresh){
    link('Arsonist CPR staff update','https://www.torn.com/forums.php?f=2&p=threads&start=5440&t=16428538',section);
    make('p','Training guidance is not a guaranteed CPR increase or a joining recommendation. No predicted gains or training times.',section,'sx-caption');
   }else if(!valid)make('p','Refresh for current faction development priorities.',body,'sx-caption');
-  const actions=make('div',null,body,'sx-tabs');
+  const actions=fsActionGroup(body);
   link('Open Torn organised crimes','/factions.php?step=your#/tab=crimes',actions);
   button('Manage my CPR',actions,go);
   if(status==='stale')button('Refresh advice',actions,()=>{if(fresh())void selectFeature('my_oc',true);});

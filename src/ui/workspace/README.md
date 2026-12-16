@@ -45,3 +45,7 @@ All existing execution positions, private key handling, request cadence, read-on
 - `readable-content.js`: `fsReadableMetrics` accepts the existing workspace grid class, unifying member profile facts, competition challenge/scoring and comparative evidence while keeping their semantic definition-list markup and display tones.
 
 No new styling, UI controls, request paths, permission changes or data inference. Both zero and explicit unknown values retain their existing presentation. Regression fixtures exercise legacy markup equality and live-value updates, evidence ordering, class variants and production wiring.
+
+## Reusable heading and action blocks (v0.7.182)
+
+`workspace-controls.js` now owns `fsHeadingRow` (36 existing heading/label rows) and `fsActionGroup` (15 existing compact action/filter containers). These preserve the existing tag hierarchy, class names, child order and caller-defined controls and accessibility attributes. The richer `fsToolbar` and `fsSubnav` retain their existing independent contracts. Existing isolated renderers whose baseline fixtures do not load these primitives deliberately remain unchanged for now. No CSS, permissions, event handlers, API activity, navigation or runtime-loading changes.

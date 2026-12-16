@@ -90,7 +90,7 @@ async function renderRosterActivity(host,members,period,auth,fresh,onReport=null
  });
  const label=make('label','Find member',host,'sx-field'),search=make('input',null,label);
  search.type='search';search.placeholder='Name or ID';search.autocomplete='off';search.value=circleRosterQueries.activity;
- const filters=make('div',null,host,'sx-tabs'),buttons=[];
+ const filters=fsActionGroup(host),buttons=[];
  let mode=['Everyone','Trained','Attacked','Data gaps'].includes(saved?.mode)?saved.mode:'Everyone',sort=columns.some(([key])=>key===saved?.sort)?saved.sort:'name',reverse=saved?.reverse===true;
  for(const name of ['Everyone','Trained','Attacked','Data gaps'])buttons.push([name,button(name,filters,()=>{mode=name;save();draw()})]);
  const resetFilters=button('Clear filters',filters,()=>{if(!fresh())return;search.value='';mode='Everyone';sort='name';reverse=false;save();draw()});

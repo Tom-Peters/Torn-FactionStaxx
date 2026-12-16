@@ -37,7 +37,7 @@ function renderCompletedWarArchive(parent,auth,fresh,auto=false){
   if(r.opening){const g=make('div',null,opening,'sx-grid');for(const [l,v] of [['Observed roster',r.opening.roster],['Reported before start',r.opening.reported],['Declared at start',r.opening.declaredStart],['Declared opening Skulls',r.opening.declaredSkulls]])tile(g,l,n(v));make('p','Snapshot '+time(r.opening.at)+(r.opening.late?' | Late / potentially incomplete':'')+' | Declarations, not verified attendance.',opening,'sx-caption');}
   else make('p','No retained opening roll-call snapshot.',opening,'sx-caption');
   const orders=make('details',null,content,'sx-card');make('summary','Issued leadership orders',orders);
-  if(r.orders){for(const o of r.orders){const row=make('div',null,orders,'sx-row');make('strong',o.orderType+' | '+o.scope,row);make('span',o.count+' issued | '+o.cancelled+' cancelled',row,'sx-caption');}if(!r.orders.length)make('p','No issued orders recorded.',orders,'sx-caption');}
+  if(r.orders){for(const o of r.orders){const row=fsHeadingRow(orders,o.orderType+' | '+o.scope);make('span',o.count+' issued | '+o.cancelled+' cancelled',row,'sx-caption');}if(!r.orders.length)make('p','No issued orders recorded.',orders,'sx-caption');}
   else make('p','Order history unavailable.',orders,'sx-caption');
   const members=make('section',null,content,'sx-card fs-archive-members');make('h3','Historical member performance ('+c.rows.length+')',members);
   const search=make('input',null,members);search.type='search';search.placeholder='Search member';search.style.width='100%';

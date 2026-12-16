@@ -69,7 +69,7 @@ function renderStrategicWar(host,auth,fresh){
   const columns=[['name','Member'],['wins','Wins'],['conceded','Conceded'],['outgoing','Outgoing'],['incoming','Incoming'],['net','Net wins'],['winShare','Win share'],['knownEnergy','Known E'],['unknownEnergy','Unknown E outcomes']];
   const filterGrid=make('div',null,contribution,'fs-operation-filters');const sort=caseSelect(filterGrid,'Sort by',columns,'wins');
   const filter=caseSelect(filterGrid,'Show',[['all','All archived contributors'],['outgoing','Outgoing encounters'],['conceded','Wins conceded'],['net-negative','Negative net wins'],['energy-gap','Incomplete energy evidence']],'all');
-  let reverse=false,view='overview';const controls=make('div',null,contribution,'sx-tabs');
+  let reverse=false,view='overview';const controls=fsActionGroup(contribution);
   const presets=make('div',null,contribution,'sx-tabs fs-war-presets'),presetButtons=[];presets.setAttribute('role','group');presets.setAttribute('aria-label','Ranked contribution columns');for(const [key,label] of [['overview','Results'],['encounters','Encounters'],['energy','Energy'],['all','All columns']])presetButtons.push([key,button(label,presets,()=>{if(live()&&view!==key){view=key;drawMembers()}})]);
   const direction=button('Reverse sort',controls,()=>{if(live()){reverse=!reverse;drawMembers()}});
   const reset=button('Clear filters',controls,()=>{if(live()){search.value='';sort.value='wins';filter.value='all';reverse=false;drawMembers()}});

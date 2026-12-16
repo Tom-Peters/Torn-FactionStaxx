@@ -33,7 +33,7 @@ function competitionHomeLeaderboard(parent,standings,memberId){
  const rows=Array.isArray(standings?.rankings)?standings.rankings.slice(0,5):[];
  const partial=new Set(standings?.provisionalIds||[]);
  const section=make('section',null,parent,'fs-comp-home-board');
- const h=make('div',null,section,'fs-comp-board-heading');make('h3','Leaderboard',h);make('span',standings?.asOf?'Updated '+stamp(standings.asOf):'Awaiting logs',h,'sx-caption');
+ const h=fsHeadingRow(section,'Leaderboard','h3','fs-comp-board-heading');make('span',standings?.asOf?'Updated '+stamp(standings.asOf):'Awaiting logs',h,'sx-caption');
  if(!rows.length){make('p','No ranked scores yet. Missing logs are not zero.',section,'sx-caption');return}
  const max=Math.max(0,...rows.map(r=>Number.isFinite(r.score)?r.score:0));
  for(const r of rows){

@@ -7,7 +7,7 @@ function fsRenderWarMedical(host,player,warId,live){
  const section=make('section',null,host,'fs-war-prep-armoury');make('h3','War supplies readiness \u00b7 Inner Circle',section);
  const status=make('p','Read faction medical stock and roster.',section,'sx-caption');
  const output=make('div',null,section);
- const controls=make('div',null,section,'sx-tabs');const reload=button('Refresh medical readiness',controls,()=>void load(true));link('Open armoury','factions.php?step=your&type=1#/tab=armoury',controls);
+ const controls=fsActionGroup(section);const reload=button('Refresh medical readiness',controls,()=>void load(true));link('Open armoury','factions.php?step=your&type=1#/tab=armoury',controls);
  function draw(){
   if(!authorized()||!section.isConnected)return;output.replaceChildren();reload.disabled=!!c.pending;
   if(!c.data){status.textContent=c.error||'Stock not yet verified. Open this panel and check the armoury.';return;}

@@ -15,7 +15,7 @@ function fsPersonalQueue(data,now,live=null){
 }
 function renderPersonalWarAdvice(parent){
  const card=make('section',null,parent,'sx-card fs-war-focus-card');
- const head=make('div',null,card,'sx-row');make('strong','What to do now',head);
+ const head=fsHeadingRow(card,'What to do now');
  const refresh=button('Refresh advice',head,async()=>{refresh.disabled=true;try{await pollWarAdvice(true);draw();}finally{refresh.disabled=false;}});
  const chainNotice=make('small','',card,'sx-caption');chainNotice.hidden=true;
  const body=make('div',null,card,'fs-war-personal-advice');

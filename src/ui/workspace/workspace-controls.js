@@ -13,3 +13,10 @@ function fsSubnav(parent,label,classes='sx-tabs'){
  const row=make('nav',null,parent,classes+' fs-workspace-subnav');row.setAttribute('aria-label',label);return row;
 }
 function fsSetWorkspaceState(host,state){host.dataset.workspaceState=state;host.setAttribute('aria-busy',String(state==='loading'));}
+
+// Preserve legacy heading tag and container styling; callers own extra controls.
+function fsHeadingRow(parent,title,tag='strong',classes='sx-row'){
+ const row=make('div',null,parent,classes);make(tag,title,row);return row;
+}
+// Shared legacy action container: no automatic tab or click semantics.
+function fsActionGroup(parent){return make('div',null,parent,'sx-tabs');}

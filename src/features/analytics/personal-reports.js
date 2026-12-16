@@ -1,6 +1,6 @@
 function renderOwnItemUsage(parent,days,fresh,yesterday=false,onData=null){
  const card=make('div',null,parent,'sx-card fs-item-list');card.style.margin='8px 0';
- const head=make('div',null,card,'sx-row');make('strong','Items used',head);const load=button('\u21bb',head,()=>void run(true));load.setAttribute('aria-label','Refresh item usage');
+ const head=fsHeadingRow(card,'Items used');const load=button('\u21bb',head,()=>void run(true));load.setAttribute('aria-label','Refresh item usage');
  const subtitle=make('div',yesterday?'Yesterday \u00b7 TCT':days===1?'Today \u00b7 TCT':days+' days \u00b7 TCT',card,'sx-caption');
  const output=make('div',null,card);let busy=false,lastRead=0;
  async function run(force=false){
