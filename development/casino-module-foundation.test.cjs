@@ -1,11 +1,12 @@
 'use strict';
+const {readableBundlePath}=require('./readable-bundle.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
 const {discover,catalog,CORE_CONTRACT}=require('./module-registry.cjs');
 const {regions}=require('./sync-feature-sources.cjs');
 const {games,manifest,candidateSource,prepareCasinoCatalog,classifyCasinoCandidate,casinoPreferences,casinoModuleCandidate}=require('./casino-module-foundation.cjs');
 const root=path.resolve(__dirname,'..');
 test('Casino candidate extends the actual native registry without modifying installed catalogue',()=>{
- const existing=catalog(root,regions),manifests=discover(root),sources=regions.map(r=>r.file);
+ const existing=catalog(root,regions,readableBundlePath()),manifests=discover(root),sources=regions.map(r=>r.file);
  const next=prepareCasinoCatalog(manifests,sources,existing.appVersion,CORE_CONTRACT);
  assert.equal(next.sourceCount,existing.sourceCount);
  const entry=next.modules.find(m=>m.id==='feature.casino');

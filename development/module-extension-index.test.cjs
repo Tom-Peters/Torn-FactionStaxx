@@ -1,4 +1,5 @@
 'use strict';
+const {readReadableBundle}=require('./readable-bundle.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {createExtensionIndex}=require('./module-extension-index.cjs');
 const {validateCatalog}=require('./module-registry.cjs');
@@ -42,7 +43,7 @@ test('returned descriptors are immutable snapshots and unsafe admission fails cl
  }
 });
 test('actual installed catalog has no extension claims and cannot admit a fabricated contribution',()=>{
- const bundle=fs.readFileSync(path.join(root,'FactionStaxx.user.js'),'utf8');
+ const bundle=readReadableBundle();
  const catalog=JSON.parse(bundle.match(/^const fsModuleCatalog=(.+);$/m)[1]);
  const actual=factory(catalog);
  const index=createExtensionIndex({registry:actual,contributions:[],authorize:()=>true});

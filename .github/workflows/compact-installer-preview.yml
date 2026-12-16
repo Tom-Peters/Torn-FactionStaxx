@@ -5,6 +5,9 @@ on:
       - 'FactionStaxx.user.js'
       - 'src/**'
       - 'tests/**'
+      - 'development/*.test.cjs'
+      - 'development/readable-bundle.cjs'
+      - 'development/ui-workspace-browser-fixture.cjs'
       - 'development/sync-feature-sources.cjs'
       - 'development/sync-ui-design-system.cjs'
       - 'development/module-registry.cjs'
@@ -41,6 +44,7 @@ jobs:
           node development/sync-feature-sources.cjs --source "$readable"
           node development/sync-ui-design-system.cjs --source "$readable"
           FS_READABLE_BUNDLE="$readable" node --test tests/*.test.cjs | awk '/^not ok |^ok |^TAP version|^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)/ {print;next} /^  (location|failureType|error|code|name|operator):/ {print substr($0,1,400);next} /^    at / {print substr($0,1,300)}'
+          FS_READABLE_BUNDLE="$readable" node --test development/ui-feature-source-sync.test.cjs
           test ! -e FactionStaxx.user.js
           cmp -- "$original" "$readable"
       - name: Install pinned build-only minifier
@@ -48,7 +52,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify determinism and build preview
         run: |
-          npm --prefix development/compact-installer test
+          FS_READABLE_BUNDLE="$RUNNER_TEMP/FactionStaxx.readable.user.js" npm --prefix development/compact-installer test
           node development/compact-installer/compact-installer.cjs --source "$RUNNER_TEMP/FactionStaxx.readable.user.js" --out "$RUNNER_TEMP/FactionStaxx.preview.user.js"
           node --check "$RUNNER_TEMP/FactionStaxx.preview.user.js"
       - name: Install isolated Chromium
@@ -56,4 +60,12 @@ jobs:
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
       - name: Run actual compact executable in offline responsive fixtures
-        run: FS_COMPACT_PREVIEW="$RUNNER_TEMP/FactionStaxx.preview.user.js" node development/ui-polish-browser-check.cjs
+        shell: bash
+        run: |
+          set -euo pipefail
+          original="$RUNNER_TEMP/FactionStaxx.browser-original.user.js"
+          mv -- FactionStaxx.user.js "$original"
+          trap 'mv -- "$original" FactionStaxx.user.js' EXIT
+          FS_READABLE_BUNDLE="$RUNNER_TEMP/FactionStaxx.readable.user.js" FS_COMPACT_PREVIEW="$RUNNER_TEMP/FactionStaxx.preview.user.js" node development/ui-polish-browser-check.cjs
+          test ! -e FactionStaxx.user.js
+          cmp -- "$original" "$RUNNER_TEMP/FactionStaxx.readable.user.js"

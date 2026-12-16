@@ -1,11 +1,12 @@
 'use strict';
+const {readReadableBundle,readableBundlePath}=require('./readable-bundle.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {renderCasinoDashboardSource,prepareCasinoDashboardCandidate,region}=require('./casino-dashboard-candidate.cjs');
 const {discover,catalog,CORE_CONTRACT}=require('./module-registry.cjs');
 const {regions}=require('./sync-feature-sources.cjs');
 const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
 test('candidate renders canonical browser source, registry and standalone bundle without installing anything',()=>{
- const bundle=read('FactionStaxx.user.js'),existing=catalog(root,regions);
+ const bundle=readReadableBundle(),existing=catalog(root,regions,readableBundlePath());
  const args={read,bundle,manifests:discover(root),appVersion:existing.appVersion,coreContract:CORE_CONTRACT};
  const a=prepareCasinoDashboardCandidate(args),b=prepareCasinoDashboardCandidate(args);
  assert.equal(a.candidate,b.candidate);assert.equal(a.source,renderCasinoDashboardSource());
@@ -14,7 +15,7 @@ test('candidate renders canonical browser source, registry and standalone bundle
  assert.equal(a.source,read(region.file));
  assert.ok(a.candidate.includes(region.begin+a.source.slice(0,-1)+region.end));
  assert.equal(a.report.modules.find(m=>m.id==='feature.casino').sources[0],region.file);
- assert.equal(read('FactionStaxx.user.js'),bundle);
+ assert.equal(readReadableBundle(),bundle);
  assert.ok(bundle.includes(region.begin));
  assert.throws(()=>prepareCasinoDashboardCandidate({...args,read:p=>p===region.file?read(p)+' ':read(p)}),/parity|source/i);
  assert.throws(()=>prepareCasinoDashboardCandidate({...args,bundle:bundle.replace('// END CORE RUNTIME MODULE REGISTRY','// altered')}),/region|anchor/i);

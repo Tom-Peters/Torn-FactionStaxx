@@ -1,4 +1,5 @@
 'use strict';
+const {readReadableBundle}=require('./readable-bundle.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {normalizeCasinoSettings,defaults,renderCasinoSettingsSource}=require('./casino-settings-candidate.cjs');
 const valid={version:1,owner:123,mode:'advanced',theme:'dark',games:{slots:false,'russian-roulette':true},reportRange:'90d',inactivitySeconds:600};
@@ -38,7 +39,7 @@ test('dormant native settings show proposed defaults and unknown toggles without
 });
 
 test('canonical Casino settings source matches tested renderer and installed bundle',()=>{
- const root=path.resolve(__dirname,'..'),source=fs.readFileSync(path.join(root,'src/features/casino/casino-settings.js'),'utf8'),bundle=fs.readFileSync(path.join(root,'FactionStaxx.user.js'),'utf8');
+ const root=path.resolve(__dirname,'..'),source=fs.readFileSync(path.join(root,'src/features/casino/casino-settings.js'),'utf8'),bundle=readReadableBundle();
  assert.equal(source,renderCasinoSettingsSource());
  assert.ok(bundle.includes('// BEGIN CASINO SETTINGS\n'+source.slice(0,-1)+'\n// END CASINO SETTINGS'));
  assert.equal((bundle.match(/function fsCreateCasinoSettings\(/g)||[]).length,1);

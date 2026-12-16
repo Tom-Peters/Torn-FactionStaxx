@@ -1,7 +1,8 @@
 'use strict';
+const {readReadableBundle}=require('./readable-bundle.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
-const bundle=read('FactionStaxx.user.js'),source=read('src/features/settings/module-pilot-lifecycle.js'),core=read('src/core/registry/integration-runtime.js');
+const bundle=readReadableBundle(),source=read('src/features/settings/module-pilot-lifecycle.js'),core=read('src/core/registry/integration-runtime.js');
 const extract=(a,b)=>{const i=bundle.indexOf(a),j=bundle.indexOf(b,i);assert.ok(i>=0&&j>i);return bundle.slice(i,j);};
 const transport=extract('async function v3(route,','// Reserve the fast lane')+extract('async function v3Request(route,','async function keyProof()');
 function fixture(enabled){

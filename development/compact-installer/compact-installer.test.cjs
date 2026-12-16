@@ -1,4 +1,5 @@
 'use strict';
+const {readReadableBundle}=require('../readable-bundle.cjs');
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {execFileSync}=require('node:child_process'),os=require('node:os');
 const {splitUserscript,compact,measure,parseArgs}=require('./compact-installer.cjs');
@@ -17,7 +18,7 @@ test('fails closed on absent, duplicated or malformed metadata and invalid execu
  for(const source of ['',header,header+'// ==/UserScript==\n0;',header.replace('// @version 1.0.0','')+'0;',header.replace('// @version 1.0.0','// @version 1.0.0\n// @version 1.0.1')+'0;',header+'const invalid=;'])await assert.rejects(compact(source));
 });
 test('exact current installer compact output is deterministic, valid, smaller and metadata-identical',async()=>{
- const source=fs.readFileSync(path.resolve(__dirname,'../../FactionStaxx.user.js'),'utf8');
+ const source=readReadableBundle();
  const first=await compact(source),second=await compact(source);
  assert.equal(first,second);
  assert.equal(splitUserscript(first).header,splitUserscript(source).header);
