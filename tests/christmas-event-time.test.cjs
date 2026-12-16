@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const extract=name=>src.split('// BEGIN '+name)[1].split('// END '+name)[0];
 const {fsChristmasEventState:state,fsChristmasEventProgress:progress}=new Function(extract('CHRISTMAS SESSION ANALYTICS')+extract('CHRISTMAS EVENT TIME')+'return {fsChristmasEventState,fsChristmasEventProgress}')();
 const active={phase:'active',event:{confirmed:true}},now=Date.UTC(2026,11,20,10);

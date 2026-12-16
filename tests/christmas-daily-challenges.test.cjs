@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const session=src.split('// BEGIN CHRISTMAS SESSION ANALYTICS')[1].split('// END CHRISTMAS SESSION ANALYTICS')[0];
 const block=src.split('// BEGIN CHRISTMAS DAILY FACTION CHALLENGES')[1].split('// END CHRISTMAS DAILY FACTION CHALLENGES')[0];
 const f=new Function(session+block+'return fsChristmasDailyChallenge')();

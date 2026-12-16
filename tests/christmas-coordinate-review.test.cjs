@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const extract=name=>src.split('// BEGIN '+name)[1].split('// END '+name)[0];
 const m=new Function(['CHRISTMAS MANUAL COORDINATE GUIDE','CHRISTMAS SAVED MAP ROUTES','CHRISTMAS COORDINATE CATALOGUE'].map(extract).join('\n')+'\nreturn {cat:fsCtCatalogue,merge:fsCtCatalogueMerge,status:fsCtCatalogueReviewStatus,add:fsCtCatalogueAddRoute,allowed:fsCtCatalogueReviewAllowed,view:fsCtCatalogueReviewView};')();
 const year=2026,now=Date.UTC(year,11,24),row={map:'Town',name:'Gate',category:'landmark',x:1,y:2,axis:'down',source:'Guide',observed:'2026-12-19',review:{decision:'checked',day:'2026-12-23',source:'verified'}},data={version:1,year,locations:[row]};

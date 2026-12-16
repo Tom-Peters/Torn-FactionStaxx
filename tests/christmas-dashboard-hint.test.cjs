@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const block=src.split('// BEGIN CHRISTMAS DASHBOARD HINT\n')[1].split('// END CHRISTMAS DASHBOARD HINT')[0];
 const model=new Function(block+'return fsChristmasHintModel')();
 const ctx={phase:'preparation',event:{confirmed:false,startMs:Date.parse('2026-12-19T00:00:00Z')},now:Date.parse('2026-12-03T00:15:00Z')};
