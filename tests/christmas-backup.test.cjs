@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const extract=name=>src.split('// BEGIN '+name)[1].split('// END '+name)[0];
 const f=new Function(extract('SNOW GLOBE CATALOG')+extract('CHRISTMAS ROUTE BOOKMARKS')+extract('CHRISTMAS ORNAMENT OPTIMISER')+extract('CHRISTMAS SESSION ANALYTICS')+extract('CHRISTMAS PERSONAL GOALS')+extract('CHRISTMAS PERSONAL WINDOW')+extract('CHRISTMAS BACKUP')+'return {fsChristmasBackupParse,fsChristmasBackupKeys,fsChristmasRestorePlan,fsChristmasRestoreMissing}')();
 const member=123,year=2026,now=Date.parse('2026-12-23T12:00:00Z'),keys=f.fsChristmasBackupKeys(member,year);

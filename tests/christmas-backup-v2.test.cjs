@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const extract=name=>src.split('// BEGIN '+name)[1].split('// END '+name)[0];
 const names=['SNOW GLOBE CATALOG','CHRISTMAS ROUTE BOOKMARKS','CHRISTMAS ORNAMENT OPTIMISER','CHRISTMAS SESSION ANALYTICS','CHRISTMAS PERSONAL GOALS','CHRISTMAS PERSONAL WINDOW','CHRISTMAS REWARD CLASSIFICATION','CHRISTMAS REWARD EVIDENCE LEDGER','CHRISTMAS RADAR FILTERS','CHRISTMAS GAME PREFERENCES','CHRISTMAS BACKUP'];
 const {fsChristmasBackupParse:parse,fsChristmasBackupKeys:keysFor,fsChristmasRestorePlan:plan,fsChristmasRestoreMissing:restore}=new Function(names.map(extract).join('\n')+'\nreturn {fsChristmasBackupParse,fsChristmasBackupKeys,fsChristmasRestorePlan,fsChristmasRestoreMissing};')();
