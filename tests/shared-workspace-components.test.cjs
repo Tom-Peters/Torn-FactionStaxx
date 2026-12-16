@@ -278,4 +278,21 @@ test('workspace spacing, radius, typography and touch tokens have one scoped own
  // CSS custom properties cannot set media-query conditions. Existing responsive cutoffs remain literal.
  for(const n of [320,360,380,559,560,719,720,760])assert.match(styles,new RegExp('@media\\((?:min|max)-width:'+n+'px\\)'));
  assert.doesNotMatch(styles,/@media\([^{}]*var\(--fs-/);
+ for(const n of [560,720])assert.ok(styles.includes('@media(max-width:'+(n-1)+'px), not all and (min-width:'+n+'px)'));
+ const skin=[...src.matchAll(/fsUiSkin\.textContent\s*\+?=\s*("(?:\\.|[^"\\])*")/g)].map(m=>JSON.parse(m[1])).join('\n');
+ assert.ok(skin.includes('@media(max-width:759px), not all and (min-width:760px)'));
+});
+test('workspace overlay replacement and dismissal restore focus without opening another modal',()=>{
+ const doc={activeElement:null},root={children:[]},panel={hidden:false};
+ function node(tag,text,parent,cls){
+  const n=make(tag,text,parent,cls);n.isConnected=true;n.focus=()=>{doc.activeElement=n;};n.remove=()=>{n.isConnected=false;};return n;
+ }
+ const control=(label,parent,fn,cls)=>{const b=node('button',label,parent,cls);b.onclick=fn;return b;};
+ const openClose=new Function('make','button','document','featureTabs','panel',
+  'let fsUiOverlay=null,fsUiOverlayReturn=null;\n'+segment('fsUiOpenOverlay')+'\n'+segment('fsOverlayHeading')+'\n'+segment('fsUiCloseOverlay')+'\n;return {open:fsUiOpenOverlay,close:fsUiCloseOverlay};')(node,control,doc,root,panel);
+ const origin=node('button','All tools',root);origin.focus();
+ const first=openClose.open('All tools');assert.equal(first.attrs.role,'region');assert.equal(first.attrs['aria-label'],'All tools');assert.equal(doc.activeElement.textContent,'Close');
+ const next=openClose.open('Member preview');assert.equal(first.isConnected,false);assert.equal(next.attrs['aria-label'],'Member preview');assert.equal(doc.activeElement.textContent,'Close');
+ assert.equal(openClose.close(),true);assert.equal(next.isConnected,false);assert.equal(doc.activeElement,origin);assert.equal(openClose.close(),false);
+ origin.focus();openClose.open('Notification Centre');const close=doc.activeElement;openClose.close(false);assert.equal(doc.activeElement,close);
 });
