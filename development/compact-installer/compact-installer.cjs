@@ -38,16 +38,26 @@ function measure(source,output){
  const bytes=x=>Buffer.byteLength(x,'utf8'),lines=x=>x.split('\n').length-1;
  return {sourceBytes:bytes(source),compactBytes:bytes(output),savedBytes:bytes(source)-bytes(output),reductionPercent:Number((100*(1-bytes(output)/bytes(source))).toFixed(2)),sourceLines:lines(source),compactLines:lines(output)};
 }
+function parseArgs(args){
+ const usage='Usage: node compact-installer.cjs [--source readable.user.js] [--out path.preview.user.js]';
+ const options=new Map();
+ for(let i=0;i<args.length;i+=2){
+  const flag=args[i],value=args[i+1];
+  if(!['--source','--out'].includes(flag)||options.has(flag)||!value||value.startsWith('-'))throw Error(usage);
+  options.set(flag,path.resolve(value));
+ }
+ const dest=options.get('--out');
+ if(dest&&!dest.endsWith('.preview.user.js'))throw Error('Preview output must end in .preview.user.js');
+ return {sourcePath:options.get('--source')??installer,dest};
+}
 async function main(args=process.argv.slice(2)){
- if(args.length!==0&&!(args.length===2&&args[0]==='--out'))throw Error('Usage: node compact-installer.cjs [--out path.preview.user.js]');
- const source=fs.readFileSync(installer,'utf8'),output=await compact(source);
- if(args.length){
-  const dest=path.resolve(args[1]);
-  if(!dest.endsWith('.preview.user.js'))throw Error('Preview output must end in .preview.user.js');
+ const {sourcePath,dest}=parseArgs(args);
+ const source=fs.readFileSync(sourcePath,'utf8'),output=await compact(source);
+ if(dest){
   // Write a new file only (also rejects existing symlinks); cannot replace the installer.
   fs.writeFileSync(dest,output,{flag:'wx'});
  }
  console.log(JSON.stringify(measure(source,output),null,2));
 }
-module.exports={splitUserscript,compact,measure};
+module.exports={splitUserscript,compact,measure,parseArgs};
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
