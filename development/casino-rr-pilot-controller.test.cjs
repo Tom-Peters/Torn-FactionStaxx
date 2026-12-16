@@ -114,3 +114,21 @@ test('pilot view expiry disables data actions without a network request',async()
  for(const [id,t] of [...f.timers]){f.timers.delete(id);t.fn();}
  assert.equal(find('Load report').disabled,true);assert.equal(f.calls.length,2);assert.equal(f.sends.length,0);view.close();
 });
+test('withdrawal status survives a superseded import completion and current controls recover',async()=>{
+ for(const reject of [false,true]){
+  const f=fixture(),view=buildView(f);assert.equal(view.mount(f.host).status,'MOUNTED');
+  const find=text=>nodes(f.host).find(n=>n.textContent===text);
+  const check=find('Check private access'),optIn=find('Allow history sync'),withdraw=find('Pause history sync'),imp=find('Import observations');
+  await check.fire('click');await optIn.fire('click');
+  const confirm=nodes(f.host).find(n=>n.type==='checkbox');confirm.checked=true;await confirm.fire('change');
+  let settle;
+  f.sendRespond(()=>new Promise((resolve,rejectFn)=>{settle=()=>reject?rejectFn(Error('synthetic failure')):resolve(receipt());}));
+  const pending=imp.fire('click');assert.equal(check.disabled,true);assert.equal(withdraw.disabled,false);
+  await withdraw.fire('click');assert.ok(find('History sync paused. Existing records are retained.'));
+  assert.equal(check.disabled,true);assert.equal(f.timers.size,0);
+  settle();await pending;
+  assert.equal(check.disabled,false);assert.equal(imp.disabled,true);
+  assert.ok(find('History sync paused. Existing records are retained.'));
+  await check.fire('click');assert.equal(optIn.disabled,false);view.close();
+ }
+});

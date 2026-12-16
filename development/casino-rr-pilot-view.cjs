@@ -73,10 +73,13 @@ function createRrPilotView({controller,authority,make,toolbar,now=Date.now,sched
     try{
      const op=operation();render();
      const reply=await op;
-     if(!live()||ticket!==s.serial)return;
+     if(!live())return;
+     // A newer operation owns the status, but older completion can release
+     // a controller busy flag. Always render current controls while alive.
      // Do not keep private counts or raw responses in the controls.
-     status.textContent=messages[reply?.status]||messages.FAILED;render();
-    }catch{if(live()&&ticket===s.serial){status.textContent=messages.FAILED;try{render();}catch{retire(s);}}}
+     if(ticket===s.serial)status.textContent=messages[reply?.status]||messages.FAILED;
+     render();
+    }catch{if(live()){if(ticket===s.serial)status.textContent=messages.FAILED;try{render();}catch{retire(s);}}}
    });
   }
   bind(check,()=>handle.checkConsent());
