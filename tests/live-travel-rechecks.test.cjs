@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const part=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert.ok(i>=0&&j>i);return src.slice(i,j);};
 const now=1000000;
 const api=new Function('fsNativePlace','fsNativeStatus','fsCombatPlayerId',part('function fsRecheckTravelRoutes(','function fsSharedWarDecision(')+'return {check:fsRecheckTravelRoutes,conflict:fsTravelNativeConflict,eligible:fsEligibleTravelRoutes}')(

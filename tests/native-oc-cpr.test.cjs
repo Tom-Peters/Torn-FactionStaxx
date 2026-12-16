@@ -1,7 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const source=fs.readFileSync(require('node:path').join(__dirname,'../FactionStaxx.user.js'),'utf8');
+const source=require('./support/readable-bundle.cjs').readReadableBundle();
 test('CPR capture parses one explicit percentage only',()=>{
  const body=source.slice(source.indexOf('function fsCPRSelectedValue('),source.indexOf('function fsReadVisibleCPR('));
  const parse=new Function(body+';return fsCPRSelectedValue')();

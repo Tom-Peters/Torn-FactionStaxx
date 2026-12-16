@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const code=src.slice(src.indexOf('function fsPageBadgeLocalRect('),src.indexOf('function fsPageBadgeHost('));
 const local=new Function(code+';return fsPageBadgeLocalRect')();
 const host={left:100,top:200,scaleX:1,scaleY:1,clientLeft:0,clientTop:0,scrollLeft:0,scrollTop:0};

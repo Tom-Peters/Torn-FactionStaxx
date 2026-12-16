@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const section=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+a.length);assert.ok(i>=0&&j>i);return src.slice(i,j)};
 const pure=new Function(section('function fsNavFresh(','function fsNavForVerified(')+'return {fsNavFresh,fsNavMatches,fsNavScore,fsNavChain,fsNavEnergy,fsNavRadar,fsNavSample}')();
 const now=1760000000000,id=123,warId=45,opponentId=67,expires=now+600000;

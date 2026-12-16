@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const part=src.slice(src.indexOf('function fsPageBadgeRect('),src.indexOf('function fsPageBadgeStyle('));
 const {rect,place,intersects}=new Function(part+';return {rect:fsPageBadgeRect,place:fsPageBadgeCandidates,intersects:fsPageBadgeIntersects}')();
 const bounds=(obstacles=[],left=0,right=360,topLimit=0,bottomLimit=80)=>({left,right,topLimit,bottomLimit,obstacles});

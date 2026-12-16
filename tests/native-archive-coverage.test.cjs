@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const format=new Function(src.slice(src.indexOf('function fsNativeArchiveStatus('),src.indexOf('function fsNativeCombatStatus('))+'return fsNativeArchiveStatus')();
 test('archive coverage is distinct from captured totals and never rounds up to full coverage',()=>{
  assert.equal(format(null),'Archive coverage unknown');

@@ -1,5 +1,4 @@
-const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');
-const source=fs.readFileSync(require('node:path').join(__dirname,'../FactionStaxx.user.js'),'utf8');
+const test=require('node:test');const assert=require('node:assert/strict');const source=require('./support/readable-bundle.cjs').readReadableBundle();
 test('OC plan expiry and unavailable data suppress recommendations',()=>{
  const body=source.slice(source.indexOf('function ocPlanFresh('),source.indexOf('function ocReadinessSignature('));
  const fresh=new Function(body+';return ocPlanFresh')();

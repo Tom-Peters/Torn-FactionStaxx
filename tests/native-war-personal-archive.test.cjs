@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const source=require('./support/readable-bundle.cjs').readReadableBundle();
 const start=source.indexOf('const fsWarFightPrefix='),end=source.indexOf('function fsPersonalFightKey(',start);
 assert.ok(start>0&&end>start,'local ranked-war archive helpers must exist');
 const helpers=source.slice(start,end);

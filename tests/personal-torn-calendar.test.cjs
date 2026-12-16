@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const model=src.split('// BEGIN PERSONAL TORN CALENDAR MODEL')[1].split('// END PERSONAL TORN CALENDAR MODEL')[0];
 const {fsPersonalCalendarMinutes:minutes,fsPersonalCalendarRows:rows,fsPersonalCalendarProject:project,fsPersonalCalendarRecord:record,fsPersonalCalendarChristmas:christmas}=new Function(model+'return {fsPersonalCalendarMinutes,fsPersonalCalendarRows,fsPersonalCalendarProject,fsPersonalCalendarRecord,fsPersonalCalendarChristmas}')();
 const now=Date.UTC(2026,11,14,12),day=86400000,start=Date.UTC(2026,11,19),end=Date.UTC(2026,11,31);

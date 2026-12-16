@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
 const p=new Function(part('function fsNativeHospitalSeconds(','function fsNativeHospitalSources(')+part('function fsNativeHospitalDeadline(','function fsNativeHospitalRadar(')+part('function fsAvailabilityCompare(','function fsHospitalShort(')+';return {parse:fsNativeHospitalSeconds,deadline:fsNativeHospitalDeadline,compare:fsAvailabilityCompare}')();
 test('native hospital countdown uses exact seconds and does not reset on static tooltip',()=>{

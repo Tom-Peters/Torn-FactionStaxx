@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const split=new Function(src.slice(src.indexOf('function fsPanEvidenceSplit('),src.indexOf('function fsPanAuditMember('))+'return fsPanEvidenceSplit')();
 test('unavailable evidence is separate from pending and never deducted from outgoing',()=>{
  assert.deepEqual(split({unresolved:64},{unavailable:60,unresolved:62}),{unavailable:60,awaiting:4});

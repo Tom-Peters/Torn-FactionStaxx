@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
 const summary=new Function(part('function fsNativeImpactNumber(','function fsNativeFriendlyNet(')+part('function fsExpandedCombatSummary(','function fsRenderExpandedCombat(')+'return fsExpandedCombatSummary')();
 const base={enemy:true,place:{country:'Torn',phase:'present'},status:'hospital',last:41,history:{wins:30,losses:0,draws:0,average:9.02,incoming:3,other:0},personal:{count:1000}};

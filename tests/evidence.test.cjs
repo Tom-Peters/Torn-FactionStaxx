@@ -1,7 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const source=fs.readFileSync(require('node:path').join(__dirname,'../FactionStaxx.user.js'),'utf8');
+const source=require('./support/readable-bundle.cjs').readReadableBundle();
 const section=source.slice(source.indexOf('function statEvidence('),source.indexOf('function renderGrowth('));
 const {statEvidence,observedStatChanges,trainingPattern,trainingCoverage}=new Function(section+'return {statEvidence,observedStatChanges,trainingPattern,trainingCoverage}')();
 test('PDA source and document wrapper parse',()=>{assert.doesNotMatch(source,/[\u2018\u2019\u201c\u201d]/);assert.doesNotThrow(()=>new Function(source));assert.doesNotThrow(()=>new Function('if(!window.__pdaOnce){(function(){'+source+'}())}'))});

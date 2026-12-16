@@ -1,5 +1,4 @@
-const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');
-const source=fs.readFileSync(require('node:path').join(__dirname,'../FactionStaxx.user.js'),'utf8');
+const test=require('node:test');const assert=require('node:assert/strict');const source=require('./support/readable-bundle.cjs').readReadableBundle();
 test('OC planning distinguishes captured rewards, conditional scenarios and capacity proxy',()=>{
  const a=source.indexOf("if(ocView==='planning')"),b=source.indexOf("if(ocView==='optimise')",a);
  assert.ok(a>=0&&b>a);
