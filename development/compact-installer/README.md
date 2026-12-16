@@ -21,7 +21,7 @@ npm --prefix development/compact-installer test
 node development/compact-installer/compact-installer.cjs --out /tmp/FactionStaxx.preview.user.js
 ```
 
-Omit `--out` for metrics only. Output must be a new file ending in
+Optionally supply `--source path/to/readable.user.js` to build from a separate\nreadable assembly; omitting it still uses the existing root installer. The\nsource is read-only and the preview output cannot replace any existing file.\nOmit `--out` for metrics only. Output must be a new file ending in
 `.preview.user.js`; the tool deliberately cannot overwrite the distributed
 `FactionStaxx.user.js`. The compact preview workflow requires deterministic
 output, exact metadata parity, syntax validation, and offline desktop/mobile
