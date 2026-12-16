@@ -1,0 +1,13 @@
+{
+  "name": "factionstaxx-compact-installer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Development-only deterministic compact userscript preview",
+  "scripts": {
+    "test": "node --test compact-installer.test.cjs",
+    "preview": "node compact-installer.cjs"
+  },
+  "devDependencies": {
+    "terser": "5.51.4"
+  }
+}

@@ -1,0 +1,53 @@
+'use strict';
+// Development-only compact installer. Never overwrites the distributed userscript.
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {minify}=require('terser');
+const root=path.resolve(__dirname,'../..');
+const installer=path.join(root,'FactionStaxx.user.js');
+function splitUserscript(source){
+ if(typeof source!=='string'||!source.startsWith('// ==UserScript==\n'))throw Error('Missing userscript metadata');
+ const end='// ==/UserScript==\n';
+ const at=source.indexOf(end);
+ if(at<0||source.indexOf(end,at+end.length)!==-1)throw Error('Invalid userscript metadata boundary');
+ const header=source.slice(0,at+end.length),body=source.slice(at+end.length);
+ for(const key of ['version','updateURL','downloadURL','run-at']){
+  const matches=header.match(new RegExp('^// @'+key+'\\s+\\S+','gm'));
+  if(matches?.length!==1)throw Error('Missing or duplicate metadata: '+key);
+ }
+ if(!body.trim())throw Error('Missing executable userscript body');
+ return {header,body};
+}
+async function compact(source){
+ const {header,body}=splitUserscript(source);
+ new vm.Script(source,{filename:'FactionStaxx.user.js'});
+ // No optimizer, property mangling or top-level renaming. Keep function/class names.
+ // Local lexical mangling and whitespace removal only; preserve ASCII for PDA.
+ const result=await minify(body,{
+  compress:false,
+  mangle:{toplevel:false,keep_fnames:true,keep_classnames:true},
+  format:{ascii_only:true,comments:false,max_line_len:1000}
+ });
+ if(!result.code)throw Error('Empty compact installer');
+ const output=header+result.code+'\n';
+ if(/[^\x00-\x7f]/.test(output))throw Error('Compact installer must be ASCII-safe');
+ new vm.Script(output,{filename:'FactionStaxx.compact.preview.user.js'});
+ if(splitUserscript(output).header!==header)throw Error('Metadata changed during compact build');
+ return output;
+}
+function measure(source,output){
+ const bytes=x=>Buffer.byteLength(x,'utf8'),lines=x=>x.split('\n').length-1;
+ return {sourceBytes:bytes(source),compactBytes:bytes(output),savedBytes:bytes(source)-bytes(output),reductionPercent:Number((100*(1-bytes(output)/bytes(source))).toFixed(2)),sourceLines:lines(source),compactLines:lines(output)};
+}
+async function main(args=process.argv.slice(2)){
+ if(args.length!==0&&!(args.length===2&&args[0]==='--out'))throw Error('Usage: node compact-installer.cjs [--out path.preview.user.js]');
+ const source=fs.readFileSync(installer,'utf8'),output=await compact(source);
+ if(args.length){
+  const dest=path.resolve(args[1]);
+  if(!dest.endsWith('.preview.user.js'))throw Error('Preview output must end in .preview.user.js');
+  // Write a new file only (also rejects existing symlinks); cannot replace the installer.
+  fs.writeFileSync(dest,output,{flag:'wx'});
+ }
+ console.log(JSON.stringify(measure(source,output),null,2));
+}
+module.exports={splitUserscript,compact,measure};
+if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
