@@ -180,3 +180,24 @@ test('ordinary production tables reuse shared factory and semantic header constr
  assert.equal((src.match(/\bfsColumnHeader\(/g)||[]).length,11);
  assert.ok(src.includes("make('table',null,wrap,'fs-scout-heatmap')"));
 });
+test('table sort state uses a consistent arrow and semantic direction without replacing the action',()=>{
+ const paint=new Function(segment('fsPaintTableSort')+'\n;return fsPaintTableSort')();
+ const th=make('th'),action=()=>42,b=button('Score',th,action);
+ paint(th,b,'Score',true,true);assert.equal(b.textContent,'Score \u2191');assert.equal(th.attrs['aria-sort'],'ascending');
+ paint(th,b,'Score',true,false);assert.equal(b.textContent,'Score \u2193');assert.equal(th.attrs['aria-sort'],'descending');
+ paint(th,b,'Score',false,false);assert.equal(b.textContent,'Score');assert.equal(th.attrs['aria-sort'],'none');
+ assert.equal(b.onclick,action);assert.equal(th.children[0],b);
+});
+test('common heading and table control markers preserve semantic content and actions',()=>{
+ const heading=new Function('make',segment('fsHeadingRow')+'\n;return fsHeadingRow')(make);
+ const mark=new Function(segment('fsMarkTableControls')+'\n;return fsMarkTableControls')();
+ const root=make('div'),row=heading(root,'Evidence','h3','sx-row');assert.equal(row.dataset.fsUiHeading,'true');assert.equal(row.children[0].tag,'h3');
+ const group=make('div',null,root,'sx-tabs'),b=button('Filter',group,()=>42);
+ assert.equal(mark(group),group);assert.equal(group.dataset.fsTableControls,'true');assert.equal(group.className,'sx-tabs');assert.equal(b.onclick(),42);
+});
+test('shared load-more uses actual page size and does not render or trigger actions at the end',()=>{
+ const more=new Function('make','button',segment('fsMoreRows')+'\n;return fsMoreRows')(make,button);
+ const host=make('div');let clicked=0;const fn=()=>clicked++;
+ more(host,42,20,fn,20);assert.equal(host.children[0].children[0].textContent,'Showing 20 of 42');assert.equal(host.children[0].children[1].textContent,'Show 20 more');
+ more(host,42,40,fn,20);assert.equal(host.children[1].children[1].textContent,'Show 2 more');more(host,42,42,fn,20);assert.equal(host.children.length,2);assert.equal(clicked,0);host.children[0].children[1].onclick();assert.equal(clicked,1);
+});

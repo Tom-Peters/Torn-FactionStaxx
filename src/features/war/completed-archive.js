@@ -40,7 +40,7 @@ function renderCompletedWarArchive(parent,auth,fresh,auto=false){
   if(r.orders){for(const o of r.orders){const row=fsHeadingRow(orders,o.orderType+' | '+o.scope);make('span',o.count+' issued | '+o.cancelled+' cancelled',row,'sx-caption');}if(!r.orders.length)make('p','No issued orders recorded.',orders,'sx-caption');}
   else make('p','Order history unavailable.',orders,'sx-caption');
   const members=make('section',null,content,'sx-card fs-archive-members');make('h3','Historical member performance ('+c.rows.length+')',members);
-  const search=fsInputControl(members,'search');search.placeholder='Search member';search.style.width='100%';
+  const search=fsInputControl(members,'search','fs-table-search');search.placeholder='Search member';search.style.width='100%';
   const sort=fsLabeledSelect(members,'Sort historical members');
   for(const [v,l] of [['earned','Traced respect earned'],['conceded','Traced respect conceded'],['energy','Ranked energy'],['efficiency','Respect per 100 E'],['losses','Defeats received'],['failed','Failed attacks'],['name','Name']]){const o=make('option',l,sort);o.value=v;}
   const list=make('div',null,members),rank={earned:p=>p.war.respect,conceded:p=>p.conceded.respect,energy:p=>p.war.energy,efficiency:p=>p.war.efficiency,losses:p=>p.conceded.wins,failed:p=>p.war.losses};
@@ -53,7 +53,7 @@ function renderCompletedWarArchive(parent,auth,fresh,auto=false){
     for(const [label,value] of [['Earned',p.war.respect],['Conceded',p.conceded.respect],['Ranked E',p.war.energy]]){const cell=make('div',null,stats);make('small',label,cell,'sx-caption');make('strong',n(value),cell);}
     const details=make('div',null,t,'sx-grid');for(const [label,value] of [['Wins',p.war.wins],['Failed attacks',p.war.losses],['Defeats received',p.conceded.wins],['Stalemates',p.war.stalemates],['Average FF',p.war.ff],['Respect / 100 E',p.war.efficiency]])tile(details,label,n(value));fsUiMemberLink(t,p.id,p.name,fresh,'Member preview');link('Torn profile','profiles.php?XID='+p.id,t);
    }
-   if(rows.length>limit)button('Show more ('+(rows.length-limit)+')',list,()=>{limit+=20;drawMembers();});
+   fsMoreRows(list,rows.length,limit,()=>{limit+=20;drawMembers();},20);
    if(!rows.length)make('p','No matching observed members.',list,'sx-caption');
   }
   search.oninput=sort.onchange=()=>{limit=20;drawMembers();};drawMembers();

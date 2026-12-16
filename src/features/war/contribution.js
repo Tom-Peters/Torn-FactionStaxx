@@ -113,7 +113,7 @@ function renderWarContribution(parent,all=false,memberScope=false){
    if(all)link('Torn profile','profiles.php?XID='+p.id,card);
    });
   }
-  fsMoreRows(content,rows.length,limit,()=>{limit+=20;draw();});
+  fsMoreRows(content,rows.length,limit,()=>{limit+=20;draw();},20);
   if(!rows.length)make('p','No matching members.',content,'sx-caption');
   note.textContent=(data.method||'Captured attack respect can differ from official war scores. Unknown values are not treated as zero.')+' Hits are successful outgoing attacks; defeats are successful incoming attacks; failed attacks are outgoing losses. Counts are captured evidence only.';
  }

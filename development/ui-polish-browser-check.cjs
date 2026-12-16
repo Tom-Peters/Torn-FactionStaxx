@@ -210,6 +210,18 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.deepEqual(tableStyles[0],{header:'rgb(42, 38, 52)',odd:'rgb(25, 25, 31)',even:'rgb(36, 33, 44)'});
     assert.notDeepEqual(tableStyles[2],tableStyles[0],'Report-specific surface is not restyled');
     assert.notEqual(await visual.locator('#fs-native-table-probe th').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(42, 38, 52)','Native Torn table is outside the scope');
+    await visual.evaluate(()=>{
+     const host=document.createElement('div');host.id='fs-shared-surfaces-probe';host.innerHTML='<section class="sx-card"><div data-fs-ui-heading="true"><strong>Longer evidence section heading that needs room to wrap</strong><button>Action</button></div><div class="sx-card">Nested card</div><div data-fs-table-controls="true"><button aria-pressed="true">Selected filter</button><input class="fs-table-search" type="search"></div><div class="fs-more-rows"><span>Showing 20 of 42</span><button>Show 20 more</button></div></section><section class="sx-card" style="background:rgb(17, 61, 40)">Explicit semantic background</section>';
+     document.querySelector('#factionstaxx-root .sx-panel .fs-feature-body').append(host);
+    });
+    const surfaces=visual.locator('#fs-shared-surfaces-probe'),neutral=surfaces.locator('section').first();
+    assert.equal(await neutral.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(25, 25, 31)');
+    assert.equal(await neutral.locator('.sx-card').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(36, 35, 43)');
+    assert.equal(await neutral.locator('[data-fs-ui-heading] strong').evaluate(n=>getComputedStyle(n).fontSize),'16px');
+    assert.equal(await neutral.locator('[aria-pressed=true]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(50, 39, 68)');
+    assert(await neutral.locator('.fs-table-search').evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert(await neutral.locator('.fs-more-rows button').evaluate(n=>n.getBoundingClientRect().height>=44));
+    assert.equal(await surfaces.locator('section').last().evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(17, 61, 40)');
     const nav=visual.locator('.fs-ui-simple-tools');
     assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<560?2:4);
     assert.equal(await nav.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(50, 39, 68)');

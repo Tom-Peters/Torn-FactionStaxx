@@ -12,3 +12,10 @@ function fsTableHead(table){
 function fsColumnHeader(parent,label,classes){
  const cell=make('th',label,parent,classes);cell.scope='col';return cell;
 }
+
+// Shared visual and accessible table-sort state. The caller retains the comparator and click handler.
+function fsPaintTableSort(header,control,label,active,ascending){
+ control.textContent=label+(active?(ascending?' \u2191':' \u2193'):'');
+ header.setAttribute('aria-sort',active?(ascending?'ascending':'descending'):'none');
+}
+function fsMarkTableControls(group){group.dataset.fsTableControls='true';return group;}

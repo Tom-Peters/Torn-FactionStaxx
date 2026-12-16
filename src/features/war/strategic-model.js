@@ -14,6 +14,5 @@ function warColumnPreset(key){
 }
 function warSortHeader(th,label,key,active,reverse,action){
  th.scope='col';const asc=key==='name'?!reverse:reverse;
- th.setAttribute('aria-sort',key===active?(asc?'ascending':'descending'):'none');
- return button(label+(key===active?(asc?' \u2191':' \u2193'):''),th,action);
+ const control=button(label,th,action);fsPaintTableSort(th,control,label,key===active,asc);return control;
 }

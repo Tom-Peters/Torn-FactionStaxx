@@ -127,7 +127,7 @@ function renderSeasonalSessions(parent,fresh){
  const history=make('details',null,card);history.classList.add('fs-ct-session-history');const historyTitle=make('summary','Session history',history);
  const historyFilter=fsLabeledSelect(history,'Session valuation status');historyFilter.style.cssText='width:100%;min-height:44px';
  for(const [key,label] of [['all','All selected sessions'],['needs-review','Missing value or cost'],['missing-value','Missing estimated loot value'],['missing-cost','Missing session cost'],['complete','Value and cost recorded']]){const option=make('option',label,historyFilter);option.value=key;}
- const entries=make('div',null,history),pager=make('div',null,history);let historyPage=0;
+ const entries=make('div',null,history),pager=make('div',null,history,'fs-table-pager');let historyPage=0;
  const money=n=>(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-GB');
  function bar(host,value,max,colour,label){
   if(value===null)return;
