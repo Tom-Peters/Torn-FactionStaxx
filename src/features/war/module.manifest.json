@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "feature.war",
+  "version": "0.1.0",
+  "appSeries": "0.7",
+  "coreContract": "1.0.0",
+  "stage": "source-only",
+  "loadingMode": "legacy-inline",
+  "capabilities": [],
+  "extensions": [],
+  "sources": [
+    "src/features/war/template-model.js",
+    "src/features/war/preparation-service.js",
+    "src/features/war/medical-readiness.js",
+    "src/features/war/medical-workspace.js",
+    "src/features/war/preparation-workspace.js"
+  ],
+  "required": [],
+  "optional": []
+}

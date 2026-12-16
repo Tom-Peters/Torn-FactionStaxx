@@ -11,3 +11,13 @@ Dashboard and notifications declare their known navigation/workspace dependencie
 ## Embedded runtime inventory (v0.7.123)
 
 The existing build generates validated metadata into the single installer at a dedicated marker pair. Source-sync checks canonical code and generated metadata together before writing. A sixth group, `core.registry`, owns the read-only runtime registry factory. Private to the userscript closure, it exposes immutable snapshot/list/lookup methods, does not register on window, start features, perform requests or allocate timers/listeners. All groups remain source-only and legacy-inline. This is not a complete dependency graph or authority for permissions, loading, activation or disposal. No new user-facing toggles, API permissions, backend changes or dependencies. Runtime lifecycle and adapters require separate validation before activation.
+
+## War preparation source ownership (v0.7.155 candidate)
+
+The `feature.war` manifest adds five canonical regions covering 655 existing
+lines of template/equipment, preparation evidence, medical readiness and
+workspace rendering. These remain inline at their original execution positions
+in the generated installer. See [the module documentation](../../src/features/war/README.md).
+The inventory now contains nine source groups and 68 canonical regions. The
+installer line count is not a measure of the size of editable source modules:
+it must still contain all runtime code for Torn PDA's single-install contract.
