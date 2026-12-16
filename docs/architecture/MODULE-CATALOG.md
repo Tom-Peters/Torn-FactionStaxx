@@ -33,3 +33,13 @@ bundle region markers and code comments used by source/test tooling. Future
 release-size optimization must retain the single installer/update URL and
 verify the actual optimized executable in browser and PDA, not merely the
 readable development source.
+
+## Seasonal and calendar source ownership (v0.7.157 candidate)
+
+The new `feature.events` manifest owns 26 canonical sources (3,989 existing
+lines), including the existing event/calendar model, Christmas Town manual
+helpers, local journals, collections, backup, sharing, routing, and competition
+previews. See [seasonal module documentation](../../src/features/events/README.md).
+The catalog now has ten source groups and 111 canonical regions. Legacy
+Christmas region comments are retained for source fixtures; executable behavior,
+permission fences, official-event timing, gameplay and install path are unchanged.
