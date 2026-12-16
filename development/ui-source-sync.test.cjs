@@ -29,7 +29,7 @@ function fixture(t,body=source,bundle=prefix+start+body+end+suffix){
  JS.forEach((p,i)=>{const file=path.join(ui,p);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,mockJs[i]+'\n');});
  CSS.forEach((p,i)=>{const file=path.join(ui,p);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,mockCss[i]+'\n');});
  fs.writeFileSync(target,bundle);
- return {run:(...args)=>spawnSync(process.execPath,[script,...args],{encoding:'utf8'}),read:()=>fs.readFileSync(target,'utf8'),original:bundle,script,ui};
+ return {run:(...args)=>spawnSync(process.execPath,[script,...args],{encoding:'utf8'}),read:()=>fs.readFileSync(target,'utf8'),original:bundle,script,ui,dir};
 }
 test('exact generated region passes without modifying the bundle',t=>{
  const f=fixture(t);assert.equal(f.run().status,0);assert.equal(f.read(),f.original);
@@ -118,4 +118,23 @@ test('workspace source rejects literal non-ASCII JavaScript and safely serialize
  const install=new Function(result.slice(from,to)+';return fsDsInstallWorkspaceStyles')();
  const fake={getElementById:()=>null,createElement:()=>({}),head:{append(){}}};
  assert.ok(install(fake).textContent.includes(style));
+});
+
+test('explicit UI assembly check and write are isolated from root installer',t=>{
+ const f=fixture(t),alternate=path.join(f.dir,'readable.user.js'),old=prefix+start+'old'+end+suffix;
+ fs.writeFileSync(alternate,old);
+ assert.equal(f.run('--source','readable.user.js').status,1);
+ assert.equal(fs.readFileSync(alternate,'utf8'),old);
+ assert.equal(f.run('--source',alternate,'--write').status,0);
+ assert.equal(fs.readFileSync(alternate,'utf8'),f.original);
+ assert.equal(f.run('--source',alternate).status,0);
+ assert.equal(f.read(),f.original);
+ for(const args of [['--source'],['--write','--write'],['--source',alternate,'--source',alternate],['--other']])assert.equal(f.run(...args).status,1);
+ assert.equal(f.read(),f.original);
+});
+test('requiring UI sync ignores caller source and write arguments',t=>{
+ const f=fixture(t),alternate=path.join(f.dir,'readable.user.js'),old=prefix+start+'old'+end+suffix;
+ fs.writeFileSync(alternate,old);
+ const r=spawnSync(process.execPath,['-e','process.argv.push("--source",'+JSON.stringify(alternate)+',"--write"); require('+JSON.stringify(f.script)+');'],{encoding:'utf8'});
+ assert.equal(r.status,0);assert.equal(fs.readFileSync(alternate,'utf8'),old);assert.equal(f.read(),f.original);
 });
