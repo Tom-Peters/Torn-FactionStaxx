@@ -44,7 +44,7 @@ test('explicit readable source and preview output are independent, with no overw
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('argument parser retains the original default and rejects malformed or duplicate flags',()=>{
- assert.equal(parseArgs([]).sourcePath,path.resolve(__dirname,'../../FactionStaxx.user.js'));
+ assert.equal(parseArgs([]).sourcePath,path.resolve(__dirname,'../FactionStaxx.readable.user.js'));
  assert.equal(parseArgs(['--out','example.preview.user.js']).dest,path.resolve('example.preview.user.js'));
  for(const args of [['--source'],['--source','--out'],['--unknown','source'],['--source','a','--source','b'],['--out','FactionStaxx.user.js']])assert.throws(()=>parseArgs(args));
 });

@@ -18,8 +18,9 @@ function fixture(t,body=source,bundle=prefix+start+body+end+suffix){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fs-ui-sync-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  fs.mkdirSync(path.join(dir,'development'));fs.mkdirSync(path.join(dir,'src','ui'),{recursive:true});
- const script=path.join(dir,'development','sync-ui-design-system.cjs'),target=path.join(dir,'FactionStaxx.user.js');
+ const script=path.join(dir,'development','sync-ui-design-system.cjs'),target=path.join(dir,'development','FactionStaxx.readable.user.js');
  fs.copyFileSync(path.join(__dirname,'sync-ui-design-system.cjs'),script);
+ fs.copyFileSync(path.join(__dirname,'readable-bundle.cjs'),path.join(dir,'development','readable-bundle.cjs'));
  fs.copyFileSync(path.join(__dirname,'ui-workspace-bundle.cjs'),path.join(dir,'development','ui-workspace-bundle.cjs'));
  const ui=path.join(dir,'src','ui');
  fs.mkdirSync(path.join(ui,'theme'));
@@ -29,7 +30,8 @@ function fixture(t,body=source,bundle=prefix+start+body+end+suffix){
  JS.forEach((p,i)=>{const file=path.join(ui,p);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,mockJs[i]+'\n');});
  CSS.forEach((p,i)=>{const file=path.join(ui,p);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,mockCss[i]+'\n');});
  fs.writeFileSync(target,bundle);
- return {run:(...args)=>spawnSync(process.execPath,[script,...args],{encoding:'utf8'}),read:()=>fs.readFileSync(target,'utf8'),original:bundle,script,ui,dir};
+ const rootInstaller=path.join(dir,'FactionStaxx.user.js');fs.writeFileSync(rootInstaller,'// root distribution sentinel\n');
+ return {rootRead:()=>fs.readFileSync(rootInstaller,'utf8'),run:(...args)=>spawnSync(process.execPath,[script,...args],{encoding:'utf8'}),read:()=>fs.readFileSync(target,'utf8'),original:bundle,script,ui,dir};
 }
 test('exact generated region passes without modifying the bundle',t=>{
  const f=fixture(t);assert.equal(f.run().status,0);assert.equal(f.read(),f.original);
@@ -128,7 +130,7 @@ test('explicit UI assembly check and write are isolated from root installer',t=>
  assert.equal(f.run('--source',alternate,'--write').status,0);
  assert.equal(fs.readFileSync(alternate,'utf8'),f.original);
  assert.equal(f.run('--source',alternate).status,0);
- assert.equal(f.read(),f.original);
+ assert.equal(f.read(),f.original);assert.equal(f.rootRead(),'// root distribution sentinel\n');
  for(const args of [['--source'],['--write','--write'],['--source',alternate,'--source',alternate],['--other']])assert.equal(f.run(...args).status,1);
  assert.equal(f.read(),f.original);
 });

@@ -1,4 +1,5 @@
 'use strict';
+const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 const fs=require('node:fs'),path=require('node:path');
 const CORE_CONTRACT='1.0.0'; // Build manifest contract, not the remote CoreStaxx API version.
 function validateCatalog(manifests,sourceFiles,appVersion,coreContract){
@@ -61,7 +62,7 @@ function discover(root){
  }
  walk(path.join(root,'src'));return manifests;
 }
-function catalog(root,regions,bundlePath=path.join(root,'FactionStaxx.user.js')){
+function catalog(root,regions,bundlePath=canonicalReadableBundlePath(root)){
  const bundle=fs.readFileSync(bundlePath,'utf8');
  const metadata=bundle.match(/^\/\/ @version\s+(\d+\.\d+\.\d+)\s*$/m),runtime=bundle.match(/^const fsVersion='(\d+\.\d+\.\d+)';$/m);
  if(!metadata||!runtime||metadata[1]!==runtime[1])throw Error('Module registry: app version markers mismatch');

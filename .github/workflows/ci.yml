@@ -31,7 +31,9 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          cmp -- development/FactionStaxx.readable.user.js FactionStaxx.user.js
           node --check FactionStaxx.user.js
+          node --check development/FactionStaxx.readable.user.js
           node development/sync-ui-design-system.cjs
           node development/sync-feature-sources.cjs
           node --test development/ui-feature-source-sync.test.cjs
