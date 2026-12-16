@@ -58,3 +58,16 @@ The existing War Room is now also owned by 17 additional focused sources:
 All 2,672 lines retain their original execution positions and closure bindings.
 This is source ownership only, not permission, behavior or polling changes.
 The production installer remains self-contained.
+
+## Strategic history source expansion (v0.7.162)
+
+Six additional source regions (589 existing lines), preserving original execution positions and existing evidence, access and request behavior:
+
+- `strategic-model.js`: Strategic war metrics and filtering.
+- `strategic-workspace.js`: Strategic war workspace.
+- `historical-model.js`: Historical war metrics, trend and focus models.
+- `historical-comparison.js`: Historical war comparison report.
+- `completed-archive.js`: Completed war archive.
+- `intelligence.js`: War intelligence workspace.
+
+The installer remains one deterministic compact distribution. No new gameplay, polling, or permissions are introduced.

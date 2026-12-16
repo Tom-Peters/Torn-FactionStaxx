@@ -3,6 +3,12 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Strategic war metrics and filtering","file":"src/features/war/strategic-model.js","begin":"// BEGIN MODULAR STRATEGIC WAR MODEL\n","end":"\n// END MODULAR STRATEGIC WAR MODEL"}),
+ Object.freeze({"name":"Strategic war workspace","file":"src/features/war/strategic-workspace.js","begin":"// BEGIN MODULAR STRATEGIC WAR WORKSPACE\n","end":"\n// END MODULAR STRATEGIC WAR WORKSPACE"}),
+ Object.freeze({"name":"Historical war metrics, trend and focus models","file":"src/features/war/historical-model.js","begin":"// BEGIN MODULAR HISTORICAL WAR MODEL\n","end":"\n// END MODULAR HISTORICAL WAR MODEL"}),
+ Object.freeze({"name":"Historical war comparison report","file":"src/features/war/historical-comparison.js","begin":"// BEGIN MODULAR HISTORICAL WAR COMPARISON\n","end":"\n// END MODULAR HISTORICAL WAR COMPARISON"}),
+ Object.freeze({"name":"Completed war archive","file":"src/features/war/completed-archive.js","begin":"// BEGIN MODULAR COMPLETED WAR ARCHIVE\n","end":"\n// END MODULAR COMPLETED WAR ARCHIVE"}),
+ Object.freeze({"name":"War intelligence workspace","file":"src/features/war/intelligence.js","begin":"// BEGIN MODULAR WAR INTELLIGENCE\n","end":"\n// END MODULAR WAR INTELLIGENCE"}),
  Object.freeze({"name":"Competition formatting and data model","file":"src/features/competitions/model.js","begin":"// BEGIN MODULAR COMPETITION MODEL\n","end":"\n// END MODULAR COMPETITION MODEL"}),
  Object.freeze({"name":"Competition prize, standings and timing presentation","file":"src/features/competitions/presentation.js","begin":"// BEGIN MODULAR COMPETITION PRESENTATION\n","end":"\n// END MODULAR COMPETITION PRESENTATION"}),
  Object.freeze({"name":"Competition home and overview","file":"src/features/competitions/home.js","begin":"// BEGIN MODULAR COMPETITION HOME\n","end":"\n// END MODULAR COMPETITION HOME"}),

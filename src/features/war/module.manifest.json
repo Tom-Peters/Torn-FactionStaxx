@@ -30,7 +30,13 @@
     "src/features/war/contribution.js",
     "src/features/war/target-board.js",
     "src/features/war/preparation-dashboard.js",
-    "src/features/war/workspace.js"
+    "src/features/war/workspace.js",
+    "src/features/war/strategic-model.js",
+    "src/features/war/strategic-workspace.js",
+    "src/features/war/historical-model.js",
+    "src/features/war/historical-comparison.js",
+    "src/features/war/completed-archive.js",
+    "src/features/war/intelligence.js"
   ],
   "required": [],
   "optional": []
