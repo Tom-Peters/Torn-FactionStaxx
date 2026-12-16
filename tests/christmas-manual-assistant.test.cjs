@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const block=src.split('// BEGIN CHRISTMAS MANUAL ASSISTANT\n')[1].split('// END CHRISTMAS MANUAL ASSISTANT')[0];
 const f=new Function(block+'return {fsChestCodes,fsChestSolve,fsChestFeedback,fsChristmasKeyStatus,fsChristmasOverlayAllowed,fsChristmasScratchpad,fsChestReset,fsChestClearDraft,fsChestAttemptSummary}')();
 test('manual chest solver narrows documented unique-digit combinations',()=>{

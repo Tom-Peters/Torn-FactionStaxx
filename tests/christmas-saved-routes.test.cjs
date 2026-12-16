@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const section=name=>src.split('// BEGIN '+name)[1].split('// END '+name)[0];
 const {plans,order}=new Function(section('CHRISTMAS MANUAL COORDINATE GUIDE')+section('CHRISTMAS SAVED MAP ROUTES')+'\nreturn {plans:fsCtRoutePlans,order:fsCtRouteOrder};')();
 const year=2026,entry={map:'Town',axis:'down',targets:'A | 3, 0\nB | 0, 2\nC | 4, 0'};

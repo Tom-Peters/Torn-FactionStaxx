@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'..','FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const start=src.indexOf('function fsObserveTargetReleases('),end=src.indexOf('async function pollWarAdvice(',start);
 const api=new Function(src.slice(start,end)+'return {observe:fsObserveTargetReleases,loss:fsObserveAllocationLoss,interval:fsWarAdviceInterval}')();
 const now=1000000,data={enemyAt:now,allocation:{source:'coordinated',asOf:now,primary:{id:1},backups:[{id:2}]}};

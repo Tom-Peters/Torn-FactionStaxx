@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const skin=src.split('// BEGIN CHRISTMAS MOBILE SKIN')[1].split('// END CHRISTMAS MOBILE SKIN')[0];
 test('Christmas skin is scoped, touch-friendly and constrains inputs and map summaries',()=>{
  assert.match(skin,/min-height:44px/);

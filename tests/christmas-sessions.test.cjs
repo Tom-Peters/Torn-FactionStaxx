@@ -1,6 +1,6 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const src=fs.readFileSync(require.resolve('../FactionStaxx.user.js'),'utf8');
+const test=require('node:test'),assert=require('node:assert/strict');
+const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const block=src.split('// BEGIN CHRISTMAS SESSION ANALYTICS\n')[1].split('// END CHRISTMAS SESSION ANALYTICS')[0];
 const f=new Function(block+'return {fsCtInt,fsCtSession,fsCtSessions,fsCtSummary,fsCtDaily,fsCtDay,fsCtEditSession,fsCtDailyTrend,fsCtJournalFilter,fsCtMapComparison}')();
 const base={id:'a',map:'Map',at:1766188800000,minutes:30,presents:2,chests:1,bucks:3,coupons:2,value:1000,cost:100};
