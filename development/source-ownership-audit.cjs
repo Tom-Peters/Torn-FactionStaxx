@@ -40,7 +40,7 @@ function auditSourceOwnership(source,registry=regions){
   'const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);',
   'function boot(){',
   "if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;",
-  "const worker='https://warstaxx-shared-orders.tom-peters.workers.dev',faction=57819;",
+  "const worker='https://corestaxx.tom-peters.workers.dev',faction=57819;",
   'const showAbsenceApprovals=false;',
   '}',
   "if(document.body&&document.head)boot();else document.addEventListener('DOMContentLoaded',boot,{once:true});",
