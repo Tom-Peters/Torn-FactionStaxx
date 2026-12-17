@@ -61,7 +61,7 @@ test('personal activity groups related details without changing evidence filters
  assert(dispatch.includes("gymDetail.hidden=historyYesterday"));
  assert(dispatch.includes("c.hidden=historyYesterday"));
  assert(dispatch.includes("make('h3','Data & privacy',privacy"));
- assert(dispatch.includes("renderCompetitionHome(output,auth,fresh,{compact:true})"));
+ assert(dispatch.includes("renderCompetitionHome(output,auth,fresh)"));
 });
 test('competition home avoids empty expandable queues while retaining pending and active results',()=>{
  const start=src.indexOf('async function renderCompetitionHome(');assert(start>=0);

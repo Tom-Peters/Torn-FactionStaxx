@@ -1,5 +1,5 @@
-async function renderCompetitionHome(parent,auth,fresh,{compact=false}={}){
- const host=make('section',null,parent,'sx-card fs-member-section fs-competition-home');host.hidden=true;if(compact)host.classList.add('fs-personal-competition');
+async function renderCompetitionHome(parent,auth,fresh){
+ const host=make('section',null,parent,'sx-card fs-member-section fs-competition-home');host.hidden=true;
  try{
   const data=await v3('competition-home','GET',auth);
   if(!fresh()||!host.isConnected||!Array.isArray(data?.competitions))return;
