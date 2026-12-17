@@ -127,11 +127,11 @@ if(!fresh())return;
    const training=make('section',null,output,'fs-personal-detail-group');make('h3','Training & battle stats',training,'fs-personal-group-title');
    const activityDetails=renderActivityDashboard(activity,historyDays,historyYesterday,fresh,gains);
    void renderCompetitionHome(output,auth,fresh);
-   const itemDetail=fsVisualDetails(activityDetails,'Items used');renderOwnItemUsage(itemDetail,historyDays,fresh,historyYesterday);
-   const statsDetail=make('details',null,training,'sx-card fs-member-detail');make('summary','Current battle stats',statsDetail);showStats(statsDetail,me.stats);
-   const gymDetail=make('details',null,training,'sx-card fs-member-detail');make('summary','Gym log breakdown',gymDetail);gymDetail.hidden=historyYesterday;renderLoggedGains(gymDetail,gains);
+   const itemDetail=fsVisualDetails(activityDetails,'Items used');fsDecorateDisclosure(itemDetail,'storage');renderOwnItemUsage(itemDetail,historyDays,fresh,historyYesterday);
+   const statsDetail=make('details',null,training,'sx-card fs-member-detail');make('summary','Current battle stats',statsDetail);fsDecorateDisclosure(statsDetail,'war');showStats(statsDetail,me.stats);
+   const gymDetail=make('details',null,training,'sx-card fs-member-detail');make('summary','Gym log breakdown',gymDetail);fsDecorateDisclosure(gymDetail,'chart');gymDetail.hidden=historyYesterday;renderLoggedGains(gymDetail,gains);
    const c=make('details',null,training,'sx-card');
-   make('summary','Snapshot comparison (net change only)',c);
+   make('summary','Snapshot comparison (net change only)',c);fsDecorateDisclosure(c,'chart');
    make('div','OBSERVED NET CHANGE',c,'sx-caption');
    make('strong',data.gain===null||!Number.isFinite(data.gain)?'Insufficient readings':(data.gain>0?'+':'')+fmt(data.gain),c,'sx-number');
    if(Number.isFinite(data.percent))make('p',(data.percent>0?'+':'')+data.percent.toFixed(2)+'%',c,'sx-caption');
@@ -140,7 +140,7 @@ if(!fresh())return;
    renderGrowth(c,data);c.hidden=historyYesterday;
    const privacy=make('section',null,output,'fs-personal-detail-group');make('h3','Data & privacy',privacy,'fs-personal-group-title');
    const sync=make('details',null,privacy,'sx-card fs-member-detail');
-   make('summary','Data sharing & collection health',sync);
+   make('summary','Data sharing & collection health',sync);fsDecorateDisclosure(sync,'shield');
    const labels={disabled:'Disabled by leadership',permission_disabled:'Your role does not allow collection',not_attempted:'Awaiting first collection',verified:'Verified',key_restricted:'API key does not allow this selection',selection_denied:'Torn denied the API selection',rate_limited:'Torn API rate limited',timeout:'Torn request timed out',request_failed:'Torn or storage request failed',invalid_response:'Unexpected or incomplete API response'};
    const h=me.syncHealth;
    make('p','Battle stats: '+(labels[h?.status]||(!me.collectionEnabled?labels.disabled:me.stats?'Snapshot available':'Awaiting collection diagnostics')),sync,h?.status==='verified'?'sx-good':'sx-caption');
@@ -194,7 +194,8 @@ if(!fresh())return;
    const contribution=make('div',null,output,'sx-card fs-contribution'),contributionLabel=make('div',null,contribution);make('strong','Contribution progress',contributionLabel);const contributionValue={note:make('div','Captured progress, not a ranking',contributionLabel,'sx-caption'),value:make('strong','--',contribution,'fs-member-value')};contributionValue.value.style.color='#38bdf8';
    if(objectivePeriod==='today'&&memberPref('resources')){const liveHost=make('div',null,output);output.insertBefore(liveHost,contribution);renderLiveResources(liveHost,fresh,data.tomorrow);}
    void renderCompetitionHome(output,auth,fresh);
-   const itemsHost=fsVisualDetails(output,'Item-use breakdown');
+   make('h3','Planning & activity',output,'fs-personal-group-title');
+   const itemsHost=fsVisualDetails(output,'Item-use breakdown');fsDecorateDisclosure(itemsHost,'storage');
    function refreshContribution(totals){const p=contributionProgress(data.phase,fields,{...(totals||{}),rankedWins:data.rankedWins},data.targets,data.absent);contributionValue.value.textContent=Number.isFinite(p.score)?p.score+'%':'--';contributionValue.note.textContent=p.reason}
    refreshContribution(null);
    renderOwnItemUsage(itemsHost,1,fresh,objectivePeriod==='yesterday',logs=>{
@@ -204,7 +205,7 @@ if(!fresh())return;
     }
     refreshSummary();refreshContribution(t);if(objectivePeriod==='today'){barObjectives={...data,fields};paintStatusBar();document.dispatchEvent(new CustomEvent('fs:member-evidence'))}
    });
-   if(objectivePeriod==='today'&&memberPref('tomorrow')){const tomorrow=make('details',null,output,'sx-card fs-tomorrow');const plan=data.tomorrow||verified?.war?.tomorrow;make('summary','Tomorrow / '+(plan?phaseName(plan.phase):'Awaiting schedule'),tomorrow);renderTomorrowBrief(tomorrow,plan);output.insertBefore(tomorrow,itemsHost);}
+   if(objectivePeriod==='today'&&memberPref('tomorrow')){const tomorrow=make('details',null,output,'sx-card fs-tomorrow');const plan=data.tomorrow||verified?.war?.tomorrow;make('summary','Tomorrow / '+(plan?phaseName(plan.phase):'Awaiting schedule'),tomorrow);fsDecorateDisclosure(tomorrow,'dashboard');renderTomorrowBrief(tomorrow,plan);output.insertBefore(tomorrow,itemsHost);}
    if(Number.isFinite(data.score))make('p','Faction-verified objective score: '+fmt(data.score)+'%',output,'sx-caption');
   }else if(k==='leaderboard'){
    make('p','Phase: '+phaseName(data.phase)+' \u00b7 '+fmt(data.eligible)+' / '+fmt(data.total)+' eligible',output,'sx-caption');

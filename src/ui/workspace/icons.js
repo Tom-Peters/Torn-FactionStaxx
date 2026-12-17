@@ -8,3 +8,10 @@ function fsStrokeIcon(path,classes,weight){
 function addNavigationIcon(buttonNode,key,label){const path=NAV_ICON_PATHS[key];if(!path)return;buttonNode.replaceChildren();buttonNode.append(fsStrokeIcon(path,'fs-nav-icon','1.7'));make('span',label,buttonNode,'fs-nav-label');}
 const FS_CONTROL_ICON_PATHS={dashboard:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',war:'M3 3l14 14 M3 3v5l5-5 M21 3L7 17 M21 3v5l-5-5 M14 14l6 6 M4 20l6-6 M16 20l4-4 M4 16l4 4',refresh:'M20 7v5h-5 M4 17v-5h5 M5 8a8 8 0 0114-2l1 6 M19 16a8 8 0 01-14 2l-1-6',search:'M10 17a7 7 0 100-14 7 7 0 000 14 M15 15l6 6',empty:'M4 5h16v14H4z M4 12h5l2 3h2l2-3h5',filter:'M4 5h16l-6 7v6l-4 2v-8z',chart:'M4 4v16h16 M8 15l4-5 4 3 4-6',reset:'M4 11a8 8 0 118 9 M4 4v7h7',back:'M19 12H5 M11 6l-6 6 6 6',display:'M3 4h18v12H3z M8 20h8 M12 16v4',account:'M12 11a4 4 0 100-8 4 4 0 000 8 M4 21v-2a8 8 0 0116 0v2',shield:'M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z M9 12l2 2 4-4',bell:'M18 8a6 6 0 00-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 21h4',storage:'M4 5h16v14H4z M4 12h16 M7 8h1 M7 15h1'};
 function fsControlIcon(host,key){const path=FS_CONTROL_ICON_PATHS[key];if(!path)return;host.prepend(fsStrokeIcon(path,'fs-control-icon','1.8'));}
+
+// Preserve native disclosure semantics; return a dedicated label for live count updates.
+function fsDecorateDisclosure(details,key){
+ const summary=details.querySelector(':scope > summary'),label=summary.textContent;
+ summary.replaceChildren();summary.classList.add('fs-disclosure-trigger');fsControlIcon(summary,key);
+ return make('span',label,summary,'fs-disclosure-copy');
+}
