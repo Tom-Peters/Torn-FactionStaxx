@@ -1,6 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {prepareServerAdmittedTraining}=require('./server-admitted-training-candidate.cjs');
+const {prepareTrainingRenewal}=require('./training-renewal-candidate.cjs');
 const {readReadableBundle}=require('./readable-bundle.cjs');
 const source=fs.readFileSync(path.resolve(__dirname,'../src/features/settings/module-pilot-lifecycle.js'),'utf8');
 function fixture(enabled){
@@ -59,7 +60,7 @@ class PilotNode extends EventTarget{
  focus(){this.ownerDocument.activeElement=this;}
  remove(){if(this.parent){this.parent.children=this.parent.children.filter(node=>node!==this);this.parent=null;}}
 }
-function integratedFixture(coordinated=false){
+function integratedFixture(coordinated=false,renewal=false){
  const calls=[],gymCalls=[],now=Date.now(),doc=new EventTarget(),win=new EventTarget(),timers=new Map();
  let timerId=0;const expiryTimers=new Map();doc.activeElement=null;doc.hidden=false;doc.hasFocus=()=>true;
  win.location={href:'https://www.torn.com/gym.php'};
@@ -69,6 +70,7 @@ function integratedFixture(coordinated=false){
  const store=()=>{const entries=new Map();return {getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value),removeItem:key=>entries.delete(key)};};
  let record={userId:'123',version:1,revision:0,values:{'training.gym-summary':true}},hold=null;
  let grant={id:123,permissions:['personal','status_bar'],modulePreferencePilot:{version:1,enabled:true,modules:['training.gym-summary']}},meFailure=null;const meCalls=[];
+ let clock=now,loginHint=true,savedSession=null,loginCalls=0;
  const env={Date,URL,AbortController,performance:{now:()=>Date.now()},setTimeout:(fn,delay)=>{expiryTimers.set(++timerId,{fn,delay});return timerId;},clearTimeout:id=>expiryTimers.delete(id),window:win,document:doc,validId:id=>Number.isSafeInteger(id)&&id>0,
   identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar'],war:{phase:'training'}},
   session:{id:123,token:'a'.repeat(64),expires:now+60000},connectionEpoch:1,consentFor:()=>true,
@@ -91,16 +93,24 @@ function integratedFixture(coordinated=false){
   }
  };
  const requestPreference=env.v3Request;
+ if(renewal){env.Date=class extends Date{static now(){return clock;}};env.performance={now:()=>clock};}
  env.V3='https://fixture.invalid/';
  env.workerHttp=async(url,method,headers,body)=>{
   const route=url.slice(env.V3.length);
+  if(renewal&&route==='session'){loginCalls++;assert.match(headers.Authorization,/^ApiKey /);return {ok:true,data:{id:123,permissions:['personal','status_bar'],token:'a'.repeat(64),expires:clock+1200000,war:{phase:'training'},...(loginHint?{modulePreferencePilotHint:1}:{})}};}
   assert.equal(headers.Authorization,'Bearer '+env.session.token);
   if(route==='me'){meCalls.push(method);return meFailure?{ok:false,status:meFailure,data:{error:'unavailable'}}:{ok:true,data:grant};}
   return {ok:true,data:await requestPreference(route,method,env.session.token,body?JSON.parse(body):null)};
  };
- const runtime=coordinated?sharedSources+'\n'+prepareServerAdmittedTraining(source)+'\n'+realTransport:composedSource;
- const api=vm.runInNewContext(runtime+'\n({sync:fsSyncModulePilotSettings,view:()=>fsModulePilotView,instance:()=>fsModulePilotInstance,paint:fsPaintGymTrains,enabled:fsGymSummaryEnabled,refresh:fsRefreshGymReading,notify:fsNotifySharedGymSummary,coordinatedView:()=>fsModulePilotCoordinatedView,consent:fsModulePilotConsentState,owner:()=>fsModulePilotTransportOwner,transition:fsModulePilotTransportTransition,begin:fsModulePilotTransportBegin,complete:fsModulePilotTransportComplete,request:v3Request,legacyGate:fsModulePilotApprovedPlayer})',env);
- return {api,env,calls,gymCalls,now,barTrainCell,display,gymHost,timers,expiryTimers,meCalls,setGrant:v=>{grant=v;},setMeFailure:v=>{meFailure=v;},holdNext(){let release;hold=new Promise(resolve=>{release=resolve;});return release;}};
+ const candidate=renewal?prepareTrainingRenewal({lifecycle:source,connection:fs.readFileSync(path.resolve(__dirname,'../src/core/connection/session.js'),'utf8')}):null;
+ let api;
+ if(renewal){
+  const noop=()=>{},zero=()=>0,off=()=>false;
+  Object.assign(env,{session:null,verified:null,connecting:false,identityKeyProof:null,sessionCache:'session',resumeCache:'resume',readSession:()=>savedSession,writeSession:(key,value)=>{if(key==='session')savedSession=value;},PDA_KEY:'abcdefghijklmnop',SESSION_POLICY:'fixture',lastSessionAttempt:0,fsTornGuard:noop,gymConsentFor:off,resourceConsentFor:off,activityConsentFor:off,stackingEnergyConsentFor:off,stackingDrugConsentFor:off,setGymWithdrawalPending:noop,gymWithdrawalPending:off,fsTornCooldownUntil:zero,warMode:d=>d?.phase,accessSignature:d=>JSON.stringify(d?.permissions),clearPageCache:noop,fsCacheStorage:{init:async()=>{}},setReliabilityWarning:noop,fsRestoreNavSnapshot:noop,updateBriefingNotice:noop,fsWarDisplayState:noop,fsQueueLiveTacticalRefresh:noop,fsPollNativeMember:noop,fsUiRoute:null,activeFeature:null,warViewNodes:null,clearProfile:noop,renderFeatureAccess:noop,syncProfile:noop,identityNote:{},clearOrders:noop,current:{},note:{},status:{},metrics:{},phaseName:x=>x,updateBar:noop,hideBar:noop,refreshRecommendation:noop,refreshDevelopmentAlerts:noop,drawIdentity:()=>api.sync(),temporaryWorkerError:off,invalidateConnection:()=>{env.session=null;env.verified=null;env.connectionEpoch++;},v3:(route,method='GET',auth=env.session?.token,body=null)=>api.request(route,method,auth,body)});
+ }
+ const runtime=renewal?sharedSources+'\n'+candidate.lifecycle+'\n'+realTransport+'\n'+candidate.connection:coordinated?sharedSources+'\n'+prepareServerAdmittedTraining(source)+'\n'+realTransport:composedSource;
+ api=vm.runInNewContext(runtime+'\n({sync:fsSyncModulePilotSettings,view:()=>fsModulePilotView,instance:()=>fsModulePilotInstance,paint:fsPaintGymTrains,enabled:fsGymSummaryEnabled,refresh:fsRefreshGymReading,notify:fsNotifySharedGymSummary,coordinatedView:()=>fsModulePilotCoordinatedView,consent:fsModulePilotConsentState,owner:()=>fsModulePilotTransportOwner,transition:fsModulePilotTransportTransition,begin:fsModulePilotTransportBegin,complete:fsModulePilotTransportComplete,request:v3Request,legacyGate:fsModulePilotApprovedPlayer'+(renewal?',connect,refreshView:()=>fsModulePilotRefreshView':'')+'})',env);
+ return {api,env,calls,gymCalls,now,barTrainCell,display,gymHost,timers,expiryTimers,meCalls,loginCalls:()=>loginCalls,seedResume:()=>{savedSession={id:123,token:'a'.repeat(64),expires:clock+1200000};},setLoginHint:v=>{loginHint=v;},advance:ms=>{clock+=ms;},setGrant:v=>{grant=v;},setMeFailure:v=>{meFailure=v;},holdNext(){let release;hold=new Promise(resolve=>{release=resolve;});return release;}};
 }
 const settlePilot=()=>new Promise(resolve=>setImmediate(resolve));
 function descendants(node,tag){return [...(node.tag===tag?[node]:[]),...node.children.flatMap(child=>descendants(child,tag))];}
@@ -241,4 +251,45 @@ test('server-admitted candidate: expiry removes the unconsented switch even with
  assert.equal(f.api.coordinatedView(),null);assert.equal(f.api.consent().preferenceConsent,false);
  old.opt.checked=true;old.opt.onchange();
  assert.equal(f.api.consent().preferenceConsent,false);assert.deepEqual(f.calls,[]);assert.equal(f.meCalls.length,1);
+});
+
+test('renewal candidate: actual connect installs verified state before one hinted fresh bearer admission',async()=>{
+ const f=integratedFixture(true,true);
+ await f.api.connect();await settlePilot();
+ assert.equal(f.loginCalls(),1);assert.deepEqual(f.meCalls,['GET']);
+ assert.ok(f.api.coordinatedView());assert.equal(f.api.coordinatedView().opt.checked,false);
+ assert.equal(f.api.legacyGate(),null);assert.equal(f.expiryTimers.size,1);assert.deepEqual(f.calls,[]);
+ const view=f.api.coordinatedView();view.opt.checked=true;view.opt.onchange();await settlePilot();
+ assert.equal(f.expiryTimers.size,2);
+ const renewal=[...f.expiryTimers.entries()].find(([,timer])=>timer.delay===45000);assert.ok(renewal);
+ f.advance(45000);f.expiryTimers.delete(renewal[0]);renewal[1].fn();await settlePilot();
+ assert.deepEqual(f.meCalls,['GET','GET']);assert.ok(f.api.coordinatedView());assert.equal(f.api.consent().preferenceConsent,true);
+ f.env.document.hidden=true;f.env.document.dispatchEvent(new Event('visibilitychange'));assert.equal(f.expiryTimers.size,1);
+ f.api.transition();await f.api.owner().lifecycle.whenSettled();assert.equal(f.expiryTimers.size,0);
+ assert.equal(f.api.coordinatedView(),null);assert.equal(f.api.refreshView(),null);assert.deepEqual(f.calls,[]);
+});
+test('renewal candidate: ordinary login has no extra bearer read, timer, or Settings pilot',async()=>{
+ const f=integratedFixture(true,true);f.setLoginHint(false);
+ await f.api.connect();await settlePilot();
+ assert.equal(f.loginCalls(),1);assert.deepEqual(f.meCalls,[]);assert.equal(f.api.owner(),null);
+ assert.equal(f.api.coordinatedView(),null);assert.equal(f.api.refreshView(),null);assert.equal(f.expiryTimers.size,0);
+});
+test('renewal candidate: unconsented expiry offers owner-only manual recheck, no automatic poll',async()=>{
+ const f=integratedFixture(true,true);await f.api.connect();await settlePilot();
+ const [id,timer]=[...f.expiryTimers.entries()][0];f.advance(60000);f.expiryTimers.delete(id);timer.fn();
+ assert.equal(f.api.coordinatedView(),null);const retry=f.api.refreshView();assert.ok(retry);
+ assert.deepEqual(f.meCalls,['GET']);assert.equal(f.expiryTimers.size,0);
+ await retry.button.onclick();await settlePilot();assert.deepEqual(f.meCalls,['GET','GET']);assert.ok(f.api.coordinatedView());
+ assert.equal(f.api.coordinatedView().opt.checked,false);assert.equal(f.api.refreshView(),null);
+ f.api.transition();await retry.button.onclick();assert.equal(f.meCalls.length,2);
+});
+
+test('renewal candidate: restored session needs a post-verification dispatch, ordinary resume does not',async()=>{
+ const f=integratedFixture(true,true);f.seedResume();
+ await f.api.connect();await settlePilot();
+ assert.equal(f.loginCalls(),0);assert.deepEqual(f.meCalls,['GET','GET']);assert.ok(f.api.coordinatedView());f.api.transition();
+ const ordinary=integratedFixture(true,true);ordinary.seedResume();ordinary.setGrant({id:123,permissions:['personal','status_bar']});
+ await ordinary.api.connect();await settlePilot();
+ assert.equal(ordinary.loginCalls(),0);assert.deepEqual(ordinary.meCalls,['GET']);
+ assert.equal(ordinary.api.coordinatedView(),null);assert.equal(ordinary.api.refreshView(),null);assert.equal(ordinary.expiryTimers.size,0);
 });
