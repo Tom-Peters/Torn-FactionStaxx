@@ -13,13 +13,13 @@ const all=n=>[n,...n.children.flatMap(all)];
 function fixture(factory){
  const host=new N('host'),document={createElement:t=>new N(t)},auth='a'.repeat(64);
  const owner={actorId:123,auth,connectionEpoch:2};let advertised=null,admitted=false,feature=false,developer=false,epoch=0,ticket=null,opens=0,verifications=0;
- const requests=[];
+ const requests=[],accepted=[];
  const make=(tag,text,parent)=>{const n=new N(tag);n.textContent=text??'';parent.append(n);return n;};
  const shell=factory({document,host,make,makeSwitch:(p,opts)=>{const n=make('input',opts.label,p);n.checked=opts.checked;return n;},
   readAdvertised:()=>advertised,readAdmitted:()=>admitted?{...owner,featureConsent:feature,attackDeveloperOptIn:developer,consentEpoch:epoch,admissionEpoch:1}:null,
   account:{open(){opens++;return ticket={};},close(t){if(t===ticket)ticket=null;},snapshot:()=>({available:!!advertised,actorId:123,featureConsent:feature,attackDeveloperOptIn:developer,consentEpoch:epoch}),choose(t,k,v){if(t!==ticket)return false;if(k==='featureConsent')feature=v;else developer=v;epoch++;ticket=null;return true;}},
-  request:async(route,method,token,body,guard)=>{requests.push({route,method,token,body,guard});return {actorId:123,version:1,revision:0,values:{}};},verifyAccess:async()=>{verifications++;return false;},openCombatSettings(){}});
- return {shell,host,requests,opens:()=>opens,verifications:()=>verifications,advertise:()=>advertised=owner,admit:()=>admitted=true,revoke:()=>{advertised=null;admitted=false;},choice:(label)=>all(host).find(n=>n.textContent===label),load:()=>all(host).find(n=>n.textContent==='Load / reload preferences')};
+  request:async(route,method,token,body,guard)=>{requests.push({route,method,token,body,guard});return {actorId:123,version:1,revision:0,values:{}};},verifyAccess:async()=>{verifications++;return false;},onVerifiedRecord:(record,at,scope)=>accepted.push({record,at,scope}),openCombatSettings(){}});
+ return {shell,host,requests,accepted,opens:()=>opens,verifications:()=>verifications,advertise:()=>advertised=owner,admit:()=>admitted=true,revoke:()=>{advertised=null;admitted=false;},choice:(label)=>all(host).find(n=>n.textContent===label),load:()=>all(host).find(n=>n.textContent==='Load / reload preferences')};
 }
 for(const [name,factory] of [['source',createAttackSettingsShell],['generated',vm.runInNewContext(renderAttackRuntime(read)+'\nfsCreateAttackAssistantFactories().createAttackSettingsShell',{})]]){
  test(name+' settings advertisement is not admission and manual requests are fenced',async()=>{
@@ -65,4 +65,14 @@ test('actual Combat Settings shell checks exact server advertisement and indepen
  scope={isCurrent:()=>true};assert.equal(api.admitted().admissionEpoch,2);
  ctx.identityBox.dataset.fsSettingsCategory='account';assert.equal(api.advertised(),null);assert.equal(api.admitted(),null);
  ctx.identityBox.dataset.fsSettingsCategory='combat';state.verified.permissions.pop();assert.equal(api.advertised(),null);
+});
+
+test('verified preference response is handed off only while the original Settings scope remains current',async()=>{
+ const x=fixture(createAttackSettingsShell);x.advertise();x.shell.refresh();
+ for(const label of ['Allow Attack Assistant data access','Join developer pilot']){const control=x.choice(label);control.checked=true;control.events.change({isTrusted:true});}
+ x.admit();x.shell.refresh();x.load().events.click({isTrusted:true});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(x.accepted.length,1);assert.equal(x.accepted[0].record.actorId,123);assert.equal(x.accepted[0].record.revision,0);assert.equal(x.requests.length,1);
+ x.load().events.click({isTrusted:true});x.revoke();x.shell.refresh();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(x.accepted.length,1);assert.equal(x.host.children.length,0);
 });

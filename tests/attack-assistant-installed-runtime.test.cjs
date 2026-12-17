@@ -24,6 +24,9 @@ test('installed runtime owner is inert until grant; admitted native handoff stay
  f.advance(1000);const output=owner.readNativeProjection();assert.equal(output.energy.value,120);assert.equal(output.energy.at,f.now()-1000);assert.equal(output.scope.at,200000000);
  assert.equal(owner.acceptPreferences({actorId:123,version:1,revision:1,values:{enabled:true}},f.now()),true);
  assert.equal(owner.diagnosticSnapshot().sources.preferences.status,'ready');
+ assert.equal(owner.acceptPreferences({actorId:123,version:1,revision:0,values:{}},f.now()),false);
+ assert.equal(owner.acceptPreferences({actorId:123,version:1,revision:1,values:{enabled:false}},f.now()),false);
+ assert.equal(owner.acceptPreferences({actorId:456,version:1,revision:2,values:{}},f.now()),false);
  assert.equal(await f.api.tick(),false);assert.equal(f.requests(),0);assert.equal(f.mounts(),0);
  f.api.transition();assert.equal(f.api.owner(),null);assert.equal(owner.readNativeProjection(),null);assert.equal(owner.diagnosticSnapshot(),null);
  await f.api.transport().whenSettled();
