@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const paths=['development/attack-assistant/pilot-admission.cjs','development/attack-assistant/transport-lifecycle.cjs'];
+const paths=['development/attack-assistant/pilot-admission.cjs','development/attack-assistant/transport-lifecycle.cjs','development/attack-assistant/account-consent.cjs','development/attack-assistant/shell-account.cjs'];
 function renderAttackTransport(read){
  const aliases=new Map([['development/module-resource-scope.cjs','shared']]),parts=[];
  for(const file of paths){
@@ -16,11 +16,20 @@ function renderAttackTransport(read){
   if(/\brequire\s*\(|\bmodule\.exports\b|\bexports\./.test(body))throw Error('Unsupported transport source');
   const alias='part'+parts.length;aliases.set(file,alias);parts.push(' const '+alias+'=(()=>{\n'+body+' })();\n');
  }
- const result='// Generated Attack Assistant transport lifecycle; no automatic activation.\nfunction fsCreateAttackTransportLifecycle(dependencies){\n const shared=fsCreateSharedModuleFactories();\n'+parts.join('')+
- ' return part1.createAttackTransportLifecycle(dependencies);\n}\n'+
+ const result='// Generated Attack Assistant transport lifecycle; no automatic activation.\nfunction fsCreateAttackTransportFactories(){\n const shared=fsCreateSharedModuleFactories();\n'+parts.join('')+
+ ' return {createTransport:part1.createAttackTransportLifecycle,createAccount:part3.createAttackShellAccount};\n}\n'+
+ 'function fsCreateAttackTransportLifecycle(dependencies){return fsCreateAttackTransportFactories().createTransport(dependencies);}\n'+
+ 'let fsAttackAccountOwner=null;\n'+
+ "function fsAttackReadAccountAuthority(){return {identity,verified,session,connectionEpoch,connectionConsent:!!identity?.id&&!connecting&&!document.hidden&&consentFor(identity.id)};}\n"+
+ "function fsAttackEnsureAccountOwner(){try{if(!fsAttackAccountOwner)fsAttackAccountOwner=fsCreateAttackTransportFactories().createAccount({readAuthority:fsAttackReadAccountAuthority,onInvalidate:()=>fsAttackTransportOwner()?.transition(),window,document,storage:localStorage});return fsAttackAccountOwner;}catch{return null;}}\n"+
+ "function fsAttackOpenAccountSettings(){return fsAttackEnsureAccountOwner()?.openSettings()??null;}\n"+
+ "function fsAttackAccountSnapshot(){return fsAttackAccountOwner?.snapshot()??{available:false,actorId:null,featureConsent:false,attackDeveloperOptIn:false,consentEpoch:0};}\n"+
+ "function fsAttackSetAccountChoice(ticket,choice,value){return fsAttackAccountOwner?.setChoice(ticket,choice,value)===true;}\n"+
+ "function fsAttackCloseAccountSettings(ticket){fsAttackAccountOwner?.closeSettings(ticket);}\n"+
+ "function fsAttackReadAdmissionState(){return fsAttackAccountOwner?.readState()??{connectionConsent:false,featureConsent:false,attackDeveloperOptIn:false,consentEpoch:0};}\n"+
  'function fsAttackTransportOwner(){return null;}\n'+
  'function fsAttackTransportDispatch(route,method,auth,send){const owner=fsAttackTransportOwner();return owner?owner.dispatch(route,method,auth,send):send();}\n'+
- 'function fsAttackTransportTransition(){const owner=fsAttackTransportOwner();if(owner)owner.transition();}\n';
+ 'function fsAttackTransportTransition(){fsAttackAccountOwner?.transition();const owner=fsAttackTransportOwner();if(owner)owner.transition();}\n';
  if(/[^\x00-\x7f]/.test(result))throw Error('Non-ASCII transport source');
  new vm.Script(result);return result;
 }
