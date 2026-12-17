@@ -33,6 +33,12 @@ function fsAttackAdmittedSettings(){
   return {...a,featureConsent:s.featureConsent,attackDeveloperOptIn:s.attackDeveloperOptIn,consentEpoch:s.consentEpoch,admissionEpoch:fsAttackSettingsAdmissionEpoch};
  }catch{return null;}
 }
+async function fsAttackVerifyPilotAccess(){
+ const a=fsAttackAdvertisedSettings(),c=fsAttackAccountSnapshot();
+ if(!a||!c.available||c.actorId!==a.actorId||!c.featureConsent||!c.attackDeveloperOptIn)return false;
+ const current=()=>{const b=fsAttackAdvertisedSettings(),s=fsAttackAccountSnapshot();return !!b&&b.actorId===a.actorId&&b.auth===a.auth&&b.connectionEpoch===a.connectionEpoch&&s.available&&s.actorId===a.actorId&&s.featureConsent&&s.attackDeveloperOptIn&&s.consentEpoch===c.consentEpoch;};
+ try{if(!current())return false;await v3Request('me','GET',a.auth,null,current);return current()&&fsAttackTransportOwner()?.approvedPlayer()===a.actorId;}catch{return false;}
+}
 function fsAttackDropCombatSettings(){fsAttackCombatView?.drop();}
 function fsAttackSyncCombatSettings(){
  if(!fsAttackAdvertisedSettings()){fsAttackCombatView?.dispose();fsAttackCombatView=null;return;}
@@ -40,7 +46,7 @@ function fsAttackSyncCombatSettings(){
   if(!fsAttackCombatView)fsAttackCombatView=fsCreateAttackAssistantFactories().createAttackSettingsShell({
    document,host:fsCombatSettings,make,makeSwitch:fsDsSwitch,readAdvertised:fsAttackAdvertisedSettings,readAdmitted:fsAttackAdmittedSettings,
    account:{open:fsAttackOpenAccountSettings,close:fsAttackCloseAccountSettings,snapshot:fsAttackAccountSnapshot,choose:fsAttackSetAccountChoice},
-   request:v3Request,openCombatSettings:()=>fsSettingsSelect('combat'),readDiagnostics:()=>fsAttackRuntimeOwner()?.diagnosticSnapshot()??null
+   request:v3Request,verifyAccess:fsAttackVerifyPilotAccess,openCombatSettings:()=>fsSettingsSelect('combat'),readDiagnostics:()=>fsAttackRuntimeOwner()?.diagnosticSnapshot()??null
   });
   fsAttackCombatView.refresh();
  }catch{fsAttackCombatView?.dispose();fsAttackCombatView=null;}

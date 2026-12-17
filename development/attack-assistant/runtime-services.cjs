@@ -26,7 +26,8 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
   const warScoped=route==='attack-war-policy'||route==='attack-discovery'||route.startsWith('attack-contribution');
   if(warScoped&&(!s.warId||!fresh(s.warAt,s.now,600000)))throw denied();
   if(route==='attack-contribution?scope=all'&&!['stats_all','reports'].every(p=>s.permissions.split(',').includes(p)))throw denied();
-  const result=await request(route,method,auth,body);
+  const stillAuthorized=()=>{const t=current();return !!t&&same(s,t)&&s.epoch===t.epoch&&t.foreground&&(!warScoped||s.warId===t.warId&&s.warGeneration===t.warGeneration&&fresh(t.warAt,t.now,600000));};
+  const result=await request(route,method,auth,body,stillAuthorized);
   const after=current();if(!after||!same(s,after)||s.epoch!==after.epoch||!after.foreground||warScoped&&(s.warId!==after.warId||s.warGeneration!==after.warGeneration||!fresh(after.warAt,after.now,600000)))throw denied();
   return result;
  }

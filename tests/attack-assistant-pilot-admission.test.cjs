@@ -19,3 +19,5 @@ test('wall or elapsed expiry blocks runtime without adding a timer',()=>{for(con
 test('consent generation or token replacement invalidates previous grant',()=>{for(const k of ['connectionEpoch','consentEpoch']){const f=fixture();f.grant();f.state[k]++;assert.equal(f.gate.approvedPlayer(),null)}const f=fixture();f.grant();f.state.session.token='b'.repeat(64);assert.equal(f.runtime.current(),null)});
 test('explicit retirement prevents stale response restoring authority',()=>{const f=fixture();const t=f.begin();f.gate.transition();assert.equal(f.gate.completeDispatch(t,f.me),false);assert.equal(f.runtime.current(),null)});
 test('cleanup failure blocks new grant until explicit cleanup retry',()=>{const f=fixture();f.grant();f.cleanup(false);f.gate.transition();assert.equal(f.begin(),null);f.cleanup(true);assert.equal(f.gate.retryCleanup(),true);assert.equal(f.grant(),true)});
+
+test('fresh me permission envelope must match the existing verified member authority',()=>{const f=fixture();f.me.permissions=[...f.me.permissions,'reports'];assert.equal(f.grant(),false);assert.equal(f.gate.approvedPlayer(),null);});

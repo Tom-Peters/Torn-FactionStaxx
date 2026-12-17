@@ -5,7 +5,7 @@ function createAttackPilotAdmission({readState,now=Date.now,elapsedNow=()=>perfo
  if([readState,now,elapsedNow,onRetire].some(f=>typeof f!=='function')||!Number.isSafeInteger(maxAge)||maxAge<=0||maxAge>60000)throw TypeError('Invalid attack admission dependencies');
  let evidence=null,pending=null,last=null,closed=false,failed=false;
  const required=['personal','status_bar','war'];
- const permitted=v=>Array.isArray(v)&&required.every(p=>v.includes(p));
+ const permitted=v=>Array.isArray(v)&&v.every(p=>typeof p==='string')&&required.every(p=>v.includes(p));
  const same=(a,b)=>!!a&&!!b&&['id','token','connectionEpoch','consentEpoch','permissions'].every(k=>a[k]===b[k]);
  function retire(reason){
   const old=evidence;evidence=null;pending=null;last=null;
@@ -33,7 +33,7 @@ function createAttackPilotAdmission({readState,now=Date.now,elapsedNow=()=>perfo
   const c=observe();if(!c||!pending||pending.ticket!==ticket)return false;
   const request=pending;pending=null;
   const g=me?.attackAssistantPilot;
-  if(me?.id!==c.owner.id||!permitted(me.permissions)||g?.version!==1||g.enabled!==true||g.audience!=='developer'||g.playerId!==c.owner.id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return false;
+  if(me?.id!==c.owner.id||!permitted(me.permissions)||[...me.permissions].sort().join(',')!==c.owner.permissions||g?.version!==1||g.enabled!==true||g.audience!=='developer'||g.playerId!==c.owner.id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return false;
   evidence={wall:request.wall,elapsed:request.elapsed,owner:{...c.owner,expires:Math.min(c.owner.expires,request.owner.expires)}};
   return true;
  }
