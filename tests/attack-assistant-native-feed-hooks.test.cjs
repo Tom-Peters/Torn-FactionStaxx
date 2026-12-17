@@ -112,3 +112,22 @@ test('FF ownership hooks execute for one original basic dispatch, never joined, 
  const other=run('https://api.torn.com/v2/user/bars');await new Promise(setImmediate);finish();await other;assert.equal(calls.length,2);
  now+=20000;fail=true;const failed=run(basic);await new Promise(setImmediate);finish();await assert.rejects(failed,/offline/);assert.equal(calls.filter(x=>x[0]==='confirm').length,1);
 });
+
+test('war advice callback runs only for the original dispatched Worker read',async()=>{
+ const source=read('src/core/api/worker-reads.js'),i=source.indexOf('async function v3(');
+ assert.ok(i>=0);let finish,fetches=0,captures=0,now=2000000000000,ttl=0;
+ const factory=new Function('dashboardReads','inFlightReads','fsDashboardReadScope','fsWorkerReadKey','fsDashboardReadTTL','fsDashboardReadMatches','v3Request','Date','featureCacheRevision',source.slice(i)+'\nreturn v3;');
+ const cache=new Map(),pending=new Map(),v3=factory(cache,pending,()=> 'scope',r=>r,()=>ttl,()=>true,()=>{fetches++;return new Promise(resolve=>{finish=resolve;});},{now:()=>now},1);
+ const observe=()=>captures++;
+ const first=v3('war-advice','GET','fixture',null,observe),joined=v3('war-advice','GET','fixture',null,observe);
+ assert.equal(fetches,1);assert.equal(captures,1);finish({order:'hold'});await first;await joined;
+ ttl=10000;const third=v3('war-advice','GET','fixture',null,observe);assert.equal(fetches,2);finish({order:'hold'});await third;
+ await v3('war-advice','GET','fixture',null,observe);assert.equal(fetches,2);assert.equal(captures,2);
+});
+test('advice and tactical decision hooks preserve existing read and render boundaries',()=>{
+ const advice=read('src/features/war/advice-refresh.js'),render=read('src/features/combat/native-render.js');
+ const a=advice.indexOf("const data=await v3('war-advice'"),c=advice.indexOf('if(adviceContext()!==key)return;',a),r=advice.indexOf("fsAttackRecordNativeEvidence('advice'",c);
+ assert.ok(a>=0&&c>a&&r>c);assert.match(advice,/reference:personalWarAdvice/);
+ const ticket=render.indexOf('const attackDecisionTicket='),clock=render.indexOf('const now=Date.now();',ticket),decision=render.indexOf('fsLocalWarDecision=personalRows.size?',clock),publish=render.indexOf("fsAttackRecordNativeEvidence('decision'",decision);
+ assert.ok(ticket>=0&&clock>ticket&&decision>clock&&publish>decision);
+});

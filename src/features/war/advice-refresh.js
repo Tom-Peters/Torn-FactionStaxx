@@ -34,10 +34,12 @@ async function pollWarAdvice(force=false){
  warAdviceAt=now;warAdvicePending=key;if(fsReleaseRefresh.key===key)fsReleaseRefresh.due=0;
  const auth=session.token,warId=verified.war.warId;
  try{
-  const data=await v3('war-advice','GET',auth);
+  let ticket=null,requestedAt=null;
+  const data=await v3('war-advice','GET',auth,null,()=>{ticket=typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;requestedAt=Date.now();});
   if(adviceContext()!==key)return;
   if(data?.phase?.warId!==warId||!['attack','hold','turtle','travel','unknown'].includes(data.order)||!Array.isArray(data.targets)||!Array.isArray(data.upcoming))throw Error('Invalid war advice');
   personalWarAdvice={...data,receivedAt:Date.now()};
+  if(ticket&&typeof fsAttackRecordNativeEvidence==='function')fsAttackRecordNativeEvidence('advice',ticket,{at:requestedAt,body:data,opponentId:verified.war.opponentId,reference:personalWarAdvice});
  }catch(e){if(adviceContext()===key)personalWarAdvice=null;}
  finally{if(warAdvicePending===key)warAdvicePending=null;if(adviceContext()===key)fsQueueLiveTacticalRefresh();}
 }

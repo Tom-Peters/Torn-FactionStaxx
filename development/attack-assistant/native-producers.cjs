@@ -83,6 +83,30 @@ function createNativeProducerAdapters({current}={}){
   }
   return {...m,warId:scope.warId,opponentId,source:'verified-personal-reservations',ownerId:scope.actorId,rows:rows.filter(([target])=>!duplicates.has(target))};
  }
- return Object.freeze({capture,energy,apiChain,personalHistory,roster,reservations});
+ // Explicit current authenticated advice, not a display timestamp. Only
+ // bounded fields used by the existing decision/queue adapter are retained.
+ function advice(scope,{at,body,opponentId}={}){
+  const m=admit(scope,at);
+  if(!m||!id(scope.warId)||!id(opponentId)||body?.phase?.warId!==scope.warId||body.phase.opponentId!==opponentId||Object.hasOwn(body.phase,'mode')&&body.phase.mode!=='war'||!['attack','hold','travel','turtle','unknown'].includes(body.order)||!Array.isArray(body.targets)||body.targets.length>250||!Array.isArray(body.upcoming)||body.upcoming.length>250)return null;
+  const targets=body.targets.filter(t=>id(t?.id)&&t.id!==scope.actorId).map(t=>({id:t.id}));
+  if(new Set(targets.map(t=>t.id)).size!==targets.length)return null;
+  const plan=body.allocation;
+  let allocation=null;
+  if(plan!=null){
+   if(!['coordinated','personal'].includes(plan.source)||!Number.isSafeInteger(plan.asOf)||plan.asOf<=0||plan.asOf>capture().now||!Array.isArray(plan.backups)||plan.backups.length>250)return null;
+   allocation={source:plan.source,asOf:plan.asOf,primary:id(plan.primary?.id)?{id:plan.primary.id}:null,backups:plan.backups.filter(t=>id(t?.id)).map(t=>({id:t.id}))};
+  }
+  const enemyAt=Number.isSafeInteger(body.enemyAt)&&body.enemyAt>0&&body.enemyAt<=capture().now?body.enemyAt:null;
+  return {...m,warId:scope.warId,opponentId,data:{receivedAt:at,order:body.order==='attack'&&enemyAt===null?'unknown':body.order,enemyAt,targets,allocation}};
+ }
+ function decision(scope,{at,value,personalRows}={}){
+  const m=admit(scope,at);
+  if(!m||!id(scope.warId)||value?.at!==at||!Array.isArray(value.eligibleIds)||!Array.isArray(value.queueIds)||value.eligibleIds.length>250||value.queueIds.length>250||!(personalRows instanceof Map)||personalRows.size>250)return null;
+  const ids=xs=>[...new Set(xs.filter(v=>id(v)&&v!==scope.actorId))];
+  const rows=[];
+  for(const [target,r] of personalRows)if(id(target)&&target!==scope.actorId&&r?.status==='ready'&&r.match?.recommended===true&&r.reservation?.blocked===false)rows.push([target,{status:'ready',match:{recommended:true},reservation:{blocked:false}}]);
+  return {...m,warId:scope.warId,pageToken:scope.pageToken,value:{at,eligibleIds:ids(value.eligibleIds),queueIds:ids(value.queueIds)},personalRows:rows};
+ }
+ return Object.freeze({capture,energy,apiChain,personalHistory,roster,reservations,advice,decision});
 }
 module.exports={createNativeProducerAdapters};

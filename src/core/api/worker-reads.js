@@ -34,13 +34,14 @@ function fsDashboardReadMatches(route,result){
  if(!route.startsWith('war-'))return true;
  return result?.phase?.warId===verified?.war?.warId&&result?.phase?.opponentId===verified?.war?.opponentId;
 }
-async function v3(route,method='GET',auth=session?.token,body=null){
+async function v3(route,method='GET',auth=session?.token,body=null,onDispatch=null){
  if(method!=='GET'){const purge=route!=='session'||Boolean(verified);clearPageCache(purge);try{return await v3Request(route,method,auth,body)}finally{clearPageCache(purge)}}
  const scope=fsDashboardReadScope(auth,route),key=JSON.stringify([auth,fsWorkerReadKey(route),scope]),ttl=fsDashboardReadTTL(route),now=Date.now(),entry=dashboardReads.get(key);
  if(ttl&&scope&&entry?.scope===scope&&now>=entry.at&&now-entry.at<ttl&&Math.floor(now/86400000)===Math.floor(entry.at/86400000)){if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','cached');return JSON.parse(entry.body);}
  if(inFlightReads.has(key)){if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','shared');return JSON.parse(JSON.stringify(await inFlightReads.get(key)));}
  if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','dispatched');
- const revision=featureCacheRevision,request=v3Request(route,method,auth,body);
+ const revision=featureCacheRevision;if(typeof onDispatch==='function')try{onDispatch();}catch{}
+ const request=v3Request(route,method,auth,body);
  inFlightReads.set(key,request);
  try{const result=await request;if(ttl&&scope&&revision===featureCacheRevision&&scope===fsDashboardReadScope(auth,route)&&fsDashboardReadMatches(route,result)){try{const encoded=JSON.stringify(result);if(encoded.length<=300000){dashboardReads.set(key,{scope,at:now,body:encoded});while(dashboardReads.size>20)dashboardReads.delete(dashboardReads.keys().next().value);}}catch{}}return result;}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('CoreStaxx','failed');throw e;}finally{if(inFlightReads.get(key)===request)inFlightReads.delete(key)}
 }

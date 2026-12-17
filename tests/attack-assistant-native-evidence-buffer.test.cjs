@@ -164,3 +164,44 @@ test('dispatch ordering is independent per evidence kind and is reset on authori
  assert.equal(energy(b.capture(),s.now,75),true);
  assert.equal(b.snapshot().energy.value.current,75);
 });
+
+test('advice and local decision are coupled to exact current references, never redraw timestamps or raw credentials',()=>{
+ const {s,b}=fixture(),at=s.now,reference={receivedAt:at+200};
+ const body={phase:{warId:5,opponentId:9},order:'attack',enemyAt:at-1000,targets:[{id:2,secret:'private'}],upcoming:[],allocation:{source:'personal',asOf:at-1000,primary:{id:2},backups:[]}};
+ assert.equal(b.record('advice',b.capture(),{at,body,opponentId:9,reference}),true);
+ s.now+=200;const decision={at:s.now,advice:reference,eligibleIds:[2,3],queueIds:[2]};
+ const rows=new Map([[2,{status:'ready',match:{recommended:true},reservation:{blocked:false}}],[3,{status:'ready',match:{recommended:true},reservation:{blocked:null}}]]);
+ assert.equal(b.record('decision',b.capture(),{at:s.now,value:decision,personalRows:rows}),true);
+ const snapshot=b.snapshot(reference,decision);
+ assert.equal(snapshot.advice.at,at);assert.equal(snapshot.advice.data.receivedAt,at);assert.equal(snapshot.decision.value.advice,snapshot.advice.data);
+ assert.deepEqual([...snapshot.decision.personalRows.keys()],[2]);assert.equal(JSON.stringify(snapshot).includes('private'),false);
+ snapshot.advice.data.targets[0].id=999;assert.equal(b.snapshot(reference,decision).advice.data.targets[0].id,2);
+ assert.equal(b.snapshot({...reference},decision).advice,undefined);assert.equal(b.snapshot(reference,{...decision}).decision,undefined);
+ s.now+=10;assert.equal(b.record('decision',b.capture(),{at:s.now,value:{...decision,at:s.now,advice:{...reference}},personalRows:rows}),false);
+ const old=b.capture();s.pageToken='p2';assert.equal(b.record('advice',old,{at:s.now,body,opponentId:9,reference}),false);assert.equal(b.snapshot(reference,decision).advice,undefined);
+});
+test('new advice replaces old decision; malformed and foreign data cannot claim authority',()=>{
+ const {s,b}=fixture(),at=s.now,body={phase:{warId:5,opponentId:9},order:'hold',targets:[],upcoming:[]},ref={};
+ const capture=()=>b.capture();
+ for(const bad of [{...body,phase:{warId:6,opponentId:9}},{...body,phase:{warId:5,opponentId:8}},{...body,phase:{warId:5,opponentId:9,mode:'peace'}},{...body,order:'fake'},{...body,targets:[{id:2},{id:2}]}])assert.equal(b.record('advice',capture(),{at,body:bad,opponentId:9,reference:ref}),false);
+ assert.equal(b.record('advice',capture(),{at,body,opponentId:9,reference:ref}),true);
+ const decision={at,advice:ref,eligibleIds:[],queueIds:[]};
+ assert.equal(b.record('decision',capture(),{at,value:decision,personalRows:new Map()}),true);
+ s.now++;const next={};
+ assert.equal(b.record('advice',capture(),{at:s.now,body,opponentId:9,reference:next}),true);
+ assert.equal(b.snapshot(ref,decision).advice,undefined);assert.equal(b.snapshot(next,decision).decision,undefined);
+});
+test('runtime read excludes raw advice and decisions and binds captured evidence to the active opponent',()=>{
+ const {createNativeEvidenceInput}=require('../development/attack-assistant/native-evidence-buffer.cjs');
+ const {s}=fixture(),at=s.now;let reference=null,decision=null,opponentId=9;
+ const input=createNativeEvidenceInput({runtime:{current:()=>s},isAdmitted:()=>true,readInput:()=>({adviceReference:reference,decisionReference:decision,sourceScope:{factionId:8},verified:{war:{opponentId}},sources:{advice:{fake:true},decision:{fake:true}}})});
+ assert.equal(input.read(s).sources.advice,undefined);assert.equal(input.read(s).sources.decision,undefined);
+ reference={};const body={phase:{warId:5,opponentId:9},order:'hold',targets:[],upcoming:[]};
+ assert.equal(input.record('advice',input.capture(),{at,body,opponentId:9,reference}),true);
+ decision={at,advice:reference,eligibleIds:[],queueIds:[]};
+ assert.equal(input.record('decision',input.capture(),{at,value:decision,personalRows:new Map()}),true);
+ const result=input.read(s);assert.equal(result.sources.advice.data.order,'hold');assert.equal(result.sources.decision.value.advice,result.sources.advice.data);
+ assert.equal(result.adviceReference,undefined);assert.equal(result.decisionReference,undefined);
+ opponentId=10;assert.equal(input.read(s).sources.advice,undefined);assert.equal(input.read(s).sources.decision,undefined);
+ opponentId=9;reference=null;assert.equal(input.read(s).sources.advice,undefined);assert.equal(input.read(s).sources.decision,undefined);
+});

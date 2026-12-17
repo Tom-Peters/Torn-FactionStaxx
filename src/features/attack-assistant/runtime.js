@@ -902,7 +902,31 @@ function createNativeProducerAdapters({current}={}){
   }
   return {...m,warId:scope.warId,opponentId,source:'verified-personal-reservations',ownerId:scope.actorId,rows:rows.filter(([target])=>!duplicates.has(target))};
  }
- return Object.freeze({capture,energy,apiChain,personalHistory,roster,reservations});
+ // Explicit current authenticated advice, not a display timestamp. Only
+ // bounded fields used by the existing decision/queue adapter are retained.
+ function advice(scope,{at,body,opponentId}={}){
+  const m=admit(scope,at);
+  if(!m||!id(scope.warId)||!id(opponentId)||body?.phase?.warId!==scope.warId||body.phase.opponentId!==opponentId||Object.hasOwn(body.phase,'mode')&&body.phase.mode!=='war'||!['attack','hold','travel','turtle','unknown'].includes(body.order)||!Array.isArray(body.targets)||body.targets.length>250||!Array.isArray(body.upcoming)||body.upcoming.length>250)return null;
+  const targets=body.targets.filter(t=>id(t?.id)&&t.id!==scope.actorId).map(t=>({id:t.id}));
+  if(new Set(targets.map(t=>t.id)).size!==targets.length)return null;
+  const plan=body.allocation;
+  let allocation=null;
+  if(plan!=null){
+   if(!['coordinated','personal'].includes(plan.source)||!Number.isSafeInteger(plan.asOf)||plan.asOf<=0||plan.asOf>capture().now||!Array.isArray(plan.backups)||plan.backups.length>250)return null;
+   allocation={source:plan.source,asOf:plan.asOf,primary:id(plan.primary?.id)?{id:plan.primary.id}:null,backups:plan.backups.filter(t=>id(t?.id)).map(t=>({id:t.id}))};
+  }
+  const enemyAt=Number.isSafeInteger(body.enemyAt)&&body.enemyAt>0&&body.enemyAt<=capture().now?body.enemyAt:null;
+  return {...m,warId:scope.warId,opponentId,data:{receivedAt:at,order:body.order==='attack'&&enemyAt===null?'unknown':body.order,enemyAt,targets,allocation}};
+ }
+ function decision(scope,{at,value,personalRows}={}){
+  const m=admit(scope,at);
+  if(!m||!id(scope.warId)||value?.at!==at||!Array.isArray(value.eligibleIds)||!Array.isArray(value.queueIds)||value.eligibleIds.length>250||value.queueIds.length>250||!(personalRows instanceof Map)||personalRows.size>250)return null;
+  const ids=xs=>[...new Set(xs.filter(v=>id(v)&&v!==scope.actorId))];
+  const rows=[];
+  for(const [target,r] of personalRows)if(id(target)&&target!==scope.actorId&&r?.status==='ready'&&r.match?.recommended===true&&r.reservation?.blocked===false)rows.push([target,{status:'ready',match:{recommended:true},reservation:{blocked:false}}]);
+  return {...m,warId:scope.warId,pageToken:scope.pageToken,value:{at,eligibleIds:ids(value.eligibleIds),queueIds:ids(value.queueIds)},personalRows:rows};
+ }
+ return Object.freeze({capture,energy,apiChain,personalHistory,roster,reservations,advice,decision});
 }
 return {createNativeProducerAdapters};
  })();
@@ -1405,9 +1429,9 @@ const {createNativeProducerAdapters}=part15;
 function createNativeEvidenceBuffer({current}={}){
  if(typeof current!=='function')throw TypeError('Native evidence scope required');
  const producer=createNativeProducerAdapters({current});
- let active=null,issued=new WeakMap(),records=Object.create(null),settled=Object.create(null),sequence=0,closed=false;
+ let active=null,issued=new WeakMap(),records=Object.create(null),settled=Object.create(null),sequence=0,closed=false,adviceReference=null,decisionReference=null;
  const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.epoch===b.epoch&&a.pageToken===b.pageToken&&a.auth===b.auth&&a.warId===b.warId;
- function clear(){active=null;issued=new WeakMap();records=Object.create(null);settled=Object.create(null);sequence=0;}
+ function clear(){active=null;issued=new WeakMap();records=Object.create(null);settled=Object.create(null);sequence=0;adviceReference=null;decisionReference=null;}
  function scope(){
   if(closed)return null;
   let next=null;try{next=producer.capture();}catch{}
@@ -1419,10 +1443,11 @@ function createNativeEvidenceBuffer({current}={}){
   const s=scope();if(!s)return null;
   const ticket=Object.freeze({});issued.set(ticket,{...s,sequence:++sequence});return ticket;
  }
- const methods={energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster',reservations:'reservations'};
+ const methods={energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster',reservations:'reservations',advice:'advice',decision:'decision'};
  function record(kind,ticket,input){
   const s=scope(),original=issued.get(ticket);
   if(!s||!same(s,original)||!Object.hasOwn(methods,kind))return false;
+  if(kind==='advice'&&(!input?.reference||typeof input.reference!=='object')||kind==='decision'&&(!adviceReference||input?.value?.advice!==adviceReference))return false;
   let value;try{value=producer[methods[kind]](original,input);}catch{return false;}
   if(!value||!same(s,scope()))return false;
   const prior=records[kind];
@@ -1439,15 +1464,20 @@ function createNativeEvidenceBuffer({current}={}){
    records[kind]={...value,rows:[]};return true;
   }
   settled[kind]=original.sequence;
+  if(kind==='advice'){adviceReference=input.reference;decisionReference=null;delete records.decision;}
+  if(kind==='decision')decisionReference=input.value;
   records[kind]=value;return true;
  }
- function snapshot(){
+ function snapshot(reference,decision){
   const s=scope();if(!s)return {};
   // Producer output is normalized plain data. Never return credentials,
   // capture tickets, mutable internal references or render timestamps.
   const out=JSON.parse(JSON.stringify(records));
   for(const kind of ['roster','friendly'])if(out[kind])out[kind].rows=new Map(out[kind].rows);
   if(out.reservations)out.reservations.rows=new Map(out.reservations.rows.filter(([,r])=>r.validUntil===null||r.validUntil>s.now).map(([id,r])=>[id,{blocked:r.blocked,at:r.at}]));
+  if(!reference||reference!==adviceReference){delete out.advice;delete out.decision;}
+  else if(decision!==decisionReference)delete out.decision;
+  else if(out.decision&&out.advice){out.decision.value.advice=out.advice.data;out.decision.personalRows=new Map(out.decision.personalRows);}
   return out;
  }
  return Object.freeze({capture,record,snapshot,transition:clear,close(){closed=true;clear();}});
@@ -1463,13 +1493,15 @@ function createNativeEvidenceInput({runtime,isAdmitted,readInput}={}){
  function read(s){
   if(!same(s,current())){buffer.snapshot();return null;}
   const raw=readInput(s);
-  const evidence=buffer.snapshot();
+  const evidence=buffer.snapshot(raw?.adviceReference,raw?.decisionReference);
   if(!raw||!same(s,current()))return null;
-  const {energy,chain,history,friendly,...other}=raw.sources||{};
+  const {energy,chain,history,friendly,advice,decision,...other}=raw.sources||{};
   const {roster,ff,policy,reservations,...remaining}=raw.opponentEvidence||{};
-  const {roster:capturedRoster,friendly:capturedFriendly,reservations:capturedReservations,...personal}=evidence;
+  const {roster:capturedRoster,friendly:capturedFriendly,reservations:capturedReservations,advice:capturedAdvice,decision:capturedDecision,...personal}=evidence;
   const own=raw.sourceScope?.factionId,opponent=raw.verified?.war?.opponentId;
-  return {...raw,sources:{...other,...personal,friendly:capturedFriendly?.factionId===own?capturedFriendly:undefined},opponentEvidence:{...remaining,ff,policy,reservations:capturedReservations?.opponentId===opponent?capturedReservations:undefined,roster:capturedRoster?.factionId===opponent?capturedRoster:undefined}};
+  const {adviceReference,decisionReference,...safe}=raw;
+  const currentAdvice=capturedAdvice?.opponentId===opponent?capturedAdvice:undefined;
+  return {...safe,sources:{...other,...personal,advice:currentAdvice,decision:currentAdvice?capturedDecision:undefined,friendly:capturedFriendly?.factionId===own?capturedFriendly:undefined},opponentEvidence:{...remaining,ff,policy,reservations:capturedReservations?.opponentId===opponent?capturedReservations:undefined,roster:capturedRoster?.factionId===opponent?capturedRoster:undefined}};
  }
  return Object.freeze({read,capture:buffer.capture,record:buffer.record,transition:buffer.transition,close:buffer.close});
 }
