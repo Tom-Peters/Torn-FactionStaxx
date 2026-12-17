@@ -3,9 +3,9 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {readReadableBundle}=require('../development/readable-bundle.cjs');
 const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
 test('official chain handoff uses original timestamp and never display-time fallback',()=>{
- const source=read('src/features/attack-assistant/owner.js').replace('function fsAttackRuntimeOwner(){return null;}','function fsAttackRuntimeOwner(){return fixtureOwner;}');
+ const source=read('src/features/attack-assistant/owner.js');
  const calls=[],ticket={},value={count:50,timeout:60,cooldown:0},now=2000000000000;
- const record=vm.runInNewContext(source+'\nfsAttackRecordOfficialChain',{fixtureOwner:{recordNativeEvidence(...args){calls.push(args);return true}}});
+ const record=vm.runInNewContext(source+'\nfsAttackRuntimeInstance=fixtureOwner;\nfsAttackRecordOfficialChain',{fsAttackTransportOwner:()=>({approvedPlayer:()=>1}),fixtureOwner:{recordNativeEvidence(...args){calls.push(args);return true}}});
  assert.equal(record(ticket,{timestamp:now-1000},value,now),true);
  assert.equal(calls[0][0],'chain');assert.equal(calls[0][1],ticket);assert.equal(calls[0][2].at,now-1000);assert.equal(calls[0][2].value,value);
  assert.equal(record(ticket,{timestamp:(now-2000)/1000},value,now),true);
@@ -23,9 +23,9 @@ test('chain lane captures before the existing combined request and records after
 });
 
 test('personal history uses conservative dispatch time and original provider timestamp if present',()=>{
- const source=read('src/features/attack-assistant/owner.js').replace('function fsAttackRuntimeOwner(){return null;}','function fsAttackRuntimeOwner(){return fixtureOwner;}');
+ const source=read('src/features/attack-assistant/owner.js');
  const calls=[],ticket={},now=2000000000000,start=now-1000,body={attacks:[]};
- const record=vm.runInNewContext(source+'\nfsAttackRecordPersonalHistory',{fixtureOwner:{recordNativeEvidence(...args){calls.push(args);return true}}});
+ const record=vm.runInNewContext(source+'\nfsAttackRuntimeInstance=fixtureOwner;\nfsAttackRecordPersonalHistory',{fsAttackTransportOwner:()=>({approvedPlayer:()=>1}),fixtureOwner:{recordNativeEvidence(...args){calls.push(args);return true}}});
  assert.equal(record(ticket,body,start,now),true);assert.equal(calls[0][0],'history');assert.equal(calls[0][2].at,start);assert.equal(calls[0][2].body,body);
  assert.equal(record(ticket,{attacks:[],timestamp:(now-2000)/1000},start,now),true);assert.equal(calls[1][2].at,now-2000);
  assert.equal(record(ticket,{attacks:[],timestamp:now},start,now),true);assert.equal(calls[2][2].at,start);
@@ -80,8 +80,8 @@ test('real official telemetry poll captures both roster tickets before combined 
  const {createNativeEvidenceBuffer}=require('../development/attack-assistant/native-evidence-buffer.cjs');
  const buffer=createNativeEvidenceBuffer({current:()=>scope}),tickets=new WeakMap();
  const record=(kind,ticket,data)=>{calls.push([kind,tickets.get(ticket),data.at]);return buffer.record(kind,ticket,data);};
- const ownerSource=read('src/features/attack-assistant/owner.js').replace('function fsAttackRuntimeOwner(){return null;}','function fsAttackRuntimeOwner(){return fixtureOwner;}');
- const recordChain=vm.runInNewContext(ownerSource+'\nfsAttackRecordOfficialChain',{fixtureOwner:{recordNativeEvidence:record}});
+ const ownerSource=read('src/features/attack-assistant/owner.js');
+ const recordChain=vm.runInNewContext(ownerSource+'\nfsAttackRuntimeInstance=fixtureOwner;\nfsAttackRecordOfficialChain',{fsAttackTransportOwner:()=>({approvedPlayer:()=>1}),fixtureOwner:{recordNativeEvidence:record}});
  const w={warId:5,opponentId:9},roster={timestamp:providerAt,members:[{id:2}]},chain={timestamp:providerAt,chain:{current:5}},map=new Map([[2,{status:'ready'}]]);
  const item=()=>({at:0,retryAt:0,pendingDue:0});
  const c={fsResetLiveContext:()=>context,fsLiveContext:()=>context,document:{hidden:false},barHost:{hidden:false},fsCombatPref:()=>true,verified:{war:w},Date:{now:()=>now},location:{pathname:'/factions.php',hash:'#/war'},fsLiveVisible:false,faction:1,session:{token:'fixture'},fsLiveReads:{roster:item(),friendly:item(),score:item(),chain:item()},fsLiveInFlight:new Map(),fsNavHydrated:{},fsWarRosterInterval:()=>15000,fsLiveLaneInterval:(kind,item,visible,time,interval)=>interval,

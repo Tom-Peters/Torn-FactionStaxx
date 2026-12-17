@@ -10,8 +10,8 @@ test('disabled owner does not construct shared factories or callbacks',async()=>
  assert.equal(api.owner(),null);assert.equal(await api.tick(),false);assert.equal(api.refresh(),false);
 });
 test('enabled fixture dispatches existing callbacks without a second timer',async()=>{
- const source=renderAttackOwner(read).replace('function fsAttackRuntimeOwner(){return null;}','function fsAttackRuntimeOwner(){return fixtureOwner;}');
- let ticks=0,refreshes=0;const api=vm.runInNewContext(source+'\n({tick:fsAttackRuntimeShellTick,refresh:fsAttackRuntimeNativeRefresh})',{fixtureOwner:{tick:async()=>{ticks++;return true},nativeRefresh:()=>{refreshes++;return true}}});
+ const source=renderAttackOwner(read);
+ let ticks=0,refreshes=0;const api=vm.runInNewContext(source+'\nfsAttackRuntimeInstance=fixtureOwner;\n({tick:fsAttackRuntimeShellTick,refresh:fsAttackRuntimeNativeRefresh})',{fsAttackTransportOwner:()=>({approvedPlayer:()=>1}),fixtureOwner:{tick:async()=>{ticks++;return true},nativeRefresh:()=>{refreshes++;return true}}});
  assert.equal(await api.tick(),true);assert.equal(api.refresh(),true);assert.equal(ticks,1);assert.equal(refreshes,1);
 });
 
