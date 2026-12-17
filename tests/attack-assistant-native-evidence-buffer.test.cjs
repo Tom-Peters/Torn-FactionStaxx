@@ -230,3 +230,25 @@ test('policy malformed duplicate, foreign actor/faction, stale, unknown or legac
  s.now=at+20000;const stale={asOf:s.now,phase:{mode:'war',warId:5,opponentId:9},order:'attack',enemyAt,targets:[{id:2}],upcoming:[],attackTargetPolicy:policy};
  assert.equal(b.record('advice',b.capture(),{at:s.now,body:stale,opponentId:9,reference}),true);assert.equal(b.snapshot(reference).advice.targetPolicy,null);
 });
+
+test('combat evidence is withdrawn on uncertainty, conflicting time or scope change',()=>{
+ const {s,b}=fixture(),base={source:'explicit-native-combat-state',actorId:1,pageToken:'p1'};
+ const record=(state,ticket=b.capture())=>b.record('combat',ticket,{...base,at:s.now,state,marker:'native-'+state+'-confirmed',...(state==='active'?{targetId:2}:{})});
+ assert.equal(record('idle'),true);assert.equal(b.snapshot().combat.state,'idle');
+ assert.equal(record('active'),true);assert.equal(b.snapshot().combat.verified,false);
+ record('idle');assert.equal(b.snapshot().combat.verified,false);
+ s.now++;const old=b.capture();assert.equal(record('active'),true);assert.equal(b.snapshot().combat.state,'active');
+ s.now++;assert.equal(record('unknown'),true);assert.equal(b.snapshot().combat.verified,false);
+ assert.equal(record('active',old),false);
+ s.pageToken='p2';assert.deepEqual(b.snapshot(),{});
+});
+test('raw combat is not a bypass for captured evidence',()=>{
+ const {createNativeEvidenceInput}=require('../development/attack-assistant/native-evidence-buffer.cjs');
+ const {s}=fixture(),raw={actorId:1,epoch:'1',pageToken:'p1',combatEvidence:{combat:{actorId:1,epoch:'1',verified:true,state:'idle',at:s.now,pageToken:'p1',source:'explicit-native-combat-state'}}};
+ const input=createNativeEvidenceInput({runtime:{current:()=>s},isAdmitted:()=>true,readInput:()=>raw});
+ assert.equal(input.read(s).combatEvidence.combat,undefined);
+ assert.equal(input.record('combat',input.capture(),{at:s.now,source:'explicit-native-combat-state',actorId:1,pageToken:'p1',state:'idle',marker:'native-idle-confirmed'}),true);
+ assert.equal(input.read(s).combatEvidence.combat.state,'idle');
+ s.now++;assert.equal(input.record('combat',input.capture(),{at:s.now,source:'explicit-native-combat-state',actorId:1,pageToken:'p1',state:'unknown'}),true);
+ assert.equal(input.read(s).combatEvidence.combat,undefined);
+});

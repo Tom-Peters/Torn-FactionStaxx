@@ -119,6 +119,19 @@ function createNativeProducerAdapters({current}={}){
   for(const [target,r] of personalRows)if(id(target)&&target!==scope.actorId&&r?.status==='ready'&&r.match?.recommended===true&&r.reservation?.blocked===false)rows.push([target,{status:'ready',match:{recommended:true},reservation:{blocked:false}}]);
   return {...m,warId:scope.warId,pageToken:scope.pageToken,value:{at,eligibleIds:ids(value.eligibleIds),queueIds:ids(value.queueIds)},personalRows:rows};
  }
- return Object.freeze({capture,energy,apiChain,personalHistory,roster,reservations,advice,decision});
+ // A future verified native reader must capture before examining the focused
+ // page. No URL, history, timer or click can establish this evidence.
+ function combat(scope,{at,source,actorId,pageToken,state,targetId,marker}={}){
+  const m=admit(scope,at);
+  if(!m||!Number.isSafeInteger(at)||source!=='explicit-native-combat-state'||actorId!==scope.actorId||pageToken!==scope.pageToken)return null;
+  const unknown={...m,verified:false,pageToken,source,state:'unknown'};
+  if(state==='unknown')return unknown;
+  // State markers describe an explicit native observation contract; the
+  // installed caller must not supply a marker without verified native proof.
+  const markers={idle:'native-idle-confirmed',active:'native-active-confirmed',finished:'native-finished-confirmed'};
+  if(!Object.hasOwn(markers,state)||marker!==markers[state]||state==='idle'&&targetId!=null||state!=='idle'&&(!id(targetId)||targetId===actorId))return unknown;
+  return {...m,pageToken,source,state,...(state==='idle'?{}:{targetId})};
+ }
+ return Object.freeze({capture,energy,apiChain,personalHistory,roster,reservations,advice,decision,combat});
 }
 module.exports={createNativeProducerAdapters};

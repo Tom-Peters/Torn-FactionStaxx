@@ -60,6 +60,11 @@ function attackDiagnosticRows(scope,diagnostics,sync){
  const sharing=receipt?.shareReceipts===true?'Enabled':receipt?.shareReceipts===false?'Disabled':'Unknown';
  const count=receipt?.shareReceipts===true&&Number.isSafeInteger(receipt.pendingReceipts)&&receipt.pendingReceipts>=0&&receipt.pendingReceipts<=100?String(receipt.pendingReceipts):'Unknown';
  rows.push({label:'Receipt sharing',value:sharing},{label:'Pending receipts',value:count});
+ const native=matches(diagnostics)?diagnostics.native:null;
+ const combat={idle:'Idle verified',active:'Active fight verified',finished:'Finished fight verified'};
+ rows.push({label:'Live combat state',value:Object.hasOwn(combat,native?.combat)?combat[native.combat]:'Unknown'},
+  {label:'Current war advice',value:native?.warAdvice==='verified'?'Verified':'Unknown'},
+  {label:'Current target evidence',value:native?.targetEvidence==='verified'?'Verified':'Unknown'});
  return rows;
 }
 // Optional wiring for an admitted settings owner and existing receipt services.
