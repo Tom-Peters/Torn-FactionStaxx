@@ -41,3 +41,11 @@ async function fixtures(factory,check){
  ];for(const [n,f] of cases)await check(n,f);
 }
 test('attack runtime services',async t=>{await fixtures(createAttackRuntimeServices,async(n,f)=>{await t.test(n,async()=>assert.equal(await f(),true));});});
+test('runtime request guard rechecks authority at original dispatch and rejects late responses',async()=>{
+ let allowed=true,dispatchGuard,resolve;
+ const token='a'.repeat(64),now=200000000;
+ const state={pilotEnabled:true,pilotPlayerId:1,identity:{id:1,member:true},verified:{id:1,permissions:['personal','status_bar','war']},session:{id:1,token,expires:now+600000},connectionConsent:true,featureConsent:true,connectionEpoch:1,consentEpoch:1,foreground:true,pageToken:'p1'};
+ const service=createAttackRuntimeServices({readState:()=>({...state,featureConsent:allowed}),clock:()=>now,policy:{record:r=>r},request:(_r,_m,_a,_b,guard)=>{dispatchGuard=guard;return new Promise(r=>resolve=r);}});
+ const pending=service.request('attack-preferences','GET',token,null);assert.equal(dispatchGuard(),true);
+ allowed=false;assert.equal(dispatchGuard(),false);resolve({});await assert.rejects(pending,e=>e.status===403);
+});
