@@ -1,0 +1,31 @@
+'use strict';
+// Isolated candidate, no DOM, navigation, storage or network.
+function topBarModel(input,buildPlan){
+ const modes=['war','chain','mug','overseas','retaliation','manual'];
+ const {now,actor,preferences,war,limits,fight,targets,skips=[]}=input||{};
+ const preferred=preferences?.preferredMode;
+ const fresh=(at,age)=>Number.isFinite(now)&&Number.isFinite(at)&&Number.isFinite(age)&&age>0&&at<=now&&now-at<=age;
+ const make=(state,extra={})=>({state,mode:null,preferredMode:preferred||null,count:0,ff:null,targetId:null,canOpen:false,icon:'swords',...extra});
+ if(!actor||!Number.isSafeInteger(actor.id)||actor.id<=0||actor.authorized!==true||!fresh(actor.authorizationAt,limits?.authorizationMs))return make('locked');
+ if(preferences?.enabled!==true||preferences?.showTopBar!==true)return make('hidden');
+ if(!modes.includes(preferred)||!fresh(war?.at,limits?.orderMs)||typeof war.active!=='boolean')return make('checking');
+ const mode=war.active?'war':preferred;
+ if(war.active&&war.order!=='attack')return make('hold',{mode});
+ // War hold cannot be bypassed by a priority retaliation.
+ const isSkipped=(t,m)=>Array.isArray(skips)&&skips.some(s=>s?.actorId===actor.id&&s.mode===m&&s.targetId===t?.id&&Number.isFinite(s.until)&&s.until>now);
+ const plan=m=>buildPlan({now,actor,preferences,war,limits,mode:m,targets:Array.isArray(targets?.[m])?targets[m].filter(t=>!isSkipped(t,m)):undefined});
+ const normal=plan(mode);
+ const retal=mode==='retaliation'?normal:plan('retaliation');
+ const selected=retal.state==='prepared'?retal:normal;
+ const first=selected.queue?.[0],priority=selected.mode==='retaliation'&&!!first;
+ const fightSafe=fight?.actorId===actor.id&&fresh(fight.at,limits?.fightMs)&&['idle','finished'].includes(fight.state);
+ const view=make(!fightSafe?(fight?.actorId===actor.id&&fight.state==='active'?'fighting':'checking'):first?'ready':selected.state,{mode,queueMode:selected.mode,count:selected.queue?.length||0,ff:first?.ff??null,targetId:first?.id??null,icon:priority?'hospital':'swords',finishHint:priority?'Hospitalise manually':null,canOpen:!!first&&fightSafe,canSkip:!!first,reason:selected.reason||null});
+ return view;
+}
+function skipRecommendation(input,view,durationMs){
+ const {now,actor,skips=[]}=input||{};
+ if(!view?.canSkip||!Number.isSafeInteger(view.targetId)||view.targetId<=0||!Number.isSafeInteger(actor?.id)||actor.id<=0||!Number.isFinite(now)||!Number.isFinite(durationMs)||durationMs<=0||durationMs>86400000||!Number.isFinite(now+durationMs))return Array.isArray(skips)?skips.slice():[];
+ const existing=(Array.isArray(skips)?skips:[]).filter(s=>s?.actorId===actor.id&&Number.isFinite(s.until)&&s.until>now&&!(s.mode===view.queueMode&&s.targetId===view.targetId));
+ return [...existing.slice(-49),{actorId:actor.id,mode:view.queueMode,targetId:view.targetId,until:now+durationMs}];
+}
+module.exports={topBarModel,skipRecommendation};
