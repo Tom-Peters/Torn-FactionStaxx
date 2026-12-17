@@ -10,7 +10,10 @@ function setup(){
  const window=target(),document=target(),localStorage={},state={identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar','war']},session:{id:123,token:'a'.repeat(64),expires:Date.now()+100000},connectionEpoch:1,connecting:false};
  let allowed=true,factories=0;
  const context={...state,window,document,localStorage,consentFor:()=>allowed,fsCreateSharedModuleFactories:()=>{factories++;return {};}};
- const api=vm.runInNewContext(renderAttackTransport(read)+'\n({open:fsAttackOpenAccountSettings,choose:fsAttackSetAccountChoice,snapshot:fsAttackAccountSnapshot,read:fsAttackReadAdmissionState,close:fsAttackCloseAccountSettings,transition:fsAttackTransportTransition,owner:fsAttackTransportOwner,dispatch:fsAttackTransportDispatch})',context);
+ const source=read('src/features/settings/module-pilot-lifecycle.js'),start=source.indexOf('function fsModulePilotTransportTransition(){'),end=source.indexOf('function fsModulePilotGymForeground()',start);
+ assert.ok(start>=0&&end>start);
+ Object.assign(context,{fsModulePilotClearCoordinatedConsent(){},fsModulePilotTransportOwner:null});
+ const api=vm.runInNewContext(renderAttackTransport(read)+'\n'+source.slice(start,end)+'\n({sharedTransition:fsModulePilotTransportTransition,open:fsAttackOpenAccountSettings,choose:fsAttackSetAccountChoice,snapshot:fsAttackAccountSnapshot,read:fsAttackReadAdmissionState,close:fsAttackCloseAccountSettings,transition:fsAttackTransportTransition,owner:fsAttackTransportOwner,dispatch:fsAttackTransportDispatch})',context);
  return {api,window,document,localStorage,context,factories:()=>factories,allow:v=>allowed=v};
 }
 function optIn(api){
@@ -51,6 +54,6 @@ test('failed listener registration leaves consent closed and removes partial reg
  assert.equal(api.open(),null);assert.equal(window.handlers.size,0);revoked(api);
 });
 test('shared account transition invalidates choices synchronously including restored authority',()=>{
- const {api}=setup();optIn(api);const stale=api.open();api.transition();revoked(api);
+ const {api}=setup();optIn(api);const stale=api.open();api.sharedTransition();revoked(api);
  assert.equal(api.choose(stale,'featureConsent',true),false);
 });
