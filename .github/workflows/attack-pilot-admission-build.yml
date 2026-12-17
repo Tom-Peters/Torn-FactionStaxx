@@ -1,0 +1,44 @@
+name: Isolated Attack pilot admission assembly
+on:
+  push:
+    branches: ['release/v0.7.207-attack-pilot-admission']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('development/FactionStaxx.readable.user.js')
+          s=p.read_text()
+          assert s.count('0.7.206') == 3
+          p.write_text(s.replace('0.7.206','0.7.207'))
+          PY
+          node development/sync-feature-sources.cjs --write-attack
+          node development/sync-feature-sources.cjs --write
+          node development/sync-feature-sources.cjs
+          node development/sync-ui-design-system.cjs
+          npm ci --prefix development/compact-installer --ignore-scripts --no-audit --no-fund
+          node development/compact-installer/release-compact.cjs --write
+          node development/compact-installer/release-compact.cjs
+          node --test tests/attack-assistant-installed-admission.test.cjs tests/attack-assistant-shell-account.test.cjs tests/attack-assistant-settings-shell.test.cjs tests/attack-assistant-transport-lifecycle.test.cjs tests/attack-assistant-runtime-services.test.cjs tests/attack-assistant-pilot-admission.test.cjs tests/attack-assistant-installed-dormant.test.cjs
+          node --test development/ui-feature-source-sync.test.cjs | awk '/^not ok |^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)/ {print}'
+          mkdir -p build-output
+          cp development/FactionStaxx.readable.user.js FactionStaxx.user.js build-output/
+          git rev-parse HEAD > build-output/checkout-commit.txt
+          (cd build-output && sha256sum FactionStaxx.readable.user.js FactionStaxx.user.js checkout-commit.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: attack-pilot-admission-build
+          path: build-output/
+          if-no-files-found: error

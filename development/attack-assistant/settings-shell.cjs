@@ -4,8 +4,8 @@
 const {createAttackPreferencePolicy}=require('./preferences.cjs');
 const {createAttackSettingsSession,mountAttackSettingsEntry}=require('./settings-entry.cjs');
 const {mountAttackSettings}=require('./settings-renderer.cjs');
-function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,readDiagnostics=()=>null}={}){
- if(!document||!host||[make,makeSwitch,readAdvertised,readAdmitted,request,openCombatSettings,readDiagnostics,account?.open,account?.close,account?.snapshot,account?.choose].some(f=>typeof f!=='function'))throw TypeError('Attack Settings dependencies required');
+function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,verifyAccess=()=>Promise.resolve(false),readDiagnostics=()=>null}={}){
+ if(!document||!host||[make,makeSwitch,readAdvertised,readAdmitted,request,openCombatSettings,verifyAccess,readDiagnostics,account?.open,account?.close,account?.snapshot,account?.choose].some(f=>typeof f!=='function'))throw TypeError('Attack Settings dependencies required');
  let view=null,closed=false;
  const policy=createAttackPreferencePolicy();
  const valid=s=>s&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.auth==='string'&&/^[a-f0-9]{64}$/.test(s.auth)&&Number.isSafeInteger(s.connectionEpoch)&&s.connectionEpoch>=0;
@@ -28,7 +28,8 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
   if(!same(advertised(),p.owner)||!s.available||s.actorId!==p.owner.actorId){drop();return;}
   p.feature.checked=s.featureConsent===true;p.developer.checked=s.attackDeveloperOptIn===true;
   const admitted=scope(p);
-  p.status.textContent=admitted?'Verified pilot access. Load preferences to make changes.':p.feature.checked&&p.developer.checked?'Waiting for verified pilot access. Preferences are unavailable until admission.':'Both optional choices are required before pilot admission.';
+  p.verify.hidden=!!admitted;p.verify.disabled=p.verifying||!p.feature.checked||!p.developer.checked;
+  p.status.textContent=admitted?'Verified pilot access. Load preferences to make changes.':p.feature.checked&&p.developer.checked?(p.verifyFailed?'Pilot access could not be verified. Try again.':p.verifying?'Verifying pilot access...':'Verify pilot access to load preferences.'):'Both optional choices are required before pilot admission.';
   p.entry?.refresh();
  }
  function refresh(){
@@ -44,9 +45,11 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
    p.feature=makeSwitch(controls,{label:'Allow Attack Assistant data access',hint:'Optional, for this verified session only.',checked:s.featureConsent===true});
    p.developer=makeSwitch(controls,{label:'Join developer pilot',hint:'Opt in to testing. Server approval is still required.',checked:s.attackDeveloperOptIn===true});
    p.status=make('p','',root,'sx-caption');p.status.setAttribute('role','status');
+   p.verify=make('button','Verify pilot access',root,'sx-primary');p.verify.type='button';p.verifying=false;p.verifyFailed=false;
+   p.verify.addEventListener('click',async event=>{if(event.isTrusted!==true||view!==p||p.verifying||p.verify.hidden||p.verify.disabled||!same(advertised(),p.owner))return;p.verifying=true;p.verifyFailed=false;paint(p);try{p.verifyFailed=await verifyAccess()!==true;}catch{p.verifyFailed=true;}finally{p.verifying=false;if(view===p)paint(p);}});
    const edit=(key,control)=>event=>{
     if(event.isTrusted!==true||view!==p||!same(advertised(),p.owner)){if(view===p)paint(p);return;}
-    const applied=account.choose(p.ticket,key,control.checked===true);
+    p.verifyFailed=false;const applied=account.choose(p.ticket,key,control.checked===true);
     if(view!==p){refresh();return;}
     if(applied){account.close(p.ticket);p.ticket=account.open();if(!p.ticket){drop();return;}}
     paint(p);

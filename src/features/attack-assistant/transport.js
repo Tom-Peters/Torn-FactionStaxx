@@ -9,7 +9,7 @@ function createAttackPilotAdmission({readState,now=Date.now,elapsedNow=()=>perfo
  if([readState,now,elapsedNow,onRetire].some(f=>typeof f!=='function')||!Number.isSafeInteger(maxAge)||maxAge<=0||maxAge>60000)throw TypeError('Invalid attack admission dependencies');
  let evidence=null,pending=null,last=null,closed=false,failed=false;
  const required=['personal','status_bar','war'];
- const permitted=v=>Array.isArray(v)&&required.every(p=>v.includes(p));
+ const permitted=v=>Array.isArray(v)&&v.every(p=>typeof p==='string')&&required.every(p=>v.includes(p));
  const same=(a,b)=>!!a&&!!b&&['id','token','connectionEpoch','consentEpoch','permissions'].every(k=>a[k]===b[k]);
  function retire(reason){
   const old=evidence;evidence=null;pending=null;last=null;
@@ -37,7 +37,7 @@ function createAttackPilotAdmission({readState,now=Date.now,elapsedNow=()=>perfo
   const c=observe();if(!c||!pending||pending.ticket!==ticket)return false;
   const request=pending;pending=null;
   const g=me?.attackAssistantPilot;
-  if(me?.id!==c.owner.id||!permitted(me.permissions)||g?.version!==1||g.enabled!==true||g.audience!=='developer'||g.playerId!==c.owner.id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return false;
+  if(me?.id!==c.owner.id||!permitted(me.permissions)||[...me.permissions].sort().join(',')!==c.owner.permissions||g?.version!==1||g.enabled!==true||g.audience!=='developer'||g.playerId!==c.owner.id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return false;
   evidence={wall:request.wall,elapsed:request.elapsed,owner:{...c.owner,expires:Math.min(c.owner.expires,request.owner.expires)}};
   return true;
  }
@@ -235,7 +235,7 @@ return {createAttackShellAccount};
  return {createTransport:part1.createAttackTransportLifecycle,createAccount:part3.createAttackShellAccount};
 }
 function fsCreateAttackTransportLifecycle(dependencies){return fsCreateAttackTransportFactories().createTransport(dependencies);}
-let fsAttackAccountOwner=null,fsAttackTransportTransitioning=false;
+let fsAttackAccountOwner=null,fsAttackTransportTransitioning=false,fsAttackTransportInstance=null,fsAttackSettingsRefreshQueued=false;
 function fsAttackReadAccountAuthority(){return {identity,verified,session,connectionEpoch,connectionConsent:!!identity?.id&&!connecting&&!document.hidden&&consentFor(identity.id)};}
 function fsAttackEnsureAccountOwner(){try{if(!fsAttackAccountOwner)fsAttackAccountOwner=fsCreateAttackTransportFactories().createAccount({readAuthority:fsAttackReadAccountAuthority,onInvalidate:()=>{if(typeof fsAttackDropCombatSettings==='function')fsAttackDropCombatSettings();if(!fsAttackTransportTransitioning)fsAttackTransportOwner()?.transition();},window,document,storage:localStorage});return fsAttackAccountOwner;}catch{return null;}}
 function fsAttackOpenAccountSettings(){return fsAttackEnsureAccountOwner()?.openSettings()??null;}
@@ -243,6 +243,8 @@ function fsAttackAccountSnapshot(){return fsAttackAccountOwner?.snapshot()??{ava
 function fsAttackSetAccountChoice(ticket,choice,value){return fsAttackAccountOwner?.setChoice(ticket,choice,value)===true;}
 function fsAttackCloseAccountSettings(ticket){fsAttackAccountOwner?.closeSettings(ticket);}
 function fsAttackReadAdmissionState(){return fsAttackAccountOwner?.readState()??{connectionConsent:false,featureConsent:false,attackDeveloperOptIn:false,consentEpoch:0};}
-function fsAttackTransportOwner(){return null;}
-function fsAttackTransportDispatch(route,method,auth,send){const owner=fsAttackTransportOwner();return owner?owner.dispatch(route,method,auth,send):send();}
+function fsAttackTransportOwner(){return fsAttackTransportInstance;}
+function fsAttackQueueSettingsRefresh(){if(fsAttackSettingsRefreshQueued)return;fsAttackSettingsRefreshQueued=true;void Promise.resolve().then(()=>{fsAttackSettingsRefreshQueued=false;if(typeof fsAttackSyncCombatSettings==='function')fsAttackSyncCombatSettings();}).catch(()=>{});}
+function fsAttackEnsureTransport(route,method,auth){if(fsAttackTransportInstance)return fsAttackTransportInstance;if(route!=='me'||method!=='GET'||!fsAttackAccountOwner)return null;try{const s=fsAttackReadAdmissionState(),g=s.verified?.attackAssistantPilot,id=s.identity?.id;if(s.featureConsent!==true||s.attackDeveloperOptIn!==true||s.session?.token!==auth||g?.version!==1||g.enabled!==true||g.audience!=='developer'||g.playerId!==id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return null;fsAttackTransportInstance=fsCreateAttackTransportLifecycle({readState:fsAttackReadAdmissionState,now:Date.now,elapsedNow:()=>performance.now(),setTimer:(fn,ms)=>setTimeout(fn,ms),clearTimer:handle=>clearTimeout(handle),onChange:fsAttackQueueSettingsRefresh});return fsAttackTransportInstance;}catch{return null;}}
+function fsAttackTransportDispatch(route,method,auth,send){const owner=fsAttackEnsureTransport(route,method,auth);return owner?owner.dispatch(route,method,auth,send):send();}
 function fsAttackTransportTransition(){if(fsAttackTransportTransitioning)return;fsAttackTransportTransitioning=true;try{if(typeof fsAttackDropCombatSettings==='function')fsAttackDropCombatSettings();fsAttackAccountOwner?.transition();fsAttackTransportOwner()?.transition();}finally{fsAttackTransportTransitioning=false;}}
