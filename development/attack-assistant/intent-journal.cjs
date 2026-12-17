@@ -9,11 +9,11 @@ function createIntentJournal({storage,readScope,receiptRetentionMs=86400000,maxR
  const key=(a,d)=>'fs-aa-intents-v1:'+a+':'+d;
  function scope(a,d,sharing=false){
   const s=readScope();
-  return s?.permitted===true&&s.consent===true&&(!sharing||s.shareReceipts===true)&&id(s.actorId)&&token(s.deviceScope)&&s.actorId===a&&s.deviceScope===d&&Number.isSafeInteger(s.now)&&s.now>0?s:null;
+  return s?.permitted===true&&s.consent===true&&(!sharing||s.shareReceipts===true&&id(s.sharingRevision)&&id(s.sharingEnabledAt)&&s.sharingEnabledAt<=s.now)&&id(s.actorId)&&token(s.deviceScope)&&s.actorId===a&&s.deviceScope===d&&Number.isSafeInteger(s.now)&&s.now>0?s:null;
  }
  function cleanRecord(r,a,d){
   if(!r||r.actorId!==a||r.deviceScope!==d||!token(r.id)||!id(r.targetId)||r.targetId===a||!modes.includes(r.mode)||!['prepared','dispatched','bound','resolved','cancelled','unconfirmed'].includes(r.state)||!Number.isSafeInteger(r.openedAt)||r.openedAt<=0||!Number.isSafeInteger(r.expiresAt)||r.expiresAt<=r.openedAt||r.expiresAt-r.openedAt>3600000||!(r.warId===null||id(r.warId))||r.mode==='chain-save'&&!id(r.warId)||typeof r.pageToken!=='string'||!r.pageToken||r.pageToken.length>128)throw Error('Invalid record');
-  const out={id:r.id,actorId:a,deviceScope:d,targetId:r.targetId,mode:r.mode,warId:r.warId,openedAt:r.openedAt,expiresAt:r.expiresAt,state:r.state,pageToken:r.pageToken};
+  const out={id:r.id,actorId:a,deviceScope:d,targetId:r.targetId,mode:r.mode,warId:r.warId,openedAt:r.openedAt,expiresAt:r.expiresAt,state:r.state,pageToken:r.pageToken,consentRevision:id(r.consentRevision)?r.consentRevision:null};
   if(['bound','resolved'].includes(r.state)){
    if(!id(r.attackId)||!Number.isSafeInteger(r.startedAt)||r.startedAt<r.openedAt||r.startedAt>r.expiresAt)throw Error('Invalid bound record');
    Object.assign(out,{attackId:r.attackId,startedAt:r.startedAt});
@@ -25,8 +25,8 @@ function createIntentJournal({storage,readScope,receiptRetentionMs=86400000,maxR
   return out;
  }
  function cleanReceipt(r,a){
-  if(!r||r.actorId!==a||!token(r.intentId)||!id(r.attackId)||!id(r.targetId)||r.targetId===a||!modes.includes(r.mode)||!(r.warId===null||id(r.warId))||r.mode==='chain-save'&&!id(r.warId)||!Number.isSafeInteger(r.startedAt)||r.startedAt<=0||!Number.isSafeInteger(r.endedAt)||r.endedAt<r.startedAt||!outcomes.includes(r.outcome))throw Error('Invalid receipt');
-  return {intentId:r.intentId,attackId:r.attackId,actorId:a,targetId:r.targetId,mode:r.mode,warId:r.warId,startedAt:r.startedAt,endedAt:r.endedAt,outcome:r.outcome};
+  if(!r||!id(r.consentRevision)||r.actorId!==a||!token(r.intentId)||!id(r.attackId)||!id(r.targetId)||r.targetId===a||!modes.includes(r.mode)||!(r.warId===null||id(r.warId))||r.mode==='chain-save'&&!id(r.warId)||!Number.isSafeInteger(r.startedAt)||r.startedAt<=0||!Number.isSafeInteger(r.endedAt)||r.endedAt<r.startedAt||!outcomes.includes(r.outcome))throw Error('Invalid receipt');
+  return {intentId:r.intentId,attackId:r.attackId,actorId:a,targetId:r.targetId,mode:r.mode,warId:r.warId,startedAt:r.startedAt,endedAt:r.endedAt,outcome:r.outcome,consentRevision:r.consentRevision};
  }
  function decode(raw,a,d){
   if(raw===null)return {version:1,actorId:a,deviceScope:d,revision:0,record:null,outbox:[]};
@@ -66,10 +66,12 @@ function createIntentJournal({storage,readScope,receiptRetentionMs=86400000,maxR
    const same=JSON.stringify(j.record)===JSON.stringify(expected);
    if(!same)return null;
    const r=cleanRecord(next,a,d);
+   if(r.id!==j.record?.id){r.consentRevision=s.shareReceipts===true&&id(s.sharingRevision)&&id(s.sharingEnabledAt)&&r.openedAt>=s.sharingEnabledAt?s.sharingRevision:null;}
+   else if(r.consentRevision!==j.record.consentRevision)return null;
    if(r.openedAt>s.now||r.state==='resolved'&&r.endedAt>s.now)return null;
    if(r.state==='resolved'&&j.record?.state!=='resolved'){
     if(j.record?.state!=='bound'||j.record.id!==r.id||j.record.attackId!==r.attackId||j.record.targetId!==r.targetId||j.record.mode!==r.mode||j.record.warId!==r.warId||j.record.startedAt!==r.startedAt)return null;
-    if(s.shareReceipts===true&&r.endedAt+receiptRetentionMs>s.now){
+    if(s.shareReceipts===true&&id(s.sharingRevision)&&r.consentRevision===s.sharingRevision&&id(s.sharingEnabledAt)&&r.startedAt>=s.sharingEnabledAt&&r.endedAt+receiptRetentionMs>s.now){
      const receipt=cleanReceipt({intentId:r.id,...r},a);
      if(j.outbox.some(e=>e.receipt.intentId===receipt.intentId||e.receipt.attackId===receipt.attackId)||j.outbox.length>=maxReceipts)return null;
      j.outbox.push({receipt,attempts:0,nextAt:s.now,expiresAt:receipt.endedAt+receiptRetentionMs});
@@ -80,23 +82,24 @@ function createIntentJournal({storage,readScope,receiptRetentionMs=86400000,maxR
  }
  function claim(a,d){
   return transact(a,d,(j,s)=>{
-   const e=j.outbox.find(e=>e.nextAt<=s.now);
+   const e=j.outbox.find(e=>e.receipt.consentRevision===s.sharingRevision&&e.receipt.startedAt>=s.sharingEnabledAt&&e.nextAt<=s.now);
    if(!e)return null;
    e.attempts++;e.nextAt=s.now+Math.min(3600000,60000*2**Math.min(6,e.attempts-1));
    return {receipt:e.receipt,attempt:e.attempts};
   },true);
  }
  function acknowledge(a,d,claim,ack){
-  return transact(a,d,j=>{
+  return transact(a,d,(j,s)=>{
    if(!Number.isSafeInteger(claim?.attempt)||claim.attempt<1)return null;
    const receipt=cleanReceipt(claim.receipt,a);
+   if(receipt.consentRevision!==s.sharingRevision||receipt.startedAt<s.sharingEnabledAt)return null;
    const i=j.outbox.findIndex(e=>e.attempts===claim.attempt&&JSON.stringify(e.receipt)===JSON.stringify(receipt));
    if(i<0||ack?.status!=='durably-recorded'||ack.intentId!==j.outbox[i].receipt.intentId||ack.attackId!==j.outbox[i].receipt.attackId||ack.actorId!==a)return null;
    j.outbox.splice(i,1);return true;
   },true)===true;
  }
  function count(a,d){
-  try{const s=scope(a,d,true);return s?decode(storage.getItem(key(a,d)),a,d).outbox.filter(e=>e.expiresAt>s.now).length:null;}catch{return null;}
+  try{const s=scope(a,d,true);return s?decode(storage.getItem(key(a,d)),a,d).outbox.filter(e=>e.expiresAt>s.now&&e.receipt.consentRevision===s.sharingRevision&&e.receipt.startedAt>=s.sharingEnabledAt).length:null;}catch{return null;}
  }
  // Privacy withdrawal must be callable even after permission/consent was revoked;
  // trusted shell supplies the exact former account/device scope.
@@ -108,7 +111,7 @@ function createReceiptDelivery({journal,readScope,offer}={}){
  let busy=false,disposed=false;
  function scope(){
   const s=readScope();
-  return !disposed&&s?.permitted===true&&s.consent===true&&s.shareReceipts===true&&s.foreground===true&&s.providerAvailable===true&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.deviceScope==='string'&&typeof s.epoch==='string'&&s.epoch?{...s}:null;
+  return !disposed&&s?.permitted===true&&s.consent===true&&s.shareReceipts===true&&Number.isSafeInteger(s.sharingRevision)&&s.sharingRevision>0&&Number.isSafeInteger(s.sharingEnabledAt)&&s.sharingEnabledAt>0&&s.sharingEnabledAt<=s.now&&s.foreground===true&&s.providerAvailable===true&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.deviceScope==='string'&&typeof s.epoch==='string'&&s.epoch?{...s}:null;
  }
  const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.deviceScope===b.deviceScope&&a.epoch===b.epoch&&a.auth===b.auth&&a.sharingRevision===b.sharingRevision&&a.sharingEnabledAt===b.sharingEnabledAt;
  async function tick(){

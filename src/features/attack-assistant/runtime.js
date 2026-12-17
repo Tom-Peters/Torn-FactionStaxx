@@ -979,13 +979,15 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
  }
  const notify=()=>{try{onChange();}catch{}};
  function fresh(at,now,age){return Number.isSafeInteger(at)&&at>0&&at<=now&&now-at<=age;}
- async function guardedRequest(route,method,auth,body){
+ async function guardedRequest(route,method,auth,body,beforeSend=()=>true){
   const s=current();if(!s||auth!==s.auth||!s.foreground||!Object.hasOwn(routes,route)||!routes[route].includes(method))throw denied();
   const warScoped=route==='attack-war-policy'||route==='attack-discovery'||route.startsWith('attack-contribution');
   if(warScoped&&(!s.warId||!fresh(s.warAt,s.now,600000)))throw denied();
   if(route==='attack-contribution?scope=all'&&!['stats_all','reports'].every(p=>s.permissions.split(',').includes(p)))throw denied();
-  const stillAuthorized=()=>{const t=current();return !!t&&same(s,t)&&s.epoch===t.epoch&&t.foreground&&(!warScoped||s.warId===t.warId&&s.warGeneration===t.warGeneration&&fresh(t.warAt,t.now,600000));};
+  const stillAuthorized=()=>{const t=current();return beforeSend()===true&&!!t&&same(s,t)&&s.epoch===t.epoch&&t.foreground&&(!warScoped||s.warId===t.warId&&s.warGeneration===t.warGeneration&&fresh(t.warAt,t.now,600000));};
+  if(!stillAuthorized())throw denied();
   const result=await request(route,method,auth,body,stillAuthorized);
+  if(!stillAuthorized())throw denied();
   const after=current();if(!after||!same(s,after)||s.epoch!==after.epoch||!after.foreground||warScoped&&(s.warId!==after.warId||s.warGeneration!==after.warGeneration||!fresh(after.warAt,after.now,600000)))throw denied();
   return result;
  }
@@ -1842,6 +1844,279 @@ return {createAttackSettingsShell};
  })();
  const part30=(()=>{
 'use strict';
+// Explicit adapters for shared v3 transport; no automatic registration.
+function suiteDefaultDecision({acceptedPolicy,activityConsent,localChoice,serverRecord}={}){
+ // Current version must be explicitly accepted through the shared onboarding flow.
+ // This decision does not imply consent for new categories outside that notice.
+ if(acceptedPolicy!=='staxx-shared-data-v1'||activityConsent!==true)return 'blocked';
+ if(localChoice!==null)return 'preserve-local';
+ if(!serverRecord||typeof serverRecord.enabled!=='boolean'||!Number.isSafeInteger(serverRecord.revision)||serverRecord.revision<0)return 'blocked';
+ if(serverRecord.enabled===true&&serverRecord.revision>0&&Number.isSafeInteger(serverRecord.enabledAt)&&serverRecord.enabledAt>0)return 'adopt';
+ if(serverRecord.enabled===false&&serverRecord.revision===0&&serverRecord.enabledAt===null)return 'initialize';
+ // A disabled record at any positive revision is an opt-out/tombstone.
+ return 'preserve-server';
+}
+function createReceiptConsentClient({readScope,readChoice,writeChoice,eraseJournal,request,readWithdrawalScope=readScope,requestWithdrawal=request,onChange=()=>{}}={}){
+ if([readScope,readChoice,writeChoice,eraseJournal,request,readWithdrawalScope,requestWithdrawal].some(f=>typeof f!=='function'))throw TypeError('Receipt consent services required');
+ let owner=null,record=null,observedAt=null,pending=null,blocked=false,status='IDLE',disposed=false,withdrawOp=null;
+ const id=v=>Number.isSafeInteger(v)&&v>0;
+ function capture(){
+  const s=readScope();
+  if(disposed||s?.available!==true||s.permitted!==true||s.consent!==true||!id(s.actorId)||typeof s.deviceScope!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(s.deviceScope)||typeof s.epoch!=='string'||!s.epoch||typeof s.auth!=='string'||!s.auth||!id(s.now)||!id(s.maxConsentAgeMs))return null;
+  return {...s};
+ }
+ function privacy(){
+  if(readWithdrawalScope===readScope)return capture();
+  const s=readWithdrawalScope();
+  return !disposed&&s?.withdrawalPermitted===true&&s.foreground===true&&id(s.actorId)&&typeof s.deviceScope==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s.deviceScope)&&typeof s.epoch==='string'&&!!s.epoch&&typeof s.auth==='string'&&!!s.auth&&id(s.now)?{...s}:null;
+ }
+ const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.deviceScope===b.deviceScope&&a.epoch===b.epoch&&a.auth===b.auth;
+ function reconcile(){
+  const s=capture();
+  if((s||owner)&&!same(s,owner)){owner=s;record=null;observedAt=null;pending=null;blocked=false;status=s?'IDLE':'UNAVAILABLE';}
+  // Privacy authority is independent of pilot authority. Retire only when its own owner changes.
+  if(withdrawOp&&!same(withdrawOp.owner,privacy())){withdrawOp=null;record=null;observedAt=null;status=s?'IDLE':'UNAVAILABLE';}
+  return s;
+ }
+ function decode(r,s){
+  if(!r||!Number.isSafeInteger(r.revision)||r.revision<0||typeof r.enabled!=='boolean'||(r.enabled?!(r.revision>0&&id(r.enabledAt)&&r.enabledAt<=s.now):r.enabledAt!==null))throw Error('Invalid server consent');
+  return {revision:r.revision,enabled:r.enabled,enabledAt:r.enabledAt};
+ }
+ function choice(s){try{return s?readChoice(s.actorId,s.deviceScope):null;}catch{return null;}}
+ function snapshot(){
+  const s=reconcile(),c=choice(s??privacy()),fresh=!!s&&!!record&&id(observedAt)&&observedAt<=s.now&&s.now-observedAt<=s.maxConsentAgeMs;
+  const enabled=!!s&&!blocked&&!pending&&!withdrawOp&&fresh&&s.activityConsent===true&&record.enabled===true&&c?.enabled===true&&c.revision===record.revision&&c.enabledAt===record.enabledAt;
+  return {permitted:!!s,record:fresh?{...record}:null,shareReceipts:enabled,sharingEnabledAt:enabled?record.enabledAt:null,sharingRevision:enabled?record.revision:null,busy:!!pending||!!withdrawOp,status:record&&!fresh?'STALE':status,withdrawalPending:blocked||c?.withdrawalPending===true};
+ }
+ const notify=()=>{try{onChange(snapshot());}catch{}};
+ const live=(s,op)=>pending===op&&same(s,reconcile());
+ function localOff(s,withdrawalPending=true){
+  blocked=true;
+  let stored=false,erased=false;
+  try{stored=writeChoice(s.actorId,s.deviceScope,{enabled:false,withdrawalPending})===true;}catch{}
+  try{erased=eraseJournal(s.actorId,s.deviceScope)===true;}catch{}
+  return stored&&erased;
+ }
+ async function run(kind,edit){
+  const s=reconcile();if(!s)return snapshot();
+  if(pending||withdrawOp)return snapshot();
+  if(kind==='default'&&(s.suiteSharingPolicy!=='staxx-shared-data-v1'||s.activityConsent!==true||choice(s)!==null||blocked))return snapshot();
+  if(kind==='enable'&&(edit?.confirmed!==true||s.activityConsent!==true||choice(s)?.withdrawalPending===true||!record||edit.expectedRevision!==record.revision)){status='CONFIRM_REQUIRED';notify();return snapshot();}
+  const base=record,op={};pending=op;status=kind==='load'?'LOADING':'SAVING';notify();
+  async function get(){const at=capture()?.now;const raw=await request('attack-receipt-consent','GET',s.auth,null,()=>live(s,op));if(!live(s,op))return null;return {record:decode(raw,capture()),at};}
+  try{
+   const latest=await get();if(!latest||!live(s,op))return snapshot();
+   record=latest.record;observedAt=latest.at;
+   if(kind==='load'){status='READY';return snapshot();}
+   if(kind==='default'){
+    const current=capture(),decision=suiteDefaultDecision({acceptedPolicy:current?.suiteSharingPolicy,activityConsent:current?.activityConsent,localChoice:choice(current),serverRecord:record});
+    if(decision==='adopt'){
+     if(eraseJournal(s.actorId,s.deviceScope)===true&&writeChoice(s.actorId,s.deviceScope,{enabled:true,revision:record.revision,enabledAt:record.enabledAt,withdrawalPending:false})===true){blocked=false;status='READY';}else{localOff(s);status='LOCAL_CLEANUP_REQUIRED';}return snapshot();
+    }
+    if(decision!=='initialize'){status='READY';return snapshot();}
+   }
+   if(kind==='enable'&&(base?.revision!==record.revision||capture()?.activityConsent!==true)){status='CONFLICT';return snapshot();}
+   if(!live(s,op))return snapshot();
+   const at=capture()?.now;
+   try{
+    const desired=true;
+    const raw=await request('attack-receipt-consent','PUT',s.auth,{enabled:desired,expectedRevision:record.revision},()=>live(s,op)&&capture()?.activityConsent===true&&(kind!=='default'||capture()?.suiteSharingPolicy==='staxx-shared-data-v1'));
+    if(!live(s,op))return snapshot();
+    const next=decode(raw,capture());
+    if(next.enabled!==desired||next.revision<record.revision||!desired&&next.revision<=record.revision||desired&&(!record.enabled&&next.revision<=record.revision))throw Error('Unconfirmed consent change');
+    record=next;observedAt=at;
+    if(desired){
+     if(capture()?.activityConsent!==true||kind==='default'&&capture()?.suiteSharingPolicy!=='staxx-shared-data-v1'||!eraseJournal(s.actorId,s.deviceScope)||writeChoice(s.actorId,s.deviceScope,{enabled:true,revision:next.revision,enabledAt:next.enabledAt,withdrawalPending:false})!==true){localOff(s);status='WITHDRAWAL_PENDING';return snapshot();}
+     blocked=false;status='SAVED';
+    }
+   }catch(e){
+    if(!live(s,op))return snapshot();
+    if(e?.status!==409)throw e;
+    const newer=await get();if(!newer||!live(s,op))return snapshot();
+    record=newer.record;observedAt=newer.at;status='CONFLICT';
+   }
+  }catch(e){if(live(s,op)){record=null;observedAt=null;status=[401,403].includes(e?.status)?'ACCESS_REQUIRED':[404,503].includes(e?.status)?'UNAVAILABLE':'FAILED';}}
+  finally{if(pending===op){pending=null;notify();}}
+  return snapshot();
+ }
+ async function withdraw(){
+  reconcile();
+  const s=privacy();if(!s||withdrawOp)return snapshot();
+  const op={owner:s};withdrawOp=op;pending=null;record=null;observedAt=null;
+  localOff(s);status='WITHDRAWAL_PENDING';notify();
+  const stillCurrent=()=>withdrawOp===op&&same(s,privacy());
+  try{
+   const result=await requestWithdrawal('attack-receipt-withdrawal','PUT',s.auth,{enabled:false},stillCurrent);
+   if(!stillCurrent())return snapshot();
+   if(result?.withdrawn!==true)throw Error('Unconfirmed withdrawal');
+   if(localOff(s,false)){blocked=false;status='WITHDRAWN';}
+   else {localOff(s);status='LOCAL_CLEANUP_REQUIRED';}
+  }catch{if(stillCurrent())status='WITHDRAWAL_PENDING';}
+  finally{if(withdrawOp===op){withdrawOp=null;notify();}}
+  return snapshot();
+ }
+ return {snapshot,load:()=>run('load'),initializeDefault:()=>run('default'),enable:edit=>run('enable',edit),withdraw,dispose(){disposed=true;record=null;pending=null;withdrawOp=null;}};
+}
+function createReceiptOffer({readScope,consent,request}={}){
+ if(typeof readScope!=='function'||typeof consent?.snapshot!=='function'||typeof request!=='function')throw TypeError('Receipt offer services required');
+ const id=v=>Number.isSafeInteger(v)&&v>0;
+ const token=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
+ const modes=['war','chain','mug','overseas','retaliation','manual','chain-save'];
+ function capture(){
+  const s=readScope(),c=consent.snapshot();
+  if(s?.available!==true||s.permitted!==true||s.consent!==true||s.activityConsent!==true||s.foreground!==true||s.providerAvailable!==true||c.shareReceipts!==true||!id(s.actorId)||!token(s.deviceScope)||typeof s.epoch!=='string'||!s.epoch||typeof s.auth!=='string'||!s.auth||!id(s.now)||!id(c.sharingRevision)||!id(c.sharingEnabledAt)||c.sharingEnabledAt>s.now)return null;
+  return {...s,sharingRevision:c.sharingRevision,sharingEnabledAt:c.sharingEnabledAt};
+ }
+ const same=(a,b)=>!!a&&!!b&&['actorId','deviceScope','epoch','auth','sharingRevision','sharingEnabledAt'].every(k=>a[k]===b[k]);
+ return async ({receipt,epoch,priority}={})=>{
+  const s=capture();
+  if(!s||epoch!==s.epoch||priority!=='normal'||receipt?.actorId!==s.actorId||receipt.consentRevision!==s.sharingRevision||!token(receipt.intentId)||!id(receipt.attackId)||!id(receipt.targetId)||receipt.targetId===s.actorId||!modes.includes(receipt.mode)||!(receipt.warId===null||id(receipt.warId))||['war','chain-save'].includes(receipt.mode)&&!id(receipt.warId)||!['win','loss','draw','interrupted'].includes(receipt.outcome)||!id(receipt.startedAt)||receipt.startedAt<s.sharingEnabledAt||!id(receipt.endedAt)||receipt.endedAt<receipt.startedAt||receipt.endedAt>s.now||receipt.endedAt-receipt.startedAt>3600000||s.now-receipt.endedAt>=86400000)return null;
+  const fields=['intentId','attackId','actorId','targetId','mode','warId','startedAt','endedAt','outcome','consentRevision'];
+  if(fields.some(k=>!Object.hasOwn(receipt,k)))return null;
+  const body=Object.fromEntries(fields.map(k=>[k,receipt[k]]));
+  const r=await request('attack-receipts','POST',s.auth,body,()=>same(s,capture()));
+  if(!same(s,capture())||r?.status!=='durably-recorded'||r.actorId!==body.actorId||r.attackId!==body.attackId||r.intentId!==body.intentId||r.intentVerified!==false||!['awaiting-archive','combat-confirmed','combat-mismatch'].includes(r.combatState))return null;
+  // Delivery acknowledgment only. Never turn client intent into confirmed credit.
+  return {status:r.status,actorId:r.actorId,attackId:r.attackId,intentId:r.intentId};
+ };
+}
+return {suiteDefaultDecision,createReceiptConsentClient,createReceiptOffer};
+ })();
+ const part31=(()=>{
+'use strict';
+// Single-writer tab-session storage candidate. No transport or scheduler registration.
+function createIntentJournal({storage,readScope,receiptRetentionMs=86400000,maxReceipts=50}={}){
+ if(!storage||typeof readScope!=='function'||!Number.isSafeInteger(receiptRetentionMs)||receiptRetentionMs<60000||receiptRetentionMs>7*86400000||!Number.isSafeInteger(maxReceipts)||maxReceipts<1||maxReceipts>100)throw TypeError('Invalid journal services');
+ const id=x=>Number.isSafeInteger(x)&&x>0;
+ const token=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
+ const modes=['war','chain','mug','overseas','retaliation','manual','chain-save'];
+ const outcomes=['win','loss','draw','interrupted'];
+ const key=(a,d)=>'fs-aa-intents-v1:'+a+':'+d;
+ function scope(a,d,sharing=false){
+  const s=readScope();
+  return s?.permitted===true&&s.consent===true&&(!sharing||s.shareReceipts===true&&id(s.sharingRevision)&&id(s.sharingEnabledAt)&&s.sharingEnabledAt<=s.now)&&id(s.actorId)&&token(s.deviceScope)&&s.actorId===a&&s.deviceScope===d&&Number.isSafeInteger(s.now)&&s.now>0?s:null;
+ }
+ function cleanRecord(r,a,d){
+  if(!r||r.actorId!==a||r.deviceScope!==d||!token(r.id)||!id(r.targetId)||r.targetId===a||!modes.includes(r.mode)||!['prepared','dispatched','bound','resolved','cancelled','unconfirmed'].includes(r.state)||!Number.isSafeInteger(r.openedAt)||r.openedAt<=0||!Number.isSafeInteger(r.expiresAt)||r.expiresAt<=r.openedAt||r.expiresAt-r.openedAt>3600000||!(r.warId===null||id(r.warId))||r.mode==='chain-save'&&!id(r.warId)||typeof r.pageToken!=='string'||!r.pageToken||r.pageToken.length>128)throw Error('Invalid record');
+  const out={id:r.id,actorId:a,deviceScope:d,targetId:r.targetId,mode:r.mode,warId:r.warId,openedAt:r.openedAt,expiresAt:r.expiresAt,state:r.state,pageToken:r.pageToken,consentRevision:id(r.consentRevision)?r.consentRevision:null};
+  if(['bound','resolved'].includes(r.state)){
+   if(!id(r.attackId)||!Number.isSafeInteger(r.startedAt)||r.startedAt<r.openedAt||r.startedAt>r.expiresAt)throw Error('Invalid bound record');
+   Object.assign(out,{attackId:r.attackId,startedAt:r.startedAt});
+  }
+  if(r.state==='resolved'){
+   if(!outcomes.includes(r.outcome)||!Number.isSafeInteger(r.endedAt)||r.endedAt<r.startedAt||r.endedAt>r.expiresAt)throw Error('Invalid resolved record');
+   Object.assign(out,{endedAt:r.endedAt,outcome:r.outcome});
+  }
+  return out;
+ }
+ function cleanReceipt(r,a){
+  if(!r||!id(r.consentRevision)||r.actorId!==a||!token(r.intentId)||!id(r.attackId)||!id(r.targetId)||r.targetId===a||!modes.includes(r.mode)||!(r.warId===null||id(r.warId))||r.mode==='chain-save'&&!id(r.warId)||!Number.isSafeInteger(r.startedAt)||r.startedAt<=0||!Number.isSafeInteger(r.endedAt)||r.endedAt<r.startedAt||!outcomes.includes(r.outcome))throw Error('Invalid receipt');
+  return {intentId:r.intentId,attackId:r.attackId,actorId:a,targetId:r.targetId,mode:r.mode,warId:r.warId,startedAt:r.startedAt,endedAt:r.endedAt,outcome:r.outcome,consentRevision:r.consentRevision};
+ }
+ function decode(raw,a,d){
+  if(raw===null)return {version:1,actorId:a,deviceScope:d,revision:0,record:null,outbox:[]};
+  if(typeof raw!=='string'||raw.length>100000)throw Error('Invalid journal');
+  const j=JSON.parse(raw);
+  if(j?.version!==1||j.actorId!==a||j.deviceScope!==d||!Number.isSafeInteger(j.revision)||j.revision<1||!Array.isArray(j.outbox)||j.outbox.length>maxReceipts)throw Error('Invalid journal');
+  const outbox=j.outbox.map(e=>{
+   if(!Number.isSafeInteger(e?.attempts)||e.attempts<0||!Number.isSafeInteger(e.nextAt)||e.nextAt<0||!Number.isSafeInteger(e.expiresAt))throw Error('Invalid delivery metadata');
+   const receipt=cleanReceipt(e.receipt,a);
+   if(e.expiresAt!==receipt.endedAt+receiptRetentionMs)throw Error('Invalid retention');
+   return {receipt,attempts:e.attempts,nextAt:e.nextAt,expiresAt:e.expiresAt};
+  });
+  if(new Set(outbox.map(e=>e.receipt.intentId)).size!==outbox.length||new Set(outbox.map(e=>e.receipt.attackId)).size!==outbox.length)throw Error('Duplicate receipt');
+  return {...j,record:j.record===null?null:cleanRecord(j.record,a,d),outbox};
+ }
+ function normalize(j,now){
+  j.outbox=j.outbox.filter(e=>e.expiresAt>now);
+  if(j.record&&j.record.expiresAt+receiptRetentionMs<=now)j.record=null;
+  return j;
+ }
+ function transact(a,d,fn,sharing=false){
+  try{
+   const s=scope(a,d,sharing);if(!s)return null;
+   const k=key(a,d),raw=storage.getItem(k),j=normalize(decode(raw,a,d),s.now);
+   const result=fn(j,s);if(!result)return null;
+   if(!scope(a,d,sharing)||storage.getItem(k)!==raw||j.revision>=Number.MAX_SAFE_INTEGER)return null;
+   const next=JSON.stringify({version:1,actorId:a,deviceScope:d,revision:j.revision+1,record:j.record,outbox:j.outbox});
+   storage.setItem(k,next);
+   return result;
+  }catch{return null;}
+ }
+ function readRecord(a,d){
+  try{const s=scope(a,d);return s?normalize(decode(storage.getItem(key(a,d)),a,d),s.now).record:null;}catch{return null;}
+ }
+ function writeRecord({actorId:a,deviceScope:d,expected,next}){
+  return transact(a,d,(j,s)=>{
+   const same=JSON.stringify(j.record)===JSON.stringify(expected);
+   if(!same)return null;
+   const r=cleanRecord(next,a,d);
+   if(r.id!==j.record?.id){r.consentRevision=s.shareReceipts===true&&id(s.sharingRevision)&&id(s.sharingEnabledAt)&&r.openedAt>=s.sharingEnabledAt?s.sharingRevision:null;}
+   else if(r.consentRevision!==j.record.consentRevision)return null;
+   if(r.openedAt>s.now||r.state==='resolved'&&r.endedAt>s.now)return null;
+   if(r.state==='resolved'&&j.record?.state!=='resolved'){
+    if(j.record?.state!=='bound'||j.record.id!==r.id||j.record.attackId!==r.attackId||j.record.targetId!==r.targetId||j.record.mode!==r.mode||j.record.warId!==r.warId||j.record.startedAt!==r.startedAt)return null;
+    if(s.shareReceipts===true&&id(s.sharingRevision)&&r.consentRevision===s.sharingRevision&&id(s.sharingEnabledAt)&&r.startedAt>=s.sharingEnabledAt&&r.endedAt+receiptRetentionMs>s.now){
+     const receipt=cleanReceipt({intentId:r.id,...r},a);
+     if(j.outbox.some(e=>e.receipt.intentId===receipt.intentId||e.receipt.attackId===receipt.attackId)||j.outbox.length>=maxReceipts)return null;
+     j.outbox.push({receipt,attempts:0,nextAt:s.now,expiresAt:receipt.endedAt+receiptRetentionMs});
+    }
+   }
+   j.record=r;return true;
+  })===true;
+ }
+ function claim(a,d){
+  return transact(a,d,(j,s)=>{
+   const e=j.outbox.find(e=>e.receipt.consentRevision===s.sharingRevision&&e.receipt.startedAt>=s.sharingEnabledAt&&e.nextAt<=s.now);
+   if(!e)return null;
+   e.attempts++;e.nextAt=s.now+Math.min(3600000,60000*2**Math.min(6,e.attempts-1));
+   return {receipt:e.receipt,attempt:e.attempts};
+  },true);
+ }
+ function acknowledge(a,d,claim,ack){
+  return transact(a,d,(j,s)=>{
+   if(!Number.isSafeInteger(claim?.attempt)||claim.attempt<1)return null;
+   const receipt=cleanReceipt(claim.receipt,a);
+   if(receipt.consentRevision!==s.sharingRevision||receipt.startedAt<s.sharingEnabledAt)return null;
+   const i=j.outbox.findIndex(e=>e.attempts===claim.attempt&&JSON.stringify(e.receipt)===JSON.stringify(receipt));
+   if(i<0||ack?.status!=='durably-recorded'||ack.intentId!==j.outbox[i].receipt.intentId||ack.attackId!==j.outbox[i].receipt.attackId||ack.actorId!==a)return null;
+   j.outbox.splice(i,1);return true;
+  },true)===true;
+ }
+ function count(a,d){
+  try{const s=scope(a,d,true);return s?decode(storage.getItem(key(a,d)),a,d).outbox.filter(e=>e.expiresAt>s.now&&e.receipt.consentRevision===s.sharingRevision&&e.receipt.startedAt>=s.sharingEnabledAt).length:null;}catch{return null;}
+ }
+ // Privacy withdrawal must be callable even after permission/consent was revoked;
+ // trusted shell supplies the exact former account/device scope.
+ function erase(a,d){try{if(!id(a)||!token(d))return false;storage.removeItem(key(a,d));return storage.getItem(key(a,d))===null;}catch{return false;}}
+ return {readRecord,writeRecord,claim,acknowledge,count,erase};
+}
+function createReceiptDelivery({journal,readScope,offer}={}){
+ if(!journal||typeof readScope!=='function'||typeof offer!=='function')throw TypeError('Delivery services required');
+ let busy=false,disposed=false;
+ function scope(){
+  const s=readScope();
+  return !disposed&&s?.permitted===true&&s.consent===true&&s.shareReceipts===true&&Number.isSafeInteger(s.sharingRevision)&&s.sharingRevision>0&&Number.isSafeInteger(s.sharingEnabledAt)&&s.sharingEnabledAt>0&&s.sharingEnabledAt<=s.now&&s.foreground===true&&s.providerAvailable===true&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.deviceScope==='string'&&typeof s.epoch==='string'&&s.epoch?{...s}:null;
+ }
+ const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.deviceScope===b.deviceScope&&a.epoch===b.epoch&&a.auth===b.auth&&a.sharingRevision===b.sharingRevision&&a.sharingEnabledAt===b.sharingEnabledAt;
+ async function tick(){
+  if(busy||disposed)return 'idle';
+  try{
+   const s=scope();if(!s)return 'unavailable';
+   busy=true;
+   const claim=journal.claim(s.actorId,s.deviceScope);if(!claim)return 'idle';
+   if(!same(s,scope()))return 'deferred';
+   const reply=await offer({receipt:claim.receipt,epoch:s.epoch,priority:'normal'});
+   if(!same(s,scope()))return 'deferred';
+   return journal.acknowledge(s.actorId,s.deviceScope,claim,reply)?'recorded':'deferred';
+  }catch{return 'deferred';}finally{busy=false;}
+ }
+ return {tick,dispose(){disposed=true;}};
+}
+return {createIntentJournal,createReceiptDelivery};
+ })();
+ const part32=(()=>{
+'use strict';
 // Browser composition root. Construction alone does not register or activate.
 const {createAttackShellBinding}=part23;
 const {createAttackRegistryEntry}=part24;
@@ -1859,6 +2134,8 @@ const {createNativeProducerAdapters}=part15;
 const {createNativeEvidenceInput}=part25;
 const {createAttackSettingsShell}=part29;
 const {createFFEvidenceBridge}=part26;
+const {createReceiptConsentClient,createReceiptOffer}=part30;
+const {createIntentJournal,createReceiptDelivery}=part31;
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
 function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null}={}){
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
@@ -1875,7 +2152,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  return Object.freeze({...entry,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
-return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell};
+return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery};
  })();
- return Object.freeze(part30);
+ return Object.freeze(part32);
 }
