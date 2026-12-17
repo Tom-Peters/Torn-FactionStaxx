@@ -1,5 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {prepareServerAdmittedTraining}=require('./server-admitted-training-candidate.cjs');
+const {readReadableBundle}=require('./readable-bundle.cjs');
 const source=fs.readFileSync(path.resolve(__dirname,'../src/features/settings/module-pilot-lifecycle.js'),'utf8');
 function fixture(enabled){
  const calls=[],env={Date,window:{},document:{},statusBarAnchor:()=>null,fsReadSharedGymSummary:()=>null,fsSubscribeSharedGymSummary:()=>()=>{},fsCreateTrainingContextRegistration:()=>({adapters:[],readPlan:()=>({mounts:[],services:[]})}),fsCreateVerifiedIntegrationSession:()=>({refresh:async()=>({status:'APPLIED'})}),validId:id=>Number.isSafeInteger(id)&&id>0,identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar']},session:{id:123,token:'a'.repeat(64),expires:Date.now()+60000},connectionEpoch:1,consentFor:()=>true,
@@ -37,12 +39,16 @@ test('account/session generation change invalidates old reader and consent; stal
 
  // Exercise the actual generated browser factory and native gym boundary together.
 const readPilotSource=p=>fs.readFileSync(path.resolve(__dirname,'../src/features',p),'utf8');
-const composedSource=[
+const bundle=readReadableBundle();
+const start=bundle.indexOf('async function v3Request(route,'),end=bundle.indexOf('async function keyProof()',start);
+assert.ok(start>=0&&end>start);
+const realTransport=bundle.slice(start,end);
+const sharedSources=[
  fs.readFileSync(path.resolve(__dirname,'../src/core/registry/integration-runtime.js'),'utf8'),
  readPilotSource('training/gym-summary.js'),
- readPilotSource('settings/module-pilot-runtime.js'),
- source.replace('function fsModulePilotApprovedPlayer(){return null;}','function fsModulePilotApprovedPlayer(){return 123;}')
+ readPilotSource('settings/module-pilot-runtime.js')
 ].join('\n');
+const composedSource=sharedSources+'\n'+source.replace('function fsModulePilotApprovedPlayer(){return null;}','function fsModulePilotApprovedPlayer(){return 123;}');
 class PilotNode extends EventTarget{
  constructor(tag,doc){super();this.tag=tag;this.ownerDocument=doc;this.children=[];this.disabled=false;this.checked=false;this.attrs={};this.isConnected=true;}
  append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node);}}
@@ -62,6 +68,7 @@ function integratedFixture(coordinated=false){
  const display=doc.createElement('div'),gymHost=doc.createElement('main'),barTrainCell={hidden:false,setAttribute(){}};
  const store=()=>{const entries=new Map();return {getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value),removeItem:key=>entries.delete(key)};};
  let record={userId:'123',version:1,revision:0,values:{'training.gym-summary':true}},hold=null;
+ let grant={id:123,permissions:['personal','status_bar'],modulePreferencePilot:{version:1,enabled:true,modules:['training.gym-summary']}},meFailure=null;const meCalls=[];
  const env={Date,URL,AbortController,performance:{now:()=>Date.now()},setTimeout:(fn,delay)=>{expiryTimers.set(++timerId,{fn,delay});return timerId;},clearTimeout:id=>expiryTimers.delete(id),window:win,document:doc,validId:id=>Number.isSafeInteger(id)&&id>0,
   identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar'],war:{phase:'training'}},
   session:{id:123,token:'a'.repeat(64),expires:now+60000},connectionEpoch:1,consentFor:()=>true,
@@ -83,9 +90,17 @@ function integratedFixture(coordinated=false){
    return response;
   }
  };
- const runtime=coordinated?composedSource.replace('function fsModulePilotTransportEnabled(){return false;}','function fsModulePilotTransportEnabled(){return true;}'):composedSource;
- const api=vm.runInNewContext(runtime+'\n({sync:fsSyncModulePilotSettings,view:()=>fsModulePilotView,instance:()=>fsModulePilotInstance,paint:fsPaintGymTrains,enabled:fsGymSummaryEnabled,refresh:fsRefreshGymReading,notify:fsNotifySharedGymSummary,coordinatedView:()=>fsModulePilotCoordinatedView,consent:fsModulePilotConsentState,owner:()=>fsModulePilotTransportOwner,transition:fsModulePilotTransportTransition,begin:fsModulePilotTransportBegin,complete:fsModulePilotTransportComplete})',env);
- return {api,env,calls,gymCalls,now,barTrainCell,display,gymHost,timers,expiryTimers,holdNext(){let release;hold=new Promise(resolve=>{release=resolve;});return release;}};
+ const requestPreference=env.v3Request;
+ env.V3='https://fixture.invalid/';
+ env.workerHttp=async(url,method,headers,body)=>{
+  const route=url.slice(env.V3.length);
+  assert.equal(headers.Authorization,'Bearer '+env.session.token);
+  if(route==='me'){meCalls.push(method);return meFailure?{ok:false,status:meFailure,data:{error:'unavailable'}}:{ok:true,data:grant};}
+  return {ok:true,data:await requestPreference(route,method,env.session.token,body?JSON.parse(body):null)};
+ };
+ const runtime=coordinated?sharedSources+'\n'+prepareServerAdmittedTraining(source)+'\n'+realTransport:composedSource;
+ const api=vm.runInNewContext(runtime+'\n({sync:fsSyncModulePilotSettings,view:()=>fsModulePilotView,instance:()=>fsModulePilotInstance,paint:fsPaintGymTrains,enabled:fsGymSummaryEnabled,refresh:fsRefreshGymReading,notify:fsNotifySharedGymSummary,coordinatedView:()=>fsModulePilotCoordinatedView,consent:fsModulePilotConsentState,owner:()=>fsModulePilotTransportOwner,transition:fsModulePilotTransportTransition,begin:fsModulePilotTransportBegin,complete:fsModulePilotTransportComplete,request:v3Request,legacyGate:fsModulePilotApprovedPlayer})',env);
+ return {api,env,calls,gymCalls,now,barTrainCell,display,gymHost,timers,expiryTimers,meCalls,setGrant:v=>{grant=v;},setMeFailure:v=>{meFailure=v;},holdNext(){let release;hold=new Promise(resolve=>{release=resolve;});return release;}};
 }
 const settlePilot=()=>new Promise(resolve=>setImmediate(resolve));
 function descendants(node,tag){return [...(node.tag===tag?[node]:[]),...node.children.flatMap(child=>descendants(child,tag))];}
@@ -154,14 +169,14 @@ test('Settings-controlled Training mount requires a confirmed preference, cleans
  assert.equal(panel(),undefined);assert.equal(f.timers.size,0);assert.deepEqual(f.gymCalls,[]);
 });
 
-function grantCoordinated(f){
- const ticket=f.api.begin('me','GET',f.env.session.token);
- assert.ok(ticket);f.api.complete(ticket,{id:123,permissions:['personal','status_bar'],modulePreferencePilot:{version:1,enabled:true,modules:['training.gym-summary']}});
- f.api.sync();
+async function grantCoordinated(f){
+ await f.api.request('me','GET',f.env.session.token,null);
+ assert.equal(f.api.legacyGate(),null);
+ assert.ok(f.api.coordinatedView());
 }
 test('coordinated actual Settings switch requires fresh grant and explicit consent, preserves controller on close and retires on opt-out',async()=>{
  const f=integratedFixture(true);f.api.sync();assert.equal(f.api.coordinatedView(),null);
- grantCoordinated(f);let view=f.api.coordinatedView();assert.ok(view);assert.equal(view.opt.checked,false);assert.equal(f.api.instance(),null);assert.deepEqual(f.calls,[]);
+ await grantCoordinated(f);let view=f.api.coordinatedView();assert.ok(view);assert.equal(view.opt.checked,false);assert.equal(f.api.instance(),null);assert.deepEqual(f.calls,[]);
  view.opt.checked=true;view.opt.onchange();await settlePilot();
  assert.equal(f.api.consent().preferenceConsent,true);assert.equal(f.api.instance(),null);assert.deepEqual(f.calls,[]);
  descendants(view.host,'button')[0].dispatchEvent(new Event('click'));await settlePilot();
@@ -172,13 +187,58 @@ test('coordinated actual Settings switch requires fresh grant and explicit conse
  view.opt.checked=false;view.opt.onchange();assert.equal(f.api.consent().preferenceConsent,false);assert.equal(f.api.coordinatedView(),null);assert.equal(f.api.enabled(),true);
  await f.api.owner().lifecycle.whenSettled();assert.equal(f.timers.size,0);assert.equal(f.expiryTimers.size,0);
  view.opt.checked=true;view.opt.onchange();assert.equal(f.api.consent().preferenceConsent,false);
- grantCoordinated(f);assert.equal(f.api.coordinatedView().opt.checked,false);assert.deepEqual(f.calls,['GET','GET','PUT']);f.api.transition();
+ await grantCoordinated(f);assert.equal(f.api.coordinatedView().opt.checked,false);assert.deepEqual(f.calls,['GET','GET','PUT']);f.api.transition();
 });
 test('coordinated actual switch rejects late load after authority transition and does not replay consent',async()=>{
- const f=integratedFixture(true);grantCoordinated(f);const view=f.api.coordinatedView();view.opt.checked=true;view.opt.onchange();
+ const f=integratedFixture(true);await grantCoordinated(f);const view=f.api.coordinatedView();view.opt.checked=true;view.opt.onchange();
  const release=f.holdNext();descendants(view.host,'button')[0].dispatchEvent(new Event('click'));assert.deepEqual(f.calls,['GET']);
  f.api.transition();release();await settlePilot();await f.api.owner().lifecycle.whenSettled();
  assert.equal(f.api.coordinatedView(),null);assert.equal(f.display.children.length,0);assert.equal(f.api.enabled(),true);
  assert.equal(f.api.consent().preferenceConsent,false);assert.equal(f.timers.size,0);assert.deepEqual(f.calls,['GET']);
- grantCoordinated(f);assert.equal(f.api.coordinatedView().opt.checked,false);f.api.transition();
+ await grantCoordinated(f);assert.equal(f.api.coordinatedView().opt.checked,false);f.api.transition();
+});
+
+test('server-admitted candidate: no grant, wrong account, missing capability, and failed refresh remove unconsented view',async()=>{
+ const f=integratedFixture(true),admit=()=>f.api.request('me','GET',f.env.session.token,null);
+ const grant={id:123,permissions:['personal','status_bar'],modulePreferencePilot:{version:1,enabled:true,modules:['training.gym-summary']}};
+ f.env.verified.modulePreferencePilot=grant.modulePreferencePilot;
+ f.api.sync();assert.equal(f.api.coordinatedView(),null);
+ for(const denial of [{id:123,permissions:grant.permissions},{...grant,id:456},{...grant,permissions:['personal']},{...grant,modulePreferencePilot:{...grant.modulePreferencePilot,modules:['training.gym-summary','other']}}]){
+  f.setGrant(grant);await admit();assert.ok(f.api.coordinatedView());
+  f.setGrant(denial);await admit();assert.equal(f.api.coordinatedView(),null);
+  assert.equal(f.expiryTimers.size,0);
+ }
+ f.setGrant(grant);await admit();const stale=f.api.coordinatedView();
+ f.setMeFailure(503);await assert.rejects(admit(),/unavailable/);
+ assert.equal(f.api.coordinatedView(),null);assert.equal(f.expiryTimers.size,0);
+ stale.opt.checked=true;stale.opt.onchange();
+ assert.equal(f.api.consent().preferenceConsent,false);assert.deepEqual(f.calls,[]);
+ assert.equal(f.timers.size,0);assert.equal(f.meCalls.length,10);
+});
+test('server-admitted candidate: fresh grant mounts real contextual training only after explicit load and removes it on revocation',async()=>{
+ const f=integratedFixture(true),panel=()=>f.gymHost.children.find(n=>n.attrs['data-fs-module']==='training.gym-context');
+ f.env.sessionStorage.setItem('factionstaxx-active-gym-v1:123',JSON.stringify({owner:123,at:f.now,cost:10,name:'Example gym'}));
+ await grantCoordinated(f);const view=f.api.coordinatedView();
+ assert.equal(panel(),undefined);assert.deepEqual(f.calls,[]);
+ view.opt.checked=true;view.opt.onchange();await settlePilot();assert.equal(panel(),undefined);
+ descendants(view.host,'button')[0].dispatchEvent(new Event('click'));await settlePilot();
+ assert.ok(panel());assert.equal(panel().children[2].textContent,'10 available trains');
+ f.env.window.location.href='https://www.torn.com/item.php';f.env.location.pathname='/item.php';
+ f.env.window.dispatchEvent(new Event('popstate'));await settlePilot();assert.equal(panel(),undefined);
+ f.env.window.location.href='https://www.torn.com/gym.php';f.env.location.pathname='/gym.php';
+ f.env.window.dispatchEvent(new Event('popstate'));await settlePilot();assert.ok(panel());
+ f.setGrant({id:123,permissions:['personal','status_bar']});
+ await f.api.request('me','GET',f.env.session.token,null);await f.api.owner().lifecycle.whenSettled();
+ assert.equal(panel(),undefined);assert.equal(f.api.coordinatedView(),null);
+ assert.equal(f.api.consent().preferenceConsent,false);assert.equal(f.timers.size,0);
+ assert.deepEqual(f.calls,['GET']);assert.deepEqual(f.gymCalls,[]);assert.equal(f.meCalls.length,2);
+});
+
+test('server-admitted candidate: expiry removes the unconsented switch even without focus or further requests',async()=>{
+ const f=integratedFixture(true);await grantCoordinated(f);
+ const old=f.api.coordinatedView();assert.equal(f.expiryTimers.size,1);
+ const [id,timer]=[...f.expiryTimers.entries()][0];f.expiryTimers.delete(id);timer.fn();
+ assert.equal(f.api.coordinatedView(),null);assert.equal(f.api.consent().preferenceConsent,false);
+ old.opt.checked=true;old.opt.onchange();
+ assert.equal(f.api.consent().preferenceConsent,false);assert.deepEqual(f.calls,[]);assert.equal(f.meCalls.length,1);
 });
