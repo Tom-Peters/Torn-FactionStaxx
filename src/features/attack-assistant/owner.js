@@ -86,13 +86,25 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
    return {actorId:raw.actorId,epoch:raw.epoch,at:Number.isSafeInteger(d.at)&&d.at>0?d.at:null,sources};
   }catch{return null;}
  }
+ function acceptPreferences(record,at){
+  const e=ensure();if(!e||!e.scope.isCurrent())return false;
+  try{return e.runtime.acceptPreferences(record,at)===true&&e.scope.isCurrent();}catch{return false;}
+ }
+ function readNativeProjection(){
+  const e=entry;if(!e?.scope.isCurrent())return null;
+  try{const r=e.registration.readNativeProjection?.();return e.scope.isCurrent()?r??null:null;}catch{return null;}
+ }
  function transition(){transport.transition();}
  function close(){closed=true;return transport.close();}
- return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,diagnosticSnapshot,transition,close});
+ return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,acceptPreferences,readNativeProjection,diagnosticSnapshot,transition,close});
 }
  return createAttackRuntimeOwner({...dependencies,candidate:{readFFState:fsAttackReadFFState,...dependencies?.candidate}});
 }
-function fsAttackRuntimeOwner(){return null;}
+let fsAttackRuntimeInstance=null;
+const fsAttackNativeLimits=Object.freeze({authorizationMs:60000,energyMs:10000,locationMs:15000,chainMs:15000,ffMs:86400000,ffSourceMs:2419200000,fightMs:5000,historyMs:300000,orderMs:90000,statusMs:15000,relationshipMs:15000,reservationMs:60000,discoveryMs:90000});
+function fsAttackReadNativeInput(s){try{const t=fsAttackTransportOwner()?.guardedState();if(!s?.foreground||!t?.pilotEnabled||t.pilotPlayerId!==s.actorId||t.identity?.id!==s.actorId||t.session?.token!==s.auth||t.pageToken!==s.pageToken||t.authorizationAt!==s.authorizationAt||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||!Number.isSafeInteger(faction)||faction<=0)return null;return {now:s.now,actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,identity:t.identity,verified:t.verified,session:t.session,scope:{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,permitted:true,consent:true,at:s.authorizationAt},sourceScope:{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,factionId:faction},limits:fsAttackNativeLimits,sources:{},opponentEvidence:{},combatEvidence:{},skips:[]};}catch{return null;}}
+function fsAttackRuntimeOwner(){try{const transport=fsAttackTransportOwner();if(transport?.approvedPlayer()==null)return null;if(!fsAttackRuntimeInstance){const manager={snapshot:()=>({revision:0,contexts:[],foreground:transport.guardedState().foreground===true}),subscribe:()=>()=>{}};fsAttackRuntimeInstance=fsCreateAttackRuntimeOwner({transport,factories:fsCreateAttackAssistantFactories(),manager,request:v3Request,candidate:{document,readInput:fsAttackReadNativeInput,readStatusHost:()=>null,isHostAvailable:()=>false,helpers:{place:fsNativePlace}}});}return fsAttackRuntimeInstance;}catch{return null;}}
+function fsAttackAcceptRuntimePreference(record,at,scope){try{const a=fsAttackAdmittedSettings();if(!a||scope?.actorId!==a.actorId||scope.auth!==a.auth||scope.epoch!==JSON.stringify([a.connectionEpoch,a.consentEpoch,a.admissionEpoch]))return false;return fsAttackRuntimeOwner()?.acceptPreferences(record,at)===true;}catch{return false;}}
 async function fsAttackRuntimeShellTick(){try{const owner=fsAttackRuntimeOwner();return owner?await owner.tick()===true:false;}catch{return false;}}
 function fsAttackRuntimeNativeRefresh(){try{const owner=fsAttackRuntimeOwner();return owner?owner.nativeRefresh()===true:false;}catch{return false;}}
 function fsAttackCaptureNativeEvidence(){try{return fsAttackRuntimeOwner()?.captureNativeEvidence()??null;}catch{return null;}}

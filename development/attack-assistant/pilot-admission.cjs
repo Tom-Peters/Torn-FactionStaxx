@@ -42,7 +42,7 @@ function createAttackPilotAdmission({readState,now=Date.now,elapsedNow=()=>perfo
  function guardedState(){
   const c=observe();if(!c)return {pilotEnabled:false,pilotPlayerId:null};
   const id=evidence?c.owner.id:null;
-  return {...c.state,pilotEnabled:id!==null,pilotPlayerId:id,featureConsent:id!==null&&c.state.featureConsent===true};
+  return {...c.state,pilotEnabled:id!==null,pilotPlayerId:id,featureConsent:id!==null&&c.state.featureConsent===true,authorizationAt:evidence?.wall??null};
  }
  function remainingMs(){const c=observe();return c&&evidence?Math.max(0,Math.min(maxAge-(c.wall-evidence.wall),maxAge-(c.elapsed-evidence.elapsed),evidence.owner.expires-c.wall,c.owner.expires-c.wall)):0;}
  function transition(){retire('TRANSITION');}

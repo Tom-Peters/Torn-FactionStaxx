@@ -46,7 +46,7 @@ function createAttackPilotAdmission({readState,now=Date.now,elapsedNow=()=>perfo
  function guardedState(){
   const c=observe();if(!c)return {pilotEnabled:false,pilotPlayerId:null};
   const id=evidence?c.owner.id:null;
-  return {...c.state,pilotEnabled:id!==null,pilotPlayerId:id,featureConsent:id!==null&&c.state.featureConsent===true};
+  return {...c.state,pilotEnabled:id!==null,pilotPlayerId:id,featureConsent:id!==null&&c.state.featureConsent===true,authorizationAt:evidence?.wall??null};
  }
  function remainingMs(){const c=observe();return c&&evidence?Math.max(0,Math.min(maxAge-(c.wall-evidence.wall),maxAge-(c.elapsed-evidence.elapsed),evidence.owner.expires-c.wall,c.owner.expires-c.wall)):0;}
  function transition(){retire('TRANSITION');}
@@ -196,8 +196,8 @@ return {createAttackAccountConsent};
 // Shell binding: created only by a future explicit Settings opening. The
 // existing transport gate still owns server admission; no provider access here.
 const {createAttackAccountConsent}=part2;
-function createAttackShellAccount({readAuthority,onInvalidate,window,document,storage,now=Date.now}={}){
- if(!window||!document||typeof readAuthority!=='function'||typeof onInvalidate!=='function')throw TypeError('Attack shell account dependencies required');
+function createAttackShellAccount({readAuthority,onInvalidate,window,document,storage,now=Date.now,onContextChange=()=>{}}={}){
+ if(!window||!document||typeof readAuthority!=='function'||typeof onInvalidate!=='function'||typeof onContextChange!=='function')throw TypeError('Attack shell account dependencies required');
  let disposed=false,ready=false;
  const consent=createAttackAccountConsent({readAuthority,now,onInvalidate});
  const listeners=[];
@@ -219,6 +219,8 @@ function createAttackShellAccount({readAuthority,onInvalidate,window,document,st
   add(window,'storage',storageChange);
   add(window,'offline',revoke);
   add(window,'pagehide',revoke);
+  add(window,'hashchange',onContextChange);
+  add(window,'popstate',onContextChange);
   add(document,'visibilitychange',retire);
   ready=true;
  }catch{close();}
@@ -235,9 +237,11 @@ return {createAttackShellAccount};
  return {createTransport:part1.createAttackTransportLifecycle,createAccount:part3.createAttackShellAccount};
 }
 function fsCreateAttackTransportLifecycle(dependencies){return fsCreateAttackTransportFactories().createTransport(dependencies);}
-let fsAttackAccountOwner=null,fsAttackTransportTransitioning=false,fsAttackTransportInstance=null,fsAttackSettingsRefreshQueued=false;
-function fsAttackReadAccountAuthority(){return {identity,verified,session,connectionEpoch,connectionConsent:!!identity?.id&&!connecting&&!document.hidden&&consentFor(identity.id)};}
-function fsAttackEnsureAccountOwner(){try{if(!fsAttackAccountOwner)fsAttackAccountOwner=fsCreateAttackTransportFactories().createAccount({readAuthority:fsAttackReadAccountAuthority,onInvalidate:()=>{if(typeof fsAttackDropCombatSettings==='function')fsAttackDropCombatSettings();if(!fsAttackTransportTransitioning)fsAttackTransportOwner()?.transition();},window,document,storage:localStorage});return fsAttackAccountOwner;}catch{return null;}}
+let fsAttackAccountOwner=null,fsAttackTransportTransitioning=false,fsAttackTransportInstance=null,fsAttackSettingsRefreshQueued=false,fsAttackPageHref=null,fsAttackPageEpoch=0;
+function fsAttackAdvancePageEpoch(){if(fsAttackPageEpoch<Number.MAX_SAFE_INTEGER)fsAttackPageEpoch++;else fsAttackPageEpoch=NaN;}
+function fsAttackReadPageToken(){try{const href=location.href;if(typeof href!=='string'||!href)return null;if(href!==fsAttackPageHref){fsAttackPageHref=href;fsAttackAdvancePageEpoch();}return fsAttackPageEpoch>0&&Number.isSafeInteger(fsAttackPageEpoch)?String(fsAttackPageEpoch):null;}catch{return null;}}
+function fsAttackReadAccountAuthority(){const pageToken=fsAttackReadPageToken();return {identity,verified,session,connectionEpoch,foreground:!document.hidden&&!connecting&&!!pageToken,pageToken,connectionConsent:!!identity?.id&&!connecting&&!document.hidden&&consentFor(identity.id)};}
+function fsAttackEnsureAccountOwner(){try{if(!fsAttackAccountOwner)fsAttackAccountOwner=fsCreateAttackTransportFactories().createAccount({readAuthority:fsAttackReadAccountAuthority,onInvalidate:()=>{if(typeof fsAttackDropCombatSettings==='function')fsAttackDropCombatSettings();if(!fsAttackTransportTransitioning)fsAttackTransportOwner()?.transition();},window,document,storage:localStorage,onContextChange:fsAttackAdvancePageEpoch});return fsAttackAccountOwner;}catch{return null;}}
 function fsAttackOpenAccountSettings(){return fsAttackEnsureAccountOwner()?.openSettings()??null;}
 function fsAttackAccountSnapshot(){return fsAttackAccountOwner?.snapshot()??{available:false,actorId:null,featureConsent:false,attackDeveloperOptIn:false,consentEpoch:0};}
 function fsAttackSetAccountChoice(ticket,choice,value){return fsAttackAccountOwner?.setChoice(ticket,choice,value)===true;}

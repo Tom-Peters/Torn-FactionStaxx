@@ -85,8 +85,16 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
    return {actorId:raw.actorId,epoch:raw.epoch,at:Number.isSafeInteger(d.at)&&d.at>0?d.at:null,sources};
   }catch{return null;}
  }
+ function acceptPreferences(record,at){
+  const e=ensure();if(!e||!e.scope.isCurrent())return false;
+  try{return e.runtime.acceptPreferences(record,at)===true&&e.scope.isCurrent();}catch{return false;}
+ }
+ function readNativeProjection(){
+  const e=entry;if(!e?.scope.isCurrent())return null;
+  try{const r=e.registration.readNativeProjection?.();return e.scope.isCurrent()?r??null:null;}catch{return null;}
+ }
  function transition(){transport.transition();}
  function close(){closed=true;return transport.close();}
- return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,diagnosticSnapshot,transition,close});
+ return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,acceptPreferences,readNativeProjection,diagnosticSnapshot,transition,close});
 }
 module.exports={createAttackRuntimeOwner};

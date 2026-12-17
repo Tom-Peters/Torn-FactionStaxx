@@ -4,8 +4,8 @@
 const {createAttackPreferencePolicy}=require('./preferences.cjs');
 const {createAttackSettingsSession,mountAttackSettingsEntry}=require('./settings-entry.cjs');
 const {mountAttackSettings}=require('./settings-renderer.cjs');
-function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,verifyAccess=()=>Promise.resolve(false),readDiagnostics=()=>null}={}){
- if(!document||!host||[make,makeSwitch,readAdvertised,readAdmitted,request,openCombatSettings,verifyAccess,readDiagnostics,account?.open,account?.close,account?.snapshot,account?.choose].some(f=>typeof f!=='function'))throw TypeError('Attack Settings dependencies required');
+function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,verifyAccess=()=>Promise.resolve(false),onVerifiedRecord=()=>{},clock=Date.now,readDiagnostics=()=>null}={}){
+ if(!document||!host||[make,makeSwitch,readAdvertised,readAdmitted,request,openCombatSettings,verifyAccess,readDiagnostics,onVerifiedRecord,clock,account?.open,account?.close,account?.snapshot,account?.choose].some(f=>typeof f!=='function'))throw TypeError('Attack Settings dependencies required');
  let view=null,closed=false;
  const policy=createAttackPreferencePolicy();
  const valid=s=>s&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.auth==='string'&&/^[a-f0-9]{64}$/.test(s.auth)&&Number.isSafeInteger(s.connectionEpoch)&&s.connectionEpoch>=0;
@@ -60,7 +60,14 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
    p.entry=mountAttackSettingsEntry({document,settingsRoot:formHost,readContext:()=>scope(p),subscribe:()=>()=>{},policy,
     createSession:({onChange})=>createAttackSettingsSession({policy,onChange,readScope:()=>scope(p),request:(route,method,auth,body)=>{
      const current=scope(p);if(!current||auth!==current.auth||route!=='attack-preferences'||!['GET','PUT'].includes(method))throw Error('Unverified Attack Assistant settings');
-     return request(route,method,auth,body,()=>{const next=scope(p);return !!next&&next.actorId===current.actorId&&next.auth===current.auth&&next.epoch===current.epoch;});
+     const at=clock(),guard=()=>{const next=scope(p);return !!next&&next.actorId===current.actorId&&next.auth===current.auth&&next.epoch===current.epoch;};
+     return Promise.resolve(request(route,method,auth,body,guard)).then(raw=>{
+      if(guard())try{
+       const record=policy.record(raw,current.actorId);
+       if(method==='GET'||body&&record.revision>body.expectedRevision&&Object.entries(body.patch||{}).every(([k,v])=>record.values[k]===v))onVerifiedRecord(record,at,current);
+      }catch{}
+      return raw;
+     });
     }}),mountForm:mountAttackSettings,openCombatSettings,readDiagnostics});
    paint(p);
   }catch{drop();}

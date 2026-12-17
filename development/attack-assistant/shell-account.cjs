@@ -2,8 +2,8 @@
 // Shell binding: created only by a future explicit Settings opening. The
 // existing transport gate still owns server admission; no provider access here.
 const {createAttackAccountConsent}=require('./account-consent.cjs');
-function createAttackShellAccount({readAuthority,onInvalidate,window,document,storage,now=Date.now}={}){
- if(!window||!document||typeof readAuthority!=='function'||typeof onInvalidate!=='function')throw TypeError('Attack shell account dependencies required');
+function createAttackShellAccount({readAuthority,onInvalidate,window,document,storage,now=Date.now,onContextChange=()=>{}}={}){
+ if(!window||!document||typeof readAuthority!=='function'||typeof onInvalidate!=='function'||typeof onContextChange!=='function')throw TypeError('Attack shell account dependencies required');
  let disposed=false,ready=false;
  const consent=createAttackAccountConsent({readAuthority,now,onInvalidate});
  const listeners=[];
@@ -25,6 +25,8 @@ function createAttackShellAccount({readAuthority,onInvalidate,window,document,st
   add(window,'storage',storageChange);
   add(window,'offline',revoke);
   add(window,'pagehide',revoke);
+  add(window,'hashchange',onContextChange);
+  add(window,'popstate',onContextChange);
   add(document,'visibilitychange',retire);
   ready=true;
  }catch{close();}
