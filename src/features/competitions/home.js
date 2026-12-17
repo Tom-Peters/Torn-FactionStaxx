@@ -33,7 +33,8 @@ async function renderCompetitionHome(parent,auth,fresh){
     }).catch(()=>{if(fresh()&&board.isConnected){board.replaceChildren();make('p','Leaderboard unavailable. Refresh to try again.',board,'sx-caption');}});
    }
   }
-  const upcoming=fsVisualDetails(host,'Upcoming competitions ('+queue.length+')');
+  if(!queue.length&&!openLanes.length){make('p','No active or upcoming competitions.',host,'sx-caption');return;}
+  const upcoming=queue.length?fsVisualDetails(host,'Upcoming competitions ('+queue.length+')'):null;
   if(queue.length)make('p','Next: '+queue[0].title+' / '+stamp(queue[0].startAt),host,'sx-caption');
   for(const item of queue){
    const row=make('div',null,upcoming,'sx-row'),left=make('div',null,row);
@@ -42,7 +43,7 @@ async function renderCompetitionHome(parent,auth,fresh){
    if(item.pilot)make('span','Inner Circle pilot',row,'sx-caption');
    competitionPrizeBreakdown(upcoming,item);
   }
-  if(!queue.length)make('p','No upcoming competitions scheduled.',upcoming,'sx-caption');
+  if(!queue.length)make('p','No upcoming competitions scheduled.',host,'sx-caption');
   if(!openLanes.length)make('p','No active competition.',host,'sx-caption');
  }catch{if(host.isConnected)host.remove();}
 }
