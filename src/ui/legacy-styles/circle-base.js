@@ -1,13 +1,13 @@
 // Inner Circle-only visual layer; member dashboards and native Torn chrome are unchanged.
 const circleSkin=make('style',null,document.head);
 circleSkin.textContent=`
-#factionstaxx-root .fs-circle-workspace{--ic-line:#2a4964;--ic-surface:#10263e;--ic-text:#e8f6ff;--ic-muted:#a6b9cb;--ic-accent:#38bdf8;--ic-good:#4ade80;--ic-warn:#fbbf24;--ic-danger:#f87171;--ic-resource:#a78bfa;min-width:0}
+#factionstaxx-root .fs-circle-workspace{--ic-line:#2a4964;--ic-surface:#19191f;--ic-text:#e8f6ff;--ic-muted:#a6b9cb;--ic-accent:#38bdf8;--ic-good:#4ade80;--ic-warn:#fbbf24;--ic-danger:#f87171;--ic-resource:#a78bfa;min-width:0}
 #factionstaxx-root .fs-circle-workspace .fs-circle-nav{display:flex!important;flex-direction:column;gap:7px!important;margin:8px 0 10px!important}
 #factionstaxx-root .fs-circle-nav-group{min-width:0;display:grid;gap:4px}
 #factionstaxx-root .fs-circle-nav-label{font-size:10px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--ic-muted)}
 #factionstaxx-root .fs-circle-nav-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 #factionstaxx-root .fs-circle-nav-buttons button{min-width:0;min-height:40px!important;line-height:1.25!important;padding:5px 4px!important;border:1px solid var(--ic-line)!important}
-#factionstaxx-root .fs-circle-nav-buttons button[aria-pressed=true]{border-color:var(--ic-accent)!important;background:#155a82!important}
+#factionstaxx-root .fs-circle-nav-buttons button[aria-pressed=true]{border-color:var(--ic-accent)!important;background:#322744!important}
 #factionstaxx-root .fs-circle-workspace .fs-section-heading{border-bottom:1px solid var(--ic-line)!important;padding:7px 0!important;margin:6px 0!important;flex-wrap:wrap}
 #factionstaxx-root .fs-heading-actions{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 #factionstaxx-root .fs-circle-workspace .fs-section-heading>strong{font-size:17px;font-weight:800;letter-spacing:-.25px}
@@ -25,7 +25,7 @@ circleSkin.textContent=`
 #factionstaxx-root .fs-circle-workspace .fs-member-tile button{display:block;margin-top:5px;width:100%;font-size:11px;min-height:32px;padding:4px 6px}
 #factionstaxx-root .fs-circle-workspace .fs-feature-body .sx-row{gap:7px;min-width:0}
 #factionstaxx-root .fs-circle-workspace .fs-feature-body .sx-row>*{min-width:0;overflow-wrap:anywhere}
-#factionstaxx-root .fs-circle-workspace .fs-feature-body :is(input,select,textarea){border:1px solid var(--ic-line);background:#10263e}
+#factionstaxx-root .fs-circle-workspace .fs-feature-body :is(input,select,textarea){border:1px solid var(--ic-line);background:#24232b}
 #factionstaxx-root .fs-circle-workspace .fs-feature-body details>summary{cursor:pointer;color:var(--ic-text);font-weight:700;line-height:1.35}
 #factionstaxx-root .fs-circle-workspace .fs-circle-member>summary:after{content:"+";display:block;text-align:right;font-size:15px;color:var(--ic-accent);line-height:1}
 #factionstaxx-root .fs-circle-workspace .fs-circle-member[open]>summary:after{content:"-"}

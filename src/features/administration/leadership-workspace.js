@@ -91,7 +91,7 @@ function renderLeadership(parent,data,auth,fresh){
  async function drawRoutines(){
  const host=make('div',null,body);make('h3','Daily phase routines',host);make('p','Set faction-wide or member-specific instructions for each phase.',host,'sx-caption');
  const who=select(host,'Member',[['0','Entire faction'],...members.map(m=>[String(m.id),m.name])],'0'),phase=select(host,'Phase',phases.map(p=>[p,phaseName(p)]),'training');
- const input=make('textarea',null,host);input.rows=5;input.maxLength=1500;input.style.cssText='width:100%;background:#14243a;color:inherit';
+ const input=make('textarea',null,host);input.rows=5;input.maxLength=1500;input.style.cssText='width:100%;background:#24232b;color:inherit';
  let rows=[];const draw=()=>{input.value=rows.find(r=>r.player===Number(who.value)&&r.phase===phase.value)?.instructions||''};who.onchange=draw;phase.onchange=draw;
  button('Save routine',host,()=>void save({type:'routine',id:Number(who.value),phase:phase.value,instructions:input.value}),'sx-primary');
  try{const result=await v3('admin?view=routines','GET',auth);if(fresh()&&host.isConnected){rows=result.routines||[];draw()}}catch(e){if(fresh()&&host.isConnected)make('p','Routines require the updated Worker.',host,'sx-warn')}

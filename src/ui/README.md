@@ -106,3 +106,7 @@ Static group headings use larger lavender text; expandable rows use graphite con
 
 ### Faction workspace visual roles (v0.7.200)
 Route-scoped graphite cards, heading hierarchy, selected controls and readable filter fields extend the personal/Today design to faction overview, member comparisons, development, resources, OC, management and case workspaces. Actionable metric tiles receive clear focus and affordance while passive metric tiles remain information only. Static native disclosures receive contextual icons where safe; dynamic OC summary updates retain their label and icon. Native war layout and report exports are excluded from this stylesheet. No changes to collection, permission, role or action logic.
+
+### Global palette consolidation (v0.7.201)
+
+Legacy style sources and inline feature surfaces use the graphite surface hierarchy and lavender selection palette instead of independent dark-blue cards and controls. Specialist tabs use shared active/idle appearance, focus rings and touch targets. Semantic evidence, combat bands, warnings, chart data, and seasonal animations retain their distinct meanings; native status and export layouts are not restructured.

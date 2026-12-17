@@ -1,13 +1,13 @@
 compactSkin.textContent+=`
-#factionstaxx-root .fs-prize-pool{margin:7px 0;padding:8px;border:1px solid #36536b;border-radius:8px;background:#102338}
+#factionstaxx-root .fs-prize-pool{margin:7px 0;padding:8px;border:1px solid #45404f;border-radius:8px;background:#19191f}
 #factionstaxx-root .fs-prize-heading,#factionstaxx-root .fs-competition-timing{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
 #factionstaxx-root .fs-prize-heading>h3{margin:0;font-size:15px!important;color:#e2f3ff}
 #factionstaxx-root .fs-prize-heading>strong{font-size:16px!important;font-variant-numeric:tabular-nums}
 #factionstaxx-root .fs-prize-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:5px 0}
-#factionstaxx-root .fs-prize-place{display:grid;gap:2px;min-width:0;padding:5px;background:#172f46;border-top:2px solid var(--fs-prize-colour,#38bdf8);border-radius:5px}
+#factionstaxx-root .fs-prize-place{display:grid;gap:2px;min-width:0;padding:5px;background:#19191f;border-top:2px solid var(--fs-prize-colour,#38bdf8);border-radius:5px}
 #factionstaxx-root .fs-prize-place>small{font-size:11px;color:#c5d9eb}
 #factionstaxx-root .fs-prize-place>strong{font-size:13px!important;color:#e8f6ff!important;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-#factionstaxx-root .fs-prize-segments{display:flex;overflow:hidden;height:9px;border-radius:5px;background:#26374e;margin:5px 0}
+#factionstaxx-root .fs-prize-segments{display:flex;overflow:hidden;height:9px;border-radius:5px;background:#24232b;margin:5px 0}
 #factionstaxx-root .fs-prize-segments>span{height:100%;flex-shrink:0}
 #factionstaxx-root .fs-competition-title{font-size:19px!important;font-weight:800;color:#e2f3ff!important;margin:4px 0}
 #factionstaxx-root .fs-competition-challenge{font-weight:650;margin:4px 0}

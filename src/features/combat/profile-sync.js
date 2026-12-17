@@ -6,7 +6,7 @@ function syncProfile(){
  const anchor=document.querySelector('#mainContainer .content-wrapper')||document.querySelector('#mainContainer')||document.querySelector('main')||document.body;
  profileHost=make('section',null,null,'staxx-v2');profileHost.id='factionstaxx-profile-intel';
  profileHost.style.cssText='margin:8px 0;max-width:100%;clear:both;position:relative;';
- const card=fsSurfaceCard(profileHost);card.style.cssText='border:1px solid #396e93;background:#08192d;padding:10px;';
+ const card=fsSurfaceCard(profileHost);card.style.cssText='border:1px solid #45404f;background:#19191f;padding:10px;';
  const head=make('div',null,card,'sx-row fs-native-profile-head');
  const brand=make('div',null,head);make('strong','FactionStaxx',brand,'fs-native-brand');make('div','Profile intelligence',brand,'sx-caption');
  const opener=button('Open',head,()=>{if(profileOpen)collapse();else{profileOpen=true;output.hidden=false;opener.textContent='Close';opener.setAttribute('aria-expanded','true');void loadProfile()}});opener.setAttribute('aria-expanded','false');

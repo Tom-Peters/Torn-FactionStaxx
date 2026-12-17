@@ -14,7 +14,7 @@ async function renderCompetitionHome(parent,auth,fresh){
   for(const current of openLanes){
    const card=make('div',null,host,'sx-action');
    make('p',competitionLaneName(current),card,'sx-caption');
-   card.style.cssText='border-radius:10px;padding:10px 12px;background:linear-gradient(135deg,rgba(14,116,144,.17),rgba(15,23,42,.3));border:1px solid rgba(56,189,248,.35)';
+   card.style.cssText='border-radius:10px;padding:10px 12px;background:#19191f;border:1px solid #45404f';
    make('h3',current.title,card,'fs-competition-title');fsCompetitionTiming(card,current);
    if(current.pauseReason)make('p',current.pauseReason==='ranked-war'?'Ranked war matched - scoring paused.':'Awaiting verified faction phase.',card,'sx-warn');
    if(current.pilot)make('p','Inner Circle practice pilot - not open to general enrolment.',card,'sx-caption');

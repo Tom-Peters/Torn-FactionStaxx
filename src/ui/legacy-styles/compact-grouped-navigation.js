@@ -7,7 +7,7 @@ compactSkin.textContent+=`
 #factionstaxx-root .fs-grouped-nav button[data-feature],#factionstaxx-root .fs-simple-nav button[data-feature]{display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:6px;min-width:0}
 #factionstaxx-root .fs-grouped-nav button[data-feature] .fs-nav-label,#factionstaxx-root .fs-simple-nav button[data-feature] .fs-nav-label{overflow-wrap:anywhere;line-height:1.2}
 #factionstaxx-root .fs-simple-nav{grid-template-columns:repeat(auto-fit,minmax(min(100%,96px),1fr))!important}
-#factionstaxx-root .fs-player-card{border:1px solid #29435a!important;border-radius:8px!important;padding:7px 9px!important;margin:4px 0!important}
+#factionstaxx-root .fs-player-card{border:1px solid #45404f!important;border-radius:8px!important;padding:7px 9px!important;margin:4px 0!important}
 #factionstaxx-root .fs-player-summary{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,auto) 12px;align-items:center;gap:8px;min-height:38px;cursor:pointer;list-style:none;min-width:0}
 #factionstaxx-root .fs-player-summary::-webkit-details-marker{display:none}
 #factionstaxx-root .fs-player-summary::after{content:'>';position:static;right:auto;top:auto;width:auto;height:auto;border:0;transform:none;font-size:14px;color:#94a3b8;justify-self:end;grid-column:3;grid-row:1}
@@ -26,9 +26,9 @@ compactSkin.textContent+=`
 #factionstaxx-root .fs-player-summary[data-tone=warn] .fs-player-status{color:#fbbf24}
 #factionstaxx-root .fs-player-summary[data-tone=danger] .fs-player-status{color:#f87171}
 #factionstaxx-root .fs-player-summary[data-tone=unknown] .fs-player-status{color:#94a3b8}
-#factionstaxx-root .fs-player-card[open]>.fs-player-summary{border-bottom:1px solid #29435a;padding-bottom:7px;margin-bottom:6px}
+#factionstaxx-root .fs-player-card[open]>.fs-player-summary{border-bottom:1px solid #8f79c5;padding-bottom:7px;margin-bottom:6px}
 #factionstaxx-root .fs-war-main-tabs,#factionstaxx-root .fs-war-sub-tabs{gap:4px!important}
-#factionstaxx-root .fs-war-sub-tabs button[aria-current=page]{box-shadow:inset 0 -2px #38bdf8}
+#factionstaxx-root .fs-war-sub-tabs button[aria-current=page]{box-shadow:inset 0 -2px #b5a0fa}
 #factionstaxx-root .fs-compact-workspace .fs-visual-board strong{color:inherit}
 #factionstaxx-root .fs-compact-workspace .sx-caption{overflow-wrap:anywhere}
 #factionstaxx-root .fs-compact-workspace .fs-visual-ring-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr))}

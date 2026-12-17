@@ -4,18 +4,18 @@ circleSkin.textContent+=`
 #factionstaxx-root .fs-nav-icon{width:15px;height:15px;flex:none;opacity:.8;color:#7dd3fc}
 #factionstaxx-root .fs-feature-nav button[aria-pressed=true] .fs-nav-icon{opacity:1;color:#e8f6ff}
 #factionstaxx-root .fs-nav-label{min-width:0;overflow-wrap:anywhere}
-#factionstaxx-root .fs-loading{margin:8px 0;padding:12px;border:1px solid #304c67;border-radius:10px;background:#10263e}
+#factionstaxx-root .fs-loading{margin:8px 0;padding:12px;border:1px solid #45404f;border-radius:10px;background:#19191f}
 #factionstaxx-root .fs-loading-line{display:flex;align-items:center;gap:7px;color:#b1c4d8;font-size:12px}
-#factionstaxx-root .fs-loading-line:before{content:"";width:14px;height:14px;border:2px solid #304c67;border-top-color:#38bdf8;border-radius:50%;animation:fs-spin .9s linear infinite;flex:none}
+#factionstaxx-root .fs-loading-line:before{content:"";width:14px;height:14px;border:2px solid #45404f;border-top-color:#38bdf8;border-radius:50%;animation:fs-spin .9s linear infinite;flex:none}
 @keyframes fs-spin{to{transform:rotate(360deg)}}
 #factionstaxx-root .fs-skeleton-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:12px}
-#factionstaxx-root .fs-skeleton-grid span{display:block;height:52px;border-radius:7px;background:#192e45;border:1px solid #304c67}
-#factionstaxx-root .fs-empty{padding:16px 10px;margin:7px 0;text-align:center;background:#10263e;border:1px dashed #304c67;border-radius:9px}
+#factionstaxx-root .fs-skeleton-grid span{display:block;height:52px;border-radius:7px;background:#24232b;border:1px solid #45404f}
+#factionstaxx-root .fs-empty{padding:16px 10px;margin:7px 0;text-align:center;background:#19191f;border:1px dashed #45404f;border-radius:9px}
 #factionstaxx-root .fs-empty strong{display:block;color:#e8f6ff;font-size:14px;margin-bottom:5px}
 #factionstaxx-root .fs-empty p{margin:0;color:#b1c4d8}
-#factionstaxx-root .fs-account .fs-settings-section{border:1px solid #304c67;background:#10263e;border-radius:9px;padding:9px;margin:7px 0}
+#factionstaxx-root .fs-account .fs-settings-section{border:1px solid #45404f;background:#19191f;border-radius:9px;padding:9px;margin:7px 0}
 #factionstaxx-root .fs-settings-section>h3{font-size:13px;color:#e8f6ff;margin:0 0 7px}
-#factionstaxx-root .fs-account .fs-setting-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;margin:0;border-bottom:1px solid #304c67;min-height:38px;color:#e8f6ff}
+#factionstaxx-root .fs-account .fs-setting-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;margin:0;border-bottom:1px solid #45404f;min-height:38px;color:#e8f6ff}
 #factionstaxx-root .fs-account .fs-setting-row:last-child{border-bottom:0}
 #factionstaxx-root .fs-setting-row input{width:20px;height:20px;flex:none;accent-color:#38bdf8}
 #factionstaxx-root .fs-account .fs-setting-row span{flex:1;min-width:0}
