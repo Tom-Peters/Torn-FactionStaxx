@@ -3,7 +3,6 @@
 function mountAttackSettings({document,host,policy,onSave}){
  const root=document.createElement('section');root.className='fs-aa-settings';root.hidden=true;host.append(root);
  const add=(parent,tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent.append(n);return n;};
- add(root,'h3','Attack Assistant');
  const note=add(root,'p','Personal preferences only. Leadership controls outside-RW permission.');
  const status=add(root,'p','');status.setAttribute('role','status');
  const form=add(root,'form'),sections=new Map(),controls=new Map();
@@ -33,7 +32,7 @@ function mountAttackSettings({document,host,policy,onSave}){
   }catch{root.hidden=true;baseline=null;actorId=null;revision=null;busy=false;setDisabled(true);}
  }
  function submit(event){
-  event.preventDefault();if(destroyed||root.hidden||busy||!baseline)return;
+  event.preventDefault();if(event.isTrusted!==true||destroyed||root.hidden||busy||!baseline)return;
   const edits=Object.create(null);
   for(const [k,{f,input}] of controls){const v=f.type==='boolean'?input.checked:f.type==='number'?(input.value.trim()===''?NaN:Number(input.value)):input.value;if(v!==baseline[k])edits[k]=v;}
   try{policy.resolve({...baseline,...edits});if(!Object.keys(edits).length){status.textContent='No changes';return;}busy=true;setDisabled(true);const task=onSave({actorId,expectedRevision:revision,edits});if(task&&typeof task.then==='function')void Promise.resolve(task).catch(()=>{if(!destroyed){busy=false;setDisabled(false);status.textContent='Could not save settings. Reload to try again.';}});else{busy=false;setDisabled(false);}}catch{busy=false;setDisabled(false);status.textContent='Check FF ranges, warning thresholds and required settings.';}

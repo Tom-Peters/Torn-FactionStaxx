@@ -102,7 +102,7 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
   if(current?.actorId===c.actorId&&current?.epoch===c.epoch){current.paint();return;}
   clear();
   const root=document.createElement('section');root.className='fs-aa-settings-entry';root.dataset.fsSettingsGroup='combat';
-  const heading=document.createElement('h3');heading.textContent='Attack Assistant';
+  const heading=document.createElement('h3');heading.textContent='Attack Assistant preferences';
   const status=document.createElement('p');status.setAttribute('role','status');
   const load=document.createElement('button');load.type='button';load.textContent='Load / reload preferences';
   const diagnostics=document.createElement('details');diagnostics.className='fs-aa-diagnostics';
@@ -120,7 +120,7 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
   try{
    p.session=createSession({onChange:p.paint});
    p.form=mountForm({document,host,policy,onSave:edit=>{if(valid())return p.session.save(edit);}});
-   load.addEventListener('click',()=>{if(valid()&&!load.disabled)void p.session.load();});
+   load.addEventListener('click',event=>{if(event.isTrusted===true&&valid()&&!load.disabled)void p.session.load();});
    p.paint();
   }catch{clear();}
  }

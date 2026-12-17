@@ -11,13 +11,13 @@ function finishBackgroundWorkerRead(){
  if(next)next();else backgroundWorkerReads=Math.max(0,backgroundWorkerReads-1);
 }
 function tacticalWorkerRoute(route){return route.startsWith('war-')||route==='me'||route.startsWith('me?')||route==='resources'||route.startsWith('resources?');}
-async function v3Request(route,method,auth,body){
+async function v3Request(route,method,auth,body,beforeSend=null){
  const background=method==='GET'&&warWorkspaceActive()&&!tacticalWorkerRoute(route);
  if(background)await beginBackgroundWorkerRead();
  let pilotHandle=null;
  try{
   pilotHandle=fsModulePilotTransportBegin(route,method,auth);
-  const send=()=>workerHttp(V3+route,method,{Authorization:(route==='session'?'ApiKey ':'Bearer ')+auth,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},body?JSON.stringify(body):undefined);
+  const send=()=>{if(beforeSend!==null&&beforeSend()!==true)throw Error('Request authority changed');return workerHttp(V3+route,method,{Authorization:(route==='session'?'ApiKey ':'Bearer ')+auth,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},body?JSON.stringify(body):undefined);};
   const res=await (typeof fsAttackTransportDispatch==='function'?fsAttackTransportDispatch(route,method,auth,send):send());
   const data=res.data;
   if(!res.ok){const e=Error(data?.error||'Faction service unavailable');e.status=res.status;if(route==='session'&&(e.status===429||/rate limit|too many requests/i.test(e.message))){e.apiCode=5;fsTornRecordLimit(e);}throw e}

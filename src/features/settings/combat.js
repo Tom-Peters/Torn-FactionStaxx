@@ -13,3 +13,35 @@ const fsFFKeyActions=make('div',null,fsCombatSettings,'sx-tabs');
 fsDsButton(fsFFKeyActions,'Save FFScouter key',()=>fsSaveFFKey(false),'primary');
 fsDsButton(fsFFKeyActions,'Use Torn key',()=>fsSaveFFKey(true));
 fsDsButton(fsFFKeyActions,'Check FFScouter',()=>void fsCheckFFConnection());
+
+var fsAttackCombatView=null,fsAttackSettingsAdmission=null,fsAttackSettingsAdmissionEpoch=0;
+function fsAttackAdvertisedSettings(){
+ try{
+  const s=fsAttackReadAccountAuthority(),id=s.identity?.id,g=s.verified?.attackAssistantPilot,t=s.session;
+  if(panel.hidden||identityBox.hidden||identityBox.dataset.fsSettingsCategory!=='combat'||identityWarning||recognizing||!s.connectionConsent||s.identity?.member!==true||!validId(id)||s.verified?.id!==id||t?.id!==id||!/^[a-f0-9]{64}$/.test(t?.token||'')||!(t.expires>Date.now())||!['personal','status_bar','war'].every(k=>s.verified.permissions?.includes(k))||g?.version!==1||g.enabled!==true||g.audience!=='developer'||g.playerId!==id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return null;
+  return {actorId:id,auth:t.token,connectionEpoch:s.connectionEpoch};
+ }catch{return null;}
+}
+function fsAttackAdmittedSettings(){
+ try{
+  const a=fsAttackAdvertisedSettings(),owner=fsAttackTransportOwner();
+  if(!a||owner?.approvedPlayer()!==a.actorId)return null;
+  const s=owner.guardedState();
+  if(s.pilotEnabled!==true||s.pilotPlayerId!==a.actorId||s.session?.token!==a.auth||s.connectionEpoch!==a.connectionEpoch)return null;
+  const scope=owner.acquireScope();if(!scope?.isCurrent())return null;
+  if(scope!==fsAttackSettingsAdmission){if(fsAttackSettingsAdmissionEpoch===Number.MAX_SAFE_INTEGER)return null;fsAttackSettingsAdmission=scope;fsAttackSettingsAdmissionEpoch++;}
+  return {...a,featureConsent:s.featureConsent,attackDeveloperOptIn:s.attackDeveloperOptIn,consentEpoch:s.consentEpoch,admissionEpoch:fsAttackSettingsAdmissionEpoch};
+ }catch{return null;}
+}
+function fsAttackDropCombatSettings(){fsAttackCombatView?.drop();}
+function fsAttackSyncCombatSettings(){
+ if(!fsAttackAdvertisedSettings()){fsAttackCombatView?.dispose();fsAttackCombatView=null;return;}
+ try{
+  if(!fsAttackCombatView)fsAttackCombatView=fsCreateAttackAssistantFactories().createAttackSettingsShell({
+   document,host:fsCombatSettings,make,makeSwitch:fsDsSwitch,readAdvertised:fsAttackAdvertisedSettings,readAdmitted:fsAttackAdmittedSettings,
+   account:{open:fsAttackOpenAccountSettings,close:fsAttackCloseAccountSettings,snapshot:fsAttackAccountSnapshot,choose:fsAttackSetAccountChoice},
+   request:v3Request,openCombatSettings:()=>fsSettingsSelect('combat'),readDiagnostics:()=>fsAttackRuntimeOwner()?.diagnosticSnapshot()??null
+  });
+  fsAttackCombatView.refresh();
+ }catch{fsAttackCombatView?.dispose();fsAttackCombatView=null;}
+}
