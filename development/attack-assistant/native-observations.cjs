@@ -1,11 +1,14 @@
 'use strict';
 // Explicit native observation projection; no live producer or provider calls.
 function projectNativeObservations(input,helpers){
- const {now,actorId,epoch,pageToken,identity,verified,session,scope,limits,sources={}}=input||{};
+ const {now,actorId,epoch,pageToken,identity,verified,session,scope,limits,skips,sources={}}=input||{};
  const id=x=>Number.isSafeInteger(x)&&x>0;
  const fresh=(at,age)=>Number.isFinite(now)&&Number.isFinite(at)&&Number.isFinite(age)&&age>0&&at>0&&at<=now&&now-at<age;
  if(!id(actorId)||identity?.id!==actorId||identity.member!==true||verified?.id!==actorId||session?.id!==actorId||typeof session.token!=='string'||!session.token||session.expires<=now||!Number.isFinite(session.expires)||typeof epoch!=='string'||!epoch||typeof pageToken!=='string'||!pageToken||scope?.actorId!==actorId||scope.epoch!==epoch||scope.pageToken!==pageToken||scope.permitted!==true||scope.consent!==true||!fresh(scope.at,limits?.authorizationMs))return null;
  const out={actorId,epoch,pageToken,identity:{id:actorId,member:true},verified,session,scope,limits,observations:new Map(),diagnostics:[]};
+ // Skips are local account preferences, never evidence or cross-account state.
+ const modes=['war','chain','mug','overseas','retaliation','manual','chain-save'];
+ out.skips=(Array.isArray(skips)?skips:[]).filter(s=>s?.actorId===actorId&&modes.includes(s.mode)&&id(s.targetId)&&s.targetId!==actorId&&Number.isFinite(s.until)&&s.until>now).map(({mode,targetId,until})=>({actorId,mode,targetId,until}));
  const admitted=(s,age)=>s?.actorId===actorId&&s.epoch===epoch&&s.verified===true&&fresh(s.at,age);
  const warId=verified.war?.warId,opponent=verified.war?.opponentId;
  const warActive=verified.war?.mode==='war'&&id(warId)&&id(opponent);

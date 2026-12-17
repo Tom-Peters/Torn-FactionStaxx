@@ -42,12 +42,15 @@ function createIntentJournal({storage,readScope,receiptRetentionMs=86400000,maxR
   if(new Set(outbox.map(e=>e.receipt.intentId)).size!==outbox.length||new Set(outbox.map(e=>e.receipt.attackId)).size!==outbox.length)throw Error('Duplicate receipt');
   return {...j,record:j.record===null?null:cleanRecord(j.record,a,d),outbox};
  }
+ function normalize(j,now){
+  j.outbox=j.outbox.filter(e=>e.expiresAt>now);
+  if(j.record&&j.record.expiresAt+receiptRetentionMs<=now)j.record=null;
+  return j;
+ }
  function transact(a,d,fn,sharing=false){
   try{
    const s=scope(a,d,sharing);if(!s)return null;
-   const k=key(a,d),raw=storage.getItem(k),j=decode(raw,a,d);
-   j.outbox=j.outbox.filter(e=>e.expiresAt>s.now);
-   if(j.record&&j.record.expiresAt+receiptRetentionMs<=s.now)j.record=null;
+   const k=key(a,d),raw=storage.getItem(k),j=normalize(decode(raw,a,d),s.now);
    const result=fn(j,s);if(!result)return null;
    if(!scope(a,d,sharing)||storage.getItem(k)!==raw||j.revision>=Number.MAX_SAFE_INTEGER)return null;
    const next=JSON.stringify({version:1,actorId:a,deviceScope:d,revision:j.revision+1,record:j.record,outbox:j.outbox});
@@ -56,7 +59,7 @@ function createIntentJournal({storage,readScope,receiptRetentionMs=86400000,maxR
   }catch{return null;}
  }
  function readRecord(a,d){
-  try{if(!scope(a,d))return null;return decode(storage.getItem(key(a,d)),a,d).record;}catch{return null;}
+  try{const s=scope(a,d);return s?normalize(decode(storage.getItem(key(a,d)),a,d),s.now).record:null;}catch{return null;}
  }
  function writeRecord({actorId:a,deviceScope:d,expected,next}){
   return transact(a,d,(j,s)=>{

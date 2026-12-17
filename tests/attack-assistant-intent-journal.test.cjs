@@ -29,6 +29,7 @@ async function fixtures(factory,delivery,tracker,check){
  ['withdrawal stops delivery',()=>{const x=setup();x.complete();x.set({shareReceipts:false});return x.claim()===null}],
  ['erase available after withdrawal',()=>{const x=setup();x.complete();x.set({consent:false});return x.j.erase(1,'tab-a')&&x.map.size===0}],
  ['expired receipts unavailable',()=>{const x=setup();x.complete();x.advance(86400001);return x.count()===0&&x.claim()===null}],
+ ['record retention boundary permits a fresh intent after reload without writing on read',()=>{const x=setup();x.complete();const saved=x.j.readRecord(1,'tab-a');x.advance(saved.expiresAt+86400000-x.scope().now-1);x.reload();if(x.j.readRecord(1,'tab-a')?.id!==saved.id)return false;x.advance(1);const raw=[...x.map.values()][0];if(x.j.readRecord(1,'tab-a')!==null||[...x.map.values()][0]!==raw)return false;const k=x.tr.prepare({actorId:1,targetId:21,source:'chain-save',mode:'chain-save',warId:5,pageToken:'p1'});return !!k&&k!==saved.id&&x.j.readRecord(1,'tab-a')?.targetId===21}],
  ['account separation',()=>{const x=setup();x.complete();x.set({actorId:2});return x.count()===null&&x.j.readRecord(1,'tab-a')===null}],
  ['quota failure not mistaken for saved',()=>{const x=setup();x.fail();return x.tr.prepare({actorId:1,targetId:20,source:'chain-save',mode:'chain-save',warId:5,pageToken:'p1'})===null}],
  ['corrupt journal fails closed',()=>{const x=setup();x.complete();x.map.set([...x.map.keys()][0],'{');return x.claim()===null&&x.count()===null}],

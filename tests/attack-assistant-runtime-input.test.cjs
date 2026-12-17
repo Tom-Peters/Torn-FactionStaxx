@@ -42,3 +42,17 @@ test('next war target is withdrawn on reservation change without needing a new r
  f.input.opponentEvidence.roster.rows.get(2).status='hospital';
  assert.deepEqual(ids(),[]);
 });
+
+test('native handoff retains only current-account, valid unexpired skips',()=>{
+ const f=fixture(),{createNativeHandoff}=require('../development/attack-assistant/native-handoff.cjs');
+ const {input,now}=f, valid={actorId:1,mode:'war',targetId:2,until:now+10000};
+ input.skips=[{...valid,extra:'discard'}, {...valid,actorId:9}, {...valid,mode:'unknown'}, {...valid,targetId:1}, {...valid,targetId:2.5}, {...valid,until:now}, {...valid,until:Infinity}, {...valid,until:'later'},null];
+ const state={actorId:1,epoch:'e1',pageToken:'p1',auth:'fixture',foreground:true,now};
+ const h=createNativeHandoff({runtime:{current:()=>state},signals:{publish(){},pulse(){}},readInput:()=>input,helpers:{place:r=>({country:r.location,phase:'present'})},project:projectRuntimeInput});
+ assert.deepEqual(h.readObservations().skips,[valid]);
+ input.verified.war={mode:'peace',observed:now-1000};
+ assert.deepEqual(h.readObservations().skips,[valid]);
+ state.now=valid.until;input.session.expires=state.now+1000;
+ assert.deepEqual(h.readObservations().skips,[]);
+ input.skips='bad';assert.deepEqual(h.readObservations().skips,[]);
+});
