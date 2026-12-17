@@ -1871,7 +1871,13 @@ function createReceiptConsentClient({readScope,readChoice,writeChoice,eraseJourn
   return !disposed&&s?.withdrawalPermitted===true&&s.foreground===true&&id(s.actorId)&&typeof s.deviceScope==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(s.deviceScope)&&typeof s.epoch==='string'&&!!s.epoch&&typeof s.auth==='string'&&!!s.auth&&id(s.now)?{...s}:null;
  }
  const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.deviceScope===b.deviceScope&&a.epoch===b.epoch&&a.auth===b.auth;
- function reconcile(){const s=capture();if((s||owner)&&!same(s,owner)){owner=s;record=null;observedAt=null;pending=null;blocked=false;status=s?'IDLE':'UNAVAILABLE';}return s;}
+ function reconcile(){
+  const s=capture();
+  if((s||owner)&&!same(s,owner)){owner=s;record=null;observedAt=null;pending=null;blocked=false;status=s?'IDLE':'UNAVAILABLE';}
+  // Privacy authority is independent of pilot authority. Retire only when its own owner changes.
+  if(withdrawOp&&!same(withdrawOp.owner,privacy())){withdrawOp=null;record=null;observedAt=null;status=s?'IDLE':'UNAVAILABLE';}
+  return s;
+ }
  function decode(r,s){
   if(!r||!Number.isSafeInteger(r.revision)||r.revision<0||typeof r.enabled!=='boolean'||(r.enabled?!(r.revision>0&&id(r.enabledAt)&&r.enabledAt<=s.now):r.enabledAt!==null))throw Error('Invalid server consent');
   return {revision:r.revision,enabled:r.enabled,enabledAt:r.enabledAt};
@@ -1936,7 +1942,7 @@ function createReceiptConsentClient({readScope,readChoice,writeChoice,eraseJourn
  async function withdraw(){
   reconcile();
   const s=privacy();if(!s||withdrawOp)return snapshot();
-  const op={};withdrawOp=op;pending=null;record=null;observedAt=null;
+  const op={owner:s};withdrawOp=op;pending=null;record=null;observedAt=null;
   localOff(s);status='WITHDRAWAL_PENDING';notify();
   const stillCurrent=()=>withdrawOp===op&&same(s,privacy());
   try{

@@ -53,3 +53,37 @@ async function fixtures(make,makeOffer,check){
  ];for(const [n,f] of cases)await check(n,f);
 }
 test('receipt client',async t=>{await fixtures(createReceiptConsentClient,createReceiptOffer,async(n,f)=>{await t.test(n,async()=>assert.equal(await f(),true));});});
+
+test('privacy withdrawal operations are scoped independently and old completion never changes a new owner',async()=>{
+ for(const change of [{actorId:2},{auth:'replacement'},{epoch:'new'},{deviceScope:'tab-b'}]){
+  let scope={actorId:1,auth:'session',epoch:'e1',deviceScope:'tab-a',foreground:true,withdrawalPermitted:true,now:200000000};
+  const choices=new Map(),erases=[],requests=[];
+  const key=(a,d)=>a+':'+d;
+  const c=createReceiptConsentClient({readScope:()=>null,readWithdrawalScope:()=>scope,
+   readChoice:(a,d)=>choices.get(key(a,d))??null,writeChoice:(a,d,v)=>{choices.set(key(a,d),v);return true;},
+   eraseJournal:(a,d)=>{erases.push(key(a,d));return true;},request:()=>{throw Error('Unexpected normal dispatch');},
+   requestWithdrawal:(route,method,auth,body,fence)=>new Promise(resolve=>requests.push({route,method,auth,body,fence,resolve}))});
+  const oldKey=key(scope.actorId,scope.deviceScope),old=c.withdraw();
+  assert.equal(requests.length,1);assert.equal(requests[0].fence(),true);
+  scope={...scope,...change};
+  const newKey=key(scope.actorId,scope.deviceScope),next=c.withdraw();
+  assert.equal(requests.length,2);assert.equal(requests[0].fence(),false);assert.equal(requests[1].fence(),true);
+  assert.equal(choices.get(newKey).withdrawalPending,true);assert.equal(erases.at(-1),newKey);
+  // Resolve the old request first while the new request is still in flight.
+  requests[0].resolve({withdrawn:true});await old;
+  assert.equal(c.snapshot().busy,true);assert.equal(choices.get(newKey).withdrawalPending,true);
+  assert.equal(requests[1].fence(),true);
+  requests[1].resolve({withdrawn:true});await next;
+  assert.equal(c.snapshot().status,'WITHDRAWN');assert.equal(c.snapshot().busy,false);
+  assert.equal(choices.get(newKey).withdrawalPending,false);
+  if(oldKey!==newKey)assert.equal(choices.get(oldKey).withdrawalPending,true);
+ }
+});
+test('retiring pilot access alone does not retire an in-flight independent privacy withdrawal',async()=>{
+ let scope={actorId:1,auth:'session',epoch:'e1',deviceScope:'tab-a',foreground:true,withdrawalPermitted:true,now:200000000,available:true,permitted:true,consent:true,maxConsentAgeMs:60000};
+ let choice=null,release,guard;
+ const c=createReceiptConsentClient({readScope:()=>scope,readWithdrawalScope:()=>scope,readChoice:()=>choice,writeChoice:(a,d,v)=>{choice=v;return true},eraseJournal:()=>true,request:()=>{throw Error('Unexpected normal dispatch')},requestWithdrawal:(r,m,a,b,f)=>new Promise(resolve=>{release=resolve;guard=f})});
+ const p=c.withdraw();scope={...scope,permitted:false,available:false,consent:false};
+ assert.equal(c.snapshot().busy,true);assert.equal(guard(),true);
+ release({withdrawn:true});await p;assert.equal(c.snapshot().status,'WITHDRAWN');assert.equal(choice.withdrawalPending,false);
+});
