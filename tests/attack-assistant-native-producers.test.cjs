@@ -14,3 +14,14 @@ test('changed account session page war or foreground denies response',()=>{for(c
 test('personal history uses completed timestamp only and is always partial',()=>{const {p,scope,at}=setup();const row={id:7,attacker:{id:1},defender:{id:2},timestamp_ended:1999999999,result:'Hospitalized',respect:3};const out=p.personalHistory(scope,{at,body:{attacks:[row,{...row,id:8,timestamp_ended:undefined,timestamp_started:1999999999},{...row,id:9,attacker:{id:3}}]}});assert.equal(out.complete,false);assert.deepEqual(out.records,[{attackId:7,attackerId:1,defenderId:2,endedAt:1999999999000,result:'Hospitalized'}])});
 test('conflicting duplicates survive for downstream evidence reconciliation',()=>{const {p,scope,at}=setup();const row={id:7,attacker_id:1,defender_id:2,ended:1999999999,result:'Lost'};assert.equal(p.personalHistory(scope,{at,body:{attacks:[row,{...row,result:'Attacked'}]}}).records.length,2)});
 test('projection receives original evidence, not current display time',()=>{const {p,scope,at,now}=setup();const chain=p.apiChain(scope,{at,value:{count:50,cooldown:0,timeout:60}}),energy=p.energy(scope,{at,source:'native-energy',value:{current:125}});const out=projectNativeObservations({now,actorId:1,epoch:'1',pageToken:'p1',identity:{id:1,member:true},verified:{id:1,war:{mode:'war',warId:5,opponentId:9,observed:at}},session:{id:1,token:'fixture',expires:now+1000},scope:{actorId:1,epoch:'1',pageToken:'p1',permitted:true,consent:true,at},limits:{authorizationMs:10000,orderMs:10000,chainMs:10000,energyMs:10000},sources:{chain,energy}},{});assert.equal(out.chain.at,at);assert.equal(out.chain.value.remaining,60);assert.equal(out.energy.at,at)});
+
+test('bounded provider observations may predate capture only on chain and roster',()=>{
+ const {p,scope,now}=setup(),value={count:50,cooldown:0,timeout:60},rows=new Map([[2,{status:'ready'}]]);
+ const roster=at=>p.roster(scope,{at,source:'core-war-roster',factionId:9,rows});
+ for(const at of [scope.now-1,now-14999]){assert.equal(p.apiChain(scope,{at,value}).at,at);assert.equal(roster(at).at,at);assert.equal(roster(at).rows[0][1].observedAt,at);}
+ for(const at of [now-15000,now-15001,now+1]){assert.equal(p.apiChain(scope,{at,value}),null);assert.equal(roster(at),null);}
+ const at=scope.now-1;
+ assert.equal(p.energy(scope,{at,source:'native-energy',value:{current:25}}),null);
+ assert.equal(p.personalHistory(scope,{at,body:{attacks:[]}}),null);
+ assert.equal(p.reservations(scope,{at,opponentId:9,body:{asOf:at,phase:{mode:'war',warId:5,opponentId:9},roster:{rows:[]}}}),null);
+});

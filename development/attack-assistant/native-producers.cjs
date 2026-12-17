@@ -9,9 +9,13 @@ function createNativeProducerAdapters({current}={}){
   const s=current();
   return s?.foreground===true&&id(s.actorId)&&typeof s.epoch==='string'&&s.epoch&&typeof s.pageToken==='string'&&s.pageToken&&typeof s.auth==='string'&&s.auth&&Number.isFinite(s.now)?{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,auth:s.auth,warId:s.warId,now:s.now}:null;
  }
- function admit(scope,at){
+ // Match the existing official/shared telemetry freshness window. Only chain
+ // and roster adapters may accept provider observations predating capture.
+ const LIVE_PROVIDER_MS=15000;
+ function admit(scope,at,providerAge=0){
   const s=capture();
-  if(!same(s,scope)||!Number.isFinite(at)||at<=0||at<scope.now||at>s.now)return null;
+  if(!same(s,scope)||!Number.isFinite(scope.now)||s.now<scope.now||!Number.isFinite(at)||at<=0||at>s.now)return null;
+  if(providerAge>0?s.now-at>=providerAge:at<scope.now)return null;
   return {actorId:s.actorId,epoch:s.epoch,verified:true,at};
  }
  // Use only a fresh, explicitly scoped read of the existing native energy
@@ -23,7 +27,7 @@ function createNativeProducerAdapters({current}={}){
  // fsLiveReads.chain.value.timeout is the original API timeout.
  // Never use fsChainSnapshot(now).remaining with an earlier timestamp.
  function apiChain(scope,{at,value}={}){
-  const m=admit(scope,at);
+  const m=admit(scope,at,LIVE_PROVIDER_MS);
   if(!m||!id(scope.warId)||!Number.isSafeInteger(value?.count)||value.count<0||!Number.isFinite(value.cooldown)||value.cooldown<0||!Number.isFinite(value.timeout)||value.timeout<0)return null;
   return {...m,warId:scope.warId,value:{source:'api',count:value.count,cooldown:value.cooldown,remaining:value.timeout}};
  }
@@ -45,7 +49,7 @@ function createNativeProducerAdapters({current}={}){
  }
  // Roster is availability evidence only; never infer relationship, FF or claims.
  function roster(scope,{at,source,factionId,rows}={}){
-  const m=admit(scope,at);
+  const m=admit(scope,at,LIVE_PROVIDER_MS);
   if(!m||!id(scope.warId)||!id(factionId)||!['official-war-roster','core-war-roster'].includes(source)||!(rows instanceof Map)||rows.size>250)return null;
   const clean=[];
   for(const [target,r] of rows){
