@@ -49,3 +49,19 @@ test('actual scheduler checks request authority after background queue and prese
  await first;await assert.rejects(queued,/Request authority changed/);assert.equal(sent.length,1);assert.equal(api.reads(),0);
  await api.request('reports2','GET','key');assert.equal(sent.length,2);
 });
+test('actual Combat Settings shell checks exact server advertisement and independent scope generation',()=>{
+ const body=read('src/features/settings/combat.js'),i=body.indexOf('var fsAttackCombatView=');assert.ok(i>=0);
+ const auth='a'.repeat(64),state={identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar','war']},session:{id:123,token:auth,expires:Date.now()+100000},connectionConsent:true,connectionEpoch:1};
+ let transport=null,scope={isCurrent:()=>true};
+ const ctx={panel:{hidden:false},identityBox:{hidden:false,dataset:{fsSettingsCategory:'combat'}},identityWarning:false,recognizing:false,validId:id=>Number.isSafeInteger(id)&&id>0,fsAttackReadAccountAuthority:()=>state,fsAttackTransportOwner:()=>transport};
+ const api=vm.runInNewContext(body.slice(i)+'\n({advertised:fsAttackAdvertisedSettings,admitted:fsAttackAdmittedSettings})',ctx);
+ assert.equal(api.advertised(),null);
+ const grant={version:1,enabled:true,audience:'developer',playerId:123,modules:['feature.attack-assistant']};
+ state.verified.attackAssistantPilot={...grant,playerId:456};assert.equal(api.advertised(),null);
+ state.verified.attackAssistantPilot=grant;assert.equal(api.advertised().actorId,123);assert.equal(api.admitted(),null);
+ transport={approvedPlayer:()=>123,guardedState:()=>({pilotEnabled:true,pilotPlayerId:123,session:state.session,connectionEpoch:1,featureConsent:true,attackDeveloperOptIn:true,consentEpoch:2}),acquireScope:()=>scope};
+ const first=api.admitted();assert.equal(first.admissionEpoch,1);assert.equal(api.admitted().admissionEpoch,1);
+ scope={isCurrent:()=>true};assert.equal(api.admitted().admissionEpoch,2);
+ ctx.identityBox.dataset.fsSettingsCategory='account';assert.equal(api.advertised(),null);assert.equal(api.admitted(),null);
+ ctx.identityBox.dataset.fsSettingsCategory='combat';state.verified.permissions.pop();assert.equal(api.advertised(),null);
+});
