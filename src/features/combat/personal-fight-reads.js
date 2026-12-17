@@ -47,9 +47,12 @@
   const from=Math.max(Math.floor(scope.start/1000),cache.marker>0?Math.floor(cache.marker/1000)-90:0);
   try{
    const url='https://api.torn.com/v2/user/attacksfull?sort=DESC&limit=1000&from='+from;
-   const body=await fsReadTornUrl(url);
+   const attackHistoryTicket=typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
+   let attackHistoryAt=null;
+   const body=await fsReadTornUrl(url,undefined,false,attackHistoryTicket?at=>{attackHistoryAt=at;}:null);
    if(cache!==fsPersonalFights||key!==fsPersonalFightKey()||fsWarFightScope()?.key!==scope.key)return;
    const parsed=fsPersonalAttackRows(body,scope.owner),updated=fsWarFightMerge(scope,cache.stored,parsed,body.attacks.length,from,Date.now());
+   if(attackHistoryTicket&&attackHistoryAt!==null)fsAttackRecordPersonalHistory(attackHistoryTicket,body,attackHistoryAt,Date.now());
    cache.rows=fsWarFightInflate(updated.records);cache.count=updated.records.length;cache.at=updated.at;cache.marker=updated.marker;cache.partial=updated.partial;cache.loaded=true;cache.stored=updated;cache.error='';cache.requestCount=body.attacks.length;
    cache.localSaved=fsWarFightSave(scope,updated);
   }catch(e){if(cache===fsPersonalFights){cache.error=fsPersonalFightError(e);}}

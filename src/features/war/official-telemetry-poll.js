@@ -27,9 +27,12 @@
   });
   const sections=[...new Set(lanes.map(([kind])=>kind==='friendly'?'roster':kind))];
   if(!sections.length)return;
+  const attackChainTicket=sections.includes('chain')&&typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
+  const attackRosterTickets=new Map(lanes.filter(([, , ,route])=>route==='members').map(([kind])=>[kind,typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null]));
   sharedFeed=fsReadUnifiedLiveFeed(key,session?.token,sections,visible&&sections.length>1);
   for(const [kind,interval,id,route,parse] of lanes){
    const item=fsLiveReads[kind],roster=route==='members';
+   const attackRosterTicket=attackRosterTickets.get(kind)||null;
    item.at=now;item.pendingDue=0;const ticket={};fsLiveInFlight.set(kind,ticket);
    requests.push((async()=>{try{
     let body;
@@ -60,7 +63,11 @@
     }
     const parsed=parse(body);if(!parsed){if(roster)item.at=Date.now()-interval+3000;return;}
     item.value=parsed;item.observedAt=fsLiveObservedAt(body,Date.now());item.retryAt=0;
-    if(roster){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(kind,parsed,item.observedAt,Date.now(),true);}
+    if(kind==='chain'&&attackChainTicket)fsAttackRecordOfficialChain(attackChainTicket,body,parsed,Date.now());
+    if(roster){for(const p of parsed.values())p.observedAt=item.observedAt;fsWarDisplayObserve(kind,parsed,item.observedAt,Date.now(),true);
+     const stamp=body.timestamp,at=Number.isSafeInteger(stamp)&&stamp>0?(stamp<1e12?stamp*1000:stamp):null;
+     if(attackRosterTicket&&Number.isSafeInteger(at)&&at<=Date.now()&&id===(kind==='friendly'?faction:w.opponentId))fsAttackRecordNativeEvidence(kind,attackRosterTicket,{at,source:item.shared?'core-war-roster':'official-war-roster',factionId:id,rows:parsed});
+    }
     if(kind==='score')fsNavHydrated.score=false;if(kind==='chain')fsNavHydrated.chain=false;
    }catch(e){if(fsLiveContext()===key&&roster){const delay=Number(e?.retryDelayMs);item.retryAt=Date.now()+(Number.isFinite(delay)&&delay>0?Math.max(3000,delay):3000);item.at=Date.now()-interval;}}
    finally{if(fsLiveInFlight.get(kind)===ticket)fsLiveInFlight.delete(kind);if(fsLiveContext()===key){fsPaintLiveWarStrip(Date.now());fsSyncNativeCombat();}}})());

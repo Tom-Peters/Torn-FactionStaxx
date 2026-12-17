@@ -10,12 +10,15 @@
   // Warm the display cache during an active war even before the native list exists.
   if(!key||document.hidden||fsNativeMemberBusy||now-fsNativeMember.at<60000||!fsCombatPref('native')||document.getElementById('wsnw-toolbar'))return;
   fsNativeMemberBusy=true;fsNativeMember.at=now;
+  let attackReservationChanged=false;
   try{
+   const attackReservationTicket=typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
    const r=await v3('war-native-roster','GET',session.token);
    if(fsNativeMemberKey()!==key)return;
    if(r?.phase?.warId!==verified.war.warId||!Array.isArray(r.friendly)||!Array.isArray(r.roster?.rows))throw Error('Native roster unavailable');
+   if(attackReservationTicket)attackReservationChanged=fsAttackRecordNativeEvidence('reservations',attackReservationTicket,{at:r.asOf,body:r,opponentId:verified.war.opponentId});
    fsNativeMember.data={publicEstimates:r.publicEstimates&&typeof r.publicEstimates==='object'?r.publicEstimates:{},friendly:new Map(r.friendly.filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p])),enemies:new Map((r.roster.rosterFresh?r.roster.rows:[]).filter(p=>validId(Number(p.id))).map(p=>[Number(p.id),p]))};
    const observed=fsSharedPublicRoster(fsNativeMember.data.enemies,Date.now());if(observed&&warMode(verified.war)!=='war')fsWarDisplayObserve('roster',observed,Date.now());fsWarDisplayFlights(fsNativeMember.data.enemies);
   }catch{if(fsNativeMemberKey()===key)fsNativeMember.data=null;}
-  finally{fsNativeMemberBusy=false;if(fsNativeMemberKey()===key)fsSyncNativeCombat();}
+  finally{fsNativeMemberBusy=false;if(fsNativeMemberKey()===key){if(attackReservationChanged&&!document.hidden)fsQueueLiveTacticalRefresh();else fsSyncNativeCombat();}}
  }
