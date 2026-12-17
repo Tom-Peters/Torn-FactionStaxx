@@ -75,24 +75,32 @@ test('member-safe reservation feed is captured before existing request and after
 
 test('real official telemetry poll captures both roster tickets before combined request, records original evidence and rejects changed context',async()=>{
  const src=read('src/features/war/official-telemetry-poll.js');
- const now=2000000000000;let context='war-key',calls=[],reads=0,seq=0,change=false;
- const w={warId:5,opponentId:9},roster={timestamp:now,members:[{id:2}]},chain={timestamp:now,chain:{current:5}},map=new Map([[2,{status:'ready'}]]);
+ const now=2000000000000,providerAt=now-2000;let context='war-key',calls=[],reads=0,seq=0,change=false;
+ const scope={actorId:1,epoch:'e1',pageToken:'p1',auth:'fixture',warId:5,foreground:true,now};
+ const {createNativeEvidenceBuffer}=require('../development/attack-assistant/native-evidence-buffer.cjs');
+ const buffer=createNativeEvidenceBuffer({current:()=>scope}),tickets=new WeakMap();
+ const record=(kind,ticket,data)=>{calls.push([kind,tickets.get(ticket),data.at]);return buffer.record(kind,ticket,data);};
+ const ownerSource=read('src/features/attack-assistant/owner.js').replace('function fsAttackRuntimeOwner(){return null;}','function fsAttackRuntimeOwner(){return fixtureOwner;}');
+ const recordChain=vm.runInNewContext(ownerSource+'\nfsAttackRecordOfficialChain',{fixtureOwner:{recordNativeEvidence:record}});
+ const w={warId:5,opponentId:9},roster={timestamp:providerAt,members:[{id:2}]},chain={timestamp:providerAt,chain:{current:5}},map=new Map([[2,{status:'ready'}]]);
  const item=()=>({at:0,retryAt:0,pendingDue:0});
  const c={fsResetLiveContext:()=>context,fsLiveContext:()=>context,document:{hidden:false},barHost:{hidden:false},fsCombatPref:()=>true,verified:{war:w},Date:{now:()=>now},location:{pathname:'/factions.php',hash:'#/war'},fsLiveVisible:false,faction:1,session:{token:'fixture'},fsLiveReads:{roster:item(),friendly:item(),score:item(),chain:item()},fsLiveInFlight:new Map(),fsNavHydrated:{},fsWarRosterInterval:()=>15000,fsLiveLaneInterval:(kind,item,visible,time,interval)=>interval,
   fsParseOfficialRoster:()=>new Map(map),fsParseOfficialScore:()=>({}),fsParseOfficialChain:()=>({count:5,timeout:60,cooldown:0}),
-  fsAttackCaptureNativeEvidence:()=>{calls.push(['capture',++seq]);return {seq};},
-  fsReadUnifiedLiveFeed:async()=>{reads++;calls.push(['read']);if(change)context='changed';return {version:1};},
+  fsAttackCaptureNativeEvidence:()=>{const ticket=buffer.capture();tickets.set(ticket,++seq);calls.push(['capture',seq]);return ticket;},
+  fsReadUnifiedLiveFeed:async()=>{reads++;calls.push(['read']);if(change){context='changed';scope.epoch='e2';}return {version:1};},
   fsLiveFeedSection:(_,kind)=>({kind}),fsCoreLiveRosterSide:()=>roster,fsCoreLiveTelemetryBody:(_,kind)=>kind==='chain'?chain:{timestamp:now},
   fsPendingTelemetryKinds:()=>[],fsRetainPendingLive:()=>false,fsLiveObservedAt:body=>body.timestamp,fsWarDisplayObserve(){},fsPaintLiveWarStrip(){},fsSyncNativeCombat(){},
-  fsAttackRecordOfficialChain:(ticket,body)=>calls.push(['chain',ticket.seq,body.timestamp]),
-  fsAttackRecordNativeEvidence:(kind,ticket,data)=>calls.push([kind,ticket.seq,data.at])
+  fsAttackRecordOfficialChain:recordChain,
+  fsAttackRecordNativeEvidence:record
  };
  const poll=vm.runInNewContext(src+'\nfsPollOfficialWar',c);await poll();
  assert.equal(reads,1);assert.deepEqual(calls.slice(0,4).map(x=>x[0]),['capture','capture','capture','read']);
  for(const kind of ['roster','friendly','chain'])assert.equal(calls.filter(x=>x[0]===kind).length,1);
- assert.ok(calls.filter(x=>['roster','friendly','chain'].includes(x[0])).every(x=>x[2]===now));
+ assert.ok(calls.filter(x=>['roster','friendly','chain'].includes(x[0])).every(x=>x[2]===providerAt));
+ const observed=buffer.snapshot();for(const kind of ['roster','friendly','chain'])assert.equal(observed[kind].at,providerAt);
+ assert.equal(observed.roster.rows.get(2).observedAt,providerAt);assert.equal(observed.chain.value.remaining,60);
  for(const value of Object.values(c.fsLiveReads))value.at=0;
- calls=[];change=true;await poll();assert.equal(reads,2);assert.equal(calls.filter(x=>['roster','friendly','chain'].includes(x[0])).length,0);
+ calls=[];change=true;await poll();assert.equal(reads,2);assert.equal(calls.filter(x=>['roster','friendly','chain'].includes(x[0])).length,0);assert.deepEqual(buffer.snapshot(),{});
 });
 test('FF ownership hooks execute for one original basic dispatch, never joined, cached or unrelated activity',async()=>{
  const src=read('src/core/api/torn-transport.js'),start=src.indexOf('async function fsReadTornUrl('),end=src.indexOf('function fsTornStampRoster(',start);
