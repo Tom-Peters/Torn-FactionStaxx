@@ -1,7 +1,8 @@
 function renderOCIntel(parent,data,fresh){
  if(data?.version!==1||!Array.isArray(data.crimes)){fsUiStatus(parent,'error','OC reporting unavailable','This feature requires the updated Worker.');return}
  const summary=data.summary||{},people=new Map((data.members||[]).map(m=>[m.id,m])),when=n=>Number.isFinite(n)?stamp(n*1000):'Unknown';
- const overview=make('details',null,parent,'sx-card fs-ui-workspace-summary'),overviewSummary=make('summary','OC summary',overview),grid=make('div',null,overview,'fs-operation-metrics fs-oc-overview'),snapshot=make('p','',parent,'sx-caption fs-operation-status');
+ const overview=make('details',null,parent,'sx-card fs-ui-workspace-summary');make('summary','OC summary',overview);const grid=make('div',null,overview,'fs-operation-metrics fs-oc-overview'),snapshot=make('p','',parent,'sx-caption fs-operation-status');
+ const overviewSummary=fsDecorateDisclosure(overview,'dashboard');
  if(data.health!=='ok')make('p',data.health==='permission_required'?'Collector key needs faction crimes access.':'OC collector status: '+data.health,parent,'sx-warn');
  if(data.partial)make('p','Active crime list may be incomplete. Missing entries are not proof of availability.',parent,'sx-caption');
  const tabs=fsSubnav(parent,'Organised crime views','sx-tabs fs-operation-tabs fs-oc-nav'),body=make('div',null,parent,'fs-oc-body');parent.insertBefore(tabs,overview);

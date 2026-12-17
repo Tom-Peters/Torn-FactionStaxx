@@ -9,7 +9,7 @@ function renderFactionResources(parent,data,fresh){
  for(const m of members)for(const i of m.items||[]){const a=items.get(i.key)||{key:i.key,label:i.label,personal:0,faction:0,unknown:0};for(const k of ['personal','faction','unknown'])a[k]+=i[k];items.set(i.key,a)}
  const all=[...items.values()].sort((a,b)=>b.faction+b.personal-a.faction-a.personal),money=n=>Number.isFinite(n)?'$'+fmt(n):'--';
  const sumKnown=(key)=>{const known=members.filter(m=>Number.isFinite(m[key]));return known.length?known.reduce((n,m)=>n+m[key],0):null};
- const xanax=fsDetailPanel(parent,'Faction Xanax tracker','sx-card');xanax.ontoggle=()=>{if(xanax.open&&fresh()&&xanax.children.length===1)renderFactionXanax(xanax,fresh);};
+ const xanax=fsDetailPanel(parent,'Faction Xanax tracker','sx-card');fsDecorateDisclosure(xanax,'chart');xanax.ontoggle=()=>{if(xanax.open&&fresh()&&xanax.children.length===1)renderFactionXanax(xanax,fresh);};
  make('h3','Resource & expenditure intelligence',parent);
  make('p',tctDate(data.from)+' to '+tctDate(data.to)+' TCT',parent,'sx-caption');
  const feedCoverage=make('section',null,parent,'fs-visual-board fs-resource-feed');make('h3','Collection coverage',feedCoverage);
@@ -17,7 +17,7 @@ function renderFactionResources(parent,data,fresh){
  make('small','Complete feed days, not a measure of individual contribution.',feedCoverage,'sx-caption');
  const summary=make('div',null,parent,'fs-member-grid fs-resource-overview');
  const coverage=make('div',null,parent,'fs-resource-coverage'),costChart=make('div',null,parent);
- const pricing=fsDetailPanel(parent,'Estimated unit prices (Torn dollars)','sx-card');
+ const pricing=fsDetailPanel(parent,'Estimated unit prices (Torn dollars)','sx-card');fsDecorateDisclosure(pricing,'storage');
  fsReadableMetrics(pricing,[['Market price cache',Object.keys(market).length?stamp(data.market.at):'Awaiting catalogue'],['Price age',Object.keys(market).length?(marketAge>86400000?'Older than 24h':'Within 24h'):'Unknown']]);
  fsUiExplain(pricing,'Valuation rules','Historical totals use current cached prices, not purchase prices.',['Manual overrides take priority.']);
  const priceStatus=make('p','',pricing,'sx-caption'),priceList=make('div',null,pricing);priceStatus.setAttribute('role','status');
@@ -37,7 +37,7 @@ function renderFactionResources(parent,data,fresh){
  const controls=fsActionGroup(parent);fsMarkTableControls(controls);let memberLayout=prefs.layout,reverse=prefs.reverse;search.value=prefs.query;searchUI.update();fsBindSelects(prefs,{sort,filter});
  const tableButton=button('Compare table',controls,()=>{if(fresh()){memberLayout='table';draw()}}),cardButton=button('Member cards',controls,()=>{if(fresh()){memberLayout='cards';draw()}}),direction=button('Reverse sort',controls,()=>{if(fresh()){reverse=!reverse;draw()}});
  const reset=button('Clear filters',controls,()=>{if(!fresh())return;search.value='';filter.value='all';sort.value='faction';reverse=false;draw()});
- const memberOptions=fsCompactDetails(parent,'Member filters & layout',[filterGrid,controls]);
+ const memberOptions=fsCompactDetails(parent,'Member filters & layout',[filterGrid,controls]);fsDecorateDisclosure(memberOptions,'filter');
  const resourceEvidence=make('section',null,parent,'sx-card fs-resource-evidence');parent.insertBefore(resourceEvidence,modeTabs);make('h3','Resource usage and totals',resourceEvidence);const funding=make('div',null,resourceEvidence,'fs-responsive-chart-pair');funding.append(costChart);const sourceChart=make('div',null,funding);resourceEvidence.append(coverage,summary);
  parent.insertBefore(pricing,modeTabs);
  const count=fsStatusNotice(parent,'');
@@ -84,7 +84,7 @@ function renderFactionResources(parent,data,fresh){
    make('p','Review only: a war or planned activity may explain changes.',reviews,'sx-caption');
    chartScale(result,money(peak),'Daily chart maximum');const chart=make('div',null,result,'fs-circle-gain-chart');chart.setAttribute('role','img');chart.setAttribute('aria-label','Daily estimated faction item costs; exact values listed below.');for(const d of vals){const bar=make('span',null,chart);evidenceBar(bar,d.value.faction,peak,d.armoryComplete?'#38bdf8':'#fbbf24');bar.title=tctDate(d.day)+' / '+money(d.value.faction)+(d.armoryComplete?'':' / partial armory')}
    chartDates(result,tctDate(vals[0].day),tctDate(vals[vals.length-1].day));chartKey(result,[['Complete armory feed','#38bdf8'],['Partial armory feed','#fbbf24'],['No valued evidence','#526176']]);make('p','Personal log coverage may still be incomplete.',result,'sx-caption');
-   const dailyDetails=fsVisualDetails(result,'Daily cost values ('+vals.length+' days)');for(const d of vals.slice().reverse()){const row=make('div',null,dailyDetails,'sx-row'),left=make('div',null,row);make('strong',tctDate(d.day),left);make('p','Gym '+fmt(d.gymGain)+' / Hits '+fmt(d.hits)+' / '+d.value.unpriced+' unpriced units',left,'sx-caption');make('strong',money(d.value.faction),row,'sx-accent')}
+   const dailyDetails=fsVisualDetails(result,'Daily cost values ('+vals.length+' days)');fsDecorateDisclosure(dailyDetails,'chart');for(const d of vals.slice().reverse()){const row=make('div',null,dailyDetails,'sx-row'),left=make('div',null,row);make('strong',tctDate(d.day),left);make('p','Gym '+fmt(d.gymGain)+' / Hits '+fmt(d.hits)+' / '+d.value.unpriced+' unpriced units',left,'sx-caption');make('strong',money(d.value.faction),row,'sx-accent')}
    const weeks=new Map();for(const d of vals){const date=new Date(d.day),week=d.day-((date.getUTCDay()+6)%7)*86400000,list=weeks.get(week)||[];list.push(d);weeks.set(week,list)}
    const weekRows=[...weeks].sort((a,b)=>a[0]-b[0]).map(([week,ds])=>{const known=ds.filter(d=>Number.isFinite(d.value.faction));return {week,days:ds.length,known:known.length,value:known.length?known.reduce((n,d)=>n+d.value.faction,0):null};});
    const weekly=fsVisualBars(result,'Weekly estimated faction item costs',weekRows.map(w=>[tctDate(w.week)+' / '+w.known+' valued days of '+w.days+' shown',w.value,w.days===7&&w.known===7?'#38bdf8':'#94a3b8']),money);make('small','Monday TCT; grey bars have fewer than seven valued days. Valued days do not establish full log coverage.',weekly,'sx-caption');
