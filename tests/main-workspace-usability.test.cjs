@@ -70,3 +70,15 @@ test('competition home avoids empty expandable queues while retaining pending an
  assert(home.includes("const upcoming=queue.length?fsVisualDetails("));
  assert(home.includes("if(pendingCount)"));
 });
+
+test('decorated disclosure preserves the native summary and isolates live label changes',()=>{
+ const start=src.indexOf('function fsDecorateDisclosure(');assert(start>=0);
+ const end=src.indexOf('\n}',start)+2;
+ const icon={type:'icon',hidden:true};
+ const summary={textContent:'Activity timeline',children:[],classList:{add(c){this.value=c}},replaceChildren(){this.children=[]}};
+ const make=(tag,text,host,cls)=>{const n={tag,textContent:text,cls};host.children.push(n);return n};
+ const decorate=new Function('make','fsControlIcon',src.slice(start,end)+';return fsDecorateDisclosure')(make,(n,key)=>{assert.equal(key,'chart');n.children.push(icon)});
+ const label=decorate({querySelector:q=>{assert.equal(q,':scope > summary');return summary}},'chart');
+ assert.equal(summary.classList.value,'fs-disclosure-trigger');assert.equal(label.textContent,'Activity timeline');
+ label.textContent='Activity timeline / 101 captured';assert.deepEqual(summary.children,[icon,label]);
+});

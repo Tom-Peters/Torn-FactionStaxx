@@ -100,3 +100,6 @@ Owner confirmed seasonal animations belong on the header and background, not ove
 
 ### Personal activity and filter readability (v0.7.198)
 Personal activity uses flat grouped native disclosures with consistent right-side indicators, visible timeline filter labels, and a compact empty competitions state. Shared workspace table text and filter control sizing are increased without changing data authority, permission checks, sorting, or the native war layout. Seasonal animation remains behind opaque content and in the header. Physical PDA acceptance remains pending.
+
+### Unified visual roles (v0.7.199)
+Static group headings use larger lavender text; expandable rows use graphite controls with right-side disclosure indicators and contextual icons on personal and Today screens. Information panels use the shared graphite palette with semantic colour retained in values and progress states. Shared period controls and reusable disclosures use the same neutral/selected contrast. Native details, hidden preferences, permissions and evidence collection are unchanged. Seasonal header and background remain intact.
