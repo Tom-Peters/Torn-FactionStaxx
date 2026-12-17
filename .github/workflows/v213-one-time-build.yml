@@ -1,0 +1,42 @@
+name: One-time v0.7.213 build
+on:
+  push:
+    branches: [release/v0.7.213-attack-receipt-settings]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regenerate canonical and compact installer
+        run: |
+          node - <<'JS'
+          const fs=require('fs'),p='development/FactionStaxx.readable.user.js';
+          const s=fs.readFileSync(p,'utf8');
+          if((s.match(/0\.7\.212/g)||[]).length!==3)throw Error('Unexpected markers');
+          fs.writeFileSync(p,s.replaceAll('0.7.212','0.7.213'));
+          JS
+          node development/sync-feature-sources.cjs --write-attack
+          node development/sync-feature-sources.cjs --write
+          node development/sync-feature-sources.cjs
+          node development/sync-ui-design-system.cjs
+          npm ci --prefix development/compact-installer --ignore-scripts --no-audit --no-fund
+          node development/compact-installer/release-compact.cjs --write
+          node development/compact-installer/release-compact.cjs
+          node --test tests/attack-assistant-receipt-settings.test.cjs tests/attack-assistant-receipt-client.test.cjs tests/attack-assistant-intent-journal.test.cjs tests/attack-assistant-runtime-services.test.cjs tests/attack-assistant-native-feed-hooks.test.cjs tests/attack-assistant-native-evidence-buffer.test.cjs tests/attack-assistant-native-producers.test.cjs tests/attack-assistant-installed-runtime.test.cjs tests/attack-assistant-browser-entry.test.cjs tests/attack-assistant-runtime-owner.test.cjs tests/attack-assistant-settings-entry.test.cjs tests/attack-assistant-settings-shell.test.cjs
+      - name: Package verified exact checkout
+        run: |
+          mkdir -p build-output
+          cp development/FactionStaxx.readable.user.js FactionStaxx.user.js build-output/
+          git rev-parse HEAD > build-output/checkout-commit.txt
+          cd build-output
+          sha256sum FactionStaxx.readable.user.js FactionStaxx.user.js checkout-commit.txt > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v213-installer
+          path: build-output/
+          retention-days: 1

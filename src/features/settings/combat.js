@@ -14,6 +14,7 @@ fsDsButton(fsFFKeyActions,'Save FFScouter key',()=>fsSaveFFKey(false),'primary')
 fsDsButton(fsFFKeyActions,'Use Torn key',()=>fsSaveFFKey(true));
 fsDsButton(fsFFKeyActions,'Check FFScouter',()=>void fsCheckFFConnection());
 
+var fsAttackReceiptView=null;
 var fsAttackCombatView=null,fsAttackSettingsAdmission=null,fsAttackSettingsAdmissionEpoch=0;
 function fsAttackAdvertisedSettings(){
  try{
@@ -44,8 +45,31 @@ function fsAttackSettingsDiagnostics(){
  if(!a||!b||d?.actorId!==a.actorId||a.actorId!==b.actorId||a.auth!==b.auth||a.connectionEpoch!==b.connectionEpoch||a.consentEpoch!==b.consentEpoch||a.admissionEpoch!==b.admissionEpoch)return null;
  return {...d,epoch:JSON.stringify([a.connectionEpoch,a.consentEpoch,a.admissionEpoch])};
 }
+// Privacy-only scope: no pilot advertisement or combat permission required.
+function fsAttackReceiptPrivacyScope(){
+ try{
+  const s=fsAttackReadAccountAuthority(),id=s.identity?.id,t=s.session;
+  if(panel.hidden||identityBox.hidden||identityBox.dataset.fsSettingsCategory!=='combat'||identityWarning||recognizing||s.foreground!==true||s.identity?.member!==true||!validId(id)||s.verified?.id!==id||t?.id!==id||!/^[a-f0-9]{64}$/.test(t?.token||'')||!(t.expires>Date.now())||!Number.isSafeInteger(s.connectionEpoch)||s.connectionEpoch<0)return null;
+  return {actorId:id,auth:t.token,epoch:String(s.connectionEpoch),deviceScope:'tab',foreground:true,withdrawalPermitted:true,now:Date.now()};
+ }catch{return null;}
+}
+function fsAttackReceiptConsentScope(){
+ try{
+  const privacy=fsAttackReceiptPrivacyScope(),a=fsAttackAdmittedSettings();
+  if(!privacy||!a||a.actorId!==privacy.actorId||a.auth!==privacy.auth||String(a.connectionEpoch)!==privacy.epoch||a.featureConsent!==true||a.attackDeveloperOptIn!==true)return null;
+  return {...privacy,epoch:JSON.stringify([a.connectionEpoch,a.consentEpoch,a.admissionEpoch]),available:true,permitted:true,consent:true,activityConsent:activityConsentFor(a.actorId),maxConsentAgeMs:60000};
+ }catch{return null;}
+}
+function fsAttackSyncReceiptSettings(){
+ try{
+  if(!fsAttackReceiptPrivacyScope()){fsAttackReceiptView?.dispose();fsAttackReceiptView=null;return;}
+  if(!fsAttackReceiptView)fsAttackReceiptView=fsCreateAttackAssistantFactories().createReceiptSettingsShell({host:identityBox,make,readScope:fsAttackReceiptConsentScope,readWithdrawalScope:fsAttackReceiptPrivacyScope,request:v3Request,storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)}});
+  fsAttackReceiptView.refresh();
+ }catch{fsAttackReceiptView?.dispose();fsAttackReceiptView=null;}
+}
 function fsAttackDropCombatSettings(){fsAttackCombatView?.drop();}
 function fsAttackSyncCombatSettings(){
+ fsAttackSyncReceiptSettings();
  if(!fsAttackAdvertisedSettings()){fsAttackCombatView?.dispose();fsAttackCombatView=null;return;}
  try{
   if(!fsAttackCombatView)fsAttackCombatView=fsCreateAttackAssistantFactories().createAttackSettingsShell({
