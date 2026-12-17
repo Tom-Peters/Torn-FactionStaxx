@@ -918,7 +918,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
  function capture(){
   const s=readState(),now=clock(),a=s?.identity,v=s?.verified,t=s?.session;
   if(closed||s?.pilotEnabled!==true||!id(s.pilotPlayerId)||a?.id!==s.pilotPlayerId||a.member!==true||v?.id!==a.id||t?.id!==a.id||typeof t.token!=='string'||!/^[a-f0-9]{64}$/.test(t.token)||!Number.isFinite(t.expires)||t.expires<=now||s.connectionConsent!==true||s.featureConsent!==true||!Number.isSafeInteger(s.connectionEpoch)||s.connectionEpoch<0||!Number.isSafeInteger(s.consentEpoch)||s.consentEpoch<0||!Array.isArray(v.permissions)||!['personal','status_bar','war'].every(p=>v.permissions.includes(p)))return null;
-  return {actorId:a.id,auth:t.token,connectionEpoch:s.connectionEpoch,consentEpoch:s.consentEpoch,permissions:v.permissions.slice().sort().join(','),foreground:s.foreground===true,pageToken:s.pageToken,warId:v.war?.mode==='war'&&id(v.war.warId)?v.war.warId:null,warAt:v.war?.observed,now};
+  return {actorId:a.id,auth:t.token,connectionEpoch:s.connectionEpoch,consentEpoch:s.consentEpoch,permissions:v.permissions.slice().sort().join(','),foreground:s.foreground===true,pageToken:s.pageToken,authorizationAt:s.authorizationAt,warId:v.war?.mode==='war'&&id(v.war.warId)?v.war.warId:null,warAt:v.war?.observed,now};
  }
  const same=(a,b)=>!!a&&!!b&&['actorId','auth','connectionEpoch','consentEpoch','permissions'].every(k=>a[k]===b[k]);
  function current(){
@@ -971,6 +971,19 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
   }return false;}
   finally{if(pending.get(kind)===op){pending.delete(kind);notify();}}
  }
+ function acceptPreferences(raw,at){
+  const s=current();if(!s||!s.foreground||!fresh(at,s.now,300000))return false;
+  try{
+   const record=policy.record(raw,s.actorId),prior=records.preferences;
+   if(prior&&(at<prior.at||record.revision<prior.record.revision))return false;
+   if(prior&&record.revision===prior.record.revision){
+    const a=policy.resolve(prior.record.values),b=policy.resolve(record.values);
+    if(Object.keys(a).some(k=>a[k]!==b[k]))return false;
+   }
+   const next=current();if(!same(s,next)||next.epoch!==s.epoch||!next.foreground)return false;
+   records.preferences={record,at};delete failures.preferences;notify();return true;
+  }catch{return false;}
+ }
  function snapshot(){
   const s=current();if(!s)return null;
   const pref=records.preferences,p=records.policy,seed=records.seeds,report=records.contribution;
@@ -986,7 +999,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
   const diagnostics={actorId:s.actorId,epoch:s.epoch,at:s.now,sources:{preferences:diagnostic('preferences',pref,300000),policy:diagnostic('policy',p,90000,fresh(s.warAt,s.now,600000)),seeds:diagnostic('seeds',seed,300000),contribution:diagnostic('contribution',report,90000)}};
   return {actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,diagnostics,preferenceRecord:pref&&fresh(pref.at,s.now,300000)?pref.record:null,leadership:p?.policy&&fresh(p.at,s.now,90000)&&fresh(s.warAt,s.now,600000)?{verified:true,warId:p.warId,at:Math.min(p.at,s.warAt),...p.policy}:null,historicalSeeds:seed&&fresh(seed.at,s.now,300000)?seed:null,contribution:report&&fresh(report.at,s.now,90000)?report:null};
  }
- return {current,request:guardedRequest,load,snapshot,invalidate(){records={};failures={};pending.clear();generation++;notify();},dispose(){closed=true;owner=null;records={};failures={};pending.clear();}};
+ return {current,request:guardedRequest,load,acceptPreferences,snapshot,invalidate(){records={};failures={};pending.clear();generation++;notify();},dispose(){closed=true;owner=null;records={};failures={};pending.clear();}};
 }
 return {createAttackRuntimeServices};
  })();
@@ -1691,8 +1704,8 @@ return {mountAttackSettings};
 const {createAttackPreferencePolicy}=part4;
 const {createAttackSettingsSession,mountAttackSettingsEntry}=part27;
 const {mountAttackSettings}=part28;
-function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,verifyAccess=()=>Promise.resolve(false),readDiagnostics=()=>null}={}){
- if(!document||!host||[make,makeSwitch,readAdvertised,readAdmitted,request,openCombatSettings,verifyAccess,readDiagnostics,account?.open,account?.close,account?.snapshot,account?.choose].some(f=>typeof f!=='function'))throw TypeError('Attack Settings dependencies required');
+function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,verifyAccess=()=>Promise.resolve(false),onVerifiedRecord=()=>{},clock=Date.now,readDiagnostics=()=>null}={}){
+ if(!document||!host||[make,makeSwitch,readAdvertised,readAdmitted,request,openCombatSettings,verifyAccess,readDiagnostics,onVerifiedRecord,clock,account?.open,account?.close,account?.snapshot,account?.choose].some(f=>typeof f!=='function'))throw TypeError('Attack Settings dependencies required');
  let view=null,closed=false;
  const policy=createAttackPreferencePolicy();
  const valid=s=>s&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.auth==='string'&&/^[a-f0-9]{64}$/.test(s.auth)&&Number.isSafeInteger(s.connectionEpoch)&&s.connectionEpoch>=0;
@@ -1747,7 +1760,14 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
    p.entry=mountAttackSettingsEntry({document,settingsRoot:formHost,readContext:()=>scope(p),subscribe:()=>()=>{},policy,
     createSession:({onChange})=>createAttackSettingsSession({policy,onChange,readScope:()=>scope(p),request:(route,method,auth,body)=>{
      const current=scope(p);if(!current||auth!==current.auth||route!=='attack-preferences'||!['GET','PUT'].includes(method))throw Error('Unverified Attack Assistant settings');
-     return request(route,method,auth,body,()=>{const next=scope(p);return !!next&&next.actorId===current.actorId&&next.auth===current.auth&&next.epoch===current.epoch;});
+     const at=clock(),guard=()=>{const next=scope(p);return !!next&&next.actorId===current.actorId&&next.auth===current.auth&&next.epoch===current.epoch;};
+     return Promise.resolve(request(route,method,auth,body,guard)).then(raw=>{
+      if(guard())try{
+       const record=policy.record(raw,current.actorId);
+       if(method==='GET'||body&&record.revision>body.expectedRevision&&Object.entries(body.patch||{}).every(([k,v])=>record.values[k]===v))onVerifiedRecord(record,at,current);
+      }catch{}
+      return raw;
+     });
     }}),mountForm:mountAttackSettings,openCombatSettings,readDiagnostics});
    paint(p);
   }catch{drop();}
@@ -1788,7 +1808,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services,parts});
  const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
- return Object.freeze({...entry,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();}});
+ return Object.freeze({...entry,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
 return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell};

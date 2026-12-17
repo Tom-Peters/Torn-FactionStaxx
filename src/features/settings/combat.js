@@ -39,6 +39,11 @@ async function fsAttackVerifyPilotAccess(){
  const current=()=>{const b=fsAttackAdvertisedSettings(),s=fsAttackAccountSnapshot();return !!b&&b.actorId===a.actorId&&b.auth===a.auth&&b.connectionEpoch===a.connectionEpoch&&s.available&&s.actorId===a.actorId&&s.featureConsent&&s.attackDeveloperOptIn&&s.consentEpoch===c.consentEpoch;};
  try{if(!current())return false;await v3Request('me','GET',a.auth,null,current);return current()&&fsAttackTransportOwner()?.approvedPlayer()===a.actorId;}catch{return false;}
 }
+function fsAttackSettingsDiagnostics(){
+ const a=fsAttackAdmittedSettings(),d=fsAttackRuntimeOwner()?.diagnosticSnapshot(),b=fsAttackAdmittedSettings();
+ if(!a||!b||d?.actorId!==a.actorId||a.actorId!==b.actorId||a.auth!==b.auth||a.connectionEpoch!==b.connectionEpoch||a.consentEpoch!==b.consentEpoch||a.admissionEpoch!==b.admissionEpoch)return null;
+ return {...d,epoch:JSON.stringify([a.connectionEpoch,a.consentEpoch,a.admissionEpoch])};
+}
 function fsAttackDropCombatSettings(){fsAttackCombatView?.drop();}
 function fsAttackSyncCombatSettings(){
  if(!fsAttackAdvertisedSettings()){fsAttackCombatView?.dispose();fsAttackCombatView=null;return;}
@@ -46,7 +51,7 @@ function fsAttackSyncCombatSettings(){
   if(!fsAttackCombatView)fsAttackCombatView=fsCreateAttackAssistantFactories().createAttackSettingsShell({
    document,host:fsCombatSettings,make,makeSwitch:fsDsSwitch,readAdvertised:fsAttackAdvertisedSettings,readAdmitted:fsAttackAdmittedSettings,
    account:{open:fsAttackOpenAccountSettings,close:fsAttackCloseAccountSettings,snapshot:fsAttackAccountSnapshot,choose:fsAttackSetAccountChoice},
-   request:v3Request,verifyAccess:fsAttackVerifyPilotAccess,openCombatSettings:()=>fsSettingsSelect('combat'),readDiagnostics:()=>fsAttackRuntimeOwner()?.diagnosticSnapshot()??null
+   request:v3Request,verifyAccess:fsAttackVerifyPilotAccess,onVerifiedRecord:fsAttackAcceptRuntimePreference,openCombatSettings:()=>fsSettingsSelect('combat'),readDiagnostics:fsAttackSettingsDiagnostics
   });
   fsAttackCombatView.refresh();
  }catch{fsAttackCombatView?.dispose();fsAttackCombatView=null;}
