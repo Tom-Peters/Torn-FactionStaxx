@@ -5,8 +5,8 @@ function fsUiPaintNav(){
  const tools=make('div',null,featureTabs,'fs-ui-tools fs-ui-simple-tools');tools.setAttribute('role','navigation');tools.setAttribute('aria-label','Main navigation');
  const back=button('Back',tools,fsUiBack);addNavigationIcon(back,'nav_back','Back');back.setAttribute('aria-label','Back within FactionStaxx');
  const home=button('Home',tools,()=>{if(fsUiRoute?.key!=='@home')void fsUiGo({key:'@home'});});addNavigationIcon(home,'nav_home','Home');home.setAttribute('aria-current',fsUiRoute?.key==='@home'?'page':'false');
- const search=button('All tools',tools,fsUiOpenAllTools);fsControlIcon(search,'search');
- if(fsNotificationsAllowed()){const notifications=button('Notifications',tools,()=>void fsOpenNotifications());addNavigationIcon(notifications,'nav_bell','Notifications');}
+ const search=button(null,tools,fsUiOpenAllTools);fsControlIcon(search,'search');make('span','Tools',search,'fs-nav-label');search.setAttribute('aria-label','All tools');
+ if(fsNotificationsAllowed()){const notifications=button('Notifications',tools,()=>void fsOpenNotifications());addNavigationIcon(notifications,'nav_bell','Alerts');notifications.setAttribute('aria-label','Notifications');}
  fsUiDrawRelatedStrip(fsUiRelatedHost,fsUiSnapshot());
  if(hadFocus)([...tools.querySelectorAll('button')].find(b=>b.textContent.trim()===label)||home).focus({preventScroll:true});
 }
