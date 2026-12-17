@@ -219,6 +219,7 @@ function fsDisposeModulePilotInstance(){
  if(instance){instance.optedIn=false;fsModulePilotGeneration++;instance.unbind?.();}
 }
 function fsSyncModulePilotSettings(){
+ if(typeof fsAttackSyncCombatSettings==='function')fsAttackSyncCombatSettings();
  if(typeof fsCasinoSyncNativeSettings==='function')fsCasinoSyncNativeSettings();
  if(fsModulePilotTransportEnabled()){fsSyncCoordinatedPilotSettings();return;}
  const id=fsModulePilotEligiblePlayer();

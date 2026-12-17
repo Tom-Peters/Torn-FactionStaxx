@@ -1508,6 +1508,252 @@ return {createFFEvidenceBridge};
  })();
  const part27=(()=>{
 'use strict';
+// Disconnected existing Settings combat-category adapter, no live registration.
+function createAttackSettingsSession({policy,request,readScope,onChange=()=>{}}){
+ if(!policy||typeof request!=='function'||typeof readScope!=='function')throw TypeError('Settings services required');
+ let owner=null,record=null,state='IDLE',pending=null,closed=false;
+ const capture=()=>{const s=readScope();return !closed&&s?.available===true&&s.permitted===true&&s.consent===true&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.epoch==='string'&&s.epoch&&typeof s.auth==='string'&&s.auth?{actorId:s.actorId,epoch:s.epoch,auth:s.auth}:null;};
+ const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.epoch===b.epoch&&a.auth===b.auth;
+ function reconcile(){const s=capture();if(!same(owner,s)){owner=s;record=null;pending=null;state=s?'IDLE':'UNAVAILABLE';}return s;}
+ function snapshot(){const s=reconcile();return {permitted:!!s,actorId:s?.actorId??null,record,busy:!!pending,status:state};}
+ const notify=()=>{try{onChange(snapshot());}catch{}};
+ const live=(s,op)=>pending===op&&same(s,reconcile());
+ async function run(action,edit){
+  const s=reconcile();if(!s||pending||action==='save'&&!record)return snapshot();
+  const base=record;
+  if(action==='save'&&(edit?.actorId!==s.actorId||edit.expectedRevision!==base.revision)){state='CONFLICT';notify();return snapshot();}
+  const op={};pending=op;state=action==='load'?'LOADING':'SAVING';notify();
+  const get=async()=>policy.record(await request('attack-preferences','GET',s.auth,null),s.actorId);
+  try{
+   if(!live(s,op))return snapshot();
+   const latest=await get();if(!live(s,op))return snapshot();
+   if(action==='load'){record=latest;state='READY';return snapshot();}
+   let plan;try{plan=policy.prepare(base,latest,edit.edits,s.actorId);}catch{record=latest;state='INVALID';return snapshot();}
+   if(plan.status!=='READY'){record=latest;state=plan.status;return snapshot();}
+   if(!live(s,op))return snapshot();
+   // Backend derives account from session. Never transmit actorId in body.
+   const {version,expectedRevision,patch}=plan.write;
+   try{
+    const raw=await request('attack-preferences','PUT',s.auth,{version,expectedRevision,patch});
+    if(!live(s,op))return snapshot();
+    const saved=policy.record(raw,s.actorId);
+    if(saved.revision<=latest.revision||Object.entries(patch).some(([k,v])=>saved.values[k]!==v))throw Error('Unverified save');
+    record=saved;state='SAVED';
+   }catch(e){
+    if(!live(s,op))return snapshot();
+    if(e?.status!==409)throw e;
+    const newer=await get();if(!live(s,op))return snapshot();
+    record=newer;state='CONFLICT';
+   }
+  }catch(e){if(live(s,op)){record=null;state=e?.status===401||e?.status===403?'ACCESS_REQUIRED':e?.status===404||e?.status===503?'UNAVAILABLE':'FAILED';}}
+  finally{if(pending===op){pending=null;notify();}}
+  return snapshot();
+ }
+ return {snapshot,load:()=>run('load'),save:edit=>run('save',edit),dispose(){closed=true;owner=null;record=null;pending=null;state='UNAVAILABLE';}};
+}
+// Read-only diagnostic presentation. Accept only the current account/epoch
+// and fixed status vocabulary; never display raw provider errors or secrets.
+function attackDiagnosticRows(scope,diagnostics,sync){
+ const matches=v=>scope?.permitted===true&&scope.consent===true&&Number.isSafeInteger(scope.actorId)&&scope.actorId>0&&typeof scope.epoch==='string'&&!!scope.epoch&&v?.actorId===scope.actorId&&v.epoch===scope.epoch;
+ const labels={preferences:'Preferences',policy:'War policy',seeds:'Historical targets',contribution:'Contribution report'};
+ const states={'ready':'Ready','loading':'Loading','not-loaded':'Not loaded','stale':'Refresh required','access-required':'Reconnect account','unavailable':'Provider unavailable','failed':'Refresh failed','not-applicable':'Not applicable'};
+ const age=ms=>Number.isSafeInteger(ms)&&ms>=0?ms<60000?Math.floor(ms/1000)+'s old':Math.floor(ms/60000)+'m old':null;
+ const rows=Object.entries(labels).map(([key,label])=>{
+  const r=matches(diagnostics)?diagnostics.sources?.[key]:null;
+  const state=Object.hasOwn(states,r?.status)?states[r.status]:'Unknown';
+  const details=age(r?.ageMs);
+  const retained=key==='preferences'&&r?.retained===true&&['failed','unavailable'].includes(r.status)&&details!==null;
+  return {label,value:state+(retained?' - using last verified preferences':'')+(details?' ('+details+')':'')};
+ });
+ const receipt=matches(sync)?sync:null;
+ const sharing=receipt?.shareReceipts===true?'Enabled':receipt?.shareReceipts===false?'Disabled':'Unknown';
+ const count=receipt?.shareReceipts===true&&Number.isSafeInteger(receipt.pendingReceipts)&&receipt.pendingReceipts>=0&&receipt.pendingReceipts<=100?String(receipt.pendingReceipts):'Unknown';
+ rows.push({label:'Receipt sharing',value:sharing},{label:'Pending receipts',value:count});
+ return rows;
+}
+// Optional wiring for an admitted settings owner and existing receipt services.
+function createAttackDiagnosticReaders({owner,readScope,consent,journal}={}){
+ if(typeof readScope!=='function')throw TypeError('Diagnostic scope required');
+ function capture(){
+  const s=readScope();
+  return s?.available===true&&s.permitted===true&&s.consent===true&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.epoch==='string'&&s.epoch&&typeof s.auth==='string'&&s.auth?{actorId:s.actorId,epoch:s.epoch,auth:s.auth,deviceScope:s.deviceScope}:null;
+ }
+ const same=(a,b)=>!!a&&!!b&&['actorId','epoch','auth','deviceScope'].every(k=>a[k]===b[k]);
+ function readDiagnostics(){
+  try{const s=capture();if(!s)return null;const d=owner?.diagnosticSnapshot?.();return d?.actorId===s.actorId&&d.epoch===s.epoch&&same(s,capture())?d:null;}catch{return null;}
+ }
+ function readSyncStatus(){
+  try{
+   const s=capture();if(!s||typeof s.deviceScope!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(s.deviceScope))return null;
+   const c={...consent?.snapshot?.()};if(c?.permitted!==true||typeof c.shareReceipts!=='boolean'||!same(s,capture()))return null;
+   const enabled=c.shareReceipts===true;
+   if(enabled&&(!Number.isSafeInteger(c.sharingRevision)||c.sharingRevision<=0||!Number.isSafeInteger(c.sharingEnabledAt)||c.sharingEnabledAt<=0))return null;
+   const count=enabled?journal?.count?.(s.actorId,s.deviceScope):null;
+   const latest=consent?.snapshot?.();
+   if(!same(s,capture())||latest?.permitted!==true||['shareReceipts','sharingRevision','sharingEnabledAt'].some(k=>latest[k]!==c[k]))return null;
+   return {actorId:s.actorId,epoch:s.epoch,shareReceipts:enabled,pendingReceipts:enabled&&Number.isSafeInteger(count)&&count>=0&&count<=100?count:null};
+  }catch{return null;}
+ }
+ return Object.freeze({readDiagnostics,readSyncStatus});
+}
+function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,createSession,mountForm,policy,openCombatSettings,diagnosticServices,readDiagnostics,readSyncStatus}={}){
+ if(!document||!settingsRoot||[readContext,subscribe,createSession,mountForm,openCombatSettings].some(f=>typeof f!=='function'))throw TypeError('Missing settings entry services');
+ const readers=diagnosticServices?createAttackDiagnosticReaders(diagnosticServices):null;
+ readDiagnostics=readDiagnostics??readers?.readDiagnostics??(()=>null);
+ readSyncStatus=readSyncStatus??readers?.readSyncStatus??(()=>null);
+ if([readDiagnostics,readSyncStatus].some(f=>typeof f!=='function'))throw TypeError('Invalid diagnostic readers');
+ let current=null,disposed=false;
+ function clear(){const p=current;current=null;if(p){try{p.session?.dispose();}finally{try{p.form?.destroy();}finally{p.root.remove();}}}}
+ const messages={IDLE:'Load your Attack Assistant preferences.',LOADING:'Loading preferences\u2026',SAVING:'Saving preferences\u2026',READY:'Preferences loaded.',SAVED:'Preferences saved.',UNCHANGED:'No changes.',CONFLICT:'Settings changed elsewhere. Review the latest values before saving again.',INVALID:'Check your settings.',ACCESS_REQUIRED:'Reconnect your account.',UNAVAILABLE:'Attack Assistant settings are unavailable.',FAILED:'Could not verify settings. Reload to try again.'};
+ function context(){const c=readContext();return !disposed&&c?.available===true&&c.permitted===true&&c.consent===true&&Number.isSafeInteger(c.actorId)&&c.actorId>0&&typeof c.epoch==='string'&&c.epoch?c:null;}
+ function sync(){
+  const c=context();if(!c||c.settingsVisible!==true||c.category!=='combat'){clear();return;}
+  if(current?.actorId===c.actorId&&current?.epoch===c.epoch){current.paint();return;}
+  clear();
+  const root=document.createElement('section');root.className='fs-aa-settings-entry';root.dataset.fsSettingsGroup='combat';
+  const heading=document.createElement('h3');heading.textContent='Attack Assistant preferences';
+  const status=document.createElement('p');status.setAttribute('role','status');
+  const load=document.createElement('button');load.type='button';load.textContent='Load / reload preferences';
+  const diagnostics=document.createElement('details');diagnostics.className='fs-aa-diagnostics';
+  const summary=document.createElement('summary');summary.textContent='Connection and data status';
+  const list=document.createElement('dl');diagnostics.append(summary,list);
+  const diagnosticNodes=attackDiagnosticRows(c,null,null).map(r=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=r.label;dd.textContent=r.value;list.append(dt,dd);return dd;});
+  const host=document.createElement('div');root.append(heading,status,load,diagnostics,host);settingsRoot.append(root);
+  const p={actorId:c.actorId,epoch:c.epoch,root,session:null,form:null};current=p;
+  const valid=()=>{const t=context();return current===p&&t?.actorId===p.actorId&&t.epoch===p.epoch&&t.settingsVisible===true&&t.category==='combat';};
+  p.paint=()=>{if(!valid()||!p.session||!p.form)return;const s=p.session.snapshot();status.textContent=messages[s.status]||messages.FAILED;load.disabled=s.busy||!s.permitted;p.form.render({...s,permitted:s.permitted&&!!s.record,message:''});
+   let d=null,r=null;try{d=readDiagnostics();}catch{}try{r=readSyncStatus();}catch{}
+   if(!valid())return;
+   const rows=attackDiagnosticRows(c,d,r);rows.forEach((row,i)=>{if(diagnosticNodes[i].textContent!==row.value)diagnosticNodes[i].textContent=row.value;});
+  };
+  try{
+   p.session=createSession({onChange:p.paint});
+   p.form=mountForm({document,host,policy,onSave:edit=>{if(valid())return p.session.save(edit);}});
+   load.addEventListener('click',event=>{if(event.isTrusted===true&&valid()&&!load.disabled)void p.session.load();});
+   p.paint();
+  }catch{clear();}
+ }
+ const unsubscribe=subscribe(sync);if(typeof unsubscribe!=='function')throw Error('Settings cleanup required');sync();
+ return {refresh:sync,open(){const c=context();if(!c)return false;openCombatSettings();return true;},dispose(){if(disposed)return;disposed=true;try{unsubscribe();}finally{clear();}}};
+}
+return {createAttackSettingsSession,mountAttackSettingsEntry,attackDiagnosticRows,createAttackDiagnosticReaders};
+ })();
+ const part28=(()=>{
+'use strict';
+// Explicit save intents only; no persistence or network.
+function mountAttackSettings({document,host,policy,onSave}){
+ const root=document.createElement('section');root.className='fs-aa-settings';root.hidden=true;host.append(root);
+ const add=(parent,tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent.append(n);return n;};
+ const note=add(root,'p','Personal preferences only. Leadership controls outside-RW permission.');
+ const status=add(root,'p','');status.setAttribute('role','status');
+ const form=add(root,'form'),sections=new Map(),controls=new Map();
+ function section(key,title){if(sections.has(key))return sections.get(key);const box=add(form,'fieldset');add(box,'legend',title);sections.set(key,box);return box;}
+ for(const f of policy.fields()){
+  const parts=f.key.split('.'),g=parts[0]==='modes'?'mode-'+parts[1]:parts[0]==='chainSave'?'save':'general';
+  const parent=section(g,g==='general'?'General':g==='save'?'Chain Save':parts[1][0].toUpperCase()+parts[1].slice(1));
+  const label=add(parent,'label');add(label,'span',f.label);
+  const input=add(label,f.type==='select'?'select':'input');
+  if(f.type==='select'){for(const value of f.options){const option=add(input,'option',value[0].toUpperCase()+value.slice(1));option.value=value;}}
+  else if(f.type==='boolean')input.type='checkbox';
+  else{input.type='number';input.min=String(f.min);input.max=String(f.max);input.step=String(f.step);input.required=true;}
+  controls.set(f.key,{f,input});
+ }
+ const save=add(form,'button','Save settings');save.type='submit';
+ let baseline=null,actorId=null,revision=null,destroyed=false,busy=false;
+ function setDisabled(value){save.disabled=value;for(const {input} of controls.values())input.disabled=value;}
+ function render(view){
+  if(destroyed)return;
+  try{
+   if(view?.permitted!==true||!Number.isSafeInteger(view.actorId)||view.actorId<=0)throw Error();
+   const rec=policy.record(view.record,view.actorId),same=actorId===rec.actorId&&revision===rec.revision;
+   actorId=rec.actorId;revision=rec.revision;busy=view.busy===true;root.hidden=false;
+   if(!same||!baseline){baseline=policy.resolve(rec.values);for(const [k,{f,input}] of controls){if(f.type==='boolean')input.checked=baseline[k];else input.value=String(baseline[k]);}}
+   status.textContent=typeof view.message==='string'?view.message:'';
+   setDisabled(busy);
+  }catch{root.hidden=true;baseline=null;actorId=null;revision=null;busy=false;setDisabled(true);}
+ }
+ function submit(event){
+  event.preventDefault();if(event.isTrusted!==true||destroyed||root.hidden||busy||!baseline)return;
+  const edits=Object.create(null);
+  for(const [k,{f,input}] of controls){const v=f.type==='boolean'?input.checked:f.type==='number'?(input.value.trim()===''?NaN:Number(input.value)):input.value;if(v!==baseline[k])edits[k]=v;}
+  try{policy.resolve({...baseline,...edits});if(!Object.keys(edits).length){status.textContent='No changes';return;}busy=true;setDisabled(true);const task=onSave({actorId,expectedRevision:revision,edits});if(task&&typeof task.then==='function')void Promise.resolve(task).catch(()=>{if(!destroyed){busy=false;setDisabled(false);status.textContent='Could not save settings. Reload to try again.';}});else{busy=false;setDisabled(false);}}catch{busy=false;setDisabled(false);status.textContent='Check FF ranges, warning thresholds and required settings.';}
+ }
+ form.addEventListener('submit',submit);setDisabled(true);
+ return {root,render,destroy(){if(destroyed)return;destroyed=true;baseline=null;actorId=null;form.removeEventListener('submit',submit);root.remove();}};
+}
+return {mountAttackSettings};
+ })();
+ const part29=(()=>{
+'use strict';
+// Settings composition. Advertisement is only a visibility hint. A fresh
+// transport admission independently gates all preference reads and writes.
+const {createAttackPreferencePolicy}=part4;
+const {createAttackSettingsSession,mountAttackSettingsEntry}=part27;
+const {mountAttackSettings}=part28;
+function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,readDiagnostics=()=>null}={}){
+ if(!document||!host||[make,makeSwitch,readAdvertised,readAdmitted,request,openCombatSettings,readDiagnostics,account?.open,account?.close,account?.snapshot,account?.choose].some(f=>typeof f!=='function'))throw TypeError('Attack Settings dependencies required');
+ let view=null,closed=false;
+ const policy=createAttackPreferencePolicy();
+ const valid=s=>s&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.auth==='string'&&/^[a-f0-9]{64}$/.test(s.auth)&&Number.isSafeInteger(s.connectionEpoch)&&s.connectionEpoch>=0;
+ const same=(a,b)=>valid(a)&&valid(b)&&a.actorId===b.actorId&&a.auth===b.auth&&a.connectionEpoch===b.connectionEpoch;
+ function advertised(){try{const s=readAdvertised();return !closed&&valid(s)?s:null;}catch{return null;}}
+ function drop(){
+  const p=view;view=null;if(!p)return;
+  try{account.close(p.ticket);}finally{try{p.entry?.dispose();}finally{p.root.remove();}}
+ }
+ function scope(p){
+  try{
+   const a=advertised(),s=readAdmitted();
+   if(view!==p||!same(a,p.owner)||!same(s,a)||s.featureConsent!==true||s.attackDeveloperOptIn!==true||!Number.isSafeInteger(s.consentEpoch)||s.consentEpoch<0||!Number.isSafeInteger(s.admissionEpoch)||s.admissionEpoch<0)return null;
+   return {actorId:a.actorId,auth:a.auth,epoch:JSON.stringify([a.connectionEpoch,s.consentEpoch,s.admissionEpoch]),available:true,permitted:true,consent:true,settingsVisible:true,category:'combat'};
+  }catch{return null;}
+ }
+ function paint(p){
+  if(view!==p)return;
+  const s=account.snapshot();
+  if(!same(advertised(),p.owner)||!s.available||s.actorId!==p.owner.actorId){drop();return;}
+  p.feature.checked=s.featureConsent===true;p.developer.checked=s.attackDeveloperOptIn===true;
+  const admitted=scope(p);
+  p.status.textContent=admitted?'Verified pilot access. Load preferences to make changes.':p.feature.checked&&p.developer.checked?'Waiting for verified pilot access. Preferences are unavailable until admission.':'Both optional choices are required before pilot admission.';
+  p.entry?.refresh();
+ }
+ function refresh(){
+  const a=advertised();if(!a){drop();return;}
+  if(view&&same(a,view.owner)){paint(view);return;}
+  drop();
+  const ticket=account.open();if(!ticket)return;
+  const s=account.snapshot();if(!same(a,advertised())||!s.available||s.actorId!==a.actorId){account.close(ticket);return;}
+  const root=make('section',null,host,'fs-settings-section');const p={root,owner:a,ticket,entry:null};view=p;
+  try{
+   make('h3','Attack Assistant access',root);
+   const controls=make('div',null,root,'fs-ds-switch-group');
+   p.feature=makeSwitch(controls,{label:'Allow Attack Assistant data access',hint:'Optional, for this verified session only.',checked:s.featureConsent===true});
+   p.developer=makeSwitch(controls,{label:'Join developer pilot',hint:'Opt in to testing. Server approval is still required.',checked:s.attackDeveloperOptIn===true});
+   p.status=make('p','',root,'sx-caption');p.status.setAttribute('role','status');
+   const edit=(key,control)=>event=>{
+    if(event.isTrusted!==true||view!==p||!same(advertised(),p.owner)){if(view===p)paint(p);return;}
+    const applied=account.choose(p.ticket,key,control.checked===true);
+    if(view!==p){refresh();return;}
+    if(applied){account.close(p.ticket);p.ticket=account.open();if(!p.ticket){drop();return;}}
+    paint(p);
+   };
+   p.feature.addEventListener('change',edit('featureConsent',p.feature));
+   p.developer.addEventListener('change',edit('attackDeveloperOptIn',p.developer));
+   const formHost=make('div',null,root);
+   p.entry=mountAttackSettingsEntry({document,settingsRoot:formHost,readContext:()=>scope(p),subscribe:()=>()=>{},policy,
+    createSession:({onChange})=>createAttackSettingsSession({policy,onChange,readScope:()=>scope(p),request:(route,method,auth,body)=>{
+     const current=scope(p);if(!current||auth!==current.auth||route!=='attack-preferences'||!['GET','PUT'].includes(method))throw Error('Unverified Attack Assistant settings');
+     return request(route,method,auth,body,()=>{const next=scope(p);return !!next&&next.actorId===current.actorId&&next.auth===current.auth&&next.epoch===current.epoch;});
+    }}),mountForm:mountAttackSettings,openCombatSettings,readDiagnostics});
+   paint(p);
+  }catch{drop();}
+ }
+ return Object.freeze({refresh,drop,dispose(){closed=true;drop();}});
+}
+return {createAttackSettingsShell};
+ })();
+ const part30=(()=>{
+'use strict';
 // Browser composition root. Construction alone does not register or activate.
 const {createAttackShellBinding}=part23;
 const {createAttackRegistryEntry}=part24;
@@ -1523,6 +1769,7 @@ const {createAttackRuntimeServices}=part16;
 const {createAttackPreferencePolicy}=part4;
 const {createNativeProducerAdapters}=part15;
 const {createNativeEvidenceInput}=part25;
+const {createAttackSettingsShell}=part29;
 const {createFFEvidenceBridge}=part26;
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
 function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null}={}){
@@ -1540,7 +1787,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  return Object.freeze({...entry,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
-return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput};
+return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell};
  })();
- return Object.freeze(part27);
+ return Object.freeze(part30);
 }

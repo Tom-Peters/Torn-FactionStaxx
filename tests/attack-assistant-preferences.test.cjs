@@ -29,7 +29,7 @@ function fixtures(policyFactory,mount,check){
  for(const [n,f] of cases)check(n,f);
  class N{constructor(tag){this.tag=tag;this.children=[];this.events={};this.value='';this.checked=false;this.hidden=false;}append(n){this.children.push(n);n.parent=this;}setAttribute(){}addEventListener(k,f){this.events[k]=f;}removeEventListener(k){delete this.events[k];}remove(){this.parent.children=this.parent.children.filter(x=>x!==this);}}
  const document={createElement:t=>new N(t)},host=new N('host'),sent=[],ui=mount({document,host,policy:p,onSave:x=>sent.push(x)});
- const all=n=>[n,...n.children.flatMap(all)],nodes=all(ui.root),form=nodes.find(n=>n.tag==='form'),inputs=nodes.filter(n=>n.tag==='input'||n.tag==='select'),submit=()=>form.events.submit?.({preventDefault(){}});
+ const all=n=>[n,...n.children.flatMap(all)],nodes=all(ui.root),form=nodes.find(n=>n.tag==='form'),inputs=nodes.filter(n=>n.tag==='input'||n.tag==='select'),submit=()=>form.events.submit?.({isTrusted:true,preventDefault(){}});
  check('settings hidden before verified account',()=>ui.root.hidden);
  ui.render({permitted:true,actorId:1,record:base});
  check('verified settings shown',()=>!ui.root.hidden&&inputs.length===p.fields().length);

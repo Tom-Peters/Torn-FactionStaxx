@@ -1,0 +1,67 @@
+'use strict';
+// Settings composition. Advertisement is only a visibility hint. A fresh
+// transport admission independently gates all preference reads and writes.
+const {createAttackPreferencePolicy}=require('./preferences.cjs');
+const {createAttackSettingsSession,mountAttackSettingsEntry}=require('./settings-entry.cjs');
+const {mountAttackSettings}=require('./settings-renderer.cjs');
+function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,readDiagnostics=()=>null}={}){
+ if(!document||!host||[make,makeSwitch,readAdvertised,readAdmitted,request,openCombatSettings,readDiagnostics,account?.open,account?.close,account?.snapshot,account?.choose].some(f=>typeof f!=='function'))throw TypeError('Attack Settings dependencies required');
+ let view=null,closed=false;
+ const policy=createAttackPreferencePolicy();
+ const valid=s=>s&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.auth==='string'&&/^[a-f0-9]{64}$/.test(s.auth)&&Number.isSafeInteger(s.connectionEpoch)&&s.connectionEpoch>=0;
+ const same=(a,b)=>valid(a)&&valid(b)&&a.actorId===b.actorId&&a.auth===b.auth&&a.connectionEpoch===b.connectionEpoch;
+ function advertised(){try{const s=readAdvertised();return !closed&&valid(s)?s:null;}catch{return null;}}
+ function drop(){
+  const p=view;view=null;if(!p)return;
+  try{account.close(p.ticket);}finally{try{p.entry?.dispose();}finally{p.root.remove();}}
+ }
+ function scope(p){
+  try{
+   const a=advertised(),s=readAdmitted();
+   if(view!==p||!same(a,p.owner)||!same(s,a)||s.featureConsent!==true||s.attackDeveloperOptIn!==true||!Number.isSafeInteger(s.consentEpoch)||s.consentEpoch<0||!Number.isSafeInteger(s.admissionEpoch)||s.admissionEpoch<0)return null;
+   return {actorId:a.actorId,auth:a.auth,epoch:JSON.stringify([a.connectionEpoch,s.consentEpoch,s.admissionEpoch]),available:true,permitted:true,consent:true,settingsVisible:true,category:'combat'};
+  }catch{return null;}
+ }
+ function paint(p){
+  if(view!==p)return;
+  const s=account.snapshot();
+  if(!same(advertised(),p.owner)||!s.available||s.actorId!==p.owner.actorId){drop();return;}
+  p.feature.checked=s.featureConsent===true;p.developer.checked=s.attackDeveloperOptIn===true;
+  const admitted=scope(p);
+  p.status.textContent=admitted?'Verified pilot access. Load preferences to make changes.':p.feature.checked&&p.developer.checked?'Waiting for verified pilot access. Preferences are unavailable until admission.':'Both optional choices are required before pilot admission.';
+  p.entry?.refresh();
+ }
+ function refresh(){
+  const a=advertised();if(!a){drop();return;}
+  if(view&&same(a,view.owner)){paint(view);return;}
+  drop();
+  const ticket=account.open();if(!ticket)return;
+  const s=account.snapshot();if(!same(a,advertised())||!s.available||s.actorId!==a.actorId){account.close(ticket);return;}
+  const root=make('section',null,host,'fs-settings-section');const p={root,owner:a,ticket,entry:null};view=p;
+  try{
+   make('h3','Attack Assistant access',root);
+   const controls=make('div',null,root,'fs-ds-switch-group');
+   p.feature=makeSwitch(controls,{label:'Allow Attack Assistant data access',hint:'Optional, for this verified session only.',checked:s.featureConsent===true});
+   p.developer=makeSwitch(controls,{label:'Join developer pilot',hint:'Opt in to testing. Server approval is still required.',checked:s.attackDeveloperOptIn===true});
+   p.status=make('p','',root,'sx-caption');p.status.setAttribute('role','status');
+   const edit=(key,control)=>event=>{
+    if(event.isTrusted!==true||view!==p||!same(advertised(),p.owner)){if(view===p)paint(p);return;}
+    const applied=account.choose(p.ticket,key,control.checked===true);
+    if(view!==p){refresh();return;}
+    if(applied){account.close(p.ticket);p.ticket=account.open();if(!p.ticket){drop();return;}}
+    paint(p);
+   };
+   p.feature.addEventListener('change',edit('featureConsent',p.feature));
+   p.developer.addEventListener('change',edit('attackDeveloperOptIn',p.developer));
+   const formHost=make('div',null,root);
+   p.entry=mountAttackSettingsEntry({document,settingsRoot:formHost,readContext:()=>scope(p),subscribe:()=>()=>{},policy,
+    createSession:({onChange})=>createAttackSettingsSession({policy,onChange,readScope:()=>scope(p),request:(route,method,auth,body)=>{
+     const current=scope(p);if(!current||auth!==current.auth||route!=='attack-preferences'||!['GET','PUT'].includes(method))throw Error('Unverified Attack Assistant settings');
+     return request(route,method,auth,body,()=>{const next=scope(p);return !!next&&next.actorId===current.actorId&&next.auth===current.auth&&next.epoch===current.epoch;});
+    }}),mountForm:mountAttackSettings,openCombatSettings,readDiagnostics});
+   paint(p);
+  }catch{drop();}
+ }
+ return Object.freeze({refresh,drop,dispose(){closed=true;drop();}});
+}
+module.exports={createAttackSettingsShell};
