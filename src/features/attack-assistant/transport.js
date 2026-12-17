@@ -1,46 +1,7 @@
 // Generated Attack Assistant transport lifecycle; no automatic activation.
 function fsCreateAttackTransportLifecycle(dependencies){
+ const shared=fsCreateSharedModuleFactories();
  const part0=(()=>{
-'use strict';
-// Isolated resource lifetime prototype. Not loaded by the installed userscript.
-function createResourceScope(makeController=()=>new AbortController()){
- const controller=makeController(),stack=[];
- let closed=false,disposing=false;
- const isCurrent=()=>!closed;
- const assertOpen=()=>{if(closed)throw Error("Resource scope closed");};
- const own=cleanup=>{
-  assertOpen();
-  if(typeof cleanup!=="function")throw Error("Invalid resource cleanup");
-  stack.push(cleanup);
- };
- const close=()=>{
-  if(closed)return;
-  closed=true;
-  controller.abort();
- };
- const guard=fn=>{
-  assertOpen();
-  if(typeof fn!=="function")throw Error("Invalid guarded callback");
-  return function(...args){if(isCurrent())return Reflect.apply(fn,this,args);};
- };
- const dispose=async()=>{
-  if(disposing)throw Error("Resource disposal already running");
-  disposing=true;
-  try{
-   close();
-   while(stack.length){
-    try{await stack[stack.length-1]();}catch{return snapshot("CLEANUP_FAILED");}
-    stack.pop();
-   }
-   return snapshot(null);
-  }finally{disposing=false;}
- };
- const snapshot=(error=null)=>Object.freeze({closed,pendingCleanup:stack.length,error});
- return Object.freeze({signal:controller.signal,isCurrent,own,guard,close,dispose,snapshot:()=>snapshot()});
-}
-return {createResourceScope};
- })();
- const part1=(()=>{
 'use strict';
 // Proposed Attack Assistant developer grant, distinct from Training admission.
 // No request, timer, local storage or automatic activation.
@@ -95,12 +56,12 @@ function createAttackPilotAdmission({readState,now=Date.now,elapsedNow=()=>perfo
 }
 return {createAttackPilotAdmission};
  })();
- const part2=(()=>{
+ const part1=(()=>{
 'use strict';
 // Candidate connection to the existing uncached workerHttp dispatch boundary.
 // Owns one expiry callback, no repeating timer or provider request.
-const {createAttackPilotAdmission}=part1;
-const {createResourceScope}=part0;
+const {createAttackPilotAdmission}=part0;
+const {createResourceScope}=shared;
 function createAttackTransportLifecycle({setTimer,clearTimer,onChange=()=>{},...dependencies}={}){
  if([setTimer,clearTimer,onChange].some(f=>typeof f!=='function'))throw TypeError('Attack transport dependencies required');
  let owner=null,retiring=null,cleanupFailed=false,closed=false,expiry=null;
@@ -164,7 +125,7 @@ function createAttackTransportLifecycle({setTimer,clearTimer,onChange=()=>{},...
 }
 return {createAttackTransportLifecycle};
  })();
- return part2.createAttackTransportLifecycle(dependencies);
+ return part1.createAttackTransportLifecycle(dependencies);
 }
 function fsAttackTransportOwner(){return null;}
 function fsAttackTransportDispatch(route,method,auth,send){const owner=fsAttackTransportOwner();return owner?owner.dispatch(route,method,auth,send):send();}

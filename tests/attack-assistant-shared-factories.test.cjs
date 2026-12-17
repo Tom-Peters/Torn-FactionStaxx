@@ -4,7 +4,7 @@ const {renderAttackOwner}=require('../development/attack-assistant/render-owner.
 const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const {renderAttackTransport}=require('../development/attack-assistant/render-transport.cjs');
 const {renderRegisteredPilotFactories}=require('../development/registered-pilot-runtime.cjs');
-test('canonical shared lifecycle factory retains generated source parity and exposes owner dependencies',()=>{const {core}=renderRegisteredPilotFactories(read);assert.equal(core,read('src/core/registry/integration-runtime.js'));const shared=vm.runInNewContext(core+'\nfsCreateSharedModuleFactories();',{});assert.equal(typeof shared.createActivationExecutor,'function');assert.equal(typeof shared.createContextActivationCoordinator,'function');});
+test('canonical shared lifecycle factory retains generated source parity and exposes owner dependencies',()=>{const {core}=renderRegisteredPilotFactories(read);assert.equal(core,read('src/core/registry/integration-runtime.js'));const shared=vm.runInNewContext(core+'\nfsCreateSharedModuleFactories();',{});assert.equal(typeof shared.createResourceScope,'function');assert.equal(typeof shared.createActivationExecutor,'function');assert.equal(typeof shared.createContextActivationCoordinator,'function');});
 test('disabled owner does not construct shared factories or callbacks',async()=>{
  const api=vm.runInNewContext(renderAttackOwner(read)+'\n({owner:fsAttackRuntimeOwner,tick:fsAttackRuntimeShellTick,refresh:fsAttackRuntimeNativeRefresh})',{fsCreateSharedModuleFactories:()=>{throw Error('Unexpected construction')}});
  assert.equal(api.owner(),null);assert.equal(await api.tick(),false);assert.equal(api.refresh(),false);

@@ -10,6 +10,8 @@ test('installed Attack Assistant source exactly matches the reviewed components 
   const name=path.basename(file,'.js').toUpperCase();
   assert.equal(installed.split('// BEGIN ATTACK ASSISTANT '+name+'\n'+source.slice(0,-1)+'\n// END ATTACK ASSISTANT '+name).length,2);
  }
+ assert.equal((installed.match(/function createResourceScope\(/g)||[]).length,1);
+ assert.ok(read('src/features/attack-assistant/transport.js').includes('const shared=fsCreateSharedModuleFactories();'));
  const match=installed.match(/^const fsModuleCatalog=(.*);$/m);assert.ok(match);
  const manifest=JSON.parse(match[1]).modules.find(m=>m.id==='feature.attack-assistant');
  assert.ok(manifest);assert.equal(manifest.stage,'source-only');assert.deepEqual(manifest.capabilities,[]);assert.deepEqual(manifest.extensions,[]);
