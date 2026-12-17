@@ -39,3 +39,11 @@ test('compact navigation retains full accessible names despite abbreviated visib
  assert(nav.includes("addNavigationIcon(notifications,'nav_bell','Alerts')"));
  assert(nav.includes("notifications.setAttribute('aria-label','Notifications')"));
 });
+test('hourly activity peak remains high contrast with readable text',()=>{
+ const section=src.slice(src.indexOf('Physical PDA readability:'));
+ const color=section.match(/rgba\((\d+),(\d+),(\d+),var\(--fs-hour-intensity/).slice(1).map(Number);
+ const mix=color.map((channel,i)=>Math.round(channel*.82+[25,25,31][i]*.18));
+ const luminance=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+ const ratio=(luminance([229,226,235])+.05)/(luminance(mix)+.05);
+ assert(ratio>=4.5,'Peak contrast '+ratio);
+});
