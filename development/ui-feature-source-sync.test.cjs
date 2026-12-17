@@ -165,6 +165,7 @@ require('./gym-summary-preference.test.cjs');
 require('./module-pilot-runtime.test.cjs');
 
 require('./module-pilot-lifecycle.test.cjs');
+require('./training-pilot-refresh.test.cjs');
 
 require('./context-activation-coordinator.test.cjs');
 
