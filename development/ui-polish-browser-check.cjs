@@ -42,6 +42,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
   const boundary=await browser.newPage({viewport:{width:320,height:850}});
   try{
    await boundary.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><button id="native-audit">Native control</button><div id="factionstaxx-root" data-open="true"><main class="sx-panel"><nav class="fs-ui-tools fs-ui-simple-tools"><button>Back</button><button aria-current="page">Home</button><button>VeryLongWorkspaceLabel012345678901234567890</button><button>Notifications</button></nav><div class="fs-ui-quick-list"><button class="fs-ui-direct-tool">VeryLongQuickToolName012345678901234567890</button><button class="fs-ui-direct-tool">Faction members</button></div><div class="fs-ui-directory-grid"><section class="fs-ui-directory-group">One</section><section class="fs-ui-directory-group">Two</section></div><div class="fs-feature-body"><div class="fs-table-scroll" role="region" aria-label="Member evidence" tabindex="0"><table style="min-width:720px"><thead><tr><th>Member</th><th>Evidence</th></tr></thead><tbody><tr><td>A</td><td>Unknown</td></tr></tbody></table></div><div class="fs-heading-actions"><button data-fs-ui-action="true">LongActionName012345678901234567890</button><button data-fs-ui-action="true" hidden>Restricted action</button></div></div><div class="fs-ui-workspace-host"><nav class="fs-ui-nav">Tools</nav><div class="fs-feature-body">Workspace</div></div></main></div>');
+   await boundary.locator('.sx-panel').evaluate(n=>{const el=document.createElement('section');el.className='fs-personal-activity-overview';el.innerHTML='<div class="fs-member-grid fs-compact-metrics" style="display:grid"><div class="fs-member-tile"><span class="fs-objective-label">Gym energy</span><strong class="fs-member-value">400</strong></div><div class="fs-member-tile" data-unknown="true"><span class="fs-objective-label">Attacks</span><strong class="fs-member-value" style="color:#f87171">--</strong></div></div>';n.append(el);});
    await boundary.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}.sx-panel{width:100%;max-width:100%;padding:8px;overflow:auto}'+Object.values(styles).join('\n')});
    const widths=[320,321,340,341,359,360,361,380,381,390,419,420,479,480,481,559,560,561,719,720,721,759,760,761,999,1000,1001,1280];
    for(const width of widths){
@@ -52,8 +53,13 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      const bounds=n=>n.scrollWidth<=n.clientWidth+1;
      return {nav:columns(nav),quick:columns(quick),directory:columns(directory),wideHost:getComputedStyle(host).display==='grid'&&columns(host)===2,fits:bounds(panel)&&bounds(host)&&bounds(nav)&&bounds(quick)&&bounds(directory),longLabels:[nav.children[2],quick.children[0]].every(bounds),touch:[...nav.children].every(n=>n.getBoundingClientRect().height>=44),tableScroll:tables.scrollWidth>tables.clientWidth,hidden:panel.querySelector('[hidden]').getBoundingClientRect().height===0,complements:[560,720,760].every(n=>matchMedia('not all and (min-width:'+n+'px)').matches!==matchMedia('(min-width:'+n+'px)').matches)};
     });
-    assert.equal(v.nav,width<560?2:4,'Navigation boundary '+width);
+    assert.equal(v.nav,4,'Navigation boundary '+width);
+    if(width<1000)assert.equal(await boundary.locator('.fs-ui-simple-tools button').first().evaluate(n=>getComputedStyle(n).flexDirection),'column','Compact icon stack '+width);
     assert.equal(v.quick,width<720?2:4,'Quick tools boundary '+width);
+    if(width<560)assert.equal(await boundary.locator('.fs-personal-activity-overview .fs-member-grid').evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),2);
+    assert(await boundary.locator('.fs-personal-activity-overview .fs-member-value').first().evaluate(n=>parseFloat(getComputedStyle(n).fontSize)>=21));
+    assert.equal(await boundary.locator('.fs-personal-activity-overview [data-unknown] .fs-member-value').evaluate(n=>getComputedStyle(n).color),'rgb(193, 189, 204)');
+
     assert.equal(v.directory,width<760?1:2,'Directory boundary '+width);
     assert.equal(await boundary.locator('.fs-ui-directory-group').first().evaluate(n=>getComputedStyle(n).borderLeftWidth),'0px','Flat directory groups '+width);
     assert.equal(v.wideHost,width>=1000,'Wide workspace boundary '+width);
@@ -192,6 +198,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
      const snowPanel=page.locator('#factionstaxx-root .sx-panel'),probe=page.locator('#fs-motion-probe');
      assert.equal(await snowPanel.evaluate(n=>getComputedStyle(n).animationName),'fs-ct-workspace-snow');
      assert((await snowPanel.evaluate(n=>getComputedStyle(n).backgroundImage)).includes('radial-gradient'));
+     assert.equal(await settings.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(16, 16, 20)','Snow stays behind opaque Settings surface');
      await motion.uncheck();
      assert.equal(await snowPanel.evaluate(n=>getComputedStyle(n).animationName),'none');
      assert((await snowPanel.evaluate(n=>getComputedStyle(n).backgroundImage)).includes('radial-gradient'),'Static snow remains visible');
@@ -300,7 +307,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     });
     assert.deepEqual(scaleTokens,{'--fs-space-4':'4px','--fs-space-6':'6px','--fs-space-8':'8px','--fs-space-10':'10px','--fs-space-12':'12px','--fs-space-16':'16px','--fs-radius-6':'6px','--fs-radius-8':'8px','--fs-radius-10':'10px','--fs-radius-12':'12px','--fs-font-11':'11px','--fs-font-12':'12px','--fs-font-13':'13px','--fs-font-14':'14px','--fs-font-15':'15px','--fs-font-16':'16px','--fs-font-18':'18px','--fs-font-20':'20px','--fs-line-135':'1.35','--fs-line-140':'1.4','--fs-line-145':'1.45','--fs-line-150':'1.5','--fs-touch-min':'44px'});
     const nav=visual.locator('.fs-ui-simple-tools');
-    assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),width<560?2:4);
+    assert.equal(await nav.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),4);
     assert.equal(await nav.locator('[aria-current=page]').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(50, 39, 68)');
     assert(await visual.locator('.fs-ui-home-utility').evaluate(n=>n.getBoundingClientRect().height>=44));
     assert(await visual.locator('.fs-ui-native-links>a').first().evaluate(n=>n.getBoundingClientRect().height>=44));

@@ -40,7 +40,7 @@ function renderActivityDashboard(parent,days,yesterday,fresh,gains){
  const player=identity.id,render=(local,server)=>{
   if(!fresh()||!parent.isConnected)return;
   const a=local?.activity,b=server,totals={};
-  for(const [key] of specs){const v=[a?.totals?.[key],b?.totals?.[key],b?.combat?.[key],({gymEnergy:gains?.energy,gymTrains:gains?.trains,gymGain:gains?.total})[key]].filter(Number.isFinite);totals[key]=v.length?Math.max(...v):null;tiles[key].value.textContent=Number.isFinite(totals[key])?(key==='gymGain'?'+':'')+fmt(totals[key]):'--'}
+  for(const [key] of specs){const v=[a?.totals?.[key],b?.totals?.[key],b?.combat?.[key],({gymEnergy:gains?.energy,gymTrains:gains?.trains,gymGain:gains?.total})[key]].filter(Number.isFinite);totals[key]=v.length?Math.max(...v):null;tiles[key].card.dataset.unknown=String(!Number.isFinite(totals[key]));tiles[key].value.textContent=Number.isFinite(totals[key])?(key==='gymGain'?'+':'')+fmt(totals[key]):'--'}
   chart.replaceChildren();fsVisualBars(chart,'Captured energy use',[['Gym energy',totals.gymEnergy,'#4ade80'],['Attack energy',totals.attackEnergy,'#f87171']],v=>fmt(v)+' E');
   itemSources.replaceChildren();
   const groups=new Map();

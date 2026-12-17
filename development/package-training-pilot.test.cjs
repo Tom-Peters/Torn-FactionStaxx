@@ -15,14 +15,14 @@ test('pilot assembly is deterministic and reversible to exact canonical source e
  let restored=candidate.replace(patches.lifecycle,()=>input.lifecycle).replace(patches.connection,()=>input.connection);
  restored=restored.replace(/^\/\/ @name\s+.*$/m,'// @name         FactionStaxx - Faction Tools')
   .replace(/^\/\/ @namespace\s+.*$/m,'// @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx')
-  .replace(/^\/\/ @version\s+.*$/m,'// @version      0.7.196')
+  .replace(/^\/\/ @version\s+.*$/m,'// @version      0.7.197')
   .replace(/^\/\/ @description\s+.*$/m,'// @description  Automatic member recognition and permission-verified personal orders.')
   .replace(/^\/\/ @updateURL\s+.*$/m,'// @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js')
   .replace(/^\/\/ @downloadURL\s+.*$/m,'// @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js')
-  .replace("const fsVersion='"+VERSION+"';","const fsVersion='0.7.196';");
+  .replace("const fsVersion='"+VERSION+"';","const fsVersion='0.7.197';");
  assert.ok(restored===input.bundle,'Unexpected change outside the two source regions and manual pilot metadata');
 });
 test('rejects changed baseline, duplicate source boundary, enabled public gate and noncanonical source',()=>{
- for(const bad of [{...input,bundle:input.bundle.replace('0.7.196','0.7.197')},{...input,bundle:input.bundle+'\n'+input.lifecycle},{...input,lifecycle:input.lifecycle.replace('TransportEnabled(){return false;}','TransportEnabled(){return true;}')},{...input,connection:input.connection+'\n// drift'}])
+ for(const bad of [{...input,bundle:input.bundle.replace('0.7.197','0.7.198')},{...input,bundle:input.bundle+'\n'+input.lifecycle},{...input,lifecycle:input.lifecycle.replace('TransportEnabled(){return false;}','TransportEnabled(){return true;}')},{...input,connection:input.connection+'\n// drift'}])
   assert.throws(()=>buildTrainingPilotSource(bad));
 });
