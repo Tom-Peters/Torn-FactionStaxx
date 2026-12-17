@@ -21,13 +21,15 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
  }
  const notify=()=>{try{onChange();}catch{}};
  function fresh(at,now,age){return Number.isSafeInteger(at)&&at>0&&at<=now&&now-at<=age;}
- async function guardedRequest(route,method,auth,body){
+ async function guardedRequest(route,method,auth,body,beforeSend=()=>true){
   const s=current();if(!s||auth!==s.auth||!s.foreground||!Object.hasOwn(routes,route)||!routes[route].includes(method))throw denied();
   const warScoped=route==='attack-war-policy'||route==='attack-discovery'||route.startsWith('attack-contribution');
   if(warScoped&&(!s.warId||!fresh(s.warAt,s.now,600000)))throw denied();
   if(route==='attack-contribution?scope=all'&&!['stats_all','reports'].every(p=>s.permissions.split(',').includes(p)))throw denied();
-  const stillAuthorized=()=>{const t=current();return !!t&&same(s,t)&&s.epoch===t.epoch&&t.foreground&&(!warScoped||s.warId===t.warId&&s.warGeneration===t.warGeneration&&fresh(t.warAt,t.now,600000));};
+  const stillAuthorized=()=>{const t=current();return beforeSend()===true&&!!t&&same(s,t)&&s.epoch===t.epoch&&t.foreground&&(!warScoped||s.warId===t.warId&&s.warGeneration===t.warGeneration&&fresh(t.warAt,t.now,600000));};
+  if(!stillAuthorized())throw denied();
   const result=await request(route,method,auth,body,stillAuthorized);
+  if(!stillAuthorized())throw denied();
   const after=current();if(!after||!same(s,after)||s.epoch!==after.epoch||!after.foreground||warScoped&&(s.warId!==after.warId||s.warGeneration!==after.warGeneration||!fresh(after.warAt,after.now,600000)))throw denied();
   return result;
  }
