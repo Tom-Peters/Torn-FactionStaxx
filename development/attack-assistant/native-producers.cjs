@@ -97,7 +97,19 @@ function createNativeProducerAdapters({current}={}){
    allocation={source:plan.source,asOf:plan.asOf,primary:id(plan.primary?.id)?{id:plan.primary.id}:null,backups:plan.backups.filter(t=>id(t?.id)).map(t=>({id:t.id}))};
   }
   const enemyAt=Number.isSafeInteger(body.enemyAt)&&body.enemyAt>0&&body.enemyAt<=capture().now?body.enemyAt:null;
-  return {...m,warId:scope.warId,opponentId,data:{receivedAt:at,order:body.order==='attack'&&enemyAt===null?'unknown':body.order,enemyAt,targets,allocation}};
+  const policyBody=body.attackTargetPolicy,s=capture(),allowed=new Set(targets.map(t=>t.id));
+  let targetPolicy=null;
+  // Versions, identity and original provider observation must all agree.
+  // Legacy advice, estimates and priority tiers cannot establish eligibility.
+  if(s&&body.order==='attack'&&body.phase.mode==='war'&&policyBody?.version===1&&policyBody.source==='verified-war-target-policy'&&policyBody.actorId===scope.actorId&&policyBody.warId===scope.warId&&policyBody.opponentId===opponentId&&Number.isSafeInteger(enemyAt)&&policyBody.at===enemyAt&&s.now-enemyAt<LIVE_PROVIDER_MS&&Number.isSafeInteger(body.asOf)&&enemyAt<=body.asOf&&body.asOf<=s.now&&Array.isArray(policyBody.rows)&&policyBody.rows.length<=250){
+   const rows=[],seen=new Set();let valid=true;
+   for(const r of policyBody.rows){
+    if(!id(r?.id)||!allowed.has(r.id)||seen.has(r.id)||r.factionId!==opponentId||r.excluded!==false||r.relationshipAt!==enemyAt||!['standard','hard'].includes(r.difficulty)||r.basis!==(r.difficulty==='standard'?'estimated-weaker':'observed-win-close')){valid=false;break;}
+    seen.add(r.id);rows.push([r.id,{factionId:opponentId,excluded:false,difficulty:r.difficulty,relationshipAt:enemyAt}]);
+   }
+   if(valid)targetPolicy={actorId:scope.actorId,epoch:scope.epoch,warId:scope.warId,opponentId,verified:true,at:enemyAt,source:'verified-war-target-policy',rows};
+  }
+  return {...m,warId:scope.warId,opponentId,data:{receivedAt:at,order:body.order==='attack'&&enemyAt===null?'unknown':body.order,enemyAt,targets,allocation},targetPolicy};
  }
  function decision(scope,{at,value,personalRows}={}){
   const m=admit(scope,at);

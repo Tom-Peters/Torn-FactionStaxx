@@ -55,3 +55,21 @@ test('headless owner projects captured chain, friendly roster, history, reservat
  assert.equal(out.diagnostics.includes('RESERVATION_EVIDENCE_UNAVAILABLE'),false);assert.equal(out.diagnostics.includes('OPPONENT_EVIDENCE_UNAVAILABLE'),true);assert.equal(out.localDecision,undefined);
  f.api.transition();await f.api.transport().whenSettled();
 });
+
+test('installed admitted runtime joins explicit Core policy only with independent fresh roster, decision and reservations; combat stays unknown',async()=>{
+ const f=fixture();await f.admit();await f.api.tick();const at=f.now(),enemyAt=at-1000,ref={receivedAt:at};
+ f.ctx.currentWarAdvice=()=>ref;
+ const record=(kind,value)=>f.api.record(kind,f.api.capture(),{at,...value});
+ const advice={asOf:at,phase:{mode:'war',warId:5,opponentId:8},order:'attack',enemyAt,targets:[{id:456}],upcoming:[],attackTargetPolicy:{version:1,source:'verified-war-target-policy',actorId:123,warId:5,opponentId:8,at:enemyAt,rows:[{id:456,factionId:8,excluded:false,difficulty:'standard',relationshipAt:enemyAt,basis:'estimated-weaker'}]}};
+ assert.equal(record('advice',{body:advice,opponentId:8,reference:ref}),true);
+ const decision={at,advice:ref,eligibleIds:[456],queueIds:[456]};f.ctx.fsLocalWarDecision=decision;
+ assert.equal(record('decision',{value:decision,personalRows:f.api.rows([[456,{status:'ready',match:{recommended:true},reservation:{blocked:false}}]])}),true);
+ assert.equal(record('friendly',{source:'official-war-roster',factionId:57819,rows:f.api.rows([[123,{status:'ready',location:'Torn'}]])}),true);
+ assert.equal(record('roster',{source:'official-war-roster',factionId:8,rows:f.api.rows([[456,{status:'ready',location:'Torn'}]])}),true);
+ assert.equal(f.api.owner().readNativeProjection().observations.has(456),false);
+ assert.equal(record('reservations',{opponentId:8,body:{asOf:at,phase:{mode:'war',warId:5,opponentId:8},roster:{rosterFresh:true,planAvailable:true,rows:[{id:456,reservation:false,assignmentRole:'primary'}]}}}),true);
+ const out=f.api.owner().readNativeProjection();assert.equal(out.observations.get(456).difficulty,'standard');assert.equal(out.observations.get(456).relationshipAt,enemyAt);assert.equal(out.combat,undefined);
+ assert.equal(f.requests(),0);assert.equal(f.mounts(),0);
+ f.advance(16000);assert.equal(f.api.owner().readNativeProjection().observations.has(456),false);
+ f.api.transition();await f.api.transport().whenSettled();
+});
