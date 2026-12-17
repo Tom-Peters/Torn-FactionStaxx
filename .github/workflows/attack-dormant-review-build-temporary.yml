@@ -1,0 +1,44 @@
+name: Attack dormant review repair (build only)
+on:
+  push:
+    branches: ['build/v0.7.203-attack-dormant-review-fixes']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify canonical generated sources and version
+        run: |
+          node development/sync-feature-sources.cjs --write-integration
+          node development/sync-feature-sources.cjs --write-attack
+          git diff --exit-code -- src/core/registry/integration-runtime.js src/features/attack-assistant
+          node development/sync-feature-sources.cjs
+          node development/sync-ui-design-system.cjs
+          node --test development/ui-feature-source-sync.test.cjs
+      - name: Install pinned compact build dependencies
+        working-directory: development/compact-installer
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build deterministic compact and validate
+        run: |
+          node development/compact-installer/release-compact.cjs --write
+          node development/compact-installer/release-compact.cjs
+          node --check FactionStaxx.user.js
+          node --check development/FactionStaxx.readable.user.js
+          node --test tests/attack-assistant-installed-dormant.test.cjs tests/attack-assistant-shared-factories.test.cjs
+          mkdir -p assembly
+          cp FactionStaxx.user.js assembly/
+          cp development/FactionStaxx.readable.user.js assembly/
+          git rev-parse HEAD > assembly/checkout-commit.txt
+          (cd assembly && sha256sum *.user.js checkout-commit.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: attack-dormant-review-fix
+          path: assembly/
+          if-no-files-found: error
+          retention-days: 3
