@@ -117,6 +117,8 @@ function fsModulePilotInstallTransportListeners(){
  }
 }
 function fsModulePilotTransportTransition(){
+ // Shared account lifecycle: also retire the dormant Attack Assistant admission on every access transition.
+ if(typeof fsAttackTransportTransition==='function')fsAttackTransportTransition();
  if(typeof fsCasinoNativeTransition==='function')fsCasinoNativeTransition();
  fsModulePilotClearCoordinatedConsent();
  if(!fsModulePilotTransportOwner)return;
