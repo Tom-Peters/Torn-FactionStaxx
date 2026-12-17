@@ -39,7 +39,7 @@ test('captured roster and friendly data only enter their matching faction projec
   const s={actorId:1,epoch:'1',pageToken:'p1',auth:'fixture',warId:5,foreground:true,now:2000000000000};
   // Construct Map in the producer's own realm using its exposed data path.
   const input=api.createNativeEvidenceInput({runtime:{current:()=>s},isAdmitted:()=>true,readInput:()=>({sourceScope:{factionId:8},verified:{war:{opponentId:9}},sources:{friendly:{fake:true}},opponentEvidence:{roster:{fake:true},policy:{marker:1}}})});
-  const r=input.read({...s});assert.equal(r.sources.friendly,undefined);assert.equal(r.opponentEvidence.roster,undefined);assert.equal(r.opponentEvidence.policy.marker,1);
+  const r=input.read({...s});assert.equal(r.sources.friendly,undefined);assert.equal(r.opponentEvidence.roster,undefined);assert.equal(r.opponentEvidence.policy,undefined);
   input.close();
  }
 });

@@ -54,6 +54,7 @@ function createNativeEvidenceBuffer({current}={}){
   if(!reference||reference!==adviceReference){delete out.advice;delete out.decision;}
   else if(decision!==decisionReference)delete out.decision;
   else if(out.decision&&out.advice){out.decision.value.advice=out.advice.data;out.decision.personalRows=new Map(out.decision.personalRows);}
+  if(out.advice?.targetPolicy)out.advice.targetPolicy.rows=new Map(out.advice.targetPolicy.rows);
   return out;
  }
  return Object.freeze({capture,record,snapshot,transition:clear,close(){closed=true;clear();}});
@@ -77,7 +78,7 @@ function createNativeEvidenceInput({runtime,isAdmitted,readInput}={}){
   const own=raw.sourceScope?.factionId,opponent=raw.verified?.war?.opponentId;
   const {adviceReference,decisionReference,...safe}=raw;
   const currentAdvice=capturedAdvice?.opponentId===opponent?capturedAdvice:undefined;
-  return {...safe,sources:{...other,...personal,advice:currentAdvice,decision:currentAdvice?capturedDecision:undefined,friendly:capturedFriendly?.factionId===own?capturedFriendly:undefined},opponentEvidence:{...remaining,ff,policy,reservations:capturedReservations?.opponentId===opponent?capturedReservations:undefined,roster:capturedRoster?.factionId===opponent?capturedRoster:undefined}};
+  return {...safe,sources:{...other,...personal,advice:currentAdvice,decision:currentAdvice?capturedDecision:undefined,friendly:capturedFriendly?.factionId===own?capturedFriendly:undefined},opponentEvidence:{...remaining,ff,policy:currentAdvice?.targetPolicy??undefined,reservations:capturedReservations?.opponentId===opponent?capturedReservations:undefined,roster:capturedRoster?.factionId===opponent?capturedRoster:undefined}};
  }
  return Object.freeze({read,capture:buffer.capture,record:buffer.record,transition:buffer.transition,close:buffer.close});
 }

@@ -205,3 +205,28 @@ test('runtime read excludes raw advice and decisions and binds captured evidence
  opponentId=10;assert.equal(input.read(s).sources.advice,undefined);assert.equal(input.read(s).sources.decision,undefined);
  opponentId=9;reference=null;assert.equal(input.read(s).sources.advice,undefined);assert.equal(input.read(s).sources.decision,undefined);
 });
+
+test('captured exact v1 server policy preserves original roster time and cannot borrow raw policy',()=>{
+ const {createNativeEvidenceInput}=require('../development/attack-assistant/native-evidence-buffer.cjs');
+ const {s}=fixture(),at=s.now,enemyAt=at-1000,reference={};
+ const input=createNativeEvidenceInput({runtime:{current:()=>s},isAdmitted:()=>true,readInput:()=>({adviceReference:reference,sourceScope:{factionId:8},verified:{war:{opponentId:9}},opponentEvidence:{policy:{fake:true}}})});
+ const policy={version:1,source:'verified-war-target-policy',actorId:1,warId:5,opponentId:9,at:enemyAt,rows:[{id:2,factionId:9,excluded:false,difficulty:'standard',relationshipAt:enemyAt,basis:'estimated-weaker'},{id:3,factionId:9,excluded:false,difficulty:'hard',relationshipAt:enemyAt,basis:'observed-win-close'}]};
+ const body={asOf:at,phase:{mode:'war',warId:5,opponentId:9},order:'attack',enemyAt,targets:[{id:2},{id:3}],upcoming:[],attackTargetPolicy:policy};
+ assert.equal(input.read(s).opponentEvidence.policy,undefined);
+ assert.equal(input.record('advice',input.capture(),{at,body,opponentId:9,reference}),true);
+ const p=input.read(s).opponentEvidence.policy;
+ assert.equal(p.at,enemyAt);assert.equal(p.rows.get(2).difficulty,'standard');assert.equal(p.rows.get(3).difficulty,'hard');
+ p.rows.get(2).difficulty='hard';assert.equal(input.read(s).opponentEvidence.policy.rows.get(2).difficulty,'standard');
+ s.now+=10;assert.equal(input.record('advice',input.capture(),{at:s.now,body:{...body,attackTargetPolicy:undefined},opponentId:9,reference}),true);assert.equal(input.read(s).opponentEvidence.policy,undefined);
+});
+test('policy malformed duplicate, foreign actor/faction, stale, unknown or legacy classification remains unavailable',()=>{
+ const {s,b}=fixture(),at=s.now,enemyAt=at-1000,reference={};
+ const row={id:2,factionId:9,excluded:false,difficulty:'standard',relationshipAt:enemyAt,basis:'estimated-weaker'};
+ const policy={version:1,source:'verified-war-target-policy',actorId:1,warId:5,opponentId:9,at:enemyAt,rows:[row]};
+ for(const broken of [{...policy,actorId:8},{...policy,warId:6},{...policy,opponentId:8},{...policy,at:enemyAt-1},{...policy,rows:[row,row]},{...policy,rows:[{...row,factionId:8}]},{...policy,rows:[{...row,excluded:null}]},{...policy,rows:[{...row,basis:'priority'}]},{...policy,rows:[{...row,difficulty:'unknown'}]},{...policy,rows:[{...row,id:3}]}]){
+  s.now++;const body={asOf:s.now,phase:{mode:'war',warId:5,opponentId:9},order:'attack',enemyAt,targets:[{id:2,classification:'proven'}],upcoming:[],attackTargetPolicy:broken};
+  assert.equal(b.record('advice',b.capture(),{at:s.now,body,opponentId:9,reference}),true);assert.equal(b.snapshot(reference).advice.targetPolicy,null);
+ }
+ s.now=at+20000;const stale={asOf:s.now,phase:{mode:'war',warId:5,opponentId:9},order:'attack',enemyAt,targets:[{id:2}],upcoming:[],attackTargetPolicy:policy};
+ assert.equal(b.record('advice',b.capture(),{at:s.now,body:stale,opponentId:9,reference}),true);assert.equal(b.snapshot(reference).advice.targetPolicy,null);
+});
