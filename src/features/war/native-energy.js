@@ -18,7 +18,9 @@ function fsReadNativeEnergy(doc){
 }
 function fsWarEnergy(now=Date.now()){
  if(!verified?.permissions?.includes('personal')||verified.id!==identity?.id)return null;
+ const ticket=typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
  const native=fsReadNativeEnergy(document);
+ if(ticket&&native)fsAttackRecordNativeEvidence('energy',ticket,{at:Date.now(),source:'native-energy',value:native});
  return native?.current??warStackSummary(freshWarResources(now),now).energy;
 }
 function fsNativeEnergyMutation(record){
