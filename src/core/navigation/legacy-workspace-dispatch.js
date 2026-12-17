@@ -74,7 +74,7 @@ async function selectFeatureLegacy(k,force=false){
  if(k==='circle_resources')periodButtons(featureBody,[[1,'Today'],['yesterday','Yesterday'],[3,'3d'],[7,'7d'],[30,'30d']],resourcePeriod,p=>{if(fresh()){resourcePeriod=p;void selectFeature(k)}});
  if(k==='personal')periodButtons(featureBody,[[1,'Today'],['yesterday','Yesterday'],[3,'3d'],[7,'7d'],[14,'14d'],[30,'30d'],[90,'90d']],historyYesterday?'yesterday':historyDays,d=>{historyYesterday=d==='yesterday';historyDays=historyYesterday?1:d;void selectFeature(k)});
  if(k==='objectives'||k==='leaderboard')periodButtons(featureBody,[['today','Today'],['yesterday','Yesterday']],k==='objectives'?objectivePeriod:rankPeriod,p=>{if(k==='objectives')objectivePeriod=p;else rankPeriod=p;void selectFeature(k)});
- const output=make('div',null,featureBody,'fs-workspace-content fs-workspace-surface');
+ const output=make('div',null,featureBody,'fs-workspace-content fs-workspace-surface');output.dataset.fsWorkspace=k;
  try{
   const route=featureRoute(k);
   const cached=!force?readFeatureCache(k,route,auth):null;
@@ -235,7 +235,7 @@ if(!fresh())return;
    }
    const quick=circle?make('div',null,output,'sx-tabs fs-roster-quick'):null;
    const overviewHost=circle?make('details',null,output,'sx-card'):output;
-   if(circle)make('summary','Faction totals and data coverage',overviewHost);
+   if(circle){make('summary','Faction totals and data coverage',overviewHost);fsDecorateDisclosure(overviewHost,'dashboard');}
    const overview=make('div',null,overviewHost,'sx-grid');
    featureCard(overview,'Verified readings',known+' / '+members.length);
    featureCard(overview,'Fresh (45m)',fmt(counts.fresh));

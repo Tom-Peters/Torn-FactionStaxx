@@ -103,3 +103,6 @@ Personal activity uses flat grouped native disclosures with consistent right-sid
 
 ### Unified visual roles (v0.7.199)
 Static group headings use larger lavender text; expandable rows use graphite controls with right-side disclosure indicators and contextual icons on personal and Today screens. Information panels use the shared graphite palette with semantic colour retained in values and progress states. Shared period controls and reusable disclosures use the same neutral/selected contrast. Native details, hidden preferences, permissions and evidence collection are unchanged. Seasonal header and background remain intact.
+
+### Faction workspace visual roles (v0.7.200)
+Route-scoped graphite cards, heading hierarchy, selected controls and readable filter fields extend the personal/Today design to faction overview, member comparisons, development, resources, OC, management and case workspaces. Actionable metric tiles receive clear focus and affordance while passive metric tiles remain information only. Static native disclosures receive contextual icons where safe; dynamic OC summary updates retain their label and icon. Native war layout and report exports are excluded from this stylesheet. No changes to collection, permission, role or action logic.

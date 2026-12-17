@@ -4,7 +4,7 @@ function renderLeadership(parent,data,auth,fresh){
  const phases=['training','peace','preparation','war','recovery'],roles=['member','skull','officer','inner_circle','leadership'];
  const roleName=r=>({member:'Member',skull:'Black Skull',officer:'Officer',inner_circle:'Inner Circle',leadership:'Leadership'})[r]||r;
  const members=Array.isArray(data.members)?data.members:[];
- const section=make('details',null,parent,'sx-card fs-ui-workspace-summary');section.hidden=true;make('summary','Faction status',section);const phaseGrid=make('div',null,section,'sx-grid');
+ const section=make('details',null,parent,'sx-card fs-ui-workspace-summary');section.hidden=true;make('summary','Faction status',section);fsDecorateDisclosure(section,'dashboard');const phaseGrid=make('div',null,section,'sx-grid');
  featureCard(phaseGrid,'Current phase',phaseName(data.effectivePhase));featureCard(phaseGrid,'Next phase',phaseCountdown(data.nextPhase)||'No change scheduled');featureCard(phaseGrid,'Members',fmt(members.length));featureCard(phaseGrid,'Role objectives',data.roleObjectivesEnabled?'Enabled':'Disabled');
  const message=fsStatusNotice(parent,'Changes are server-verified. Scheduled settings apply at Torn midnight.','sx-caption','p',true);
  let saving=false;

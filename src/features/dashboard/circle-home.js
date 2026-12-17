@@ -30,11 +30,11 @@ function renderCircleHome(parent,data,me,auth,live){
  for(const [key,label,n,color] of [...readingGroups,['sync','Gym sync review',needsSync.length,'#a78bfa']]){const b=button(null,coverageGrid,()=>showEvidence(key));make('span',label,b);const v=make('strong',count(n),b);v.style.color=color;b.disabled=!rosterAvailable;}
  make('p','Fresh: within 45m. Missing data is not zero contribution.',coverage,'sx-caption');
  if(!rosterAvailable)make('p','Roster data unavailable. Member totals and coverage are unknown.',parent,'sx-warn');
- const evidence=fsDetailPanel(parent,'Data coverage & sync diagnostics','sx-card fs-home-evidence');
+ const evidence=fsDetailPanel(parent,'Data coverage & sync diagnostics','sx-card fs-home-evidence');fsDecorateDisclosure(evidence,'shield');
 
  make('p','Collection problems and missing evidence are not member performance flags.',evidence,'sx-caption');
  const filter=caseSelect(evidence,'Show',[['all','All members'],['fresh','Fresh stats'],['aged','Delayed / stale stats'],['unknown','Missing stats'],['sync','Gym sync review']],'all');
- const query=fsInputControl(evidence,'search');query.placeholder='Find member or ID';query.style.width='100%';
+ const query=fsInputControl(evidence,'search');query.setAttribute('aria-label','Find member or ID');query.placeholder='Find member or ID';query.style.width='100%';
  const results=make('div',null,evidence);
  function drawEvidence(){
   if(!live())return;
@@ -80,7 +80,7 @@ function renderCircleHome(parent,data,me,auth,live){
     fsReadableMetrics(score,[['Report date',tctDate(report.day)+' TCT'],['Phase',phaseName(report.phase)],['Eligible members',fmt(h.eligible)]]);
     const g=make('div',null,content,'fs-health-components');make('h3','Health breakdown',g);
     for(const c of h.components){const line=make('div',null,g,'fs-health-line');const label=c.key[0].toUpperCase()+c.key.slice(1);make('strong',label,line);make('strong',Number.isFinite(c.score)?c.score+'%':c.eligible?'Unknown':'Not targeted',line);fsVisualTrack(line,c.score,100,Number.isFinite(c.score)&&c.score<60?'#f87171':Number.isFinite(c.score)&&c.score<80?'#fbbf24':'#4ade80');make('small',c.known+'/'+c.eligible+' evidenced',line,'sx-caption');line.title=c.label;}
-    const method=fsVisualDetails(content,'How faction health is calculated');make('p',h.method,method,'sx-caption');
+    const method=fsVisualDetails(content,'How faction health is calculated');fsDecorateDisclosure(method,'chart');make('p',h.method,method,'sx-caption');
     const hasReview=Array.isArray(report.members),flagged=hasReview?report.members.filter(m=>Array.isArray(m.actions)&&m.actions.length).sort((a,b)=>b.actions.length-a.actions.length||String(a.name).localeCompare(String(b.name))):[];
     make('h3','Attention required / '+(hasReview?flagged.length:'Unknown'),content);
     for(const m of flagged.slice(0,5)){const row=make('article',null,content,'fs-home-attention-row');const header=fsScanSurface(row,'fs-scan-title');link(m.name,'profiles.php?XID='+m.id,header);make('small',m.actions.length+' flags',header,'sx-warn');const list=make('ul',null,row,'fs-readable-list');for(const a of m.actions)make('li',a.text,list);circleMemberButton(row,m.id,'circle_home',live)}
@@ -88,7 +88,7 @@ function renderCircleHome(parent,data,me,auth,live){
     if(!hasReview)make('p','Member review evidence unavailable.',content,'sx-caption');
     else if(!flagged.length)make('p','No evidence-backed flags. Missing data is not proof of compliance.',content,'sx-caption');
     if(allowedFeature('circle_development'))button('Open member review',content,()=>{if(!live())return;circleReviewMode='attention';circleReviewQuery='';void selectFeature('circle_development')},'sx-primary');
-    const details=fsDetailPanel(content,'Full development review','sx-card');details.ontoggle=()=>{if(details.open&&live()&&details.childElementCount===1)renderDevelopment(details,report)};
+    const details=fsDetailPanel(content,'Full development review','sx-card');fsDecorateDisclosure(details,'chart');details.ontoggle=()=>{if(details.open&&live()&&details.childElementCount===1)renderDevelopment(details,report)};
    }catch(e){if(!live())return;if(e.status===401||e.status===403){invalidateConnection();drawIdentity();return}content.replaceChildren();make('p','Health report unavailable.',content,'sx-caption');button('Retry',content,()=>void load())}
   };
   setTimeout(()=>{if(live())void load()},250);

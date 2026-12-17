@@ -16,12 +16,12 @@ function renderOwnDevelopment(parent,data,player){
  const calendar=make('div',null,parent,'sx-card fs-member-detail');make('strong','Last 7 completed days',calendar);
  const days=make('div',null,calendar,'fs-week-grid'),today=Math.floor(Date.now()/86400000)*86400000;
  for(let offset=7;offset>0;offset--){const at=today-offset*86400000,d=(r.days||[]).find(x=>x.day===at),status=d?.status||'insufficient',cell=make('div',null,days,'fs-week-cell');make('span',new Date(at).toISOString().slice(8,10),cell,'sx-caption');const label=({met:'OK',review:'Review',excluded:'Rest',insufficient:'?',unknown_phase:'?',no_targets:'--'})[status]||'?';const value=make('strong',label,cell);value.style.color=status==='met'?'#4ade80':status==='review'?'#fbbf24':'#94a3b8';calendarCell(cell,status,new Date(at).toISOString().slice(0,10))}
- const comparison=fsVisualDetails(parent,'Weekly performance comparison');
+ const comparison=fsVisualDetails(parent,'Weekly performance comparison');fsDecorateDisclosure(comparison,'chart');
  fsUiDrawWeeklyProgress(comparison,fsUiWeeklyProgress(m.trends));
  const weeks=(m.trends||[]).slice().sort((a,b)=>b.start-a.start).slice(0,2);
  for(const week of weeks){const row=make('div',null,comparison,'sx-row');make('span',stamp(week.start).slice(0,10),row);make('strong',fmt(week.met)+' / '+fmt(week.eligible)+' eligible days',row,'sx-good')}
  if(!weeks.length)make('p','No completed-week comparison captured.',comparison,'sx-caption');
- const records=fsVisualDetails(parent,'Personal records & milestones');
+ const records=fsVisualDetails(parent,'Personal records & milestones');fsDecorateDisclosure(records,'chart');
  const best=(m.gains||[]).filter(d=>Number.isFinite(d.gain)).sort((a,b)=>b.gain-a.gain)[0];
  if(best)make('p','Best captured gym day: +'+fmt(best.gain)+' / '+stamp(best.day).slice(0,10),records,'sx-good');
  if(c.longest>=7)make('p','Milestone: 7 eligible-day gym streak',records,'sx-good');
@@ -34,18 +34,18 @@ function renderOwnDevelopment(parent,data,player){
  if(!priorities.length)make('p','No verified missed-objective flags. Continue following your current faction phase.',plan,'sx-good');
  for(const f of priorities.slice(0,3))fsFocusRow(plan,f.label,f.missed+' missed',developmentAdvice(f.key),f.priority==='priority');
  if(allowedFeature('objectives'))button('View today\u2019s objectives',plan,()=>{objectivePeriod='today';void selectFeature('objectives')},'sx-primary');
- if(m.goals?.length){const goals=fsVisualDetails(parent,'Your goals ('+m.goals.length+')');for(const goal of m.goals)renderGoalCard(goals,goal)}
- if(m.trainingPlans?.length){const plans=fsDetailPanel(parent,'Individual training plans','sx-card fs-member-detail');for(const p of m.trainingPlans)renderTrainingPlan(plans,p)}
+ if(m.goals?.length){const goals=fsVisualDetails(parent,'Your goals ('+m.goals.length+')');fsDecorateDisclosure(goals,'dashboard');for(const goal of m.goals)renderGoalCard(goals,goal)}
+ if(m.trainingPlans?.length){const plans=fsDetailPanel(parent,'Individual training plans','sx-card fs-member-detail');fsDecorateDisclosure(plans,'dashboard');for(const p of m.trainingPlans)renderTrainingPlan(plans,p)}
  const milestone=nextStatMilestone(g);
  if(milestone){
   const card=make('div',null,parent,'sx-card fs-member-detail');parent.insertBefore(card,calendar);make('div','NEXT STAT MILESTONE',card,'sx-caption');make('strong',fmt(milestone.target),card,'fs-summary-value');
   const bar=make('div',null,card,'fs-objective-track'),fill=make('span',null,bar);fill.style.width=milestone.progress+'%';
   make('p',fmt(milestone.remaining)+' remaining \u00b7 '+(milestone.days===null?'No reliable ETA':'~'+fmt(milestone.days)+' days at captured pace'),card,'sx-caption');
  }
- const evidence=fsDetailPanel(parent,'Weekly objective history','sx-card fs-member-detail');
+ const evidence=fsDetailPanel(parent,'Weekly objective history','sx-card fs-member-detail');fsDecorateDisclosure(evidence,'storage');
  for(const day of m.weekly?.days||[]){const row=make('div',null,evidence,'sx-row');make('span',stamp(day.day).slice(0,10),row);make('span',({met:'Met',review:'Review',insufficient:'Incomplete',excluded:'Excluded',unknown_phase:'Unknown phase',no_targets:'No targets'})[day.status]||'Unknown',row,day.status==='met'?'sx-good':day.status==='review'?'sx-warn':'sx-caption')}
  renderTrendWeeks(evidence,m.trends);
- const more=fsDetailPanel(parent,'Training efficiency & growth scenarios','sx-card fs-member-detail');renderEfficiency(more,m.efficiency);
+ const more=fsDetailPanel(parent,'Training efficiency & growth scenarios','sx-card fs-member-detail');fsDecorateDisclosure(more,'chart');renderEfficiency(more,m.efficiency);
  const projections=make('div',null,more,'fs-member-grid');for(const p of g?.projections||[])memberTile(projections,p.days+' days',Number.isFinite(p.gain)?'+'+fmt(p.gain):'\u2014','#38bdf8','Captured pace');
  make('p','Missing evidence is not a missed target. Growth scenarios use historical captured gains, not a guaranteed forecast.',more,'sx-caption');
 }

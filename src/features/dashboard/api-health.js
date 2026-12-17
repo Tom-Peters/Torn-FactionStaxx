@@ -1,7 +1,7 @@
 function renderApiHealth(parent,auth,valid){
  const permitted=()=>verified?.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['stats_all','activity_all','reports','review'].every(p=>verified.permissions?.includes(p));
  if(!permitted())return;
- const card=fsDetailPanel(parent,'API health & caching','sx-card fs-home-evidence fs-api-health');
+ const card=fsDetailPanel(parent,'API health & caching','sx-card fs-home-evidence fs-api-health');fsDecorateDisclosure(card,'storage');
  const live=()=>card.isConnected&&valid()&&session?.token===auth&&session.expires>Date.now()&&permitted();
  const status=fsStatusNotice(card,'Open to check request usage and provider cooldowns.');
  const actions=make('div',null,card,'sx-row'),refresh=button('Refresh API health',actions,()=>void load(true));

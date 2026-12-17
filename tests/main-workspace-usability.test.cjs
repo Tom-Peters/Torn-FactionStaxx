@@ -82,3 +82,15 @@ test('decorated disclosure preserves the native summary and isolates live label 
  assert.equal(summary.classList.value,'fs-disclosure-trigger');assert.equal(label.textContent,'Activity timeline');
  label.textContent='Activity timeline / 101 captured';assert.deepEqual(summary.children,[icon,label]);
 });
+
+test('faction palette is route scoped and actionable metrics are distinguished from passive metrics',()=>{
+ assert(src.includes('output.dataset.fsWorkspace=k'));
+ const start=src.indexOf('Faction workspace visual roles:');assert(start>=0);
+ const css=src.slice(start,src.indexOf('\n',start));
+ for(const route of ['circle_home','stats_all','circle_development','circle_resources','circle_oc','manage_faction','leaderboard','case_management'])assert(css.includes('[data-fs-workspace='+route+']'));
+ for(const route of ['war','reports'])assert(!css.includes('[data-fs-workspace='+route+']'));
+ assert(css.includes('button.fs-metric-card'));
+ assert(css.includes('aria-pressed=true'));
+ assert(src.includes("const overviewSummary=fsDecorateDisclosure(overview,'dashboard')"));
+ assert(src.includes('overviewSummary.textContent=liveSnapshot'));
+});
