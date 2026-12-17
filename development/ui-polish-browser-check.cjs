@@ -341,6 +341,18 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert(await visual.locator('.fs-search-control input').evaluate(n=>n.getBoundingClientRect().height>=44));
     assert.equal(await visual.locator('.fs-search-control button').isVisible(),false);
     assert(await visual.locator('.fs-filter-panel select').evaluate(n=>n.getBoundingClientRect().height>=44));
+    await visual.locator('.fs-feature-body').evaluate(n=>{const g=document.createElement('section');g.className='fs-personal-detail-group';g.innerHTML='<h3 class="fs-personal-group-title">Activity details</h3><details class="sx-card fs-member-detail"><summary>Activity timeline · 2 captured</summary><label class="sx-field fs-personal-filter">Activity type<select aria-label="Filter activity timeline"><option>All captured activity</option><option>Gym</option></select></label></details><details hidden><summary>Hidden preference</summary></details>';n.append(g);});
+    const activityGroup=visual.locator('.fs-personal-detail-group');
+    assert.equal(await activityGroup.locator('details[hidden]').isVisible(),false);
+    const activitySummary=activityGroup.locator('details:not([hidden])>summary');
+    assert(await activitySummary.evaluate(n=>n.getBoundingClientRect().height>=48));
+    assert.equal(await activitySummary.evaluate(n=>getComputedStyle(n.parentElement).backgroundColor),'rgba(0, 0, 0, 0)');
+    await activitySummary.click();
+    assert.equal(await activityGroup.locator('select').isVisible(),true);
+    assert.equal(await activityGroup.locator('select').evaluate(n=>getComputedStyle(n).fontSize),'16px');
+    await activityGroup.locator('select').selectOption({label:'Gym'});
+    await activitySummary.click();
+    assert.equal(await activityGroup.locator('select').isVisible(),false);
     await visual.locator('.fs-fixture-overlay').evaluate(n=>{n.classList.add('fs-ui-overlay');n.hidden=false;});
     assert.equal(await visual.locator('.fs-feature-body').isVisible(),false,'Open overlay hides underlying workspace');
     assert(await visual.locator('.fs-ui-overlay-head button').evaluate(n=>n.getBoundingClientRect().height>=44));

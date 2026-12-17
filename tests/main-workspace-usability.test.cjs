@@ -47,3 +47,26 @@ test('hourly activity peak remains high contrast with readable text',()=>{
  const ratio=(luminance([229,226,235])+.05)/(luminance(mix)+.05);
  assert(ratio>=4.5,'Peak contrast '+ratio);
 });
+
+test('personal activity groups related details without changing evidence filters or hidden preferences',()=>{
+ const start=src.indexOf('function renderActivityDashboard(');assert(start>=0);const end=src.indexOf('return evidence;',start);assert(end>start);const dashboard=src.slice(start,end+16); 
+ assert(dashboard.includes("make('h3','Activity details',evidence"));
+ assert(dashboard.includes("make('label','Activity type',detail"));
+ assert(dashboard.includes("extra.hidden=!memberPref('extraActivity')"));
+ assert(dashboard.includes("detail.hidden=!memberPref('timeline')"));
+ assert(dashboard.includes("return evidence;"));
+ const dispatch=between("if(k==='personal'){","}else if(k==='objectives')");
+ assert(dispatch.includes("fsVisualDetails(activityDetails,'Items used')"));
+ assert(dispatch.includes("make('h3','Training & battle stats',training"));
+ assert(dispatch.includes("gymDetail.hidden=historyYesterday"));
+ assert(dispatch.includes("c.hidden=historyYesterday"));
+ assert(dispatch.includes("make('h3','Data & privacy',privacy"));
+ assert(dispatch.includes("renderCompetitionHome(output,auth,fresh,{compact:true})"));
+});
+test('competition home avoids empty expandable queues while retaining pending and active results',()=>{
+ const start=src.indexOf('async function renderCompetitionHome(');assert(start>=0);
+ const home=src.slice(start,start+10000);
+ assert(home.includes("if(!queue.length&&!openLanes.length){make('p','No active or upcoming competitions.'"));
+ assert(home.includes("const upcoming=queue.length?fsVisualDetails("));
+ assert(home.includes("if(pendingCount)"));
+});
