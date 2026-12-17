@@ -11,7 +11,6 @@ function fsUiDrawHome(){
  const actionText=make('span',null,action);make('strong','Action Centre',actionText);make('small','Outstanding tasks, verification and reminders',actionText);make('span','Open',action,'fs-ui-home-action-open');
  action.setAttribute('aria-label','Open Action Centre');
 
- renderPersonalTornCalendar(featureBody,()=>fsUiValid()&&fsUiRoute?.key==='@home');
  // Show only already captured, permission-verified priorities; calendar reads use their own bounded lifecycle.
  const briefing=fsUiBriefingRows();
  if(briefing.length){
@@ -28,10 +27,11 @@ function fsUiDrawHome(){
  if(routes.length){
   make('h3','Quick tools',featureBody,'fs-ui-home-section');
   const grid=make('div',null,featureBody,'fs-ui-category-grid fs-ui-quick-list');grid.setAttribute('role','group');grid.setAttribute('aria-label','Quick tools');
-  const labels={'@war':'War room',objectives:'Today',my_oc:'My OC',personal:'My activity',stats_all:'Faction members',competitions:'Competitions',seasonal:'Christmas Town',development:'My training'};
+  const labels={development:'My training'}; // Short label for the compact shortcut only.
   for(const key of fsUiQuickRoutes()){const b=button(labels[key]||fsUiLabels[key],grid,()=>{if(fsUiAllowed(key))void fsUiGo({key});},'fs-ui-direct-tool');b.dataset.feature=key;if(key==='@war')fsControlIcon(b,'war');else addNavigationIcon(b,key,labels[key]||fsUiLabels[key]);}
  }
  if(verified.permissions.includes('war'))button('My medical profile',featureBody,()=>{if(fsUiValid()&&fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'medical'});},'fs-ui-home-utility');
+ renderPersonalTornCalendar(featureBody,()=>fsUiValid()&&fsUiRoute?.key==='@home');
  make('h3','Open in Torn',featureBody,'fs-ui-home-section');
  const quick=make('div',null,featureBody,'fs-ui-native-links');link('Gym','gym.php',quick);link('Faction','factions.php?step=your&type=1',quick);
 }

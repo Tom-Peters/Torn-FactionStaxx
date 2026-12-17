@@ -12,7 +12,7 @@ function fsUiDrawDirectory(parent,o){
  action.dataset.fsUiResult='actions';
  for(const [name,keys] of fsUiOptions()){
   const allowed=keys.filter(fsUiAllowed);if(!allowed.length)continue;
-  const g=group(name==='Home'?'Overview':name);
+  const g=group(name==='Home'?'Overview & personal':name);
   const row=(label,r)=>appendRow(g,label,r);
   for(const key of allowed)if(fsUiAllowed(key))row(fsUiLabels[key],{key});
  }

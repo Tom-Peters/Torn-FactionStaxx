@@ -55,6 +55,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(v.nav,width<560?2:4,'Navigation boundary '+width);
     assert.equal(v.quick,width<720?2:4,'Quick tools boundary '+width);
     assert.equal(v.directory,width<760?1:2,'Directory boundary '+width);
+    assert.equal(await boundary.locator('.fs-ui-directory-group').first().evaluate(n=>getComputedStyle(n).borderLeftWidth),'0px','Flat directory groups '+width);
     assert.equal(v.wideHost,width>=1000,'Wide workspace boundary '+width);
     assert(v.fits&&v.longLabels&&v.touch&&v.hidden&&v.complements,'Responsive/visibility boundary '+width+' '+JSON.stringify(v));
     if(width<720)assert(v.tableScroll,'Table scroll at '+width);
@@ -304,7 +305,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert(await visual.locator('.fs-ui-home-utility').evaluate(n=>n.getBoundingClientRect().height>=44));
     assert(await visual.locator('.fs-ui-native-links>a').first().evaluate(n=>n.getBoundingClientRect().height>=44));
     assert(await visual.locator('.fs-ui-home-section').evaluate(n=>parseFloat(getComputedStyle(n).fontSize)>=15));
-    assert(await visual.locator('.fs-ui-quick-list>.fs-ui-direct-tool').first().evaluate(n=>n.getBoundingClientRect().height>=84));
+    assert(await visual.locator('.fs-ui-quick-list>.fs-ui-direct-tool').first().evaluate(n=>n.getBoundingClientRect().height>=56&&getComputedStyle(n).flexDirection==='row'));
     assert(await visual.locator('.fs-ui-phase-label').evaluate(n=>parseFloat(getComputedStyle(n).fontSize)>=23));
     const summary=visual.locator('.fs-ui-workspace-summary').first();
     assert.equal(await summary.locator('.sx-grid').isVisible(),false);
