@@ -73,3 +73,16 @@ test('installed admitted runtime joins explicit Core policy only with independen
  f.advance(16000);assert.equal(f.api.owner().readNativeProjection().observations.has(456),false);
  f.api.transition();await f.api.transport().whenSettled();
 });
+
+test('admitted combat fixture preserves source age, diagnostics, and remains headless',async()=>{
+ const f=fixture();await f.admit();await f.api.tick();const owner=f.api.owner(),pageToken=owner.readNativeProjection().pageToken;
+ assert.equal(owner.diagnosticSnapshot().native.combat,'unknown');
+ const ticket=f.api.capture();
+ assert.equal(f.api.record('combat',ticket,{at:f.now(),actorId:123,pageToken,source:'explicit-native-combat-state',state:'active',targetId:456,marker:'native-active-confirmed'}),true);
+ assert.equal(owner.readNativeProjection().combat.state,'active');
+ assert.equal(owner.diagnosticSnapshot().native.combat,'active');
+ f.advance(5000);assert.equal(owner.readNativeProjection().combat,undefined);
+ assert.equal(owner.diagnosticSnapshot().native.combat,'unknown');
+ assert.equal(f.requests(),0);assert.equal(f.mounts(),0);
+ f.api.transition();await f.api.transport().whenSettled();
+});

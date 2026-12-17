@@ -19,7 +19,7 @@ function createNativeEvidenceBuffer({current}={}){
   const s=scope();if(!s)return null;
   const ticket=Object.freeze({});issued.set(ticket,{...s,sequence:++sequence});return ticket;
  }
- const methods={energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster',reservations:'reservations',advice:'advice',decision:'decision'};
+ const methods={energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster',reservations:'reservations',advice:'advice',decision:'decision',combat:'combat'};
  function record(kind,ticket,input){
   const s=scope(),original=issued.get(ticket);
   if(!s||!same(s,original)||!Object.hasOwn(methods,kind))return false;
@@ -32,12 +32,12 @@ function createNativeEvidenceBuffer({current}={}){
   if(original.sequence<=(settled[kind]||0))return false;
   if(prior&&value.at<prior.at)return false;
   if(prior&&value.at===prior.at){
-   if(kind!=='reservations')return false;
+   if(kind!=='reservations'&&kind!=='combat')return false;
    settled[kind]=original.sequence;
    if(JSON.stringify(value)===JSON.stringify(prior))return false;
    // Conflicting decisions with the same provider timestamp cannot be
    // ordered reliably. Withdraw eligibility until a newer observation.
-   records[kind]={...value,rows:[]};return true;
+   records[kind]=kind==='combat'?{actorId:value.actorId,epoch:value.epoch,pageToken:value.pageToken,source:value.source,at:value.at,verified:false,state:'unknown'}:{...value,rows:[]};return true;
   }
   settled[kind]=original.sequence;
   if(kind==='advice'){adviceReference=input.reference;decisionReference=null;delete records.decision;}
@@ -74,11 +74,12 @@ function createNativeEvidenceInput({runtime,isAdmitted,readInput}={}){
   if(!raw||!same(s,current()))return null;
   const {energy,chain,history,friendly,advice,decision,...other}=raw.sources||{};
   const {roster,ff,policy,reservations,...remaining}=raw.opponentEvidence||{};
-  const {roster:capturedRoster,friendly:capturedFriendly,reservations:capturedReservations,advice:capturedAdvice,decision:capturedDecision,...personal}=evidence;
+  const {roster:capturedRoster,friendly:capturedFriendly,reservations:capturedReservations,advice:capturedAdvice,decision:capturedDecision,combat:capturedCombat,...personal}=evidence;
+  const {combat,...otherCombat}=raw.combatEvidence||{};
   const own=raw.sourceScope?.factionId,opponent=raw.verified?.war?.opponentId;
   const {adviceReference,decisionReference,...safe}=raw;
   const currentAdvice=capturedAdvice?.opponentId===opponent?capturedAdvice:undefined;
-  return {...safe,sources:{...other,...personal,advice:currentAdvice,decision:currentAdvice?capturedDecision:undefined,friendly:capturedFriendly?.factionId===own?capturedFriendly:undefined},opponentEvidence:{...remaining,ff,policy:currentAdvice?.targetPolicy??undefined,reservations:capturedReservations?.opponentId===opponent?capturedReservations:undefined,roster:capturedRoster?.factionId===opponent?capturedRoster:undefined}};
+  return {...safe,combatEvidence:{...otherCombat,combat:capturedCombat?.verified===true?capturedCombat:undefined},sources:{...other,...personal,advice:currentAdvice,decision:currentAdvice?capturedDecision:undefined,friendly:capturedFriendly?.factionId===own?capturedFriendly:undefined},opponentEvidence:{...remaining,ff,policy:currentAdvice?.targetPolicy??undefined,reservations:capturedReservations?.opponentId===opponent?capturedReservations:undefined,roster:capturedRoster?.factionId===opponent?capturedRoster:undefined}};
  }
  return Object.freeze({read,capture:buffer.capture,record:buffer.record,transition:buffer.transition,close:buffer.close});
 }

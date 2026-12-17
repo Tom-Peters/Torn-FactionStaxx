@@ -25,3 +25,12 @@ test('bounded provider observations may predate capture only on chain and roster
  assert.equal(p.personalHistory(scope,{at,body:{attacks:[]}}),null);
  assert.equal(p.reservations(scope,{at,opponentId:9,body:{asOf:at,phase:{mode:'war',warId:5,opponentId:9},roster:{rows:[]}}}),null);
 });
+
+test('combat requires explicit current native proof for the same player and page',()=>{
+ const {p,scope,at}=setup(),base={at,source:'explicit-native-combat-state',actorId:1,pageToken:'p1'};
+ const read=patch=>p.combat(scope,{...base,...patch});
+ for(const state of ['active','finished'])assert.equal(read({state,targetId:2,marker:'native-'+state+'-confirmed'}).state,state);
+ assert.equal(read({state:'idle',marker:'native-idle-confirmed'}).verified,true);
+ for(const patch of [{state:'idle',marker:'start-button'},{state:'idle',marker:'native-idle-confirmed',targetId:2},{state:'active',marker:'native-active-confirmed',targetId:1},{state:'finished',marker:'native-finished-confirmed'},{state:'unknown'}])assert.equal(read(patch).verified,false);
+ for(const patch of [{actorId:2},{pageToken:'p2'},{source:'history'},{at:scope.now-1},{at:at+0.5}])assert.equal(read(patch),null);
+});

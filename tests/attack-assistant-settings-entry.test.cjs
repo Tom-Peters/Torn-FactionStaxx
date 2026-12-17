@@ -38,7 +38,7 @@ function diagnosticFixture(){
 }
 test('diagnostic rows distinguish retained preferences, stale policy and pending receipts',()=>{
  const {scope,diagnostics,sync}=diagnosticFixture();
- assert.deepEqual(attackDiagnosticRows(scope,diagnostics,sync).map(r=>r.value),['Provider unavailable - using last verified preferences (1m old)','Refresh required (1m old)','Not applicable','Ready (2s old)','Enabled','3']);
+ assert.deepEqual(attackDiagnosticRows(scope,diagnostics,sync).map(r=>r.value),['Provider unavailable - using last verified preferences (1m old)','Refresh required (1m old)','Not applicable','Ready (2s old)','Enabled','3','Unknown','Unknown','Unknown']);
 });
 test('diagnostic account and epoch mismatch hides both data and receipt counts',()=>{
  const {scope,diagnostics,sync}=diagnosticFixture();

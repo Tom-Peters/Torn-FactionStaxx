@@ -83,7 +83,17 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
     if(!statuses.includes(r?.status))continue;
     sources[key]={status:r.status,ageMs:Number.isSafeInteger(r.ageMs)&&r.ageMs>=0?r.ageMs:null,retained:key==='preferences'&&r.retained===true};
    }
-   return {actorId:raw.actorId,epoch:raw.epoch,at:Number.isSafeInteger(d.at)&&d.at>0?d.at:null,sources};
+   const native={combat:'unknown',warAdvice:'unknown',targetEvidence:'unknown'};
+   try{
+    const v=e.registration.readNativeProjection?.();
+    if(v?.actorId===raw.actorId&&v.epoch===raw.epoch&&entry===e&&e.scope.isCurrent()){
+     if(v.combat?.actorId===raw.actorId&&v.combat.verified===true&&['idle','active','finished'].includes(v.combat.state))native.combat=v.combat.state;
+     if(v.warAdvice?.actorId===raw.actorId&&v.warAdvice.verified===true)native.warAdvice='verified';
+     if(v.observations instanceof Map&&v.observations.size>0)native.targetEvidence='verified';
+    }
+   }catch{}
+   if(entry!==e||!e.scope.isCurrent())return null;
+   return {actorId:raw.actorId,epoch:raw.epoch,at:Number.isSafeInteger(d.at)&&d.at>0?d.at:null,sources,native};
   }catch{return null;}
  }
  function acceptPreferences(record,at){

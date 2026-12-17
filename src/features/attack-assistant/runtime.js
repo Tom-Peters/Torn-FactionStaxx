@@ -938,7 +938,20 @@ function createNativeProducerAdapters({current}={}){
   for(const [target,r] of personalRows)if(id(target)&&target!==scope.actorId&&r?.status==='ready'&&r.match?.recommended===true&&r.reservation?.blocked===false)rows.push([target,{status:'ready',match:{recommended:true},reservation:{blocked:false}}]);
   return {...m,warId:scope.warId,pageToken:scope.pageToken,value:{at,eligibleIds:ids(value.eligibleIds),queueIds:ids(value.queueIds)},personalRows:rows};
  }
- return Object.freeze({capture,energy,apiChain,personalHistory,roster,reservations,advice,decision});
+ // A future verified native reader must capture before examining the focused
+ // page. No URL, history, timer or click can establish this evidence.
+ function combat(scope,{at,source,actorId,pageToken,state,targetId,marker}={}){
+  const m=admit(scope,at);
+  if(!m||!Number.isSafeInteger(at)||source!=='explicit-native-combat-state'||actorId!==scope.actorId||pageToken!==scope.pageToken)return null;
+  const unknown={...m,verified:false,pageToken,source,state:'unknown'};
+  if(state==='unknown')return unknown;
+  // State markers describe an explicit native observation contract; the
+  // installed caller must not supply a marker without verified native proof.
+  const markers={idle:'native-idle-confirmed',active:'native-active-confirmed',finished:'native-finished-confirmed'};
+  if(!Object.hasOwn(markers,state)||marker!==markers[state]||state==='idle'&&targetId!=null||state!=='idle'&&(!id(targetId)||targetId===actorId))return unknown;
+  return {...m,pageToken,source,state,...(state==='idle'?{}:{targetId})};
+ }
+ return Object.freeze({capture,energy,apiChain,personalHistory,roster,reservations,advice,decision,combat});
 }
 return {createNativeProducerAdapters};
  })();
@@ -1455,7 +1468,7 @@ function createNativeEvidenceBuffer({current}={}){
   const s=scope();if(!s)return null;
   const ticket=Object.freeze({});issued.set(ticket,{...s,sequence:++sequence});return ticket;
  }
- const methods={energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster',reservations:'reservations',advice:'advice',decision:'decision'};
+ const methods={energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster',reservations:'reservations',advice:'advice',decision:'decision',combat:'combat'};
  function record(kind,ticket,input){
   const s=scope(),original=issued.get(ticket);
   if(!s||!same(s,original)||!Object.hasOwn(methods,kind))return false;
@@ -1468,12 +1481,12 @@ function createNativeEvidenceBuffer({current}={}){
   if(original.sequence<=(settled[kind]||0))return false;
   if(prior&&value.at<prior.at)return false;
   if(prior&&value.at===prior.at){
-   if(kind!=='reservations')return false;
+   if(kind!=='reservations'&&kind!=='combat')return false;
    settled[kind]=original.sequence;
    if(JSON.stringify(value)===JSON.stringify(prior))return false;
    // Conflicting decisions with the same provider timestamp cannot be
    // ordered reliably. Withdraw eligibility until a newer observation.
-   records[kind]={...value,rows:[]};return true;
+   records[kind]=kind==='combat'?{actorId:value.actorId,epoch:value.epoch,pageToken:value.pageToken,source:value.source,at:value.at,verified:false,state:'unknown'}:{...value,rows:[]};return true;
   }
   settled[kind]=original.sequence;
   if(kind==='advice'){adviceReference=input.reference;decisionReference=null;delete records.decision;}
@@ -1510,11 +1523,12 @@ function createNativeEvidenceInput({runtime,isAdmitted,readInput}={}){
   if(!raw||!same(s,current()))return null;
   const {energy,chain,history,friendly,advice,decision,...other}=raw.sources||{};
   const {roster,ff,policy,reservations,...remaining}=raw.opponentEvidence||{};
-  const {roster:capturedRoster,friendly:capturedFriendly,reservations:capturedReservations,advice:capturedAdvice,decision:capturedDecision,...personal}=evidence;
+  const {roster:capturedRoster,friendly:capturedFriendly,reservations:capturedReservations,advice:capturedAdvice,decision:capturedDecision,combat:capturedCombat,...personal}=evidence;
+  const {combat,...otherCombat}=raw.combatEvidence||{};
   const own=raw.sourceScope?.factionId,opponent=raw.verified?.war?.opponentId;
   const {adviceReference,decisionReference,...safe}=raw;
   const currentAdvice=capturedAdvice?.opponentId===opponent?capturedAdvice:undefined;
-  return {...safe,sources:{...other,...personal,advice:currentAdvice,decision:currentAdvice?capturedDecision:undefined,friendly:capturedFriendly?.factionId===own?capturedFriendly:undefined},opponentEvidence:{...remaining,ff,policy:currentAdvice?.targetPolicy??undefined,reservations:capturedReservations?.opponentId===opponent?capturedReservations:undefined,roster:capturedRoster?.factionId===opponent?capturedRoster:undefined}};
+  return {...safe,combatEvidence:{...otherCombat,combat:capturedCombat?.verified===true?capturedCombat:undefined},sources:{...other,...personal,advice:currentAdvice,decision:currentAdvice?capturedDecision:undefined,friendly:capturedFriendly?.factionId===own?capturedFriendly:undefined},opponentEvidence:{...remaining,ff,policy:currentAdvice?.targetPolicy??undefined,reservations:capturedReservations?.opponentId===opponent?capturedReservations:undefined,roster:capturedRoster?.factionId===opponent?capturedRoster:undefined}};
  }
  return Object.freeze({read,capture:buffer.capture,record:buffer.record,transition:buffer.transition,close:buffer.close});
 }
@@ -1628,6 +1642,11 @@ function attackDiagnosticRows(scope,diagnostics,sync){
  const sharing=receipt?.shareReceipts===true?'Enabled':receipt?.shareReceipts===false?'Disabled':'Unknown';
  const count=receipt?.shareReceipts===true&&Number.isSafeInteger(receipt.pendingReceipts)&&receipt.pendingReceipts>=0&&receipt.pendingReceipts<=100?String(receipt.pendingReceipts):'Unknown';
  rows.push({label:'Receipt sharing',value:sharing},{label:'Pending receipts',value:count});
+ const native=matches(diagnostics)?diagnostics.native:null;
+ const combat={idle:'Idle verified',active:'Active fight verified',finished:'Finished fight verified'};
+ rows.push({label:'Live combat state',value:Object.hasOwn(combat,native?.combat)?combat[native.combat]:'Unknown'},
+  {label:'Current war advice',value:native?.warAdvice==='verified'?'Verified':'Unknown'},
+  {label:'Current target evidence',value:native?.targetEvidence==='verified'?'Verified':'Unknown'});
  return rows;
 }
 // Optional wiring for an admitted settings owner and existing receipt services.
