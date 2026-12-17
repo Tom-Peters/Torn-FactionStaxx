@@ -51,7 +51,7 @@ function renderCases(parent,data,auth,fresh){
    const dueLabel=make('label','Follow-up date (TCT, optional)',editor);dueLabel.style.display='block';
    const date=fsInputControl(dueLabel,'date');date.min=tctDate(today);date.max=tctDate(today+365*86400000);date.style.width='100%';
    if(Number.isFinite(latest?.due)&&latest.due>=today)date.value=tctDate(latest.due);
-   const note=make('textarea',null,editor);note.maxLength=1000;note.placeholder='Evidence, development target, decision or follow-up\u2026';note.style.cssText='width:100%;min-height:95px;margin:8px 0;background:#10263e;color:#e8f6ff;border:1px solid #396e93;border-radius:8px;padding:8px;font:inherit';
+   const note=make('textarea',null,editor);note.maxLength=1000;note.placeholder='Evidence, development target, decision or follow-up\u2026';note.style.cssText='width:100%;min-height:95px;margin:8px 0;background:#24232b;color:#e8f6ff;border:1px solid #396e93;border-radius:8px;padding:8px;font:inherit';
    const feedback=fsStatusNotice(editor,'Every update creates an attributed, dated revision.');
    const save=button('Save shared case entry',editor,async()=>{
     if(!live()||save.disabled)return;

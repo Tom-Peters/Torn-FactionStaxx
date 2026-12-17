@@ -1,9 +1,9 @@
 compactSkin.textContent+=`
 #factionstaxx-root .fs-workspace-toolbar>h3,#factionstaxx-root .fs-workspace-toolbar>strong{font-size:20px!important;font-weight:850!important}
 #factionstaxx-root .fs-scan-list{display:grid;gap:3px!important;margin-top:5px}
-#factionstaxx-root .fs-scan-list>.fs-scan-player{margin:0!important;padding:5px 8px 5px 9px!important;border:1px solid #29435b!important;border-left:4px solid var(--fs-scan-colour,#94a3b8)!important;background:#102338!important;border-radius:6px!important;min-width:0}
-#factionstaxx-root .fs-scan-list>.fs-scan-player:nth-child(even){background:#142b40!important}
-#factionstaxx-root .fs-scan-list>.fs-scan-player[open]{background:#152f46!important;border-color:#3f6b89!important;border-left-color:var(--fs-scan-colour,#94a3b8)!important}
+#factionstaxx-root .fs-scan-list>.fs-scan-player{margin:0!important;padding:5px 8px 5px 9px!important;border:1px solid #45404f!important;border-left:4px solid var(--fs-scan-colour,#94a3b8)!important;background:#19191f!important;border-radius:6px!important;min-width:0}
+#factionstaxx-root .fs-scan-list>.fs-scan-player:nth-child(even){background:#24232b!important}
+#factionstaxx-root .fs-scan-list>.fs-scan-player[open]{background:#322744!important;border-color:#8f79c5!important;border-left-color:var(--fs-scan-colour,#94a3b8)!important}
 #factionstaxx-root .fs-scan-player>.fs-player-summary{grid-template-columns:minmax(0,1fr) minmax(0,auto) 10px!important;gap:5px!important;min-height:44px!important;padding:0!important}
 #factionstaxx-root .fs-scan-player .fs-war-roster-identity>strong{font-size:15px!important;line-height:1.2!important;font-weight:800!important;color:#f2f8ff!important}
 #factionstaxx-root .fs-scan-player .fs-war-roster-stat>strong{font-size:15px!important;font-weight:800!important;color:#7dd3fc!important;white-space:normal!important;font-variant-numeric:tabular-nums}

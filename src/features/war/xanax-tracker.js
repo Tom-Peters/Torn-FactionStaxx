@@ -15,19 +15,19 @@ function renderFactionXanax(parent,valid=()=>true){
  const css=make('style',null,box);css.textContent=`
  #factionstaxx-root .fs-xanax-tracker{min-width:0;padding:8px!important}
  #factionstaxx-root .fs-xanax-tracker .fs-xan-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}
- #factionstaxx-root .fs-xanax-tracker .fs-xan-kpi{padding:8px 4px;text-align:center;border:1px solid #30475e;border-radius:8px;background:#102338;min-width:0}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-kpi{padding:8px 4px;text-align:center;border:1px solid #45404f;border-radius:8px;background:#19191f;min-width:0}
  #factionstaxx-root .fs-xanax-tracker .fs-xan-kpi strong{font-size:22px;line-height:1.25;display:block;color:#eaf5ff;font-variant-numeric:tabular-nums}
  #factionstaxx-root .fs-xanax-tracker .fs-xan-kpi small{display:block;font-size:11px;color:#b9cbdc;overflow-wrap:anywhere}
  #factionstaxx-root .fs-xanax-tracker .fs-xan-controls{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0;align-items:center}
  #factionstaxx-root .fs-xanax-tracker .fs-xan-controls button{min-height:36px;padding:5px 9px;font-size:12px}
- #factionstaxx-root .fs-xanax-tracker .fs-xan-controls button[aria-pressed=true]{background:#164e63;color:#e0f2fe;border-color:#38bdf8}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-controls button[aria-pressed=true]{background:#322744;color:#e8e2f4;border-color:#8f79c5}
  #factionstaxx-root .fs-xanax-tracker .fs-xan-legend{display:flex;gap:5px;flex-wrap:wrap;align-items:center;font-size:11px;margin:8px 0;color:#b9cbdc}
  #factionstaxx-root .fs-xanax-tracker .fs-xan-scroll{overflow-x:auto;max-width:100%;border:1px solid #30475e;border-radius:8px}
  #factionstaxx-root .fs-xanax-tracker .fs-xan-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:auto;font-variant-numeric:tabular-nums}
  #factionstaxx-root .fs-xanax-tracker .fs-xan-table :is(th,td){padding:6px 4px;text-align:center;border-bottom:1px solid #30475e;white-space:nowrap;font-size:12px}
- #factionstaxx-root .fs-xanax-tracker .fs-xan-table th{background:#102338;color:#c6d7e7;font-weight:700}
- #factionstaxx-root .fs-xanax-tracker .fs-xan-table tbody td{background:#152b40;color:#e6f0fa}
- #factionstaxx-root .fs-xanax-tracker .fs-xan-table tbody tr:nth-child(even) td{background:#1b3249}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-table th{background:#2a2634;color:#dfdae5;font-weight:700}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-table tbody td{background:#19191f;color:#e8e4ed}
+ #factionstaxx-root .fs-xanax-tracker .fs-xan-table tbody tr:nth-child(even) td{background:#24212c}
  #factionstaxx-root .fs-xanax-tracker .fs-xan-table :is(th,td):first-child{text-align:left;position:sticky;left:0;z-index:1;box-shadow:1px 0 #30475e;min-width:90px}
  #factionstaxx-root .fs-xanax-tracker .fs-xan-table td:first-child button{background:transparent;border:0;color:#d9eeff;font-weight:750;text-align:left;padding:4px;min-height:30px!important;max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
  #factionstaxx-root .fs-xanax-tracker .fs-xan-table tr[data-selected=true] td:first-child{box-shadow:inset 3px 0 #38bdf8,1px 0 #30475e}

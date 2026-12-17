@@ -62,7 +62,7 @@ function renderHistoricalWarComparison(parent,auth,fresh,auto=false){
    const t=table(card,['War','Official attacks','Official score','Captured attacks','Wins','Earned','Given','Net','Defeats']);
    for(const w of [...list].reverse()){
     const r=p.byWar.get(w.warId),tr=make('tr',null,t);
-    if(w.warId===warId)tr.style.background='rgba(56,189,248,.12)';
+    if(w.warId===warId)tr.style.background='rgba(114,84,181,.18)';
     const dest=cell(tr,'');button(day(w.start)+' '+opponent(w),dest,()=>{if(fresh())void fsUiGo({key:'war_history',id:w.warId})},'fs-ui-member-link');cell(tr,num(r?.officialHits));cell(tr,num(r?.officialScore));cell(tr,num(r?.hits));cell(tr,num(r?.wins));cell(tr,num(r?.earned));cell(tr,num(r?.given));tone(cell(tr,signed(r?.net)),r?.net);cell(tr,num(r?.defeats));
    }
    make('p','Missing roster observation or combat evidence is shown as \u2014. Conceded points alone do not establish avoidable exposure.',card,'sx-caption');

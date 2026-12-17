@@ -91,6 +91,17 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     await page.locator('#factionstaxx-root .sx-launch').click();
     await page.locator('#factionstaxx-root .sx-panel').waitFor({state:'visible'});
     assert.equal(await page.locator('#factionstaxx-root').count(),1);
+    // Exercise legacy source styles on the real mounted panel, not a synthetic stylesheet.
+    const palette=await page.locator('#factionstaxx-root .sx-panel').evaluate(panel=>{
+     const probe=document.createElement('div');probe.innerHTML='<div class="fs-intel-dashboard"><div class="fs-intel-metric">Intel</div></div><div class="fs-history-tabs"><button>History</button><button aria-pressed="true">Selected</button></div><span class="fs-personal-ffs" data-band="moderate">Moderate</span>';panel.append(probe);
+     const color=selector=>getComputedStyle(probe.querySelector(selector)).backgroundColor;
+     const result={intel:color('.fs-intel-metric'),idle:color('.fs-history-tabs button'),active:color('[aria-pressed=true]'),band:color('.fs-personal-ffs'),height:probe.querySelector('.fs-history-tabs button').getBoundingClientRect().height};probe.remove();return result;
+    });
+    assert.equal(palette.intel,'rgb(25, 25, 31)','Legacy intelligence cards use graphite');
+    assert.equal(palette.band,'rgb(16, 62, 90)','Meaningful FFS moderate colour stays blue');
+    assert.notEqual(palette.idle,palette.active,'Selected history filter remains distinguishable');
+    assert(palette.height>=44,'Specialist history filters meet touch minimum');
+
     assert.equal(await page.locator('#fs-workspace-component-styles').count(),1,'Settings activates shared workspace styles once');
     assert.equal(await page.locator('#factionstaxx-root .fs-ds-navigation').count(),2,'Only Settings index and category header opt into workspace components');
     assert.equal(await page.locator('#factionstaxx-root :is(.fs-ds-feedback,.fs-ds-charts,.fs-ds-tables,.fs-ds-layout-host)').count(),0,'Other workspace components remain dormant');

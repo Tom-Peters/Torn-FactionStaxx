@@ -1,5 +1,5 @@
 compactSkin.textContent+=`
-#factionstaxx-root .fs-history-series-row{padding:5px 0;border-bottom:1px solid #304a61;display:grid;gap:4px}
+#factionstaxx-root .fs-history-series-row{padding:5px 0;border-bottom:1px solid #45404f;display:grid;gap:4px}
 #factionstaxx-root .fs-history-series-row .fs-scan-title>strong{font-size:13px;text-align:left}
 #factionstaxx-root .fs-history-series-row .fs-visual-line{gap:2px 5px}
 #factionstaxx-root .fs-history-series-row .fs-visual-line>span:first-child{font-size:11px;color:#bcd0e3}
@@ -19,7 +19,7 @@ compactSkin.textContent+=`
 #factionstaxx-root .fs-attention-tools>*{width:100%;min-width:0;font-size:13px!important}
 #factionstaxx-root .fs-attention-board .fs-scan-title>strong{font-size:15px;color:#e2f3ff}
 #factionstaxx-root .fs-attention-board .fs-decision-list{margin:3px 0!important}
-#factionstaxx-root .fs-development-gain-chart{display:flex;align-items:flex-end;gap:2px;height:112px;background:repeating-linear-gradient(to top,#294258 0 1px,transparent 1px 25%);margin:5px 0}
+#factionstaxx-root .fs-development-gain-chart{display:flex;align-items:flex-end;gap:2px;height:112px;background:repeating-linear-gradient(to top,#24232b 0 1px,transparent 1px 25%);margin:5px 0}
 #factionstaxx-root .fs-development-gain-chart>div{flex:1;min-width:0;border-radius:2px 2px 0 0}
 #factionstaxx-root .fs-weekly-table td:first-child{font-weight:700;color:#e2f3ff}
 #factionstaxx-root .fs-weekly-table td{font-variant-numeric:tabular-nums}

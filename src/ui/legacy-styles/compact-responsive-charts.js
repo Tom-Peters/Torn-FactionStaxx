@@ -9,9 +9,9 @@ compactSkin.textContent+=`
 #factionstaxx-root .fs-development-overview>.fs-visual-ring-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,95px),1fr));gap:5px}
 #factionstaxx-root .fs-development-overview>.fs-operation-metrics{align-self:center}
 #factionstaxx-root .fs-oc-distribution .fs-responsive-chart-pair{margin:0}
-#factionstaxx-root .fs-oc-distribution .fs-oc-distribution-block{padding:6px;background:#102338;border-radius:6px}
+#factionstaxx-root .fs-oc-distribution .fs-oc-distribution-block{padding:6px;background:#19191f;border-radius:6px}
 #factionstaxx-root .fs-resource-evidence .fs-responsive-chart-pair .fs-visual-board{border-top:0!important;margin:0!important;padding:4px 0!important}
-#factionstaxx-root .fs-resource-evidence>.fs-resource-coverage{border-top:1px solid #30485f;padding-top:7px}
+#factionstaxx-root .fs-resource-evidence>.fs-resource-coverage{border-top:1px solid #45404f;padding-top:7px}
 :is(#factionstaxx-root,#factionstaxx-profile-intel) .fs-chart-latest{display:grid;gap:2px}
 :is(#factionstaxx-root,#factionstaxx-profile-intel) .fs-chart-latest>strong{font-size:20px;font-variant-numeric:tabular-nums;color:#d9f3ff}
 :is(#factionstaxx-root,#factionstaxx-profile-intel) .fs-chart-range{font-variant-numeric:tabular-nums;gap:6px;flex-wrap:wrap}

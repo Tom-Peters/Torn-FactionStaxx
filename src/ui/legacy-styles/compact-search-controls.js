@@ -11,16 +11,16 @@ compactSkin.textContent+=`
 #factionstaxx-root .fs-empty p{margin:5px 0 0}
 #factionstaxx-root .fs-loading{padding:10px;margin:5px 0}
 #factionstaxx-root .fs-loading .fs-skeleton-grid{gap:5px;margin-top:8px}
-#factionstaxx-root .fs-loading .fs-skeleton-grid span{height:40px;background:linear-gradient(110deg,#192e45 25%,#233d56 45%,#192e45 65%);background-size:200% 100%;animation:fs-skeleton-shimmer 1.5s ease-in-out infinite}
+#factionstaxx-root .fs-loading .fs-skeleton-grid span{height:40px;background:linear-gradient(110deg,#24232b 25%,#24232b 45%,#24232b 65%);background-size:200% 100%;animation:fs-skeleton-shimmer 1.5s ease-in-out infinite}
 @keyframes fs-skeleton-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
 #factionstaxx-root .fs-heatmap-legend{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:5px}
 #factionstaxx-root .fs-activity-coverage-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:center;margin:6px 0}
 #factionstaxx-root .fs-activity-coverage-row .fs-visual-track{grid-column:1/-1}
 #factionstaxx-root .fs-personal-hour-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
-#factionstaxx-root .fs-personal-hour-grid button{display:grid;gap:2px;min-height:38px!important;min-width:0;padding:4px 2px!important;border:1px solid #304b64;background:#10263e}
+#factionstaxx-root .fs-personal-hour-grid button{display:grid;gap:2px;min-height:38px!important;min-width:0;padding:4px 2px!important;border:1px solid #45404f;background:#24232b}
 #factionstaxx-root .fs-personal-hour-grid button[data-known=true]{background:rgba(56,189,248,var(--fs-hour-intensity,.12))}
 #factionstaxx-root .fs-personal-hour-grid button[data-known=false]{border-style:dashed;color:#94a3b8}
-#factionstaxx-root .fs-personal-hour-grid button[aria-pressed=true]{outline:2px solid #7dd3fc;outline-offset:-2px}
+#factionstaxx-root .fs-personal-hour-grid button[aria-pressed=true]{outline:2px solid #b5a0fa;outline-offset:-2px}
 #factionstaxx-root .fs-personal-hour-grid button strong{font-size:12px;font-variant-numeric:tabular-nums}
 @media(min-width:720px){#factionstaxx-root.fs-circle-expanded .fs-personal-hour-grid{grid-template-columns:repeat(12,minmax(0,1fr))}}
 @media(max-width:719px){#factionstaxx-root .fs-search-control>input,#factionstaxx-root .fs-search-control>button,#factionstaxx-root .fs-personal-hour-grid button{min-height:44px!important}}
