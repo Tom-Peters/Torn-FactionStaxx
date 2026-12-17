@@ -1,13 +1,15 @@
 const fsUiGroups=[
- ['Home',['circle_home','objectives']],
- ['Members',['stats_all','circle_member','personal','leaderboard']],
- ['Warfare',['@war','reports']],
- ['Development',['development','circle_development','my_oc','circle_oc','circle_resources']],
- ['Events',['competitions','seasonal','@event_archive']],
+ ['Home',['circle_home','objectives','personal']],
+ ['Members & rankings',['stats_all','circle_member','leaderboard']],
+ ['War & combat',['@war','reports']],
+ ['Training & development',['development','circle_development']],
+ ['Organised crime',['my_oc','circle_oc']],
+ ['Events & competitions',['competitions','seasonal','@event_archive']],
  ['Reports',['circle_summary','war_history']],
- ['Management',['manage_faction','case_management','@settings']]
+ ['Management & resources',['circle_resources','manage_faction','case_management']],
+ ['Account',['@settings']]
 ];
-const fsUiLabels={'@home':'Command Centre','@war':'War workspace','@settings':'Account & integrations','@event_archive':'Seasonal event archive',circle_home:'Faction overview',objectives:'Today',stats_all:'Members',circle_member:'Member profile',personal:'My activity',leaderboard:'Rankings',reports:'Combat history',development:'My growth',circle_development:'Growth & review',my_oc:'My OC',circle_oc:'OC intelligence',circle_resources:'Resources',competitions:'Competitions',seasonal:'Christmas Town',circle_summary:'Faction reports',war_history:'War archive & comparisons',manage_faction:'Faction management',case_management:'Cases'};
+const fsUiLabels={'@home':'Command Centre','@war':'War workspace','@settings':'Settings','@event_archive':'Seasonal event archive',circle_home:'Faction overview',objectives:'Today',stats_all:'Faction members',circle_member:'Member profile',personal:'My activity',leaderboard:'Rankings',reports:'Combat history',development:'My training & growth',circle_development:'Growth & review',my_oc:'My OC',circle_oc:'OC intelligence',circle_resources:'Resources',competitions:'Competitions',seasonal:'Christmas Town',circle_summary:'Faction reports',war_history:'War archive & comparisons',manage_faction:'Faction management',case_management:'Cases'};
 let fsUiRoute=null,fsUiStack=[],fsUiRecent=[],fsUiIndex=new Map(),fsUiIndexScans=new Map(),fsUiOwner=null,fsUiOverlay=null,fsUiMarker=null,fsUiURL=null,fsUiSerial=0,fsUiPhaseSeen=null,fsUiOverlayReturn=null;
 const fsUiValid=()=>!panel.hidden&&!document.hidden&&!!session?.token&&session.expires>Date.now()&&!!verified&&verified.id===identity?.id;
 function fsUiAllowed(k){
