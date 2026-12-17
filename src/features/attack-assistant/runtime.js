@@ -906,7 +906,7 @@ function createNativeProducerAdapters({current}={}){
  // bounded fields used by the existing decision/queue adapter are retained.
  function advice(scope,{at,body,opponentId}={}){
   const m=admit(scope,at);
-  if(!m||!id(scope.warId)||!id(opponentId)||body?.phase?.warId!==scope.warId||body.phase.opponentId!==opponentId||!['attack','hold','travel','turtle','unknown'].includes(body.order)||!Array.isArray(body.targets)||body.targets.length>250||!Array.isArray(body.upcoming)||body.upcoming.length>250)return null;
+  if(!m||!id(scope.warId)||!id(opponentId)||body?.phase?.warId!==scope.warId||body.phase.opponentId!==opponentId||Object.hasOwn(body.phase,'mode')&&body.phase.mode!=='war'||!['attack','hold','travel','turtle','unknown'].includes(body.order)||!Array.isArray(body.targets)||body.targets.length>250||!Array.isArray(body.upcoming)||body.upcoming.length>250)return null;
   const targets=body.targets.filter(t=>id(t?.id)&&t.id!==scope.actorId).map(t=>({id:t.id}));
   if(new Set(targets.map(t=>t.id)).size!==targets.length)return null;
   const plan=body.allocation;

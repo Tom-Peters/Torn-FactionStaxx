@@ -183,7 +183,7 @@ test('advice and local decision are coupled to exact current references, never r
 test('new advice replaces old decision; malformed and foreign data cannot claim authority',()=>{
  const {s,b}=fixture(),at=s.now,body={phase:{warId:5,opponentId:9},order:'hold',targets:[],upcoming:[]},ref={};
  const capture=()=>b.capture();
- for(const bad of [{...body,phase:{warId:6,opponentId:9}},{...body,phase:{warId:5,opponentId:8}},{...body,order:'fake'},{...body,targets:[{id:2},{id:2}]}])assert.equal(b.record('advice',capture(),{at,body:bad,opponentId:9,reference:ref}),false);
+ for(const bad of [{...body,phase:{warId:6,opponentId:9}},{...body,phase:{warId:5,opponentId:8}},{...body,phase:{warId:5,opponentId:9,mode:'peace'}},{...body,order:'fake'},{...body,targets:[{id:2},{id:2}]}])assert.equal(b.record('advice',capture(),{at,body:bad,opponentId:9,reference:ref}),false);
  assert.equal(b.record('advice',capture(),{at,body,opponentId:9,reference:ref}),true);
  const decision={at,advice:ref,eligibleIds:[],queueIds:[]};
  assert.equal(b.record('decision',capture(),{at,value:decision,personalRows:new Map()}),true);
