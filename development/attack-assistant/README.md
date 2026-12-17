@@ -9,3 +9,9 @@ Independent implementation inspired by erebos_styx (Torn Faction War Assistant a
 - Next: reconcile canonical factory/owner/transport into current shell with exact source sync, safe no-op dispatch hooks and manifest; prove current code paths and compact parity. Dedicated server authority, migration readiness, permissions, verified provider evidence, live PDA/desktop and Torn policy verification remain required before activation.
 
 Tracked by #99 and #342. Do not treat passing isolated fixtures as runtime acceptance.
+
+## Dormant installer checkpoint (v0.7.203 candidate)
+
+- PR #356 registers the generated source-only module and reuses existing shell, tactical refresh, connection, Worker dispatch and visible native energy boundaries. Both owner gates remain null; no added polling or provider requests.
+- Review correction: transport now delegates to the single existing shared resource-scope factory, and both release markers advance to v0.7.203. Generated catalog version is synchronized; permanent update URL is unchanged. The known-good rollback is main at 102b0758a0d66634eecfdc9fdf040a00772518b3 (v0.7.202).
+- Remaining chain, personal history, roster, FF and reservation evidence, real permission/admission and controlled UI binding are subsequent increments. Full exact-head CI and independent review are mandatory before release; physical PDA acceptance remains unverified.

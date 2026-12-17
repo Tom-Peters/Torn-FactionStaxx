@@ -339,7 +339,10 @@ const regions=Object.freeze([
  Object.freeze({"name":"Module preference pilot Settings lifecycle","file":"src/features/settings/module-pilot-lifecycle.js","begin":"// BEGIN SETTINGS MODULE PILOT LIFECYCLE\n","end":"\n// END SETTINGS MODULE PILOT LIFECYCLE"}),
  Object.freeze({"name":"Native gym summary and reading service","file":"src/features/training/gym-summary.js","begin":"// BEGIN TRAINING GYM SUMMARY\n","end":"\n// END TRAINING GYM SUMMARY"}),
  Object.freeze({"name":"Private browser integration engine factory","file":"src/core/registry/integration-runtime.js","begin":"// BEGIN CORE INTEGRATION ENGINE RUNTIME\n","end":"\n// END CORE INTEGRATION ENGINE RUNTIME"}),
- Object.freeze({"name":"Read-only runtime module registry","file":"src/core/registry/runtime-registry.js","begin":"// BEGIN CORE RUNTIME MODULE REGISTRY\n","end":"\n// END CORE RUNTIME MODULE REGISTRY"})
+ Object.freeze({"name":"Read-only runtime module registry","file":"src/core/registry/runtime-registry.js","begin":"// BEGIN CORE RUNTIME MODULE REGISTRY\n","end":"\n// END CORE RUNTIME MODULE REGISTRY"}),
+ Object.freeze({"name":"Attack Assistant browser candidate","file":"src/features/attack-assistant/runtime.js","begin":"// BEGIN ATTACK ASSISTANT RUNTIME\n","end":"\n// END ATTACK ASSISTANT RUNTIME"}),
+ Object.freeze({"name":"Attack Assistant runtime owner","file":"src/features/attack-assistant/owner.js","begin":"// BEGIN ATTACK ASSISTANT OWNER\n","end":"\n// END ATTACK ASSISTANT OWNER"}),
+ Object.freeze({"name":"Attack Assistant transport lifecycle","file":"src/features/attack-assistant/transport.js","begin":"// BEGIN ATTACK ASSISTANT TRANSPORT\n","end":"\n// END ATTACK ASSISTANT TRANSPORT"})
 ]);
 
 // Explicit static dependency order for the browser-only pilot factory.
@@ -398,6 +401,16 @@ function assemble(bundle,read,report=null){
  new vm.Script(result,{filename:'FactionStaxx.user.js'});
  return result;
 }
+function renderAttackInstalled(read){
+ const {renderAttackRuntime}=require('./attack-assistant/render-runtime.cjs');
+ const {renderAttackOwner}=require('./attack-assistant/render-owner.cjs');
+ const {renderAttackTransport}=require('./attack-assistant/render-transport.cjs');
+ return Object.freeze({
+  'src/features/attack-assistant/runtime.js':renderAttackRuntime(read),
+  'src/features/attack-assistant/owner.js':renderAttackOwner(read),
+  'src/features/attack-assistant/transport.js':renderAttackTransport(read)
+ });
+}
 function parseSyncArgs(args,root){
  const usage='Usage: node development/sync-feature-sources.cjs [--source readable.user.js] [--write]';
  let write=false,source=null;
@@ -418,7 +431,7 @@ function main(args=process.argv.slice(2),root=path.resolve(__dirname,'..'),repor
  }
  console.log('PASS canonical feature sources match standalone userscript');
 }
-module.exports={assemble,main,regions,renderModulePilotRuntime,renderIntegrationRuntime,renderCoordinatedPilotRuntime,coordinatedPilotSources};
+module.exports={assemble,main,regions,renderModulePilotRuntime,renderIntegrationRuntime,renderCoordinatedPilotRuntime,coordinatedPilotSources,renderAttackInstalled};
 if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-pilot'){
  const root=path.resolve(__dirname,'..'),target=path.join(root,'src/features/settings/module-pilot-runtime.js');
  const generated=renderModulePilotRuntime(p=>fs.readFileSync(path.join(root,p),'utf8'));
@@ -427,6 +440,11 @@ if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-pi
  const root=path.resolve(__dirname,'..'),target=path.join(root,'src/core/registry/integration-runtime.js');
  const generated=renderIntegrationRuntime(p=>fs.readFileSync(path.join(root,p),'utf8'));
  new vm.Script(generated);fs.writeFileSync(target,generated);
+ }else if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-attack'){
+ const root=path.resolve(__dirname,'..');
+ for(const [file,source] of Object.entries(renderAttackInstalled(p=>fs.readFileSync(path.join(root,p),'utf8')))){
+  new vm.Script(source);fs.writeFileSync(path.join(root,file),source);
+ }
 }else if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-coordinated-pilot'){
  const root=path.resolve(__dirname,'..'),target=path.join(root,'development/coordinated-pilot-runtime.js');
  const generated=renderCoordinatedPilotRuntime(p=>fs.readFileSync(path.join(root,p),'utf8'));
@@ -439,6 +457,9 @@ if(require.main===module&&process.argv.length===3&&process.argv[2]==='--write-pi
  if(fs.readFileSync(integrationFile,'utf8')!==renderIntegrationRuntime(p=>fs.readFileSync(path.join(root,p),'utf8')))throw Error('Integration source differs from tested components. Regenerate with --write-integration then --write.');
  const coordinatedFile=path.join(root,'development/coordinated-pilot-runtime.js');
  if(fs.readFileSync(coordinatedFile,'utf8')!==renderCoordinatedPilotRuntime(p=>fs.readFileSync(path.join(root,p),'utf8')))throw Error('Coordinated pilot source differs from tested components. Regenerate with --write-coordinated-pilot.');
+ for(const [file,source] of Object.entries(renderAttackInstalled(p=>fs.readFileSync(path.join(root,p),'utf8')))){
+  if(fs.readFileSync(path.join(root,file),'utf8')!==source)throw Error('Attack Assistant source differs from tested components. Regenerate with --write-attack then --write.');
+ }
  const {file}=parseSyncArgs(process.argv.slice(2),root);
  const report=require('./module-registry.cjs').catalog(root,regions,file);
  console.log('PASS module catalog: '+report.modules.length+' source groups, '+report.sourceCount+' canonical regions');

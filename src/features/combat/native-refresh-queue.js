@@ -19,6 +19,6 @@
    fsTacticalFrame=null;const forced=fsTacticalForce;fsTacticalForce=false;
    if(document.hidden)return;
    const changed=fsTickNativeCombat(forced);
-   if(forced||changed){paintStatusBar();if(!panel.hidden)warViewNodes?.personalAdvice?.draw();}
+   if(forced||changed){paintStatusBar();if(typeof fsAttackRuntimeNativeRefresh==='function')fsAttackRuntimeNativeRefresh();if(!panel.hidden)warViewNodes?.personalAdvice?.draw();}
   });
  }
