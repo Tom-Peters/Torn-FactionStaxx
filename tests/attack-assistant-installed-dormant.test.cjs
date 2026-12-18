@@ -42,3 +42,28 @@ test('native energy hook records only an actual visible read with the original r
  assert.equal(fn(10000),125);assert.equal(captures,1);assert.equal(records.length,1);assert.equal(records[0][1],ticket);assert.equal(records[0][2].at,20000);
  native=null;assert.equal(fn(10000),75);assert.equal(captures,2);assert.equal(records.length,1);
 });
+
+test('assembled account adapters resolve boot-local authority, not nonexistent global session variables',()=>{
+ const source=readReadableBundle(), boot=source.indexOf('function boot(){');
+ assert.ok(boot>0);
+ const regions=['OWNER','TRANSPORT'].map(name=>{
+  const start=source.indexOf('// BEGIN ATTACK ASSISTANT '+name+'\n');
+  const end=source.indexOf('\n// END ATTACK ASSISTANT '+name,start);
+  assert.ok(start>=0&&end>start);
+  return {start,body:source.slice(start,end)};
+ });
+ // Preserve the actual bundle's lexical placement, but isolate unrelated DOM
+ // and API startup. No global identity, verified, session or consent stubs.
+ const external=regions.filter(r=>r.start<boot).map(r=>r.body).join('\n');
+ const internal=regions.filter(r=>r.start>boot).map(r=>r.body).join('\n');
+ const scope=vm.runInNewContext(external+'\nfunction boot(){\n'+internal+`\n
+  let identity={id:123,member:true},verified={id:123,permissions:['personal','status_bar','war']};
+  let session={id:123,token:'a'.repeat(64),expires:Date.now()+60000},connectionEpoch=7,connecting=false;
+  const consentFor=id=>id===123;
+  return fsAttackReadAccountAuthority();
+ }\nboot();`,{location:{href:'https://fixture.invalid/torn'},document:{hidden:false}});
+ assert.equal(scope.identity.id,123);assert.equal(scope.verified.id,123);assert.equal(scope.session.id,123);
+ assert.equal(scope.connectionEpoch,7);assert.equal(scope.foreground,true);assert.equal(scope.connectionConsent,true);
+ assert.equal(scope.pageToken,'1');
+ assert.ok(regions.every(r=>r.start>boot),'Both account-bound adapters must live inside boot');
+});
