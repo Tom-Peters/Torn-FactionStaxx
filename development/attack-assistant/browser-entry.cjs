@@ -19,6 +19,7 @@ const {createFFEvidenceBridge}=require('./ff-evidence-bridge.cjs');
 const {createReceiptConsentClient,createReceiptOffer}=require('./receipt-client.cjs');
 const {createIntentJournal,createReceiptDelivery}=require('./intent-journal.cjs');
 const {createReceiptSettingsShell}=require('./receipt-settings.cjs');
+const {createWarPolicyBridge}=require('./war-policy-bridge.cjs');
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
 function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null}={}){
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
@@ -35,4 +36,4 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  return Object.freeze({...entry,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
-module.exports={createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell};
+module.exports={createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};

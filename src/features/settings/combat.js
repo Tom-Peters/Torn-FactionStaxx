@@ -67,10 +67,12 @@ function fsAttackSyncReceiptSettings(){
   fsAttackReceiptView.refresh();
  }catch{fsAttackReceiptView?.dispose();fsAttackReceiptView=null;}
 }
-function fsAttackDropCombatSettings(){fsAttackCombatView?.drop();}
+function fsAttackDropCombatSettings(){fsAttackDropWarPolicySettings();fsAttackCombatView?.drop();}
+function fsAttackWarPolicyVisible(){return !fsCombatSettings.hidden&&fsCombatSettings.isConnected!==false&&!!fsAttackAdmittedSettings();}
+function fsAttackSyncWarPolicySettings(){if(!fsAttackWarPolicyVisible()){fsAttackDropWarPolicySettings();return;}fsAttackRefreshWarPolicySettings(fsCombatSettings,fsAttackWarPolicyVisible);}
 function fsAttackSyncCombatSettings(){
  fsAttackSyncReceiptSettings();
- if(!fsAttackAdvertisedSettings()){fsAttackCombatView?.dispose();fsAttackCombatView=null;return;}
+ if(!fsAttackAdvertisedSettings()){fsAttackDropWarPolicySettings();fsAttackCombatView?.dispose();fsAttackCombatView=null;return;}
  try{
   if(!fsAttackCombatView)fsAttackCombatView=fsCreateAttackAssistantFactories().createAttackSettingsShell({
    document,host:fsCombatSettings,make,makeSwitch:fsDsSwitch,readAdvertised:fsAttackAdvertisedSettings,readAdmitted:fsAttackAdmittedSettings,
@@ -78,5 +80,6 @@ function fsAttackSyncCombatSettings(){
    request:v3Request,verifyAccess:fsAttackVerifyPilotAccess,onVerifiedRecord:fsAttackAcceptRuntimePreference,openCombatSettings:()=>fsSettingsSelect('combat'),readDiagnostics:fsAttackSettingsDiagnostics
   });
   fsAttackCombatView.refresh();
- }catch{fsAttackCombatView?.dispose();fsAttackCombatView=null;}
+  fsAttackSyncWarPolicySettings();
+ }catch{fsAttackDropWarPolicySettings();fsAttackCombatView?.dispose();fsAttackCombatView=null;}
 }

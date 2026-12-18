@@ -4,8 +4,8 @@ function fsCreateAttackRuntimeOwner(dependencies){
 // Own one admitted Attack Assistant generation. Reuse the shared activation
 // coordinator and shell pulse; no timer, observer or automatic network read.
 const {createActivationExecutor,createContextActivationCoordinator}=fsCreateSharedModuleFactories();
-function createAttackRuntimeOwner({transport,factories,manager,request,clock=Date.now,candidate,onStatus=()=>{}}={}){
- if([transport?.acquireScope,transport?.guardedState,transport?.transition,factories?.createRuntime,factories?.createAttackBrowserCandidate,manager?.snapshot,manager?.subscribe,request,clock,onStatus].some(f=>typeof f!=='function'))throw TypeError('Attack owner dependencies required');
+function createAttackRuntimeOwner({transport,factories,manager,request,clock=Date.now,candidate,readFaction=()=>null,onStatus=()=>{}}={}){
+ if([transport?.acquireScope,transport?.guardedState,transport?.transition,factories?.createRuntime,factories?.createAttackBrowserCandidate,manager?.snapshot,manager?.subscribe,request,clock,readFaction,onStatus].some(f=>typeof f!=='function'))throw TypeError('Attack owner dependencies required');
  let entry=null,closed=false,busy=null;
  const report=status=>{try{onStatus(status);}catch{}};
  function ensure(){
@@ -14,13 +14,21 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
   const scope=transport.acquireScope();if(!scope)return null;
   let e=null;
   try{
-   const runtime=factories.createRuntime({readState:transport.guardedState,request,clock});
-   scope.own(()=>runtime.dispose());
+   const base=factories.createRuntime({readState:transport.guardedState,request,clock});
+   // In the installed owner the Settings bridge is the sole policy source.
+   // The legacy isolated loader remains testable but cannot feed this owner.
+   const runtime={...base,load:kind=>kind==='policy'?Promise.resolve(false):base.load(kind),snapshot(){
+    const raw=base.snapshot();if(!raw)return raw;
+    const policy=e?.bridge?.state();
+    return {...raw,leadership:policy?.projection??null,diagnostics:policy&&raw.diagnostics?{...raw.diagnostics,sources:{...raw.diagnostics.sources,policy:policy.diagnostic}}:raw.diagnostics};
+   }};
+   scope.own(()=>base.dispose());
+   scope.own(()=>e?.bridge?.dispose());
    const registration=factories.createAttackBrowserCandidate({...candidate,manager,runtime,isAdmitted:()=>scope.isCurrent()});
    if(typeof registration.retireNativeEvidence==='function')scope.own(()=>registration.retireNativeEvidence());
    const executor=createActivationExecutor([registration.adapter]);
    const coordinator=createContextActivationCoordinator({manager:registration.contextManager,executor,readPlan:registration.readPlan});
-   e={scope,runtime,registration,coordinator,started:false,tickets:new WeakMap()};
+   e={scope,runtime,registration,coordinator,started:false,tickets:new WeakMap(),bridge:null,policyHost:null,policyVisible:null};
    entry=e;
    // Cleanup first closes the coordinator; no replacement while disposal runs.
    scope.own(()=>{if(entry===e)entry=null;});
@@ -68,7 +76,7 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
  }
  // The existing request scheduler or explicit Settings action chooses when
  // to load a record. Shell ticks cannot independently fetch preferences.
- async function load(kind){const e=ensure();if(!e||!['preferences','policy','seeds','contribution'].includes(kind))return false;return await e.runtime.load(kind)===true&&e.scope.isCurrent();}
+ async function load(kind){const e=ensure();if(!e||!['preferences','seeds','contribution'].includes(kind))return false;return await e.runtime.load(kind)===true&&e.scope.isCurrent();}
  // Diagnostics are passive: never create a runtime or refresh a provider.
  function diagnosticSnapshot(){
   const e=entry;
@@ -104,16 +112,29 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
   const e=entry;if(!e?.scope.isCurrent())return null;
   try{const r=e.registration.readNativeProjection?.();return e.scope.isCurrent()?r??null:null;}catch{return null;}
  }
- function transition(){transport.transition();}
+ function dropWarPolicySettings(){const e=entry;if(e){e.policyVisible=null;e.bridge?.drop();}}
+ function refreshWarPolicySettings({document,host,readVisible}={}){
+  if(typeof readVisible!=='function'||!host||!readVisible()){dropWarPolicySettings();return false;}
+  const e=ensure();if(!e||!e.scope.isCurrent()||typeof factories.createWarPolicyBridge!=='function')return false;
+  try{
+   if(e.bridge&&e.policyHost!==host){e.bridge.dispose();e.bridge=null;}
+   e.policyHost=host;e.policyVisible=readVisible;
+   if(!e.bridge)e.bridge=factories.createWarPolicyBridge({runtime:e.runtime,readAuthority:()=>e.scope.isCurrent()?{...transport.guardedState(),factionId:readFaction()}:null,readVisible:()=>entry===e&&e.scope.isCurrent()&&e.policyVisible?.()===true,document,host});
+   return e.bridge.refresh()===true&&e.scope.isCurrent();
+  }catch{e.bridge?.dispose();e.bridge=null;e.policyVisible=null;return false;}
+ }
+ function transition(){dropWarPolicySettings();transport.transition();}
  function close(){closed=true;return transport.close();}
- return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,acceptPreferences,readNativeProjection,diagnosticSnapshot,transition,close});
+ return Object.freeze({tick,nativeRefresh,captureNativeEvidence,recordNativeEvidence,captureFFOwner,confirmFFOwner,load,acceptPreferences,readNativeProjection,diagnosticSnapshot,refreshWarPolicySettings,dropWarPolicySettings,transition,close});
 }
  return createAttackRuntimeOwner({...dependencies,candidate:{readFFState:fsAttackReadFFState,...dependencies?.candidate}});
 }
 let fsAttackRuntimeInstance=null;
 const fsAttackNativeLimits=Object.freeze({authorizationMs:60000,energyMs:10000,locationMs:15000,chainMs:15000,ffMs:86400000,ffSourceMs:2419200000,fightMs:5000,historyMs:300000,orderMs:90000,statusMs:15000,relationshipMs:15000,reservationMs:60000,discoveryMs:90000});
 function fsAttackReadNativeInput(s){try{const t=fsAttackTransportOwner()?.guardedState();if(!s?.foreground||!t?.pilotEnabled||t.pilotPlayerId!==s.actorId||t.identity?.id!==s.actorId||t.session?.token!==s.auth||t.pageToken!==s.pageToken||t.authorizationAt!==s.authorizationAt||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||!Number.isSafeInteger(faction)||faction<=0)return null;return {now:s.now,actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,identity:t.identity,verified:t.verified,session:t.session,scope:{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,permitted:true,consent:true,at:s.authorizationAt},sourceScope:{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,factionId:faction},limits:fsAttackNativeLimits,adviceReference:typeof currentWarAdvice==='function'?currentWarAdvice(s.now):null,decisionReference:typeof fsLocalWarDecision==='object'?fsLocalWarDecision:null,sources:{},opponentEvidence:{},combatEvidence:{},skips:[]};}catch{return null;}}
-function fsAttackRuntimeOwner(){try{const transport=fsAttackTransportOwner();if(transport?.approvedPlayer()==null)return null;if(!fsAttackRuntimeInstance){const manager={snapshot:()=>({revision:0,contexts:[],foreground:transport.guardedState().foreground===true}),subscribe:()=>()=>{}};fsAttackRuntimeInstance=fsCreateAttackRuntimeOwner({transport,factories:fsCreateAttackAssistantFactories(),manager,request:v3Request,candidate:{document,readInput:fsAttackReadNativeInput,readStatusHost:()=>null,isHostAvailable:()=>false,helpers:{place:fsNativePlace}}});}return fsAttackRuntimeInstance;}catch{return null;}}
+function fsAttackRuntimeOwner(){try{const transport=fsAttackTransportOwner();if(transport?.approvedPlayer()==null)return null;if(!fsAttackRuntimeInstance){const manager={snapshot:()=>({revision:0,contexts:[],foreground:transport.guardedState().foreground===true}),subscribe:()=>()=>{}};fsAttackRuntimeInstance=fsCreateAttackRuntimeOwner({transport,factories:fsCreateAttackAssistantFactories(),manager,request:v3Request,readFaction:()=>faction,candidate:{document,readInput:fsAttackReadNativeInput,readStatusHost:()=>null,isHostAvailable:()=>false,helpers:{place:fsNativePlace}}});}return fsAttackRuntimeInstance;}catch{return null;}}
+function fsAttackDropWarPolicySettings(){try{fsAttackRuntimeInstance?.dropWarPolicySettings();}catch{}}
+function fsAttackRefreshWarPolicySettings(host,readVisible){try{return fsAttackRuntimeOwner()?.refreshWarPolicySettings({document,host,readVisible})===true;}catch{return false;}}
 function fsAttackAcceptRuntimePreference(record,at,scope){try{const a=fsAttackAdmittedSettings();if(!a||scope?.actorId!==a.actorId||scope.auth!==a.auth||scope.epoch!==JSON.stringify([a.connectionEpoch,a.consentEpoch,a.admissionEpoch]))return false;return fsAttackRuntimeOwner()?.acceptPreferences(record,at)===true;}catch{return false;}}
 async function fsAttackRuntimeShellTick(){try{const owner=fsAttackRuntimeOwner();return owner?await owner.tick()===true:false;}catch{return false;}}
 function fsAttackRuntimeNativeRefresh(){try{const owner=fsAttackRuntimeOwner();return owner?owner.nativeRefresh()===true:false;}catch{return false;}}

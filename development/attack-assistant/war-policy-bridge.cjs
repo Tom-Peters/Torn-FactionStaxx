@@ -37,11 +37,14 @@ function createWarPolicyBridge({runtime,readAuthority,readVisible,document,host,
  }
  // The same admitted owner can read the last verified policy after leaving
  // Settings. A pending/canceled/error/stale/foreign-war policy never projects.
- function projection(){
-  if(!scope()){session.transition();return null;}
-  const s=session.snapshot();
-  return s.projection?{...s.projection}:null;
+ function state(){
+  const a=scope();
+  if(!a){session.transition();return {projection:null,diagnostic:{status:'not-applicable',ageMs:null}};}
+  const s=session.snapshot(),projection=s.projection?{...s.projection}:null;
+  const status=s.busy?'loading':({READY:'ready',SAVED:'ready',CONFLICT:'ready',UNCHANGED:'ready',STALE:'stale',ACCESS_REQUIRED:'access-required',UNAVAILABLE:'unavailable',FAILED:'failed',INVALID:'failed'}[s.status]||'not-loaded');
+  return {projection,diagnostic:{status,ageMs:projection&&Number.isSafeInteger(projection.at)?a.now-projection.at:null}};
  }
- return Object.freeze({refresh,drop,projection,dispose(){drop();closed=true;session.dispose();}});
+ function projection(){return state().projection;}
+ return Object.freeze({refresh,drop,projection,state,dispose(){drop();closed=true;session.dispose();}});
 }
 module.exports={createWarPolicyBridge};
