@@ -54,7 +54,7 @@ function createDeveloperDiagnosticsController({readState,request,clock=Date.now,
  function snapshot(){
   const s=current();
   if(report&&s.now-report.asOf>120000){report=null;status='IDLE';}
-  return {permitted:!!admission&&!!s?.visible,busy:!!pending,status,report:report?JSON.parse(JSON.stringify(report)):null};
+  return {permitted:!!admission&&!!s?.visible,busy:!!pending,status,expiresInMs:admission&&s?.visible?Math.max(1,Math.min(admission.at+120001,report?report.asOf+120001:Infinity)-s.now):null,report:report?JSON.parse(JSON.stringify(report)):null};
  }
  const notify=()=>{try{onChange(snapshot());}catch{}};
  function beginMe(route,method,auth){
@@ -101,8 +101,8 @@ function diagnosticRows(report){
  return rows;
 }
 // Mount only inside the existing Advanced & storage section; no new global
-// navigation, timers or polling. Integrator calls paint on scope change.
-function mountDeveloperDiagnostics({parent,controller,document=parent?.ownerDocument}){
+// navigation or polling. A local one-shot expiry removes stale content. Integrator calls paint on scope change.
+function mountDeveloperDiagnostics({parent,controller,document=parent?.ownerDocument,setTimer=setTimeout,clearTimer=clearTimeout}){
  if(!parent||!document||!controller)throw TypeError('Missing diagnostic mount');
  const make=(tag,text,host,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;host.append(e);return e;};
  const root=make('section','',parent,'sx-card');root.hidden=true;
@@ -110,16 +110,21 @@ function mountDeveloperDiagnostics({parent,controller,document=parent?.ownerDocu
  make('p','Read-only cached health. Transport counts cover this Worker isolate, not the whole account.',root,'sx-caption');
  const refresh=make('button','Refresh diagnostics',root);refresh.type='button';
  const notice=make('p','',root,'sx-caption');notice.setAttribute('role','status');
- const content=make('div','',root);
+ const content=make('div','',root);let timer=null,disposed=false;
  function paint(){
+  if(disposed)return;
+  if(timer!==null){clearTimer(timer);timer=null;}
   const state=controller.snapshot();root.hidden=!state.permitted;content.replaceChildren();notice.textContent='';refresh.disabled=state.busy||!state.permitted;
   if(!state.permitted)return;
+  // Local one-shot expiry, never a network refresh. Clear on every repaint
+  // and disposal; host visibility/access transitions still reconcile immediately.
+  if(Number.isSafeInteger(state.expiresInMs)&&state.expiresInMs>0)timer=setTimer(()=>{timer=null;paint();},state.expiresInMs);
   notice.textContent=({IDLE:'Press refresh to read current diagnostics.',LOADING:'Reading diagnostics…',READY:'Read-only snapshot.',UNSUPPORTED:'Diagnostic contract unsupported.',UNAVAILABLE:'Diagnostics unavailable.'})[state.status]||'Diagnostics unavailable.';
   for(const [label,value] of diagnosticRows(state.report)){const row=make('div','',content,'sx-row');make('span',label,row);make('strong',value,row);}
  }
  const click=async event=>{const work=controller.refresh(event);paint();await work;paint();};
  refresh.addEventListener('click',click);
  paint();
- return {paint,dispose(){refresh.removeEventListener('click',click);controller.dispose();root.remove();}};
+ return {paint,dispose(){disposed=true;if(timer!==null){clearTimer(timer);timer=null;}refresh.removeEventListener('click',click);controller.dispose();root.remove();}};
 }
 module.exports={developerGrant,projectDeveloperReport,createDeveloperDiagnosticsController,diagnosticRows,mountDeveloperDiagnostics};

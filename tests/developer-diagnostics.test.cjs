@@ -44,8 +44,8 @@ test('server withdrawal clears admission; generic errors fixed, no raw messages'
 });
 test('panel hides before admission, renders fixed labels after trusted refresh, removes on dispose',async()=>{
  const make=tag=>({tag,children:[],hidden:false,append(e){this.children.push(e);e.parent=this;},replaceChildren(){this.children=[];},setAttribute(){},addEventListener(k,fn){this[k]=fn;},removeEventListener(k){delete this[k];},remove(){this.parent.children=this.parent.children.filter(x=>x!==this);}});
- const parent=make('root'),document={createElement:make};const f=fixture();const panel=mountDeveloperDiagnostics({parent,controller:f.controller,document});const root=parent.children[0];assert.equal(root.hidden,true);f.admit();panel.paint();assert.equal(root.hidden,false);
+ const parent=make('root'),document={createElement:make};const f=fixture();const timers=new Map();let n=0;const panel=mountDeveloperDiagnostics({parent,controller:f.controller,document,setTimer:(fn,delay)=>{assert.ok(delay>0);timers.set(++n,fn);return n;},clearTimer:id=>timers.delete(id)});const root=parent.children[0];assert.equal(root.hidden,true);f.admit();panel.paint();assert.equal(root.hidden,false);
  const button=root.children.find(x=>x.tag==='button');await button.click(click);assert.equal(f.requests(),1);
  const rows=root.children.at(-1).children;assert.ok(rows.some(r=>r.children[0].textContent==='Deployed Worker version'&&r.children[1].textContent==='Not verified'));
- f.controller.transition();panel.paint();assert.equal(root.hidden,true);assert.equal(root.children.at(-1).children.length,0);panel.dispose();assert.equal(parent.children.length,0);
+ assert.equal(timers.size,1);f.clock(now+120001);const [key,fn]=timers.entries().next().value;timers.delete(key);fn();assert.equal(root.hidden,true);assert.equal(root.children.at(-1).children.length,0);assert.equal(timers.size,0);panel.dispose();assert.equal(parent.children.length,0);
 });
