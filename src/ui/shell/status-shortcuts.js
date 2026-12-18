@@ -18,9 +18,10 @@ const fsFactionPath='https://www.torn.com/factions.php?step=your&type=1';
  fsWarJump.classList.add('fs-war-jump');fsWarJump.title='Open enhanced faction war list';fsWarJump.setAttribute('aria-label','Open enhanced faction war list');
 const fsTrainingJumps=[
  ['Faction drugs',fsFactionPath+'#/tab=armoury&start=0&sub=drugs'],
+ ['Fly','https://www.torn.com/travelagency.php'],
  ['Gym','https://www.torn.com/gym.php'],
  ['Crimes','https://www.torn.com/loader.php?sid=crimes']
-].map(([label,url])=>{const b=button(label,fsCombatControls,()=>{location.href=url;});b.classList.add('fs-training-jump');b.hidden=true;return b;});
+].map(([label,url])=>{const b=button(label,fsCombatControls,()=>{if(label==='Fly'&&(b.hidden||!fsCombatAllowed()||warWorkspaceActive()))return;location.href=url;});b.classList.add('fs-training-jump');b.hidden=true;return b;});
 const fsChristmasJump=button('Christmas',fsCombatControls,()=>fsOpenChristmasStatus());fsChristmasJump.hidden=true;fsChristmasJump.setAttribute('aria-label','Open Christmas Town event workspace');fsChristmasJump.style.borderColor='#477e70';
 fsCombatControls.hidden=true;
 function fsSyncStatusShortcuts(){

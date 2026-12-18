@@ -1,0 +1,39 @@
+name: v0.8.1 command strip design preview (non-release)
+on:
+  push:
+    branches: ['preview/v081-command-strip']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Source parity, syntax and Fly behavior
+        run: |
+          node --check development/FactionStaxx.readable.user.js
+          node development/sync-feature-sources.cjs
+          node development/sync-ui-design-system.cjs
+          node --test tests/status-shortcut-fly.test.cjs
+      - name: Install isolated Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Render command row with synthetic evidence only
+        env:
+          FS_COMMAND_ROW_PREVIEW: '1'
+          STATUS_PREVIEW_DIR: ${{ runner.temp }}/status-preview
+        run: node development/status-bar-layout-preview.cjs
+      - name: Upload review screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: command-strip-preview-${{ github.run_id }}
+          path: ${{ runner.temp }}/status-preview/
+          if-no-files-found: warn
+          retention-days: 7
