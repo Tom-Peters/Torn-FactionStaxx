@@ -226,7 +226,162 @@ function renderLeadership(parent,data,auth,fresh){
   }
   await load();
  }
- const tabs=[['Home',drawHome],['Routines',drawRoutines],['Development',drawDevelopment],['Members',drawMembers],['Schedule',drawSchedule],['Objectives',drawTargets],['Goals',drawGoals],['Faction goals',drawFactionGoals],['Monthly',drawMonthly],['Discord',drawDiscord]];
+ const tabs=[['Home',drawHome],['Routines',drawRoutines],['Development',drawDevelopment],['Members',drawMembers],['Schedule',drawSchedule],['Objectives',drawTargets],['Goals',drawGoals],['Faction goals',drawFactionGoals],['Monthly',drawMonthly],['Discord',drawDiscord],...(fsWatchlistAllowed(verified)?[['Watchlist',()=>renderFactionWatchlist(body,auth,fresh)]]:[])];
  const prefs=fsViewState('leadership-tab',()=>({tab:'Home'}));let displayed=null;const show=(name,draw)=>{if(!fresh())return;if(displayed!==null&&displayed!==name&&fsUiRoute?.key==='manage_faction')fsUiRecord({key:'manage_faction',tab:name},false);displayed=name;prefs.tab=name;body.replaceChildren();section.hidden=name==='Home';section.open=false;syncPicker(name);draw()};
- const syncPicker=fsUiWorkspacePicker(nav,'More management views',[['Home','Overview'],['Members','Members'],['Discord','Discord']],[['Planning',[['Routines','Routines'],['Schedule','Schedule'],['Objectives','Objectives']]],['Progress',[['Development','Development'],['Goals','Individual goals'],['Faction goals','Faction goals'],['Monthly','Monthly review']]]],name=>{const tab=tabs.find(t=>t[0]===name);if(tab&&displayed!==name)show(...tab)});show(...(tabs.find(t=>t[0]===prefs.tab)||tabs[0]));
+ const syncPicker=fsUiWorkspacePicker(nav,'More management views',[['Home','Overview'],['Members','Members'],['Discord','Discord']],[['Planning',[['Routines','Routines'],['Schedule','Schedule'],['Objectives','Objectives'],...(fsWatchlistAllowed(verified)?[['Watchlist','Faction watchlist']]:[])]],['Progress',[['Development','Development'],['Goals','Individual goals'],['Faction goals','Faction goals'],['Monthly','Monthly review']]]],name=>{const tab=tabs.find(t=>t[0]===name);if(tab&&displayed!==name)show(...tab)});show(...(tabs.find(t=>t[0]===prefs.tab)||tabs[0]));
+}
+
+// Faction intelligence uses only explicit, session-scoped CoreStaxx requests.
+// Never store private responses in local storage or a shared dashboard cache.
+function fsWatchlistAllowed(member){
+ return !!member&&Array.isArray(member.groups)&&member.groups.some(g=>g==='leadership'||g==='inner_circle')&&Array.isArray(member.permissions)&&['war','stats_all','activity_all','reports','review','targets','orders'].every(p=>member.permissions.includes(p));
+}
+function fsWatchlistId(value){return Number.isSafeInteger(value)&&value>0&&value<=9999999999}
+function fsWatchlistRecord(raw){
+ if(raw?.version!==1||!fsWatchlistId(raw.faction)||!Number.isSafeInteger(raw.revision)||raw.revision<0||!Number.isInteger(raw.limit)||raw.limit<1||raw.limit>20||!Number.isInteger(raw.retentionDays)||raw.retentionDays<7||raw.retentionDays>90||!Array.isArray(raw.entries)||raw.entries.length>raw.limit)throw Error('Invalid watchlist response');
+ const seen=new Set();
+ for(const e of raw.entries){if(!fsWatchlistId(e?.factionId)||e.factionId===raw.faction||seen.has(e.factionId)||!Array.isArray(e.tags)||e.tags.length>5||e.tags.some(t=>typeof t!=='string'||t.length>24)||typeof e.note!=='string'||e.note.length>300)throw Error('Invalid watchlist entry');seen.add(e.factionId)}
+ return raw;
+}
+function fsWatchlistCommand(record,action,input){
+ const base={version:1,expectedRevision:record.revision,action};
+ if(action==='configure'){
+  const limit=Number(input.limit),retentionDays=Number(input.retentionDays);
+  if(!Number.isInteger(limit)||limit<record.entries.length||limit<1||limit>20||!Number.isInteger(retentionDays)||retentionDays<7||retentionDays>90)throw Error('Choose a limit of 1\u201320 (not below the current count) and retention of 7\u201390 days.');
+  return {...base,limit,retentionDays};
+ }
+ const factionId=Number(input.factionId),exists=record.entries.some(e=>e.factionId===factionId);
+ if(!fsWatchlistId(factionId)||factionId===record.faction)throw Error('Enter a valid other faction ID.');
+ if(action==='remove'&&exists)return {...base,factionId};
+ if(!['add','edit'].includes(action)||(action==='add'&&(exists||record.entries.length>=record.limit))||(action==='edit'&&!exists))throw Error('Refresh the watchlist and check the faction and limit.');
+ const tags=String(input.tags??'').split(',').map(t=>t.trim().normalize('NFC')).filter(Boolean),note=String(input.note??'').trim().normalize('NFC');
+ if(tags.length>5||tags.some(t=>t.length>24||!/^[\p{L}\p{N}][\p{L}\p{N} _-]*$/u.test(t))||new Set(tags.map(t=>t.toLowerCase())).size!==tags.length||note.length>300||/[\p{Cc}\p{Cf}]/u.test(note))throw Error('Use up to five unique tags of 24 characters and a single-line note of up to 300 characters.');
+ return {...base,factionId,tags,note};
+}
+function fsWatchlistValue(n,suffix=''){return Number.isFinite(n)?String(Math.round(n*100)/100)+suffix:'Unknown'}
+function fsWatchlistDate(n){return Number.isSafeInteger(n)&&n>0&&n<=8640000000000000?new Date(n).toISOString().replace('T',' ').slice(0,16)+' TCT':'Unknown'}
+function renderFactionWatchlist(parent,auth,fresh){
+ const host=make('section',null,parent,'fs-admin-block'),principal=verified?.id,scope=accessSignature(verified),epoch=connectionEpoch;
+ const current=()=>host.isConnected&&fresh()&&session?.token===auth&&session.expires>Date.now()&&identity?.id===principal&&verified?.id===principal&&connectionEpoch===epoch&&accessSignature(verified)===scope&&fsWatchlistAllowed(verified);
+ const request=(route,method='GET',body=null)=>{if(!current())throw Error('Watchlist access changed');return v3Request(route,method,auth,body,current)};
+ make('h3','Faction watchlist',host);
+ make('p','Private to authorised leadership and Inner Circle. Uses existing CoreStaxx evidence; no additional client polling.',host,'sx-caption');
+ const status=fsStatusNotice(host,'Load the current watchlist.','sx-caption','p',true),content=make('div',null,host);
+ let busy=false,record=null,report=null;
+ const putStatus=(message,warn=false)=>fsPaintStatusNotice(status,message,warn?'sx-warn':'sx-caption');
+ const accessError=e=>[401,403,404].includes(e?.status);
+ const deny=e=>{record=null;report=null;content.replaceChildren();putStatus(e?.status===404?'Watchlist is not enabled.':'Watchlist access unavailable. Check account and permissions.',true)};
+ const invalid=()=>{record=null;report=null;content.replaceChildren();putStatus('Watchlist unavailable. Reload to try again.',true)};
+ const field=(p,label,type,value)=>{const l=make('label',label,p,'sx-field'),n=make('input',null,l);n.type=type;n.value=String(value??'');n.style.maxWidth='100%';return n};
+ const rows=(p,items)=>{const grid=make('div',null,p,'sx-grid');for(const [label,value] of items)featureCard(grid,label,value)};
+ const details=(p,label)=>{const d=fsDetailPanel(p,label,'sx-card');fsDecorateDisclosure(d,'chart');return d};
+ const buttonRun=(label,p,fn,primary=false)=>button(label,p,()=>{if(current()&&!busy)void fn()},primary?'sx-primary':undefined);
+ async function load(message=''){
+  if(busy||!current())return;busy=true;record=null;report=null;content.replaceChildren();putStatus(message||'Loading watchlist\u2026');
+  try{
+   const r=await request('faction-watchlist');if(!current())return;record=fsWatchlistRecord(r?.record);
+   try{
+    const intel=await request('faction-watchlist-intelligence');if(!current())return;
+    if(intel?.version!==1||intel.faction!==record.faction||intel.revision!==record.revision||!Array.isArray(intel.entries)||intel.entries.length>record.limit+1||intel.entries.some(e=>!fsWatchlistId(e?.factionId)||e.factionId===record.faction||!Array.isArray(e.sources))||new Set(intel.entries.map(e=>e.factionId)).size!==intel.entries.length||record.entries.some(r=>!intel.entries.some(e=>e.factionId===r.factionId&&e.sources.includes('manual')))||intel.entries.some(e=>e.sources.includes('manual')!==record.entries.some(r=>r.factionId===e.factionId))){record=null;throw Object.assign(Error('Evidence changed'),{status:409})}
+    report=intel;putStatus(message||'Watchlist loaded. Evidence as of '+fsWatchlistDate(intel.asOf)+'.',message.startsWith('Change not saved')||message.startsWith('Save not confirmed'));
+   }catch(e){if(!current())return;if(accessError(e)){deny(e);return}if(e?.status===409){record=null;content.replaceChildren();putStatus('Watchlist or war phase changed. Reload before editing.',true);return}putStatus((message?message+' ':'')+'Manual list loaded; intelligence unavailable. Reload for evidence.',true)}
+   if(record&&current())draw();
+  }catch(e){if(current()){if(accessError(e))deny(e);else invalid()}}finally{busy=false}
+ }
+ async function save(action,input){
+  if(busy||!current()||!record)return;let command;
+  try{command=fsWatchlistCommand(record,action,input)}catch(e){putStatus(e.message,true);return}
+  busy=true;content.replaceChildren();putStatus('Saving\u2026');
+  let next='';
+  try{
+   const result=await request('faction-watchlist','PUT',command);if(!current())return;
+   const saved=fsWatchlistRecord(result?.record);
+   if(!['saved','unchanged'].includes(result?.status)||saved.faction!==record.faction||saved.revision!==command.expectedRevision+(result.status==='saved'?1:0))throw Error('Save not confirmed');
+   next=result.status==='saved'?'Watchlist saved.':'No changes needed.';
+  }catch(e){
+   if(!current())return;
+   if(accessError(e)){deny(e);return}
+   next=e?.status===409?'Change not saved: the watchlist changed or the requested change conflicts. Review the refreshed list and submit again.':'Save not confirmed. Review the refreshed list before trying again.';
+  }finally{busy=false;record=null;report=null}
+  if(current())await load(next);
+ }
+ function roster(p,r){
+  if(!r){make('p','Roster evidence unknown.',p,'sx-caption');return}
+  make('p',String(r.state||'Unknown')+' \u00b7 '+String(r.coverage||'Unknown')+' \u00b7 '+String(r.source||'Unknown')+' \u00b7 '+fsWatchlistDate(r.observedAt),p,'sx-caption');
+  rows(p,[['Observed',fsWatchlistValue(r.observed)],['Online',fsWatchlistValue(r.online)],['Idle',fsWatchlistValue(r.idle)],['Offline',fsWatchlistValue(r.offline)],['Unknown status',fsWatchlistValue(r.unknown)]]);
+ }
+ function ranked(p,title,r){
+  const d=details(p,title);if(!r){make('p','No suitable cached result evidence.',d,'sx-caption');return}
+  make('p',String(r.source||'Unknown')+' \u00b7 '+String(r.coverage||'Unknown')+' \u00b7 '+fsWatchlistDate(r.observedAt),d,'sx-caption');
+  rows(d,[['Observed wars',fsWatchlistValue(r.observedWars)],['Wins',fsWatchlistValue(r.wins)],['Losses',fsWatchlistValue(r.losses)],['Unknown results',fsWatchlistValue(r.unknownResults)],['Known-result win rate',fsWatchlistValue(Number.isFinite(r.knownResultWinRate)?100*r.knownResultWinRate:null,'%')]]);
+  for(const w of Array.isArray(r.wars)?r.wars.slice(0,50):[])make('p','War '+String(w.warId)+' \u00b7 '+fsWatchlistDate(w.end)+' \u00b7 '+String(w.result||'Unknown')+' \u00b7 '+fsWatchlistValue(w.score)+' / '+fsWatchlistValue(w.against),d,'sx-caption');
+ }
+ function strength(p,s){
+  const d=details(p,'Estimated strength (BSE / BSS)');if(!s){make('p','No suitable cached scouting evidence.',d,'sx-caption');return}
+  make('p','Estimates only. '+String(s.rosterCoverage||'Unknown')+' roster \u00b7 '+String(s.rosterState||'Unknown')+' \u00b7 '+fsWatchlistDate(s.rosterObservedAt),d,'sx-caption');
+  for(const [label,m] of [['BSE',s.bse],['BSS',s.bss]]){make('h4',label,d);rows(d,[['Known',fsWatchlistValue(m?.known)],['Unknown',fsWatchlistValue(m?.unknown)],['Observed subtotal',fsWatchlistValue(m?.observedTotal)],['Mean estimate',fsWatchlistValue(m?.mean)]]);make('p','Oldest estimate: '+fsWatchlistDate(m?.oldestEstimateAt)+' \u00b7 oldest cache: '+fsWatchlistDate(m?.oldestCacheAt),d,'sx-caption')}
+ }
+ function activity(p,a,comparison){
+  const d=details(p,'Seven-day activity (TCT)');if(!a){make('p','Activity evidence unknown.',d,'sx-caption');return}
+  let drawn=false;d.ontoggle=()=>{if(!d.open||!current()||drawn)return;drawn=true;
+  make('p','Roster samples: '+fsWatchlistValue(a.rosterSamples)+' \u00b7 Scanner samples: '+fsWatchlistValue(a.scannerSamples)+' \u00b7 Through '+fsWatchlistDate(a.observedThrough),d,'sx-caption');
+  make('p','Sampled online percentage among known statuses, not continuous presence. Scanner score is a separate metric.',d,'sx-caption');
+  const grid=make('div',null,d,'sx-grid');
+  for(const cell of Array.isArray(a.hours)?a.hours.slice(0,24):[]){
+   const c=make('div',null,grid,'sx-card'),paired=comparison?.hours?.find(h=>h.hour===cell.key);
+   make('strong',String(cell.key).padStart(2,'0')+':00',c);
+   make('p',fsWatchlistValue(cell.onlinePercent,'%')+' online \u00b7 '+fsWatchlistValue(cell.knownSamples)+' known samples',c,'sx-caption');
+   if(Number.isFinite(cell.onlinePercent)&&cell.onlinePercent>=0&&cell.onlinePercent<=100){const bar=make('progress',null,c);bar.max=100;bar.value=cell.onlinePercent;bar.setAttribute('aria-label','Sampled online percentage');bar.style.maxWidth='100%'}
+   make('p','Partial: '+fsWatchlistValue(cell.partialSamples)+' \u00b7 Scanner: '+fsWatchlistValue(cell.scannerScore)+' ('+fsWatchlistValue(cell.scannerSamples)+' samples; '+fsWatchlistValue(cell.scannerPartialSamples)+' partial)',c,'sx-caption');
+   if(comparison)make('p','Target \u2212 own: '+fsWatchlistValue(paired?.onlineDifferencePoints,' pp')+' \u00b7 '+fsWatchlistValue(paired?.pairedSamples)+' paired',c,'sx-caption');
+  }
+  make('h4','Daily observations',d);
+  for(const cell of Array.isArray(a.daily)?a.daily.slice(0,7):[])make('p',fsWatchlistDate(cell.key).slice(0,10)+' \u00b7 '+fsWatchlistValue(cell.onlinePercent,'%')+' online \u00b7 '+fsWatchlistValue(cell.knownSamples)+' known / '+fsWatchlistValue(cell.samples)+' samples \u00b7 scanner '+fsWatchlistValue(cell.scannerScore),d,'sx-caption');
+  if(comparison)make('p','Paired within ten minutes: '+fsWatchlistValue(comparison.pairedSamples)+' observations. Not complete faction coverage.',d,'sx-caption');
+  };
+ }
+ function editor(p,entry){
+  const fields=make('div',null,p,'fs-admin-fields'),id=field(fields,'Faction ID','number',entry?.factionId??'');id.min='1';id.max='9999999999';id.step='1';id.disabled=!!entry;
+  const tags=field(fields,'Tags (comma separated)','text',entry?.tags?.join(', ')||'');tags.maxLength=130;
+  const note=field(fields,'Private note','text',entry?.note||'');note.maxLength=300;
+  buttonRun(entry?'Save changes':'Add faction',p,()=>save(entry?'edit':'add',{factionId:id.value,tags:tags.value,note:note.value}),true);
+ }
+ function draw(){
+  content.replaceChildren();
+  make('p',record.entries.length+' / '+record.limit+' manual factions \u00b7 '+record.retentionDays+' day retention \u00b7 revision '+record.revision,content,'sx-caption');
+  if(report){
+   const own=details(content,'Our faction \u00b7 shared evidence');roster(own,report.ours);ranked(own,'Our ranked-war history',report.ownComparison?.rankedWars);strength(own,report.ownComparison?.strength);activity(own,report.ownComparison?.activity);
+  }
+  const entries=report?report.entries:record.entries.map(e=>({...e,sources:['manual']}));
+  if(!entries.length)make('p','No watched or verified ranked-war opponents.',content,'sx-caption');
+  for(const e of entries){
+   const manual=record.entries.find(r=>r.factionId===e.factionId),card=make('section',null,content,'sx-card');
+   make('h4','Faction #'+e.factionId,card);link('View faction in Torn','factions.php?step=profile&ID='+e.factionId,card);
+   make('p',e.sources.map(s=>({'manual':'Manual','ranked-war-current':'Current ranked war','ranked-war-scheduled':'Scheduled ranked war'})[s]||'Unknown source').join(' \u00b7 '),card,'sx-caption');
+   if(manual){if(manual.tags.length)make('p',manual.tags.join(' \u00b7 '),card);if(manual.note)make('p',manual.note,card)}
+   if(report){
+    make('p','Collection: '+(({'shared-war-collector':'Shared war collector','eligible':'Eligible, subject to budget','disabled':'Disabled','deferred-war-or-unknown':'Deferred (war or phase unknown)'})[e.collection]||'Unknown'),card,'sx-caption');
+    roster(card,e.roster);
+    rows(card,[['Roster difference (target \u2212 own)',fsWatchlistValue(e.comparison?.rosterDifference)],['Online difference (target \u2212 own)',fsWatchlistValue(e.comparison?.onlineDifference)],['Estimated BSE ratio (target / own)',fsWatchlistValue(e.strengthComparison?.estimatedTotalRatio,'\u00d7')],['Estimated BSS ratio (target / own)',fsWatchlistValue(e.strengthComparison?.estimatedBssRatio,'\u00d7')]]);
+    ranked(card,'Target ranked-war history',e.rankedWars);ranked(card,'Head-to-head (our perspective)',e.headToHead);strength(card,e.strength);activity(card,e.activity,e.activityComparison);
+   }
+   if(manual){const edit=details(card,'Edit manual entry');editor(edit,manual);buttonRun('Remove manual entry',edit,()=>{if(confirm('Remove this manual entry? Verified ranked-war coverage is unaffected.'))return save('remove',{factionId:e.factionId})})}
+  }
+  const add=details(content,'Add a manual faction');if(record.entries.length<record.limit)editor(add,null);else make('p','Manual limit reached.',add,'sx-caption');
+  const settings=details(content,'Watchlist limits'),group=make('div',null,settings,'fs-admin-fields'),limit=field(group,'Manual limit (1\u201320)','number',record.limit),retention=field(group,'Retention in days (7\u201390)','number',record.retentionDays);
+  limit.min='1';limit.max='20';retention.min='7';retention.max='90';
+  buttonRun('Save limits',settings,()=>save('configure',{limit:limit.value,retentionDays:retention.value}),true);
+  const audit=details(content,'Change audit'),auditRows=make('div',null,audit);let before=null;
+  async function auditPage(){
+   if(busy||!record)return;busy=true;
+   try{const result=await request('faction-watchlist-audit?limit=20'+(before?'&beforeRevision='+before:''));if(!current())return;
+    if(!Array.isArray(result?.entries)||result.entries.length>20||result.entries.some(e=>e.faction!==record.faction)||!(result.nextBeforeRevision===null||Number.isSafeInteger(result.nextBeforeRevision)&&result.nextBeforeRevision>0))throw Error('Invalid audit response');
+    for(const e of result.entries)make('p','Revision '+e.revision+' \u00b7 '+fsWatchlistDate(e.at)+' \u00b7 Player #'+e.actorId+' \u00b7 '+e.action+(e.targetId?' \u00b7 Faction #'+e.targetId:''),auditRows,'sx-caption');
+    if(!result.entries.length)make('p','No further changes.',auditRows,'sx-caption');before=result.nextBeforeRevision;more.disabled=before===null;more.textContent='Load older changes';
+   }catch(e){if(current()){if(accessError(e))deny(e);else putStatus('Audit unavailable; retry manually.',true)}}finally{busy=false}
+  }
+  const more=buttonRun('Load change audit',audit,auditPage);
+ }
+ if(!current()){deny({status:403});return}
+ buttonRun('Load / refresh watchlist',host,()=>load(),true);
 }
