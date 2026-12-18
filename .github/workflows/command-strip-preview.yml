@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Source parity, syntax and Fly behavior
+      - name: Source parity, syntax and Fly and command host behavior
         run: |
           node --check development/FactionStaxx.readable.user.js
           node development/sync-feature-sources.cjs

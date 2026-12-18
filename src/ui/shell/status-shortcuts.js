@@ -24,6 +24,11 @@ const fsTrainingJumps=[
 ].map(([label,url])=>{const b=button(label,fsCombatControls,()=>{if(label==='Fly'&&(b.hidden||!fsCombatAllowed()||warWorkspaceActive()))return;location.href=url;});b.classList.add('fs-training-jump');b.hidden=true;return b;});
 const fsChristmasJump=button('Christmas',fsCombatControls,()=>fsOpenChristmasStatus());fsChristmasJump.hidden=true;fsChristmasJump.setAttribute('aria-label','Open Christmas Town event workspace');fsChristmasJump.style.borderColor='#477e70';
 fsCombatControls.hidden=true;
+// Dedicated lower row: move the original live chain button, retaining its telemetry and click guard.
+const fsCommandHost=make('div',null,barHost,'fs-command-strip');
+fsCommandHost.setAttribute('role','group');fsCommandHost.setAttribute('aria-label','Tactical command strip');
+fsCommandHost.append(fsChainCell);
+const fsAttackCommandHost=make('div',null,fsCommandHost,'fs-command-actions');
 function fsSyncStatusShortcuts(){
  if(barResuming)return;
  const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),event=allowed&&!war?fsChristmasDisplayMode():null,other=allowed&&!war?fsOtherActiveEvent():null,training=allowed&&!war&&event!=='event'&&!other&&['training','peace','recovery'].includes(verified?.war?.phase);

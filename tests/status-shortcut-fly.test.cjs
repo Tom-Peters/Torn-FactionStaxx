@@ -3,9 +3,10 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const source=fs.readFileSync(path.join(__dirname,'../src/ui/shell/status-shortcuts.js'),'utf8');
 test('Fly follows Faction drugs, remains a manual travel-agency shortcut and follows normal context permission',()=>{
  let allowed=true,war=false,event=null,phase='training';const buttons=[];
- const make=()=>({hidden:false}),button=(label,host,action)=>{const n={label,hidden:false,action,classList:{add(){}},style:{},setAttribute(){}};buttons.push(n);return n;};
+ const node=(cls='')=>({cls,hidden:false,children:[],setAttribute(){},append(n){if(n.parent)n.parent.children=n.parent.children.filter(x=>x!==n);this.children.push(n);n.parent=this;}});const host=node(),metric=node(),chain=node('chain');host.append(metric);metric.append(chain);const make=(tag,label,parent,cls)=>{const n=node(cls);parent?.append(n);return n;},button=(label,host,action)=>{const n={label,hidden:false,action,classList:{add(){}},style:{},setAttribute(){}};buttons.push(n);return n;};
  const location={href:'https://www.torn.com/gym.php'},verified={war:{phase}};
- const api=new Function('make','button','barHost','barResuming','fsCombatAllowed','warWorkspaceActive','fsChristmasDisplayMode','fsOtherActiveEvent','verified','location',source+'\nreturn {sync:fsSyncStatusShortcuts,controls:fsCombatControls};')(make,button,{},false,()=>allowed,()=>war,()=>event,()=>null,verified,location);
+ const api=new Function('make','button','barHost','barResuming','fsCombatAllowed','warWorkspaceActive','fsChristmasDisplayMode','fsOtherActiveEvent','verified','location','fsChainCell',source+'\nreturn {sync:fsSyncStatusShortcuts,controls:fsCombatControls,command:fsCommandHost,actionHost:fsAttackCommandHost};')(make,button,host,false,()=>allowed,()=>war,()=>event,()=>null,verified,location,chain);
+ assert.equal(host.children.at(-1),api.command);assert.equal(api.command.children[0],chain);assert.equal(api.command.children[1],api.actionHost);assert.equal(metric.children.length,0);assert.equal(chain.parent,api.command);
  const fly=buttons.find(b=>b.label==='Fly'),drug=buttons.findIndex(b=>b.label==='Faction drugs');assert.equal(buttons[drug+1],fly);
  assert.equal(fly.hidden,true);fly.action();assert.match(location.href,/gym\.php$/);
  api.sync();assert.equal(fly.hidden,false);fly.action();assert.equal(location.href,'https://www.torn.com/travelagency.php');
