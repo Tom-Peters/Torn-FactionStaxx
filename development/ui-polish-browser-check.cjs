@@ -412,6 +412,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     const designCss=src.match(/function fsDsInstall\(\)\{[\s\S]*?skin\.textContent=\x60([\s\S]*?)\x60;/)?.[1];
     assert(integration&&designCss,'Missing generated Training runtime or design stylesheet');
     await visual.addStyleTag({content:designCss});
+    await require('./attack-settings-browser-check.cjs')(visual,src,width);
     await visual.addScriptTag({content:integration});
     await visual.evaluate(()=>{
      const host=document.createElement('main');host.id='fs-training-visual-fixture';

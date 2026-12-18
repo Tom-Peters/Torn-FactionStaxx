@@ -3,21 +3,22 @@
 function mountAttackSettings({document,host,policy,onSave}){
  const root=document.createElement('section');root.className='fs-aa-settings';root.hidden=true;host.append(root);
  const add=(parent,tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent.append(n);return n;};
- const note=add(root,'p','Personal preferences only. Leadership controls outside-RW permission.');
+ const note=add(root,'p','Personal preferences only. Leadership controls outside-RW permission.');note.className='sx-caption';
  const status=add(root,'p','');status.setAttribute('role','status');
  const form=add(root,'form'),sections=new Map(),controls=new Map();
- function section(key,title){if(sections.has(key))return sections.get(key);const box=add(form,'fieldset');add(box,'legend',title);sections.set(key,box);return box;}
+ function section(key,title){if(sections.has(key))return sections.get(key);const box=add(form,'fieldset');add(box,'legend',title);const fields=add(box,'div');fields.className='fs-aa-fields';sections.set(key,fields);return fields;}
  for(const f of policy.fields()){
   const parts=f.key.split('.'),g=parts[0]==='modes'?'mode-'+parts[1]:parts[0]==='chainSave'?'save':'general';
   const parent=section(g,g==='general'?'General':g==='save'?'Chain Save':parts[1][0].toUpperCase()+parts[1].slice(1));
-  const label=add(parent,'label');add(label,'span',f.label);
+  const label=add(parent,'label');label.className=f.type==='boolean'?'fs-aa-toggle':'fs-aa-field';add(label,'span',f.label);
   const input=add(label,f.type==='select'?'select':'input');
+  if(f.type!=='boolean')input.setAttribute('data-fs-ui','field');
   if(f.type==='select'){for(const value of f.options){const option=add(input,'option',value[0].toUpperCase()+value.slice(1));option.value=value;}}
   else if(f.type==='boolean')input.type='checkbox';
   else{input.type='number';input.min=String(f.min);input.max=String(f.max);input.step=String(f.step);input.required=true;}
   controls.set(f.key,{f,input});
  }
- const save=add(form,'button','Save settings');save.type='submit';
+ const save=add(form,'button','Save settings');save.type='submit';save.setAttribute('data-fs-ui','button');save.setAttribute('data-fs-tone','primary');
  let baseline=null,actorId=null,revision=null,destroyed=false,busy=false;
  function setDisabled(value){save.disabled=value;for(const {input} of controls.values())input.disabled=value;}
  function render(view){

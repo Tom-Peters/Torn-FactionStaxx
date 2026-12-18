@@ -1693,8 +1693,8 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
   const root=document.createElement('section');root.className='fs-aa-settings-entry';root.dataset.fsSettingsGroup='combat';
   const heading=document.createElement('h3');heading.textContent='Attack Assistant preferences';
   const status=document.createElement('p');status.setAttribute('role','status');
-  const load=document.createElement('button');load.type='button';load.textContent='Load / reload preferences';
-  const diagnostics=document.createElement('details');diagnostics.className='fs-aa-diagnostics';
+  const load=document.createElement('button');load.type='button';load.setAttribute('data-fs-ui','button');load.textContent='Load / reload preferences';
+  const diagnostics=document.createElement('details');diagnostics.className='fs-aa-diagnostics';diagnostics.setAttribute('data-fs-ui','disclosure');
   const summary=document.createElement('summary');summary.textContent='Connection and data status';
   const list=document.createElement('dl');diagnostics.append(summary,list);
   const diagnosticNodes=attackDiagnosticRows(c,null,null).map(r=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=r.label;dd.textContent=r.value;list.append(dt,dd);return dd;});
@@ -1724,21 +1724,22 @@ return {createAttackSettingsSession,mountAttackSettingsEntry,attackDiagnosticRow
 function mountAttackSettings({document,host,policy,onSave}){
  const root=document.createElement('section');root.className='fs-aa-settings';root.hidden=true;host.append(root);
  const add=(parent,tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent.append(n);return n;};
- const note=add(root,'p','Personal preferences only. Leadership controls outside-RW permission.');
+ const note=add(root,'p','Personal preferences only. Leadership controls outside-RW permission.');note.className='sx-caption';
  const status=add(root,'p','');status.setAttribute('role','status');
  const form=add(root,'form'),sections=new Map(),controls=new Map();
- function section(key,title){if(sections.has(key))return sections.get(key);const box=add(form,'fieldset');add(box,'legend',title);sections.set(key,box);return box;}
+ function section(key,title){if(sections.has(key))return sections.get(key);const box=add(form,'fieldset');add(box,'legend',title);const fields=add(box,'div');fields.className='fs-aa-fields';sections.set(key,fields);return fields;}
  for(const f of policy.fields()){
   const parts=f.key.split('.'),g=parts[0]==='modes'?'mode-'+parts[1]:parts[0]==='chainSave'?'save':'general';
   const parent=section(g,g==='general'?'General':g==='save'?'Chain Save':parts[1][0].toUpperCase()+parts[1].slice(1));
-  const label=add(parent,'label');add(label,'span',f.label);
+  const label=add(parent,'label');label.className=f.type==='boolean'?'fs-aa-toggle':'fs-aa-field';add(label,'span',f.label);
   const input=add(label,f.type==='select'?'select':'input');
+  if(f.type!=='boolean')input.setAttribute('data-fs-ui','field');
   if(f.type==='select'){for(const value of f.options){const option=add(input,'option',value[0].toUpperCase()+value.slice(1));option.value=value;}}
   else if(f.type==='boolean')input.type='checkbox';
   else{input.type='number';input.min=String(f.min);input.max=String(f.max);input.step=String(f.step);input.required=true;}
   controls.set(f.key,{f,input});
  }
- const save=add(form,'button','Save settings');save.type='submit';
+ const save=add(form,'button','Save settings');save.type='submit';save.setAttribute('data-fs-ui','button');save.setAttribute('data-fs-tone','primary');
  let baseline=null,actorId=null,revision=null,destroyed=false,busy=false;
  function setDisabled(value){save.disabled=value;for(const {input} of controls.values())input.disabled=value;}
  function render(view){
@@ -2157,13 +2158,13 @@ function createReceiptSettingsShell({host,make,readScope,readWithdrawalScope,req
    make('h3','Attack Assistant receipt privacy',root);
    make('p','Optional sharing of verified attack receipts with CoreStaxx. Withdrawal disables sharing and deletes stored receipts. No attack receipts are collected by this release.',root,'sx-caption');
    p.status=make('p','',root,'sx-caption');p.status.setAttribute('role','status');
-   const actions=make('div',null,root,'sx-tabs');
-   const makeButton=(label,call)=>{const b=make('button',label,actions);b.type='button';b.addEventListener('click',async event=>{if(event.isTrusted!==true||b.disabled||b.hidden||!current(p))return;try{await call();}finally{if(view===p)paint(p);}});return b;};
+   const actions=make('div',null,root,'sx-tabs fs-aa-receipt-actions');
+   const makeButton=(label,call)=>{const b=make('button',label,actions);b.type='button';b.setAttribute('data-fs-ui','button');b.addEventListener('click',async event=>{if(event.isTrusted!==true||b.disabled||b.hidden||!current(p))return;try{await call();}finally{if(view===p)paint(p);}});return b;};
    const journal=createIntentJournal({storage,readScope:()=>admitted(p)});
    p.client=createReceiptConsentClient({readScope:()=>admitted(p),readWithdrawalScope:()=>current(p),readChoice,writeChoice,eraseJournal:journal.erase,request,requestWithdrawal:request,onChange:()=>{if(view===p)paint(p);}});
    p.load=makeButton('Load receipt consent',()=>p.client.load());
    p.enable=makeButton('Enable receipt sharing',()=>{const a=admitted(p),c=p.client.snapshot();if(a?.activityConsent!==true||!c.record||c.busy||c.withdrawalPending)return;return p.client.enable({confirmed:true,expectedRevision:c.record.revision});});
-   p.withdraw=makeButton('Withdraw and erase receipts',async()=>{if(p.withdrawing)return;p.withdrawing=true;paint(p);try{await p.client.withdraw();}finally{p.withdrawing=false;}});
+   p.withdraw=makeButton('Withdraw and erase receipts',async()=>{if(p.withdrawing)return;p.withdrawing=true;paint(p);try{await p.client.withdraw();}finally{p.withdrawing=false;}});p.withdraw.setAttribute('data-fs-tone','danger');
    paint(p);
   }catch{drop();}
  }
@@ -2259,12 +2260,13 @@ function mountWarPolicyPanel({document,host,session}={}){
  add(root,'p','Controls outside-ranked-war hits for this war. Current attack orders and target eligibility still apply.');
  const status=add(root,'p');status.setAttribute('role','status');
  const effective=add(root,'p');
- const reload=add(root,'button','Load / refresh policy');reload.type='button';
+ const reload=add(root,'button','Load / refresh policy');reload.type='button';reload.setAttribute('data-fs-ui','button');
  const form=add(root,'form'),modeWrap=add(form,'label','Policy'),mode=add(modeWrap,'select');
+ modeWrap.className='fs-aa-field';mode.setAttribute('data-fs-ui','field');
  for(const [v,t] of [['','Choose policy'],['never','Never permit'],['always','Permit during war'],['below','Only to protect the chain']]){const o=add(mode,'option',t);o.value=v;}
- const threshold=add(form,'label','Remaining chain time (seconds)'),seconds=add(threshold,'input');seconds.type='number';seconds.min='1';seconds.max='300';seconds.step='1';
- const confirmWrap=add(form,'label'),confirm=add(confirmWrap,'input');confirm.type='checkbox';add(confirmWrap,'span',' Confirm change for this ranked war');
- const save=add(form,'button','Save policy');save.type='submit';
+ const threshold=add(form,'label','Remaining chain time (seconds)'),seconds=add(threshold,'input');seconds.type='number';seconds.min='1';seconds.max='300';seconds.step='1';threshold.className='fs-aa-field';seconds.setAttribute('data-fs-ui','field');
+ const confirmWrap=add(form,'label'),confirm=add(confirmWrap,'input');confirm.type='checkbox';confirmWrap.className='fs-aa-toggle';add(confirmWrap,'span',' Confirm change for this ranked war');
+ const save=add(form,'button','Save policy');save.type='submit';save.setAttribute('data-fs-ui','button');save.setAttribute('data-fs-tone','primary');
  let key=null,disposed=false,busy=false;
  const messages={IDLE:'Load current policy.',LOADING:'Loading policy\u2026',SAVING:'Saving policy\u2026',READY:'Policy loaded.',SAVED:'Policy saved.',CONFLICT:'Policy changed elsewhere. Review latest policy.',UNCHANGED:'No changes.',INVALID:'Check the selected policy.',STALE:'Policy expired. Refresh before editing.',ACCESS_REQUIRED:'Permission required.',UNAVAILABLE:'Policy unavailable.',FAILED:'Could not verify policy.'};
  function update(){
