@@ -45,11 +45,11 @@ function composeSnapshot(raw,policy,parts){
 }
 function createUnifiedAttackAssistant(services,parts){
  const {createAttackPreferencePolicy,createAttackController,mountAttackBar,buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs}=parts;
- const {document,readServices,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus}=services||{};
+ const {document,readServices,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus,commandStrip=false}=services||{};
  if(typeof readServices!=='function')throw TypeError('Shared service snapshot required');
  const policy=createAttackPreferencePolicy();
  const read=()=>composeSnapshot(readServices(),policy,parts);
- const controller=createAttackController({mount:(host,onAction)=>mountAttackBar({document,host,onAction}),readSnapshot:read,buildPlan:buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus});
+ const controller=createAttackController({mount:(host,onAction)=>mountAttackBar({document,host,onAction,commandStrip}),commandStrip,readSnapshot:read,buildPlan:buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus});
  return {attach:controller.attach,refresh:controller.refresh,detach:controller.detach,destroy:controller.destroy,dispatch:controller.dispatch,diagnostics(){try{return read()?.diagnostics??null;}catch{return null;}}};
 }
 module.exports={composeSnapshot:(raw,policy)=>composeSnapshot(raw,policy,parts),createUnifiedAttackAssistant:services=>createUnifiedAttackAssistant(services,parts),composeSnapshotWithParts:composeSnapshot,createWithParts:createUnifiedAttackAssistant};

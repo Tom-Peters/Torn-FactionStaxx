@@ -1,17 +1,17 @@
 'use strict';
 // Disconnected controller; adapters supplied explicitly.
 function createAttackController(d){
- const {mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort=()=>new AbortController(),onStatus=()=>{}}=d;
+ const {mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,commandStrip=false,makeAbort=()=>new AbortController(),onStatus=()=>{}}=d;
  if([mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,makeAbort].some(f=>typeof f!=='function'))throw TypeError('Missing attack controller dependency');
  let renderer=null,context=null,generation=0,pending=null,committed=false,destroyed=false;
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const report=x=>{try{onStatus(x);}catch{}};
  function read(){if(!context||destroyed)return null;const s=readSnapshot();return s?.actor?.id===context.actorId&&s.pageToken===context.pageToken?s:null;}
  function model(s){
-  const view=topBarModel(s,buildPlan),chainSave=chainSaveModel(s,buildPlan),layout=compactLayout({...s.measurement,chainSave});
-  return {actorId:s.actor.id,view,chainSave,layout,presentation:presentation({...s,view,layout:{availableNamePx:layout.showName?s.measurement?.namePx:0,measuredNamePx:s.measurement?.namePx}})};
+  const view=topBarModel(commandStrip===true?{...s,separateRetaliation:true}:s,buildPlan),chainSave=chainSaveModel(s,buildPlan),layout=compactLayout({...s.measurement,chainSave});
+  return {actorId:s.actor.id,view,chainSave,layout,...(commandStrip===true?{retaliation:view.retaliation??null}:{}),presentation:presentation({...s,view,layout:{availableNamePx:layout.showName?s.measurement?.namePx:0,measuredNamePx:s.measurement?.namePx}})};
  }
- function refresh(){if(!renderer||destroyed)return;try{const s=read();if(!s){renderer.render(null);return;}const m=model(s);if(pending||committed){m.view={...m.view,canOpen:false,canSkip:false};m.chainSave={...m.chainSave,canOpen:false,targetId:null};m.presentation={...m.presentation,canOpen:false};}renderer.render(m);}catch{renderer.render(null);report('EVIDENCE_UNAVAILABLE');}}
+ function refresh(){if(!renderer||destroyed)return;try{const s=read();if(!s){renderer.render(null);return;}const m=model(s);if(pending||committed){m.view={...m.view,canOpen:false,canSkip:false};m.chainSave={...m.chainSave,canOpen:false,targetId:null};m.presentation={...m.presentation,canOpen:false};if(commandStrip===true)m.retaliation=null;}renderer.render(m);}catch{renderer.render(null);report('EVIDENCE_UNAVAILABLE');}}
  function invalidate(){generation++;const p=pending;pending=null;committed=false;if(p)p.abort.abort();}
  function detach(){invalidate();context=null;renderer?.destroy();renderer=null;}
  function attach(c,slot){
@@ -23,6 +23,7 @@ function createAttackController(d){
  function selected(s,a){
   const m=model(s);if(!m.presentation.visible||m.layout?.placement==='hidden')return null;
   if(a.source==='chain-save'){if(a.mode!=='chain-save'||m.chainSave.visible!==true||m.chainSave.targetId!==a.targetId)return null;return {view:{...m.chainSave,queueMode:'chain-save',canSkip:true},warId:s.war?.id??null};}
+  if(a.source==='next'&&commandStrip===true&&a.mode==='retaliation'&&a.kind==='open'&&m.retaliation?.targetId===a.targetId&&m.retaliation.canOpen===true)return {view:m.retaliation,warId:s.war?.active===true?s.war.id:null};
   if(a.source!=='next'||m.view.queueMode!==a.mode||m.view.targetId!==a.targetId)return null;
   return {view:m.view,warId:s.war?.active===true?s.war.id:null};
  }

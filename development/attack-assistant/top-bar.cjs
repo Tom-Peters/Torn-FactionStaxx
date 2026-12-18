@@ -16,10 +16,16 @@ function topBarModel(input,buildPlan){
  const plan=m=>buildPlan({now,actor,preferences,war,limits,mode:m,targets:Array.isArray(targets?.[m])?targets[m].filter(t=>!isSkipped(t,m)):undefined});
  const normal=plan(mode);
  const retal=mode==='retaliation'?normal:plan('retaliation');
- const selected=retal.state==='prepared'?retal:normal;
+ const separate=input.separateRetaliation===true&&mode!=='retaliation';
+ const selected=!separate&&retal.state==='prepared'?retal:normal;
  const first=selected.queue?.[0],priority=selected.mode==='retaliation'&&!!first;
  const fightSafe=fight?.actorId===actor.id&&fresh(fight.at,limits?.fightMs)&&['idle','finished'].includes(fight.state);
  const view=make(!fightSafe?(fight?.actorId===actor.id&&fight.state==='active'?'fighting':'checking'):first?'ready':selected.state,{mode,queueMode:selected.mode,count:selected.queue?.length||0,ff:first?.ff??null,targetId:first?.id??null,icon:priority?'hospital':'swords',finishHint:priority?'Hospitalise manually':null,canOpen:!!first&&fightSafe,canSkip:!!first,reason:selected.reason||null});
+ if(separate){
+  const r=retal?.state==='prepared'&&retal.mode==='retaliation'?retal.queue?.[0]:null;
+  const energySafe=actor.energyKnown===true&&Number.isFinite(actor.energy)&&actor.energy>=25&&fresh(actor.energyAt,limits?.energyMs);
+  view.retaliation=r&&Number.isSafeInteger(r.id)&&r.id>0&&Number.isFinite(r.ff)&&fightSafe&&energySafe?{state:'ready',targetId:r.id,queueMode:'retaliation',ff:r.ff,count:retal.queue.length,canOpen:true,canSkip:false,icon:'hospital'}:null;
+ }
  return view;
 }
 function skipRecommendation(input,view,durationMs){

@@ -44,3 +44,13 @@ async function fixtures(create,check){
  ];for(const [n,f] of cases)await check(n,f);
 }
 test('controller lifecycle and manual dispatch',async t=>{await fixtures(createAttackController,async(name,fn)=>{await t.test(name,async()=>assert.equal(await fn(),true));});});
+
+test('separate retaliation uses existing manual next intent, recheck and duplicate-click fence',async()=>{
+ let s={actor:{id:1,energyKnown:true,energy:25,energyAt:1000},now:1000,pageToken:'p',limits:{energyMs:1000},war:{active:false},target:20,retal:40};
+ const seen=[];let rendered,mutate=false;
+ const c=createAttackController({commandStrip:true,mount:()=>({render:m=>rendered=m,destroy(){}}),readSnapshot:()=>s,buildPlan(){},topBarModel:x=>({targetId:x.target,queueMode:'mug',canOpen:true,retaliation:x.retal?{targetId:x.retal,queueMode:'retaliation',canOpen:true}:null}),chainSaveModel:()=>({visible:false}),presentation:()=>({visible:true,canOpen:true,dropdown:{modes:[]}}),compactLayout:()=>({placement:'split'}),skipRecommendation(){},skipDurationMs(){},verifyOpen:async r=>{seen.push(['verify',r]);if(mutate)s={...s,retal:null};return {...r,allowed:true};},navigate:r=>{seen.push(['navigate',r]);return true;},saveSkips(){},saveMode(){},openSettings(){}});
+ c.attach({actorId:1,pageToken:'p'},{});assert.equal(rendered.view.targetId,20);assert.equal(rendered.retaliation.targetId,40);assert.equal(seen.length,0);
+ const a={kind:'open',source:'next',actorId:1,targetId:40,mode:'retaliation'};
+ mutate=true;assert.equal(await c.dispatch(a),false);assert.equal(seen.filter(x=>x[0]==='navigate').length,0);
+ s={...s,retal:40};mutate=false;assert.equal(await c.dispatch(a),true);assert.equal(seen.at(-1)[1].mode,'retaliation');assert.equal(await c.dispatch(a),false);assert.equal(seen.filter(x=>x[0]==='navigate').length,1);c.destroy();
+});

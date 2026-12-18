@@ -4,17 +4,17 @@ function fsCreateAttackAssistantFactories(){
 'use strict';
 // Disconnected controller; adapters supplied explicitly.
 function createAttackController(d){
- const {mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort=()=>new AbortController(),onStatus=()=>{}}=d;
+ const {mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,commandStrip=false,makeAbort=()=>new AbortController(),onStatus=()=>{}}=d;
  if([mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,makeAbort].some(f=>typeof f!=='function'))throw TypeError('Missing attack controller dependency');
  let renderer=null,context=null,generation=0,pending=null,committed=false,destroyed=false;
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const report=x=>{try{onStatus(x);}catch{}};
  function read(){if(!context||destroyed)return null;const s=readSnapshot();return s?.actor?.id===context.actorId&&s.pageToken===context.pageToken?s:null;}
  function model(s){
-  const view=topBarModel(s,buildPlan),chainSave=chainSaveModel(s,buildPlan),layout=compactLayout({...s.measurement,chainSave});
-  return {actorId:s.actor.id,view,chainSave,layout,presentation:presentation({...s,view,layout:{availableNamePx:layout.showName?s.measurement?.namePx:0,measuredNamePx:s.measurement?.namePx}})};
+  const view=topBarModel(commandStrip===true?{...s,separateRetaliation:true}:s,buildPlan),chainSave=chainSaveModel(s,buildPlan),layout=compactLayout({...s.measurement,chainSave});
+  return {actorId:s.actor.id,view,chainSave,layout,...(commandStrip===true?{retaliation:view.retaliation??null}:{}),presentation:presentation({...s,view,layout:{availableNamePx:layout.showName?s.measurement?.namePx:0,measuredNamePx:s.measurement?.namePx}})};
  }
- function refresh(){if(!renderer||destroyed)return;try{const s=read();if(!s){renderer.render(null);return;}const m=model(s);if(pending||committed){m.view={...m.view,canOpen:false,canSkip:false};m.chainSave={...m.chainSave,canOpen:false,targetId:null};m.presentation={...m.presentation,canOpen:false};}renderer.render(m);}catch{renderer.render(null);report('EVIDENCE_UNAVAILABLE');}}
+ function refresh(){if(!renderer||destroyed)return;try{const s=read();if(!s){renderer.render(null);return;}const m=model(s);if(pending||committed){m.view={...m.view,canOpen:false,canSkip:false};m.chainSave={...m.chainSave,canOpen:false,targetId:null};m.presentation={...m.presentation,canOpen:false};if(commandStrip===true)m.retaliation=null;}renderer.render(m);}catch{renderer.render(null);report('EVIDENCE_UNAVAILABLE');}}
  function invalidate(){generation++;const p=pending;pending=null;committed=false;if(p)p.abort.abort();}
  function detach(){invalidate();context=null;renderer?.destroy();renderer=null;}
  function attach(c,slot){
@@ -26,6 +26,7 @@ function createAttackController(d){
  function selected(s,a){
   const m=model(s);if(!m.presentation.visible||m.layout?.placement==='hidden')return null;
   if(a.source==='chain-save'){if(a.mode!=='chain-save'||m.chainSave.visible!==true||m.chainSave.targetId!==a.targetId)return null;return {view:{...m.chainSave,queueMode:'chain-save',canSkip:true},warId:s.war?.id??null};}
+  if(a.source==='next'&&commandStrip===true&&a.mode==='retaliation'&&a.kind==='open'&&m.retaliation?.targetId===a.targetId&&m.retaliation.canOpen===true)return {view:m.retaliation,warId:s.war?.active===true?s.war.id:null};
   if(a.source!=='next'||m.view.queueMode!==a.mode||m.view.targetId!==a.targetId)return null;
   return {view:m.view,warId:s.war?.active===true?s.war.id:null};
  }
@@ -307,10 +308,16 @@ function topBarModel(input,buildPlan){
  const plan=m=>buildPlan({now,actor,preferences,war,limits,mode:m,targets:Array.isArray(targets?.[m])?targets[m].filter(t=>!isSkipped(t,m)):undefined});
  const normal=plan(mode);
  const retal=mode==='retaliation'?normal:plan('retaliation');
- const selected=retal.state==='prepared'?retal:normal;
+ const separate=input.separateRetaliation===true&&mode!=='retaliation';
+ const selected=!separate&&retal.state==='prepared'?retal:normal;
  const first=selected.queue?.[0],priority=selected.mode==='retaliation'&&!!first;
  const fightSafe=fight?.actorId===actor.id&&fresh(fight.at,limits?.fightMs)&&['idle','finished'].includes(fight.state);
  const view=make(!fightSafe?(fight?.actorId===actor.id&&fight.state==='active'?'fighting':'checking'):first?'ready':selected.state,{mode,queueMode:selected.mode,count:selected.queue?.length||0,ff:first?.ff??null,targetId:first?.id??null,icon:priority?'hospital':'swords',finishHint:priority?'Hospitalise manually':null,canOpen:!!first&&fightSafe,canSkip:!!first,reason:selected.reason||null});
+ if(separate){
+  const r=retal?.state==='prepared'&&retal.mode==='retaliation'?retal.queue?.[0]:null;
+  const energySafe=actor.energyKnown===true&&Number.isFinite(actor.energy)&&actor.energy>=25&&fresh(actor.energyAt,limits?.energyMs);
+  view.retaliation=r&&Number.isSafeInteger(r.id)&&r.id>0&&Number.isFinite(r.ff)&&fightSafe&&energySafe?{state:'ready',targetId:r.id,queueMode:'retaliation',ff:r.ff,count:retal.queue.length,canOpen:true,canSkip:false,icon:'hospital'}:null;
+ }
  return view;
 }
 function skipRecommendation(input,view,durationMs){
@@ -519,6 +526,7 @@ function mountAttackBar({document,host,onAction,commandStrip=false}={}){
  function button(parent,cls,label){const n=node('button',cls,parent);n.type='button';n.setAttribute('aria-label',label);return n;}
  const next=button(group,'fs-aa-next','Next opponent'),nextIcon=node('span','fs-aa-icon-wrap',next),nextText=node('span','fs-aa-text',next),name=node('span','fs-aa-name',nextText),label=node('span','fs-aa-label',nextText),meta=node('span','fs-aa-meta',nextText),order=node('span','fs-aa-order',next);
  const save=button(group,'fs-aa-save','Chain Save: outside ranked war hit');icon(save,'link');const saveText=node('span','fs-aa-save-label',save);saveText.textContent=commandStrip===true?'Save Chain':'Save';
+ const retaliation=commandStrip===true?button(group,'fs-aa-retal','Retaliation'):null;if(retaliation){icon(retaliation,'hospital');const label=node('span','fs-aa-retal-label',retaliation);label.textContent='Retal';retaliation.hidden=true;retaliation.disabled=true;}
  const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');const dropMode=commandStrip===true?node('span','fs-aa-current-mode',drop):null;
  const menuNext=button(menu,'fs-aa-menu-action','Next opponent');menuNext.textContent='Next opponent';
  const menuSave=button(menu,'fs-aa-menu-action','Chain Save: outside ranked war hit');menuSave.textContent='Chain Save';
@@ -545,6 +553,7 @@ function mountAttackBar({document,host,onAction,commandStrip=false}={}){
  }
  next.addEventListener('click',()=>emit('open','next',next));
  save.addEventListener('click',()=>emit('open','chain-save',save));
+ retaliation?.addEventListener('click',()=>{const r=current?.retaliation;if(destroyed||root.hidden||retaliation.hidden||retaliation.disabled||!positive(current?.actorId)||r?.canOpen!==true||r.queueMode!=='retaliation'||!positive(r.targetId))return;close(false);onAction({kind:'open',source:'next',actorId:current.actorId,targetId:r.targetId,mode:'retaliation'});});
  drop.addEventListener('click',toggle);
  menuNext.addEventListener('click',()=>emit('open','next',menuNext));
  menuSave.addEventListener('click',()=>emit('open','chain-save',menuSave));
@@ -558,11 +567,12 @@ function mountAttackBar({document,host,onAction,commandStrip=false}={}){
  function render(model){
   if(destroyed)return;
   const previous=current?.actorId;current=model||null;
-  const {actorId,view,presentation:p,chainSave:cs,layout:l}=current||{};
+  const {actorId,view,presentation:p,chainSave:cs,layout:l,retaliation:r}=current||{};
   root.hidden=!positive(actorId)||p?.visible!==true||l?.placement==='hidden';
   if(root.hidden||previous!==actorId)close(false);
   if(root.hidden)return;
   const split=l?.placement==='split';next.hidden=!split;save.hidden=!split||(commandStrip!==true&&(l?.inlineSave!==true||cs?.visible!==true));
+  if(retaliation){const available=split&&r?.canOpen===true&&r.queueMode==='retaliation'&&positive(r.targetId)&&Number.isFinite(r.ff);retaliation.hidden=!available;retaliation.disabled=!available;retaliation.title=available?'Retaliation, FF '+r.ff.toFixed(2)+'; hospitalise manually':'Retaliation unavailable';retaliation.setAttribute('aria-label',retaliation.title);}
   const validNext=positive(view?.targetId)&&view?.canOpen===true&&p.canOpen===true;
   const validSave=cs?.visible===true&&positive(cs.targetId)&&cs.canOpen===true;
   next.disabled=menuNext.disabled=!validNext;save.disabled=menuSave.disabled=!validSave;
@@ -638,11 +648,11 @@ function composeSnapshot(raw,policy,parts){
 }
 function createUnifiedAttackAssistant(services,parts){
  const {createAttackPreferencePolicy,createAttackController,mountAttackBar,buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs}=parts;
- const {document,readServices,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus}=services||{};
+ const {document,readServices,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus,commandStrip=false}=services||{};
  if(typeof readServices!=='function')throw TypeError('Shared service snapshot required');
  const policy=createAttackPreferencePolicy();
  const read=()=>composeSnapshot(readServices(),policy,parts);
- const controller=createAttackController({mount:(host,onAction)=>mountAttackBar({document,host,onAction}),readSnapshot:read,buildPlan:buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus});
+ const controller=createAttackController({mount:(host,onAction)=>mountAttackBar({document,host,onAction,commandStrip}),commandStrip,readSnapshot:read,buildPlan:buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus});
  return {attach:controller.attach,refresh:controller.refresh,detach:controller.detach,destroy:controller.destroy,dispatch:controller.dispatch,diagnostics(){try{return read()?.diagnostics??null;}catch{return null;}}};
 }
 return {composeSnapshot:(raw,policy)=>composeSnapshot(raw,policy,parts),createUnifiedAttackAssistant:services=>createUnifiedAttackAssistant(services,parts),composeSnapshotWithParts:composeSnapshot,createWithParts:createUnifiedAttackAssistant};

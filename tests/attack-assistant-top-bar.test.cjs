@@ -35,3 +35,17 @@ function fixtures(model,skip,check){
  ];for(const [n,f] of cases)check(n,f);
 }
 fixtures(topBarModel,skipRecommendation,(n,f)=>test(n,()=>assert.equal(f(),true)));
+
+test('compact strip keeps primary recommendation and exposes separate eligible retaliation only',()=>{
+ const now=100000,actor={id:1,authorized:true,authorizationAt:now,energyKnown:true,energy:25,energyAt:now};
+ const input={now,actor,separateRetaliation:true,preferences:{enabled:true,showTopBar:true,preferredMode:'mug'},limits:{authorizationMs:1000,orderMs:1000,fightMs:1000,energyMs:1000},war:{active:false,at:now},fight:{actorId:1,state:'idle',at:now},targets:{mug:[{id:20,ff:1.1}],war:[{id:30,ff:1.1}],retaliation:[{id:40,ff:1.05}]}};
+ const plan=({mode,targets})=>({mode,state:targets?.length?'prepared':'empty',queue:targets||[]}),view=x=>topBarModel(x,plan);
+ assert.equal(view(input).targetId,20);assert.equal(view(input).retaliation.targetId,40);
+ assert.equal(view({...input,actor:{...actor,energy:24}}).retaliation,null);
+ assert.equal(view({...input,actor:{...actor,energyAt:now-1001}}).retaliation,null);
+ assert.equal(view({...input,fight:{...input.fight,state:'active'}}).retaliation,null);
+ assert.equal(view({...input,targets:{...input.targets,retaliation:[]}}).retaliation,null);
+ assert.equal(view({...input,war:{active:true,order:'hold',at:now}}).retaliation,undefined);
+ assert.equal(view({...input,preferences:{...input.preferences,preferredMode:'retaliation'}}).retaliation,undefined);
+ assert.equal(view({...input,war:{active:true,order:'attack',at:now}}).targetId,30);
+});
