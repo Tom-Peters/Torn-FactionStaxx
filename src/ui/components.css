@@ -39,3 +39,66 @@
 [data-fs-module="training.gym-context"]>[data-fs-part=metric][data-state=ready] {color:#86efac}
 [data-fs-module="training.gym-context"]>[data-fs-part=metric][data-state=unavailable],
 [data-fs-module="training.gym-context"]>[data-fs-part=metric][data-state=zero] {color:var(--fs-ds-muted)}
+/* Attack Assistant Combat Settings: native form semantics, shared graphite controls. */
+#factionstaxx-root .sx-panel #fs-account-settings :is(.fs-aa-settings-entry,.fs-aa-settings,.fs-aa-war-policy) {
+ min-width:0;max-width:100%;box-sizing:border-box;
+}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-settings-entry {
+ margin-top:16px;padding-top:12px;border-top:1px solid var(--fs-ds-border);
+}
+#factionstaxx-root .sx-panel #fs-account-settings :is(.fs-aa-settings-entry,.fs-aa-settings,.fs-aa-war-policy)>p {
+ margin:8px 0;overflow-wrap:anywhere;
+}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-settings>p:empty {display:none}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-diagnostics {margin:8px 0 12px;min-width:0}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-diagnostics dl {
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px;margin:0 0 8px;
+}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-diagnostics :is(dt,dd) {
+ min-width:0;margin:0;padding:7px 0;border-bottom:1px solid var(--fs-ds-border);overflow-wrap:anywhere;
+}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-diagnostics dt {color:var(--fs-ds-muted)}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-diagnostics dd {color:var(--fs-ds-text);text-align:right;font-variant-numeric:tabular-nums}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-settings form {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin:12px 0;min-width:0;
+}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-settings fieldset {
+ box-sizing:border-box;min-width:0;max-width:100%;margin:0;padding:10px;
+ border:1px solid var(--fs-ds-border);border-radius:10px;background:var(--fs-ds-surface);color:var(--fs-ds-text);
+}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-settings legend {
+ max-width:100%;padding:0 5px;font-size:15px;font-weight:700;color:var(--fs-ds-accent);overflow-wrap:anywhere;
+}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-fields {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr));gap:8px;align-items:start;min-width:0;
+}
+#factionstaxx-root .sx-panel #fs-account-settings :is(.fs-aa-settings,.fs-aa-war-policy) .fs-aa-field {
+ display:grid!important;gap:5px;min-width:0;max-width:100%;margin:0;color:var(--fs-ds-text);
+ font-size:14px;line-height:1.35;overflow-wrap:anywhere;
+}
+#factionstaxx-root .sx-panel #fs-account-settings :is(.fs-aa-settings,.fs-aa-war-policy) .fs-aa-toggle {
+ display:flex!important;align-items:center;justify-content:space-between;gap:10px;grid-column:1/-1;
+ box-sizing:border-box;min-width:0;min-height:var(--fs-ds-touch);margin:0;padding:5px 0;
+ border-bottom:1px solid var(--fs-ds-border);color:var(--fs-ds-text);line-height:1.35;cursor:pointer;
+}
+#factionstaxx-root .sx-panel #fs-account-settings :is(.fs-aa-settings,.fs-aa-war-policy) .fs-aa-toggle>span {
+ min-width:0;flex:1;overflow-wrap:anywhere;
+}
+#factionstaxx-root .sx-panel #fs-account-settings :is(.fs-aa-settings,.fs-aa-war-policy) .fs-aa-toggle>input[type=checkbox] {
+ flex:0 0 24px;width:24px!important;height:24px!important;min-width:24px!important;margin:0!important;
+ appearance:auto!important;accent-color:var(--fs-ds-primary);cursor:pointer;
+}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-war-policy form {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin-top:12px;
+}
+#factionstaxx-root .sx-panel #fs-account-settings :is(.fs-aa-settings,.fs-aa-war-policy) form>button[type=submit] {
+ grid-column:1/-1;width:100%;max-width:100%;
+}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-receipt-actions {
+ display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px;
+}
+#factionstaxx-root .sx-panel #fs-account-settings .fs-aa-receipt-actions>button {
+ width:100%;min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere;
+}
+#factionstaxx-root .sx-panel #fs-account-settings :is(.fs-aa-settings,.fs-aa-war-policy,.fs-aa-settings-entry,.fs-aa-receipt-actions)[hidden],
+#factionstaxx-root .sx-panel #fs-account-settings :is(.fs-aa-settings,.fs-aa-war-policy,.fs-aa-settings-entry,.fs-aa-receipt-actions) [hidden] {display:none!important}

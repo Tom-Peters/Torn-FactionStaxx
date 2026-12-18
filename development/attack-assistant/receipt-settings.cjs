@@ -39,13 +39,13 @@ function createReceiptSettingsShell({host,make,readScope,readWithdrawalScope,req
    make('h3','Attack Assistant receipt privacy',root);
    make('p','Optional sharing of verified attack receipts with CoreStaxx. Withdrawal disables sharing and deletes stored receipts. No attack receipts are collected by this release.',root,'sx-caption');
    p.status=make('p','',root,'sx-caption');p.status.setAttribute('role','status');
-   const actions=make('div',null,root,'sx-tabs');
-   const makeButton=(label,call)=>{const b=make('button',label,actions);b.type='button';b.addEventListener('click',async event=>{if(event.isTrusted!==true||b.disabled||b.hidden||!current(p))return;try{await call();}finally{if(view===p)paint(p);}});return b;};
+   const actions=make('div',null,root,'sx-tabs fs-aa-receipt-actions');
+   const makeButton=(label,call)=>{const b=make('button',label,actions);b.type='button';b.setAttribute('data-fs-ui','button');b.addEventListener('click',async event=>{if(event.isTrusted!==true||b.disabled||b.hidden||!current(p))return;try{await call();}finally{if(view===p)paint(p);}});return b;};
    const journal=createIntentJournal({storage,readScope:()=>admitted(p)});
    p.client=createReceiptConsentClient({readScope:()=>admitted(p),readWithdrawalScope:()=>current(p),readChoice,writeChoice,eraseJournal:journal.erase,request,requestWithdrawal:request,onChange:()=>{if(view===p)paint(p);}});
    p.load=makeButton('Load receipt consent',()=>p.client.load());
    p.enable=makeButton('Enable receipt sharing',()=>{const a=admitted(p),c=p.client.snapshot();if(a?.activityConsent!==true||!c.record||c.busy||c.withdrawalPending)return;return p.client.enable({confirmed:true,expectedRevision:c.record.revision});});
-   p.withdraw=makeButton('Withdraw and erase receipts',async()=>{if(p.withdrawing)return;p.withdrawing=true;paint(p);try{await p.client.withdraw();}finally{p.withdrawing=false;}});
+   p.withdraw=makeButton('Withdraw and erase receipts',async()=>{if(p.withdrawing)return;p.withdrawing=true;paint(p);try{await p.client.withdraw();}finally{p.withdrawing=false;}});p.withdraw.setAttribute('data-fs-tone','danger');
    paint(p);
   }catch{drop();}
  }

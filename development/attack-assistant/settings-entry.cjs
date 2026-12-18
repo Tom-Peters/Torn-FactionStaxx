@@ -109,8 +109,8 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
   const root=document.createElement('section');root.className='fs-aa-settings-entry';root.dataset.fsSettingsGroup='combat';
   const heading=document.createElement('h3');heading.textContent='Attack Assistant preferences';
   const status=document.createElement('p');status.setAttribute('role','status');
-  const load=document.createElement('button');load.type='button';load.textContent='Load / reload preferences';
-  const diagnostics=document.createElement('details');diagnostics.className='fs-aa-diagnostics';
+  const load=document.createElement('button');load.type='button';load.setAttribute('data-fs-ui','button');load.textContent='Load / reload preferences';
+  const diagnostics=document.createElement('details');diagnostics.className='fs-aa-diagnostics';diagnostics.setAttribute('data-fs-ui','disclosure');
   const summary=document.createElement('summary');summary.textContent='Connection and data status';
   const list=document.createElement('dl');diagnostics.append(summary,list);
   const diagnosticNodes=attackDiagnosticRows(c,null,null).map(r=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=r.label;dd.textContent=r.value;list.append(dt,dd);return dd;});

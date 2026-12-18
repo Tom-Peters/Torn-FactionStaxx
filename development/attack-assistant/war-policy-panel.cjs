@@ -85,12 +85,13 @@ function mountWarPolicyPanel({document,host,session}={}){
  add(root,'p','Controls outside-ranked-war hits for this war. Current attack orders and target eligibility still apply.');
  const status=add(root,'p');status.setAttribute('role','status');
  const effective=add(root,'p');
- const reload=add(root,'button','Load / refresh policy');reload.type='button';
+ const reload=add(root,'button','Load / refresh policy');reload.type='button';reload.setAttribute('data-fs-ui','button');
  const form=add(root,'form'),modeWrap=add(form,'label','Policy'),mode=add(modeWrap,'select');
+ modeWrap.className='fs-aa-field';mode.setAttribute('data-fs-ui','field');
  for(const [v,t] of [['','Choose policy'],['never','Never permit'],['always','Permit during war'],['below','Only to protect the chain']]){const o=add(mode,'option',t);o.value=v;}
- const threshold=add(form,'label','Remaining chain time (seconds)'),seconds=add(threshold,'input');seconds.type='number';seconds.min='1';seconds.max='300';seconds.step='1';
- const confirmWrap=add(form,'label'),confirm=add(confirmWrap,'input');confirm.type='checkbox';add(confirmWrap,'span',' Confirm change for this ranked war');
- const save=add(form,'button','Save policy');save.type='submit';
+ const threshold=add(form,'label','Remaining chain time (seconds)'),seconds=add(threshold,'input');seconds.type='number';seconds.min='1';seconds.max='300';seconds.step='1';threshold.className='fs-aa-field';seconds.setAttribute('data-fs-ui','field');
+ const confirmWrap=add(form,'label'),confirm=add(confirmWrap,'input');confirm.type='checkbox';confirmWrap.className='fs-aa-toggle';add(confirmWrap,'span',' Confirm change for this ranked war');
+ const save=add(form,'button','Save policy');save.type='submit';save.setAttribute('data-fs-ui','button');save.setAttribute('data-fs-tone','primary');
  let key=null,disposed=false,busy=false;
  const messages={IDLE:'Load current policy.',LOADING:'Loading policy…',SAVING:'Saving policy…',READY:'Policy loaded.',SAVED:'Policy saved.',CONFLICT:'Policy changed elsewhere. Review latest policy.',UNCHANGED:'No changes.',INVALID:'Check the selected policy.',STALE:'Policy expired. Refresh before editing.',ACCESS_REQUIRED:'Permission required.',UNAVAILABLE:'Policy unavailable.',FAILED:'Could not verify policy.'};
  function update(){
