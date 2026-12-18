@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.7.215
+// @version      0.7.216
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -19,7 +19,7 @@
 // ==/UserScript==
 (function(){
 'use strict';
-const fsVersion='0.7.215';
+const fsVersion='0.7.216';
 // BEGIN MODULAR WAR SHARED PREPARATION STATE
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 // END MODULAR WAR SHARED PREPARATION STATE
@@ -8031,6 +8031,32 @@ function fsAttackSettingsAuthority(){
   return s;
  }catch{return null;}
 }
+// Explicit, read-only support check. Never logs credentials or grants runtime admission.
+function fsAttackSupportScope(){
+ try{
+  const s=fsAttackReadAccountAuthority(),id=s.identity?.id,t=s.session;
+  if(panel.hidden||identityBox.hidden||identityBox.dataset.fsSettingsCategory!=='advanced'||identityWarning||recognizing||s.foreground!==true||!s.connectionConsent||s.identity?.member!==true||!validId(id)||s.verified?.id!==id||t?.id!==id||!/^[a-f0-9]{64}$/.test(t?.token||'')||!(t.expires>Date.now())||!Number.isSafeInteger(s.connectionEpoch)||!Array.isArray(s.verified?.permissions))return null;
+  return {id,session:t,verified:s.verified,epoch:s.connectionEpoch,page:s.pageToken,signature:accessSignature(s.verified)};
+ }catch{return null;}
+}
+async function fsAttackCheckSupport(){
+ const a=fsAttackSupportScope();
+ if(!a)return 'Account access unavailable. Check account, then retry.';
+ const current=()=>{const b=fsAttackSupportScope();return !!b&&['id','session','verified','epoch','page','signature'].every(k=>a[k]===b[k]);};
+ const required=['personal','status_bar','war'].every(k=>a.verified.permissions.includes(k));
+ const original=fsAttackGrantMatches(a.verified.attackAssistantPilot,a.id)?'present':a.verified.attackAssistantPilotHint===1?'hint only':'absent';
+ if(!required)return 'Combat permissions missing. Local pilot: '+original+'.';
+ try{
+  const me=await v3Request('me','GET',a.session.token,null,current);
+  if(!current())return 'Access changed. Reopen diagnostics and retry.';
+  if(me?.id!==a.id||accessSignature(me)!==a.signature)return 'Account access changed. Check account, then retry.';
+  if(!fsAttackGrantMatches(me.attackAssistantPilot,a.id))return 'Server pilot: not assigned. Local pilot: '+original+'.';
+  // A fresh exact grant may restore the settings advertisement after renewal.
+  // The separate opt-ins and Verify pilot access step are still mandatory.
+  verified={...a.verified,attackAssistantPilot:me.attackAssistantPilot};
+  return 'Server pilot: confirmed. Local pilot: '+original+'. Return to Combat & FFScouter.';
+ }catch{return current()?'Server pilot: check failed. Local pilot: '+original+'.':'Access changed. Reopen diagnostics and retry.';}
+}
 function fsAttackAdvertisedSettings(){
  const s=fsAttackSettingsAuthority(),id=s?.identity.id;
  return s&&fsAttackGrantMatches(s.verified.attackAssistantPilot,id)?{actorId:id,auth:s.session.token,connectionEpoch:s.connectionEpoch}:null;
@@ -8144,6 +8170,13 @@ async function fsCacheManagerPaint(){
 const fsCacheControls=make('div',null,fsCacheSettings,'sx-tabs');
 button('Refresh cache status',fsCacheControls,()=>void fsCacheManagerPaint());
 button('Clear display cache',fsCacheControls,()=>{fsClearWarDisplay();clearPageCache();void fsCacheStorage.flush().then(fsCacheManagerPaint);},'fs-settings-caution');
+
+const fsAccessDiagnostic=make('p','',fsCacheSettings,'sx-caption');fsAccessDiagnostic.setAttribute('role','status');
+const fsAccessDiagnosticButton=button('Check feature access',fsCacheControls,async()=>{
+ if(fsAccessDiagnosticButton.disabled)return;
+ fsAccessDiagnosticButton.disabled=true;fsAccessDiagnostic.textContent='Checking verified feature access...';
+ try{fsAccessDiagnostic.textContent=await fsAttackCheckSupport();}finally{fsAccessDiagnosticButton.disabled=false;}
+});
 // END SETTINGS CACHE MANAGER
 // BEGIN SETTINGS OC CPR
 const fsCPRSettings=make('section',null,identityBox,'fs-settings-section');
