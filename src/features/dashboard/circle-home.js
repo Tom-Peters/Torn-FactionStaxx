@@ -5,6 +5,11 @@ function renderCircleHome(parent,data,me,auth,live){
  make('p','Current faction phase',phaseMain,'sx-caption');
  const status=make('strong',phaseName(me.war?.phase),phaseMain,'sx-number');status.style.color=phaseColor(me.war?.phase);
  make('div',phaseCountdown(me.war?.next)||'No scheduled change verified',phase,'sx-caption');
+ if(fsWatchlistAllowed(me)&&fsWatchlistAllowed(verified)){
+  const watch=fsDetailPanel(parent,'Faction watchlist','sx-card');fsDecorateDisclosure(watch,'shield');
+  const workspace=make('div',null,watch);
+  watch.ontoggle=()=>{workspace.replaceChildren();if(watch.open&&live())renderFactionWatchlist(workspace,auth,()=>live()&&watch.open)};
+ }
  make('h3','Faction at a glance',parent,'fs-home-heading');
  const overview=make('div',null,parent,'fs-responsive-chart-pair fs-circle-home-overview');const grid=make('div',null,overview,'fs-overview-grid');
  const rows=circleEvidenceRows(members,now);
