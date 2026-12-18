@@ -10,7 +10,7 @@ function fixture(enabled){
  const window=new EventTarget(),document=new EventTarget(),localStorage={},registered=[];
  const add=window.addEventListener.bind(window);window.addEventListener=(type,fn)=>{registered.push(type);add(type,fn);};
  const token='a'.repeat(64),timers=new Map(),requests=[];
- const env={URL,AbortController,Date:{now:()=>now},performance:{now:()=>now},identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar']},session:{id:123,token,expires:200000},connectionEpoch:1,consentFor:()=>consent,window,document,localStorage,V3:'https://fixture.invalid/',warWorkspaceActive:()=>false,
+ const env={fsDeveloperBegin:()=>null,fsDeveloperComplete(){},fsDeveloperFail(){},fsDeveloperSync(){},fsDeveloperTransition(){},URL,AbortController,Date:{now:()=>now},performance:{now:()=>now},identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar']},session:{id:123,token,expires:200000},connectionEpoch:1,consentFor:()=>consent,window,document,localStorage,V3:'https://fixture.invalid/',warWorkspaceActive:()=>false,
   setTimeout:(fn,delay)=>{timers.set(++seq,{fn,delay});return seq;},clearTimeout:id=>timers.delete(id),
   fsDashboardReadScope:()=>'',fsWorkerReadKey:r=>r,fsDashboardReadTTL:()=>0,dashboardReads:new Map(),inFlightReads:new Map(),featureCacheRevision:0,
   clearPageCache:()=>{},workerHttp:(url,method,headers)=>{calls++;requests.push({url,method,headers});return reply();}

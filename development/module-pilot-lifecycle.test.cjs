@@ -5,7 +5,7 @@ const {prepareTrainingRenewal}=require('./training-renewal-candidate.cjs');
 const {readReadableBundle}=require('./readable-bundle.cjs');
 const source=fs.readFileSync(path.resolve(__dirname,'../src/features/settings/module-pilot-lifecycle.js'),'utf8');
 function fixture(enabled){
- const calls=[],env={Date,window:{},document:{},statusBarAnchor:()=>null,fsReadSharedGymSummary:()=>null,fsSubscribeSharedGymSummary:()=>()=>{},fsCreateTrainingContextRegistration:()=>({adapters:[],readPlan:()=>({mounts:[],services:[]})}),fsCreateVerifiedIntegrationSession:()=>({refresh:async()=>({status:'APPLIED'})}),validId:id=>Number.isSafeInteger(id)&&id>0,identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar']},session:{id:123,token:'a'.repeat(64),expires:Date.now()+60000},connectionEpoch:1,consentFor:()=>true,
+ const calls=[],env={fsDeveloperBegin:()=>null,fsDeveloperComplete(){},fsDeveloperFail(){},fsDeveloperSync(){},fsDeveloperTransition(){},Date,window:{},document:{},statusBarAnchor:()=>null,fsReadSharedGymSummary:()=>null,fsSubscribeSharedGymSummary:()=>()=>{},fsCreateTrainingContextRegistration:()=>({adapters:[],readPlan:()=>({mounts:[],services:[]})}),fsCreateVerifiedIntegrationSession:()=>({refresh:async()=>({status:'APPLIED'})}),validId:id=>Number.isSafeInteger(id)&&id>0,identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar']},session:{id:123,token:'a'.repeat(64),expires:Date.now()+60000},connectionEpoch:1,consentFor:()=>true,
   identityBox:{hidden:false,dataset:{fsSettingsCategory:'appearance'}},fsDisplaySettings:{},paintStatusBar:()=>calls.push('paint'),v3Request:()=>{throw Error('Unexpected network')},
   make:()=>({remove:()=>calls.push('remove')}),
   fsDsSwitch:(root,options)=>({checked:options.checked}),
@@ -71,7 +71,7 @@ function integratedFixture(coordinated=false,renewal=false){
  let record={userId:'123',version:1,revision:0,values:{'training.gym-summary':true}},hold=null;
  let grant={id:123,permissions:['personal','status_bar'],modulePreferencePilot:{version:1,enabled:true,modules:['training.gym-summary']}},meFailure=null;const meCalls=[];
  let clock=now,loginHint=true,savedSession=null,loginCalls=0;
- const env={Date,URL,AbortController,performance:{now:()=>Date.now()},setTimeout:(fn,delay)=>{expiryTimers.set(++timerId,{fn,delay});return timerId;},clearTimeout:id=>expiryTimers.delete(id),window:win,document:doc,validId:id=>Number.isSafeInteger(id)&&id>0,
+ const env={fsDeveloperBegin:()=>null,fsDeveloperComplete(){},fsDeveloperFail(){},fsDeveloperSync(){},fsDeveloperTransition(){},Date,URL,AbortController,performance:{now:()=>Date.now()},setTimeout:(fn,delay)=>{expiryTimers.set(++timerId,{fn,delay});return timerId;},clearTimeout:id=>expiryTimers.delete(id),window:win,document:doc,validId:id=>Number.isSafeInteger(id)&&id>0,
   identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar'],war:{phase:'training'}},
   session:{id:123,token:'a'.repeat(64),expires:now+60000},connectionEpoch:1,consentFor:()=>true,
   identityBox:{hidden:false,dataset:{fsSettingsCategory:'appearance'}},fsDisplaySettings:display,
