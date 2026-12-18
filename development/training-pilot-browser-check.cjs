@@ -18,8 +18,8 @@ async function run(browser,{pilot,bridge,width,script=source}){
    const perms=['personal','status_bar'];
    const me={id,name:'Fixture Member',groups:['member'],permissions:perms,war:{phase:'training',warId:null},collectionEnabled:false,competitionsEnabled:false};
    const grant={version:1,enabled:true,modules:['training.gym-summary']};
-   const calls=[];let revoked=false,revision=0,pref=true;
-   window.fsPilotFixture={calls,revoke:()=>{revoked=true;}};
+   const calls=[],unexpectedWorkerOrigins=[];let revoked=false,revision=0,pref=true;
+   window.fsPilotFixture={calls,unexpectedWorkerOrigins,revoke:()=>{revoked=true;}};
    localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
    for(const key of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+key+'-consent-'+id,'0');
    sessionStorage.setItem('factionstaxx-active-gym-v1:'+id,JSON.stringify({owner:id,at:Date.now(),cost:10,name:'Fixture gym'}));
@@ -31,7 +31,7 @@ async function run(browser,{pilot,bridge,width,script=source}){
      const data=u.pathname.endsWith('/basic')?{profile:{id,name:'Fixture Member'}}:u.pathname.endsWith('/faction')?{faction:{id:57819,position:'Member'}}:{energy:{current:100,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
      return {status:200,responseText:JSON.stringify(data)};
     }
-    if(u.hostname!=='warstaxx-shared-orders.tom-peters.workers.dev')return {status:503,responseText:'{"error":"offline fixture"}'};
+    if(u.origin!=='https://corestaxx.tom-peters.workers.dev'){if(u.pathname.startsWith('/v3/faction/'))unexpectedWorkerOrigins.push(u.origin);return {status:503,responseText:'{"error":"offline fixture"}'};}
     calls.push({route,method});
     let data,status=200;
     if(route==='session'&&method==='PUT'){if(headers.Authorization!=='ApiKey '+key)throw Error('Invalid fixture login');data={...me,token,expires:Date.now()+1200000,...(pilot?{modulePreferencePilotHint:1}:{})};}
@@ -81,9 +81,9 @@ async function run(browser,{pilot,bridge,width,script=source}){
    assert.equal(await opt.count(),0);assert.equal(await page.getByRole('button',{name:'Check Training module availability'}).count(),0);
    assert.equal(await readCount(),0);
   }
-  assert.equal(await page.locator('#native-train').textContent(),'Native Train');assert.deepEqual(escaped,[]);assert.deepEqual(errors,[]);
+  assert.equal(await page.locator('#native-train').textContent(),'Native Train');assert.deepEqual(escaped,[]);assert.deepEqual(await page.evaluate(()=>window.fsPilotFixture.unexpectedWorkerOrigins),[]);assert.deepEqual(errors,[]);
   console.log('PASS '+bridge+' '+width+'px '+(pilot?'pilot':'ordinary')+' actual userscript');return await meCount();
- }catch(e){console.log('fixture requests',await page.evaluate(()=>window.fsPilotFixture?.calls).catch(()=>null),'errors',errors,'escaped',escaped);console.log((await page.locator('body').innerText().catch(()=>'' )).slice(0,2500));throw e;}finally{await context.close();}
+ }catch(e){console.log('fixture requests',await page.evaluate(()=>window.fsPilotFixture?.calls).catch(()=>null),'unexpected worker origins',await page.evaluate(()=>window.fsPilotFixture?.unexpectedWorkerOrigins).catch(()=>null),'errors',errors,'escaped',escaped);console.log((await page.locator('body').innerText().catch(()=>'' )).slice(0,2500));throw e;}finally{await context.close();}
 }
 (async()=>{const browser=await chromium.launch({headless:true,...(process.env.FS_CHROMIUM_EXECUTABLE?{executablePath:process.env.FS_CHROMIUM_EXECUTABLE}:{})});
  try{await run(browser,{pilot:true,bridge:'gm',width:1280});await run(browser,{pilot:true,bridge:'pda',width:390});const ordinary=await run(browser,{pilot:false,bridge:'gm',width:390}),original=await run(browser,{pilot:false,bridge:'gm',width:390,script:baseline});assert.equal(ordinary,original,'Ordinary account must not gain /me reads compared with public baseline');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
