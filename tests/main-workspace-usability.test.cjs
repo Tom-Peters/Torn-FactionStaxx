@@ -17,11 +17,13 @@ test('main directory groups every existing route once and filters permissions',(
 });
 test('home puts actionable briefing and shortcuts ahead of the calendar and shares directory vocabulary',()=>{
  const home=between('function fsUiDrawHome(){','// END DASHBOARD HOME RENDERER');
- assert(home.indexOf('Faction briefing')<home.indexOf('Quick tools'));
- assert(home.indexOf('Quick tools')<home.indexOf('renderPersonalTornCalendar('));
+ assert(home.indexOf('Faction briefing')<home.indexOf('fsHubPaintHomeTools(shortcuts)'));
+ assert(home.indexOf('fsHubPaintHomeTools(shortcuts)')<home.indexOf('renderPersonalTornCalendar('));
  assert(home.indexOf('renderPersonalTornCalendar(')<home.indexOf('Open in Torn'));
- assert(home.includes('button(labels[key]||fsUiLabels[key],grid'));
- assert(home.includes('if(fsUiAllowed(key))void fsUiGo({key})'));
+ const shortcuts=between('function fsHubPaintHomeTools(host){','// END DASHBOARD HOME RENDERER');
+ assert(shortcuts.includes("draw('Quick tools',routes.quick)"));
+ assert(shortcuts.includes('button(labels[key]||fsUiLabels[key],grid'));
+ assert(shortcuts.includes("if(fsUiValid()&&fsUiRoute?.key==='@home'&&fsUiAllowed(key))void fsUiGo({key})"));
 });
 test('Settings omits irrelevant related shortcuts without removing permitted routes elsewhere',()=>{
  const source=between('function fsUiDrawRelatedStrip(','function fsUiShowRelated(');
