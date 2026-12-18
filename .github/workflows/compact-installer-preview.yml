@@ -15,6 +15,7 @@ on:
       - 'development/ui-workspace-bundle.cjs'
       - 'development/compact-installer/**'
       - 'development/ui-polish-browser-check.cjs'
+      - 'development/status-bar-layout-preview.cjs'
       - '.github/workflows/compact-installer-preview.yml'
   workflow_dispatch:
 permissions:
@@ -72,6 +73,18 @@ jobs:
           test ! -e FactionStaxx.user.js
           cmp -- "$original" "$RUNNER_TEMP/FactionStaxx.preview.user.js"
           cmp -- development/FactionStaxx.readable.user.js "$RUNNER_TEMP/FactionStaxx.readable.user.js"
+      - name: Check responsive status bar including festive and hidden states
+        env:
+          STATUS_PREVIEW_DIR: ${{ runner.temp }}/status-preview
+        run: node development/status-bar-layout-preview.cjs
+      - name: Upload status bar screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: status-bar-layout-${{ github.run_id }}
+          path: ${{ runner.temp }}/status-preview/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Package validated manual test artifact
         shell: bash
         run: |
