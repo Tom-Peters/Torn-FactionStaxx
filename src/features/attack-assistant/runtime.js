@@ -508,9 +508,9 @@ return {buildAttackPlan};
  const part9=(()=>{
 'use strict';
 // Disconnected native DOM renderer; emits explicit intents only.
-function mountAttackBar({document,host,onAction}={}){
+function mountAttackBar({document,host,onAction,commandStrip=false}={}){
  if(!document?.createElement||!host?.append||typeof onAction!=='function')throw TypeError('Attack bar requires a host and action dispatcher');
- const root=document.createElement('div');root.className='fs-aa-bar';root.setAttribute('role','group');root.setAttribute('aria-label','Attack Assistant');
+ const root=document.createElement('div');root.className=commandStrip===true?'fs-aa-bar fs-aa-compact':'fs-aa-bar';root.setAttribute('role','group');root.setAttribute('aria-label','Attack Assistant');
  const group=document.createElement('div');group.className='fs-aa-group';root.append(group);
  const menu=document.createElement('div');menu.className='fs-aa-menu';menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label','Attack Assistant options');root.append(menu);
  const paths={swords:'M3 3l14 14 M3 3v5l5-5 M21 3L7 17 M21 3v5l-5-5 M14 14l6 6 M4 20l6-6 M16 20l4-4 M4 16l4 4',hospital:'M12 4v16 M4 12h16',link:'M10 13l4-4 M8 16l-2 2a4 4 0 01-6-6l5-5a4 4 0 016 0 M16 8l2-2a4 4 0 016 6l-5 5a4 4 0 01-6 0',orders:'M5 4h14v17H5z M9 8h6 M9 12h6 M9 16h6',down:'M5 9l7 7 7-7'};
@@ -518,8 +518,8 @@ function mountAttackBar({document,host,onAction}={}){
  function icon(parent,key){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');svg.setAttribute('class','fs-aa-icon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',paths[key]||paths.swords);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);parent.replaceChildren(svg);}
  function button(parent,cls,label){const n=node('button',cls,parent);n.type='button';n.setAttribute('aria-label',label);return n;}
  const next=button(group,'fs-aa-next','Next opponent'),nextIcon=node('span','fs-aa-icon-wrap',next),nextText=node('span','fs-aa-text',next),name=node('span','fs-aa-name',nextText),label=node('span','fs-aa-label',nextText),meta=node('span','fs-aa-meta',nextText),order=node('span','fs-aa-order',next);
- const save=button(group,'fs-aa-save','Chain Save: outside ranked war hit');icon(save,'link');const saveText=node('span','fs-aa-save-label',save);saveText.textContent='Save';
- const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');
+ const save=button(group,'fs-aa-save','Chain Save: outside ranked war hit');icon(save,'link');const saveText=node('span','fs-aa-save-label',save);saveText.textContent=commandStrip===true?'Save Chain':'Save';
+ const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');const dropMode=commandStrip===true?node('span','fs-aa-current-mode',drop):null;
  const menuNext=button(menu,'fs-aa-menu-action','Next opponent');menuNext.textContent='Next opponent';
  const menuSave=button(menu,'fs-aa-menu-action','Chain Save: outside ranked war hit');menuSave.textContent='Chain Save';
  const menuSkip=button(menu,'fs-aa-menu-action','Skip next opponent');menuSkip.textContent='Skip next opponent';
@@ -562,7 +562,7 @@ function mountAttackBar({document,host,onAction}={}){
   root.hidden=!positive(actorId)||p?.visible!==true||l?.placement==='hidden';
   if(root.hidden||previous!==actorId)close(false);
   if(root.hidden)return;
-  const split=l?.placement==='split';next.hidden=!split;save.hidden=!split||l?.inlineSave!==true||cs?.visible!==true;
+  const split=l?.placement==='split';next.hidden=!split;save.hidden=!split||(commandStrip!==true&&(l?.inlineSave!==true||cs?.visible!==true));
   const validNext=positive(view?.targetId)&&view?.canOpen===true&&p.canOpen===true;
   const validSave=cs?.visible===true&&positive(cs.targetId)&&cs.canOpen===true;
   next.disabled=menuNext.disabled=!validNext;save.disabled=menuSave.disabled=!validSave;
@@ -574,11 +574,12 @@ function mountAttackBar({document,host,onAction}={}){
   const state=view?.state;
   const text=state==='fighting'?'Fighting':state==='hold'?'Hold':state==='checking'?'Checking':n>0?(tone==='retaliation'?'Retal ':'Next ')+n:'No target';
   const safeName=typeof p.name==='string'?p.name:'';
-  name.hidden=!(l?.showName===true&&p.showName===true&&safeName);name.textContent=name.hidden?'':safeName;
-  label.textContent=text;meta.textContent=Number.isFinite(p.ff)?'FF '+p.ff.toFixed(2):'FF --';
+  name.hidden=commandStrip===true||!(l?.showName===true&&p.showName===true&&safeName);name.textContent=name.hidden?'':safeName;
+  label.textContent=commandStrip===true?'Attack Next':text;meta.textContent=Number.isFinite(p.ff)?'FF '+p.ff.toFixed(2):commandStrip===true?text:'FF --';
+  if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const accessible=[text,p.accessibleName,meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,view?.reason].filter(Boolean).join(', ');
   next.setAttribute('aria-label',accessible);next.title=accessible;
-  const saveLabel=['Chain Save: outside ranked war hit',Number.isFinite(cs?.ff)?'FF '+cs.ff.toFixed(2):null,cs?.urgent?'Chain time low':null,cs?.reason].filter(Boolean).join(', ');
+  const saveLabel=['Chain Save: outside ranked war hit',Number.isFinite(cs?.ff)?'FF '+cs.ff.toFixed(2):null,cs?.urgent?'Chain time low':null,cs?.reason||((commandStrip===true&&cs?.visible!==true)?'Available during an eligible ranked-war chain':null)].filter(Boolean).join(', ');
   save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=Number.isFinite(cs?.ff)?'Chain Save \u00b7 FF '+cs.ff.toFixed(2):'Chain Save';
   menuNext.textContent=text+' \u00b7 '+meta.textContent;
   menuNext.setAttribute('aria-label',accessible);

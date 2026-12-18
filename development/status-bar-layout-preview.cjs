@@ -18,41 +18,52 @@ const markup='<div id="factionstaxx-status-host" class="staxx-v2 fs-active-war">
       await p.addStyleTag({content:`
 #factionstaxx-status-host .fs-aa-preview{margin:0 6px 6px;padding:0;border-top:1px solid #45404f;padding-top:5px;min-width:0}
 #factionstaxx-status-host .fs-aa-preview [hidden]{display:none!important}
-#factionstaxx-status-host .fs-aa-preview .fs-aa-group{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 40px;gap:4px}
-#factionstaxx-status-host .fs-aa-preview button{min-width:0;min-height:38px;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid #51485e;border-radius:7px;background:#24232b;color:#eee9fa;font-weight:700;font-size:11px;padding:4px 6px;box-sizing:border-box}
+#factionstaxx-status-host .fs-aa-preview .fs-aa-group{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(60px,.65fr);gap:4px}
+#factionstaxx-status-host .fs-aa-preview button{min-width:0;min-height:30px;display:flex;align-items:center;justify-content:center;gap:4px;border:1px solid #51485e;border-radius:7px;background:#24232b;color:#eee9fa;font-weight:700;font-size:11px;padding:2px 4px;box-sizing:border-box}
 #factionstaxx-status-host .fs-aa-preview .fs-aa-next{background:#302445;border-color:#9673d3;color:#eee3ff;justify-content:flex-start}
 #factionstaxx-status-host .fs-aa-preview .fs-aa-save{background:#352925;border-color:#c59657;color:#ffe1a6}
 #factionstaxx-status-host .fs-aa-preview .fs-aa-save[data-tone=red]{background:#42252e;border-color:#d38291;color:#ffc7d1}
 #factionstaxx-status-host .fs-aa-preview button:disabled{opacity:.46;cursor:not-allowed}
-#factionstaxx-status-host .fs-aa-preview .fs-aa-icon{width:15px;height:15px;flex:none}
-#factionstaxx-status-host .fs-aa-preview .fs-aa-text{display:flex;flex-direction:column;align-items:flex-start;min-width:0;gap:2px}
+#factionstaxx-status-host .fs-aa-preview .fs-aa-icon{width:12px;height:12px;flex:none}
+#factionstaxx-status-host .fs-aa-preview .fs-aa-text{display:flex;flex-direction:column;align-items:flex-start;min-width:0;gap:0}
 #factionstaxx-status-host .fs-aa-preview .fs-aa-name{font-size:10px;color:#c5b9df;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-#factionstaxx-status-host .fs-aa-preview .fs-aa-label{font-size:12px;white-space:nowrap}
-#factionstaxx-status-host .fs-aa-preview .fs-aa-meta{font-size:10px;color:#c5b9df}
+#factionstaxx-status-host .fs-aa-preview .fs-aa-label{font-size:11px;white-space:nowrap}
+#factionstaxx-status-host .fs-aa-preview .fs-aa-meta{font-size:9px;line-height:1;color:#c5b9df}
+#factionstaxx-status-host .fs-aa-preview .fs-aa-current-mode{font-size:10px;white-space:nowrap}
 #factionstaxx-status-host .fs-aa-preview .fs-aa-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:4px}
 #factionstaxx-status-host .fs-aa-preview .fs-aa-menu-heading,#factionstaxx-status-host .fs-aa-preview .fs-aa-menu-note{grid-column:1/-1;padding:3px;font-size:10px;color:#c3bdce}
-@media(max-width:480px){#factionstaxx-status-host .fs-aa-preview button{min-height:40px}#factionstaxx-status-host .fs-aa-preview .fs-aa-name{display:none!important}}
+@media(max-width:480px){#factionstaxx-status-host .fs-aa-preview button{min-height:34px}#factionstaxx-status-host .fs-aa-preview .fs-aa-name{display:none!important}}
 `});
       await status.evaluate((n,js)=>{
         const slot=document.createElement('div');slot.className='fs-aa-preview';n.append(slot);
         const mount=Function('return ('+js+')')();const intents=[];
-        const renderer=mount({document,host:slot,onAction:a=>intents.push(a)});
-        const model={actorId:123,view:{state:'ready',canOpen:true,canSkip:true,targetId:456,queueMode:'war'},chainSave:{visible:true,canOpen:true,targetId:789,tone:'red',urgent:true,ff:1.02},layout:{placement:'split',inlineSave:true,showName:true},presentation:{visible:true,canOpen:true,count:3,tone:'war',name:'Example opponent',showName:true,ff:1.1,dropdown:{modes:[{id:'war',preferred:true,active:true},{id:'chain'}]}}};
+        const renderer=mount({document,host:slot,onAction:a=>intents.push(a),commandStrip:true});
+        const model={actorId:123,view:{state:'ready',canOpen:true,canSkip:true,targetId:456,queueMode:'war'},chainSave:{visible:true,canOpen:true,targetId:789,tone:'red',urgent:true,ff:1.02},layout:{placement:'split',inlineSave:true,showName:true},presentation:{visible:true,canOpen:true,count:3,tone:'war',name:'Example opponent',showName:true,ff:1.1,dropdown:{modes:[{id:'war',preferred:true,active:true},{id:'chain'},{id:'mug'},{id:'overseas'},{id:'retaliation'},{id:'manual'}]}}};
         renderer.render(model);
-        // Preview wording only; the installed renderer and gate are not changed.
-        renderer.root.querySelector('.fs-aa-label').textContent='Attack Next';
-        renderer.root.querySelector('.fs-aa-save-label').textContent='Save Chain';
         window.__commandPreview={renderer,model,intents,slot};
       },source.slice(from,to));
       const next=status.locator('.fs-aa-next'),save=status.locator('.fs-aa-save');
-      assert(await next.isVisible()&&await save.isVisible());
+      assert(await next.isVisible()&&await save.isVisible());assert.equal(await next.locator('.fs-aa-label').textContent(),'Attack Next');assert.equal(await save.locator('.fs-aa-save-label').textContent(),'Save Chain');assert.equal(await status.locator('.fs-aa-current-mode').textContent(),'War');assert(await next.evaluate(n=>n.getBoundingClientRect().height<=36));
       assert(await status.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
       await status.screenshot({path:out+'/command-row-war-'+width+'.png'});
       await next.click();await save.click();
       assert.deepEqual(await p.evaluate(()=>window.__commandPreview.intents.map(a=>[a.kind,a.source,a.targetId])),[['open','next',456],['open','chain-save',789]]);
       await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render({...x.model,chainSave:{...x.model.chainSave,canOpen:false}});});
-      assert(await save.isDisabled());await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render(null);});
-      assert.equal(await status.locator('.fs-aa-bar').isVisible(),false);
-      await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.destroy();x.slot.remove();delete window.__commandPreview;});
+      assert(await save.isDisabled());
     }
-await status.evaluate(n=>{n.classList.remove('fs-active-war');n.querySelector('.fs-war-comp-rank').hidden=true;n.querySelector('.fs-top-data').classList.remove('fs-war-bar');n.querySelectorAll('.fs-war-only-cell').forEach(x=>x.hidden=true);n.querySelectorAll('.fs-normal-only,.fs-training-jump').forEach(x=>x.hidden=false);n.querySelectorAll('.fs-travel-jump,.fs-medical-jump,.fs-war-jump,.fs-combat-controls button[aria-pressed=true]').forEach(x=>x.hidden=true);n.querySelector('.fs-top-phase').textContent='Training';n.querySelector('.fs-top-plan').textContent='Next: Gym';});a=await measure();console.log(width,'normal',a);assert(a.scroll<=a.width+1);assert(a.hidden);assert.equal(a.barDisplay,'flex');assert.equal(await status.locator('.fs-combat-controls button:visible').count(),5);assert.deepEqual(await status.locator('.fs-combat-controls button:visible').allTextContents(),['FFS','Faction drugs','Fly','Gym','Crimes']);await status.screenshot({path:out+'/normal-'+width+'.png'});await status.evaluate(n=>{n.setAttribute('data-ct-festive','');n.setAttribute('data-ct-snow','');});assert.notEqual(await status.locator('.sx-bar').evaluate(n=>getComputedStyle(n).backgroundImage),'none');await status.screenshot({path:out+'/festive-'+width+'.png'});await status.evaluate(n=>n.hidden=true);assert.equal(await status.isVisible(),false);await p.close();}}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})
+await status.evaluate(n=>{n.classList.remove('fs-active-war');n.querySelector('.fs-war-comp-rank').hidden=true;n.querySelector('.fs-top-data').classList.remove('fs-war-bar');n.querySelectorAll('.fs-war-only-cell').forEach(x=>x.hidden=true);n.querySelectorAll('.fs-normal-only,.fs-training-jump').forEach(x=>x.hidden=false);n.querySelectorAll('.fs-travel-jump,.fs-medical-jump,.fs-war-jump,.fs-combat-controls button[aria-pressed=true]').forEach(x=>x.hidden=true);n.querySelector('.fs-top-phase').textContent='Training';n.querySelector('.fs-top-plan').textContent='Next: Gym';});a=await measure();console.log(width,'normal',a);assert(a.scroll<=a.width+1);assert(a.hidden);assert.equal(a.barDisplay,'flex');assert.equal(await status.locator('.fs-combat-controls button:visible').count(),5);assert.deepEqual(await status.locator('.fs-combat-controls button:visible').allTextContents(),['FFS','Faction drugs','Fly','Gym','Crimes']);if(process.env.FS_COMMAND_ROW_PREVIEW==='1'){
+ await p.evaluate(()=>{const x=window.__commandPreview;x.mug={...x.model,view:{...x.model.view,mode:'mug',queueMode:'mug',targetId:999},chainSave:{visible:false,canOpen:false},presentation:{...x.model.presentation,tone:'normal',dropdown:{modes:x.model.presentation.dropdown.modes.map(m=>({...m,active:m.id==='mug',preferred:m.id==='mug'}))}}};x.renderer.render(x.mug);});
+ const next=status.locator('.fs-aa-next'),save=status.locator('.fs-aa-save'),drop=status.locator('.fs-aa-drop');
+ assert(await next.isVisible());assert(await save.isVisible());assert(await save.isDisabled());assert.equal(await status.locator('.fs-aa-current-mode').textContent(),'Mug');
+ assert(await status.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+ await status.screenshot({path:out+'/command-row-mug-'+width+'.png'});
+ await save.evaluate(n=>n.click());assert.equal(await p.evaluate(()=>window.__commandPreview.intents.length),2);
+ await drop.click();assert(await status.locator('.fs-aa-menu').isVisible());await status.screenshot({path:out+'/command-row-modes-'+width+'.png'});
+ await status.locator('.fs-aa-mode').filter({hasText:'Mug'}).click();
+ assert.deepEqual(await p.evaluate(()=>window.__commandPreview.intents.at(-1)),{kind:'mode',actorId:123,mode:'mug'});
+ await next.click();assert.deepEqual(await p.evaluate(()=>window.__commandPreview.intents.at(-1)),{kind:'open',source:'next',actorId:123,targetId:999,mode:'mug'});
+ await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render({...x.mug,view:{state:'checking',canOpen:false,targetId:null},presentation:{...x.mug.presentation,canOpen:false,ff:null,count:0}});});assert(await next.isVisible());assert(await next.isDisabled());
+ await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render(null);});assert.equal(await status.locator('.fs-aa-bar').isVisible(),false);
+ await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.destroy();x.slot.remove();delete window.__commandPreview;});
+}
+await status.screenshot({path:out+'/normal-'+width+'.png'});await status.evaluate(n=>{n.setAttribute('data-ct-festive','');n.setAttribute('data-ct-snow','');});assert.notEqual(await status.locator('.sx-bar').evaluate(n=>getComputedStyle(n).backgroundImage),'none');await status.screenshot({path:out+'/festive-'+width+'.png'});await status.evaluate(n=>n.hidden=true);assert.equal(await status.isVisible(),false);await p.close();}}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})
