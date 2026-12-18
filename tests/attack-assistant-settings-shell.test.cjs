@@ -43,6 +43,7 @@ test('actual scheduler checks request authority after background queue and prese
  const sent=[];let finish,allowed=true;
  const api=vm.runInNewContext(read('src/core/api/worker-scheduler.js')+'\n({request:v3Request,reads:()=>backgroundWorkerReads})',{
   V3:'https://fixture.invalid/',warWorkspaceActive:()=>true,fsModulePilotTransportBegin:()=>null,fsModulePilotTransportComplete(){},fsModulePilotTransportFail(){},
+  fsDeveloperBegin:()=>null,fsDeveloperComplete(){},fsDeveloperFail(){},
   workerHttp:(url)=>{sent.push(url);if(url.endsWith('reports'))return new Promise(resolve=>finish=()=>resolve({ok:true,data:{}}));return Promise.resolve({ok:true,data:{}});}
  });
  const first=api.request('reports','GET','key');await Promise.resolve();
