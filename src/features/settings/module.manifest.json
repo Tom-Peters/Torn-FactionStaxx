@@ -16,6 +16,7 @@
     "src/features/settings/connection-actions.js",
     "src/features/settings/connection-status.js",
     "src/features/settings/dashboard-preferences.js",
+    "src/features/settings/developer-diagnostics.js",
     "src/features/settings/discord.js",
     "src/features/settings/ffscouter-connection.js",
     "src/features/settings/ffscouter-key.js",
@@ -24,14 +25,14 @@
     "src/features/settings/module-pilot-lifecycle.js",
     "src/features/settings/module-pilot-runtime.js",
     "src/features/settings/motion.js",
+    "src/features/settings/navigation-mount.js",
     "src/features/settings/navigation.js",
     "src/features/settings/oc-cpr.js",
+    "src/features/settings/open-tab.js",
     "src/features/settings/panel-lifecycle.js",
     "src/features/settings/privacy-actions.js",
     "src/features/settings/privacy-preferences.js",
-    "src/features/settings/section-containers.js",
-    "src/features/settings/navigation-mount.js",
-    "src/features/settings/open-tab.js"
+    "src/features/settings/section-containers.js"
   ],
   "required": [
     {

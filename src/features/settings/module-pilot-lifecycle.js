@@ -117,6 +117,7 @@ function fsModulePilotInstallTransportListeners(){
  }
 }
 function fsModulePilotTransportTransition(){
+ try{fsDeveloperTransition();}catch{}
  // Shared account lifecycle: also retire the dormant Attack Assistant admission on every access transition.
  if(typeof fsAttackTransportTransition==='function')fsAttackTransportTransition();
  if(typeof fsCasinoNativeTransition==='function')fsCasinoNativeTransition();
@@ -219,6 +220,7 @@ function fsDisposeModulePilotInstance(){
  if(instance){instance.optedIn=false;fsModulePilotGeneration++;instance.unbind?.();}
 }
 function fsSyncModulePilotSettings(){
+ fsDeveloperSync();
  if(typeof fsAttackSyncCombatSettings==='function')fsAttackSyncCombatSettings();
  if(typeof fsCasinoSyncNativeSettings==='function')fsCasinoSyncNativeSettings();
  if(fsModulePilotTransportEnabled()){fsSyncCoordinatedPilotSettings();return;}

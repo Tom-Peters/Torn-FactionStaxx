@@ -30,6 +30,7 @@ test('existing request scheduler delegates exactly once and preserves success an
  let rejected=false;
  const api=vm.runInNewContext(read('src/features/attack-assistant/transport.js')+'\n'+read('src/core/api/worker-scheduler.js')+'\n({request:v3Request,reads:()=>backgroundWorkerReads})',{
   V3:'https://fixture.invalid/',warWorkspaceActive:()=>true,fsModulePilotTransportBegin:()=>null,fsModulePilotTransportComplete(){},fsModulePilotTransportFail(){},
+  fsDeveloperBegin:()=>null,fsDeveloperComplete(){},fsDeveloperFail(){},
   session:{token:'fixture'},verified:{},workerHttp:async(...args)=>{sent.push(args);if(rejected)throw original;return response}
  });
  assert.equal(await api.request('reports','GET','fixture'),response.data);assert.equal(api.reads(),0);assert.equal(sent.length,1);

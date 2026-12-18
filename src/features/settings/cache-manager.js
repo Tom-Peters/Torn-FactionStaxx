@@ -18,3 +18,6 @@ const fsAccessDiagnosticButton=button('Check feature access',fsCacheControls,asy
  fsAccessDiagnosticButton.disabled=true;fsAccessDiagnostic.textContent='Checking verified feature access...';
  try{fsAccessDiagnostic.textContent=await fsAttackCheckSupport();}finally{fsAccessDiagnosticButton.disabled=false;}
 });
+
+const fsDeveloperAccessStatus=make('p','',fsCacheSettings,'sx-caption');fsDeveloperAccessStatus.setAttribute('role','status');
+const fsDeveloperAccessButton=make('button','Check developer access',fsCacheControls);fsDeveloperAccessButton.type='button';fsDeveloperAccessButton.hidden=true;fsDeveloperAccessButton.addEventListener('click',fsDeveloperCheckAccess);

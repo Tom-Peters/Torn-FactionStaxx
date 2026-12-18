@@ -3,25 +3,29 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {execFileSync}=require('node:child_process');
 const {prepareTrainingRenewal}=require('./training-renewal-candidate.cjs');
 const root=path.resolve(__dirname,'..');
-const VERSION='0.8.0-pilot.7',FILENAME='FactionStaxx-Training-'+VERSION+'.user.js';
+const VERSION='0.8.0-pilot.8',FILENAME='FactionStaxx-Training-'+VERSION+'.user.js';
+// Requalify the isolated pilot against an explicitly pinned public release, never a moving main.
+const BASELINE_SHA256='8e5cb88cce47df71d396c20a5497a7b9c5deb7bf19f93782735b6934a11371c6';
 const sha=value=>crypto.createHash('sha256').update(value).digest('hex');
 function buildTrainingPilotSource({bundle,lifecycle,connection}){
  const replace=(before,after)=>{
   if(bundle.split(before).length!==2)throw Error('Unexpected pilot assembly boundary');
   bundle=bundle.replace(before,()=>after);
  };
- if(!/^\/\/ @version\s+0\.7\.201$/m.test(bundle)||!bundle.includes("const fsVersion='0.7.201';"))throw Error('Expected qualified production baseline v0.7.201');
+ if(!/^\/\/ @version\s+0\.7\.221$/m.test(bundle)||!bundle.includes("const fsVersion='0.7.221';"))throw Error('Expected qualified production baseline v0.7.221');
+ const sourceHash=sha(bundle);
  if(!lifecycle.includes('function fsModulePilotTransportEnabled(){return false;}')||!lifecycle.includes('function fsModulePilotApprovedPlayer(){return null;}'))throw Error('Expected dormant source');
  const candidate=prepareTrainingRenewal({lifecycle,connection});
  replace(lifecycle,candidate.lifecycle);
  replace(connection,candidate.connection);
  replace('// @name         FactionStaxx - Faction Tools','// @name         FactionStaxx - Training Pilot (manual)');
  replace('// @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx','// @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx/training-pilot');
- replace('// @version      0.7.201','// @version      '+VERSION);
- replace("const fsVersion='0.7.201';","const fsVersion='"+VERSION+"';");
+ replace('// @version      0.7.221','// @version      '+VERSION);
+ replace("const fsVersion='0.7.221';","const fsVersion='"+VERSION+"';");
  replace('// @description  Automatic member recognition and permission-verified personal orders.','// @description  Isolated Training pilot. Disable the public FactionStaxx script before using.');
  for(const [key,spaces] of [['updateURL','    '],['downloadURL','  ']])replace('// @'+key+spaces+'https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js','// @'+key+spaces+'none');
  if(!bundle.includes('function fsModulePilotApprovedPlayer(){return null;}')||!bundle.includes('function fsModulePilotTransportEnabled(){return true;}'))throw Error('Unexpected candidate authority gates');
+ if(sourceHash!==BASELINE_SHA256)throw Error('Qualified production baseline content mismatch');
  new vm.Script(bundle,{filename:FILENAME});
  return bundle;
 }
