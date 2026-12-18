@@ -16,12 +16,55 @@ fsDsButton(fsFFKeyActions,'Check FFScouter',()=>void fsCheckFFConnection());
 
 var fsAttackReceiptView=null;
 var fsAttackCombatView=null,fsAttackSettingsAdmission=null,fsAttackSettingsAdmissionEpoch=0;
-function fsAttackAdvertisedSettings(){
+// A session hint is discovery-only. It never mounts the opt-in controls or
+// grants runtime access. Read /me once for this visible, verified owner/view.
+var fsAttackDiscovery=null;
+function fsAttackGrantMatches(g,id){
+ return g?.version===1&&g.enabled===true&&g.audience==='developer'&&g.playerId===id&&Array.isArray(g.modules)&&g.modules.length===1&&g.modules[0]==='feature.attack-assistant';
+}
+function fsAttackSettingsAuthority(){
  try{
-  const s=fsAttackReadAccountAuthority(),id=s.identity?.id,g=s.verified?.attackAssistantPilot,t=s.session;
-  if(panel.hidden||identityBox.hidden||identityBox.dataset.fsSettingsCategory!=='combat'||identityWarning||recognizing||!s.connectionConsent||s.identity?.member!==true||!validId(id)||s.verified?.id!==id||t?.id!==id||!/^[a-f0-9]{64}$/.test(t?.token||'')||!(t.expires>Date.now())||!['personal','status_bar','war'].every(k=>s.verified.permissions?.includes(k))||g?.version!==1||g.enabled!==true||g.audience!=='developer'||g.playerId!==id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return null;
-  return {actorId:id,auth:t.token,connectionEpoch:s.connectionEpoch};
+  const s=fsAttackReadAccountAuthority(),id=s.identity?.id,t=s.session;
+  if(panel.hidden||identityBox.hidden||identityBox.dataset.fsSettingsCategory!=='combat'||identityWarning||recognizing||!s.connectionConsent||s.identity?.member!==true||!validId(id)||s.verified?.id!==id||t?.id!==id||!/^[a-f0-9]{64}$/.test(t?.token||'')||!(t.expires>Date.now())||!['personal','status_bar','war'].every(k=>s.verified.permissions?.includes(k)))return null;
+  return s;
  }catch{return null;}
+}
+function fsAttackAdvertisedSettings(){
+ const s=fsAttackSettingsAuthority(),id=s?.identity.id;
+ return s&&fsAttackGrantMatches(s.verified.attackAssistantPilot,id)?{actorId:id,auth:s.session.token,connectionEpoch:s.connectionEpoch}:null;
+}
+function fsAttackClearDiscovery(){
+ const previous=fsAttackDiscovery;fsAttackDiscovery=null;previous?.status?.remove();
+}
+function fsAttackDiscoveryScope(){
+ const s=fsAttackSettingsAuthority();
+ if(!s||s.foreground!==true||typeof s.pageToken!=='string'||!s.pageToken||s.verified.attackAssistantPilotHint!==1||s.verified.attackAssistantPilot!==undefined||!Number.isSafeInteger(s.connectionEpoch)||s.connectionEpoch<0)return null;
+ return {actorId:s.identity.id,auth:s.session.token,epoch:s.connectionEpoch,expires:s.session.expires,pageToken:s.pageToken,session:s.session,verified:s.verified,signature:accessSignature(s.verified)};
+}
+function fsAttackSameDiscovery(a,b){
+ return !!a&&!!b&&['actorId','auth','epoch','expires','pageToken','session','verified','signature'].every(k=>a[k]===b[k]);
+}
+function fsAttackRefreshDiscovery(){
+ const s=fsAttackDiscoveryScope();
+ if(!s){fsAttackClearDiscovery();return;}
+ if(fsAttackSameDiscovery(fsAttackDiscovery?.scope,s))return;
+ fsAttackClearDiscovery();
+ const status=make('p','Checking Attack Assistant pilot availability...',fsCombatSettings,'sx-caption');status.setAttribute('role','status');
+ const record={scope:s,status};fsAttackDiscovery=record;
+ const current=()=>fsAttackDiscovery===record&&fsAttackSameDiscovery(s,fsAttackDiscoveryScope());
+ const unavailable=()=>{if(current())status.textContent='Attack Assistant pilot access could not be verified. Reopen Combat & FFScouter to retry.';};
+ void (async()=>{
+  try{
+   if(!current())return;
+   const me=await v3Request('me','GET',s.auth,null,current);
+   if(!current())return;
+   if(me?.id!==s.actorId||accessSignature(me)!==s.signature||!fsAttackGrantMatches(me.attackAssistantPilot,s.actorId)){unavailable();return;}
+   // Only the independently verified advertisement is copied; no other role,
+   // settings or runtime state is changed, and consent is still required.
+   verified={...s.verified,attackAssistantPilot:me.attackAssistantPilot};
+   fsAttackClearDiscovery();fsAttackSyncCombatSettings();
+  }catch{unavailable();}
+ })();
 }
 function fsAttackAdmittedSettings(){
  try{
@@ -67,12 +110,13 @@ function fsAttackSyncReceiptSettings(){
   fsAttackReceiptView.refresh();
  }catch{fsAttackReceiptView?.dispose();fsAttackReceiptView=null;}
 }
-function fsAttackDropCombatSettings(){fsAttackDropWarPolicySettings();fsAttackCombatView?.drop();}
+function fsAttackDropCombatSettings(){fsAttackClearDiscovery();fsAttackDropWarPolicySettings();fsAttackCombatView?.drop();}
 function fsAttackWarPolicyVisible(){return !fsCombatSettings.hidden&&fsCombatSettings.isConnected!==false&&!!fsAttackAdmittedSettings();}
 function fsAttackSyncWarPolicySettings(){if(!fsAttackWarPolicyVisible()){fsAttackDropWarPolicySettings();return;}fsAttackRefreshWarPolicySettings(fsCombatSettings,fsAttackWarPolicyVisible);}
 function fsAttackSyncCombatSettings(){
  fsAttackSyncReceiptSettings();
- if(!fsAttackAdvertisedSettings()){fsAttackDropWarPolicySettings();fsAttackCombatView?.dispose();fsAttackCombatView=null;return;}
+ if(!fsAttackAdvertisedSettings()){fsAttackDropWarPolicySettings();fsAttackCombatView?.dispose();fsAttackCombatView=null;fsAttackRefreshDiscovery();return;}
+ fsAttackClearDiscovery();
  try{
   if(!fsAttackCombatView)fsAttackCombatView=fsCreateAttackAssistantFactories().createAttackSettingsShell({
    document,host:fsCombatSettings,make,makeSwitch:fsDsSwitch,readAdvertised:fsAttackAdvertisedSettings,readAdmitted:fsAttackAdmittedSettings,
