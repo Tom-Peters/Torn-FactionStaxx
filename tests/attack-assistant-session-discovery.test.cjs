@@ -45,3 +45,26 @@ test('late response rejected across account, session, permission, page, visibili
 test('failure is safe, redacted and not retried automatically',async()=>{
  const x=fixture();x.api.refresh();x.requests[0].reject(Error('secret should not appear'));await settle();assert.equal(x.api.advertised(),null);assert.match(x.messages[0].textContent,/could not be verified/);assert.doesNotMatch(x.messages[0].textContent,/secret/);x.api.refresh();assert.equal(x.requests.length,1);
 });
+
+test('manual support check recovers a fresh advertisement without a hint or admission',async()=>{
+ const x=fixture();delete x.ctx.verified.attackAssistantPilotHint;x.ctx.identityBox.dataset.fsSettingsCategory='advanced';
+ const check=vm.runInNewContext('var fsAttackCombatView='+source+'\nfsAttackCheckSupport',x.ctx);
+ const promise=check();assert.equal(x.requests.length,1);assert.equal(x.requests[0].guard(),true);
+ x.requests[0].resolve(x.response());assert.match(await promise,/Server pilot: confirmed/);
+ assert.equal(x.ctx.verified.attackAssistantPilot.playerId,123);assert.equal(x.api.admitted(),null);
+});
+test('manual support check refuses wrong actor, missing grant, and late response',async()=>{
+ for(const [patch,change,pattern] of [[{id:456},null,/Account access changed/],[{attackAssistantPilot:undefined},null,/not assigned/],[{},x=>x.state.connectionEpoch++,/Access changed/]]){
+  const x=fixture();x.ctx.identityBox.dataset.fsSettingsCategory='advanced';
+  const check=vm.runInNewContext('var fsAttackCombatView='+source+'\nfsAttackCheckSupport',x.ctx);
+  const promise=check();if(change)change(x);
+  x.requests[0].resolve(x.response(patch));assert.match(await promise,pattern);assert.equal(x.ctx.verified.attackAssistantPilot,undefined);
+ }
+});
+test('support check never requests from hidden or wrong settings, missing consent or permissions',async()=>{
+ for(const change of [x=>x.ctx.panel.hidden=true,x=>x.ctx.identityBox.dataset.fsSettingsCategory='combat',x=>x.state.connectionConsent=false,x=>x.ctx.verified.permissions=['personal']]){
+  const x=fixture();x.ctx.identityBox.dataset.fsSettingsCategory='advanced';change(x);
+  const check=vm.runInNewContext('var fsAttackCombatView='+source+'\nfsAttackCheckSupport',x.ctx);
+  assert.match(await check(),/unavailable|missing/);assert.equal(x.requests.length,0);
+ }
+});

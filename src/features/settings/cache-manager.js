@@ -11,3 +11,10 @@ async function fsCacheManagerPaint(){
 const fsCacheControls=make('div',null,fsCacheSettings,'sx-tabs');
 button('Refresh cache status',fsCacheControls,()=>void fsCacheManagerPaint());
 button('Clear display cache',fsCacheControls,()=>{fsClearWarDisplay();clearPageCache();void fsCacheStorage.flush().then(fsCacheManagerPaint);},'fs-settings-caution');
+
+const fsAccessDiagnostic=make('p','',fsCacheSettings,'sx-caption');fsAccessDiagnostic.setAttribute('role','status');
+const fsAccessDiagnosticButton=button('Check feature access',fsCacheControls,async()=>{
+ if(fsAccessDiagnosticButton.disabled)return;
+ fsAccessDiagnosticButton.disabled=true;fsAccessDiagnostic.textContent='Checking verified feature access...';
+ try{fsAccessDiagnostic.textContent=await fsAttackCheckSupport();}finally{fsAccessDiagnosticButton.disabled=false;}
+});
