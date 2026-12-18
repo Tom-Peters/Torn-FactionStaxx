@@ -87,10 +87,10 @@ test('catalog uses version markers from the selected readable assembly',t=>{
  const root=path.resolve(__dirname,'..'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'fs-catalog-source-'));
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const alternate=path.join(dir,'readable.user.js');
- const original=catalog(root,regions,readableBundlePath());
- fs.writeFileSync(alternate,'// @version 0.7.999\nconst fsVersion=\'0.7.999\';\n');
- assert.equal(catalog(root,regions,alternate).appVersion,'0.7.999');
- fs.writeFileSync(alternate,'// @version 0.7.999\nconst fsVersion=\'0.7.998\';\n');
+ const original=catalog(root,regions,readableBundlePath()),series=original.appVersion.split('.').slice(0,2).join('.'),alternateVersion=series+'.999',mismatchVersion=series+'.998';
+ fs.writeFileSync(alternate,`// @version ${alternateVersion}\nconst fsVersion='${alternateVersion}';\n`);
+ assert.equal(catalog(root,regions,alternate).appVersion,alternateVersion);
+ fs.writeFileSync(alternate,`// @version ${alternateVersion}\nconst fsVersion='${mismatchVersion}';\n`);
  assert.throws(()=>catalog(root,regions,alternate),/version markers mismatch/);
  assert.deepEqual(catalog(root,regions,readableBundlePath()),original);
 });

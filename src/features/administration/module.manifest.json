@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "feature.administration",
   "version": "0.1.0",
-  "appSeries": "0.7",
+  "appSeries": "0.8",
   "coreContract": "1.0.0",
   "stage": "source-only",
   "loadingMode": "legacy-inline",
