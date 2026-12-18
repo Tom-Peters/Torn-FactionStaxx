@@ -176,6 +176,8 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(114, 84, 181)');
     assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n,'::before').left),'21px');
     await choose('Advanced & storage');
+    assert.equal(await settings.getByRole('button',{name:'Check developer access',exact:true}).isVisible(),false,'Unverified developer access action remains hidden');
+    assert.equal(await settings.getByRole('heading',{name:'Developer diagnostics',exact:true}).count(),0,'Unverified diagnostic panel is not mounted');
     const clearCache=settings.getByRole('button',{name:'Clear display cache',exact:true});
     assert(await clearCache.isVisible());
     assert.equal(await clearCache.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(51, 44, 32)');
