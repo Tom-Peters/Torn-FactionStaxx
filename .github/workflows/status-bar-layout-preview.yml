@@ -32,6 +32,18 @@ jobs:
         env:
           STATUS_PREVIEW_DIR: ${{ runner.temp }}/status-preview
         run: node development/status-bar-layout-preview.cjs
+      - name: Full offline compact browser regression
+        env:
+          FS_READABLE_BUNDLE: ${{ github.workspace }}/development/FactionStaxx.readable.user.js
+          FS_COMPACT_PREVIEW: ${{ runner.temp }}/FactionStaxx.preview.user.js
+        run: node development/ui-polish-browser-check.cjs
+      - name: Upload validated candidate compact
+        uses: actions/upload-artifact@v4
+        with:
+          name: status-bar-compact-${{ github.run_id }}
+          path: ${{ runner.temp }}/FactionStaxx.preview.user.js
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload layout screenshots (even on failure)
         if: always()
         uses: actions/upload-artifact@v4
