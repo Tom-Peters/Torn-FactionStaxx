@@ -2,19 +2,20 @@
 // Unregistered leadership/member war policy session and view.
 function createWarPolicySession({readScope,request,onChange=()=>{}}={}){
  if(typeof readScope!=='function'||typeof request!=='function')throw TypeError('War policy services required');
- let owner=null,record=null,observedAt=null,pending=null,status='IDLE',disposed=false;
+ let owner=null,record=null,watermark=null,observedAt=null,pending=null,status='IDLE',disposed=false;
+ const retire=()=>{owner=null;record=null;watermark=null;observedAt=null;pending=null;status='UNAVAILABLE';};
  const id=v=>Number.isSafeInteger(v)&&v>0;
  function capture(){
   const s=readScope();
-  if(disposed||s?.available!==true||s.permitted!==true||s.consent!==true||!id(s.actorId)||!id(s.warId)||s.activeWar!==true||typeof s.auth!=='string'||!s.auth||typeof s.epoch!=='string'||!s.epoch||!Number.isFinite(s.now)||!Number.isFinite(s.warAt)||!Number.isFinite(s.maxAge)||s.maxAge<=0||s.warAt>s.now||s.now-s.warAt>s.maxAge)return null;
+  if(disposed||s?.available!==true||s.permitted!==true||s.consent!==true||!id(s.actorId)||!id(s.factionId)||!id(s.warId)||s.activeWar!==true||typeof s.auth!=='string'||!s.auth||typeof s.epoch!=='string'||!s.epoch||!Number.isFinite(s.now)||!Number.isFinite(s.warAt)||s.warAt<=0||!Number.isFinite(s.maxAge)||s.maxAge<=0||s.warAt>s.now||s.now-s.warAt>s.maxAge)return null;
   const canEdit=!!s.groups?.some(g=>g==='inner_circle'||g==='leadership')&&['war','orders','stats_all','activity_all','reports','review'].every(p=>s.permissions?.includes(p));
   if(!s.permissions?.includes('war'))return null;
-  return {actorId:s.actorId,warId:s.warId,auth:s.auth,epoch:s.epoch,now:s.now,maxAge:s.maxAge,warAt:s.warAt,canEdit};
+  return {actorId:s.actorId,factionId:s.factionId,warId:s.warId,auth:s.auth,epoch:s.epoch,now:s.now,maxAge:s.maxAge,warAt:s.warAt,canEdit};
  }
- const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.warId===b.warId&&a.auth===b.auth&&a.epoch===b.epoch&&a.canEdit===b.canEdit;
+ const same=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.factionId===b.factionId&&a.warId===b.warId&&a.auth===b.auth&&a.epoch===b.epoch&&a.canEdit===b.canEdit;
  function reconcile(){
   const s=capture();
-  if(!same(owner,s)){owner=s;record=null;observedAt=null;pending=null;status=s?'IDLE':'UNAVAILABLE';}
+  if(!same(owner,s)){owner=s;record=null;watermark=null;observedAt=null;pending=null;status=s?'IDLE':'UNAVAILABLE';}
   return s;
  }
  function cleanPolicy(p){
@@ -30,7 +31,7 @@ function createWarPolicySession({readScope,request,onChange=()=>{}}={}){
  function snapshot(){
   const s=reconcile();
   const fresh=!!s&&!!record&&Number.isFinite(observedAt)&&observedAt<=s.now&&s.now-observedAt<=s.maxAge;
-  return {permitted:!!s,warId:s?.warId??null,record:fresh?record:null,busy:!!pending,status:record&&!fresh?'STALE':status,canEdit:fresh&&record.canEdit===true,projection:fresh&&!pending&&record.policy&&['READY','SAVED','CONFLICT','UNCHANGED'].includes(status)?{verified:true,warId:s.warId,at:Math.min(observedAt,s.warAt),...record.policy}:null};
+  return {permitted:!!s,warId:s?.warId??null,record:fresh?{...record,policy:record.policy&&{...record.policy}}:null,busy:!!pending,status:record&&!fresh?'STALE':status,canEdit:fresh&&record.canEdit===true,projection:fresh&&!pending&&record.policy&&['READY','SAVED','CONFLICT','UNCHANGED'].includes(status)?{verified:true,warId:s.warId,at:Math.min(observedAt,s.warAt),...record.policy}:null};
  }
  const notify=()=>{try{onChange(snapshot());}catch{}};
  const live=(s,op)=>pending===op&&same(s,reconcile());
@@ -44,31 +45,37 @@ function createWarPolicySession({readScope,request,onChange=()=>{}}={}){
   }
   const op={},base=record;pending=op;status=kind==='load'?'LOADING':'SAVING';notify();
   try{
-   const get=async()=>{const at=capture()?.now;const r=await request('attack-war-policy','GET',s.auth,null);if(!live(s,op))return null;return {record:decode(r,s),at};};
+   // The eventual shared scheduler must call this fence at actual dispatch.
+   // It also guards response acceptance; queued callers must not bypass it.
+   const fence=()=>live(s,op);
+   const get=async()=>{const at=capture()?.now;if(!fence())return null;const r=await request('attack-war-policy','GET',s.auth,null,fence);if(!fence())return null;const current=capture();if(!current||!Number.isFinite(at)||at>current.now||current.now-at>current.maxAge)throw Error('Stale policy response');const next=decode(r,s);if(watermark&&(next.revision<watermark.revision||next.revision===watermark.revision&&JSON.stringify(next.policy)!==JSON.stringify(watermark.policy)))throw Error('Conflicting policy revision');return {record:next,at};};
    const latest=await get();if(!latest||!live(s,op))return snapshot();
-   record=latest.record;observedAt=latest.at;
+   record=latest.record;watermark=record;observedAt=latest.at;
    if(kind==='load'){status='READY';return snapshot();}
    if(!record.canEdit){status='ACCESS_REQUIRED';return snapshot();}
    if(record.revision!==base.revision){status='CONFLICT';return snapshot();}
    if(JSON.stringify(record.policy)===JSON.stringify(desired)){status='UNCHANGED';return snapshot();}
    const at=capture()?.now;if(!live(s,op))return snapshot();
    try{
-    const saved=await request('attack-war-policy','PUT',s.auth,{warId:s.warId,expectedRevision:record.revision,policy:desired});
+    const expectedRevision=record.revision;
+    if(expectedRevision>=Number.MAX_SAFE_INTEGER)throw Error('Policy revision exhausted');
+    const saved=await request('attack-war-policy','PUT',s.auth,{warId:s.warId,expectedRevision,policy:desired},fence);
     if(!live(s,op))return snapshot();
     const verified=decode(saved,s);
-    if(verified.revision<=record.revision||JSON.stringify(verified.policy)!==JSON.stringify(desired))throw Error('Unverified policy save');
-    record=verified;observedAt=at;status='SAVED';
+    const current=capture();
+    if(!current||!Number.isFinite(at)||at>current.now||current.now-at>current.maxAge||!verified.canEdit||verified.revision!==expectedRevision+1||JSON.stringify(verified.policy)!==JSON.stringify(desired))throw Error('Unverified policy save');
+    record=verified;watermark=record;observedAt=at;status='SAVED';
    }catch(e){
     if(!live(s,op))return snapshot();
     if(e?.status!==409)throw e;
     const latest=await get();if(!latest||!live(s,op))return snapshot();
-    record=latest.record;observedAt=latest.at;status='CONFLICT';
+    record=latest.record;watermark=record;observedAt=latest.at;status='CONFLICT';
    }
   }catch(e){if(live(s,op)){record=null;observedAt=null;status=[401,403].includes(e?.status)?'ACCESS_REQUIRED':[404,503].includes(e?.status)?'UNAVAILABLE':'FAILED';}}
   finally{if(pending===op){pending=null;notify();}}
   return snapshot();
  }
- return {snapshot,load:()=>run('load'),save:e=>run('save',e),dispose(){disposed=true;owner=null;record=null;observedAt=null;pending=null;status='UNAVAILABLE';}};
+ return {snapshot,load:()=>run('load'),save:e=>run('save',e),transition(){retire();},dispose(){disposed=true;retire();}};
 }
 function mountWarPolicyPanel({document,host,session}={}){
  if(!document?.createElement||!host?.append||typeof session?.snapshot!=='function')throw TypeError('Policy view services required');
@@ -101,8 +108,8 @@ function mountWarPolicyPanel({document,host,session}={}){
   form.hidden=!s.canEdit;mode.disabled=seconds.disabled=confirm.disabled=busy||!s.canEdit;update();if(!s.canEdit)save.disabled=true;
  }
  async function perform(fn){if(disposed||busy)return;busy=true;try{const task=fn();render();await task;}catch{}finally{if(!disposed){busy=false;render();}}}
- const load=()=>{if(!reload.disabled)void perform(()=>session.load());};
- const submit=e=>{e.preventDefault();const s=session.snapshot();if(disposed||save.disabled||!s.canEdit||!s.record||!confirm.checked)return;const policy=mode.value==='below'?{mode:'below',maxSeconds:Number(seconds.value)}:{mode:mode.value};confirm.checked=false;void perform(()=>session.save({warId:s.warId,expectedRevision:s.record.revision,policy}));};
+ const load=e=>{if(e?.isTrusted===true&&!reload.disabled)void perform(()=>session.load());};
+ const submit=e=>{e.preventDefault();const s=session.snapshot();if(e.isTrusted!==true||disposed||save.disabled||!s.canEdit||!s.record||!confirm.checked)return;const policy=mode.value==='below'?{mode:'below',maxSeconds:Number(seconds.value)}:{mode:mode.value};confirm.checked=false;void perform(()=>session.save({warId:s.warId,expectedRevision:s.record.revision,policy}));};
  reload.addEventListener('click',load);form.addEventListener('submit',submit);mode.addEventListener('change',update);seconds.addEventListener('input',update);confirm.addEventListener('change',update);
  render();
  return {root,refresh:render,destroy(){if(disposed)return;disposed=true;reload.removeEventListener('click',load);form.removeEventListener('submit',submit);mode.removeEventListener('change',update);seconds.removeEventListener('input',update);confirm.removeEventListener('change',update);root.remove();}};
