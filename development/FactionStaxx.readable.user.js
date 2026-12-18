@@ -21010,7 +21010,7 @@ function renderFactionWatchlist(parent,auth,fresh){
  const invalid=()=>{record=null;report=null;content.replaceChildren();putStatus('Watchlist unavailable. Reload to try again.',true)};
  const field=(p,label,type,value)=>{const l=make('label',label,p,'sx-field'),n=make('input',null,l);n.type=type;n.value=String(value??'');n.style.maxWidth='100%';return n};
  const rows=(p,items)=>{const grid=make('div',null,p,'sx-grid');for(const [label,value] of items)featureCard(grid,label,value)};
- const details=(p,label)=>{const d=make('details',null,p,'sx-card');make('summary',label,d);fsDecorateDisclosure(d,'chart');return d};
+ const details=(p,label)=>{const d=fsDetailPanel(p,label,'sx-card');fsDecorateDisclosure(d,'chart');return d};
  const buttonRun=(label,p,fn,primary=false)=>button(label,p,()=>{if(current()&&!busy)void fn()},primary?'sx-primary':undefined);
  async function load(message=''){
   if(busy||!current())return;busy=true;record=null;report=null;content.replaceChildren();putStatus(message||'Loading watchlist\u2026');

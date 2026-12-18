@@ -102,8 +102,8 @@ test('inline status indicators preserve the caller-selected tone and explicit ev
  assert.equal(indicator(root,'Unavailable','caption').tag,'span');
 });
 test('production status notices, repaint paths and inline indicators reuse shared status source',()=>{
- assert.equal((src.match(/\bfsStatusNotice\(/g)||[]).length,52);
- assert.equal((src.match(/\bfsPaintStatusNotice\(/g)||[]).length,15);
+ assert.equal((src.match(/\bfsStatusNotice\(/g)||[]).length,53);
+ assert.equal((src.match(/\bfsPaintStatusNotice\(/g)||[]).length,16);
  assert.equal((src.match(/\bfsStatusIndicator\(/g)||[]).length,10);
 });
 test('shared labelled and icon actions retain the same manual handler, text, classes and accessible name',()=>{
@@ -162,7 +162,7 @@ test('shared details panels preserve the native details and summary hierarchy, c
  const plain=render(root,'History');assert.equal(plain.className,'');assert.equal(plain.children[0].className,'');
 });
 test('production collapsible panels use shared native detail construction without implicit expansion',()=>{
- assert.equal((src.match(/\bfsDetailPanel\(/g)||[]).length,65);
+ assert.equal((src.match(/\bfsDetailPanel\(/g)||[]).length,67);
 });
 test('shared table construction keeps native table hierarchy, legacy classes and scoped column labels',()=>{
  const table=new Function('make',segment('fsWorkspaceTable')+'\n;return fsWorkspaceTable')(make);

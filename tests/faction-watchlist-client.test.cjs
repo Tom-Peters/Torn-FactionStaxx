@@ -15,7 +15,7 @@ class Node{
 function fixture({member=actor,handle}={}){
  const root=new Node('root'),calls=[];
  const c=vm.createContext({verified:clone(member),identity:{id:member.id},session:{token:'session',expires:Date.now()+100000},connectionEpoch:1,
-  accessSignature:a=>JSON.stringify(a),make:(t,s,p)=>new Node(t,s,p),button:(s,p,fn)=>Object.assign(new Node('button',s,p),{onclick:fn}),link:(s,url,p)=>Object.assign(new Node('a',s,p),{url}),featureCard:(p,l,v)=>new Node('metric',l+': '+v,p),fsDecorateDisclosure:()=>{},fsStatusNotice:(p,s)=>new Node('status',s,p),fsPaintStatusNotice:(n,s)=>{n.textContent=s},confirm:()=>true,
+  accessSignature:a=>JSON.stringify(a),make:(t,s,p)=>new Node(t,s,p),button:(s,p,fn)=>Object.assign(new Node('button',s,p),{onclick:fn}),link:(s,url,p)=>Object.assign(new Node('a',s,p),{url}),featureCard:(p,l,v)=>new Node('metric',l+': '+v,p),fsDetailPanel:(p,label)=>{const d=new Node('details',null,p);new Node('summary',label,d);return d},fsDecorateDisclosure:()=>{},fsStatusNotice:(p,s)=>new Node('status',s,p),fsPaintStatusNotice:(n,s)=>{n.textContent=s},confirm:()=>true,
   v3Request:async(route,method,auth,body,beforeSend)=>{assert.equal(auth,'session');assert.equal(beforeSend(),true);calls.push({route,method,body});return handle?handle(route,method,body):route==='faction-watchlist'?{record:clone(record)}:{version:1,faction:record.faction,revision:record.revision,entries:[],asOf:Date.now()}}
  });
  vm.runInContext(source,c);c.renderFactionWatchlist(root,'session',()=>true);
