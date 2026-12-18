@@ -49,3 +49,24 @@ test('panel hides before admission, renders fixed labels after trusted refresh, 
  const rows=root.children.at(-1).children;assert.ok(rows.some(r=>r.children[0].textContent==='Deployed Worker version'&&r.children[1].textContent==='Not verified'));
  assert.equal(timers.size,1);f.clock(now+120001);const [key,fn]=timers.entries().next().value;timers.delete(key);fn();assert.equal(root.hidden,true);assert.equal(root.children.at(-1).children.length,0);assert.equal(timers.size,0);panel.dispose();assert.equal(parent.children.length,0);
 });
+
+test('canonical boot adapter: actual scheduler admits exact original me, manual refresh, and revokes on navigation',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+ const source=fs.readFileSync(path.join(__dirname,'../src/features/settings/developer-diagnostics.js'),'utf8');
+ const scheduler=fs.readFileSync(path.join(__dirname,'../src/core/api/worker-scheduler.js'),'utf8');
+ const make=tag=>({tag,children:[],hidden:false,disabled:false,append(e){this.children.push(e);e.parent=this;},replaceChildren(){this.children=[];},setAttribute(){},addEventListener(k,fn){this[k]=fn;},removeEventListener(k){delete this[k];},remove(){this.parent.children=this.parent.children.filter(x=>x!==this);}});
+ const settings=make('settings'),button=make('button'),status=make('p'),listeners=new Map();
+ const events={addEventListener(type,fn){listeners.set(type,fn);},removeEventListener(type){listeners.delete(type);}};
+ const clock={now:()=>now};
+ const context={Date:clock,Promise,console,setTimeout:()=>1,clearTimeout:()=>{},identity:{id:actor,member:true},verified:{id:actor,permissions},session:{id:actor,token:auth,expires:now+600000},connectionEpoch:1,connecting:false,recognizing:false,identityWarning:false,panel:{hidden:false},identityBox:{hidden:false,dataset:{fsSettingsCategory:'advanced'}},document:{...events,hidden:false,hasFocus:()=>true,createElement:make},window:events,localStorage:{},fsVersion:'0.7.221',fsCacheSettings:settings,fsDeveloperAccessButton:button,fsDeveloperAccessStatus:status,validId:x=>Number.isSafeInteger(x)&&x>0,consentFor:()=>true,accessSignature:a=>JSON.stringify([a?.id,[...(a?.permissions||[])].sort()]),warWorkspaceActive:()=>false,V3:'https://fixture.invalid/',fsModulePilotTransportBegin:()=>null,fsModulePilotTransportComplete:()=>{},fsModulePilotTransportFail:()=>{},fsModulePilotTransportTransition:()=>{},workerHttp:async()=>({ok:true,data:me})};
+ vm.createContext(context);vm.runInContext(source+'\n'+scheduler,context);
+ let requests=0;context.workerHttp=async(url)=>{requests++;return {ok:true,data:url.endsWith('/me')?me:raw};};
+ vm.runInContext('fsDeveloperSync()',context);assert.equal(settings.children.length,0);assert.equal(button.hidden,true);assert.equal(requests,0);
+ await vm.runInContext("v3Request('me','GET',session.token,null)",context);assert.equal(requests,1);assert.equal(settings.children.length,1);assert.equal(settings.children[0].hidden,false);
+ const refresh=settings.children[0].children.find(x=>x.tag==='button');await refresh.click(click);assert.equal(requests,2);
+ assert.equal(settings.children[0].children.at(-1).children.length>0,true);
+ context.identityBox.dataset.fsSettingsCategory='account';vm.runInContext('fsDeveloperSync()',context);assert.equal(settings.children[0].hidden,true);assert.equal(settings.children[0].children.at(-1).children.length,0);
+ listeners.get('offline')?.();assert.equal(settings.children.length,0);
+ context.identityBox.dataset.fsSettingsCategory='advanced';context.workerHttp=async()=>{requests++;return {ok:true,data:{id:actor,permissions}};};
+ await vm.runInContext("v3Request('me','GET',session.token,null)",context);assert.equal(settings.children.length,0);assert.equal(button.hidden,true);assert.equal(requests,3);
+});

@@ -3,6 +3,7 @@ const {canonicalReadableBundlePath}=require('./readable-bundle.cjs');
 // In-place feature extraction: preserve execution order and lexical bindings.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const regions=Object.freeze([
+ Object.freeze({"name":"Developer diagnostics Settings lifecycle","file":"src/features/settings/developer-diagnostics.js","begin":"// BEGIN SETTINGS DEVELOPER DIAGNOSTICS\n","end":"\n// END SETTINGS DEVELOPER DIAGNOSTICS"}),
  Object.freeze({"name":"Signed seasonal manual loot estimate formatter","file":"src/features/events/loot-presentation.js","begin":"// BEGIN MODULAR SEASONAL LOOT PRESENTATION\n","end":"\n// END MODULAR SEASONAL LOOT PRESENTATION"}),
  Object.freeze({"name":"Shared war readiness lifecycle and presentation helpers","file":"src/features/war/shared-readiness-presentation.js","begin":"// BEGIN MODULAR WAR SHARED READINESS PRESENTATION\n","end":"\n// END MODULAR WAR SHARED READINESS PRESENTATION"}),
  Object.freeze({"name":"Existing shared-war preparation read state","file":"src/features/war/shared-preparation-state.js","begin":"// BEGIN MODULAR WAR SHARED PREPARATION STATE\n","end":"\n// END MODULAR WAR SHARED PREPARATION STATE"}),
