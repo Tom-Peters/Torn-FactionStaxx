@@ -40,18 +40,18 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Exact compact executable offline responsive checks
         run: |
-          FS_READABLE_BUNDLE="$RUNNER_TEMP/training-pilot/candidate.readable.user.js" FS_COMPACT_PREVIEW="$RUNNER_TEMP/training-pilot/FactionStaxx-Training-0.8.0-pilot.7.user.js" node development/ui-polish-browser-check.cjs
+          FS_READABLE_BUNDLE="$RUNNER_TEMP/training-pilot/candidate.readable.user.js" FS_COMPACT_PREVIEW="$RUNNER_TEMP/training-pilot/FactionStaxx-Training-0.8.0-pilot.8.user.js" node development/ui-polish-browser-check.cjs
       - name: Actual compact pilot login, consent, context and cleanup fixtures
         run: |
-          node development/training-pilot-browser-check.cjs "$RUNNER_TEMP/training-pilot/FactionStaxx-Training-0.8.0-pilot.7.user.js" "$PWD/FactionStaxx.user.js"
+          node development/training-pilot-browser-check.cjs "$RUNNER_TEMP/training-pilot/FactionStaxx-Training-0.8.0-pilot.8.user.js" "$PWD/FactionStaxx.user.js"
           (cd "$RUNNER_TEMP/training-pilot" && sha256sum -c SHA256SUMS)
           git diff --exit-code -- FactionStaxx.user.js development/FactionStaxx.readable.user.js src
       - name: Upload qualified manual pilot (no deployment)
         uses: actions/upload-artifact@v4
         with:
-          name: factionstaxx-training-0.8.0-pilot.7-${{ github.run_id }}-${{ github.run_attempt }}
+          name: factionstaxx-training-0.8.0-pilot.8-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/training-pilot/FactionStaxx-Training-0.8.0-pilot.7.user.js
+            ${{ runner.temp }}/training-pilot/FactionStaxx-Training-0.8.0-pilot.8.user.js
             ${{ runner.temp }}/training-pilot/README.txt
             ${{ runner.temp }}/training-pilot/qualification.json
             ${{ runner.temp }}/training-pilot/SHA256SUMS
