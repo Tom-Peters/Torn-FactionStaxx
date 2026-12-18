@@ -23,16 +23,26 @@ function fsUiDrawHome(){
   const detail=urgent.length>3?(urgent.length-3)+' more priority categories in Action Centre.':urgent.length?'Open Action Centre for the complete review.':known.length===briefing.length?'No outstanding actions in the captured checks.':'Open Action Centre to check outstanding actions.';
   make('p',detail+(known.length<briefing.length?' Some checks are not verified.':''),featureBody,'sx-caption');
  }
- const routes=fsUiQuickRoutes();
- if(routes.length){
-  make('h3','Quick tools',featureBody,'fs-ui-home-section');
-  const grid=make('div',null,featureBody,'fs-ui-category-grid fs-ui-quick-list');grid.setAttribute('role','group');grid.setAttribute('aria-label','Quick tools');
-  const labels={development:'My training'}; // Short label for the compact shortcut only.
-  for(const key of fsUiQuickRoutes()){const b=button(labels[key]||fsUiLabels[key],grid,()=>{if(fsUiAllowed(key))void fsUiGo({key});},'fs-ui-direct-tool');b.dataset.feature=key;if(key==='@war')fsControlIcon(b,'war');else addNavigationIcon(b,key,labels[key]||fsUiLabels[key]);}
- }
+ const shortcuts=make('div',null,featureBody);shortcuts.dataset.fsHubHomeTools='1';fsHubPaintHomeTools(shortcuts);
  if(verified.permissions.includes('war'))button('My medical profile',featureBody,()=>{if(fsUiValid()&&fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'medical'});},'fs-ui-home-utility');
  renderPersonalTornCalendar(featureBody,()=>fsUiValid()&&fsUiRoute?.key==='@home');
  make('h3','Open in Torn',featureBody,'fs-ui-home-section');
  const quick=make('div',null,featureBody,'fs-ui-native-links');link('Gym','gym.php',quick);link('Faction','factions.php?step=your&type=1',quick);
 }
 
+
+function fsHubPaintHomeTools(host){
+ if(!host?.isConnected||!fsUiValid()||fsUiRoute?.key!=='@home')return;
+ host.replaceChildren();
+ const routes=fsHubHomeRoutes(fsHubReadPins(fsHubPinContext()),fsUiQuickRoutes(),fsUiAllowed('@war'),fsChristmasDisplayMode()==='event');
+ const labels={development:'My training'};
+ const draw=(name,keys)=>{
+  if(!keys.length)return;
+  make('h3',name,host,'fs-ui-home-section');
+  const grid=make('div',null,host,'fs-ui-category-grid fs-ui-quick-list');grid.setAttribute('role','group');grid.setAttribute('aria-label',name);
+  for(const key of keys){const b=button(labels[key]||fsUiLabels[key],grid,()=>{if(fsUiValid()&&fsUiRoute?.key==='@home'&&fsUiAllowed(key))void fsUiGo({key});},'fs-ui-direct-tool');b.dataset.feature=key;if(key==='@war')fsControlIcon(b,'war');else addNavigationIcon(b,key,labels[key]||fsUiLabels[key]);}
+ };
+ // Existing priority shortcuts stay above personal choices, without duplication.
+ draw('Quick tools',routes.quick);draw('Pinned tools',routes.pinned);
+ if(fsHubPinContext())button('Customise shortcuts',host,()=>{if(fsUiValid()&&fsUiRoute?.key==='@home')fsUiOpenAllTools();},'fs-ui-home-utility');
+}

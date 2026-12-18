@@ -19,3 +19,32 @@ function fsUiQuickRoutes(){
  return [...new Set(keys.filter(fsUiAllowed))].slice(0,4);
 }
 
+// Reuse the approved Hub v1 preference namespace; only route keys are stored.
+function fsHubPinnedKeys(raw,allowed){
+ if(!Array.isArray(raw))return [];
+ const valid=new Set(allowed);
+ return [...new Set(raw.filter(k=>typeof k==='string'&&valid.has(k)))].slice(0,6);
+}
+function fsHubPinContext(){
+ if(!fsUiValid()||!validId(verified?.id)||!validId(faction))return null;
+ const allowed=[...new Set(fsUiOptions().flatMap(g=>g[1]).filter(k=>k!=='circle_member'&&k!=='@war'&&fsUiAllowed(k)))];
+ return {slot:'factionstaxx-pinned-tools-v1:'+faction+':'+verified.id,scope:accessSignature(verified)+'|'+connectionEpoch,allowed};
+}
+function fsHubReadPins(context){
+ if(!context)return [];
+ try{return fsHubPinnedKeys(JSON.parse(localStorage.getItem(context.slot)||'[]'),context.allowed);}catch{return [];}
+}
+function fsHubSavePins(context,pins){
+ const current=fsHubPinContext();
+ if(!current||current.slot!==context?.slot||current.scope!==context.scope)return false;
+ try{localStorage.setItem(current.slot,JSON.stringify(fsHubPinnedKeys(pins,current.allowed)));return true;}catch{return false;}
+}
+function fsHubMovePin(pins,key,step){
+ const next=pins.slice(),index=next.indexOf(key),to=index+step;
+ if(index<0||![-1,1].includes(step)||to<0||to>=next.length)return next;
+ [next[index],next[to]]=[next[to],next[index]];return next;
+}
+function fsHubHomeRoutes(pins,quick,war,event){
+ const reserved=[...(war?['@war']:[]),...(event?['seasonal']:[])];
+ return {pinned:pins.filter(k=>!reserved.includes(k)),quick:quick.filter(k=>reserved.includes(k)||!pins.includes(k))};
+}

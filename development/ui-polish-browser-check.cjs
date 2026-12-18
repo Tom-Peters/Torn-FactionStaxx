@@ -38,6 +38,7 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
   await require('./ui-charts-browser-check.cjs')(browser);
   await require('./ui-tables-browser-check.cjs')(browser);
   await require('./ui-layout-browser-check.cjs')(browser);
+  await require('./dashboard-pins-browser.cjs')(browser);
   // Fast boundary sweep using the actual workspace CSS, including complementary media cutoffs.
   const boundary=await browser.newPage({viewport:{width:320,height:850}});
   try{
