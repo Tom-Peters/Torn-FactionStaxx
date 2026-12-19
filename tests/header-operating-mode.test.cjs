@@ -1,0 +1,24 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const shell=n=>read('src/ui/shell/'+n+'.js');
+const mode=new Function(shell('phase-display')+'\nreturn fsHeaderOperatingMode')();
+test('header mode never converts scheduled activities into operating modes',()=>{
+ for(const phase of ['preparing','stacking','war'])assert.equal(mode(phase),'War');
+ assert.equal(mode('normal'),'Peacetime');
+ for(const phase of ['unknown',null,undefined,'training','event'])assert.equal(mode(phase),'Checking status');
+});
+test('normal and resume painters hide daily reset, but war retains starts/telemetry',()=>{
+ assert.match(shell('status-paint-poll'),/setWarBarCell\('reset','Daily reset','',true\)/);
+ assert.match(shell('status-resume'),/setWarBarCell\('reset','Daily reset','',true\)/);
+ assert.match(shell('war-status-paint'),/setWarBarCell\('reset','War starts'/);
+ assert.match(shell('war-status-paint'),/fsHeaderOperatingMode\(mode\).*adviceLabel/);
+ assert.doesNotMatch(shell('status-paint-poll'),/barText\.textContent='Event Time'/);
+});
+test('FFScouter home control reuses the guarded explicit preference action',()=>{
+ assert.match(shell('status-shortcuts'),/fsFFToggle\.hidden=true/);
+ assert.match(shell('status-resume'),/fsFFToggle\.hidden=true/);
+ const home=read('src/features/dashboard/home-renderer.js');
+ assert.match(home,/if\(!fsUiValid\(\)\|\|fsUiRoute\?\.key!=='@home'\|\|!fsCombatAllowed\(\)\)return;\s*fsSetCombatToggle\('ff'\)/);
+ assert.match(home,/ff\.setAttribute\('aria-pressed',String\(fsCombatPref\('ff'\)\)\)/);
+});

@@ -29,7 +29,16 @@ module.exports=async function checkAttackSettings(page,src,width){
  await settings.getByRole('button',{name:'Load / reload preferences'}).click();
  await prefs.waitFor({state:'visible'});
  const fields=prefs.locator('input,select');
- assert.equal(await fields.count(),41);
+ // v0.8.3 added five outside-target preferences to the existing 41.
+ assert.equal(await fields.count(),46);
+ const outside=prefs.locator('fieldset').filter({has:page.locator('legend',{hasText:'Outside targets (Chain, Save Chain and Mug)'})});
+ assert.equal(await outside.count(),1);
+ assert.equal(await outside.locator('input,select').count(),5);
+ assert.equal(await outside.getByLabel('Chain: minimum inactive days').inputValue(),'21');
+ assert.equal(await outside.getByLabel('Mug: maximum days since last action').inputValue(),'7');
+ assert.equal(await outside.getByLabel('Minimum target level').inputValue(),'1');
+ assert.equal(await outside.getByLabel('Prioritise verified previous wins').isChecked(),true);
+ assert.equal(await outside.getByLabel('Excluded player IDs (comma-separated, max 50)').inputValue(),'');
  await settings.getByText('Connection and data status',{exact:true}).click();
  const layout=await settings.evaluate(n=>{
   const boxes=[...n.querySelectorAll('.fs-aa-settings fieldset,.fs-aa-fields,.fs-aa-diagnostics dl,.fs-aa-receipt-actions')];
@@ -43,7 +52,7 @@ module.exports=async function checkAttackSettings(page,src,width){
    fieldsets:n.querySelectorAll('.fs-aa-settings fieldset').length};
  });
  assert(layout.fits&&layout.fields&&layout.toggles,'Attack Settings geometry at '+width+': '+JSON.stringify(layout));
- assert.equal(layout.diagnostic,'grid');assert.equal(layout.fieldsets,8);
+ assert.equal(layout.diagnostic,'grid');assert.equal(layout.fieldsets,9);
  assert.equal(await prefs.getByRole('button',{name:'Save settings'}).evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(114, 84, 181)');
  assert.equal(await settings.getByRole('button',{name:'Load receipt consent'}).isVisible(),false);
  const withdraw=settings.getByRole('button',{name:'Withdraw and erase receipts'});

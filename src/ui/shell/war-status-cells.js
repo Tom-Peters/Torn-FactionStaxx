@@ -5,5 +5,5 @@ function restoreNormalBar(){
  fsNavMark.hidden=true;fsWarCompetitionPosition.hidden=true;
  if(!barData.classList.contains('fs-war-bar'))return;
  barData.classList.remove('fs-war-bar');fsLiveWarStrip.hidden=true;fsChainCell.hidden=true;fsFinishCell.hidden=true;barHost.classList.remove('fs-active-war');fsWarDetails.hidden=true;
- setWarBarCell('drug','Drug cooldown','\u2014');setWarBarCell('objectives','Objectives','\u2014');setWarBarCell('reset','Daily reset','\u2014');
+ setWarBarCell('drug','Drug cooldown','\u2014');setWarBarCell('objectives','Objectives','\u2014');setWarBarCell('reset','Daily reset','',true);
 }

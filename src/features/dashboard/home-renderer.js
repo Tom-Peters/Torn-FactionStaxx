@@ -24,6 +24,15 @@ function fsUiDrawHome(){
   make('p',detail+(known.length<briefing.length?' Some checks are not verified.':''),featureBody,'sx-caption');
  }
  const shortcuts=make('div',null,featureBody);shortcuts.dataset.fsHubHomeTools='1';fsHubPaintHomeTools(shortcuts);
+ // Use the existing explicit consent toggle; default-on is deferred until consent migration is verified.
+ if(fsCombatAllowed()){
+  const ff=button('FFScouter: '+(fsCombatPref('ff')?'Enabled':'Disabled'),featureBody,()=>{
+   if(!fsUiValid()||fsUiRoute?.key!=='@home'||!fsCombatAllowed())return;
+   fsSetCombatToggle('ff');ff.textContent='FFScouter: '+(fsCombatPref('ff')?'Enabled':'Disabled');
+   ff.setAttribute('aria-pressed',String(fsCombatPref('ff')));
+  },'fs-ui-home-utility');
+  ff.setAttribute('aria-pressed',String(fsCombatPref('ff')));
+ }
  if(verified.permissions.includes('war'))button('My medical profile',featureBody,()=>{if(fsUiValid()&&fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'medical'});},'fs-ui-home-utility');
  renderPersonalTornCalendar(featureBody,()=>fsUiValid()&&fsUiRoute?.key==='@home');
  make('h3','Open in Torn',featureBody,'fs-ui-home-section');
