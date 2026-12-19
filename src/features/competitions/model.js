@@ -49,3 +49,9 @@ const competitionReadinessLabels={
 // Illustrative values never enter create requests, prize tables, settlement or payment accounting.
 const fsPracticeMockPrizes=Object.freeze([5000000,3000000,2000000]);
 function fsCompetitionDisplayPrizes(competition){return competition?.practice===true?fsPracticeMockPrizes.slice():competition?.prizes;}
+
+// Captured raw gym energy is not an adjusted score and has no rank.
+function competitionCapturedGymEnergy(competition,standings){
+ if(competition?.metric!=='gym_energy'||competition.mode==='standard'||!Array.isArray(standings?.capturedEnergyPending))return [];
+ return standings.capturedEnergyPending.filter(e=>Number.isSafeInteger(e?.id)&&e.id>0&&typeof e.name==='string'&&Number.isFinite(e.energy)&&e.energy>0);
+}

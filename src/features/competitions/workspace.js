@@ -191,10 +191,12 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    const entryStatus=standings?.enrollment?.status;
    const entryBlocked=['excluded','not-enrolled'].includes(entryStatus);
    const pendingMine=(standings?.capturedPending||[]).find(e=>e.id===me.id);
+   const capturedGym=competitionCapturedGymEnergy(current,standings),capturedMine=capturedGym.find(e=>e.id===me.id);
    featureCard(grid,current.awaitingResults?'Your current rank':'Your rank',entryStatus==='excluded'?'Excluded':entryStatus==='not-enrolled'?'Not enrolled':standings?.mine?.rank?'#'+standings.mine.rank:pendingMine?'Verification pending':'Unranked');
    const partial=new Set(standings?.provisionalIds||[]);
    featureCard(grid,pendingMine&&!entryBlocked?'Captured progress':'Your score',entryBlocked?'Not eligible':pendingMine?scoreName(pendingMine.score)+' (verification pending)':scoreName(standings?.mine?.score)+(partial.has(me.id)?' (provisional)':''));
    if(entryBlocked)make('p',entryStatus==='excluded'?'Your entry was excluded on '+(standings.enrollment.excludedAt?stamp(standings.enrollment.excludedAt):'an earlier update')+'. Syncing logs does not restore an excluded entry. Contact leadership before restarting the practice competition.':'No competition entry is recorded for you. Leadership must check enrollment and pilot eligibility.',out,'sx-warn');
+   if(capturedMine&&!entryBlocked)featureCard(grid,'Captured gym energy',fmt(capturedMine.energy)+' E');
    featureCard(grid,'Awaiting evidence',String(standings?.unrankedCount??'--'));
    featureCard(grid,'Ranked members',Array.isArray(standings?.rankings)?fmt(standings.rankings.length):'Unknown');
    if(Array.isArray(standings?.rankings)&&Number.isSafeInteger(standings.unrankedCount)&&standings.unrankedCount>=0){
@@ -203,11 +205,11 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     make('small','Reported entries only. Ranked scores may still be provisional.',evidence,'sx-caption');
    }
    if(partial.has(me.id))make('p','Your score may change as more logs arrive. Final prizes require complete evidence.',out,'sx-caption');
-   if(standings?.mine?.reason)make('p',standings.mine.reason==='baseline-unavailable'?'Your handicap baseline is unavailable.':fsWarCompetitionMetric(current.metric)?'Your ranked attack coverage is awaiting verification.':'Your gym activity is awaiting verification.',out,'sx-caption');
+   if(standings?.mine?.reason)make('p',standings.mine.reason==='baseline-unavailable'?'Your locked pre-competition baseline is unavailable. Captured gym energy is not an adjusted score.':fsWarCompetitionMetric(current.metric)?'Your ranked attack coverage is awaiting verification.':'Your gym activity is awaiting verification.',out,'sx-caption');
    if(current.metric==='gym_energy'&&!entryBlocked&&(!standings?.mine?.rank||partial.has(me.id))){
     const diag=fsSurfaceCard(out,'section'),health=verified?.gymSyncHealth,sharing=gymConsentFor(me.id);
     make('strong','Gym score synchronisation',diag);
-    const descriptions={disabled:'Server gym collection is disabled.',permission_disabled:'Your faction role does not permit gym-log collection.',not_attempted:'No gym-log sync has been recorded.',key_restricted:'Your Torn API key cannot read the required gym logs.',selection_denied:'Torn denied access to gym logs.',rate_limited:'Torn API rate limit reached; retry after cooldown.',timeout:'The last Torn request timed out.',request_failed:'The last gym-log request failed.',captured:'Gym logs captured; standings may need the next collector update.',history_pending:'Recent gym logs captured; older pages are still being checked.',pagination_blocked:'Torn log pagination blocked complete coverage.',partial:'Some logs or history are incomplete.'};
+    const descriptions={disabled:'Server gym collection is disabled.',permission_disabled:'Your faction role does not permit gym-log collection.',not_attempted:'No gym-log sync has been recorded.',key_restricted:'Your Torn API key cannot read the required gym logs.',selection_denied:'Torn denied access to gym logs.',rate_limited:'Torn API rate limit reached; retry after cooldown.',timeout:'The last Torn request timed out.',request_failed:'The last gym-log request failed.',captured:'Gym logs captured. Scores still require an eligible baseline and verified scoring evidence.',history_pending:'Recent gym logs captured; older pages are still being checked.',pagination_blocked:'Torn log pagination blocked complete coverage.',partial:'Some logs or history are incomplete.'};
     make('p',!sharing?'Gym-log sharing is off. It is separate from general activity sharing.':descriptions[health?.status]||'Gym sync status not yet available from the server.',diag,'sx-caption');
     if(Number.isFinite(health?.at))make('small','Last sync attempt: '+stamp(health.at)+(health.unparsed?' \u00b7 '+health.unparsed+' unparsed records':''),diag,'sx-caption');
     const sync=button(sharing?'Sync my gym logs':'Enable gym-log sharing',diag,async()=>{
@@ -220,8 +222,9 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     sync.disabled=sharing&&(verified?.collectionEnabled===false||!verified?.permissions?.includes('stats_sync')||!verified?.permissions?.includes('personal'));
    }
    make('h3','Leaderboard',out);
+   if(capturedGym.length){const pending=fsSurfaceCard(out,'section');make('strong','Captured gym energy',pending);make('p','Recorded training only. Not an adjusted score or prize ranking.',pending,'sx-caption');for(const e of capturedGym){const line=fsHeadingRow(pending,e.name);make('span',fmt(e.energy)+' E',line);if(e.reason==='baseline-unavailable')make('small','Baseline unavailable',pending,'sx-caption');}}
    if(current.awaitingResults&&standings?.capturedPending?.length){const pending=fsSurfaceCard(out,'section');make('strong','Captured scores \u2014 verification pending',pending);make('p','Not final rankings or prize allocations.',pending,'sx-caption');for(const e of standings.capturedPending){const line=fsHeadingRow(pending,e.name);make('span',scoreName(e.score),line);}}
-   if(!standings?.rankings?.length){if(!standings?.capturedPending?.length)emptyState(out,'Awaiting verified evidence',competitionLaneName(current)==='Ranked-war competition'?'Scores will appear when ranked-war combat evidence is collected. Missing evidence does not count as zero.':'Captured energy will appear after member gym log synchronisation. Missing logs do not count as zero.');}
+   if(!standings?.rankings?.length){if(!standings?.capturedPending?.length&&!capturedGym.length)emptyState(out,'Awaiting verified evidence',competitionLaneName(current)==='Ranked-war competition'?'Scores will appear when ranked-war combat evidence is collected. Missing evidence does not count as zero.':'Captured energy will appear after member gym log synchronisation. Missing logs do not count as zero.');}
    else{
     if(current.awaitingResults)make('p','Verified scores only - positions may change as more logs arrive.',out,'sx-warn');
     make('p','Updated '+stamp(standings.asOf),out,'sx-caption');
@@ -335,7 +338,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
     featureCard(grid,r.ranked?'Combat coverage':'Recent gym evidence',r.ranked?'Verified after scoring':count(r.recentEvidenceCount)+' / '+count(r.rosterCount));
     featureCard(grid,'Baseline ready',r.baselineRequired?count(r.baselineReadyCount)+' / '+count(r.rosterCount):'Not required');
     featureCard(grid,'Current phase',r.phaseVerified?phaseName(r.phase):'Unknown');
-    for(const code of r.blockers)make('p',competitionReadinessLabels[code]||'Readiness check unavailable',previewOutput,'sx-warn');
+    for(const code of r.blockers)make('p',code==='baseline-missing'?'No members have a usable baseline. This competition will remain scheduled; choose standard gym energy to start without a baseline.':competitionReadinessLabels[code]||'Readiness check unavailable',previewOutput,'sx-warn');
     for(const code of r.warnings)make('p',competitionReadinessLabels[code]||'Review required',previewOutput,'sx-caption');
     if(payload.practice){competitionPrizeBreakdown(previewOutput,{practice:true,prizes:[]});make('p','Actual prize funding and payments: $0.',previewOutput,'sx-caption');}else if(r.itemPrizes?.length)competitionPrizeBreakdown(previewOutput,{prizes:[],itemPrizes:r.itemPrizes});else make('p','Prize pool: '+competitionMoney(r.prizes.total)+' / '+count(r.prizes.positions)+' positions',previewOutput);
     if(r.prizes.twoWayFirstTie)make('p','Example: two tied first-place players receive '+competitionMoney(r.prizes.twoWayFirstTie.each)+' each; '+competitionMoney(r.prizes.twoWayFirstTie.unallocated)+' remains unallocated from the tied pool.',previewOutput,'sx-caption');
