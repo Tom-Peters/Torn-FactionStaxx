@@ -9,11 +9,84 @@ function fsChristmasWordCandidates(extra=''){
 }
 // Additional common anagrams, separate from Hangman's seasonal vocabulary.
 const fsChristmasWordFixAlternatives=Object.freeze(('sown owns now won own on no ow was saw war raw ward draw reward drawer redraw wear ware near earn rain ran air star rats arts tars tsar stop pots tops post spot opts step pets pest sept east eats seat teas sate teasel steal stale slate least tales teals tale late teal alert alter later art rat tar car arc act cat cold clod coal cola coat taco note tone stone tones onset notes scone cones once cone acre care race scared sacred cider cried fried fired read dear dare deal dale lead lade live evil veil vile love vole save vase seal sale ales leas pale leap peal plea plate petal pleat leapt apple paper pear reap pare bear bare bread beard bared board broad night thing inch chin listen silent enlist inlets tinsel noel lone rose sore ores roes tree tier rite tire fire rife frost forts soft loft gift lift sift list slit silt silk milk mist time mite emit item team tame mate meat steam teams meats mates stars stares tears rates stare aster taser rest erst nest nets sent tens ten net ate eat tea elf fell bell well tell sell spell snowman winter twiner wreath thawer angle angel glean gleaned tangled glade ledge lodge pine spin pins snip nip pin lip pile slip lips').split(' '));
+// Curated seasonal and everyday gift/holiday vocabulary for Word Fixer only.
+// Independently authored, not an extracted game answer list.
+const fsChristmasWordFixSeasonal=Object.freeze((
+ 'adorn adornment adornments advents afternoon allspice almond almonds angelic antarctic antler antlers apple apples ' +
+ 'arctic ash ashes avalanche avalanches bag bags bake baked baker bakers bakery baking ballerina ' +
+ 'ballerinas ballet balloon balloons banquet banquets basket baskets batter beanie beanies bear bears bedtime ' +
+ 'beef berries berry bethlehem beverage beverages bicycle bicycles bike bikes bird birds biscuit biscuits ' +
+ 'blanket blankets blessing blessings blitzen blizzard blizzards blocks blue bonnet boot booties boots bough ' +
+ 'boughs bow bowl bowls bows bowtie bowties box boxes branch branches brandy breakfast bricks ' +
+ 'bronze bubbles bubbly buck bucks buffet building bundle bundles bundling bunting butter cabbage cabin ' +
+ 'cabins cacao cake cakes calendar calendars calling camel camels candelabra candies candlelight candlelit candlestick ' +
+ 'candlesticks cane canes caramel card cardboard cardinal cardinals cards caring caroling caroller carollers carolling ' +
+ 'carrot carrots cedar cedars celebrate celebrated celebrates celebrating celebration celebrations cellophane champagne charitable charities ' +
+ 'charity cheer cheerful cheerfulness cheerily cheers cherries cherry chestnuts chicken chickens chill chilly chime ' +
+ 'chimes chimneys chocolate chocolates choir choirs chorus choruses christ christmassy christmastime cider cinnamon claus ' +
+ 'clementine clementines clove cloves coal coals coat coats cocoa coffee cold comet comfort comforts ' +
+ 'concert concerts cone cones confetti conifer conifers cook cooked cookie cookies cooking cool cosy ' +
+ 'cottage cottages countdown countdowns counting courier couriered cozy crackers cranberries cream creamy crisp crispness ' +
+ 'crown crowns cuisine cup cupcake cupcakes cupid cups currant currants custard custards custom customs ' +
+ 'cutlery dance dancer dancers dances dancing dasher date dates dawn decor decorate decorated decorating ' +
+ 'decorations decorator deer deliver delivered deliveries delivering delivery dickens dinner dinners dish dishes doll ' +
+ 'dolls donate donation donations donkey donkeys donner dough dove doves drink drinks drum drummer ' +
+ 'drummers drumming drums duck ducks dusk earmuffs earphones egg eggnog eggs ember embers envelope ' +
+ 'envelopes eve evening evergreens exchange exchanges fair fairies fairs fairy fairyland fairylight families family ' +
+ 'father fawn feast feasts festival festivals festivities festivity fig figs fire fireplaces fires firewood ' +
+ 'firework fireworks fizz flame flames flannel fleece flicker flickering flour flurries flurry flute flutes ' +
+ 'foliage forest forests fork forks frankincense freezing friend friends frostbite frosted frosting frostings frostwork ' +
+ 'frosty frozen fruitcakes fudge game games gammon garland garlands gather gathering gatherings geese generosity ' +
+ 'generous giftbox giftcard giftcards giftwrap ginger giveaway giveaways giver giving glacier glaciers glad gladden ' +
+ 'glass glasses gleam gleaming glitter glittery globe globes glove gloves glow glowing glows goblet ' +
+ 'goblets golden goose grate grates gratitude gravy green greenery greetings grinch grocer guest guests ' +
+ 'hail halo halos ham hamper hampers hams happiness happy harmonies harmony hat hats hazelnut ' +
+ 'hazelnuts hearth hearths heaven heavenly hen hens holiday holidaying holidays honey hoof hooves hope ' +
+ 'hopeful hospitable hospitality hot humbug hymn hymns icebox icebreaker icecap iced iceland iceman icing ' +
+ 'icy incense inn innkeeper inns january jesus jingle jingled jingles jingling joke jokes jollity ' +
+ 'jolly joseph joyful joyfully joyous jug jugs jumper jumpers kettle kindling kindness kindnesses kitchen ' +
+ 'kitchens knife knives knot knots krampus label labels ladies lady lamb lambs lamp lamps ' +
+ 'lanterns laugh laughs laughter laying leaf leaping leaves letter letters light lighting list lists ' +
+ 'lodge lodges log logs lollipop lollipops lord lords love loving lovingly lunch magic magical ' +
+ 'maid maids mail mailbox mall mandarin mandarins mangers mantel mantelpiece mantelpieces mantle marbles marionette ' +
+ 'market markets marshmallow marshmallows mary marzipan melodies melody merrily merriment merry merrymaking message messages ' +
+ 'midnight milk milking mince mincemeat mint mints miracle miracles mitten molasses morning mother mug ' +
+ 'mugs mulled music musical myrrh napkin napkins needle needles night nights nog north nougat ' +
+ 'nut nutmeg nuts open opened opening orange oranges ornamentation ox oxen pack package packages ' +
+ 'packed packer packet packets packing packs pageant pageants pajamas pantomime paper papers parade parades ' +
+ 'parcel parcels parsnip parsnips parties partridges party pastries pastry peace peaceful peacefully pear pears ' +
+ 'peas pecan pecans penguin penguins peppermint peppermints pie pies pillow pillows pine pinecones pines ' +
+ 'pinewood piper pipers piping pitcher plate plates platter platters plum plums poinsettia poinsettias polar ' +
+ 'pole poles pork port post postage postbox postcard postcards potato potatoes powder powdery praline ' +
+ 'pralines prancer promise promises pudding puddings punch puppet puppets purple puzzle puzzles pyjama pyjamas ' +
+ 'quilt quilts raisin raisins recipe recipes recipient recipients recital recitals red rejoice rejoicing resolution ' +
+ 'resolutions reunion reunions ribbons riddle riddles ring ringer ringers ringing rings rink rinks ritual ' +
+ 'rituals roasted roasting roasts robins robot robots rockinghorse sackful sacks satsuma satsumas sauce sauces ' +
+ 'savior saviour scarves scissors scooter scooters seasonal seasons secret secrets sharing sheep shepherd shepherds ' +
+ 'sherry shimmer shimmering shine shining shiny shoes shop shopper shoppers shopping shops shortbread shovel ' +
+ 'shovels silver silvery singer singers singing skate skater skaters skates skating ski skier skiers ' +
+ 'skiing skirt skirts skis sled sledding sledge sledges sledging sleds sleet sleighbell sleighbells sleighing ' +
+ 'sleighs slipper slippers smile smiles smoke smoky snap snaps snowballs snowbird snowbirds snowbound snowdrift ' +
+ 'snowdrifts snowdrop snowdrops snowfall snowfalls snowflakes snowglobe snowglobes snowing snowmen snowmobile snowmobiles snowplough snowplow ' +
+ 'snows snowshoe snowshoeing snowshoes snowstorm snowstorms snowwoman snowy sock socks solace song songs soot ' +
+ 'sooty sound sounds south sparkle sparkles sparkling spice spiced spices spoon spoons spray sprays ' +
+ 'sprout sprouts spruce spruces stable stables stall stalls stamp stamps stand stands starlight starry ' +
+ 'stories story streamer streamers string stuffing sugar sugars sultana sultanas supper surprise surprises swan ' +
+ 'swans sweater sweaters sweet sweets swimming syrup table tablecloth tables tag tags tale tales ' +
+ 'tangerine tangerines tape tapes tea teddies teddy thankful thanks thermal thermals tidings tissue toast ' +
+ 'toasting toasts toasty toboggan toboggans toffee toffees together topper toppers town towns toybox toyboxes ' +
+ 'toyshop traditions train trains tray trays treacle treetop treetops trim trimming trimmings trims truffle ' +
+ 'truffles trumpet trumpets turkeys turtle twig twigs twine unbox unboxed unboxing unpack unpacked unpacking ' +
+ 'unwrapped unwrapping vacation vacationing vacations vegetable vegetables village villages visit visitor visitors visits vixen ' +
+ 'volunteer volunteering volunteers walnut walnuts warm warmer warmth welcome white wine wintergreen wintertime wintry ' +
+ 'wise wisemen wish wishes wishlist wishlists wonderful wood woodland woodman woods woodsman wool woolly ' +
+ 'workshops wrap wrapped wrapper wrappers wraps wreaths yuletide'
+).split(' '));
 function fsChristmasWordFix(raw,extra=''){
  if(typeof raw!=='string'||raw.length>60||!/^[a-z ]+$/i.test(raw)||!raw.trim())return {valid:false,words:[]};
  const signature=x=>x.toLowerCase().replace(/ /g,'').split('').sort().join('');
  const key=signature(raw);
- const seasonal=fsChristmasWordCandidates(extra).filter(w=>signature(w)===key);
+ const seasonal=[...new Set([...fsChristmasWordCandidates(extra),...fsChristmasWordFixSeasonal])].filter(w=>signature(w)===key).sort();
  const alternatives=[...new Set(fsChristmasWordFixAlternatives)].filter(w=>signature(w)===key&&!seasonal.includes(w)).sort();
  return {valid:true,words:[...seasonal,...alternatives]};
 }

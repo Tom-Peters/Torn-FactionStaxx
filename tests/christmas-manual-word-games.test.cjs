@@ -8,6 +8,10 @@ test('Word Fixer matches exact letter multiplicities, case and multi-word answer
  assert.deepEqual(m.fix('WONS').words,['snow','owns','sown']);
  assert.equal(m.fix('RIF').words[0],'fir');
  assert.equal(m.fix('RAUWNP').words[0],'unwrap');
+ assert.equal(m.fix('GEPAACK').words[0],'package');
+ assert.ok(m.fix('LCPARE').words.includes('parcel'));
+ assert.ok(m.fix('PRAIWNPG').words.includes('wrapping'));
+ assert.ok(!m.fix('GEPAACKK').words.includes('package'));
  assert.ok(m.fix('EANC YDNAC').words.includes('candy cane'));
  assert.ok(!m.fix('SNOWW').words.includes('snow'));
  assert.equal(m.fix('12snow').valid,false);

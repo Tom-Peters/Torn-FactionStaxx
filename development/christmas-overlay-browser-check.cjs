@@ -305,6 +305,15 @@ module.exports=async function check(browser){
   await wordPage.waitForFunction(()=>!document.querySelector('[data-ct-word-suggestions]'));
   await wordPage.evaluate(()=>{document.querySelector('ul[class^="lists-draggable___"] li').style.visibility='visible';});
   await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('ICE'));
+  // Owner's live seven-letter round: the native reader succeeded but the old
+  // dictionary lacked PACKAGE. Exercise real list growth and repeated A.
+  await wordPage.evaluate(()=>{
+   const drag=document.querySelector('ul[class^="lists-draggable___"]'),bg=document.querySelector('ul[class^="lists-background___"]');
+   drag.replaceChildren(...Array.from('GEPAACK',c=>{const li=document.createElement('li');li.role='button';li.style.cssText='flex:1;display:grid;place-items:center';li.innerText=c;return li;}));
+   bg.replaceChildren(...Array.from({length:7},()=>document.createElement('li')));
+  });
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('PACKAGE'));
+  assert.doesNotMatch(await suggestions.innerText(),/No match/);
   await wordPage.evaluate(()=>{access=false;words.tick();});
   assert.equal(await suggestions.count(),0);
   assert.equal(await wordPage.evaluate(()=>metrics.requests.length),0);
