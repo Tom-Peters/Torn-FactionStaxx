@@ -14,4 +14,4 @@ test('passive production host reader preserves account and cached-status fences'
  barHost.hidden=true;assert.equal(reader()(actor),null);barHost.hidden=false;barHost.isConnected=false;assert.equal(reader()(actor),null);barHost.isConnected=true;
  assert.equal(reader()({...actor,actorId:456}),null);assert.equal(reader()({...actor,auth:'other'}),null);
 });
-test('live activation remains withheld until all real provider services are wired',()=>{assert.match(source,/readStatusHost:fsAttackReadStatusHost,isHostAvailable:\(\)=>false/);});
+test('release host remains restricted to the verified visible status host and admitted account',()=>{assert.match(source,/readStatusHost:fsAttackReadStatusHost,isHostAvailable:s=>fsAttackReadStatusHost\(s\)!==null/);});

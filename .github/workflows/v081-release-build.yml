@@ -1,0 +1,59 @@
+name: Build v0.8.1 release candidate
+on:
+  push:
+    branches: ['release/v0.8.1-command-strip']
+permissions:
+  contents: write
+concurrency:
+  group: fs-v081-release-build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Regenerate canonical release artifacts
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_REF" = 'refs/heads/release/v0.8.1-command-strip'
+          node <<'NODE'
+          const fs=require('node:fs'),p='development/FactionStaxx.readable.user.js';
+          let s=fs.readFileSync(p,'utf8');
+          for (const [old,next] of [['// @version      0.8.0','// @version      0.8.1'],["const fsVersion='0.8.0';","const fsVersion='0.8.1';"]]) {
+            if(s.split(old).length!==2)throw Error('Unexpected version marker');
+            s=s.replace(old,next);
+          }
+          fs.writeFileSync(p,s);
+          NODE
+          node development/sync-feature-sources.cjs --write-attack
+          node development/sync-feature-sources.cjs --write
+          node development/sync-feature-sources.cjs
+          node development/sync-ui-design-system.cjs
+          npm --prefix development/compact-installer ci --ignore-scripts --no-audit --no-fund
+          node development/compact-installer/release-compact.cjs --write
+          node development/compact-installer/release-compact.cjs
+          node --check FactionStaxx.user.js
+          node --check development/FactionStaxx.readable.user.js
+      - name: Full regression including new focused tests
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test development/attack-assistant/*.test.cjs tests/*.test.cjs | awk '/^not ok |^ok |^TAP version|^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)/ {print;next} /^  (location|failureType|error|code|name|operator):/ {print substr($0,1,400);next} /^    at / {print substr($0,1,300)}'
+          node --test development/ui-feature-source-sync.test.cjs
+      - name: Commit only validated deterministic release artifacts to release branch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add FactionStaxx.user.js development/FactionStaxx.readable.user.js src/features/attack-assistant/owner.js
+          git rm .github/workflows/v081-release-build.yml
+          git diff --cached --stat
+          git commit -m 'Build validated FactionStaxx v0.8.1 compact release'
+          git push origin HEAD:refs/heads/release/v0.8.1-command-strip
