@@ -130,3 +130,6 @@ All existing execution positions, private key handling, request cadence, read-on
   item IDs, and preserve saved entries with stage-specific refresh errors.
   Exact live item field format and PDA radar compatibility still require
   acceptance; no invented quantities or values. Rollback: v0.8.20.
+
+### Live 2026 PDA marker hotfix (v0.8.22)
+Owner screenshots from v0.8.21 show the correct live Christmas heading, a successful NPC scan, a visible gift missed, and a quickly invalidated result. The native item-image probe is synchronous during a trusted scan, restores pointer behaviour immediately, and never alters visibility, map masks or gameplay inputs. Only loaded item images in native item nodes are considered; non-same-origin image paths are never interpreted as specific chest/key types. The actual image receives the outline. Known other-player motion is ignored only when the authenticated local marker is present; all unknown changes, own movement, NPC/item changes, view changes and expiry invalidate map outlines. The previous count may be labelled expired, without stale directions. Browser fixtures cover decorative, cross-origin, clipped, transparent and obscured sprites and the local/remote motion boundary. The live gift cause remains a hypothesis until physical PDA retest.

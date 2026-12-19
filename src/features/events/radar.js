@@ -95,7 +95,7 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const actions=settingsOnly?null:make('div',null,card,'sx-row');
  if(actions){actions.classList.add('fs-ct-radar-actions');actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';}
  const output=make('div','No scan yet.',card,'sx-caption');output.classList.add('fs-ct-radar-results');output.setAttribute('role','status');output.hidden=settingsOnly;
- const marks=new Set();let timer=null,style=null,observer=null,frame=null;
+ const marks=new Set();let timer=null,style=null,observer=null,frame=null,lastSummary='';
  const member=verified?.id,year=fsSeasonalContext().event.year,prefKey='factionstaxx-christmas-radar-prefs-v1:'+member+':'+year;
  const current=()=>fsSeasonalOwnerCurrent(fresh,member,year);
  const readPrefs=()=>{try{return fsCtRadarPrefs(JSON.parse(localStorage.getItem(prefKey)||'null'));}catch{return fsCtRadarPrefs(null);}};
@@ -127,19 +127,20 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  }
  settings.addEventListener('toggle',()=>{if(settings.open&&current()){prefs=readPrefs();paintSettings();}});
  paintSettings();
- const clear=(message='Scan cleared. Scan again after moving.')=>{
+ const clear=(message='Scan cleared. Scan again after moving.',retainSummary=false)=>{
   for(const node of marks)node.removeAttribute('data-fs-ct-radar-mark');
   observer?.disconnect();observer=null;frame=null;marks.clear();style?.remove();style=null;clearTimeout(timer);timer=null;
-  if(output.isConnected)output.textContent=message;
+  if(output.isConnected){output.textContent=message;if(retainSummary&&lastSummary)make('small','Last scan (expired): '+lastSummary,output,'sx-caption');}
+  if(!retainSummary)lastSummary='';
   document.removeEventListener('pointerdown',outside,true);
   document.removeEventListener('keydown',outside,true);
   window.removeEventListener('blur',lose);
   document.removeEventListener('visibilitychange',lose);
   window.removeEventListener('resize',lose);document.removeEventListener('scroll',onScroll,true);
  };
- function outside(e){if(!e.composedPath().includes(card))clear();}
+ function outside(e){if(!e.composedPath().includes(card))clear('View changed. Scan again.',true);}
  function lose(){clear();}
- function onScroll(e){if(!fsCtSnapshotOwnScroll(e,frame))clear();}
+ function onScroll(e){if(!fsCtSnapshotOwnScroll(e,frame))clear('View changed. Scan again.',true);}
  if(settingsOnly){settings.open=true;return clear;}
  const scan=make('button','Scan visible loot',actions);scan.type='button';
  scan.style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
@@ -153,16 +154,25 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
   if(!Object.values(prefs.groups).some(Boolean)){output.textContent='All radar categories are disabled. Enable a filter before scanning.';return;}
   const {town,map}=native;
   const rows=[],width=window.innerWidth,height=window.innerHeight;
-  function visiblePoint(marker,owner){
+  function visiblePoint(marker,owner,allowPassiveSprite=false){
    if(!marker?.getClientRects().length)return null;
    for(let el=marker;el;el=el.parentElement){
     const css=getComputedStyle(el);
-    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0)return null;
+    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0||css.contentVisibility==='hidden')return null;
    }
    const point=fsChristmasRadarPoint(marker.getBoundingClientRect(),width,height);
    if(!point)return null;
-   const top=document.elementFromPoint(point.x,point.y);
-   return top&&(top===owner||owner.contains(top))?point:null;
+   const hit=()=>{const top=document.elementFromPoint(point.x,point.y);return !!top&&(top===owner||owner.contains(top));};
+   if(hit())return point;
+   // Native decorative images can be painted but deliberately non-interactive.
+   // Probe only this already-rendered image, in the same trusted event task;
+   // never change visibility, clipping, stacking, existing native style or input.
+   if(!allowPassiveSprite||getComputedStyle(marker).pointerEvents!=='none'||marker.hasAttribute('data-fs-ct-hit-probe'))return null;
+   const originalTop=document.elementFromPoint(point.x,point.y);
+   if(!originalTop||!town.contains(originalTop))return null;
+   const probe=document.createElement('style');probe.textContent='#christmastownroot .items-layer img[data-fs-ct-hit-probe]{pointer-events:auto!important}';
+   try{marker.setAttribute('data-fs-ct-hit-probe','1');document.head.append(probe);return hit()?point:null;}
+   finally{probe.remove();marker.removeAttribute('data-fs-ct-hit-probe');}
   }
   function record(node,kind,point,category){
    if(!point||marks.has(node))return;
@@ -170,11 +180,15 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
    marks.add(node);rows.push({node,kind,region,category});
   }
   for(const item of map.querySelectorAll('.ct-item')){
-   const img=item.querySelector('img'),point=visiblePoint(img,item);if(!point)continue;
-   let url;try{url=new URL(img.currentSrc||img.src,location.href)}catch{continue}
-   if(url.origin!==location.origin)continue;
-   const kind=fsChristmasVisibleLootKind(url.pathname);if(!kind)continue;
-   record(item,kind,point,'loot');
+   // A native item can contain more than one sprite. Use only a successfully
+   // loaded visible image, and classify unrecognised sources as generic loot.
+   for(const img of item.querySelectorAll('img')){
+    if(!img.complete||!img.naturalWidth||!img.naturalHeight)continue;
+    const point=visiblePoint(img,item,true);if(!point)continue;
+    let kind='Gift / other item';
+    try{const url=new URL(img.currentSrc||img.src,location.href);if(url.origin===location.origin)kind=fsChristmasVisibleLootKind(url.pathname)||kind;}catch{}
+    record(img,kind,point,'loot');break;
+   }
   }
   for(const npc of town.querySelectorAll('.ct-user.npc')){
    const marker=npc.querySelector('svg');if(!marker)continue;
@@ -190,7 +204,9 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
   style=document.createElement('style');style.textContent=Object.entries(fsCtRadarPalette).map(([key,colour])=>'#christmastownroot [data-fs-ct-radar-mark="'+key+'"] {outline:3px solid '+colour+'!important;outline-offset:2px!important}').join(' ');document.head.append(style);
   for(const row of filtered.rows)row.node.setAttribute('data-fs-ct-radar-mark',fsCtRadarGroup(row.kind));
   output.replaceChildren();const loot=filtered.rows.filter(r=>r.category==='loot').length;
-  make('strong',loot+' matching visible loot / '+(filtered.rows.length-loot)+' NPC markers',output);
+  lastSummary=loot+' matching visible loot / '+(filtered.rows.length-loot)+' NPC markers';
+  make('strong',lastSummary,output);
+  if(!loot&&prefs.groups.gifts)make('small','No visible item image recognised. Check gift filters and keep the map unobstructed.',output,'sx-caption');
   if(filtered.hidden)make('p',filtered.hidden+' recognised visible markers excluded by filters.',output,'sx-caption');
   if(prefs.notice&&filtered.priorityCount){const label=fsCtRadarGroups.find(([key])=>key===prefs.priority)[1];make('p','Priority match: '+filtered.priorityCount+' '+label+' in this scan.',output,'sx-good');}
   const palette=fsCtRadarPalette,screen=fsCtRadarScreenSummary(filtered.rows,prefs);
@@ -233,10 +249,20 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
   document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',outside,true);
   window.addEventListener('blur',lose);document.addEventListener('visibilitychange',lose);
   window.addEventListener('resize',lose);document.addEventListener('scroll',onScroll,true);
-  // Invalidate only: never rescan, read changed nodes or follow a moving player automatically.
-  observer=new MutationObserver(()=>clear('Map changed. Scan again.'));
-  observer.observe(town,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','src','transform','viewBox','x','y']});
-  timer=setTimeout(()=>clear('Snapshot expired. Scan again.'),10000);
+  // Invalidate only. Non-local character motion cannot change the screen
+  // position of a loot snapshot; recognise an other-player ID only after the
+  // corresponding authenticated local marker is actually present. Unknown
+  // mutations, native map movement, NPC motion and item changes still clear.
+  const local=Number.isSafeInteger(member)?town.querySelector('#ctUser'+member+'.ct-user'):null;
+  function otherPlayerMotion(mutation){
+   if(!local?.isConnected||!town.contains(local)||mutation.type!=='attributes'||!['style','transform','x','y'].includes(mutation.attributeName))return false;
+   const user=mutation.target.closest?.('.users-layer .ct-user');
+   return !!user&&user!==local&&!user.classList.contains('npc')&&/^ctUser[1-9][0-9]*$/.test(user.id)&&!marks.has(user)&&!map.contains(user);
+  }
+  observer=new MutationObserver(changes=>{if(changes.some(change=>!otherPlayerMotion(change)))clear('Map changed. Scan again.',true);});
+  observer.observe(town,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','src','transform','viewBox','x','y','hidden']});
+  timer=setTimeout(()=>clear('Snapshot expired. Scan again.',true),10000);
+
  }
  scan.addEventListener('click',runScan);
  clear.scan=runScan;
