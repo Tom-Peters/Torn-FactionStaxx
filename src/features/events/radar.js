@@ -185,7 +185,7 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  // Capture a real user click on this specific control; never scan from timers or background events.
  function runScan(e){
   if(!e.isTrusted)return;
-  if(fsCtAutoRadar?.enabled()){clear('Automatic visible radar is on.');fsCtAutoRadar.interact(e);return;}
+  if(fsCtAutoRadar?.enabled()){clear('Automatic loaded-nearby radar is on.');fsCtAutoRadar.interact(e);return;}
   clear('No scan yet.');
   const native=fsChristmasManualMapAccess(e);
   if(!fsChristmasRadarAllowed(fresh(),!!native.map,e.isTrusted)||!current()){output.textContent=native.reason||'Open the Radar tab on the visible Christmas Town page.';return;}
@@ -274,20 +274,38 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  return clear;
 }
 
-// One shared native visibility gate. Auto mode never reads hidden map data.
-function fsCtRadarCollectVisible(native,member){
+// Nearby guidance uses only a recognised, already loaded native 30px item
+// sprite, directly in the current item layer. No map state, network responses,
+// hidden CSS nodes, or changes to map clipping/fog. Bound by the inferred
+// displayed tile size; this is screen guidance, not verified map coordinates.
+function fsCtRadarNearbyPoint(itemRect,origin){
+ if(!itemRect||!origin||![itemRect.left,itemRect.top,itemRect.right,itemRect.bottom,origin.x,origin.y].every(Number.isFinite))return null;
+ const w=itemRect.right-itemRect.left,h=itemRect.bottom-itemRect.top;
+ if(w<=0||h<=0||Math.abs(w/h-1)>.1)return null;
+ const x=(itemRect.left+itemRect.right)/2,y=(itemRect.top+itemRect.bottom)/2;
+ return Math.max(Math.abs(x-origin.x)/w,Math.abs(y-origin.y)/h)<=9?{x,y}:null;
+}
+function fsCtRadarCollectVisible(native,member,includeNearby=false){
   const {town,map}=native;
   const marks=new Set(),rows=[],width=window.innerWidth,height=window.innerHeight;
-  function visiblePoint(marker,owner,allowPassiveSprite=false){
-   if(!marker?.getClientRects().length)return null;
+  function rendered(marker){
+   if(!marker?.getClientRects().length)return false;
    for(let el=marker;el;el=el.parentElement){
     const css=getComputedStyle(el);
-    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0||css.contentVisibility==='hidden')return null;
+    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0||css.contentVisibility==='hidden'||el.hidden)return false;
    }
-   const point=fsChristmasRadarPoint(marker.getBoundingClientRect(),width,height);
+   return true;
+  }
+  function visiblePoint(marker,owner,allowPassiveSprite=false){
+   if(!rendered(marker))return null;
+   const rect=marker.getBoundingClientRect(),point=fsChristmasRadarPoint(rect,width,height);
    if(!point)return null;
-   const hit=()=>fsCtRadarStackHit(document.elementsFromPoint(point.x,point.y),owner,town,(el,pseudo)=>getComputedStyle(el,pseudo));
-   if(hit())return point;
+   // Keep the strict hit gate for visible classification, including partial
+   // sprites near a clipped edge. Never skip unknown painted controls.
+   const left=Math.max(0,rect.left),top=Math.max(0,rect.top),right=Math.min(width,rect.right),bottom=Math.min(height,rect.bottom);
+   const points=[point,...[.2,.8].flatMap(x=>[.2,.8].map(y=>({x:left+(right-left)*x,y:top+(bottom-top)*y})))];
+   const hit=()=>points.find(point=>fsCtRadarStackHit(document.elementsFromPoint(point.x,point.y),owner,town,(el,pseudo)=>getComputedStyle(el,pseudo)))||null;
+   const first=hit();if(first)return first;
    // Native decorative images can be painted but deliberately non-interactive.
    // Probe only this already-rendered image, in the active scan task;
    // never change visibility, clipping, stacking, existing native style or input.
@@ -295,23 +313,36 @@ function fsCtRadarCollectVisible(native,member){
    const originalTop=document.elementFromPoint(point.x,point.y);
    if(!originalTop||!town.contains(originalTop))return null;
    const probe=document.createElement('style');probe.textContent='#christmastownroot .items-layer img[data-fs-ct-hit-probe]{pointer-events:auto!important}';
-   try{marker.setAttribute('data-fs-ct-hit-probe','1');document.head.append(probe);return hit()?point:null;}
+   try{marker.setAttribute('data-fs-ct-hit-probe','1');document.head.append(probe);return hit();}
    finally{probe.remove();marker.removeAttribute('data-fs-ct-hit-probe');}
   }
-  function record(node,kind,point,category){
+  function record(node,kind,point,category,nearby=false){
    if(!point||marks.has(node))return;
-   const region=fsChristmasRadarRegion(point,width,height);if(!region)return;
-   marks.add(node);rows.push({node,kind,region,category,point});
+   const screenPoint={x:Math.max(0,Math.min(width,point.x)),y:Math.max(0,Math.min(height,point.y))};
+   const region=fsChristmasRadarRegion(screenPoint,width,height);if(!region)return;
+   marks.add(node);rows.push({node,kind,region,category,point,nearby});
   }
+  const local=Number.isSafeInteger(member)?town.querySelector('#ctUser'+member+'.ct-user'):null;
+  const localMarker=local?.querySelector('svg')||local;
+  const seen=local&&!local.classList.contains('npc')?visiblePoint(localMarker,local):null;
+  const localRect=seen?localMarker.getBoundingClientRect():null;
+  const origin=localRect?{x:(localRect.left+localRect.right)/2,y:(localRect.top+localRect.bottom)/2}:null;
   for(const item of map.querySelectorAll('.ct-item')){
    // A native item can contain more than one sprite. Use only a successfully
    // loaded visible image, and classify unrecognised sources as generic loot.
    for(const img of item.querySelectorAll('img')){
     if(!img.complete||!img.naturalWidth||!img.naturalHeight)continue;
-    const point=visiblePoint(img,item,true);if(!point)continue;
-    let kind='Gift / other item';
-    try{const url=new URL(img.currentSrc||img.src,location.href);if(url.origin===location.origin)kind=fsChristmasVisibleLootKind(url.pathname)||kind;}catch{}
-    record(img,kind,point,'loot');break;
+    const point=visiblePoint(img,item,true);
+    let kind='Gift / other item',nativeSprite=false;
+    // Only use image metadata after loaded/displayed DOM evidence. The
+    // nearby extension requires the exact observed native asset family.
+    if(!point&&(!includeNearby||!origin||item.parentElement!==map||img.parentElement!==item||item.style.width!=='30px'||item.style.height!=='30px'||!rendered(img)))continue;
+    try{const url=new URL(img.currentSrc||img.src,location.href);if(url.origin===location.origin)kind=fsChristmasVisibleLootKind(url.pathname)||kind;nativeSprite=url.origin===location.origin&&/^\/images\/items\/christmas_town\/(?:gifts|chests|keys|combinationchest)\//i.test(url.pathname);}catch{}
+    if(point){record(img,kind,point,'loot');break;}
+    if(nativeSprite){
+     const nearby=fsCtRadarNearbyPoint(item.getBoundingClientRect(),origin);
+     if(nearby){record(img,kind,nearby,'loot',true);break;}
+    }
    }
   }
   for(const npc of town.querySelectorAll('.ct-user.npc')){
@@ -320,8 +351,6 @@ function fsCtRadarCollectVisible(native,member){
    const kind=fsChristmasRadarNpcKind(marker.getAttribute('fill'));
    record(npc,kind,point,kind==='Possible Santa'?'santa':'npc');
   }
-  const local=Number.isSafeInteger(member)?town.querySelector('#ctUser'+member+'.ct-user'):null;
-  const origin=local&&!local.classList.contains('npc')?visiblePoint(local.querySelector('svg')||local,local):null;
   return {rows,origin};
 }
 // Automatic presentation is a separate, account/year-scoped opt-in. It owns
@@ -384,7 +413,7 @@ function fsCtMountAutoRadar(host,scope){
    observer.observe(observed,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','src','transform','viewBox','x','y','hidden']});
   }
   last=performance.now();
-  const {rows,origin}=fsCtRadarCollectVisible(native,member);
+  const {rows,origin}=fsCtRadarCollectVisible(native,member,true);
   if(!allowed()){suspend();return;}
   let raw=null;try{raw=JSON.parse(localStorage.getItem('factionstaxx-christmas-radar-prefs-v1:'+scope)||'null');}catch{}
   const prefs=fsCtRadarPrefs(raw);
@@ -395,7 +424,8 @@ function fsCtMountAutoRadar(host,scope){
   for(const node of marks)if(!next.has(node))node.removeAttribute('data-fs-ct-auto-mark');
   for(const row of filtered){const group=fsCtRadarGroup(row.kind);if(row.node.getAttribute('data-fs-ct-auto-mark')!==group)row.node.setAttribute('data-fs-ct-auto-mark',group);}
   marks=next;count=filtered.filter(row=>row.category==='loot').length;arrow=fsCtRadarNearest(filtered,origin);active=true;
-  summary=count+' visible loot / '+(filtered.length-count)+' NPCs'+(arrow?' | '+arrow+' nearest on screen':'')+'. Highlights update as you play.';
+  const near=filtered.filter(row=>row.category==='loot'&&row.nearby).length;
+  summary=(count-near)+' visible'+(near?' + '+near+' nearby loaded':'')+' loot / '+(filtered.length-count)+' NPCs'+(arrow?' | '+arrow+' nearest loaded loot (no pathfinding)':'')+'. Highlights update as you play.';
   paint();
  }
  function interact(e){

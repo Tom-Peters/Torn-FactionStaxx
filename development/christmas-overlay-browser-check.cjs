@@ -184,6 +184,31 @@ module.exports=async function check(browser){
   assert.match(await page.locator('[data-ct-auto-quick]').textContent(),/[\u2190-\u2199]/,'Direction is available when the authenticated marker is visible');
   for(const id of ['ct-painted-control-gift','ct-pseudo-control-gift','ct-unknown-cover-gift'])assert.equal(await page.locator('#'+id).getAttribute('data-fs-ct-auto-mark'),null);
   await page.getByRole('button',{name:'Close CT tools'}).click();
+  await page.evaluate(()=>{
+   document.hasFocus=()=>true;
+   const map=document.querySelector('.items-layer');
+   function gift(id,x,y,extra=''){
+    const el=document.createElement('div');el.className='ct-item';el.style.cssText='position:absolute;width:30px;height:30px;left:'+x+'px;top:'+y+'px;'+extra;
+    const img=document.createElement('img');img.id=id;img.src='/images/items/christmas_town/gifts/animated/6.gif';img.style.cssText='position:absolute;margin:auto;inset:0;max-width:30px;max-height:30px';el.append(img);map.append(el);
+   }
+   // Native tile 30px; these are just outside the fixture viewport, hidden
+   // by painted scenery, explicitly hidden by CSS, and too far away.
+   gift('native-nearby',-50,145);
+   gift('native-covered',130,240);
+   gift('native-hidden',70,150,'opacity:0');
+   gift('native-far',-850,145);
+  });
+  await page.waitForFunction(()=>document.querySelector('#native-nearby')?.hasAttribute('data-fs-ct-auto-mark'));
+  await page.waitForFunction(()=>document.querySelector('#native-covered')?.hasAttribute('data-fs-ct-auto-mark'));
+  assert.equal(await page.locator('#native-hidden').getAttribute('data-fs-ct-auto-mark'),null,'Intentionally CSS-hidden native item is excluded');
+  assert.equal(await page.locator('#native-far').getAttribute('data-fs-ct-auto-mark'),null,'No far-off native data discovery');
+  await page.evaluate(()=>{
+   const {rows,origin}=fsCtRadarCollectVisible(fsChristmasNativeMapContext(),verified.id,true);
+   if(!origin||!rows.find(r=>r.node.id==='native-nearby'&&r.nearby)||!rows.find(r=>r.node.id==='native-covered'&&r.nearby))throw Error('Expected explicit loaded-nearby classification');
+   const strict=fsCtRadarCollectVisible(fsChristmasNativeMapContext(),verified.id);
+   if(strict.rows.some(r=>r.node.id==='native-nearby'||r.node.id==='native-covered'))throw Error('Manual scan remains visible-only');
+   for(const id of ['native-nearby','native-covered','native-hidden','native-far'])document.getElementById(id).parentElement.remove();
+  });
   await page.evaluate(()=>{document.hasFocus=()=>true;clock+=11000;syncChristmasManualOverlay();document.querySelector('#ctUser123').style.transform='translate(4px,5px)';});
   await page.waitForTimeout(10200);
   await page.waitForFunction(()=>document.querySelector('img[src="/images/items/christmas_town/gifts/animated/6.gif"][data-fs-ct-auto-mark]'));
