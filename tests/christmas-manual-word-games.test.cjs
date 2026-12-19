@@ -5,7 +5,7 @@ const start=src.indexOf('// BEGIN CHRISTMAS MANUAL WORD GAMES'),end=src.indexOf(
 assert.ok(start>=0&&end>start);
 const m=new Function(src.slice(start,end)+'\nreturn {fix:fsChristmasWordFix,hang:fsChristmasHangman,bank:fsChristmasWordCandidates};')();
 test('Word Fixer matches exact letter multiplicities, case and multi-word answers',()=>{
- assert.deepEqual(m.fix('WONS').words,['snow']);
+ assert.deepEqual(m.fix('WONS').words,['snow','owns','sown']);
  assert.ok(m.fix('EANC YDNAC').words.includes('candy cane'));
  assert.ok(!m.fix('SNOWW').words.includes('snow'));
  assert.equal(m.fix('12snow').valid,false);

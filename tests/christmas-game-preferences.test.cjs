@@ -52,7 +52,8 @@ test('word and hangman suggestions are invalidated on editing, disabling and clo
  const words=src.slice(src.indexOf('function renderChristmasWordGames('),src.indexOf('// BEGIN CHRISTMAS MANUAL GARLAND'));
  const ui=src.slice(src.indexOf('function renderChristmasManualAssistant('),src.indexOf('let fsChristmasOverlay=null'));
  assert.ok(words.includes("input.addEventListener('input',()=>{output.replaceChildren();})"));
- assert.ok(words.includes('clearOnEdit([letters,wordExtra],wordOut)'));
+ assert.ok(words.includes("for(const input of [letters,wordExtra])input.addEventListener('input',updateWord)"));
+ assert.ok(words.includes('const updateWord=()=>{wordOut.replaceChildren();'));
  assert.ok(words.includes('clearOnEdit([pattern,misses,hangExtra],hangOut)'));
  assert.ok(ui.includes("['Word Fixer',games.word,'word',games.clearWord]"));
  assert.ok(ui.includes("['Hangman',games.hang,'hang',games.clearHang]"));

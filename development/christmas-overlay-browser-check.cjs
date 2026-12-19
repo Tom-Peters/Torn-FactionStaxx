@@ -10,6 +10,7 @@ function region(begin,end){
  assert(a>=0&&b>a);return source.slice(a+begin.length,b);
 }
 const overlay=region('// BEGIN SEASONAL SOURCE MANUAL OVERLAY\n','\n// END SEASONAL SOURCE MANUAL OVERLAY');
+const wordRuntime=region('// BEGIN CHRISTMAS MANUAL WORD GAMES','// END CHRISTMAS MANUAL WORD GAMES')+region('// BEGIN CHRISTMAS LIVE WORD SUGGESTIONS','// END CHRISTMAS LIVE WORD SUGGESTIONS')+region('// BEGIN CHRISTMAS GAME PREFERENCES','// END CHRISTMAS GAME PREFERENCES')+region('// BEGIN CHRISTMAS GAME CONTEXT','function fsChristmasContextAllowed(');
 const radar=region('// BEGIN SEASONAL SOURCE RADAR\n','\n// END SEASONAL SOURCE RADAR');
 const liveContext='// Live native UI is evidence for on-page personal tools'+region('// Live native UI is evidence for on-page personal tools','function fsChristmasStatusProgress');
 const liveEvidence=region('// BEGIN CHRISTMAS REWARD EVIDENCE LEDGER','function renderChristmasRewardEvidence')+'// Owner-only live activity feed.'+region('// Owner-only live activity feed.','// END SEASONAL SOURCE REWARD EVIDENCE');
@@ -55,7 +56,7 @@ module.exports=async function check(browser){
    await page.route('https://www.torn.com/christmas_town.php',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="factionstaxx-status-host" style="height:48px"><div class="fs-top-main">Status</div></div><div style="height:1500px"><button id="native">Native</button></div><div id="factionstaxx-root"></div>'}));
    await page.goto('https://www.torn.com/christmas_town.php');
    await page.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}#factionstaxx-root{font:14px sans-serif;color:#fff;--sx-card:#19191f}#factionstaxx-root button{color:white;background:#273b32;border:1px solid #477e70;border-radius:6px;padding:4px;min-height:44px}'+style.textContent});
-   await page.addScriptTag({content:setup+model+'\n'+liveContext+'\n'+itemCatalog+'\n'+liveEvidence+'\n'+radar.replace('function renderChristmasVisibleRadar(', 'function unusedRenderChristmasVisibleRadar(')+'\n'+overlay+'\nsyncChristmasManualOverlay();'});
+   await page.addScriptTag({content:setup+model+'\n'+liveContext+'\n'+itemCatalog+'\n'+liveEvidence+'\n'+radar.replace('function renderChristmasVisibleRadar(', 'function unusedRenderChristmasVisibleRadar(')+'\n'+wordRuntime+'\n'+overlay+'\nsyncChristmasManualOverlay();'});
    const dock=page.locator('#fs-christmas-manual-overlay'),body=page.locator('#fs-ct-overlay-body'),nav=page.getByRole('group',{name:'Christmas overlay sections'});
    await page.evaluate(()=>{document.hasFocus=()=>false;syncChristmasManualOverlay()});
    await page.getByRole('button',{name:'Open Christmas Town overlay from header'}).click();
@@ -112,7 +113,7 @@ module.exports=async function check(browser){
   await page.goto('https://www.torn.com/christmas_town.php');
   await page.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}#factionstaxx-root{font:14px sans-serif;color:#fff;--sx-card:#19191f;--sx-action:#284133}#factionstaxx-root button{color:white;background:#273b32;border:1px solid #477e70;border-radius:6px;padding:4px;min-height:44px}.sx-card{padding:4px}'+style.textContent});
   const realSetup=setup.split('\n').filter(line=>!line.startsWith('const renderChristmasVisibleRadar=')).join('\n');
-  await page.addScriptTag({content:realSetup+model+'\n'+liveContext+'\n'+itemCatalog+'\n'+liveEvidence+'\n'+radar+'\n'+overlay+'\nsyncChristmasManualOverlay();'});
+  await page.addScriptTag({content:realSetup+model+'\n'+liveContext+'\n'+itemCatalog+'\n'+liveEvidence+'\n'+radar+'\n'+wordRuntime+'\n'+overlay+'\nsyncChristmasManualOverlay();'});
   await page.evaluate(()=>{mode='preview';syncChristmasManualOverlay()});
   assert(await page.getByRole('button',{name:'CT tools · Live',exact:true}).isVisible(),'Loaded live map works before official calendar confirmation');
   await page.getByRole('button',{name:'Open live loot activity'}).click();
@@ -250,6 +251,30 @@ module.exports=async function check(browser){
   assert.equal(await page.locator('[data-fs-ct-auto-mark]').count(),0,'Permission loss clears auto marks');
   assert.equal(await pointer.count(),0,'Permission loss clears map pointer');
  }finally{await page.close();}
+ // Synthetic Word Fixer fixture: rendered letters only, dynamic round changes.
+ const wordPage=await browser.newPage({viewport:{width:390,height:700}});
+ try{
+  await wordPage.route('https://www.torn.com/christmas_town.php',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="christmastownroot"><div class="game-fixture"><h2>Word Fixer</h2><div id="letters" style="display:flex;gap:10px"><span>N</span><span>O</span><span>W</span><span>S</span></div></div></div><div id="factionstaxx-root"></div>'}));
+  await wordPage.goto('https://www.torn.com/christmas_town.php');
+  await wordPage.addScriptTag({content:setup+wordRuntime+'\n'+region('function fsChristmasRadarPoint(', 'function fsCtRadarTransparentColor(').replace(/^/, 'function fsChristmasRadarPoint(')+'\nconst host=make("aside",null,root);host.dataset.ctOverlayScope="123:2026";const fsChristmasOverlayCurrent=()=>access&&!document.hidden&&document.hasFocus();localStorage.setItem("factionstaxx-christmas-game-prefs-v1:123:2026",JSON.stringify({word:true}));document.hasFocus=()=>true;const words=fsCtMountWordSuggestions(host,"123:2026");words.tick();'});
+  const suggestions=wordPage.locator('[data-ct-word-suggestions]');
+  assert.match(await suggestions.innerText(),/SNOW.*OWNS.*SOWN/);
+  await wordPage.evaluate(()=>{document.querySelector('#letters').innerHTML='<span>G</span><span>I</span><span>F</span><span>T</span>';});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('GIFT'));
+  assert.doesNotMatch(await suggestions.innerText(),/SNOW/);
+  await wordPage.evaluate(()=>{document.querySelector('#letters span').style.visibility='hidden';});
+  await wordPage.waitForFunction(()=>!document.querySelector('[data-ct-word-suggestions]'));
+  await wordPage.evaluate(()=>{document.querySelector('#letters span').style.visibility='visible';});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]'));
+  await wordPage.evaluate(()=>{document.hasFocus=()=>false;words.suspend();words.tick();});
+  assert.equal(await suggestions.count(),0);
+  await wordPage.evaluate(()=>{document.hasFocus=()=>true;words.tick();});
+  assert.equal(await suggestions.count(),1);
+  await wordPage.evaluate(()=>{access=false;words.tick();});
+  assert.equal(await suggestions.count(),0);
+  assert.equal(await wordPage.evaluate(()=>metrics.requests.length),0);
+ }finally{await wordPage.close();}
+ console.log('PASS live Word Fixer visible round changes, hidden letters, blur and permission lifecycle');
  console.log('PASS actual radar fixture: trusted scans, unobscured markers, compact breakdown, stable overlay scrolling and native-scroll/map-change invalidation');
 
 };
