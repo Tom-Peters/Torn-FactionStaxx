@@ -33,7 +33,7 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
    if(!n||n.actorId!==s.actorId||n.pageToken!==s.pageToken||n.epoch!==s.epoch||n.session?.id!==s.actorId||n.session?.token!==s.auth||n.session.expires<=s.now||n.scope?.actorId!==s.actorId||n.scope.permitted!==true||n.scope.consent!==true||!fresh(n.scope.at,s.now,l?.authorizationMs)||n.location?.actorId!==s.actorId||n.location.verified!==true||n.location.travelling!==false||n.location.availability!=='ready'||!fresh(n.location.at,s.now,l.locationMs))return false;
    const out=adaptExistingFS({...n,now:s.now,session:{authenticated:true,expires:n.session.expires}},helpers),actor=out.actor,war=out.war,fight=out.combat;
    const manualOnly=a.navigationOnly===true&&n.navigationOnly===true&&!n.combat&&!fight&&a.mode!=='retaliation';
-   const confirmed=a.navigationOnly!==true&&fight?.actorId===s.actorId&&['idle','finished'].includes(fight.state)&&fresh(fight.at,s.now,l.fightMs);
+   const confirmed=a.navigationOnly!==true&&fight?.actorId===s.actorId&&['idle','finished'].includes(fight.state)&&fresh(fight.at,s.now,l.fightMs)&&(fight.state!=='finished'||id(fight.targetId)&&fight.targetId!==s.actorId&&fight.targetId!==a.targetId);
    if(out.state!=='available'||actor?.id!==s.actorId||actor.energyKnown!==true||actor.energy<25||!fresh(actor.energyAt,s.now,l.energyMs)||(!manualOnly&&!confirmed)||!war||!fresh(war.at,s.now,l.orderMs)||(war.active?war.id:null)!==a.warId)return false;
    if(war.active&&war.order!=='attack'||!war.active&&['war','chain-save'].includes(a.mode)||war.active&&!['war','retaliation','chain-save'].includes(a.mode))return false;
    if(a.mode==='chain-save'){

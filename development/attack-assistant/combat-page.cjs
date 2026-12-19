@@ -51,15 +51,31 @@ function observeCombatPage({document,href,readStyle,actorId}={}){
   // A pending finish choice is still unsafe to leave. An explicit Escape
   // control is a positive fight indication even if native cooldown disables it.
   const blocking=controls.filter(r=>['ESCAPE','LEAVE','MUG','HOSPITALIZE','HOSPITALISE'].includes(r.label));
-  if(blocking.length)return {state:'active',targetId:target,marker:'native-active-confirmed',reason:'fight-or-finish-pending'};
+  // Require a unique visible terminal message and an official completed-log
+  // link in the same result container. Never follow that link or retain its ID.
+  // Candidate DOM contract: unsupported layouts remain unknown.
+  const logLinks=[...root.querySelectorAll('a[href]')].filter(n=>{
+   if(!visible(n)||!exposed(n)||!['VIEW LOG','VIEW ATTACK LOG','ATTACK LOG'].includes(label(n)))return false;
+   try{
+    const u=new URL(n.getAttribute('href'),href);
+    return origins.has(u.origin)&&!u.username&&!u.password&&!u.hash&&['/loader.php','/page.php'].includes(u.pathname)&&u.searchParams.getAll('sid').length===1&&u.searchParams.get('sid')==='attackLog'&&u.searchParams.getAll('ID').length===1&&/^[a-f0-9]{32}$/i.test(u.searchParams.get('ID'))&&[...u.searchParams.keys()].every(k=>['sid','ID'].includes(k));
+   }catch{return false;}
+  });
+  const terminal=logLinks.length===1&&visible(logLinks[0].parentElement)&&
+   /^THE FIGHT IS OVER[.!]? (?:VIEW LOG|VIEW ATTACK LOG|ATTACK LOG)$/.test(label(logLinks[0].parentElement));
+  if(blocking.length)return {state:'active',targetId:target,marker:'native-active-confirmed',reason:'fight-or-finish-pending',...(terminal?{terminalPresent:true}:{})};
   const starts=controls.filter(r=>r.label==='START FIGHT');
   const ambiguous=controls.some(r=>['JOIN FIGHT','CONTINUE','ATTACK AGAIN','RELOAD','FIGHT','ATTACK'].includes(r.label));
+  if(terminal){
+   if(starts.length||controls.some(r=>['JOIN FIGHT','CONTINUE','RELOAD','FIGHT','ATTACK'].includes(r.label)))return blank('ambiguous-controls');
+   return {state:'finished',targetId:target,marker:'native-finished-confirmed',reason:'native-terminal-confirmed'};
+  }
   // The Start Fight control is positive preflight evidence for this attack
   // page, not a statement about other tabs or account-wide active combat.
   if(starts.length===1&&starts[0].enabled&&starts[0].exposed&&!ambiguous)return {state:'idle',marker:'native-idle-confirmed',reason:'current-page-preflight'};
   if(starts.length>1||ambiguous)return blank('ambiguous-controls');
-  // Do not infer completion from disappeared buttons, elapsed time, a result
-  // page, a prior log or a missing attack root.
+  // Do not infer completion from disappeared buttons, elapsed time, a prior
+  // log or a missing attack root.
   return blank('native-state-unconfirmed');
  }catch{return blank('native-state-unconfirmed');}
 }
@@ -75,12 +91,13 @@ function createCombatPageSampler({current,capture,record,readPage}={}){
    const s=current();if(!same(before,s)){last=null;return null;}
    const result=readPage(s.actorId),after=current();
    if(!same(s,after)||!Number.isSafeInteger(after.now)||after.now<s.now){last=null;return null;}
-   const safeReasons=['not-focused','outside-attack-page','native-root-unavailable','ambiguous-controls','fight-or-finish-pending','current-page-preflight','native-state-unconfirmed'];
-   const recognized=safeReasons.includes(result?.reason),marker=result?.state==='idle'&&result.reason==='current-page-preflight'&&result.marker==='native-idle-confirmed'||result?.state==='active'&&result.reason==='fight-or-finish-pending'&&result.marker==='native-active-confirmed'&&id(result.targetId)&&result.targetId!==s.actorId;
-   const state=recognized&&marker?result.state:'unknown';
-   const input={actorId:s.actorId,pageToken:s.pageToken,at:after.now,source:'explicit-native-combat-state',state,...(state==='idle'?{marker:result.marker}:state==='active'?{marker:result.marker,targetId:result.targetId}:{})};
+   const safeReasons=['not-focused','outside-attack-page','native-root-unavailable','ambiguous-controls','fight-or-finish-pending','current-page-preflight','native-terminal-confirmed','native-state-unconfirmed'];
+   const recognized=safeReasons.includes(result?.reason),marker=result?.state==='idle'&&result.reason==='current-page-preflight'&&result.marker==='native-idle-confirmed'||result?.state==='active'&&result.reason==='fight-or-finish-pending'&&result.marker==='native-active-confirmed'&&id(result.targetId)&&result.targetId!==s.actorId||result?.state==='finished'&&result.reason==='native-terminal-confirmed'&&result.marker==='native-finished-confirmed'&&id(result.targetId)&&result.targetId!==s.actorId;
+   const followsFight=result?.state!=='finished'||last&&same(last.scope,after)&&last.targetId===result.targetId&&after.now>=last.scope.now&&after.now-last.scope.now<=5000&&last.terminalPresent!==true&&['active','finished'].includes(last.state);
+   const state=recognized&&marker&&followsFight?result.state:'unknown';
+   const input={actorId:s.actorId,pageToken:s.pageToken,at:after.now,source:'explicit-native-combat-state',state,...(state==='idle'?{marker:result.marker}:['active','finished'].includes(state)?{marker:result.marker,targetId:result.targetId}:{})};
    record('combat',ticket,input); // Unknown explicitly withdraws previous evidence.
-   last={scope:{...after},reason:recognized?result.reason:'native-state-unconfirmed',ordinary:state==='unknown'&&result.reason==='outside-attack-page'&&result.ordinary===true};
+   last={scope:{...after},state,terminalPresent:result?.terminalPresent===true,targetId:state==='active'||state==='finished'?result.targetId:null,reason:recognized&&followsFight?result.reason:'native-state-unconfirmed',ordinary:state==='unknown'&&result.reason==='outside-attack-page'&&result.ordinary===true};
    return last.reason;
   }catch{last=null;return null;}
  }

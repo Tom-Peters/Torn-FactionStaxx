@@ -49,8 +49,8 @@ function prepareCombatQueues(input){
  const fresh=(at,age)=>Number.isFinite(now)&&Number.isFinite(at)&&Number.isFinite(age)&&age>0&&at<=now&&now-at<=age;
  const navigationOnly=input?.navigationOnly===true&&!combat;
  if(!id(actor?.id)||!targets||typeof targets!=='object'||!navigationOnly&&(combat?.actorId!==actor.id||combat.verified!==true||!fresh(combat.at,limits?.fightMs)||!['active','finished','idle'].includes(combat.state)))return {state:'checking',targets:{},fight:null};
- if(combat?.state==='active'&&!id(combat.targetId))return {state:'checking',targets:{},fight:null};
- const blocked=new Set(combat?.state==='active'?[combat.targetId]:[]);
+ if(['active','finished'].includes(combat?.state)&&(!id(combat.targetId)||combat.targetId===actor.id))return {state:'checking',targets:{},fight:null};
+ const blocked=new Set(['active','finished'].includes(combat?.state)?[combat.targetId]:[]);
  const recent=new Map();
  for(const r of Array.isArray(input.recent)?input.recent:Array.isArray(combat?.recent)?combat.recent:[]){
   if(r?.actorId!==actor.id||r.verified!==true||!id(r.targetId)||!Number.isFinite(r.endedAt)||r.endedAt<=0||r.endedAt>now)continue;

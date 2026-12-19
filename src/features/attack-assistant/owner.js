@@ -98,7 +98,7 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
      if(v.combat?.actorId===raw.actorId&&v.combat.verified===true&&['idle','active','finished'].includes(v.combat.state))native.combat=v.combat.state;
      if(v.warAdvice?.actorId===raw.actorId&&v.warAdvice.verified===true)native.warAdvice='verified';
      if(v.observations instanceof Map&&v.observations.size>0)native.targetEvidence='verified';
-     const page=e.registration.readCombatPageStatus?.();if(['not-focused','outside-attack-page','native-root-unavailable','ambiguous-controls','fight-or-finish-pending','current-page-preflight','native-state-unconfirmed'].includes(page))native.combatPage=page;
+     const page=e.registration.readCombatPageStatus?.();if(['not-focused','outside-attack-page','native-root-unavailable','ambiguous-controls','fight-or-finish-pending','current-page-preflight','native-terminal-confirmed','native-state-unconfirmed'].includes(page))native.combatPage=page;
     }
    }catch{}
    if(entry!==e||!e.scope.isCurrent())return null;

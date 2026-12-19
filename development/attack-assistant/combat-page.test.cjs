@@ -6,11 +6,11 @@ const {projectCombatSources}=require('./combat-sources.cjs');
 const actor=12,target=42,now=1700000000000,href='https://www.torn.com/page.php?sid=attack&user2ID=42';
 function fixture(labels=['START FIGHT']){
  const css={display:'block',visibility:'visible',opacity:'1'};
- const root={isConnected:true,children:[],querySelectorAll:()=>root.children,contains:n=>root.children.includes(n)};
+ const root={isConnected:true,children:[],links:[],extras:[],querySelectorAll:selector=>selector==='a[href]'?root.links:root.children,contains:n=>[...root.children,...root.links,...root.extras].includes(n)};
  const make=(innerText,attrs={})=>({innerText,isConnected:true,parentElement:root,disabled:false,getAttribute:()=>null,closest:()=>null,getClientRects:()=>[{}],getBoundingClientRect:()=>({left:10,right:100,top:10,bottom:50,width:90,height:40}),contains:()=>false,css,...attrs});
  root.children=labels.map(v=>typeof v==='string'?make(v):make(v.label,v.attrs));
- const doc={visibilityState:'visible',hasFocus:()=>true,querySelectorAll:()=>[root],documentElement:{clientWidth:800,clientHeight:600},elementFromPoint:()=>root.children[0]};
- return {root,doc,read:(url=href)=>observeCombatPage({document:doc,href:url,actorId:actor,readStyle:n=>n.css??css})};
+ const doc={visibilityState:'visible',hasFocus:()=>true,querySelectorAll:()=>[root],documentElement:{clientWidth:800,clientHeight:600},elementFromPoint:()=>root.children[0]??root.links[0]};
+ return {root,doc,make,read:(url=href)=>observeCombatPage({document:doc,href:url,actorId:actor,readStyle:n=>n.css??css})};
 }
 test('current attack route requires official origin, exact unique query and numeric opponent',()=>{
  assert.equal(routeTarget(href),target);assert.equal(routeTarget(href.replace('/page.php','/loader.php')),target);
@@ -79,4 +79,39 @@ test('navigation-only queues preserve recent target filtering and never override
  assert.equal(active.state,'preparing');assert.equal(active.navigationOnly,undefined);
  assert.equal(topBarModel({...input,...active},plan).canOpen,false);
  assert.equal(prepareCombatQueues({...input,navigationOnly:false}).state,'checking');
+});
+
+function terminalFixture(){
+ const f=fixture([]),container=f.make('The fight is over. View attack log');
+ const link=f.make('View attack log',{parentElement:container,getAttribute:k=>k==='href'?'/loader.php?sid=attackLog&ID='+'a'.repeat(32):null});
+ f.root.links=[link];f.root.extras=[container];
+ return f;
+}
+test('terminal candidate requires unique visible result container and official log link; blocking controls override it',()=>{
+ const f=terminalFixture();assert.deepEqual(f.read(),{state:'finished',targetId:target,marker:'native-finished-confirmed',reason:'native-terminal-confirmed'});
+ for(const alter of [g=>g.root.links[0].getAttribute=()=>'/loader.php?sid=attackLog&ID=bad',g=>g.root.links[0].getAttribute=()=> 'https://evil.invalid/loader.php?sid=attackLog&ID='+'a'.repeat(32),g=>g.root.links[0].parentElement.innerText='You won! View attack log',g=>g.root.links[0].getClientRects=()=>[],g=>g.root.links.push(g.root.links[0]),g=>g.root.links[0].parentElement.closest=()=>({}),g=>g.doc.elementFromPoint=()=>({})]){
+  const g=terminalFixture();alter(g);assert.equal(g.read().state,'unknown');
+ }
+ for(const label of ['MUG','LEAVE','ESCAPE','HOSPITALIZE']){const g=terminalFixture();g.root.children=[g.make(label)];g.doc.elementFromPoint=()=>g.root.links[0];assert.equal(g.read().state,'active');}
+ const g=terminalFixture();g.root.children=[g.make('START FIGHT')];g.doc.elementFromPoint=()=>g.root.links[0];assert.equal(g.read().state,'unknown');
+});
+test('terminal evidence requires a same-scope observed active fight, and withdraws on ambiguity',()=>{
+ let s={actorId:actor,epoch:'1',pageToken:'p',auth:'a'.repeat(64),warId:null,foreground:true,now},f=terminalFixture();
+ const buffer=createNativeEvidenceBuffer({current:()=>s});
+ const sampler=createCombatPageSampler({current:()=>s,capture:buffer.capture,record:buffer.record,readPage:()=>f.read()});
+ const project=()=>projectCombatSources({scope:{actorId:actor,epoch:s.epoch,pageToken:s.pageToken,factionId:10},now:s.now,limits:{fightMs:5000},combat:buffer.snapshot().combat});
+ assert.equal(sampler.sample(),'native-state-unconfirmed');assert.equal(project().combat,undefined);
+ f=fixture(['MUG']);sampler.sample();f=terminalFixture();s={...s,now:now+1};
+ assert.equal(sampler.sample(),'native-terminal-confirmed');assert.equal(project().combat.state,'finished');assert.equal(project().combat.targetId,target);
+ s={...s,now:now+2};assert.equal(sampler.sample(),'native-terminal-confirmed');
+ f=fixture([]);sampler.sample();assert.equal(project().combat,undefined);f=terminalFixture();assert.equal(sampler.sample(),'native-state-unconfirmed');
+ f=fixture(['MUG']);sampler.sample();f=terminalFixture();s={...s,pageToken:'new'};assert.equal(sampler.sample(),'native-state-unconfirmed');
+ f=fixture(['MUG']);sampler.sample();f=terminalFixture();s={...s,now:s.now+5001};assert.equal(sampler.sample(),'native-state-unconfirmed');
+ f=terminalFixture();f.root.children=[f.make('MUG')];f.doc.elementFromPoint=()=>f.root.links[0];sampler.sample();f.root.children=[];assert.equal(sampler.sample(),'native-state-unconfirmed');
+});
+test('finished opponent is withheld across all queues while terminal page remains current',()=>{
+ const {prepareCombatQueues}=require('./combat-evidence.cjs');
+ const args={now,actor:{id:actor},limits:{fightMs:5000},targets:Object.fromEntries(['war','chain','mug','overseas','retaliation','manual'].map(m=>[m,[{id:target,statusAt:now},{id:43,statusAt:now}]])),combat:{actorId:actor,state:'finished',verified:true,at:now,targetId:target}};
+ const out=prepareCombatQueues(args);assert.equal(out.state,'ready');for(const rows of Object.values(out.targets))assert.deepEqual(rows.map(t=>t.id),[43]);
+ assert.equal(prepareCombatQueues({...args,combat:{...args.combat,targetId:null}}).state,'checking');
 });

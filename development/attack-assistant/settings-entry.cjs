@@ -66,7 +66,7 @@ function attackDiagnosticRows(scope,diagnostics,sync){
   {label:'Current war advice',value:native?.warAdvice==='verified'?'Verified':'Unknown'},
   {label:'Current target evidence',value:native?.targetEvidence==='verified'?'Verified':'Unknown'});
  if(native?.combatPage) {
-  const reasons={'not-focused':'Not focused','outside-attack-page':'Not on attack page','native-root-unavailable':'Native attack panel unavailable','ambiguous-controls':'Combat controls ambiguous','fight-or-finish-pending':'Fight or finish pending','current-page-preflight':'Current page: ready to start','native-state-unconfirmed':'Native state unconfirmed'};
+  const reasons={'not-focused':'Not focused','outside-attack-page':'Not on attack page','native-root-unavailable':'Native attack panel unavailable','ambiguous-controls':'Combat controls ambiguous','fight-or-finish-pending':'Fight or finish pending','current-page-preflight':'Current page: ready to start','native-terminal-confirmed':'Current page: fight finished','native-state-unconfirmed':'Native state unconfirmed'};
   if(Object.hasOwn(reasons,native.combatPage))rows.push({label:'Combat page observation',value:reasons[native.combatPage]});
  }
  return rows;

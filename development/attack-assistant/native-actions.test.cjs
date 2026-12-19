@@ -92,3 +92,10 @@ test('automatic outside target final verification recalculates dated personal FF
  f.native.ff.rows.set(target,{ff:1,at:now,updatedAt:now-day});row.protectionAt=now-1;
  assert.equal((await f.actions.verifyOpen(f.action)).allowed,false);
 });
+
+test('terminal combat permits a different verified opponent only, including final reread',async()=>{
+ const f=fixture();f.native.combat={...f.native.combat,state:'finished',targetId:43};assert.equal((await f.actions.verifyOpen(f.action)).allowed,true);
+ f.native.combat.targetId=target;assert.equal(f.actions.navigate(f.action),false);assert.equal((await f.actions.verifyOpen(f.action)).allowed,false);
+ f.native.combat.targetId=null;assert.equal((await f.actions.verifyOpen(f.action)).allowed,false);
+ f.native.combat.targetId=43;assert.equal((await f.actions.verifyOpen(f.action)).allowed,true);assert.equal(f.actions.navigate(f.action),true);
+});
