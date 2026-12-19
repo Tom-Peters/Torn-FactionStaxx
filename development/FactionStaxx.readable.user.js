@@ -6138,7 +6138,7 @@ function fsAttackReadNativeInput(s){try{const t=fsAttackTransportOwner()?.guarde
 // A passive host reader for the admitted generation; it does not grant activation.
 function fsAttackReadStatusHost(s){try{const input=fsAttackReadNativeInput(s);if(!input||barResuming||!statusBarAllowed()||!barEnabled()||barHost.hidden||!barHost.isConnected||identity?.id!==s.actorId||session?.token!==s.auth)return null;return {actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,verified:true,resuming:false,barHost,bar,barMain,commandStrip:true,commandHost:fsAttackCommandHost};}catch{return null;}}
 function fsAttackReadCommandGeometry(){return {readStyle:n=>getComputedStyle(n),viewportWidth:document.documentElement.clientWidth};}
-function fsAttackRuntimeOwner(){try{const transport=fsAttackTransportOwner();if(transport?.approvedPlayer()==null)return null;if(!fsAttackRuntimeInstance){const manager={snapshot:()=>({revision:0,contexts:[],foreground:transport.guardedState().foreground===true}),subscribe:()=>()=>{}};fsAttackRuntimeInstance=fsCreateAttackRuntimeOwner({transport,factories:fsCreateAttackAssistantFactories(),manager,request:v3Request,readFaction:()=>faction,candidate:{document,readInput:fsAttackReadNativeInput,readStatusHost:fsAttackReadStatusHost,isHostAvailable:()=>false,helpers:{place:fsNativePlace},services:{readGeometry:fsAttackReadCommandGeometry},readFFState:fsAttackReadFFState,offerNativeFF:fsAttackOfferNativeFF,offerOutsideRead:fsAttackOfferOutsideRead}});}return fsAttackRuntimeInstance;}catch{return null;}}
+function fsAttackRuntimeOwner(){try{const transport=fsAttackTransportOwner();if(transport?.approvedPlayer()==null)return null;if(!fsAttackRuntimeInstance){const manager={snapshot:()=>({revision:0,contexts:[],foreground:transport.guardedState().foreground===true}),subscribe:()=>()=>{}};fsAttackRuntimeInstance=fsCreateAttackRuntimeOwner({transport,factories:fsCreateAttackAssistantFactories(),manager,request:v3Request,readFaction:()=>faction,candidate:{document,readInput:fsAttackReadNativeInput,readStatusHost:fsAttackReadStatusHost,isHostAvailable:()=>false,helpers:{place:fsNativePlace},services:{readGeometry:fsAttackReadCommandGeometry},offerNativeFF:fsAttackOfferNativeFF,offerOutsideRead:fsAttackOfferOutsideRead}});}return fsAttackRuntimeInstance;}catch{return null;}}
 function fsAttackDropWarPolicySettings(){try{fsAttackRuntimeInstance?.dropWarPolicySettings();}catch{}}
 function fsAttackRefreshWarPolicySettings(host,readVisible){try{return fsAttackRuntimeOwner()?.refreshWarPolicySettings({document,host,readVisible})===true;}catch{return false;}}
 function fsAttackAcceptRuntimePreference(record,at,scope){try{const a=fsAttackAdmittedSettings();if(!a||scope?.actorId!==a.actorId||scope.auth!==a.auth||scope.epoch!==JSON.stringify([a.connectionEpoch,a.consentEpoch,a.admissionEpoch]))return false;return fsAttackRuntimeOwner()?.acceptPreferences(record,at)===true;}catch{return false;}}
@@ -6154,12 +6154,12 @@ function fsAttackRecordTornBars(c,body,requestedAt,key){try{if(!c||key!==PDA_KEY
 // Pilot-only outside search/profile transport. The scheduler supplies only fixed paths.
 async function fsAttackOfferOutsideRead(path,live){
  try{
-  if(typeof path!=='string'||typeof live!=='function'||live()!==true||typeof PDA_KEY!=='string'||!PDA_KEY)return {status:403};
-  const url=new URL(path,'https://api.torn.com'),key=PDA_KEY,actor=identity?.id,auth=session?.token;
+  if(typeof path!=='string'||typeof live!=='function'||live()!==true||typeof PDA_KEY!=='string'||!PDA_KEY||!identityKeyProof)return {status:403};
+  const url=new URL(path,'https://api.torn.com'),key=PDA_KEY,actor=identity?.id,auth=session?.token,proof=identityKeyProof,epoch=connectionEpoch;
   const search=url.pathname==='/v2/user/search'&&url.searchParams.get('filters')==='notInFaction'&&url.searchParams.get('sortby')==='last_action'&&['ASC','DESC'].includes(url.searchParams.get('sort'))&&[...url.searchParams.keys()].every(k=>['filters','sortby','sort','cursor'].includes(k));
   const profile=/^\/v2\/user\/[1-9]\d*\/profile$/.test(url.pathname)&&/^\d+$/.test(url.searchParams.get('timestamp')||'')&&[...url.searchParams.keys()].every(k=>k==='timestamp');
   if(url.origin!=='https://api.torn.com'||url.username||url.password||url.hash||(!search&&!profile)||new Set(url.searchParams.keys()).size!==[...url.searchParams.keys()].length)return {status:400};
-  const guard=()=>live()===true&&PDA_KEY===key&&identity?.id===actor&&session?.token===auth&&fsAttackTransportOwner()?.approvedPlayer()===actor;
+  const guard=()=>live()===true&&PDA_KEY===key&&identityKeyProof===proof&&connectionEpoch===epoch&&identity?.id===actor&&verified?.id===actor&&session?.token===auth&&fsAttackTransportOwner()?.approvedPlayer()===actor;
   if(!guard())return {status:403};
   let at=null;const body=await fsReadTornUrl(url.href,key,true,v=>{at=v;},guard);
   if(!guard()||!Number.isSafeInteger(at)||at<=0)return {status:403};
