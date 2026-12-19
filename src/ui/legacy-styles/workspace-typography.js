@@ -169,3 +169,5 @@ fsUiTypography.textContent+=`
 [data-fs-module="training.gym-context"] [data-stat]{padding:5px 7px}
 [data-fs-module="training.gym-context"] [data-stat]>small:empty{display:none}
 `;
+
+fsUiTypography.textContent+="\n#factionstaxx-status-host[data-compact-sticky=true][data-stuck=true]{margin-bottom:calc(8px + var(--fs-sticky-reserve,0px));overflow-anchor:none}\n#factionstaxx-status-host.fs-active-war[data-compact-sticky=true][data-stuck=true]{margin-bottom:calc(4px + var(--fs-sticky-reserve,0px))}\n";
