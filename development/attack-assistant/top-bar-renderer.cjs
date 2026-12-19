@@ -1,6 +1,6 @@
 'use strict';
 // Disconnected native DOM renderer; emits explicit intents only.
-function mountAttackBar({document,host,onAction,commandStrip=false}={}){
+function mountAttackBar({document,host,onAction,commandStrip=false,trustedActions=false}={}){
  if(!document?.createElement||!host?.append||typeof onAction!=='function')throw TypeError('Attack bar requires a host and action dispatcher');
  const root=document.createElement('div');root.className=commandStrip===true?'fs-aa-bar fs-aa-compact':'fs-aa-bar';root.setAttribute('role','group');root.setAttribute('aria-label','Attack Assistant');
  const group=document.createElement('div');group.className='fs-aa-group';root.append(group);
@@ -23,10 +23,12 @@ function mountAttackBar({document,host,onAction,commandStrip=false}={}){
  const settings=button(menu,'fs-aa-menu-action','Attack Assistant settings');settings.textContent='Settings';
  const note=node('div','fs-aa-menu-note',menu);note.textContent='With appreciation to erebos_styx';
  let current=null,destroyed=false,opened=false;
+ const trusted=e=>trustedActions!==true||e?.isTrusted===true;
  const positive=v=>Number.isSafeInteger(v)&&v>0;
  function close(restore=false){opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
  function toggle(){if(destroyed||root.hidden)return;if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[menuNext,menuSave,menuSkip,menuSkipSave,...modeButtons.values(),settings].find(b=>!b.hidden&&!b.disabled);first?.focus();}
- function emit(kind,source,button){
+ function emit(kind,source,button,event){
+  if(!trusted(event))return;
   if(destroyed||root.hidden||!current||button?.hidden||button?.disabled||menu.contains(button)&&!opened)return;
   const {actorId,view,presentation,chainSave,findNext,findSave}=current;
   if(!positive(actorId))return;
@@ -37,16 +39,16 @@ function mountAttackBar({document,host,onAction,commandStrip=false}={}){
   close(false);
   onAction({kind,source,actorId,targetId:chosen.targetId,mode:source==='chain-save'?'chain-save':chosen.queueMode});
  }
- next.addEventListener('click',()=>emit('open','next',next));
- save.addEventListener('click',()=>emit('open','chain-save',save));
- retaliation?.addEventListener('click',()=>{const r=current?.retaliation;if(destroyed||root.hidden||retaliation.hidden||retaliation.disabled||!positive(current?.actorId)||r?.canOpen!==true||r.queueMode!=='retaliation'||!positive(r.targetId))return;close(false);onAction({kind:'open',source:'next',actorId:current.actorId,targetId:r.targetId,mode:'retaliation'});});
+ next.addEventListener('click',e=>emit('open','next',next,e));
+ save.addEventListener('click',e=>emit('open','chain-save',save,e));
+ retaliation?.addEventListener('click',e=>{if(!trusted(e))return;const r=current?.retaliation;if(destroyed||root.hidden||retaliation.hidden||retaliation.disabled||!positive(current?.actorId)||r?.canOpen!==true||r.queueMode!=='retaliation'||!positive(r.targetId))return;close(false);onAction({kind:'open',source:'next',actorId:current.actorId,targetId:r.targetId,mode:'retaliation'});});
  drop.addEventListener('click',toggle);
- menuNext.addEventListener('click',()=>emit('open','next',menuNext));
- menuSave.addEventListener('click',()=>emit('open','chain-save',menuSave));
- menuSkip.addEventListener('click',()=>emit('skip','next',menuSkip));
- menuSkipSave.addEventListener('click',()=>emit('skip','chain-save',menuSkipSave));
- for(const [m,b] of modeButtons)b.addEventListener('click',()=>{if(destroyed||root.hidden||!opened||!positive(current?.actorId))return;close(true);onAction({kind:'mode',actorId:current.actorId,mode:m});});
- settings.addEventListener('click',()=>{if(destroyed||root.hidden||!opened||!positive(current?.actorId))return;close(true);onAction({kind:'settings',actorId:current.actorId});});
+ menuNext.addEventListener('click',e=>emit('open','next',menuNext,e));
+ menuSave.addEventListener('click',e=>emit('open','chain-save',menuSave,e));
+ menuSkip.addEventListener('click',e=>emit('skip','next',menuSkip,e));
+ menuSkipSave.addEventListener('click',e=>emit('skip','chain-save',menuSkipSave,e));
+ for(const [m,b] of modeButtons)b.addEventListener('click',e=>{if(!trusted(e)||destroyed||root.hidden||!opened||!positive(current?.actorId))return;close(true);onAction({kind:'mode',actorId:current.actorId,mode:m});});
+ settings.addEventListener('click',e=>{if(!trusted(e)||destroyed||root.hidden||!opened||!positive(current?.actorId))return;close(true);onAction({kind:'settings',actorId:current.actorId});});
  const key=e=>{if(e.key==='Escape'&&opened){e.preventDefault();e.stopPropagation();close(true);}};
  const outside=e=>{if(opened&&!root.contains(e.target))close(false);};
  root.addEventListener('keydown',key);document.addEventListener('pointerdown',outside,true);

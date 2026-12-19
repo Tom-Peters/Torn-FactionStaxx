@@ -4,7 +4,7 @@ function fsCreateAttackAssistantFactories(){
 'use strict';
 // Disconnected controller; adapters supplied explicitly.
 function createAttackController(d){
- const {mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,canFindOutside=()=>false,findOutside,commandStrip=false,makeAbort=()=>new AbortController(),onStatus=()=>{}}=d;
+ const {mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,canFindOutside=()=>false,findOutside,trustedActions=false,commandStrip=false,makeAbort=()=>new AbortController(),onStatus=()=>{}}=d;
  if([mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,makeAbort].some(f=>typeof f!=='function'))throw TypeError('Missing attack controller dependency');
  let renderer=null,context=null,generation=0,pending=null,committed=false,destroyed=false;
  const id=v=>Number.isSafeInteger(v)&&v>0;
@@ -39,8 +39,8 @@ function createAttackController(d){
   const current=()=>op&&pending===op&&generation===op.generation&&!destroyed&&!op.abort.signal.aborted;
   try{
    const s=read();if(!s)return false;const m=model(s);if(!m.presentation.visible||m.layout?.placement==='hidden')return false;
-   if(a.kind==='mode'){if(!m.presentation.dropdown?.modes?.some(x=>x.id===a.mode))return false;saveMode({actorId:a.actorId,mode:a.mode});refresh();return true;}
-   if(a.kind==='settings'){openSettings({actorId:a.actorId});return true;}
+   if(a.kind==='mode'){if(!m.presentation.dropdown?.modes?.some(x=>x.id===a.mode))return false;op={generation,abort:makeAbort()};pending=op;refresh();if(!current())return false;const saved=await saveMode({actorId:a.actorId,mode:a.mode,...(trustedActions===true?{signal:op.abort.signal}:{})});if(!current())return false;if(saved===false){report('MODE_SAVE_FAILED');return false;}return true;}
+   if(a.kind==='settings'){return openSettings({actorId:a.actorId})!==false;}
    if(a.kind==='find'){
     const expected=a.source==='chain-save'?'chain-save':m.view.mode;
     if(typeof findOutside!=='function'||a.mode!==expected||!(a.source==='chain-save'?m.findSave:a.source==='next'&&m.findNext))return false;
@@ -52,7 +52,7 @@ function createAttackController(d){
    }
    if(!id(a.targetId)||!['open','skip'].includes(a.kind))return false;
    const choice=selected(s,a);if(!choice){report('TARGET_CHANGED');refresh();return false;}
-   if(a.kind==='skip'){const duration=skipDurationMs(s.preferences?.skipMinutes);if(!choice.view.canSkip||duration===null)return false;saveSkips({actorId:a.actorId,skips:skipRecommendation(s,choice.view,duration)});refresh();return true;}
+   if(a.kind==='skip'){const duration=skipDurationMs(s.preferences?.skipMinutes);if(!choice.view.canSkip||duration===null)return false;const saved=saveSkips({actorId:a.actorId,skips:skipRecommendation(s,choice.view,duration)});refresh();return saved!==false;}
    if(!ready(s,choice)){report('NOT_READY');refresh();return false;}
    op={generation,abort:makeAbort()};pending=op;refresh();
    if(!current())return false;
@@ -673,7 +673,7 @@ return {buildAttackPlan};
  const part9=(()=>{
 'use strict';
 // Disconnected native DOM renderer; emits explicit intents only.
-function mountAttackBar({document,host,onAction,commandStrip=false}={}){
+function mountAttackBar({document,host,onAction,commandStrip=false,trustedActions=false}={}){
  if(!document?.createElement||!host?.append||typeof onAction!=='function')throw TypeError('Attack bar requires a host and action dispatcher');
  const root=document.createElement('div');root.className=commandStrip===true?'fs-aa-bar fs-aa-compact':'fs-aa-bar';root.setAttribute('role','group');root.setAttribute('aria-label','Attack Assistant');
  const group=document.createElement('div');group.className='fs-aa-group';root.append(group);
@@ -696,10 +696,12 @@ function mountAttackBar({document,host,onAction,commandStrip=false}={}){
  const settings=button(menu,'fs-aa-menu-action','Attack Assistant settings');settings.textContent='Settings';
  const note=node('div','fs-aa-menu-note',menu);note.textContent='With appreciation to erebos_styx';
  let current=null,destroyed=false,opened=false;
+ const trusted=e=>trustedActions!==true||e?.isTrusted===true;
  const positive=v=>Number.isSafeInteger(v)&&v>0;
  function close(restore=false){opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
  function toggle(){if(destroyed||root.hidden)return;if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[menuNext,menuSave,menuSkip,menuSkipSave,...modeButtons.values(),settings].find(b=>!b.hidden&&!b.disabled);first?.focus();}
- function emit(kind,source,button){
+ function emit(kind,source,button,event){
+  if(!trusted(event))return;
   if(destroyed||root.hidden||!current||button?.hidden||button?.disabled||menu.contains(button)&&!opened)return;
   const {actorId,view,presentation,chainSave,findNext,findSave}=current;
   if(!positive(actorId))return;
@@ -710,16 +712,16 @@ function mountAttackBar({document,host,onAction,commandStrip=false}={}){
   close(false);
   onAction({kind,source,actorId,targetId:chosen.targetId,mode:source==='chain-save'?'chain-save':chosen.queueMode});
  }
- next.addEventListener('click',()=>emit('open','next',next));
- save.addEventListener('click',()=>emit('open','chain-save',save));
- retaliation?.addEventListener('click',()=>{const r=current?.retaliation;if(destroyed||root.hidden||retaliation.hidden||retaliation.disabled||!positive(current?.actorId)||r?.canOpen!==true||r.queueMode!=='retaliation'||!positive(r.targetId))return;close(false);onAction({kind:'open',source:'next',actorId:current.actorId,targetId:r.targetId,mode:'retaliation'});});
+ next.addEventListener('click',e=>emit('open','next',next,e));
+ save.addEventListener('click',e=>emit('open','chain-save',save,e));
+ retaliation?.addEventListener('click',e=>{if(!trusted(e))return;const r=current?.retaliation;if(destroyed||root.hidden||retaliation.hidden||retaliation.disabled||!positive(current?.actorId)||r?.canOpen!==true||r.queueMode!=='retaliation'||!positive(r.targetId))return;close(false);onAction({kind:'open',source:'next',actorId:current.actorId,targetId:r.targetId,mode:'retaliation'});});
  drop.addEventListener('click',toggle);
- menuNext.addEventListener('click',()=>emit('open','next',menuNext));
- menuSave.addEventListener('click',()=>emit('open','chain-save',menuSave));
- menuSkip.addEventListener('click',()=>emit('skip','next',menuSkip));
- menuSkipSave.addEventListener('click',()=>emit('skip','chain-save',menuSkipSave));
- for(const [m,b] of modeButtons)b.addEventListener('click',()=>{if(destroyed||root.hidden||!opened||!positive(current?.actorId))return;close(true);onAction({kind:'mode',actorId:current.actorId,mode:m});});
- settings.addEventListener('click',()=>{if(destroyed||root.hidden||!opened||!positive(current?.actorId))return;close(true);onAction({kind:'settings',actorId:current.actorId});});
+ menuNext.addEventListener('click',e=>emit('open','next',menuNext,e));
+ menuSave.addEventListener('click',e=>emit('open','chain-save',menuSave,e));
+ menuSkip.addEventListener('click',e=>emit('skip','next',menuSkip,e));
+ menuSkipSave.addEventListener('click',e=>emit('skip','chain-save',menuSkipSave,e));
+ for(const [m,b] of modeButtons)b.addEventListener('click',e=>{if(!trusted(e)||destroyed||root.hidden||!opened||!positive(current?.actorId))return;close(true);onAction({kind:'mode',actorId:current.actorId,mode:m});});
+ settings.addEventListener('click',e=>{if(!trusted(e)||destroyed||root.hidden||!opened||!positive(current?.actorId))return;close(true);onAction({kind:'settings',actorId:current.actorId});});
  const key=e=>{if(e.key==='Escape'&&opened){e.preventDefault();e.stopPropagation();close(true);}};
  const outside=e=>{if(opened&&!root.contains(e.target))close(false);};
  root.addEventListener('keydown',key);document.addEventListener('pointerdown',outside,true);
@@ -807,11 +809,11 @@ function composeSnapshot(raw,policy,parts){
 }
 function createUnifiedAttackAssistant(services,parts){
  const {createAttackPreferencePolicy,createAttackController,mountAttackBar,buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs}=parts;
- const {document,readServices,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus,canFindOutside,findOutside,commandStrip=false}=services||{};
+ const {document,readServices,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus,canFindOutside,findOutside,trustedActions=false,commandStrip=false}=services||{};
  if(typeof readServices!=='function')throw TypeError('Shared service snapshot required');
  const policy=createAttackPreferencePolicy();
  const read=()=>composeSnapshot(readServices(),policy,parts);
- const controller=createAttackController({mount:(host,onAction)=>mountAttackBar({document,host,onAction,commandStrip}),commandStrip,readSnapshot:read,buildPlan:buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus,canFindOutside,findOutside});
+ const controller=createAttackController({mount:(host,onAction)=>mountAttackBar({document,host,onAction,commandStrip,trustedActions}),commandStrip,readSnapshot:read,buildPlan:buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus,canFindOutside,findOutside,trustedActions});
  return {attach:controller.attach,refresh:controller.refresh,detach:controller.detach,destroy:controller.destroy,dispatch:controller.dispatch,diagnostics(){try{return read()?.diagnostics??null;}catch{return null;}}};
 }
 return {composeSnapshot:(raw,policy)=>composeSnapshot(raw,policy,parts),createUnifiedAttackAssistant:services=>createUnifiedAttackAssistant(services,parts),composeSnapshotWithParts:composeSnapshot,createWithParts:createUnifiedAttackAssistant};
@@ -1530,7 +1532,7 @@ function createAttackShellSignals(){
  }
  return {subscribe:f=>subscribe(listeners,f),subscribeTick:f=>subscribe(ticks,f),publish,pulse,dispose(){closed=true;listeners.clear();ticks.clear();}};
 }
-function createAttackShellRegistration({document,runtime,signals,readHost,readObservations,helpers,readGeometry,readProviders,offerStatus,offerFF,installStyles,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,canFindOutside,findOutside,parts}={}){
+function createAttackShellRegistration({document,runtime,signals,readHost,readObservations,helpers,readGeometry,readProviders,offerStatus,offerFF,installStyles,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,canFindOutside,findOutside,trustedActions=false,parts}={}){
  const {createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar}=parts||{};
  if(!document||typeof runtime?.current!=='function'||typeof runtime?.snapshot!=='function'||typeof signals?.subscribe!=='function'||typeof signals?.subscribeTick!=='function'||[readHost,readObservations,readGeometry,readProviders,offerStatus,offerFF,installStyles,verifyOpen,navigate,saveSkips,saveMode,openSettings,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar].some(f=>typeof f!=='function'))throw TypeError('Attack shell dependencies required');
  const id=v=>Number.isSafeInteger(v)&&v>0;
@@ -1560,7 +1562,7 @@ function createAttackShellRegistration({document,runtime,signals,readHost,readOb
  let mount=null;
  return createAttackLifecycleAdapter({document,readShell,subscribe:signals.subscribe,subscribeTick:signals.subscribeTick,installStyles,required:['core.registry'],createModule({context,slot,isCurrent,commandStrip}){
   const read=()=>input(context,slot,isCurrent);
-  const module=createUnifiedAttackAssistant({document,readServices:read,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,commandStrip,canFindOutside,findOutside});
+  const module=createUnifiedAttackAssistant({document,readServices:read,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,commandStrip,canFindOutside,findOutside,trustedActions});
   mount={context,module,read,isCurrent};return module;
  },createBridge({context,isCurrent,onRefresh}){
   const p=mount;if(!p||!key(p.context,context))throw Error('Missing module mount');
@@ -2722,6 +2724,108 @@ return {createCoreOutsideClient,projectCoreOutsideResponse,createCoreOutsideOpen
  })();
  const part36=(()=>{
 'use strict';
+// Native host action adapter. It opens only the game's ordinary attack page
+// after explicit controller verification. No automatic attack or finish action.
+const {createAttackPreferencePolicy}=part4;
+const {adaptExistingFS}=part18;
+const {outsideTargetEligibility}=part1;
+const modes=['war','chain','mug','overseas','retaliation','manual','chain-save'];
+const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
+const fresh=(at,now,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(age)&&age>0&&now-at<=age;
+const actionKeys=['actorId','targetId','source','mode','warId','pageToken'];
+const sameAction=(a,b)=>!!a&&!!b&&actionKeys.every(k=>a[k]===b[k]);
+const sameScope=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','revision','warId','warGeneration'].every(k=>a[k]===b[k]);
+function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNative,helpers,openAttackPage,openCombatSettings}={}){
+ if([runtime?.current,runtime?.snapshot,runtime?.request,runtime?.acceptPreferences,isAdmitted,isHostAvailable,readNative,openAttackPage,openCombatSettings].some(f=>typeof f!=='function'))throw TypeError('Native action dependencies required');
+ const policy=createAttackPreferencePolicy();
+ let closed=false,proof=null,write=null,skips=[],skipOwner=null;
+ function current(){
+  if(closed)return null;
+  try{
+   const s=runtime.current(),r=runtime.snapshot();
+   if(!s||!r||isAdmitted()!==true||s.foreground!==true||isHostAvailable(s)!==true||!id(s.actorId)||typeof s.epoch!=='string'||!s.epoch||typeof s.pageToken!=='string'||!s.pageToken||typeof s.auth!=='string'||!/^[a-f0-9]{64}$/.test(s.auth)||!Number.isSafeInteger(s.now)||!fresh(s.authorizationAt,s.now,60000)||r.actorId!==s.actorId||r.epoch!==s.epoch||r.pageToken!==s.pageToken)return null;
+   const record=policy.record(r.preferenceRecord,s.actorId),pref=policy.runtime(record.values);
+   if(pref.enabled!==true||pref.showTopBar!==true)return null;
+   return {...s,revision:record.revision,record,pref,leadership:r.leadership};
+  }catch{return null;}
+ }
+ function ready(s,a){
+  try{
+   if(!s||a?.actorId!==s.actorId||a.pageToken!==s.pageToken||!id(a.targetId)||a.targetId===s.actorId||!modes.includes(a.mode)||a.source!==(a.mode==='chain-save'?'chain-save':'next')||a.signal?.aborted===true)return false;
+   const n=readNative(s),l=n?.limits;
+   if(!n||n.actorId!==s.actorId||n.pageToken!==s.pageToken||n.epoch!==s.epoch||n.session?.id!==s.actorId||n.session?.token!==s.auth||n.session.expires<=s.now||n.scope?.actorId!==s.actorId||n.scope.permitted!==true||n.scope.consent!==true||!fresh(n.scope.at,s.now,l?.authorizationMs)||n.location?.actorId!==s.actorId||n.location.verified!==true||n.location.travelling!==false||n.location.availability!=='ready'||!fresh(n.location.at,s.now,l.locationMs))return false;
+   const out=adaptExistingFS({...n,now:s.now,session:{authenticated:true,expires:n.session.expires}},helpers),actor=out.actor,war=out.war,fight=out.combat;
+   if(out.state!=='available'||actor?.id!==s.actorId||actor.energyKnown!==true||actor.energy<25||!fresh(actor.energyAt,s.now,l.energyMs)||!fight||fight.actorId!==s.actorId||!['idle','finished'].includes(fight.state)||!fresh(fight.at,s.now,l.fightMs)||!war||!fresh(war.at,s.now,l.orderMs)||(war.active?war.id:null)!==a.warId)return false;
+   if(war.active&&war.order!=='attack'||!war.active&&['war','chain-save'].includes(a.mode)||war.active&&!['war','retaliation','chain-save'].includes(a.mode))return false;
+   if(a.mode==='chain-save'){
+    const lead=s.leadership,c=out.chain;
+    if(s.pref.chainSave.enabled!==true||!c?.active||c.endsAt<=s.now||lead?.verified!==true||lead.warId!==war.id||lead.mode!=='always'||!fresh(lead.at,s.now,l.orderMs))return false;
+   }
+   if(!war.active&&a.mode!=='retaliation'&&s.pref.preferredMode!==a.mode)return false;
+   const mode=a.mode==='chain-save'?'chain':a.mode,feed=out.feeds?.[mode],ff=out.ffCache;
+   if(feed?.verified!==true||feed.actorId!==s.actorId||!fresh(feed.at,s.now,l.discoveryMs)||!Array.isArray(feed.rows)||ff?.verified!==true||ff.actorId!==s.actorId||ff.keyOwnerId!==s.actorId||!(ff.rows instanceof Map))return false;
+   const rows=feed.rows.filter(r=>r?.id===a.targetId);if(rows.length!==1)return false;
+   const t=rows[0],f=ff.rows.get(t.id),p=a.mode==='chain-save'?s.pref.chainSave:s.pref.modes[mode];
+   if(t.relationship!=='opponent'||t.excluded!==false||t.status!=='ready'||t.location!==actor.location||!fresh(t.statusAt,s.now,l.statusMs)||!fresh(t.relationshipAt,s.now,l.relationshipMs)||t.reservation?.blocked!==false||!fresh(t.reservation.at,s.now,l.reservationMs)||!['hard','standard'].includes(t.difficulty)||t.difficulty==='hard'&&p.allowHard!==true||outsideTargetEligibility({mode:a.mode,target:t,now:s.now,limits:l,preferences:s.pref})||!f||!fresh(f.at,s.now,l.ffMs)||!Number.isFinite(f.ff)||f.ff<p.minFF||f.ff>p.maxFF||Number.isFinite(f.updatedAt)&&!fresh(f.updatedAt,s.now,l.ffSourceMs))return false;
+   if(a.mode==='retaliation'&&(!Number.isFinite(t.retaliationUntil)||t.retaliationUntil<=s.now))return false;
+   if(a.mode==='war'&&(t.warEligible!==true||t.warId!==war.id))return false;
+   if(a.mode==='overseas'&&actor.location==='Torn')return false;
+   return sameScope(s,current());
+  }catch{return false;}
+ }
+ function readSkips(){
+  const s=current();if(!s){skips=[];skipOwner=null;return [];}
+  const key=JSON.stringify([s.actorId,s.epoch,s.auth]);
+  if(skipOwner!==key){skipOwner=key;skips=[];}
+  skips=skips.filter(r=>r.until>s.now);
+  return skips.map(r=>({...r}));
+ }
+ function saveSkips(a){
+  const s=current();if(!s||a?.actorId!==s.actorId||!Array.isArray(a.skips)||a.skips.length>50)return false;
+  readSkips();const seen=new Set(),rows=[];
+  for(const r of a.skips){
+   if(r?.actorId!==s.actorId||!id(r.targetId)||r.targetId===s.actorId||!modes.includes(r.mode)||!Number.isSafeInteger(r.until)||r.until<=s.now||r.until>s.now+86400000)return false;
+   const key=r.mode+':'+r.targetId;if(seen.has(key))return false;seen.add(key);rows.push({actorId:s.actorId,mode:r.mode,targetId:r.targetId,until:r.until});
+  }
+  if(!sameScope(s,current()))return false;skips=rows;return true;
+ }
+ async function saveMode(a){
+  const s=current();if(!s||a?.actorId!==s.actorId||!modes.slice(0,-1).includes(a.mode)||write)return false;
+  if(s.pref.preferredMode===a.mode)return true;
+  const op={};write=op;const live=()=>write===op&&a.signal?.aborted!==true&&sameScope(s,current());
+  try{
+   if(!live())return false;
+   const raw=await runtime.request('attack-preferences','PUT',s.auth,{version:1,expectedRevision:s.revision,patch:{preferredMode:a.mode}},live);
+   if(!live())return false;
+   const record=policy.record(raw,s.actorId);
+   if(record.revision!==s.revision+1||record.values.preferredMode!==a.mode)return false;
+   const now=current()?.now;if(!Number.isSafeInteger(now)||!live())return false;
+   return runtime.acceptPreferences(record,now)===true;
+  }catch{return false;}
+  finally{if(write===op)write=null;}
+ }
+ async function verifyOpen(a){
+  proof=null;const s=current();if(!ready(s,a))return {allowed:false};
+  const selection=Object.fromEntries(actionKeys.map(k=>[k,a[k]]));
+  proof={scope:s,selection,signal:a.signal,at:s.now};
+  return {...selection,allowed:true};
+ }
+ function navigate(a){
+  const p=proof;proof=null;const s=current();
+  if(!p||!sameScope(p.scope,s)||!sameAction(p.selection,a)||!fresh(p.at,s.now,5000)||p.signal?.aborted===true||!ready(s,a))return false;
+  // Exactly one canonical relative Torn URL for the selected numeric ID.
+  try{return openAttackPage('/loader.php?sid=attack&user2ID='+a.targetId)===true;}catch{return false;}
+ }
+ function openSettings(a){
+  const s=current();if(!s||a?.actorId!==s.actorId||!sameScope(s,current()))return false;
+  try{return openCombatSettings()===true;}catch{return false;}
+ }
+ return Object.freeze({verifyOpen,navigate,saveMode,saveSkips,readSkips,openSettings,close(){closed=true;proof=null;write=null;skips=[];skipOwner=null;}});
+}
+return {createNativeAttackActions};
+ })();
+ const part37=(()=>{
+'use strict';
 // Browser composition root. Construction alone does not register or activate.
 const {createAttackShellBinding}=part23;
 const {createAttackRegistryEntry}=part24;
@@ -2745,10 +2849,11 @@ const {createReceiptSettingsShell}=part32;
 const {createWarPolicyBridge}=part34;
 const {createOutsideDiscovery}=part1;
 const {createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoundary}=part35;
+const {createNativeAttackActions}=part36;
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,offerOutsideRead,readOutsidePolicy,useCoreOutside=false}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,offerOutsideRead,readOutsidePolicy,useCoreOutside=false,nativeActions}={}){
  const preferencePolicy=createAttackPreferencePolicy();
- let outside=null,core=null,finder=null;
+ let outside=null,core=null,finder=null,nativeActionOwner=null;
  function outsideContext(requestedMode){
   try{
    const a=isAdmitted()===true?runtime.current():null,r=runtime.snapshot();
@@ -2777,7 +2882,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   const raw=evidence.read(s);if(!raw)return null;
   let verifiedFF=null;try{verifiedFF=ff.snapshot(readFFState()?.rows);}catch{}
   let outsideEvidence;try{if(core)outsideEvidence=core.snapshot();else if(outside)outsideEvidence={profiles:outside.snapshot(),policy:readOutsidePolicy(s)};}catch{}
-  return {...raw,outsideEvidence,coreOutside:!!core,sourceScope:raw.sourceScope?{...raw.sourceScope,ffGeneration:verifiedFF?.ownerGeneration}:raw.sourceScope,opponentEvidence:{...raw.opponentEvidence,ff:verifiedFF}};
+  return {...raw,...(nativeActionOwner?{skips:nativeActionOwner.readSkips()}:{}),outsideEvidence,coreOutside:!!core,sourceScope:raw.sourceScope?{...raw.sourceScope,ffGeneration:verifiedFF?.ownerGeneration}:raw.sourceScope,opponentEvidence:{...raw.opponentEvidence,ff:verifiedFF}};
  }
  // Use the existing FF batch governor; provider metadata never contains credentials.
  const matches=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','key','cacheScope','combatEpoch','ownerGeneration'].every(k=>a[k]===b[k]);
@@ -2807,17 +2912,19 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    return {status:ready?'completed':'unknown'};
   }catch{return {status:'unknown'};}
  }
- let providerServices=typeof offerNativeFF==='function'?{...services,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:services;
- if(core&&finder&&typeof services?.verifyOpen==='function'&&typeof services?.navigate==='function'){
-  const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:services.verifyOpen,navigate:services.navigate});
+ if(nativeActions)nativeActionOwner=createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNative:s=>{const raw=read(s);return raw?projectRuntimeInput(raw,helpers):null;},helpers,openAttackPage:nativeActions.openAttackPage,openCombatSettings:nativeActions.openCombatSettings});
+ const shellServices=nativeActionOwner?{...services,...nativeActionOwner,trustedActions:true}:services;
+ let providerServices=typeof offerNativeFF==='function'?{...shellServices,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:shellServices;
+ if(core&&finder&&typeof shellServices?.verifyOpen==='function'&&typeof shellServices?.navigate==='function'){
+  const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:shellServices.verifyOpen,navigate:shellServices.navigate});
   providerServices={...providerServices,...boundary,canFindOutside:mode=>!!outsideContext(mode),findOutside:async({mode,signal})=>signal?.aborted!==true&&!!outsideContext(mode)&&await finder.find()};
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
  const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
- return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();core?.close();finder?.close();}});
+ return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();core?.close();finder?.close();nativeActionOwner?.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
 return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};
  })();
- return Object.freeze(part36);
+ return Object.freeze(part37);
 }
