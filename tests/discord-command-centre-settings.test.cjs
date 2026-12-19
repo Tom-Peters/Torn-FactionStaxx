@@ -12,7 +12,9 @@ function fixture(partial=false){
   addEventListener(){}
  }
  const body=new Node('root'),make=(t,x,p)=>new Node(t,x,p),button=(x,p,fn)=>Object.assign(make('button',x,p),{onclick:fn}),field=(p,label,t,v)=>Object.assign(make('input',label,p),{value:String(v??'')}),select=(p,label,options,v)=>Object.assign(make('select',label,p),{value:String(v??'')});
- const ctx={body,make,button,field,select,featureCard:(p,k,v)=>make('p',k+' '+v,p),fsStatusNotice:(p,x)=>make('p',x,p),fsPaintStatusNotice:(p,x)=>{p.textContent=x},fresh:()=>live,auth:'fixture',confirm:()=>{confirmations++;return confirmed},v3:async(route,method,auth,payload)=>{calls.push({route,method,payload});return method==='GET'?structuredClone(data):payload.type==='test'?{content:'Accepted'}:{saved:true}},Date};
+ const ctx={body,make,button,field,select,featureCard:(p,k,v)=>make('p',k+' '+v,p),fsStatusNotice:(p,x)=>make('p',x,p),fsPaintStatusNotice:(p,x)=>{p.textContent=x},fresh:()=>live,auth:'fixture',confirm:()=>{confirmations++;return confirmed},v3:async(route,method,auth,payload)=>{calls.push({route,method,payload});if(route.includes('view=discord-preview')){
+ const params=new URLSearchParams(route.split('?')[1]);return {kind:params.get('kind'),source:params.get('mode')==='cached'?'cached':'example',delivery:'not-sent',payload:{content:'',embeds:[{title:'Preview test report',description:'**Action** <t:1760000000:t> <script>unsafe</script>',color:0x3498db,fields:[{name:'Evidence',value:'Example'}],footer:{text:'No delivery'}}]}};
+ }return method==='GET'?structuredClone(data):payload.type==='test'?{content:'Accepted'}:{saved:true}},Date,URLSearchParams};
  const run=vm.runInNewContext(source+'\n fsRenderLeadershipDiscord({body,fresh,auth,field,select})',ctx);
  const all=(n=body)=>[n,...n.children.flatMap(x=>all(x))],get=(tag,text)=>all().find(n=>n.tag===tag&&n.textContent===text),section=label=>all().find(n=>n.tag==='section'&&n.attrs['aria-label']===label),toggle=label=>all().find(n=>n.tag==='label'&&n.children.some(x=>x.textContent.trim()===label)).children[0];
  return {run,body,calls,get,section,toggle,deny:()=>{live=false},cancel:()=>{confirmed=false},confirmations:()=>confirmations};
@@ -47,4 +49,24 @@ test('test delivery needs confirmation and revoked authority prevents writes',as
  await f.get('button','Send test notification').onclick();
  assert.equal(f.confirmations(),1);assert.equal(f.calls.length,1);
  f.deny();await f.get('button','Save notification settings').onclick();assert.equal(f.calls.length,1);
+});
+
+test('embed previews are explicit read-only requests using unsaved interval and labelled source',async()=>{
+ const f=fixture();await f.run;assert.equal(f.calls.length,1);
+ f.get('button','Dashboards & reports').onclick();
+ f.get('select','Activity dashboard interval').value='60';
+ await f.get('button','Preview embed').onclick();
+ assert.equal(f.calls.length,2);
+ assert.equal(f.calls[1].method,'GET');assert.equal(f.calls[1].payload,undefined);
+ assert.match(f.calls[1].route,/kind=dashboard&mode=sample&interval=60/);
+ assert.ok(f.get('h4','Preview test report'));
+ assert.ok(f.get('p','Example data — not faction statistics'));
+ assert.ok(f.get('span',' 08:53 <script>unsafe</script>'));assert.equal(f.get('script','unsafe'),undefined);
+ assert.ok(f.get('p','Preview only — nothing sent.'));
+ f.get('select','Preview data').value='cached';
+ await f.get('button','Preview embed').onclick();
+ assert.match(f.calls[2].route,/mode=cached/);
+ assert.ok(f.get('p','Cached evidence — not a delivery confirmation'));
+ assert.equal(f.calls.some(c=>c.method==='PUT'),false);
+ f.deny();await f.get('button','Preview embed').onclick();assert.equal(f.calls.length,3);
 });
