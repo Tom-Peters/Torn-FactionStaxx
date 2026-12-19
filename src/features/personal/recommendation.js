@@ -24,5 +24,5 @@ async function refreshRecommendation(d,attempt){
  if(recommendationCache?.id===d.id&&recommendationCache.phase===phase&&Date.now()-recommendationAt<300000){render(recommendationCache.energy,recommendationCache.objectives);return}
  const [bars,objectives]=await Promise.all([readLiveResources(d.id).catch(()=>null),d.permissions.includes('objectives')?v3('objectives?period=today').catch(()=>null):null]);
  if(!live())return;
- recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
+ recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=barObjectiveObservedAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }

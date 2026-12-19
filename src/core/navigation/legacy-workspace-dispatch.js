@@ -157,7 +157,7 @@ if(!fresh())return;
    button('Sync now',sync,()=>void recognize(true),'sx-primary');
    make('p','While Torn is open, records refresh roughly every 15\u201320 minutes. Manual retries: every 2 minutes. The server does not store your API key.',sync,'sx-caption');
   }else if(k==='objectives'){
-   if(objectivePeriod==='today'){barObjectives=data;barObjectiveAt=Date.now();paintStatusBar();renderMemberCoach(output,data,fresh);}
+   if(objectivePeriod==='today'){barObjectives=data;barObjectiveAt=barObjectiveObservedAt=Date.now();paintStatusBar();renderMemberCoach(output,data,fresh);}
    const phaseRow=make('div',null,output,'sx-row');phaseRow.style.border='0';const phaseChip=make('span',phaseName(data.phase),phaseRow,'fs-phase');phaseChip.style.color=phaseColor(data.phase);make('span','Evidence '+fmt(data.coverage)+'%',phaseRow,'sx-caption');
    if(data.phase==='war'&&!data.absent){
     make('p','Ranked war \u00b7 training targets paused',output,'sx-accent');

@@ -92,3 +92,15 @@ test('production continuous settings show locked defaults, then fetch once on ve
  x.shell.refresh();assert.equal(x.requests.length,1);
  x.revoke();x.shell.refresh();assert.equal(x.host.children.length,0);assert.equal(x.requests[0].guard(),false);
 });
+
+test('automatic settings verification makes one attempt after both affirmative choices and permits retry',async()=>{
+ const x=fixture(createAttackSettingsShell,true);x.advertise();x.shell.refresh();
+ await Promise.resolve();assert.equal(x.verifications(),0);
+ const feature=x.choice('Allow Attack Assistant data access');feature.checked=true;feature.events.change({isTrusted:true});
+ await Promise.resolve();assert.equal(x.verifications(),0);
+ const use=x.choice('Use Attack Assistant');use.checked=true;use.events.change({isTrusted:true});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(x.verifications(),1);
+ x.shell.refresh();x.shell.refresh();await Promise.resolve();assert.equal(x.verifications(),1);
+ await x.choice('Verify access').events.click({isTrusted:true});await new Promise(resolve=>setImmediate(resolve));assert.equal(x.verifications(),2);
+ x.revoke();x.shell.refresh();assert.equal(x.host.children.length,0);assert.equal(x.requests.length,0);
+});

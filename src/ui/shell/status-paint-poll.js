@@ -16,13 +16,12 @@ function paintStatusBar(){
  barPlan.textContent=next?(phaseName(next.phase)===phaseName(phase)?'':'Tomorrow: '+phaseName(next.phase)):'Tomorrow: awaiting plan';
  barPlan.style.color=next?phaseColor(next.phase):'#94a3b8';
  const data=verified.permissions.includes('personal')&&resourceCache?.player===identity.id&&now-resourceCache.at<180000?resourceCache:null;
- const ready=data?.drugReadyAt;barValues.drug.textContent=Number.isFinite(ready)?ready<=now?'Ready':countdownText(ready,now).slice(0,5):'\u2014';
- barValues.drug.title=Number.isFinite(ready)?'Recent Torn cooldown reading':'Torn drug cooldown not available yet';
- barValues.drug.style.color=Number.isFinite(ready)&&ready<=now?'#4ade80':'#fbbf24';
+ const ready=verified.permissions.includes('personal')?(Number.isFinite(data?.drugReadyAt)?{readyAt:data.drugReadyAt,at:data.at}:fsReadHeaderDrug(now)):null;
+ fsPaintHeaderDrug(ready,now,!Number.isFinite(data?.drugReadyAt));
  const progress=verified.permissions.includes('objectives')?statusObjectiveSummary(barObjectives,now):null;
  const hidePausedObjectives=!verified.permissions.includes('objectives')||(['training','peace'].includes(phase)&&progress?.text==='Paused');
  barValues.objectives.parentElement.hidden=hidePausedObjectives;barData.classList.toggle('fs-no-objectives',hidePausedObjectives);
- barValues.objectives.textContent=progress?.text||'\u2014';barValues.objectives.style.color=progress?.remaining===0?'#4ade80':'#38bdf8';
+ barValues.objectives.textContent=progress&&now-barObjectiveObservedAt>=120000?'~'+progress.text:progress?.text||'\u2014';barValues.objectives.style.color=progress?.remaining===0?'#4ade80':'#38bdf8';
  setWarBarCell('reset','Daily reset','',true);
  if(eventMode==='event'||otherEvent){barTrainCell.hidden=true;barData.classList.remove('fs-has-trains');}else fsPaintGymTrains(now,phase);
  const comp=allowedFeature('competitions')?competitionBarSummary(barCompetition,now):null;
@@ -64,7 +63,7 @@ async function pollStatusBar(){
  try{
   const [resources,goals,comp]=await Promise.allSettled([needResources?readLiveResources(id):null,needGoals?v3('objectives?period=today','GET',auth):null,needComp?v3('competition-home','GET',auth):null]);
   if(!fresh())return;
-  if(needGoals)barObjectives=goals.status==='fulfilled'?goals.value:null;
+  if(needGoals){if(goals.status==='fulfilled'){barObjectives=goals.value;barObjectiveObservedAt=Date.now();}else if(now-barObjectiveObservedAt>=300000)barObjectives=null;}
   if(needComp&&comp.status==='fulfilled'&&allowedFeature('competitions'))barCompetition={...comp.value,receivedAt:Date.now()};
   if(needResources&&resources.status==='rejected'&&resourceCache?.player===id&&Date.now()-resourceCache.at>=180000)resourceCache=null;
   paintStatusBar();

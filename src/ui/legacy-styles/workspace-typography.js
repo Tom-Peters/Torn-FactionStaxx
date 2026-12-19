@@ -125,3 +125,18 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-resuming=true] .fs-top-phase{white-space:normal!important}
 #factionstaxx-status-host[data-resuming=true] .fs-command-actions{opacity:.65}
 `;
+
+// Use the compact command arrangement in ordinary Full view when space allows.
+fsUiTypography.textContent+=`
+#factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(.fs-aa-bar:not([hidden]))){flex-basis:200px}
+#factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-fallback{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
+#factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-fallback button{min-height:30px!important;white-space:nowrap;font-size:10px!important;padding:2px 4px!important}
+[data-fs-module="training.gym-context"]{gap:4px!important;padding:8px!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=metric]{padding:3px 6px!important;margin:0!important;min-height:0!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=stats]{flex:0 0 100%;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+[data-fs-module="training.gym-context"] [data-stat]{margin:0;padding:6px;border:1px solid #51485e;border-radius:5px;background:#24232b;font-size:11px;overflow-wrap:anywhere}
+[data-fs-module="training.gym-context"] [data-stat][data-state=unavailable]{color:#a2a0af}
+[data-fs-module="training.gym-context"]>[data-fs-part=plan]{flex:0 0 100%;font-weight:700;color:#86efac;margin:0;font-size:12px}
+[data-fs-module="training.gym-context"]>[data-fs-part=note]{flex:0 0 100%;margin:0;color:#a2a0af;font-size:10px}
+[data-fs-module="training.gym-context"] [hidden]{display:none!important}
+`;

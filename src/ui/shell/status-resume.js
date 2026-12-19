@@ -1,5 +1,5 @@
  // Display-only phase and dimensions are retained across full PDA page loads.
- // No permission, private reading or actionable order is restored from this cache.
+ // Recent owner-bound readings are display-only; no permission or actionable order is restored.
  const fsStatusLayoutSlot='factionstaxx-bar-layout-v1';
  let fsStatusLayout=null,fsStatusLayoutSerial='',fsStatusLayoutQueued=false,fsStatusLayoutAt=0;
  function fsStatusLayoutMode(resume,now){
@@ -19,7 +19,7 @@
  function fsApplyStatusLayout(resume,old,now){
   const x=readSession(fsStatusLayoutSlot),mode=fsStatusLayoutMode(resume,now),phase=resume.phase||'unknown';
   fsStatusLayoutPhase(mode,phase);
-  fsStatusLayout=x?.id===resume.id&&x.expires===old.expires&&x.warId===(resume.warId??null)&&x.mode===mode&&x.phase===phase&&Number.isFinite(x.at)&&x.at<=now&&now-x.at<1800000?x:null;
+  fsStatusLayout=x?.id===resume.id&&x.proof===resume.proof&&x.expires===old.expires&&x.warId===(resume.warId??null)&&x.mode===mode&&x.phase===phase&&Number.isFinite(x.at)&&x.at<=now&&now-x.at<1800000?x:null;
   // Reserve the prior height only for the same viewport and phase. A real
   // phase change, disconnect or different viewport must not inherit it.
   if(['preparing','stacking','war'].includes(mode)&&fsStatusLayout&&Number.isFinite(x.height)&&x.height>0&&x.height<600&&Math.abs(x.viewport-innerWidth)<2)barHost.style.minHeight=Math.ceil(x.height)+'px';
@@ -31,7 +31,13 @@
    fsStatusLayoutQueued=false;
    if(barResuming||barHost.hidden||!barHost.isConnected||!statusBarAllowed())return;
    const w=verified?.war,mode=warMode(w),phase=w?.phase||'unknown',height=barHost.getBoundingClientRect().height;
-   const value={id:identity.id,expires:session.expires,warId:w?.warId??null,mode:['preparing','stacking','war'].includes(mode)?mode:'normal',phase,viewport:innerWidth,height:Math.ceil(height),objectives:!barValues.objectives.parentElement.hidden,trains:!barTrainCell.hidden,competition:!barCompCell.hidden,warCompetition:!fsWarCompetitionPosition.hidden,controls:!fsCombatControls.hidden,commands:!fsAttackCommandFallback.hidden,hint:!!barHint.textContent};
+   const value={id:identity.id,proof:identityKeyProof,expires:session.expires,warId:w?.warId??null,mode:['preparing','stacking','war'].includes(mode)?mode:'normal',phase,viewport:innerWidth,height:Math.ceil(height),objectives:!barValues.objectives.parentElement.hidden,trains:!barTrainCell.hidden,competition:!barCompCell.hidden,warCompetition:!fsWarCompetitionPosition.hidden,controls:!fsCombatControls.hidden,commands:!fsAttackCommandFallback.hidden,hint:!!barHint.textContent};
+   if(value.mode==='normal'&&verified.permissions.includes('objectives')&&value.objectives&&now-barObjectiveObservedAt<300000){
+    const progress=statusObjectiveSummary(barObjectives,now);if(progress&&/^\d+\/\d+$/.test(progress.text))value.objectiveSample={at:barObjectiveObservedAt,text:progress.text,day:barObjectives.day};
+   }
+   if(value.mode==='normal'&&verified.permissions.includes('personal')&&value.trains){
+    const gym=fsGymReadingFor(identity.id,now);if(gym)value.trainSample={at:gym.at,cost:gym.cost};
+   }
    const serial=JSON.stringify(value);
    if(serial!==fsStatusLayoutSerial||!fsStatusLayout||now-fsStatusLayout.at>=60000){fsStatusLayoutSerial=serial;fsStatusLayout={...value,at:now};writeSession(fsStatusLayoutSlot,fsStatusLayout);}
   });
@@ -67,7 +73,19 @@
    barTrainCell.hidden=!trains;barValues.trains.textContent='\u2014';barCompCell.hidden=!comp;barValues.competition.textContent='\u2014';barData.classList.toggle('fs-no-objectives',!objectives);barData.classList.toggle('fs-has-trains',trains);barData.classList.toggle('fs-has-comp',comp);
    barHint.textContent='';barHint.dataset.kind='routine';
    barValues.drug.parentElement.hidden=resume.personal!==true;barValues.drug.parentElement.querySelector('.fs-top-label').textContent='Drug';
-   fsPersonalEnergyCell.hidden=resume.personal!==true;fsPersonalEnergyValue.textContent='\u2014';fsPersonalEnergyValue.dataset.tone='unknown';
+   fsPersonalEnergyCell.hidden=resume.personal!==true;
+   const native=resume.personal===true?fsReadNativeEnergy(document):null;
+   fsPersonalEnergyValue.textContent=native?native.current+'/'+native.maximum:'\u2014';fsPersonalEnergyValue.dataset.tone=native?(native.current<25?'danger':'good'):'unknown';
+   fsPersonalEnergyCell.title=native?'Visible Torn energy; checking faction access':'Unavailable';
+   if(resume.personal===true)fsPaintHeaderDrug(fsReadHeaderDrug(now,resume.id,old.expires),now,true);
+   const objective=layout?.objectiveSample;
+   if(objectives&&objective&&objective.day===Math.floor(now/86400000)*86400000&&Number.isFinite(objective.at)&&objective.at<=now&&now-objective.at<300000&&/^\d+\/\d+$/.test(objective.text)){
+    barValues.objectives.textContent='~'+objective.text;barValues.objectives.title='Cached objectives; checking faction access';
+   }
+   const train=layout?.trainSample;
+   if(trains&&native&&train&&Number.isFinite(train.at)&&train.at<=now&&now-train.at<600000&&Number.isSafeInteger(train.cost)&&train.cost>0){
+    barValues.trains.textContent='~'+Math.floor(native.current/train.cost);barValues.trains.title='Cached gym cost; checking faction access';
+   }
    fsChainCell.hidden=true;barHost.dataset.chainState='unknown';
    if(typeof fsAttackCommandFallback!=='undefined')fsAttackCommandFallback.hidden=layout?.commands!==true;
   }
