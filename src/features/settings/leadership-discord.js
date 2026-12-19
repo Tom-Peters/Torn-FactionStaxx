@@ -1,4 +1,4 @@
- async function drawDiscord(){
+async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
   const host=make('section',null,body,'fs-admin-block fs-discord-control-centre');
   make('h3','Discord Control Centre',host);
   const status=fsStatusNotice(host,'Loading Discord settings\u2026','sx-caption','p',true);
