@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = 'refs/heads/feature/discord-command-centre-embed-previews'
-          test "$(git rev-parse HEAD^)" = '30c15cc12397780e53bfb61d94ec3f357081eabd'
+          test "$(git rev-parse HEAD^)" = '14f8c3712e5698f895a1edb35b61f6b7a2faa7c4'
           node <<'NODE'
           const fs=require('node:fs'),p='development/FactionStaxx.readable.user.js';let s=fs.readFileSync(p,'utf8');
           for(const [old,next] of [['// @version      0.8.6','// @version      0.8.7'],["const fsVersion='0.8.6';","const fsVersion='0.8.7';"]]){
