@@ -22,6 +22,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = 'f12ac4e69cdc3497e54716d8615400ef44076dc4'
           test "$GITHUB_REF" = 'refs/heads/ops/discord-report-client-build'
+          npm ci --prefix development/compact-installer --ignore-scripts --no-audit --no-fund
           node development/sync-feature-sources.cjs --write
           node development/compact-installer/release-compact.cjs --write
           node development/sync-feature-sources.cjs
