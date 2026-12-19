@@ -1068,9 +1068,26 @@ return {createAttackRuntimeServices};
  const part17=(()=>{
 'use strict';
 // Measurement adapter; no observers, timers or global DOM reads.
-function measureProtectedBar({bar,slot,main,readStyle,viewportWidth,minimumMainPx,mainMinPx,saveMinPx,dropdownMinPx,namePx=0,gapPx=2}={}){
+function measureProtectedBar({bar,slot,main,readStyle,viewportWidth,minimumMainPx,mainMinPx,saveMinPx,dropdownMinPx,namePx=0,gapPx=2,commandStrip=false,commandHost,barHost}={}){
  const invalid={protected:true,valid:false,availablePx:0,mainMinPx:0,saveMinPx:0,dropdownMinPx:0,namePx:0,gapPx:2};
  const num=v=>Number.isFinite(v)&&v>=0;
+ if(commandStrip===true){
+  // Measure the guaranteed flex basis rather than a hidden or previously rendered slot.
+  // The row may be display:none before an authorized model has been painted.
+  const row=commandHost?.parentElement;
+  if(!barHost?.isConnected||barHost.hidden||barHost.id!=='factionstaxx-status-host'||!bar?.isConnected||bar.parentElement!==barHost||main?.parentElement!==bar||!commandHost?.isConnected||commandHost.hidden||!commandHost.classList?.contains('fs-command-actions')||slot?.parentElement!==commandHost||!row?.isConnected||row.hidden||!row.classList?.contains('fs-command-strip')||row.parentElement!==barHost||typeof readStyle!=='function'||!num(viewportWidth))return invalid;
+  try{
+   const px=v=>typeof v==='string'&&/^\d+(?:\.\d+)?px$/.test(v)?parseFloat(v):v==='0'?0:null;
+   const hostStyle=readStyle(barHost),rs=readStyle(row),cs=readStyle(commandHost),ss=readStyle(slot),rect=barHost.getBoundingClientRect();
+   if(!rect||!Number.isFinite(rect.left)||!Number.isFinite(rect.right)||rect.left<0||rect.right>viewportWidth||rect.right<=rect.left||!num(barHost.clientWidth)||rs.flexWrap!=='wrap'||rs.flexDirection!=='row'||cs.flexBasis!=='280px'||!['flex','none'].includes(rs.display)||!['block','none'].includes(cs.display))return invalid;
+   const deductions=[hostStyle.paddingLeft,hostStyle.paddingRight,rs.marginLeft,rs.marginRight,rs.paddingLeft,rs.paddingRight,rs.borderLeftWidth,rs.borderRightWidth,cs.marginLeft,cs.marginRight,cs.paddingLeft,cs.paddingRight,cs.borderLeftWidth,cs.borderRightWidth,ss.marginLeft,ss.marginRight,ss.paddingLeft,ss.paddingRight,ss.borderLeftWidth,ss.borderRightWidth].map(px);
+   if(deductions.some(v=>v===null))return invalid;
+   const availablePx=Math.max(0,Math.min(280,Math.floor(barHost.clientWidth-deductions.reduce((a,b)=>a+b,0)-2)));
+   // All four controls can be present; the CSS grid's explicit minimums total 257px.
+   if(availablePx<257)return invalid;
+   return {protected:true,valid:true,availablePx,mainMinPx:84,saveMinPx:65,dropdownMinPx:60,namePx:0,gapPx:4};
+  }catch{return invalid;}
+ }
  if(!bar?.isConnected||slot?.parentElement!==bar||main?.parentElement!==bar||typeof readStyle!=='function'||![viewportWidth,minimumMainPx,mainMinPx,saveMinPx,dropdownMinPx,namePx,gapPx].every(num)||minimumMainPx<=0||Math.min(mainMinPx,saveMinPx,dropdownMinPx)<44)return invalid;
  try{
   const px=v=>typeof v==='string'&&/^\d+(?:\.\d+)?px$/.test(v)?parseFloat(v):v==='0'?0:null;
@@ -1268,20 +1285,21 @@ function createAttackLifecycleAdapter({document,readShell,subscribe,subscribeTic
    if(!scope.isCurrent())return null;
    const s=readShell();
    if(s?.enabled!==true||s.permitted!==true||s.consent!==true||s.foreground!==true||!id(s.actorId)||typeof s.epoch!=='string'||!s.epoch||typeof s.pageToken!=='string'||!s.pageToken||!s.barHost?.isConnected||s.barHost.hidden||s.barHost.id!=='factionstaxx-status-host'||!s.bar?.isConnected||s.bar.parentElement!==s.barHost||!s.bar.classList?.contains('sx-bar')||!s.barMain||s.barMain.parentElement!==s.bar)return null;
+   if(s.commandStrip===true){const c=s.commandHost,r=c?.parentElement;if(!c?.isConnected||c.hidden||!c.classList?.contains('fs-command-actions')||!r?.isConnected||r.hidden||!r.classList?.contains('fs-command-strip')||r.parentElement!==s.barHost)return null;}
    return s;
   }
-  function same(s,p){return !!s&&!!p&&s.actorId===p.actorId&&s.epoch===p.epoch&&s.pageToken===p.pageToken&&s.bar===p.bar&&s.barMain===p.barMain&&p.slot.parentElement===s.bar;}
+  function same(s,p){return !!s&&!!p&&s.actorId===p.actorId&&s.epoch===p.epoch&&s.pageToken===p.pageToken&&s.bar===p.bar&&s.barMain===p.barMain&&s.commandStrip===p.commandStrip&&s.commandHost===p.commandHost&&p.slot.parentElement===(s.commandStrip===true?s.commandHost:s.bar);}
   const sync=scope.guard(()=>{
    try{
     const s=shell();if(!s){clear();return;}
     if(same(s,current)){current.module.refresh();return;}
     clear();
-    const slot=document.createElement('div');slot.className='fs-aa-shell-slot';slot.setAttribute('data-fs-aa-owned','1');
+    const slot=document.createElement('div');slot.className=s.commandStrip===true?'fs-aa-command-slot':'fs-aa-shell-slot';slot.setAttribute('data-fs-aa-owned','1');
     // Preserve existing mandatory controls and their order; append directly after main phase/plan group.
-    s.bar.insertBefore(slot,s.barMain.nextSibling);
-    const p={actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,bar:s.bar,barMain:s.barMain,slot,module:null,bridge:null};current=p;
+    if(s.commandStrip===true)s.commandHost.insertBefore(slot,null);else s.bar.insertBefore(slot,s.barMain.nextSibling);
+    const p={actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,bar:s.bar,barMain:s.barMain,commandStrip:s.commandStrip,commandHost:s.commandHost,slot,module:null,bridge:null};current=p;
     const isCurrent=()=>current===p&&same(shell(),p);
-    p.module=createModule({context:{actorId:p.actorId,epoch:p.epoch,pageToken:p.pageToken},slot,isCurrent});
+    p.module=createModule({context:{actorId:p.actorId,epoch:p.epoch,pageToken:p.pageToken},slot,isCurrent,commandStrip:s.commandStrip===true});
     p.bridge=createBridge({context:{actorId:p.actorId,epoch:p.epoch,pageToken:p.pageToken},isCurrent,onRefresh:()=>{if(isCurrent())p.module.refresh();}});
     p.module.attach({actorId:p.actorId,pageToken:p.pageToken},slot);
    }catch{clear();}
@@ -1368,15 +1386,16 @@ function createAttackShellRegistration({document,runtime,signals,readHost,readOb
   const verifiedLocation=o.location?.verified===true&&o.location.actorId===s.actorId&&fresh(s.now,o.location.at,o.limits?.locationMs);
   const raw=adaptExistingFS({...o,now:s.now,session:{authenticated:true,expires:o.session.expires},location:verifiedLocation?o.location:null},helpers);
   if(raw?.state!=='available'||raw.actor?.id!==s.actorId)return null;
-  const g=readGeometry({bar:h.bar,slot,main:h.barMain});
-  const measurement=measureProtectedBar({...g,bar:h.bar,slot,main:h.barMain});
+  const command=h.commandStrip===true?{commandStrip:true,commandHost:h.commandHost,barHost:h.barHost}:{};
+  const g=readGeometry({bar:h.bar,slot,main:h.barMain,...command});
+  const measurement=measureProtectedBar({...g,bar:h.bar,slot,main:h.barMain,...command});
   const warId=raw.war?.active===true?raw.war.id:null;
   return {...raw,now:s.now,limits:o.limits,preferenceRecord:r.preferenceRecord,leadership:r.leadership?.warId===warId?r.leadership:null,historicalSeeds:r.historicalSeeds?.warId===warId?r.historicalSeeds:null,historicalCurrent:o.historicalCurrent?.actorId===s.actorId&&o.historicalCurrent.warId===warId?o.historicalCurrent:null,attackEvidence:o.attackEvidence?.actorId===s.actorId?o.attackEvidence:null,measurement,skips:Array.isArray(o.skips)?o.skips.filter(v=>v?.actorId===s.actorId):[]};
  }
  let mount=null;
- return createAttackLifecycleAdapter({document,readShell,subscribe:signals.subscribe,subscribeTick:signals.subscribeTick,installStyles,required:['core.registry'],createModule({context,slot,isCurrent}){
+ return createAttackLifecycleAdapter({document,readShell,subscribe:signals.subscribe,subscribeTick:signals.subscribeTick,installStyles,required:['core.registry'],createModule({context,slot,isCurrent,commandStrip}){
   const read=()=>input(context,slot,isCurrent);
-  const module=createUnifiedAttackAssistant({document,readServices:read,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus});
+  const module=createUnifiedAttackAssistant({document,readServices:read,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,commandStrip});
   mount={context,module,read,isCurrent};return module;
  },createBridge({context,isCurrent,onRefresh}){
   const p=mount;if(!p||!key(p.context,context))throw Error('Missing module mount');
@@ -1400,9 +1419,10 @@ function createAttackShellBinding({runtime,document,readInput,readStatusHost,hel
  let active=null;
  const match=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.epoch===b.epoch&&a.pageToken===b.pageToken&&a.auth===b.auth;
  function readHost(){
-  const before=runtime.current(),h=readStatusHost();
+  const before=runtime.current(),h=readStatusHost(before);
   if(!before||before.foreground!==true||h?.verified!==true||h.resuming!==false||h.actorId!==before.actorId||h.epoch!==before.epoch||h.pageToken!==before.pageToken||h.barHost?.id!=='factionstaxx-status-host'||h.barHost.hidden||!h.barHost.isConnected||!h.bar?.isConnected||h.bar.parentElement!==h.barHost||!h.bar.classList?.contains('sx-bar')||h.barMain?.parentElement!==h.bar||!match(before,runtime.current()))return null;
-  return {actorId:before.actorId,epoch:before.epoch,pageToken:before.pageToken,verified:true,resuming:false,barHost:h.barHost,bar:h.bar,barMain:h.barMain};
+  if(h.commandStrip===true){const c=h.commandHost,r=c?.parentElement;if(!c?.isConnected||c.hidden||!c.classList?.contains('fs-command-actions')||!r?.isConnected||r.hidden||!r.classList?.contains('fs-command-strip')||r.parentElement!==h.barHost)return null;}
+  return {actorId:before.actorId,epoch:before.epoch,pageToken:before.pageToken,verified:true,resuming:false,barHost:h.barHost,bar:h.bar,barMain:h.barMain,...(h.commandStrip===true?{commandStrip:true,commandHost:h.commandHost}:{})};
  }
  function activate(scope){
   if(active||!scope?.isCurrent()||typeof scope.own!=='function')throw Error('Attack shell binding unavailable');
