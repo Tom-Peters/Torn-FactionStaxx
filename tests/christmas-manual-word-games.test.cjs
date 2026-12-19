@@ -91,12 +91,35 @@ test('custom words are local, bounded, normalized and deduplicated',()=>{
  assert.ok(!m.bank('a'.repeat(41)).includes('a'.repeat(41)));
 });
 test('Hangman respects positions, repeated revealed letters and word boundaries',()=>{
- assert.deepEqual(m.hang('?N?W').words,['snow']);
+ assert.equal(m.hang('?N?W').words[0],'snow');
  assert.ok(m.hang('le??e?','','letter').words.includes('letter'));
  assert.ok(!m.hang('le????','','letter').words.includes('letter'));
  assert.ok(m.hang('????? ????').words.includes('candy cane'));
  assert.ok(!m.hang('?????????').words.includes('candy cane'));
  assert.ok(m.hang('?????','e','letter').words.every(w=>!w.includes('e')));
+});
+test('Hangman uses shared English lexicon with exact positions and all-copy exclusion',()=>{
+ const spirit=m.hang('S?IRI?','A E O');
+ assert.equal(spirit.words[0],'spirit');
+ assert.ok(spirit.words.every(w=>w.length===6&&w[0]==='s'&&w[2]==='i'&&w[3]==='r'&&w[4]==='i'&&!/[aeo]/.test(w)&&!/[sir]/.test(w[1]+w[5])));
+ assert.ok(spirit.suggestions.every(s=>!/[aeosir]/.test(s.letter)));
+ assert.ok(m.hang('?OMPU?ER','a').words.includes('computer'));
+ assert.ok(m.hang('??????','a').words.includes('spirit'));
+ assert.ok(m.hang('L?TT?R').words.includes('letter'));
+ assert.ok(!m.hang('LETT?R').words.includes('letter')); // revealed E must appear twice
+ const broad=m.hang('??????');
+ assert.ok(broad.words.length>1000);
+ assert.equal(broad.truncated,false);
+});
+test('Hangman keeps known phrases first and uses individual word matches otherwise',()=>{
+ assert.ok(m.hang('J?CK FR?ST').words.includes('jack frost'));
+ const r=m.hang('Z?BR? C?T');
+ assert.equal(r.words.length,0);
+ assert.equal(r.groups.length,2);
+ assert.ok(r.groups[0].words.includes('zebra'));
+ assert.ok(r.groups[1].words.includes('cat'));
+ assert.ok(r.suggestions.length>0);
+ assert.ok(r.suggestions.every(x=>!/[zbrct]/.test(x.letter)&&x.percent>=0&&x.percent<=100&&x.count===null));
 });
 test('Hangman rejects conflicting clues and never invents suggestions for no matches',()=>{
  assert.equal(m.hang('?N?W','N').valid,false);
