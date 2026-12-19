@@ -1,9 +1,9 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const src=require('./support/readable-bundle.cjs').readReadableBundle();
-const panel=src.slice(src.indexOf('async function drawDiscord(){'),src.indexOf("const tabs=[['Home',drawHome]"));
+const panel=src.slice(src.indexOf('async function fsRenderLeadershipDiscord('),src.indexOf('// END LEADERSHIP DISCORD SETTINGS'));
 test('leadership Discord controls expose the two-hour default and separate urgent opt-ins',()=>{
- assert.match(panel,/Automatic activity and priority alerts/);
+ assert.match(panel,/Dashboards & reports/);assert.match(panel,/Priority alerts/);
  assert.match(panel,/\['120','Every 2 hours \(default\)'\]/);
  for(const k of ['activityEnabled','overdoseEnabled','retaliationEnabled']){
   assert.ok(panel.includes("['"+k+"',"));
@@ -22,18 +22,18 @@ test('older Worker does not receive unsupported settings and saved is not delive
  assert.doesNotThrow(()=>new Function(src));
 });
 
-test('automatic controls are visible above chain settings and safely disabled with diagnostics on old backends',()=>{
+test('automatic controls live in reports and alerts and safely disable with diagnostics on old backends',()=>{
  const start=panel.indexOf('   const timings=data.timings||{},deployment=data.priorityDeployment;');
- const end=panel.indexOf("   make('h3','Chain notifications',panel);",start);
+ const end=panel.indexOf("   make('h4','Chain notifications',alerts);",start);
  assert.ok(start>=0&&end>start);
- const run=new Function('data','panel','make','select','featureCard','button','load',panel.slice(start,end)+'\nreturn {runtimeSupported,runtimeMissing,runtimeControls,activityInterval};');
+ const run=new Function('data','reports','alerts','make','select','featureCard','button','load',panel.slice(start,end)+'\nreturn {runtimeSupported,runtimeMissing,runtimeControls,activityInterval};');
  const render=data=>{
-  const nodes=[];
+  const nodes=[],reports={},alerts={};
   const make=(tag,text,parent,cls)=>{const n={tag,text,parent,cls};nodes.push(n);return n};
   const select=(parent,label,options,value)=>{const n={label,options,value,parent};nodes.push(n);return n};
   const featureCard=(parent,title,value)=>nodes.push({title,value,parent});
   const button=(label,parent)=>nodes.push({label,parent});
-  return {...run(data,{},make,select,featureCard,button,()=>{}),nodes};
+  return {...run(data,reports,alerts,make,select,featureCard,button,()=>{}),nodes,reports,alerts};
  };
  const old=render({timings:{briefingHour:8}});
  assert.equal(old.runtimeSupported,false);
@@ -45,6 +45,9 @@ test('automatic controls are visible above chain settings and safely disabled wi
  assert.ok(old.nodes.some(n=>n.value==='Not confirmed - settings unavailable'));
  const current=render({timings:{activityEnabled:true,activityInterval:120,overdoseEnabled:true,retaliationEnabled:false},priorityDeployment:{overdose:false,retaliation:false,routeApproved:false,collectionMinutes:5}});
  assert.equal(current.runtimeSupported,true);
+ assert.equal(current.runtimeControls.activityEnabled===undefined,false);
+ assert.equal(current.activityInterval.parent,current.reports);
+ assert.ok(current.nodes.some(n=>n.text==='Priority alerts'&&n.parent===current.alerts));
  assert.equal(current.runtimeControls.activityEnabled.disabled,false);
  assert.equal(current.runtimeControls.overdoseEnabled.checked,true);
  assert.equal(current.runtimeControls.retaliationEnabled.checked,false);
