@@ -233,3 +233,14 @@ test('ranked retry visibility matches actual backend awaiting-ranked-evidence re
  assert.equal(fsCanRetryRankedEvidence(c,{status:'finished'},e),false);
  assert.match(src,/if\(fsCanRetryRankedEvidence\(competition,report,entry\)\)/);
 });
+
+test('captured adjusted gym energy remains distinct from the competition score',()=>{
+ const {competitionCapturedGymEnergy}=new Function(code+';return {competitionCapturedGymEnergy}')();
+ const contest={metric:'gym_energy',mode:'improvement'},valid={id:1,name:'A',energy:125,reason:'baseline-unavailable'};
+ const standings={capturedEnergyPending:[valid,{id:2,name:'B',energy:0},{id:3,name:'C',energy:null}]};
+ assert.deepEqual(competitionCapturedGymEnergy(contest,standings),[valid]);
+ assert.deepEqual(competitionCapturedGymEnergy({...contest,mode:'standard'},standings),[]);
+ assert.deepEqual(competitionCapturedGymEnergy({...contest,metric:'ranked_war'},standings),[]);
+ assert.match(src,/Recorded training only\. Not an adjusted score or prize ranking\./);
+ assert.match(src,/No members have a usable baseline/);
+});

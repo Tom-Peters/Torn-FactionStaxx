@@ -9,3 +9,5 @@ Source-only extraction; the installer remains a single legacy-inline userscript.
 - `workspace.js`: competition workspace and existing actions.
 
 The seasonal competition preview remains owned by the events module. Canonical source parity and the deterministic compact installer are release gates. Edit these source files, then run `node development/sync-feature-sources.cjs --write` and `node development/compact-installer/release-compact.cjs --write`.
+
+Gym competition evidence: adjusted modes require a usable locked baseline. Captured raw energy is shown separately from adjusted scoring and prizes. Readiness explains that a contest with no usable baselines waits in the schedule; standard gym-energy scoring requires no baseline. Personal manual sync continues through the consented session route and reloads the uncached competition view.
