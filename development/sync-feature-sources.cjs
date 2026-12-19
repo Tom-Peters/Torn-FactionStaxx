@@ -296,6 +296,7 @@ const regions=Object.freeze([
  Object.freeze({"name":"FFScouter connection verification","file":"src/features/settings/ffscouter-connection.js","begin":"// BEGIN SETTINGS FFSCOUTER CONNECTION\n","end":"\n// END SETTINGS FFSCOUTER CONNECTION"}),
  Object.freeze({"name":"Organised crime CPR settings","file":"src/features/settings/oc-cpr.js","begin":"// BEGIN SETTINGS OC CPR\n","end":"\n// END SETTINGS OC CPR"}),
  Object.freeze({"name":"Discord settings","file":"src/features/settings/discord.js","begin":"// BEGIN SETTINGS DISCORD\n","end":"\n// END SETTINGS DISCORD"}),
+ Object.freeze({"name":"Leadership Discord settings","file":"src/features/settings/leadership-discord.js","begin":"// BEGIN LEADERSHIP DISCORD SETTINGS\n","end":"\n// END LEADERSHIP DISCORD SETTINGS"}),
  Object.freeze({"name":"Cache manager settings","file":"src/features/settings/cache-manager.js","begin":"// BEGIN SETTINGS CACHE MANAGER\n","end":"\n// END SETTINGS CACHE MANAGER"}),
  Object.freeze({"name":"Privacy preferences","file":"src/features/settings/privacy-preferences.js","begin":"// BEGIN SETTINGS PRIVACY PREFERENCES\n","end":"\n// END SETTINGS PRIVACY PREFERENCES"}),
  Object.freeze({"name":"Privacy actions","file":"src/features/settings/privacy-actions.js","begin":"// BEGIN SETTINGS PRIVACY ACTIONS\n","end":"\n// END SETTINGS PRIVACY ACTIONS"}),
