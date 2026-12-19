@@ -314,6 +314,24 @@ module.exports=async function check(browser){
   });
   await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('PACKAGE'));
   assert.doesNotMatch(await suggestions.innerText(),/No match/);
+  // Level 8 owner screenshot: nine letters, one actual draggable blank.
+  await wordPage.evaluate(()=>{
+   const drag=document.querySelector('ul[class^="lists-draggable___"]'),bg=document.querySelector('ul[class^="lists-background___"]');
+   const setTiles=(text)=>{drag.replaceChildren(...Array.from(text,c=>{const li=document.createElement('li');li.role='button';li.style.cssText='flex:1;display:grid;place-items:center';li.innerText=c==='_'?'':c;return li;}));bg.replaceChildren(...Array.from(text,()=>document.createElement('li')));};
+   window.setWordTiles=setTiles;setTiles('SKOFCRTA_J');
+  });
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('JACK FROST'));
+  assert.match(await suggestions.innerText(),/1 space/);
+  await wordPage.evaluate(()=>{const blank=document.querySelector('ul[class^="lists-draggable___"] li:nth-child(9)');blank.style.visibility='hidden';});
+  await wordPage.waitForFunction(()=>!document.querySelector('[data-ct-word-suggestions]'));
+  await wordPage.evaluate(()=>{document.querySelector('ul[class^="lists-draggable___"] li:nth-child(9)').style.visibility='visible';});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('JACK FROST'));
+  await wordPage.evaluate(()=>window.setWordTiles('ETL__I_TNSOW'));
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]'));
+  assert.match(await suggestions.innerText(),/3 spaces/);
+  await wordPage.evaluate(()=>window.setWordTiles('ETL__ITSNOW'));
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('LET IT SNOW'));
+  assert.match(await suggestions.innerText(),/2 spaces/);
   await wordPage.evaluate(()=>{access=false;words.tick();});
   assert.equal(await suggestions.count(),0);
   assert.equal(await wordPage.evaluate(()=>metrics.requests.length),0);

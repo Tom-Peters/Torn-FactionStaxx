@@ -17,6 +17,38 @@ test('Word Fixer matches exact letter multiplicities, case and multi-word answer
  assert.equal(m.fix('12snow').valid,false);
  assert.deepEqual(m.fix('QZX').words,[]);
 });
+test('Word Fixer exact blank count ranks known phrases first and rejects mismatched spaces',()=>{
+ assert.equal(m.fix('SKOFCRTA_J').words[0],'jack frost');
+ assert.equal(m.fix('_JSKOFCRTA').words[0],'jack frost');
+ assert.equal(m.fix('SKOFCRTAJ_', '', 1).words[0],'jack frost');
+ assert.ok(!m.fix('SKOFCRTAJ','',0).words.includes('jack frost'));
+ assert.ok(!m.fix('SKOFCRTAJ__').words.includes('jack frost'));
+ assert.ok(m.fix('RDEGFIT_').words.includes('red gift'));
+ assert.ok(m.fix('RDEGFIT_').words.includes('gift red'));
+ assert.equal(m.fix('A___').valid,false);
+ assert.equal(m.fix('AB_', '', 2).valid,false);
+});
+test('all positive ordered length compositions for 9/10 tiles with up to three blanks',()=>{
+ const compositions=(length,count)=>count===1?[[length]]:Array.from({length:length-count+1},(_,i)=>i+1).flatMap(first=>compositions(length-first,count-1).map(rest=>[first,...rest]));
+ const bank=Array.from({length:9},(_,i)=>'a'.repeat(i+1)).join(',');
+ for(const tiles of [9,10])for(const blanks of [1,2,3]){
+  const letters=tiles-blanks;
+  const result=m.fix('a'.repeat(letters)+'_'.repeat(blanks),bank);
+  const expected=compositions(letters,blanks+1).map(parts=>parts.map(n=>'a'.repeat(n)).join(' '));
+  assert.equal(result.truncated,false);
+  assert.deepEqual([...result.words].sort(),expected.sort());
+  assert.ok(result.words.every(w=>w.split(' ').length===blanks+1&&w.replaceAll(' ','')==='a'.repeat(letters)));
+ }
+});
+test('multiword search preserves repeated letters and bounds ambiguous output',()=>{
+ const result=m.fix('aabb__','a,b,ab,ba,aa,bb');
+ assert.ok(result.words.includes('a a bb'));
+ assert.ok(result.words.includes('ab a b'));
+ assert.ok(result.words.every(w=>w.split(' ').length===3&&w.replaceAll(' ','').split('').sort().join('')==='aabb'));
+ const many=m.fix('aaaaaaaaaaaaaaa_____','a,aa,aaa,aaaa,aaaaa,aaaaaa');
+ assert.ok(many.truncated);
+ assert.ok(many.words.length<=200);
+});
 test('custom words are local, bounded, normalized and deduplicated',()=>{
  assert.equal(m.bank('SNOW, snow, Snow').filter(w=>w==='snow').length,1);
  assert.ok(m.fix('BANANA','banana').words.includes('banana'));
