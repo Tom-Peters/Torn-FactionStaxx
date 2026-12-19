@@ -36,6 +36,18 @@ function fsChristmasEventProgress(raw,now){
 function fsChristmasDisplayMode(now=Date.now(),w=verified?.war){
  return fsChristmasEventState(fsSeasonalContext(now),w?.phase,warMode(w,now),allowedFeature('seasonal'));
 }
+// Live native UI is evidence for on-page personal tools, not a confirmed
+// faction calendar, competition window, or permission to share rewards.
+function fsChristmasNativeLivePage(){
+ if(location.pathname!=='/christmas_town.php'||document.hidden||!document.hasFocus()||!allowedFeature('seasonal')||warWorkspaceActive())return false;
+ const town=document.querySelector('#christmastownroot'),map=town?.querySelector('.items-layer');
+ if(!map?.isConnected||!town.getClientRects().length||!map.getClientRects().length)return false;
+ const r=map.getBoundingClientRect();
+ return r.width>0&&r.height>0&&getComputedStyle(town).visibility==='visible'&&getComputedStyle(map).visibility==='visible';
+}
+function fsChristmasPersonalToolsActive(){
+ return fsChristmasOverlayCurrent()&&(fsChristmasDisplayMode()==='event'||fsChristmasNativeLivePage());
+}
 function fsChristmasStatusProgress(now=Date.now()){
  const context=fsSeasonalContext(now);let raw={};
  try{raw=JSON.parse(localStorage.getItem('factionstaxx-christmas-sessions-v1:'+verified.id+':'+context.event.year+':daily')||'null')??{}}catch{}

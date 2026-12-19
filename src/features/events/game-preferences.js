@@ -31,7 +31,8 @@ function fsChristmasContextAllowed(trusted,path,visible,focused,event,access){
  return trusted===true&&path==='/christmas_town.php'&&visible===true&&focused===true&&event===true&&access===true;
 }
 function fsChristmasReadGameContext(trusted){
- if(!fsChristmasContextAllowed(trusted,location.pathname,!document.hidden,document.hasFocus(),fsChristmasDisplayMode()==='event',fsChristmasOverlayCurrent()))return null;
+ if(!fsChristmasContextAllowed(trusted,location.pathname,!document.hidden,document.hasFocus(),fsChristmasPersonalToolsActive(),fsChristmasOverlayCurrent()))return null;
+ try{
  const town=document.querySelector('#christmastownroot');
  if(!town)return null;
  const games=[...town.querySelectorAll('div[class^="game"]')];
@@ -59,5 +60,6 @@ function fsChristmasReadGameContext(trusted){
   else if(visible.some(t=>fsChristmasGameContext([t])))return null;
  }
  return recognised.length===1?recognised[0]:null;
+ }catch{return null;} // A changed native game layout must never prevent the companion opening.
 }
 // END CHRISTMAS GAME CONTEXT

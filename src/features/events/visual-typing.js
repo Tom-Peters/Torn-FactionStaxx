@@ -57,7 +57,7 @@ function renderChristmasVisualGames(parent,active,enabled=()=>true){
   scan.addEventListener('click',e=>{
    if(!e.isTrusted)return;
    clear();
-   if(!fsChristmasVisualAllowed(active()&&enabled(mode)&&detail.open&&panel.hidden===true,fsChristmasDisplayMode()==='event',location.pathname,!document.hidden,document.hasFocus(),e.isTrusted)){clear('Open CT tools on the active, confirmed event page.');return;}
+   if(!fsChristmasVisualAllowed(active()&&enabled(mode)&&detail.open&&panel.hidden===true,fsChristmasPersonalToolsActive(),location.pathname,!document.hidden,document.hasFocus(),e.isTrusted)){clear('Open CT tools on the active Christmas Town page.');return;}
    const town=document.querySelector('#christmastownroot');
    const games=town?[...town.querySelectorAll('div[class^="game"]')].filter(g=>[...g.querySelectorAll('h1,h2,h3,h4,[role="heading"],[class^="title"]')].some(h=>fsChristmasVisualTitle(mode,h.innerText)&&visiblePoint(h))):[];
    if(games.length!==1){clear('No unique visible '+config.title+' heading recognised. No highlighting applied.');return;}
@@ -120,7 +120,7 @@ function renderChristmasTypocalypse(parent,active){
  scan.addEventListener('click',e=>{
   if(!e.isTrusted)return;
   clear();
-  if(!fsChristmasTypocalypseAllowed(active()&&detail.open&&panel.hidden===true,fsChristmasDisplayMode()==='event',location.pathname,!document.hidden,document.hasFocus(),e.isTrusted)){clear('Open the CT overlay on the active, confirmed event page.');return;}
+  if(!fsChristmasTypocalypseAllowed(active()&&detail.open&&panel.hidden===true,fsChristmasPersonalToolsActive(),location.pathname,!document.hidden,document.hasFocus(),e.isTrusted)){clear('Open the CT overlay on the active Christmas Town page.');return;}
   const town=document.querySelector('#christmastownroot');
   const boards=town?[...town.querySelectorAll('div[class^="game"] div[class^="board"]')].filter(b=>b.querySelector('input')&&b.querySelector('div[class^="gift"]')):[];
   if(boards.length!==1){clear('No unique recognised Typocalypse-style board.');return;}
