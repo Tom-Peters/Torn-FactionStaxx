@@ -3,7 +3,7 @@ function fsCreateAttackTransportFactories(){
  const shared=fsCreateSharedModuleFactories();
  const part0=(()=>{
 'use strict';
-// Proposed Attack Assistant developer grant, distinct from Training admission.
+// Dedicated Attack Assistant member/developer grant, distinct from Training admission.
 // No request, timer, local storage or automatic activation.
 function createAttackPilotAdmission({readState,now=Date.now,elapsedNow=()=>performance.now(),maxAge=60000,onRetire=()=>{}}={}){
  if([readState,now,elapsedNow,onRetire].some(f=>typeof f!=='function')||!Number.isSafeInteger(maxAge)||maxAge<=0||maxAge>60000)throw TypeError('Invalid attack admission dependencies');
@@ -37,7 +37,7 @@ function createAttackPilotAdmission({readState,now=Date.now,elapsedNow=()=>perfo
   const c=observe();if(!c||!pending||pending.ticket!==ticket)return false;
   const request=pending;pending=null;
   const g=me?.attackAssistantPilot;
-  if(me?.id!==c.owner.id||!permitted(me.permissions)||[...me.permissions].sort().join(',')!==c.owner.permissions||g?.version!==1||g.enabled!==true||g.audience!=='developer'||g.playerId!==c.owner.id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return false;
+  if(me?.id!==c.owner.id||!permitted(me.permissions)||[...me.permissions].sort().join(',')!==c.owner.permissions||g?.version!==1||g.enabled!==true||!['developer','member'].includes(g.audience)||g.playerId!==c.owner.id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return false;
   evidence={wall:request.wall,elapsed:request.elapsed,owner:{...c.owner,expires:Math.min(c.owner.expires,request.owner.expires)}};
   return true;
  }
@@ -249,6 +249,6 @@ function fsAttackCloseAccountSettings(ticket){fsAttackAccountOwner?.closeSetting
 function fsAttackReadAdmissionState(){return fsAttackAccountOwner?.readState()??{connectionConsent:false,featureConsent:false,attackDeveloperOptIn:false,consentEpoch:0};}
 function fsAttackTransportOwner(){return fsAttackTransportInstance;}
 function fsAttackQueueSettingsRefresh(){if(fsAttackSettingsRefreshQueued)return;fsAttackSettingsRefreshQueued=true;void Promise.resolve().then(()=>{fsAttackSettingsRefreshQueued=false;if(typeof fsAttackSyncCombatSettings==='function')fsAttackSyncCombatSettings();}).catch(()=>{});}
-function fsAttackEnsureTransport(route,method,auth){if(fsAttackTransportInstance)return fsAttackTransportInstance;if(route!=='me'||method!=='GET'||!fsAttackAccountOwner)return null;try{const s=fsAttackReadAdmissionState(),g=s.verified?.attackAssistantPilot,id=s.identity?.id;if(s.featureConsent!==true||s.attackDeveloperOptIn!==true||s.session?.token!==auth||g?.version!==1||g.enabled!==true||g.audience!=='developer'||g.playerId!==id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return null;fsAttackTransportInstance=fsCreateAttackTransportLifecycle({readState:fsAttackReadAdmissionState,now:Date.now,elapsedNow:()=>performance.now(),setTimer:(fn,ms)=>setTimeout(fn,ms),clearTimer:handle=>clearTimeout(handle),onChange:fsAttackQueueSettingsRefresh});return fsAttackTransportInstance;}catch{return null;}}
+function fsAttackEnsureTransport(route,method,auth){if(fsAttackTransportInstance)return fsAttackTransportInstance;if(route!=='me'||method!=='GET'||!fsAttackAccountOwner)return null;try{const s=fsAttackReadAdmissionState(),g=s.verified?.attackAssistantPilot,id=s.identity?.id;if(s.featureConsent!==true||s.attackDeveloperOptIn!==true||s.session?.token!==auth||g?.version!==1||g.enabled!==true||!['developer','member'].includes(g.audience)||g.playerId!==id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return null;fsAttackTransportInstance=fsCreateAttackTransportLifecycle({readState:fsAttackReadAdmissionState,now:Date.now,elapsedNow:()=>performance.now(),setTimer:(fn,ms)=>setTimeout(fn,ms),clearTimer:handle=>clearTimeout(handle),onChange:fsAttackQueueSettingsRefresh});return fsAttackTransportInstance;}catch{return null;}}
 function fsAttackTransportDispatch(route,method,auth,send){const owner=fsAttackEnsureTransport(route,method,auth);return owner?owner.dispatch(route,method,auth,send):send();}
 function fsAttackTransportTransition(){if(fsAttackTransportTransitioning)return;fsAttackTransportTransitioning=true;try{if(typeof fsAttackDropCombatSettings==='function')fsAttackDropCombatSettings();fsAttackAccountOwner?.transition();fsAttackTransportOwner()?.transition();}finally{fsAttackTransportTransitioning=false;}}

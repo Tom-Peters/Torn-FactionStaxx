@@ -2072,7 +2072,7 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
   p.feature.checked=s.featureConsent===true;p.developer.checked=s.attackDeveloperOptIn===true;
   const admitted=scope(p);
   p.verify.hidden=!!admitted;p.verify.disabled=p.verifying||!p.feature.checked||!p.developer.checked;
-  p.status.textContent=admitted?'Verified pilot access. Load preferences to make changes.':p.feature.checked&&p.developer.checked?(p.verifyFailed?'Pilot access could not be verified. Try again.':p.verifying?'Verifying pilot access...':'Verify pilot access to load preferences.'):'Both optional choices are required before pilot admission.';
+  p.status.textContent=admitted?'Verified Attack Assistant access. Load preferences to make changes.':p.feature.checked&&p.developer.checked?(p.verifyFailed?'Attack Assistant access could not be verified. Try again.':p.verifying?'Verifying access...':'Verify access to load preferences.'):'Both optional choices are needed to enable the assistant.';
   p.entry?.refresh();
  }
  function refresh(){
@@ -2086,9 +2086,9 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
    make('h3','Attack Assistant access',root);
    const controls=make('div',null,root,'fs-ds-switch-group');
    p.feature=makeSwitch(controls,{label:'Allow Attack Assistant data access',hint:'Optional, for this verified session only.',checked:s.featureConsent===true});
-   p.developer=makeSwitch(controls,{label:'Join developer pilot',hint:'Opt in to testing. Server approval is still required.',checked:s.attackDeveloperOptIn===true});
+   p.developer=makeSwitch(controls,{label:'Use Attack Assistant',hint:'Enable manual recommendations for this account. Membership and permissions are verified.',checked:s.attackDeveloperOptIn===true});
    p.status=make('p','',root,'sx-caption');p.status.setAttribute('role','status');
-   p.verify=make('button','Verify pilot access',root,'sx-primary');p.verify.type='button';p.verifying=false;p.verifyFailed=false;
+   p.verify=make('button','Verify access',root,'sx-primary');p.verify.type='button';p.verifying=false;p.verifyFailed=false;
    p.verify.addEventListener('click',async event=>{if(event.isTrusted!==true||view!==p||p.verifying||p.verify.hidden||p.verify.disabled||!same(advertised(),p.owner))return;p.verifying=true;p.verifyFailed=false;paint(p);try{p.verifyFailed=await verifyAccess()!==true;}catch{p.verifyFailed=true;}finally{p.verifying=false;if(view===p)paint(p);}});
    const edit=(key,control)=>event=>{
     if(event.isTrusted!==true||view!==p||!same(advertised(),p.owner)){if(view===p)paint(p);return;}
