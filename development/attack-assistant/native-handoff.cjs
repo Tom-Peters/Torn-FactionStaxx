@@ -13,9 +13,10 @@ function createNativeHandoff({runtime,signals,readInput,helpers,project}={}){
    if(!input||input.actorId!==s.actorId||input.epoch!==s.epoch||input.pageToken!==s.pageToken||input.session?.token!==s.auth)return null;
    // Only the evaluation clock comes from the current runtime. Evidence
    // timestamps remain the original producer timestamps, including on redraw.
-   const value=project({...input,now:s.now},helpers);
+   const evaluated=current();if(!same(s,evaluated)||evaluated.now<s.now)return null;
+   const value=project({...input,now:evaluated.now},helpers);
    const after=current();
-   return same(s,after)&&value?.actorId===s.actorId&&value.epoch===s.epoch&&value.pageToken===s.pageToken?value:null;
+   return same(evaluated,after)&&value?.actorId===s.actorId&&value.epoch===s.epoch&&value.pageToken===s.pageToken?value:null;
   }catch{return null;}
  }
  function onNativeRefresh(){

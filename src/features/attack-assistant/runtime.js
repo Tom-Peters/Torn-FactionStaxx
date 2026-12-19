@@ -1499,9 +1499,10 @@ function createNativeHandoff({runtime,signals,readInput,helpers,project}={}){
    if(!input||input.actorId!==s.actorId||input.epoch!==s.epoch||input.pageToken!==s.pageToken||input.session?.token!==s.auth)return null;
    // Only the evaluation clock comes from the current runtime. Evidence
    // timestamps remain the original producer timestamps, including on redraw.
-   const value=project({...input,now:s.now},helpers);
+   const evaluated=current();if(!same(s,evaluated)||evaluated.now<s.now)return null;
+   const value=project({...input,now:evaluated.now},helpers);
    const after=current();
-   return same(s,after)&&value?.actorId===s.actorId&&value.epoch===s.epoch&&value.pageToken===s.pageToken?value:null;
+   return same(evaluated,after)&&value?.actorId===s.actorId&&value.epoch===s.epoch&&value.pageToken===s.pageToken?value:null;
   }catch{return null;}
  }
  function onNativeRefresh(){
@@ -1546,8 +1547,8 @@ function createAttackShellRegistration({document,runtime,signals,readHost,readOb
  }
  function input(context,slot,isCurrent){
   if(!isCurrent())return null;
-  const s=runtime.current(),r=runtime.snapshot(),h=readShell(),o=readObservations();
-  if(!key(s,context)||!key(r,context)||!key(h,context)||!key(o,context)||o.identity?.id!==s.actorId||o.verified?.id!==s.actorId||o.scope?.actorId!==s.actorId||o.scope?.pageToken!==s.pageToken||o.session?.id!==s.actorId||o.session?.token!==s.auth||!fresh(s.now,o.scope?.at,o.limits?.authorizationMs))return null;
+  const before=runtime.current(),h=readShell(),o=readObservations(),s=runtime.current(),r=runtime.snapshot();
+  if(!key(before,context)||!key(s,context)||before.auth!==s.auth||s.now<before.now||!key(r,context)||!key(h,context)||!key(o,context)||o.identity?.id!==s.actorId||o.verified?.id!==s.actorId||o.scope?.actorId!==s.actorId||o.scope?.pageToken!==s.pageToken||o.session?.id!==s.actorId||o.session?.token!==s.auth||!fresh(s.now,o.scope?.at,o.limits?.authorizationMs))return null;
   // Never infer combat state, country, owner, energy freshness or eligibility
   // from page URLs, DOM repaint time, cached recommendations or old fight logs.
   const verifiedLocation=o.location?.verified===true&&o.location.actorId===s.actorId&&fresh(s.now,o.location.at,o.limits?.locationMs);
@@ -1576,6 +1577,7 @@ function createAttackShellRegistration({document,runtime,signals,readHost,readOb
  }});
 }
 return {createAttackShellSignals,createAttackShellRegistration};
+
  })();
  const part23=(()=>{
 'use strict';
@@ -1848,6 +1850,10 @@ function attackDiagnosticRows(scope,diagnostics,sync){
  rows.push({label:'Live combat state',value:Object.hasOwn(combat,native?.combat)?combat[native.combat]:'Unknown'},
   {label:'Current war advice',value:native?.warAdvice==='verified'?'Verified':'Unknown'},
   {label:'Current target evidence',value:native?.targetEvidence==='verified'?'Verified':'Unknown'});
+ if(native?.combatPage) {
+  const reasons={'not-focused':'Not focused','outside-attack-page':'Not on attack page','native-root-unavailable':'Native attack panel unavailable','ambiguous-controls':'Combat controls ambiguous','fight-or-finish-pending':'Fight or finish pending','current-page-preflight':'Current page: ready to start','native-state-unconfirmed':'Native state unconfirmed'};
+  if(Object.hasOwn(reasons,native.combatPage))rows.push({label:'Combat page observation',value:reasons[native.combatPage]});
+ }
  return rows;
 }
 // Optional wiring for an admitted settings owner and existing receipt services.
@@ -2752,7 +2758,9 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
  function ready(s,a){
   try{
    if(!s||a?.actorId!==s.actorId||a.pageToken!==s.pageToken||!id(a.targetId)||a.targetId===s.actorId||!modes.includes(a.mode)||a.source!==(a.mode==='chain-save'?'chain-save':'next')||a.signal?.aborted===true)return false;
-   const n=readNative(s),l=n?.limits;
+   const n=readNative(s),l=n?.limits,evaluated=current();
+   if(!sameScope(s,evaluated)||evaluated.now<s.now)return false;
+   s=evaluated;
    if(!n||n.actorId!==s.actorId||n.pageToken!==s.pageToken||n.epoch!==s.epoch||n.session?.id!==s.actorId||n.session?.token!==s.auth||n.session.expires<=s.now||n.scope?.actorId!==s.actorId||n.scope.permitted!==true||n.scope.consent!==true||!fresh(n.scope.at,s.now,l?.authorizationMs)||n.location?.actorId!==s.actorId||n.location.verified!==true||n.location.travelling!==false||n.location.availability!=='ready'||!fresh(n.location.at,s.now,l.locationMs))return false;
    const out=adaptExistingFS({...n,now:s.now,session:{authenticated:true,expires:n.session.expires}},helpers),actor=out.actor,war=out.war,fight=out.combat;
    if(out.state!=='available'||actor?.id!==s.actorId||actor.energyKnown!==true||actor.energy<25||!fresh(actor.energyAt,s.now,l.energyMs)||!fight||fight.actorId!==s.actorId||!['idle','finished'].includes(fight.state)||!fresh(fight.at,s.now,l.fightMs)||!war||!fresh(war.at,s.now,l.orderMs)||(war.active?war.id:null)!==a.warId)return false;
@@ -2814,7 +2822,7 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
   const p=proof;proof=null;const s=current();
   if(!p||!sameScope(p.scope,s)||!sameAction(p.selection,a)||!fresh(p.at,s.now,5000)||p.signal?.aborted===true||!ready(s,a))return false;
   // Exactly one canonical relative Torn URL for the selected numeric ID.
-  try{return openAttackPage('/loader.php?sid=attack&user2ID='+a.targetId)===true;}catch{return false;}
+  try{return openAttackPage('/page.php?sid=attack&user2ID='+a.targetId)===true;}catch{return false;}
  }
  function openSettings(a){
   const s=current();if(!s||a?.actorId!==s.actorId||!sameScope(s,current()))return false;
@@ -2825,6 +2833,87 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
 return {createNativeAttackActions};
  })();
  const part37=(()=>{
+'use strict';
+// Current visible Torn attack-page observation only. No requests, clicks,
+// network interception, timers, cross-tab inspection or history inference.
+const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
+const origins=new Set(['https://www.torn.com','https://torn.com']);
+const routeTarget=href=>{
+ try{
+  const u=new URL(href);
+  if(!origins.has(u.origin)||u.username||u.password||u.hash||!['/page.php','/loader.php'].includes(u.pathname)||u.searchParams.getAll('sid').length!==1||u.searchParams.get('sid')!=='attack'||u.searchParams.getAll('user2ID').length!==1)return null;
+  const raw=u.searchParams.get('user2ID');return /^[1-9][0-9]{0,9}$/.test(raw)&&id(Number(raw))?Number(raw):null;
+ }catch{return null;}
+};
+const blank=reason=>({state:'unknown',reason});
+function observeCombatPage({document,href,readStyle,actorId}={}){
+ try{
+  if(!id(actorId)||document?.visibilityState!=='visible'||document.hasFocus?.()!==true||typeof readStyle!=='function')return blank('not-focused');
+  const target=routeTarget(href);
+  if(!target||target===actorId)return blank('outside-attack-page');
+  const roots=document.querySelectorAll('#attack-root');
+  if(roots.length!==1||roots[0].isConnected!==true)return blank('native-root-unavailable');
+  const root=roots[0],nodes=root.querySelectorAll('button[class*="torn-btn"]');
+  if(nodes.length>100)return blank('ambiguous-controls');
+  const visible=n=>{
+   if(n?.isConnected!==true||!root.contains(n)||n.closest('[hidden],[inert],[aria-hidden="true"],#factionstaxx-root,#factionstaxx-status-host,[data-fs-aa-owned]')||!n.getClientRects().length)return false;
+   for(let el=n;el;el=el.parentElement){
+    const css=readStyle(el);
+    if(!css||css.display==='none'||css.visibility==='hidden'||css.visibility==='collapse'||css.opacity==='0')return false;
+    if(el===root)break;
+   }
+   return true;
+  };
+  const label=n=>String(n.innerText??'').trim().replace(/\s+/g,' ').toUpperCase();
+  const exposed=n=>{
+   const r=n.getBoundingClientRect?.(),w=document.documentElement?.clientWidth,h=document.documentElement?.clientHeight;
+   if(!r||!Number.isFinite(w)||!Number.isFinite(h)||r.width<=0||r.height<=0||r.right<=0||r.bottom<=0||r.left>=w||r.top>=h||typeof document.elementFromPoint!=='function')return false;
+   const x=(Math.max(0,r.left)+Math.min(w,r.right))/2,y=(Math.max(0,r.top)+Math.min(h,r.bottom))/2;
+   const top=document.elementFromPoint(x,y);return top===n||n.contains(top);
+  };
+  const controls=[...nodes].filter(visible).map(n=>({label:label(n),enabled:n.disabled!==true&&n.getAttribute('aria-disabled')!=='true',exposed:exposed(n)}));
+  // A pending finish choice is still unsafe to leave. An explicit Escape
+  // control is a positive fight indication even if native cooldown disables it.
+  const blocking=controls.filter(r=>['ESCAPE','LEAVE','MUG','HOSPITALIZE','HOSPITALISE'].includes(r.label));
+  if(blocking.length)return {state:'active',targetId:target,marker:'native-active-confirmed',reason:'fight-or-finish-pending'};
+  const starts=controls.filter(r=>r.label==='START FIGHT');
+  const ambiguous=controls.some(r=>['JOIN FIGHT','CONTINUE','ATTACK AGAIN','RELOAD','FIGHT','ATTACK'].includes(r.label));
+  // The Start Fight control is positive preflight evidence for this attack
+  // page, not a statement about other tabs or account-wide active combat.
+  if(starts.length===1&&starts[0].enabled&&starts[0].exposed&&!ambiguous)return {state:'idle',marker:'native-idle-confirmed',reason:'current-page-preflight'};
+  if(starts.length>1||ambiguous)return blank('ambiguous-controls');
+  // Do not infer completion from disappeared buttons, elapsed time, a result
+  // page, a prior log or a missing attack root.
+  return blank('native-state-unconfirmed');
+ }catch{return blank('native-state-unconfirmed');}
+}
+const same=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','warId'].every(k=>a[k]===b[k])&&b.foreground===true;
+function createCombatPageSampler({current,capture,record,readPage}={}){
+ if([current,capture,record,readPage].some(f=>typeof f!=='function'))throw TypeError('Combat observation dependencies required');
+ let last=null,closed=false;
+ function sample(){
+  if(closed)return null;
+  try{
+   const before=current();if(!before||before.foreground!==true){last=null;return null;}
+   const ticket=capture();if(!ticket){last=null;return null;}
+   const s=current();if(!same(before,s)){last=null;return null;}
+   const result=readPage(s.actorId),after=current();
+   if(!same(s,after)||!Number.isSafeInteger(after.now)||after.now<s.now){last=null;return null;}
+   const safeReasons=['not-focused','outside-attack-page','native-root-unavailable','ambiguous-controls','fight-or-finish-pending','current-page-preflight','native-state-unconfirmed'];
+   const recognized=safeReasons.includes(result?.reason),marker=result?.state==='idle'&&result.reason==='current-page-preflight'&&result.marker==='native-idle-confirmed'||result?.state==='active'&&result.reason==='fight-or-finish-pending'&&result.marker==='native-active-confirmed'&&id(result.targetId)&&result.targetId!==s.actorId;
+   const state=recognized&&marker?result.state:'unknown';
+   const input={actorId:s.actorId,pageToken:s.pageToken,at:after.now,source:'explicit-native-combat-state',state,...(state==='idle'?{marker:result.marker}:state==='active'?{marker:result.marker,targetId:result.targetId}:{})};
+   record('combat',ticket,input); // Unknown explicitly withdraws previous evidence.
+   last={scope:{...after},reason:recognized?result.reason:'native-state-unconfirmed'};
+   return last.reason;
+  }catch{last=null;return null;}
+ }
+ function status(){try{const s=current();return last&&same(last.scope,s)&&s.now>=last.scope.now&&s.now-last.scope.now<=5000?last.reason:null;}catch{return null;}}
+ return Object.freeze({sample,status,close(){closed=true;last=null;}});
+}
+return {observeCombatPage,createCombatPageSampler,routeTarget};
+ })();
+ const part38=(()=>{
 'use strict';
 // Browser composition root. Construction alone does not register or activate.
 const {createAttackShellBinding}=part23;
@@ -2850,8 +2939,9 @@ const {createWarPolicyBridge}=part34;
 const {createOutsideDiscovery}=part1;
 const {createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoundary}=part35;
 const {createNativeAttackActions}=part36;
+const {observeCombatPage,createCombatPageSampler}=part37;
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,offerOutsideRead,readOutsidePolicy,useCoreOutside=false,nativeActions}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,offerOutsideRead,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage}={}){
  const preferencePolicy=createAttackPreferencePolicy();
  let outside=null,core=null,finder=null,nativeActionOwner=null;
  function outsideContext(requestedMode){
@@ -2871,6 +2961,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   }catch{return null;}
  }
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
+ const combatPage=nativeCombatPage&&typeof nativeCombatPage.href==='function'&&typeof nativeCombatPage.readStyle==='function'?createCombatPageSampler({current:()=>isAdmitted()===true?runtime.current():null,capture:evidence.capture,record:evidence.record,readPage:actorId=>observeCombatPage({document,href:nativeCombatPage.href(),readStyle:nativeCombatPage.readStyle,actorId})}):null;
  if(useCoreOutside===true&&typeof offerOutsideRead==='function'&&typeof runtime.request==='function'){
   core=createCoreOutsideClient({readContext:outsideContext,request:runtime.request});
   finder=createCoreOutsideFinder({readContext:outsideContext,offerSearch:offerOutsideRead,client:core});
@@ -2879,7 +2970,9 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  const ff=createFFEvidenceBridge({current:ffCurrent});
  function captureFF(key){const s=ffCurrent();return s&&s.key===key?ff.capture():null;}
  function read(s){
-  const raw=evidence.read(s);if(!raw)return null;
+  combatPage?.sample();
+  const latest=runtime.current();if(!latest||latest.actorId!==s.actorId||latest.epoch!==s.epoch||latest.pageToken!==s.pageToken||latest.auth!==s.auth||latest.warId!==s.warId||latest.foreground!==true||latest.now<s.now)return null;
+  s=latest;const raw=evidence.read(s);if(!raw)return null;
   let verifiedFF=null;try{verifiedFF=ff.snapshot(readFFState()?.rows);}catch{}
   let outsideEvidence;try{if(core)outsideEvidence=core.snapshot();else if(outside)outsideEvidence={profiles:outside.snapshot(),policy:readOutsidePolicy(s)};}catch{}
   return {...raw,...(nativeActionOwner?{skips:nativeActionOwner.readSkips()}:{}),outsideEvidence,coreOutside:!!core,sourceScope:raw.sourceScope?{...raw.sourceScope,ffGeneration:verifiedFF?.ownerGeneration}:raw.sourceScope,opponentEvidence:{...raw.opponentEvidence,ff:verifiedFF}};
@@ -2921,10 +3014,10 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
  const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
- return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();core?.close();finder?.close();nativeActionOwner?.close();}});
+ return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},readCombatPageStatus:()=>combatPage?.status()??null,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();core?.close();finder?.close();nativeActionOwner?.close();combatPage?.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
 return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};
  })();
- return Object.freeze(part37);
+ return Object.freeze(part38);
 }

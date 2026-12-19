@@ -27,7 +27,9 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
  function ready(s,a){
   try{
    if(!s||a?.actorId!==s.actorId||a.pageToken!==s.pageToken||!id(a.targetId)||a.targetId===s.actorId||!modes.includes(a.mode)||a.source!==(a.mode==='chain-save'?'chain-save':'next')||a.signal?.aborted===true)return false;
-   const n=readNative(s),l=n?.limits;
+   const n=readNative(s),l=n?.limits,evaluated=current();
+   if(!sameScope(s,evaluated)||evaluated.now<s.now)return false;
+   s=evaluated;
    if(!n||n.actorId!==s.actorId||n.pageToken!==s.pageToken||n.epoch!==s.epoch||n.session?.id!==s.actorId||n.session?.token!==s.auth||n.session.expires<=s.now||n.scope?.actorId!==s.actorId||n.scope.permitted!==true||n.scope.consent!==true||!fresh(n.scope.at,s.now,l?.authorizationMs)||n.location?.actorId!==s.actorId||n.location.verified!==true||n.location.travelling!==false||n.location.availability!=='ready'||!fresh(n.location.at,s.now,l.locationMs))return false;
    const out=adaptExistingFS({...n,now:s.now,session:{authenticated:true,expires:n.session.expires}},helpers),actor=out.actor,war=out.war,fight=out.combat;
    if(out.state!=='available'||actor?.id!==s.actorId||actor.energyKnown!==true||actor.energy<25||!fresh(actor.energyAt,s.now,l.energyMs)||!fight||fight.actorId!==s.actorId||!['idle','finished'].includes(fight.state)||!fresh(fight.at,s.now,l.fightMs)||!war||!fresh(war.at,s.now,l.orderMs)||(war.active?war.id:null)!==a.warId)return false;
@@ -89,7 +91,7 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
   const p=proof;proof=null;const s=current();
   if(!p||!sameScope(p.scope,s)||!sameAction(p.selection,a)||!fresh(p.at,s.now,5000)||p.signal?.aborted===true||!ready(s,a))return false;
   // Exactly one canonical relative Torn URL for the selected numeric ID.
-  try{return openAttackPage('/loader.php?sid=attack&user2ID='+a.targetId)===true;}catch{return false;}
+  try{return openAttackPage('/page.php?sid=attack&user2ID='+a.targetId)===true;}catch{return false;}
  }
  function openSettings(a){
   const s=current();if(!s||a?.actorId!==s.actorId||!sameScope(s,current()))return false;

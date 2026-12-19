@@ -24,8 +24,8 @@ function createAttackShellRegistration({document,runtime,signals,readHost,readOb
  }
  function input(context,slot,isCurrent){
   if(!isCurrent())return null;
-  const s=runtime.current(),r=runtime.snapshot(),h=readShell(),o=readObservations();
-  if(!key(s,context)||!key(r,context)||!key(h,context)||!key(o,context)||o.identity?.id!==s.actorId||o.verified?.id!==s.actorId||o.scope?.actorId!==s.actorId||o.scope?.pageToken!==s.pageToken||o.session?.id!==s.actorId||o.session?.token!==s.auth||!fresh(s.now,o.scope?.at,o.limits?.authorizationMs))return null;
+  const before=runtime.current(),h=readShell(),o=readObservations(),s=runtime.current(),r=runtime.snapshot();
+  if(!key(before,context)||!key(s,context)||before.auth!==s.auth||s.now<before.now||!key(r,context)||!key(h,context)||!key(o,context)||o.identity?.id!==s.actorId||o.verified?.id!==s.actorId||o.scope?.actorId!==s.actorId||o.scope?.pageToken!==s.pageToken||o.session?.id!==s.actorId||o.session?.token!==s.auth||!fresh(s.now,o.scope?.at,o.limits?.authorizationMs))return null;
   // Never infer combat state, country, owner, energy freshness or eligibility
   // from page URLs, DOM repaint time, cached recommendations or old fight logs.
   const verifiedLocation=o.location?.verified===true&&o.location.actorId===s.actorId&&fresh(s.now,o.location.at,o.limits?.locationMs);

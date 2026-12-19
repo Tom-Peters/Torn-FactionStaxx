@@ -65,6 +65,10 @@ function attackDiagnosticRows(scope,diagnostics,sync){
  rows.push({label:'Live combat state',value:Object.hasOwn(combat,native?.combat)?combat[native.combat]:'Unknown'},
   {label:'Current war advice',value:native?.warAdvice==='verified'?'Verified':'Unknown'},
   {label:'Current target evidence',value:native?.targetEvidence==='verified'?'Verified':'Unknown'});
+ if(native?.combatPage) {
+  const reasons={'not-focused':'Not focused','outside-attack-page':'Not on attack page','native-root-unavailable':'Native attack panel unavailable','ambiguous-controls':'Combat controls ambiguous','fight-or-finish-pending':'Fight or finish pending','current-page-preflight':'Current page: ready to start','native-state-unconfirmed':'Native state unconfirmed'};
+  if(Object.hasOwn(reasons,native.combatPage))rows.push({label:'Combat page observation',value:reasons[native.combatPage]});
+ }
  return rows;
 }
 // Optional wiring for an admitted settings owner and existing receipt services.
