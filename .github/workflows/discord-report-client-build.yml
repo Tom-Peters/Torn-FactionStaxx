@@ -1,0 +1,35 @@
+name: Assemble personal report settings draft
+on:
+  push:
+    branches: [ops/discord-report-client-build]
+    paths: ['.github/workflows/discord-report-client-build.yml']
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'dev/discord-personal-report-settings'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build draft artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'f12ac4e69cdc3497e54716d8615400ef44076dc4'
+          test "$GITHUB_REF" = 'refs/heads/ops/discord-report-client-build'
+          node development/sync-feature-sources.cjs --write
+          node development/compact-installer/release-compact.cjs --write
+          node development/sync-feature-sources.cjs
+          node development/compact-installer/release-compact.cjs
+          node --test tests/discord-personal-report-settings.test.cjs
+          test "$(git diff --name-only | sort)" = "$(printf '%s\n' FactionStaxx.user.js development/FactionStaxx.readable.user.js | sort)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add FactionStaxx.user.js development/FactionStaxx.readable.user.js
+          git commit -m 'Regenerate draft personal report settings installers'
+          git push origin HEAD:refs/heads/dev/discord-personal-report-settings
