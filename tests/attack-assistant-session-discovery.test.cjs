@@ -50,7 +50,7 @@ test('manual support check recovers a fresh advertisement without a hint or admi
  const x=fixture();delete x.ctx.verified.attackAssistantPilotHint;x.ctx.identityBox.dataset.fsSettingsCategory='advanced';
  const check=vm.runInNewContext('var fsAttackCombatView='+source+'\nfsAttackCheckSupport',x.ctx);
  const promise=check();assert.equal(x.requests.length,1);assert.equal(x.requests[0].guard(),true);
- x.requests[0].resolve(x.response());assert.match(await promise,/Server pilot: confirmed/);
+ x.requests[0].resolve(x.response());assert.match(await promise,/Server access: confirmed/);
  assert.equal(x.ctx.verified.attackAssistantPilot.playerId,123);assert.equal(x.api.admitted(),null);
 });
 test('manual support check refuses wrong actor, missing grant, and late response',async()=>{
@@ -67,4 +67,15 @@ test('support check never requests from hidden or wrong settings, missing consen
   const check=vm.runInNewContext('var fsAttackCombatView='+source+'\nfsAttackCheckSupport',x.ctx);
   assert.match(await check(),/unavailable|missing/);assert.equal(x.requests.length,0);
  }
+});
+
+test('member hint resolves to own member advertisement but does not grant consent or mount privileged receipt controls',async()=>{
+ const x=fixture();x.api.refresh();x.requests[0].resolve(x.response({attackAssistantPilot:{...grant(123),audience:'member'}}));await settle();
+ assert.equal(x.api.advertised().actorId,123);assert.equal(x.api.admitted(),null);
+ const body=read('src/features/settings/combat.js'),start=body.indexOf('function fsAttackReceiptConsentScope()'),end=body.indexOf('function fsAttackSyncReceiptSettings()',start);
+ assert(start>=0&&end>start);
+ const privacy={actorId:123,auth:'a'.repeat(64),epoch:'1'},admitted={actorId:123,auth:privacy.auth,connectionEpoch:1,featureConsent:true,attackDeveloperOptIn:true,consentEpoch:2,admissionEpoch:1};
+ let audience='member';
+ const check=new Function('fsAttackReceiptPrivacyScope','fsAttackAdmittedSettings','fsAttackReadAccountAuthority','activityConsentFor',body.slice(start,end)+'\nreturn fsAttackReceiptConsentScope;')(()=>privacy,()=>admitted,()=>({verified:{attackAssistantPilot:{audience}}}),()=>true);
+ assert.equal(check(),null);audience='developer';assert.equal(check().available,true);
 });

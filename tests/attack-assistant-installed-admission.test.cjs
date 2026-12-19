@@ -38,3 +38,9 @@ test('shared transition synchronously retires the real installed transport scope
  const f=fixture();f.optIn();await f.send();const scope=f.api.owner().acquireScope();let disposed=0;scope.own(()=>disposed++);
  f.api.transition();assert.equal(scope.signal.aborted,true);assert.equal(f.api.owner().approvedPlayer(),null);assert.equal(await f.api.owner().whenSettled(),true);assert.equal(disposed,1);
 });
+
+test('ordinary member advertisement and authenticated member grant use the same scoped consent and cleanup path',async()=>{
+ const f=fixture();f.grant.audience='member';await f.send();assert.equal(f.api.owner(),null);f.optIn();await f.send();
+ assert.equal(f.api.owner().approvedPlayer(),123);const scope=f.api.owner().acquireScope();assert.ok(scope);
+ f.api.choose(f.api.open(),'attackDeveloperOptIn',false);assert.equal(scope.signal.aborted,true);assert.equal(f.api.owner().approvedPlayer(),null);
+});

@@ -20,7 +20,7 @@ var fsAttackCombatView=null,fsAttackSettingsAdmission=null,fsAttackSettingsAdmis
 // grants runtime access. Read /me once for this visible, verified owner/view.
 var fsAttackDiscovery=null;
 function fsAttackGrantMatches(g,id){
- return g?.version===1&&g.enabled===true&&g.audience==='developer'&&g.playerId===id&&Array.isArray(g.modules)&&g.modules.length===1&&g.modules[0]==='feature.attack-assistant';
+ return g?.version===1&&g.enabled===true&&['developer','member'].includes(g.audience)&&g.playerId===id&&Array.isArray(g.modules)&&g.modules.length===1&&g.modules[0]==='feature.attack-assistant';
 }
 function fsAttackSettingsAuthority(){
  try{
@@ -43,17 +43,17 @@ async function fsAttackCheckSupport(){
  const current=()=>{const b=fsAttackSupportScope();return !!b&&['id','session','verified','epoch','page','signature'].every(k=>a[k]===b[k]);};
  const required=['personal','status_bar','war'].every(k=>a.verified.permissions.includes(k));
  const original=fsAttackGrantMatches(a.verified.attackAssistantPilot,a.id)?'present':a.verified.attackAssistantPilotHint===1?'hint only':'absent';
- if(!required)return 'Combat permissions missing. Local pilot: '+original+'.';
+ if(!required)return 'Combat permissions missing. Local access: '+original+'.';
  try{
   const me=await v3Request('me','GET',a.session.token,null,current);
   if(!current())return 'Access changed. Reopen diagnostics and retry.';
   if(me?.id!==a.id||accessSignature(me)!==a.signature)return 'Account access changed. Check account, then retry.';
-  if(!fsAttackGrantMatches(me.attackAssistantPilot,a.id))return 'Server pilot: not assigned. Local pilot: '+original+'.';
+  if(!fsAttackGrantMatches(me.attackAssistantPilot,a.id))return 'Server access: not assigned. Local access: '+original+'.';
   // A fresh exact grant may restore the settings advertisement after renewal.
-  // The separate opt-ins and Verify pilot access step are still mandatory.
+  // The separate opt-ins and Verify access step are still mandatory.
   verified={...a.verified,attackAssistantPilot:me.attackAssistantPilot};
-  return 'Server pilot: confirmed. Local pilot: '+original+'. Return to Combat & FFScouter.';
- }catch{return current()?'Server pilot: check failed. Local pilot: '+original+'.':'Access changed. Reopen diagnostics and retry.';}
+  return 'Server access: confirmed. Local access: '+original+'. Return to Combat & FFScouter.';
+ }catch{return current()?'Server access: check failed. Local access: '+original+'.':'Access changed. Reopen diagnostics and retry.';}
 }
 function fsAttackAdvertisedSettings(){
  const s=fsAttackSettingsAuthority(),id=s?.identity.id;
@@ -75,10 +75,10 @@ function fsAttackRefreshDiscovery(){
  if(!s){fsAttackClearDiscovery();return;}
  if(fsAttackSameDiscovery(fsAttackDiscovery?.scope,s))return;
  fsAttackClearDiscovery();
- const status=make('p','Checking Attack Assistant pilot availability...',fsCombatSettings,'sx-caption');status.setAttribute('role','status');
+ const status=make('p','Checking Attack Assistant availability...',fsCombatSettings,'sx-caption');status.setAttribute('role','status');
  const record={scope:s,status};fsAttackDiscovery=record;
  const current=()=>fsAttackDiscovery===record&&fsAttackSameDiscovery(s,fsAttackDiscoveryScope());
- const unavailable=()=>{if(current())status.textContent='Attack Assistant pilot access could not be verified. Reopen Combat & FFScouter to retry.';};
+ const unavailable=()=>{if(current())status.textContent='Attack Assistant access could not be verified. Reopen Combat & FFScouter to retry.';};
  void (async()=>{
   try{
    if(!current())return;
@@ -125,6 +125,8 @@ function fsAttackReceiptPrivacyScope(){
 function fsAttackReceiptConsentScope(){
  try{
   const privacy=fsAttackReceiptPrivacyScope(),a=fsAttackAdmittedSettings();
+  // Member admission is not receipt-pilot consent; withdrawal stays separate.
+  if(fsAttackReadAccountAuthority()?.verified?.attackAssistantPilot?.audience!=='developer')return null;
   if(!privacy||!a||a.actorId!==privacy.actorId||a.auth!==privacy.auth||String(a.connectionEpoch)!==privacy.epoch||a.featureConsent!==true||a.attackDeveloperOptIn!==true)return null;
   return {...privacy,epoch:JSON.stringify([a.connectionEpoch,a.consentEpoch,a.admissionEpoch]),available:true,permitted:true,consent:true,activityConsent:activityConsentFor(a.actorId),maxConsentAgeMs:60000};
  }catch{return null;}

@@ -1,5 +1,5 @@
 'use strict';
-// Proposed Attack Assistant developer grant, distinct from Training admission.
+// Dedicated Attack Assistant member/developer grant, distinct from Training admission.
 // No request, timer, local storage or automatic activation.
 function createAttackPilotAdmission({readState,now=Date.now,elapsedNow=()=>performance.now(),maxAge=60000,onRetire=()=>{}}={}){
  if([readState,now,elapsedNow,onRetire].some(f=>typeof f!=='function')||!Number.isSafeInteger(maxAge)||maxAge<=0||maxAge>60000)throw TypeError('Invalid attack admission dependencies');
@@ -33,7 +33,7 @@ function createAttackPilotAdmission({readState,now=Date.now,elapsedNow=()=>perfo
   const c=observe();if(!c||!pending||pending.ticket!==ticket)return false;
   const request=pending;pending=null;
   const g=me?.attackAssistantPilot;
-  if(me?.id!==c.owner.id||!permitted(me.permissions)||[...me.permissions].sort().join(',')!==c.owner.permissions||g?.version!==1||g.enabled!==true||g.audience!=='developer'||g.playerId!==c.owner.id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return false;
+  if(me?.id!==c.owner.id||!permitted(me.permissions)||[...me.permissions].sort().join(',')!==c.owner.permissions||g?.version!==1||g.enabled!==true||!['developer','member'].includes(g.audience)||g.playerId!==c.owner.id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return false;
   evidence={wall:request.wall,elapsed:request.elapsed,owner:{...c.owner,expires:Math.min(c.owner.expires,request.owner.expires)}};
   return true;
  }

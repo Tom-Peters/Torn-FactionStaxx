@@ -28,9 +28,9 @@ for(const [name,factory] of [['source',createAttackSettingsShell],['generated',v
   x.advertise();x.shell.refresh();assert.equal(x.host.children.length,1);assert.equal(x.load(),undefined);
   const feature=x.choice('Allow Attack Assistant data access');feature.checked=true;feature.events.change({isTrusted:false});assert.equal(feature.checked,false);
   feature.checked=true;feature.events.change({isTrusted:true});
-  const developer=x.choice('Join developer pilot');developer.checked=true;developer.events.change({isTrusted:true});
+  const developer=x.choice('Use Attack Assistant');developer.checked=true;developer.events.change({isTrusted:true});
   assert.equal(x.load(),undefined);assert.equal(x.requests.length,0);
-  const verify=x.choice('Verify pilot access');assert.ok(verify&&!verify.disabled);await verify.events.click({isTrusted:false});assert.equal(x.verifications(),0);const first=verify.events.click({isTrusted:true});await verify.events.click({isTrusted:true});await first;assert.equal(x.verifications(),1);
+  const verify=x.choice('Verify access');assert.ok(verify&&!verify.disabled);await verify.events.click({isTrusted:false});assert.equal(x.verifications(),0);const first=verify.events.click({isTrusted:true});await verify.events.click({isTrusted:true});await first;assert.equal(x.verifications(),1);
   x.admit();x.shell.refresh();const load=x.load();assert.ok(load);assert.equal(x.requests.length,0);
   load.events.click({isTrusted:false});assert.equal(x.requests.length,0);
   load.events.click({isTrusted:true});assert.equal(x.requests.length,1);
@@ -70,7 +70,7 @@ test('actual Combat Settings shell checks exact server advertisement and indepen
 
 test('verified preference response is handed off only while the original Settings scope remains current',async()=>{
  const x=fixture(createAttackSettingsShell);x.advertise();x.shell.refresh();
- for(const label of ['Allow Attack Assistant data access','Join developer pilot']){const control=x.choice(label);control.checked=true;control.events.change({isTrusted:true});}
+ for(const label of ['Allow Attack Assistant data access','Use Attack Assistant']){const control=x.choice(label);control.checked=true;control.events.change({isTrusted:true});}
  x.admit();x.shell.refresh();x.load().events.click({isTrusted:true});
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(x.accepted.length,1);assert.equal(x.accepted[0].record.actorId,123);assert.equal(x.accepted[0].record.revision,0);assert.equal(x.requests.length,1);
