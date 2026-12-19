@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.8.23
+// @version      0.8.24
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -19,7 +19,7 @@
 // ==/UserScript==
 (function(){
 'use strict';
-const fsVersion='0.8.23';
+const fsVersion='0.8.24';
 // BEGIN MODULAR WAR SHARED PREPARATION STATE
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 // END MODULAR WAR SHARED PREPARATION STATE
@@ -6577,7 +6577,7 @@ function fsCasinoSyncNativeSettings(){
 }
 // END CASINO RUNTIME
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.8.23","coreContract":"1.0.0","sourceCount":342,"order":["core.api","core.connection","core.data","core.navigation","core.registry","feature.administration","feature.analytics","feature.attack-assistant","ui.workspace","feature.casino","feature.combat","feature.competitions","feature.crimes","feature.dashboard","feature.events","feature.faction","feature.notifications","feature.personal","feature.settings","feature.training","feature.war","ui.legacy-styles","ui.shell"],"modules":[{"id":"core.api","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/api/metrics.js","src/core/api/torn-cooldown.js","src/core/api/torn-errors.js","src/core/api/torn-governor.js","src/core/api/torn-transport.js","src/core/api/worker-http.js","src/core/api/worker-reads.js","src/core/api/worker-scheduler.js"],"required":[],"optional":[]},{"id":"core.connection","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/connection/cooldown-view.js","src/core/connection/identity.js","src/core/connection/resume.js","src/core/connection/session.js","src/core/connection/state.js"],"required":[],"optional":[]},{"id":"core.data","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/data/cache-storage.js","src/core/data/feature-cache.js","src/core/data/feature-reads.js","src/core/data/leaderboard-cache.js","src/core/data/public-reference.js","src/core/data/valid-id.js"],"required":[],"optional":[]},{"id":"core.navigation","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/context-routes.js","src/core/navigation/history.js","src/core/navigation/legacy-feature-access.js","src/core/navigation/legacy-feature-state.js","src/core/navigation/legacy-nav-groups.js","src/core/navigation/legacy-workspace-dispatch.js","src/core/navigation/live-nav-snapshot.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/task-launcher.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.administration","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/administration/case-model.js","src/features/administration/case-workspace.js","src/features/administration/leadership-workspace.js"],"required":[],"optional":[]},{"id":"feature.analytics","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/analytics/activity-model.js","src/features/analytics/captured-hours.js","src/features/analytics/daily-comparison.js","src/features/analytics/development-evidence.js","src/features/analytics/development-priorities.js","src/features/analytics/faction-development.js","src/features/analytics/growth-model.js","src/features/analytics/leadership-development.js","src/features/analytics/leadership-reports.js","src/features/analytics/member-activity.js","src/features/analytics/member-coach.js","src/features/analytics/member-development.js","src/features/analytics/personal-development.js","src/features/analytics/personal-log-service.js","src/features/analytics/personal-reports.js","src/features/analytics/roster-activity.js","src/features/analytics/roster-model.js","src/features/analytics/weekly-progress.js"],"required":[],"optional":[]},{"id":"feature.attack-assistant","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/attack-assistant/owner.js","src/features/attack-assistant/runtime.js","src/features/attack-assistant/transport.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.combat","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/combat/assessment.js","src/features/combat/badge-geometry.js","src/features/combat/badge-layout.js","src/features/combat/badge-mount.js","src/features/combat/badge-observers.js","src/features/combat/external-evidence.js","src/features/combat/ffscouter-access.js","src/features/combat/ffscouter-activity.js","src/features/combat/ffscouter-batches.js","src/features/combat/ffscouter-device-cache.js","src/features/combat/ffscouter-estimate-display.js","src/features/combat/ffscouter-transport.js","src/features/combat/integration-state.js","src/features/combat/native-clocks.js","src/features/combat/native-observer.js","src/features/combat/native-personal-display.js","src/features/combat/native-presence.js","src/features/combat/native-refresh-queue.js","src/features/combat/native-render.js","src/features/combat/native-row-details.js","src/features/combat/native-sort-state.js","src/features/combat/overview.js","src/features/combat/personal-fight-archive.js","src/features/combat/personal-fight-reads.js","src/features/combat/player-identity.js","src/features/combat/profile-state.js","src/features/combat/profile-stats.js","src/features/combat/profile-sync.js","src/features/combat/profile-workspace.js","src/features/combat/timeline-navigation.js"],"required":[],"optional":[]},{"id":"feature.competitions","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/competitions/home.js","src/features/competitions/model.js","src/features/competitions/presentation.js","src/features/competitions/ranked-policy.js","src/features/competitions/workspace.js"],"required":[],"optional":[]},{"id":"feature.crimes","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/crimes/faction-oc.js","src/features/crimes/oc-readiness.js","src/features/crimes/personal-oc.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-cache-state.js","src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/api-health.js","src/features/dashboard/briefing-notices.js","src/features/dashboard/briefing.js","src/features/dashboard/circle-home.js","src/features/dashboard/development-alerts.js","src/features/dashboard/evidence-coverage.js","src/features/dashboard/home-renderer.js","src/features/dashboard/leadership-home.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.events","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/events/achievements-loot.js","src/features/events/archive-view.js","src/features/events/backup-goals.js","src/features/events/challenges-hint.js","src/features/events/competition-preview.js","src/features/events/coordinate-catalogue.js","src/features/events/enrolment-preview.js","src/features/events/event-context.js","src/features/events/event-engine.js","src/features/events/festive-countdown.js","src/features/events/game-preferences.js","src/features/events/loot-presentation.js","src/features/events/manual-assistant.js","src/features/events/manual-overlay.js","src/features/events/map-routes.js","src/features/events/ornaments.js","src/features/events/participation.js","src/features/events/personal-calendar.js","src/features/events/radar.js","src/features/events/reward-classification.js","src/features/events/reward-evidence.js","src/features/events/scratchpad.js","src/features/events/session-journal.js","src/features/events/session-model.js","src/features/events/snow-globes.js","src/features/events/visual-typing.js","src/features/events/word-garland.js","src/features/events/workspace-overview.js","src/features/events/workspace.js"],"required":[],"optional":[]},{"id":"feature.faction","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/faction/resource-model.js","src/features/faction/resource-workspace.js"],"required":[],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.personal","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/personal/live-resources.js","src/features/personal/recommendation.js"],"required":[],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/developer-diagnostics.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/leadership-discord.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation-mount.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/open-tab.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"feature.war","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/war/activity.js","src/features/war/advice-context.js","src/features/war/advice-refresh.js","src/features/war/availability-policy.js","src/features/war/comparison.js","src/features/war/completed-archive.js","src/features/war/contribution.js","src/features/war/country-model.js","src/features/war/display-cache.js","src/features/war/display-observations.js","src/features/war/effective-roster.js","src/features/war/enemy-roster.js","src/features/war/finish-forecast-model.js","src/features/war/finish-forecast-native.js","src/features/war/historical-comparison.js","src/features/war/historical-model.js","src/features/war/hospital-radar.js","src/features/war/intelligence.js","src/features/war/legacy-orders.js","src/features/war/live-command.js","src/features/war/live-observation-state.js","src/features/war/matchups.js","src/features/war/medical-readiness.js","src/features/war/medical-workspace.js","src/features/war/native-chain.js","src/features/war/native-combat-model.js","src/features/war/native-combat-poll.js","src/features/war/native-contribution.js","src/features/war/native-country-groups.js","src/features/war/native-enemy-intel.js","src/features/war/native-energy.js","src/features/war/native-friendly-header.js","src/features/war/native-impact-state.js","src/features/war/native-member-feed.js","src/features/war/native-pulse.js","src/features/war/native-reservations.js","src/features/war/native-template.js","src/features/war/official-telemetry-model.js","src/features/war/official-telemetry-poll.js","src/features/war/opening-tactics.js","src/features/war/operational-feed.js","src/features/war/opponent-history.js","src/features/war/opponent-scouting.js","src/features/war/pan-audit-evidence.js","src/features/war/pan-audit-poll.js","src/features/war/pan-audit-summary.js","src/features/war/personal-advice.js","src/features/war/preparation-dashboard.js","src/features/war/preparation-service.js","src/features/war/preparation-workspace.js","src/features/war/prewar-roster.js","src/features/war/public-roster-reads.js","src/features/war/roll-call.js","src/features/war/shared-decision.js","src/features/war/shared-live-feed.js","src/features/war/shared-preparation-state.js","src/features/war/shared-public-roster.js","src/features/war/shared-readiness-presentation.js","src/features/war/skull-planning.js","src/features/war/stacking-command.js","src/features/war/status-mode.js","src/features/war/strategic-model.js","src/features/war/strategic-workspace.js","src/features/war/target-board.js","src/features/war/template-model.js","src/features/war/travel-evidence.js","src/features/war/workspace.js","src/features/war/xanax-tracker.js"],"required":[],"optional":[]},{"id":"ui.legacy-styles","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/legacy-styles/boot-christmas-festive.js","src/ui/legacy-styles/boot-christmas-mobile.js","src/ui/legacy-styles/boot-christmas-snow.js","src/ui/legacy-styles/boot-design-tokens.js","src/ui/legacy-styles/boot-historical-reports.js","src/ui/legacy-styles/boot-reliability-notice.js","src/ui/legacy-styles/boot-workspace-snow.js","src/ui/legacy-styles/christmas-collection.js","src/ui/legacy-styles/christmas-command-centre.js","src/ui/legacy-styles/christmas-journal.js","src/ui/legacy-styles/christmas-manual-helper.js","src/ui/legacy-styles/christmas-manual-tools.js","src/ui/legacy-styles/christmas-radar.js","src/ui/legacy-styles/circle-base.js","src/ui/legacy-styles/circle-detail.js","src/ui/legacy-styles/circle-reporting.js","src/ui/legacy-styles/compact-activity-cards.js","src/ui/legacy-styles/compact-base.js","src/ui/legacy-styles/compact-charts-resources.js","src/ui/legacy-styles/compact-command.js","src/ui/legacy-styles/compact-competition.js","src/ui/legacy-styles/compact-contribution-defence.js","src/ui/legacy-styles/compact-dashboard-shell.js","src/ui/legacy-styles/compact-enemy-filters.js","src/ui/legacy-styles/compact-feature-overrides.js","src/ui/legacy-styles/compact-finishing.js","src/ui/legacy-styles/compact-grouped-navigation.js","src/ui/legacy-styles/compact-hierarchy.js","src/ui/legacy-styles/compact-history-goals.js","src/ui/legacy-styles/compact-member-detail.js","src/ui/legacy-styles/compact-navigation.js","src/ui/legacy-styles/compact-resource-mix.js","src/ui/legacy-styles/compact-responsive-charts.js","src/ui/legacy-styles/compact-scan-lists.js","src/ui/legacy-styles/compact-search-controls.js","src/ui/legacy-styles/compact-shared-scan.js","src/ui/legacy-styles/compact-skull-load.js","src/ui/legacy-styles/compact-workspace-context.js","src/ui/legacy-styles/global-motion-rule.js","src/ui/legacy-styles/member-base.js","src/ui/legacy-styles/member-detail.js","src/ui/legacy-styles/member-polish.js","src/ui/legacy-styles/member-workspace.js","src/ui/legacy-styles/native-combat.js","src/ui/legacy-styles/native-compact-overrides.js","src/ui/legacy-styles/operations-visual.js","src/ui/legacy-styles/panel-status-skin.js","src/ui/legacy-styles/profile-intel.js","src/ui/legacy-styles/shared-finishing.js","src/ui/legacy-styles/shared-hierarchy.js","src/ui/legacy-styles/workspace-feature-polish.js","src/ui/legacy-styles/workspace-final-polish.js","src/ui/legacy-styles/workspace-skin.js","src/ui/legacy-styles/workspace-typography.js"],"required":[],"optional":[]},{"id":"ui.shell","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/shell/bridge-focus.js","src/ui/shell/dom-primitives.js","src/ui/shell/header-structure.js","src/ui/shell/legacy-version-attribute.js","src/ui/shell/live-war-status.js","src/ui/shell/native-link-primitive.js","src/ui/shell/panel-visibility.js","src/ui/shell/phase-display.js","src/ui/shell/startup-dom-navigation.js","src/ui/shell/startup-event-hooks.js","src/ui/shell/startup-restore.js","src/ui/shell/status-lifecycle.js","src/ui/shell/status-paint-poll.js","src/ui/shell/status-resume.js","src/ui/shell/status-shortcuts.js","src/ui/shell/status-structure.js","src/ui/shell/status-summaries.js","src/ui/shell/war-status-cells.js","src/ui/shell/war-status-paint.js","src/ui/shell/workspace-host.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/formatters.js","src/ui/workspace/icons.js","src/ui/workspace/legacy-visual-components.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/mobile-table-wrapper.js","src/ui/workspace/operation-chart-helpers.js","src/ui/workspace/overlay.js","src/ui/workspace/period-buttons.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.8.24","coreContract":"1.0.0","sourceCount":342,"order":["core.api","core.connection","core.data","core.navigation","core.registry","feature.administration","feature.analytics","feature.attack-assistant","ui.workspace","feature.casino","feature.combat","feature.competitions","feature.crimes","feature.dashboard","feature.events","feature.faction","feature.notifications","feature.personal","feature.settings","feature.training","feature.war","ui.legacy-styles","ui.shell"],"modules":[{"id":"core.api","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/api/metrics.js","src/core/api/torn-cooldown.js","src/core/api/torn-errors.js","src/core/api/torn-governor.js","src/core/api/torn-transport.js","src/core/api/worker-http.js","src/core/api/worker-reads.js","src/core/api/worker-scheduler.js"],"required":[],"optional":[]},{"id":"core.connection","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/connection/cooldown-view.js","src/core/connection/identity.js","src/core/connection/resume.js","src/core/connection/session.js","src/core/connection/state.js"],"required":[],"optional":[]},{"id":"core.data","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/data/cache-storage.js","src/core/data/feature-cache.js","src/core/data/feature-reads.js","src/core/data/leaderboard-cache.js","src/core/data/public-reference.js","src/core/data/valid-id.js"],"required":[],"optional":[]},{"id":"core.navigation","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/context-routes.js","src/core/navigation/history.js","src/core/navigation/legacy-feature-access.js","src/core/navigation/legacy-feature-state.js","src/core/navigation/legacy-nav-groups.js","src/core/navigation/legacy-workspace-dispatch.js","src/core/navigation/live-nav-snapshot.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/task-launcher.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.administration","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/administration/case-model.js","src/features/administration/case-workspace.js","src/features/administration/leadership-workspace.js"],"required":[],"optional":[]},{"id":"feature.analytics","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/analytics/activity-model.js","src/features/analytics/captured-hours.js","src/features/analytics/daily-comparison.js","src/features/analytics/development-evidence.js","src/features/analytics/development-priorities.js","src/features/analytics/faction-development.js","src/features/analytics/growth-model.js","src/features/analytics/leadership-development.js","src/features/analytics/leadership-reports.js","src/features/analytics/member-activity.js","src/features/analytics/member-coach.js","src/features/analytics/member-development.js","src/features/analytics/personal-development.js","src/features/analytics/personal-log-service.js","src/features/analytics/personal-reports.js","src/features/analytics/roster-activity.js","src/features/analytics/roster-model.js","src/features/analytics/weekly-progress.js"],"required":[],"optional":[]},{"id":"feature.attack-assistant","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/attack-assistant/owner.js","src/features/attack-assistant/runtime.js","src/features/attack-assistant/transport.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.combat","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/combat/assessment.js","src/features/combat/badge-geometry.js","src/features/combat/badge-layout.js","src/features/combat/badge-mount.js","src/features/combat/badge-observers.js","src/features/combat/external-evidence.js","src/features/combat/ffscouter-access.js","src/features/combat/ffscouter-activity.js","src/features/combat/ffscouter-batches.js","src/features/combat/ffscouter-device-cache.js","src/features/combat/ffscouter-estimate-display.js","src/features/combat/ffscouter-transport.js","src/features/combat/integration-state.js","src/features/combat/native-clocks.js","src/features/combat/native-observer.js","src/features/combat/native-personal-display.js","src/features/combat/native-presence.js","src/features/combat/native-refresh-queue.js","src/features/combat/native-render.js","src/features/combat/native-row-details.js","src/features/combat/native-sort-state.js","src/features/combat/overview.js","src/features/combat/personal-fight-archive.js","src/features/combat/personal-fight-reads.js","src/features/combat/player-identity.js","src/features/combat/profile-state.js","src/features/combat/profile-stats.js","src/features/combat/profile-sync.js","src/features/combat/profile-workspace.js","src/features/combat/timeline-navigation.js"],"required":[],"optional":[]},{"id":"feature.competitions","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/competitions/home.js","src/features/competitions/model.js","src/features/competitions/presentation.js","src/features/competitions/ranked-policy.js","src/features/competitions/workspace.js"],"required":[],"optional":[]},{"id":"feature.crimes","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/crimes/faction-oc.js","src/features/crimes/oc-readiness.js","src/features/crimes/personal-oc.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-cache-state.js","src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/api-health.js","src/features/dashboard/briefing-notices.js","src/features/dashboard/briefing.js","src/features/dashboard/circle-home.js","src/features/dashboard/development-alerts.js","src/features/dashboard/evidence-coverage.js","src/features/dashboard/home-renderer.js","src/features/dashboard/leadership-home.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.events","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/events/achievements-loot.js","src/features/events/archive-view.js","src/features/events/backup-goals.js","src/features/events/challenges-hint.js","src/features/events/competition-preview.js","src/features/events/coordinate-catalogue.js","src/features/events/enrolment-preview.js","src/features/events/event-context.js","src/features/events/event-engine.js","src/features/events/festive-countdown.js","src/features/events/game-preferences.js","src/features/events/loot-presentation.js","src/features/events/manual-assistant.js","src/features/events/manual-overlay.js","src/features/events/map-routes.js","src/features/events/ornaments.js","src/features/events/participation.js","src/features/events/personal-calendar.js","src/features/events/radar.js","src/features/events/reward-classification.js","src/features/events/reward-evidence.js","src/features/events/scratchpad.js","src/features/events/session-journal.js","src/features/events/session-model.js","src/features/events/snow-globes.js","src/features/events/visual-typing.js","src/features/events/word-garland.js","src/features/events/workspace-overview.js","src/features/events/workspace.js"],"required":[],"optional":[]},{"id":"feature.faction","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/faction/resource-model.js","src/features/faction/resource-workspace.js"],"required":[],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.personal","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/personal/live-resources.js","src/features/personal/recommendation.js"],"required":[],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/developer-diagnostics.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/leadership-discord.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation-mount.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/open-tab.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"feature.war","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/war/activity.js","src/features/war/advice-context.js","src/features/war/advice-refresh.js","src/features/war/availability-policy.js","src/features/war/comparison.js","src/features/war/completed-archive.js","src/features/war/contribution.js","src/features/war/country-model.js","src/features/war/display-cache.js","src/features/war/display-observations.js","src/features/war/effective-roster.js","src/features/war/enemy-roster.js","src/features/war/finish-forecast-model.js","src/features/war/finish-forecast-native.js","src/features/war/historical-comparison.js","src/features/war/historical-model.js","src/features/war/hospital-radar.js","src/features/war/intelligence.js","src/features/war/legacy-orders.js","src/features/war/live-command.js","src/features/war/live-observation-state.js","src/features/war/matchups.js","src/features/war/medical-readiness.js","src/features/war/medical-workspace.js","src/features/war/native-chain.js","src/features/war/native-combat-model.js","src/features/war/native-combat-poll.js","src/features/war/native-contribution.js","src/features/war/native-country-groups.js","src/features/war/native-enemy-intel.js","src/features/war/native-energy.js","src/features/war/native-friendly-header.js","src/features/war/native-impact-state.js","src/features/war/native-member-feed.js","src/features/war/native-pulse.js","src/features/war/native-reservations.js","src/features/war/native-template.js","src/features/war/official-telemetry-model.js","src/features/war/official-telemetry-poll.js","src/features/war/opening-tactics.js","src/features/war/operational-feed.js","src/features/war/opponent-history.js","src/features/war/opponent-scouting.js","src/features/war/pan-audit-evidence.js","src/features/war/pan-audit-poll.js","src/features/war/pan-audit-summary.js","src/features/war/personal-advice.js","src/features/war/preparation-dashboard.js","src/features/war/preparation-service.js","src/features/war/preparation-workspace.js","src/features/war/prewar-roster.js","src/features/war/public-roster-reads.js","src/features/war/roll-call.js","src/features/war/shared-decision.js","src/features/war/shared-live-feed.js","src/features/war/shared-preparation-state.js","src/features/war/shared-public-roster.js","src/features/war/shared-readiness-presentation.js","src/features/war/skull-planning.js","src/features/war/stacking-command.js","src/features/war/status-mode.js","src/features/war/strategic-model.js","src/features/war/strategic-workspace.js","src/features/war/target-board.js","src/features/war/template-model.js","src/features/war/travel-evidence.js","src/features/war/workspace.js","src/features/war/xanax-tracker.js"],"required":[],"optional":[]},{"id":"ui.legacy-styles","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/legacy-styles/boot-christmas-festive.js","src/ui/legacy-styles/boot-christmas-mobile.js","src/ui/legacy-styles/boot-christmas-snow.js","src/ui/legacy-styles/boot-design-tokens.js","src/ui/legacy-styles/boot-historical-reports.js","src/ui/legacy-styles/boot-reliability-notice.js","src/ui/legacy-styles/boot-workspace-snow.js","src/ui/legacy-styles/christmas-collection.js","src/ui/legacy-styles/christmas-command-centre.js","src/ui/legacy-styles/christmas-journal.js","src/ui/legacy-styles/christmas-manual-helper.js","src/ui/legacy-styles/christmas-manual-tools.js","src/ui/legacy-styles/christmas-radar.js","src/ui/legacy-styles/circle-base.js","src/ui/legacy-styles/circle-detail.js","src/ui/legacy-styles/circle-reporting.js","src/ui/legacy-styles/compact-activity-cards.js","src/ui/legacy-styles/compact-base.js","src/ui/legacy-styles/compact-charts-resources.js","src/ui/legacy-styles/compact-command.js","src/ui/legacy-styles/compact-competition.js","src/ui/legacy-styles/compact-contribution-defence.js","src/ui/legacy-styles/compact-dashboard-shell.js","src/ui/legacy-styles/compact-enemy-filters.js","src/ui/legacy-styles/compact-feature-overrides.js","src/ui/legacy-styles/compact-finishing.js","src/ui/legacy-styles/compact-grouped-navigation.js","src/ui/legacy-styles/compact-hierarchy.js","src/ui/legacy-styles/compact-history-goals.js","src/ui/legacy-styles/compact-member-detail.js","src/ui/legacy-styles/compact-navigation.js","src/ui/legacy-styles/compact-resource-mix.js","src/ui/legacy-styles/compact-responsive-charts.js","src/ui/legacy-styles/compact-scan-lists.js","src/ui/legacy-styles/compact-search-controls.js","src/ui/legacy-styles/compact-shared-scan.js","src/ui/legacy-styles/compact-skull-load.js","src/ui/legacy-styles/compact-workspace-context.js","src/ui/legacy-styles/global-motion-rule.js","src/ui/legacy-styles/member-base.js","src/ui/legacy-styles/member-detail.js","src/ui/legacy-styles/member-polish.js","src/ui/legacy-styles/member-workspace.js","src/ui/legacy-styles/native-combat.js","src/ui/legacy-styles/native-compact-overrides.js","src/ui/legacy-styles/operations-visual.js","src/ui/legacy-styles/panel-status-skin.js","src/ui/legacy-styles/profile-intel.js","src/ui/legacy-styles/shared-finishing.js","src/ui/legacy-styles/shared-hierarchy.js","src/ui/legacy-styles/workspace-feature-polish.js","src/ui/legacy-styles/workspace-final-polish.js","src/ui/legacy-styles/workspace-skin.js","src/ui/legacy-styles/workspace-typography.js"],"required":[],"optional":[]},{"id":"ui.shell","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/shell/bridge-focus.js","src/ui/shell/dom-primitives.js","src/ui/shell/header-structure.js","src/ui/shell/legacy-version-attribute.js","src/ui/shell/live-war-status.js","src/ui/shell/native-link-primitive.js","src/ui/shell/panel-visibility.js","src/ui/shell/phase-display.js","src/ui/shell/startup-dom-navigation.js","src/ui/shell/startup-event-hooks.js","src/ui/shell/startup-restore.js","src/ui/shell/status-lifecycle.js","src/ui/shell/status-paint-poll.js","src/ui/shell/status-resume.js","src/ui/shell/status-shortcuts.js","src/ui/shell/status-structure.js","src/ui/shell/status-summaries.js","src/ui/shell/war-status-cells.js","src/ui/shell/war-status-paint.js","src/ui/shell/workspace-host.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/formatters.js","src/ui/workspace/icons.js","src/ui/workspace/legacy-visual-components.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/mobile-table-wrapper.js","src/ui/workspace/operation-chart-helpers.js","src/ui/workspace/overlay.js","src/ui/workspace/period-buttons.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 function boot(){
@@ -12710,7 +12710,7 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const card=make('section',null,parent,'sx-card fs-christmas-radar');
  if(!settingsOnly){card.style.cssText='padding:4px;margin:0;min-width:0';}
  const actions=settingsOnly?null:make('div',null,card,'sx-row');
- if(actions){actions.classList.add('fs-ct-radar-actions');actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';}
+ if(actions){actions.classList.add('fs-ct-radar-actions');actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:4px';}
  const output=make('div','No scan yet.',card,'sx-caption');output.classList.add('fs-ct-radar-results');output.setAttribute('role','status');output.hidden=settingsOnly;
  const marks=new Set();let timer=null,style=null,observer=null,frame=null,lastSummary='';
  const member=verified?.id,year=fsSeasonalContext().event.year,prefKey='factionstaxx-christmas-radar-prefs-v1:'+member+':'+year;
@@ -12718,29 +12718,29 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const readPrefs=()=>{try{return fsCtRadarPrefs(JSON.parse(localStorage.getItem(prefKey)||'null'));}catch{return fsCtRadarPrefs(null);}};
  let prefs=readPrefs();
  const settings=make('details',null,card,'sx-card');settings.classList.add('fs-ct-radar-settings');settings.dataset.ctToolDestination='radar';make('summary','Radar filters & priorities',settings);
- make('p','Choose what appears in your next manual scan. Priorities affect display order only, not loot value or travel distance.',settings,'sx-caption');
+ make('p','Choose what appears in visible-loot scans. Priorities affect display order only, not loot value or travel distance.',settings,'sx-caption');
  const checks=new Map();
  for(const [key,label] of fsCtRadarGroups){
   const row=make('label',null,settings);row.style.cssText='display:flex;align-items:center;gap:8px;min-height:44px';
   const input=fsInputControl(row,'checkbox');make('span',label,row);checks.set(key,input);
-  input.addEventListener('change',e=>{if(!e.isTrusted||!current()){paintSettings();return;}const latest=readPrefs();savePrefs({...latest,groups:{...latest.groups,[key]:input.checked}});});
+  input.addEventListener('change',e=>{if(!e.isTrusted||!current()){paintSettings();return;}const latest=readPrefs();savePrefs({...latest,groups:{...latest.groups,[key]:input.checked}},e);});
  }
  const priorityLabel=make('label','Show first',settings,'sx-field'),priority=make('select',null,priorityLabel);
  for(const [key,label] of [['none','No priority'],...fsCtRadarGroups]){const option=make('option',label,priority);option.value=key;}
  const noticeLabel=make('label',null,settings,'sx-row'),notice=fsInputControl(noticeLabel,'checkbox');make('span','Show priority notice after a manual scan',noticeLabel);
  const prefStatus=fsStatusNotice(settings,null);
- priority.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),priority:priority.value});else paintSettings();});
- notice.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),notice:notice.checked});else paintSettings();});
+ priority.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),priority:priority.value},e);else paintSettings();});
+ notice.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),notice:notice.checked},e);else paintSettings();});
  function paintSettings(){
   for(const [key,input] of checks)input.checked=prefs.groups[key];
   for(const option of priority.options)option.disabled=option.value!=='none'&&!prefs.groups[option.value];
   priority.value=prefs.priority;notice.checked=prefs.notice;
  }
- function savePrefs(value){
+ function savePrefs(value,e){
   const next=fsCtRadarPrefs(value);
   try{localStorage.setItem(prefKey,JSON.stringify(next));prefs=next;prefStatus.textContent='Saved for this account and event year.';}
   catch{prefStatus.textContent='Could not save radar settings.';}
-  paintSettings();clear('Filters changed. Scan again.');
+  paintSettings();clear('Filters changed. Scan again.');fsCtAutoRadar?.interact(e);
  }
  settings.addEventListener('toggle',()=>{if(settings.open&&current()){prefs=readPrefs();paintSettings();}});
  paintSettings();
@@ -12764,55 +12764,14 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  // Capture a real user click on this specific control; never scan from timers or background events.
  function runScan(e){
   if(!e.isTrusted)return;
+  if(fsCtAutoRadar?.enabled()){clear('Automatic visible radar is on.');fsCtAutoRadar.interact(e);return;}
   clear('No scan yet.');
   const native=fsChristmasManualMapAccess(e);
   if(!fsChristmasRadarAllowed(fresh(),!!native.map,e.isTrusted)||!current()){output.textContent=native.reason||'Open the Radar tab on the visible Christmas Town page.';return;}
   prefs=readPrefs();paintSettings();
   if(!Object.values(prefs.groups).some(Boolean)){output.textContent='All radar categories are disabled. Enable a filter before scanning.';return;}
   const {town,map}=native;
-  const rows=[],width=window.innerWidth,height=window.innerHeight;
-  function visiblePoint(marker,owner,allowPassiveSprite=false){
-   if(!marker?.getClientRects().length)return null;
-   for(let el=marker;el;el=el.parentElement){
-    const css=getComputedStyle(el);
-    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0||css.contentVisibility==='hidden')return null;
-   }
-   const point=fsChristmasRadarPoint(marker.getBoundingClientRect(),width,height);
-   if(!point)return null;
-   const hit=()=>fsCtRadarStackHit(document.elementsFromPoint(point.x,point.y),owner,town,(el,pseudo)=>getComputedStyle(el,pseudo));
-   if(hit())return point;
-   // Native decorative images can be painted but deliberately non-interactive.
-   // Probe only this already-rendered image, in the same trusted event task;
-   // never change visibility, clipping, stacking, existing native style or input.
-   if(!allowPassiveSprite||getComputedStyle(marker).pointerEvents!=='none'||marker.hasAttribute('data-fs-ct-hit-probe'))return null;
-   const originalTop=document.elementFromPoint(point.x,point.y);
-   if(!originalTop||!town.contains(originalTop))return null;
-   const probe=document.createElement('style');probe.textContent='#christmastownroot .items-layer img[data-fs-ct-hit-probe]{pointer-events:auto!important}';
-   try{marker.setAttribute('data-fs-ct-hit-probe','1');document.head.append(probe);return hit()?point:null;}
-   finally{probe.remove();marker.removeAttribute('data-fs-ct-hit-probe');}
-  }
-  function record(node,kind,point,category){
-   if(!point||marks.has(node))return;
-   const region=fsChristmasRadarRegion(point,width,height);if(!region)return;
-   marks.add(node);rows.push({node,kind,region,category});
-  }
-  for(const item of map.querySelectorAll('.ct-item')){
-   // A native item can contain more than one sprite. Use only a successfully
-   // loaded visible image, and classify unrecognised sources as generic loot.
-   for(const img of item.querySelectorAll('img')){
-    if(!img.complete||!img.naturalWidth||!img.naturalHeight)continue;
-    const point=visiblePoint(img,item,true);if(!point)continue;
-    let kind='Gift / other item';
-    try{const url=new URL(img.currentSrc||img.src,location.href);if(url.origin===location.origin)kind=fsChristmasVisibleLootKind(url.pathname)||kind;}catch{}
-    record(img,kind,point,'loot');break;
-   }
-  }
-  for(const npc of town.querySelectorAll('.ct-user.npc')){
-   const marker=npc.querySelector('svg');if(!marker)continue;
-   const point=visiblePoint(marker,npc);if(!point)continue;
-   const kind=fsChristmasRadarNpcKind(marker.getAttribute('fill'));
-   record(npc,kind,point,kind==='Possible Santa'?'santa':'npc');
-  }
+  const {rows}=fsCtRadarCollectVisible(native,member);
   if(!fresh()){clear();return;}
   if(!rows.length){output.textContent='No recognised unobscured loot or NPCs in the current view. The rest of the map is unknown.';return;}
   const filtered=fsCtRadarFilter(rows,prefs);marks.clear();
@@ -12883,8 +12842,181 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  }
  scan.addEventListener('click',runScan);
  clear.scan=runScan;
+ const auto=button('Auto off',actions,e=>{
+  if(!e.isTrusted||!current())return;
+  clear('Manual scan cleared.');
+  fsCtAutoRadar?.toggle(e);
+ });auto.type='button';auto.dataset.ctAutoToggle='1';auto.setAttribute('aria-label','Automatic visible loot radar');auto.style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
+ const autoStatus=make('div',null,card,'sx-caption');autoStatus.dataset.ctAutoStatus='1';autoStatus.hidden=true;card.insertBefore(autoStatus,settings);
+ fsCtAutoRadar?.paint();
  button('Clear scan',actions,()=>clear()).style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
  return clear;
+}
+
+// One shared native visibility gate. Auto mode never reads hidden map data.
+function fsCtRadarCollectVisible(native,member){
+  const {town,map}=native;
+  const marks=new Set(),rows=[],width=window.innerWidth,height=window.innerHeight;
+  function visiblePoint(marker,owner,allowPassiveSprite=false){
+   if(!marker?.getClientRects().length)return null;
+   for(let el=marker;el;el=el.parentElement){
+    const css=getComputedStyle(el);
+    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0||css.contentVisibility==='hidden')return null;
+   }
+   const point=fsChristmasRadarPoint(marker.getBoundingClientRect(),width,height);
+   if(!point)return null;
+   const hit=()=>fsCtRadarStackHit(document.elementsFromPoint(point.x,point.y),owner,town,(el,pseudo)=>getComputedStyle(el,pseudo));
+   if(hit())return point;
+   // Native decorative images can be painted but deliberately non-interactive.
+   // Probe only this already-rendered image, in the active scan task;
+   // never change visibility, clipping, stacking, existing native style or input.
+   if(!allowPassiveSprite||getComputedStyle(marker).pointerEvents!=='none'||marker.hasAttribute('data-fs-ct-hit-probe'))return null;
+   const originalTop=document.elementFromPoint(point.x,point.y);
+   if(!originalTop||!town.contains(originalTop))return null;
+   const probe=document.createElement('style');probe.textContent='#christmastownroot .items-layer img[data-fs-ct-hit-probe]{pointer-events:auto!important}';
+   try{marker.setAttribute('data-fs-ct-hit-probe','1');document.head.append(probe);return hit()?point:null;}
+   finally{probe.remove();marker.removeAttribute('data-fs-ct-hit-probe');}
+  }
+  function record(node,kind,point,category){
+   if(!point||marks.has(node))return;
+   const region=fsChristmasRadarRegion(point,width,height);if(!region)return;
+   marks.add(node);rows.push({node,kind,region,category,point});
+  }
+  for(const item of map.querySelectorAll('.ct-item')){
+   // A native item can contain more than one sprite. Use only a successfully
+   // loaded visible image, and classify unrecognised sources as generic loot.
+   for(const img of item.querySelectorAll('img')){
+    if(!img.complete||!img.naturalWidth||!img.naturalHeight)continue;
+    const point=visiblePoint(img,item,true);if(!point)continue;
+    let kind='Gift / other item';
+    try{const url=new URL(img.currentSrc||img.src,location.href);if(url.origin===location.origin)kind=fsChristmasVisibleLootKind(url.pathname)||kind;}catch{}
+    record(img,kind,point,'loot');break;
+   }
+  }
+  for(const npc of town.querySelectorAll('.ct-user.npc')){
+   const marker=npc.querySelector('svg');if(!marker)continue;
+   const point=visiblePoint(marker,npc);if(!point)continue;
+   const kind=fsChristmasRadarNpcKind(marker.getAttribute('fill'));
+   record(npc,kind,point,kind==='Possible Santa'?'santa':'npc');
+  }
+  const local=Number.isSafeInteger(member)?town.querySelector('#ctUser'+member+'.ct-user'):null;
+  const origin=local&&!local.classList.contains('npc')?visiblePoint(local.querySelector('svg')||local,local):null;
+  return {rows,origin};
+}
+// Automatic presentation is a separate, account/year-scoped opt-in. It owns
+// its own highlights so closing the companion never expires a visible gift.
+let fsCtAutoRadar=null;
+function fsCtRadarNearest(rows,origin){
+ if(!origin)return null;
+ let best=null,distance=Infinity;
+ for(const row of rows){
+  if(row.category!=='loot')continue;
+  const dx=row.point.x-origin.x,dy=row.point.y-origin.y,d=Math.hypot(dx,dy);
+  if(d<distance){distance=d;best={dx,dy};}
+ }
+ if(!best)return null;
+ const compass=['\u2192','\u2198','\u2193','\u2199','\u2190','\u2196','\u2191','\u2197'];
+ return distance<2?'\u2022':compass[(Math.round(Math.atan2(best.dy,best.dx)/(Math.PI/4))+8)%8];
+}
+function fsCtMountAutoRadar(host,scope){
+ const member=verified?.id,year=fsSeasonalContext().event.year;
+ const key='factionstaxx-christmas-auto-radar-v1:'+scope;
+ let on=false;try{on=localStorage.getItem(key)==='1';}catch{}
+ let marks=new Set(),style=null,observer=null,observed=null,frame=0,lease=0,last=0,summary='Auto ready',count=0,arrow=null,active=false,disposed=false;
+ const current=()=>!disposed&&host.isConnected&&fsChristmasOverlayChromeAllowed()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const allowed=()=>on&&current()&&(document.hasFocus()||performance.now()<lease);
+ const text=(node,value)=>{if(node&&node.textContent!==value)node.textContent=value;};
+ function paint(){
+  const toggle=host.querySelector('[data-ct-auto-toggle]'),status=host.querySelector('[data-ct-auto-status]'),quick=host.querySelector('[data-ct-auto-quick]');
+  if(toggle){text(toggle,on?'Auto on':'Auto off');toggle.setAttribute('aria-pressed',String(on));}
+  if(status){status.hidden=!on;text(status,summary);const manual=status.parentElement?.querySelector('.fs-ct-radar-results');if(manual)manual.hidden=on;}
+  text(quick,on?(active?'Auto '+count+(arrow?' '+arrow:''):'Auto ready'):'Scan');
+ }
+ function clearMarks(){
+  for(const node of marks)node.removeAttribute('data-fs-ct-auto-mark');
+  marks.clear();count=0;arrow=null;active=false;summary='Auto ready';paint();
+ }
+ function suspend(){
+  lease=0;clearTimeout(frame);frame=0;observer?.disconnect();observer=null;observed=null;clearMarks();style?.remove();style=null;
+ }
+ function queue(){
+  if(!allowed()){clearMarks();return;}
+  if(!frame)frame=setTimeout(()=>{frame=0;if(allowed())refresh();else clearMarks();},Math.max(0,120-(performance.now()-last)));
+ }
+ function refresh(){
+  if(!on||!current()){suspend();return;}
+  // On PDA a trusted native touch grants a short, visible, player-initiated
+  // render window. Never renew this window from a timer or DOM mutation.
+  if(!allowed())return;
+  const native=fsChristmasNativeMapContext();
+  if(!native.map){suspend();return;}
+  if(observed!==native.town){
+   observer?.disconnect();
+   observed=native.town;
+   const local=Number.isSafeInteger(member)?native.town.querySelector('#ctUser'+member+'.ct-user'):null;
+   observer=new MutationObserver(changes=>{
+    // Harmless movement of a known remote player must not expire a static PDA
+    // visual after its direct-interaction window. Other changes need new proof.
+    if(changes.every(change=>{const user=change.target.closest?.('.users-layer .ct-user');return local?.isConnected&&local!==user&&user&&!user.classList.contains('npc')&&/^ctUser[1-9][0-9]*$/.test(user.id)&&change.type==='attributes'&&['style','transform','x','y'].includes(change.attributeName);}))return;
+    queue();
+   });
+   observer.observe(observed,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','src','transform','viewBox','x','y','hidden']});
+  }
+  last=performance.now();
+  const {rows,origin}=fsCtRadarCollectVisible(native,member);
+  if(!allowed()){suspend();return;}
+  let raw=null;try{raw=JSON.parse(localStorage.getItem('factionstaxx-christmas-radar-prefs-v1:'+scope)||'null');}catch{}
+  const prefs=fsCtRadarPrefs(raw);
+  const filtered=fsCtRadarFilter(rows,prefs).rows,next=new Set(filtered.map(row=>row.node));
+  if(!style){
+   style=document.createElement('style');style.textContent=Object.entries(fsCtRadarPalette).map(([group,colour])=>'#christmastownroot [data-fs-ct-auto-mark="'+group+'"]{outline:3px solid '+colour+'!important;outline-offset:2px!important}').join(' ');document.head.append(style);
+  }
+  for(const node of marks)if(!next.has(node))node.removeAttribute('data-fs-ct-auto-mark');
+  for(const row of filtered){const group=fsCtRadarGroup(row.kind);if(row.node.getAttribute('data-fs-ct-auto-mark')!==group)row.node.setAttribute('data-fs-ct-auto-mark',group);}
+  marks=next;count=filtered.filter(row=>row.category==='loot').length;arrow=fsCtRadarNearest(filtered,origin);active=true;
+  summary=count+' visible loot / '+(filtered.length-count)+' NPCs'+(arrow?' | '+arrow+' nearest on screen':'')+'. Highlights update as you play.';
+  paint();
+ }
+ function interact(e){
+  if(!e?.isTrusted||!on||!current())return;
+  lease=performance.now()+1200;
+  refresh();
+  queue();
+ }
+ function nativeTouch(e){
+  if(!e.isTrusted||!on||!current()||!e.target?.closest?.('#christmastownroot'))return;
+  if(performance.now()-last<40){lease=performance.now()+1200;queue();return;}
+  interact(e);
+ }
+ function imageReady(e){
+  if(on&&current()&&e.target?.matches?.('#christmastownroot .items-layer .ct-item img'))queue();
+ }
+ function geometry(e){
+  if(e?.target?.closest?.('#fs-christmas-manual-overlay'))return;
+  if(!on)return;
+  if(allowed())queue();else clearMarks();
+ }
+ function tick(){
+  if(!on){paint();return;}
+  if(!current()){suspend();return;}
+  if(allowed())refresh();
+  // When the native root goes away even with no document focus, drop the
+  // previous visual proof without inspecting a new map.
+  else if(observed&&!observed.isConnected)suspend();
+ }
+ function toggle(e){
+  if(!e?.isTrusted||!current())return;
+  on=!on;try{localStorage.setItem(key,on?'1':'0');}catch{}
+  if(on)interact(e);else suspend();
+  paint();
+ }
+ document.addEventListener('pointerup',nativeTouch,true);document.addEventListener('click',nativeTouch,true);
+ document.addEventListener('load',imageReady,true);document.addEventListener('scroll',geometry,true);window.addEventListener('resize',geometry);
+ function dispose(){
+  disposed=true;suspend();
+  document.removeEventListener('pointerup',nativeTouch,true);document.removeEventListener('click',nativeTouch,true);document.removeEventListener('load',imageReady,true);document.removeEventListener('scroll',geometry,true);window.removeEventListener('resize',geometry);
+ }
+ return {enabled:()=>on,paint,refresh,interact,tick,toggle,suspend,dispose};
 }
 // END SEASONAL SOURCE RADAR
 // BEGIN SEASONAL SOURCE WORD GARLAND
@@ -13915,7 +14047,7 @@ function fsChristmasOverlayChromeAllowed(){
  return location.pathname==='/christmas_town.php'&&!document.hidden&&allowedFeature('seasonal')&&!warWorkspaceActive()&&panel.hidden===true;
 }
 function fsChristmasSuspendOverlay(){
- fsChristmasRadarClear?.();fsChristmasToolsClear?.();
+ fsChristmasRadarClear?.();fsChristmasToolsClear?.();fsCtAutoRadar?.suspend();
  if(fsChristmasOverlay?.isConnected)fsChristmasPaintOverlayStatus();
 }
 function fsCtOverlayRewardChange(raw,shown,key,delta,year,now){
@@ -13974,7 +14106,7 @@ function syncChristmasManualOverlay(){
  if(!allowed){closeChristmasManualOverlay();return}
  const scope=String(verified?.id)+':'+fsSeasonalContext().event.year;
  if(fsChristmasOverlay?.isConnected&&fsChristmasOverlay.dataset.ctOverlayScope!==scope)closeChristmasManualOverlay();
- if(fsChristmasOverlay?.isConnected){fsCtLiveFeedTick();fsChristmasPaintOverlayStatus();}
+ if(fsChristmasOverlay?.isConnected){fsCtLiveFeedTick();fsCtAutoRadar?.tick();fsChristmasPaintOverlayStatus();}
  if(fsChristmasOverlay?.isConnected)return;
  closeChristmasManualOverlay();
  const host=make('aside',null,root);fsChristmasOverlay=host;host.dataset.ctOverlayScope=scope;
@@ -13990,7 +14122,7 @@ function syncChristmasManualOverlay(){
  dock();
  function close(){
   fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;
-  body.hidden=true;body.style.display='none';body.replaceChildren();toggle.setAttribute('aria-expanded','false');fsChristmasHeaderToggle?.setAttribute('aria-expanded','false');host.style.top='auto';host.style.bottom='max(8px,env(safe-area-inset-bottom))';fsChristmasPaintOverlayStatus();toggle.focus({preventScroll:true});
+  body.hidden=true;body.style.display='none';body.replaceChildren();toggle.setAttribute('aria-expanded','false');fsChristmasHeaderToggle?.setAttribute('aria-expanded','false');host.style.top='auto';host.style.bottom='max(8px,env(safe-area-inset-bottom))';fsChristmasPaintOverlayStatus();toggle.focus({preventScroll:true});fsCtAutoRadar?.refresh();
  }
  const dockRow=make('div',null,host);dockRow.style.cssText='display:flex;gap:4px;max-width:100%;pointer-events:auto!important;touch-action:manipulation;flex-wrap:wrap';
  function openTools(e,requested){
@@ -14063,12 +14195,13 @@ function syncChristmasManualOverlay(){
   if(!body.hidden&&!body.querySelector('[aria-controls=fs-ct-overlay-radar][aria-pressed=true]'))close();
   if(body.hidden)openTools(e,'radar');
   fsChristmasRadarClear?.scan?.(e);
- });scanToggle.setAttribute('aria-label','Quick scan visible loot');scanToggle.style.cssText='min-height:44px;background:#203b32;border-color:#477e70;touch-action:manipulation';
+ });scanToggle.dataset.ctAutoQuick='1';scanToggle.setAttribute('aria-label','Quick scan visible loot');scanToggle.style.cssText='min-height:44px;background:#203b32;border-color:#477e70;touch-action:manipulation';
  const lootToggle=button('Live loot',dockRow,e=>{if(body.hidden){openTools(e,'loot');return;}const tab=body.querySelector('[aria-controls=fs-ct-overlay-loot]');if(tab&&!tab.matches('[aria-pressed=true]')){close();openTools(e,'loot');}});
  fsChristmasLootToggle=lootToggle;lootToggle.style.cssText='min-height:44px;background:#203b32;border-color:#477e70;white-space:normal';lootToggle.setAttribute('aria-label','Open live loot activity');
  fsChristmasOverlayToggle=toggle;toggle.style.cssText='pointer-events:auto!important;touch-action:manipulation;min-height:44px;background:#193e36;border-color:#477e70';toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',body.id);
  const header=typeof barMain!=='undefined'?barMain:document.querySelector('#factionstaxx-status-host .fs-top-main');
  if(header){const shortcut=button('CT',header,e=>openTools(e,'top'));fsChristmasHeaderToggle=shortcut;shortcut.id='fs-ct-header-toggle';shortcut.style.cssText='flex:0 0 auto;min-width:36px;min-height:32px;padding:3px 6px;border-color:#477e70;pointer-events:auto!important;touch-action:manipulation';shortcut.setAttribute('aria-label','Open Christmas Town overlay from header');shortcut.setAttribute('aria-expanded','false');shortcut.setAttribute('aria-controls',body.id);}
+ fsCtAutoRadar=fsCtMountAutoRadar(host,scope);fsCtAutoRadar.tick();
  fsChristmasPaintOverlayStatus();
 }
 function fsChristmasPaintOverlayStatus(){
@@ -14083,7 +14216,7 @@ function fsChristmasPaintOverlayStatus(){
  if(p&&!body.hidden&&daily.open&&!daily.parentElement.hidden&&(wasHidden||daily.dataset.ctOverlayControlsDay!==fsCtDay()))daily.dispatchEvent(new Event('fs:ct-overlay-day-change'));
  if(p){const progress=daily.querySelector('[data-ct-overlay-progress]'),next=daily.querySelector('[data-ct-overlay-next]'),bar=daily.querySelector('[data-ct-overlay-bar]');const text=p.done+'/8 daily rewards | Routes & journal';if(progress.textContent!==text)progress.textContent=text;if(next.textContent!==p.next)next.textContent=p.next;if(bar&&bar.value!==p.done)bar.value=p.done;}
 }
-function closeChristmasManualOverlay(){fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;fsChristmasHeaderToggle?.remove();fsChristmasHeaderToggle=null;if(fsChristmasOverlay){fsChristmasOverlay.remove();fsChristmasOverlay=null;fsChristmasOverlayToggle=null;fsChristmasOverlayPanel=null;fsChristmasLootToggle=null;}}
+function closeChristmasManualOverlay(){fsChristmasRadarClear?.();fsCtAutoRadar?.dispose();fsCtAutoRadar=null;fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;fsChristmasHeaderToggle?.remove();fsChristmasHeaderToggle=null;if(fsChristmasOverlay){fsChristmasOverlay.remove();fsChristmasOverlay=null;fsChristmasOverlayToggle=null;fsChristmasOverlayPanel=null;fsChristmasLootToggle=null;}}
 // END SEASONAL SOURCE MANUAL OVERLAY
 // BEGIN SEASONAL SOURCE SESSION MODEL
 // BEGIN CHRISTMAS SESSION ANALYTICS

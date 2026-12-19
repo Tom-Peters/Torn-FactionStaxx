@@ -131,7 +131,7 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const card=make('section',null,parent,'sx-card fs-christmas-radar');
  if(!settingsOnly){card.style.cssText='padding:4px;margin:0;min-width:0';}
  const actions=settingsOnly?null:make('div',null,card,'sx-row');
- if(actions){actions.classList.add('fs-ct-radar-actions');actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';}
+ if(actions){actions.classList.add('fs-ct-radar-actions');actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:4px';}
  const output=make('div','No scan yet.',card,'sx-caption');output.classList.add('fs-ct-radar-results');output.setAttribute('role','status');output.hidden=settingsOnly;
  const marks=new Set();let timer=null,style=null,observer=null,frame=null,lastSummary='';
  const member=verified?.id,year=fsSeasonalContext().event.year,prefKey='factionstaxx-christmas-radar-prefs-v1:'+member+':'+year;
@@ -139,29 +139,29 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const readPrefs=()=>{try{return fsCtRadarPrefs(JSON.parse(localStorage.getItem(prefKey)||'null'));}catch{return fsCtRadarPrefs(null);}};
  let prefs=readPrefs();
  const settings=make('details',null,card,'sx-card');settings.classList.add('fs-ct-radar-settings');settings.dataset.ctToolDestination='radar';make('summary','Radar filters & priorities',settings);
- make('p','Choose what appears in your next manual scan. Priorities affect display order only, not loot value or travel distance.',settings,'sx-caption');
+ make('p','Choose what appears in visible-loot scans. Priorities affect display order only, not loot value or travel distance.',settings,'sx-caption');
  const checks=new Map();
  for(const [key,label] of fsCtRadarGroups){
   const row=make('label',null,settings);row.style.cssText='display:flex;align-items:center;gap:8px;min-height:44px';
   const input=fsInputControl(row,'checkbox');make('span',label,row);checks.set(key,input);
-  input.addEventListener('change',e=>{if(!e.isTrusted||!current()){paintSettings();return;}const latest=readPrefs();savePrefs({...latest,groups:{...latest.groups,[key]:input.checked}});});
+  input.addEventListener('change',e=>{if(!e.isTrusted||!current()){paintSettings();return;}const latest=readPrefs();savePrefs({...latest,groups:{...latest.groups,[key]:input.checked}},e);});
  }
  const priorityLabel=make('label','Show first',settings,'sx-field'),priority=make('select',null,priorityLabel);
  for(const [key,label] of [['none','No priority'],...fsCtRadarGroups]){const option=make('option',label,priority);option.value=key;}
  const noticeLabel=make('label',null,settings,'sx-row'),notice=fsInputControl(noticeLabel,'checkbox');make('span','Show priority notice after a manual scan',noticeLabel);
  const prefStatus=fsStatusNotice(settings,null);
- priority.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),priority:priority.value});else paintSettings();});
- notice.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),notice:notice.checked});else paintSettings();});
+ priority.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),priority:priority.value},e);else paintSettings();});
+ notice.addEventListener('change',e=>{if(e.isTrusted&&current())savePrefs({...readPrefs(),notice:notice.checked},e);else paintSettings();});
  function paintSettings(){
   for(const [key,input] of checks)input.checked=prefs.groups[key];
   for(const option of priority.options)option.disabled=option.value!=='none'&&!prefs.groups[option.value];
   priority.value=prefs.priority;notice.checked=prefs.notice;
  }
- function savePrefs(value){
+ function savePrefs(value,e){
   const next=fsCtRadarPrefs(value);
   try{localStorage.setItem(prefKey,JSON.stringify(next));prefs=next;prefStatus.textContent='Saved for this account and event year.';}
   catch{prefStatus.textContent='Could not save radar settings.';}
-  paintSettings();clear('Filters changed. Scan again.');
+  paintSettings();clear('Filters changed. Scan again.');fsCtAutoRadar?.interact(e);
  }
  settings.addEventListener('toggle',()=>{if(settings.open&&current()){prefs=readPrefs();paintSettings();}});
  paintSettings();
@@ -185,55 +185,14 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  // Capture a real user click on this specific control; never scan from timers or background events.
  function runScan(e){
   if(!e.isTrusted)return;
+  if(fsCtAutoRadar?.enabled()){clear('Automatic visible radar is on.');fsCtAutoRadar.interact(e);return;}
   clear('No scan yet.');
   const native=fsChristmasManualMapAccess(e);
   if(!fsChristmasRadarAllowed(fresh(),!!native.map,e.isTrusted)||!current()){output.textContent=native.reason||'Open the Radar tab on the visible Christmas Town page.';return;}
   prefs=readPrefs();paintSettings();
   if(!Object.values(prefs.groups).some(Boolean)){output.textContent='All radar categories are disabled. Enable a filter before scanning.';return;}
   const {town,map}=native;
-  const rows=[],width=window.innerWidth,height=window.innerHeight;
-  function visiblePoint(marker,owner,allowPassiveSprite=false){
-   if(!marker?.getClientRects().length)return null;
-   for(let el=marker;el;el=el.parentElement){
-    const css=getComputedStyle(el);
-    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0||css.contentVisibility==='hidden')return null;
-   }
-   const point=fsChristmasRadarPoint(marker.getBoundingClientRect(),width,height);
-   if(!point)return null;
-   const hit=()=>fsCtRadarStackHit(document.elementsFromPoint(point.x,point.y),owner,town,(el,pseudo)=>getComputedStyle(el,pseudo));
-   if(hit())return point;
-   // Native decorative images can be painted but deliberately non-interactive.
-   // Probe only this already-rendered image, in the same trusted event task;
-   // never change visibility, clipping, stacking, existing native style or input.
-   if(!allowPassiveSprite||getComputedStyle(marker).pointerEvents!=='none'||marker.hasAttribute('data-fs-ct-hit-probe'))return null;
-   const originalTop=document.elementFromPoint(point.x,point.y);
-   if(!originalTop||!town.contains(originalTop))return null;
-   const probe=document.createElement('style');probe.textContent='#christmastownroot .items-layer img[data-fs-ct-hit-probe]{pointer-events:auto!important}';
-   try{marker.setAttribute('data-fs-ct-hit-probe','1');document.head.append(probe);return hit()?point:null;}
-   finally{probe.remove();marker.removeAttribute('data-fs-ct-hit-probe');}
-  }
-  function record(node,kind,point,category){
-   if(!point||marks.has(node))return;
-   const region=fsChristmasRadarRegion(point,width,height);if(!region)return;
-   marks.add(node);rows.push({node,kind,region,category});
-  }
-  for(const item of map.querySelectorAll('.ct-item')){
-   // A native item can contain more than one sprite. Use only a successfully
-   // loaded visible image, and classify unrecognised sources as generic loot.
-   for(const img of item.querySelectorAll('img')){
-    if(!img.complete||!img.naturalWidth||!img.naturalHeight)continue;
-    const point=visiblePoint(img,item,true);if(!point)continue;
-    let kind='Gift / other item';
-    try{const url=new URL(img.currentSrc||img.src,location.href);if(url.origin===location.origin)kind=fsChristmasVisibleLootKind(url.pathname)||kind;}catch{}
-    record(img,kind,point,'loot');break;
-   }
-  }
-  for(const npc of town.querySelectorAll('.ct-user.npc')){
-   const marker=npc.querySelector('svg');if(!marker)continue;
-   const point=visiblePoint(marker,npc);if(!point)continue;
-   const kind=fsChristmasRadarNpcKind(marker.getAttribute('fill'));
-   record(npc,kind,point,kind==='Possible Santa'?'santa':'npc');
-  }
+  const {rows}=fsCtRadarCollectVisible(native,member);
   if(!fresh()){clear();return;}
   if(!rows.length){output.textContent='No recognised unobscured loot or NPCs in the current view. The rest of the map is unknown.';return;}
   const filtered=fsCtRadarFilter(rows,prefs);marks.clear();
@@ -304,6 +263,179 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  }
  scan.addEventListener('click',runScan);
  clear.scan=runScan;
+ const auto=button('Auto off',actions,e=>{
+  if(!e.isTrusted||!current())return;
+  clear('Manual scan cleared.');
+  fsCtAutoRadar?.toggle(e);
+ });auto.type='button';auto.dataset.ctAutoToggle='1';auto.setAttribute('aria-label','Automatic visible loot radar');auto.style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
+ const autoStatus=make('div',null,card,'sx-caption');autoStatus.dataset.ctAutoStatus='1';autoStatus.hidden=true;card.insertBefore(autoStatus,settings);
+ fsCtAutoRadar?.paint();
  button('Clear scan',actions,()=>clear()).style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
  return clear;
+}
+
+// One shared native visibility gate. Auto mode never reads hidden map data.
+function fsCtRadarCollectVisible(native,member){
+  const {town,map}=native;
+  const marks=new Set(),rows=[],width=window.innerWidth,height=window.innerHeight;
+  function visiblePoint(marker,owner,allowPassiveSprite=false){
+   if(!marker?.getClientRects().length)return null;
+   for(let el=marker;el;el=el.parentElement){
+    const css=getComputedStyle(el);
+    if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0||css.contentVisibility==='hidden')return null;
+   }
+   const point=fsChristmasRadarPoint(marker.getBoundingClientRect(),width,height);
+   if(!point)return null;
+   const hit=()=>fsCtRadarStackHit(document.elementsFromPoint(point.x,point.y),owner,town,(el,pseudo)=>getComputedStyle(el,pseudo));
+   if(hit())return point;
+   // Native decorative images can be painted but deliberately non-interactive.
+   // Probe only this already-rendered image, in the active scan task;
+   // never change visibility, clipping, stacking, existing native style or input.
+   if(!allowPassiveSprite||getComputedStyle(marker).pointerEvents!=='none'||marker.hasAttribute('data-fs-ct-hit-probe'))return null;
+   const originalTop=document.elementFromPoint(point.x,point.y);
+   if(!originalTop||!town.contains(originalTop))return null;
+   const probe=document.createElement('style');probe.textContent='#christmastownroot .items-layer img[data-fs-ct-hit-probe]{pointer-events:auto!important}';
+   try{marker.setAttribute('data-fs-ct-hit-probe','1');document.head.append(probe);return hit()?point:null;}
+   finally{probe.remove();marker.removeAttribute('data-fs-ct-hit-probe');}
+  }
+  function record(node,kind,point,category){
+   if(!point||marks.has(node))return;
+   const region=fsChristmasRadarRegion(point,width,height);if(!region)return;
+   marks.add(node);rows.push({node,kind,region,category,point});
+  }
+  for(const item of map.querySelectorAll('.ct-item')){
+   // A native item can contain more than one sprite. Use only a successfully
+   // loaded visible image, and classify unrecognised sources as generic loot.
+   for(const img of item.querySelectorAll('img')){
+    if(!img.complete||!img.naturalWidth||!img.naturalHeight)continue;
+    const point=visiblePoint(img,item,true);if(!point)continue;
+    let kind='Gift / other item';
+    try{const url=new URL(img.currentSrc||img.src,location.href);if(url.origin===location.origin)kind=fsChristmasVisibleLootKind(url.pathname)||kind;}catch{}
+    record(img,kind,point,'loot');break;
+   }
+  }
+  for(const npc of town.querySelectorAll('.ct-user.npc')){
+   const marker=npc.querySelector('svg');if(!marker)continue;
+   const point=visiblePoint(marker,npc);if(!point)continue;
+   const kind=fsChristmasRadarNpcKind(marker.getAttribute('fill'));
+   record(npc,kind,point,kind==='Possible Santa'?'santa':'npc');
+  }
+  const local=Number.isSafeInteger(member)?town.querySelector('#ctUser'+member+'.ct-user'):null;
+  const origin=local&&!local.classList.contains('npc')?visiblePoint(local.querySelector('svg')||local,local):null;
+  return {rows,origin};
+}
+// Automatic presentation is a separate, account/year-scoped opt-in. It owns
+// its own highlights so closing the companion never expires a visible gift.
+let fsCtAutoRadar=null;
+function fsCtRadarNearest(rows,origin){
+ if(!origin)return null;
+ let best=null,distance=Infinity;
+ for(const row of rows){
+  if(row.category!=='loot')continue;
+  const dx=row.point.x-origin.x,dy=row.point.y-origin.y,d=Math.hypot(dx,dy);
+  if(d<distance){distance=d;best={dx,dy};}
+ }
+ if(!best)return null;
+ const compass=['\u2192','\u2198','\u2193','\u2199','\u2190','\u2196','\u2191','\u2197'];
+ return distance<2?'\u2022':compass[(Math.round(Math.atan2(best.dy,best.dx)/(Math.PI/4))+8)%8];
+}
+function fsCtMountAutoRadar(host,scope){
+ const member=verified?.id,year=fsSeasonalContext().event.year;
+ const key='factionstaxx-christmas-auto-radar-v1:'+scope;
+ let on=false;try{on=localStorage.getItem(key)==='1';}catch{}
+ let marks=new Set(),style=null,observer=null,observed=null,frame=0,lease=0,last=0,summary='Auto ready',count=0,arrow=null,active=false,disposed=false;
+ const current=()=>!disposed&&host.isConnected&&fsChristmasOverlayChromeAllowed()&&verified?.id===member&&fsSeasonalContext().event.year===year;
+ const allowed=()=>on&&current()&&(document.hasFocus()||performance.now()<lease);
+ const text=(node,value)=>{if(node&&node.textContent!==value)node.textContent=value;};
+ function paint(){
+  const toggle=host.querySelector('[data-ct-auto-toggle]'),status=host.querySelector('[data-ct-auto-status]'),quick=host.querySelector('[data-ct-auto-quick]');
+  if(toggle){text(toggle,on?'Auto on':'Auto off');toggle.setAttribute('aria-pressed',String(on));}
+  if(status){status.hidden=!on;text(status,summary);const manual=status.parentElement?.querySelector('.fs-ct-radar-results');if(manual)manual.hidden=on;}
+  text(quick,on?(active?'Auto '+count+(arrow?' '+arrow:''):'Auto ready'):'Scan');
+ }
+ function clearMarks(){
+  for(const node of marks)node.removeAttribute('data-fs-ct-auto-mark');
+  marks.clear();count=0;arrow=null;active=false;summary='Auto ready';paint();
+ }
+ function suspend(){
+  lease=0;clearTimeout(frame);frame=0;observer?.disconnect();observer=null;observed=null;clearMarks();style?.remove();style=null;
+ }
+ function queue(){
+  if(!allowed()){clearMarks();return;}
+  if(!frame)frame=setTimeout(()=>{frame=0;if(allowed())refresh();else clearMarks();},Math.max(0,120-(performance.now()-last)));
+ }
+ function refresh(){
+  if(!on||!current()){suspend();return;}
+  // On PDA a trusted native touch grants a short, visible, player-initiated
+  // render window. Never renew this window from a timer or DOM mutation.
+  if(!allowed())return;
+  const native=fsChristmasNativeMapContext();
+  if(!native.map){suspend();return;}
+  if(observed!==native.town){
+   observer?.disconnect();
+   observed=native.town;
+   const local=Number.isSafeInteger(member)?native.town.querySelector('#ctUser'+member+'.ct-user'):null;
+   observer=new MutationObserver(changes=>{
+    // Harmless movement of a known remote player must not expire a static PDA
+    // visual after its direct-interaction window. Other changes need new proof.
+    if(changes.every(change=>{const user=change.target.closest?.('.users-layer .ct-user');return local?.isConnected&&local!==user&&user&&!user.classList.contains('npc')&&/^ctUser[1-9][0-9]*$/.test(user.id)&&change.type==='attributes'&&['style','transform','x','y'].includes(change.attributeName);}))return;
+    queue();
+   });
+   observer.observe(observed,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','src','transform','viewBox','x','y','hidden']});
+  }
+  last=performance.now();
+  const {rows,origin}=fsCtRadarCollectVisible(native,member);
+  if(!allowed()){suspend();return;}
+  let raw=null;try{raw=JSON.parse(localStorage.getItem('factionstaxx-christmas-radar-prefs-v1:'+scope)||'null');}catch{}
+  const prefs=fsCtRadarPrefs(raw);
+  const filtered=fsCtRadarFilter(rows,prefs).rows,next=new Set(filtered.map(row=>row.node));
+  if(!style){
+   style=document.createElement('style');style.textContent=Object.entries(fsCtRadarPalette).map(([group,colour])=>'#christmastownroot [data-fs-ct-auto-mark="'+group+'"]{outline:3px solid '+colour+'!important;outline-offset:2px!important}').join(' ');document.head.append(style);
+  }
+  for(const node of marks)if(!next.has(node))node.removeAttribute('data-fs-ct-auto-mark');
+  for(const row of filtered){const group=fsCtRadarGroup(row.kind);if(row.node.getAttribute('data-fs-ct-auto-mark')!==group)row.node.setAttribute('data-fs-ct-auto-mark',group);}
+  marks=next;count=filtered.filter(row=>row.category==='loot').length;arrow=fsCtRadarNearest(filtered,origin);active=true;
+  summary=count+' visible loot / '+(filtered.length-count)+' NPCs'+(arrow?' | '+arrow+' nearest on screen':'')+'. Highlights update as you play.';
+  paint();
+ }
+ function interact(e){
+  if(!e?.isTrusted||!on||!current())return;
+  lease=performance.now()+1200;
+  refresh();
+  queue();
+ }
+ function nativeTouch(e){
+  if(!e.isTrusted||!on||!current()||!e.target?.closest?.('#christmastownroot'))return;
+  if(performance.now()-last<40){lease=performance.now()+1200;queue();return;}
+  interact(e);
+ }
+ function imageReady(e){
+  if(on&&current()&&e.target?.matches?.('#christmastownroot .items-layer .ct-item img'))queue();
+ }
+ function geometry(e){
+  if(e?.target?.closest?.('#fs-christmas-manual-overlay'))return;
+  if(!on)return;
+  if(allowed())queue();else clearMarks();
+ }
+ function tick(){
+  if(!on){paint();return;}
+  if(!current()){suspend();return;}
+  if(allowed())refresh();
+  // When the native root goes away even with no document focus, drop the
+  // previous visual proof without inspecting a new map.
+  else if(observed&&!observed.isConnected)suspend();
+ }
+ function toggle(e){
+  if(!e?.isTrusted||!current())return;
+  on=!on;try{localStorage.setItem(key,on?'1':'0');}catch{}
+  if(on)interact(e);else suspend();
+  paint();
+ }
+ document.addEventListener('pointerup',nativeTouch,true);document.addEventListener('click',nativeTouch,true);
+ document.addEventListener('load',imageReady,true);document.addEventListener('scroll',geometry,true);window.addEventListener('resize',geometry);
+ function dispose(){
+  disposed=true;suspend();
+  document.removeEventListener('pointerup',nativeTouch,true);document.removeEventListener('click',nativeTouch,true);document.removeEventListener('load',imageReady,true);document.removeEventListener('scroll',geometry,true);window.removeEventListener('resize',geometry);
+ }
+ return {enabled:()=>on,paint,refresh,interact,tick,toggle,suspend,dispose};
 }
