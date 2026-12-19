@@ -7701,7 +7701,7 @@ const fsWarCompetitionPosition=button('',barMain,()=>openCompetitionLeaderboardF
 const barData=make('div',null,barHost,'fs-top-data');
 const barValues={};
 for(const [key,label] of [['drug','Drug cooldown'],['objectives','Objectives'],['reset','Daily reset']]){
- const cell=make('button',null,barData,'fs-top-cell');cell.type='button';if(key==='reset')cell.hidden=true;cell.setAttribute('aria-label',({drug:'Drug cooldown',objectives:'Daily objectives',reset:'Daily reset'})[key]);
+ const cell=make('button',null,barData,'fs-top-cell');cell.type='button';cell.dataset.metric=key;if(key==='reset')cell.hidden=true;cell.setAttribute('aria-label',({drug:'Drug cooldown',objectives:'Daily objectives',reset:'Daily reset'})[key]);
  make('span',label,cell,'fs-top-label');barValues[key]=make('strong','\u2014',cell,'fs-top-value');
  cell.onclick=()=>{if(key==='drug'){if(statusBarAllowed()&&!barResuming&&verified.permissions.includes('personal'))location.href=fsFactionPath+'#/tab=armoury&start=0&sub=drugs';return;}if(key==='objectives'&&fsChristmasDisplayMode()==='event'){fsOpenChristmasStatus('overview');return;}open(true);if(!fsUiValid())return;if(warWorkspaceActive()&&fsUiAllowed('@war')){void fsUiGo({key:'@war',tab:'mine:mine'});return;}if(key==='drug'&&fsUiAllowed('circle_resources')){void fsUiGo({key:'circle_resources'});return;}if(fsUiAllowed('objectives'))void fsUiGo({key:'objectives',prepare:()=>{objectivePeriod='today';}});else if(fsUiAllowed('personal'))void fsUiGo({key:'personal'});};
 }
@@ -28258,6 +28258,9 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display=compact] .fs-top-data:not(.fs-war-bar) .fs-top-cell{min-height:26px!important;padding:2px 4px!important;gap:1px!important;border-radius:4px!important;flex:1 1 auto}
 #factionstaxx-status-host[data-header-display=compact] .fs-top-data:not(.fs-war-bar) .fs-top-cell .fs-top-label{font-size:9px!important;white-space:nowrap!important}
 #factionstaxx-status-host[data-header-display=compact] .fs-top-data:not(.fs-war-bar) .fs-top-value{font-size:11px!important}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase='normal:event']) .fs-top-data [data-metric=objectives] .fs-top-label{font-size:0!important}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase='normal:event']) .fs-top-data [data-metric=objectives] .fs-top-label::after{content:'Obj';font-size:9px!important}
+
 #factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal] .fs-top-hint[data-kind=routine]{display:none!important}
 #factionstaxx-status-host[data-header-display=compact] .fs-top-hint{padding:1px 5px!important;font-size:10px!important;line-height:1.25!important}
 #factionstaxx-status-host[data-header-display=compact] .fs-combat-controls{display:flex;gap:3px!important;padding:3px 5px!important;flex-wrap:wrap}

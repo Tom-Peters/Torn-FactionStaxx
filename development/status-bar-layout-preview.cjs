@@ -85,7 +85,7 @@ await status.evaluate(n=>{
  n.dataset.headerDisplay='compact';n.dataset.currentGym='true';n.dataset.chainState='unknown';
  n.style.maxWidth='77vw';n.style.marginInline='auto';
  n.querySelector('.fs-top-phase').textContent='Peacetime';
- n.querySelector('.fs-top-data').innerHTML='<button class="fs-top-cell"><span class="fs-top-label">Objectives</span><strong class="fs-top-value">1/3</strong></button><button class="fs-top-cell"><span class="fs-top-label">Trains</span><strong class="fs-top-value">0</strong></button>';
+ n.querySelector('.fs-top-data').innerHTML='<button class="fs-top-cell" data-metric="objectives" aria-label="Daily objectives"><span class="fs-top-label">Objectives</span><strong class="fs-top-value">1/3</strong></button><button class="fs-top-cell"><span class="fs-top-label">Trains</span><strong class="fs-top-value">0</strong></button>';
  n.querySelector('.fs-top-data').className='fs-top-data';
  const hints=document.createElement('div');hints.className='fs-top-hint';hints.dataset.kind='event';hints.textContent='Christmas: 4h 30m to est. opening';n.querySelector('.fs-top-data').after(hints);
  const shortcuts=n.querySelector('.fs-combat-controls');shortcuts.innerHTML='<button class="fs-drugs-jump">Faction drugs</button><button>Fly</button><button class="fs-gym-jump">Gym</button><button>Crimes</button><button>Christmas</button>';
