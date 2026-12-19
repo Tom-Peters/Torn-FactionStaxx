@@ -12,9 +12,9 @@
    try{await entry.task;return;}finally{if(fsFFEstimateBatches.get(scope)===entry)fsFFEstimateBatches.delete(scope);}
   }
  }
- async function fsFFReadEstimates(key,ids){
+ async function fsFFReadEstimates(key,ids,guard=()=>true){
   const scope=fsFFRequestScope(key),epoch=fsCombatEpoch;fsFFDeviceLoad();
-  const live=()=>scope&&scope===fsFFDeviceScope&&fsFFRequestScope(fsFFKey())===scope&&fsCombatEpoch===epoch&&fsCombatAllowed()&&fsCombatPref('ff');
+  const live=()=>guard()===true&&scope&&scope===fsFFDeviceScope&&fsFFRequestScope(fsFFKey())===scope&&fsCombatEpoch===epoch&&fsCombatAllowed()&&fsCombatPref('ff');
   if(!live())throw Error('Invalid FFScouter response');
   const targets=[...new Set(ids.filter(fsCombatTarget))].slice(0,205);
   const missing=id=>fsFFNeedsRefresh(id,fsFFCache.get(id),Date.now());
@@ -37,16 +37,16 @@
   if(!live())throw Error('Invalid FFScouter response');
   return new Map(targets.map(id=>[id,fsFFEstimate(id)]).filter(([,v])=>v));
  }
- async function fsFetchCombatFF(ids){
-  if(fsFFBusy||Date.now()<fsFFNext||!fsCombatAllowed()||!fsCombatPref('ff')||document.hidden||!validApiKey(fsFFKey()))return;
+ async function fsFetchCombatFF(ids,guard=()=>true){
+  if(guard()!==true||fsFFBusy||Date.now()<fsFFNext||!fsCombatAllowed()||!fsCombatPref('ff')||document.hidden||!validApiKey(fsFFKey()))return;
   const scope=fsFFRequestScope(fsFFKey()),cooldown=fsFFReadCooldown(scope);if(cooldown){fsFFNext=cooldown;return;}
   fsFFRegistrationAt=Math.max(fsFFRegistrationAt,fsFFRegisteredAt(scope));fsFFDeviceLoad();
   const now=Date.now(),needed=[...new Set(ids)].filter(id=>{if(!fsCombatTarget(id))return false;const x=fsFFCache.get(id);return fsFFNeedsRefresh(id,x,now);}).slice(0,205);if(!needed.length)return;
-  const owner=identity.id,epoch=fsCombatEpoch,key=fsFFKey(),live=()=>fsCombatAllowed()&&identity.id===owner&&fsCombatEpoch===epoch&&fsCombatPref('ff')&&fsFFKey()===key;
+  const owner=identity.id,epoch=fsCombatEpoch,key=fsFFKey(),live=()=>guard()===true&&fsCombatAllowed()&&identity.id===owner&&fsCombatEpoch===epoch&&fsCombatPref('ff')&&fsFFKey()===key;
   fsFFBusy=true;fsFFNext=now+60000;
   try{
    if(!fsFFRegistrationAt||now-fsFFRegistrationAt>3600000){const registration=await fsFFRequest('check-key?key='+encodeURIComponent(key));if(!live())return;if(registration?.registered!==true&&registration?.is_registered!==true){fsFFError='Register your own API key with FFScouter first.';fsFFRememberRegistration(scope,0);fsFFNext=Date.now()+300000;return;}fsFFRegistrationAt=Date.now();fsFFRememberRegistration(scope,fsFFRegistrationAt);}
-   await fsFFReadEstimates(key,needed);if(!live())return;
+   await fsFFReadEstimates(key,needed,guard);if(!live())return;
    if(Date.now()>=fsFFNext-60000)fsFFError='';
   }catch(e){if(live()){fsFFError=fsFFSafeError(e);fsFFNext=Date.now()+Math.max(300,e.retryAfter||0)*1000;}}
   finally{fsFFBusy=false;if(fsCombatAllowed()&&fsCombatPref('ff'))fsSyncCombat(false);}

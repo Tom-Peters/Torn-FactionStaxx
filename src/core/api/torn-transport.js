@@ -22,8 +22,10 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
   try{fsTornGuard();await staxxReserveTorn(priority);}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
   dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
   const attackFFTicket=url==='https://api.torn.com/v2/user/basic'&&typeof fsAttackCaptureFFOwner==='function'?fsAttackCaptureFFOwner(apiKey):null;
+  const attackBarsTicket=typeof fsAttackCaptureTornBars==='function'?fsAttackCaptureTornBars(url,apiKey):null;
   const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster);
   if(attackFFTicket)fsAttackConfirmFFOwner(attackFFTicket,body,requestedAt);
+  if(attackBarsTicket)fsAttackRecordTornBars(attackBarsTicket,body,requestedAt,apiKey);
   // Only successful original dispatches report evidence, never cached or joined reads.
   if(typeof onDispatchedObservation==='function')try{onDispatchedObservation(requestedAt);}catch{}
   return fsTornStampRoster(url,body,requestedAt);

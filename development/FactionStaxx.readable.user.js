@@ -3497,6 +3497,7 @@ function createFFEvidenceBridge({current,maxOwnerAgeMs=300000}={}){
   if(source!=='torn-basic'||playerId!==s.actorId||!Number.isSafeInteger(at)||at<before.now||at>s.now||s.now-at>=maxOwnerAgeMs){proof=null;return false;}
   proof={at,generation:'ff-'+generation};return true;
  }
+ function ownerProof(){const s=scope();return s&&proof&&proof.at<=s.now&&s.now-proof.at<maxOwnerAgeMs?{actorId:s.actorId,epoch:s.epoch,at:proof.at,ownerGeneration:proof.generation}:null;}
  function snapshot(rows){
   const s=scope();if(!s||!proof||s.now-proof.at>=maxOwnerAgeMs||proof.at>s.now||!(rows instanceof Map))return null;
   const clean=new Map();
@@ -3508,7 +3509,7 @@ function createFFEvidenceBridge({current,maxOwnerAgeMs=300000}={}){
   return {verified:true,actorId:s.actorId,epoch:s.epoch,keyOwnerId:s.actorId,ownerVerified:true,at:proof.at,ownerGeneration:proof.generation,cacheGeneration:proof.generation,rows:clean};
  }
  // Caller must pass the exact currently loaded cache, not a display merge.
- return Object.freeze({capture,confirmOwner,snapshot,transition:clear,close(){closed=true;clear();}});
+ return Object.freeze({capture,confirmOwner,ownerProof,snapshot,transition:clear,close(){closed=true;clear();}});
 }
 return {createFFEvidenceBridge};
  })();
@@ -4299,7 +4300,7 @@ const {createIntentJournal,createReceiptDelivery}=part31;
 const {createReceiptSettingsShell}=part32;
 const {createWarPolicyBridge}=part34;
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF}={}){
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
  const ffCurrent=()=>{if(isAdmitted()!==true)return null;const s=runtime.current(),f=readFFState();return s&&f?{...s,key:f.key,cacheScope:f.cacheScope,combatEpoch:f.combatEpoch,consent:f.consent,enabled:f.enabled}:null;};
  const ff=createFFEvidenceBridge({current:ffCurrent});
@@ -4309,9 +4310,38 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   let verifiedFF=null;try{verifiedFF=ff.snapshot(readFFState()?.rows);}catch{}
   return {...raw,sourceScope:raw.sourceScope?{...raw.sourceScope,ffGeneration:verifiedFF?.ownerGeneration}:raw.sourceScope,opponentEvidence:{...raw.opponentEvidence,ff:verifiedFF}};
  }
- const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services,parts});
+ // Use the existing FF batch governor; provider metadata never contains credentials.
+ const matches=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','key','cacheScope','combatEpoch','ownerGeneration'].every(k=>a[k]===b[k]);
+ function ffProvider(){
+  try{
+   const s=ffCurrent(),f=readFFState(),proof=ff.ownerProof();
+   if(!s||s.foreground!==true||!proof||proof.actorId!==s.actorId||proof.epoch!==s.epoch||proof.at>s.now||s.now-proof.at>=60000||f?.key!==s.key||f.cacheScope!==s.cacheScope||f.combatEpoch!==s.combatEpoch||f.enabled!==true||f.consent!==true||typeof f.busy!=='boolean'||!Number.isFinite(f.cooldownUntil))return null;
+   return {...s,ownerGeneration:proof.ownerGeneration,busy:f.busy,cooldownUntil:f.cooldownUntil};
+  }catch{return null;}
+ }
+ function readVerificationProviders(){
+  const s=isAdmitted()===true?runtime.current():null;if(!s||s.foreground!==true)return null;
+  const f=typeof offerNativeFF==='function'?ffProvider():null;
+  return {actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,maxStatus:0,maxFF:20,ffEnabled:!!f,providers:{status:{available:false},ff:f?{available:true,actorId:s.actorId,ownerVerified:true,busy:f.busy,cooldownUntil:f.cooldownUntil,retryMs:60000}:{available:false}}};
+ }
+ async function offerFF({actorId,epoch,ids,priority}={}){
+  const a=ffProvider();
+  if(!a||actorId!==a.actorId||epoch!==a.epoch||priority!=='normal'||!Array.isArray(ids)||!ids.length||ids.length>20||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0||id===actorId)||typeof offerNativeFF!=='function')return {status:'unavailable'};
+  if(a.busy||a.cooldownUntil>a.now)return {status:'deferred',retryAfterMs:Math.max(60000,a.cooldownUntil-a.now)};
+  const live=()=>matches(a,ffProvider());
+  try{
+   if(!live())return {status:'unavailable'};
+   await offerNativeFF({actorId,ids:ids.slice(),key:a.key,cacheScope:a.cacheScope,combatEpoch:a.combatEpoch,live});
+   const b=ffProvider();if(!matches(a,b))return {status:'unavailable'};
+   const evidence=ff.snapshot(readFFState()?.rows);if(!evidence||!live())return {status:'unknown'};
+   const ready=ids.every(id=>{const r=evidence.rows.get(id);return r&&b.now-r.at<86400000&&(!r.updatedAt||b.now-r.updatedAt<2419200000);});
+   return {status:ready?'completed':'unknown'};
+  }catch{return {status:'unknown'};}
+ }
+ const providerServices=typeof offerNativeFF==='function'?{...services,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:services;
+ const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
  const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
- return Object.freeze({...entry,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();}});
+ return Object.freeze({...entry,readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
 return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};
@@ -5936,7 +5966,7 @@ function fsAttackReadNativeInput(s){try{const t=fsAttackTransportOwner()?.guarde
 // A passive host reader for the admitted generation; it does not grant activation.
 function fsAttackReadStatusHost(s){try{const input=fsAttackReadNativeInput(s);if(!input||barResuming||!statusBarAllowed()||!barEnabled()||barHost.hidden||!barHost.isConnected||identity?.id!==s.actorId||session?.token!==s.auth)return null;return {actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,verified:true,resuming:false,barHost,bar,barMain,commandStrip:true,commandHost:fsAttackCommandHost};}catch{return null;}}
 function fsAttackReadCommandGeometry(){return {readStyle:n=>getComputedStyle(n),viewportWidth:document.documentElement.clientWidth};}
-function fsAttackRuntimeOwner(){try{const transport=fsAttackTransportOwner();if(transport?.approvedPlayer()==null)return null;if(!fsAttackRuntimeInstance){const manager={snapshot:()=>({revision:0,contexts:[],foreground:transport.guardedState().foreground===true}),subscribe:()=>()=>{}};fsAttackRuntimeInstance=fsCreateAttackRuntimeOwner({transport,factories:fsCreateAttackAssistantFactories(),manager,request:v3Request,readFaction:()=>faction,candidate:{document,readInput:fsAttackReadNativeInput,readStatusHost:fsAttackReadStatusHost,isHostAvailable:()=>false,helpers:{place:fsNativePlace},services:{readGeometry:fsAttackReadCommandGeometry}}});}return fsAttackRuntimeInstance;}catch{return null;}}
+function fsAttackRuntimeOwner(){try{const transport=fsAttackTransportOwner();if(transport?.approvedPlayer()==null)return null;if(!fsAttackRuntimeInstance){const manager={snapshot:()=>({revision:0,contexts:[],foreground:transport.guardedState().foreground===true}),subscribe:()=>()=>{}};fsAttackRuntimeInstance=fsCreateAttackRuntimeOwner({transport,factories:fsCreateAttackAssistantFactories(),manager,request:v3Request,readFaction:()=>faction,candidate:{document,readInput:fsAttackReadNativeInput,readStatusHost:fsAttackReadStatusHost,isHostAvailable:()=>false,helpers:{place:fsNativePlace},services:{readGeometry:fsAttackReadCommandGeometry},offerNativeFF:fsAttackOfferNativeFF}});}return fsAttackRuntimeInstance;}catch{return null;}}
 function fsAttackDropWarPolicySettings(){try{fsAttackRuntimeInstance?.dropWarPolicySettings();}catch{}}
 function fsAttackRefreshWarPolicySettings(host,readVisible){try{return fsAttackRuntimeOwner()?.refreshWarPolicySettings({document,host,readVisible})===true;}catch{return false;}}
 function fsAttackAcceptRuntimePreference(record,at,scope){try{const a=fsAttackAdmittedSettings();if(!a||scope?.actorId!==a.actorId||scope.auth!==a.auth||scope.epoch!==JSON.stringify([a.connectionEpoch,a.consentEpoch,a.admissionEpoch]))return false;return fsAttackRuntimeOwner()?.acceptPreferences(record,at)===true;}catch{return false;}}
@@ -5946,7 +5976,12 @@ function fsAttackCaptureNativeEvidence(){try{return fsAttackRuntimeOwner()?.capt
 function fsAttackRecordNativeEvidence(kind,ticket,input){try{return fsAttackRuntimeOwner()?.recordNativeEvidence(kind,ticket,input)===true;}catch{return false;}}
 function fsAttackRecordOfficialChain(ticket,body,parsed,now){if(!ticket||!Number.isSafeInteger(now)||now<=0)return false;const raw=body?.timestamp;if(!Number.isSafeInteger(raw)||raw<=0)return false;const at=raw<1e12?raw*1000:raw;if(!Number.isSafeInteger(at)||at>now)return false;return fsAttackRecordNativeEvidence('chain',ticket,{at,value:parsed});}
 function fsAttackRecordPersonalHistory(ticket,body,requestedAt,now){if(!ticket||!Array.isArray(body?.attacks)||!Number.isSafeInteger(requestedAt)||requestedAt<=0||!Number.isSafeInteger(now)||requestedAt>now)return false;let at=requestedAt;if(Object.hasOwn(body,'timestamp')){const raw=body.timestamp;if(!Number.isSafeInteger(raw)||raw<=0)return false;const observed=raw<1e12?raw*1000:raw;if(!Number.isSafeInteger(observed)||observed>now)return false;at=Math.min(at,observed);}return fsAttackRecordNativeEvidence('history',ticket,{at,body});}
-function fsAttackReadFFState(){try{if(!fsCombatAllowed()||!fsCombatPref('ff')||!fsCombatPref('ff-consent'))return null;const key=fsFFKey(),cacheScope=fsFFRequestScope(key);if(!cacheScope)return null;return {key,cacheScope,combatEpoch:fsCombatEpoch,consent:true,enabled:true,rows:fsFFDeviceScope===cacheScope?fsFFCache:null};}catch{return null;}}
+// Owner-key bars evidence is captured only on an original dispatch.
+function fsAttackCaptureTornBars(url,key){try{if(url!=='https://api.torn.com/v2/user/bars'||key!==PDA_KEY||!identityKeyProof||!identity?.member||verified?.id!==identity.id)return null;const ticket=fsAttackCaptureNativeEvidence();return ticket?{ticket,epoch:connectionEpoch,owner:identity.id,proof:identityKeyProof}:null;}catch{return null;}}
+function fsAttackRecordTornBars(c,body,requestedAt,key){try{if(!c||key!==PDA_KEY||c.epoch!==connectionEpoch||c.owner!==identity?.id||c.owner!==verified?.id||!identityKeyProof||c.proof!==identityKeyProof||!Number.isSafeInteger(requestedAt)||requestedAt<=0||Date.now()-requestedAt>=10000||requestedAt>Date.now())return false;let at=requestedAt;if(Object.hasOwn(body||{},'timestamp')){const raw=body.timestamp;if(!Number.isSafeInteger(raw)||raw<=0)return false;const observed=raw<1e12?raw*1000:raw;if(!Number.isSafeInteger(observed)||observed>Date.now())return false;at=Math.min(at,observed);}return fsAttackRecordNativeEvidence('energy',c.ticket,{at,source:'torn-bars',value:body?.bars?.energy});}catch{return false;}}
+function fsAttackOfferNativeFF({actorId,ids,key,cacheScope,combatEpoch,live}){const guard=()=>{try{const f=fsAttackReadFFState();return live()===true&&identity?.id===actorId&&f?.key===key&&f.cacheScope===cacheScope&&f.combatEpoch===combatEpoch;}catch{return false;}};return guard()?fsFetchCombatFF(ids,guard):Promise.resolve();}
+function fsAttackShouldCheckFFOwner(key){try{return fsAttackAdmittedSettings()?.actorId===identity?.id&&fsAttackReadFFState()?.key===key;}catch{return false;}}
+function fsAttackReadFFState(){try{if(!fsCombatAllowed()||!fsCombatPref('ff')||!fsCombatPref('ff-consent'))return null;const key=fsFFKey(),cacheScope=fsFFRequestScope(key);if(!cacheScope)return null;return {key,cacheScope,combatEpoch:fsCombatEpoch,consent:true,enabled:true,busy:fsFFBusy,cooldownUntil:Math.max(0,fsFFNext,fsFFReadCooldown(cacheScope)),rows:fsFFDeviceScope===cacheScope?fsFFCache:null};}catch{return null;}}
 function fsAttackCaptureFFOwner(key){try{return fsAttackRuntimeOwner()?.captureFFOwner(key)??null;}catch{return null;}}
 function fsAttackConfirmFFOwner(ticket,body,at){try{return !!ticket&&fsAttackRuntimeOwner()?.confirmFFOwner(ticket,{playerId:(body?.profile||body?.basic)?.id,at,source:'torn-basic'})===true;}catch{return false;}}
 // END ATTACK ASSISTANT OWNER
@@ -9122,8 +9157,10 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
   try{fsTornGuard();await staxxReserveTorn(priority);}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
   dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
   const attackFFTicket=url==='https://api.torn.com/v2/user/basic'&&typeof fsAttackCaptureFFOwner==='function'?fsAttackCaptureFFOwner(apiKey):null;
+  const attackBarsTicket=typeof fsAttackCaptureTornBars==='function'?fsAttackCaptureTornBars(url,apiKey):null;
   const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster);
   if(attackFFTicket)fsAttackConfirmFFOwner(attackFFTicket,body,requestedAt);
+  if(attackBarsTicket)fsAttackRecordTornBars(attackBarsTicket,body,requestedAt,apiKey);
   // Only successful original dispatches report evidence, never cached or joined reads.
   if(typeof onDispatchedObservation==='function')try{onDispatchedObservation(requestedAt);}catch{}
   return fsTornStampRoster(url,body,requestedAt);
@@ -24433,7 +24470,7 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const key=fsFFKey(),epoch=fsCombatEpoch,owner=identity.id;if(!validApiKey(key)){fsFFError='No valid FFScouter key configured.';fsSyncCombat(false);return;}
   fsFFError='Checking registered key...';fsSyncCombat(false);let result='';
   try{const r=await fsFFRequest('check-key?key='+encodeURIComponent(key));if(!fsCombatAllowed()||identity.id!==owner||epoch!==fsCombatEpoch||!fsCombatPref('ff'))return;
-   if(r?.is_registered!==true&&r?.registered!==true){fsFFError='Key not registered with FFScouter.';fsFFRegistrationAt=0;fsFFRememberRegistration(fsFFRequestScope(key),0);}else{fsFFRegistrationAt=Date.now();fsFFRememberRegistration(fsFFRequestScope(key),fsFFRegistrationAt);fsFFNext=0;fsFFError='';result=r.policy_update_required?'Registered key. Review the updated data policy on FFScouter.':fsFFPremiumLabel(r);}
+   if(r?.is_registered!==true&&r?.registered!==true){fsFFError='Key not registered with FFScouter.';fsFFRegistrationAt=0;fsFFRememberRegistration(fsFFRequestScope(key),0);}else{fsFFRegistrationAt=Date.now();fsFFRememberRegistration(fsFFRequestScope(key),fsFFRegistrationAt);fsFFNext=0;fsFFError='';if(typeof fsAttackShouldCheckFFOwner==='function'&&fsAttackShouldCheckFFOwner(key)){try{await tornRead('basic',key);}catch{}if(!fsCombatAllowed()||identity.id!==owner||epoch!==fsCombatEpoch||fsFFKey()!==key||!fsCombatPref('ff'))return;}result=r.policy_update_required?'Registered key. Review the updated data policy on FFScouter.':fsFFPremiumLabel(r);}
   }catch(e){if(epoch===fsCombatEpoch)fsFFError=fsFFSafeError(e);}
   if(epoch===fsCombatEpoch){fsSyncCombat();if(!fsFFError)fsCombatStatus.textContent=result;}
  }
@@ -24614,9 +24651,9 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    try{await entry.task;return;}finally{if(fsFFEstimateBatches.get(scope)===entry)fsFFEstimateBatches.delete(scope);}
   }
  }
- async function fsFFReadEstimates(key,ids){
+ async function fsFFReadEstimates(key,ids,guard=()=>true){
   const scope=fsFFRequestScope(key),epoch=fsCombatEpoch;fsFFDeviceLoad();
-  const live=()=>scope&&scope===fsFFDeviceScope&&fsFFRequestScope(fsFFKey())===scope&&fsCombatEpoch===epoch&&fsCombatAllowed()&&fsCombatPref('ff');
+  const live=()=>guard()===true&&scope&&scope===fsFFDeviceScope&&fsFFRequestScope(fsFFKey())===scope&&fsCombatEpoch===epoch&&fsCombatAllowed()&&fsCombatPref('ff');
   if(!live())throw Error('Invalid FFScouter response');
   const targets=[...new Set(ids.filter(fsCombatTarget))].slice(0,205);
   const missing=id=>fsFFNeedsRefresh(id,fsFFCache.get(id),Date.now());
@@ -24639,16 +24676,16 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   if(!live())throw Error('Invalid FFScouter response');
   return new Map(targets.map(id=>[id,fsFFEstimate(id)]).filter(([,v])=>v));
  }
- async function fsFetchCombatFF(ids){
-  if(fsFFBusy||Date.now()<fsFFNext||!fsCombatAllowed()||!fsCombatPref('ff')||document.hidden||!validApiKey(fsFFKey()))return;
+ async function fsFetchCombatFF(ids,guard=()=>true){
+  if(guard()!==true||fsFFBusy||Date.now()<fsFFNext||!fsCombatAllowed()||!fsCombatPref('ff')||document.hidden||!validApiKey(fsFFKey()))return;
   const scope=fsFFRequestScope(fsFFKey()),cooldown=fsFFReadCooldown(scope);if(cooldown){fsFFNext=cooldown;return;}
   fsFFRegistrationAt=Math.max(fsFFRegistrationAt,fsFFRegisteredAt(scope));fsFFDeviceLoad();
   const now=Date.now(),needed=[...new Set(ids)].filter(id=>{if(!fsCombatTarget(id))return false;const x=fsFFCache.get(id);return fsFFNeedsRefresh(id,x,now);}).slice(0,205);if(!needed.length)return;
-  const owner=identity.id,epoch=fsCombatEpoch,key=fsFFKey(),live=()=>fsCombatAllowed()&&identity.id===owner&&fsCombatEpoch===epoch&&fsCombatPref('ff')&&fsFFKey()===key;
+  const owner=identity.id,epoch=fsCombatEpoch,key=fsFFKey(),live=()=>guard()===true&&fsCombatAllowed()&&identity.id===owner&&fsCombatEpoch===epoch&&fsCombatPref('ff')&&fsFFKey()===key;
   fsFFBusy=true;fsFFNext=now+60000;
   try{
    if(!fsFFRegistrationAt||now-fsFFRegistrationAt>3600000){const registration=await fsFFRequest('check-key?key='+encodeURIComponent(key));if(!live())return;if(registration?.registered!==true&&registration?.is_registered!==true){fsFFError='Register your own API key with FFScouter first.';fsFFRememberRegistration(scope,0);fsFFNext=Date.now()+300000;return;}fsFFRegistrationAt=Date.now();fsFFRememberRegistration(scope,fsFFRegistrationAt);}
-   await fsFFReadEstimates(key,needed);if(!live())return;
+   await fsFFReadEstimates(key,needed,guard);if(!live())return;
    if(Date.now()>=fsFFNext-60000)fsFFError='';
   }catch(e){if(live()){fsFFError=fsFFSafeError(e);fsFFNext=Date.now()+Math.max(300,e.retryAfter||0)*1000;}}
   finally{fsFFBusy=false;if(fsCombatAllowed()&&fsCombatPref('ff'))fsSyncCombat(false);}

@@ -1597,6 +1597,7 @@ function createFFEvidenceBridge({current,maxOwnerAgeMs=300000}={}){
   if(source!=='torn-basic'||playerId!==s.actorId||!Number.isSafeInteger(at)||at<before.now||at>s.now||s.now-at>=maxOwnerAgeMs){proof=null;return false;}
   proof={at,generation:'ff-'+generation};return true;
  }
+ function ownerProof(){const s=scope();return s&&proof&&proof.at<=s.now&&s.now-proof.at<maxOwnerAgeMs?{actorId:s.actorId,epoch:s.epoch,at:proof.at,ownerGeneration:proof.generation}:null;}
  function snapshot(rows){
   const s=scope();if(!s||!proof||s.now-proof.at>=maxOwnerAgeMs||proof.at>s.now||!(rows instanceof Map))return null;
   const clean=new Map();
@@ -1608,7 +1609,7 @@ function createFFEvidenceBridge({current,maxOwnerAgeMs=300000}={}){
   return {verified:true,actorId:s.actorId,epoch:s.epoch,keyOwnerId:s.actorId,ownerVerified:true,at:proof.at,ownerGeneration:proof.generation,cacheGeneration:proof.generation,rows:clean};
  }
  // Caller must pass the exact currently loaded cache, not a display merge.
- return Object.freeze({capture,confirmOwner,snapshot,transition:clear,close(){closed=true;clear();}});
+ return Object.freeze({capture,confirmOwner,ownerProof,snapshot,transition:clear,close(){closed=true;clear();}});
 }
 return {createFFEvidenceBridge};
  })();
@@ -2399,7 +2400,7 @@ const {createIntentJournal,createReceiptDelivery}=part31;
 const {createReceiptSettingsShell}=part32;
 const {createWarPolicyBridge}=part34;
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF}={}){
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
  const ffCurrent=()=>{if(isAdmitted()!==true)return null;const s=runtime.current(),f=readFFState();return s&&f?{...s,key:f.key,cacheScope:f.cacheScope,combatEpoch:f.combatEpoch,consent:f.consent,enabled:f.enabled}:null;};
  const ff=createFFEvidenceBridge({current:ffCurrent});
@@ -2409,9 +2410,38 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   let verifiedFF=null;try{verifiedFF=ff.snapshot(readFFState()?.rows);}catch{}
   return {...raw,sourceScope:raw.sourceScope?{...raw.sourceScope,ffGeneration:verifiedFF?.ownerGeneration}:raw.sourceScope,opponentEvidence:{...raw.opponentEvidence,ff:verifiedFF}};
  }
- const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services,parts});
+ // Use the existing FF batch governor; provider metadata never contains credentials.
+ const matches=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','key','cacheScope','combatEpoch','ownerGeneration'].every(k=>a[k]===b[k]);
+ function ffProvider(){
+  try{
+   const s=ffCurrent(),f=readFFState(),proof=ff.ownerProof();
+   if(!s||s.foreground!==true||!proof||proof.actorId!==s.actorId||proof.epoch!==s.epoch||proof.at>s.now||s.now-proof.at>=60000||f?.key!==s.key||f.cacheScope!==s.cacheScope||f.combatEpoch!==s.combatEpoch||f.enabled!==true||f.consent!==true||typeof f.busy!=='boolean'||!Number.isFinite(f.cooldownUntil))return null;
+   return {...s,ownerGeneration:proof.ownerGeneration,busy:f.busy,cooldownUntil:f.cooldownUntil};
+  }catch{return null;}
+ }
+ function readVerificationProviders(){
+  const s=isAdmitted()===true?runtime.current():null;if(!s||s.foreground!==true)return null;
+  const f=typeof offerNativeFF==='function'?ffProvider():null;
+  return {actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,maxStatus:0,maxFF:20,ffEnabled:!!f,providers:{status:{available:false},ff:f?{available:true,actorId:s.actorId,ownerVerified:true,busy:f.busy,cooldownUntil:f.cooldownUntil,retryMs:60000}:{available:false}}};
+ }
+ async function offerFF({actorId,epoch,ids,priority}={}){
+  const a=ffProvider();
+  if(!a||actorId!==a.actorId||epoch!==a.epoch||priority!=='normal'||!Array.isArray(ids)||!ids.length||ids.length>20||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0||id===actorId)||typeof offerNativeFF!=='function')return {status:'unavailable'};
+  if(a.busy||a.cooldownUntil>a.now)return {status:'deferred',retryAfterMs:Math.max(60000,a.cooldownUntil-a.now)};
+  const live=()=>matches(a,ffProvider());
+  try{
+   if(!live())return {status:'unavailable'};
+   await offerNativeFF({actorId,ids:ids.slice(),key:a.key,cacheScope:a.cacheScope,combatEpoch:a.combatEpoch,live});
+   const b=ffProvider();if(!matches(a,b))return {status:'unavailable'};
+   const evidence=ff.snapshot(readFFState()?.rows);if(!evidence||!live())return {status:'unknown'};
+   const ready=ids.every(id=>{const r=evidence.rows.get(id);return r&&b.now-r.at<86400000&&(!r.updatedAt||b.now-r.updatedAt<2419200000);});
+   return {status:ready?'completed':'unknown'};
+  }catch{return {status:'unknown'};}
+ }
+ const providerServices=typeof offerNativeFF==='function'?{...services,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:services;
+ const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
  const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
- return Object.freeze({...entry,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();}});
+ return Object.freeze({...entry,readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
 return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};

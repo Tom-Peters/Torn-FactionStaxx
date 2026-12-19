@@ -27,6 +27,7 @@ function createFFEvidenceBridge({current,maxOwnerAgeMs=300000}={}){
   if(source!=='torn-basic'||playerId!==s.actorId||!Number.isSafeInteger(at)||at<before.now||at>s.now||s.now-at>=maxOwnerAgeMs){proof=null;return false;}
   proof={at,generation:'ff-'+generation};return true;
  }
+ function ownerProof(){const s=scope();return s&&proof&&proof.at<=s.now&&s.now-proof.at<maxOwnerAgeMs?{actorId:s.actorId,epoch:s.epoch,at:proof.at,ownerGeneration:proof.generation}:null;}
  function snapshot(rows){
   const s=scope();if(!s||!proof||s.now-proof.at>=maxOwnerAgeMs||proof.at>s.now||!(rows instanceof Map))return null;
   const clean=new Map();
@@ -38,6 +39,6 @@ function createFFEvidenceBridge({current,maxOwnerAgeMs=300000}={}){
   return {verified:true,actorId:s.actorId,epoch:s.epoch,keyOwnerId:s.actorId,ownerVerified:true,at:proof.at,ownerGeneration:proof.generation,cacheGeneration:proof.generation,rows:clean};
  }
  // Caller must pass the exact currently loaded cache, not a display merge.
- return Object.freeze({capture,confirmOwner,snapshot,transition:clear,close(){closed=true;clear();}});
+ return Object.freeze({capture,confirmOwner,ownerProof,snapshot,transition:clear,close(){closed=true;clear();}});
 }
 module.exports={createFFEvidenceBridge};
