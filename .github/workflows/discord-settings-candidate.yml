@@ -1,0 +1,66 @@
+name: Build Discord settings overhaul candidate
+on:
+  push:
+    branches: ['ui/polish-discord-command-centre-settings']
+permissions:
+  contents: write
+concurrency:
+  group: fs-discord-settings-build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Regenerate canonical candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_REF" = 'refs/heads/ui/polish-discord-command-centre-settings'
+          node <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto'),p='development/FactionStaxx.readable.user.js';
+          let s=fs.readFileSync(p,'utf8');
+          const begin=' async function drawDiscord(){',end='\n const tabs=';
+          const a=s.indexOf(begin),b=s.indexOf(end,a);
+          if(a<0||b<0||s.indexOf(begin,a+1)>=0||crypto.createHash('sha256').update(s.slice(a,b)).digest('hex')!=='ca75a3e1b652373386bc8294160bbe00f7c49b562b6569227fde1c5284649e92')throw Error('Leadership Discord baseline changed');
+          s=s.slice(0,a)+'// BEGIN LEADERSHIP DISCORD SETTINGS\n'+fs.readFileSync('src/features/settings/leadership-discord.js','utf8').trimEnd()+'\n// END LEADERSHIP DISCORD SETTINGS'+s.slice(b);
+          for(const [old,next] of [['// @version      0.8.4','// @version      0.8.5'],["const fsVersion='0.8.4';","const fsVersion='0.8.5';"]]){
+            if(s.split(old).length!==2)throw Error('Unexpected version marker');
+            s=s.replace(old,next);
+          }
+          fs.writeFileSync(p,s);
+          NODE
+          node development/sync-feature-sources.cjs --write
+          node development/sync-feature-sources.cjs
+          node development/sync-ui-design-system.cjs
+          npm --prefix development/compact-installer ci --ignore-scripts --no-audit --no-fund
+          node development/compact-installer/release-compact.cjs --write
+          node development/compact-installer/release-compact.cjs
+          node --check FactionStaxx.user.js
+          node --check development/FactionStaxx.readable.user.js
+      - name: Full Node regression
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test development/attack-assistant/*.test.cjs tests/*.test.cjs | awk '/^not ok |^ok |^TAP version|^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)/ {print;next} /^  (location|failureType|error|code|name|operator):/ {print substr($0,1,400);next} /^    at / {print substr($0,1,300)}'
+          node --test development/ui-feature-source-sync.test.cjs
+      - name: Existing browser regression
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node development/attack-settings-browser-check.cjs
+      - name: Commit validated artifacts only to candidate branch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add FactionStaxx.user.js development/FactionStaxx.readable.user.js
+          git diff --cached --stat
+          git commit -m 'Build validated Discord settings candidate'
+          git push origin HEAD:refs/heads/ui/polish-discord-command-centre-settings
