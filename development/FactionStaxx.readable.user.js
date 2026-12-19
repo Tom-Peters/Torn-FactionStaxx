@@ -8695,7 +8695,7 @@ async function refreshRecommendation(d,attempt){
  if(recommendationCache?.id===d.id&&recommendationCache.phase===phase&&Date.now()-recommendationAt<300000){render(recommendationCache.energy,recommendationCache.objectives);return}
  const [bars,objectives]=await Promise.all([readLiveResources(d.id).catch(()=>null),d.permissions.includes('objectives')?v3('objectives?period=today').catch(()=>null):null]);
  if(!live())return;
- recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
+ recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=barObjectiveObservedAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
 }
 // END MODULAR PERSONAL RECOMMENDATION
 // BEGIN MODULAR SHELL HEADER STRUCTURE
@@ -23816,7 +23816,7 @@ if(!fresh())return;
    button('Sync now',sync,()=>void recognize(true),'sx-primary');
    make('p','While Torn is open, records refresh roughly every 15\u201320 minutes. Manual retries: every 2 minutes. The server does not store your API key.',sync,'sx-caption');
   }else if(k==='objectives'){
-   if(objectivePeriod==='today'){barObjectives=data;barObjectiveAt=Date.now();paintStatusBar();renderMemberCoach(output,data,fresh);}
+   if(objectivePeriod==='today'){barObjectives=data;barObjectiveAt=barObjectiveObservedAt=Date.now();paintStatusBar();renderMemberCoach(output,data,fresh);}
    const phaseRow=make('div',null,output,'sx-row');phaseRow.style.border='0';const phaseChip=make('span',phaseName(data.phase),phaseRow,'fs-phase');phaseChip.style.color=phaseColor(data.phase);make('span','Evidence '+fmt(data.coverage)+'%',phaseRow,'sx-caption');
    if(data.phase==='war'&&!data.absent){
     make('p','Ranked war \u00b7 training targets paused',output,'sx-accent');
@@ -28627,11 +28627,11 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-fallback button{min-height:30px!important;white-space:nowrap;font-size:10px!important;padding:2px 4px!important}
 [data-fs-module="training.gym-context"]{gap:4px!important;padding:8px!important}
 [data-fs-module="training.gym-context"]>[data-fs-part=metric]{padding:3px 6px!important;margin:0!important;min-height:0!important}
-[data-fs-module="training.gym-context"]>[data-fs-part=stats]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+[data-fs-module="training.gym-context"]>[data-fs-part=stats]{flex:0 0 100%;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
 [data-fs-module="training.gym-context"] [data-stat]{margin:0;padding:6px;border:1px solid #51485e;border-radius:5px;background:#24232b;font-size:11px;overflow-wrap:anywhere}
 [data-fs-module="training.gym-context"] [data-stat][data-state=unavailable]{color:#a2a0af}
-[data-fs-module="training.gym-context"]>[data-fs-part=plan]{font-weight:700;color:#86efac;margin:0;font-size:12px}
-[data-fs-module="training.gym-context"]>[data-fs-part=note]{margin:0;color:#a2a0af;font-size:10px}
+[data-fs-module="training.gym-context"]>[data-fs-part=plan]{flex:0 0 100%;font-weight:700;color:#86efac;margin:0;font-size:12px}
+[data-fs-module="training.gym-context"]>[data-fs-part=note]{flex:0 0 100%;margin:0;color:#a2a0af;font-size:10px}
 [data-fs-module="training.gym-context"] [hidden]{display:none!important}
 `;
 // END MODULAR STYLES WORKSPACE TYPOGRAPHY
