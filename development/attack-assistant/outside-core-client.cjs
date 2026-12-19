@@ -1,7 +1,7 @@
 'use strict';
 // Preview-only client boundary for the shared outside-target service.
 // No timer, automatic refresh, attack execution or permission grant.
-const {projectOutsideFeeds}=require('./discovery.cjs');
+const {projectOutsideFeeds,outsideSearchPath,outsideNextCursor}=require('./discovery.cjs');
 const route='attack-outside-targets',modeList=['chain','mug'];
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(at,now,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&now-at<=age;
@@ -126,4 +126,51 @@ function createCoreOutsideOpenBoundary({client,readContext,verifyOpen,navigate}=
   }
  });
 }
-module.exports={createCoreOutsideClient,projectCoreOutsideResponse,createCoreOutsideOpenBoundary};
+// Explicit Find gesture: search provides IDs only, CoreStaxx provides all
+// usable profile evidence. No direct Torn profile requests or shell polling.
+function createCoreOutsideFinder({readContext,offerSearch,client}={}){
+ if([readContext,offerSearch,client?.read,client?.refresh].some(f=>typeof f!=='function'))throw TypeError('Outside finder dependencies required');
+ let owner=null,ids=[],tried=new Set(),cursor=null,pages=0,busy=null,closed=false,lastSearch=0,lastRefresh=0,cacheChecked=false;
+ function context(){
+  if(closed)return null;
+  try{const s=readContext();return s&&{...s};}catch{return null;}
+ }
+ function current(){
+  const s=context();
+  if(!same(owner,s)){owner=s;ids=[];tried=new Set();cursor=null;pages=0;busy=null;cacheChecked=false;}
+  return s;
+ }
+ async function find(){
+  const s=current();if(!s||busy)return false;
+  const op={};busy=op;
+  const live=()=>{const after=current();return busy===op&&same(s,after);};
+  try{
+   if(!ids.length||tried.size>=ids.length){
+    if(lastSearch&&s.now-lastSearch<60000)return false;
+    const path=outsideSearchPath(s.mode==='chain-save'?'chain':s.mode,cursor);
+    if(!path)return false;
+    lastSearch=s.now;
+    const res=await offerSearch(path,live);
+    const after=current();if(!live()||!after||res?.status!==200||res.original!==true||!fresh(res.at,after.now,15000)||res.at<s.now||res.body?.error||!Array.isArray(res.body?.search)||res.body.search.length>25)return false;
+    const blacklist=new Set(String(s.preferences?.outsideTargets?.blacklist??'').split(',').map(x=>x.trim()));
+    const min=s.preferences?.outsideTargets?.minLevel??1;
+    ids=[...new Set(res.body.search.filter(r=>id(r?.id)&&r.id!==s.actorId&&(r.faction_id===null||r.faction_id===0)&&Number.isSafeInteger(r.level)&&r.level>=min&&r.level<=100&&!blacklist.has(String(r.id))).map(r=>r.id))];
+    tried=new Set();cacheChecked=false;pages++;
+    const next=outsideNextCursor(res.body,s.mode==='chain-save'?'chain':s.mode);
+    cursor=pages<5&&next&&next!==cursor?next:null;if(!cursor)pages=0;
+   }
+   if(!live()||!ids.length)return false;
+   if(!cacheChecked){const checked=await client.read(ids);if(!live())return false;cacheChecked=checked===true;return checked===true;}
+   if(lastRefresh&&s.now-lastRefresh<10000)return false;
+   const target=ids.find(n=>!tried.has(n));if(!target)return false;
+   lastRefresh=s.now;
+   const refreshed=await client.refresh(target);
+   if(!live())return false;
+   if(refreshed===true)tried.add(target);
+   return refreshed===true;
+  }catch{return false;}
+  finally{if(busy===op)busy=null;}
+ }
+ return Object.freeze({find,close(){closed=true;owner=null;busy=null;ids=[];tried.clear();}});
+}
+module.exports={createCoreOutsideClient,projectCoreOutsideResponse,createCoreOutsideOpenBoundary,createCoreOutsideFinder};

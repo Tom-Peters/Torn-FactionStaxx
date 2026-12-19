@@ -4,7 +4,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
  if([readState,request,clock].some(f=>typeof f!=='function')||typeof policy?.record!=='function')throw TypeError('Runtime services required');
  let owner=null,generation=0,warGeneration=0,warScope=null,records={},failures={},pending=new Map(),closed=false;
  const id=v=>Number.isSafeInteger(v)&&v>0;
- const routes=Object.freeze({'attack-preferences':['GET','PUT'],'attack-war-policy':['GET','PUT'],'attack-receipt-consent':['GET','PUT'],'attack-receipts':['POST'],'attack-discovery':['GET'],'attack-contribution':['GET'],'attack-contribution?scope=all':['GET']});
+ const routes=Object.freeze({'attack-preferences':['GET','PUT'],'attack-war-policy':['GET','PUT'],'attack-receipt-consent':['GET','PUT'],'attack-receipts':['POST'],'attack-discovery':['GET'],'attack-outside-targets':['POST'],'attack-contribution':['GET'],'attack-contribution?scope=all':['GET']});
  const denied=()=>Object.assign(Error('Attack Assistant scope unavailable'),{status:403});
  function capture(){
   const s=readState(),now=clock(),a=s?.identity,v=s?.verified,t=s?.session;
@@ -23,10 +23,12 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
  function fresh(at,now,age){return Number.isSafeInteger(at)&&at>0&&at<=now&&now-at<=age;}
  async function guardedRequest(route,method,auth,body,beforeSend=()=>true){
   const s=current();if(!s||auth!==s.auth||!s.foreground||!Object.hasOwn(routes,route)||!routes[route].includes(method))throw denied();
-  const warScoped=route==='attack-war-policy'||route==='attack-discovery'||route.startsWith('attack-contribution');
+  const outsideScoped=route==='attack-outside-targets';
+  if(outsideScoped&&(!body||body.version!==1||!['read','refresh','claim','release'].includes(body.action)||typeof beforeSend!=='function'||typeof s.pageToken!=='string'||!s.pageToken))throw denied();
+  const warScoped=outsideScoped&&body?.action==='claim'&&body.mode==='chain-save'||route==='attack-war-policy'||route==='attack-discovery'||route.startsWith('attack-contribution');
   if(warScoped&&(!s.warId||!fresh(s.warAt,s.now,600000)))throw denied();
   if(route==='attack-contribution?scope=all'&&!['stats_all','reports'].every(p=>s.permissions.split(',').includes(p)))throw denied();
-  const stillAuthorized=()=>{const t=current();return beforeSend()===true&&!!t&&same(s,t)&&s.epoch===t.epoch&&t.foreground&&(!warScoped||s.warId===t.warId&&s.warGeneration===t.warGeneration&&fresh(t.warAt,t.now,600000));};
+  const stillAuthorized=()=>{const t=current();return beforeSend()===true&&!!t&&same(s,t)&&s.epoch===t.epoch&&t.foreground&&(!outsideScoped||t.pageToken===s.pageToken)&&(!warScoped||s.warId===t.warId&&s.warGeneration===t.warGeneration&&fresh(t.warAt,t.now,600000));};
   if(!stillAuthorized())throw denied();
   const result=await request(route,method,auth,body,stillAuthorized);
   if(!stillAuthorized())throw denied();

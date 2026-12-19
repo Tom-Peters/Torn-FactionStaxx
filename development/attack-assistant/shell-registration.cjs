@@ -10,7 +10,7 @@ function createAttackShellSignals(){
  }
  return {subscribe:f=>subscribe(listeners,f),subscribeTick:f=>subscribe(ticks,f),publish,pulse,dispose(){closed=true;listeners.clear();ticks.clear();}};
 }
-function createAttackShellRegistration({document,runtime,signals,readHost,readObservations,helpers,readGeometry,readProviders,offerStatus,offerFF,installStyles,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,parts}={}){
+function createAttackShellRegistration({document,runtime,signals,readHost,readObservations,helpers,readGeometry,readProviders,offerStatus,offerFF,installStyles,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,canFindOutside,findOutside,parts}={}){
  const {createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar}=parts||{};
  if(!document||typeof runtime?.current!=='function'||typeof runtime?.snapshot!=='function'||typeof signals?.subscribe!=='function'||typeof signals?.subscribeTick!=='function'||[readHost,readObservations,readGeometry,readProviders,offerStatus,offerFF,installStyles,verifyOpen,navigate,saveSkips,saveMode,openSettings,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar].some(f=>typeof f!=='function'))throw TypeError('Attack shell dependencies required');
  const id=v=>Number.isSafeInteger(v)&&v>0;
@@ -35,12 +35,12 @@ function createAttackShellRegistration({document,runtime,signals,readHost,readOb
   const g=readGeometry({bar:h.bar,slot,main:h.barMain,...command});
   const measurement=measureProtectedBar({...g,bar:h.bar,slot,main:h.barMain,...command});
   const warId=raw.war?.active===true?raw.war.id:null;
-  return {...raw,now:s.now,limits:o.limits,preferenceRecord:r.preferenceRecord,leadership:r.leadership?.warId===warId?r.leadership:null,historicalSeeds:r.historicalSeeds?.warId===warId?r.historicalSeeds:null,historicalCurrent:o.historicalCurrent?.actorId===s.actorId&&o.historicalCurrent.warId===warId?o.historicalCurrent:null,attackEvidence:o.attackEvidence?.actorId===s.actorId?o.attackEvidence:null,measurement,skips:Array.isArray(o.skips)?o.skips.filter(v=>v?.actorId===s.actorId):[]};
+  return {...raw,now:s.now,limits:o.limits,preferenceRecord:r.preferenceRecord,leadership:r.leadership?.warId===warId?r.leadership:null,historicalSeeds:o.coreOutside!==true&&r.historicalSeeds?.warId===warId?r.historicalSeeds:null,historicalCurrent:o.coreOutside!==true&&o.historicalCurrent?.actorId===s.actorId&&o.historicalCurrent.warId===warId?o.historicalCurrent:null,attackEvidence:o.attackEvidence?.actorId===s.actorId?o.attackEvidence:null,measurement,skips:Array.isArray(o.skips)?o.skips.filter(v=>v?.actorId===s.actorId):[]};
  }
  let mount=null;
  return createAttackLifecycleAdapter({document,readShell,subscribe:signals.subscribe,subscribeTick:signals.subscribeTick,installStyles,required:['core.registry'],createModule({context,slot,isCurrent,commandStrip}){
   const read=()=>input(context,slot,isCurrent);
-  const module=createUnifiedAttackAssistant({document,readServices:read,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,commandStrip});
+  const module=createUnifiedAttackAssistant({document,readServices:read,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,commandStrip,canFindOutside,findOutside});
   mount={context,module,read,isCurrent};return module;
  },createBridge({context,isCurrent,onRefresh}){
   const p=mount;if(!p||!key(p.context,context))throw Error('Missing module mount');

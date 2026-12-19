@@ -21,11 +21,12 @@ const {createIntentJournal,createReceiptDelivery}=require('./intent-journal.cjs'
 const {createReceiptSettingsShell}=require('./receipt-settings.cjs');
 const {createWarPolicyBridge}=require('./war-policy-bridge.cjs');
 const {createOutsideDiscovery}=require('./discovery.cjs');
+const {createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoundary}=require('./outside-core-client.cjs');
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,offerOutsideRead,readOutsidePolicy}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,offerOutsideRead,readOutsidePolicy,useCoreOutside=false}={}){
  const preferencePolicy=createAttackPreferencePolicy();
- let outside=null;
- function outsideContext(){
+ let outside=null,core=null,finder=null;
+ function outsideContext(requestedMode){
   try{
    const a=isAdmitted()===true?runtime.current():null,r=runtime.snapshot();
    if(!a||a.foreground!==true||isHostAvailable(a)!==true||!r?.preferenceRecord||r.actorId!==a.actorId||r.epoch!==a.epoch||r.pageToken!==a.pageToken)return null;
@@ -34,23 +35,26 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    if(!native?.location||native.location.name!=='Torn'||native.location.travelling!==false)return null;
    // Outside targets are collected only for an explicitly selected outside mode,
    // or the chain-save queue during an allowed active war.
-   const war=adaptExistingFS({...native,now:a.now,session:{authenticated:true,expires:raw.session.expires}},helpers).war;
-   const save=pref.chainSave?.enabled===true&&war?.active===true&&war.order==='attack'&&native.chain?.value?.remaining>0&&r.leadership?.verified===true&&r.leadership.warId===war.id&&(r.leadership.mode==='always'||r.leadership.mode==='below'&&native.chain.value.remaining<=r.leadership.maxSeconds);
-   const mode=save?'chain':pref.preferredMode;
-   if(!['chain','mug'].includes(mode)||pref.enabled!==true)return null;
-   return {...a,revision:r.preferenceRecord.revision,enabled:true,preferences:pref,mode,location:native.location.name,travelling:false};
+   const adapted=adaptExistingFS({...native,now:a.now,session:{authenticated:true,expires:raw.session.expires}},helpers),war=adapted.war,chain=adapted.chain;
+   const save=pref.chainSave?.enabled===true&&war?.active===true&&war.order==='attack'&&chain?.active===true&&chain.endsAt>a.now&&r.leadership?.verified===true&&r.leadership.warId===war.id&&Number.isSafeInteger(r.leadership.at)&&r.leadership.at>0&&r.leadership.at<=a.now&&a.now-r.leadership.at<=native.limits.orderMs&&(r.leadership.mode==='always'||r.leadership.mode==='below'&&chain.endsAt-a.now<=r.leadership.maxSeconds*1000);
+   const mode=useCoreOutside===true?(war?.active===true?(save&&r.leadership.mode==='always'?'chain-save':null):war?.active===false?pref.preferredMode:null):save?'chain':pref.preferredMode;
+   if(!['chain','mug','chain-save'].includes(mode)||pref.enabled!==true||pref.showTopBar!==true||requestedMode&&requestedMode!==mode)return null;
+   return {...a,revision:r.preferenceRecord.revision,enabled:true,preferences:pref,mode,warId:war?.active===true?war.id:null,location:native.location.name,travelling:false};
   }catch{return null;}
  }
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
- if(typeof offerOutsideRead==='function'&&typeof readOutsidePolicy==='function')outside=createOutsideDiscovery({readContext:outsideContext,request:offerOutsideRead});
+ if(useCoreOutside===true&&typeof offerOutsideRead==='function'&&typeof runtime.request==='function'){
+  core=createCoreOutsideClient({readContext:outsideContext,request:runtime.request});
+  finder=createCoreOutsideFinder({readContext:outsideContext,offerSearch:offerOutsideRead,client:core});
+ }else if(useCoreOutside!==true&&typeof offerOutsideRead==='function'&&typeof readOutsidePolicy==='function')outside=createOutsideDiscovery({readContext:outsideContext,request:offerOutsideRead});
  const ffCurrent=()=>{if(isAdmitted()!==true)return null;const s=runtime.current(),f=readFFState();return s&&f?{...s,key:f.key,cacheScope:f.cacheScope,combatEpoch:f.combatEpoch,consent:f.consent,enabled:f.enabled}:null;};
  const ff=createFFEvidenceBridge({current:ffCurrent});
  function captureFF(key){const s=ffCurrent();return s&&s.key===key?ff.capture():null;}
  function read(s){
   const raw=evidence.read(s);if(!raw)return null;
   let verifiedFF=null;try{verifiedFF=ff.snapshot(readFFState()?.rows);}catch{}
-  let outsideEvidence;try{if(outside)outsideEvidence={profiles:outside.snapshot(),policy:readOutsidePolicy(s)};}catch{}
-  return {...raw,outsideEvidence,sourceScope:raw.sourceScope?{...raw.sourceScope,ffGeneration:verifiedFF?.ownerGeneration}:raw.sourceScope,opponentEvidence:{...raw.opponentEvidence,ff:verifiedFF}};
+  let outsideEvidence;try{if(core)outsideEvidence=core.snapshot();else if(outside)outsideEvidence={profiles:outside.snapshot(),policy:readOutsidePolicy(s)};}catch{}
+  return {...raw,outsideEvidence,coreOutside:!!core,sourceScope:raw.sourceScope?{...raw.sourceScope,ffGeneration:verifiedFF?.ownerGeneration}:raw.sourceScope,opponentEvidence:{...raw.opponentEvidence,ff:verifiedFF}};
  }
  // Use the existing FF batch governor; provider metadata never contains credentials.
  const matches=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','key','cacheScope','combatEpoch','ownerGeneration'].every(k=>a[k]===b[k]);
@@ -80,10 +84,14 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    return {status:ready?'completed':'unknown'};
   }catch{return {status:'unknown'};}
  }
- const providerServices=typeof offerNativeFF==='function'?{...services,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:services;
+ let providerServices=typeof offerNativeFF==='function'?{...services,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:services;
+ if(core&&finder&&typeof services?.verifyOpen==='function'&&typeof services?.navigate==='function'){
+  const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:services.verifyOpen,navigate:services.navigate});
+  providerServices={...providerServices,...boundary,canFindOutside:mode=>!!outsideContext(mode),findOutside:async({mode,signal})=>signal?.aborted!==true&&!!outsideContext(mode)&&await finder.find()};
+ }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
  const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
- return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();}});
+ return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();core?.close();finder?.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
 module.exports={createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};

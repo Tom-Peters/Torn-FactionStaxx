@@ -18,6 +18,7 @@ function projectRuntimeInput(input,helpers){
  const out=projectNativeObservations({now,actorId,epoch,pageToken,identity,verified,session,scope,limits,skips,sources:{energy:sources.energy,chain:sources.chain,friendly:sources.friendly,history:sources.history,advice:sources.advice,decision:sources.decision,enemies:opponent.enemies,reservations:opponent.reservations,ff:opponent.ff,combat:combat.combat}},helpers);
  if(!out)return null;
  if(combat.retaliation)out.retaliation=combat.retaliation;
+ if(input.coreOutside===true)out.coreOutside=true;
  out.outsideFeeds=projectOutsideFeeds({scope:s,now,limits,profiles:outsideEvidence?.profiles,policy:outsideEvidence?.policy});
  out.diagnostics=[...new Set([...out.diagnostics,...opponent.diagnostics,...combat.diagnostics])];
  return out;

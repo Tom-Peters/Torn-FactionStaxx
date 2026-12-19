@@ -172,4 +172,4 @@ function createOutsideDiscovery({readContext,request}={}){
  }
  return {tick,snapshot,close(){closed=true;owner=null;pool=pools();}};
 }
-module.exports={discoverTargets,outsideTargetEligibility,outsideSearchPath,outsideProfilePath,outsideProfileObservation,projectOutsideFeeds,createOutsideDiscovery};
+module.exports={discoverTargets,outsideTargetEligibility,outsideSearchPath,outsideNextCursor,outsideProfilePath,outsideProfileObservation,projectOutsideFeeds,createOutsideDiscovery};

@@ -54,3 +54,37 @@ test('controller verification seam claims only after native approval and require
  s.pageToken='new';assert.equal(c.navigate(action),false);assert.equal(navigations,1);
  const war={...action,mode:'war'};assert.equal((await c.verifyOpen(war)).allowed,true);assert.equal(c.navigate(war),true);assert.equal(claims,1);
 });
+
+test('explicit Find uses search as IDs only, then shared cache and one bounded Core refresh',async()=>{
+ const {createCoreOutsideFinder}=require('./outside-core-client.cjs');
+ const s=scope(),calls=[];
+ const client={async read(ids){calls.push(['read',...ids]);return true;},async refresh(id){calls.push(['refresh',id]);return true;}};
+ const finder=createCoreOutsideFinder({readContext:()=>s,client,offerSearch:async(path,live)=>{assert.equal(live(),true);calls.push(['search',path]);return {status:200,original:true,at:s.now,body:{search:[{id:target,faction_id:null,level:25},{id:77,faction_id:12,level:25},{id:43,faction_id:0,level:25}]}};}});
+ assert.deepEqual(calls,[]);
+ assert.equal(await finder.find(),true);assert.equal(calls[0][0],'search');assert.match(calls[0][1],/^\/v2\/user\/search\?/);assert.deepEqual(calls[1],['read',target,43]);
+ assert.equal(await finder.find(),true);assert.deepEqual(calls[2],['refresh',target]);
+ assert.equal(await finder.find(),false);s.now+=10001;assert.equal(await finder.find(),true);assert.deepEqual(calls[3],['refresh',43]);assert.equal(calls.length,4);
+ finder.close();assert.equal(await finder.find(),false);
+});
+test('finder discards delayed search on page change; no Core request follows',async()=>{
+ const {createCoreOutsideFinder}=require('./outside-core-client.cjs');const s=scope();let called=0,liveAfter=null;
+ const finder=createCoreOutsideFinder({readContext:()=>s,client:{async read(){called++;return true;},async refresh(){called++;return true;}},offerSearch:async(_p,live)=>{s.pageToken='next';liveAfter=live();return {status:200,original:true,at:now,body:{search:[{id:target,faction_id:null,level:25}]}};}});
+ assert.equal(await finder.find(),false);assert.equal(liveAfter,false);assert.equal(called,0);
+});
+test('real runtime request guard allows bounded route and retires pending dispatch on page change',async()=>{
+ const {createAttackRuntimeServices}=require('./runtime-services.cjs'),{createAttackPreferencePolicy}=require('./preferences.cjs');
+ let state={pilotEnabled:true,pilotPlayerId:12,identity:{id:12,member:true},verified:{id:12,permissions:['personal','status_bar','war']},session:{id:12,token:'a'.repeat(64),expires:now+60000},connectionConsent:true,featureConsent:true,connectionEpoch:1,consentEpoch:1,foreground:true,pageToken:'p',authorizationAt:now};
+ let calls=0,change=false;
+ const runtime=createAttackRuntimeServices({readState:()=>state,clock:()=>now,policy:createAttackPreferencePolicy(),request:async(route,method,auth,body,guard)=>{calls++;assert.equal(route,'attack-outside-targets');assert.equal(method,'POST');assert.equal(guard(),true);if(change){state={...state,pageToken:'other'};assert.equal(guard(),false);}return response();}});
+ const raw=await runtime.request('attack-outside-targets','POST',state.session.token,{version:1,action:'read',ids:[target]});assert.equal(raw.actorId,12);
+ await assert.rejects(runtime.request('attack-outside-targets','POST',state.session.token,{version:1,action:'policy',target}),{status:403});assert.equal(calls,1);
+ change=true;await assert.rejects(runtime.request('attack-outside-targets','POST',state.session.token,{version:1,action:'refresh',ids:[target]}),{status:403});assert.equal(calls,2);
+});
+test('controller Find intent is explicit, does not navigate, and cannot be spoofed in another mode',async()=>{
+ const {createAttackController}=require('./controller.cjs');const calls=[];let model;
+ const snapshot={actor:{id:12},pageToken:'p',measurement:{},preferences:{},now,limits:{}};
+ const controller=createAttackController({mount:()=>({render:m=>{model=m;},destroy(){}}),readSnapshot:()=>snapshot,buildPlan(){},topBarModel:()=>({mode:'chain',queueMode:'chain',targetId:null,canOpen:false}),chainSaveModel:()=>({visible:false}),presentation:()=>({visible:true,dropdown:{modes:[]}}),compactLayout:()=>({placement:'split'}),skipRecommendation(){},skipDurationMs(){},verifyOpen:async()=>{calls.push('verify');},navigate:()=>{calls.push('navigate');},saveSkips(){},saveMode(){},openSettings(){},canFindOutside:m=>m==='chain',findOutside:async a=>{calls.push(a.mode);return true;}});
+ controller.attach({actorId:12,pageToken:'p'},{});assert.equal(model.findNext,true);assert.deepEqual(calls,[]);
+ assert.equal(await controller.dispatch({actorId:12,kind:'find',source:'next',mode:'mug'}),false);
+ assert.equal(await controller.dispatch({actorId:12,kind:'find',source:'next',mode:'chain'}),true);assert.deepEqual(calls,['chain']);controller.destroy();
+});
