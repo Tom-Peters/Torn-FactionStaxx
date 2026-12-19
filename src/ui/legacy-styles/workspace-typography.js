@@ -102,3 +102,11 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display=full] .fs-combat-controls{display:flex;flex-wrap:wrap}
 #factionstaxx-status-host[data-header-display=full] .fs-combat-controls>button{flex:1 1 auto;white-space:nowrap!important}
 `;
+
+// At PDA widths, reclaim spacing between rows rather than reducing touch targets.
+fsUiTypography.textContent+=`
+#factionstaxx-status-host[data-header-display=compact][data-resuming=false]{row-gap:0!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-top-data:not(.fs-war-bar){padding-block:0!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-combat-controls{padding-block:1px!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-strip{margin-bottom:1px;padding-top:1px}
+`;
