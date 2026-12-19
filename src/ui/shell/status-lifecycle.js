@@ -27,7 +27,7 @@ function mountStatusBar(){
   if(fsHeaderScrollAnchor.nextElementSibling!==barHost)barHost.before(fsHeaderScrollAnchor);
   fsSyncCompactHeaderStickiness();
  }
- else if(barHost.isConnected){barHost.remove();fsHeaderScrollAnchor?.remove();}
+ else if(barHost.isConnected){fsStopStickyPresentation();barHost.remove();fsHeaderScrollAnchor?.remove();}
  syncLauncher();
  return !!host;
 }
@@ -45,7 +45,7 @@ function fsCompactHeaderOffset(headers, viewportHeight, height, readStyle){
 }
 // Device-local, account-scoped display preferences only. CoreStaxx sync is a later verified contract.
 function fsNormalizeHeaderPrefs(raw){
- return {mode:['full','compact','minimal'].includes(raw?.mode)?raw.mode:'compact',chainWarning:Number.isSafeInteger(raw?.chainWarning)&&raw.chainWarning>=1&&raw.chainWarning<=300?raw.chainWarning:90};
+ return {mode:['full','compact','minimal'].includes(raw?.mode)?raw.mode:'compact',sticky:raw?.sticky!==false,chainWarning:Number.isSafeInteger(raw?.chainWarning)&&raw.chainWarning>=1&&raw.chainWarning<=300?raw.chainWarning:90};
 }
 function fsReadLocalHeaderDisplay(id){
  try{return fsNormalizeHeaderPrefs(JSON.parse(localStorage.getItem('fs-header-display-v1:'+id)||'null'));}catch{return fsNormalizeHeaderPrefs(null);}
@@ -61,39 +61,45 @@ function fsSaveHeaderDisplayPrefs(value){
 function fsStickyHeaderDisplay(preferred,stuck,phase){
  return stuck&&String(phase||'').startsWith('normal:')&&phase!=='normal:event'?'minimal':preferred;
 }
-// Retain the normal-flow height while pinned so a density change never moves Torn content.
-let fsStickyNaturalHeight=0,fsStickyNaturalKey='';
+// CSS sticky owns positioning. Only visual presentation changes at the
+// sentinel boundary; neither the header's layout nor the page's scroll offset changes.
+let fsStickyObserver=null,fsStickyObservedAnchor=null,fsStickyObservedOffset=null;
+function fsStopStickyPresentation(){
+ if(fsStickyObserver)fsStickyObserver.disconnect();
+ fsStickyObserver=null;fsStickyObservedAnchor=null;fsStickyObservedOffset=null;
+ delete barHost.dataset.compactSticky;delete barHost.dataset.stuck;
+ barHost.style.removeProperty('--fs-sticky-command-shift');
+}
 function fsSyncCompactHeaderStickiness(){
- const preferred=fsHeaderDisplayPrefs().mode;
- const clear=()=>{
-  delete barHost.dataset.compactSticky;delete barHost.dataset.stuck;
-  barHost.style.removeProperty('--fs-sticky-reserve');fsStickyNaturalHeight=0;fsStickyNaturalKey='';
-  if(!barResuming)barHost.dataset.headerDisplay=preferred;
- };
- if(!barHost.isConnected||barHost.hidden||barResuming||!panel.hidden){clear();return;}
+ const prefs=fsHeaderDisplayPrefs(),preferred=prefs.mode;
+ if(!barResuming&&barHost.dataset.headerDisplay!==preferred)barHost.dataset.headerDisplay=preferred;
+ if(!prefs.sticky||!barHost.isConnected||barHost.hidden||barResuming||!panel.hidden){fsStopStickyPresentation();return;}
  const headers=[...document.querySelectorAll('#headerroot,#header-root,#header,[role="banner"]')].filter(n=>!n.closest('#factionstaxx-root,#factionstaxx-status-host')&&n.getClientRects().length);
- const rect=barHost.getBoundingClientRect();
- const offset=fsCompactHeaderOffset(headers,window.innerHeight,Math.min(rect.height,80),n=>getComputedStyle(n));
- if(offset===null){clear();return;}
- const wasStuck=barHost.dataset.stuck==='true';
- // Small hysteresis prevents repeated toggles around the native header edge.
- const stuck=!!fsHeaderScrollAnchor?.isConnected&&fsHeaderScrollAnchor.getBoundingClientRect().top<offset-(wasStuck?1:8);
- const display=fsStickyHeaderDisplay(preferred,stuck,barHost.dataset.layoutPhase);
- const key=preferred+'|'+barHost.dataset.layoutPhase+'|'+Math.round(rect.width);
- if(display===preferred||fsStickyNaturalKey!==key||barHost.dataset.headerDisplay===preferred){
-  barHost.dataset.headerDisplay=preferred;
-  fsStickyNaturalHeight=barHost.getBoundingClientRect().height;fsStickyNaturalKey=key;
+ const offset=fsCompactHeaderOffset(headers,window.innerHeight,barHost.getBoundingClientRect().height,n=>getComputedStyle(n));
+ if(offset===null){fsStopStickyPresentation();return;}
+ const offsetValue=offset+'px';
+ if(barHost.style.getPropertyValue('--fs-native-header-offset')!==offsetValue)barHost.style.setProperty('--fs-native-header-offset',offsetValue);
+ if(barHost.dataset.compactSticky!=='true')barHost.dataset.compactSticky='true';
+ const anchor=fsHeaderScrollAnchor;
+ // IntersectionObserver reports only boundary changes, never every scroll frame.
+ if(anchor?.isConnected&&typeof window.IntersectionObserver==='function'&&(fsStickyObservedAnchor!==anchor||fsStickyObservedOffset!==offset)){
+  if(fsStickyObserver)fsStickyObserver.disconnect();
+  fsStickyObservedAnchor=anchor;fsStickyObservedOffset=offset;
+  fsStickyObserver=new window.IntersectionObserver(()=>fsSyncCompactHeaderStickiness(),{rootMargin:(1-offset)+'px 0px 0px 0px'});
+  fsStickyObserver.observe(anchor);
  }
- barHost.dataset.headerDisplay=display;
- const height=barHost.getBoundingClientRect().height;
- const safe=fsCompactHeaderOffset(headers,window.innerHeight,height,n=>getComputedStyle(n));
- if(safe===null){clear();return;}
- const reserve=display===preferred?0:Math.max(0,fsStickyNaturalHeight-height);
- barHost.style.setProperty('--fs-sticky-reserve',reserve+'px');
- barHost.style.setProperty('--fs-native-header-offset',safe+'px');barHost.dataset.compactSticky='true';barHost.dataset.stuck=String(stuck);
+ const stuck=!!anchor?.isConnected&&anchor.getBoundingClientRect().top<offset-1;
+ const collapse=fsStickyHeaderDisplay(preferred,stuck,barHost.dataset.layoutPhase)!==preferred;
+ const heading=barHost.querySelector('.sx-bar'),command=barHost.querySelector('.fs-command-strip');
+ // offsetTop/Height deliberately ignore visual transforms; all rows keep their space.
+ const shift=collapse&&heading&&command?Math.max(0,command.offsetTop-heading.offsetTop-heading.offsetHeight):0;
+ const shiftValue=-shift+'px';
+ if(barHost.style.getPropertyValue('--fs-sticky-command-shift')!==shiftValue)barHost.style.setProperty('--fs-sticky-command-shift',shiftValue);
+ const visual=String(collapse&&!!heading&&!!command);
+ if(barHost.dataset.stuck!==visual)barHost.dataset.stuck=visual;
 }
 function syncLauncher(){const visible=!barHost.hidden&&barHost.isConnected&&barEnabled()&&(barResuming||statusBarAllowed());toggle.hidden=visible;toggle.style.display=visible?'none':'block';barOpen.setAttribute('aria-expanded',String(!panel.hidden));}
-function hideBar(){if(typeof fsAttackCommandFallback!=='undefined')fsAttackCommandFallback.hidden=true;barResuming=false;fsStatusResumeLock(false);delete barHost.dataset.compactSticky;delete barHost.dataset.stuck;barHost.style.removeProperty('--fs-sticky-reserve');fsStickyNaturalHeight=0;fsStickyNaturalKey='';barHost.style.removeProperty('min-height');fsNavMark.hidden=true;fsWarCompetitionPosition.hidden=true;barCompCell.hidden=true;barTrainCell.hidden=true;barData.classList.remove('fs-has-comp','fs-has-trains');barCompetition=null;barCompetitionAt=0;barHost.hidden=true;fsSyncNativeGymToolbar();barText.textContent='';barPlan.textContent='';barHint.textContent='';for(const v of Object.values(barValues))v.textContent='\u2014';toggle.textContent='FS';toggle.style.borderColor='';syncLauncher()}
+function hideBar(){if(typeof fsAttackCommandFallback!=='undefined')fsAttackCommandFallback.hidden=true;barResuming=false;fsStatusResumeLock(false);fsStopStickyPresentation();barHost.style.removeProperty('min-height');fsNavMark.hidden=true;fsWarCompetitionPosition.hidden=true;barCompCell.hidden=true;barTrainCell.hidden=true;barData.classList.remove('fs-has-comp','fs-has-trains');barCompetition=null;barCompetitionAt=0;barHost.hidden=true;fsSyncNativeGymToolbar();barText.textContent='';barPlan.textContent='';barHint.textContent='';for(const v of Object.values(barValues))v.textContent='\u2014';toggle.textContent='FS';toggle.style.borderColor='';syncLauncher()}
 let barOrderText='',barObjectives=null,barFetchAt=0,barObjectiveAt=0,barObjectiveObservedAt=0,barPolling=false,barResuming=false,barCompetition=null,barCompetitionAt=0,competitionLeaderboardJump=null;
 function openCompetitionLeaderboardFromBar(){
  if(!allowedFeature('competitions'))return;
