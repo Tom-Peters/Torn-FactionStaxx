@@ -11,7 +11,7 @@ function fixture(){
  let now=200000000,elapsed=1000,requests=0,mounts=0,next=0;
  const auth='a'.repeat(64),permissions=['personal','status_bar','war'],grant={version:1,enabled:true,audience:'developer',playerId:123,modules:['feature.attack-assistant']};
  const events=new Map(),target={addEventListener:(name,fn)=>events.set(name,fn),removeEventListener:name=>events.delete(name)},timers=new Map();
- const ctx={identity:{id:123,member:true},verified:{id:123,permissions,attackAssistantPilot:grant,war:{mode:'war',warId:5,opponentId:8,observed:now}},session:{id:123,token:auth,expires:now+120000},connectionEpoch:1,connecting:false,consentFor:()=>true,window:target,document:{...target,hidden:false,createElement(){mounts++;throw Error('Header mount forbidden');}},localStorage:{},location:{href:'https://www.torn.com/factions.php'},faction:57819,Date:{now:()=>now},performance:{now:()=>elapsed},setTimeout:(fn,ms)=>{const n=++next;timers.set(n,{fn,ms});return n;},clearTimeout:n=>timers.delete(n),fsCreateSharedModuleFactories:()=>({createResourceScope,createActivationExecutor,createContextActivationCoordinator}),v3Request:()=>{requests++;throw Error('Unexpected new request');},fsNativePlace:()=>({country:'Torn',phase:'present'}),fsCombatAllowed:()=>true,fsCombatPref:()=>true,fsFFKey:()=> 'ff-key',fsFFRequestScope:()=> 'ff-cache',fsCombatEpoch:1,fsFFDeviceScope:'ff-cache'};
+ const ctx={identity:{id:123,member:true},verified:{id:123,permissions,attackAssistantPilot:grant,war:{mode:'war',warId:5,opponentId:8,observed:now}},session:{id:123,token:auth,expires:now+120000},connectionEpoch:1,connecting:false,consentFor:()=>true,window:target,document:{...target,hidden:false,visibilityState:'visible',hasFocus:()=>true,querySelectorAll:()=>[],createElement(){mounts++;throw Error('Header mount forbidden');}},localStorage:{},location:{href:'https://www.torn.com/factions.php'},faction:57819,Date:{now:()=>now},performance:{now:()=>elapsed},setTimeout:(fn,ms)=>{const n=++next;timers.set(n,{fn,ms});return n;},clearTimeout:n=>timers.delete(n),fsCreateSharedModuleFactories:()=>({createResourceScope,createActivationExecutor,createContextActivationCoordinator}),v3Request:()=>{requests++;throw Error('Unexpected new request');},fsNativePlace:()=>({country:'Torn',phase:'present'}),fsWarBaseDecision:()=>null,fsFFBusy:false,fsFFNext:0,fsFFReadCooldown:()=>0,getComputedStyle:()=>({display:'block',visibility:'visible',opacity:'1'}),barResuming:false,statusBarAllowed:()=>false,barEnabled:()=>false,fsCombatAllowed:()=>true,fsCombatPref:()=>true,fsFFKey:()=> 'ff-key',fsFFRequestScope:()=> 'ff-cache',fsCombatEpoch:1,fsFFDeviceScope:'ff-cache'};
  const src=[renderAttackRuntime(read),renderAttackOwner(read),renderAttackTransport(read)].join('\n');
  const api=vm.runInNewContext(src+'\n({owner:fsAttackRuntimeOwner,transport:fsAttackTransportOwner,open:fsAttackOpenAccountSettings,choose:fsAttackSetAccountChoice,dispatch:fsAttackTransportDispatch,tick:fsAttackRuntimeShellTick,capture:fsAttackCaptureNativeEvidence,record:fsAttackRecordNativeEvidence,ffCapture:fsAttackCaptureFFOwner,ffConfirm:fsAttackConfirmFFOwner,rows:(entries)=>new Map(entries),transition:fsAttackTransportTransition})',ctx);
  const admit=async()=>{api.choose(api.open(),'featureConsent',true);api.choose(api.open(),'attackDeveloperOptIn',true);await api.dispatch('me','GET',auth,async()=>({ok:true,data:{id:123,permissions,attackAssistantPilot:grant}}));assert.equal(api.transport().approvedPlayer(),123);};
@@ -77,11 +77,14 @@ test('installed admitted runtime joins explicit Core policy only with independen
 test('admitted combat fixture preserves source age, diagnostics, and remains headless',async()=>{
  const f=fixture();await f.admit();await f.api.tick();const owner=f.api.owner(),pageToken=owner.readNativeProjection().pageToken;
  assert.equal(owner.diagnosticSnapshot().native.combat,'unknown');
- const ticket=f.api.capture();
- assert.equal(f.api.record('combat',ticket,{at:f.now(),actorId:123,pageToken,source:'explicit-native-combat-state',state:'active',targetId:456,marker:'native-active-confirmed'}),true);
- assert.equal(owner.readNativeProjection().combat.state,'active');
+ // A real native page observation supersedes injected/old evidence.
+ const doc=f.ctx.document,control={innerText:'MUG',isConnected:true,disabled:false,getAttribute:()=>null,closest:()=>null,getClientRects:()=>[{}],getBoundingClientRect:()=>({left:0,right:100,top:0,bottom:30,width:100,height:30}),contains:()=>false};
+ const root={isConnected:true,contains:n=>n===control,querySelectorAll:selector=>selector.startsWith('button')?[control]:[]};control.parentElement=root;
+ doc.querySelectorAll=()=>[root];doc.documentElement={clientWidth:800,clientHeight:600};doc.elementFromPoint=()=>control;
+ f.ctx.location.href='https://www.torn.com/page.php?sid=attack&user2ID=456';f.events.get('hashchange')();
+ f.advance(1);assert.equal(owner.readNativeProjection().combat.state,'active');assert.equal(owner.readNativeProjection().combat.at,f.now());
  assert.equal(owner.diagnosticSnapshot().native.combat,'active');
- f.advance(5000);assert.equal(owner.readNativeProjection().combat,undefined);
+ f.advance(5000);doc.hasFocus=()=>false;assert.equal(owner.readNativeProjection().combat,undefined);
  assert.equal(owner.diagnosticSnapshot().native.combat,'unknown');
  assert.equal(f.requests(),0);assert.equal(f.mounts(),0);
  f.api.transition();await f.api.transport().whenSettled();
