@@ -29,7 +29,19 @@ const fsCommandHost=make('div',null,barHost,'fs-command-strip');
 fsCommandHost.setAttribute('role','group');fsCommandHost.setAttribute('aria-label','Tactical command strip');
 fsCommandHost.append(fsChainCell);
 const fsAttackCommandHost=make('div',null,fsCommandHost,'fs-command-actions');
+// Keep a compact, non-actionable setup row visible while the admitted runtime is unavailable.
+const fsAttackCommandFallback=make('div',null,fsAttackCommandHost,'fs-aa-group fs-command-fallback');
+fsAttackCommandFallback.hidden=true;
+const fsAttackFallbackNext=button('Attack Next',fsAttackCommandFallback,()=>{},'fs-aa-next');
+const fsAttackFallbackSave=button('Save Chain',fsAttackCommandFallback,()=>{},'fs-aa-save');
+for(const b of [fsAttackFallbackNext,fsAttackFallbackSave]){b.disabled=true;b.title='Attack Assistant is not ready. Open Settings to check access and preferences.';}
+const fsAttackFallbackSettings=button('Settings',fsAttackCommandFallback,()=>{if(fsAttackCommandFallbackAllowed())fsAttackOpenCombatSettings();});
+fsAttackFallbackSettings.title='Open Attack Assistant settings';
+function fsAttackCommandFallbackAllowed(){
+ return !barResuming&&statusBarAllowed()&&barEnabled()&&['personal','status_bar','war'].every(k=>verified?.permissions?.includes(k))&&(fsAttackGrantMatches(verified?.attackAssistantPilot,verified?.id)||verified?.attackAssistantPilotHint===1);
+}
 function fsSyncStatusShortcuts(){
+ fsAttackCommandFallback.hidden=!fsAttackCommandFallbackAllowed();
  if(barResuming)return;
  const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),event=allowed&&!war?fsChristmasDisplayMode():null,other=allowed&&!war?fsOtherActiveEvent():null,training=allowed&&!war&&event!=='event'&&!other&&['training','peace','recovery'].includes(verified?.war?.phase);
  fsCombatControls.hidden=!allowed;

@@ -46,6 +46,16 @@ await status.evaluate(n=>{n.classList.remove('fs-active-war');n.querySelector('.
  await next.click();assert.deepEqual(await p.evaluate(()=>window.__commandPreview.intents.at(-1)),{kind:'open',source:'next',actorId:123,targetId:999,mode:'mug'});
  await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render({...x.mug,view:{state:'checking',canOpen:false,targetId:null},presentation:{...x.mug.presentation,canOpen:false,ff:null,count:0}});});assert(await next.isVisible());assert(await next.isDisabled());
  await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render(null);});assert.equal(await status.locator('.fs-aa-bar').isVisible(),false);assert.equal(await status.locator('.fs-command-strip').isVisible(),false);
+ // Cold start on Training: no war chain or visible attack model to keep the row open.
+ await p.evaluate(()=>{const x=window.__commandPreview,f=document.createElement('div');f.className='fs-aa-group fs-command-fallback';for(const label of ['Attack Next','Save Chain','Settings']){const b=document.createElement('button');b.textContent=label;b.disabled=label!=='Settings';f.append(b);}x.slot.parentElement.prepend(f);x.fallback=f;});
+ assert(await status.locator('.fs-command-fallback').isVisible());assert(await status.locator('.fs-command-fallback button').first().isDisabled());
+ assert((await p.evaluate(()=>window.__commandPreview.read())).valid);
+ await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render(x.mug);});
+ assert(await next.isVisible());assert.equal(await status.locator('.fs-command-fallback').isVisible(),false);
+ await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render(null);});
+ assert(await status.locator('.fs-command-fallback').isVisible());
+ await p.evaluate(()=>window.__commandPreview.fallback.remove());
+
  await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.destroy();x.slot.remove();delete window.__commandPreview;});
 }
 await status.screenshot({path:out+'/normal-'+width+'.png'});await status.evaluate(n=>{n.setAttribute('data-ct-festive','');n.setAttribute('data-ct-snow','');});assert.notEqual(await status.locator('.sx-bar').evaluate(n=>getComputedStyle(n).backgroundImage),'none');await status.screenshot({path:out+'/festive-'+width+'.png'});await status.evaluate(n=>n.hidden=true);assert.equal(await status.isVisible(),false);await p.close();}}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})

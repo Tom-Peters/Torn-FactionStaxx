@@ -36,6 +36,7 @@
   });
  }
  function fsPaintStatusResume(now){
+  if(typeof fsAttackCommandFallback!=='undefined')fsAttackCommandFallback.hidden=true;
   const resume=readSession(resumeCache),old=readSession(sessionCache);
   if(!resume||resume.id!==identity?.id||resume.bar!==true||old?.id!==resume.id||old.expires<=now||!identityKeyProof||identityKeyProof!==resume.proof||!consentFor(resume.id)){hideBar();return;}
   const mode=fsStatusLayoutMode(resume,now),phase=resume.phase||'unknown',war=['preparing','stacking','war'].includes(mode),layout=fsStatusLayout;
