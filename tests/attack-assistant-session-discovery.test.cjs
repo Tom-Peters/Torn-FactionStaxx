@@ -10,7 +10,7 @@ function fixture({hint=1}={}){
  const messages=[],requests=[];let mounts=0;
  const ctx={panel:{hidden:false},identityBox:{hidden:false,dataset:{fsSettingsCategory:'combat'}},identityWarning:false,recognizing:false,validId:n=>Number.isSafeInteger(n)&&n>0,fsCombatSettings:{},Date,verified:owner,
   fsAttackReadAccountAuthority:()=>({...state,verified:ctx.verified}),accessSignature:a=>JSON.stringify([a?.id,[...(a?.groups||[])].sort(),[...(a?.permissions||[])].sort(),a?.competitionsEnabled===true]),
-  make:(_,text)=>{const status={textContent:text,removed:false,setAttribute(){},remove(){this.removed=true;}};messages.push(status);return status;},
+  make:(_,text)=>{const status={textContent:text,removed:false,setAttribute(){},addEventListener(name,fn){this[name]=fn;},remove(){this.removed=true;}};messages.push(status);return status;},
   v3Request:(route,method,token,body,guard)=>new Promise((resolve,reject)=>requests.push({route,method,token,body,guard,resolve,reject})),
   fsAttackTransportOwner:()=>null,fsAttackDropWarPolicySettings(){},onMount:()=>mounts++};
  const api=vm.runInNewContext('var fsAttackCombatView='+source+'\nfsAttackSyncCombatSettings=()=>onMount();\n({refresh:fsAttackRefreshDiscovery,clear:fsAttackClearDiscovery,advertised:fsAttackAdvertisedSettings,admitted:fsAttackAdmittedSettings})',ctx);
@@ -30,7 +30,7 @@ test('no extra ordinary, disabled or malformed hint requests',()=>{
 });
 test('denied, wrong actor and changed permissions stay closed and only manual reopen retries',async()=>{
  for(const patch of [{attackAssistantPilot:undefined},{attackAssistantPilot:grant(456)},{id:456},{permissions:['personal','status_bar']}]){
-  const x=fixture();x.api.refresh();x.requests[0].resolve(x.response(patch));await settle();assert.equal(x.api.advertised(),null);assert.equal(x.mounts(),0);assert.match(x.messages[0].textContent,/Reopen/);x.api.refresh();assert.equal(x.requests.length,1);x.api.clear();x.api.refresh();assert.equal(x.requests.length,2);
+  const x=fixture();x.api.refresh();x.requests[0].resolve(x.response(patch));await settle();assert.equal(x.api.advertised(),null);assert.equal(x.mounts(),0);assert.match(x.messages[0].textContent,/reopen/i);x.api.refresh();assert.equal(x.requests.length,1);x.api.clear();x.api.refresh();assert.equal(x.requests.length,2);
  }
 });
 test('late response rejected across account, session, permission, page, visibility and consent transitions',async()=>{
@@ -78,4 +78,12 @@ test('member hint resolves to own member advertisement but does not grant consen
  let audience='member';
  const check=new Function('fsAttackReceiptPrivacyScope','fsAttackAdmittedSettings','fsAttackReadAccountAuthority','activityConsentFor',body.slice(start,end)+'\nreturn fsAttackReceiptConsentScope;')(()=>privacy,()=>admitted,()=>({verified:{attackAssistantPilot:{audience}}}),()=>true);
  assert.equal(check(),null);audience='developer';assert.equal(check().available,true);
+});
+
+test('manual combat access check repairs missing advertisement without background reads',async()=>{
+ const x=fixture();delete x.ctx.verified.attackAssistantPilotHint;x.api.refresh();assert.equal(x.requests.length,0);
+ const retry=x.messages.find(m=>m.textContent==='Check Attack Assistant access');assert.ok(retry);
+ retry.click({isTrusted:false});assert.equal(x.requests.length,0);
+ retry.click({isTrusted:true});retry.click({isTrusted:true});assert.equal(x.requests.length,1);
+ x.requests[0].resolve(x.response());await settle();assert.equal(x.api.advertised().actorId,123);assert.equal(x.api.admitted(),null);assert.equal(retry.removed,true);
 });

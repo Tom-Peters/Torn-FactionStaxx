@@ -16,24 +16,26 @@ function renderLeadership(parent,data,auth,fresh){
  const nav=fsSubnav(parent,'Leadership sections','sx-tabs fs-admin-nav'),body=make('div',null,parent,'fs-workspace-surface fs-admin-body');
  const select=(host,label,options,value)=>{const l=make('label',label,host,'sx-field'),el=make('select',null,l);for(const [v,t] of options){const o=make('option',t,el);o.value=v}el.value=value;return el};
  const field=(host,label,type,value)=>{const l=make('label',label,host,'sx-field'),el=make('input',null,l);el.type=type;el.value=String(value??'');return el};
- const phaseOpts=[['unknown','Automatic'],...phases.map(p=>[p,phaseName(p)])];
+ const policyName=p=>p==='training'?'Peacetime (legacy gym objectives)':p==='recovery'?'Peacetime (recovery objectives)':phaseName(p);
+ const schedulePhases=['peace','preparation','war'];
+ const phaseOpts=[['unknown','Automatic'],...schedulePhases.map(p=>[p,phaseName(p)])];
  function drawSchedule(){
   const scheduled=make('section',null,body,'fs-admin-block');make('h3','Scheduled phases',scheduled);
   const inputs=make('div',null,scheduled,'fs-admin-fields');
   const day=field(inputs,'TCT date','date',new Date().toISOString().slice(0,10));day.min=day.value;day.max=new Date(Date.now()+90*86400000).toISOString().slice(0,10);
-  const phase=select(inputs,'Phase',phaseOpts,'training');
+  const phase=select(inputs,'Phase',phaseOpts,'peace');
   button('Save scheduled day',scheduled,()=>{const at=Date.parse(day.value+'T00:00:00Z');if(Number.isFinite(at))void save({type:'phase',phase:phase.value,day:at})},'sx-primary');
   const scheduledRows=make('div',null,scheduled,'fs-admin-schedule');if(!(data.schedule||[]).length)make('p','No dated overrides scheduled.',scheduledRows,'sx-caption');
   for(const row of data.schedule||[]){const r=make('div',null,scheduledRows,'fs-admin-phase-row');make('span',tctDate(row.day),r);const value=make('strong',row.phase==='unknown'?'Automatic':phaseName(row.phase),r);value.style.color=phaseColor(row.phase);}
   const weekly=make('section',null,body,'fs-admin-block');make('h3','Recurring weekly plan',weekly);make('p','Dated overrides and verified ranked wars take precedence. Weekly changes apply tomorrow.',weekly,'sx-caption');const weekFields=make('div',null,weekly,'fs-admin-fields fs-admin-week');
   const names=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  const fields=names.map((n,i)=>select(weekFields,n,[['','Automatic'],...phases.filter(p=>p!=='war').map(p=>[p,phaseName(p)])],data.weekly?.[i]||''));
+  const fields=names.map((n,i)=>select(weekFields,n,[['','Automatic'],...schedulePhases.filter(p=>p!=='war').map(p=>[p,phaseName(p)]),...(['training','recovery'].includes(data.weekly?.[i])?[[data.weekly[i],policyName(data.weekly[i])]]:[])],data.weekly?.[i]||''));
   button('Save weekly schedule',weekly,()=>void save({type:'weekly_phases',plan:fields.map(f=>f.value||null)}),'sx-primary');
  }
  function drawTargets(){
   make('h3','Objectives',body);fsReadableNotes(body,'Target rules',['Individual overrides take precedence.','Role targets apply only when enabled.','Changes start tomorrow.']);
   button(data.roleObjectivesEnabled?'Disable role objectives':'Enable role objectives',body,()=>void save({type:'role_settings',enabled:!data.roleObjectivesEnabled}),'sx-primary');
-  const choose=select(body,'Target scope',[['default','Faction default'],...phases.map(p=>['phase:'+p,'Phase: '+phaseName(p)]),...roles.flatMap(r=>phases.map(p=>['role:'+r+':'+p,roleName(r)+' \u00b7 '+phaseName(p)])),...members.map(m=>['member:'+m.id,m.name])],'default');
+  const choose=select(body,'Target scope',[['default','Faction default'],...phases.map(p=>['phase:'+p,'Phase: '+policyName(p)]),...roles.flatMap(r=>phases.map(p=>['role:'+r+':'+p,roleName(r)+' \u00b7 '+policyName(p)])),...members.map(m=>['member:'+m.id,m.name])],'default');
   const editor=make('div',null,body,'fs-admin-block');
   function edit(){
    editor.replaceChildren();make('h4','Target values',editor);const targetFields=make('div',null,editor,'fs-admin-fields');const [scope,a,b]=choose.value.split(':');
@@ -90,7 +92,7 @@ function renderLeadership(parent,data,auth,fresh){
  }
  async function drawRoutines(){
  const host=make('div',null,body);make('h3','Daily phase routines',host);make('p','Set faction-wide or member-specific instructions for each phase.',host,'sx-caption');
- const who=select(host,'Member',[['0','Entire faction'],...members.map(m=>[String(m.id),m.name])],'0'),phase=select(host,'Phase',phases.map(p=>[p,phaseName(p)]),'training');
+ const who=select(host,'Member',[['0','Entire faction'],...members.map(m=>[String(m.id),m.name])],'0'),phase=select(host,'Phase',phases.map(p=>[p,policyName(p)]),'peace');
  const input=make('textarea',null,host);input.rows=5;input.maxLength=1500;input.style.cssText='width:100%;background:#24232b;color:inherit';
  let rows=[];const draw=()=>{input.value=rows.find(r=>r.player===Number(who.value)&&r.phase===phase.value)?.instructions||''};who.onchange=draw;phase.onchange=draw;
  button('Save routine',host,()=>void save({type:'routine',id:Number(who.value),phase:phase.value,instructions:input.value}),'sx-primary');

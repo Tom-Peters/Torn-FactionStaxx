@@ -1,5 +1,5 @@
-const phaseName=p=>({event:'Event Time',training:'Training',peace:'Peacetime',preparation:'War preparation',war:'Ranked war',recovery:'Recovery',unknown:'Unknown'})[p]||'Unknown';
-const phaseColor=p=>({event:'#a7f3d0',training:'#4ade80',peace:'#38bdf8',preparation:'#60a5fa',stacking:'#fbbf24',war:'#f87171',recovery:'#a78bfa',unknown:'#94a3b8'})[p]||'#94a3b8';
+const phaseName=p=>({event:'Seasonal',training:'Peacetime',peace:'Peacetime',preparation:'Stacking',stacking:'Stacking',war:'War',recovery:'Peacetime',unknown:'Unknown'})[p]||'Unknown';
+const phaseColor=p=>({event:'#a7f3d0',training:'#4ade80',peace:'#4ade80',preparation:'#fbbf24',stacking:'#fbbf24',war:'#f87171',recovery:'#4ade80',unknown:'#94a3b8'})[p]||'#94a3b8';
 function phaseCountdown(next,now=Date.now()){
  if(!next||!Number.isFinite(next.at)||next.at<=now)return '';
  const minutes=Math.ceil((next.at-now)/60000),days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60),mins=minutes%60;
@@ -14,6 +14,7 @@ function countdownText(at,now=Date.now()){
 
 // Display modes are separate from the faction schedule and tactical advice.
 function fsHeaderOperatingMode(mode){
- if(['preparing','stacking','war'].includes(mode))return 'War';
+ if(['preparing','stacking'].includes(mode))return 'Stacking';
+ if(mode==='war')return 'War';
  return mode==='normal'?'Peacetime':'Checking status';
 }

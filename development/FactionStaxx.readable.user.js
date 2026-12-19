@@ -8165,7 +8165,7 @@ async function pollWarAdvice(force=false){
 function paintWarBar(mode,now){
  const w=verified.war,stack=warStackSummary(freshWarResources(now),now);
  const advice=mode==='war'?fsSharedWarDecision(currentWarAdvice(now),fsWarEnergy(now),now):null;
- barText.textContent=fsHeaderOperatingMode(mode)+' | '+(mode==='preparing'?'Preparing':mode==='stacking'?'Stacking':adviceLabel(advice.order));barText.style.color=advice?adviceColor(advice.order):phaseColor(mode==='preparing'?'preparation':mode);
+ barText.textContent=fsHeaderOperatingMode(mode)+(mode==='war'?' | '+adviceLabel(advice.order):'');barText.style.color=advice?adviceColor(advice.order):phaseColor(mode==='preparing'?'preparation':mode);
  barPlan.textContent=mode==='war'?'Ranked war #'+w.warId:'Starts in '+warTime(w.startAt,now);barPlan.style.color=barText.style.color;
  barTrainCell.hidden=true;barData.classList.remove('fs-no-objectives','fs-has-trains');barData.classList.add('fs-war-bar');barHost.classList.toggle('fs-active-war',mode==='war');fsWarDetails.hidden=mode!=='war';
  const cachedDrug=mode==='war'&&stack.drug==='Unknown'&&verified.permissions.includes('personal')?fsNavFresh(fsNavForVerified()?.drug,now,180000):null;
@@ -8383,13 +8383,13 @@ function paintStatusBar(){
  if(memberPref('alerts')&&!['war','preparation'].includes(phase)){const alert=memberAlertText(barObjectives,data,now);if(alert)barHint.textContent=alert;}
  if(eventMode==='event'){
   const context=fsSeasonalContext(now),p=fsChristmasStatusProgress(now);
-  // Seasonal events are activities within the current operating mode.
+  barText.textContent='Seasonal';barText.style.color=phaseColor('event');
   barPlan.textContent='Christmas Town | '+fsChristmasIndividualTiming(context);barPlan.style.color='#fbbf24';
   setWarBarCell('objectives','Christmas rewards',p.done+'/8');
   barValues.objectives.style.color=p.complete?'#4ade80':'#fbbf24';barData.classList.remove('fs-no-objectives');
   barHint.textContent=(p.complete?'Daily rewards recorded | ':'Next: ')+p.next;
  }else if(otherEvent){
-  // Seasonal events are activities within the current operating mode.
+  barText.textContent='Seasonal';barText.style.color=phaseColor('event');
   barPlan.textContent=otherEvent.name+' | '+fsPersonalEventTiming(otherEvent,now);barPlan.style.color='#fbbf24';
   setWarBarCell('objectives','Daily objectives','Paused');barValues.objectives.style.color='#a7f3d0';barData.classList.remove('fs-no-objectives');barHint.textContent='Normal training targets paused. Check your event details in Torn.';
  }else if(eventMode==='preview'){
@@ -8467,8 +8467,8 @@ function open(v){
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();fsUiBack()}});
 // END MODULAR SHELL PANEL VISIBILITY
 // BEGIN MODULAR SHELL PHASE DISPLAY
-const phaseName=p=>({event:'Event Time',training:'Training',peace:'Peacetime',preparation:'War preparation',war:'Ranked war',recovery:'Recovery',unknown:'Unknown'})[p]||'Unknown';
-const phaseColor=p=>({event:'#a7f3d0',training:'#4ade80',peace:'#38bdf8',preparation:'#60a5fa',stacking:'#fbbf24',war:'#f87171',recovery:'#a78bfa',unknown:'#94a3b8'})[p]||'#94a3b8';
+const phaseName=p=>({event:'Seasonal',training:'Peacetime',peace:'Peacetime',preparation:'Stacking',stacking:'Stacking',war:'War',recovery:'Peacetime',unknown:'Unknown'})[p]||'Unknown';
+const phaseColor=p=>({event:'#a7f3d0',training:'#4ade80',peace:'#4ade80',preparation:'#fbbf24',stacking:'#fbbf24',war:'#f87171',recovery:'#4ade80',unknown:'#94a3b8'})[p]||'#94a3b8';
 function phaseCountdown(next,now=Date.now()){
  if(!next||!Number.isFinite(next.at)||next.at<=now)return '';
  const minutes=Math.ceil((next.at-now)/60000),days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60),mins=minutes%60;
@@ -8483,7 +8483,8 @@ function countdownText(at,now=Date.now()){
 
 // Display modes are separate from the faction schedule and tactical advice.
 function fsHeaderOperatingMode(mode){
- if(['preparing','stacking','war'].includes(mode))return 'War';
+ if(['preparing','stacking'].includes(mode))return 'Stacking';
+ if(mode==='war')return 'War';
  return mode==='normal'?'Peacetime':'Checking status';
 }
 // END MODULAR SHELL PHASE DISPLAY
@@ -9033,11 +9034,11 @@ function fsAttackAdvertisedSettings(){
  return s&&fsAttackGrantMatches(s.verified.attackAssistantPilot,id)?{actorId:id,auth:s.session.token,connectionEpoch:s.connectionEpoch}:null;
 }
 function fsAttackClearDiscovery(){
- const previous=fsAttackDiscovery;fsAttackDiscovery=null;previous?.status?.remove();
+ const previous=fsAttackDiscovery;fsAttackDiscovery=null;previous?.status?.remove();previous?.retry?.remove();
 }
 function fsAttackDiscoveryScope(){
  const s=fsAttackSettingsAuthority();
- if(!s||s.foreground!==true||typeof s.pageToken!=='string'||!s.pageToken||s.verified.attackAssistantPilotHint!==1||s.verified.attackAssistantPilot!==undefined||!Number.isSafeInteger(s.connectionEpoch)||s.connectionEpoch<0)return null;
+ if(!s||s.foreground!==true||typeof s.pageToken!=='string'||!s.pageToken||fsAttackGrantMatches(s.verified.attackAssistantPilot,s.identity.id)||!Number.isSafeInteger(s.connectionEpoch)||s.connectionEpoch<0)return null;
  return {actorId:s.identity.id,auth:s.session.token,epoch:s.connectionEpoch,expires:s.session.expires,pageToken:s.pageToken,session:s.session,verified:s.verified,signature:accessSignature(s.verified)};
 }
 function fsAttackSameDiscovery(a,b){
@@ -9048,13 +9049,15 @@ function fsAttackRefreshDiscovery(){
  if(!s){fsAttackClearDiscovery();return;}
  if(fsAttackSameDiscovery(fsAttackDiscovery?.scope,s))return;
  fsAttackClearDiscovery();
- const status=make('p','Checking Attack Assistant availability...',fsCombatSettings,'sx-caption');status.setAttribute('role','status');
- const record={scope:s,status};fsAttackDiscovery=record;
+ const status=make('p','Attack Assistant settings: check access to continue.',fsCombatSettings,'sx-caption');status.setAttribute('role','status');
+ const retry=make('button','Check Attack Assistant access',fsCombatSettings,'sx-primary');retry.type='button';
+ const record={scope:s,status,retry,pending:false,lastCheck:0};fsAttackDiscovery=record;
  const current=()=>fsAttackDiscovery===record&&fsAttackSameDiscovery(s,fsAttackDiscoveryScope());
- const unavailable=()=>{if(current())status.textContent='Attack Assistant access could not be verified. Reopen Combat & FFScouter to retry.';};
- void (async()=>{
+ const unavailable=()=>{if(current())status.textContent='Attack Assistant access could not be verified. Check account or retry here; reopen Combat & FFScouter if needed.';};
+ const check=async()=>{
+  if(!current()||record.pending||record.lastCheck&&Date.now()-record.lastCheck<5000)return;
+  record.pending=true;record.lastCheck=Date.now();retry.disabled=true;status.textContent='Checking Attack Assistant availability...';
   try{
-   if(!current())return;
    const me=await v3Request('me','GET',s.auth,null,current);
    if(!current())return;
    if(me?.id!==s.actorId||accessSignature(me)!==s.signature||!fsAttackGrantMatches(me.attackAssistantPilot,s.actorId)){unavailable();return;}
@@ -9063,7 +9066,11 @@ function fsAttackRefreshDiscovery(){
    verified={...s.verified,attackAssistantPilot:me.attackAssistantPilot};
    fsAttackClearDiscovery();fsAttackSyncCombatSettings();
   }catch{unavailable();}
- })();
+  finally{record.pending=false;if(current())retry.disabled=false;}
+ };
+ retry.addEventListener('click',event=>{if(event.isTrusted===true)void check();});
+ // Automatic discovery remains limited to the existing exact session hint.
+ if(s.verified.attackAssistantPilotHint===1&&s.verified.attackAssistantPilot===undefined)void check();
 }
 function fsAttackAdmittedSettings(){
  try{
@@ -9080,7 +9087,7 @@ async function fsAttackVerifyPilotAccess(){
  const a=fsAttackAdvertisedSettings(),c=fsAttackAccountSnapshot();
  if(!a||!c.available||c.actorId!==a.actorId||!c.featureConsent||!c.attackDeveloperOptIn)return false;
  const current=()=>{const b=fsAttackAdvertisedSettings(),s=fsAttackAccountSnapshot();return !!b&&b.actorId===a.actorId&&b.auth===a.auth&&b.connectionEpoch===a.connectionEpoch&&s.available&&s.actorId===a.actorId&&s.featureConsent&&s.attackDeveloperOptIn&&s.consentEpoch===c.consentEpoch;};
- try{if(!current())return false;await v3Request('me','GET',a.auth,null,current);return current()&&fsAttackTransportOwner()?.approvedPlayer()===a.actorId;}catch{return false;}
+ try{if(!current())return false;const owner=fsAttackTransportOwner();if(owner&&await owner.whenSettled()!==true)return false;if(!current())return false;await v3Request('me','GET',a.auth,null,current);return current()&&fsAttackTransportOwner()?.approvedPlayer()===a.actorId;}catch{return false;}
 }
 function fsAttackSettingsDiagnostics(){
  const a=fsAttackAdmittedSettings(),d=fsAttackRuntimeOwner()?.diagnosticSnapshot(),b=fsAttackAdmittedSettings();
@@ -15738,7 +15745,7 @@ function fsUiLanding(prior){
  return {key:fsUiAllowed('@war')&&!(fsUiDashboardChoice?.context===context&&fsUiDashboardChoice.key==='@home')?'@war':'@home'};
 }
 function fsUiPhaseLabel(w=verified?.war){
- const mode=warMode(w);return mode==='preparing'?'War preparation':mode==='stacking'?'War stacking':mode==='war'?'Ranked war':(fsChristmasDisplayMode(Date.now(),w)==='event'||fsOtherActiveEvent(Date.now(),w))?'Event Time':phaseName(w?.phase);
+ const mode=warMode(w);return ['preparing','stacking'].includes(mode)?'Stacking':mode==='war'?'War':(fsChristmasDisplayMode(Date.now(),w)==='event'||fsOtherActiveEvent(Date.now(),w))?'Seasonal':phaseName(w?.phase);
 }
 function fsUiCloseOverlay(restoreFocus=true){if(!fsUiOverlay)return false;const target=fsUiOverlayReturn;fsUiOverlay.remove();fsUiOverlay=null;fsUiOverlayReturn=null;if(restoreFocus&&target?.isConnected&&!panel.hidden)target.focus?.({preventScroll:true});return true;}
 function fsUiReset(){fsUiActionCache.clear();fsUiActionPending.clear();fsUiRoute=null;fsUiStack=[];fsUiRecent=[];fsUiIndex.clear();fsUiIndexScans.clear();fsUiOwner=null;fsUiPhaseSeen=null;fsUiSerial++;fsUiCloseOverlay(false);}
@@ -21977,24 +21984,26 @@ function renderLeadership(parent,data,auth,fresh){
  const nav=fsSubnav(parent,'Leadership sections','sx-tabs fs-admin-nav'),body=make('div',null,parent,'fs-workspace-surface fs-admin-body');
  const select=(host,label,options,value)=>{const l=make('label',label,host,'sx-field'),el=make('select',null,l);for(const [v,t] of options){const o=make('option',t,el);o.value=v}el.value=value;return el};
  const field=(host,label,type,value)=>{const l=make('label',label,host,'sx-field'),el=make('input',null,l);el.type=type;el.value=String(value??'');return el};
- const phaseOpts=[['unknown','Automatic'],...phases.map(p=>[p,phaseName(p)])];
+ const policyName=p=>p==='training'?'Peacetime (legacy gym objectives)':p==='recovery'?'Peacetime (recovery objectives)':phaseName(p);
+ const schedulePhases=['peace','preparation','war'];
+ const phaseOpts=[['unknown','Automatic'],...schedulePhases.map(p=>[p,phaseName(p)])];
  function drawSchedule(){
   const scheduled=make('section',null,body,'fs-admin-block');make('h3','Scheduled phases',scheduled);
   const inputs=make('div',null,scheduled,'fs-admin-fields');
   const day=field(inputs,'TCT date','date',new Date().toISOString().slice(0,10));day.min=day.value;day.max=new Date(Date.now()+90*86400000).toISOString().slice(0,10);
-  const phase=select(inputs,'Phase',phaseOpts,'training');
+  const phase=select(inputs,'Phase',phaseOpts,'peace');
   button('Save scheduled day',scheduled,()=>{const at=Date.parse(day.value+'T00:00:00Z');if(Number.isFinite(at))void save({type:'phase',phase:phase.value,day:at})},'sx-primary');
   const scheduledRows=make('div',null,scheduled,'fs-admin-schedule');if(!(data.schedule||[]).length)make('p','No dated overrides scheduled.',scheduledRows,'sx-caption');
   for(const row of data.schedule||[]){const r=make('div',null,scheduledRows,'fs-admin-phase-row');make('span',tctDate(row.day),r);const value=make('strong',row.phase==='unknown'?'Automatic':phaseName(row.phase),r);value.style.color=phaseColor(row.phase);}
   const weekly=make('section',null,body,'fs-admin-block');make('h3','Recurring weekly plan',weekly);make('p','Dated overrides and verified ranked wars take precedence. Weekly changes apply tomorrow.',weekly,'sx-caption');const weekFields=make('div',null,weekly,'fs-admin-fields fs-admin-week');
   const names=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  const fields=names.map((n,i)=>select(weekFields,n,[['','Automatic'],...phases.filter(p=>p!=='war').map(p=>[p,phaseName(p)])],data.weekly?.[i]||''));
+  const fields=names.map((n,i)=>select(weekFields,n,[['','Automatic'],...schedulePhases.filter(p=>p!=='war').map(p=>[p,phaseName(p)]),...(['training','recovery'].includes(data.weekly?.[i])?[[data.weekly[i],policyName(data.weekly[i])]]:[])],data.weekly?.[i]||''));
   button('Save weekly schedule',weekly,()=>void save({type:'weekly_phases',plan:fields.map(f=>f.value||null)}),'sx-primary');
  }
  function drawTargets(){
   make('h3','Objectives',body);fsReadableNotes(body,'Target rules',['Individual overrides take precedence.','Role targets apply only when enabled.','Changes start tomorrow.']);
   button(data.roleObjectivesEnabled?'Disable role objectives':'Enable role objectives',body,()=>void save({type:'role_settings',enabled:!data.roleObjectivesEnabled}),'sx-primary');
-  const choose=select(body,'Target scope',[['default','Faction default'],...phases.map(p=>['phase:'+p,'Phase: '+phaseName(p)]),...roles.flatMap(r=>phases.map(p=>['role:'+r+':'+p,roleName(r)+' \u00b7 '+phaseName(p)])),...members.map(m=>['member:'+m.id,m.name])],'default');
+  const choose=select(body,'Target scope',[['default','Faction default'],...phases.map(p=>['phase:'+p,'Phase: '+policyName(p)]),...roles.flatMap(r=>phases.map(p=>['role:'+r+':'+p,roleName(r)+' \u00b7 '+policyName(p)])),...members.map(m=>['member:'+m.id,m.name])],'default');
   const editor=make('div',null,body,'fs-admin-block');
   function edit(){
    editor.replaceChildren();make('h4','Target values',editor);const targetFields=make('div',null,editor,'fs-admin-fields');const [scope,a,b]=choose.value.split(':');
@@ -22051,7 +22060,7 @@ function renderLeadership(parent,data,auth,fresh){
  }
  async function drawRoutines(){
  const host=make('div',null,body);make('h3','Daily phase routines',host);make('p','Set faction-wide or member-specific instructions for each phase.',host,'sx-caption');
- const who=select(host,'Member',[['0','Entire faction'],...members.map(m=>[String(m.id),m.name])],'0'),phase=select(host,'Phase',phases.map(p=>[p,phaseName(p)]),'training');
+ const who=select(host,'Member',[['0','Entire faction'],...members.map(m=>[String(m.id),m.name])],'0'),phase=select(host,'Phase',phases.map(p=>[p,policyName(p)]),'peace');
  const input=make('textarea',null,host);input.rows=5;input.maxLength=1500;input.style.cssText='width:100%;background:#24232b;color:inherit';
  let rows=[];const draw=()=>{input.value=rows.find(r=>r.player===Number(who.value)&&r.phase===phase.value)?.instructions||''};who.onchange=draw;phase.onchange=draw;
  button('Save routine',host,()=>void save({type:'routine',id:Number(who.value),phase:phase.value,instructions:input.value}),'sx-primary');
@@ -25919,13 +25928,13 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
    barTrainCell.hidden=true;barCompCell.hidden=true;barData.classList.remove('fs-no-objectives','fs-has-trains','fs-has-comp');
   }else if(war){
    barData.classList.add('fs-war-bar');barHost.classList.remove('fs-active-war');fsWarDetails.hidden=true;fsLiveWarStrip.hidden=true;fsChainCell.hidden=true;fsFinishCell.hidden=true;
-   barText.textContent=mode==='preparing'?'Preparing':'Stacking';barText.style.color=phaseColor(mode==='preparing'?'preparation':mode);
+   barText.textContent='Stacking';barText.style.color=phaseColor(mode==='preparing'?'preparation':mode);
    barPlan.textContent='Starts in '+warTime(resume.startAt,now);barPlan.style.color=barText.style.color;
    setWarBarCell('drug','Drug cooldown','Unknown',mode==='preparing');setWarBarCell('objectives','Energy remaining','Unknown',mode!=='stacking');setWarBarCell('reset','War starts',warTime(resume.startAt,now));
    barTrainCell.hidden=true;barCompCell.hidden=true;barData.classList.remove('fs-no-objectives','fs-has-trains','fs-has-comp');
    barHint.textContent='Checking faction server';
   }else{
-   restoreNormalBar();barText.textContent=resume.phase&&phase!=='unknown'?'Peacetime (checking)':'Checking status';barText.style.color=phaseColor(phase);barPlan.textContent='Checking faction server';barPlan.style.color='#94a3b8';
+   restoreNormalBar();barText.textContent=resume.phase&&phase!=='unknown'?phaseName(phase)+' (checking)':'Checking status';barText.style.color=phaseColor(phase);barPlan.textContent='Checking faction server';barPlan.style.color='#94a3b8';
    const objectives=layout?layout.objectives:!['training','peace'].includes(phase),trains=layout?layout.trains:resume.personal===true&&['training','peace'].includes(phase),comp=layout?.competition===true;
    setWarBarCell('drug','Drug cooldown','\u2014');setWarBarCell('objectives','Objectives','\u2014',!objectives);setWarBarCell('reset','Daily reset','',true);
    barTrainCell.hidden=!trains;barValues.trains.textContent='\u2014';barCompCell.hidden=!comp;barValues.competition.textContent='\u2014';barData.classList.toggle('fs-no-objectives',!objectives);barData.classList.toggle('fs-has-trains',trains);barData.classList.toggle('fs-has-comp',comp);
@@ -28231,7 +28240,7 @@ fsUiTypography.textContent+="\n#factionstaxx-status-host .fs-command-actions [hi
 
 fsUiTypography.textContent+="\n/* Compact combat telemetry; preserve measured 280px action basis. */\n#factionstaxx-status-host[data-compact-sticky=true]{position:sticky;top:var(--fs-native-header-offset,0px);z-index:2;background:#16151b}\n#factionstaxx-status-host .fs-command-strip>.fs-top-cell{flex:0 1 auto;order:0;min-height:30px!important;padding:3px 6px!important}\n#factionstaxx-status-host .fs-command-strip>.fs-command-drug{order:1}\n#factionstaxx-status-host .fs-command-strip>.fs-command-energy{order:2;cursor:default}\n#factionstaxx-status-host .fs-command-actions{order:3}\n#factionstaxx-status-host .fs-command-energy .fs-top-value[data-tone=good]{color:#86efac}\n#factionstaxx-status-host .fs-command-energy .fs-top-value[data-tone=danger]{color:#fca5a5}\n#factionstaxx-status-host .fs-command-energy .fs-top-value[data-tone=unknown]{color:#a1a1aa}\n#factionstaxx-status-host .fs-top-data:not(.fs-war-bar){grid-template-columns:repeat(auto-fit,minmax(0,1fr))}\n#factionstaxx-status-host .fs-top-data:not(:has(>.fs-top-cell:not([hidden]))){display:none!important}\n";
 
-fsUiTypography.textContent+="\n#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase=normal:event]) .fs-top-plan,#factionstaxx-status-host[data-header-display=minimal][data-layout-phase^=normal]:not([data-layout-phase=normal:event]) .fs-top-plan{display:none!important}\n#factionstaxx-status-host[data-header-display=minimal][data-layout-phase^=normal]:not([data-layout-phase=normal:event]):not([data-chain-warning=true]):not(:has(.fs-aa-bar:not([hidden]) .fs-aa-retal:not([hidden]))) :is(.fs-top-data,.fs-top-hint,.fs-combat-controls){display:none!important}\n#factionstaxx-status-host[data-chain-warning=true] .fs-command-strip{border-top-color:#fca5a5}\n";
+fsUiTypography.textContent+="\n#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase='normal:event']) .fs-top-plan,#factionstaxx-status-host[data-header-display=minimal][data-layout-phase^=normal]:not([data-layout-phase='normal:event']) .fs-top-plan{display:none!important}\n#factionstaxx-status-host[data-header-display=minimal][data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not([data-chain-warning=true]):not(:has(.fs-aa-bar:not([hidden]) .fs-aa-retal:not([hidden]))) :is(.fs-top-data,.fs-top-hint,.fs-combat-controls){display:none!important}\n#factionstaxx-status-host[data-chain-warning=true] .fs-command-strip{border-top-color:#fca5a5}\n";
 // END MODULAR STYLES WORKSPACE TYPOGRAPHY
 // BEGIN MODULAR STYLES WORKSPACE FEATURE POLISH
 fsUiTypography.textContent+="\n#factionstaxx-root[data-open=true] .sx-panel :is(.fs-scout-table,.fs-scout-heatmap){width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums}\n#factionstaxx-root[data-open=true] .sx-panel .fs-scout-table :is(th,td){padding:5px 9px;border-bottom:1px solid #3b3647;text-align:right}\n#factionstaxx-root[data-open=true] .sx-panel .fs-scout-table th:first-child{text-align:left}\n#factionstaxx-root[data-open=true] .sx-panel .fs-scout-table th button{text-align:left;text-decoration:underline;text-underline-offset:3px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ff-activity{min-width:0;margin-top:var(--fs-space-10)}\n#factionstaxx-root[data-open=true] .sx-panel .fs-ff-activity h4{margin:0 0 var(--fs-space-6)}\n#factionstaxx-root[data-open=true] .sx-panel .fs-scout-heatmap{min-width:830px;font-size:var(--fs-font-11)}\n#factionstaxx-root[data-open=true] .sx-panel .fs-scout-heatmap :is(td,th){min-width:29px;text-align:center;padding:2px;color:#ecf0f5;border-bottom:2px solid #1d1925}\n#factionstaxx-root[data-open=true] .sx-panel .fs-scout-heatmap th:first-child{text-align:left;padding-right:var(--fs-space-8);background:#1d1925;position:sticky;left:0;z-index:1}\n#factionstaxx-root[data-open=true] .sx-panel .fs-scout-heatmap td{background-color:#35313f}\n#factionstaxx-root[data-open=true] .sx-panel .fs-scout-heatmap tfoot{font-weight:700}\n#factionstaxx-root[data-open=true] .sx-panel .fs-scout-heat-band{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));height:15px}\n#factionstaxx-root[data-open=true] .sx-panel .fs-scout-heat-band [data-state=seen]{background:#36d5a2}\n#factionstaxx-root[data-open=true] .sx-panel .fs-scout-heat-band [data-state=missing]{background:repeating-linear-gradient(to bottom,#827591 0 1px,#262331 1px 3px)}\n#factionstaxx-root[data-open=true] .sx-panel .fs-scout-heatmap [data-state=pending]{background:repeating-linear-gradient(130deg,#655d70 0 1px,#262331 1px 3px)}\n#factionstaxx-root[data-open=true] .sx-panel .fs-opponent-scouting .fs-toolbar-actions a{align-self:center}\n";
