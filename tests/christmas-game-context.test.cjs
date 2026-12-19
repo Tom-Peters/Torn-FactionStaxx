@@ -26,7 +26,7 @@ test('game detection is limited to trusted focused confirmed event visits with a
 });
 test('opening CT tools takes a snapshot before overlay opens, and never enables a disabled helper',()=>{
  assert.match(src,/const initial=body\.hidden\?fsChristmasReadGameContext\(e\?\.isTrusted===true\):null/);
- assert.match(src,/\{overlay:true,initial\}/);
+ assert.match(src,/\{overlay:true,initial:context\}/);
  const ui=src.slice(src.indexOf('if(contextOptions?.overlay===true)'),src.indexOf("make('p','Automatic highlighting"));
  assert.match(ui,/if\(!enabled\(key\)\)/);
  assert.match(ui,/if\(!target\|\|target.hidden\)return/);

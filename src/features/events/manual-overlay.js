@@ -12,9 +12,9 @@ function fsCtOverlayLootSnapshot(raw,year,now){
  const rows=fsCtJournalFilter(raw,'today','',now).filter(row=>fsCtSeasonDay(fsCtDay(row.at),year,now)),s=fsCtSummary(rows);
  return {sessions:rows.length,minutes:s.minutes,gross:s.valued?s.value:null,net:s.netCount?s.net:null,valued:s.valued,costed:s.netCount};
 }
-function renderChristmasOverlayDailyControls(parent,host,body){
+function renderChristmasOverlayDailyControls(parent,host,body,fresh){
  const member=verified?.id,year=fsSeasonalContext().event.year,prefix='factionstaxx-christmas-sessions-v1:'+member+':'+year;
- const current=()=>host.isConnected&&!body.hidden&&parent.open&&fsChristmasOverlayCurrent()&&verified?.id===member&&fsSeasonalContext().event.year===year&&fsChristmasDisplayMode()==='event';
+ const current=()=>fresh()&&host.isConnected&&!body.hidden&&parent.open&&fsChristmasOverlayCurrent()&&verified?.id===member&&fsSeasonalContext().event.year===year&&fsChristmasDisplayMode()==='event';
  const read=(suffix,fallback)=>fsSeasonalReadPrefixedJson(prefix,suffix,fallback);
  const controls=make('div',null,parent);controls.style.cssText='display:grid;gap:4px;padding:4px 0';
  make('small','Mark only rewards already collected in Torn.',controls,'sx-caption');
@@ -62,63 +62,89 @@ function syncChristmasManualOverlay(){
  if(fsChristmasOverlay?.isConnected)return;
  closeChristmasManualOverlay();
  const host=make('aside',null,root);fsChristmasOverlay=host;host.dataset.ctOverlayScope=scope;
- host.id='fs-christmas-manual-overlay';host.style.cssText='position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));width:min(390px,calc(100vw - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right))));pointer-events:none;z-index:4';
- const body=make('section',null,host,'sx-card');fsChristmasOverlayPanel=body;body.hidden=true;body.setAttribute('aria-label','Christmas Town manual tools');body.id='fs-ct-overlay-body';body.style.cssText='pointer-events:auto;max-height:min(42vh,320px);max-height:min(42dvh,320px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;min-width:0;border:1px solid #477e70;border-radius:14px;background:var(--sx-card,#19191f);margin-bottom:4px;padding:8px;box-shadow:0 4px 20px #000a';
+ const pref=fsViewState('christmas-overlay',()=>({scope,side:'left'}));
+ if(pref.scope!==scope){pref.scope=scope;pref.side='left';}
+ host.id='fs-christmas-manual-overlay';host.style.cssText='position:fixed;bottom:max(8px,env(safe-area-inset-bottom));width:min(360px,calc(100vw - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right))));pointer-events:none;z-index:4;display:flex;flex-direction:column;gap:4px';
+ const body=make('section',null,host,'sx-card');fsChristmasOverlayPanel=body;body.hidden=true;body.setAttribute('aria-label','Christmas Town manual tools');body.id='fs-ct-overlay-body';body.style.cssText='display:none;flex-direction:column;gap:4px;pointer-events:auto;max-height:min(50vh,360px);max-height:min(50dvh,360px);overflow:hidden;box-sizing:border-box;width:100%;min-width:0;border:1px solid #477e70;border-radius:12px;background:var(--sx-card,#19191f);padding:6px;box-shadow:0 4px 20px #000a';
+ function dock(){
+  const right=pref.side==='right';
+  host.style.left=right?'auto':'max(8px,env(safe-area-inset-left))';host.style.right=right?'max(8px,env(safe-area-inset-right))':'auto';
+  host.style.alignItems=right?'flex-end':'flex-start';
+ }
+ dock();
+ function close(){
+  fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;
+  body.hidden=true;body.style.display='none';body.replaceChildren();toggle.setAttribute('aria-expanded','false');fsChristmasPaintOverlayStatus();toggle.focus({preventScroll:true});
+ }
  const toggle=button('CT tools',host,e=>{
   if(!fsChristmasOverlayCurrent()){closeChristmasManualOverlay();return;}
+  if(!body.hidden){close();return;}
   const initial=body.hidden?fsChristmasReadGameContext(e?.isTrusted===true):null;
-  fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden));toggle.textContent=body.hidden?'CT tools':'Close CT tools';
-  if(!body.hidden){
-   body.replaceChildren();
-   const heading=make('div',null,body,'sx-row');heading.style.cssText='display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px';
-   const title=make('div',null,heading);title.style.cssText='flex:1;min-width:0';make('strong','Christmas Town',title);make('div','Companion preview',title,'sx-caption');
-   let expanded=false;
-   body.style.maxHeight='min(42vh,320px)';if(CSS.supports('max-height','min(42dvh,320px)'))body.style.maxHeight='min(42dvh,320px)';
-   const size=button('Expand',heading,()=>{
-    if(!fsChristmasOverlayCurrent()||body.hidden)return;
-    fsChristmasRadarClear?.();fsChristmasToolsClear?.();expanded=!expanded;
-    const fallback=expanded?'min(58vh,480px)':'min(42vh,320px)',dynamic=expanded?'min(58dvh,480px)':'min(42dvh,320px)';
-    body.style.maxHeight=CSS.supports('max-height',dynamic)?dynamic:fallback;
-    size.textContent=expanded?'Compact':'Expand';size.setAttribute('aria-pressed',String(expanded));
-   });size.style.cssText='min-height:44px;padding:4px 8px';size.setAttribute('aria-pressed','false');
-   fsTouchButton('Close',heading,()=>{
-    fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;
-    body.hidden=true;toggle.setAttribute('aria-expanded','false');fsChristmasPaintOverlayStatus();toggle.focus({preventScroll:true});
-   });
-   const daily=make('details',null,body,'sx-card');daily.dataset.ctOverlayDaily='1';daily.style.cssText='padding:6px;margin:4px 0';
-   const status=make('summary',null,daily);status.dataset.ctOverlayProgress='1';status.style.cssText='font-weight:600;min-height:44px;align-content:center';
-   const progress=make('progress',null,daily);progress.max=8;progress.dataset.ctOverlayBar='1';progress.setAttribute('aria-label','Daily Christmas rewards');progress.style.cssText='width:100%;height:8px;accent-color:#4ade80';
-   const next=make('div',null,daily,'sx-caption');next.dataset.ctOverlayNext='1';
-   const shortcuts=make('div',null,daily);shortcuts.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px';
-   button('Daily route',shortcuts,()=>{if(fsChristmasOverlayCurrent())fsOpenChristmasStatus()}).style.minHeight='44px';
-   button('Loot journal',shortcuts,()=>{if(fsChristmasOverlayCurrent())fsOpenChristmasStatus('rewards')}).style.minHeight='44px';
-   renderChristmasOverlayDailyControls(daily,host,body);
-   const nav=make('div',null,body);nav.setAttribute('role','group');nav.setAttribute('aria-label','Christmas overlay sections');nav.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:6px 0';
-   let selected=initial?'tools':'radar';
-   const tabs=new Map(),sections=new Map();
-   const visible=key=>host.isConnected&&!body.hidden&&selected===key&&fsChristmasOverlayCurrent();
-   function paint(){
-    for(const [key,tab] of tabs){const on=selected===key;tab.setAttribute('aria-pressed',String(on));tab.classList.toggle('sx-primary',on);}
-    for(const [key,section] of sections){section.hidden=selected!==key;section.style.display=selected===key?'':'none';}
+  body.hidden=false;body.style.display='flex';toggle.setAttribute('aria-expanded','true');
+  body.replaceChildren();
+  const heading=make('div',null,body,'sx-row');heading.style.cssText='display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;flex:none';
+  const title=make('strong','CT tools',heading);title.style.cssText='flex:1;min-width:0';
+  let expanded=false;
+  body.style.maxHeight='min(50vh,360px)';if(CSS.supports('max-height','min(50dvh,360px)'))body.style.maxHeight='min(50dvh,360px)';
+  const side=fsTouchButton(pref.side==='right'?'Move left':'Move right',heading,()=>{
+   if(!fsChristmasOverlayCurrent()||body.hidden)return;
+   fsChristmasRadarClear?.();fsChristmasToolsClear?.();pref.side=pref.side==='right'?'left':'right';dock();side.textContent=pref.side==='right'?'Move left':'Move right';
+  });side.style.cssText='min-height:44px;padding:4px 8px';
+  const size=button('Expand',heading,()=>{
+   if(!fsChristmasOverlayCurrent()||body.hidden)return;
+   fsChristmasRadarClear?.();fsChristmasToolsClear?.();expanded=!expanded;
+   const fallback=expanded?'min(72vh,620px)':'min(50vh,360px)',dynamic=expanded?'min(72dvh,620px)':'min(50dvh,360px)';
+   body.style.maxHeight=CSS.supports('max-height',dynamic)?dynamic:fallback;
+   size.textContent=expanded?'Compact':'Expand';size.setAttribute('aria-pressed',String(expanded));
+  });size.style.cssText='min-height:44px;padding:4px 8px';size.setAttribute('aria-pressed','false');
+  // Keep navigation visible while scrolling a single selected tool. Do not scroll the Torn page.
+  const nav=make('div',null,body);nav.setAttribute('role','group');nav.setAttribute('aria-label','Christmas overlay sections');nav.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;flex:none';
+  const content=make('div',null,body);content.id='fs-ct-overlay-content';content.style.cssText='overflow:auto;overscroll-behavior:contain;flex:1 1 auto;min-height:0;min-width:0;scroll-padding-block:6px';
+  let selected=initial?'tools':'radar';
+  const tabs=new Map(),sections=new Map(),mounted=new Set();
+  const visible=key=>host.isConnected&&!body.hidden&&selected===key&&fsChristmasOverlayCurrent();
+  function mount(key,context){
+   if(mounted.has(key))return;
+   mounted.add(key);const section=sections.get(key);
+   if(key==='radar')fsChristmasRadarClear=renderChristmasVisibleRadar(section,()=>visible('radar'));
+   else if(key==='tools')fsChristmasToolsClear=renderChristmasManualAssistant(section,()=>visible('tools'),{overlay:true,initial:context});
+   else{
+    const pending=make('p','Daily recording is available during the confirmed event window.',section,'sx-caption');pending.dataset.ctOverlayPending='1';
+    const daily=make('details',null,section,'sx-card');daily.dataset.ctOverlayDaily='1';daily.open=true;daily.style.cssText='padding:6px;margin:0';
+    const status=make('summary',null,daily);status.dataset.ctOverlayProgress='1';status.style.cssText='font-weight:600;min-height:44px;align-content:center';
+    const progress=make('progress',null,daily);progress.max=8;progress.dataset.ctOverlayBar='1';progress.setAttribute('aria-label','Daily Christmas rewards');progress.style.cssText='width:100%;height:8px;accent-color:#4ade80';
+    const next=make('div',null,daily,'sx-caption');next.dataset.ctOverlayNext='1';
+    const shortcuts=make('div',null,daily);shortcuts.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px';
+    button('Daily route',shortcuts,()=>{if(visible('daily')&&fsChristmasDisplayMode()==='event')fsOpenChristmasStatus()}).style.minHeight='44px';
+    button('Loot journal',shortcuts,()=>{if(visible('daily')&&fsChristmasDisplayMode()==='event')fsOpenChristmasStatus('rewards')}).style.minHeight='44px';
+    renderChristmasOverlayDailyControls(daily,host,body,()=>visible('daily'));
    }
-   for(const [key,label] of [['radar','Nearby loot'],['tools','Game helpers & routes']]){
-    const tab=button(label,nav,()=>{
-     if(!fsChristmasOverlayCurrent()||body.hidden||selected===key)return;
-     fsChristmasRadarClear?.();fsChristmasToolsClear?.();selected=key;paint();
-    });tab.style.cssText='min-height:44px;padding:4px;white-space:normal';tabs.set(key,tab);
-   }
-   fsChristmasRadarClear=renderChristmasVisibleRadar(body,()=>visible('radar'));sections.set('radar',body.lastElementChild);
-   fsChristmasToolsClear=renderChristmasManualAssistant(body,()=>visible('tools'),{overlay:true,initial});sections.set('tools',body.lastElementChild);
-   paint();fsChristmasPaintOverlayStatus();body.scrollTop=0;
   }
+  function paint(context){
+   for(const [key,tab] of tabs){const on=selected===key;tab.setAttribute('aria-pressed',String(on));tab.classList.toggle('sx-primary',on);}
+   for(const [key,section] of sections){section.hidden=selected!==key;section.style.display=selected===key?'':'none';}
+   mount(selected,context);content.scrollTop=0;fsChristmasPaintOverlayStatus();
+   if(selected==='daily'){const daily=sections.get('daily').querySelector('[data-ct-overlay-daily]');if(daily?.open&&!daily.hidden)daily.dispatchEvent(new Event('fs:ct-overlay-day-change'));}
+  }
+  for(const [key,label] of [['radar','Loot radar'],['tools','Game tools'],['daily','Daily']]){
+   const section=make('section',null,content);section.id='fs-ct-overlay-'+key;sections.set(key,section);
+   const tab=button(label,nav,e=>{
+    if(!fsChristmasOverlayCurrent()||body.hidden||selected===key)return;
+    const context=key==='tools'&&!mounted.has(key)?fsChristmasReadGameContext(e?.isTrusted===true):null;
+    fsChristmasRadarClear?.();fsChristmasToolsClear?.();selected=key;paint(context);
+   });tab.style.cssText='min-height:44px;padding:4px;white-space:normal';tab.setAttribute('aria-controls',section.id);if(key==='daily')tab.dataset.ctOverlayDailyTab='1';tabs.set(key,tab);
+  }
+  paint(initial);
  });fsChristmasOverlayToggle=toggle;toggle.style.cssText='pointer-events:auto;min-height:44px;background:#193e36;border-color:#477e70';toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',body.id);fsChristmasPaintOverlayStatus();
 }
 function fsChristmasPaintOverlayStatus(){
  const body=fsChristmasOverlayPanel,toggle=fsChristmasOverlayToggle;if(!body||!toggle)return;
  const event=fsChristmasDisplayMode()==='event',p=event?fsChristmasStatusProgress():null;
  const label=body.hidden?'CT tools'+(p?' | '+p.done+'/8':''):'Close CT tools';if(toggle.textContent!==label)toggle.textContent=label;
- const daily=body.querySelector('[data-ct-overlay-daily]');if(!daily)return;daily.hidden=!p;
- if(p&&!body.hidden&&daily.open&&daily.dataset.ctOverlayControlsDay!==fsCtDay())daily.dispatchEvent(new Event('fs:ct-overlay-day-change'));
+ const tab=body.querySelector('[data-ct-overlay-daily-tab]');if(tab){const text=p?'Daily '+p.done+'/8':'Daily';if(tab.textContent!==text)tab.textContent=text;}
+ const daily=body.querySelector('[data-ct-overlay-daily]');if(!daily)return;const wasHidden=daily.hidden;daily.hidden=!p;
+ const pending=body.querySelector('[data-ct-overlay-pending]');if(pending)pending.hidden=!!p;
+ if(p&&!body.hidden&&daily.open&&!daily.parentElement.hidden&&(wasHidden||daily.dataset.ctOverlayControlsDay!==fsCtDay()))daily.dispatchEvent(new Event('fs:ct-overlay-day-change'));
  if(p){const progress=daily.querySelector('[data-ct-overlay-progress]'),next=daily.querySelector('[data-ct-overlay-next]'),bar=daily.querySelector('[data-ct-overlay-bar]');const text=p.done+'/8 daily rewards | Routes & journal';if(progress.textContent!==text)progress.textContent=text;if(next.textContent!==p.next)next.textContent=p.next;if(bar&&bar.value!==p.done)bar.value=p.done;}
 }
 function closeChristmasManualOverlay(){fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;if(fsChristmasOverlay){fsChristmasOverlay.remove();fsChristmasOverlay=null;fsChristmasOverlayToggle=null;fsChristmasOverlayPanel=null;}}

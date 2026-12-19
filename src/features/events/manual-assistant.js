@@ -46,7 +46,13 @@ function renderChristmasReadiness(parent,fresh){
 function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const card=make('section',null,parent,'sx-card fs-christmas-manual');
  card.style.cssText='display:grid;gap:8px;padding:10px;border:1px solid #477e70;border-radius:10px';
- make('p','Manual tools only. Historical mechanics; verify current game rules and clues. Nothing is submitted to Torn.',card,'sx-caption');
+ make('p',contextOptions?.overlay?'Manual helpers. Verify current rules; nothing is submitted to Torn.':'Manual tools only. Historical mechanics; verify current game rules and clues. Nothing is submitted to Torn.',card,'sx-caption');
+ function reveal(detail){
+  detail.querySelector('summary')?.focus({preventScroll:true});
+  const scroll=contextOptions?.overlay===true?card.closest('#fs-ct-overlay-content'):null;
+  if(scroll){const top=detail.getBoundingClientRect().top-scroll.getBoundingClientRect().top;scroll.scrollTop+=top-4;}
+  else detail.scrollIntoView({block:'nearest'});
+ }
  const nav=make('div',null,card);nav.setAttribute('aria-label','Manual tool shortcuts');nav.setAttribute('role','group');nav.style.cssText='display:grid;gap:4px;min-width:0';
  make('small','Chest, keys & routes',nav,'sx-caption');
  const basicNav=make('div',null,nav);basicNav.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px';
@@ -135,8 +141,8 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
  const prefKey='factionstaxx-christmas-game-prefs-v1:'+member+':'+year;
  const readPrefs=()=>{try{return fsChristmasGamePrefs(JSON.parse(localStorage.getItem(prefKey)||'null'))}catch{return fsChristmasGamePrefs(null)}};
  const enabled=key=>active()&&readPrefs()[key]===true;
- const settings=make('details',null,card);settings.dataset.ctToolDestination='games';const settingsTitle=make('summary','Configure game helpers',settings);
- fsTouchButton('Configure',gameHeader,()=>{if(!active())return;settings.open=true;settingsTitle.focus({preventScroll:true});settings.scrollIntoView({block:'nearest'});});
+ const settings=make('details',null,card);settings.dataset.ctToolDestination='games';make('summary','Configure game helpers',settings);
+ fsTouchButton('Configure',gameHeader,()=>{if(!active())return;settings.open=true;reveal(settings);});
  make('p','Optional previews. Each helper starts off for this account and event year. Enable only after checking current Torn rules; 2026 compatibility is unverified. Settings stay on this device.',settings,'sx-caption');
  const settingNote=fsStatusNotice(settings,null);
  const games=renderChristmasWordGames(card,active,enabled);
@@ -170,7 +176,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
   });
  }
  for(const [label,detail,key,clear] of tools){
-  const b=button(label,key?gameNav:basicNav,()=>{if(!active()||(key&&!enabled(key)))return;for(const [,d] of tools)d.open=d===detail;paintTabs();detail.querySelector('summary')?.focus({preventScroll:true});detail.scrollIntoView({block:'nearest'});});
+  const b=button(label,key?gameNav:basicNav,()=>{if(!active()||(key&&!enabled(key)))return;for(const [,d] of tools)d.open=d===detail;paintTabs();reveal(detail);});
   b.style.cssText='min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;padding:4px';buttons.push([b,detail,key,clear]);
   detail.addEventListener('toggle',()=>{if(!detail.open)clear?.();paintTabs();});
  }

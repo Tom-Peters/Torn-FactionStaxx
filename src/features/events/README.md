@@ -60,3 +60,18 @@ All existing execution positions, private key handling, request cadence, read-on
 ## Shared manual loot presentation (v0.7.178)
 
 - `loot-presentation.js`: Shared signed currency estimate formatter for manual overlay, journal and workspace; preserves unknown, zero and negative values without changing collection, storage or sharing.
+
+## Live Christmas Town companion polish (v0.8.18 candidate)
+
+- One compact, movable left/right dock retains the existing local, foreground
+  permission gates. The collector and manual tools are unchanged.
+- Loot radar, game tools and daily progress have fixed, accessible navigation
+  above an independently scrollable detail area. Only the selected section is
+  constructed on first use; close, move, resize and tab changes clear snapshots.
+- Daily recording stays behind the confirmed event and trusted-gesture gates;
+  hidden sections cannot act. The device-side dock preference is page-session
+  UI state only. No new API requests, game automation, selector assumptions,
+  permission changes or historical claims.
+- Local/browser test: `node development/christmas-overlay-browser-check.cjs`
+  (requires Playwright/Chromium). Browser fixtures are isolated and are not live
+  Torn or physical PDA acceptance. Rollback baseline: v0.8.17 at `e6d314e`.
