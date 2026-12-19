@@ -62,4 +62,114 @@ function discoverTargets(input){
  out.state=Object.values(out.coverage).some(s=>s!=='unavailable')?'available':'unavailable';
  return out;
 }
-module.exports={discoverTargets,outsideTargetEligibility};
+// Search is only a seed source. Documented v2 search does not return exact
+// activity timestamps or attack availability; public profile evidence is mandatory.
+function outsideSearchPath(mode,cursor=null){
+ if(!['chain','mug'].includes(mode)||cursor!==null&&(typeof cursor!=='string'||!cursor||cursor.length>512||/[\x00-\x20\x7f]/.test(cursor)))return null;
+ return '/v2/user/search?filters=notInFaction&sortby=last_action&sort='+(mode==='chain'?'ASC':'DESC')+(cursor===null?'':'&cursor='+encodeURIComponent(cursor));
+}
+function outsideNextCursor(body,mode){
+ const link=body?._metadata?.links?.next;
+ if(typeof link!=='string'||link.length>2048)return null;
+ try{
+  const u=new URL(link);
+  if(u.origin!=='https://api.torn.com'||u.pathname!=='/v2/user/search'||u.username||u.password||u.hash||u.searchParams.getAll('cursor').length!==1)return null;
+  const cursor=u.searchParams.get('cursor');
+  return cursor&&outsideSearchPath(mode,cursor)?cursor:null;
+ }catch{return null;}
+}
+function outsideProfilePath(id,now){
+ return Number.isSafeInteger(id)&&id>0&&Number.isSafeInteger(now)&&now>0?'/v2/user/'+id+'/profile?timestamp='+Math.floor(now/1000):null;
+}
+function outsideProfileObservation(body,id,at){
+ const p=body?.profile;
+ if(body?.error||p?.id!==id||!Number.isSafeInteger(at)||at<=0||p.faction_id!==null||!Number.isSafeInteger(p.level)||p.level<1||p.level>100||p.status?.state!=='Okay'||!Number.isSafeInteger(p.last_action?.timestamp)||p.last_action.timestamp<=0||p.last_action.timestamp*1000>at||!['Online','Idle','Offline'].includes(p.last_action.status))return null;
+ return {id,level:p.level,levelKnown:true,levelAt:at,factionId:null,factionKnown:true,factionAt:at,activityKnown:true,activityAt:at,lastActionAt:p.last_action.timestamp*1000,lastActionStatus:p.last_action.status,status:'ready',statusAt:at,location:'Torn'};
+}
+// Only a separate account-scoped policy source can grant relationship,
+// exclusions, difficulty and reservation. No inference from public status.
+function projectOutsideFeeds({scope,now,limits,profiles,policy}={}){
+ const out={};
+ const id=n=>Number.isSafeInteger(n)&&n>0;
+ const fresh=(at,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(age)&&age>0&&now-at<=age;
+ const scoped=x=>x?.verified===true&&x.actorId===scope?.actorId&&x.epoch===scope?.epoch&&x.pageToken===scope?.pageToken&&fresh(x.at,limits?.discoveryMs);
+ if(!id(scope?.actorId)||typeof scope.epoch!=='string'||typeof scope.pageToken!=='string'||!scoped(profiles)||profiles.source!=='torn-outside-profiles'||!scoped(policy)||policy.source!=='verified-outside-target-policy'||!(policy.rows instanceof Map)||policy.rows.size>100)return out;
+ for(const mode of ['chain','mug']){
+  if(!Array.isArray(profiles.rows?.[mode])||profiles.rows[mode].length>25)continue;
+  const counts=new Map(),rows=[];
+  for(const p of profiles.rows[mode])if(id(p?.id))counts.set(p.id,(counts.get(p.id)||0)+1);
+  for(const p of profiles.rows[mode]){
+   const r=policy.rows.get(p?.id);
+   if(!id(p?.id)||p.id===scope.actorId||counts.get(p.id)!==1)continue;
+   if(!fresh(p.statusAt,limits.statusMs)||p.statusAt>profiles.at||p.factionAt!==p.statusAt||p.activityAt!==p.statusAt||p.levelAt!==p.statusAt||p.factionKnown!==true||p.factionId!==null||p.location!=='Torn'||p.status!=='ready'||mode==='chain'&&p.lastActionStatus!=='Offline')continue;
+   if(r?.relationship!=='opponent'||r.excluded!==false||!fresh(r.relationshipAt,limits.relationshipMs)||r.relationshipAt>policy.at||!['standard','hard'].includes(r.difficulty)||r.reservation?.blocked!==false||!fresh(r.reservation.at,limits.reservationMs)||r.reservation.at>policy.at)continue;
+   rows.push({id:p.id,level:p.level,levelKnown:p.levelKnown,levelAt:p.levelAt,factionId:null,factionKnown:true,factionAt:p.factionAt,activityKnown:p.activityKnown,activityAt:p.activityAt,lastActionAt:p.lastActionAt,lastActionStatus:p.lastActionStatus,status:'ready',statusAt:p.statusAt,location:'Torn',relationship:'opponent',excluded:false,relationshipAt:r.relationshipAt,difficulty:r.difficulty,reservation:{blocked:false,at:r.reservation.at}});
+  }
+  out[mode]={actorId:scope.actorId,verified:true,complete:false,at:Math.max(profiles.at,policy.at),rows};
+ }
+ return out;
+}
+// Existing shell pulse calls tick. One request per pulse, no timer, no
+// background scanning; cached profile observations never have timestamps renewed.
+function createOutsideDiscovery({readContext,request}={}){
+ if(typeof readContext!=='function'||typeof request!=='function')throw TypeError('Outside discovery services required');
+ const modes=['chain','mug'],id=n=>Number.isSafeInteger(n)&&n>0;
+ let owner=null,busy=false,closed=false,lastDispatch=0,attempts=[],cooldownUntil=0,lastClock=0;
+ const pools=()=>Object.fromEntries(modes.map(m=>[m,{ids:[],rows:new Map(),tried:new Map(),cursor:null,pages:0,searchAt:0}]));
+ let pool=pools();
+ const same=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','revision','mode'].every(k=>a[k]===b[k]);
+ function context(){
+  if(closed)return null;
+  const s=readContext();
+  if(!s||!id(s.actorId)||typeof s.epoch!=='string'||!s.epoch||typeof s.pageToken!=='string'||!s.pageToken||typeof s.auth!=='string'||!s.auth||!Number.isSafeInteger(s.now)||s.now<=0||s.now<lastClock||s.foreground!==true||s.enabled!==true||s.location!=='Torn'||s.travelling!==false||!modes.includes(s.mode)||!Number.isSafeInteger(s.revision)||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||s.authorizationAt>s.now||s.now-s.authorizationAt>60000)return null;
+  lastClock=s.now;
+  return s;
+ }
+ function reconcile(){const s=context();if(!same(s,owner)){pool=pools();owner=s;}return s;}
+ function snapshot(){
+  const s=reconcile();if(!s)return null;
+  const p=pool[s.mode],rows=[...p.rows.values()].filter(r=>r.statusAt<=s.now&&s.now-r.statusAt<=15000);
+  return rows.length?{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,source:'torn-outside-profiles',verified:true,at:Math.max(...rows.map(r=>r.statusAt)),rows:{[s.mode]:rows}}:null;
+ }
+ async function tick(){
+  const s=reconcile();if(!s||busy||s.now<cooldownUntil)return false;
+  attempts=attempts.filter(at=>s.now-at<60000);
+  if(attempts.length>=6||s.now-lastDispatch<5000)return false;
+  const p=pool[s.mode],prefs=s.preferences?.outsideTargets??{},blacklist=new Set(String(prefs.blacklist??'').split(',').map(x=>x.trim()));
+  const min=prefs.minLevel??1;
+  const available=[...p.rows.values()].filter(r=>s.now-r.statusAt<=15000&&!outsideTargetEligibility({mode:s.mode,target:r,now:s.now,limits:{relationshipMs:15000},preferences:s.preferences}));
+  if(available.length>=3)return false;
+  const target=p.ids.find(n=>!blacklist.has(String(n))&&!p.tried.has(n));
+  const searching=!target;
+  if(searching&&p.searchAt&&s.now-p.searchAt<60000)return false;
+  const path=searching?outsideSearchPath(s.mode,p.cursor):outsideProfilePath(target,s.now);
+  if(!path)return false;
+  busy=true;lastDispatch=s.now;attempts.push(s.now);
+  if(searching)p.searchAt=s.now;else p.tried.set(target,s.now);
+  const live=()=>same(s,context())&&owner===sOwner;
+  const sOwner=owner;
+  try{
+   const res=await request(path,live);
+   const after=context();
+   if(!live()||!after)return false;
+   if(!res||res.status!==200||res.original!==true||!Number.isSafeInteger(res.at)||res.at<s.now||res.at>after.now||after.now-res.at>15000||res.body?.error){
+    cooldownUntil=after.now+Math.max(60000,Math.min(300000,Number(res?.retryAfterMs)||60000));return false;
+   }
+   if(searching){
+    if(!Array.isArray(res.body?.search)||res.body.search.length>25){cooldownUntil=after.now+60000;return false;}
+    const found=new Set();
+    for(const r of res.body.search)if(id(r?.id)&&r.id!==s.actorId&&(r.faction_id===0||r.faction_id===null)&&Number.isSafeInteger(r.level)&&r.level>=min&&r.level<=100&&!blacklist.has(String(r.id)))found.add(r.id);
+    p.ids=[...found];p.tried.clear();p.pages++;const next=outsideNextCursor(res.body,s.mode);p.cursor=p.pages<5&&next&&next!==p.cursor?next:null;if(!p.cursor)p.pages=0;
+   }else{
+    p.rows.delete(target);
+    const row=outsideProfileObservation(res.body,target,res.at);
+    if(row&&(s.mode!=='chain'||row.lastActionStatus==='Offline')&&!outsideTargetEligibility({mode:s.mode,target:row,now:after.now,limits:{relationshipMs:15000},preferences:s.preferences}))p.rows.set(target,row);
+    for(const [key,r] of p.rows)if(after.now-r.statusAt>15000)p.rows.delete(key);
+   }
+   return true;
+  }catch{const after=context();if(after)cooldownUntil=after.now+60000;return false;}
+  finally{busy=false;}
+ }
+ return {tick,snapshot,close(){closed=true;owner=null;pool=pools();}};
+}
+module.exports={discoverTargets,outsideTargetEligibility,outsideSearchPath,outsideProfilePath,outsideProfileObservation,projectOutsideFeeds,createOutsideDiscovery};

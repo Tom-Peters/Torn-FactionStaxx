@@ -10,7 +10,8 @@ function fsTornResponseTTL(url){
  if(/^\/v2\/faction\/(?:\d+\/)?attacks$/.test(p))return 10000;
  return 0;
 }
-async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservation=null){
+async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservation=null,beforeDispatch=null){
+ if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');
  const key=apiKey+'|'+url,ttl=fresh?0:fsTornResponseTTL(url),now=Date.now(),cached=fsTornResponseCache.get(key);
  if(ttl&&cached&&Number.isFinite(cached.at)&&cached.at<=now&&now-cached.at<ttl){if(typeof fsApiMetric==='function')fsApiMetric('Torn','cached');return JSON.parse(cached.body);}
  if(fsTornPending.has(key)){if(typeof fsApiMetric==='function')fsApiMetric('Torn','shared');return JSON.parse(JSON.stringify(await fsTornPending.get(key)));}
@@ -19,11 +20,11 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
  // Publish the pending promise before the asynchronous budget reservation.
  let dispatched=false;
  const task=(async()=>{
-  try{fsTornGuard();await staxxReserveTorn(priority);}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
+  try{fsTornGuard();await staxxReserveTorn(priority);if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
   dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
   const attackFFTicket=url==='https://api.torn.com/v2/user/basic'&&typeof fsAttackCaptureFFOwner==='function'?fsAttackCaptureFFOwner(apiKey):null;
   const attackBarsTicket=typeof fsAttackCaptureTornBars==='function'?fsAttackCaptureTornBars(url,apiKey):null;
-  const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster);
+  const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster,beforeDispatch);
   if(attackFFTicket)fsAttackConfirmFFOwner(attackFFTicket,body,requestedAt);
   if(attackBarsTicket)fsAttackRecordTornBars(attackBarsTicket,body,requestedAt,apiKey);
   // Only successful original dispatches report evidence, never cached or joined reads.
@@ -38,7 +39,9 @@ function fsTornStampRoster(url,body,requestedAt){
  const ts=Number(body.timestamp),at=ts>0?(ts<1e12?ts*1000:ts):0;
  return {...body,timestamp:Number.isFinite(at)&&at>0&&at<=requestedAt?at:requestedAt};
 }
-async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false){
+async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeDispatch=null){
+ const check=()=>{if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');};
+ check();
  const headers={Authorization:'ApiKey '+apiKey,Accept:'application/json'};
  let res,body,timer;
  const controller=new AbortController();
@@ -46,16 +49,16 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false){
  // avoiding a page-fetch timeout before the first native request.
  const nativeFirst=liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');
  if(nativeFirst){
-  try{res=await workerHttp(url,'GET',headers);body=res.data;}
+  try{check();res=await workerHttp(url,'GET',headers);body=res.data;}
   catch{fsTornGuard();await staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');}
  }
  if(!res)try{
-  timer=setTimeout(()=>controller.abort(),liveRoster?4000:10000);
+  check();timer=setTimeout(()=>controller.abort(),liveRoster?4000:10000);
   res=await fetch(url,{headers,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
   try{body=await res.json();}catch{body=null;}
  }catch(e){
   if(nativeFirst)throw e;
-  fsTornGuard();await staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');const native=await workerHttp(url,'GET',headers);
+  check();fsTornGuard();await staxxReserveTorn(priority);check();if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');const native=await workerHttp(url,'GET',headers);
   res=native;body=native.data;
  }finally{clearTimeout(timer)}
  const problem=tornApiError(res,body);

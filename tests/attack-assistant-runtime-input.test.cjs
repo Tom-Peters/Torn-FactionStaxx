@@ -56,3 +56,15 @@ test('native handoff retains only current-account, valid unexpired skips',()=>{
  assert.deepEqual(h.readObservations().skips,[]);
  input.skips='bad';assert.deepEqual(h.readObservations().skips,[]);
 });
+
+test('outside target projection requires scoped profile and policy, then uses existing personal FF cache',()=>{
+ const f=fixture(), at=f.now-2000,meta={actorId:1,epoch:'e1',pageToken:'p1',verified:true,at};
+ const row={id:3,factionKnown:true,factionId:null,factionAt:at,activityKnown:true,activityAt:at,lastActionAt:at-1000,lastActionStatus:'Online',levelKnown:true,level:30,levelAt:at,status:'ready',statusAt:at,location:'Torn'};
+ const profiles={...meta,source:'torn-outside-profiles',rows:{mug:[row]}};
+ const policy={...meta,source:'verified-outside-target-policy',rows:new Map([[3,{relationship:'opponent',relationshipAt:at,excluded:false,difficulty:'standard',reservation:{blocked:false,at}}]])};
+ f.input.opponentEvidence.ff.rows.set(3,{ff:1,at});
+ f.input.outsideEvidence={profiles,policy};
+ assert.equal(f.discover().targets.mug[0].id,3);
+ f.input.outsideEvidence.policy={...policy,pageToken:'other'};assert.equal(f.discover().targets.mug,undefined);
+ f.input.outsideEvidence={profiles:{...profiles,rows:{mug:[row,row]}},policy};assert.deepEqual(f.discover().targets.mug,[]);
+});
