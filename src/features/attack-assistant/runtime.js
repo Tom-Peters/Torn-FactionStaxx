@@ -76,14 +76,20 @@ return {createAttackController};
 // Pure existing-feed discovery contract, no network or runtime registration.
 // v0.8.1 outside-target policy, independently implemented; inspired by erebos_styx.
 const DAY_MS=86400000;
-function outsideTargetEligibility({mode,target:t,now,limits}){
+function outsideTargetEligibility({mode,target:t,now,limits,preferences}){
  if(!['chain','chain-save','mug'].includes(mode))return null;
+ const p=preferences?.outsideTargets??{};
+ const chainDays=p.chainInactiveDays??21,mugDays=p.mugActiveDays??7,minLevel=p.minLevel??1,blacklist=p.blacklist??'';
+ const validBlacklist=v=>typeof v==='string'&&v.length<=600&&(v===''||/^[1-9][0-9]{0,9}(?:, ?[1-9][0-9]{0,9})*$/.test(v)&&v.split(',').length<=50&&new Set(v.split(',').map(x=>x.trim())).size===v.split(',').length);
+ if(!Number.isSafeInteger(chainDays)||chainDays<14||chainDays>365||!Number.isSafeInteger(mugDays)||mugDays<1||mugDays>13||!Number.isSafeInteger(minLevel)||minLevel<1||minLevel>100||!validBlacklist(blacklist))return 'Invalid outside-target preferences';
+ if(blacklist.split(',').some(x=>x.trim()===String(t?.id)))return 'Personally excluded target';
  const fresh=at=>Number.isSafeInteger(now)&&Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(limits?.relationshipMs)&&limits.relationshipMs>0&&now-at<=limits.relationshipMs;
  if(t?.factionKnown!==true||t.factionId!==null||!fresh(t.factionAt))return 'Factionless status unconfirmed';
  if(t.activityKnown!==true||!fresh(t.activityAt)||!Number.isSafeInteger(t.lastActionAt)||t.lastActionAt<=0||t.lastActionAt>t.activityAt)return 'Last activity unconfirmed';
+ if(minLevel>1&&(t.levelKnown!==true||!fresh(t.levelAt)||!Number.isSafeInteger(t.level)||t.level<minLevel||t.level>100))return 'Minimum target level unconfirmed';
  const age=now-t.lastActionAt;
- if(mode==='mug'&&age>7*DAY_MS)return 'Not active within seven days';
- if(mode!=='mug'&&age<21*DAY_MS)return 'Not inactive for three weeks';
+ if(mode==='mug'&&age>mugDays*DAY_MS)return 'Not active within configured window';
+ if(mode!=='mug'&&age<chainDays*DAY_MS)return 'Not inactive for configured period';
  return null;
 }
 function discoverTargets(input){
@@ -105,8 +111,8 @@ function discoverTargets(input){
   for(const t of feed.rows){
    if(!id(t?.id)||counts.get(t.id)!==1){partial=true;continue;}
    if(t.id===actor.id||t.relationship!=='opponent'||!fresh(t.relationshipAt,limits?.relationshipMs)||t.excluded!==false||t.location!==actor.location||!fresh(t.statusAt,limits?.statusMs)||t.reservation?.blocked!==false||!fresh(t.reservation.at,limits?.reservationMs))continue;
-   if(outsideTargetEligibility({mode,target:t,now,limits}))continue;
-   if(['chain','mug'].includes(mode)&&[t.factionAt,t.activityAt].some(at=>at>feed.at)){partial=true;continue;}
+   if(outsideTargetEligibility({mode,target:t,now,limits,preferences}))continue;
+   if(['chain','mug'].includes(mode)&&[t.factionAt,t.activityAt,...((preferences?.outsideTargets?.minLevel??1)>1?[t.levelAt]:[])].some(at=>at>feed.at)){partial=true;continue;}
    if(mode==='war'&&(t.warEligible!==true||t.warId!==war.id))continue;
    if(mode==='retaliation'&&(!Number.isFinite(t.retaliationUntil)||t.retaliationUntil<=now))continue;
    if(mode==='overseas'&&actor.location==='Torn')continue;
@@ -151,12 +157,13 @@ function historicalChainSeeds(input){
  const validCurrent=current?.verified===true&&current.actorId===actor.id&&current.warId===war.id&&fresh(current.at,limits?.discoveryMs)&&current.rows instanceof Map;
  for(const s of seeds.value.candidates){
   if(!id(s?.id)||s.id===actor.id||existing.has(s.id)||counts.get(s.id)!==1||s.source!=='own-outgoing-win'||s.historicalAwardedFF!==1||s.requiresCurrentVerification!==true||!fresh(s.lastObservedAt,30*86400000)||s.lastObservedAt>seeds.at)continue;
+  if(typeof preferences.outsideTargets?.blacklist==='string'&&preferences.outsideTargets.blacklist.split(',').some(x=>x.trim()===String(s.id)))continue;
   const t=validCurrent?current.rows.get(s.id):null;
-  if(!t||t.id!==s.id||!fresh(t.statusAt,limits?.statusMs)||!fresh(t.relationshipAt,limits?.relationshipMs)||!fresh(t.factionAt,limits?.relationshipMs)||!fresh(t.activityAt,limits?.relationshipMs)||t.activityKnown!==true||!Number.isSafeInteger(t.lastActionAt)||t.lastActionAt<=0||t.lastActionAt>t.activityAt||!fresh(t.reservation?.at,limits?.reservationMs)||[t.statusAt,t.relationshipAt,t.factionAt,t.activityAt,t.reservation?.at].some(at=>at>current.at)){
+  if(!t||t.id!==s.id||!fresh(t.statusAt,limits?.statusMs)||!fresh(t.relationshipAt,limits?.relationshipMs)||!fresh(t.factionAt,limits?.relationshipMs)||!fresh(t.activityAt,limits?.relationshipMs)||t.activityKnown!==true||!Number.isSafeInteger(t.lastActionAt)||t.lastActionAt<=0||t.lastActionAt>t.activityAt||((preferences.outsideTargets?.minLevel??1)>1&&(t.levelKnown!==true||!fresh(t.levelAt,limits?.relationshipMs)||t.levelAt>current.at))||!fresh(t.reservation?.at,limits?.reservationMs)||[t.statusAt,t.relationshipAt,t.factionAt,t.activityAt,t.reservation?.at].some(at=>at>current.at)){
    if(result.statusDemand.length<budget)result.statusDemand.push(s.id);continue;
   }
-  if(t.relationship!=='opponent'||t.excluded!==false||outsideTargetEligibility({mode:'chain-save',target:t,now,limits})||t.reservation.blocked!==false||t.location!==actor.location||t.difficulty!=='standard'||!['ready','hospital'].includes(t.status)||t.statusAt<=s.lastObservedAt)continue;
-  rows.push({id:t.id,relationship:t.relationship,relationshipAt:t.relationshipAt,excluded:false,factionKnown:true,factionId:t.factionId,factionAt:t.factionAt,activityKnown:true,activityAt:t.activityAt,lastActionAt:t.lastActionAt,reservation:{blocked:false,at:t.reservation.at},location:t.location,status:t.status,statusAt:t.statusAt,releaseAt:t.releaseAt,difficulty:'standard'});
+  if(t.relationship!=='opponent'||t.excluded!==false||outsideTargetEligibility({mode:'chain-save',target:t,now,limits,preferences})||t.reservation.blocked!==false||t.location!==actor.location||t.difficulty!=='standard'||!['ready','hospital'].includes(t.status)||t.statusAt<=s.lastObservedAt)continue;
+  rows.push({id:t.id,relationship:t.relationship,relationshipAt:t.relationshipAt,excluded:false,factionKnown:true,factionId:t.factionId,factionAt:t.factionAt,activityKnown:true,activityAt:t.activityAt,lastActionAt:t.lastActionAt,levelKnown:t.levelKnown,levelAt:t.levelAt,level:t.level,reservation:{blocked:false,at:t.reservation.at},location:t.location,status:t.status,statusAt:t.statusAt,releaseAt:t.releaseAt,difficulty:'standard'});
  }
  return {...result,state:'available',feed:{actorId:actor.id,verified:true,at:validCurrent?current.at:seeds.at,complete:false,rows}};
 }
@@ -255,9 +262,16 @@ function createAttackPreferencePolicy(){
   boolean('modes.'+m+'.allowHard','Allow hard targets',false);
   boolean('modes.'+m+'.allowRecentLoss','Allow previous losses',false);
  }
+ number('outsideTargets.chainInactiveDays','Chain: minimum inactive days',21,14,365);
+ number('outsideTargets.mugActiveDays','Mug: maximum days since last action',7,1,13);
+ number('outsideTargets.minLevel','Minimum target level',1,1,100);
+ boolean('outsideTargets.preferWins','Prioritise verified previous wins',true);
+ fields.set('outsideTargets.blacklist',{key:'outsideTargets.blacklist',label:'Excluded player IDs (comma-separated, max 50)',type:'text',value:'',maxLength:600});
+ const validBlacklist=v=>typeof v==='string'&&v.length<=600&&(v===''||/^[1-9][0-9]{0,9}(?:, ?[1-9][0-9]{0,9})*$/.test(v)&&v.split(',').length<=50&&new Set(v.split(',').map(x=>x.trim())).size===v.split(',').length);
  const own=(o,k)=>Object.hasOwn(o,k);
  function validateValue(f,v){
   if(f.type==='boolean')return typeof v==='boolean';
+  if(f.type==='text')return validBlacklist(v);
   if(f.type==='select')return f.options.includes(v);
   return typeof v==='number'&&Number.isFinite(v)&&v>=f.min&&v<=f.max&&Math.abs((v-f.min)/f.step-Math.round((v-f.min)/f.step))<1e-7;
  }
@@ -291,10 +305,11 @@ function createAttackPreferencePolicy(){
   return {status:'READY',conflicts:[],write:{actorId,version:1,expectedRevision:b.revision,patch}};
  }
  function runtime(values){
-  const f=resolve(values),out={modes:{},chainSave:{}};
+  const f=resolve(values),out={modes:{},chainSave:{},outsideTargets:{}};
   for(const [k,v] of Object.entries(f)){
    const parts=k.split('.');
    if(parts[0]==='modes'){out.modes[parts[1]]??={};out.modes[parts[1]][parts[2]]=v;}
+   else if(parts[0]==='outsideTargets')out.outsideTargets[parts[1]]=v;
    else if(parts[0]==='chainSave')out.chainSave[parts[1]]=v;
    else out[k]=v;
   }
@@ -450,13 +465,13 @@ function chainSaveModel(input,buildPlan){
  const counts=new Map();for(const t of candidates)if(id(t?.id))counts.set(t.id,(counts.get(t.id)||0)+1);
  const filtered=candidates.filter(t=>{
    // Explicit faction membership evidence; null faction ID only for confirmed factionless players.
-   if(!id(t?.id)||counts.get(t.id)!==1||outsideTargetEligibility({mode:'chain-save',target:t,now,limits}))return false;
+   if(!id(t?.id)||counts.get(t.id)!==1||outsideTargetEligibility({mode:'chain-save',target:t,now,limits,preferences}))return false;
    if(t.difficulty!=='standard')return false;
    return !Array.isArray(skips)||!skips.some(s=>s?.actorId===actor.id&&['chain','chain-save'].includes(s.mode)&&s.targetId===t.id&&Number.isFinite(s.until)&&s.until>now);
  });
  // Rank only verified personal previous wins first; all actual eligibility checks remain in the shared engine.
  const win=t=>t.history?.verified===true&&t.history.actorId===actor.id&&t.history.targetId===t.id&&t.history.lastResult==='win'&&fresh(t.history.at,limits?.historyMs);
- const ranked=filtered.slice().sort((a,b)=>Number(win(b))-Number(win(a)));
+ const ranked=preferences.outsideTargets?.preferWins===false?filtered:filtered.slice().sort((a,b)=>Number(win(b))-Number(win(a)));
  const plan=buildPlan({now,actor,war,limits,mode:'chain',preferences:{...preferences,modes:{...preferences.modes,chain:settings}},targets:ranked});
  const first=plan?.queue?.[0];
  if(plan?.state!=='prepared'||!first||!id(first.id)||!filtered.some(t=>t.id===first.id))return result('empty',{...extra,reason:plan?.reason||'No confirmed outside opponent'});
@@ -491,7 +506,7 @@ const {outsideTargetEligibility}=part1;
 function buildAttackPlan(input) {
   const modes=['war','chain','mug','overseas','retaliation','manual'];
   const {now,actor,mode,preferences,targets,war,limits}=input||{};
-  const rejected=[],queue=[];
+  const rejected=[],queue=[],wins=new Set();
   const finish=(state,reason)=>({state,reason,mode,queue:[],rejected});
   const positiveId=v=>Number.isSafeInteger(v)&&v>0;
   const fresh=(at,age)=>Number.isFinite(at)&&Number.isFinite(age)&&age>0&&at<=now&&now-at<=age;
@@ -509,7 +524,7 @@ function buildAttackPlan(input) {
     const deny=reason=>rejected.push({id:positiveId(id)?id:null,reason});
     if(!positiveId(id)||id===actor.id||counts.get(id)!==1){deny('Invalid, self or duplicate target');continue;}
     if(t.relationship!=='opponent'||!fresh(t.relationshipAt,limits?.relationshipMs)){deny('Opponent relationship unconfirmed');continue;}
-    const outsideReason=outsideTargetEligibility({mode,target:t,now,limits});
+    const outsideReason=outsideTargetEligibility({mode,target:t,now,limits,preferences});
     if(outsideReason){deny(outsideReason);continue;}
     if(t.location!==actor.location||!fresh(t.statusAt,limits?.statusMs)||t.status!=='ready'){deny('Not confirmed available in current location');continue;}
     if(mode==='war'&&(t.warEligible!==true||t.warId!==war.id||!positiveId(war.id))){deny('Not in eligible war queue');continue;}
@@ -525,8 +540,11 @@ function buildAttackPlan(input) {
     if(t.difficulty!=='standard'&&t.difficulty!=='hard'){deny('Difficulty unconfirmed');continue;}
     if(t.difficulty==='hard'&&p.allowHard!==true&&!priorWin){deny('Hard target; no verified prior win');continue;}
     // Input order comes from existing FS scheduling / mode ranking, not a second ranking engine.
+    if(priorWin)wins.add(id);
     queue.push({id,ff:t.ff.value,warning:priorLoss?'Previous loss':t.difficulty==='hard'?(priorWin?'Hard target; previous win is not a guarantee':'Hard target; opt-in') : null});
   }
+  // Preserve provider order within each group; never change war or retaliation ranking.
+  if(['chain','mug'].includes(mode)&&preferences.outsideTargets?.preferWins!==false)queue.sort((a,b)=>Number(wins.has(b.id))-Number(wins.has(a.id)));
   return {state:queue.length?'prepared':'empty',reason:queue.length?null:'No confirmed eligible targets',mode,queue:queue.slice(0,p.queueSize),rejected};
 }
 return {buildAttackPlan};
@@ -1780,13 +1798,14 @@ function mountAttackSettings({document,host,policy,onSave}){
  const form=add(root,'form'),sections=new Map(),controls=new Map();
  function section(key,title){if(sections.has(key))return sections.get(key);const box=add(form,'fieldset');add(box,'legend',title);const fields=add(box,'div');fields.className='fs-aa-fields';sections.set(key,fields);return fields;}
  for(const f of policy.fields()){
-  const parts=f.key.split('.'),g=parts[0]==='modes'?'mode-'+parts[1]:parts[0]==='chainSave'?'save':'general';
-  const parent=section(g,g==='general'?'General':g==='save'?'Chain Save':parts[1][0].toUpperCase()+parts[1].slice(1));
+  const parts=f.key.split('.'),g=parts[0]==='modes'?'mode-'+parts[1]:parts[0]==='chainSave'?'save':parts[0]==='outsideTargets'?'outside':'general';
+  const parent=section(g,g==='general'?'General':g==='save'?'Chain Save':g==='outside'?'Outside targets (Chain, Save Chain and Mug)':parts[1][0].toUpperCase()+parts[1].slice(1));
   const label=add(parent,'label');label.className=f.type==='boolean'?'fs-aa-toggle':'fs-aa-field';add(label,'span',f.label);
   const input=add(label,f.type==='select'?'select':'input');
   if(f.type!=='boolean')input.setAttribute('data-fs-ui','field');
   if(f.type==='select'){for(const value of f.options){const option=add(input,'option',value[0].toUpperCase()+value.slice(1));option.value=value;}}
   else if(f.type==='boolean')input.type='checkbox';
+  else if(f.type==='text'){input.type='text';input.maxLength=f.maxLength;input.placeholder='12345, 67890';}
   else{input.type='number';input.min=String(f.min);input.max=String(f.max);input.step=String(f.step);input.required=true;}
   controls.set(f.key,{f,input});
  }
@@ -1808,7 +1827,7 @@ function mountAttackSettings({document,host,policy,onSave}){
   event.preventDefault();if(event.isTrusted!==true||destroyed||root.hidden||busy||!baseline)return;
   const edits=Object.create(null);
   for(const [k,{f,input}] of controls){const v=f.type==='boolean'?input.checked:f.type==='number'?(input.value.trim()===''?NaN:Number(input.value)):input.value;if(v!==baseline[k])edits[k]=v;}
-  try{policy.resolve({...baseline,...edits});if(!Object.keys(edits).length){status.textContent='No changes';return;}busy=true;setDisabled(true);const task=onSave({actorId,expectedRevision:revision,edits});if(task&&typeof task.then==='function')void Promise.resolve(task).catch(()=>{if(!destroyed){busy=false;setDisabled(false);status.textContent='Could not save settings. Reload to try again.';}});else{busy=false;setDisabled(false);}}catch{busy=false;setDisabled(false);status.textContent='Check FF ranges, warning thresholds and required settings.';}
+  try{policy.resolve({...baseline,...edits});if(!Object.keys(edits).length){status.textContent='No changes';return;}busy=true;setDisabled(true);const task=onSave({actorId,expectedRevision:revision,edits});if(task&&typeof task.then==='function')void Promise.resolve(task).catch(()=>{if(!destroyed){busy=false;setDisabled(false);status.textContent='Could not save settings. Reload to try again.';}});else{busy=false;setDisabled(false);}}catch{busy=false;setDisabled(false);status.textContent='Check FF ranges, thresholds, level and excluded player IDs.';}
  }
  form.addEventListener('submit',submit);setDisabled(true);
  return {root,render,destroy(){if(destroyed)return;destroyed=true;baseline=null;actorId=null;form.removeEventListener('submit',submit);root.remove();}};

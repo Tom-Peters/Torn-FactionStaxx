@@ -23,9 +23,16 @@ function createAttackPreferencePolicy(){
   boolean('modes.'+m+'.allowHard','Allow hard targets',false);
   boolean('modes.'+m+'.allowRecentLoss','Allow previous losses',false);
  }
+ number('outsideTargets.chainInactiveDays','Chain: minimum inactive days',21,14,365);
+ number('outsideTargets.mugActiveDays','Mug: maximum days since last action',7,1,13);
+ number('outsideTargets.minLevel','Minimum target level',1,1,100);
+ boolean('outsideTargets.preferWins','Prioritise verified previous wins',true);
+ fields.set('outsideTargets.blacklist',{key:'outsideTargets.blacklist',label:'Excluded player IDs (comma-separated, max 50)',type:'text',value:'',maxLength:600});
+ const validBlacklist=v=>typeof v==='string'&&v.length<=600&&(v===''||/^[1-9][0-9]{0,9}(?:, ?[1-9][0-9]{0,9})*$/.test(v)&&v.split(',').length<=50&&new Set(v.split(',').map(x=>x.trim())).size===v.split(',').length);
  const own=(o,k)=>Object.hasOwn(o,k);
  function validateValue(f,v){
   if(f.type==='boolean')return typeof v==='boolean';
+  if(f.type==='text')return validBlacklist(v);
   if(f.type==='select')return f.options.includes(v);
   return typeof v==='number'&&Number.isFinite(v)&&v>=f.min&&v<=f.max&&Math.abs((v-f.min)/f.step-Math.round((v-f.min)/f.step))<1e-7;
  }
@@ -59,10 +66,11 @@ function createAttackPreferencePolicy(){
   return {status:'READY',conflicts:[],write:{actorId,version:1,expectedRevision:b.revision,patch}};
  }
  function runtime(values){
-  const f=resolve(values),out={modes:{},chainSave:{}};
+  const f=resolve(values),out={modes:{},chainSave:{},outsideTargets:{}};
   for(const [k,v] of Object.entries(f)){
    const parts=k.split('.');
    if(parts[0]==='modes'){out.modes[parts[1]]??={};out.modes[parts[1]][parts[2]]=v;}
+   else if(parts[0]==='outsideTargets')out.outsideTargets[parts[1]]=v;
    else if(parts[0]==='chainSave')out.chainSave[parts[1]]=v;
    else out[k]=v;
   }

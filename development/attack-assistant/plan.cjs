@@ -4,7 +4,7 @@ const {outsideTargetEligibility}=require('./discovery.cjs');
 function buildAttackPlan(input) {
   const modes=['war','chain','mug','overseas','retaliation','manual'];
   const {now,actor,mode,preferences,targets,war,limits}=input||{};
-  const rejected=[],queue=[];
+  const rejected=[],queue=[],wins=new Set();
   const finish=(state,reason)=>({state,reason,mode,queue:[],rejected});
   const positiveId=v=>Number.isSafeInteger(v)&&v>0;
   const fresh=(at,age)=>Number.isFinite(at)&&Number.isFinite(age)&&age>0&&at<=now&&now-at<=age;
@@ -22,7 +22,7 @@ function buildAttackPlan(input) {
     const deny=reason=>rejected.push({id:positiveId(id)?id:null,reason});
     if(!positiveId(id)||id===actor.id||counts.get(id)!==1){deny('Invalid, self or duplicate target');continue;}
     if(t.relationship!=='opponent'||!fresh(t.relationshipAt,limits?.relationshipMs)){deny('Opponent relationship unconfirmed');continue;}
-    const outsideReason=outsideTargetEligibility({mode,target:t,now,limits});
+    const outsideReason=outsideTargetEligibility({mode,target:t,now,limits,preferences});
     if(outsideReason){deny(outsideReason);continue;}
     if(t.location!==actor.location||!fresh(t.statusAt,limits?.statusMs)||t.status!=='ready'){deny('Not confirmed available in current location');continue;}
     if(mode==='war'&&(t.warEligible!==true||t.warId!==war.id||!positiveId(war.id))){deny('Not in eligible war queue');continue;}
@@ -38,8 +38,11 @@ function buildAttackPlan(input) {
     if(t.difficulty!=='standard'&&t.difficulty!=='hard'){deny('Difficulty unconfirmed');continue;}
     if(t.difficulty==='hard'&&p.allowHard!==true&&!priorWin){deny('Hard target; no verified prior win');continue;}
     // Input order comes from existing FS scheduling / mode ranking, not a second ranking engine.
+    if(priorWin)wins.add(id);
     queue.push({id,ff:t.ff.value,warning:priorLoss?'Previous loss':t.difficulty==='hard'?(priorWin?'Hard target; previous win is not a guarantee':'Hard target; opt-in') : null});
   }
+  // Preserve provider order within each group; never change war or retaliation ranking.
+  if(['chain','mug'].includes(mode)&&preferences.outsideTargets?.preferWins!==false)queue.sort((a,b)=>Number(wins.has(b.id))-Number(wins.has(a.id)));
   return {state:queue.length?'prepared':'empty',reason:queue.length?null:'No confirmed eligible targets',mode,queue:queue.slice(0,p.queueSize),rejected};
 }
 module.exports={buildAttackPlan};

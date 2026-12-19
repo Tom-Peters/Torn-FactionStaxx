@@ -67,13 +67,13 @@ function chainSaveModel(input,buildPlan){
  const counts=new Map();for(const t of candidates)if(id(t?.id))counts.set(t.id,(counts.get(t.id)||0)+1);
  const filtered=candidates.filter(t=>{
    // Explicit faction membership evidence; null faction ID only for confirmed factionless players.
-   if(!id(t?.id)||counts.get(t.id)!==1||outsideTargetEligibility({mode:'chain-save',target:t,now,limits}))return false;
+   if(!id(t?.id)||counts.get(t.id)!==1||outsideTargetEligibility({mode:'chain-save',target:t,now,limits,preferences}))return false;
    if(t.difficulty!=='standard')return false;
    return !Array.isArray(skips)||!skips.some(s=>s?.actorId===actor.id&&['chain','chain-save'].includes(s.mode)&&s.targetId===t.id&&Number.isFinite(s.until)&&s.until>now);
  });
  // Rank only verified personal previous wins first; all actual eligibility checks remain in the shared engine.
  const win=t=>t.history?.verified===true&&t.history.actorId===actor.id&&t.history.targetId===t.id&&t.history.lastResult==='win'&&fresh(t.history.at,limits?.historyMs);
- const ranked=filtered.slice().sort((a,b)=>Number(win(b))-Number(win(a)));
+ const ranked=preferences.outsideTargets?.preferWins===false?filtered:filtered.slice().sort((a,b)=>Number(win(b))-Number(win(a)));
  const plan=buildPlan({now,actor,war,limits,mode:'chain',preferences:{...preferences,modes:{...preferences.modes,chain:settings}},targets:ranked});
  const first=plan?.queue?.[0];
  if(plan?.state!=='prepared'||!first||!id(first.id)||!filtered.some(t=>t.id===first.id))return result('empty',{...extra,reason:plan?.reason||'No confirmed outside opponent'});

@@ -2,14 +2,20 @@
 // Pure existing-feed discovery contract, no network or runtime registration.
 // v0.8.1 outside-target policy, independently implemented; inspired by erebos_styx.
 const DAY_MS=86400000;
-function outsideTargetEligibility({mode,target:t,now,limits}){
+function outsideTargetEligibility({mode,target:t,now,limits,preferences}){
  if(!['chain','chain-save','mug'].includes(mode))return null;
+ const p=preferences?.outsideTargets??{};
+ const chainDays=p.chainInactiveDays??21,mugDays=p.mugActiveDays??7,minLevel=p.minLevel??1,blacklist=p.blacklist??'';
+ const validBlacklist=v=>typeof v==='string'&&v.length<=600&&(v===''||/^[1-9][0-9]{0,9}(?:, ?[1-9][0-9]{0,9})*$/.test(v)&&v.split(',').length<=50&&new Set(v.split(',').map(x=>x.trim())).size===v.split(',').length);
+ if(!Number.isSafeInteger(chainDays)||chainDays<14||chainDays>365||!Number.isSafeInteger(mugDays)||mugDays<1||mugDays>13||!Number.isSafeInteger(minLevel)||minLevel<1||minLevel>100||!validBlacklist(blacklist))return 'Invalid outside-target preferences';
+ if(blacklist.split(',').some(x=>x.trim()===String(t?.id)))return 'Personally excluded target';
  const fresh=at=>Number.isSafeInteger(now)&&Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(limits?.relationshipMs)&&limits.relationshipMs>0&&now-at<=limits.relationshipMs;
  if(t?.factionKnown!==true||t.factionId!==null||!fresh(t.factionAt))return 'Factionless status unconfirmed';
  if(t.activityKnown!==true||!fresh(t.activityAt)||!Number.isSafeInteger(t.lastActionAt)||t.lastActionAt<=0||t.lastActionAt>t.activityAt)return 'Last activity unconfirmed';
+ if(minLevel>1&&(t.levelKnown!==true||!fresh(t.levelAt)||!Number.isSafeInteger(t.level)||t.level<minLevel||t.level>100))return 'Minimum target level unconfirmed';
  const age=now-t.lastActionAt;
- if(mode==='mug'&&age>7*DAY_MS)return 'Not active within seven days';
- if(mode!=='mug'&&age<21*DAY_MS)return 'Not inactive for three weeks';
+ if(mode==='mug'&&age>mugDays*DAY_MS)return 'Not active within configured window';
+ if(mode!=='mug'&&age<chainDays*DAY_MS)return 'Not inactive for configured period';
  return null;
 }
 function discoverTargets(input){
@@ -31,8 +37,8 @@ function discoverTargets(input){
   for(const t of feed.rows){
    if(!id(t?.id)||counts.get(t.id)!==1){partial=true;continue;}
    if(t.id===actor.id||t.relationship!=='opponent'||!fresh(t.relationshipAt,limits?.relationshipMs)||t.excluded!==false||t.location!==actor.location||!fresh(t.statusAt,limits?.statusMs)||t.reservation?.blocked!==false||!fresh(t.reservation.at,limits?.reservationMs))continue;
-   if(outsideTargetEligibility({mode,target:t,now,limits}))continue;
-   if(['chain','mug'].includes(mode)&&[t.factionAt,t.activityAt].some(at=>at>feed.at)){partial=true;continue;}
+   if(outsideTargetEligibility({mode,target:t,now,limits,preferences}))continue;
+   if(['chain','mug'].includes(mode)&&[t.factionAt,t.activityAt,...((preferences?.outsideTargets?.minLevel??1)>1?[t.levelAt]:[])].some(at=>at>feed.at)){partial=true;continue;}
    if(mode==='war'&&(t.warEligible!==true||t.warId!==war.id))continue;
    if(mode==='retaliation'&&(!Number.isFinite(t.retaliationUntil)||t.retaliationUntil<=now))continue;
    if(mode==='overseas'&&actor.location==='Torn')continue;

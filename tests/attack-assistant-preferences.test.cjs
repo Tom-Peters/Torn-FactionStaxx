@@ -5,6 +5,9 @@ const {mountAttackSettings}=require('../development/attack-assistant/settings-re
 function fixtures(policyFactory,mount,check){
  const p=policyFactory(),base={actorId:1,version:1,revision:2,values:{}};
  const cases=[
+ ['outside defaults',()=>{const t=p.runtime({}).outsideTargets;return t.chainInactiveDays===21&&t.mugActiveDays===7&&t.minLevel===1&&t.blacklist===''&&t.preferWins}],
+ ['outside preferences editable',()=>p.prepare(base,base,{'outsideTargets.chainInactiveDays':35,'outsideTargets.mugActiveDays':3,'outsideTargets.minLevel':15,'outsideTargets.blacklist':'12, 34','outsideTargets.preferWins':false,'modes.mug.maxFF':2},1).status==='READY'],
+ ['invalid outside values rejected',()=>[['outsideTargets.chainInactiveDays',13],['outsideTargets.mugActiveDays',14],['outsideTargets.minLevel',101],['outsideTargets.blacklist','1, 1'],['outsideTargets.blacklist','0'],['outsideTargets.blacklist','1,'],['outsideTargets.preferWins',1]].every(([k,v])=>{try{p.resolve({[k]:v});return false}catch{return true}})],
  ['default disabled',()=>!p.runtime({}).enabled],
  ['FF1 exact default',()=>p.runtime({}).chainSave.minFF===1&&p.runtime({}).chainSave.maxFF===1],
  ['threshold defaults',()=>p.runtime({}).chainSave.redSeconds===30&&p.runtime({}).chainSave.amberSeconds===60],
