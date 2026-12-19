@@ -2083,7 +2083,16 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
   p.verify.hidden=!!admitted;p.verify.disabled=p.verifying||!p.feature.checked||!p.developer.checked;
   p.status.textContent=admitted?(automatic?'Attack Assistant access verified.':'Verified Attack Assistant access. Load preferences to make changes.'):p.feature.checked&&p.developer.checked?(p.verifyFailed?'Attack Assistant access could not be verified. Try again.':p.verifying?'Verifying access...':'Verify access to load preferences.'):'Both optional choices are needed to enable the assistant.';
   p.entry?.refresh();
+  if(automatic&&!admitted&&p.feature.checked&&p.developer.checked&&!p.verifying&&!p.verifyFailed&&!p.autoAttempted){
+   p.autoAttempted=true;void Promise.resolve().then(()=>verify(p));
+  }
   if(automatic&&p.formHost){if(admitted){p.preview?.destroy();p.preview=null;}else if(!p.preview){p.preview=createAttackSettingsPreview({document,host:p.formHost,make,policy});}}
+ }
+ async function verify(p){
+  if(view!==p||p.verifying||p.verify.hidden||p.verify.disabled||!same(advertised(),p.owner))return;
+  p.verifying=true;p.verifyFailed=false;paint(p);
+  try{p.verifyFailed=await verifyAccess()!==true;}catch{p.verifyFailed=true;}
+  finally{p.verifying=false;if(view===p)paint(p);}
  }
  function refresh(){
   const a=advertised();if(!a){drop();return;}
@@ -2095,14 +2104,14 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
   try{
    make('h3','Attack Assistant access',root);
    const controls=make('div',null,root,'fs-ds-switch-group');
-   p.feature=makeSwitch(controls,{label:'Allow Attack Assistant data access',hint:'Optional, retained across navigation in this verified browser session only.',checked:s.featureConsent===true});
+   p.feature=makeSwitch(controls,{label:'Allow Attack Assistant data access',hint:automatic?'Optional. Allow manual recommendations and enable the assistant on first consent; you can turn it off at any time.':'Optional, retained across navigation in this verified browser session only.',checked:s.featureConsent===true});
    p.developer=makeSwitch(controls,{label:'Use Attack Assistant',hint:'Enable manual recommendations for this account. Membership and permissions are verified.',checked:s.attackDeveloperOptIn===true});
    p.status=make('p','',root,'sx-caption');p.status.setAttribute('role','status');
    p.verify=make('button','Verify access',root,'sx-primary');p.verify.type='button';p.verifying=false;p.verifyFailed=false;
-   p.verify.addEventListener('click',async event=>{if(event.isTrusted!==true||view!==p||p.verifying||p.verify.hidden||p.verify.disabled||!same(advertised(),p.owner))return;p.verifying=true;p.verifyFailed=false;paint(p);try{p.verifyFailed=await verifyAccess()!==true;}catch{p.verifyFailed=true;}finally{p.verifying=false;if(view===p)paint(p);}});
+   p.verify.addEventListener('click',event=>{if(event.isTrusted===true)void verify(p);});
    const edit=(key,control)=>event=>{
     if(event.isTrusted!==true||view!==p||!same(advertised(),p.owner)){if(view===p)paint(p);return;}
-    p.verifyFailed=false;const applied=account.choose(p.ticket,key,control.checked===true);
+    p.verifyFailed=false;p.autoAttempted=false;const applied=account.choose(p.ticket,key,control.checked===true);
     if(view!==p){refresh();return;}
     if(applied){account.close(p.ticket);p.ticket=account.open();if(!p.ticket){drop();return;}}
     paint(p);

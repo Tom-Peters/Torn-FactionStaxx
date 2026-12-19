@@ -25,7 +25,7 @@ test('live events coalesce to one animation frame and repaint on data arrival',(
 });
 test('advice, resources and native changes share refresh path without increasing polling frequency',()=>{
  assert.match(src,/if\(adviceContext\(\)===key\)fsQueueLiveTacticalRefresh\(\)/);
- assert.match(src,/resourceCache=result;if\(warMode\(verified\?\.war\)==='war'\)fsQueueLiveTacticalRefresh\(\)/);
+ assert.match(src,/resourceCache=result;[\s\S]*?if\(warMode\(verified\?\.war\)==='war'\)fsQueueLiveTacticalRefresh\(\)/);
  assert.match(src,/records\.some\(fsNativeTacticalMutation\)/);
  assert.match(src,/setInterval\(fsTickNativeCombat,500\)/);
  assert.match(src,/now-warAdviceAt<fsWarAdviceInterval\(/);

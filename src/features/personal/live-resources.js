@@ -9,6 +9,22 @@ function parseLiveResources(bars,cooldown,now=Date.now()){
  return Object.keys(data).length>1?data:null;
 }
 let resourceCache=null,resourceView=null,resourcePending=null;
+// Display-only cooldown snapshot; never changes tactical resource freshness.
+const fsHeaderDrugSlot='factionstaxx-header-drug-v1';
+function fsHeaderDrugSample(sample,now){
+ if(!sample||!Number.isFinite(sample.at)||sample.at>now||!Number.isFinite(sample.readyAt)||sample.readyAt<sample.at)return null;
+ return sample.readyAt>now||now-sample.at<180000?sample:null;
+}
+function fsReadHeaderDrug(now,id=identity?.id,expires=session?.expires){
+ const sample=readSession(fsHeaderDrugSlot);
+ return sample?.id===id&&sample.expires===expires&&expires>now&&sample.proof===identityKeyProof&&identityKeyProof?fsHeaderDrugSample(sample,now):null;
+}
+function fsPaintHeaderDrug(sample,now,cached=false){
+ const fresh=sample&&now-sample.at<180000&&!cached,remaining=sample?.readyAt-now;
+ barValues.drug.textContent=sample?(remaining>0?(fresh?'':'~')+countdownText(sample.readyAt,now).slice(0,5):fresh?'Ready':'Check'):'\u2014';
+ barValues.drug.title=sample?(fresh?'Recent Torn cooldown reading':'Last known cooldown; verify in Torn'):'Torn drug cooldown not available yet';
+ barValues.drug.style.color=sample&&remaining<=0&&fresh?'#4ade80':'#fbbf24';
+}
 async function readLiveResources(player,force=false){
  if(!force&&resourceCache?.player===player&&Date.now()-resourceCache.at<60000)return resourceCache;
  if(resourcePending?.player===player)return resourcePending.task;
@@ -17,7 +33,9 @@ async function readLiveResources(player,force=false){
   const [bars,cd]=await Promise.allSettled([tornRead('bars'),tornRead('cooldowns')]);
   const data=parseLiveResources(bars.status==='fulfilled'?bars.value:null,cd.status==='fulfilled'?cd.value:null);
   if(!data)throw Error('Resource selections unavailable');
-  const result={...data,player};if(epoch===connectionEpoch&&identity?.id===player){resourceCache=result;if(warMode(verified?.war)==='war')fsQueueLiveTacticalRefresh();}return result;
+  const result={...data,player};if(epoch===connectionEpoch&&identity?.id===player){resourceCache=result;
+  if(Number.isFinite(result.drugReadyAt)&&verified?.permissions?.includes('personal')&&session?.expires>Date.now()&&identityKeyProof)writeSession(fsHeaderDrugSlot,{id:player,expires:session.expires,proof:identityKeyProof,at:result.at,readyAt:result.drugReadyAt});
+  if(warMode(verified?.war)==='war')fsQueueLiveTacticalRefresh();}return result;
  })();
  resourcePending={player,task};try{return await task}finally{if(resourcePending?.task===task)resourcePending=null}
 }

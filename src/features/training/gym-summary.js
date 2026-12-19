@@ -26,7 +26,23 @@ function fsGymCost(gym,rows){
  if(!Number.isSafeInteger(id)||id<=0)return null;
  const row=(Array.isArray(rows)?rows:Object.values(rows||{})).find(x=>Number(x?.id)===id);
  const cost=Number(row?.energy_cost);
- return Number.isSafeInteger(cost)&&cost>0?{id,cost,name:String(row.name||active?.name||'Active gym').slice(0,80)}:null;
+ return Number.isSafeInteger(cost)&&cost>0?{id,cost,name:String(row.name||active?.name||'Active gym').slice(0,80),dots:fsGymDots(row)}:null;
+}
+// Only numeric published gym dots are accepted; absent values are not zero.
+function fsGymDots(row){
+ const out={};for(const stat of ['strength','defense','speed','dexterity']){
+  const value=row?.[stat];if(typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=10)out[stat]=value;
+ }return out;
+}
+function fsGymRecentRates(owner,now){
+ const out={};if(typeof ownItemCache==='undefined')return out;
+ for(const [key,entry] of ownItemCache){
+  if(!key.startsWith(owner+':')||!Number.isFinite(entry.at)||entry.at>now||now-entry.at>86400000)continue;
+  for(const e of entry.activity?.timeline||[]){
+   if(e.kind!=='gym'||!['strength','defense','speed','dexterity'].includes(e.stat)||!Number.isFinite(e.at)||e.at>now||now-e.at>86400000||!Number.isFinite(e.gain)||e.gain<=0||!Number.isFinite(e.energy)||e.energy<=0)continue;
+   if(!out[e.stat]||e.at>out[e.stat].at)out[e.stat]={at:e.at,rate:e.gain/e.energy};
+  }
+ }return out;
 }
 function fsAvailableGymTrains(energy,cost){
  return Number.isSafeInteger(energy)&&energy>=0&&Number.isSafeInteger(cost)&&cost>0?Math.floor(energy/cost):null;
@@ -44,8 +60,14 @@ function fsReadSharedGymSummary(now=Date.now()){
   !fsGymSummaryEnabled()||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||
   fsOtherActiveEvent(now)||!['training','peace'].includes(verified.war?.phase))return null;
  const gym=fsGymReadingFor(identity.id,now);
+ const energy=fsWarEnergy(now),count=fsAvailableGymTrains(energy,gym?.cost),trainEnergy=count===null?null:count*gym.cost;
+ const dots=fsGymDots(gym?.dots),rates=fsGymRecentRates(identity.id,now);
  return Object.freeze({gymName:gym?.name??null,energyCost:gym?.cost??null,
-  availableTrains:fsAvailableGymTrains(fsWarEnergy(now),gym?.cost)});
+  availableTrains:count,trainEnergy,unusedEnergy:trainEnergy===null?null:energy-trainEnergy,
+  stats:['strength','defense','speed','dexterity'].map(stat=>({stat,dots:dots[stat]??null,
+   // Historic rates may be from another gym or happy level. Never imply exact current gains.
+   historicalGain:dots[stat]>0&&trainEnergy>0&&rates[stat]?Math.round(rates[stat].rate*trainEnergy):null,
+   historicalRate:dots[stat]>0&&rates[stat]?rates[stat].rate:null}))});
 }
 // Lazily allocate subscribers only when an admitted consumer actually mounts.
 // Subscribers receive an invalidation signal, never account data or credentials.
@@ -77,7 +99,7 @@ async function fsRefreshGymReading(now){
    const {body,observedAt}=await fsReadPublicReference('gyms',()=>fsReadTornUrl('https://api.torn.com/v2/torn/gyms'),fresh);
    if(!fresh())return;
    if(!Array.isArray(body?.gyms)&&(!body?.gyms||typeof body.gyms!=='object'))return;
-   catalog={at:observedAt,rows:Object.values(body.gyms).map(g=>({id:g.id,name:g.name,energy_cost:g.energy_cost}))};
+   catalog={at:observedAt,rows:Object.values(body.gyms).map(g=>({id:g.id,name:g.name,energy_cost:g.energy_cost,...fsGymDots(g)}))};
    try{fsGymCacheWrite(fsGymCatalogKey,localStorage,catalog)}catch{}
   }
   const body=await tornRead('gym');if(!fresh())return;

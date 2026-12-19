@@ -130,9 +130,9 @@ return {createAttackTransportLifecycle};
 // Account/device consent boundary. Optional caller-owned exact-session choice restoration; no network,
 // timers, UI or automatic activation. The transport's independent server grant
 // is still required. Only a current, explicitly opened settings view may edit.
-function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=>{},readSaved=()=>null,saveChoices=()=>{}}={}){
+function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=>{},readSaved=()=>null,saveChoices=()=>{},defaultUseOnConsent=false}={}){
  if([readAuthority,now,onInvalidate].some(f=>typeof f!=='function'))throw TypeError('Attack consent dependencies required');
- let restorePending=true,owner=null,ticket=null,featureConsent=false,attackDeveloperOptIn=false,consentEpoch=0,closed=false,lastTime=null;
+ let restorePending=true,usageChosen=false,owner=null,ticket=null,featureConsent=false,attackDeveloperOptIn=false,consentEpoch=0,closed=false,lastTime=null;
  const required=['personal','status_bar','war'];
  const same=(a,b)=>!!a&&!!b&&['id','token','expires','connectionEpoch','permissions'].every(k=>a[k]===b[k]);
  function invalidate(){
@@ -143,7 +143,7 @@ function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=
  }
  function clear(){
   const previous=owner!==null||ticket!==null||featureConsent||attackDeveloperOptIn;
-  owner=null;ticket=null;featureConsent=false;attackDeveloperOptIn=false;
+  owner=null;ticket=null;usageChosen=false;featureConsent=false;attackDeveloperOptIn=false;
   if(previous)invalidate();
  }
  function observe(){
@@ -160,7 +160,7 @@ function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=
    if(owner&&!same(owner,current))clear();
    if(closed)return null;
    owner=current;
-  if(restorePending){restorePending=false;try{const saved=readSaved(s,current);featureConsent=saved?.featureConsent===true;attackDeveloperOptIn=saved?.attackDeveloperOptIn===true;}catch{}}
+  if(restorePending){restorePending=false;try{const saved=readSaved(s,current);usageChosen=!!saved;featureConsent=saved?.featureConsent===true;attackDeveloperOptIn=saved?.attackDeveloperOptIn===true;}catch{}}
   return {s,current};
   }catch{clear();return null;}
  }
@@ -178,7 +178,7 @@ function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=
   const observed=observe();if(!observed||!ticket||ticket!==view||typeof value!=='boolean'||!['featureConsent','attackDeveloperOptIn'].includes(choice))return false;
   const previous=choice==='featureConsent'?featureConsent:attackDeveloperOptIn;
   if(previous===value)return true;
-  if(choice==='featureConsent')featureConsent=value;else attackDeveloperOptIn=value;
+  if(choice==='featureConsent'){featureConsent=value;if(value&&defaultUseOnConsent&&!usageChosen){attackDeveloperOptIn=true;usageChosen=true;}}else{attackDeveloperOptIn=value;usageChosen=true;}
   try{saveChoices(observed.s,observed.current,{featureConsent,attackDeveloperOptIn});}catch{}
   return invalidate();
  }
@@ -199,10 +199,10 @@ return {createAttackAccountConsent};
 // Shell binding: created only by a future explicit Settings opening. The
 // existing transport gate still owns server admission; no provider access here.
 const {createAttackAccountConsent}=part2;
-function createAttackShellAccount({readAuthority,onInvalidate,window,document,storage,now=Date.now,onContextChange=()=>{},readSaved,saveChoices,clearSaved=()=>{}}={}){
+function createAttackShellAccount({readAuthority,onInvalidate,window,document,storage,now=Date.now,onContextChange=()=>{},readSaved,saveChoices,clearSaved=()=>{},defaultUseOnConsent=false}={}){
  if(!window||!document||typeof readAuthority!=='function'||typeof onInvalidate!=='function'||typeof onContextChange!=='function')throw TypeError('Attack shell account dependencies required');
  let disposed=false,ready=false;
- const consent=createAttackAccountConsent({readAuthority,now,onInvalidate,readSaved,saveChoices});
+ const consent=createAttackAccountConsent({readAuthority,now,onInvalidate,readSaved,saveChoices,defaultUseOnConsent});
  const listeners=[];
  function add(target,type,fn){target.addEventListener(type,fn);listeners.push([target,type,fn]);}
  function revoke(){consent.transition();}
@@ -244,7 +244,7 @@ let fsAttackAccountOwner=null,fsAttackTransportTransitioning=false,fsAttackTrans
 function fsAttackAdvancePageEpoch(){if(fsAttackPageEpoch<Number.MAX_SAFE_INTEGER)fsAttackPageEpoch++;else fsAttackPageEpoch=NaN;}
 function fsAttackReadPageToken(){try{const href=location.href;if(typeof href!=='string'||!href)return null;if(href!==fsAttackPageHref){fsAttackPageHref=href;fsAttackAdvancePageEpoch();}return fsAttackPageEpoch>0&&Number.isSafeInteger(fsAttackPageEpoch)?String(fsAttackPageEpoch):null;}catch{return null;}}
 function fsAttackReadAccountAuthority(){const pageToken=fsAttackReadPageToken();return {identity,verified,session,connectionEpoch,foreground:!document.hidden&&!connecting&&!!pageToken,pageToken,connectionConsent:!!identity?.id&&!connecting&&!document.hidden&&consentFor(identity.id)};}
-function fsAttackEnsureAccountOwner(){try{if(!fsAttackAccountOwner)fsAttackAccountOwner=fsCreateAttackTransportFactories().createAccount({readAuthority:fsAttackReadAccountAuthority,onInvalidate:()=>{if(typeof fsAttackDropCombatSettings==='function')fsAttackDropCombatSettings();if(!fsAttackTransportTransitioning)fsAttackTransportOwner()?.transition();},window,document,storage:localStorage,onContextChange:fsAttackAdvancePageEpoch,readSaved:typeof fsAttackReadSavedChoices==='function'?fsAttackReadSavedChoices:undefined,saveChoices:typeof fsAttackSaveChoices==='function'?fsAttackSaveChoices:undefined,clearSaved:typeof fsAttackClearSavedChoices==='function'?fsAttackClearSavedChoices:undefined});return fsAttackAccountOwner;}catch{return null;}}
+function fsAttackEnsureAccountOwner(){try{if(!fsAttackAccountOwner)fsAttackAccountOwner=fsCreateAttackTransportFactories().createAccount({readAuthority:fsAttackReadAccountAuthority,onInvalidate:()=>{if(typeof fsAttackDropCombatSettings==='function')fsAttackDropCombatSettings();if(!fsAttackTransportTransitioning)fsAttackTransportOwner()?.transition();},window,document,storage:localStorage,onContextChange:fsAttackAdvancePageEpoch,defaultUseOnConsent:true,readSaved:typeof fsAttackReadSavedChoices==='function'?fsAttackReadSavedChoices:undefined,saveChoices:typeof fsAttackSaveChoices==='function'?fsAttackSaveChoices:undefined,clearSaved:typeof fsAttackClearSavedChoices==='function'?fsAttackClearSavedChoices:undefined});return fsAttackAccountOwner;}catch{return null;}}
 function fsAttackOpenAccountSettings(){return fsAttackEnsureAccountOwner()?.openSettings()??null;}
 function fsAttackAccountSnapshot(){return fsAttackAccountOwner?.snapshot()??{available:false,actorId:null,featureConsent:false,attackDeveloperOptIn:false,consentEpoch:0};}
 function fsAttackSetAccountChoice(ticket,choice,value){return fsAttackAccountOwner?.setChoice(ticket,choice,value)===true;}

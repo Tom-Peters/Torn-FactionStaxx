@@ -11,13 +11,16 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
   if(!host?.ownerDocument||typeof host.append!=='function')throw Error('Gym context host unavailable');
   const doc=host.ownerDocument,root=doc.createElement('section'),heading=doc.createElement('h2'),gym=doc.createElement('p'),trains=doc.createElement('p');
   root.setAttribute('data-fs-module',ID);root.setAttribute('aria-label','Gym training summary');
-  heading.textContent='Training summary';heading.setAttribute('data-fs-part','heading');
+  heading.textContent='Gym planner';heading.setAttribute('data-fs-part','heading');
   gym.setAttribute('data-fs-part','metric');trains.setAttribute('data-fs-part','metric');trains.setAttribute('aria-live','polite');trains.setAttribute('aria-atomic','true');
   const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
-  root.append(heading,gym,trains);
+  const detail=doc.createElement('p'),stats=doc.createElement('div'),note=doc.createElement('p');
+  detail.setAttribute('data-fs-part','plan');stats.setAttribute('data-fs-part','stats');note.setAttribute('data-fs-part','note');
+  const tiles=['strength','defense','speed','dexterity'].map(stat=>{const tile=doc.createElement('p');tile.setAttribute('data-stat',stat);stats.append(tile);return [stat,tile];});
+  root.append(heading,gym,trains,detail,stats,note);
   const paint=scope.guard(()=>{
    // Recheck authority on every shared-data notification, not only navigation.
-   if(!allowed()){root.hidden=true;setText(gym,'');setText(trains,'');return;}
+   if(!allowed()){root.hidden=true;setText(gym,'');setText(trains,'');setText(detail,'');setText(note,'');for(const [,tile] of tiles)setText(tile,'');return;}
    let data;try{data=readSummary();}catch{data=null;}
    const cost=data?.energyCost,count=data?.availableTrains;
    const validCost=Number.isSafeInteger(cost)&&cost>0;
@@ -28,6 +31,18 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
    trains.setAttribute('data-state',validCount?(count===0?'zero':'ready'):'unavailable');
    setText(gym,validCost?name+' - '+cost+' E per train':'Active gym not verified yet');
    setText(trains,validCount?count+' available '+(count===1?'train':'trains'):'Available trains not yet verified');
+   const usable=validCount&&Number.isSafeInteger(data?.trainEnergy)&&data.trainEnergy===count*cost&&Number.isSafeInteger(data?.unusedEnergy)&&data.unusedEnergy>=0&&data.unusedEnergy<cost;
+   detail.hidden=!usable;setText(detail,usable?data.trainEnergy+' E trainable now · '+data.unusedEnergy+' E remaining':'');
+   stats.hidden=!validCost||!Array.isArray(data?.stats);note.hidden=stats.hidden;
+   for(const [stat,tile] of tiles){
+    const row=data?.stats?.find?.(r=>r.stat===stat),dots=row?.dots,rate=row?.historicalRate,gain=row?.historicalGain;
+    const name=stat[0].toUpperCase()+stat.slice(1);
+    const known=typeof dots==='number'&&Number.isFinite(dots)&&dots>=0&&dots<=10;
+    const estimated=known&&dots>0&&usable&&Number.isFinite(gain)&&gain>=0&&Number.isFinite(rate)&&rate>0;
+    tile.setAttribute('data-state',known&&dots===0?'unavailable':known?'known':'unknown');
+    setText(tile,name+' · '+(!known?'Availability unknown':dots===0?'Not trainable':dots+' dots'+(estimated?' · ~+'+Math.round(gain).toLocaleString('en-GB')+' historical estimate':'')));
+   }
+   setText(note,stats.hidden?'':'Estimates use your latest captured gain per E, when available. Gym, stats, perks and happiness can change results.');
   });
   scope.own(()=>root.remove());
   const header=host.querySelector?.(':scope > #factionstaxx-status-host');
