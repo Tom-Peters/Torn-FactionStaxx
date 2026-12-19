@@ -10,7 +10,7 @@ function fixture({allowed=true,hidden=false,resuming=false,permissions=['persona
  return {run,panel,routes,opened:()=>opened};
 }
 test('Attack Assistant Settings opens a closed panel before checking the route',()=>{
- const x=fixture();assert.equal(x.run(),true);assert.equal(x.panel.hidden,false);assert.deepEqual(x.routes,[{key:'@settings',tab:'combat'}]);assert.equal(x.opened(),1);
+ const x=fixture();assert.equal(x.run(),true);assert.equal(x.panel.hidden,false);assert.deepEqual(x.routes,[{key:'@settings',tab:'attack'}]);assert.equal(x.opened(),1);
 });
 test('Attack Settings cannot navigate on stale, hidden, resuming or under-permissioned account',()=>{
  for(const opts of [{allowed:false},{hidden:true},{resuming:true},{permissions:['personal','status_bar']}]){const x=fixture(opts);assert.equal(x.run(),false);assert.equal(x.opened(),0);assert.equal(x.routes.length,0);}

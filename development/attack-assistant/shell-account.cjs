@@ -2,10 +2,10 @@
 // Shell binding: created only by a future explicit Settings opening. The
 // existing transport gate still owns server admission; no provider access here.
 const {createAttackAccountConsent}=require('./account-consent.cjs');
-function createAttackShellAccount({readAuthority,onInvalidate,window,document,storage,now=Date.now,onContextChange=()=>{}}={}){
+function createAttackShellAccount({readAuthority,onInvalidate,window,document,storage,now=Date.now,onContextChange=()=>{},readSaved,saveChoices,clearSaved=()=>{}}={}){
  if(!window||!document||typeof readAuthority!=='function'||typeof onInvalidate!=='function'||typeof onContextChange!=='function')throw TypeError('Attack shell account dependencies required');
  let disposed=false,ready=false;
- const consent=createAttackAccountConsent({readAuthority,now,onInvalidate});
+ const consent=createAttackAccountConsent({readAuthority,now,onInvalidate,readSaved,saveChoices});
  const listeners=[];
  function add(target,type,fn){target.addEventListener(type,fn);listeners.push([target,type,fn]);}
  function revoke(){consent.transition();}
@@ -13,7 +13,7 @@ function createAttackShellAccount({readAuthority,onInvalidate,window,document,st
   try{
    if(event.storageArea!==storage)return;
    const id=readAuthority()?.identity?.id;
-   if(event.key===null||(Number.isSafeInteger(id)&&event.key==='factionstaxx-consent-'+id))revoke();
+   if(event.key===null||(Number.isSafeInteger(id)&&event.key==='factionstaxx-consent-'+id)){clearSaved();revoke();}
   }catch{revoke();}
  }
  function retire(){if(document.hidden)revoke();}
@@ -23,7 +23,7 @@ function createAttackShellAccount({readAuthority,onInvalidate,window,document,st
  }
  try{
   add(window,'storage',storageChange);
-  add(window,'offline',revoke);
+  add(window,'offline',()=>{clearSaved();revoke();});
   add(window,'pagehide',revoke);
   add(window,'hashchange',onContextChange);
   add(window,'popstate',onContextChange);

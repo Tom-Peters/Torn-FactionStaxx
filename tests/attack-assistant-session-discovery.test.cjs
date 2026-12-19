@@ -8,7 +8,7 @@ function fixture({hint=1}={}){
  const owner={id,groups:['member'],permissions,attackAssistantPilotHint:hint};
  const state={identity:{id,member:true},session:{id,token:auth,expires:Date.now()+600000},verified:owner,connectionEpoch:1,foreground:true,pageToken:'1',connectionConsent:true};
  const messages=[],requests=[];let mounts=0;
- const ctx={panel:{hidden:false},identityBox:{hidden:false,dataset:{fsSettingsCategory:'combat'}},identityWarning:false,recognizing:false,validId:n=>Number.isSafeInteger(n)&&n>0,fsCombatSettings:{},Date,verified:owner,
+ const ctx={panel:{hidden:false},identityBox:{hidden:false,dataset:{fsSettingsCategory:'attack'}},identityWarning:false,recognizing:false,validId:n=>Number.isSafeInteger(n)&&n>0,fsAttackSettings:{},Date,verified:owner,
   fsAttackReadAccountAuthority:()=>({...state,verified:ctx.verified}),accessSignature:a=>JSON.stringify([a?.id,[...(a?.groups||[])].sort(),[...(a?.permissions||[])].sort(),a?.competitionsEnabled===true]),
   make:(_,text)=>{const status={textContent:text,removed:false,setAttribute(){},addEventListener(name,fn){this[name]=fn;},remove(){this.removed=true;}};messages.push(status);return status;},
   v3Request:(route,method,token,body,guard)=>new Promise((resolve,reject)=>requests.push({route,method,token,body,guard,resolve,reject})),
@@ -62,7 +62,7 @@ test('manual support check refuses wrong actor, missing grant, and late response
  }
 });
 test('support check never requests from hidden or wrong settings, missing consent or permissions',async()=>{
- for(const change of [x=>x.ctx.panel.hidden=true,x=>x.ctx.identityBox.dataset.fsSettingsCategory='combat',x=>x.state.connectionConsent=false,x=>x.ctx.verified.permissions=['personal']]){
+ for(const change of [x=>x.ctx.panel.hidden=true,x=>x.ctx.identityBox.dataset.fsSettingsCategory='attack',x=>x.state.connectionConsent=false,x=>x.ctx.verified.permissions=['personal']]){
   const x=fixture();x.ctx.identityBox.dataset.fsSettingsCategory='advanced';change(x);
   const check=vm.runInNewContext('var fsAttackCombatView='+source+'\nfsAttackCheckSupport',x.ctx);
   assert.match(await check(),/unavailable|missing/);assert.equal(x.requests.length,0);

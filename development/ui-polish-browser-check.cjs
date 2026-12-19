@@ -124,11 +124,11 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await settings.getAttribute('data-fs-settings-category'),'account');
     await allSettings.click();
     assert.equal(await jump.evaluate(n=>getComputedStyle(n).display),'grid');
-    assert.equal(await jump.getByRole('button').count(),6);
-    assert.equal(await jump.locator('button.fs-ds-nav-row').count(),6);
-    assert.equal(await jump.locator('button>svg[aria-hidden=true]').count(),12);
-    assert.equal(await jump.locator('button>.fs-ds-nav-chevron').count(),6);
-    assert.equal(await jump.locator('button>.fs-ds-nav-copy').count(),6);
+    assert.equal(await jump.getByRole('button').count(),7);
+    assert.equal(await jump.locator('button.fs-ds-nav-row').count(),7);
+    assert.equal(await jump.locator('button>svg[aria-hidden=true]').count(),14);
+    assert.equal(await jump.locator('button>.fs-ds-nav-chevron').count(),7);
+    assert.equal(await jump.locator('button>.fs-ds-nav-copy').count(),7);
     assert.equal(await jump.locator('.fs-settings-category-copy,.fs-settings-category-arrow').count(),0);
     assert.equal(await jump.locator('button.fs-ds-nav-row').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
     assert.equal(await jump.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
@@ -175,6 +175,10 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).height),'26px');
     assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(114, 84, 181)');
     assert.equal(await motionSwitch.evaluate(n=>getComputedStyle(n,'::before').left),'21px');
+    await choose('Attack Assistant');
+    assert.equal(await settings.getAttribute('data-fs-settings-category'),'attack');
+    assert.equal(await settings.getByText('Verified faction combat access is required to view your preferences.',{exact:true}).isVisible(),true);
+    assert.equal(await ffSwitch.isVisible(),false);
     await choose('Advanced & storage');
     assert.equal(await settings.getByRole('button',{name:'Check developer access',exact:true}).isVisible(),false,'Unverified developer access action remains hidden');
     assert.equal(await settings.getByRole('heading',{name:'Developer diagnostics',exact:true}).count(),0,'Unverified diagnostic panel is not mounted');

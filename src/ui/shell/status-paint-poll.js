@@ -1,5 +1,5 @@
 function paintStatusBar(){
- fsNotifySharedGymSummary();
+ fsSyncNativeGymToolbar();fsNotifySharedGymSummary();
  fsPaintNotificationBell();
  if(barResuming&&barEnabled()){fsPaintStatusResume(Date.now());return}
  if(!statusBarAllowed()||!barEnabled()){if(!barHost.hidden)hideBar();return}
@@ -13,13 +13,14 @@ function paintStatusBar(){
  setWarBarCell('objectives','Objectives',barValues.objectives.textContent);
  barText.textContent=fsHeaderOperatingMode(mode);barText.style.color=mode==='normal'?'#4ade80':phaseColor(phase);
  const next=verified?.war?.tomorrow?.at===reset?verified.war.tomorrow:verified?.war?.next?.at===reset?verified.war.next:barObjectives?.tomorrow?.at===reset?barObjectives.tomorrow:null;
- barPlan.textContent=next?'Tomorrow: '+phaseName(next.phase):'Tomorrow: awaiting plan';
+ barPlan.textContent=next?(phaseName(next.phase)===phaseName(phase)?'':'Tomorrow: '+phaseName(next.phase)):'Tomorrow: awaiting plan';
  barPlan.style.color=next?phaseColor(next.phase):'#94a3b8';
  const data=verified.permissions.includes('personal')&&resourceCache?.player===identity.id&&now-resourceCache.at<180000?resourceCache:null;
  const ready=data?.drugReadyAt;barValues.drug.textContent=Number.isFinite(ready)?ready<=now?'Ready':countdownText(ready,now).slice(0,5):'\u2014';
+ barValues.drug.title=Number.isFinite(ready)?'Recent Torn cooldown reading':'Torn drug cooldown not available yet';
  barValues.drug.style.color=Number.isFinite(ready)&&ready<=now?'#4ade80':'#fbbf24';
  const progress=verified.permissions.includes('objectives')?statusObjectiveSummary(barObjectives,now):null;
- const hidePausedObjectives=['training','peace'].includes(phase)&&(!progress||progress.text==='Paused');
+ const hidePausedObjectives=!verified.permissions.includes('objectives')||(['training','peace'].includes(phase)&&progress?.text==='Paused');
  barValues.objectives.parentElement.hidden=hidePausedObjectives;barData.classList.toggle('fs-no-objectives',hidePausedObjectives);
  barValues.objectives.textContent=progress?.text||'\u2014';barValues.objectives.style.color=progress?.remaining===0?'#4ade80':'#38bdf8';
  setWarBarCell('reset','Daily reset','',true);

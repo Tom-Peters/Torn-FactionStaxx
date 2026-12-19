@@ -107,6 +107,11 @@ await selector.selectOption('minimal');const minimal=await status.evaluate(n=>({
 console.log(width,'PDA minimal',minimal);assert(minimal.height<compactMeasure.height);assert(minimal.scroll<=minimal.width+1);
 assert(await status.locator('.fs-command-fallback button').last().isVisible());assert.equal(await status.locator('.fs-command-strip .fs-war-only-cell').isVisible(),false);
 await status.screenshot({path:out+'/pda-minimal-'+width+'.png'});
+await status.evaluate(n=>{n.dataset.resuming='true';n.style.minHeight='240px';n.querySelector('.fs-top-phase').textContent='Peacetime (checking)';n.querySelector('.fs-header-style-select').disabled=true;});
+const waiting=await status.evaluate(n=>({height:n.clientHeight,width:n.clientWidth,scroll:n.scrollWidth,style:n.dataset.headerDisplay}));
+assert.equal(waiting.style,'minimal');assert(waiting.height<160&&waiting.scroll<=waiting.width+1,JSON.stringify(waiting));
+await status.evaluate(n=>{n.dataset.resuming='false';n.querySelector('.fs-top-phase').textContent='Peacetime';n.querySelector('.fs-header-style-select').disabled=false;});
+
 await selector.selectOption('full');const full=await status.evaluate(n=>({height:n.clientHeight,scroll:n.scrollWidth,width:n.clientWidth}));
 console.log(width,'PDA full',full);assert(full.height<240);assert(full.scroll<=full.width+1);assert(await selector.isVisible());
 await status.screenshot({path:out+'/pda-full-'+width+'.png'});await selector.selectOption('compact');

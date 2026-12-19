@@ -1,4 +1,4 @@
-const fsSettingsCategories=[['appearance','Appearance & display','Status bar, animations and dashboard'],['account','Account & connection','Torn API key and account access'],['combat','Combat & FFScouter','War list, scores and medical profile'],['privacy','Privacy & data sharing','Sharing permissions and organised crime CPR'],['notifications','Notifications & Discord','Reminders and Discord preferences'],['advanced','Advanced & storage','Cache and diagnostic tools']];
+const fsSettingsCategories=[['appearance','Appearance & display','Status bar, animations and dashboard'],['account','Account & connection','Torn API key and account access'],['combat','Combat & FFScouter','War list, scores and medical profile'],['attack','Attack Assistant','Target preferences, access and receipt privacy'],['privacy','Privacy & data sharing','Sharing permissions and organised crime CPR'],['notifications','Notifications & Discord','Reminders and Discord preferences'],['advanced','Advanced & storage','Cache and diagnostic tools']];
 const fsSettingsCategoryButtons=new Map();
 const fsSettingsHeaderHost=make('div',null,null,'fs-settings-category-header');fsSettingsNav.after(fsSettingsHeaderHost);fsSettingsNavigation.mount(fsSettingsHeaderHost);
 const fsSettingsHeader=fsSettingsNavigation.header('',{onBack:()=>fsSettingsOpenIndex(),backLabel:'Back to all settings',headingLevel:3});
@@ -18,6 +18,7 @@ function fsSettingsTag(group,...nodes){for(const node of nodes)node.dataset.fsSe
 fsSettingsTag('appearance',fsDisplaySettings);
 fsSettingsTag('account',keySection,connectionSection);
 fsSettingsTag('combat',fsCombatSettings);
+fsSettingsTag('attack',fsAttackSettings);
 fsSettingsTag('privacy',sharingSection,fsCPRSettings);
 fsSettingsTag('notifications',fsDiscordSettings);
 fsSettingsTag('advanced',fsCacheSettings);
@@ -37,6 +38,6 @@ function fsSettingsSelect(tab){
  fsSyncModulePilotSettings();
 }
 for(const [group,label,hint] of fsSettingsCategories){
- const control=fsSettingsNavigation.navigationRow(label,{description:hint,iconName:({appearance:'display',account:'account',combat:'war',privacy:'shield',notifications:'bell',advanced:'storage'})[group],onClick:()=>{if(identityBox.hidden)return;if(fsUiAllowed('@settings')){if(fsUiRoute?.key==='@settings'&&fsUiRoute.tab===group)return;void fsUiGo({key:'@settings',tab:group});return;}fsSettingsSelect(group);if(group==='advanced')void fsCacheManagerPaint();panel.scrollTop=0;fsSettingsCategoryHeading.focus({preventScroll:true});}});
+ const control=fsSettingsNavigation.navigationRow(label,{description:hint,iconName:({appearance:'display',account:'account',combat:'war',attack:'war',privacy:'shield',notifications:'bell',advanced:'storage'})[group],onClick:()=>{if(identityBox.hidden)return;if(fsUiAllowed('@settings')){if(fsUiRoute?.key==='@settings'&&fsUiRoute.tab===group)return;void fsUiGo({key:'@settings',tab:group});return;}fsSettingsSelect(group);if(group==='advanced')void fsCacheManagerPaint();panel.scrollTop=0;fsSettingsCategoryHeading.focus({preventScroll:true});}});
  fsSettingsNav.append(control);fsSettingsCategoryButtons.set(group,control);
 }

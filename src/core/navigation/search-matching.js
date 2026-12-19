@@ -10,7 +10,7 @@ const fsUiSearchAliases={
  manage_faction:'leadership faction management administration schedule discord',case_management:'member cases review follow up', '@settings':'settings account integrations api connection preferences'
 };
 function fsUiSearchTools(){
- const routes=[{key:'@home'},...fsUiOptions().flatMap(g=>g[1].map(key=>({key}))),{key:'@settings',tab:'discord',label:'My Discord verification',aliases:'discord link verify bot'},{key:'@settings',tab:'cpr',label:'My CPR sharing',aliases:'share CPR role rates organised crime'},{key:'@settings',tab:'ffscouter',label:'FFScouter settings',aliases:'ffs combat score badges'}];
+ const routes=[{key:'@home'},...fsUiOptions().flatMap(g=>g[1].map(key=>({key}))),{key:'@settings',tab:'discord',label:'My Discord verification',aliases:'discord link verify bot'},{key:'@settings',tab:'cpr',label:'My CPR sharing',aliases:'share CPR role rates organised crime'},{key:'@settings',tab:'ffscouter',label:'FFScouter settings',aliases:'ffs combat score badges'},{key:'@settings',tab:'attack',label:'Attack Assistant settings',aliases:'attack next save chain mug retaliation preferences'}];
  return routes.filter(r=>fsUiAllowed(r.key));
 }
 function fsUiSearchMatches(query,now=Date.now()){

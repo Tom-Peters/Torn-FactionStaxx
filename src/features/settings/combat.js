@@ -14,6 +14,8 @@ fsDsButton(fsFFKeyActions,'Save FFScouter key',()=>fsSaveFFKey(false),'primary')
 fsDsButton(fsFFKeyActions,'Use Torn key',()=>fsSaveFFKey(true));
 fsDsButton(fsFFKeyActions,'Check FFScouter',()=>void fsCheckFFConnection());
 
+const fsAttackSettings=make('section',null,identityBox,'fs-settings-section');
+const fsAttackSettingsStatus=make('p','Verified faction combat access is required to view your preferences.',fsAttackSettings,'sx-caption');
 var fsAttackReceiptView=null;
 var fsAttackCombatView=null,fsAttackDefaultsView=null,fsAttackSettingsAdmission=null,fsAttackSettingsAdmissionEpoch=0;
 // A session hint is discovery-only. It never mounts the opt-in controls or
@@ -22,10 +24,47 @@ var fsAttackDiscovery=null;
 function fsAttackGrantMatches(g,id){
  return g?.version===1&&g.enabled===true&&['developer','member'].includes(g.audience)&&g.playerId===id&&Array.isArray(g.modules)&&g.modules.length===1&&g.modules[0]==='feature.attack-assistant';
 }
+// Choices are stored inside the existing tab-scoped verified session envelope.
+ // No credentials are copied, no server grant or target data is persisted.
+function fsAttackClearSavedChoices(){
+ const saved=readSession(sessionCache);if(saved?.attackChoices){delete saved.attackChoices;writeSession(sessionCache,saved);}
+}
+function fsAttackReconcileSavedChoices(){
+ const saved=readSession(sessionCache),choice=saved?.attackChoices;if(!choice)return;
+ const p=verified?.permissions,signature=Array.isArray(p)?JSON.stringify([...new Set(p)].sort()):'';
+ if(saved.id!==identity?.id||saved.token!==session?.token||saved.expires!==session?.expires||choice.permissions!==signature||!fsAttackGrantMatches(verified?.attackAssistantPilot,identity?.id))fsAttackClearSavedChoices();
+}
+function fsAttackReadSavedChoices(s,scope){
+ const saved=readSession(sessionCache),c=saved?.attackChoices;
+ if(!c)return null;
+ const matched=saved.id===scope.id&&saved.token===scope.token&&saved.expires===scope.expires&&c.permissions===scope.permissions&&fsAttackGrantMatches(s.verified?.attackAssistantPilot,scope.id);
+ if(!matched){fsAttackClearSavedChoices();return null;}
+ return {featureConsent:c.featureConsent===true,attackDeveloperOptIn:c.attackDeveloperOptIn===true};
+}
+function fsAttackSaveChoices(s,scope,choices){
+ const saved=readSession(sessionCache);
+ if(saved?.id!==scope.id||saved.token!==scope.token||saved.expires!==scope.expires||!fsAttackGrantMatches(s.verified?.attackAssistantPilot,scope.id))return;
+ saved.attackChoices={permissions:scope.permissions,featureConsent:choices.featureConsent===true,attackDeveloperOptIn:choices.attackDeveloperOptIn===true};
+ writeSession(sessionCache,saved);
+}
+var fsAttackResumeChecked=false;
+function fsAttackResumeNavigationAccess(){
+ if(fsAttackResumeChecked||document.hidden||!statusBarAllowed()||connecting)return;
+ fsAttackResumeChecked=true;
+ const saved=readSession(sessionCache);
+ if(!saved?.attackChoices)return;
+ if(!fsAttackGrantMatches(verified?.attackAssistantPilot,identity.id)){fsAttackClearSavedChoices();return;}
+ const c=fsAttackEnsureAccountOwner()?.snapshot();
+ if(!c?.featureConsent||!c.attackDeveloperOptIn)return;
+ const id=identity.id,auth=session.token,epoch=connectionEpoch;
+ const current=()=>{const b=fsAttackAccountSnapshot();return !connecting&&!document.hidden&&identity?.id===id&&session?.token===auth&&connectionEpoch===epoch&&b.actorId===id&&b.featureConsent&&b.attackDeveloperOptIn&&b.consentEpoch===c.consentEpoch;};
+ // One guarded CoreStaxx admission read for the new document, never a Torn poll.
+ if(current())void v3Request('me','GET',auth,null,current).catch(()=>{}).finally(()=>fsAttackQueueSettingsRefresh());
+}
 function fsAttackSettingsAuthority(){
  try{
   const s=fsAttackReadAccountAuthority(),id=s.identity?.id,t=s.session;
-  if(panel.hidden||identityBox.hidden||identityBox.dataset.fsSettingsCategory!=='combat'||identityWarning||recognizing||!s.connectionConsent||s.identity?.member!==true||!validId(id)||s.verified?.id!==id||t?.id!==id||!/^[a-f0-9]{64}$/.test(t?.token||'')||!(t.expires>Date.now())||!['personal','status_bar','war'].every(k=>s.verified.permissions?.includes(k)))return null;
+  if(panel.hidden||identityBox.hidden||identityBox.dataset.fsSettingsCategory!=='attack'||identityWarning||recognizing||!s.connectionConsent||s.identity?.member!==true||!validId(id)||s.verified?.id!==id||t?.id!==id||!/^[a-f0-9]{64}$/.test(t?.token||'')||!(t.expires>Date.now())||!['personal','status_bar','war'].every(k=>s.verified.permissions?.includes(k)))return null;
   return s;
  }catch{return null;}
 }
@@ -52,7 +91,7 @@ async function fsAttackCheckSupport(){
   // A fresh exact grant may restore the settings advertisement after renewal.
   // The separate opt-ins and Verify access step are still mandatory.
   verified={...a.verified,attackAssistantPilot:me.attackAssistantPilot};
-  return 'Server access: confirmed. Local access: '+original+'. Return to Combat & FFScouter.';
+  return 'Server access: confirmed. Local access: '+original+'. Return to Attack Assistant.';
  }catch{return current()?'Server access: check failed. Local access: '+original+'.':'Access changed. Reopen diagnostics and retry.';}
 }
 function fsAttackAdvertisedSettings(){
@@ -75,11 +114,11 @@ function fsAttackRefreshDiscovery(){
  if(!s){fsAttackClearDiscovery();return;}
  if(fsAttackSameDiscovery(fsAttackDiscovery?.scope,s))return;
  fsAttackClearDiscovery();
- const status=make('p','Attack Assistant settings: check access to continue.',fsCombatSettings,'sx-caption');status.setAttribute('role','status');
- const retry=make('button','Check Attack Assistant access',fsCombatSettings,'sx-primary');retry.type='button';
+ const status=make('p','Attack Assistant settings: check access to continue.',fsAttackSettings,'sx-caption');status.setAttribute('role','status');
+ const retry=make('button','Check Attack Assistant access',fsAttackSettings,'sx-primary');retry.type='button';
  const record={scope:s,status,retry,pending:false,lastCheck:0};fsAttackDiscovery=record;
  const current=()=>fsAttackDiscovery===record&&fsAttackSameDiscovery(s,fsAttackDiscoveryScope());
- const unavailable=()=>{if(current())status.textContent='Attack Assistant access could not be verified. Check account or retry here. Reopen Combat & FFScouter if needed.';};
+ const unavailable=()=>{if(current())status.textContent='Attack Assistant access could not be verified. Check account or retry here. Reopen Attack Assistant if needed.';};
  const check=async()=>{
   if(!current()||record.pending||record.lastCheck&&Date.now()-record.lastCheck<5000)return;
   record.pending=true;record.lastCheck=Date.now();retry.disabled=true;status.textContent='Checking Attack Assistant availability...';
@@ -124,7 +163,7 @@ function fsAttackSettingsDiagnostics(){
 function fsAttackReceiptPrivacyScope(){
  try{
   const s=fsAttackReadAccountAuthority(),id=s.identity?.id,t=s.session;
-  if(panel.hidden||identityBox.hidden||identityBox.dataset.fsSettingsCategory!=='combat'||identityWarning||recognizing||s.foreground!==true||s.identity?.member!==true||!validId(id)||s.verified?.id!==id||t?.id!==id||!/^[a-f0-9]{64}$/.test(t?.token||'')||!(t.expires>Date.now())||!Number.isSafeInteger(s.connectionEpoch)||s.connectionEpoch<0)return null;
+  if(panel.hidden||identityBox.hidden||identityBox.dataset.fsSettingsCategory!=='attack'||identityWarning||recognizing||s.foreground!==true||s.identity?.member!==true||!validId(id)||s.verified?.id!==id||t?.id!==id||!/^[a-f0-9]{64}$/.test(t?.token||'')||!(t.expires>Date.now())||!Number.isSafeInteger(s.connectionEpoch)||s.connectionEpoch<0)return null;
   return {actorId:id,auth:t.token,epoch:String(s.connectionEpoch),deviceScope:'tab',foreground:true,withdrawalPermitted:true,now:Date.now()};
  }catch{return null;}
 }
@@ -140,24 +179,25 @@ function fsAttackReceiptConsentScope(){
 function fsAttackSyncReceiptSettings(){
  try{
   if(!fsAttackReceiptPrivacyScope()){fsAttackReceiptView?.dispose();fsAttackReceiptView=null;return;}
-  if(!fsAttackReceiptView)fsAttackReceiptView=fsCreateAttackAssistantFactories().createReceiptSettingsShell({host:identityBox,make,readScope:fsAttackReceiptConsentScope,readWithdrawalScope:fsAttackReceiptPrivacyScope,request:v3Request,storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)}});
+  if(!fsAttackReceiptView)fsAttackReceiptView=fsCreateAttackAssistantFactories().createReceiptSettingsShell({host:fsAttackSettings,make,readScope:fsAttackReceiptConsentScope,readWithdrawalScope:fsAttackReceiptPrivacyScope,request:v3Request,storage:{getItem:k=>sessionStorage.getItem(k),setItem:(k,v)=>sessionStorage.setItem(k,v),removeItem:k=>sessionStorage.removeItem(k)}});
   fsAttackReceiptView.refresh();
  }catch{fsAttackReceiptView?.dispose();fsAttackReceiptView=null;}
 }
 function fsAttackDropCombatSettings(){fsAttackClearDiscovery();fsAttackDropWarPolicySettings();fsAttackDefaultsView?.destroy();fsAttackDefaultsView=null;fsAttackCombatView?.drop();}
-function fsAttackWarPolicyVisible(){return !fsCombatSettings.hidden&&fsCombatSettings.isConnected!==false&&!!fsAttackAdmittedSettings();}
-function fsAttackSyncWarPolicySettings(){if(!fsAttackWarPolicyVisible()){fsAttackDropWarPolicySettings();return;}fsAttackRefreshWarPolicySettings(fsCombatSettings,fsAttackWarPolicyVisible);}
+function fsAttackWarPolicyVisible(){return !fsAttackSettings.hidden&&fsAttackSettings.isConnected!==false&&!!fsAttackAdmittedSettings();}
+function fsAttackSyncWarPolicySettings(){if(!fsAttackWarPolicyVisible()){fsAttackDropWarPolicySettings();return;}fsAttackRefreshWarPolicySettings(fsAttackSettings,fsAttackWarPolicyVisible);}
 function fsAttackSyncCombatSettings(){
+ fsAttackSettingsStatus.hidden=!!fsAttackSettingsAuthority();
  fsAttackSyncReceiptSettings();
  if(!fsAttackAdvertisedSettings()){fsAttackDropWarPolicySettings();fsAttackCombatView?.dispose();fsAttackCombatView=null;fsAttackRefreshDiscovery();
-  if(fsAttackSettingsAuthority()){if(!fsAttackDefaultsView)try{fsAttackDefaultsView=fsCreateAttackAssistantFactories().createAttackSettingsPreview({document,host:fsCombatSettings,make});}catch{}}
+  if(fsAttackSettingsAuthority()){if(!fsAttackDefaultsView)try{fsAttackDefaultsView=fsCreateAttackAssistantFactories().createAttackSettingsPreview({document,host:fsAttackSettings,make});}catch{}}
   else{fsAttackDefaultsView?.destroy();fsAttackDefaultsView=null;}return;}
  fsAttackClearDiscovery();fsAttackDefaultsView?.destroy();fsAttackDefaultsView=null;
  try{
   if(!fsAttackCombatView)fsAttackCombatView=fsCreateAttackAssistantFactories().createAttackSettingsShell({
-   document,host:fsCombatSettings,make,makeSwitch:fsDsSwitch,automatic:true,readAdvertised:fsAttackAdvertisedSettings,readAdmitted:fsAttackAdmittedSettings,
+   document,host:fsAttackSettings,make,makeSwitch:fsDsSwitch,automatic:true,readAdvertised:fsAttackAdvertisedSettings,readAdmitted:fsAttackAdmittedSettings,
    account:{open:fsAttackOpenAccountSettings,close:fsAttackCloseAccountSettings,snapshot:fsAttackAccountSnapshot,choose:fsAttackSetAccountChoice},
-   request:v3Request,verifyAccess:fsAttackVerifyPilotAccess,onVerifiedRecord:fsAttackAcceptRuntimePreference,openCombatSettings:()=>fsSettingsSelect('combat'),readDiagnostics:fsAttackSettingsDiagnostics
+   request:v3Request,verifyAccess:fsAttackVerifyPilotAccess,onVerifiedRecord:fsAttackAcceptRuntimePreference,openCombatSettings:()=>fsSettingsSelect('attack'),readDiagnostics:fsAttackSettingsDiagnostics
   });
   fsAttackCombatView.refresh();
   fsAttackSyncWarPolicySettings();
