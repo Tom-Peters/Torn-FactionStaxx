@@ -1,0 +1,70 @@
+name: Reconcile Discord settings with latest validated main
+on:
+  push:
+    branches: ['ui/polish-discord-command-centre-settings']
+permissions:
+  contents: write
+concurrency:
+  group: fs-discord-settings-reconcile
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reconcile exact intended commits and rebuild
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/ui/polish-discord-command-centre-settings'
+          test "$(git rev-parse HEAD^)" = 'bff44f4105b8b2e02dfda7925a0f2396f68fec24'
+          test "$(git rev-parse origin/main)" = 'dfdadce64a77027d0d06ca4537e2fb2c0339083b'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge --no-commit --no-ff 'dfdadce64a77027d0d06ca4537e2fb2c0339083b' || test -f .git/MERGE_HEAD
+          # Only explicitly reviewed source/installer and test conflicts may be resolved.
+          git diff --name-only --diff-filter=U | while IFS= read -r p; do
+            case "$p" in
+              FactionStaxx.user.js|development/FactionStaxx.readable.user.js|src/features/administration/leadership-workspace.js|tests/discord-runtime-notifications.test.cjs|tests/shared-workspace-components.test.cjs) ;;
+              *) echo "Unexpected conflict: $p"; exit 1;;
+            esac
+          done
+          git checkout 'dfdadce64a77027d0d06ca4537e2fb2c0339083b' -- FactionStaxx.user.js development/FactionStaxx.readable.user.js src/features/administration/leadership-workspace.js tests/discord-runtime-notifications.test.cjs tests/shared-workspace-components.test.cjs
+          node <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto');
+          const p='src/features/administration/leadership-workspace.js',r='development/FactionStaxx.readable.user.js';
+          let ws=fs.readFileSync(p,'utf8'),s=fs.readFileSync(r,'utf8');
+          const begin=' async function drawDiscord(){',end='\n const tabs=';
+          const a=ws.indexOf(begin),b=ws.indexOf(end,a);
+          if(a<0||b<0||ws.indexOf(begin,a+1)>=0||crypto.createHash('sha256').update(ws.slice(a,b)).digest('hex')!=='ca75a3e1b652373386bc8294160bbe00f7c49b562b6569227fde1c5284649e92')throw Error('Leadership Discord baseline changed');
+          ws=ws.slice(0,a)+' async function drawDiscord(){return fsRenderLeadershipDiscord({body,fresh,auth,field,select});}'+ws.slice(b);
+          fs.writeFileSync(p,ws);
+          const anchor='// BEGIN MODULAR ADMIN LEADERSHIP WORKSPACE\n';
+          if(s.split(anchor).length!==2)throw Error('Expected one leadership workspace region');
+          s=s.replace(anchor,'// BEGIN LEADERSHIP DISCORD SETTINGS\n'+fs.readFileSync('src/features/settings/leadership-discord.js','utf8').trimEnd()+'\n// END LEADERSHIP DISCORD SETTINGS\n'+anchor);
+          for(const [old,next] of [['// @version      0.8.5','// @version      0.8.6'],["const fsVersion='0.8.5';","const fsVersion='0.8.6';"]]){
+            if(s.split(old).length!==2)throw Error('Unexpected version marker');s=s.replace(old,next);
+          }
+          fs.writeFileSync(r,s);
+          NODE
+          node development/sync-feature-sources.cjs --write
+          node development/sync-feature-sources.cjs
+          node development/sync-ui-design-system.cjs
+          npm --prefix development/compact-installer ci --ignore-scripts --no-audit --no-fund
+          node development/compact-installer/release-compact.cjs --write
+          node development/compact-installer/release-compact.cjs
+          node --check FactionStaxx.user.js
+          node --check development/FactionStaxx.readable.user.js
+          node --test development/attack-assistant/*.test.cjs tests/*.test.cjs | awk '/^not ok |^ok |^# (tests|pass|fail)/{print}'
+          node --test development/ui-feature-source-sync.test.cjs
+          git add FactionStaxx.user.js development/FactionStaxx.readable.user.js src/features/administration/leadership-workspace.js
+          test -z "$(git diff --name-only --diff-filter=U)"
+          git diff --cached --stat
+          git commit -m 'Reconcile Discord settings with current header and dual-layout regression'
+          git push origin HEAD:refs/heads/ui/polish-discord-command-centre-settings
