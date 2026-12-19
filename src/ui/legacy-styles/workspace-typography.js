@@ -110,3 +110,10 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display=compact] .fs-combat-controls{padding-block:1px!important}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-strip{margin-bottom:1px;padding-top:1px}
 `;
+
+// Full retains all detail, but should not restore oversized combat telemetry.
+fsUiTypography.textContent+=`
+#factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-strip{gap:4px;margin:0 5px 3px;padding-top:3px;align-items:center}
+#factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-strip>.fs-top-cell{min-height:30px!important;gap:4px;padding:2px 4px!important;flex-direction:row!important}
+#factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-combat-controls{padding-block:2px!important}
+`;
