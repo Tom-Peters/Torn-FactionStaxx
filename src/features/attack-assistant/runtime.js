@@ -1951,7 +1951,7 @@ function createAttackDiagnosticReaders({owner,readScope,consent,journal}={}){
  }
  return Object.freeze({readDiagnostics,readSyncStatus});
 }
-function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,createSession,mountForm,policy,openCombatSettings,diagnosticServices,readDiagnostics,readSyncStatus}={}){
+function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,createSession,mountForm,policy,openCombatSettings,diagnosticServices,readDiagnostics,readSyncStatus,automatic=false}={}){
  if(!document||!settingsRoot||[readContext,subscribe,createSession,mountForm,openCombatSettings].some(f=>typeof f!=='function'))throw TypeError('Missing settings entry services');
  const readers=diagnosticServices?createAttackDiagnosticReaders(diagnosticServices):null;
  readDiagnostics=readDiagnostics??readers?.readDiagnostics??(()=>null);
@@ -1968,7 +1968,7 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
   const root=document.createElement('section');root.className='fs-aa-settings-entry';root.dataset.fsSettingsGroup='combat';
   const heading=document.createElement('h3');heading.textContent='Attack Assistant preferences';
   const status=document.createElement('p');status.setAttribute('role','status');
-  const load=document.createElement('button');load.type='button';load.setAttribute('data-fs-ui','button');load.textContent='Load / reload preferences';
+  const load=document.createElement('button');load.type='button';load.setAttribute('data-fs-ui','button');load.textContent=automatic?'Retry preferences':'Load / reload preferences';
   const diagnostics=document.createElement('details');diagnostics.className='fs-aa-diagnostics';diagnostics.setAttribute('data-fs-ui','disclosure');
   const summary=document.createElement('summary');summary.textContent='Connection and data status';
   const list=document.createElement('dl');diagnostics.append(summary,list);
@@ -1976,16 +1976,16 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
   const host=document.createElement('div');root.append(heading,status,load,diagnostics,host);settingsRoot.append(root);
   const p={actorId:c.actorId,epoch:c.epoch,root,session:null,form:null};current=p;
   const valid=()=>{const t=context();return current===p&&t?.actorId===p.actorId&&t.epoch===p.epoch&&t.settingsVisible===true&&t.category==='combat';};
-  p.paint=()=>{if(!valid()||!p.session||!p.form)return;const s=p.session.snapshot();status.textContent=messages[s.status]||messages.FAILED;load.disabled=s.busy||!s.permitted;p.form.render({...s,permitted:s.permitted&&!!s.record,message:''});
+  p.paint=()=>{if(!valid()||!p.session||!p.form)return;const s=p.session.snapshot();status.textContent=automatic&&['IDLE','READY','SAVED','UNCHANGED'].includes(s.status)?(s.status==='READY'?'Your saved preferences':s.status==='IDLE'?'Checking saved preferences\u2026':messages[s.status]):messages[s.status]||messages.FAILED;load.disabled=s.busy||!s.permitted;load.hidden=automatic&&!['FAILED','ACCESS_REQUIRED','UNAVAILABLE'].includes(s.status);p.form.render({...s,permitted:s.permitted&&!!s.record,message:''});
    let d=null,r=null;try{d=readDiagnostics();}catch{}try{r=readSyncStatus();}catch{}
    if(!valid())return;
    const rows=attackDiagnosticRows(c,d,r);rows.forEach((row,i)=>{if(diagnosticNodes[i].textContent!==row.value)diagnosticNodes[i].textContent=row.value;});
   };
   try{
    p.session=createSession({onChange:p.paint});
-   p.form=mountForm({document,host,policy,onSave:edit=>{if(valid())return p.session.save(edit);}});
+   p.form=mountForm({document,host,policy,showDefaults:automatic,onSave:edit=>{if(valid())return p.session.save(edit);}});
    load.addEventListener('click',event=>{if(event.isTrusted===true&&valid()&&!load.disabled)void p.session.load();});
-   p.paint();
+   p.paint();if(automatic&&valid())void p.session.load();
   }catch{clear();}
  }
  const unsubscribe=subscribe(sync);if(typeof unsubscribe!=='function')throw Error('Settings cleanup required');sync();
@@ -1996,7 +1996,7 @@ return {createAttackSettingsSession,mountAttackSettingsEntry,attackDiagnosticRow
  const part28=(()=>{
 'use strict';
 // Explicit save intents only; no persistence or network.
-function mountAttackSettings({document,host,policy,onSave}){
+function mountAttackSettings({document,host,policy,onSave,showDefaults=false}){
  const root=document.createElement('section');root.className='fs-aa-settings';root.hidden=true;host.append(root);
  const add=(parent,tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent.append(n);return n;};
  const note=add(root,'p','Personal preferences only. Leadership controls outside-RW permission.');note.className='sx-caption';
@@ -2027,7 +2027,10 @@ function mountAttackSettings({document,host,policy,onSave}){
    if(!same||!baseline){baseline=policy.resolve(rec.values);for(const [k,{f,input}] of controls){if(f.type==='boolean')input.checked=baseline[k];else input.value=String(baseline[k]);}}
    status.textContent=typeof view.message==='string'?view.message:'';
    setDisabled(busy);
-  }catch{root.hidden=true;baseline=null;actorId=null;revision=null;busy=false;setDisabled(true);}
+  }catch{
+   root.hidden=!showDefaults;baseline=null;actorId=null;revision=null;busy=false;setDisabled(true);
+   if(showDefaults){const defaults=policy.resolve({});for(const [k,{f,input}] of controls){if(f.type==='boolean')input.checked=defaults[k];else input.value=String(defaults[k]);}status.textContent=typeof view?.message==='string'&&view.message?view.message:'Default values shown until your saved preferences are verified.';}
+  }
  }
  function submit(event){
   event.preventDefault();if(event.isTrusted!==true||destroyed||root.hidden||busy||!baseline)return;
@@ -2047,7 +2050,13 @@ return {mountAttackSettings};
 const {createAttackPreferencePolicy}=part4;
 const {createAttackSettingsSession,mountAttackSettingsEntry}=part27;
 const {mountAttackSettings}=part28;
-function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,verifyAccess=()=>Promise.resolve(false),onVerifiedRecord=()=>{},clock=Date.now,readDiagnostics=()=>null}={}){
+function createAttackSettingsPreview({document,host,make,policy=createAttackPreferencePolicy()}){
+ const root=make('section',null,host,'fs-aa-default-preview');make('h3','Attack Assistant preferences',root);
+ const form=mountAttackSettings({document,host:root,policy,showDefaults:true,onSave:()=>{}});
+ form.render({permitted:false,message:'Default values shown. Verify access to view and edit your saved preferences.'});
+ return {destroy(){form.destroy();root.remove();}};
+}
+function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,verifyAccess=()=>Promise.resolve(false),onVerifiedRecord=()=>{},clock=Date.now,readDiagnostics=()=>null,automatic=false}={}){
  if(!document||!host||[make,makeSwitch,readAdvertised,readAdmitted,request,openCombatSettings,verifyAccess,readDiagnostics,onVerifiedRecord,clock,account?.open,account?.close,account?.snapshot,account?.choose].some(f=>typeof f!=='function'))throw TypeError('Attack Settings dependencies required');
  let view=null,closed=false;
  const policy=createAttackPreferencePolicy();
@@ -2056,7 +2065,7 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
  function advertised(){try{const s=readAdvertised();return !closed&&valid(s)?s:null;}catch{return null;}}
  function drop(){
   const p=view;view=null;if(!p)return;
-  try{account.close(p.ticket);}finally{try{p.entry?.dispose();}finally{p.root.remove();}}
+  try{account.close(p.ticket);}finally{try{p.entry?.dispose();p.preview?.destroy();}finally{p.root.remove();}}
  }
  function scope(p){
   try{
@@ -2072,8 +2081,9 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
   p.feature.checked=s.featureConsent===true;p.developer.checked=s.attackDeveloperOptIn===true;
   const admitted=scope(p);
   p.verify.hidden=!!admitted;p.verify.disabled=p.verifying||!p.feature.checked||!p.developer.checked;
-  p.status.textContent=admitted?'Verified Attack Assistant access. Load preferences to make changes.':p.feature.checked&&p.developer.checked?(p.verifyFailed?'Attack Assistant access could not be verified. Try again.':p.verifying?'Verifying access...':'Verify access to load preferences.'):'Both optional choices are needed to enable the assistant.';
+  p.status.textContent=admitted?(automatic?'Attack Assistant access verified.':'Verified Attack Assistant access. Load preferences to make changes.'):p.feature.checked&&p.developer.checked?(p.verifyFailed?'Attack Assistant access could not be verified. Try again.':p.verifying?'Verifying access...':'Verify access to load preferences.'):'Both optional choices are needed to enable the assistant.';
   p.entry?.refresh();
+  if(automatic&&p.formHost){if(admitted){p.preview?.destroy();p.preview=null;}else if(!p.preview){p.preview=createAttackSettingsPreview({document,host:p.formHost,make,policy});}}
  }
  function refresh(){
   const a=advertised();if(!a){drop();return;}
@@ -2099,7 +2109,7 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
    };
    p.feature.addEventListener('change',edit('featureConsent',p.feature));
    p.developer.addEventListener('change',edit('attackDeveloperOptIn',p.developer));
-   const formHost=make('div',null,root);
+   const formHost=make('div',null,root);p.formHost=formHost;
    p.entry=mountAttackSettingsEntry({document,settingsRoot:formHost,readContext:()=>scope(p),subscribe:()=>()=>{},policy,
     createSession:({onChange})=>createAttackSettingsSession({policy,onChange,readScope:()=>scope(p),request:(route,method,auth,body)=>{
      const current=scope(p);if(!current||auth!==current.auth||route!=='attack-preferences'||!['GET','PUT'].includes(method))throw Error('Unverified Attack Assistant settings');
@@ -2111,13 +2121,13 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
       }catch{}
       return raw;
      });
-    }}),mountForm:mountAttackSettings,openCombatSettings,readDiagnostics});
+    }}),mountForm:mountAttackSettings,openCombatSettings,readDiagnostics,automatic});
    paint(p);
   }catch{drop();}
  }
  return Object.freeze({refresh,drop,dispose(){closed=true;drop();}});
 }
-return {createAttackSettingsShell};
+return {createAttackSettingsShell,createAttackSettingsPreview};
  })();
  const part30=(()=>{
 'use strict';
@@ -3039,7 +3049,7 @@ const {createAttackRuntimeServices}=part16;
 const {createAttackPreferencePolicy}=part4;
 const {createNativeProducerAdapters,createOwnLocationSampler}=part15;
 const {createNativeEvidenceInput}=part25;
-const {createAttackSettingsShell}=part29;
+const {createAttackSettingsShell,createAttackSettingsPreview}=part29;
 const {createFFEvidenceBridge}=part26;
 const {createReceiptConsentClient,createReceiptOffer}=part30;
 const {createIntentJournal,createReceiptDelivery}=part31;
@@ -3133,7 +3143,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&ownLocation&&await ownLocation.tick())entry.onNativeRefresh();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},readCombatPageStatus:()=>combatPage?.status()??null,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();core?.close();finder?.close();nativeActionOwner?.close();combatPage?.close();ownLocation?.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
-return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};
+return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createAttackSettingsPreview,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};
  })();
  return Object.freeze(part38);
 }

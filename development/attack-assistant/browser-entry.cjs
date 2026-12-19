@@ -14,7 +14,7 @@ const {createAttackRuntimeServices}=require('./runtime-services.cjs');
 const {createAttackPreferencePolicy}=require('./preferences.cjs');
 const {createNativeProducerAdapters,createOwnLocationSampler}=require('./native-producers.cjs');
 const {createNativeEvidenceInput}=require('./native-evidence-buffer.cjs');
-const {createAttackSettingsShell}=require('./settings-shell.cjs');
+const {createAttackSettingsShell,createAttackSettingsPreview}=require('./settings-shell.cjs');
 const {createFFEvidenceBridge}=require('./ff-evidence-bridge.cjs');
 const {createReceiptConsentClient,createReceiptOffer}=require('./receipt-client.cjs');
 const {createIntentJournal,createReceiptDelivery}=require('./intent-journal.cjs');
@@ -108,4 +108,4 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&ownLocation&&await ownLocation.tick())entry.onNativeRefresh();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},readCombatPageStatus:()=>combatPage?.status()??null,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();core?.close();finder?.close();nativeActionOwner?.close();combatPage?.close();ownLocation?.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
-module.exports={createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};
+module.exports={createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createAttackSettingsPreview,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};

@@ -10,12 +10,12 @@ class N{
  setAttribute(){} addEventListener(name,fn){this.events[name]=fn;} removeEventListener(name){delete this.events[name];}
 }
 const all=n=>[n,...n.children.flatMap(all)];
-function fixture(factory){
+function fixture(factory,automatic=false){
  const host=new N('host'),document={createElement:t=>new N(t)},auth='a'.repeat(64);
  const owner={actorId:123,auth,connectionEpoch:2};let advertised=null,admitted=false,feature=false,developer=false,epoch=0,ticket=null,opens=0,verifications=0;
  const requests=[],accepted=[];
  const make=(tag,text,parent)=>{const n=new N(tag);n.textContent=text??'';parent.append(n);return n;};
- const shell=factory({document,host,make,makeSwitch:(p,opts)=>{const n=make('input',opts.label,p);n.checked=opts.checked;return n;},
+ const shell=factory({document,host,make,automatic,makeSwitch:(p,opts)=>{const n=make('input',opts.label,p);n.checked=opts.checked;return n;},
   readAdvertised:()=>advertised,readAdmitted:()=>admitted?{...owner,featureConsent:feature,attackDeveloperOptIn:developer,consentEpoch:epoch,admissionEpoch:1}:null,
   account:{open(){opens++;return ticket={};},close(t){if(t===ticket)ticket=null;},snapshot:()=>({available:!!advertised,actorId:123,featureConsent:feature,attackDeveloperOptIn:developer,consentEpoch:epoch}),choose(t,k,v){if(t!==ticket)return false;if(k==='featureConsent')feature=v;else developer=v;epoch++;ticket=null;return true;}},
   request:async(route,method,token,body,guard)=>{requests.push({route,method,token,body,guard});return {actorId:123,version:1,revision:0,values:{}};},verifyAccess:async()=>{verifications++;return false;},onVerifiedRecord:(record,at,scope)=>accepted.push({record,at,scope}),openCombatSettings(){}});
@@ -76,4 +76,19 @@ test('verified preference response is handed off only while the original Setting
  assert.equal(x.accepted.length,1);assert.equal(x.accepted[0].record.actorId,123);assert.equal(x.accepted[0].record.revision,0);assert.equal(x.requests.length,1);
  x.load().events.click({isTrusted:true});x.revoke();x.shell.refresh();await new Promise(resolve=>setImmediate(resolve));
  assert.equal(x.accepted.length,1);assert.equal(x.host.children.length,0);
+});
+
+test('production continuous settings show locked defaults, then fetch once on verified admission',async()=>{
+ const x=fixture(createAttackSettingsShell,true);x.advertise();x.shell.refresh();
+ assert.equal(x.requests.length,0);assert.ok(x.choice('Attack Assistant preferences'));
+ const locked=all(x.host).filter(n=>n.tag==='input'&&n.type==='number');assert.ok(locked.length>0);assert.ok(locked.every(n=>n.disabled===true));
+ assert.ok(x.choice('Default values shown. Verify access to view and edit your saved preferences.'));
+ for(const label of ['Allow Attack Assistant data access','Use Attack Assistant']){const control=x.choice(label);control.checked=true;control.events.change({isTrusted:true});}
+ assert.equal(x.requests.length,0);x.admit();x.shell.refresh();x.shell.refresh();
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(x.requests.length,1);
+ assert.equal(x.requests[0].method,'GET');assert.equal(x.accepted.length,1);
+ assert.ok(x.choice('Your saved preferences'));assert.equal(x.choice('Retry preferences').hidden,true);
+ assert.ok(all(x.host).filter(n=>n.tag==='input'&&n.type==='number').every(n=>!n.disabled));
+ x.shell.refresh();assert.equal(x.requests.length,1);
+ x.revoke();x.shell.refresh();assert.equal(x.host.children.length,0);assert.equal(x.requests[0].guard(),false);
 });

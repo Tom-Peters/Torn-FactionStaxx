@@ -82,12 +82,16 @@ await status.screenshot({path:out+'/combat-sticky-'+width+'.png'});
 // Reproduce the PDA screenshot with the content column narrower than the viewport,
 // two routine metrics, festive preview, dead chain, and disabled setup actions.
 await status.evaluate(n=>{
- n.dataset.headerDisplay='compact';n.dataset.currentGym='true';n.dataset.chainState='unknown';
+ n.dataset.headerDisplay='compact';n.dataset.resuming='false';n.dataset.currentGym='true';n.dataset.chainState='unknown';
+ n.style.minHeight='240px'; // Reproduce the stale PDA resume reserve in user's screenshots.
+ const select=document.createElement('select');select.className='fs-header-style-select';select.setAttribute('aria-label','Header style');
+ for(const mode of ['full','compact','minimal']){const option=document.createElement('option');option.value=mode;option.textContent=mode[0].toUpperCase()+mode.slice(1);select.append(option);}
+ select.value='compact';select.onchange=()=>{n.dataset.headerDisplay=select.value;};n.querySelector('.sx-bar').append(select);
  n.style.maxWidth='77vw';n.style.marginInline='auto';
  n.querySelector('.fs-top-phase').textContent='Peacetime';
  n.querySelector('.fs-top-data').innerHTML='<button class="fs-top-cell" data-metric="objectives" aria-label="Daily objectives"><span class="fs-top-label">Objectives</span><strong class="fs-top-value">1/3</strong></button><button class="fs-top-cell"><span class="fs-top-label">Trains</span><strong class="fs-top-value">0</strong></button>';
  n.querySelector('.fs-top-data').className='fs-top-data';
- const hints=document.createElement('div');hints.className='fs-top-hint';hints.dataset.kind='event';hints.textContent='Christmas: 4h 30m to est. opening';n.querySelector('.fs-top-data').after(hints);
+ const hints=document.createElement('div');hints.className='fs-top-hint';hints.dataset.kind='event';hints.textContent='Xmas: 4h 30m ~ opening';n.querySelector('.fs-top-data').after(hints);
  const shortcuts=n.querySelector('.fs-combat-controls');shortcuts.innerHTML='<button class="fs-drugs-jump">Faction drugs</button><button>Fly</button><button class="fs-gym-jump">Gym</button><button>Crimes</button><button>Christmas</button>';
  n.setAttribute('data-ct-festive','');n.setAttribute('data-ct-snow','');
  n.querySelector('.fs-command-strip .fs-war-only-cell').querySelector('strong').textContent='unknown';
@@ -98,6 +102,14 @@ assert(await status.locator('.fs-command-drug').isVisible());assert(await status
 const compactMeasure=await status.evaluate(n=>({width:n.clientWidth,scroll:n.scrollWidth,height:n.clientHeight,phase:n.querySelector('.fs-top-phase').clientWidth,phaseScroll:n.querySelector('.fs-top-phase').scrollWidth}));
 console.log(width,'PDA compact',compactMeasure);assert(compactMeasure.scroll<=compactMeasure.width+1);assert(compactMeasure.height<=160);assert(compactMeasure.phase>=compactMeasure.phaseScroll-1);
 await status.screenshot({path:out+'/pda-compact-'+width+'.png'});
+const selector=status.getByRole('combobox',{name:'Header style'});assert(await selector.isVisible());
+await selector.selectOption('minimal');const minimal=await status.evaluate(n=>({height:n.clientHeight,scroll:n.scrollWidth,width:n.clientWidth}));
+console.log(width,'PDA minimal',minimal);assert(minimal.height<compactMeasure.height);assert(minimal.scroll<=minimal.width+1);
+assert(await status.locator('.fs-command-fallback button').last().isVisible());assert.equal(await status.locator('.fs-command-strip .fs-war-only-cell').isVisible(),false);
+await status.screenshot({path:out+'/pda-minimal-'+width+'.png'});
+await selector.selectOption('full');const full=await status.evaluate(n=>({height:n.clientHeight,scroll:n.scrollWidth,width:n.clientWidth}));
+console.log(width,'PDA full',full);assert(full.height<240);assert(full.scroll<=full.width+1);assert(await selector.isVisible());
+await status.screenshot({path:out+'/pda-full-'+width+'.png'});await selector.selectOption('compact');
 // War must keep urgent chain telemetry when density preferences change.
 await status.evaluate(n=>{n.dataset.chainWarning='true';n.dataset.chainState='active';});
 assert(await status.locator('.fs-command-strip .fs-war-only-cell').isVisible());
