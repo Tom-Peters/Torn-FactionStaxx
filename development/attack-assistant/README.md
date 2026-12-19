@@ -137,3 +137,8 @@ Owner requested release without a one-person pilot acceptance step. The existing
 ## v0.8.2 — faction member availability
 
 Owner approved availability to every verified member with the required effective permissions. Dedicated `member` audience accepted alongside existing developer-pilot grant; fresh authenticated owner/session verification and both explicit choices remain mandatory. Settings now describe feature access rather than developer testing. Personal preference starts disabled; member admission does not enable receipt sharing, report pilots, or developer diagnostics. Physical device testing remains unverified. Release build #50467767373 passed 1767/1767 full regression tests and 346/346 source-sync checks; compact installer deterministic. Rollback: v0.8.1 main ccf3a2ccbd66bbc7df9eb803391fa8b538e7aebe.
+
+
+## v0.8.3 — Training command-strip visibility
+
+Show a compact disabled Attack Next / Save Chain and Settings fallback when a verified member has an Attack Assistant grant or discovery hint but no rendered live assistant. The fallback disappears when the live renderer is visible, or authorization/status access is lost or cached state resumes. No permission, preference, provider, targeting, deployment or gameplay execution change. Cold-start Training browser fixtures passed at 320, 390 and 1280 px, along with 1767/1767 regression and 346/346 source-sync checks in build #50469132247. Individual live Torn device confirmation remains outstanding.
