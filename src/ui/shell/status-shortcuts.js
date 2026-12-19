@@ -21,7 +21,7 @@ const fsTrainingJumps=[
  ['Fly','https://www.torn.com/travelagency.php'],
  ['Gym','https://www.torn.com/gym.php'],
  ['Crimes','https://www.torn.com/loader.php?sid=crimes']
-].map(([label,url])=>{const b=button(label,fsCombatControls,()=>{if(label==='Fly'&&(b.hidden||!fsCombatAllowed()||warWorkspaceActive()))return;location.href=url;});b.classList.add('fs-training-jump');b.hidden=true;return b;});
+].map(([label,url])=>{const b=button(label,fsCombatControls,()=>{if(label==='Fly'&&(b.hidden||!fsCombatAllowed()||warWorkspaceActive()))return;location.href=url;});b.classList.add('fs-training-jump');if(label==='Faction drugs')b.classList.add('fs-drugs-jump');if(label==='Gym')b.classList.add('fs-gym-jump');b.hidden=true;return b;});
 const fsChristmasJump=button('Christmas',fsCombatControls,()=>fsOpenChristmasStatus());fsChristmasJump.hidden=true;fsChristmasJump.setAttribute('aria-label','Open Christmas Town event workspace');fsChristmasJump.style.borderColor='#477e70';
 fsCombatControls.hidden=true;
 // Dedicated lower row: move the original live chain button, retaining its telemetry and click guard.

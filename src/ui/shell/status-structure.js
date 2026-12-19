@@ -13,7 +13,7 @@ const fsWarCompetitionPosition=button('',barMain,()=>openCompetitionLeaderboardF
 const barData=make('div',null,barHost,'fs-top-data');
 const barValues={};
 for(const [key,label] of [['drug','Drug cooldown'],['objectives','Objectives'],['reset','Daily reset']]){
- const cell=make('button',null,barData,'fs-top-cell');cell.type='button';if(key==='reset')cell.hidden=true;cell.setAttribute('aria-label',({drug:'Drug cooldown',objectives:'Daily objectives',reset:'Daily reset'})[key]);
+ const cell=make('button',null,barData,'fs-top-cell');cell.type='button';cell.dataset.metric=key;if(key==='reset')cell.hidden=true;cell.setAttribute('aria-label',({drug:'Drug cooldown',objectives:'Daily objectives',reset:'Daily reset'})[key]);
  make('span',label,cell,'fs-top-label');barValues[key]=make('strong','\u2014',cell,'fs-top-value');
  cell.onclick=()=>{if(key==='drug'){if(statusBarAllowed()&&!barResuming&&verified.permissions.includes('personal'))location.href=fsFactionPath+'#/tab=armoury&start=0&sub=drugs';return;}if(key==='objectives'&&fsChristmasDisplayMode()==='event'){fsOpenChristmasStatus('overview');return;}open(true);if(!fsUiValid())return;if(warWorkspaceActive()&&fsUiAllowed('@war')){void fsUiGo({key:'@war',tab:'mine:mine'});return;}if(key==='drug'&&fsUiAllowed('circle_resources')){void fsUiGo({key:'circle_resources'});return;}if(fsUiAllowed('objectives'))void fsUiGo({key:'objectives',prepare:()=>{objectivePeriod='today';}});else if(fsUiAllowed('personal'))void fsUiGo({key:'personal'});};
 }
