@@ -72,7 +72,7 @@ test('legacy action groups preserve class, button order and existing caller-owne
  assert.deepEqual(row.attrs,{'aria-label':'Actions'});
 });
 test('production legacy header and action groups are wired to shared controls',()=>{
- assert.equal((src.match(/\bfsHeadingRow\(/g)||[]).length,37);
+ assert.equal((src.match(/\bfsHeadingRow\(/g)||[]).length,38);
  assert.equal((src.match(/\bfsActionGroup\(/g)||[]).length,16);
  for(const example of ["fsHeadingRow(activityCard,'Peak activity (7 days)')","fsHeadingRow(section,'Leaderboard','h3','fs-comp-board-heading')","fsActionGroup(contribution)"]){assert.ok(src.includes(example),example);}
 });
@@ -228,7 +228,7 @@ test('shared action markers retain the original callback and class',()=>{
  const fn=()=>42,b=action(row,'Retry',fn,{classes:'sx-primary'});assert.equal(b.dataset.fsUiAction,'true');assert.equal(b.className,'sx-primary');assert.equal(b.onclick,fn);
 });
 test('production ordinary surfaces use shared construction and both decorative icon paths reuse the stroke factory',()=>{
- assert.equal((src.match(/\bfsSurfaceCard\(/g)||[]).length,93);
+ assert.equal((src.match(/\bfsSurfaceCard\(/g)||[]).length,94);
  assert.equal((src.match(/\bfsStrokeIcon\(/g)||[]).length,3);
 });
 test('shared native progress preserves caller-owned readings and unknown state',()=>{
