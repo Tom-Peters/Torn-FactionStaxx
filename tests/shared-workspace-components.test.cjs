@@ -103,7 +103,14 @@ test('inline status indicators preserve the caller-selected tone and explicit ev
 });
 test('production status notices, repaint paths and inline indicators reuse shared status source',()=>{
  assert.equal((src.match(/\bfsStatusNotice\(/g)||[]).length,53);
- assert.equal((src.match(/\bfsPaintStatusNotice\(/g)||[]).length,16);
+ const grouped=src.includes('// BEGIN LEADERSHIP DISCORD SETTINGS');
+ if(grouped){
+  const region=src.slice(src.indexOf('// BEGIN LEADERSHIP DISCORD SETTINGS'),src.indexOf('// END LEADERSHIP DISCORD SETTINGS'));
+  assert.equal((region.match(/\bfsPaintStatusNotice\(/g)||[]).length,2);
+  assert.match(region,/fsPaintStatusNotice\(status,'Loading verified Discord settings/);
+  assert.match(region,/fsPaintStatusNotice\(status,e\.message/);
+ }
+ assert.equal((src.match(/\bfsPaintStatusNotice\(/g)||[]).length,grouped?17:16);
  assert.equal((src.match(/\bfsStatusIndicator\(/g)||[]).length,10);
 });
 test('shared labelled and icon actions retain the same manual handler, text, classes and accessible name',()=>{

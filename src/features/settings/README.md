@@ -10,3 +10,7 @@ After editing run `node development/sync-feature-sources.cjs --write`, then `nod
 - `open-tab.js`: Existing settings tab restore, scoped reads and panel handling.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## Discord Command Centre — batch 2
+
+Leadership Discord now has a canonical in-place region in `leadership-discord.js`, keeping the existing authorised management closure and backend contracts. Categories partition the existing controls into Overview, Dashboards & reports, Alerts & notifications, Channels & roles and Diagnostics. Edits survive category changes, one save applies all supported settings, unsupported values are not defaulted or written, and real test delivery requires confirmation. Existing weekly and extended alert settings are surfaced only when the backend confirms the fields. Personal settings retain independent link, quiet hours, recognition, operational and war preferences. The real embed renderer preview, new private leadership routing and personal performance reports remain later batches. No new API reads, polling, bot identity, role mapping, permissions or backend changes. Candidate artifact generation and full exact-head release validation are required before main publication.

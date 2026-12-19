@@ -34,7 +34,7 @@ Show Peacetime, Stacking, War and Seasonal. Legacy training/recovery schedule va
 
 Correct the invalid unquoted CSS attribute value for normal seasonal layout, which also invalidated the minimal-mode selector. Combat settings can now recover a missing local Attack Assistant advertisement through an explicit, throttled, verified account check directly in Combat & FFScouter; only the original exact hint can trigger automatic discovery. Independent consent, transport admission, current-owner checks and existing API budgets are unchanged. The actual reported account's preference endpoint has not been verified by this offline fixture; no CoreStaxx deployment is included.
 
-## v0.8.6 PDA corrective release
+## v0.8.7 PDA corrective release (rebased on v0.8.6 Discord settings)
 
 Physical PDA feedback showed Compact still used the Full layout's large cards, empty tracks and duplicated navigation. In ordinary Compact presentation, the phase and non-competition summary share the first row, with smaller inline metrics and tactile manual navigation. The cooldown control already opens faction drugs, so its duplicate shortcut is suppressed only when that control is visible; Gym is suppressed only on the Gym page. Routine objective prose is omitted, event preview remains concise, and member alerts retain their text. Unknown/inactive peacetime chain chips are omitted in Compact; active/cooldown/urgent and war information remain. Full and Minimal behavior is unchanged. The PDA-width responsive fixture explicitly tests constrained content width, festive preview, action visibility and a compact height bound.
 
