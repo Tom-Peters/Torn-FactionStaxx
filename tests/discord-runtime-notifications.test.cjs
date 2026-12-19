@@ -50,8 +50,15 @@ test('automatic controls are correctly placed and safely disabled with diagnosti
  const current=render({timings:{activityEnabled:true,activityInterval:120,overdoseEnabled:true,retaliationEnabled:false},priorityDeployment:{overdose:false,retaliation:false,routeApproved:false,collectionMinutes:5}});
  assert.equal(current.runtimeSupported,true);
  assert.equal(current.runtimeControls.activityEnabled===undefined,false);
- assert.equal(current.activityInterval.parent,current.reports);
- if(grouped)assert.ok(current.nodes.some(n=>n.text==='Priority alerts'&&n.parent===current.alerts));
+ if(grouped){
+  assert.equal(current.activityInterval.parent,current.reports);
+  assert.ok(current.nodes.some(n=>n.text==='Priority alerts'&&n.parent===current.alerts));
+ }else{
+  const group=current.nodes.find(n=>n.tag==='section'&&n.parent===current.reports);
+  assert.ok(group);
+  assert.equal(current.activityInterval.parent,group);
+  assert.ok(current.nodes.some(n=>n.text==='Automatic activity and priority alerts'&&n.parent===group));
+ }
  assert.equal(current.runtimeControls.activityEnabled.disabled,false);
  assert.equal(current.runtimeControls.overdoseEnabled.checked,true);
  assert.equal(current.runtimeControls.retaliationEnabled.checked,false);
