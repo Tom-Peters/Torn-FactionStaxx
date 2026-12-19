@@ -1577,7 +1577,6 @@ function createAttackShellRegistration({document,runtime,signals,readHost,readOb
  }});
 }
 return {createAttackShellSignals,createAttackShellRegistration};
-
  })();
  const part23=(()=>{
 'use strict';
