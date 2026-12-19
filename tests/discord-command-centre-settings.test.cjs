@@ -13,7 +13,7 @@ function fixture(partial=false){
  }
  const body=new Node('root'),make=(t,x,p)=>new Node(t,x,p),button=(x,p,fn)=>Object.assign(make('button',x,p),{onclick:fn}),field=(p,label,t,v)=>Object.assign(make('input',label,p),{value:String(v??'')}),select=(p,label,options,v)=>Object.assign(make('select',label,p),{value:String(v??'')});
  const ctx={body,make,button,field,select,featureCard:(p,k,v)=>make('p',k+' '+v,p),fsStatusNotice:(p,x)=>make('p',x,p),fsPaintStatusNotice:(p,x)=>{p.textContent=x},fresh:()=>live,auth:'fixture',confirm:()=>{confirmations++;return confirmed},v3:async(route,method,auth,payload)=>{calls.push({route,method,payload});return method==='GET'?structuredClone(data):payload.type==='test'?{content:'Accepted'}:{saved:true}},Date};
- const run=vm.runInNewContext(source+'\n drawDiscord()',ctx);
+ const run=vm.runInNewContext(source+'\n fsRenderLeadershipDiscord({body,fresh,auth,field,select})',ctx);
  const all=(n=body)=>[n,...n.children.flatMap(x=>all(x))],get=(tag,text)=>all().find(n=>n.tag===tag&&n.textContent===text),section=label=>all().find(n=>n.tag==='section'&&n.attrs['aria-label']===label),toggle=label=>all().find(n=>n.tag==='label'&&n.children.some(x=>x.textContent.trim()===label)).children[0];
  return {run,body,calls,get,section,toggle,deny:()=>{live=false},cancel:()=>{confirmed=false},confirmations:()=>confirmations};
 }
