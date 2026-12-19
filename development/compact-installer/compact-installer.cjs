@@ -29,7 +29,7 @@ async function compact(source){
  const result=await minify(packStaticStyles(normalized).body,{
   compress:{defaults:true,unsafe:false,pure_getters:false,keep_fnames:true,keep_classnames:true,keep_fargs:true,toplevel:false,drop_console:false,drop_debugger:false,passes:1},
   mangle:{toplevel:false,keep_fnames:true,keep_classnames:true},
-  format:{ascii_only:true,comments:false,max_line_len:1000}
+  format:{ascii_only:true,comments:/^! FactionStaxx bundled dictionary notices/,max_line_len:1000}
  });
  if(!result.code)throw Error('Empty compact installer');
  const output=header+result.code+'\n';
