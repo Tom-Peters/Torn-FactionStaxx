@@ -8,7 +8,7 @@ function fsUiPhaseTiming(w=verified?.war,now=Date.now()){
 function fsUiTickPhase(){
  if(!fsUiValid()||!fsUiRoute)return false;
  const key=fsUiPhaseKey();
- if(fsUiPhaseSeen===key){const timing=featureBody.querySelector('[data-fs-ui-phase-timing]');if(timing){const value=fsUiPhaseTiming();if(timing.textContent!==value)timing.textContent=value;}return false;}
+ if(fsUiPhaseSeen===key){if(fsUiRoute.key==='@home'&&typeof fsPaintHomeTraining==='function')fsPaintHomeTraining();const timing=featureBody.querySelector('[data-fs-ui-phase-timing]');if(timing){const value=fsUiPhaseTiming();if(timing.textContent!==value)timing.textContent=value;}return false;}
  fsUiPruneRoutes();
  if(!fsUiRouteAllowed(fsUiRoute)){
   void fsUiGo(fsUiLanding(null),true);return true;

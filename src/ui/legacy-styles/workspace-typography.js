@@ -140,3 +140,10 @@ fsUiTypography.textContent+=`
 [data-fs-module="training.gym-context"]>[data-fs-part=note]{flex:0 0 100%;margin:0;color:#a2a0af;font-size:10px}
 [data-fs-module="training.gym-context"] [hidden]{display:none!important}
 `;
+
+fsUiTypography.textContent+=`
+[data-fs-module="training.gym-context"] [data-stat]{font-size:12px;line-height:1.4;padding:8px}
+[data-fs-module="training.gym-context"] [data-stat][data-recommended=true]{border-color:#86efac;border-inline-start:3px solid #86efac}
+[data-fs-home-training] label{display:flex;flex-direction:column;gap:4px;min-width:0}
+[data-fs-home-training] input,[data-fs-home-training] select{min-width:0;width:100%;box-sizing:border-box}
+`;

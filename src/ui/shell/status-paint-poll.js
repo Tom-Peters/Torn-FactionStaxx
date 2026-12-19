@@ -51,7 +51,7 @@ function paintStatusBar(){
 }
 async function pollStatusBar(){
  if(barPolling||barHost.hidden||document.hidden||!statusBarAllowed())return;
- void fsRefreshGymReading(Date.now());
+ void fsRefreshGymReading(Date.now());void fsRefreshGymStats(Date.now());
  const now=Date.now(),needResources=verified.permissions.includes('personal')&&now-barFetchAt>=60000,needGoals=!warWorkspaceActive()&&verified.permissions.includes('objectives')&&(now-barObjectiveAt>=120000||barObjectives&&barObjectives.day!==Math.floor(now/86400000)*86400000);
  const canComp=allowedFeature('competitions'),needComp=canComp&&now-barCompetitionAt>=300000;
  if(!canComp){barCompetition=null;barCompetitionAt=0;}
