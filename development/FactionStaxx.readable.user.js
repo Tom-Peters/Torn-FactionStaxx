@@ -8165,7 +8165,7 @@ async function pollWarAdvice(force=false){
 function paintWarBar(mode,now){
  const w=verified.war,stack=warStackSummary(freshWarResources(now),now);
  const advice=mode==='war'?fsSharedWarDecision(currentWarAdvice(now),fsWarEnergy(now),now):null;
- barText.textContent=fsHeaderOperatingMode(mode)+(mode==='war'?' | '+adviceLabel(advice.order):'');barText.style.color=advice?adviceColor(advice.order):phaseColor(mode==='preparing'?'preparation':mode);
+ barText.textContent=(mode==='war'?fsHeaderOperatingMode(mode)+' | '+adviceLabel(advice.order):'Stacking');barText.style.color=advice?adviceColor(advice.order):phaseColor(mode==='preparing'?'preparation':mode);
  barPlan.textContent=mode==='war'?'Ranked war #'+w.warId:'Starts in '+warTime(w.startAt,now);barPlan.style.color=barText.style.color;
  barTrainCell.hidden=true;barData.classList.remove('fs-no-objectives','fs-has-trains');barData.classList.add('fs-war-bar');barHost.classList.toggle('fs-active-war',mode==='war');fsWarDetails.hidden=mode!=='war';
  const cachedDrug=mode==='war'&&stack.drug==='Unknown'&&verified.permissions.includes('personal')?fsNavFresh(fsNavForVerified()?.drug,now,180000):null;
@@ -8483,8 +8483,7 @@ function countdownText(at,now=Date.now()){
 
 // Display modes are separate from the faction schedule and tactical advice.
 function fsHeaderOperatingMode(mode){
- if(['preparing','stacking'].includes(mode))return 'Stacking';
- if(mode==='war')return 'War';
+ if(['preparing','stacking','war'].includes(mode))return 'War';
  return mode==='normal'?'Peacetime':'Checking status';
 }
 // END MODULAR SHELL PHASE DISPLAY
@@ -9053,7 +9052,7 @@ function fsAttackRefreshDiscovery(){
  const retry=make('button','Check Attack Assistant access',fsCombatSettings,'sx-primary');retry.type='button';
  const record={scope:s,status,retry,pending:false,lastCheck:0};fsAttackDiscovery=record;
  const current=()=>fsAttackDiscovery===record&&fsAttackSameDiscovery(s,fsAttackDiscoveryScope());
- const unavailable=()=>{if(current())status.textContent='Attack Assistant access could not be verified. Check account or retry here; reopen Combat & FFScouter if needed.';};
+ const unavailable=()=>{if(current())status.textContent='Attack Assistant access could not be verified. Check account or retry here. Reopen Combat & FFScouter if needed.';};
  const check=async()=>{
   if(!current()||record.pending||record.lastCheck&&Date.now()-record.lastCheck<5000)return;
   record.pending=true;record.lastCheck=Date.now();retry.disabled=true;status.textContent='Checking Attack Assistant availability...';
@@ -9068,7 +9067,7 @@ function fsAttackRefreshDiscovery(){
   }catch{unavailable();}
   finally{record.pending=false;if(current())retry.disabled=false;}
  };
- retry.addEventListener('click',event=>{if(event.isTrusted===true)void check();});
+ retry.onclick=event=>{if(event.isTrusted===true)void check();};
  // Automatic discovery remains limited to the existing exact session hint.
  if(s.verified.attackAssistantPilotHint===1&&s.verified.attackAssistantPilot===undefined)void check();
 }

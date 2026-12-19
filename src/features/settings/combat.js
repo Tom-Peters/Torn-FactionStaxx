@@ -79,7 +79,7 @@ function fsAttackRefreshDiscovery(){
  const retry=make('button','Check Attack Assistant access',fsCombatSettings,'sx-primary');retry.type='button';
  const record={scope:s,status,retry,pending:false,lastCheck:0};fsAttackDiscovery=record;
  const current=()=>fsAttackDiscovery===record&&fsAttackSameDiscovery(s,fsAttackDiscoveryScope());
- const unavailable=()=>{if(current())status.textContent='Attack Assistant access could not be verified. Check account or retry here; reopen Combat & FFScouter if needed.';};
+ const unavailable=()=>{if(current())status.textContent='Attack Assistant access could not be verified. Check account or retry here. Reopen Combat & FFScouter if needed.';};
  const check=async()=>{
   if(!current()||record.pending||record.lastCheck&&Date.now()-record.lastCheck<5000)return;
   record.pending=true;record.lastCheck=Date.now();retry.disabled=true;status.textContent='Checking Attack Assistant availability...';
@@ -94,7 +94,7 @@ function fsAttackRefreshDiscovery(){
   }catch{unavailable();}
   finally{record.pending=false;if(current())retry.disabled=false;}
  };
- retry.addEventListener('click',event=>{if(event.isTrusted===true)void check();});
+ retry.onclick=event=>{if(event.isTrusted===true)void check();};
  // Automatic discovery remains limited to the existing exact session hint.
  if(s.verified.attackAssistantPilotHint===1&&s.verified.attackAssistantPilot===undefined)void check();
 }

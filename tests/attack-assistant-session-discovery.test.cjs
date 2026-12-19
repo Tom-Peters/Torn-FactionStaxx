@@ -83,7 +83,7 @@ test('member hint resolves to own member advertisement but does not grant consen
 test('manual combat access check repairs missing advertisement without background reads',async()=>{
  const x=fixture();delete x.ctx.verified.attackAssistantPilotHint;x.api.refresh();assert.equal(x.requests.length,0);
  const retry=x.messages.find(m=>m.textContent==='Check Attack Assistant access');assert.ok(retry);
- retry.click({isTrusted:false});assert.equal(x.requests.length,0);
- retry.click({isTrusted:true});retry.click({isTrusted:true});assert.equal(x.requests.length,1);
+ retry.onclick({isTrusted:false});assert.equal(x.requests.length,0);
+ retry.onclick({isTrusted:true});retry.onclick({isTrusted:true});assert.equal(x.requests.length,1);
  x.requests[0].resolve(x.response());await settle();assert.equal(x.api.advertised().actorId,123);assert.equal(x.api.admitted(),null);assert.equal(retry.removed,true);
 });

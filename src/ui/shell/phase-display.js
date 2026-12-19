@@ -14,7 +14,6 @@ function countdownText(at,now=Date.now()){
 
 // Display modes are separate from the faction schedule and tactical advice.
 function fsHeaderOperatingMode(mode){
- if(['preparing','stacking'].includes(mode))return 'Stacking';
- if(mode==='war')return 'War';
+ if(['preparing','stacking','war'].includes(mode))return 'War';
  return mode==='normal'?'Peacetime':'Checking status';
 }
