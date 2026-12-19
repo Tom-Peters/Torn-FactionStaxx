@@ -96,13 +96,13 @@ async function fsLoadDiscordSettings(body=null){
    const reportBody=make('div',null,reportHost);let reportBusy=false;
    async function loadReport(body=null){
     if(reportBusy||!fsDiscordCurrent(auth,epoch,request)||!reportHost.isConnected)return;
-    reportBusy=true;reportBody.replaceChildren();make('p',body?'Saving report preference…':'Checking report availability…',reportBody,'sx-caption');
+    reportBusy=true;reportBody.replaceChildren();make('p',body?'Saving report preference...':'Checking report availability...',reportBody,'sx-caption');
     try{
      const report=await v3('discord-personal?view=report',body?'PUT':'GET',auth,body);
      if(!fsDiscordCurrent(auth,epoch,request)||!reportHost.isConnected)return;
      reportBody.replaceChildren();
      if(report?.linked!==true||typeof report.available!=='boolean'||typeof report.optedIn!=='boolean'||!Number.isSafeInteger(report.revision)||report.revision<0){make('p','Personal reports are not available on this backend yet.',reportBody,'sx-caption');return;}
-     const row=make('label',null,reportBody,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong','Receive my daily report',copy);make('small',report.optedIn?'Opted in':'Off — no daily report DMs',copy,'sx-caption');
+     const row=make('label',null,reportBody,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong','Receive my daily report',copy);make('small',report.optedIn?'Opted in':'Off - no daily report DMs',copy,'sx-caption');
      const input=make('input',null,row);input.type='checkbox';input.setAttribute('role','switch');input.checked=report.optedIn;input.disabled=!report.available&&!report.optedIn;
      if(!report.available)make('p','Report delivery is currently unavailable. You can still withdraw existing consent.',reportBody,'sx-caption');
      if(report.available||report.optedIn)button('Save report preference',reportBody,()=>{if(!report.available&&input.checked)return;void loadReport({type:'report_preferences',revision:report.revision,optedIn:input.checked});},'sx-primary');
