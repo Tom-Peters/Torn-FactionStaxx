@@ -127,9 +127,9 @@ test('Hangman rejects conflicting clues and never invents suggestions for no mat
  assert.deepEqual(m.hang('zzzzzz').suggestions,[]);
  const r=m.hang('????','','mama, papa');
  for(const suggestion of r.suggestions){
-  const expected=r.words.filter(w=>w.includes(suggestion.letter)).length;
+  const expected=r.recommended.filter(w=>w.includes(suggestion.letter)).length;
   assert.equal(suggestion.count,expected);
-  assert.equal(suggestion.percent,Math.round(expected/r.words.length*100));
+  assert.equal(suggestion.percent,Math.round(expected/r.recommended.length*100));
  }
  assert.ok(r.suggestions.length<=5);
 });
@@ -141,4 +141,21 @@ test('manual helpers are integrated without game transport or automatic inputs',
  assert.match(ui,/if\(!active\(\)\|\|!enabled\('hang'\)\)return/);
  assert.doesNotMatch(ui,/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest|setInterval|dispatchEvent)\s*\(/);
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
+});
+
+test('Hangman prioritises Christmas terms instead of letting unrelated English words dominate guesses',()=>{
+ const r=m.hang('?I?E','A N O R');
+ assert.equal(r.tier,'Christmas');
+ assert.ok(r.recommended.includes('give'));
+ assert.ok(r.recommended.includes('wise'));
+ assert.ok(r.words.includes('bike'));
+ assert.ok(!r.recommended.includes('bike'));
+ assert.ok(!r.recommended.includes('nice'));
+ assert.ok(r.suggestions.every(x=>r.recommended.some(w=>w.includes(x.letter))));
+ assert.equal(m.hang('?I?E','A N O R W S').recommended[0],'give');
+ assert.equal(m.hang('?I?E','A N O R G V').recommended[0],'wise');
+ const fallback=m.hang('?OMPU?ER','a');
+ assert.equal(fallback.tier,'English');
+ assert.ok(fallback.recommended.includes('computer'));
+ assert.equal(m.hang('????','').tier,'Christmas');
 });

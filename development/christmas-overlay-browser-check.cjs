@@ -386,6 +386,25 @@ module.exports=async function check(browser){
   await wordPage.waitForFunction(()=>!document.querySelector('[data-ct-hang-suggestions]'));
   await wordPage.evaluate(()=>{document.querySelector('ul[class^="alphabet___"]').children[8].className='correct-letter___Gi4y7';words.tick();});
   await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]'));
+  // Owner's live PDA follow-up: four letters, I/E revealed, A/N/O/R
+  // crossed. Focused Christmas terms must dominate unrelated dictionary words.
+  await wordPage.evaluate(()=>{
+   const row=document.querySelector('ul[class^="word___"]'),keys=document.querySelector('ul[class^="alphabet___"]').children;
+   while(row.children.length>4)row.lastElementChild.remove();
+   ['', 'I', '', 'E'].forEach((ch,i)=>row.children[i].innerText=ch);
+   for(let i=0;i<keys.length;i++){
+    const ch=String.fromCharCode(65+i);
+    keys[i].className='ANOR'.includes(ch)?'wrong-letter___NsiN0':'IE'.includes(ch)?'correct-letter___Gi4y7':'';
+    keys[i].style.visibility='IE'.includes(ch)?'hidden':'visible';
+   }
+   words.tick();
+  });
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]')?.innerText.includes('?I?E'));
+  assert.match(await hang.innerText(),/Christmas candidates/);
+  assert.match(await hang.innerText(),/GIVE/);
+  assert.match(await hang.innerText(),/WISE/);
+  assert.doesNotMatch(await hang.innerText(),/BIKE|BICE/);
+  assert.match(await hang.innerText(),/Excluded: A N O R/);
   await wordPage.evaluate(()=>{localStorage.setItem('factionstaxx-christmas-game-prefs-v1:123:2026',JSON.stringify({word:true}));words.tick();});
   assert.equal(await hang.count(),0);
   await wordPage.evaluate(()=>{localStorage.setItem('factionstaxx-christmas-game-prefs-v1:123:2026',JSON.stringify({word:true,hang:true}));words.tick();access=false;words.tick();});
