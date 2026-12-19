@@ -18,6 +18,15 @@ function outsideTargetEligibility({mode,target:t,now,limits,preferences}){
  if(mode!=='mug'&&age<chainDays*DAY_MS)return 'Not inactive for configured period';
  return null;
 }
+// Automatic outside difficulty is viewer-relative, not a shared policy
+// label. Require an actual dated FF estimate; 2.0 is a conservative easy
+// cutoff, not a guarantee of winning. Never round or cap the estimate.
+function outsideDifficulty(t,f,now,limits){
+ if(['standard','hard'].includes(t?.difficulty))return t.difficulty;
+ const fresh=(at,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(age)&&age>0&&now-at<=age;
+ if(t?.difficulty!=='personal-ff'||t.protectionBasis!=='torn-profile-age-civilian'||t.protectionAt!==t.statusAt||!fresh(t.protectionAt,limits?.statusMs)||!f||!fresh(f.at,limits?.ffMs)||!fresh(f.updatedAt,limits?.ffSourceMs)||f.updatedAt>f.at||!Number.isFinite(f.ff)||f.ff<1)return null;
+ return f.ff<=2?'standard':'hard';
+}
 function discoverTargets(input){
  const {now,actor,war,limits,preferences,feeds,ffCache}=input||{};
  const id=v=>Number.isSafeInteger(v)&&v>0;
@@ -46,13 +55,14 @@ function discoverTargets(input){
    if(t.status==='hospital'&&(!Number.isFinite(t.releaseAt)||t.releaseAt<=now||!Number.isFinite(limits?.upcomingMs)||limits.upcomingMs<=0||t.releaseAt-now>limits.upcomingMs))continue;
    const f=ffValid?ffCache.rows.get(t.id):null;
    const usable=f&&Number.isFinite(f.ff)&&f.ff>=1&&fresh(f.at,limits?.ffMs)&&(!Number.isFinite(f.updatedAt)||fresh(f.updatedAt,limits?.ffSourceMs));
-   if(!usable){
+   const difficulty=outsideDifficulty(t,f,now,limits);
+   if(!usable||t.difficulty==='personal-ff'&&!difficulty){
     // Only describe bounded demand to the existing scheduler, never request data here.
     if(ffValid&&demand.size<maxDemand)demand.add(t.id);
     partial=true;continue;
    }
    // Never round an estimate to FF1, or cap an uncapped score at 3.
-   const normalized={...t,ff:{actorId:actor.id,value:f.ff,at:f.at}};
+   const normalized={...t,...(t.difficulty==='personal-ff'?{difficulty}:{}),ff:{actorId:actor.id,value:f.ff,at:f.at}};
    if(t.status==='hospital')out.upcoming[mode].push({id:t.id,releaseAt:t.releaseAt,ff:f.ff,canOpen:false});
    else out.targets[mode].push(normalized);
   }
@@ -102,8 +112,8 @@ function projectOutsideFeeds({scope,now,limits,profiles,policy}={}){
    const r=policy.rows.get(p?.id);
    if(!id(p?.id)||p.id===scope.actorId||counts.get(p.id)!==1)continue;
    if(!fresh(p.statusAt,limits.statusMs)||p.statusAt>profiles.at||p.factionAt!==p.statusAt||p.activityAt!==p.statusAt||p.levelAt!==p.statusAt||p.factionKnown!==true||p.factionId!==null||p.location!=='Torn'||p.status!=='ready'||mode==='chain'&&p.lastActionStatus!=='Offline')continue;
-   if(r?.relationship!=='opponent'||r.excluded!==false||!fresh(r.relationshipAt,limits.relationshipMs)||r.relationshipAt>policy.at||!['standard','hard'].includes(r.difficulty)||r.reservation?.blocked!==false||!fresh(r.reservation.at,limits.reservationMs)||r.reservation.at>policy.at)continue;
-   rows.push({id:p.id,level:p.level,levelKnown:p.levelKnown,levelAt:p.levelAt,factionId:null,factionKnown:true,factionAt:p.factionAt,activityKnown:p.activityKnown,activityAt:p.activityAt,lastActionAt:p.lastActionAt,lastActionStatus:p.lastActionStatus,status:'ready',statusAt:p.statusAt,location:'Torn',relationship:'opponent',excluded:false,relationshipAt:r.relationshipAt,difficulty:r.difficulty,reservation:{blocked:false,at:r.reservation.at}});
+   if(r?.relationship!=='opponent'||r.excluded!==false||!fresh(r.relationshipAt,limits.relationshipMs)||r.relationshipAt>policy.at||!['standard','hard','personal-ff'].includes(r.difficulty)||r.difficulty==='personal-ff'&&(r.basis!=='torn-profile-protection'||p.protectionBasis!=='torn-profile-age-civilian'||p.protectionAt!==p.statusAt)||r.reservation?.blocked!==false||!fresh(r.reservation.at,limits.reservationMs)||r.reservation.at>policy.at)continue;
+   rows.push({id:p.id,level:p.level,levelKnown:p.levelKnown,levelAt:p.levelAt,factionId:null,factionKnown:true,factionAt:p.factionAt,activityKnown:p.activityKnown,activityAt:p.activityAt,lastActionAt:p.lastActionAt,lastActionStatus:p.lastActionStatus,status:'ready',statusAt:p.statusAt,location:'Torn',relationship:'opponent',excluded:false,relationshipAt:r.relationshipAt,difficulty:r.difficulty,...(r.difficulty==='personal-ff'?{protectionBasis:p.protectionBasis,protectionAt:p.protectionAt}:{}),reservation:{blocked:false,at:r.reservation.at}});
   }
   out[mode]={actorId:scope.actorId,verified:true,complete:false,at:Math.max(profiles.at,policy.at),rows};
  }
@@ -172,4 +182,4 @@ function createOutsideDiscovery({readContext,request}={}){
  }
  return {tick,snapshot,close(){closed=true;owner=null;pool=pools();}};
 }
-module.exports={discoverTargets,outsideTargetEligibility,outsideSearchPath,outsideNextCursor,outsideProfilePath,outsideProfileObservation,projectOutsideFeeds,createOutsideDiscovery};
+module.exports={outsideDifficulty,discoverTargets,outsideTargetEligibility,outsideSearchPath,outsideNextCursor,outsideProfilePath,outsideProfileObservation,projectOutsideFeeds,createOutsideDiscovery};

@@ -3,7 +3,7 @@
 // after explicit controller verification. No automatic attack or finish action.
 const {createAttackPreferencePolicy}=require('./preferences.cjs');
 const {adaptExistingFS}=require('./fs-adapter.cjs');
-const {outsideTargetEligibility}=require('./discovery.cjs');
+const {outsideTargetEligibility,outsideDifficulty}=require('./discovery.cjs');
 const modes=['war','chain','mug','overseas','retaliation','manual','chain-save'];
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(at,now,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(age)&&age>0&&now-at<=age;
@@ -44,8 +44,8 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
    const mode=a.mode==='chain-save'?'chain':a.mode,feed=out.feeds?.[mode],ff=out.ffCache;
    if(feed?.verified!==true||feed.actorId!==s.actorId||!fresh(feed.at,s.now,l.discoveryMs)||!Array.isArray(feed.rows)||ff?.verified!==true||ff.actorId!==s.actorId||ff.keyOwnerId!==s.actorId||!(ff.rows instanceof Map))return false;
    const rows=feed.rows.filter(r=>r?.id===a.targetId);if(rows.length!==1)return false;
-   const t=rows[0],f=ff.rows.get(t.id),p=a.mode==='chain-save'?s.pref.chainSave:s.pref.modes[mode];
-   if(t.relationship!=='opponent'||t.excluded!==false||t.status!=='ready'||t.location!==actor.location||!fresh(t.statusAt,s.now,l.statusMs)||!fresh(t.relationshipAt,s.now,l.relationshipMs)||t.reservation?.blocked!==false||!fresh(t.reservation.at,s.now,l.reservationMs)||!['hard','standard'].includes(t.difficulty)||t.difficulty==='hard'&&p.allowHard!==true||outsideTargetEligibility({mode:a.mode,target:t,now:s.now,limits:l,preferences:s.pref})||!f||!fresh(f.at,s.now,l.ffMs)||!Number.isFinite(f.ff)||f.ff<p.minFF||f.ff>p.maxFF||Number.isFinite(f.updatedAt)&&!fresh(f.updatedAt,s.now,l.ffSourceMs))return false;
+   const t=rows[0],f=ff.rows.get(t.id),p=a.mode==='chain-save'?s.pref.chainSave:s.pref.modes[mode],difficulty=outsideDifficulty(t,f,s.now,l);
+   if(t.relationship!=='opponent'||t.excluded!==false||t.status!=='ready'||t.location!==actor.location||!fresh(t.statusAt,s.now,l.statusMs)||!fresh(t.relationshipAt,s.now,l.relationshipMs)||t.reservation?.blocked!==false||!fresh(t.reservation.at,s.now,l.reservationMs)||!['hard','standard'].includes(difficulty)||difficulty==='hard'&&p.allowHard!==true||outsideTargetEligibility({mode:a.mode,target:t,now:s.now,limits:l,preferences:s.pref})||!f||!fresh(f.at,s.now,l.ffMs)||!Number.isFinite(f.ff)||f.ff<p.minFF||f.ff>p.maxFF||Number.isFinite(f.updatedAt)&&!fresh(f.updatedAt,s.now,l.ffSourceMs))return false;
    if(a.mode==='retaliation'&&(!Number.isFinite(t.retaliationUntil)||t.retaliationUntil<=s.now))return false;
    if(a.mode==='war'&&(t.warEligible!==true||t.warId!==war.id))return false;
    if(a.mode==='overseas'&&actor.location==='Torn')return false;

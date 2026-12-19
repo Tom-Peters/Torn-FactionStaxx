@@ -88,3 +88,31 @@ test('controller Find intent is explicit, does not navigate, and cannot be spoof
  assert.equal(await controller.dispatch({actorId:12,kind:'find',source:'next',mode:'mug'}),false);
  assert.equal(await controller.dispatch({actorId:12,kind:'find',source:'next',mode:'chain'}),true);assert.deepEqual(calls,['chain']);controller.destroy();
 });
+
+
+function autoResponse(){
+ const r=response();Object.assign(r.profiles[0],{protectionAt:now,protectionBasis:'torn-profile-age-civilian'});
+ Object.assign(r.policy[0],{difficulty:'personal-ff',basis:'torn-profile-protection'});return r;
+}
+test('automatic protection evidence never fabricates a shared difficulty or bypasses dated personal FF',()=>{
+ const s=scope(),r=autoResponse(),v=projectCoreOutsideResponse(r,s,[target]);assert.ok(v);
+ const feeds=projectOutsideFeeds({scope:s,now,limits,...v});assert.equal(feeds.chain.rows[0].difficulty,'personal-ff');
+ const input={now,actor:{id:12,authorized:true,authorizationAt:now,locationAt:now,location:'Torn',travelling:false},preferences:{enabled:true},limits,feeds,ffCache:{verified:true,actorId:12,keyOwnerId:12,rows:new Map()}};
+ assert.deepEqual(discoverTargets(input).ffDemand,[target]);
+ input.ffCache.rows.set(target,{ff:1,at:now});assert.deepEqual(discoverTargets(input).ffDemand,[target]);
+ input.ffCache.rows.set(target,{ff:1,at:now,updatedAt:now-day});assert.equal(discoverTargets(input).targets.chain[0].difficulty,'standard');
+ input.ffCache.rows.set(target,{ff:2.01,at:now,updatedAt:now-day});assert.equal(discoverTargets(input).targets.chain[0].difficulty,'hard');
+ input.ffCache.rows.set(target,{ff:1,at:now,updatedAt:now-29*day});assert.deepEqual(discoverTargets(input).targets.chain,[]);
+ for(const alter of [x=>delete x.profiles[0].protectionAt,x=>x.profiles[0].protectionAt=now-1,x=>delete x.policy[0].basis,x=>x.policy[0].policyAt=now-1]){const x=autoResponse();alter(x);assert.equal(projectCoreOutsideResponse(x,s,[target]),null);}
+});
+test('automatic claim requires owner-specific FF, current and within mode policy; shared request excludes private score',async()=>{
+ const s=scope();s.preferences={modes:{chain:{minFF:1,maxFF:3,allowHard:false}},chainSave:{minFF:1,maxFF:1}};
+ const requests=[], evidence={verified:true,actorId:12,keyOwnerId:12,rows:new Map()};
+ const c=createCoreOutsideClient({readContext:()=>s,readPersonalFF:()=>evidence,request:async(_r,_m,_a,b)=>{requests.push(b);return b.action==='claim'?{actorId:12,target,expires:now+45000}:autoResponse();}});
+ await c.read([target]);assert.equal(await c.claim(target,'chain'),false);
+ evidence.rows.set(target,{ff:2.5,at:now,updatedAt:now-day});assert.equal(await c.claim(target,'chain'),false);
+ evidence.rows.set(target,{ff:1,at:now,updatedAt:now-day});evidence.keyOwnerId=13;assert.equal(await c.claim(target,'chain'),false);
+ evidence.keyOwnerId=12;assert.equal(await c.claim(target,'chain'),true);assert.deepEqual(requests.at(-1),{version:1,action:'claim',target,mode:'chain'});
+ evidence.rows.set(target,{ff:1,at:now});assert.equal(c.hasClaim(target,'chain'),false);
+ s.mode='chain-save';s.warId=99;await c.read([target]);evidence.rows.set(target,{ff:1.5,at:now,updatedAt:now-day});assert.equal(await c.claim(target,'chain-save'),false);
+});

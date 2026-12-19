@@ -1,7 +1,7 @@
 'use strict';
 // Preview-only client boundary for the shared outside-target service.
 // No timer, automatic refresh, attack execution or permission grant.
-const {projectOutsideFeeds,outsideSearchPath,outsideNextCursor}=require('./discovery.cjs');
+const {projectOutsideFeeds,outsideSearchPath,outsideNextCursor,outsideDifficulty}=require('./discovery.cjs');
 const route='attack-outside-targets',modeList=['chain','mug'];
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(at,now,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&now-at<=age;
@@ -16,12 +16,12 @@ function projectCoreOutsideResponse(raw,scope,requested){
  const ids=new Set(requested),profiles=new Map(),policies=new Map();
  for(const r of raw.profiles){
   if(!ids.has(r.id)||!fresh(r.observedAt,now,15000)||r.observedAt>raw.at||!Number.isSafeInteger(r.level)||r.level<1||r.level>100||!Number.isSafeInteger(r.lastActionAt)||r.lastActionAt<=0||r.lastActionAt>r.observedAt||!['Online','Idle','Offline'].includes(r.lastActionStatus)||!modes(r.modes)||r.modes.includes('chain')&&r.lastActionStatus!=='Offline')return null;
-  profiles.set(r.id,{id:r.id,level:r.level,levelKnown:true,levelAt:r.observedAt,factionId:null,factionKnown:true,factionAt:r.observedAt,activityKnown:true,activityAt:r.observedAt,lastActionAt:r.lastActionAt,lastActionStatus:r.lastActionStatus,status:'ready',statusAt:r.observedAt,location:'Torn',modes:r.modes.slice()});
+  profiles.set(r.id,{id:r.id,level:r.level,levelKnown:true,levelAt:r.observedAt,factionId:null,factionKnown:true,factionAt:r.observedAt,activityKnown:true,activityAt:r.observedAt,lastActionAt:r.lastActionAt,lastActionStatus:r.lastActionStatus,status:'ready',statusAt:r.observedAt,location:'Torn',...(r.protectionBasis==='torn-profile-age-civilian'&&r.protectionAt===r.observedAt?{protectionBasis:r.protectionBasis,protectionAt:r.protectionAt}:{}),modes:r.modes.slice()});
  }
  for(const r of raw.policy){
   const p=profiles.get(r.id);
-  if(!ids.has(r.id)||!p||r.relationship!=='opponent'||r.relationshipAt!==p.statusAt||r.excluded!==false||!['standard','hard'].includes(r.difficulty)||!fresh(r.policyAt,now,86400000)||r.policyAt>raw.at||!fresh(r.reservation?.at,now,15000)||r.reservation.at>raw.at||typeof r.reservation.blocked!=='boolean'||Object.hasOwn(r.reservation,'owner')||!modes(r.modes)||r.modes.some(m=>!p.modes.includes(m)))return null;
-  policies.set(r.id,{relationship:'opponent',relationshipAt:r.relationshipAt,excluded:false,difficulty:r.difficulty,reservation:{blocked:r.reservation.blocked,at:r.reservation.at},modes:r.modes.slice()});
+  if(!ids.has(r.id)||!p||r.relationship!=='opponent'||r.relationshipAt!==p.statusAt||r.excluded!==false||!['standard','hard','personal-ff'].includes(r.difficulty)||r.difficulty==='personal-ff'&&(r.basis!=='torn-profile-protection'||p.protectionAt!==p.statusAt||r.policyAt!==p.statusAt)||!fresh(r.policyAt,now,86400000)||r.policyAt>raw.at||!fresh(r.reservation?.at,now,15000)||r.reservation.at>raw.at||typeof r.reservation.blocked!=='boolean'||Object.hasOwn(r.reservation,'owner')||!modes(r.modes)||r.modes.some(m=>!p.modes.includes(m)))return null;
+  policies.set(r.id,{relationship:'opponent',relationshipAt:r.relationshipAt,excluded:false,difficulty:r.difficulty,...(r.difficulty==='personal-ff'?{basis:r.basis}:{}),reservation:{blocked:r.reservation.blocked,at:r.reservation.at},modes:r.modes.slice()});
  }
  const meta={actorId:scope.actorId,epoch:scope.epoch,pageToken:scope.pageToken,verified:true,at:raw.at};
  const rows={},policyRows=new Map();
@@ -29,7 +29,7 @@ function projectCoreOutsideResponse(raw,scope,requested){
  for(const [target,p] of policies)policyRows.set(target,p);
  return {profiles:{...meta,source:'torn-outside-profiles',rows},policy:{...meta,source:'verified-outside-target-policy',rows:policyRows}};
 }
-function createCoreOutsideClient({readContext,request}={}){
+function createCoreOutsideClient({readContext,request,readPersonalFF=()=>null}={}){
  if(typeof readContext!=='function'||typeof request!=='function')throw TypeError('Outside target client dependencies required');
  let owner=null,value=null,pending=null,closed=false,lease=null,lastNow=0;
  function context(){
@@ -79,7 +79,11 @@ function createCoreOutsideClient({readContext,request}={}){
   const v=snapshot();if(!v)return false;
   const feed=projectOutsideFeeds({scope:s,now:s.now,limits:{discoveryMs:15000,statusMs:15000,relationshipMs:15000,reservationMs:15000},...v});
   const row=feed[mode==='chain-save'?'chain':mode]?.rows.find(r=>r.id===target);
-  return !!row&&(mode!=='chain-save'||row.difficulty==='standard');
+  if(!row)return false;
+  if(row.difficulty!=='personal-ff')return mode!=='chain-save'||row.difficulty==='standard';
+  const evidence=readPersonalFF(s),f=evidence?.rows instanceof Map&&evidence.actorId===s.actorId&&evidence.keyOwnerId===s.actorId&&evidence.verified===true?evidence.rows.get(target):null;
+  const difficulty=outsideDifficulty(row,f,s.now,{statusMs:15000,ffMs:86400000,ffSourceMs:2419200000}),p=mode==='chain-save'?s.preferences?.chainSave:s.preferences?.modes?.[mode];
+  return !!difficulty&&!!p&&Number.isFinite(p.minFF)&&Number.isFinite(p.maxFF)&&f.ff>=p.minFF&&f.ff<=p.maxFF&&(difficulty==='standard'||mode!=='chain-save'&&p.allowHard===true);
  }
  // Called only after the existing controller's explicit user gesture and
  // personal FF/energy/chain/war verification. A lease is not an attack permit.

@@ -54,7 +54,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  },capture:evidence.capture,record:evidence.record,offer:offerOwnLocation}):null;
  const combatPage=nativeCombatPage&&typeof nativeCombatPage.href==='function'&&typeof nativeCombatPage.readStyle==='function'?createCombatPageSampler({current:()=>isAdmitted()===true?runtime.current():null,capture:evidence.capture,record:evidence.record,readPage:actorId=>observeCombatPage({document,href:nativeCombatPage.href(),readStyle:nativeCombatPage.readStyle,actorId})}):null;
  if(useCoreOutside===true&&typeof offerOutsideRead==='function'&&typeof runtime.request==='function'){
-  core=createCoreOutsideClient({readContext:outsideContext,request:runtime.request});
+  core=createCoreOutsideClient({readContext:outsideContext,request:runtime.request,readPersonalFF:s=>{try{const v=ff.snapshot(readFFState()?.rows),r=runtime.current();return v?.actorId===s.actorId&&v.keyOwnerId===s.actorId&&v.verified===true&&r?.epoch===s.epoch&&r.pageToken===s.pageToken&&r.auth===s.auth?v:null;}catch{return null;}}});
   finder=createCoreOutsideFinder({readContext:outsideContext,offerSearch:offerOutsideRead,client:core});
  }else if(useCoreOutside!==true&&typeof offerOutsideRead==='function'&&typeof readOutsidePolicy==='function')outside=createOutsideDiscovery({readContext:outsideContext,request:offerOutsideRead});
  const ffCurrent=()=>{if(isAdmitted()!==true)return null;const s=runtime.current(),f=readFFState();return s&&f?{...s,key:f.key,cacheScope:f.cacheScope,combatEpoch:f.combatEpoch,consent:f.consent,enabled:f.enabled}:null;};

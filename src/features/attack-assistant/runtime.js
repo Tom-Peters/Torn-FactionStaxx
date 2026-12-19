@@ -103,6 +103,15 @@ function outsideTargetEligibility({mode,target:t,now,limits,preferences}){
  if(mode!=='mug'&&age<chainDays*DAY_MS)return 'Not inactive for configured period';
  return null;
 }
+// Automatic outside difficulty is viewer-relative, not a shared policy
+// label. Require an actual dated FF estimate; 2.0 is a conservative easy
+// cutoff, not a guarantee of winning. Never round or cap the estimate.
+function outsideDifficulty(t,f,now,limits){
+ if(['standard','hard'].includes(t?.difficulty))return t.difficulty;
+ const fresh=(at,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(age)&&age>0&&now-at<=age;
+ if(t?.difficulty!=='personal-ff'||t.protectionBasis!=='torn-profile-age-civilian'||t.protectionAt!==t.statusAt||!fresh(t.protectionAt,limits?.statusMs)||!f||!fresh(f.at,limits?.ffMs)||!fresh(f.updatedAt,limits?.ffSourceMs)||f.updatedAt>f.at||!Number.isFinite(f.ff)||f.ff<1)return null;
+ return f.ff<=2?'standard':'hard';
+}
 function discoverTargets(input){
  const {now,actor,war,limits,preferences,feeds,ffCache}=input||{};
  const id=v=>Number.isSafeInteger(v)&&v>0;
@@ -131,13 +140,14 @@ function discoverTargets(input){
    if(t.status==='hospital'&&(!Number.isFinite(t.releaseAt)||t.releaseAt<=now||!Number.isFinite(limits?.upcomingMs)||limits.upcomingMs<=0||t.releaseAt-now>limits.upcomingMs))continue;
    const f=ffValid?ffCache.rows.get(t.id):null;
    const usable=f&&Number.isFinite(f.ff)&&f.ff>=1&&fresh(f.at,limits?.ffMs)&&(!Number.isFinite(f.updatedAt)||fresh(f.updatedAt,limits?.ffSourceMs));
-   if(!usable){
+   const difficulty=outsideDifficulty(t,f,now,limits);
+   if(!usable||t.difficulty==='personal-ff'&&!difficulty){
     // Only describe bounded demand to the existing scheduler, never request data here.
     if(ffValid&&demand.size<maxDemand)demand.add(t.id);
     partial=true;continue;
    }
    // Never round an estimate to FF1, or cap an uncapped score at 3.
-   const normalized={...t,ff:{actorId:actor.id,value:f.ff,at:f.at}};
+   const normalized={...t,...(t.difficulty==='personal-ff'?{difficulty}:{}),ff:{actorId:actor.id,value:f.ff,at:f.at}};
    if(t.status==='hospital')out.upcoming[mode].push({id:t.id,releaseAt:t.releaseAt,ff:f.ff,canOpen:false});
    else out.targets[mode].push(normalized);
   }
@@ -187,8 +197,8 @@ function projectOutsideFeeds({scope,now,limits,profiles,policy}={}){
    const r=policy.rows.get(p?.id);
    if(!id(p?.id)||p.id===scope.actorId||counts.get(p.id)!==1)continue;
    if(!fresh(p.statusAt,limits.statusMs)||p.statusAt>profiles.at||p.factionAt!==p.statusAt||p.activityAt!==p.statusAt||p.levelAt!==p.statusAt||p.factionKnown!==true||p.factionId!==null||p.location!=='Torn'||p.status!=='ready'||mode==='chain'&&p.lastActionStatus!=='Offline')continue;
-   if(r?.relationship!=='opponent'||r.excluded!==false||!fresh(r.relationshipAt,limits.relationshipMs)||r.relationshipAt>policy.at||!['standard','hard'].includes(r.difficulty)||r.reservation?.blocked!==false||!fresh(r.reservation.at,limits.reservationMs)||r.reservation.at>policy.at)continue;
-   rows.push({id:p.id,level:p.level,levelKnown:p.levelKnown,levelAt:p.levelAt,factionId:null,factionKnown:true,factionAt:p.factionAt,activityKnown:p.activityKnown,activityAt:p.activityAt,lastActionAt:p.lastActionAt,lastActionStatus:p.lastActionStatus,status:'ready',statusAt:p.statusAt,location:'Torn',relationship:'opponent',excluded:false,relationshipAt:r.relationshipAt,difficulty:r.difficulty,reservation:{blocked:false,at:r.reservation.at}});
+   if(r?.relationship!=='opponent'||r.excluded!==false||!fresh(r.relationshipAt,limits.relationshipMs)||r.relationshipAt>policy.at||!['standard','hard','personal-ff'].includes(r.difficulty)||r.difficulty==='personal-ff'&&(r.basis!=='torn-profile-protection'||p.protectionBasis!=='torn-profile-age-civilian'||p.protectionAt!==p.statusAt)||r.reservation?.blocked!==false||!fresh(r.reservation.at,limits.reservationMs)||r.reservation.at>policy.at)continue;
+   rows.push({id:p.id,level:p.level,levelKnown:p.levelKnown,levelAt:p.levelAt,factionId:null,factionKnown:true,factionAt:p.factionAt,activityKnown:p.activityKnown,activityAt:p.activityAt,lastActionAt:p.lastActionAt,lastActionStatus:p.lastActionStatus,status:'ready',statusAt:p.statusAt,location:'Torn',relationship:'opponent',excluded:false,relationshipAt:r.relationshipAt,difficulty:r.difficulty,...(r.difficulty==='personal-ff'?{protectionBasis:p.protectionBasis,protectionAt:p.protectionAt}:{}),reservation:{blocked:false,at:r.reservation.at}});
   }
   out[mode]={actorId:scope.actorId,verified:true,complete:false,at:Math.max(profiles.at,policy.at),rows};
  }
@@ -257,7 +267,7 @@ function createOutsideDiscovery({readContext,request}={}){
  }
  return {tick,snapshot,close(){closed=true;owner=null;pool=pools();}};
 }
-return {discoverTargets,outsideTargetEligibility,outsideSearchPath,outsideNextCursor,outsideProfilePath,outsideProfileObservation,projectOutsideFeeds,createOutsideDiscovery};
+return {outsideDifficulty,discoverTargets,outsideTargetEligibility,outsideSearchPath,outsideNextCursor,outsideProfilePath,outsideProfileObservation,projectOutsideFeeds,createOutsideDiscovery};
  })();
  const part2=(()=>{
 'use strict';
@@ -2614,7 +2624,7 @@ return {createWarPolicyBridge};
 'use strict';
 // Preview-only client boundary for the shared outside-target service.
 // No timer, automatic refresh, attack execution or permission grant.
-const {projectOutsideFeeds,outsideSearchPath,outsideNextCursor}=part1;
+const {projectOutsideFeeds,outsideSearchPath,outsideNextCursor,outsideDifficulty}=part1;
 const route='attack-outside-targets',modeList=['chain','mug'];
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(at,now,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&now-at<=age;
@@ -2629,12 +2639,12 @@ function projectCoreOutsideResponse(raw,scope,requested){
  const ids=new Set(requested),profiles=new Map(),policies=new Map();
  for(const r of raw.profiles){
   if(!ids.has(r.id)||!fresh(r.observedAt,now,15000)||r.observedAt>raw.at||!Number.isSafeInteger(r.level)||r.level<1||r.level>100||!Number.isSafeInteger(r.lastActionAt)||r.lastActionAt<=0||r.lastActionAt>r.observedAt||!['Online','Idle','Offline'].includes(r.lastActionStatus)||!modes(r.modes)||r.modes.includes('chain')&&r.lastActionStatus!=='Offline')return null;
-  profiles.set(r.id,{id:r.id,level:r.level,levelKnown:true,levelAt:r.observedAt,factionId:null,factionKnown:true,factionAt:r.observedAt,activityKnown:true,activityAt:r.observedAt,lastActionAt:r.lastActionAt,lastActionStatus:r.lastActionStatus,status:'ready',statusAt:r.observedAt,location:'Torn',modes:r.modes.slice()});
+  profiles.set(r.id,{id:r.id,level:r.level,levelKnown:true,levelAt:r.observedAt,factionId:null,factionKnown:true,factionAt:r.observedAt,activityKnown:true,activityAt:r.observedAt,lastActionAt:r.lastActionAt,lastActionStatus:r.lastActionStatus,status:'ready',statusAt:r.observedAt,location:'Torn',...(r.protectionBasis==='torn-profile-age-civilian'&&r.protectionAt===r.observedAt?{protectionBasis:r.protectionBasis,protectionAt:r.protectionAt}:{}),modes:r.modes.slice()});
  }
  for(const r of raw.policy){
   const p=profiles.get(r.id);
-  if(!ids.has(r.id)||!p||r.relationship!=='opponent'||r.relationshipAt!==p.statusAt||r.excluded!==false||!['standard','hard'].includes(r.difficulty)||!fresh(r.policyAt,now,86400000)||r.policyAt>raw.at||!fresh(r.reservation?.at,now,15000)||r.reservation.at>raw.at||typeof r.reservation.blocked!=='boolean'||Object.hasOwn(r.reservation,'owner')||!modes(r.modes)||r.modes.some(m=>!p.modes.includes(m)))return null;
-  policies.set(r.id,{relationship:'opponent',relationshipAt:r.relationshipAt,excluded:false,difficulty:r.difficulty,reservation:{blocked:r.reservation.blocked,at:r.reservation.at},modes:r.modes.slice()});
+  if(!ids.has(r.id)||!p||r.relationship!=='opponent'||r.relationshipAt!==p.statusAt||r.excluded!==false||!['standard','hard','personal-ff'].includes(r.difficulty)||r.difficulty==='personal-ff'&&(r.basis!=='torn-profile-protection'||p.protectionAt!==p.statusAt||r.policyAt!==p.statusAt)||!fresh(r.policyAt,now,86400000)||r.policyAt>raw.at||!fresh(r.reservation?.at,now,15000)||r.reservation.at>raw.at||typeof r.reservation.blocked!=='boolean'||Object.hasOwn(r.reservation,'owner')||!modes(r.modes)||r.modes.some(m=>!p.modes.includes(m)))return null;
+  policies.set(r.id,{relationship:'opponent',relationshipAt:r.relationshipAt,excluded:false,difficulty:r.difficulty,...(r.difficulty==='personal-ff'?{basis:r.basis}:{}),reservation:{blocked:r.reservation.blocked,at:r.reservation.at},modes:r.modes.slice()});
  }
  const meta={actorId:scope.actorId,epoch:scope.epoch,pageToken:scope.pageToken,verified:true,at:raw.at};
  const rows={},policyRows=new Map();
@@ -2642,7 +2652,7 @@ function projectCoreOutsideResponse(raw,scope,requested){
  for(const [target,p] of policies)policyRows.set(target,p);
  return {profiles:{...meta,source:'torn-outside-profiles',rows},policy:{...meta,source:'verified-outside-target-policy',rows:policyRows}};
 }
-function createCoreOutsideClient({readContext,request}={}){
+function createCoreOutsideClient({readContext,request,readPersonalFF=()=>null}={}){
  if(typeof readContext!=='function'||typeof request!=='function')throw TypeError('Outside target client dependencies required');
  let owner=null,value=null,pending=null,closed=false,lease=null,lastNow=0;
  function context(){
@@ -2692,7 +2702,11 @@ function createCoreOutsideClient({readContext,request}={}){
   const v=snapshot();if(!v)return false;
   const feed=projectOutsideFeeds({scope:s,now:s.now,limits:{discoveryMs:15000,statusMs:15000,relationshipMs:15000,reservationMs:15000},...v});
   const row=feed[mode==='chain-save'?'chain':mode]?.rows.find(r=>r.id===target);
-  return !!row&&(mode!=='chain-save'||row.difficulty==='standard');
+  if(!row)return false;
+  if(row.difficulty!=='personal-ff')return mode!=='chain-save'||row.difficulty==='standard';
+  const evidence=readPersonalFF(s),f=evidence?.rows instanceof Map&&evidence.actorId===s.actorId&&evidence.keyOwnerId===s.actorId&&evidence.verified===true?evidence.rows.get(target):null;
+  const difficulty=outsideDifficulty(row,f,s.now,{statusMs:15000,ffMs:86400000,ffSourceMs:2419200000}),p=mode==='chain-save'?s.preferences?.chainSave:s.preferences?.modes?.[mode];
+  return !!difficulty&&!!p&&Number.isFinite(p.minFF)&&Number.isFinite(p.maxFF)&&f.ff>=p.minFF&&f.ff<=p.maxFF&&(difficulty==='standard'||mode!=='chain-save'&&p.allowHard===true);
  }
  // Called only after the existing controller's explicit user gesture and
  // personal FF/energy/chain/war verification. A lease is not an attack permit.
@@ -2794,7 +2808,7 @@ return {createCoreOutsideClient,projectCoreOutsideResponse,createCoreOutsideOpen
 // after explicit controller verification. No automatic attack or finish action.
 const {createAttackPreferencePolicy}=part4;
 const {adaptExistingFS}=part18;
-const {outsideTargetEligibility}=part1;
+const {outsideTargetEligibility,outsideDifficulty}=part1;
 const modes=['war','chain','mug','overseas','retaliation','manual','chain-save'];
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(at,now,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(age)&&age>0&&now-at<=age;
@@ -2835,8 +2849,8 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
    const mode=a.mode==='chain-save'?'chain':a.mode,feed=out.feeds?.[mode],ff=out.ffCache;
    if(feed?.verified!==true||feed.actorId!==s.actorId||!fresh(feed.at,s.now,l.discoveryMs)||!Array.isArray(feed.rows)||ff?.verified!==true||ff.actorId!==s.actorId||ff.keyOwnerId!==s.actorId||!(ff.rows instanceof Map))return false;
    const rows=feed.rows.filter(r=>r?.id===a.targetId);if(rows.length!==1)return false;
-   const t=rows[0],f=ff.rows.get(t.id),p=a.mode==='chain-save'?s.pref.chainSave:s.pref.modes[mode];
-   if(t.relationship!=='opponent'||t.excluded!==false||t.status!=='ready'||t.location!==actor.location||!fresh(t.statusAt,s.now,l.statusMs)||!fresh(t.relationshipAt,s.now,l.relationshipMs)||t.reservation?.blocked!==false||!fresh(t.reservation.at,s.now,l.reservationMs)||!['hard','standard'].includes(t.difficulty)||t.difficulty==='hard'&&p.allowHard!==true||outsideTargetEligibility({mode:a.mode,target:t,now:s.now,limits:l,preferences:s.pref})||!f||!fresh(f.at,s.now,l.ffMs)||!Number.isFinite(f.ff)||f.ff<p.minFF||f.ff>p.maxFF||Number.isFinite(f.updatedAt)&&!fresh(f.updatedAt,s.now,l.ffSourceMs))return false;
+   const t=rows[0],f=ff.rows.get(t.id),p=a.mode==='chain-save'?s.pref.chainSave:s.pref.modes[mode],difficulty=outsideDifficulty(t,f,s.now,l);
+   if(t.relationship!=='opponent'||t.excluded!==false||t.status!=='ready'||t.location!==actor.location||!fresh(t.statusAt,s.now,l.statusMs)||!fresh(t.relationshipAt,s.now,l.relationshipMs)||t.reservation?.blocked!==false||!fresh(t.reservation.at,s.now,l.reservationMs)||!['hard','standard'].includes(difficulty)||difficulty==='hard'&&p.allowHard!==true||outsideTargetEligibility({mode:a.mode,target:t,now:s.now,limits:l,preferences:s.pref})||!f||!fresh(f.at,s.now,l.ffMs)||!Number.isFinite(f.ff)||f.ff<p.minFF||f.ff>p.maxFF||Number.isFinite(f.updatedAt)&&!fresh(f.updatedAt,s.now,l.ffSourceMs))return false;
    if(a.mode==='retaliation'&&(!Number.isFinite(t.retaliationUntil)||t.retaliationUntil<=s.now))return false;
    if(a.mode==='war'&&(t.warEligible!==true||t.warId!==war.id))return false;
    if(a.mode==='overseas'&&actor.location==='Torn')return false;
@@ -3048,7 +3062,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  },capture:evidence.capture,record:evidence.record,offer:offerOwnLocation}):null;
  const combatPage=nativeCombatPage&&typeof nativeCombatPage.href==='function'&&typeof nativeCombatPage.readStyle==='function'?createCombatPageSampler({current:()=>isAdmitted()===true?runtime.current():null,capture:evidence.capture,record:evidence.record,readPage:actorId=>observeCombatPage({document,href:nativeCombatPage.href(),readStyle:nativeCombatPage.readStyle,actorId})}):null;
  if(useCoreOutside===true&&typeof offerOutsideRead==='function'&&typeof runtime.request==='function'){
-  core=createCoreOutsideClient({readContext:outsideContext,request:runtime.request});
+  core=createCoreOutsideClient({readContext:outsideContext,request:runtime.request,readPersonalFF:s=>{try{const v=ff.snapshot(readFFState()?.rows),r=runtime.current();return v?.actorId===s.actorId&&v.keyOwnerId===s.actorId&&v.verified===true&&r?.epoch===s.epoch&&r.pageToken===s.pageToken&&r.auth===s.auth?v:null;}catch{return null;}}});
   finder=createCoreOutsideFinder({readContext:outsideContext,offerSearch:offerOutsideRead,client:core});
  }else if(useCoreOutside!==true&&typeof offerOutsideRead==='function'&&typeof readOutsidePolicy==='function')outside=createOutsideDiscovery({readContext:outsideContext,request:offerOutsideRead});
  const ffCurrent=()=>{if(isAdmitted()!==true)return null;const s=runtime.current(),f=readFFState();return s&&f?{...s,key:f.key,cacheScope:f.cacheScope,combatEpoch:f.combatEpoch,consent:f.consent,enabled:f.enabled}:null;};

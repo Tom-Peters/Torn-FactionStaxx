@@ -81,3 +81,14 @@ test('ordinary confirmation cancellation, stale scope, target or active fight bl
  const a={...g.action,navigationOnly:true};assert.equal((await g.actions.verifyOpen(a)).allowed,true);
  assert.equal(g.actions.navigate(g.action),false);assert.deepEqual(g.navs,[]);
 });
+
+test('automatic outside target final verification recalculates dated personal FF and protection',async()=>{
+ const f=fixture();const row=f.native.outsideFeeds.chain.rows[0];Object.assign(row,{difficulty:'personal-ff',protectionBasis:'torn-profile-age-civilian',protectionAt:now});
+ assert.equal((await f.actions.verifyOpen(f.action)).allowed,false);
+ f.native.ff.rows.set(target,{ff:1,at:now,updatedAt:now-day});
+ assert.equal((await f.actions.verifyOpen(f.action)).allowed,true);
+ f.native.ff.rows.set(target,{ff:2.1,at:now,updatedAt:now-day});
+ assert.equal(f.actions.navigate(f.action),false);
+ f.native.ff.rows.set(target,{ff:1,at:now,updatedAt:now-day});row.protectionAt=now-1;
+ assert.equal((await f.actions.verifyOpen(f.action)).allowed,false);
+});
