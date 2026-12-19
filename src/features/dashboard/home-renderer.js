@@ -74,7 +74,7 @@ function fsPaintHomeTraining(){
  const d=fsReadSharedGymSummary();if(!d){node.textContent='Training plan unavailable in current faction phase.';return;}
  const pick=d.recommendation?.stat&&d.stats.find(r=>r.stat===d.recommendation.stat),goal=d.goal;
  const parts=[d.gymName||'Checking active gym',d.trainEnergy===null?'Energy plan awaiting gym data':d.trainEnergy+' E trainable'];
- if(pick&&Number.isFinite(pick.predictedGain))parts.push('Train '+pick.stat+' \u00b7 ~+'+fmt(pick.predictedGain)+' base gain');
+ if(pick&&Number.isFinite(pick.predictedGain))parts.push('Train '+pick.stat+' \u00b7 ~+'+fmt(pick.predictedGain)+(d.perksVerified?' estimated gain':' base gain'));
  if(goal)parts.push(goal.stat+' goal: '+(Number.isFinite(goal.current)?fmt(goal.current)+' / '+fmt(goal.target):'awaiting stats'));
  const value=parts.join(' \u00b7 ');if(node.textContent!==value)node.textContent=value;
 }

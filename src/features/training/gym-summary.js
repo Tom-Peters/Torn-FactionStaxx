@@ -31,23 +31,63 @@ function fsGymCost(gym,rows){
 // Only numeric published gym dots are accepted; absent values are not zero.
 function fsGymDots(row){
  const out={};for(const stat of ['strength','defense','speed','dexterity']){
-  const value=row?.modifiers?.[stat]??row?.[stat];if(typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=10)out[stat]=value;
+  const value=row?.modifiers?.[stat]??row?.[stat];if(typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=100)out[stat]=value>10?value/10:value;
  }return out;
 }
-// Published Torn Wiki estimator (base gains, without verified gym perks).
-// The documented linear model is not qualified above the former 50m cap.
-function fsGymPredict(stat, happy, dots, cost, count){
- if(!Number.isFinite(stat)||stat<0||stat>50000000||!Number.isFinite(happy)||happy<0||happy>99999||!Number.isFinite(dots)||dots<=0||dots>10||!Number.isSafeInteger(cost)||cost<=0||!Number.isSafeInteger(count)||count<0||count>2000)return null;
- let value=stat,h=happy;
+// TrainingStaxx 0.42.5 calculation model (MIT, IamEEKY; see architecture notes).
+// Vladar/JTS V2 mean and post-50m community fit; random outcomes are not predicted.
+function fsGymPredict(stat,happy,dots,cost,count,name='strength',multiplier=1,drain=0.5,raw=false){
+ const offsets={strength:[1600,1700],defense:[2100,-600],speed:[1600,2000],dexterity:[1800,1500]}[name];
+ if(!offsets||!Number.isFinite(stat)||stat<0||!Number.isFinite(happy)||happy<0||!Number.isFinite(dots)||dots<=0||dots>10||!Number.isSafeInteger(cost)||cost<=0||!Number.isSafeInteger(count)||count<0||count>2000||!Number.isFinite(multiplier)||multiplier<=0||!Number.isFinite(drain)||drain<0||drain>1)return null;
+ let value=stat,h=Math.min(99999,happy);const round4=n=>Math.round(n*10000)/10000;
  for(let i=0;i<count;i++){
-  const x=h+250,gain=dots*cost*((3.480061091e-7*Math.log(x)+3.091619094e-6)*value+6.82775184551527e-5*x-0.0301431777);
-  if(!Number.isFinite(gain)||gain<0||value+gain>50000000)return null;
-  value+=gain;h=Math.max(0,h-cost*0.5);
+  const effective=value<=50000000?value:50000000+(value-50000000)/(8.77635*Math.log10(value));
+  const m=round4(1+0.07*round4(Math.log1p(h/250)));
+  const gain=Math.max(0,(effective*m+8*Math.pow(h,1.05)+(1-Math.pow(h/99999,2))*offsets[0]+offsets[1])/200000*dots*cost*multiplier);
+  if(!Number.isFinite(gain))return null;value+=gain;h=Math.max(0,h-cost*drain);
  }
- return Math.round(value-stat);
+ return raw?value-stat:Math.round(value-stat);
+}
+function fsGymPerkModel(body){
+ if(!body?.perks||typeof body.perks!=='object'||Array.isArray(body.perks))return null;
+ const multipliers={strength:1,defense:1,speed:1,dexterity:1};let reduction=0;
+ for(const entries of Object.values(body.perks)){
+  if(!Array.isArray(entries))continue;
+  for(const d of entries){
+   if(typeof d!=='string')continue;
+   const p=Number(d.match(/(\d+(?:\.\d+)?)\s*%/)?.[1]);
+   if(!Number.isFinite(p)||p<0)continue;
+   const scoped=d.match(/\b(strength|speed|defen[cs]e|dexterity)\b/i)?.[1]?.toLowerCase().replace('defence','defense');
+   if(p>0&&p<=200&&/gym.{0,12}gains?|gains?.{0,12}gym/i.test(d)&&!/decreas|reduc|lower|penalty/i.test(d))for(const k of Object.keys(multipliers))if(!scoped||scoped===k)multipliers[k]*=1+p/100;
+   if(p<=100&&/happ(?:y|iness)/i.test(d)&&/loss|lost/i.test(d)&&/gym|train/i.test(d)&&/reduc|less|decreas/i.test(d))reduction=Math.max(reduction,p);
+  }
+ }
+ return {multipliers,drain:0.5*(1-reduction/100)};
+}
+const fsGymPerkSlot='factionstaxx-gym-perks-v1';
+let fsGymPerkRequest=null,fsGymPerkAttempt={owner:null,at:0};
+function fsGymPerksFor(owner,now){
+ if(typeof session==='undefined'||typeof identityKeyProof==='undefined'||!identityKeyProof)return null;
+ const r=readSession(fsGymPerkSlot);
+ return r?.owner===owner&&r.proof===identityKeyProof&&r.expires===session?.expires&&r.expires>now&&Number.isFinite(r.at)&&r.at<=now&&now-r.at<1800000&&r.model?r.model:null;
+}
+async function fsRefreshGymPerks(now){
+ if(!statusBarAllowed()||!fsGymSummaryEnabled()||warWorkspaceActive()||!verified.permissions.includes('personal')||!['peace','training'].includes(verified.war?.phase)||fsChristmasDisplayMode(now)==='event'||fsOtherActiveEvent(now))return;
+ const owner=identity.id,epoch=connectionEpoch,expires=session?.expires,proof=identityKeyProof,preferenceEpoch=fsGymSummaryPreferenceEpoch;
+ if(!proof||!expires||fsGymPerksFor(owner,now)||fsGymPerkRequest||fsGymPerkAttempt.owner===owner&&now-fsGymPerkAttempt.at<1800000)return;
+ const attempt=readSession(fsGymPerkSlot);
+ if(attempt?.owner===owner&&attempt.proof===proof&&attempt.expires===expires&&Number.isFinite(attempt.at)&&attempt.at<=now&&now-attempt.at<1800000)return;
+ fsGymPerkAttempt={owner,at:now};writeSession(fsGymPerkSlot,{owner,proof,expires,at:now,model:null});
+ const task=(async()=>{try{
+  const body=await tornRead('perks');
+  if(!statusBarAllowed()||identity?.id!==owner||connectionEpoch!==epoch||session?.expires!==expires||identityKeyProof!==proof||!verified.permissions.includes('personal')||!fsGymSummaryEnabled()||fsGymSummaryPreferenceEpoch!==preferenceEpoch||warWorkspaceActive()||fsChristmasDisplayMode(Date.now())==='event'||fsOtherActiveEvent(Date.now())||!['peace','training'].includes(verified.war?.phase))return;
+  const model=fsGymPerkModel(body);if(model)writeSession(fsGymPerkSlot,{owner,proof,expires,at:Date.now(),model});
+  paintStatusBar();
+ }catch{}})();fsGymPerkRequest=task;
+ try{await task}finally{if(fsGymPerkRequest===task)fsGymPerkRequest=null;}
 }
 const fsGymStatsSlot='factionstaxx-gym-stats-v1',fsGymGoalPrefix='factionstaxx-gym-goal-v1:';
-let fsGymStatsRequest=null,fsGymStatsAttempt={owner:null,at:0};
+let fsGymStatsRequest=null,fsGymStatsAttempt={owner:null,at:0},fsGymObservedEnergy=null,fsGymStatsNeedsRefresh=false;
 function fsGymStatValues(raw){
  const stats=raw?.battlestats??raw,values={};
  for(const k of ['strength','defense','speed','dexterity']){
@@ -56,32 +96,58 @@ function fsGymStatValues(raw){
  return Object.keys(values).length===4?values:null;
 }
 function fsGymStatsFor(owner,now){
- const shared=verified?.stats;
- if(Number.isFinite(shared?.at)&&shared.at<=now&&now-shared.at<900000&&fsGymStatValues(shared))return {values:fsGymStatValues(shared),at:shared.at};
- if(typeof session==='undefined'||typeof identityKeyProof==='undefined'||!identityKeyProof)return null;
+ const shared=verified?.stats,sharedValues=fsGymStatValues(shared);
+ const common=Number.isFinite(shared?.at)&&shared.at<=now&&now-shared.at<900000&&sharedValues?{values:sharedValues,at:shared.at}:null;
+ if(typeof session==='undefined'||typeof identityKeyProof==='undefined'||!identityKeyProof)return common;
  const r=readSession(fsGymStatsSlot);
- return r?.owner===owner&&r.proof===identityKeyProof&&r.expires===session?.expires&&r.expires>now&&Number.isFinite(r.at)&&r.at<=now&&now-r.at<900000&&fsGymStatValues(r.values)?r:null;
+ const own=r?.owner===owner&&r.proof===identityKeyProof&&r.expires===session?.expires&&r.expires>now&&Number.isFinite(r.at)&&r.at<=now&&now-r.at<900000&&fsGymStatValues(r.values)?r:null;
+ return own&&(!common||own.at>=common.at)?own:common;
 }
 async function fsRefreshGymStats(now){
  if(!statusBarAllowed()||!fsGymSummaryEnabled()||warWorkspaceActive()||!verified.permissions.includes('personal')||!['peace','training'].includes(verified.war?.phase)||fsChristmasDisplayMode(now)==='event'||fsOtherActiveEvent(now))return;
- if(location.pathname!=='/gym.php'&&!(typeof fsUiRoute!=='undefined'&&fsUiRoute?.key==='@home'&&typeof panel!=='undefined'&&!panel.hidden))return;
  const owner=identity.id,epoch=connectionEpoch,expires=session?.expires,proof=identityKeyProof,preferenceEpoch=fsGymSummaryPreferenceEpoch;
- if(!proof||!expires||fsGymStatsFor(owner,now)||fsGymStatsRequest||fsGymStatsAttempt.owner===owner&&now-fsGymStatsAttempt.at<900000)return;
- const attempt=readSession(fsGymStatsSlot);
- if(attempt?.owner===owner&&attempt.proof===proof&&attempt.expires===expires&&Number.isFinite(attempt.at)&&attempt.at<=now&&now-attempt.at<900000)return;
- fsGymStatsAttempt={owner,at:now};
- // Record the attempt across full page loads even if the limited key is denied.
- writeSession(fsGymStatsSlot,{owner,proof,expires,at:now,values:null});
+ if(!proof||!expires)return;
+ const onGym=location.pathname==='/gym.php',energy=onGym?fsWarEnergy(now):null;
+ if(fsGymObservedEnergy?.owner!==owner||fsGymObservedEnergy.epoch!==epoch){fsGymObservedEnergy=null;fsGymStatsNeedsRefresh=false;}
+ if(Number.isSafeInteger(energy)){
+  if(fsGymObservedEnergy&&energy<fsGymObservedEnergy.energy)fsGymStatsNeedsRefresh=true;
+  fsGymObservedEnergy={owner,epoch,energy};
+ }else {fsGymObservedEnergy=null;fsGymStatsNeedsRefresh=false;}
+ const force=onGym&&fsGymStatsNeedsRefresh,interval=force?30000:900000;
+ if(!force&&fsGymStatsFor(owner,now)||fsGymStatsRequest||fsGymStatsAttempt.owner===owner&&now-fsGymStatsAttempt.at<interval)return;
+ const previous=readSession(fsGymStatsSlot),same=previous?.owner===owner&&previous.proof===proof&&previous.expires===expires;
+ if(same&&Number.isFinite(previous.attemptAt??previous.at)&&(previous.attemptAt??previous.at)<=now&&now-(previous.attemptAt??previous.at)<interval)return;
+ fsGymStatsAttempt={owner,at:now};fsGymStatsNeedsRefresh=false;
+ // Keep the last bounded reading while refreshing; an energy decrease is NOT confirmed training.
+ writeSession(fsGymStatsSlot,{owner,proof,expires,at:same?previous.at:0,attemptAt:now,values:same?previous.values:null});
  const fresh=()=>statusBarAllowed()&&identity?.id===owner&&connectionEpoch===epoch&&session?.expires===expires&&identityKeyProof===proof&&verified.permissions.includes('personal')&&fsGymSummaryEnabled()&&fsGymSummaryPreferenceEpoch===preferenceEpoch&&!warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now())&&['peace','training'].includes(verified.war?.phase);
  const task=(async()=>{try{
   const body=await tornRead('battlestats');if(!fresh())return;
-  const values=fsGymStatValues(body);if(values)writeSession(fsGymStatsSlot,{owner,proof,expires,at:Date.now(),values});
+  const values=fsGymStatValues(body);if(values)writeSession(fsGymStatsSlot,{owner,proof,expires,at:Date.now(),attemptAt:now,values});
   paintStatusBar();
  }catch{}})();fsGymStatsRequest=task;
  try{await task}finally{if(fsGymStatsRequest===task)fsGymStatsRequest=null;}
 }
 function fsGymReadGoal(owner){
  try{const g=JSON.parse(localStorage.getItem(fsGymGoalPrefix+owner)||'null');return ['strength','defense','speed','dexterity'].includes(g?.stat)&&Number.isSafeInteger(g.target)&&g.target>0?g:null;}catch{return null;}
+}
+// Ideal natural-regeneration scenario: no drugs, refills, sleep or spending assumed.
+function fsGymNaturalForecast(current,stat,dots,cost,energy,maximum,happy,maxHappy,regen,perks,now,hours){
+ if(![current,dots,cost,energy,maximum,happy,maxHappy,regen?.interval,regen?.increment,regen?.ticktime,now].every(Number.isFinite)||dots<=0||cost<=0||energy<0||maximum<=0||maxHappy<=0||regen.interval<60||regen.increment<=0||regen.ticktime<0||regen.ticktime>regen.interval||![24,168].includes(hours))return null;
+ let v=current,e=energy,h=happy,trained=0,tick=now+regen.ticktime*1000,reset=(Math.floor(now/900000)+1)*900000,end=now+hours*3600000;
+ const train=()=>{const n=Math.floor(e/cost);if(!n)return true;const g=fsGymPredict(v,h,dots,cost,n,stat,perks?.multipliers?.[stat]??1,perks?.drain??0.5,true);if(g===null)return false;v+=g;e-=n*cost;trained+=n*cost;h=Math.max(0,h-n*cost*(perks?.drain??0.5));return true;};
+ if(!train())return null;
+ while(Math.min(tick,reset)<end){
+  if(reset<=tick){h=h>maxHappy?maxHappy:Math.min(maxHappy,h+5);reset+=900000;}
+  else{e+=Math.min(regen.increment,Math.max(0,maximum-e));tick+=regen.interval*1000;if(e>=maximum&&!train())return null;}
+ }
+ if(!train())return null;
+ return {gain:Math.round(v-current),energy:trained};
+}
+function fsGymSpecialistRequirements(values){
+ if(!values||!['strength','defense','speed','dexterity'].every(k=>Number.isFinite(values[k])&&values[k]>=0))return [];
+ const {strength:a,defense:b,speed:c,dexterity:d}=values;
+ return [['Frontline Fitness',a+c,1.25*(b+d),'Strength + Speed'],['Balboas Gym',b+d,1.25*(a+c),'Defense + Dexterity'],['Gym 3000',a,1.25*Math.max(b,c,d),'Strength'],['Mr. Isoyamas',b,1.25*Math.max(a,c,d),'Defense'],['Total Rebound',c,1.25*Math.max(a,b,d),'Speed'],['Elites',d,1.25*Math.max(a,b,c),'Dexterity']].map(([name,current,target,focus])=>({name,focus,gap:Math.max(0,Math.ceil(target-current))}));
 }
 function fsGymRecommendation(rows,goal){
  const trainable=rows.filter(r=>r.dots>0&&Number.isFinite(r.predictedGain)&&r.predictedGain>0);
@@ -113,11 +179,13 @@ function fsAvailableGymTrains(energy,cost){
 function fsGymReadingFor(owner,now){
  if(!owner)return null;
  if(fsGymReading?.owner!==owner){try{fsGymReading=fsGymCacheRead(fsGymActiveKey+owner,sessionStorage)}catch{fsGymReading=null}}
- const g=fsGymReading;
+ let g=fsGymReading;
+ if(g?.owner===owner&&g.id&&Object.keys(fsGymDots(g.dots)).length<4){const cat=fsGymCacheRead(fsGymCatalogKey,localStorage),row=cat?.rows?.find(r=>r.id===g.id);if(row&&Number.isFinite(cat.at)&&cat.at<=now&&now-cat.at<86400000&&Object.keys(fsGymDots(row)).length===4)g={...g,dots:fsGymDots(row)};}
  return g?.owner===owner&&Number.isFinite(g.at)&&g.at<=now&&now-g.at<600000&&Number.isSafeInteger(g.cost)&&g.cost>0?g:null;
 }
 // Read-only shared summary boundary for contextual consumers. The existing
 // status-bar scheduler continues to own all data acquisition and cache writes.
+let fsGymForecastMemo=null;
 function fsReadSharedGymSummary(now=Date.now()){
  if(!statusBarAllowed()||!verified?.permissions?.includes('personal')||!identity?.id||
   !fsGymSummaryEnabled()||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||
@@ -125,21 +193,29 @@ function fsReadSharedGymSummary(now=Date.now()){
  const gym=fsGymReadingFor(identity.id,now);
  const energy=fsWarEnergy(now),count=fsAvailableGymTrains(energy,gym?.cost),trainEnergy=count===null?null:count*gym.cost;
  const dots=fsGymDots(gym?.dots),rates=fsGymRecentRates(identity.id,now),sample=fsGymStatsFor(identity.id,now),goal=fsGymReadGoal(identity.id);
- const resource=typeof freshWarResources==='function'?freshWarResources(now):null,happy=resource?.happy?.current;
+ const resource=typeof freshWarResources==='function'?freshWarResources(now):null,visibleHappy=typeof fsReadNativeGymHappy==='function'?fsReadNativeGymHappy(document):null,happyBar=visibleHappy??resource?.happy,happy=happyBar?.current,perks=fsGymPerksFor(identity.id,now);
  const stats=['strength','defense','speed','dexterity'].map(stat=>{
-  const current=sample?.values?.[stat]??null,predictedGain=fsGymPredict(current,happy,dots[stat],gym?.cost,count);
-  return {stat,dots:dots[stat]??null,current,predictedGain,predictedRate:trainEnergy>0&&predictedGain!==null?predictedGain/trainEnergy:null,
+  const current=sample?.values?.[stat]??null,predictedGain=fsGymPredict(current,happy,dots[stat],gym?.cost,count,stat,perks?.multipliers?.[stat]??1,perks?.drain??0.5);
+  const single=fsGymPredict(current,happy,dots[stat],gym?.cost,1,stat,perks?.multipliers?.[stat]??1,perks?.drain??0.5,true);
+  return {stat,dots:dots[stat]??null,current,predictedGain,predictedRate:single!==null?single/gym.cost:null,perkMultiplier:perks?.multipliers?.[stat]??null,
    historicalGain:dots[stat]>0&&trainEnergy>0&&rates[stat]?Math.round(rates[stat].rate*trainEnergy):null,historicalRate:dots[stat]>0&&rates[stat]?rates[stat].rate:null};
  });
- const recommendation=fsGymRecommendation(stats,goal),goalCurrent=goal?stats.find(r=>r.stat===goal.stat)?.current:null;
+ const recommendation=fsGymRecommendation(stats,goal),selected=stats.find(r=>r.stat===recommendation?.stat),goalCurrent=goal?stats.find(r=>r.stat===goal.stat)?.current:null;
  const catalog=fsGymCacheRead(fsGymCatalogKey,localStorage),rows=Array.isArray(catalog?.rows)?catalog.rows:[],available=gym?.unlocked;
  const unlocked=Array.isArray(available)?available.map(u=>({...u,...rows.find(r=>r.id===u.id)})).filter(u=>u.name):null;
  const bestGyms=recommendation?.stat&&unlocked?unlocked.filter(u=>u.available===true&&fsGymDots(u)[recommendation.stat]>0).sort((a,b)=>fsGymDots(b)[recommendation.stat]-fsGymDots(a)[recommendation.stat]).slice(0,3).map(u=>({name:u.name,dots:fsGymDots(u)[recommendation.stat]})):[];
  const refill=typeof barObjectives!=='undefined'&&barObjectives?.day===Math.floor(now/86400000)*86400000?barObjectives.fields?.find(f=>f.key==='energyRefill'):null;
- return Object.freeze({gymName:gym?.name??null,energyCost:gym?.cost??null,availableTrains:count,trainEnergy,unusedEnergy:trainEnergy===null?null:energy-trainEnergy,
-  stats,recommendation,goal:goal?{...goal,current:goalCurrent}:null,statsAt:sample?.at??null,happy:happy??null,
+ let forecast=[];
+ if(selected&&resource?.energy&&resource.energyRegen&&Number.isFinite(happy)){
+  const r=resource.energyRegen,elapsed=Math.max(0,(now-resource.at)/1000),ticktime=elapsed<=r.ticktime?r.ticktime-elapsed:r.interval-((elapsed-r.ticktime)%r.interval);
+  const key=JSON.stringify([identity.id,selected.stat,selected.current,selected.dots,gym.cost,energy,resource.energy.maximum,happy,happyBar.maximum,resource.at,perks,Math.floor(now/60000)]);
+  if(fsGymForecastMemo?.key!==key)fsGymForecastMemo={key,forecast:[24,168].map(hours=>({hours,...fsGymNaturalForecast(selected.current,selected.stat,selected.dots,gym.cost,energy,resource.energy.maximum,happy,happyBar.maximum,{...r,ticktime},perks,now,hours)})).filter(f=>Number.isFinite(f.gain))};
+  forecast=fsGymForecastMemo.forecast;
+ }
+ return Object.freeze({forecast,requirements:fsGymSpecialistRequirements(sample?.values),gymName:gym?.name??null,energyCost:gym?.cost??null,availableTrains:count,trainEnergy,unusedEnergy:trainEnergy===null?null:energy-trainEnergy,
+  stats,recommendation,perksVerified:!!perks,statsRefreshing:!!fsGymStatsRequest||fsGymStatsNeedsRefresh,goal:goal?{...goal,current:goalCurrent}:null,statsAt:sample?.at??null,happy:happy??null,
   drugReadyAt:Number.isFinite(resource?.drugReadyAt)?resource.drugReadyAt:null,refill:refill?.known===true?(refill.actual>0?'recorded':'not recorded'):null,
-  happyResetAt:Number.isFinite(happy)&&happy>resource.happy.maximum?(Math.floor(now/900000)+1)*900000:null,
+  happyResetAt:Number.isFinite(happy)&&happy>happyBar.maximum?(Math.floor(now/900000)+1)*900000:null,
   unlocked:available?.filter(u=>u.available).length??null,listed:available?.length??null,bestGyms,unavailableGyms:unlocked?.filter(u=>!u.available).map(u=>u.name).slice(0,8)??[]});
 
 }
@@ -164,12 +240,13 @@ async function fsRefreshGymReading(now){
  if(!statusBarAllowed()||!verified.permissions.includes('personal')||!fsGymSummaryEnabled()||warWorkspaceActive()||fsChristmasDisplayMode(now)==='event'||fsOtherActiveEvent(now)||!['training','peace'].includes(verified.war?.phase))return;
  const owner=identity.id,epoch=connectionEpoch,preferenceEpoch=fsGymSummaryPreferenceEpoch,reading=fsGymReadingFor(owner,now),onGym=location.pathname==='/gym.php';
  const interval=onGym?60000:300000;
- if(fsGymRequest||reading&&now-reading.at<interval||fsGymAttempt.owner===owner&&now-fsGymAttempt.at<60000)return;
+ if(fsGymRequest||reading&&Object.keys(fsGymDots(reading.dots)).length===4&&now-reading.at<interval||fsGymAttempt.owner===owner&&now-fsGymAttempt.at<60000)return;
  fsGymAttempt={owner,at:now};
  const fresh=()=>statusBarAllowed()&&identity?.id===owner&&connectionEpoch===epoch&&verified.permissions.includes('personal')&&fsGymSummaryEnabled()&&fsGymSummaryPreferenceEpoch===preferenceEpoch&&!warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now())&&['peace','training'].includes(verified.war?.phase);
  const task=(async()=>{
+  const gymResult=Promise.resolve().then(()=>tornRead('gym')).then(body=>({body}),()=>({body:null}));
   let catalog=null;try{catalog=fsGymCacheRead(fsGymCatalogKey,localStorage)}catch{}
-  if(!catalog||!Number.isFinite(catalog.at)||catalog.at>now||now-catalog.at>=86400000||!Array.isArray(catalog.rows)){
+  if(!catalog||!Number.isFinite(catalog.at)||catalog.at>now||now-catalog.at>=86400000||!Array.isArray(catalog.rows)||!fsGymCatalogComplete(catalog.rows)&&(!catalog.directAttempted||now-(catalog.directAttemptAt??catalog.at)>=300000)){
    let directAttempted=false;const {body,observedAt}=await fsReadPublicReference('gyms',()=>{directAttempted=true;return fsReadTornUrl('https://api.torn.com/v2/torn/gyms');},fresh);
    if(!fresh())return;
    if(!Array.isArray(body?.gyms)&&(!body?.gyms||typeof body.gyms!=='object'))return;
@@ -181,13 +258,13 @@ async function fsRefreshGymReading(now){
     const full=fsGymCatalogRows(direct);if(fsGymCatalogComplete(full))rows=full;
    }catch{}
    if(!fresh()||!rows.length)return;
-   catalog={at:observedAt,rows,directAttempted};
+   catalog={at:observedAt,rows,directAttempted,directAttemptAt:directAttempted?now:null};
    try{fsGymCacheWrite(fsGymCatalogKey,localStorage,catalog)}catch{}
   }
-  const body=await tornRead('gym');if(!fresh())return;
+  const {body}=await gymResult;if(!fresh()||!body)return;
   let gym=fsGymCost(body,catalog.rows);
   if(!gym&&!catalog.directAttempted&&(body?.gym?.id||body?.active_gym?.id)) {
-   catalog.directAttempted=true;fsGymCacheWrite(fsGymCatalogKey,localStorage,catalog);
+   catalog.directAttempted=true;catalog.directAttemptAt=now;fsGymCacheWrite(fsGymCatalogKey,localStorage,catalog);
    try{const full=fsGymCatalogRows(await fsReadTornUrl('https://api.torn.com/v2/torn/gyms'));if(!fresh())return;
     if(full.length){catalog.rows=full;fsGymCacheWrite(fsGymCatalogKey,localStorage,catalog);gym=fsGymCost(body,full);}
    }catch{}
