@@ -14,20 +14,21 @@ const fsDisplaySettings=make('section',null,identityBox,'fs-settings-section');
  const fsHeaderModeLabel=make('label','Header display',fsDisplaySettings,'sx-field');
  const fsHeaderModeSetting=make('select',null,fsHeaderModeLabel);fsHeaderModeSetting.setAttribute('data-fs-ui','field');
  for(const [value,label] of [['full','Full'],['compact','Compact'],['minimal','Minimal']]){const option=make('option',label,fsHeaderModeSetting);option.value=value;}
+ const fsHeaderStickySetting=fsDsSwitch(fsDisplaySettings,{label:'Pin header while scrolling',hint:'Keep the toolbar visible while scrolling. Turn off if scrolling jumps on this device.',checked:true});
  const fsHeaderWarningSetting=fsDsField(fsDisplaySettings,'Chain warning (seconds)',{type:'number'});
  fsHeaderWarningSetting.min='1';fsHeaderWarningSetting.max='300';fsHeaderWarningSetting.step='1';
  const fsHeaderPreferenceNotice=make('p','',fsDisplaySettings,'sx-caption');fsHeaderPreferenceNotice.setAttribute('role','status');
  function fsRefreshHeaderDisplaySettings(){
   const v=fsHeaderDisplayPrefs(),allowed=statusBarAllowed();
-  fsHeaderModeSetting.value=v.mode;fsHeaderWarningSetting.value=String(v.chainWarning);
-  fsHeaderModeSetting.disabled=fsHeaderWarningSetting.disabled=!allowed;
+  fsHeaderModeSetting.value=v.mode;fsHeaderStickySetting.checked=v.sticky;fsHeaderWarningSetting.value=String(v.chainWarning);
+  fsHeaderModeSetting.disabled=fsHeaderWarningSetting.disabled=fsHeaderStickySetting.disabled=!allowed;
  }
  const fsHeaderPreferenceChange=()=>{
   const v=Number(fsHeaderWarningSetting.value);
   if(!Number.isSafeInteger(v)||v<1||v>300){fsHeaderPreferenceNotice.textContent='Choose 1 to 300 seconds.';fsRefreshHeaderDisplaySettings();return;}
-  const saved=fsSaveHeaderDisplayPrefs({mode:fsHeaderModeSetting.value,chainWarning:v});
+  const saved=fsSaveHeaderDisplayPrefs({mode:fsHeaderModeSetting.value,sticky:fsHeaderStickySetting.checked,chainWarning:v});
   fsHeaderPreferenceNotice.textContent=saved?'Saved on this device.':'Verify your account to save.';
   fsRefreshHeaderDisplaySettings();paintStatusBar();
  };
- fsHeaderModeSetting.onchange=fsHeaderWarningSetting.onchange=fsHeaderPreferenceChange;
- fsHeaderModeSetting.value='compact';fsHeaderWarningSetting.value='90';fsHeaderModeSetting.disabled=fsHeaderWarningSetting.disabled=true;
+ fsHeaderModeSetting.onchange=fsHeaderWarningSetting.onchange=fsHeaderStickySetting.onchange=fsHeaderPreferenceChange;
+ fsHeaderModeSetting.value='compact';fsHeaderWarningSetting.value='90';fsHeaderModeSetting.disabled=fsHeaderWarningSetting.disabled=fsHeaderStickySetting.disabled=true;

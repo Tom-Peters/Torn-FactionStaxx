@@ -14,12 +14,12 @@ test('personal energy prefers native and preserves stacks, threshold and unknown
 test('header display preferences are account-local, bounded and permission gated',()=>{
  let allowed=true;const storage=new Map(),identity={id:1};
  const f=new Function('statusBarAllowed','identity','localStorage',helpers+'\nreturn {read:fsHeaderDisplayPrefs,save:fsSaveHeaderDisplayPrefs,normalize:fsNormalizeHeaderPrefs}')(()=>allowed,identity,{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)});
- assert.deepEqual(f.read(),{mode:'compact',chainWarning:90});
- assert.equal(f.save({mode:'minimal',chainWarning:45}),true);
- assert.deepEqual(f.read(),{mode:'minimal',chainWarning:45});
- identity.id=2;assert.deepEqual(f.read(),{mode:'compact',chainWarning:90});
+ assert.deepEqual(f.read(),{mode:'compact',sticky:true,chainWarning:90});
+ assert.equal(f.save({mode:'minimal',sticky:false,chainWarning:45}),true);
+ assert.deepEqual(f.read(),{mode:'minimal',sticky:false,chainWarning:45});
+ identity.id=2;assert.deepEqual(f.read(),{mode:'compact',sticky:true,chainWarning:90});
  allowed=false;assert.equal(f.save({mode:'full',chainWarning:10}),false);
- assert.deepEqual(f.normalize({mode:'bogus',chainWarning:999}),{mode:'compact',chainWarning:90});
+ assert.deepEqual(f.normalize({mode:'bogus',chainWarning:999}),{mode:'compact',sticky:true,chainWarning:90});
 });
 test('sticky offset fails closed if unknown or cramped and respects fixed native header',()=>{
  const offset=new Function(helpers+'\nreturn fsCompactHeaderOffset')();
@@ -45,4 +45,15 @@ test('sticky minimal is temporary and never hides war, stacking or seasonal info
  assert.equal(display('compact',true,'normal:event'),'compact');
  assert.equal(display('full',true,'war'),'full');
  assert.equal(display('compact',true,'stacking'),'compact');
+});
+
+test('sticky transition uses a boundary observer and transform, not a scroll frame layout mutation',()=>{
+ const sync=lifecycle.slice(lifecycle.indexOf('function fsSyncCompactHeaderStickiness'),lifecycle.indexOf('function syncLauncher'));
+ assert.match(sync,/new window.IntersectionObserver/);
+ assert.match(sync,/offsetTop-heading.offsetTop-heading.offsetHeight/);
+ assert.doesNotMatch(sync,/scrollTo|scrollBy|marginBottom|--fs-sticky-reserve|min-height/);
+ assert.doesNotMatch(read('startup-event-hooks'),/addEventListener\('scroll'/);
+ const css=fs.readFileSync(path.join(__dirname,'../src/ui/legacy-styles/workspace-typography.js'),'utf8');
+ assert.match(css,/transform:translateY\(var\(--fs-sticky-command-shift/);
+ assert.match(css,/visibility:hidden!important;pointer-events:none!important/);
 });

@@ -12,7 +12,7 @@
   if(barHost.dataset.layoutPhase!==key){barHost.dataset.layoutPhase=key;barHost.style.removeProperty('min-height');}
  }
  function fsStatusResumeLock(on){
-  barHost.dataset.resuming=String(on);if(on){delete barHost.dataset.compactSticky;delete barHost.dataset.stuck;barHost.style.removeProperty('--fs-sticky-reserve');fsStickyNaturalHeight=0;fsStickyNaturalKey='';delete barHost.dataset.chainWarning;delete barHost.dataset.headerDisplay;}barHost.setAttribute('aria-busy',String(on));
+  barHost.dataset.resuming=String(on);if(on){fsStopStickyPresentation();delete barHost.dataset.chainWarning;delete barHost.dataset.headerDisplay;}barHost.setAttribute('aria-busy',String(on));
   if(!on)barHost.style.removeProperty('min-height');fsHeaderStyleSelect.disabled=on||!statusBarAllowed();
   barData.inert=on;fsCommandHost.inert=on;fsPersonalEnergyCell.hidden=true;fsCombatControls.inert=on;barMain.inert=on;fsLiveWarStrip.inert=on;fsWarDetails.disabled=on;
  }

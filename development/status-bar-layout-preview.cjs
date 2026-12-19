@@ -121,7 +121,7 @@ await p.evaluate(({fn})=>{
  lead.style.height='180px';tail.style.height='1800px';tail.id='scroll-reference';tail.style.marginTop='8px';parent.style.cssText='width:77%;margin:0 auto';anchor.style.cssText='display:block;height:0';
  n.style.removeProperty('max-width');n.style.removeProperty('margin-inline');n.before(parent);parent.append(lead,anchor,n,tail);
  n.dataset.layoutPhase='normal:peace';n.dataset.headerDisplay='compact';
- window.__syncSticky=new Function('barHost','fsHeaderScrollAnchor','panel','barResuming','fsHeaderDisplayPrefs',fn+';return fsSyncCompactHeaderStickiness')(n,anchor,{hidden:true},false,()=>({mode:'compact'}));
+ window.__stickyPrefs={mode:'compact',sticky:true};window.__syncSticky=new Function('barHost','fsHeaderScrollAnchor','panel','barResuming','fsHeaderDisplayPrefs',fn+';return fsSyncCompactHeaderStickiness')(n,anchor,{hidden:true},false,()=>window.__stickyPrefs);
  window.scrollTo(0,0);window.__syncSticky();window.__stickyThreshold=anchor.getBoundingClientRect().top-42;
 },{fn:source.slice(source.indexOf('function fsCompactHeaderOffset('),source.indexOf('function fsNormalizeHeaderPrefs('))+source.slice(source.indexOf('function fsStickyHeaderDisplay('),source.indexOf('function syncLauncher('))});
 await p.waitForFunction(()=>window.scrollY===0);
@@ -137,19 +137,25 @@ const slow=await p.evaluate(async()=>{
  const n=document.querySelector('#factionstaxx-status-host'),tail=document.querySelector('#scroll-reference');
  const baseline=tail.getBoundingClientRect().top+scrollY, total=document.documentElement.scrollHeight;
  const threshold=Math.round(window.__stickyThreshold),samples=[];
- const step=async y=>{scrollTo(0,y);await new Promise(requestAnimationFrame);window.__syncSticky();await new Promise(requestAnimationFrame);samples.push({y,actual:scrollY,top:tail.getBoundingClientRect().top+scrollY,total:document.documentElement.scrollHeight,mode:n.dataset.headerDisplay});};
+ const step=async y=>{scrollTo(0,y);for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);samples.push({y,actual:scrollY,top:tail.getBoundingClientRect().top+scrollY,total:document.documentElement.scrollHeight,mode:n.dataset.stuck==='true'?'minimal':'compact',density:n.dataset.headerDisplay,height:n.getBoundingClientRect().height});};
  for(let y=threshold-4;y<=threshold+12;y++)await step(y);
  for(let y=threshold+12;y>=threshold-4;y--)await step(y);
  return {baseline,total,samples};
 });
 assert(slow.samples.some(s=>s.mode==='minimal')&&slow.samples.some(s=>s.mode==='compact'));
+assert(slow.samples.every(s=>s.density==='compact'&&s.height===slow.samples[0].height));
 for(const s of slow.samples){assert(Math.abs(s.top-slow.baseline)<=1,JSON.stringify({base:slow.baseline,s}));assert(Math.abs(s.actual-s.y)<=1,JSON.stringify(s));assert(Math.abs(s.total-slow.total)<=1,JSON.stringify(s));}
 assert.equal(slow.samples.filter((s,i)=>i&&s.mode!==slow.samples[i-1].mode).length,2);
 console.log(width,'slow sticky transition: no content or scroll displacement');
 await p.evaluate(()=>window.scrollTo(0,500));await p.waitForFunction(()=>window.scrollY>=400);await p.evaluate(()=>window.__syncSticky());
-assert.equal(await status.getAttribute('data-header-display'),'minimal');assert(await status.locator('.fs-command-fallback button').last().isVisible());
+assert.equal(await status.getAttribute('data-header-display'),'compact');assert.equal(await status.getAttribute('data-stuck'),'true');assert(await status.locator('.fs-command-fallback button').last().isVisible());
+assert.equal(await status.locator('.fs-combat-controls').isVisible(),false);
+const pinned=await status.evaluate(n=>({heading:n.querySelector('.sx-bar').getBoundingClientRect().bottom,commands:n.querySelector('.fs-command-strip').getBoundingClientRect().top}));assert(Math.abs(pinned.heading-pinned.commands)<=2,JSON.stringify(pinned));
 await p.evaluate(()=>window.scrollTo(0,0));await p.waitForFunction(()=>window.scrollY===0);await p.evaluate(()=>window.__syncSticky());
 assert.equal(await status.getAttribute('data-header-display'),'compact');
+assert.equal(await status.getAttribute('data-stuck'),'false');
+await p.evaluate(()=>{window.__stickyPrefs.sticky=false;window.__syncSticky();});assert.equal(await status.evaluate(n=>getComputedStyle(n).position),'relative');
+await p.evaluate(()=>{window.__stickyPrefs.sticky=true;window.__syncSticky();});
 // War must keep urgent chain telemetry when density preferences change.
 await status.evaluate(n=>{n.dataset.chainWarning='true';n.dataset.chainState='active';});
 assert(await status.locator('.fs-command-strip .fs-war-only-cell').isVisible());
