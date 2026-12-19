@@ -3,12 +3,12 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {createNativeAttackActions}=require('./native-actions.cjs');
 const now=1700000000000,day=86400000,target=42,actor=12;
 const limits={authorizationMs:60000,locationMs:15000,energyMs:10000,fightMs:5000,orderMs:90000,chainMs:15000,discoveryMs:90000,statusMs:15000,relationshipMs:15000,reservationMs:60000,ffMs:86400000,ffSourceMs:2419200000};
-function fixture(){
+function fixture(confirmNavigation=()=>false){
  let s={actorId:actor,epoch:'1',pageToken:'p',auth:'a'.repeat(64),now,authorizationAt:now,foreground:true,warId:null,warGeneration:0};
  let pref={actorId:actor,version:1,revision:1,values:{enabled:true,preferredMode:'chain'}},admitted=true,host=true,beforeSend=null,modeResult=null,beforeRead=null,navs=[],settings=0,requests=[];
  const native={actorId:actor,epoch:'1',pageToken:'p',identity:{id:actor,member:true},verified:{id:actor,permissions:['personal','status_bar','war'],war:{mode:'peace',observed:now}},session:{id:actor,token:s.auth,expires:now+60000},scope:{actorId:actor,permitted:true,consent:true,pageToken:'p',at:now,warAt:now},limits,warActive:false,energy:{actorId:actor,verified:true,value:50,at:now},location:{actorId:actor,verified:true,name:'Torn',travelling:false,availability:'ready',at:now},combat:{actorId:actor,verified:true,state:'idle',at:now},ff:{actorId:actor,keyOwnerId:actor,ownerVerified:true,ownerAt:now,rows:new Map([[target,{ff:1,at:now}]])},outsideFeeds:{chain:{actorId:actor,verified:true,at:now,rows:[{id:target,level:25,levelKnown:true,levelAt:now,factionKnown:true,factionId:null,factionAt:now,activityKnown:true,activityAt:now,lastActionAt:now-28*day,lastActionStatus:'Offline',status:'ready',statusAt:now,location:'Torn',relationship:'opponent',relationshipAt:now,excluded:false,difficulty:'standard',reservation:{blocked:false,at:now}}]}}};
  const runtime={current:()=>s,snapshot:()=>({actorId:actor,epoch:s.epoch,pageToken:s.pageToken,preferenceRecord:pref}),async request(route,method,auth,body,guard){requests.push({route,method,auth,body});if(beforeSend)beforeSend(guard);if(!guard())throw Error('Guard rejected');return modeResult??{...pref,revision:pref.revision+1,values:{...pref.values,preferredMode:body.patch.preferredMode}};},acceptPreferences(r){pref=r;return true;}};
- const actions=createNativeAttackActions({runtime,isAdmitted:()=>admitted,isHostAvailable:()=>host,readNative:()=>{beforeRead?.();return native;},helpers:{},openAttackPage:path=>{navs.push(path);return true;},openCombatSettings:()=>{settings++;return true;}});
+ const actions=createNativeAttackActions({runtime,isAdmitted:()=>admitted,isHostAvailable:()=>host,readNative:()=>{beforeRead?.();return native;},helpers:{},confirmNavigation,openAttackPage:path=>{navs.push(path);return true;},openCombatSettings:()=>{settings++;return true;}});
  const action={actorId:actor,pageToken:'p',targetId:target,mode:'chain',source:'next',warId:null};
  return {actions,action,native,navs,requests,settings:()=>settings,pref:()=>pref,state:()=>s,change(v){s={...s,...v};},admit(v){admitted=v;},host(v){host=v;},before(fn){beforeSend=fn;},beforeRead(fn){beforeRead=fn;},result(v){modeResult=v;}};
 }
@@ -58,4 +58,26 @@ test('trusted native renderer does not emit scripted click intents',()=>{
 test('fresh native sample obtained during verification is evaluated at the later clock without renewing other evidence',async()=>{
  const f=fixture();f.beforeRead(()=>{f.change({now:f.state().now+1});f.native.combat.at=f.state().now;});
  assert.equal((await f.actions.verifyOpen(f.action)).allowed,true);assert.equal(f.actions.navigate(f.action),true);
+});
+
+test('ordinary page requires explicitly confirmed navigation and never mints idle evidence',async()=>{
+ let confirmations=0;const f=fixture(()=>{confirmations++;return true;});
+ delete f.native.combat;f.native.navigationOnly=true;
+ assert.equal((await f.actions.verifyOpen(f.action)).allowed,false);assert.equal(confirmations,0);
+ const a={...f.action,navigationOnly:true};
+ const proof=await f.actions.verifyOpen(a);assert.equal(proof.allowed,true);assert.equal(proof.navigationOnly,true);
+ assert.equal(confirmations,1);assert.deepEqual(f.navs,[]);
+ assert.equal(f.actions.navigate(a),true);assert.equal(confirmations,1);
+ assert.equal(f.actions.navigate(a),false);
+});
+test('ordinary confirmation cancellation, stale scope, target or active fight block navigation',async()=>{
+ for(const change of [f=>f.change({pageToken:'other'}),f=>f.native.navigationOnly=false,f=>f.native.combat={actorId:actor,state:'active',verified:true,at:now,targetId:target},f=>f.native.energy.value=24,f=>f.native.outsideFeeds.chain.rows[0].reservation.blocked=true]){
+  const f=fixture(()=>{change(f);return true;});delete f.native.combat;f.native.navigationOnly=true;
+  const a={...f.action,navigationOnly:true};assert.equal((await f.actions.verifyOpen(a)).allowed,false);assert.equal(f.actions.navigate(a),false);
+ }
+ const f=fixture();delete f.native.combat;f.native.navigationOnly=true;
+ assert.equal((await f.actions.verifyOpen({...f.action,navigationOnly:true})).allowed,false);
+ const g=fixture(()=>true);delete g.native.combat;g.native.navigationOnly=true;
+ const a={...g.action,navigationOnly:true};assert.equal((await g.actions.verifyOpen(a)).allowed,true);
+ assert.equal(g.actions.navigate(g.action),false);assert.deepEqual(g.navs,[]);
 });

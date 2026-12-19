@@ -37,11 +37,12 @@ function composeSnapshot(raw,policy,parts){
  for(const [mode,rows] of Object.entries(discovery.targets))targets[mode]=enrich(rows);
  const recent=history.records.filter(r=>r.outgoing).map(r=>({actorId:actor.id,targetId:r.targetId,endedAt:r.endedAt,verified:true}));
  const combat=raw.combat&&{...raw.combat,recent:[...(Array.isArray(raw.combat.recent)?raw.combat.recent:[]),...recent]};
- const prepared=prepareCombatQueues({...snapshot,combat,targets});
- const savePrepared=extra?prepareCombatQueues({...snapshot,combat,targets:{chain:enrich(extra.targets.chain||[])}}):null;
+ const navigationOnly=raw.navigationOnly===true&&!combat;
+ const prepared=prepareCombatQueues({...snapshot,combat,targets,navigationOnly,recent:combat?.recent??recent});
+ const savePrepared=extra?prepareCombatQueues({...snapshot,combat,navigationOnly,recent:combat?.recent??recent,targets:{chain:enrich(extra.targets.chain||[])}}):null;
  const chainSaveTargets=historical.feed?[...(prepared.targets.chain||[]),...(savePrepared?.targets.chain||[])]:undefined;
- // No ready recommendation when the current combat context cannot be established.
- return {...snapshot,targets:prepared.targets,chainSaveTargets,fight:prepared.fight,diagnostics:{coverage:discovery.coverage,history:history.state,combat:prepared.state,upcoming:discovery.upcoming,ffDemand:[...new Set([...discovery.ffDemand,...(extra?.ffDemand||[])])],historicalSeeds:historical.state,statusDemand:historical.statusDemand}};
+ // Manual navigation only, never verified idle, on recognised ordinary pages.
+ return {...snapshot,targets:prepared.targets,chainSaveTargets,fight:prepared.fight,...(prepared.navigationOnly?{navigationOnly:true}:{}),diagnostics:{coverage:discovery.coverage,history:history.state,combat:prepared.state,upcoming:discovery.upcoming,ffDemand:[...new Set([...discovery.ffDemand,...(extra?.ffDemand||[])])],historicalSeeds:historical.state,statusDemand:historical.statusDemand}};
 }
 function createUnifiedAttackAssistant(services,parts){
  const {createAttackPreferencePolicy,createAttackController,mountAttackBar,buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs}=parts;

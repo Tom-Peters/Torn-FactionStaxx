@@ -78,8 +78,9 @@ function chainSaveModel(input,buildPlan){
  const first=plan?.queue?.[0];
  if(plan?.state!=='prepared'||!first||!id(first.id)||!filtered.some(t=>t.id===first.id))return result('empty',{...extra,reason:plan?.reason||'No confirmed outside opponent'});
  const fightSafe=fight?.actorId===actor.id&&fresh(fight.at,limits?.fightMs)&&['idle','finished'].includes(fight.state);
+ const navigationOnly=input.navigationOnly===true&&!fight;
  const energySafe=actor.energyKnown===true&&fresh(actor.energyAt,limits?.energyMs)&&Number.isFinite(actor.energy)&&actor.energy>=25;
- return result(!fightSafe?'fighting':!energySafe?'not-ready':'ready',{...extra,targetId:first.id,ff:first.ff,count:plan.queue.length,canOpen:fightSafe&&energySafe,reason:!fightSafe?'Fight state unconfirmed or active':!energySafe?'At least 25 energy must be confirmed':null});
+ return result(!fightSafe&&!navigationOnly?'fighting':!energySafe?'not-ready':navigationOnly?'confirm':'ready',{...extra,targetId:first.id,ff:first.ff,count:plan.queue.length,canOpen:(fightSafe||navigationOnly)&&energySafe,...(navigationOnly?{navigationOnly:true}:{}),reason:!fightSafe&&!navigationOnly?'Fight state unconfirmed or active':!energySafe?'At least 25 energy must be confirmed':navigationOnly?'Combat unverified; confirm opening attack page':null});
 }
 function legacyCompactLayout(input){
  const {availablePx,mainMinPx,saveMinPx,dropdownMinPx,gapPx=2,namePx,chainSave}=input||{};

@@ -51,3 +51,32 @@ test('native handoff evaluates original evidence at the post-read clock and reje
  const handoff=createNativeHandoff({runtime:{current:()=>s},signals:{publish(){},pulse:async()=>true},readInput:before=>{s={...s,now:s.now+1,...(change?{pageToken:'other'}:{})};return {actorId:actor,epoch:before.epoch,pageToken:before.pageToken,session:{token:s.auth},combatAt:s.now};},project:x=>({...x,verified:x.combatAt<=x.now})});
  assert.equal(handoff.readObservations().verified,true);change=true;assert.equal(handoff.readObservations(),null);
 });
+
+test('ordinary focused recognised page enables navigation-only without combat evidence',()=>{
+ const {ordinaryPage}=require('./combat-page.cjs');
+ let s={actorId:actor,epoch:'1',pageToken:'p',auth:'a'.repeat(64),warId:null,foreground:true,now};
+ const f=fixture(),url='https://www.torn.com/gym.php';let currentUrl=url;
+ f.doc.querySelectorAll=()=>[];
+ const observations=[];
+ const sampler=createCombatPageSampler({current:()=>s,capture:()=>({}),record:(_k,_t,r)=>observations.push(r),readPage:()=>f.read(currentUrl)});
+ assert.equal(ordinaryPage(url),true);
+ for(const a of [href,'https://www.torn.com/page.php?sid=unknown','https://www.torn.com/gym.php?sid=attack','https://evil.invalid/gym.php','https://www.torn.com/page.php?sid=gym&sid=attack'])assert.equal(ordinaryPage(a),false);
+ assert.equal(sampler.sample(),'outside-attack-page');assert.equal(sampler.navigationAvailable(),true);assert.equal(observations.at(-1).state,'unknown');
+ s={...s,now:now+5001};assert.equal(sampler.navigationAvailable(),false);
+ sampler.sample();s={...s,pageToken:'other'};assert.equal(sampler.navigationAvailable(),false);
+ currentUrl=href;sampler.sample();assert.equal(sampler.navigationAvailable(),false);
+ currentUrl=url;f.doc.querySelectorAll=()=>[f.root];sampler.sample();assert.equal(sampler.navigationAvailable(),false);
+ f.doc.querySelectorAll=()=>[];f.doc.hasFocus=()=>false;sampler.sample();assert.equal(sampler.navigationAvailable(),false);
+});
+test('navigation-only queues preserve recent target filtering and never override combat evidence',()=>{
+ const {prepareCombatQueues}=require('./combat-evidence.cjs'),{topBarModel}=require('./top-bar.cjs');
+ const input={now,actor:{id:actor,authorized:true,authorizationAt:now,energyKnown:true,energy:50,energyAt:now},limits:{fightMs:5000,authorizationMs:60000,energyMs:10000,orderMs:90000},preferences:{enabled:true,showTopBar:true,preferredMode:'chain'},war:{active:false,at:now},targets:{chain:[{id:target,statusAt:now-5},{id:43,statusAt:now}]},recent:[{actorId:actor,targetId:target,endedAt:now-1,verified:true}],navigationOnly:true,separateRetaliation:true};
+ const q=prepareCombatQueues(input);assert.equal(q.state,'navigation-only');assert.equal(q.fight,null);assert.deepEqual(q.targets.chain.map(t=>t.id),[43]);
+ const plan=({mode,targets})=>({mode,state:'prepared',queue:(targets||[]).map(t=>({id:t.id,ff:1}))});
+ const view=topBarModel({...input,...q},plan);assert.equal(view.state,'confirm');assert.equal(view.canOpen,true);assert.equal(view.retaliation,null);
+ assert.equal(topBarModel({...input,...q,actor:{...input.actor,energy:24}},plan).canOpen,false);
+ const active=prepareCombatQueues({...input,combat:{actorId:actor,state:'active',verified:true,at:now,targetId:43}});
+ assert.equal(active.state,'preparing');assert.equal(active.navigationOnly,undefined);
+ assert.equal(topBarModel({...input,...active},plan).canOpen,false);
+ assert.equal(prepareCombatQueues({...input,navigationOnly:false}).state,'checking');
+});

@@ -116,7 +116,7 @@ function createCoreOutsideOpenBoundary({client,readContext,verifyOpen,navigate}=
    if(!outside(a))return verifyOpen(a);
    if(!matches(a))return {allowed:false};
    const proof=await verifyOpen(a);
-   if(!matches(a)||proof?.allowed!==true||['actorId','targetId','source','mode','warId','pageToken'].some(k=>a[k]!==proof[k]))return {allowed:false};
+   if(!matches(a)||proof?.allowed!==true||!!a.navigationOnly!==!!proof.navigationOnly||['actorId','targetId','source','mode','warId','pageToken'].some(k=>a[k]!==proof[k]))return {allowed:false};
    if(!await client.claim(a.targetId,a.mode)||!matches(a)||!client.hasClaim(a.targetId,a.mode))return {allowed:false};
    return proof;
   },

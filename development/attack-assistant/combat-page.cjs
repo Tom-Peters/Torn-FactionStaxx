@@ -10,12 +10,23 @@ const routeTarget=href=>{
   const raw=u.searchParams.get('user2ID');return /^[1-9][0-9]{0,9}$/.test(raw)&&id(Number(raw))?Number(raw):null;
  }catch{return null;}
 };
+// Only recognised ordinary Torn pages may offer manual navigation. A route
+// is not combat evidence, and an attack root still present blocks this lane.
+function ordinaryPage(href){
+ try{
+  const u=new URL(href);
+  if(!origins.has(u.origin)||u.username||u.password||u.searchParams.has('user2ID'))return false;
+  const sids=u.searchParams.getAll('sid');
+  if(['/index.php','/factions.php','/gym.php','/profiles.php','/items.php','/travelagency.php','/education.php','/properties.php','/city.php','/messages.php','/events.php','/job.php','/companies.php'].includes(u.pathname))return sids.length===0;
+  return ['/page.php','/loader.php'].includes(u.pathname)&&sids.length===1&&['crimes','gym','items','education','city','travel','factions'].includes(sids[0]);
+ }catch{return false;}
+}
 const blank=reason=>({state:'unknown',reason});
 function observeCombatPage({document,href,readStyle,actorId}={}){
  try{
   if(!id(actorId)||document?.visibilityState!=='visible'||document.hasFocus?.()!==true||typeof readStyle!=='function')return blank('not-focused');
   const target=routeTarget(href);
-  if(!target||target===actorId)return blank('outside-attack-page');
+  if(!target||target===actorId)return {...blank('outside-attack-page'),...(ordinaryPage(href)&&document.querySelectorAll('#attack-root').length===0?{ordinary:true}:{})};
   const roots=document.querySelectorAll('#attack-root');
   if(roots.length!==1||roots[0].isConnected!==true)return blank('native-root-unavailable');
   const root=roots[0],nodes=root.querySelectorAll('button[class*="torn-btn"]');
@@ -69,11 +80,11 @@ function createCombatPageSampler({current,capture,record,readPage}={}){
    const state=recognized&&marker?result.state:'unknown';
    const input={actorId:s.actorId,pageToken:s.pageToken,at:after.now,source:'explicit-native-combat-state',state,...(state==='idle'?{marker:result.marker}:state==='active'?{marker:result.marker,targetId:result.targetId}:{})};
    record('combat',ticket,input); // Unknown explicitly withdraws previous evidence.
-   last={scope:{...after},reason:recognized?result.reason:'native-state-unconfirmed'};
+   last={scope:{...after},reason:recognized?result.reason:'native-state-unconfirmed',ordinary:state==='unknown'&&result.reason==='outside-attack-page'&&result.ordinary===true};
    return last.reason;
   }catch{last=null;return null;}
  }
  function status(){try{const s=current();return last&&same(last.scope,s)&&s.now>=last.scope.now&&s.now-last.scope.now<=5000?last.reason:null;}catch{return null;}}
- return Object.freeze({sample,status,close(){closed=true;last=null;}});
+ return Object.freeze({sample,status,navigationAvailable:()=>status()==='outside-attack-page'&&last?.ordinary===true,close(){closed=true;last=null;}});
 }
-module.exports={observeCombatPage,createCombatPageSampler,routeTarget};
+module.exports={observeCombatPage,createCombatPageSampler,routeTarget,ordinaryPage};

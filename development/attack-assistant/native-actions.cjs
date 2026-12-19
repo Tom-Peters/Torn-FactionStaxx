@@ -8,9 +8,9 @@ const modes=['war','chain','mug','overseas','retaliation','manual','chain-save']
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(at,now,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(age)&&age>0&&now-at<=age;
 const actionKeys=['actorId','targetId','source','mode','warId','pageToken'];
-const sameAction=(a,b)=>!!a&&!!b&&actionKeys.every(k=>a[k]===b[k]);
+const sameAction=(a,b)=>!!a&&!!b&&actionKeys.every(k=>a[k]===b[k])&&!!a.navigationOnly===!!b.navigationOnly;
 const sameScope=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','revision','warId','warGeneration'].every(k=>a[k]===b[k]);
-function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNative,helpers,openAttackPage,openCombatSettings}={}){
+function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNative,helpers,openAttackPage,openCombatSettings,confirmNavigation=()=>false}={}){
  if([runtime?.current,runtime?.snapshot,runtime?.request,runtime?.acceptPreferences,isAdmitted,isHostAvailable,readNative,openAttackPage,openCombatSettings].some(f=>typeof f!=='function'))throw TypeError('Native action dependencies required');
  const policy=createAttackPreferencePolicy();
  let closed=false,proof=null,write=null,skips=[],skipOwner=null;
@@ -32,7 +32,9 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
    s=evaluated;
    if(!n||n.actorId!==s.actorId||n.pageToken!==s.pageToken||n.epoch!==s.epoch||n.session?.id!==s.actorId||n.session?.token!==s.auth||n.session.expires<=s.now||n.scope?.actorId!==s.actorId||n.scope.permitted!==true||n.scope.consent!==true||!fresh(n.scope.at,s.now,l?.authorizationMs)||n.location?.actorId!==s.actorId||n.location.verified!==true||n.location.travelling!==false||n.location.availability!=='ready'||!fresh(n.location.at,s.now,l.locationMs))return false;
    const out=adaptExistingFS({...n,now:s.now,session:{authenticated:true,expires:n.session.expires}},helpers),actor=out.actor,war=out.war,fight=out.combat;
-   if(out.state!=='available'||actor?.id!==s.actorId||actor.energyKnown!==true||actor.energy<25||!fresh(actor.energyAt,s.now,l.energyMs)||!fight||fight.actorId!==s.actorId||!['idle','finished'].includes(fight.state)||!fresh(fight.at,s.now,l.fightMs)||!war||!fresh(war.at,s.now,l.orderMs)||(war.active?war.id:null)!==a.warId)return false;
+   const manualOnly=a.navigationOnly===true&&n.navigationOnly===true&&!n.combat&&!fight&&a.mode!=='retaliation';
+   const confirmed=a.navigationOnly!==true&&fight?.actorId===s.actorId&&['idle','finished'].includes(fight.state)&&fresh(fight.at,s.now,l.fightMs);
+   if(out.state!=='available'||actor?.id!==s.actorId||actor.energyKnown!==true||actor.energy<25||!fresh(actor.energyAt,s.now,l.energyMs)||(!manualOnly&&!confirmed)||!war||!fresh(war.at,s.now,l.orderMs)||(war.active?war.id:null)!==a.warId)return false;
    if(war.active&&war.order!=='attack'||!war.active&&['war','chain-save'].includes(a.mode)||war.active&&!['war','retaliation','chain-save'].includes(a.mode))return false;
    if(a.mode==='chain-save'){
     const lead=s.leadership,c=out.chain;
@@ -83,8 +85,13 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
  }
  async function verifyOpen(a){
   proof=null;const s=current();if(!ready(s,a))return {allowed:false};
-  const selection=Object.fromEntries(actionKeys.map(k=>[k,a[k]]));
-  proof={scope:s,selection,signal:a.signal,at:s.now};
+  let after=s;
+  if(a.navigationOnly===true){
+   try{if(confirmNavigation()!==true)return {allowed:false};}catch{return {allowed:false};}
+   after=current();if(!sameScope(s,after)||!ready(after,a))return {allowed:false};
+  }
+  const selection={...Object.fromEntries(actionKeys.map(k=>[k,a[k]])),...(a.navigationOnly===true?{navigationOnly:true}:{})};
+  proof={scope:after,selection,signal:a.signal,at:after.now};
   return {...selection,allowed:true};
  }
  function navigate(a){

@@ -47,11 +47,12 @@ function prepareCombatQueues(input){
  const {now,actor,combat,limits,targets}=input||{};
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const fresh=(at,age)=>Number.isFinite(now)&&Number.isFinite(at)&&Number.isFinite(age)&&age>0&&at<=now&&now-at<=age;
- if(!id(actor?.id)||combat?.actorId!==actor.id||combat.verified!==true||!fresh(combat.at,limits?.fightMs)||!['active','finished','idle'].includes(combat.state)||!targets||typeof targets!=='object')return {state:'checking',targets:{},fight:null};
- if(combat.state==='active'&&!id(combat.targetId))return {state:'checking',targets:{},fight:null};
- const blocked=new Set(combat.state==='active'?[combat.targetId]:[]);
+ const navigationOnly=input?.navigationOnly===true&&!combat;
+ if(!id(actor?.id)||!targets||typeof targets!=='object'||!navigationOnly&&(combat?.actorId!==actor.id||combat.verified!==true||!fresh(combat.at,limits?.fightMs)||!['active','finished','idle'].includes(combat.state)))return {state:'checking',targets:{},fight:null};
+ if(combat?.state==='active'&&!id(combat.targetId))return {state:'checking',targets:{},fight:null};
+ const blocked=new Set(combat?.state==='active'?[combat.targetId]:[]);
  const recent=new Map();
- for(const r of Array.isArray(combat.recent)?combat.recent:[]){
+ for(const r of Array.isArray(input.recent)?input.recent:Array.isArray(combat?.recent)?combat.recent:[]){
   if(r?.actorId!==actor.id||r.verified!==true||!id(r.targetId)||!Number.isFinite(r.endedAt)||r.endedAt<=0||r.endedAt>now)continue;
   recent.set(r.targetId,Math.max(recent.get(r.targetId)||0,r.endedAt));
  }
@@ -60,6 +61,7 @@ function prepareCombatQueues(input){
   if(!Array.isArray(targets[mode]))continue;
   out[mode]=targets[mode].filter(t=>id(t?.id)&&!blocked.has(t.id)&&(!recent.has(t.id)||(Number.isFinite(t.statusAt)&&t.statusAt>recent.get(t.id))));
  }
+ if(navigationOnly)return {state:'navigation-only',targets:out,fight:null,navigationOnly:true};
  return {state:combat.state==='active'?'preparing':'ready',targets:out,fight:{actorId:actor.id,state:combat.state,at:combat.at}};
 }
 module.exports={combatHistory,reconcileCombatIntent,prepareCombatQueues};

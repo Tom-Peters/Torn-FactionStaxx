@@ -53,11 +53,11 @@ function createAttackController(d){
    if(!ready(s,choice)){report('NOT_READY');refresh();return false;}
    op={generation,abort:makeAbort()};pending=op;refresh();
    if(!current())return false;
-   const request=Object.freeze({actorId:a.actorId,targetId:a.targetId,source:a.source,mode:a.mode,warId:choice.warId,pageToken:context.pageToken});
+   const request=Object.freeze({actorId:a.actorId,targetId:a.targetId,source:a.source,mode:a.mode,warId:choice.warId,pageToken:context.pageToken,...(choice.view.navigationOnly===true?{navigationOnly:true}:{})});
    const proof=await verifyOpen({...request,signal:op.abort.signal});
    if(!current())return false;
    const latest=read(),again=latest&&selected(latest,a);
-   if(!latest||!again||again.warId!==request.warId||!ready(latest,again)||proof?.allowed!==true||['actorId','targetId','source','mode','warId','pageToken'].some(k=>proof[k]!==request[k])){report('RECHECK_DENIED');return false;}
+   if(!latest||!again||again.warId!==request.warId||!!again.view.navigationOnly!==!!request.navigationOnly||!!proof?.navigationOnly!==!!request.navigationOnly||!ready(latest,again)||proof?.allowed!==true||['actorId','targetId','source','mode','warId','pageToken'].some(k=>proof[k]!==request[k])){report('RECHECK_DENIED');return false;}
    let intentId=null;
    try{intentId=intentTracker?.prepare(request)||null;}catch{report('INTENT_UNAVAILABLE');}
    let navigated=false;
@@ -66,7 +66,7 @@ function createAttackController(d){
     // page. Recheck the exact selection after that boundary, without polling.
     if(!current())return false;
     const final=read(),selection=final&&selected(final,a);
-    if(!current()||!final||!selection||selection.warId!==request.warId||!ready(final,selection)){report('RECHECK_DENIED');return false;}
+    if(!current()||!final||!selection||selection.warId!==request.warId||!!selection.view.navigationOnly!==!!request.navigationOnly||!ready(final,selection)){report('RECHECK_DENIED');return false;}
     committed=true;
     navigated=navigate(request)===true;
    }finally{if(intentId){try{if(navigated)intentTracker.markDispatched(intentId);else intentTracker.cancel(intentId);}catch{report('INTENT_UNAVAILABLE');}}}
