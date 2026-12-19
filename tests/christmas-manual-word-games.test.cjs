@@ -6,6 +6,8 @@ assert.ok(start>=0&&end>start);
 const m=new Function(src.slice(start,end)+'\nreturn {fix:fsChristmasWordFix,hang:fsChristmasHangman,bank:fsChristmasWordCandidates};')();
 test('Word Fixer matches exact letter multiplicities, case and multi-word answers',()=>{
  assert.deepEqual(m.fix('WONS').words,['snow','owns','sown']);
+ assert.equal(m.fix('RIF').words[0],'fir');
+ assert.equal(m.fix('RAUWNP').words[0],'unwrap');
  assert.ok(m.fix('EANC YDNAC').words.includes('candy cane'));
  assert.ok(!m.fix('SNOWW').words.includes('snow'));
  assert.equal(m.fix('12snow').valid,false);
