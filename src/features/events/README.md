@@ -60,3 +60,7 @@ All existing execution positions, private key handling, request cadence, read-on
 ## Shared manual loot presentation (v0.7.178)
 
 - `loot-presentation.js`: Shared signed currency estimate formatter for manual overlay, journal and workspace; preserves unknown, zero and negative values without changing collection, storage or sharing.
+
+## Christmas local-time display reconciliation (source candidate)
+
+Reconciles #292 against the v0.7.187 production source. TCT remains authoritative; the personal calendar displays device-local equivalents and the manual Christmas editor previews valid TCT inputs without changing saved values, eligibility, permissions, sync or reward reset rules. ASCII-safe source and rollover, daylight-saving and invalid-input coverage. This source candidate is not a release: regenerate the pinned compact installer, assign the next available patch version in both markers and catalog, and pass exact-head full regression, source parity and browser gates before merging. Physical PDA acceptance remains separate.
