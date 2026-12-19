@@ -29,7 +29,9 @@ test('radar is a native overlay tool, not a new game transport',()=>{
  const section=src.slice(src.indexOf('function renderChristmasVisibleRadar('),src.indexOf('function renderChristmasManualAssistant('));
  assert.match(section,/if\(!e\.isTrusted\)return/);
  assert.match(section,/document\.elementFromPoint/);
- assert.match(section,/url\.origin!==location\.origin/);
+ assert.match(section,/finally\{probe\.remove\(\);marker\.removeAttribute\('data-fs-ct-hit-probe'\);\}/);
+ assert.match(section,/!img\.complete\|\|!img\.naturalWidth\|\|!img\.naturalHeight/);
+ assert.match(section,/if\(url\.origin===location\.origin\)kind=fsChristmasVisibleLootKind/);
  assert.doesNotMatch(section,/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest|setInterval)\s*\(/);
  assert.match(src,/fsChristmasRadarClear=renderChristmasVisibleRadar\(section,/);
  assert.match(src,/function closeChristmasManualOverlay\(\)\{fsChristmasRadarClear\?\.\(\)/);
@@ -81,6 +83,6 @@ test('radar keeps directional matches above the optional screen breakdown and re
  assert.match(ui,/output\.append\(breakdown\)/);
  assert.doesNotMatch(ui,/breakdown\.open=true/);
  assert.match(ui,/frame=fsCtSnapshotOverlayFrame\(card\)/);
- assert.match(ui,/function onScroll\(e\)\{if\(!fsCtSnapshotOwnScroll\(e,frame\)\)clear\(\);\}/);
- assert.match(ui,/timer=setTimeout\(\(\)=>clear\('Snapshot expired\. Scan again\.'\),10000\)/);
+ assert.match(ui,/function onScroll\(e\)\{if\(!fsCtSnapshotOwnScroll\(e,frame\)\)clear\('View changed\. Scan again\.',true\);\}/);
+ assert.match(ui,/timer=setTimeout\(\(\)=>clear\('Snapshot expired\. Scan again\.',true\),10000\)/);
 });

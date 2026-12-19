@@ -105,8 +105,9 @@ module.exports=async function check(browser){
  const page=await browser.newPage({viewport:{width:390,height:700}});
  try{
   const kinds=['chests/1.gif','chests/2.gif','chests/3.gif','combinationchest/1.gif','keys/gold.png','keys/silver.png','keys/bronze.png','gift.png'];
-  const markers=kinds.map((kind,i)=>'<div class="ct-item" style="position:absolute;left:'+((i%4)*80+12)+'px;top:'+(Math.floor(i/4)*70+10)+'px"><img width="32" height="32" src="/images/'+kind+'"></div>').join('');
-  const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="christmastownroot" style="height:1600px"><div class="items-layer" style="position:relative;width:0;height:0">'+markers+'<div class="ct-item" style="position:absolute;left:12px;top:625px"><img width="32" height="32" src="/images/chests/1.gif"></div></div></div><div id="factionstaxx-root"></div>';
+  const markers=kinds.map((kind,i)=>'<div class="ct-item" style="position:absolute;left:'+((i%4)*80+12)+'px;top:'+(Math.floor(i/4)*70+10)+'px;'+(i===7?'pointer-events:none':'')+'"><img width="32" height="32" src="'+(i===7?'https://profileimages.torn.com/fixture.gif':'/images/'+kind)+'"></div>').join('');
+  const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="christmastownroot" style="height:1600px"><div class="items-layer" style="position:relative;width:0;height:0">'+markers+'<div class="ct-item" style="position:absolute;left:12px;top:625px"><img width="32" height="32" src="/images/chests/1.gif"></div><div class="ct-item" style="position:absolute;left:12px;top:180px;pointer-events:none"><img width="32" height="32" src="/images/gift.png"></div><div class="ct-item" style="position:absolute;left:70px;top:180px;pointer-events:none;opacity:0"><img width="32" height="32" src="/images/gift.png"></div><div class="ct-item" style="position:absolute;left:130px;top:180px;pointer-events:none;overflow:hidden;width:0;height:0"><img width="32" height="32" src="/images/gift.png"></div></div><div style="position:absolute;left:12px;top:180px;width:32px;height:32px;background:black;z-index:1"></div><div class="users-layer"><div id="ctUser123" class="ct-user"></div><div id="ctUser456" class="ct-user"></div></div></div><div id="factionstaxx-root"></div>';
+  await page.route('https://profileimages.torn.com/fixture.gif',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="green"/></svg>'}));
   await page.route('https://www.torn.com/**',r=>r.request().url().endsWith('/christmas_town.php')?r.fulfill({contentType:'text/html',body:html}):r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="red"/></svg>'}));
   await page.goto('https://www.torn.com/christmas_town.php');
   await page.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}#factionstaxx-root{font:14px sans-serif;color:#fff;--sx-card:#19191f;--sx-action:#284133}#factionstaxx-root button{color:white;background:#273b32;border:1px solid #477e70;border-radius:6px;padding:4px;min-height:44px}.sx-card{padding:4px}'+style.textContent});
@@ -134,7 +135,11 @@ module.exports=async function check(browser){
   assert.equal(await page.locator('[data-fs-ct-radar-mark]').count(),0,'Synthetic scan is rejected');
   await page.getByRole('button',{name:'Quick scan visible loot'}).click();
   assert.equal(await page.locator('[data-fs-ct-radar-mark]').count(),8,'Trusted PDA quick scan handles zero-size item layer and unfocused WebView; only unobscured rendered markers');
-  await page.evaluate(()=>{delete document.hasFocus;});
+  assert.equal(await page.locator('img[src="https://profileimages.torn.com/fixture.gif"][data-fs-ct-radar-mark="gifts"]').count(),1,'Loaded native decorative gift is recognised generically, even from a different image host');
+  assert.equal(await page.locator('[data-fs-ct-hit-probe]').count(),0,'Hit-test probe fully removed');
+  assert.equal(await page.locator('img[src="https://profileimages.torn.com/fixture.gif"]').evaluate(n=>getComputedStyle(n).pointerEvents),'none','Native pointer behaviour unchanged');
+  await page.evaluate(()=>{delete document.hasFocus;document.querySelector('#ctUser456').style.transform='translate(3px,4px)';});
+  assert.equal(await page.locator('[data-fs-ct-radar-mark]').count(),8,'Known other player movement does not invalidate the loot snapshot');
   const details=page.locator('.fs-ct-radar-breakdown');
   assert.equal(await details.evaluate(d=>d.open),false,'Verbose breakdown collapsed by default');
   assert(await page.locator('.fs-ct-radar-results').evaluate(n=>n.querySelector('section').compareDocumentPosition(n.querySelector('details'))&Node.DOCUMENT_POSITION_FOLLOWING),'Directional matches precede breakdown');
@@ -150,6 +155,11 @@ module.exports=async function check(browser){
   await page.evaluate(()=>window.scrollTo(0,25));
   await page.waitForFunction(()=>!document.querySelector('[data-fs-ct-radar-mark]'));
   await scroller.evaluate(n=>n.scrollTop=0);
+  await page.getByRole('button',{name:'Scan visible loot',exact:true}).click();
+  assert(await page.locator('[data-fs-ct-radar-mark]').count()>0);
+  await page.evaluate(()=>document.querySelector('#ctUser123').style.transform='translate(5px,6px)');
+  await page.waitForFunction(()=>!document.querySelector('[data-fs-ct-radar-mark]'));
+  assert.match(await page.locator('.fs-ct-radar-results').textContent(),/Last scan \(expired\):/);
   await page.getByRole('button',{name:'Scan visible loot',exact:true}).click();
   assert(await page.locator('[data-fs-ct-radar-mark]').count()>0);
   await page.evaluate(()=>document.querySelector('.ct-item').classList.add('changed'));

@@ -35,8 +35,8 @@ test('manual coordinate tool does not claim live routes or read game data',()=>{
 });
 test('radar mutation observer invalidates without rescanning and expires normally',()=>{
  const radar=src.slice(src.indexOf('function renderChristmasVisibleRadar('),src.indexOf('// BEGIN CHRISTMAS MANUAL WORD GAMES'));
- assert.match(radar,/observer=new MutationObserver\(\(\)=>clear\('Map changed\. Scan again\.'\)\)/);
+ assert.match(radar,/observer=new MutationObserver\(changes=>\{if\(changes\.some\(change=>!otherPlayerMotion\(change\)\)\)clear\('Map changed\. Scan again\.',true\);/);
  assert.match(radar,/observer\?\.disconnect\(\);observer=null/);
- assert.match(radar,/attributeFilter:\['style','class','src','transform','viewBox','x','y'\]/);
- assert.match(radar,/setTimeout\(\(\)=>clear\('Snapshot expired\. Scan again\.'\),10000\)/);
+ assert.match(radar,/attributeFilter:\['style','class','src','transform','viewBox','x','y','hidden'\]/);
+ assert.match(radar,/setTimeout\(\(\)=>clear\('Snapshot expired\. Scan again\.',true\),10000\)/);
 });
