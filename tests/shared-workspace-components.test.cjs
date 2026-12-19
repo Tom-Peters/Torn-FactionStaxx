@@ -103,7 +103,7 @@ test('inline status indicators preserve the caller-selected tone and explicit ev
 });
 test('production status notices, repaint paths and inline indicators reuse shared status source',()=>{
  assert.equal((src.match(/\bfsStatusNotice\(/g)||[]).length,53);
- assert.equal((src.match(/\bfsPaintStatusNotice\(/g)||[]).length,16);
+ assert.equal((src.match(/\bfsPaintStatusNotice\(/g)||[]).length,17);
  assert.equal((src.match(/\bfsStatusIndicator\(/g)||[]).length,10);
 });
 test('shared labelled and icon actions retain the same manual handler, text, classes and accessible name',()=>{
