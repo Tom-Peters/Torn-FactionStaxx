@@ -35,7 +35,7 @@ test('settings and priority notices remain scoped to trusted foreground scans',(
  assert.match(ui,/fsChristmasRadarAllowed\(fresh\(\),!!native.map,e\.isTrusted\)/);
  assert.match(ui,/for\(const row of filtered\.rows\)row\.node\.setAttribute/);
  assert.match(ui,/if\(prefs\.notice&&filtered\.priorityCount\)/);
- assert.match(ui,/new MutationObserver\(\(\)=>clear\('Map changed\. Scan again\.'\)\)/);
+ assert.match(ui,/new MutationObserver\(changes=>\{if\(changes\.some\(change=>!otherPlayerMotion\(change\)\)\)clear\('Map changed\. Scan again\.',true\);/);
  assert.doesNotMatch(ui,/\b(?:fetch|v3|setInterval|AudioContext|Notification|GM_xmlhttpRequest|XMLHttpRequest)\s*\(/);
 });
 
@@ -123,5 +123,5 @@ test('radar results label precedes screen grid and presentation hooks do not cha
  assert.ok(ui.includes('output.hidden=settingsOnly'));
  assert.ok(ui.includes('if(settingsOnly){settings.open=true;return clear;}'));
  assert.ok(ui.includes('if(!e.isTrusted)return;'));
- assert.ok(ui.includes("new MutationObserver(()=>clear('Map changed. Scan again.'))"));
+ assert.ok(ui.includes("new MutationObserver(changes=>{if(changes.some(change=>!otherPlayerMotion(change)))clear('Map changed. Scan again.',true);"));
 });
