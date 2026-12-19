@@ -17,6 +17,44 @@ function fsChristmasRadarPoint(rect,width,height){
  if(r<=l||b<=t)return null;
  return {x:(l+r)/2,y:(t+b)/2};
 }
+// A native movement hit area can be above an already-rendered sprite without
+// painting anything. Skip only the two observed native control element types,
+// when their own computed paint and generated content are demonstrably absent.
+// Unknown overlays, actual arrows, fog, clipping and hidden sprites stay blocked.
+function fsCtRadarTransparentColor(value){
+ return value==='transparent'||/^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*0(?:\.0+)?\s*\)$/.test(value);
+}
+function fsCtRadarTransparentControl(el,town,styleOf){
+ const controls=el?.closest?.('ul.map-controls');
+ if(!controls||!town.contains(controls)||el!==controls&&el.tagName!=='I')return false;
+ const noEffect=value=>!value||value==='none';
+ const unpainted=css=>{
+  if(!css)return false;
+  if(css.opacity==='0')return true;
+  if(!fsCtRadarTransparentColor(css.backgroundColor)||css.backgroundImage!=='none'||!noEffect(css.boxShadow)||!noEffect(css.filter)||!noEffect(css.backdropFilter)||!noEffect(css.borderImageSource))return false;
+  if(css.outlineStyle!=='none'&&css.outlineStyle!=='hidden'&&css.outlineWidth!=='0px'&&!fsCtRadarTransparentColor(css.outlineColor))return false;
+  for(const side of ['Top','Right','Bottom','Left'])if(css['border'+side+'Style']!=='none'&&css['border'+side+'Style']!=='hidden'&&css['border'+side+'Width']!=='0px'&&!fsCtRadarTransparentColor(css['border'+side+'Color']))return false;
+  return true;
+ };
+ const own=styleOf(el);
+ if(own?.opacity==='0')return true;
+ if(!unpainted(own)||Array.from(el.childNodes).some(node=>node.nodeType===3&&node.textContent.trim()))return false;
+ for(const pseudo of ['::before','::after']){
+  const css=styleOf(el,pseudo);
+  if(!css)return false;
+  if(css.content==='none'||css.content==='normal'||css.display==='none'||css.visibility==='hidden'||css.opacity==='0')continue;
+  // Nonempty generated content can itself paint even without a background.
+  if(css.content!=='""'||!unpainted(css))return false;
+ }
+ return true;
+}
+function fsCtRadarStackHit(stack,owner,town,styleOf){
+ for(const element of stack){
+  if(element===owner||owner.contains(element))return true;
+  if(!fsCtRadarTransparentControl(element,town,styleOf))return false;
+ }
+ return false;
+}
 // Historical NPC marker convention; a colour alone does not establish identity.
 function fsChristmasRadarNpcKind(fill){
  return typeof fill==='string'&&fill.trim().toUpperCase()==='#FA5B27'?'Possible Santa':'NPC';
@@ -162,7 +200,7 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
    }
    const point=fsChristmasRadarPoint(marker.getBoundingClientRect(),width,height);
    if(!point)return null;
-   const hit=()=>{const top=document.elementFromPoint(point.x,point.y);return !!top&&(top===owner||owner.contains(top));};
+   const hit=()=>fsCtRadarStackHit(document.elementsFromPoint(point.x,point.y),owner,town,(el,pseudo)=>getComputedStyle(el,pseudo));
    if(hit())return point;
    // Native decorative images can be painted but deliberately non-interactive.
    // Probe only this already-rendered image, in the same trusted event task;
