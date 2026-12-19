@@ -7,7 +7,7 @@ function paintStatusBar(){
  syncChristmasFestive();
  if(fsPersonalCalendarCanRead())void fsRefreshPersonalCalendar();
  const now=Date.now(),phase=verified?.war?.phase||'unknown',reset=tctResetAt(now);
- const mode=warMode(verified?.war,now),eventMode=fsChristmasDisplayMode(now),otherEvent=fsOtherActiveEvent(now);fsStatusLayoutPhase(mode,eventMode==='event'||otherEvent?'event':phase);fsSyncStatusShortcuts();if(['preparing','stacking','war'].includes(mode)){paintWarBar(mode,now);fsRememberStatusLayout(now);return}
+ const mode=warMode(verified?.war,now),eventMode=fsChristmasDisplayMode(now),otherEvent=fsOtherActiveEvent(now);fsStatusLayoutPhase(mode,eventMode==='event'||otherEvent?'event':phase);fsSyncStatusShortcuts();if(['preparing','stacking','war'].includes(mode)){paintWarBar(mode,now);fsPaintCommandTelemetry(now);fsRememberStatusLayout(now);return}
  restoreNormalBar();
  // Restore ordinary labels after leaving event time without a war transition.
  setWarBarCell('objectives','Objectives',barValues.objectives.textContent);
@@ -33,20 +33,20 @@ function paintStatusBar(){
  if(memberPref('alerts')&&!['war','preparation'].includes(phase)){const alert=memberAlertText(barObjectives,data,now);if(alert)barHint.textContent=alert;}
  if(eventMode==='event'){
   const context=fsSeasonalContext(now),p=fsChristmasStatusProgress(now);
-  // Seasonal events are activities within the current operating mode.
+  barText.textContent='Seasonal';barText.style.color=phaseColor('event');
   barPlan.textContent='Christmas Town | '+fsChristmasIndividualTiming(context);barPlan.style.color='#fbbf24';
   setWarBarCell('objectives','Christmas rewards',p.done+'/8');
   barValues.objectives.style.color=p.complete?'#4ade80':'#fbbf24';barData.classList.remove('fs-no-objectives');
   barHint.textContent=(p.complete?'Daily rewards recorded | ':'Next: ')+p.next;
  }else if(otherEvent){
-  // Seasonal events are activities within the current operating mode.
+  barText.textContent='Seasonal';barText.style.color=phaseColor('event');
   barPlan.textContent=otherEvent.name+' | '+fsPersonalEventTiming(otherEvent,now);barPlan.style.color='#fbbf24';
   setWarBarCell('objectives','Daily objectives','Paused');barValues.objectives.style.color='#a7f3d0';barData.classList.remove('fs-no-objectives');barHint.textContent='Normal training targets paused. Check your event details in Torn.';
  }else if(eventMode==='preview'){
   const context=fsSeasonalContext(now);
   barHint.textContent='Christmas Town | '+fsChristmasPersonalCountdown(context)+(barHint.textContent?' | '+barHint.textContent:'');
  }
- fsRememberStatusLayout(now);
+ fsPaintCommandTelemetry(now);fsRememberStatusLayout(now);
 }
 async function pollStatusBar(){
  if(barPolling||barHost.hidden||document.hidden||!statusBarAllowed())return;
@@ -67,4 +67,31 @@ async function pollStatusBar(){
   if(needResources&&resources.status==='rejected'&&resourceCache?.player===id&&Date.now()-resourceCache.at>=180000)resourceCache=null;
   paintStatusBar();
  }finally{barPolling=false}
+}
+
+// Presentation only: existing native bars or owner-scoped resource cache, never a new request.
+function fsCommandEnergyView(native,cached){
+ const valid=b=>Number.isSafeInteger(b?.current)&&b.current>=0&&Number.isSafeInteger(b?.maximum)&&b.maximum>0;
+ const b=valid(native)?native:valid(cached)?cached:null;
+ return {text:b?b.current+'/'+b.maximum:'\u2014',tone:b?(b.current<25?'danger':'good'):'unknown',source:b===null?'Unavailable':b===native?'Visible Torn energy':'Recent Torn reading'};
+}
+function fsPaintCommandTelemetry(now){
+ barHost.dataset.headerDisplay=fsHeaderDisplayPrefs().mode;
+ const personal=statusBarAllowed()&&!barResuming&&verified.permissions.includes('personal');
+ const chain=statusBarAllowed()&&!barResuming&&verified.permissions.includes('war');
+ const drug=barValues.drug.parentElement;
+ drug.hidden=!personal;
+ drug.querySelector('.fs-top-label').textContent='Drug';
+ if(!personal){barValues.drug.textContent='\u2014';barValues.drug.title='Unavailable';}
+ fsPersonalEnergyCell.hidden=!personal;
+ const cache=personal?freshWarResources(now):null;
+ const energy=fsCommandEnergyView(personal?fsReadNativeEnergy(document):null,cache?.at<=now?cache.energy:null);
+ fsPersonalEnergyValue.textContent=energy.text;
+ fsPersonalEnergyValue.dataset.tone=energy.tone;
+ fsPersonalEnergyCell.title=energy.source;
+ fsPersonalEnergyCell.setAttribute('aria-label','Personal energy '+energy.text+'; '+energy.source);
+ fsChainCell.hidden=!chain;
+ fsChainCell.disabled=!chain||warMode(verified.war)!=='war';
+ if(chain)fsPaintChainClock(now);else delete barHost.dataset.chainWarning;
+ fsSyncCompactHeaderStickiness();
 }

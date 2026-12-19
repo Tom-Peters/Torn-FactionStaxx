@@ -12,8 +12,8 @@
   if(barHost.dataset.layoutPhase!==key){barHost.dataset.layoutPhase=key;barHost.style.removeProperty('min-height');}
  }
  function fsStatusResumeLock(on){
-  barHost.dataset.resuming=String(on);barHost.setAttribute('aria-busy',String(on));
-  barData.inert=on;fsCombatControls.inert=on;barMain.inert=on;fsLiveWarStrip.inert=on;fsWarDetails.disabled=on;
+  barHost.dataset.resuming=String(on);if(on){delete barHost.dataset.compactSticky;delete barHost.dataset.chainWarning;delete barHost.dataset.headerDisplay;}barHost.setAttribute('aria-busy',String(on));
+  barData.inert=on;fsCommandHost.inert=on;fsPersonalEnergyCell.hidden=true;fsCombatControls.inert=on;barMain.inert=on;fsLiveWarStrip.inert=on;fsWarDetails.disabled=on;
  }
  function fsApplyStatusLayout(resume,old,now){
   const x=readSession(fsStatusLayoutSlot),mode=fsStatusLayoutMode(resume,now),phase=resume.phase||'unknown';
@@ -53,13 +53,13 @@
    barTrainCell.hidden=true;barCompCell.hidden=true;barData.classList.remove('fs-no-objectives','fs-has-trains','fs-has-comp');
   }else if(war){
    barData.classList.add('fs-war-bar');barHost.classList.remove('fs-active-war');fsWarDetails.hidden=true;fsLiveWarStrip.hidden=true;fsChainCell.hidden=true;fsFinishCell.hidden=true;
-   barText.textContent=mode==='preparing'?'Preparing':'Stacking';barText.style.color=phaseColor(mode==='preparing'?'preparation':mode);
+   barText.textContent='Stacking';barText.style.color=phaseColor(mode==='preparing'?'preparation':mode);
    barPlan.textContent='Starts in '+warTime(resume.startAt,now);barPlan.style.color=barText.style.color;
    setWarBarCell('drug','Drug cooldown','Unknown',mode==='preparing');setWarBarCell('objectives','Energy remaining','Unknown',mode!=='stacking');setWarBarCell('reset','War starts',warTime(resume.startAt,now));
    barTrainCell.hidden=true;barCompCell.hidden=true;barData.classList.remove('fs-no-objectives','fs-has-trains','fs-has-comp');
    barHint.textContent='Checking faction server';
   }else{
-   restoreNormalBar();barText.textContent=resume.phase&&phase!=='unknown'?'Peacetime (checking)':'Checking status';barText.style.color=phaseColor(phase);barPlan.textContent='Checking faction server';barPlan.style.color='#94a3b8';
+   restoreNormalBar();barText.textContent=resume.phase&&phase!=='unknown'?phaseName(phase)+' (checking)':'Checking status';barText.style.color=phaseColor(phase);barPlan.textContent='Checking faction server';barPlan.style.color='#94a3b8';
    const objectives=layout?layout.objectives:!['training','peace'].includes(phase),trains=layout?layout.trains:resume.personal===true&&['training','peace'].includes(phase),comp=layout?.competition===true;
    setWarBarCell('drug','Drug cooldown','\u2014');setWarBarCell('objectives','Objectives','\u2014',!objectives);setWarBarCell('reset','Daily reset','',true);
    barTrainCell.hidden=!trains;barValues.trains.textContent='\u2014';barCompCell.hidden=!comp;barValues.competition.textContent='\u2014';barData.classList.toggle('fs-no-objectives',!objectives);barData.classList.toggle('fs-has-trains',trains);barData.classList.toggle('fs-has-comp',comp);

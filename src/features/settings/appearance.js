@@ -9,3 +9,25 @@ const fsDisplaySettings=make('section',null,identityBox,'fs-settings-section');
  const fsMotionNotice=make('p','',fsDisplaySettings,'sx-caption');fsMotionNotice.setAttribute('role','status');
  fsMotionSetting.onchange=()=>{const saved=fsSetMotionPreference(fsMotionSetting.checked);fsMotionSetting.checked=fsMotionEnabled;fsMotionNotice.textContent=saved?'Preference saved on this device.':'Applied until reload; preference could not be saved.';};
  // END GLOBAL MOTION SETTING
+
+ // Presentation preferences never enable a feature or change attack admission.
+ const fsHeaderModeLabel=make('label','Header display',fsDisplaySettings,'sx-field');
+ const fsHeaderModeSetting=make('select',null,fsHeaderModeLabel);fsHeaderModeSetting.setAttribute('data-fs-ui','field');
+ for(const [value,label] of [['full','Full'],['compact','Compact'],['minimal','Minimal']]){const option=make('option',label,fsHeaderModeSetting);option.value=value;}
+ const fsHeaderWarningSetting=fsDsField(fsDisplaySettings,'Chain warning (seconds)',{type:'number'});
+ fsHeaderWarningSetting.min='1';fsHeaderWarningSetting.max='300';fsHeaderWarningSetting.step='1';
+ const fsHeaderPreferenceNotice=make('p','',fsDisplaySettings,'sx-caption');fsHeaderPreferenceNotice.setAttribute('role','status');
+ function fsRefreshHeaderDisplaySettings(){
+  const v=fsHeaderDisplayPrefs(),allowed=statusBarAllowed();
+  fsHeaderModeSetting.value=v.mode;fsHeaderWarningSetting.value=String(v.chainWarning);
+  fsHeaderModeSetting.disabled=fsHeaderWarningSetting.disabled=!allowed;
+ }
+ const fsHeaderPreferenceChange=()=>{
+  const v=Number(fsHeaderWarningSetting.value);
+  if(!Number.isSafeInteger(v)||v<1||v>300){fsHeaderPreferenceNotice.textContent='Choose 1 to 300 seconds.';fsRefreshHeaderDisplaySettings();return;}
+  const saved=fsSaveHeaderDisplayPrefs({mode:fsHeaderModeSetting.value,chainWarning:v});
+  fsHeaderPreferenceNotice.textContent=saved?'Saved on this device.':'Verify your account to save.';
+  fsRefreshHeaderDisplaySettings();paintStatusBar();
+ };
+ fsHeaderModeSetting.onchange=fsHeaderWarningSetting.onchange=fsHeaderPreferenceChange;
+ fsHeaderModeSetting.value='compact';fsHeaderWarningSetting.value='90';fsHeaderModeSetting.disabled=fsHeaderWarningSetting.disabled=true;

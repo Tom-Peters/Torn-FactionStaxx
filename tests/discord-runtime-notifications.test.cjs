@@ -1,9 +1,12 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const src=require('./support/readable-bundle.cjs').readReadableBundle();
-const panel=src.slice(src.indexOf('async function fsRenderLeadershipDiscord('),src.indexOf('// END LEADERSHIP DISCORD SETTINGS'));
+// Validate either supported implementation with its own explicit layout contract.
+const grouped=src.includes('// BEGIN LEADERSHIP DISCORD SETTINGS');
+const panel=grouped?src.slice(src.indexOf('async function fsRenderLeadershipDiscord('),src.indexOf('// END LEADERSHIP DISCORD SETTINGS')):src.slice(src.indexOf('async function drawDiscord(){'),src.indexOf("const tabs=[['Home',drawHome]"));
+assert.ok(panel.length>0,'A recognised leadership Discord renderer must exist');
 test('leadership Discord controls expose the two-hour default and separate urgent opt-ins',()=>{
- assert.match(panel,/Dashboards & reports/);assert.match(panel,/Priority alerts/);
+ if(grouped){assert.match(panel,/Dashboards & reports/);assert.match(panel,/Priority alerts/);}else assert.match(panel,/Automatic activity and priority alerts/);
  assert.match(panel,/\['120','Every 2 hours \(default\)'\]/);
  for(const k of ['activityEnabled','overdoseEnabled','retaliationEnabled']){
   assert.ok(panel.includes("['"+k+"',"));
@@ -22,18 +25,19 @@ test('older Worker does not receive unsupported settings and saved is not delive
  assert.doesNotThrow(()=>new Function(src));
 });
 
-test('automatic controls live in reports and alerts and safely disable with diagnostics on old backends',()=>{
+test('automatic controls are correctly placed and safely disabled with diagnostics on old backends',()=>{
  const start=panel.indexOf('   const timings=data.timings||{},deployment=data.priorityDeployment;');
- const end=panel.indexOf("   make('h4','Chain notifications',alerts);",start);
+ const end=panel.indexOf(grouped?"   make('h4','Chain notifications',alerts);":"   make('h3','Chain notifications',panel);",start);
  assert.ok(start>=0&&end>start);
- const run=new Function('data','reports','alerts','make','select','featureCard','button','load',panel.slice(start,end)+'\nreturn {runtimeSupported,runtimeMissing,runtimeControls,activityInterval};');
+ const args=grouped?['data','reports','alerts','make','select','featureCard','button','load']:['data','panel','make','select','featureCard','button','load'];
+ const run=new Function(...args,panel.slice(start,end)+'\nreturn {runtimeSupported,runtimeMissing,runtimeControls,activityInterval};');
  const render=data=>{
   const nodes=[],reports={},alerts={};
   const make=(tag,text,parent,cls)=>{const n={tag,text,parent,cls};nodes.push(n);return n};
   const select=(parent,label,options,value)=>{const n={label,options,value,parent};nodes.push(n);return n};
   const featureCard=(parent,title,value)=>nodes.push({title,value,parent});
   const button=(label,parent)=>nodes.push({label,parent});
-  return {...run(data,reports,alerts,make,select,featureCard,button,()=>{}),nodes,reports,alerts};
+  return {...run(...(grouped?[data,reports,alerts]:[data,reports]),make,select,featureCard,button,()=>{}),nodes,reports,alerts};
  };
  const old=render({timings:{briefingHour:8}});
  assert.equal(old.runtimeSupported,false);
@@ -46,8 +50,15 @@ test('automatic controls live in reports and alerts and safely disable with diag
  const current=render({timings:{activityEnabled:true,activityInterval:120,overdoseEnabled:true,retaliationEnabled:false},priorityDeployment:{overdose:false,retaliation:false,routeApproved:false,collectionMinutes:5}});
  assert.equal(current.runtimeSupported,true);
  assert.equal(current.runtimeControls.activityEnabled===undefined,false);
- assert.equal(current.activityInterval.parent,current.reports);
- assert.ok(current.nodes.some(n=>n.text==='Priority alerts'&&n.parent===current.alerts));
+ if(grouped){
+  assert.equal(current.activityInterval.parent,current.reports);
+  assert.ok(current.nodes.some(n=>n.text==='Priority alerts'&&n.parent===current.alerts));
+ }else{
+  const group=current.nodes.find(n=>n.tag==='section'&&n.parent===current.reports);
+  assert.ok(group);
+  assert.equal(current.activityInterval.parent,group);
+  assert.ok(current.nodes.some(n=>n.text==='Automatic activity and priority alerts'&&n.parent===group));
+ }
  assert.equal(current.runtimeControls.activityEnabled.disabled,false);
  assert.equal(current.runtimeControls.overdoseEnabled.checked,true);
  assert.equal(current.runtimeControls.retaliationEnabled.checked,false);
