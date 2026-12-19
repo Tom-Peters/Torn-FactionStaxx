@@ -1,8 +1,25 @@
 'use strict';
 // Measurement adapter; no observers, timers or global DOM reads.
-function measureProtectedBar({bar,slot,main,readStyle,viewportWidth,minimumMainPx,mainMinPx,saveMinPx,dropdownMinPx,namePx=0,gapPx=2}={}){
+function measureProtectedBar({bar,slot,main,readStyle,viewportWidth,minimumMainPx,mainMinPx,saveMinPx,dropdownMinPx,namePx=0,gapPx=2,commandStrip=false,commandHost,barHost}={}){
  const invalid={protected:true,valid:false,availablePx:0,mainMinPx:0,saveMinPx:0,dropdownMinPx:0,namePx:0,gapPx:2};
  const num=v=>Number.isFinite(v)&&v>=0;
+ if(commandStrip===true){
+  // Measure the guaranteed flex basis rather than a hidden or previously rendered slot.
+  // The row may be display:none before an authorized model has been painted.
+  const row=commandHost?.parentElement;
+  if(!barHost?.isConnected||barHost.hidden||barHost.id!=='factionstaxx-status-host'||!bar?.isConnected||bar.parentElement!==barHost||main?.parentElement!==bar||!commandHost?.isConnected||commandHost.hidden||!commandHost.classList?.contains('fs-command-actions')||slot?.parentElement!==commandHost||!row?.isConnected||row.hidden||!row.classList?.contains('fs-command-strip')||row.parentElement!==barHost||typeof readStyle!=='function'||!num(viewportWidth))return invalid;
+  try{
+   const px=v=>typeof v==='string'&&/^\d+(?:\.\d+)?px$/.test(v)?parseFloat(v):v==='0'?0:null;
+   const hostStyle=readStyle(barHost),rs=readStyle(row),cs=readStyle(commandHost),ss=readStyle(slot),rect=barHost.getBoundingClientRect();
+   if(!rect||!Number.isFinite(rect.left)||!Number.isFinite(rect.right)||rect.left<0||rect.right>viewportWidth||rect.right<=rect.left||!num(barHost.clientWidth)||rs.flexWrap!=='wrap'||rs.flexDirection!=='row'||cs.flexBasis!=='280px'||!['flex','none'].includes(rs.display)||!['block','none'].includes(cs.display))return invalid;
+   const deductions=[hostStyle.paddingLeft,hostStyle.paddingRight,rs.marginLeft,rs.marginRight,rs.paddingLeft,rs.paddingRight,rs.borderLeftWidth,rs.borderRightWidth,cs.marginLeft,cs.marginRight,cs.paddingLeft,cs.paddingRight,cs.borderLeftWidth,cs.borderRightWidth,ss.marginLeft,ss.marginRight,ss.paddingLeft,ss.paddingRight,ss.borderLeftWidth,ss.borderRightWidth].map(px);
+   if(deductions.some(v=>v===null))return invalid;
+   const availablePx=Math.max(0,Math.min(280,Math.floor(barHost.clientWidth-deductions.reduce((a,b)=>a+b,0)-2)));
+   // All four controls can be present; the CSS grid's explicit minimums total 257px.
+   if(availablePx<257)return invalid;
+   return {protected:true,valid:true,availablePx,mainMinPx:84,saveMinPx:65,dropdownMinPx:60,namePx:0,gapPx:4};
+  }catch{return invalid;}
+ }
  if(!bar?.isConnected||slot?.parentElement!==bar||main?.parentElement!==bar||typeof readStyle!=='function'||![viewportWidth,minimumMainPx,mainMinPx,saveMinPx,dropdownMinPx,namePx,gapPx].every(num)||minimumMainPx<=0||Math.min(mainMinPx,saveMinPx,dropdownMinPx)<44)return invalid;
  try{
   const px=v=>typeof v==='string'&&/^\d+(?:\.\d+)?px$/.test(v)?parseFloat(v):v==='0'?0:null;

@@ -34,3 +34,13 @@ function fixtures(measure,layout,bounds,check){
  ];for(const [n,f] of cases)check(n,f);
 }
 fixtures(measureProtectedBar,compactLayout,menuBounds,(n,f)=>test(n,()=>assert.equal(f(),true)));
+
+test('dedicated row measures the guaranteed flex basis even before first render',()=>{
+ const host={id:'factionstaxx-status-host',isConnected:true,clientWidth:304,getBoundingClientRect:()=>({left:8,right:312})},bar={isConnected:true,parentElement:host},main={parentElement:bar},row={isConnected:true,parentElement:host,classList:{contains:x=>x==='fs-command-strip'}},commandHost={isConnected:true,parentElement:row,classList:{contains:x=>x==='fs-command-actions'}},slot={parentElement:commandHost};
+ const zero={display:'none',paddingLeft:'0px',paddingRight:'0px',marginLeft:'0px',marginRight:'0px',borderLeftWidth:'0px',borderRightWidth:'0px'},style=n=>({...zero,...(n===row?{flexWrap:'wrap',flexDirection:'row',marginLeft:'6px',marginRight:'6px'}:n===commandHost?{flexBasis:'280px'}:{})});
+ const base={barHost:host,bar,main,slot,commandHost,commandStrip:true,readStyle:style,viewportWidth:320};
+ const m=measureProtectedBar(base);assert.equal(m.valid,true);assert.equal(m.availablePx,280);assert.equal(compactLayout({...m,chainSave:{visible:true}}).placement,'split');
+ slot.scrollWidth=900;assert.equal(measureProtectedBar(base).availablePx,280);
+ host.clientWidth=260;assert.equal(measureProtectedBar(base).valid,false);host.clientWidth=304;
+ row.parentElement=bar;assert.equal(measureProtectedBar(base).valid,false);
+});

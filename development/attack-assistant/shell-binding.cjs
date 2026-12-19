@@ -6,9 +6,10 @@ function createAttackShellBinding({runtime,document,readInput,readStatusHost,hel
  let active=null;
  const match=(a,b)=>!!a&&!!b&&a.actorId===b.actorId&&a.epoch===b.epoch&&a.pageToken===b.pageToken&&a.auth===b.auth;
  function readHost(){
-  const before=runtime.current(),h=readStatusHost();
+  const before=runtime.current(),h=readStatusHost(before);
   if(!before||before.foreground!==true||h?.verified!==true||h.resuming!==false||h.actorId!==before.actorId||h.epoch!==before.epoch||h.pageToken!==before.pageToken||h.barHost?.id!=='factionstaxx-status-host'||h.barHost.hidden||!h.barHost.isConnected||!h.bar?.isConnected||h.bar.parentElement!==h.barHost||!h.bar.classList?.contains('sx-bar')||h.barMain?.parentElement!==h.bar||!match(before,runtime.current()))return null;
-  return {actorId:before.actorId,epoch:before.epoch,pageToken:before.pageToken,verified:true,resuming:false,barHost:h.barHost,bar:h.bar,barMain:h.barMain};
+  if(h.commandStrip===true){const c=h.commandHost,r=c?.parentElement;if(!c?.isConnected||c.hidden||!c.classList?.contains('fs-command-actions')||!r?.isConnected||r.hidden||!r.classList?.contains('fs-command-strip')||r.parentElement!==h.barHost)return null;}
+  return {actorId:before.actorId,epoch:before.epoch,pageToken:before.pageToken,verified:true,resuming:false,barHost:h.barHost,bar:h.bar,barMain:h.barMain,...(h.commandStrip===true?{commandStrip:true,commandHost:h.commandHost}:{})};
  }
  function activate(scope){
   if(active||!scope?.isCurrent()||typeof scope.own!=='function')throw Error('Attack shell binding unavailable');

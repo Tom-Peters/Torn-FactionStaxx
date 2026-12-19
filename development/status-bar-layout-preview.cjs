@@ -15,14 +15,15 @@ const markup='<div id="factionstaxx-status-host" class="staxx-v2 fs-active-war">
     // synthetic model evidence and a recording dispatcher. Never install/activate a live module.
     if(process.env.FS_COMMAND_ROW_PREVIEW==='1'){
       const from=source.indexOf('function mountAttackBar('),to=source.indexOf('\nreturn {mountAttackBar};',from);assert(from>=0&&to>from);
-      await status.evaluate((n,js)=>{
-        const slot=n.querySelector('.fs-command-actions');const chain=n.querySelector('.fs-command-strip>.fs-top-cell');
-        const mount=Function('return ('+js+')')();const intents=[];
+      const mf=source.indexOf('function measureProtectedBar('),mt=source.indexOf('\nfunction menuBounds(',mf);assert(mf>=0&&mt>mf);
+      const geo=await status.evaluate((n,js)=>{
+        const commandHost=n.querySelector('.fs-command-actions');const slot=document.createElement('div');slot.className='fs-aa-command-slot';commandHost.append(slot);const chain=n.querySelector('.fs-command-strip>.fs-top-cell');
+        const mount=Function('return ('+js.mount+')')();const measure=Function('return ('+js.measure+')')();const read=()=>measure({barHost:n,bar:n.querySelector('.sx-bar'),main:n.querySelector('.fs-top-main'),commandHost,slot,commandStrip:true,readStyle:e=>getComputedStyle(e),viewportWidth:document.documentElement.clientWidth});const before=read();const intents=[];
         const renderer=mount({document,host:slot,onAction:a=>intents.push(a),commandStrip:true});
         const model={actorId:123,view:{state:'ready',canOpen:true,canSkip:true,targetId:456,queueMode:'war'},chainSave:{visible:true,canOpen:true,targetId:789,tone:'red',urgent:true,ff:1.02},retaliation:{canOpen:true,targetId:321,queueMode:'retaliation',ff:1.12},layout:{placement:'split',inlineSave:true,showName:true},presentation:{visible:true,canOpen:true,count:3,tone:'war',name:'Example opponent',showName:true,ff:1.1,dropdown:{modes:[{id:'war',preferred:true,active:true},{id:'chain'},{id:'mug'},{id:'overseas'},{id:'retaliation'},{id:'manual'}]}}};
         renderer.render(model);
-        window.__commandPreview={renderer,model,intents,slot,chain};
-      },source.slice(from,to));
+        window.__commandPreview={renderer,model,intents,slot,chain,read};return {before,after:read()};
+      },{mount:source.slice(from,to),measure:source.slice(mf,mt)});assert(geo.before.valid&&geo.after.valid,JSON.stringify(geo));assert.equal(geo.before.availablePx,geo.after.availablePx);
       const next=status.locator('.fs-aa-next'),save=status.locator('.fs-aa-save');
       assert(await next.isVisible()&&await save.isVisible());assert.equal(await status.locator('.fs-command-strip>.fs-top-cell:visible').count(),1);assert.equal(await status.locator('.fs-command-strip>.fs-top-cell strong').textContent(),'24 / 25 | 00:43');assert.equal(await next.locator('.fs-aa-label').textContent(),'Attack Next');assert.equal(await save.locator('.fs-aa-save-label').textContent(),'Save Chain');assert.equal(await status.locator('.fs-aa-current-mode').textContent(),'War');assert(await next.evaluate(n=>n.getBoundingClientRect().height<=36));
       assert(await status.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
@@ -45,6 +46,6 @@ await status.evaluate(n=>{n.classList.remove('fs-active-war');n.querySelector('.
  await next.click();assert.deepEqual(await p.evaluate(()=>window.__commandPreview.intents.at(-1)),{kind:'open',source:'next',actorId:123,targetId:999,mode:'mug'});
  await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render({...x.mug,view:{state:'checking',canOpen:false,targetId:null},presentation:{...x.mug.presentation,canOpen:false,ff:null,count:0}});});assert(await next.isVisible());assert(await next.isDisabled());
  await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.render(null);});assert.equal(await status.locator('.fs-aa-bar').isVisible(),false);assert.equal(await status.locator('.fs-command-strip').isVisible(),false);
- await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.destroy();delete window.__commandPreview;});
+ await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.destroy();x.slot.remove();delete window.__commandPreview;});
 }
 await status.screenshot({path:out+'/normal-'+width+'.png'});await status.evaluate(n=>{n.setAttribute('data-ct-festive','');n.setAttribute('data-ct-snow','');});assert.notEqual(await status.locator('.sx-bar').evaluate(n=>getComputedStyle(n).backgroundImage),'none');await status.screenshot({path:out+'/festive-'+width+'.png'});await status.evaluate(n=>n.hidden=true);assert.equal(await status.isVisible(),false);await p.close();}}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})

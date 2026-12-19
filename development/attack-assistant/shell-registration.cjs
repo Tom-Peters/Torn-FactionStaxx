@@ -31,15 +31,16 @@ function createAttackShellRegistration({document,runtime,signals,readHost,readOb
   const verifiedLocation=o.location?.verified===true&&o.location.actorId===s.actorId&&fresh(s.now,o.location.at,o.limits?.locationMs);
   const raw=adaptExistingFS({...o,now:s.now,session:{authenticated:true,expires:o.session.expires},location:verifiedLocation?o.location:null},helpers);
   if(raw?.state!=='available'||raw.actor?.id!==s.actorId)return null;
-  const g=readGeometry({bar:h.bar,slot,main:h.barMain});
-  const measurement=measureProtectedBar({...g,bar:h.bar,slot,main:h.barMain});
+  const command=h.commandStrip===true?{commandStrip:true,commandHost:h.commandHost,barHost:h.barHost}:{};
+  const g=readGeometry({bar:h.bar,slot,main:h.barMain,...command});
+  const measurement=measureProtectedBar({...g,bar:h.bar,slot,main:h.barMain,...command});
   const warId=raw.war?.active===true?raw.war.id:null;
   return {...raw,now:s.now,limits:o.limits,preferenceRecord:r.preferenceRecord,leadership:r.leadership?.warId===warId?r.leadership:null,historicalSeeds:r.historicalSeeds?.warId===warId?r.historicalSeeds:null,historicalCurrent:o.historicalCurrent?.actorId===s.actorId&&o.historicalCurrent.warId===warId?o.historicalCurrent:null,attackEvidence:o.attackEvidence?.actorId===s.actorId?o.attackEvidence:null,measurement,skips:Array.isArray(o.skips)?o.skips.filter(v=>v?.actorId===s.actorId):[]};
  }
  let mount=null;
- return createAttackLifecycleAdapter({document,readShell,subscribe:signals.subscribe,subscribeTick:signals.subscribeTick,installStyles,required:['core.registry'],createModule({context,slot,isCurrent}){
+ return createAttackLifecycleAdapter({document,readShell,subscribe:signals.subscribe,subscribeTick:signals.subscribeTick,installStyles,required:['core.registry'],createModule({context,slot,isCurrent,commandStrip}){
   const read=()=>input(context,slot,isCurrent);
-  const module=createUnifiedAttackAssistant({document,readServices:read,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus});
+  const module=createUnifiedAttackAssistant({document,readServices:read,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,commandStrip});
   mount={context,module,read,isCurrent};return module;
  },createBridge({context,isCurrent,onRefresh}){
   const p=mount;if(!p||!key(p.context,context))throw Error('Missing module mount');
