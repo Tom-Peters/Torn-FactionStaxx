@@ -1054,10 +1054,40 @@ function fsCtReadWordBoard(town){
  if(rows.length!==1)return {game,guide,letters:null};
  return {game,guide,tiles:rows[0].tiles,letters:rows[0].letters.toUpperCase()};
 }
-// Conservative Hangman recognition until the live native layout is
-// owner-verified. Accept a unique visible heading and explicit visible mask;
-// never derive hidden letters from HTML attributes or game state.
+// Native Firefox inspector evidence: direct word cells and alphabet keys,
+// with explicit wrong/correct class tokens. Cross graphics exist on every key.
+function fsCtReadNativeHangBoard(){
+ const native=document.querySelector('#ct-wrap');
+ if(!native)return null;
+ const boards=[...native.querySelectorAll('.status-area-container > div[class^="ctMiniGameWrapper___"] > div[class^="wrap___"] > div[class^="board___"]')];
+ if(boards.length!==1)return null;
+ const game=boards[0],children=[...game.children];
+ const row=children.filter(el=>el.matches('ul[class^="word___"]')),alphabet=children.filter(el=>el.matches('ul[class^="alphabet___"]'));
+ if(row.length!==1||alphabet.length!==1||children.filter(el=>el.matches('div[class^="hangman-wrap___"]')).length!==1)return null;
+ const tiles=[...row[0].children],keys=[...alphabet[0].children];
+ if(tiles.length<2||tiles.length>60||keys.length!==26||!keys.every(el=>el.matches('li')))return null;
+ const letters=tiles.map(el=>{
+  if(!el.matches('li[class^="cell___"]')||el.children.length||!fsCtWordVisible(el,native))return null;
+  const glyph=el.innerText.trim().toUpperCase();
+  return /^[A-Z]$/.test(glyph)?glyph:glyph===''?'?':null;
+ });
+ if(letters.some(ch=>ch===null)||!letters.includes('?'))return null;
+ const known=new Set(letters.filter(ch=>ch!=='?')),misses=[];
+ for(const [i,key] of keys.entries()){
+  const letter=String.fromCharCode(65+i),classes=[...key.classList];
+  const correct=classes.some(c=>c.startsWith('correct-letter___')),wrong=classes.some(c=>c.startsWith('wrong-letter___'));
+  if(correct!==known.has(letter)||(correct&&wrong))return null;
+  // A correct key may disappear visually; its letter is already revealed
+  // in the word row. Never read its concealed text.
+  if(correct)continue;
+  if(!fsCtWordVisible(key,native)||key.innerText.trim().toUpperCase()!==letter)return null;
+  if(wrong)misses.push(letter);
+ }
+ return {game,guide:null,tiles,keyboard:alphabet[0],kind:'hang',pattern:letters.join(''),misses:misses.join(''),missesKnown:true};
+}
+// Retain the explicit visible text adapter for other labelled layouts.
 function fsCtReadHangBoard(town){
+ const verifiedBoard=fsCtReadNativeHangBoard();if(verifiedBoard)return verifiedBoard;
  const native=document.querySelector('#ct-wrap'),scopes=[];
  if(native)scopes.push(...native.querySelectorAll('.status-area-container > div[class^="ctMiniGameWrapper___"]'));
  if(town)scopes.push(...town.querySelectorAll('div[class^="game"],[role="dialog"],[aria-modal="true"]'));
@@ -1132,14 +1162,14 @@ function fsCtMountWordSuggestions(host,scope){
   const rect=result.game.getBoundingClientRect(),tiles=result.tiles.map(el=>el.getBoundingClientRect());
   const bottom=Math.max(...tiles.map(r=>r.bottom)),left=Math.min(...tiles.map(r=>r.left)),right=Math.max(...tiles.map(r=>r.right));
   const width=Math.max(0,Math.min(360,result.kind==='hang'?rect.width-16:right-left,rect.width-16,innerWidth-16));
-  const x=Math.max(8,Math.min(innerWidth-width-8,left+(right-left-width)/2)),y=Math.ceil(bottom+8);
+  const x=Math.max(8,Math.min(innerWidth-width-8,left+(right-left-width)/2));
   card.style.width=width+'px';
-  const height=card.getBoundingClientRect().height,limit=Math.min(innerHeight-8,rect.bottom-8,result.guide?result.guide.getBoundingClientRect().top-8:Infinity);
+  const height=card.getBoundingClientRect().height,y=result.keyboard?Math.floor(Math.min(...tiles.map(r=>r.top))-height-8):Math.ceil(bottom+8),limit=Math.min(innerHeight-8,rect.bottom-8,result.guide?result.guide.getBoundingClientRect().top-8:Infinity);
   // Show directly under the tiles only if the native game owns that space
   // and no native interactive element occupies the proposed card area.
-  const overlapsKeys=(left,top,w,h)=>result.kind==='hang'&&[...result.game.querySelectorAll('button,input,select,textarea,a,[role="button"]')].some(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.left<left+w&&r.right>left&&r.top<top+h&&r.bottom>top;});
+  const overlapsKeys=(left,top,w,h)=>result.kind==='hang'&&[...result.game.querySelectorAll('button,input,select,textarea,a,[role="button"]'),...(result.keyboard?[result.keyboard,...result.tiles]:[])].some(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.left<left+w&&r.right>left&&r.top<top+h&&r.bottom>top;});
   const keyboardOverlap=overlapsKeys(x,y,width,height);
-  const safe=!keyboardOverlap&&width>=90&&height>0&&y+height<=limit&&[x+4,x+width/2,x+width-4].every(px=>{
+  const safe=!keyboardOverlap&&width>=90&&height>0&&y>=Math.max(8,rect.top+8)&&y+height<=limit&&[x+4,x+width/2,x+width-4].every(px=>{
    const hit=document.elementFromPoint(px,y+height/2);
    return hit&&result.game.contains(hit)&&!hit.closest('button,input,select,textarea,a,[role="button"],[draggable="true"]');
   });
@@ -1183,6 +1213,7 @@ function fsCtMountWordSuggestions(host,scope){
    const guesses=make('div',search.suggestions.length?'Guess: '+search.suggestions.map(x=>x.letter.toUpperCase()+' '+x.percent+'%').join(' / '):'No suggested letters',card);guesses.style.cssText='font-size:clamp(15px,4vw,20px);font-weight:800;color:#9ff0c5';
    const possible=words.length?words.slice(0,4).map(w=>w.toUpperCase()).join(' / '):search.groups?.length?search.groups.map(g=>g.words.slice(0,2).map(w=>w.toUpperCase()).join('/')||'?').join(' | '):'No match in local dictionary.';
    make('div',possible,card);
+   if(result.missesKnown&&result.misses)make('small','Excluded: '+result.misses.split('').join(' '),card,'sx-caption');
    make('small',(result.missesKnown?'': 'Wrong guesses not recognised; use manual helper for exact exclusions. ')+(search.truncated?'Search limited. ':'')+(search.groups?.length?'Independent word matches. ':'')+'Dictionary coverage - guess manually.',card,'sx-caption');
   }else{
    make('strong','Word Fixer: '+result.letters+(result.spaceCount?' ('+result.spaceCount+' space'+(result.spaceCount===1?'':'s')+')':''),card);
