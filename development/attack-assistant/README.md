@@ -132,3 +132,8 @@ Official Torn scripting rules: https://www.torn.com/forums.php?p=threads&t=16037
 ## v0.8.1 release — command strip
 
 Owner requested release without a one-person pilot acceptance step. The existing permission/consent and server admission fences remain enforced; the host can mount only while its verified visible status host is available. Fly, compact command row, chain/timer, explicit manual navigation, native evidence and FF reader are packaged together. Outside-target routes remain fail-closed until CoreStaxx live schema, deployment and independent flags are ready. The live result DOM and physical PDA remain unverified. Credit: erebos_styx, independent implementation. Build #50466001965: 1764/1764 regression tests and 346/346 source-sync tests, deterministic compact parity. Previous main rollback: 04ef1e6b1f3a3da1db18aa0f45dfa684fad0e7d3 (v0.8.0).
+
+
+## v0.8.2 — faction member availability
+
+Owner approved availability to every verified member with the required effective permissions. Dedicated `member` audience accepted alongside existing developer-pilot grant; fresh authenticated owner/session verification and both explicit choices remain mandatory. Settings now describe feature access rather than developer testing. Personal preference starts disabled; member admission does not enable receipt sharing, report pilots, or developer diagnostics. Physical device testing remains unverified. Release build #50467767373 passed 1767/1767 full regression tests and 346/346 source-sync checks; compact installer deterministic. Rollback: v0.8.1 main ccf3a2ccbd66bbc7df9eb803391fa8b538e7aebe.
