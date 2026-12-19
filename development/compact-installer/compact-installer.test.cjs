@@ -22,6 +22,8 @@ test('exact current installer compact output is deterministic, valid, smaller an
  const first=await compact(source),second=await compact(source);
  assert.equal(first,second);
  assert.equal(splitUserscript(first).header,splitUserscript(source).header);
+ const dictionaryNotice=fs.readFileSync(path.join(__dirname,'../../docs/licenses/SCOWL.txt'),'utf8').trim();
+ assert.ok(first.includes(dictionaryNotice),'Compact output retains the full bundled dictionary attribution');
  const metrics=measure(source,first);
  assert.ok(metrics.sourceBytes>metrics.compactBytes);
  assert.ok(metrics.sourceLines>metrics.compactLines);

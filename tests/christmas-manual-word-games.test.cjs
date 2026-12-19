@@ -83,7 +83,6 @@ test('bundled dictionary graph is acyclic, complete, compact and carries source 
  assert.ok(graph.data.length<400000);
  const notice=fs.readFileSync(path.join(__dirname,'../docs/licenses/SCOWL.txt'),'utf8').trim();
  assert.ok(src.includes(notice));
- assert.ok(fs.readFileSync(path.join(__dirname,'../FactionStaxx.user.js'),'utf8').includes(notice));
 });
 test('custom words are local, bounded, normalized and deduplicated',()=>{
  assert.equal(m.bank('SNOW, snow, Snow').filter(w=>w==='snow').length,1);
