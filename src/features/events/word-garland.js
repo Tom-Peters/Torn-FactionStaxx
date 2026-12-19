@@ -85,7 +85,31 @@ function fsCtWordTileLetter(el,town){
  }
  return null;
 }
+// Live Firefox evidence: #ct-wrap > .status-area-container > ctMiniGameWrapper
+// contains contentWrapper > gameBoardWrapper > game-board, with matching
+// background/draggable lists. A second owner diagnostic confirmed a native LI
+// has visible innerText "C" and no background/pseudo images. Match stable
+// CSS-module prefixes, not build hashes.
+function fsCtReadNativeWordBoard(){
+ const native=document.querySelector('#ct-wrap');
+ if(!native)return null;
+ const boards=[...native.querySelectorAll('.status-area-container > div[class^="ctMiniGameWrapper___"] > div[class^="contentWrapper___"] > div[class^="gameBoardWrapper___"] > div[class^="game-board___"]')];
+ if(boards.length!==1)return null;
+ const game=boards[0],draggable=[...game.children].filter(el=>el.matches('ul[class^="lists-draggable___"]')),background=[...game.children].filter(el=>el.matches('ul[class^="lists-background___"]'));
+ if(draggable.length!==1||background.length!==1)return null;
+ const tiles=[...draggable[0].children],slots=[...background[0].children];
+ if(tiles.length<3||tiles.length>24||tiles.length!==slots.length||!tiles.every(el=>el.matches('li[role="button"]'))||!slots.every(el=>el.matches('li')))return null;
+ // Require native game/letter visibility; no hidden or covered tile reads.
+ if(!tiles.some(el=>fsCtWordVisible(el,native))&&!fsCtWordVisible(game,native))return null;
+ const message=[...game.children].find(el=>el.matches('div[class^="message___"]')&&fsCtWordVisible(el,native));
+ const guide=message?.innerText?.trim()==='Drag and drop letters to arrange them into a word.'?message:null;
+ // Only read the visible native tile text established by Firefox evidence.
+ // A changed visible message can indicate completion/timeout: clear results.
+ const letters=message&&!guide?[]:tiles.map(el=>fsCtWordVisible(el,native)&&/^[A-Za-z]$/.test(el.innerText?.trim()||'')?el.innerText.trim():null);
+ return {game,guide,tiles,letters:letters.length===tiles.length&&letters.every(Boolean)?letters.join('').toUpperCase():null};
+}
 function fsCtReadWordBoard(town){
+ const verifiedBoard=fsCtReadNativeWordBoard();if(verifiedBoard)return verifiedBoard;
  if(!town)return null;
  const games=[...town.querySelectorAll('div[class^="game"],[role="dialog"],[aria-modal="true"]')];if(games.length>40)return null;
  // Some native modals are mounted outside the map root. Require both
@@ -153,7 +177,7 @@ function fsCtMountWordSuggestions(host,scope){
  function suspend(){lease=0;clearTimeout(leaseTimer);leaseTimer=0;observer?.disconnect();observer=null;observed=null;clear();}
  function touch(e){
   if(!e.isTrusted||!scopeCurrent()||!enabled()||!fsChristmasOverlayChromeAllowed()||!e.target?.closest)return;
-  if(!e.target.closest('#christmastownroot')){
+  if(!e.target.closest('#christmastownroot')&&!e.target.closest('#ct-wrap .status-area-container div[class^="ctMiniGameWrapper___"]')){
    const portal=e.target.closest('[role="dialog"],[aria-modal="true"],div[class^="game"],div[class^="modal"]');
    if(!portal||portal.closest('#factionstaxx-root'))return;
    const result=fsCtReadWordBoard(document.querySelector('#christmastownroot'));

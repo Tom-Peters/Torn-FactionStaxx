@@ -33,6 +33,7 @@ function fsChristmasContextAllowed(trusted,path,visible,focused,event,access){
 function fsChristmasReadGameContext(trusted){
  if(!fsChristmasContextAllowed(trusted,location.pathname,!document.hidden,document.hasFocus(),fsChristmasPersonalToolsActive(),fsChristmasOverlayCurrent()))return null;
  try{
+ if(fsCtReadNativeWordBoard())return 'word';
  const town=document.querySelector('#christmastownroot');
  if(!town)return null;
  const games=[...town.querySelectorAll('div[class^="game"]')];

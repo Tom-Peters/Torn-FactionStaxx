@@ -285,6 +285,26 @@ module.exports=async function check(browser){
   assert.equal(await suggestions.count(),0);
   await wordPage.locator('#tiles div').first().click();
   await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('UNWRAP'));
+  // Actual owner Firefox hit-stack: game mounted under #ct-wrap status-area
+  // rather than the map root or a standard dialog. No native title in board.
+  await wordPage.evaluate(()=>{
+   document.hasFocus=()=>true; document.querySelector('#native-modal').remove();
+   const native=document.createElement('div');native.id='ct-wrap';native.innerHTML='<div class="status-area-container"><div class="ctMiniGameWrapper___pSIiL"><div class="contentWrapper___VEN_6"><div class="gameBoardWrapper___umGpi"><div class="game-board___shdGH level-1___WJVF8" style="position:relative;width:300px;height:460px;background:#ddd;margin:0 auto"><ul class="lists-background___nRSOK" style="display:flex;position:absolute;top:30px;height:100px;width:100%;padding:0;list-style:none;margin:0"><li></li><li></li><li></li></ul><ul class="lists-draggable___dUlcD" style="display:flex;position:absolute;top:30px;height:100px;width:100%;padding:0;list-style:none;margin:0"><li role="button" style="flex:1;display:grid;place-items:center">V</li><li role="button" style="flex:1;display:grid;place-items:center">I</li><li role="button" style="flex:1;display:grid;place-items:center">Y</li></ul><div class="message___OEUgp" style="position:absolute;bottom:10px">Drag and drop letters to arrange them into a word.</div></div></div></div></div></div>';
+   document.body.append(native);words.tick();
+  });
+  assert.match(await suggestions.innerText(),/IVY/,'Verified native board, no title or map-root ancestry required');
+  const nativeTileBox=await wordPage.locator('ul[class^="lists-draggable___"]').boundingBox(),nativeSuggestionBox=await suggestions.boundingBox();
+  assert(nativeSuggestionBox.y>=nativeTileBox.y+nativeTileBox.height);
+  await wordPage.evaluate(()=>{const tiles=document.querySelectorAll('ul[class^="lists-draggable___"] li');['C','I','E'].forEach((c,i)=>tiles[i].innerText=c);});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('ICE'));
+  await wordPage.evaluate(()=>{document.querySelector('div[class^="message___"]').innerText='Time expired';});
+  await wordPage.waitForFunction(()=>!document.querySelector('[data-ct-word-suggestions]'));
+  await wordPage.evaluate(()=>{document.querySelector('div[class^="message___"]').innerText='Drag and drop letters to arrange them into a word.';});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('ICE'));
+  await wordPage.evaluate(()=>{document.querySelector('ul[class^="lists-draggable___"] li').style.visibility='hidden';});
+  await wordPage.waitForFunction(()=>!document.querySelector('[data-ct-word-suggestions]'));
+  await wordPage.evaluate(()=>{document.querySelector('ul[class^="lists-draggable___"] li').style.visibility='visible';});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('ICE'));
   await wordPage.evaluate(()=>{access=false;words.tick();});
   assert.equal(await suggestions.count(),0);
   assert.equal(await wordPage.evaluate(()=>metrics.requests.length),0);
