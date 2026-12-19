@@ -95,6 +95,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
    const weeklyRow=make('label',null,reports,'sx-field'),weekly=make('input',null,weeklyRow);weekly.type='checkbox';weekly.checked=timings.weeklyEnabled===true;weekly.indeterminate=!weeklySupported;weekly.disabled=!weeklySupported;make('span',' Weekly faction report',weeklyRow);
    const weeklyFields=make('div',null,reports,'fs-admin-fields'),weeklyHour=select(weeklyFields,'Weekly report hour (TCT)',Array.from({length:24},(_,i)=>[String(i),String(i).padStart(2,'0')]),String(timings.weeklyHour??9)),weeklyMinute=select(weeklyFields,'Weekly report minute',Array.from({length:12},(_,i)=>[String(i*5),String(i*5).padStart(2,'0')]),String(timings.weeklyMinute??0));
    weeklyHour.disabled=weeklyMinute.disabled=!weeklySupported;
+   fsMountDiscordEmbedPreview({reports,select,auth,current,activityInterval});
    const extendedControls={};
    make('h4','Additional alerts and reminders',alerts);
    for(const [key,label,flag] of [['inactivityEnabled','Inactivity escalation','inactivity'],['membershipEnabled','Faction membership changes','membership'],['defenceEnabled','Defensive activity','defence'],['capFollowupEnabled','Personal energy-cap follow-up (eligibility required)','capFollowup'],['finalStackingEnabled','Personal final stacking reminder (eligibility required)','finalStacking']]){
@@ -169,3 +170,72 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
   }
   await load();
  }
+
+// Render only server-projected text; no remote HTML, images, mentions or clickable payload links.
+function fsRenderDiscordPreviewCard(parent,result,make){
+ const p=result?.payload;
+ if(result?.delivery!=='not-sent'||!['example','cached'].includes(result.source)||!Array.isArray(p?.embeds)||p.embeds.length<1||p.embeds.length>10)throw Error('Embed preview unavailable on this CoreStaxx version.');
+ const label=result.source==='example'?'Example data — not faction statistics':'Cached evidence — not a delivery confirmation';
+ make('p',label,parent,'sx-caption');
+ const safe=(value,limit)=>typeof value==='string'?value.slice(0,limit):'';
+ const plain=value=>value.replace(/<t:(\d{1,12}):t>/g,(_,n)=>{
+  const at=Number(n)*1000;if(!Number.isFinite(at)||at>8.64e15)return 'Time unavailable';
+  return new Date(at).toISOString().slice(11,16);
+ });
+ const text=(container,value,limit)=>{
+  const lines=plain(safe(value,limit)).split('\n');
+  for(const line of lines){
+   const row=make('div',null,container);
+   for(const part of line.split(/(\*\*[^*]+\*\*)/g)){
+    if(part)make(part.startsWith('**')&&part.endsWith('**')?'strong':'span',part.startsWith('**')&&part.endsWith('**')?part.slice(2,-2):part,row);
+   }
+  }
+ };
+ if(safe(p.content,2000))text(make('div',null,parent,'sx-caption'),p.content,2000);
+ for(const e of p.embeds){
+  if(!e||typeof e!=='object')continue;
+  const card=make('section',null,parent,'fs-admin-block');
+  if(Number.isInteger(e.color)&&e.color>=0&&e.color<=0xffffff)card.style.borderLeft='4px solid #'+e.color.toString(16).padStart(6,'0');
+  if(safe(e.title,256))make('h4',safe(e.title,256),card);
+  if(safe(e.description,4096))text(make('div',null,card),e.description,4096);
+  const fields=Array.isArray(e.fields)?e.fields.slice(0,25):[];
+  let grid=null;
+  for(const f of fields){
+   if(!f||!safe(f.name,256))continue;
+   if(f.inline!==false&&!grid)grid=make('div',null,card,'sx-grid');
+   if(f.inline===false)grid=null;
+   const field=make('section',null,grid||card,'fs-admin-block');
+   make('strong',safe(f.name,256),field);text(field,f.value,1024);
+  }
+  if(safe(e.footer?.text,2048))make('p',safe(e.footer.text,2048),card,'sx-caption');
+ }
+}
+function fsMountDiscordEmbedPreview({reports,select,auth,current,activityInterval}){
+ const section=make('section',null,reports,'fs-admin-block');
+ make('h4','Embed preview',section);
+ make('p','Preview the actual Discord report layout without posting, changing settings or sending pings.',section,'sx-caption');
+ const kind=select(section,'Report',[['dashboard','Activity dashboard'],['daily','Daily briefing'],['weekly','Weekly report']],'dashboard');
+ const mode=select(section,'Preview data',[['sample','Example data'],['cached','Cached dashboard evidence']],'sample');
+ const notice=make('p','Choose a report and preview it.',section,'sx-caption');notice.setAttribute('role','status');
+ const output=make('div',null,section);
+ let loading=false,ticket=0;
+ function reset(){
+  ticket++;output.replaceChildren();notice.textContent='Settings changed. Select Preview embed to refresh.';
+  mode.disabled=kind.value!=='dashboard';if(mode.disabled)mode.value='sample';
+ }
+ kind.addEventListener('change',reset);mode.addEventListener('change',reset);activityInterval.addEventListener('change',reset);
+ const action=button('Preview embed',section,async()=>{
+  if(loading||!current()||!section.isConnected)return;
+  const selected=kind.value,source=mode.value,interval=activityInterval.value;
+  if(!['dashboard','daily','weekly'].includes(selected)||!['sample','cached'].includes(source)||source==='cached'&&selected!=='dashboard')return;
+  if(selected==='dashboard'&&!['60','120'].includes(interval)){notice.textContent='Dashboard interval unavailable. Refresh verified settings first.';return;}
+  const request=++ticket;loading=true;action.disabled=true;output.replaceChildren();notice.textContent='Preparing preview...';
+  try{
+   const result=await v3('admin?view=discord-preview&kind='+selected+'&mode='+source+'&interval='+(['60','120'].includes(interval)?interval:'120'),'GET',auth);
+   if(!current()||!section.isConnected||request!==ticket)return;
+   if(result?.kind!==selected||result?.source!==(source==='sample'?'example':'cached'))throw Error('Preview not supported by the connected CoreStaxx version.');
+   fsRenderDiscordPreviewCard(output,result,make);notice.textContent='Preview only — nothing sent.';
+  }catch(e){if(current()&&section.isConnected&&request===ticket){output.replaceChildren();notice.textContent=e.message||'Preview unavailable.';}}
+  finally{loading=false;action.disabled=false;}
+ });
+}
