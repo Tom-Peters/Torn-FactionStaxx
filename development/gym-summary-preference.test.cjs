@@ -16,7 +16,7 @@ function fixture(){
   fsReadTornUrl:()=>{throw Error('Unexpected provider request');},
   tornRead:()=>{calls.push('gym');return new Promise(resolve=>{release=resolve;signalStarted();});}
  };
- const api=vm.runInNewContext(source+'\n({bind:fsBindGymSummaryPreference,enabled:fsGymSummaryEnabled,paint:fsPaintGymTrains,refresh:fsRefreshGymReading,read:fsGymReadingFor,summary:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary})',env);
+ const api=vm.runInNewContext(source+'\n({bind:fsBindGymSummaryPreference,enabled:fsGymSummaryEnabled,paint:fsPaintGymTrains,refresh:fsRefreshGymReading,read:fsGymReadingFor,summary:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary,predict:fsGymPredict,cost:fsGymCost,catalog:fsGymCatalogRows,recommend:fsGymRecommendation,refreshStats:fsRefreshGymStats})',env);
  return {api,env,now,calls,classes,barTrainCell,gymStarted,release:()=>release({gym:{id:1}})};
 }
 test('unbound and unavailable preferences preserve existing display; only explicit false suppresses it',()=>{
@@ -78,4 +78,34 @@ test('shared gym notifications isolate failures and release subscriptions withou
  env.fsWarEnergy=()=>90;api.notify();assert.deepEqual(events,[10,9]);
  removeBad();removeFirst();removeFirst();api.notify();assert.deepEqual(events,[10,9]);
  assert.equal(api.summary(now).availableTrains,9);assert.deepEqual(f.calls,[]);
+});
+
+test('Torn v2 nested gym ratings and unlocked availability are preserved',()=>{
+ const f=fixture(),rows=f.api.catalog({gyms:[{id:12,name:'Frontline Fitness',energy_cost:25,modifiers:{strength:7.5,defense:0,speed:6,dexterity:0}}]});
+ const gym=f.api.cost({gym:{id:12,name:'Frontline Fitness',unlocked_gyms:[{id:12,available:true},{id:13,available:false}]}},rows);
+ assert.equal(gym.cost,25);assert.equal(gym.dots.strength,7.5);assert.equal(gym.dots.defense,0);assert.equal(gym.unlocked[1].available,false);
+});
+test('base estimates respect energy, happiness, eligibility and model bounds',()=>{
+ const {api}=fixture(),gain=api.predict(5000000,3475,7.5,25,4);
+ assert.ok(gain>0);assert.ok(api.predict(5000000,3475,6,25,4)<gain);assert.ok(api.predict(5000000,1000,7.5,25,4)<gain);
+ assert.equal(api.predict(5000000,3475,0,25,4),null);assert.equal(api.predict(60000000,3475,7.5,25,4),null);assert.equal(api.predict(5000000,3475,7.5,25,0),0);
+ const rows=[{stat:'strength',current:100,dots:7,predictedGain:50},{stat:'speed',current:100,dots:6,predictedGain:30}];
+ assert.equal(api.recommend(rows,null).stat,'strength');assert.equal(api.recommend(rows,{stat:'speed',target:200}).stat,'speed');
+});
+test('prediction summary uses verified personal stats, whole trains and known zero dots',()=>{
+ const f=fixture();f.env.verified.stats={at:f.now,strength:5000000,defense:4000000,speed:3000000,dexterity:2000000};
+ f.env.freshWarResources=()=>({happy:{current:3475,maximum:3475}});f.env.fsWarEnergy=()=>105;
+ f.env.sessionStorage.setItem('factionstaxx-active-gym-v1:123',JSON.stringify({owner:123,at:f.now,cost:25,name:'Frontline Fitness',dots:{strength:7.5,defense:0,speed:6,dexterity:0}}));
+ const data=f.api.summary(f.now);assert.equal(data.trainEnergy,100);assert.equal(data.unusedEnergy,5);assert.ok(data.stats[0].predictedGain>0);assert.equal(data.stats[1].predictedGain,null);assert.deepEqual(f.calls,[]);
+});
+test('battle stat requests are coalesced and bounded across repeated gym updates',async()=>{
+ const f=fixture(),cache=new Map();
+ Object.assign(f.env,{session:{expires:f.now+3600000},identityKeyProof:'verified-proof',
+  readSession:k=>cache.get(k),writeSession:(k,v)=>cache.set(k,v),
+  tornRead:async selection=>{f.calls.push(selection);return {battlestats:{strength:{value:100},defense:{value:200},speed:{value:300},dexterity:{value:400}}};}});
+ await Promise.all([f.api.refreshStats(f.now),f.api.refreshStats(f.now)]);await f.api.refreshStats(f.now+60000);
+ assert.equal(f.calls.filter(x=>x==='battlestats').length,1);
+ assert.equal(f.api.summary(f.now+60000).stats[0].current,100);
+ f.env.identity={id:456};assert.equal(f.api.summary(f.now+60000).stats[0].current,null);
+ f.env.verified.permissions=[];await f.api.refreshStats(f.now+1000000);assert.equal(f.calls.filter(x=>x==='battlestats').length,1);
 });

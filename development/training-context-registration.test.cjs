@@ -20,7 +20,7 @@ function fixture(){
  const env={Date,identity:{id:123},verified:{permissions:['personal','status_bar'],war:{phase:'training'}},
   statusBarAllowed:()=>admitted,fsWarEnergy:()=>energy,warWorkspaceActive:()=>false,
   fsChristmasDisplayMode:()=>'',fsOtherActiveEvent:()=>false,
-  sessionStorage:{getItem:k=>cache.get(k)??null},tornRead:()=>{throw Error('Unexpected API request');}};
+  localStorage:{getItem:()=>null},sessionStorage:{getItem:k=>cache.get(k)??null},tornRead:()=>{throw Error('Unexpected API request');}};
  const shared=vm.runInNewContext(source+'\n({read:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary,subscribers:()=>fsGymSummarySubscribers?.size??0,bind:fsBindGymSummaryPreference})',env);
  const registration=createTrainingContextRegistration({
   isAdmitted:()=>admitted&&env.verified.permissions.includes('personal')&&env.verified.permissions.includes('status_bar'),
