@@ -38,12 +38,30 @@ function fsChristmasDisplayMode(now=Date.now(),w=verified?.war){
 }
 // Live native UI is evidence for on-page personal tools, not a confirmed
 // faction calendar, competition window, or permission to share rewards.
+function fsChristmasNativeMapContext(){
+ if(location.pathname!=='/christmas_town.php'||document.hidden||!allowedFeature('seasonal')||warWorkspaceActive())return {reason:'Open Christmas Town with seasonal access.'};
+ const town=document.querySelector('#christmastownroot');
+ if(!town?.isConnected)return {reason:'Christmas Town root not recognised. Reload the game page.'};
+ const map=town.querySelector('.items-layer');
+ if(!map?.isConnected)return {reason:'Item layer not recognised. Open the map, then scan.'};
+ // Positioned item layers may legally have zero-size boxes; their rendered
+ // children are checked individually during a trusted scan, never here.
+ for(let el=map;el;el=el.parentElement){
+  const css=getComputedStyle(el);
+  if(css.display==='none'||css.visibility!=='visible'||Number(css.opacity)===0)return {reason:'Christmas Town map is hidden. Return to the map.'};
+ }
+ const visibleSurface=surface=>{if(!surface?.getClientRects().length)return false;const r=surface.getBoundingClientRect();return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<window.innerWidth&&r.top<window.innerHeight;};
+ if(![town.querySelector('#world'),town].some(visibleSurface))return {reason:'Christmas Town map is off screen. Return to the visible map.'};
+ return {town,map};
+}
 function fsChristmasNativeLivePage(){
- if(location.pathname!=='/christmas_town.php'||document.hidden||!document.hasFocus()||!allowedFeature('seasonal')||warWorkspaceActive())return false;
- const town=document.querySelector('#christmastownroot'),map=town?.querySelector('.items-layer');
- if(!map?.isConnected||!town.getClientRects().length||!map.getClientRects().length)return false;
- const r=map.getBoundingClientRect();
- return r.width>0&&r.height>0&&getComputedStyle(town).visibility==='visible'&&getComputedStyle(map).visibility==='visible';
+ return document.hasFocus()&&!!fsChristmasNativeMapContext().map;
+}
+// A trusted tap on the visible companion is direct interaction even if
+// Android WebView reports no document focus. Passive tools still require it.
+function fsChristmasManualMapAccess(event){
+ if(event?.isTrusted!==true||!fsChristmasOverlayChromeAllowed())return {reason:'Tap Scan on the visible Christmas Town page.'};
+ return fsChristmasNativeMapContext();
 }
 function fsChristmasPersonalToolsActive(){
  return fsChristmasOverlayCurrent()&&(fsChristmasDisplayMode()==='event'||fsChristmasNativeLivePage());

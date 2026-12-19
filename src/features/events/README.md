@@ -112,3 +112,21 @@ All existing execution positions, private key handling, request cadence, read-on
 - Browser tests use local simulated log responses and a native-map fixture.
   Live Torn log field compatibility and physical PDA acceptance remain pending.
   Rollback baseline: v0.8.19.
+
+## PDA live map and compact quick scan (v0.8.21)
+
+- PDA screenshot verified the overlay opens and personal pickup counts can be
+  imported (10 item finds and one key find in the observed example). The radar
+  was rejecting the active map. An item layer can be zero-sized while its
+  positioned children render; check the visible native surface and layer
+  hierarchy instead, then individually hit-test every candidate.
+- Only a trusted, explicit click on the active visible companion may invoke a
+  scan when Android WebView reports no document focus. Passive log refresh,
+  native game helpers and daily reward writes retain their existing gates.
+  No automatic scan, fog reveal, gameplay action or shared scoring change.
+- Add a compact one-tap Scan control. Default panel height is capped at 220 CSS
+  pixels (42% viewport on short screens), expandable for details.
+- Show pickup records before unrelated activity, explicitly identify missing
+  item IDs, and preserve saved entries with stage-specific refresh errors.
+  Exact live item field format and PDA radar compatibility still require
+  acceptance; no invented quantities or values. Rollback: v0.8.20.
