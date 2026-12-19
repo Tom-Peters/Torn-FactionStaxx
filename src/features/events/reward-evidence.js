@@ -196,3 +196,146 @@ function renderChristmasRewardEvidence(parent,fresh){
  draw();
 }
 // END CHRISTMAS REWARD EVIDENCE LEDGER
+
+// Owner-only live activity feed. Date scope is explicitly today's TCT logs,
+// independent of the officially confirmed scoring window. No game-state requests.
+function fsCtLiveActivitySummary(rows){
+ // Documented historical find IDs; every row must first pass the official
+ // Christmas Town category and unique-log-ID validation. Counts are finds,
+ // not quantities. https://www.torn.com/forums.php?p=threads&t=16254633&start=120
+ const result={items:0,keys:0,activities:0};
+ for(const r of rows){result.activities++;if(r.details.id===8930)result.items++;if(r.details.id===8931)result.keys++;}
+ return result;
+}
+// Explicit item IDs only, from recognised item-find log entries. A find is
+// not an item quantity; never substitute one unit for missing quantities.
+function fsCtLiveItemIds(raw){
+ if(raw?.details?.id!==8930)return [];
+ const d=raw.data,fields=[d?.item,d?.item_id,d?.items].filter(v=>v!==undefined&&v!==null);
+ if(!fields.length)return [];
+ const result=new Set();
+ for(const field of fields){
+  const values=Array.isArray(field)?field:[field];if(values.length>50)return [];
+  for(const value of values){
+   const candidate=typeof value==='object'&&value!==null?value.id:value;
+   const id=typeof candidate==='string'&&/^[1-9][0-9]{0,8}$/.test(candidate)?Number(candidate):candidate;
+   if(!Number.isSafeInteger(id)||id<=0||id>999999999)return [];
+   result.add(id);
+  }
+ }
+ return [...result].sort((a,b)=>a-b);
+}
+function fsCtLiveItemRefs(raw,rows){
+ const allowed=new Set(rows.filter(r=>r.details.id===8930).map(r=>r.id)),result=Object.create(null);
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return result;
+ for(const [key,ids] of Object.entries(raw)){
+  if(!allowed.has(key)||!Array.isArray(ids)||ids.length>50||!ids.every(n=>Number.isSafeInteger(n)&&n>0&&n<=999999999))continue;
+  result[key]=[...new Set(ids)].sort((a,b)=>a-b);
+ }
+ return result;
+}
+function fsCtLiveActivityWindow(now){
+ return {from:Math.floor(now/86400000)*86400,to:Math.floor(now/1000)};
+}
+let fsCtLiveFeed=null;
+function fsCtLiveFeedScope(){
+ return Number.isSafeInteger(verified?.id)?verified.id+':'+fsCtDay():null;
+}
+function fsCtLiveFeedState(){
+ const scope=fsCtLiveFeedScope();if(!scope)return null;
+ if(fsCtLiveFeed?.scope===scope&&fsCtLiveFeed.epoch===connectionEpoch)return fsCtLiveFeed;
+ const member=verified.id,key='factionstaxx-ct-live-v1:'+scope,preference='factionstaxx-ct-live-enabled-v1:'+member,window=fsCtLiveActivityWindow(Date.now());
+ let rows=[],enabled=false,at=0,partial=false,refs=Object.create(null);
+ try{
+  const saved=JSON.parse(localStorage.getItem(key)||'null');
+  if(saved&&Number.isSafeInteger(saved.at)&&saved.at<=Date.now()){
+   const restored=fsCtEvidenceMerge(saved.rows,[],window);if(restored){rows=restored;at=saved.at;partial=saved.partial===true;refs=fsCtLiveItemRefs(saved.refs,rows);}
+  }
+  enabled=localStorage.getItem(preference)==='1';
+ }catch{}
+ return fsCtLiveFeed={scope,epoch:connectionEpoch,member,key,preference,rows,enabled,at,last:0,pending:false,category:null,ownerKey:null,error:'',partial,refs,names:new Map(),catalogAttempt:0,generation:0};
+}
+function fsCtLiveFeedCanRead(state,interactive=false){
+ return !!state&&state===fsCtLiveFeed&&state.scope===fsCtLiveFeedScope()&&state.epoch===connectionEpoch&&state.member===identity?.id&&!!session?.token&&session.expires>Date.now()&&validApiKey(PDA_KEY)&&(interactive?fsChristmasOverlayChromeAllowed():fsChristmasPersonalToolsActive());
+}
+function fsCtLiveFeedSetEnabled(e,enabled){
+ const state=fsCtLiveFeedState();
+ if(e?.isTrusted!==true||!state||!fsChristmasOverlayChromeAllowed()||state.scope!==fsCtLiveFeedScope()||state.epoch!==connectionEpoch||enabled&&!fsCtLiveFeedCanRead(state,true))return;
+ try{localStorage.setItem(state.preference,enabled?'1':'0');}catch{state.error='Unable to save tracking preference';return;}
+ state.enabled=enabled;state.generation++;state.error='';
+ if(enabled)void fsCtLiveFeedRefresh(state,true);
+}
+async function fsCtLiveFeedRefresh(state,manual=false){
+ if(!fsCtLiveFeedCanRead(state,manual)||!state.enabled||state.pending||state.last&&Date.now()-state.last<(manual?15000:60000))return;
+ const apiKey=PDA_KEY,token=session.token,revision=featureCacheRevision,generation=state.generation,window=fsCtLiveActivityWindow(Date.now());
+ const live=()=>fsCtLiveFeedCanRead(state,manual)&&state.enabled&&state.generation===generation&&PDA_KEY===apiKey&&session?.token===token&&featureCacheRevision===revision;
+ state.pending=true;state.last=Date.now();state.error='';
+ try{
+  if(state.ownerKey!==apiKey){
+   const owner=await fsReadTornUrl('https://api.torn.com/v2/user/basic',apiKey,true,null,live);
+   if(!live())return;if(owner?.profile?.id!==state.member)throw Error('owner');
+   state.ownerKey=apiKey;state.category=null;
+  }
+  if(!state.category){
+   const category=fsCtEvidenceCategory(await fsReadTornUrl('https://api.torn.com/v2/torn/logcategories',apiKey,false,null,live));
+   if(!live())return;if(!category)throw Error('category');state.category=category;
+  }
+  const url=fsCtEvidenceUrl(state.category,window);
+  if(!url)throw Error('window');
+  const body=await fsReadTornUrl(url,apiKey,true,null,live);
+  if(!live())return;
+  // Merge only validated IDs/timestamps/titles, never raw payloads, annotations,
+  // inventory counts, or private data outside this Christmas log category.
+  const current=fsCtLiveActivityWindow(Date.now());
+  let stored=[],savedRefs=null;try{const saved=JSON.parse(localStorage.getItem(state.key)||'null');stored=saved?.rows??[];savedRefs=saved?.refs;}catch{}
+  const previous=fsCtEvidenceMerge(state.rows,[],current),other=fsCtEvidenceMerge(stored,[],current);
+  if(!previous||!other)throw Error('saved');
+  const combined=new Map(previous.map(r=>[r.id,r]));
+  for(const row of other){const old=combined.get(row.id);if(old&&JSON.stringify(old)!==JSON.stringify(row))throw Error('conflict');combined.set(row.id,row);}
+  const next=fsCtEvidenceMerge([...combined.values()],body?.log,current);
+  if(!next)throw Error('logs');
+  const at=Date.now(),partial=body.log.length===100,refs=fsCtLiveItemRefs({...state.refs,...fsCtLiveItemRefs(savedRefs,next)},next);
+  for(const raw of body.log){
+   const ids=fsCtLiveItemIds(raw);if(ids.length)refs[raw.id]=ids;
+  }
+  localStorage.setItem(state.key,JSON.stringify({at,rows:next,partial,refs}));
+  state.rows=next;state.at=at;state.partial=partial;state.refs=refs;
+  if(Object.keys(refs).length&&(!state.catalogAttempt||Date.now()-state.catalogAttempt>=3600000)){
+   state.catalogAttempt=Date.now();
+   try{
+    const catalog=fsChristmasMarketCatalog(await fsReadTornUrl('https://api.torn.com/torn/?selections=items',apiKey,false,null,live));
+    if(live())state.names=new Map(catalog.map(item=>[item.id,item.name]));
+   }catch{/* Activity remains recorded even when names are unavailable. */}
+  }
+ }catch{if(live())state.error='Activity unavailable - check key permissions or retry';}
+ finally{state.pending=false;if(fsCtLiveFeedCanRead(state,true))fsChristmasPaintOverlayStatus();}
+}
+function fsCtLiveFeedTick(){
+ const state=fsCtLiveFeedState();if(state?.enabled)void fsCtLiveFeedRefresh(state);
+}
+function renderChristmasLiveFeed(parent){
+ const card=make('div',null,parent,'sx-card');card.dataset.ctLiveFeed='1';card.style.cssText='padding:6px;display:grid;gap:4px;min-width:0';
+ const heading=make('strong','Today\'s Torn activity',card);heading.dataset.ctLiveFeedHeading='1';
+ const status=make('small','',card,'sx-caption');status.dataset.ctLiveFeedStatus='1';status.setAttribute('role','status');
+ const controls=make('div',null,card);controls.style.cssText='display:flex;gap:4px;flex-wrap:wrap';
+ const activate=button('Start loot tracking',controls,e=>{const s=fsCtLiveFeedState();if(s)fsCtLiveFeedSetEnabled(e,!s.enabled);fsChristmasPaintOverlayStatus();});activate.dataset.ctLiveFeedActivate='1';
+ const reload=button('Refresh',controls,e=>{const s=fsCtLiveFeedState();if(e?.isTrusted===true&&s)void fsCtLiveFeedRefresh(s,true);fsChristmasPaintOverlayStatus();});reload.dataset.ctLiveFeedReload='1';
+ const list=make('div',null,card);list.dataset.ctLiveFeedList='1';
+}
+function fsCtLiveFeedPaint(card){
+ if(!card)return;
+ const state=fsCtLiveFeedState();if(!state)return;
+ const summary=fsCtLiveActivitySummary(state.rows),allowed=fsCtLiveFeedCanRead(state,true),automatic=fsCtLiveFeedCanRead(state);
+ const heading=card.querySelector('[data-ct-live-feed-heading]'),status=card.querySelector('[data-ct-live-feed-status]'),activate=card.querySelector('[data-ct-live-feed-activate]'),reload=card.querySelector('[data-ct-live-feed-reload]'),list=card.querySelector('[data-ct-live-feed-list]');
+ const headingText=state.at?summary.items+' item finds \u00b7 '+summary.keys+' key finds \u00b7 '+summary.activities+' activities':'Today\'s Torn activity';
+ if(heading.textContent!==headingText)heading.textContent=headingText;
+ const statusText=state.pending?'Reading Torn logs...':state.error||(!allowed?'Open the live map with an authorised Torn key.':!state.enabled?'Start tracking to import your existing pickups. Only your device; refreshes while this page is focused.':state.at?'Updated '+new Date(state.at).toISOString().slice(11,16)+' TCT'+(!automatic?' \u00b7 automatic refresh paused; use Refresh':'')+(state.partial?' \u00b7 latest logs; may be incomplete':'')+' \u00b7 activity counts, item quantities not yet verified.':'Waiting for Torn logs...');
+ if(status.textContent!==statusText)status.textContent=statusText;
+ const activation=state.enabled?'Pause tracking':'Start loot tracking';if(activate.textContent!==activation)activate.textContent=activation;activate.disabled=!state.enabled&&!allowed;
+ reload.disabled=!allowed||!state.enabled||state.pending||!!state.last&&Date.now()-state.last<15000;
+ const signature=state.scope+':'+state.at+':'+state.rows.length+':'+state.names.size;
+ if(list.dataset.ctLiveFeedSignature!==signature){
+  list.dataset.ctLiveFeedSignature=signature;list.replaceChildren();
+  for(const row of state.rows.slice(0,5)){const line=make('div',new Date(row.timestamp*1000).toISOString().slice(11,16)+' \u00b7 '+row.details.title+(state.refs[row.id]?.length?' - '+state.refs[row.id].map(id=>state.names.get(id)||'Item #'+id).join(', '):''),list,'sx-caption');line.style.overflowWrap='anywhere';}
+ }
+}

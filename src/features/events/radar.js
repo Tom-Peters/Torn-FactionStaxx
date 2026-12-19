@@ -150,7 +150,7 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  scan.addEventListener('click',e=>{
   if(!e.isTrusted)return;
   clear('No scan yet.');
-  if(!fsChristmasRadarAllowed(fresh(),fsChristmasDisplayMode()==='event',e.isTrusted)||!current()){output.textContent='Radar available only during the confirmed event on the active page.';return;}
+  if(!fsChristmasRadarAllowed(fresh(),fsChristmasPersonalToolsActive(),e.isTrusted)||!current()){output.textContent='Radar available only on the active Christmas Town map.';return;}
   prefs=readPrefs();paintSettings();
   if(!Object.values(prefs.groups).some(Boolean)){output.textContent='All radar categories are disabled. Enable a filter before scanning.';return;}
   const town=document.querySelector('#christmastownroot'),map=town?.querySelector('.items-layer');

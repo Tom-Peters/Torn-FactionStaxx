@@ -16,7 +16,7 @@ test('unknown inventory is not a missing key',()=>{
 test('overlay is restricted to foreground Christmas Town and verified seasonal access',()=>{
  assert.equal(f.fsChristmasOverlayAllowed('/christmas_town.php',true,true,true,false),true);
  for(const args of [['/christmas_town.php',false,true,true,false],['/christmas_town.php',true,false,true,false],['/christmas_town.php',true,true,false,false],['/christmas_town.php',true,true,true,true],['/index.php',true,true,true,false]])assert.equal(f.fsChristmasOverlayAllowed(...args),false);
- assert.ok(src.includes("window.addEventListener('blur',closeChristmasManualOverlay)"));assert.doesNotThrow(()=>new Function(src));
+ assert.ok(src.includes("window.addEventListener('blur',fsChristmasSuspendOverlay)"));assert.doesNotThrow(()=>new Function(src));
 });
 
 test('manual scratchpad restores clues and drafts for the same member and event year',()=>{

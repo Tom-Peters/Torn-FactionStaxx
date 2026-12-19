@@ -11,13 +11,26 @@ function region(begin,end){
 }
 const overlay=region('// BEGIN SEASONAL SOURCE MANUAL OVERLAY\n','\n// END SEASONAL SOURCE MANUAL OVERLAY');
 const radar=region('// BEGIN SEASONAL SOURCE RADAR\n','\n// END SEASONAL SOURCE RADAR');
+const liveContext='// Live native UI is evidence for on-page personal tools'+region('// Live native UI is evidence for on-page personal tools','function fsChristmasStatusProgress');
+const liveEvidence=region('// BEGIN CHRISTMAS REWARD EVIDENCE LEDGER','function renderChristmasRewardEvidence')+'// Owner-only live activity feed.'+region('// Owner-only live activity feed.','// END SEASONAL SOURCE REWARD EVIDENCE');
+const itemCatalog='function fsChristmasMarketCatalog(raw){'+region('function fsChristmasMarketCatalog(raw){','function fsChristmasLootEstimate');
 const model=region('// BEGIN CHRISTMAS SESSION ANALYTICS','// END CHRISTMAS SESSION ANALYTICS')+region('// BEGIN CHRISTMAS PERSONAL GOALS','// END CHRISTMAS PERSONAL GOALS');
 const style={textContent:''};
 new Function('fsUiTypography',fs.readFileSync(path.join(__dirname,'../src/ui/legacy-styles/christmas-command-centre.js'),'utf8'))(style);
 const setup=`
 const root=document.querySelector('#factionstaxx-root'),panel={hidden:true};let verified={id:123},access=true,mode='event',year=2026,context=null;
-const metrics={radar:0,tools:0,clears:0,share:0,opened:[],contexts:[]};
-Date.now=()=>Date.UTC(2026,11,22,12);
+const metrics={radar:0,tools:0,clears:0,share:0,opened:[],contexts:[],requests:[]};
+let clock=Date.UTC(2026,11,22,12);Date.now=()=>clock;
+let identity={id:123},connectionEpoch=1,featureCacheRevision=1,session={token:'fixture',expires:clock+86400000},PDA_KEY='fixture-key';
+const validApiKey=()=>true;
+const sampleLog={id:'item1',timestamp:clock/1000-5,details:{id:8930,title:'Christmas town item find',category:'Christmas town'},data:{item:206}};
+const fsReadTornUrl=async(url,key,fresh,observer,live)=>{if(!live())throw Error('stale');metrics.requests.push(url);
+ if(url.endsWith('/user/basic'))return {profile:{id:identity.id}};
+ if(url.endsWith('/torn/logcategories'))return {logcategories:[{id:210,title:'Christmas town'}]};
+ if(url.includes('/user/log?'))return {log:[sampleLog,{id:'key1',timestamp:clock/1000-8,details:{id:8931,title:'Christmas town key find',category:'Christmas town'}}]};
+ if(url.includes('selections=items'))return {items:{206:{name:'Fixture item',market_value:10}}};
+ throw Error('unexpected request');
+};
 const make=(tag,text,parent,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;if(parent)parent.append(n);return n};
 const button=(text,parent,fn,cls)=>{const b=make('button',text,parent,cls);b.type='button';b.onclick=fn;return b};
 const fsTouchButton=(label,parent,action,classes)=>{const b=button(label,parent,action,classes);b.style.minHeight='44px';return b};
@@ -39,11 +52,18 @@ const renderChristmasManualAssistant=(parent,fresh,opts)=>{metrics.tools++;make(
 module.exports=async function check(browser){
  for(const [width,height] of [[320,700],[390,844],[844,390],[1280,900]]){
   const page=await browser.newPage({viewport:{width,height}});try{
-   await page.route('https://www.torn.com/christmas_town.php',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div style="height:1500px"><button id="native">Native</button></div><div id="factionstaxx-root"></div>'}));
+   await page.route('https://www.torn.com/christmas_town.php',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="factionstaxx-status-host" style="height:48px"><div class="fs-top-main">Status</div></div><div style="height:1500px"><button id="native">Native</button></div><div id="factionstaxx-root"></div>'}));
    await page.goto('https://www.torn.com/christmas_town.php');
    await page.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}#factionstaxx-root{font:14px sans-serif;color:#fff;--sx-card:#19191f}#factionstaxx-root button{color:white;background:#273b32;border:1px solid #477e70;border-radius:6px;padding:4px;min-height:44px}'+style.textContent});
-   await page.addScriptTag({content:setup+model+'\n'+overlay+'\nsyncChristmasManualOverlay();'});
+   await page.addScriptTag({content:setup+model+'\n'+liveContext+'\n'+itemCatalog+'\n'+liveEvidence+'\n'+overlay+'\nsyncChristmasManualOverlay();'});
    const dock=page.locator('#fs-christmas-manual-overlay'),body=page.locator('#fs-ct-overlay-body'),nav=page.getByRole('group',{name:'Christmas overlay sections'});
+   await page.evaluate(()=>{document.hasFocus=()=>false;syncChristmasManualOverlay()});
+   await page.getByRole('button',{name:'Open Christmas Town overlay from header'}).click();
+   assert(await nav.isVisible(),'Presentation opens during transient PDA document focus loss');
+   assert.equal(await page.evaluate(()=>radarFresh()),false,'Unfocused chrome cannot inspect native map');
+   assert((await dock.boundingBox()).y>=48,'Header entry docks below status bar');
+   await page.getByRole('button',{name:'Close CT tools'}).click();
+   await page.evaluate(()=>{delete document.hasFocus;metrics.radar=0;metrics.tools=0;metrics.contexts=[];});
    await page.getByRole('button',{name:'CT tools | 0/8',exact:true}).click();
    assert(await nav.isVisible());assert.deepEqual(await page.evaluate(()=>[metrics.radar,metrics.tools,metrics.contexts[0]]),[1,0,[true,false]]);
    assert.equal(await page.evaluate(()=>radarFresh()),true);
@@ -91,8 +111,24 @@ module.exports=async function check(browser){
   await page.goto('https://www.torn.com/christmas_town.php');
   await page.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}#factionstaxx-root{font:14px sans-serif;color:#fff;--sx-card:#19191f;--sx-action:#284133}#factionstaxx-root button{color:white;background:#273b32;border:1px solid #477e70;border-radius:6px;padding:4px;min-height:44px}.sx-card{padding:4px}'+style.textContent});
   const realSetup=setup.split('\n').filter(line=>!line.startsWith('const renderChristmasVisibleRadar=')).join('\n');
-  await page.addScriptTag({content:realSetup+model+'\n'+radar+'\n'+overlay+'\nsyncChristmasManualOverlay();'});
-  await page.getByRole('button',{name:'CT tools | 0/8',exact:true}).click();
+  await page.addScriptTag({content:realSetup+model+'\n'+liveContext+'\n'+itemCatalog+'\n'+liveEvidence+'\n'+radar+'\n'+overlay+'\nsyncChristmasManualOverlay();'});
+  await page.evaluate(()=>{mode='preview';syncChristmasManualOverlay()});
+  assert(await page.getByRole('button',{name:'CT tools · Live',exact:true}).isVisible(),'Loaded live map works before official calendar confirmation');
+  await page.getByRole('button',{name:'Open live loot activity'}).click();
+  assert(await page.getByRole('button',{name:'Start loot tracking'}).isVisible());
+  await page.evaluate(()=>document.querySelector('[data-ct-live-feed-activate]').click());
+  assert.equal(await page.evaluate(()=>metrics.requests.length),0,'Synthetic tracking activation cannot read logs');
+  await page.getByRole('button',{name:'Start loot tracking'}).click();
+  await page.waitForFunction(()=>document.querySelector('[data-ct-live-feed-list]').textContent.includes('Fixture item'));
+  assert.match(await page.locator('[data-ct-live-feed-heading]').textContent(),/1 item finds.*1 key finds/);
+  await page.evaluate(async()=>{clock+=61000;await fsCtLiveFeedRefresh(fsCtLiveFeedState())});
+  assert.match(await page.locator('[data-ct-live-feed-heading]').textContent(),/1 item finds.*1 key finds/);
+  assert.equal(await page.evaluate(()=>metrics.requests.filter(u=>u.includes('/user/log?')).length),2,'Repeated API logs deduplicate');
+  await page.getByRole('button',{name:'Pause tracking'}).click();
+  await page.evaluate(async()=>{clock+=61000;await fsCtLiveFeedRefresh(fsCtLiveFeedState())});
+  assert.equal(await page.evaluate(()=>metrics.requests.filter(u=>u.includes('/user/log?')).length),2,'Pausing stops polling');
+  await page.getByRole('button',{name:'Close CT tools'}).click();
+  await page.getByRole('button',{name:'CT tools · Live',exact:true}).click();
   await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Scan visible loot').click());
   assert.equal(await page.locator('[data-fs-ct-radar-mark]').count(),0,'Synthetic scan is rejected');
   await page.getByRole('button',{name:'Scan visible loot'}).click();

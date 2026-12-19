@@ -38,6 +38,9 @@ function paintStatusBar(){
   setWarBarCell('objectives','Christmas rewards',p.done+'/8');
   barValues.objectives.style.color=p.complete?'#4ade80':'#fbbf24';barData.classList.remove('fs-no-objectives');
   barHint.textContent=(p.complete?'Daily rewards recorded | ':'Next: ')+p.next;
+ }else if(fsChristmasNativeLivePage()){
+  // Live local tools do not modify the faction plan or objective values.
+  barText.textContent='Christmas Town';barText.style.color=phaseColor('event');
  }else if(otherEvent){
   barHint.dataset.kind='event';barText.textContent='Seasonal';barText.style.color=phaseColor('event');
   barPlan.textContent=otherEvent.name+' | '+fsPersonalEventTiming(otherEvent,now);barPlan.style.color='#fbbf24';

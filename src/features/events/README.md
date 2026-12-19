@@ -89,3 +89,26 @@ All existing execution positions, private key handling, request cadence, read-on
 - Browser validation additionally exercises the actual radar renderer with
   synthetic visible and occluded map markers. This is not live-event
   selector or physical PDA validation. Rollback baseline: v0.8.18.
+
+## Live map and personal pickup feed (v0.8.20)
+
+- A rendered native Christmas map can enable the existing foreground manual
+  tools before the shared event calendar confirms dates. This does not change
+  faction plans, event scoring, sharing or the confirmed daily-reward gate.
+- The presentation shell opens on a visible PDA page even when WebView focus
+  briefly drops; automatic log reads, native map reads and reward writes keep the focus gate.
+  Explicit personal API refresh remains available on a visible PDA page.
+  A second accessible CT button in the status header opens the same panel
+  above the map, away from the native PDA bottom controls. Blur clears snapshots.
+- The compact dock shows a live activity shortcut and today's item/key find
+  counts. Opt in once to use the authorised personal Torn Christmas Town log
+  category; refresh on the focused page at most once per minute (manual refresh
+  no more often than 15 seconds). The existing shared API budget applies.
+- Records are local, account/day scoped and deduplicated by official log ID.
+  Item names display when explicit item IDs are provided in recognised find
+  records and the official item catalogue resolves them. Unknown quantities
+  remain unknown. Logs may lag; the latest 100-record page is not complete
+  historical coverage. No competition or manual journal totals are modified.
+- Browser tests use local simulated log responses and a native-map fixture.
+  Live Torn log field compatibility and physical PDA acceptance remain pending.
+  Rollback baseline: v0.8.19.

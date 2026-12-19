@@ -33,7 +33,7 @@ test('daily progress and loot journal link use existing workspace and no additio
 test('compact default can be explicitly expanded without retaining a stale scan or game snapshot',()=>{
  assert.match(ui,/let expanded=false/);
  assert.match(ui,/body.style.maxHeight='min\(50vh,360px\)'/);
- assert.match(ui,/if\(!fsChristmasOverlayCurrent\(\)\|\|body.hidden\)return/);
+ assert.match(ui,/if\(!fsChristmasOverlayChromeAllowed\(\)\|\|body.hidden\)return/);
  assert.match(ui,/fsChristmasRadarClear\?\.\(\);fsChristmasToolsClear\?\.\(\);expanded=!expanded/);
  assert.match(ui,/CSS.supports\('max-height',dynamic\)\?dynamic:fallback/);
  assert.match(ui,/size.setAttribute\('aria-pressed',String\(expanded\)\)/);
