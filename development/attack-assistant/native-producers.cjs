@@ -24,6 +24,20 @@ function createNativeProducerAdapters({current}={}){
   const m=admit(scope,at);
   return m&&['native-energy','torn-bars'].includes(source)&&Number.isSafeInteger(value?.current)&&value.current>=0?{...m,source,value:{current:value.current}}:null;
  }
+ // Own account only: stable v2 basic response, captured at an original
+ // cache-bypassing dispatch. Never use profile links, DOM or player name.
+ function ownLocation(scope,{at,body,original}={}){
+  const m=admit(scope,at,LIVE_PROVIDER_MS);
+  if(!m||scope.warId!==null)return null;
+  const unknown={...m,verified:false,source:'torn-own-basic',state:'unknown'};
+  const p=body?.profile,status=p?.status;
+  if(original!==true||body?.error||p?.id!==scope.actorId||!status||typeof status.state!=='string')return unknown;
+  const states={Okay:'ready',Hospital:'hospital',Traveling:'travelling',Abroad:'abroad',Jail:'jail',Federal:'unavailable',Fallen:'unavailable'};
+  const state=Object.hasOwn(states,status.state)?states[status.state]:'unknown';
+  // A ready status with a positive timeout is contradictory; no inference.
+  if(state==='ready'&&![null,0].includes(status.until))return unknown;
+  return state==='unknown'?unknown:{...m,source:'torn-own-basic',state};
+ }
  // fsLiveReads.chain.value.timeout is the original API timeout.
  // Never use fsChainSnapshot(now).remaining with an earlier timestamp.
  function apiChain(scope,{at,value}={}){
@@ -132,6 +146,40 @@ function createNativeProducerAdapters({current}={}){
   if(!Object.hasOwn(markers,state)||marker!==markers[state]||state==='idle'&&targetId!=null||state!=='idle'&&(!id(targetId)||targetId===actorId))return unknown;
   return {...m,pageToken,source,state,...(state==='idle'?{}:{targetId})};
  }
- return Object.freeze({capture,energy,apiChain,personalHistory,roster,reservations,advice,decision,combat});
+ return Object.freeze({capture,energy,ownLocation,apiChain,personalHistory,roster,reservations,advice,decision,combat});
 }
-module.exports={createNativeProducerAdapters};
+// Reuses the existing shell pulse and request governor; no timer or polling
+// loop of its own. The candidate stays dark until the host is admitted.
+function createOwnLocationSampler({current,capture,record,offer}={}){
+ if([current,capture,record,offer].some(f=>typeof f!=='function'))throw TypeError('Own location dependencies required');
+ let closed=false,busy=null,last=-Infinity,cooldown=0;
+ const same=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','warId','revision','mode'].every(k=>a[k]===b[k]);
+ const read=()=>{try{const s=closed?null:current();return s?.foreground===true&&s.enabled===true&&s.warId===null&&s.phase==='peace'&&Number.isSafeInteger(s.now)&&s.now>0&&Number.isSafeInteger(s.actorId)&&s.actorId>0?s:null;}catch{return null;}};
+ async function tick(){
+  const s=read();if(!s||busy||s.now<cooldown||s.now-last<12000)return false;
+  const ticket=capture();if(!ticket||!same(s,read()))return false;
+  const op={};busy=op;last=s.now;
+  const live=()=>busy===op&&same(s,read());
+  try{
+   const r=await offer('/v2/user/basic?timestamp='+Math.floor(s.now/1000),live);
+   const after=read();if(!live()||!after||after.now<s.now)return false;
+   if(r?.status!==200||r.original!==true||!Number.isSafeInteger(r.at)||r.at<s.now||r.at>after.now||after.now-r.at>=15000){
+    cooldown=after.now+Math.min(600000,Math.max(60000,Number(r?.retryAfterMs)||0));
+    return record('ownLocation',ticket,{at:after.now,original:false})===true;
+   }
+   // Optional timestamp may make a result older, never newer.
+   let at=r.at,body=r.body;
+   if(Object.hasOwn(body||{},'timestamp')){
+    const ts=body.timestamp,provider=Number.isSafeInteger(ts)&&ts>0?(ts<1e12?ts*1000:ts):0;
+    if(!provider||provider>after.now||after.now-provider>=15000)body=null;
+    else at=Math.min(at,provider);
+   }
+   return record('ownLocation',ticket,{at,body,original:true})===true;
+  }catch{
+   const after=read();if(!live()||!after)return false;
+   cooldown=after.now+60000;return record('ownLocation',ticket,{at:after.now,original:false})===true;
+  }finally{if(busy===op)busy=null;}
+ }
+ return Object.freeze({tick,close(){closed=true;busy=null;}});
+}
+module.exports={createNativeProducerAdapters,createOwnLocationSampler};

@@ -15,7 +15,7 @@ function projectRuntimeInput(input,helpers){
  const combat=projectCombatSources({...combatEvidence,scope:s,now,limits});
  // Explicit whitelist: raw FF, reservations, opponents and combat from
  // unrelated input fields cannot bypass their dedicated source projections.
- const out=projectNativeObservations({now,actorId,epoch,pageToken,identity,verified,session,scope,limits,skips,sources:{energy:sources.energy,chain:sources.chain,friendly:sources.friendly,history:sources.history,advice:sources.advice,decision:sources.decision,enemies:opponent.enemies,reservations:opponent.reservations,ff:opponent.ff,combat:combat.combat}},helpers);
+ const out=projectNativeObservations({now,actorId,epoch,pageToken,identity,verified,session,scope,limits,skips,sources:{ownLocation:sources.ownLocation,energy:sources.energy,chain:sources.chain,friendly:sources.friendly,history:sources.history,advice:sources.advice,decision:sources.decision,enemies:opponent.enemies,reservations:opponent.reservations,ff:opponent.ff,combat:combat.combat}},helpers);
  if(!out)return null;
  if(input.navigationOnly===true&&!out.combat)out.navigationOnly=true;
  if(combat.retaliation)out.retaliation=combat.retaliation;

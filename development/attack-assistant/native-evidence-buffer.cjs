@@ -19,7 +19,7 @@ function createNativeEvidenceBuffer({current}={}){
   const s=scope();if(!s)return null;
   const ticket=Object.freeze({});issued.set(ticket,{...s,sequence:++sequence});return ticket;
  }
- const methods={energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster',reservations:'reservations',advice:'advice',decision:'decision',combat:'combat'};
+ const methods={ownLocation:'ownLocation',energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster',reservations:'reservations',advice:'advice',decision:'decision',combat:'combat'};
  function record(kind,ticket,input){
   const s=scope(),original=issued.get(ticket);
   if(!s||!same(s,original)||!Object.hasOwn(methods,kind))return false;
@@ -72,7 +72,7 @@ function createNativeEvidenceInput({runtime,isAdmitted,readInput}={}){
   const raw=readInput(s);
   const evidence=buffer.snapshot(raw?.adviceReference,raw?.decisionReference);
   if(!raw||!same(s,current()))return null;
-  const {energy,chain,history,friendly,advice,decision,...other}=raw.sources||{};
+  const {ownLocation,energy,chain,history,friendly,advice,decision,...other}=raw.sources||{};
   const {roster,ff,policy,reservations,...remaining}=raw.opponentEvidence||{};
   const {roster:capturedRoster,friendly:capturedFriendly,reservations:capturedReservations,advice:capturedAdvice,decision:capturedDecision,combat:capturedCombat,...personal}=evidence;
   const {combat,...otherCombat}=raw.combatEvidence||{};

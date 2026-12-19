@@ -21,11 +21,17 @@ function projectNativeObservations(input,helpers){
  if(admitted(e,limits.energyMs)&&['native-energy','torn-bars'].includes(e.source)&&Number.isSafeInteger(e.value?.current)&&e.value.current>=0)out.energy={actorId,verified:true,at:e.at,value:e.value.current};
  const loc=sources.friendly;
  const own=admitted(loc,limits.locationMs)&&loc.warId===warId&&loc.rows instanceof Map?loc.rows.get(actorId):null;
- if(own&&fresh(own.observedAt,limits.locationMs)&&typeof helpers.place==='function'){
+ if(warActive&&own&&fresh(own.observedAt,limits.locationMs)&&typeof helpers.place==='function'){
   const p=helpers.place(own),at=Math.min(loc.at,own.observedAt,Number.isFinite(own.placeObservedAt)?own.placeObservedAt:own.observedAt);
   if(fresh(at,limits.locationMs)&&p?.country&&p.country!=='Unknown'&&['present','flight'].includes(p.phase)){
    out.location={actorId,verified:true,at,name:p.country,travelling:p.phase==='flight',availability:p.phase==='flight'?'travelling':own.status==='ready'?'ready':own.status==='hospital'?'hospital':'unknown'};
   }
+ }
+ // Separate owner-only source, strictly peacetime; never displace a
+ // ranked-war roster or infer a country from travelling/abroad/hospital.
+ const self=sources.ownLocation;
+ if(out.warActive===false&&verified.war?.mode==='peace'&&self?.source==='torn-own-basic'&&admitted(self,limits.locationMs)&&self.state==='ready'){
+  out.location={actorId,verified:true,at:self.at,name:'Torn',travelling:false,availability:'ready'};
  }
  const c=sources.chain;
  if(admitted(c,limits.chainMs)&&c.warId===warId&&['native','api'].includes(c.value?.source)&&Number.isSafeInteger(c.value.count)&&c.value.count>0&&c.value.cooldown===0&&Number.isFinite(c.value.remaining)&&c.value.remaining>0)out.chain={actorId,verified:true,at:c.at,value:{count:c.value.count,cooldown:0,remaining:c.value.remaining,source:c.value.source}};

@@ -848,11 +848,17 @@ function projectNativeObservations(input,helpers){
  if(admitted(e,limits.energyMs)&&['native-energy','torn-bars'].includes(e.source)&&Number.isSafeInteger(e.value?.current)&&e.value.current>=0)out.energy={actorId,verified:true,at:e.at,value:e.value.current};
  const loc=sources.friendly;
  const own=admitted(loc,limits.locationMs)&&loc.warId===warId&&loc.rows instanceof Map?loc.rows.get(actorId):null;
- if(own&&fresh(own.observedAt,limits.locationMs)&&typeof helpers.place==='function'){
+ if(warActive&&own&&fresh(own.observedAt,limits.locationMs)&&typeof helpers.place==='function'){
   const p=helpers.place(own),at=Math.min(loc.at,own.observedAt,Number.isFinite(own.placeObservedAt)?own.placeObservedAt:own.observedAt);
   if(fresh(at,limits.locationMs)&&p?.country&&p.country!=='Unknown'&&['present','flight'].includes(p.phase)){
    out.location={actorId,verified:true,at,name:p.country,travelling:p.phase==='flight',availability:p.phase==='flight'?'travelling':own.status==='ready'?'ready':own.status==='hospital'?'hospital':'unknown'};
   }
+ }
+ // Separate owner-only source, strictly peacetime; never displace a
+ // ranked-war roster or infer a country from travelling/abroad/hospital.
+ const self=sources.ownLocation;
+ if(out.warActive===false&&verified.war?.mode==='peace'&&self?.source==='torn-own-basic'&&admitted(self,limits.locationMs)&&self.state==='ready'){
+  out.location={actorId,verified:true,at:self.at,name:'Torn',travelling:false,availability:'ready'};
  }
  const c=sources.chain;
  if(admitted(c,limits.chainMs)&&c.warId===warId&&['native','api'].includes(c.value?.source)&&Number.isSafeInteger(c.value.count)&&c.value.count>0&&c.value.cooldown===0&&Number.isFinite(c.value.remaining)&&c.value.remaining>0)out.chain={actorId,verified:true,at:c.at,value:{count:c.value.count,cooldown:0,remaining:c.value.remaining,source:c.value.source}};
@@ -987,7 +993,7 @@ function projectRuntimeInput(input,helpers){
  const combat=projectCombatSources({...combatEvidence,scope:s,now,limits});
  // Explicit whitelist: raw FF, reservations, opponents and combat from
  // unrelated input fields cannot bypass their dedicated source projections.
- const out=projectNativeObservations({now,actorId,epoch,pageToken,identity,verified,session,scope,limits,skips,sources:{energy:sources.energy,chain:sources.chain,friendly:sources.friendly,history:sources.history,advice:sources.advice,decision:sources.decision,enemies:opponent.enemies,reservations:opponent.reservations,ff:opponent.ff,combat:combat.combat}},helpers);
+ const out=projectNativeObservations({now,actorId,epoch,pageToken,identity,verified,session,scope,limits,skips,sources:{ownLocation:sources.ownLocation,energy:sources.energy,chain:sources.chain,friendly:sources.friendly,history:sources.history,advice:sources.advice,decision:sources.decision,enemies:opponent.enemies,reservations:opponent.reservations,ff:opponent.ff,combat:combat.combat}},helpers);
  if(!out)return null;
  if(input.navigationOnly===true&&!out.combat)out.navigationOnly=true;
  if(combat.retaliation)out.retaliation=combat.retaliation;
@@ -1024,6 +1030,20 @@ function createNativeProducerAdapters({current}={}){
  function energy(scope,{at,source,value}={}){
   const m=admit(scope,at);
   return m&&['native-energy','torn-bars'].includes(source)&&Number.isSafeInteger(value?.current)&&value.current>=0?{...m,source,value:{current:value.current}}:null;
+ }
+ // Own account only: stable v2 basic response, captured at an original
+ // cache-bypassing dispatch. Never use profile links, DOM or player name.
+ function ownLocation(scope,{at,body,original}={}){
+  const m=admit(scope,at,LIVE_PROVIDER_MS);
+  if(!m||scope.warId!==null)return null;
+  const unknown={...m,verified:false,source:'torn-own-basic',state:'unknown'};
+  const p=body?.profile,status=p?.status;
+  if(original!==true||body?.error||p?.id!==scope.actorId||!status||typeof status.state!=='string')return unknown;
+  const states={Okay:'ready',Hospital:'hospital',Traveling:'travelling',Abroad:'abroad',Jail:'jail',Federal:'unavailable',Fallen:'unavailable'};
+  const state=Object.hasOwn(states,status.state)?states[status.state]:'unknown';
+  // A ready status with a positive timeout is contradictory; no inference.
+  if(state==='ready'&&![null,0].includes(status.until))return unknown;
+  return state==='unknown'?unknown:{...m,source:'torn-own-basic',state};
  }
  // fsLiveReads.chain.value.timeout is the original API timeout.
  // Never use fsChainSnapshot(now).remaining with an earlier timestamp.
@@ -1133,9 +1153,43 @@ function createNativeProducerAdapters({current}={}){
   if(!Object.hasOwn(markers,state)||marker!==markers[state]||state==='idle'&&targetId!=null||state!=='idle'&&(!id(targetId)||targetId===actorId))return unknown;
   return {...m,pageToken,source,state,...(state==='idle'?{}:{targetId})};
  }
- return Object.freeze({capture,energy,apiChain,personalHistory,roster,reservations,advice,decision,combat});
+ return Object.freeze({capture,energy,ownLocation,apiChain,personalHistory,roster,reservations,advice,decision,combat});
 }
-return {createNativeProducerAdapters};
+// Reuses the existing shell pulse and request governor; no timer or polling
+// loop of its own. The candidate stays dark until the host is admitted.
+function createOwnLocationSampler({current,capture,record,offer}={}){
+ if([current,capture,record,offer].some(f=>typeof f!=='function'))throw TypeError('Own location dependencies required');
+ let closed=false,busy=null,last=-Infinity,cooldown=0;
+ const same=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','warId','revision','mode'].every(k=>a[k]===b[k]);
+ const read=()=>{try{const s=closed?null:current();return s?.foreground===true&&s.enabled===true&&s.warId===null&&s.phase==='peace'&&Number.isSafeInteger(s.now)&&s.now>0&&Number.isSafeInteger(s.actorId)&&s.actorId>0?s:null;}catch{return null;}};
+ async function tick(){
+  const s=read();if(!s||busy||s.now<cooldown||s.now-last<12000)return false;
+  const ticket=capture();if(!ticket||!same(s,read()))return false;
+  const op={};busy=op;last=s.now;
+  const live=()=>busy===op&&same(s,read());
+  try{
+   const r=await offer('/v2/user/basic?timestamp='+Math.floor(s.now/1000),live);
+   const after=read();if(!live()||!after||after.now<s.now)return false;
+   if(r?.status!==200||r.original!==true||!Number.isSafeInteger(r.at)||r.at<s.now||r.at>after.now||after.now-r.at>=15000){
+    cooldown=after.now+Math.min(600000,Math.max(60000,Number(r?.retryAfterMs)||0));
+    return record('ownLocation',ticket,{at:after.now,original:false})===true;
+   }
+   // Optional timestamp may make a result older, never newer.
+   let at=r.at,body=r.body;
+   if(Object.hasOwn(body||{},'timestamp')){
+    const ts=body.timestamp,provider=Number.isSafeInteger(ts)&&ts>0?(ts<1e12?ts*1000:ts):0;
+    if(!provider||provider>after.now||after.now-provider>=15000)body=null;
+    else at=Math.min(at,provider);
+   }
+   return record('ownLocation',ticket,{at,body,original:true})===true;
+  }catch{
+   const after=read();if(!live()||!after)return false;
+   cooldown=after.now+60000;return record('ownLocation',ticket,{at:after.now,original:false})===true;
+  }finally{if(busy===op)busy=null;}
+ }
+ return Object.freeze({tick,close(){closed=true;busy=null;}});
+}
+return {createNativeProducerAdapters,createOwnLocationSampler};
  })();
  const part16=(()=>{
 'use strict';
@@ -1676,7 +1730,7 @@ function createNativeEvidenceBuffer({current}={}){
   const s=scope();if(!s)return null;
   const ticket=Object.freeze({});issued.set(ticket,{...s,sequence:++sequence});return ticket;
  }
- const methods={energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster',reservations:'reservations',advice:'advice',decision:'decision',combat:'combat'};
+ const methods={ownLocation:'ownLocation',energy:'energy',chain:'apiChain',history:'personalHistory',roster:'roster',friendly:'roster',reservations:'reservations',advice:'advice',decision:'decision',combat:'combat'};
  function record(kind,ticket,input){
   const s=scope(),original=issued.get(ticket);
   if(!s||!same(s,original)||!Object.hasOwn(methods,kind))return false;
@@ -1729,7 +1783,7 @@ function createNativeEvidenceInput({runtime,isAdmitted,readInput}={}){
   const raw=readInput(s);
   const evidence=buffer.snapshot(raw?.adviceReference,raw?.decisionReference);
   if(!raw||!same(s,current()))return null;
-  const {energy,chain,history,friendly,advice,decision,...other}=raw.sources||{};
+  const {ownLocation,energy,chain,history,friendly,advice,decision,...other}=raw.sources||{};
   const {roster,ff,policy,reservations,...remaining}=raw.opponentEvidence||{};
   const {roster:capturedRoster,friendly:capturedFriendly,reservations:capturedReservations,advice:capturedAdvice,decision:capturedDecision,combat:capturedCombat,...personal}=evidence;
   const {combat,...otherCombat}=raw.combatEvidence||{};
@@ -2952,7 +3006,7 @@ const {adaptExistingFS}=part18;
 const {measureProtectedBar}=part17;
 const {createAttackRuntimeServices}=part16;
 const {createAttackPreferencePolicy}=part4;
-const {createNativeProducerAdapters}=part15;
+const {createNativeProducerAdapters,createOwnLocationSampler}=part15;
 const {createNativeEvidenceInput}=part25;
 const {createAttackSettingsShell}=part29;
 const {createFFEvidenceBridge}=part26;
@@ -2965,7 +3019,7 @@ const {createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoun
 const {createNativeAttackActions}=part36;
 const {observeCombatPage,createCombatPageSampler}=part37;
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,offerOutsideRead,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,offerOutsideRead,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage,offerOwnLocation}={}){
  const preferencePolicy=createAttackPreferencePolicy();
  let outside=null,core=null,finder=null,nativeActionOwner=null;
  function outsideContext(requestedMode){
@@ -2974,7 +3028,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    if(!a||a.foreground!==true||isHostAvailable(a)!==true||!r?.preferenceRecord||r.actorId!==a.actorId||r.epoch!==a.epoch||r.pageToken!==a.pageToken)return null;
    const pref=preferencePolicy.runtime(preferencePolicy.record(r.preferenceRecord,a.actorId).values);
    const raw=evidence.read(a),native=raw?projectRuntimeInput(raw,helpers):null;
-   if(!native?.location||native.location.name!=='Torn'||native.location.travelling!==false)return null;
+   if(!native?.location||native.location.name!=='Torn'||native.location.travelling!==false||native.location.availability!=='ready')return null;
    // Outside targets are collected only for an explicitly selected outside mode,
    // or the chain-save queue during an allowed active war.
    const adapted=adaptExistingFS({...native,now:a.now,session:{authenticated:true,expires:raw.session.expires}},helpers),war=adapted.war,chain=adapted.chain;
@@ -2985,6 +3039,13 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   }catch{return null;}
  }
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
+ const ownLocation=typeof offerOwnLocation==='function'?createOwnLocationSampler({current:()=>{
+  const s=isAdmitted()===true?runtime.current():null,r=runtime.snapshot();
+  if(!s||s.foreground!==true||s.warId!==null||isHostAvailable(s)!==true||r?.actorId!==s.actorId||r.epoch!==s.epoch||r.pageToken!==s.pageToken||!r.preferenceRecord)return null;
+  const pref=preferencePolicy.runtime(preferencePolicy.record(r.preferenceRecord,s.actorId).values),raw=readInput(s),phase=raw?.verified?.war;
+  if(raw?.actorId!==s.actorId||raw.epoch!==s.epoch||raw.pageToken!==s.pageToken||raw.identity?.id!==s.actorId||raw.verified?.id!==s.actorId||raw.session?.id!==s.actorId||raw.session?.token!==s.auth||raw.session.expires<=s.now||raw.scope?.actorId!==s.actorId||raw.scope.at!==s.authorizationAt||raw.scope?.permitted!==true||raw.scope?.consent!==true||!raw.verified?.permissions?.includes('personal')||phase?.mode!=='peace'||!Number.isSafeInteger(phase.observed)||phase.observed<=0||phase.observed>s.now||!Number.isFinite(raw.limits?.orderMs)||s.now-phase.observed>=raw.limits.orderMs||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||s.authorizationAt>s.now||!Number.isFinite(raw.limits?.authorizationMs)||s.now-s.authorizationAt>=raw.limits.authorizationMs||!['chain','mug'].includes(pref.preferredMode))return null;
+  return {...s,revision:r.preferenceRecord.revision,mode:pref.preferredMode,phase:phase.mode,enabled:pref.enabled===true&&pref.showTopBar===true};
+ },capture:evidence.capture,record:evidence.record,offer:offerOwnLocation}):null;
  const combatPage=nativeCombatPage&&typeof nativeCombatPage.href==='function'&&typeof nativeCombatPage.readStyle==='function'?createCombatPageSampler({current:()=>isAdmitted()===true?runtime.current():null,capture:evidence.capture,record:evidence.record,readPage:actorId=>observeCombatPage({document,href:nativeCombatPage.href(),readStyle:nativeCombatPage.readStyle,actorId})}):null;
  if(useCoreOutside===true&&typeof offerOutsideRead==='function'&&typeof runtime.request==='function'){
   core=createCoreOutsideClient({readContext:outsideContext,request:runtime.request});
@@ -3038,7 +3099,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
  const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
- return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},readCombatPageStatus:()=>combatPage?.status()??null,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();core?.close();finder?.close();nativeActionOwner?.close();combatPage?.close();}});
+ return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&ownLocation&&await ownLocation.tick())entry.onNativeRefresh();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},readCombatPageStatus:()=>combatPage?.status()??null,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();core?.close();finder?.close();nativeActionOwner?.close();combatPage?.close();ownLocation?.close();}});
 }
 function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
 return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};
