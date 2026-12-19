@@ -102,3 +102,31 @@ function fsPaintGymTrains(now,phase){
  barTrainCell.title=gym?gym.name+' \u00b7 '+gym.cost+' E per train'+(count===null?' \u00b7 energy unavailable':' \u00b7 '+count+' available'):'Active gym not verified yet';
  barTrainCell.setAttribute('aria-label','Open gym; '+barTrainCell.title);
 }
+
+// Production contextual toolbar: native read-only module, not the remote
+// preference pilot. The central activation boundary owns mount and cleanup.
+let fsNativeGymToolbar=null,fsNativeGymRetiring=null;
+function fsNativeGymToolbarAllowed(){
+ return !document.hidden&&!barHost.hidden&&barEnabled()&&!barResuming&&location.pathname==='/gym.php'&&statusBarAllowed()&&
+  consentFor(identity.id)&&verified.permissions.includes('personal')&&fsGymSummaryEnabled()&&
+  !warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now())&&
+  ['training','peace'].includes(verified.war?.phase);
+}
+function fsSyncNativeGymToolbar(){
+ const eligible=fsNativeGymToolbarAllowed(),owner=fsNativeGymToolbar;
+ if(owner&&(!eligible||owner.id!==identity?.id||owner.auth!==session?.token||owner.epoch!==connectionEpoch)){
+  fsNativeGymToolbar=null;
+  // Invalidate immediately; hide the old read-only view while cleanup drains.
+  fsNotifySharedGymSummary();
+  fsNativeGymRetiring=Promise.resolve(owner.boundary.close()).then(result=>{if(result?.status==='CLOSED'){fsNativeGymRetiring=null;fsSyncNativeGymToolbar();}},()=>{});
+  return;
+ }
+ if(!eligible||owner||fsNativeGymRetiring)return;
+ try{
+  const entry={id:identity.id,auth:session.token,epoch:connectionEpoch,boundary:null};
+  const admitted=()=>fsNativeGymToolbar===entry&&fsNativeGymToolbarAllowed()&&identity?.id===entry.id&&session?.token===entry.auth&&connectionEpoch===entry.epoch;
+  const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsNativeGymToolbarAllowed,readSummary:fsReadSharedGymSummary,subscribeSummary:fsSubscribeSharedGymSummary});
+  entry.boundary=fsCreateBrowserActivationBoundary({platform,...registration,admitted});fsNativeGymToolbar=entry;
+  void entry.boundary.start().catch(()=>{}); // Navigation/permission changes retire any failed generation.
+ }catch{}
+}

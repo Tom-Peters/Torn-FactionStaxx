@@ -117,3 +117,11 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-strip>.fs-top-cell{min-height:30px!important;gap:4px;padding:2px 4px!important;flex-direction:row!important}
 #factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-combat-controls{padding-block:2px!important}
 `;
+
+// Same density while restoring the verified account; no blank plan or checking duplicate.
+fsUiTypography.textContent+=`
+#factionstaxx-status-host .fs-top-plan:empty{display:none!important}
+#factionstaxx-status-host[data-resuming=true][data-layout-phase^=normal]{height:auto!important;min-height:0!important;align-content:start}
+#factionstaxx-status-host[data-resuming=true] .fs-top-phase{white-space:normal!important}
+#factionstaxx-status-host[data-resuming=true] .fs-command-actions{opacity:.65}
+`;

@@ -55,7 +55,7 @@ test('actual Combat Settings shell checks exact server advertisement and indepen
  const body=read('src/features/settings/combat.js'),i=body.indexOf('var fsAttackCombatView=');assert.ok(i>=0);
  const auth='a'.repeat(64),state={identity:{id:123,member:true},verified:{id:123,permissions:['personal','status_bar','war']},session:{id:123,token:auth,expires:Date.now()+100000},connectionConsent:true,connectionEpoch:1};
  let transport=null,scope={isCurrent:()=>true};
- const ctx={panel:{hidden:false},identityBox:{hidden:false,dataset:{fsSettingsCategory:'combat'}},identityWarning:false,recognizing:false,validId:id=>Number.isSafeInteger(id)&&id>0,fsAttackReadAccountAuthority:()=>state,fsAttackTransportOwner:()=>transport};
+ const ctx={panel:{hidden:false},identityBox:{hidden:false,dataset:{fsSettingsCategory:'attack'}},identityWarning:false,recognizing:false,validId:id=>Number.isSafeInteger(id)&&id>0,fsAttackReadAccountAuthority:()=>state,fsAttackTransportOwner:()=>transport};
  const api=vm.runInNewContext(body.slice(i)+'\n({advertised:fsAttackAdvertisedSettings,admitted:fsAttackAdmittedSettings})',ctx);
  assert.equal(api.advertised(),null);
  const grant={version:1,enabled:true,audience:'developer',playerId:123,modules:['feature.attack-assistant']};
@@ -65,7 +65,7 @@ test('actual Combat Settings shell checks exact server advertisement and indepen
  const first=api.admitted();assert.equal(first.admissionEpoch,1);assert.equal(api.admitted().admissionEpoch,1);
  scope={isCurrent:()=>true};assert.equal(api.admitted().admissionEpoch,2);
  ctx.identityBox.dataset.fsSettingsCategory='account';assert.equal(api.advertised(),null);assert.equal(api.admitted(),null);
- ctx.identityBox.dataset.fsSettingsCategory='combat';state.verified.permissions.pop();assert.equal(api.advertised(),null);
+ ctx.identityBox.dataset.fsSettingsCategory='attack';state.verified.permissions.pop();assert.equal(api.advertised(),null);
 });
 
 test('verified preference response is handed off only while the original Settings scope remains current',async()=>{

@@ -1,10 +1,10 @@
 'use strict';
-// Candidate account/device consent boundary. Memory only; no storage, network,
+// Account/device consent boundary. Optional caller-owned exact-session choice restoration; no network,
 // timers, UI or automatic activation. The transport's independent server grant
 // is still required. Only a current, explicitly opened settings view may edit.
-function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=>{}}={}){
+function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=>{},readSaved=()=>null,saveChoices=()=>{}}={}){
  if([readAuthority,now,onInvalidate].some(f=>typeof f!=='function'))throw TypeError('Attack consent dependencies required');
- let owner=null,ticket=null,featureConsent=false,attackDeveloperOptIn=false,consentEpoch=0,closed=false,lastTime=null;
+ let restorePending=true,owner=null,ticket=null,featureConsent=false,attackDeveloperOptIn=false,consentEpoch=0,closed=false,lastTime=null;
  const required=['personal','status_bar','war'];
  const same=(a,b)=>!!a&&!!b&&['id','token','expires','connectionEpoch','permissions'].every(k=>a[k]===b[k]);
  function invalidate(){
@@ -31,7 +31,9 @@ function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=
    const current={id,token:t.token,expires:t.expires,connectionEpoch:s.connectionEpoch,permissions:JSON.stringify([...new Set(p)].sort())};
    if(owner&&!same(owner,current))clear();
    if(closed)return null;
-   owner=current;return {s,current};
+   owner=current;
+  if(restorePending){restorePending=false;try{const saved=readSaved(s,current);featureConsent=saved?.featureConsent===true;attackDeveloperOptIn=saved?.attackDeveloperOptIn===true;}catch{}}
+  return {s,current};
   }catch{clear();return null;}
  }
  function snapshot(){
@@ -45,10 +47,11 @@ function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=
  }
  function closeSettings(view){if(ticket===view)ticket=null;}
  function setChoice(view,choice,value){
-  if(!observe()||!ticket||ticket!==view||typeof value!=='boolean'||!['featureConsent','attackDeveloperOptIn'].includes(choice))return false;
+  const observed=observe();if(!observed||!ticket||ticket!==view||typeof value!=='boolean'||!['featureConsent','attackDeveloperOptIn'].includes(choice))return false;
   const previous=choice==='featureConsent'?featureConsent:attackDeveloperOptIn;
   if(previous===value)return true;
   if(choice==='featureConsent')featureConsent=value;else attackDeveloperOptIn=value;
+  try{saveChoices(observed.s,observed.current,{featureConsent,attackDeveloperOptIn});}catch{}
   return invalidate();
  }
  function readState(){

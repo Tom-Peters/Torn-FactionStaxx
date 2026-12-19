@@ -52,7 +52,7 @@ for(const [name,factory] of [['source',createReceiptSettingsShell],['generated',
 test('actual receipt settings scope requires current authenticated member but not pilot or combat permission',()=>{
  const body=read('src/features/settings/combat.js'),i=body.indexOf('var fsAttackReceiptView=');assert.ok(i>=0);
  const s={identity:{id:1,member:true},verified:{id:1,permissions:[]},session:{id:1,token:'a'.repeat(64),expires:Date.now()+60000},connectionEpoch:1,foreground:true,connectionConsent:false};
- const ctx={panel:{hidden:false},identityBox:{hidden:false,dataset:{fsSettingsCategory:'combat'}},identityWarning:false,recognizing:false,validId:v=>Number.isSafeInteger(v)&&v>0,fsAttackReadAccountAuthority:()=>s,fsAttackTransportOwner:()=>null};
+ const ctx={panel:{hidden:false},identityBox:{hidden:false,dataset:{fsSettingsCategory:'attack'}},identityWarning:false,recognizing:false,validId:v=>Number.isSafeInteger(v)&&v>0,fsAttackReadAccountAuthority:()=>s,fsAttackTransportOwner:()=>null};
  const api=vm.runInNewContext(body.slice(i)+'\n({privacy:fsAttackReceiptPrivacyScope,normal:fsAttackReceiptConsentScope})',ctx);
  assert.equal(api.privacy().actorId,1);assert.equal(api.normal(),null);
  s.identity.member=false;assert.equal(api.privacy(),null);s.identity.member=true;

@@ -46,7 +46,7 @@ async function connect(force=false){
   if(!sameAccess||previousToken!==session.token)clearPageCache(Boolean(previous));
   await fsCacheStorage.init();if(!live())return;
   if(!sameAccess||previousToken!==session.token)fsModulePilotTransportTransition();
-  verified=d;setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);fsRestoreNavSnapshot(d);updateBriefingNotice();
+  verified=d;if(typeof fsAttackReconcileSavedChoices==='function')fsAttackReconcileSavedChoices();setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);fsRestoreNavSnapshot(d);updateBriefingNotice();
   // Hydrate cached native war rows as soon as access is verified, not on the next periodic tick.
   fsWarDisplayState();fsQueueLiveTacticalRefresh();void fsPollNativeMember();
   if(!sameAccess||previousToken!==session.token||phaseChanged||(!fsUiRoute&&!activeFeature&&!warViewNodes)){clearProfile();renderFeatureAccess();syncProfile();}
@@ -67,6 +67,7 @@ async function connect(force=false){
  else{invalidateConnection();identityNote.textContent=(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.');}
 }}
  finally{connecting=false;drawIdentity();}
+ if(live()&&typeof fsAttackResumeNavigationAccess==='function')fsAttackResumeNavigationAccess();
 }
 async function disconnect(){
  fsModulePilotTransportTransition();

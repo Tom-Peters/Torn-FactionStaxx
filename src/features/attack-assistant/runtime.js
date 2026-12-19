@@ -2095,7 +2095,7 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
   try{
    make('h3','Attack Assistant access',root);
    const controls=make('div',null,root,'fs-ds-switch-group');
-   p.feature=makeSwitch(controls,{label:'Allow Attack Assistant data access',hint:'Optional, for this verified session only.',checked:s.featureConsent===true});
+   p.feature=makeSwitch(controls,{label:'Allow Attack Assistant data access',hint:'Optional, retained across navigation in this verified browser session only.',checked:s.featureConsent===true});
    p.developer=makeSwitch(controls,{label:'Use Attack Assistant',hint:'Enable manual recommendations for this account. Membership and permissions are verified.',checked:s.attackDeveloperOptIn===true});
    p.status=make('p','',root,'sx-caption');p.status.setAttribute('role','status');
    p.verify=make('button','Verify access',root,'sx-primary');p.verify.type='button';p.verifying=false;p.verifyFailed=false;

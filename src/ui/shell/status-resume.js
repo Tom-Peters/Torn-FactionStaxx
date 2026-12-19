@@ -22,7 +22,7 @@
   fsStatusLayout=x?.id===resume.id&&x.expires===old.expires&&x.warId===(resume.warId??null)&&x.mode===mode&&x.phase===phase&&Number.isFinite(x.at)&&x.at<=now&&now-x.at<1800000?x:null;
   // Reserve the prior height only for the same viewport and phase. A real
   // phase change, disconnect or different viewport must not inherit it.
-  if(fsStatusLayout&&Number.isFinite(x.height)&&x.height>0&&x.height<600&&Math.abs(x.viewport-innerWidth)<2)barHost.style.minHeight=Math.ceil(x.height)+'px';
+  if(['preparing','stacking','war'].includes(mode)&&fsStatusLayout&&Number.isFinite(x.height)&&x.height>0&&x.height<600&&Math.abs(x.viewport-innerWidth)<2)barHost.style.minHeight=Math.ceil(x.height)+'px';
  }
  function fsRememberStatusLayout(now){
   if(barResuming||barHost.hidden||!barHost.isConnected||!statusBarAllowed()||fsStatusLayoutQueued||now-fsStatusLayoutAt<1000)return;
@@ -31,7 +31,7 @@
    fsStatusLayoutQueued=false;
    if(barResuming||barHost.hidden||!barHost.isConnected||!statusBarAllowed())return;
    const w=verified?.war,mode=warMode(w),phase=w?.phase||'unknown',height=barHost.getBoundingClientRect().height;
-   const value={id:identity.id,expires:session.expires,warId:w?.warId??null,mode:['preparing','stacking','war'].includes(mode)?mode:'normal',phase,viewport:innerWidth,height:Math.ceil(height),objectives:!barValues.objectives.parentElement.hidden,trains:!barTrainCell.hidden,competition:!barCompCell.hidden,warCompetition:!fsWarCompetitionPosition.hidden,controls:!fsCombatControls.hidden,hint:!!barHint.textContent};
+   const value={id:identity.id,expires:session.expires,warId:w?.warId??null,mode:['preparing','stacking','war'].includes(mode)?mode:'normal',phase,viewport:innerWidth,height:Math.ceil(height),objectives:!barValues.objectives.parentElement.hidden,trains:!barTrainCell.hidden,competition:!barCompCell.hidden,warCompetition:!fsWarCompetitionPosition.hidden,controls:!fsCombatControls.hidden,commands:!fsAttackCommandFallback.hidden,hint:!!barHint.textContent};
    const serial=JSON.stringify(value);
    if(serial!==fsStatusLayoutSerial||!fsStatusLayout||now-fsStatusLayout.at>=60000){fsStatusLayoutSerial=serial;fsStatusLayout={...value,at:now};writeSession(fsStatusLayoutSlot,fsStatusLayout);}
   });
@@ -43,6 +43,7 @@
   const mode=fsStatusLayoutMode(resume,now),phase=resume.phase||'unknown',war=['preparing','stacking','war'].includes(mode),layout=fsStatusLayout;
   fsStatusLayoutPhase(mode,phase);
   const controls=layout?.controls!==false;
+  const display=fsReadLocalHeaderDisplay(resume.id).mode;barHost.dataset.headerDisplay=display;fsHeaderStyleSelect.value=display;barHost.dataset.currentGym=String(location.pathname==='/gym.php');
   if(mode==='war'){
    const cached=fsPaintNavResume(now);
    if(!cached){
@@ -60,11 +61,15 @@
    barTrainCell.hidden=true;barCompCell.hidden=true;barData.classList.remove('fs-no-objectives','fs-has-trains','fs-has-comp');
    barHint.textContent='Checking faction server';
   }else{
-   restoreNormalBar();barText.textContent=resume.phase&&phase!=='unknown'?phaseName(phase)+' (checking)':'Checking status';barText.style.color=phaseColor(phase);barPlan.textContent='Checking faction server';barPlan.style.color='#94a3b8';
+   restoreNormalBar();barText.textContent=resume.phase&&phase!=='unknown'?phaseName(phase)+' (checking)':'Checking status';barText.style.color=phaseColor(phase);barPlan.textContent='';barPlan.style.color='#94a3b8';
    const objectives=layout?layout.objectives:!['training','peace'].includes(phase),trains=layout?layout.trains:resume.personal===true&&['training','peace'].includes(phase),comp=layout?.competition===true;
    setWarBarCell('drug','Drug cooldown','\u2014');setWarBarCell('objectives','Objectives','\u2014',!objectives);setWarBarCell('reset','Daily reset','',true);
    barTrainCell.hidden=!trains;barValues.trains.textContent='\u2014';barCompCell.hidden=!comp;barValues.competition.textContent='\u2014';barData.classList.toggle('fs-no-objectives',!objectives);barData.classList.toggle('fs-has-trains',trains);barData.classList.toggle('fs-has-comp',comp);
-   barHint.textContent=layout?.hint===false?'':'Checking faction server';
+   barHint.textContent='';barHint.dataset.kind='routine';
+   barValues.drug.parentElement.hidden=resume.personal!==true;barValues.drug.parentElement.querySelector('.fs-top-label').textContent='Drug';
+   fsPersonalEnergyCell.hidden=resume.personal!==true;fsPersonalEnergyValue.textContent='\u2014';fsPersonalEnergyValue.dataset.tone='unknown';
+   fsChainCell.hidden=true;barHost.dataset.chainState='unknown';
+   if(typeof fsAttackCommandFallback!=='undefined')fsAttackCommandFallback.hidden=layout?.commands!==true;
   }
   fsWarCompetitionPosition.hidden=!(war&&layout?.warCompetition);if(!fsWarCompetitionPosition.hidden)fsWarCompetitionPosition.textContent='Comp \u00b7 --';
   fsCombatControls.hidden=!controls;fsNativeToggle.hidden=fsTravelJump.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;fsFFToggle.hidden=true;

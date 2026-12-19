@@ -29,7 +29,9 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
    setText(gym,validCost?name+' - '+cost+' E per train':'Active gym not verified yet');
    setText(trains,validCount?count+' available '+(count===1?'train':'trains'):'Available trains not yet verified');
   });
-  scope.own(()=>root.remove());host.append(root);
+  scope.own(()=>root.remove());
+  const header=host.querySelector?.(':scope > #factionstaxx-status-host');
+  if(header?.parentElement===host&&typeof header.after==='function')header.after(root);else host.append(root);
   let unsubscribe=null;scope.own(()=>{if(unsubscribe)unsubscribe();});
   unsubscribe=subscribeSummary(paint);
   if(typeof unsubscribe!=='function'){unsubscribe=null;throw Error('Gym summary subscription unavailable');}
