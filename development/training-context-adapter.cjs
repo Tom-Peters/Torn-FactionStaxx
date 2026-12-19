@@ -17,10 +17,13 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
   const detail=doc.createElement('p'),stats=doc.createElement('div'),note=doc.createElement('p'),advice=doc.createElement('p'),timing=doc.createElement('p'),gyms=doc.createElement('p');
   detail.setAttribute('data-fs-part','plan');stats.setAttribute('data-fs-part','stats');note.setAttribute('data-fs-part','note');
   const tiles=['strength','defense','speed','dexterity'].map(stat=>{const tile=doc.createElement('div'),label=doc.createElement('span'),value=doc.createElement('strong'),sub=doc.createElement('small');tile.setAttribute('data-stat',stat);tile.append(label,value,sub);stats.append(tile);return [stat,tile,label,value,sub];});
-  advice.setAttribute('data-fs-part','plan');timing.setAttribute('data-fs-part','note');gyms.setAttribute('data-fs-part','note');const forecasts=doc.createElement('p'),requirements=doc.createElement('p');forecasts.setAttribute('data-fs-part','note');requirements.setAttribute('data-fs-part','note');root.append(heading,gym,trains,detail,advice,stats,timing,gyms,forecasts,requirements,note);
+  advice.setAttribute('data-fs-part','plan');timing.setAttribute('data-fs-part','note');gyms.setAttribute('data-fs-part','note');const forecasts=doc.createElement('p'),requirements=doc.createElement('p');forecasts.setAttribute('data-fs-part','note');requirements.setAttribute('data-fs-part','note');const feedback=doc.createElement('p'),details=doc.createElement('details'),summary=doc.createElement('summary');
+  feedback.setAttribute('data-fs-part','feedback');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');feedback.hidden=true;
+  details.setAttribute('data-fs-part','details');summary.textContent='Timing, gyms and calculations';details.append(summary,advice,timing,gyms,forecasts,requirements,note);
+  root.append(heading,gym,trains,detail,stats,feedback,details);
   const paint=scope.guard(()=>{
    // Recheck authority on every shared-data notification, not only navigation.
-   if(!allowed()){root.hidden=true;setText(gym,'');setText(trains,'');setText(detail,'');setText(note,'');setText(advice,'');setText(timing,'');setText(gyms,'');setText(forecasts,'');setText(requirements,'');for(const [,,label,value,sub] of tiles){setText(label,'');setText(value,'');setText(sub,'');}return;}
+   if(!allowed()){root.hidden=true;feedback.hidden=true;setText(feedback,'');setText(gym,'');setText(trains,'');setText(detail,'');setText(note,'');setText(advice,'');setText(timing,'');setText(gyms,'');setText(forecasts,'');setText(requirements,'');for(const [,,label,value,sub] of tiles){setText(label,'');setText(value,'');setText(sub,'');}return;}
    let data;try{data=readSummary();}catch{data=null;}
    const cost=data?.energyCost,count=data?.availableTrains;
    const validCost=Number.isSafeInteger(cost)&&cost>0;
@@ -44,9 +47,15 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
     tile.setAttribute('data-recommended',String(data?.recommendation?.stat===stat));
     setText(label,name+(data?.recommendation?.stat===stat?' \u00b7 Recommended':''));
     setText(value,!known?'Checking':dots===0?'Not trainable':model?'~+'+predicted.toLocaleString('en-GB'):estimated?'~+'+Math.round(gain).toLocaleString('en-GB'):'Awaiting data');
-    setText(sub,!known?'Gym ratings pending':dots===0?'Choose another stat or gym':model?data.trainEnergy+' E \u00b7 '+(Number.isFinite(row.predictedRate)?row.predictedRate.toFixed(2)+' / E':'0 E')+(data.perksVerified?'':' (base)'):estimated?rate.toFixed(2)+' / E (historical)':dots+' dots');
+    setText(sub,!known?'Gym ratings pending':dots===0?'':model?(Number.isFinite(row.predictedRate)?row.predictedRate.toFixed(2)+' / E':'')+(row.learnedFactor!==1&&Number.isFinite(row.learnedFactor)?' (adjusted)':data.perksVerified?'':' (base)'):estimated?rate.toFixed(2)+' / E (historical)':dots+' dots');
 
    }
+   const result=data?.feedback;
+   feedback.hidden=!(Number.isFinite(result?.actual)&&Number.isFinite(result?.predicted)&&result.predicted>0);
+   if(!feedback.hidden){
+    const pct=(result.actual/result.predicted-1)*100,fmt=n=>n.toLocaleString('en-GB',{maximumFractionDigits:2});
+    setText(feedback,'Last train: +'+fmt(result.actual)+' '+result.stat+' vs ~'+fmt(result.predicted)+' predicted ('+(pct>=0?'+':'')+pct.toFixed(1)+'%). '+(result.learned?'Prediction updated.':'Not used to adjust.'));
+   }else setText(feedback,'');
    const rec=data?.recommendation,goal=data?.goal;
    advice.hidden=!rec&&!goal;
    setText(advice,rec?.stat?'Train '+rec.stat+' \u00b7 '+rec.reason:rec?.reason|| (goal?'Goal: '+goal.stat+' '+goal.target.toLocaleString('en-GB'):''));

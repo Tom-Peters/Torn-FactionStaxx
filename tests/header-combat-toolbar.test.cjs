@@ -37,3 +37,12 @@ test('combat telemetry does not create a new network request and resume locks re
  assert.match(read('status-resume'),/fsCommandHost.inert=on/);
  assert.match(read('status-structure'),/if\(key==='drug'\)\{if\(statusBarAllowed\(\)&&!barResuming&&verified.permissions.includes\('personal'\)\)/);
 });
+
+test('sticky minimal is temporary and never hides war, stacking or seasonal information',()=>{
+ const display=new Function(helpers+'\nreturn fsStickyHeaderDisplay')();
+ assert.equal(display('full',false,'normal:peace'),'full');
+ assert.equal(display('full',true,'normal:peace'),'minimal');
+ assert.equal(display('compact',true,'normal:event'),'compact');
+ assert.equal(display('full',true,'war'),'full');
+ assert.equal(display('compact',true,'stacking'),'compact');
+});

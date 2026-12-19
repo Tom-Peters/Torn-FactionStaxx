@@ -154,3 +154,18 @@ fsUiTypography.textContent+=`
 [data-fs-module="training.gym-context"] [data-stat]>small{font-size:10px;line-height:1.3;color:#b5b2c3}
 [data-fs-module="training.gym-context"] [data-stat][data-state=unavailable]>strong,[data-fs-module="training.gym-context"] [data-stat][data-state=unknown]>strong{font-size:13px;color:#a2a0af}
 `;
+
+fsUiTypography.textContent+=`
+/* Mobile edge-to-edge, without resizing native Torn content. */
+@media(max-width:767px){
+ #factionstaxx-status-host,[data-fs-module="training.gym-context"]{width:calc(100vw - 8px)!important;max-width:none!important;margin-inline:calc((100% - 100vw + 8px)/2)!important;box-sizing:border-box}
+}
+[data-fs-module="training.gym-context"]>[data-fs-part=heading]{font-size:13px!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=metric]{flex:1 1 42%;border:0!important;background:transparent!important;padding:1px 0!important;font-size:12px!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=details]{flex:0 0 100%;min-width:0;font-size:11px;color:#a2a0af}
+[data-fs-module="training.gym-context"]>[data-fs-part=details]>summary{cursor:pointer;padding:5px 0;color:#c7b8f4}
+[data-fs-module="training.gym-context"]>[data-fs-part=details]>p{margin:4px 0;line-height:1.4}
+[data-fs-module="training.gym-context"]>[data-fs-part=feedback]{flex:0 0 100%;margin:0;padding:6px;color:#86efac;border:1px solid #396955;border-radius:5px;font-size:11px;box-sizing:border-box}
+[data-fs-module="training.gym-context"] [data-stat]{padding:5px 7px}
+[data-fs-module="training.gym-context"] [data-stat]>small:empty{display:none}
+`;
