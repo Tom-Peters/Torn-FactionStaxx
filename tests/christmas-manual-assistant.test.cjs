@@ -97,5 +97,5 @@ test('word results use compact readable chips and optional vocabulary disclosure
  assert.ok(ui.includes('Additional dictionary words (optional)'));
  assert.ok(ui.includes('for(const word of words.slice(0,20))'));
  assert.ok(ui.includes('bar.value=x.percent'));
- assert.ok(ui.includes('Dictionary frequency only, not a guaranteed game probability.'));
+ assert.ok(ui.includes('Coverage of the selected candidate tier, not a guaranteed game probability.'));
 });

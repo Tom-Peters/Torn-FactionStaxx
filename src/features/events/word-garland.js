@@ -857,6 +857,20 @@ function fsChristmasEnglishPattern(mask,forbidden){
  walk(fsChristmasEnglishGraphRoot,'');
  return {words,truncated};
 }
+// High-relevance vocabulary, independently curated around Christmas
+// traditions, carols, the Nativity, winter and gift-giving. Not an answer key.
+const fsChristmasHangmanFocused=Object.freeze((
+ 'eve ham icy pie sled coal card hope love nice give wise wish wrap xmas holy king kings deer pine fire hymn song star '+
+ 'gift joy elf fir ivy snow tree yule bells cider goose jesus merry myrrh visit jolly scarf candy snowy socks happy '+
+ 'cheer choir claus creche cookie eggnog family frosty joyful spirit parade lights charity krampus naughty package pageant rejoice sweater '+
+ 'advent christmassy caroling christmastime christmas carolling noel snowman snowmen snowflake snowflakes sleigh reindeer rudolph blitzen '+
+ 'dasher dancer prancer vixen comet cupid donner grinch scrooge humbug dickens santa joseph mary bethlehem nativity manger '+
+ 'angelic shepherd shepherds frankincense incense saviour savior goodwill gingerbread mistletoe holly wreath tinsel garland '+
+ 'poinsettia stocking stockings nutcracker sugarplum candycane fruitcake pudding marzipan mincemeat '+
+ 'shortbread snowball snowballs icicle icicles frost frosted freezing polar winter mittens jumper scarves gloves '+
+ 'unwrap wrapping parcel presents festive holiday holidays celebrate celebration festivities rejoicing miracle miracles tidings '+
+ 'candle candles candlelight cracker crackers ornament ornaments decorations decoration fireplace chimney chimneys feast turkey roast gravy '+
+ 'generosity giving giver blessing blessings peace goodwill gratitude wonder magic').split(' '));
 function fsChristmasHangman(pattern,misses='',extra=''){
  if(typeof pattern!=='string'||typeof misses!=='string'||pattern.length>60||misses.length>80)return {valid:false,words:[],suggestions:[]};
  const mask=pattern.trim().toLowerCase().replace(/_/g,'?').replace(/ +/g,' '),wrong=misses.toLowerCase().replace(/[ ,]/g,'');
@@ -865,36 +879,44 @@ function fsChristmasHangman(pattern,misses='',extra=''){
  if([...known].some(x=>excluded.has(x)))return {valid:false,words:[],suggestions:[]};
  const forbidden=new Set([...known,...excluded]);
  const matches=(word,pattern)=>word.length===pattern.length&&![...excluded].some(x=>word.includes(x))&&[...pattern].every((x,i)=>x==='?'?/[a-z]/.test(word[i])&&!known.has(word[i]):word[i]===x);
- const seasonal=[...new Set([...fsChristmasWordCandidates(extra),...fsChristmasWordFixSeasonal,...fsChristmasWordFixPhrases,'nice','spirit'])];
- const words=seasonal.filter(w=>matches(w,mask));
+ const focused=[...new Set([...fsChristmasWordCandidates(extra),...fsChristmasHangmanFocused])];
+ const seasonal=[...new Set([...fsChristmasWordFixSeasonal,...fsChristmasWordFixPhrases])];
  let truncated=false,groups=[];
  function find(part){
-  const general=fsChristmasEnglishPattern(part,forbidden);
+  const primary=focused.filter(w=>matches(w,part)),secondary=seasonal.filter(w=>matches(w,part));
+  const general=part.includes(' ')?{words:[],truncated:false}:fsChristmasEnglishPattern(part,forbidden);
   truncated=truncated||general.truncated;
-  return [...new Set([...seasonal.filter(w=>matches(w,part)),...general.words])];
+  const words=[...new Set([...primary,...secondary,...general.words])];
+  return {pattern:part,words,recommended:primary.length?primary:secondary.length?secondary:general.words,tier:primary.length?'Christmas':secondary.length?'Related':general.words.length?'English':'None'};
  }
- if(!mask.includes(' ')){const existing=new Set(words);for(const w of find(mask))if(!existing.has(w)){words.push(w);existing.add(w);}}
- // For phrases, use real curated phrases first. If none fit, offer
- // independently matching words by position, not invented full phrases.
- else if(!words.length)groups=mask.split(' ').map(part=>({pattern:part,words:find(part)}));
+ const result=find(mask),{words,recommended,tier}=result;
+ // Prefer actual curated phrases; otherwise rank independent word positions.
+ if(mask.includes(' ')&&!words.length)groups=mask.split(' ').map(find);
  const frequencies=list=>{
   const counts=new Map();
   for(const w of list)for(const ch of new Set(w.replace(/ /g,'')))if(!forbidden.has(ch))counts.set(ch,(counts.get(ch)||0)+1);
   return counts;
  };
+ // When hit coverage ties, choose the guess that best separates candidate
+ // reveal patterns. No assumed game probabilities or hidden game data.
+ const information=(list,letter)=>{
+  const counts=new Map();
+  for(const word of list){const signature=[...word].map(ch=>ch===letter?'1':'0').join('');counts.set(signature,(counts.get(signature)||0)+1);}
+  return [...counts.values()].reduce((sum,n)=>sum-(n/list.length)*Math.log2(n/list.length),0);
+ };
  let suggestions=[];
- if(words.length){
-  suggestions=[...frequencies(words)].map(([letter,count])=>({letter,count,percent:Math.round(count/words.length*100)}));
- }else if(groups.length&&groups.every(g=>g.words.length)){
-  const counts=groups.map(g=>frequencies(g.words));
+ if(recommended.length){
+  suggestions=[...frequencies(recommended)].map(([letter,count])=>({letter,count,percent:Math.round(count/recommended.length*100),information:information(recommended,letter)}));
+ }else if(groups.length&&groups.every(g=>g.recommended.length)){
+  const counts=groups.map(g=>frequencies(g.recommended));
   for(let code=97;code<=122;code++){
    const letter=String.fromCharCode(code);if(forbidden.has(letter))continue;
-   let absent=1;groups.forEach((g,i)=>{absent*=1-(counts[i].get(letter)||0)/g.words.length;});
-   if(absent<1)suggestions.push({letter,count:null,percent:Math.round((1-absent)*100)});
+   let absent=1;groups.forEach((g,i)=>{absent*=1-(counts[i].get(letter)||0)/g.recommended.length;});
+   if(absent<1)suggestions.push({letter,count:null,percent:Math.round((1-absent)*100),information:0});
   }
  }
- suggestions.sort((a,b)=>(b.count??b.percent)-(a.count??a.percent)||a.letter.localeCompare(b.letter));
- return {valid:true,words,suggestions:suggestions.slice(0,5),groups,truncated};
+ suggestions.sort((a,b)=>(b.count??b.percent)-(a.count??a.percent)||b.information-a.information||a.letter.localeCompare(b.letter));
+ return {valid:true,words,recommended,tier,suggestions:suggestions.slice(0,5),groups,truncated};
 }
 // END CHRISTMAS MANUAL WORD GAMES
 function renderChristmasWordGames(parent,active,enabled=()=>true){
@@ -918,10 +940,10 @@ function renderChristmasWordGames(parent,active,enabled=()=>true){
  const updateHang=()=>{if(!active()||!enabled('hang'))return;hangOut.replaceChildren();if(!pattern.value.trim())return;
   const r=fsChristmasHangman(pattern.value,misses.value,hangExtra.value);
   if(!r.valid){make('p','Check the pattern and incorrect letters; revealed letters cannot also be incorrect.',hangOut);return;}
-  if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=fsHeadingRow(hangOut,x.letter.toUpperCase());make('span',x.percent+'% dictionary coverage',row);const bar=fsProgressBar(hangOut);bar.max=100;bar.value=x.percent;bar.setAttribute('aria-label',x.letter.toUpperCase()+' dictionary match frequency');bar.style.cssText='width:100%;height:7px;accent-color:#4ade80';}}
-  if(r.words.length||!r.groups.length)showWords(hangOut,r.words);else for(const [i,g] of r.groups.entries()){make('strong','Word '+(i+1)+': '+g.pattern.toUpperCase(),hangOut);showWords(hangOut,g.words);}
+  if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=fsHeadingRow(hangOut,x.letter.toUpperCase());make('span',x.percent+'% candidate coverage',row);const bar=fsProgressBar(hangOut);bar.max=100;bar.value=x.percent;bar.setAttribute('aria-label',x.letter.toUpperCase()+' dictionary match frequency');bar.style.cssText='width:100%;height:7px;accent-color:#4ade80';}}
+  if(r.words.length||!r.groups.length){make('strong',r.tier+' candidates',hangOut);showWords(hangOut,r.recommended);if(r.words.length>r.recommended.length)make('small',(r.words.length-r.recommended.length)+' lower-priority dictionary matches retained as fallback.',hangOut,'sx-caption');}else for(const [i,g] of r.groups.entries()){make('strong','Word '+(i+1)+': '+g.pattern.toUpperCase()+' ('+g.tier+')',hangOut);showWords(hangOut,g.recommended);}
   if(r.truncated)make('small','Search limited; frequencies reflect the matches found.',hangOut,'sx-caption');
-  if(r.suggestions.length)make('p',r.groups.length?'Independent word matches, not verified phrases or game probabilities.':'Dictionary frequency only, not a guaranteed game probability.',hangOut,'sx-caption');
+  if(r.suggestions.length)make('p',r.groups.length?'Independent word matches, not verified phrases or game probabilities.':'Coverage of the selected candidate tier, not a guaranteed game probability.',hangOut,'sx-caption');
  };
  for(const input of [pattern,misses,hangExtra])input.addEventListener('input',updateHang);
  fsTouchButton('Find possibilities',hang,updateHang);
@@ -1211,10 +1233,10 @@ function fsCtMountWordSuggestions(host,scope){
   if(result.kind==='hang'){
    make('strong','Hangman: '+result.pattern,card);
    const guesses=make('div',search.suggestions.length?'Guess: '+search.suggestions.map(x=>x.letter.toUpperCase()+' '+x.percent+'%').join(' / '):'No suggested letters',card);guesses.style.cssText='font-size:clamp(15px,4vw,20px);font-weight:800;color:#9ff0c5';
-   const possible=words.length?words.slice(0,4).map(w=>w.toUpperCase()).join(' / '):search.groups?.length?search.groups.map(g=>g.words.slice(0,2).map(w=>w.toUpperCase()).join('/')||'?').join(' | '):'No match in local dictionary.';
+   const possible=search.recommended.length?search.recommended.slice(0,4).map(w=>w.toUpperCase()).join(' / '):search.groups?.length?search.groups.map(g=>g.recommended.slice(0,2).map(w=>w.toUpperCase()).join('/')||'?').join(' | '):'No match in local dictionary.';
    make('div',possible,card);
-   if(result.missesKnown&&result.misses)make('small','Excluded: '+result.misses.split('').join(' '),card,'sx-caption');
-   make('small',(result.missesKnown?'': 'Wrong guesses not recognised; use manual helper for exact exclusions. ')+(search.truncated?'Search limited. ':'')+(search.groups?.length?'Independent word matches. ':'')+'Dictionary coverage - guess manually.',card,'sx-caption');
+   if(result.missesKnown&&result.misses)make('div','Excluded: '+result.misses.split('').join(' '),card,'sx-caption');
+   make('small',(result.missesKnown?'': 'Wrong guesses not recognised; use manual helper for exact exclusions. ')+(search.truncated?'Search limited. ':'')+(search.groups?.length?'Independent word matches. ':'')+(search.groups?.length?'':search.tier+' candidates ('+search.recommended.length+'). ')+'Coverage - guess manually.',card,'sx-caption');
   }else{
    make('strong','Word Fixer: '+result.letters+(result.spaceCount?' ('+result.spaceCount+' space'+(result.spaceCount===1?'':'s')+')':''),card);
    const list=make('div',words.length?words.slice(0,6).map(w=>w.toUpperCase()).join('  /  '):'No match in local dictionary.',card);list.style.cssText='font-size:clamp(18px,5vw,26px);font-weight:800;line-height:1.4;color:#9ff0c5';
