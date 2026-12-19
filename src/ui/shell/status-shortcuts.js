@@ -46,7 +46,8 @@ function fsSyncStatusShortcuts(){
  const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),event=allowed&&!war?fsChristmasDisplayMode():null,other=allowed&&!war?fsOtherActiveEvent():null,training=allowed&&!war&&event!=='event'&&!other&&['training','peace','recovery'].includes(verified?.war?.phase);
  fsCombatControls.hidden=!allowed;
  fsNativeToggle.hidden=fsTravelJump.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;
- fsFFToggle.hidden=!allowed;
+ // FFScouter consent and preferences remain accessible through Settings and Home.
+ fsFFToggle.hidden=true;
  for(const b of fsTrainingJumps)b.hidden=!training;
  fsChristmasJump.hidden=!event;
 }

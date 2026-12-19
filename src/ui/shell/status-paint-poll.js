@@ -11,7 +11,7 @@ function paintStatusBar(){
  restoreNormalBar();
  // Restore ordinary labels after leaving event time without a war transition.
  setWarBarCell('objectives','Objectives',barValues.objectives.textContent);
- barText.textContent=phaseName(phase);barText.style.color=phaseColor(phase);
+ barText.textContent=fsHeaderOperatingMode(mode);barText.style.color=mode==='normal'?'#4ade80':phaseColor(phase);
  const next=verified?.war?.tomorrow?.at===reset?verified.war.tomorrow:verified?.war?.next?.at===reset?verified.war.next:barObjectives?.tomorrow?.at===reset?barObjectives.tomorrow:null;
  barPlan.textContent=next?'Tomorrow: '+phaseName(next.phase):'Tomorrow: awaiting plan';
  barPlan.style.color=next?phaseColor(next.phase):'#94a3b8';
@@ -22,7 +22,7 @@ function paintStatusBar(){
  const hidePausedObjectives=['training','peace'].includes(phase)&&(!progress||progress.text==='Paused');
  barValues.objectives.parentElement.hidden=hidePausedObjectives;barData.classList.toggle('fs-no-objectives',hidePausedObjectives);
  barValues.objectives.textContent=progress?.text||'\u2014';barValues.objectives.style.color=progress?.remaining===0?'#4ade80':'#38bdf8';
- barValues.reset.textContent=countdownText(reset,now).slice(0,5);
+ setWarBarCell('reset','Daily reset','',true);
  if(eventMode==='event'||otherEvent){barTrainCell.hidden=true;barData.classList.remove('fs-has-trains');}else fsPaintGymTrains(now,phase);
  const comp=allowedFeature('competitions')?competitionBarSummary(barCompetition,now):null;
  barCompCell.hidden=!comp;barData.classList.toggle('fs-has-comp',!!comp);
@@ -33,13 +33,14 @@ function paintStatusBar(){
  if(memberPref('alerts')&&!['war','preparation'].includes(phase)){const alert=memberAlertText(barObjectives,data,now);if(alert)barHint.textContent=alert;}
  if(eventMode==='event'){
   const context=fsSeasonalContext(now),p=fsChristmasStatusProgress(now);
-  barText.textContent='Event Time';barText.style.color='#a7f3d0';
+  // Seasonal events are activities within the current operating mode.
   barPlan.textContent='Christmas Town | '+fsChristmasIndividualTiming(context);barPlan.style.color='#fbbf24';
   setWarBarCell('objectives','Christmas rewards',p.done+'/8');
   barValues.objectives.style.color=p.complete?'#4ade80':'#fbbf24';barData.classList.remove('fs-no-objectives');
   barHint.textContent=(p.complete?'Daily rewards recorded | ':'Next: ')+p.next;
  }else if(otherEvent){
-  barText.textContent='Event Time';barText.style.color='#a7f3d0';barPlan.textContent=otherEvent.name+' | '+fsPersonalEventTiming(otherEvent,now);barPlan.style.color='#fbbf24';
+  // Seasonal events are activities within the current operating mode.
+  barPlan.textContent=otherEvent.name+' | '+fsPersonalEventTiming(otherEvent,now);barPlan.style.color='#fbbf24';
   setWarBarCell('objectives','Daily objectives','Paused');barValues.objectives.style.color='#a7f3d0';barData.classList.remove('fs-no-objectives');barHint.textContent='Normal training targets paused. Check your event details in Torn.';
  }else if(eventMode==='preview'){
   const context=fsSeasonalContext(now);

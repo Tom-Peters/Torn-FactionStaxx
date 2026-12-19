@@ -1,0 +1,23 @@
+# Header redesign — approved implementation batches
+
+Baseline: main `6e8d41aa402e080430387e8f1e35c2ed0f3902da`, v0.8.3. The recorded v0.8.3 release is the rollback point. Older open PRs (including #271, #332, #353, #148 and #192) relate to earlier runtime or docs work; none is an approved current-header replacement. Do not merge them as part of this change. Related programme #102, design #107 and architecture #156.
+
+## Audit
+
+- `src/ui/shell/status-structure.js` constructs the single bar and metrics; `status-shortcuts.js` owns war navigation and the command host/fallback. The daily-reset DOM slot is reused by the preparation and active war painter, so hide it only outside war.
+- `status-paint-poll.js` paints training/peace/recovery/event states and owns existing bounded resources/objective/competition polls. `war-status-paint.js`, `live-war-status.js` and `war-status-cells.js` retain tactical decisions, score, chain, finish, war energy and preparation. Display modes must not replace the scheduling phases or war decision logic.
+- `status-resume.js` restores a display-only cache; it must not become a source of action authority. `status-lifecycle.js` anchors the bar in native content; existing tests prohibit overlaying the native header.
+- Attack Assistant owns its admitted renderer and dispatch path. Retain the existing fallback, target selection and manual-click guards; do not duplicate a renderer, start API polling, or automate gameplay.
+- The global FFS toggle uses `fsSetCombatToggle('ff')`, including explicit consent and registered-key rules. Move access to Home and Settings; no default enable for an account without consent. Existing disabled preferences must be preserved.
+- Native gym summary has owner-scoped freshness and permission guards and existing polling. Existing contextual mount/registry and preference contracts are foundations, not evidence of a live arbitrary module activation or a general CoreStaxx preference endpoint.
+
+## Batches
+
+1. Candidate v0.8.4: two visible operating modes (unknown remains a verification status), preserve preparation/stacking/advice and event timing as activities; hide ordinary reset; remove FFS from command navigation and provide a guarded Home control, retaining existing consent. Adjust normal metric grid. No backend, API, permission or action behavior changes.
+2. Compact global header and sticky combat strip: preserve war-specific score and chain controls; position within actual Torn scroll container without covering native UI; keep drug and personal energy compact; explicit missing/stale data, urgent chain and eligible retaliation affordances. Protect 320/360/390 px, tablet and desktop; verify actual device separately.
+3. Contextual module host: reuse central page detection, permission admission and cleanup. Pilot native Training module on gym with existing shared summary/cache; no automatic training. Extend existing recommendation model only where sufficient verified evidence is available; other pages follow approved scopes. No revival of standalone tools.
+4. Home and customisation: use existing permission-filtered route/dashboard pin store, per-module preferences, Full/Compact/Minimal with Compact default, mandatory war/combat status and recovery controls.
+5. CoreStaxx preferences: confirm actual private backend authenticated contract and revisions before enabling transport. Preserve opt-out/local fallback, account boundaries, existing FFScouter choices and conflict handling; never ship private implementation in this repository. No deployment during a critical chain.
+6. Exact-head parity, regression, connected/browser and physical PDA acceptance; reconcile main, preserve rollback, publish each validated runtime batch using the canonical installer and unchanged update path.
+
+This is an incremental redesign, not completion of all planned surfaces. Do not treat an isolated browser fixture or draft as a live release.

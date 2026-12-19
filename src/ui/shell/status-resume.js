@@ -59,14 +59,14 @@
    barTrainCell.hidden=true;barCompCell.hidden=true;barData.classList.remove('fs-no-objectives','fs-has-trains','fs-has-comp');
    barHint.textContent='Checking faction server';
   }else{
-   restoreNormalBar();barText.textContent=resume.phase?phaseName(phase):'Connecting...';barText.style.color=phaseColor(phase);barPlan.textContent='Checking faction server';barPlan.style.color='#94a3b8';
+   restoreNormalBar();barText.textContent=resume.phase&&phase!=='unknown'?'Peacetime (checking)':'Checking status';barText.style.color=phaseColor(phase);barPlan.textContent='Checking faction server';barPlan.style.color='#94a3b8';
    const objectives=layout?layout.objectives:!['training','peace'].includes(phase),trains=layout?layout.trains:resume.personal===true&&['training','peace'].includes(phase),comp=layout?.competition===true;
-   setWarBarCell('drug','Drug cooldown','\u2014');setWarBarCell('objectives','Objectives','\u2014',!objectives);setWarBarCell('reset','Daily reset',countdownText(tctResetAt(now),now).slice(0,5));
+   setWarBarCell('drug','Drug cooldown','\u2014');setWarBarCell('objectives','Objectives','\u2014',!objectives);setWarBarCell('reset','Daily reset','',true);
    barTrainCell.hidden=!trains;barValues.trains.textContent='\u2014';barCompCell.hidden=!comp;barValues.competition.textContent='\u2014';barData.classList.toggle('fs-no-objectives',!objectives);barData.classList.toggle('fs-has-trains',trains);barData.classList.toggle('fs-has-comp',comp);
    barHint.textContent=layout?.hint===false?'':'Checking faction server';
   }
   fsWarCompetitionPosition.hidden=!(war&&layout?.warCompetition);if(!fsWarCompetitionPosition.hidden)fsWarCompetitionPosition.textContent='Comp \u00b7 --';
-  fsCombatControls.hidden=!controls;fsNativeToggle.hidden=fsTravelJump.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;fsFFToggle.hidden=!controls;
+  fsCombatControls.hidden=!controls;fsNativeToggle.hidden=fsTravelJump.hidden=fsMedicalJump.hidden=fsWarJump.hidden=!war;fsFFToggle.hidden=true;
   for(const b of fsTrainingJumps)b.hidden=war||!['training','peace','recovery'].includes(phase);
   fsChristmasJump.hidden=true;
  }

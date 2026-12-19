@@ -11,3 +11,9 @@ function countdownText(at,now=Date.now()){
  const sec=Math.max(0,Math.ceil((at-now)/1000)),h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;
  return [h,m,s].map(n=>String(n).padStart(2,'0')).join(':');
 }
+
+// Display modes are separate from the faction schedule and tactical advice.
+function fsHeaderOperatingMode(mode){
+ if(['preparing','stacking','war'].includes(mode))return 'War';
+ return mode==='normal'?'Peacetime':'Checking status';
+}
