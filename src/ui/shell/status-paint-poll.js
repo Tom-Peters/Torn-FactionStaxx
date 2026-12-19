@@ -77,7 +77,7 @@ function fsCommandEnergyView(native,cached){
  return {text:b?b.current+'/'+b.maximum:'\u2014',tone:b?(b.current<25?'danger':'good'):'unknown',source:b===null?'Unavailable':b===native?'Visible Torn energy':'Recent Torn reading'};
 }
 function fsPaintCommandTelemetry(now){
- const display=fsHeaderDisplayPrefs().mode;barHost.dataset.headerDisplay=fsStickyHeaderDisplay(display,barHost.dataset.stuck==='true',barHost.dataset.layoutPhase);fsHeaderStyleSelect.value=display;fsHeaderStyleSelect.disabled=!statusBarAllowed()||barResuming;barHost.dataset.currentGym=String(location.pathname==='/gym.php');
+ const display=fsHeaderDisplayPrefs().mode;fsHeaderStyleSelect.value=display;fsHeaderStyleSelect.disabled=!statusBarAllowed()||barResuming;barHost.dataset.currentGym=String(location.pathname==='/gym.php');
  const personal=statusBarAllowed()&&!barResuming&&verified.permissions.includes('personal');
  const chain=statusBarAllowed()&&!barResuming&&verified.permissions.includes('war');
  const drug=barValues.drug.parentElement;

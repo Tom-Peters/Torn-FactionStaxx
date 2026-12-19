@@ -28,8 +28,8 @@ test('Compact deduplicates only presentation and retains full controls and urgen
 test('verified resume releases cached height even when the phase is unchanged',()=>{
  const text=read('src/ui/shell/status-resume.js'),body=text.slice(text.indexOf('function fsStatusResumeLock('),text.indexOf('function fsApplyStatusLayout('));
  const calls=[],barHost={dataset:{layoutPhase:'normal:peace'},setAttribute(){},style:{removeProperty:k=>calls.push(k)}},nodes=Array.from({length:7},()=>({}));
- const lock=new Function('barHost','barData','fsCommandHost','fsPersonalEnergyCell','fsCombatControls','barMain','fsLiveWarStrip','fsWarDetails','fsHeaderStyleSelect','statusBarAllowed',body+'\nreturn fsStatusResumeLock;')(barHost,...nodes,{disabled:true},()=>true);
- lock(true);assert.deepEqual(calls,[]);lock(false);assert.deepEqual(calls,['min-height']);assert.equal(barHost.dataset.resuming,'false');
+ const lock=new Function('barHost','barData','fsCommandHost','fsPersonalEnergyCell','fsCombatControls','barMain','fsLiveWarStrip','fsWarDetails','fsHeaderStyleSelect','statusBarAllowed','let fsStickyNaturalHeight=0,fsStickyNaturalKey="";'+body+'\nreturn fsStatusResumeLock;')(barHost,...nodes,{disabled:true},()=>true);
+ lock(true);assert.deepEqual(calls,['--fs-sticky-reserve']);lock(false);assert.deepEqual(calls,['--fs-sticky-reserve','min-height']);assert.equal(barHost.dataset.resuming,'false');
 });
 test('header selector shares the verified saved style, clears reserve and paints once',()=>{
  const text=read('src/ui/shell/status-structure.js'),body=text.slice(text.indexOf('const fsHeaderStyleSelect='),text.indexOf('const barData='));

@@ -118,11 +118,11 @@ await status.screenshot({path:out+'/pda-full-'+width+'.png'});await selector.sel
 // Actual sticky helper restores selected density, with a narrow native parent.
 await p.evaluate(({fn})=>{
  const n=document.querySelector('#factionstaxx-status-host'),parent=document.createElement('main'),lead=document.createElement('div'),anchor=document.createElement('span'),tail=document.createElement('div');
- lead.style.height='180px';tail.style.height='1800px';parent.style.cssText='width:77%;margin:0 auto';anchor.style.cssText='display:block;height:0';
+ lead.style.height='180px';tail.style.height='1800px';tail.id='scroll-reference';tail.style.marginTop='8px';parent.style.cssText='width:77%;margin:0 auto';anchor.style.cssText='display:block;height:0';
  n.style.removeProperty('max-width');n.style.removeProperty('margin-inline');n.before(parent);parent.append(lead,anchor,n,tail);
  n.dataset.layoutPhase='normal:peace';n.dataset.headerDisplay='compact';
  window.__syncSticky=new Function('barHost','fsHeaderScrollAnchor','panel','barResuming','fsHeaderDisplayPrefs',fn+';return fsSyncCompactHeaderStickiness')(n,anchor,{hidden:true},false,()=>({mode:'compact'}));
- window.scrollTo(0,0);window.__syncSticky();
+ window.scrollTo(0,0);window.__syncSticky();window.__stickyThreshold=anchor.getBoundingClientRect().top-42;
 },{fn:source.slice(source.indexOf('function fsCompactHeaderOffset('),source.indexOf('function fsNormalizeHeaderPrefs('))+source.slice(source.indexOf('function fsStickyHeaderDisplay('),source.indexOf('function syncLauncher('))});
 await p.waitForFunction(()=>window.scrollY===0);
 await p.evaluate(()=>window.__syncSticky());
@@ -131,6 +131,21 @@ if(width<=767){
  const rect=await status.boundingBox();assert(rect.x>=3&&rect.x<=5&&rect.width>=width-10,JSON.stringify(rect));
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
 }
+// Scroll one pixel at a time in both directions across the threshold. The
+// document coordinate of the next native section must not move during collapse.
+const slow=await p.evaluate(async()=>{
+ const n=document.querySelector('#factionstaxx-status-host'),tail=document.querySelector('#scroll-reference');
+ const baseline=tail.getBoundingClientRect().top+scrollY, total=document.documentElement.scrollHeight;
+ const threshold=Math.round(window.__stickyThreshold),samples=[];
+ const step=async y=>{scrollTo(0,y);await new Promise(requestAnimationFrame);window.__syncSticky();await new Promise(requestAnimationFrame);samples.push({y,actual:scrollY,top:tail.getBoundingClientRect().top+scrollY,total:document.documentElement.scrollHeight,mode:n.dataset.headerDisplay});};
+ for(let y=threshold-4;y<=threshold+12;y++)await step(y);
+ for(let y=threshold+12;y>=threshold-4;y--)await step(y);
+ return {baseline,total,samples};
+});
+assert(slow.samples.some(s=>s.mode==='minimal')&&slow.samples.some(s=>s.mode==='compact'));
+for(const s of slow.samples){assert(Math.abs(s.top-slow.baseline)<=1,JSON.stringify({base:slow.baseline,s}));assert(Math.abs(s.actual-s.y)<=1,JSON.stringify(s));assert(Math.abs(s.total-slow.total)<=1,JSON.stringify(s));}
+assert.equal(slow.samples.filter((s,i)=>i&&s.mode!==slow.samples[i-1].mode).length,2);
+console.log(width,'slow sticky transition: no content or scroll displacement');
 await p.evaluate(()=>window.scrollTo(0,500));await p.waitForFunction(()=>window.scrollY>=400);await p.evaluate(()=>window.__syncSticky());
 assert.equal(await status.getAttribute('data-header-display'),'minimal');assert(await status.locator('.fs-command-fallback button').last().isVisible());
 await p.evaluate(()=>window.scrollTo(0,0));await p.waitForFunction(()=>window.scrollY===0);await p.evaluate(()=>window.__syncSticky());
