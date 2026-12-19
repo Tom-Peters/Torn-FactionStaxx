@@ -1,0 +1,45 @@
+name: Assemble personal report v0.8.12 candidate
+on:
+  push:
+    branches: [ops/discord-report-client-v0812-build]
+    paths: ['.github/workflows/discord-report-client-v0812-build.yml']
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'dev/discord-personal-report-v0812'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build draft artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '4e6b256d3ef8689dd8240f19e681959b74cdfd27'
+          test "$GITHUB_REF" = 'refs/heads/ops/discord-report-client-v0812-build'
+          npm ci --prefix development/compact-installer --ignore-scripts --no-audit --no-fund
+          node <<'JS'
+          const fs=require('node:fs'),file='development/FactionStaxx.readable.user.js';
+          let s=fs.readFileSync(file,'utf8');
+          for(const [a,b] of [['// @version      0.8.11','// @version      0.8.12'],["const fsVersion='0.8.11';","const fsVersion='0.8.12';"]]){
+           if(s.split(a).length!==2)throw Error('Unexpected version marker');
+           s=s.replace(a,b);
+          }
+          fs.writeFileSync(file,s);
+          JS
+          node development/sync-feature-sources.cjs --write
+          node development/compact-installer/release-compact.cjs --write
+          node development/sync-feature-sources.cjs
+          node development/compact-installer/release-compact.cjs
+          node --test tests/discord-personal-report-settings.test.cjs
+          test "$(git diff --name-only | sort)" = "$(printf '%s\n' FactionStaxx.user.js development/FactionStaxx.readable.user.js | sort)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add FactionStaxx.user.js development/FactionStaxx.readable.user.js
+          git commit -m 'Prepare v0.8.12 personal report settings installers'
+          git push origin HEAD:refs/heads/dev/discord-personal-report-v0812
