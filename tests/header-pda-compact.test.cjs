@@ -24,3 +24,18 @@ test('Compact deduplicates only presentation and retains full controls and urgen
  assert.match(style,/\[data-layout-phase\^=normal\] \.fs-top-hint\[data-kind=routine\]/);
  assert.match(read('src/features/war/native-chain.js'),/dataset.chainState=!chain\?'unknown'/);
 });
+
+test('verified resume releases cached height even when the phase is unchanged',()=>{
+ const text=read('src/ui/shell/status-resume.js'),body=text.slice(text.indexOf('function fsStatusResumeLock('),text.indexOf('function fsApplyStatusLayout('));
+ const calls=[],barHost={dataset:{layoutPhase:'normal:peace'},setAttribute(){},style:{removeProperty:k=>calls.push(k)}},nodes=Array.from({length:7},()=>({}));
+ const lock=new Function('barHost','barData','fsCommandHost','fsPersonalEnergyCell','fsCombatControls','barMain','fsLiveWarStrip','fsWarDetails','fsHeaderStyleSelect','statusBarAllowed',body+'\nreturn fsStatusResumeLock;')(barHost,...nodes,{disabled:true},()=>true);
+ lock(true);assert.deepEqual(calls,[]);lock(false);assert.deepEqual(calls,['min-height']);assert.equal(barHost.dataset.resuming,'false');
+});
+test('header selector shares the verified saved style, clears reserve and paints once',()=>{
+ const text=read('src/ui/shell/status-structure.js'),body=text.slice(text.indexOf('const fsHeaderStyleSelect='),text.indexOf('const barData='));
+ let allowed=true,mode='compact',paints=0,refreshes=0;const removed=[];
+ const barHost={style:{removeProperty:k=>removed.push(k)}};
+ const select=new Function('make','bar','barResuming','statusBarAllowed','fsHeaderDisplayPrefs','fsSaveHeaderDisplayPrefs','barHost','paintStatusBar','fsRefreshHeaderDisplaySettings',body+'\nreturn fsHeaderStyleSelect;')(()=>({setAttribute(){},value:''}),{},false,()=>allowed,()=>({mode,chainWarning:90}),p=>{mode=p.mode;return true;},barHost,()=>paints++,()=>refreshes++);
+ select.value='minimal';select.onchange();assert.equal(mode,'minimal');assert.equal(paints,1);assert.equal(refreshes,1);assert.deepEqual(removed,['min-height']);
+ allowed=false;select.value='full';select.onchange();assert.equal(mode,'minimal');assert.equal(select.value,'minimal');assert.equal(paints,1);
+});

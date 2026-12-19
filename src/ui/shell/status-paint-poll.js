@@ -45,7 +45,7 @@ function paintStatusBar(){
  }else if(eventMode==='preview'){
   const context=fsSeasonalContext(now);
   const timing=fsChristmasPersonalCountdown(context),detail='Christmas Town | '+timing+(barHint.textContent?' | '+barHint.textContent:'');
-  const wasAlert=barHint.dataset.kind==='alert';barHint.dataset.kind='event';barHint.title=detail;barHint.textContent=fsHeaderDisplayPrefs().mode==='compact'?'Christmas: '+timing.split(' | ')[0].replace('to estimated personal opening','to est. opening')+(barHint.textContent&&wasAlert?' | '+barHint.textContent:''):detail;
+  const wasAlert=barHint.dataset.kind==='alert';barHint.dataset.kind='event';barHint.title=detail;barHint.textContent=fsHeaderDisplayPrefs().mode==='compact'?'Xmas: '+timing.split(' | ')[0].replace('to estimated personal opening','~ opening')+(barHint.textContent&&wasAlert?' | '+barHint.textContent:''):detail;
  }
  fsPaintCommandTelemetry(now);fsRememberStatusLayout(now);
 }
@@ -77,7 +77,7 @@ function fsCommandEnergyView(native,cached){
  return {text:b?b.current+'/'+b.maximum:'\u2014',tone:b?(b.current<25?'danger':'good'):'unknown',source:b===null?'Unavailable':b===native?'Visible Torn energy':'Recent Torn reading'};
 }
 function fsPaintCommandTelemetry(now){
- barHost.dataset.headerDisplay=fsHeaderDisplayPrefs().mode;barHost.dataset.currentGym=String(location.pathname==='/gym.php');
+ const display=fsHeaderDisplayPrefs().mode;barHost.dataset.headerDisplay=display;fsHeaderStyleSelect.value=display;fsHeaderStyleSelect.disabled=!statusBarAllowed()||barResuming;barHost.dataset.currentGym=String(location.pathname==='/gym.php');
  const personal=statusBarAllowed()&&!barResuming&&verified.permissions.includes('personal');
  const chain=statusBarAllowed()&&!barResuming&&verified.permissions.includes('war');
  const drug=barValues.drug.parentElement;

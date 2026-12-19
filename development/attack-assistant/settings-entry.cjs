@@ -96,7 +96,7 @@ function createAttackDiagnosticReaders({owner,readScope,consent,journal}={}){
  }
  return Object.freeze({readDiagnostics,readSyncStatus});
 }
-function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,createSession,mountForm,policy,openCombatSettings,diagnosticServices,readDiagnostics,readSyncStatus}={}){
+function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,createSession,mountForm,policy,openCombatSettings,diagnosticServices,readDiagnostics,readSyncStatus,automatic=false}={}){
  if(!document||!settingsRoot||[readContext,subscribe,createSession,mountForm,openCombatSettings].some(f=>typeof f!=='function'))throw TypeError('Missing settings entry services');
  const readers=diagnosticServices?createAttackDiagnosticReaders(diagnosticServices):null;
  readDiagnostics=readDiagnostics??readers?.readDiagnostics??(()=>null);
@@ -113,7 +113,7 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
   const root=document.createElement('section');root.className='fs-aa-settings-entry';root.dataset.fsSettingsGroup='combat';
   const heading=document.createElement('h3');heading.textContent='Attack Assistant preferences';
   const status=document.createElement('p');status.setAttribute('role','status');
-  const load=document.createElement('button');load.type='button';load.setAttribute('data-fs-ui','button');load.textContent='Load / reload preferences';
+  const load=document.createElement('button');load.type='button';load.setAttribute('data-fs-ui','button');load.textContent=automatic?'Retry preferences':'Load / reload preferences';
   const diagnostics=document.createElement('details');diagnostics.className='fs-aa-diagnostics';diagnostics.setAttribute('data-fs-ui','disclosure');
   const summary=document.createElement('summary');summary.textContent='Connection and data status';
   const list=document.createElement('dl');diagnostics.append(summary,list);
@@ -121,16 +121,16 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
   const host=document.createElement('div');root.append(heading,status,load,diagnostics,host);settingsRoot.append(root);
   const p={actorId:c.actorId,epoch:c.epoch,root,session:null,form:null};current=p;
   const valid=()=>{const t=context();return current===p&&t?.actorId===p.actorId&&t.epoch===p.epoch&&t.settingsVisible===true&&t.category==='combat';};
-  p.paint=()=>{if(!valid()||!p.session||!p.form)return;const s=p.session.snapshot();status.textContent=messages[s.status]||messages.FAILED;load.disabled=s.busy||!s.permitted;p.form.render({...s,permitted:s.permitted&&!!s.record,message:''});
+  p.paint=()=>{if(!valid()||!p.session||!p.form)return;const s=p.session.snapshot();status.textContent=automatic&&['IDLE','READY','SAVED','UNCHANGED'].includes(s.status)?(s.status==='READY'?'Your saved preferences':s.status==='IDLE'?'Checking saved preferences…':messages[s.status]):messages[s.status]||messages.FAILED;load.disabled=s.busy||!s.permitted;load.hidden=automatic&&!['FAILED','ACCESS_REQUIRED','UNAVAILABLE'].includes(s.status);p.form.render({...s,permitted:s.permitted&&!!s.record,message:''});
    let d=null,r=null;try{d=readDiagnostics();}catch{}try{r=readSyncStatus();}catch{}
    if(!valid())return;
    const rows=attackDiagnosticRows(c,d,r);rows.forEach((row,i)=>{if(diagnosticNodes[i].textContent!==row.value)diagnosticNodes[i].textContent=row.value;});
   };
   try{
    p.session=createSession({onChange:p.paint});
-   p.form=mountForm({document,host,policy,onSave:edit=>{if(valid())return p.session.save(edit);}});
+   p.form=mountForm({document,host,policy,showDefaults:automatic,onSave:edit=>{if(valid())return p.session.save(edit);}});
    load.addEventListener('click',event=>{if(event.isTrusted===true&&valid()&&!load.disabled)void p.session.load();});
-   p.paint();
+   p.paint();if(automatic&&valid())void p.session.load();
   }catch{clear();}
  }
  const unsubscribe=subscribe(sync);if(typeof unsubscribe!=='function')throw Error('Settings cleanup required');sync();

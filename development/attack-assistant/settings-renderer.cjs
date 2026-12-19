@@ -1,6 +1,6 @@
 'use strict';
 // Explicit save intents only; no persistence or network.
-function mountAttackSettings({document,host,policy,onSave}){
+function mountAttackSettings({document,host,policy,onSave,showDefaults=false}){
  const root=document.createElement('section');root.className='fs-aa-settings';root.hidden=true;host.append(root);
  const add=(parent,tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent.append(n);return n;};
  const note=add(root,'p','Personal preferences only. Leadership controls outside-RW permission.');note.className='sx-caption';
@@ -31,7 +31,10 @@ function mountAttackSettings({document,host,policy,onSave}){
    if(!same||!baseline){baseline=policy.resolve(rec.values);for(const [k,{f,input}] of controls){if(f.type==='boolean')input.checked=baseline[k];else input.value=String(baseline[k]);}}
    status.textContent=typeof view.message==='string'?view.message:'';
    setDisabled(busy);
-  }catch{root.hidden=true;baseline=null;actorId=null;revision=null;busy=false;setDisabled(true);}
+  }catch{
+   root.hidden=!showDefaults;baseline=null;actorId=null;revision=null;busy=false;setDisabled(true);
+   if(showDefaults){const defaults=policy.resolve({});for(const [k,{f,input}] of controls){if(f.type==='boolean')input.checked=defaults[k];else input.value=String(defaults[k]);}status.textContent=typeof view?.message==='string'&&view.message?view.message:'Default values shown until your saved preferences are verified.';}
+  }
  }
  function submit(event){
   event.preventDefault();if(event.isTrusted!==true||destroyed||root.hidden||busy||!baseline)return;

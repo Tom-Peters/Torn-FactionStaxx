@@ -4,7 +4,13 @@
 const {createAttackPreferencePolicy}=require('./preferences.cjs');
 const {createAttackSettingsSession,mountAttackSettingsEntry}=require('./settings-entry.cjs');
 const {mountAttackSettings}=require('./settings-renderer.cjs');
-function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,verifyAccess=()=>Promise.resolve(false),onVerifiedRecord=()=>{},clock=Date.now,readDiagnostics=()=>null}={}){
+function createAttackSettingsPreview({document,host,make,policy=createAttackPreferencePolicy()}){
+ const root=make('section',null,host,'fs-aa-default-preview');make('h3','Attack Assistant preferences',root);
+ const form=mountAttackSettings({document,host:root,policy,showDefaults:true,onSave:()=>{}});
+ form.render({permitted:false,message:'Default values shown. Verify access to view and edit your saved preferences.'});
+ return {destroy(){form.destroy();root.remove();}};
+}
+function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,verifyAccess=()=>Promise.resolve(false),onVerifiedRecord=()=>{},clock=Date.now,readDiagnostics=()=>null,automatic=false}={}){
  if(!document||!host||[make,makeSwitch,readAdvertised,readAdmitted,request,openCombatSettings,verifyAccess,readDiagnostics,onVerifiedRecord,clock,account?.open,account?.close,account?.snapshot,account?.choose].some(f=>typeof f!=='function'))throw TypeError('Attack Settings dependencies required');
  let view=null,closed=false;
  const policy=createAttackPreferencePolicy();
@@ -13,7 +19,7 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
  function advertised(){try{const s=readAdvertised();return !closed&&valid(s)?s:null;}catch{return null;}}
  function drop(){
   const p=view;view=null;if(!p)return;
-  try{account.close(p.ticket);}finally{try{p.entry?.dispose();}finally{p.root.remove();}}
+  try{account.close(p.ticket);}finally{try{p.entry?.dispose();p.preview?.destroy();}finally{p.root.remove();}}
  }
  function scope(p){
   try{
@@ -29,8 +35,9 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
   p.feature.checked=s.featureConsent===true;p.developer.checked=s.attackDeveloperOptIn===true;
   const admitted=scope(p);
   p.verify.hidden=!!admitted;p.verify.disabled=p.verifying||!p.feature.checked||!p.developer.checked;
-  p.status.textContent=admitted?'Verified Attack Assistant access. Load preferences to make changes.':p.feature.checked&&p.developer.checked?(p.verifyFailed?'Attack Assistant access could not be verified. Try again.':p.verifying?'Verifying access...':'Verify access to load preferences.'):'Both optional choices are needed to enable the assistant.';
+  p.status.textContent=admitted?(automatic?'Attack Assistant access verified.':'Verified Attack Assistant access. Load preferences to make changes.'):p.feature.checked&&p.developer.checked?(p.verifyFailed?'Attack Assistant access could not be verified. Try again.':p.verifying?'Verifying access...':'Verify access to load preferences.'):'Both optional choices are needed to enable the assistant.';
   p.entry?.refresh();
+  if(automatic&&p.formHost){if(admitted){p.preview?.destroy();p.preview=null;}else if(!p.preview){p.preview=createAttackSettingsPreview({document,host:p.formHost,make,policy});}}
  }
  function refresh(){
   const a=advertised();if(!a){drop();return;}
@@ -56,7 +63,7 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
    };
    p.feature.addEventListener('change',edit('featureConsent',p.feature));
    p.developer.addEventListener('change',edit('attackDeveloperOptIn',p.developer));
-   const formHost=make('div',null,root);
+   const formHost=make('div',null,root);p.formHost=formHost;
    p.entry=mountAttackSettingsEntry({document,settingsRoot:formHost,readContext:()=>scope(p),subscribe:()=>()=>{},policy,
     createSession:({onChange})=>createAttackSettingsSession({policy,onChange,readScope:()=>scope(p),request:(route,method,auth,body)=>{
      const current=scope(p);if(!current||auth!==current.auth||route!=='attack-preferences'||!['GET','PUT'].includes(method))throw Error('Unverified Attack Assistant settings');
@@ -68,10 +75,10 @@ function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised
       }catch{}
       return raw;
      });
-    }}),mountForm:mountAttackSettings,openCombatSettings,readDiagnostics});
+    }}),mountForm:mountAttackSettings,openCombatSettings,readDiagnostics,automatic});
    paint(p);
   }catch{drop();}
  }
  return Object.freeze({refresh,drop,dispose(){closed=true;drop();}});
 }
-module.exports={createAttackSettingsShell};
+module.exports={createAttackSettingsShell,createAttackSettingsPreview};

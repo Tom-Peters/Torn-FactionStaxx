@@ -15,7 +15,7 @@ fsDsButton(fsFFKeyActions,'Use Torn key',()=>fsSaveFFKey(true));
 fsDsButton(fsFFKeyActions,'Check FFScouter',()=>void fsCheckFFConnection());
 
 var fsAttackReceiptView=null;
-var fsAttackCombatView=null,fsAttackSettingsAdmission=null,fsAttackSettingsAdmissionEpoch=0;
+var fsAttackCombatView=null,fsAttackDefaultsView=null,fsAttackSettingsAdmission=null,fsAttackSettingsAdmissionEpoch=0;
 // A session hint is discovery-only. It never mounts the opt-in controls or
 // grants runtime access. Read /me once for this visible, verified owner/view.
 var fsAttackDiscovery=null;
@@ -144,16 +144,18 @@ function fsAttackSyncReceiptSettings(){
   fsAttackReceiptView.refresh();
  }catch{fsAttackReceiptView?.dispose();fsAttackReceiptView=null;}
 }
-function fsAttackDropCombatSettings(){fsAttackClearDiscovery();fsAttackDropWarPolicySettings();fsAttackCombatView?.drop();}
+function fsAttackDropCombatSettings(){fsAttackClearDiscovery();fsAttackDropWarPolicySettings();fsAttackDefaultsView?.destroy();fsAttackDefaultsView=null;fsAttackCombatView?.drop();}
 function fsAttackWarPolicyVisible(){return !fsCombatSettings.hidden&&fsCombatSettings.isConnected!==false&&!!fsAttackAdmittedSettings();}
 function fsAttackSyncWarPolicySettings(){if(!fsAttackWarPolicyVisible()){fsAttackDropWarPolicySettings();return;}fsAttackRefreshWarPolicySettings(fsCombatSettings,fsAttackWarPolicyVisible);}
 function fsAttackSyncCombatSettings(){
  fsAttackSyncReceiptSettings();
- if(!fsAttackAdvertisedSettings()){fsAttackDropWarPolicySettings();fsAttackCombatView?.dispose();fsAttackCombatView=null;fsAttackRefreshDiscovery();return;}
- fsAttackClearDiscovery();
+ if(!fsAttackAdvertisedSettings()){fsAttackDropWarPolicySettings();fsAttackCombatView?.dispose();fsAttackCombatView=null;fsAttackRefreshDiscovery();
+  if(fsAttackSettingsAuthority()){if(!fsAttackDefaultsView)try{fsAttackDefaultsView=fsCreateAttackAssistantFactories().createAttackSettingsPreview({document,host:fsCombatSettings,make});}catch{}}
+  else{fsAttackDefaultsView?.destroy();fsAttackDefaultsView=null;}return;}
+ fsAttackClearDiscovery();fsAttackDefaultsView?.destroy();fsAttackDefaultsView=null;
  try{
   if(!fsAttackCombatView)fsAttackCombatView=fsCreateAttackAssistantFactories().createAttackSettingsShell({
-   document,host:fsCombatSettings,make,makeSwitch:fsDsSwitch,readAdvertised:fsAttackAdvertisedSettings,readAdmitted:fsAttackAdmittedSettings,
+   document,host:fsCombatSettings,make,makeSwitch:fsDsSwitch,automatic:true,readAdvertised:fsAttackAdvertisedSettings,readAdmitted:fsAttackAdmittedSettings,
    account:{open:fsAttackOpenAccountSettings,close:fsAttackCloseAccountSettings,snapshot:fsAttackAccountSnapshot,choose:fsAttackSetAccountChoice},
    request:v3Request,verifyAccess:fsAttackVerifyPilotAccess,onVerifiedRecord:fsAttackAcceptRuntimePreference,openCombatSettings:()=>fsSettingsSelect('combat'),readDiagnostics:fsAttackSettingsDiagnostics
   });

@@ -10,6 +10,12 @@ const barText=make('span','',bar,'fs-top-phase');
 const barMain=make('div',null,bar,'fs-top-main');barMain.append(barText);
 const barPlan=make('span','',barMain,'fs-top-plan');
 const fsWarCompetitionPosition=button('',barMain,()=>openCompetitionLeaderboardFromBar(),'fs-war-comp-rank');fsWarCompetitionPosition.hidden=true;barMain.insertBefore(fsWarCompetitionPosition,barPlan);
+// Same account-local preference as Appearance settings. No extra network read.
+const fsHeaderStyleSelect=make('select',null,bar,'fs-header-style-select');
+fsHeaderStyleSelect.setAttribute('aria-label','Header style');fsHeaderStyleSelect.title='Header style';
+for(const [value,label] of [['full','Full'],['compact','Compact'],['minimal','Minimal']]){const option=make('option',label,fsHeaderStyleSelect);option.value=value;}
+fsHeaderStyleSelect.value='compact';fsHeaderStyleSelect.disabled=true;
+fsHeaderStyleSelect.onchange=()=>{if(barResuming||!statusBarAllowed()){fsHeaderStyleSelect.value=fsHeaderDisplayPrefs().mode;return;}const prior=fsHeaderDisplayPrefs();if(fsSaveHeaderDisplayPrefs({...prior,mode:fsHeaderStyleSelect.value})){barHost.style.removeProperty('min-height');paintStatusBar();fsRefreshHeaderDisplaySettings();}else fsHeaderStyleSelect.value=prior.mode;};
 const barData=make('div',null,barHost,'fs-top-data');
 const barValues={};
 for(const [key,label] of [['drug','Drug cooldown'],['objectives','Objectives'],['reset','Daily reset']]){

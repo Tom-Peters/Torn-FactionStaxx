@@ -51,12 +51,6 @@ fsUiTypography.textContent+="\n#factionstaxx-status-host[data-header-display=com
 // Compact is a separate density, not Full with the tomorrow label hidden.
 // Keep the same controls and data owners; only collapse redundant normal-state presentation.
 fsUiTypography.textContent+=`
-#factionstaxx-status-host[data-header-display=compact]:not([hidden])[data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not(:has(.fs-top-data.fs-has-comp)){
- display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center
-}
-#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not(:has(.fs-top-data.fs-has-comp))>.sx-bar{grid-column:1;grid-row:1;min-width:0;border-radius:0}
-#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not(:has(.fs-top-data.fs-has-comp))>.fs-top-data{grid-column:2;grid-row:1;min-width:0;padding:2px 4px!important;gap:3px!important}
-#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]>:is(.fs-top-hint,.fs-combat-controls,.fs-command-strip,.fs-live-war-strip){grid-column:1/-1}
 #factionstaxx-status-host[data-header-display=compact] .sx-bar{padding:3px 5px!important;gap:4px!important;min-height:0!important}
 #factionstaxx-status-host[data-header-display=compact] .sx-bar>button{min-width:30px!important;min-height:30px!important;padding:2px 5px!important;font-size:12px!important}
 #factionstaxx-status-host[data-header-display=compact] .fs-top-phase{font-size:13px!important;white-space:nowrap!important}
@@ -80,4 +74,31 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display=compact] .fs-command-fallback{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-fallback button{white-space:nowrap;font-size:10px!important;padding:2px 4px!important}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-fallback button:last-child{min-width:48px}
+`;
+
+
+// PDA fit-to-content: restored cached height is only a transient verification placeholder.
+fsUiTypography.textContent+=`
+#factionstaxx-status-host[data-resuming=false]{height:auto!important;min-height:0!important;align-content:start;grid-auto-rows:max-content}
+#factionstaxx-status-host[data-header-display] .sx-bar{width:100%;box-sizing:border-box;align-items:center}
+#factionstaxx-status-host .fs-header-style-select{order:99;flex:0 0 auto;width:68px;max-width:72px;min-width:0;min-height:30px;appearance:auto;border:1px solid #51485e;border-radius:6px;color:#eee9fa;background:#24232b;padding:2px 3px;font-size:10px;font-weight:700;cursor:pointer}
+#factionstaxx-status-host[data-header-display=compact]:not([hidden])[data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not(:has(.fs-top-data.fs-has-comp)){display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;align-content:start;grid-auto-rows:max-content}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not(:has(.fs-top-data.fs-has-comp))>.sx-bar{grid-column:1/-1;grid-row:1}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not(:has(.fs-top-data.fs-has-comp))>.fs-top-data{grid-column:1;grid-row:2}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not(:has(.fs-top-data.fs-has-comp))>.fs-top-hint{grid-column:2;grid-row:2;min-width:0}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not(:has(.fs-top-data.fs-has-comp))>.fs-top-hint[data-kind=alert]{grid-column:1/-1;grid-row:auto}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]>:is(.fs-combat-controls,.fs-command-strip,.fs-live-war-strip){grid-column:1/-1}
+#factionstaxx-status-host[data-header-display=compact] .fs-top-data:not(.fs-war-bar){flex-wrap:wrap}
+#factionstaxx-status-host[data-header-display=compact] .fs-top-data:not(.fs-war-bar) .fs-top-cell{flex:0 1 auto;min-height:24px!important;flex-direction:row!important;gap:4px!important}
+#factionstaxx-status-host[data-header-display] .fs-top-hint:empty{display:none!important;height:0!important;min-height:0!important}
+#factionstaxx-status-host[data-header-display]:has(.fs-command-drug:not([hidden])) .fs-drugs-jump,#factionstaxx-status-host[data-header-display][data-current-gym=true] .fs-gym-jump{display:none!important}
+#factionstaxx-status-host[data-header-display][data-layout-phase^=normal]:is([data-chain-state=unknown],[data-chain-state=inactive]):not([data-chain-warning=true]) .fs-command-strip>.fs-war-only-cell{display:none!important}
+#factionstaxx-status-host[data-header-display=minimal] .sx-bar{padding:3px 5px!important;gap:4px!important;min-height:0!important}
+#factionstaxx-status-host[data-header-display=minimal] .sx-bar>button{min-width:30px!important;min-height:30px!important;padding:2px 5px!important}
+#factionstaxx-status-host[data-header-display=minimal] .fs-command-strip{gap:3px;margin:0 5px 3px;padding-top:3px;align-items:center}
+#factionstaxx-status-host[data-header-display=minimal] .fs-command-strip>.fs-top-cell{min-height:27px!important;gap:3px;padding:2px 4px!important;flex-direction:row!important}
+#factionstaxx-status-host[data-header-display=minimal] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(.fs-aa-bar:not([hidden]))){flex-basis:200px}
+#factionstaxx-status-host[data-header-display=minimal] .fs-command-actions button{min-height:30px!important;font-size:10px!important;padding:2px 4px!important}
+#factionstaxx-status-host[data-header-display=full] .fs-combat-controls{display:flex;flex-wrap:wrap}
+#factionstaxx-status-host[data-header-display=full] .fs-combat-controls>button{flex:1 1 auto;white-space:nowrap!important}
 `;
