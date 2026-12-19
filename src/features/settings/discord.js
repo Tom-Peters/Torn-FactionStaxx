@@ -1,6 +1,6 @@
 const fsDiscordSettings=make('section',null,identityBox,'fs-settings-section');
-make('h3','Discord',fsDiscordSettings);
-make('p','Manage your own private reminders and optional public recognition.',fsDiscordSettings,'sx-caption');
+make('h3','Personal Discord settings',fsDiscordSettings);
+make('p','Manage account linking, private reminders and optional public recognition. Faction-wide alerts and reports are managed in Leadership > Discord.',fsDiscordSettings,'sx-caption');
 const fsDiscordPanel=make('div',null,fsDiscordSettings);fsDiscordPanel.hidden=true;
 let fsDiscordBusy=false,fsDiscordRequest=0;
 function fsDiscordCurrent(auth,epoch,request){return !identityBox.hidden&&!fsDiscordPanel.hidden&&session?.token===auth&&session?.expires>Date.now()&&connectionEpoch===epoch&&request===fsDiscordRequest;}
@@ -32,15 +32,16 @@ async function fsLoadDiscordSettings(body=null){
     const start=quietSelect('Quiet hours start (TCT)',data.quietStart),end=quietSelect('Quiet hours end (TCT)',data.quietEnd),feedback=make('p','',host,'sx-caption');feedback.setAttribute('role','status');
     if(data.enabled)button('Save delivery settings',host,()=>{const a=start.value===''?null:Number(start.value),b=end.value===''?null:Number(end.value);if((a===null)!==(b===null)||a!==null&&a===b){feedback.textContent='Choose two different hours, or set both to Off.';return;}void fsLoadDiscordSettings({type:'delivery_preferences',muted:mute.checked,quietStart:a,quietEnd:b});},'sx-primary');
    }
+   const reminderHost=make('section',null,fsDiscordPanel,'fs-settings-section');make('h4','Reminders and recognition',reminderHost);
    const preferences={};
    for(const [key,title,description] of [['energy','Energy reminder','Private DM when recorded energy reaches 90% capacity.'],['drug','Drug cooldown','Private DM when the recorded cooldown is due.'],['recognition','Public recognition','Allow your Torn name in the daily faction briefing. Optional; off by default.']]){
-    const row=make('label',null,fsDiscordPanel,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong',title,copy);make('small',description,copy,'sx-caption');
+    const row=make('label',null,reminderHost,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong',title,copy);make('small',description,copy,'sx-caption');
     const input=make('input',null,row);input.type='checkbox';input.setAttribute('role','switch');input.checked=data[key]===true;
     input.disabled=!data.enabled||(key!=='recognition'&&!data.resourceRemindersAvailable&&!input.checked);
     preferences[key]=input;
    }
-   if(!data.resourceRemindersAvailable||!resourceConsentFor(identity?.id))make('p','Energy and cooldown reminders need resource sharing enabled and fresh readings. They may not arrive while you are offline.',fsDiscordPanel,'sx-warn');
-   if(data.enabled)button('Save Discord preferences',fsDiscordPanel,()=>void fsLoadDiscordSettings({type:'preferences',revision:data.revision,energy:preferences.energy.checked,drug:preferences.drug.checked,recognition:preferences.recognition.checked}),'sx-primary');
+   if(!data.resourceRemindersAvailable||!resourceConsentFor(identity?.id))make('p','Energy and cooldown reminders need resource sharing enabled and fresh readings. They may not arrive while you are offline.',reminderHost,'sx-warn');
+   if(data.enabled)button('Save Discord preferences',reminderHost,()=>void fsLoadDiscordSettings({type:'preferences',revision:data.revision,energy:preferences.energy.checked,drug:preferences.drug.checked,recognition:preferences.recognition.checked}),'sx-primary');
    const opsHost=make('section',null,fsDiscordPanel,'fs-settings-section');
    make('h4','Operational reminders',opsHost);
    const opsBody=make('div',null,opsHost);
@@ -89,7 +90,8 @@ async function fsLoadDiscordSettings(body=null){
     finally{warBusy=false;}
    }
    button('Manage personal war reminders',warHost,()=>void loadWarPrefs());
-   button('Unlink Discord',fsDiscordPanel,()=>{if(confirm('Remove your Discord link, personal reminders and recognition consent?'))void fsLoadDiscordSettings({type:'unlink'});},'fs-settings-danger');
+   const linkHost=make('section',null,fsDiscordPanel,'fs-settings-section');make('h4','Account link',linkHost);
+   button('Unlink Discord',linkHost,()=>{if(confirm('Remove your Discord link, personal reminders and recognition consent?'))void fsLoadDiscordSettings({type:'unlink'});},'fs-settings-danger');
   }
   if(body)status.textContent=data.linked?'Discord settings saved.':'Discord account is not linked.';
  }catch(e){if(fsDiscordCurrent(auth,epoch,request)){fsDiscordPanel.replaceChildren();make('p',e.message||'Discord settings unavailable.',fsDiscordPanel,'sx-warn');button('Reload settings',fsDiscordPanel,()=>void fsLoadDiscordSettings());}}
