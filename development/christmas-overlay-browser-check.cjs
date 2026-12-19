@@ -358,6 +358,34 @@ module.exports=async function check(browser){
   await wordPage.waitForFunction(()=>!document.querySelector('[data-ct-hang-suggestions]'));
   await wordPage.evaluate(()=>{document.querySelector('#hang-mask').style.visibility='visible';words.tick();});
   await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]'));
+  // Owner's pre-update Firefox inspector: eight leaf cells, 26 keys with
+  // cross children even when unguessed, and explicit correct/wrong classes.
+  await wordPage.evaluate(()=>{
+   host.style.cssText="position:fixed;bottom:8px;width:360px;pointer-events:none";
+   const native=document.querySelector('#ct-wrap');
+   native.innerHTML='<div class="status-area-container"><div class="ctMiniGameWrapper___fixture"><div class="wrap___cXHjQ"><div class="board___NfPD4" tabindex="0" style="position:relative;width:300px;height:460px;background:#162342;margin:0 auto"><div class="hangman-wrap___k9G23"></div><ul class="word___fixture" style="position:absolute;bottom:150px;left:20px;right:20px;height:30px;display:flex;list-style:none;padding:0;margin:0"></ul><ul class="alphabet___ebDfZ" style="position:absolute;bottom:10px;left:10px;right:10px;height:120px;display:grid;grid-template-columns:repeat(12,1fr);list-style:none;padding:0;margin:0"></ul></div></div></div></div>';
+   const row=native.querySelector('[class^="word___"]'),alphabet=native.querySelector('[class^="alphabet___"]');
+   for(let i=0;i<8;i++){const li=document.createElement('li');li.className='cell___nfYyY';li.style.cssText='flex:1;border:1px solid white';row.append(li);}
+   for(const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'){const li=document.createElement('li');li.innerText=c;const cross=document.createElement('div');cross.className='cross-letter___wUhjI';li.append(cross);alphabet.append(li);}
+   words.tick();
+  });
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]')?.innerText.includes('????????'));
+  assert.equal(await wordPage.evaluate(()=>fsCtReadHangBoard(null).misses),'');
+  const nativeHangBox=await hang.boundingBox(),nativeMaskBox=await wordPage.locator('ul[class^="word___"]').boundingBox();
+  assert(nativeHangBox.y+nativeHangBox.height<=nativeMaskBox.y,'Native card is above word cells, not covering the keyboard: '+JSON.stringify({nativeHangBox,nativeMaskBox}));
+  await wordPage.evaluate(()=>{const keys=document.querySelector('ul[class^="alphabet___"]').children;keys[0].className='wrong-letter___NsiN0';});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]')?.innerText.includes('Excluded: A'));
+  await wordPage.evaluate(()=>{const keys=document.querySelector('ul[class^="alphabet___"]').children;keys[4].className='wrong-letter___NsiN0';keys[20].className='wrong-letter___NsiN0';keys[8].className='correct-letter___Gi4y7';keys[8].style.visibility='hidden';document.querySelector('ul[class^="word___"]').children[5].innerText='I';});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]')?.innerText.includes('?????I??')&&document.querySelector('[data-ct-hang-suggestions]')?.innerText.includes('Excluded: A E U'));
+  assert.deepEqual(await wordPage.evaluate(()=>{const r=fsCtReadHangBoard(null);return [r.pattern,r.misses,r.missesKnown];}),['?????I??','AEU',true]);
+  await wordPage.evaluate(()=>{document.querySelector('ul[class^="word___"]').children[0].style.visibility='hidden';});
+  await wordPage.waitForFunction(()=>!document.querySelector('[data-ct-hang-suggestions]'));
+  await wordPage.evaluate(()=>{document.querySelector('ul[class^="word___"]').children[0].style.visibility='visible';words.tick();});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]'));
+  await wordPage.evaluate(()=>{document.querySelector('ul[class^="alphabet___"]').children[8].className='wrong-letter___NsiN0';});
+  await wordPage.waitForFunction(()=>!document.querySelector('[data-ct-hang-suggestions]'));
+  await wordPage.evaluate(()=>{document.querySelector('ul[class^="alphabet___"]').children[8].className='correct-letter___Gi4y7';words.tick();});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]'));
   await wordPage.evaluate(()=>{localStorage.setItem('factionstaxx-christmas-game-prefs-v1:123:2026',JSON.stringify({word:true}));words.tick();});
   assert.equal(await hang.count(),0);
   await wordPage.evaluate(()=>{localStorage.setItem('factionstaxx-christmas-game-prefs-v1:123:2026',JSON.stringify({word:true,hang:true}));words.tick();access=false;words.tick();});
@@ -365,7 +393,7 @@ module.exports=async function check(browser){
   assert.equal(await suggestions.count(),0);
   assert.equal(await wordPage.evaluate(()=>metrics.requests.length),0);
  }finally{await wordPage.close();}
- console.log('PASS live Word Fixer and labelled Hangman visible round changes, hidden clues, blur and permission lifecycle');
+ console.log('PASS live Word Fixer and labelled/native Hangman visible round changes, hidden clues, blur and permission lifecycle');
  console.log('PASS actual radar fixture: trusted scans, unobscured markers, compact breakdown, stable overlay scrolling and native-scroll/map-change invalidation');
 
 };
