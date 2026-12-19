@@ -82,13 +82,64 @@ const fsChristmasWordFixSeasonal=Object.freeze((
  'wise wisemen wish wishes wishlist wishlists wonderful wood woodland woodman woods woodsman wool woolly ' +
  'workshops wrap wrapped wrapper wrappers wraps wreaths yuletide'
 ).split(' '));
-function fsChristmasWordFix(raw,extra=''){
- if(typeof raw!=='string'||raw.length>60||!/^[a-z ]+$/i.test(raw)||!raw.trim())return {valid:false,words:[]};
- const signature=x=>x.toLowerCase().replace(/ /g,'').split('').sort().join('');
+// Common phrases first; independent vocabulary, not a native game answer list.
+const fsChristmasWordFixPhrases=Object.freeze(('father christmas|christmas card|christmas cards|christmas cracker|christmas pudding|christmas dinner|christmas lights|christmas stocking|christmas carol|christmas present|christmas market|christmas spirit|christmas cheer|christmas wreath|christmas miracle|merry christmas|happy christmas|happy new year|new year|new years eve|new years day|boxing day|god rest ye|deck the halls|jingle bells|jingle bell|let it snow|holy night|o holy night|white christmas|winter wonderland|snow globe|snow angel|snow day|snow storm|snow ball|snow man|ice skating|ice skate|ice rink|ice cold|polar bear|hot chocolate|hot cocoa|mulled wine|figgy pudding|brandy butter|roast turkey|roast dinner|candy canes|sugar plum|sugar plums|gingerbread house|ginger bread|turtle dove|turtle doves|calling birds|gold rings|french hens|partridge in a pear tree|three wise men|wise man|little drummer boy|santa hat|santa sack|santa sleigh|santas sleigh|santas elves|santas grotto|secret santa|gift wrap|gift tag|gift box|gift bag|wrapping paper|paper chain|fairy lights|frosty the snowman|holy spirit|north star|peace on earth|good tidings|good will|love and joy|a white christmas|a christmas carol|night before christmas|the north pole|the first noel|joy to the world|away in a manger|on a sleigh|in the snow').split('|'));
+function fsChristmasWordFix(raw,extra='',blankCount=null){
+ if(typeof raw!=='string'||raw.length>60||!/^[a-z _]+$/i.test(raw)||!/[a-z]/i.test(raw))return {valid:false,words:[]};
+ const explicit=(raw.match(/_/g)||[]).length;
+ const spaces=blankCount===null?(explicit||null):blankCount;
+ const signature=x=>x.toLowerCase().replace(/[ _]/g,'').split('').sort().join('');
  const key=signature(raw);
- const seasonal=[...new Set([...fsChristmasWordCandidates(extra),...fsChristmasWordFixSeasonal])].filter(w=>signature(w)===key).sort();
- const alternatives=[...new Set(fsChristmasWordFixAlternatives)].filter(w=>signature(w)===key&&!seasonal.includes(w)).sort();
- return {valid:true,words:[...seasonal,...alternatives]};
+ if(spaces!==null&&(!Number.isInteger(spaces)||spaces<0||spaces>=key.length||(explicit&&explicit!==spaces)))return {valid:false,words:[]};
+ const matches=w=>signature(w)===key&&(spaces===null||w.split(' ').length===spaces+1);
+ const seasonal=[...new Set([...fsChristmasWordCandidates(extra),...fsChristmasWordFixSeasonal,...fsChristmasWordFixPhrases])].filter(matches).sort();
+ const alternatives=[...new Set(fsChristmasWordFixAlternatives)].filter(w=>matches(w)&&!seasonal.includes(w)).sort();
+ const found=new Set([...seasonal,...alternatives]);
+ // Legacy manual input permits whitespace as formatting; native tile count
+ // and explicit manual underscores enable an exact multi-word search.
+ if(spaces===null||spaces===0)return {valid:true,words:[...found]};
+ // A sorted multiset subtraction preserves every repeated letter. Search
+ // dictionary words by length, allowing every positive length composition
+ // of the remaining letters across exactly spaces+1 ordered words.
+ function subtract(remainder,word){
+  let out='',i=0;
+  for(const ch of remainder){if(ch===word[i])i++;else out+=ch;}
+  return i===word.length?out:null;
+ }
+ const vocabulary=[...new Set([...fsChristmasWordCandidates(extra),...fsChristmasWordFixSeasonal,...fsChristmasWordFixAlternatives,'a','i','an','and','the','of','to','in','for','on','at','with','is','it','as','be','by','my','your','his','her','our','jack',...fsChristmasWordFixPhrases.flatMap(p=>p.split(' '))])].filter(w=>/^[a-z]+$/.test(w));
+ const byLength=new Map();
+ for(const word of vocabulary){
+  if(word.length>key.length-spaces)continue;
+  const sig=signature(word);
+  if(subtract(key,sig)===null)continue;
+  if(!byLength.has(word.length))byLength.set(word.length,[]);
+  byLength.get(word.length).push({word,sig});
+ }
+ // Bound CPU/output on long or extremely ambiguous boards; never pass
+ // partial/nonmatching phrases off as answers. Known phrases stay first.
+ let work=0,truncated=false;
+ const dead=new Set(),maxWork=100000,maxResults=200;
+ function visit(remainder,wordsLeft,prefix){
+  if(work>=maxWork||found.size>=maxResults){truncated=true;return false;}
+  if(wordsLeft===0){if(remainder)return false;found.add(prefix.join(' '));return true;}
+  if(remainder.length<wordsLeft)return false;
+  const state=remainder+':'+wordsLeft;
+  if(dead.has(state))return false;
+  let matched=false;
+  const min=wordsLeft===1?remainder.length:1,max=remainder.length-wordsLeft+1;
+  for(let length=min;length<=max&&!truncated;length++){
+   for(const candidate of byLength.get(length)||[]){
+    if(++work>maxWork||found.size>=maxResults){truncated=true;break;}
+    const rest=subtract(remainder,candidate.sig);
+    if(rest!==null&&visit(rest,wordsLeft-1,[...prefix,candidate.word]))matched=true;
+    if(truncated)break;
+   }
+  }
+  if(!matched&&!truncated)dead.add(state);
+  return matched;
+ }
+ visit(key,spaces+1,[]);
+ return {valid:true,words:[...found],truncated};
 }
 function fsChristmasHangman(pattern,misses='',extra=''){
  if(typeof pattern!=='string'||typeof misses!=='string'||pattern.length>60||misses.length>80)return {valid:false,words:[],suggestions:[]};
@@ -115,8 +166,8 @@ function renderChristmasWordGames(parent,active,enabled=()=>true){
   if(words.length>20)make('small','First 20 matches shown.',output,'sx-caption');
  }else make('p','No match in this limited dictionary. Check the clues or add a known word.',output,'sx-caption');};
  const word=makeTool('Word Fixer','Enter the displayed letters yourself. Suggestions use a limited local vocabulary; enter any answer in Torn manually.');
- const letters=field(word,'Jumbled letters','e.g. N S O W',60),wordExtra=extraField(word),wordOut=resultBox(word);
- const updateWord=()=>{wordOut.replaceChildren();if(!active()||!enabled('word')||!letters.value.trim())return;const r=fsChristmasWordFix(letters.value,wordExtra.value);if(!r.valid){make('p','Enter letters A-Z and optional spaces.',wordOut);return;}showWords(wordOut,r.words);};
+ const letters=field(word,'Jumbled letters (use _ for each blank tile)','e.g. SKOFCRTA_J',60),wordExtra=extraField(word),wordOut=resultBox(word);
+ const updateWord=()=>{wordOut.replaceChildren();if(!active()||!enabled('word')||!letters.value.trim())return;const r=fsChristmasWordFix(letters.value,wordExtra.value);if(!r.valid){make('p','Enter letters A-Z; use _ for each blank tile.',wordOut);return;}showWords(wordOut,r.words);if(r.truncated)make('small','Search limit reached; other combinations may exist.',wordOut,'sx-caption');};
  for(const input of [letters,wordExtra])input.addEventListener('input',updateWord);
  fsTouchButton('Find words',word,updateWord);
  fsTouchButton('Clear',word,()=>{if(!active()||!enabled('word'))return;letters.value='';wordExtra.value='';wordOut.replaceChildren();});
@@ -178,8 +229,20 @@ function fsCtReadNativeWordBoard(){
  const guide=message?.innerText?.trim()==='Drag and drop letters to arrange them into a word.'?message:null;
  // Only read the visible native tile text established by Firefox evidence.
  // A changed visible message can indicate completion/timeout: clear results.
- const letters=message&&!guide?[]:tiles.map(el=>fsCtWordVisible(el,native)&&/^[A-Za-z]$/.test(el.innerText?.trim()||'')?el.innerText.trim():null);
- return {game,guide,tiles,letters:letters.length===tiles.length&&letters.every(Boolean)?letters.join('').toUpperCase():null};
+ const letters=message&&!guide?[]:tiles.map(el=>{
+  if(!fsCtWordVisible(el,native))return null;
+  const text=el.innerText?.trim()||'';
+  if(/^[A-Za-z]$/.test(text))return text;
+  // The owner screenshot confirms a real empty tile among the native
+  // draggable buttons. Require the active guide, a visible, genuinely
+  // empty leaf, and no rendered image/pseudo glyph; do not confuse a
+  // hidden/unreadable letter or a background slot with a space.
+  if(!guide||text||el.textContent?.trim()||el.children.length||getComputedStyle(el).backgroundImage!=='none')return null;
+  if(['::before','::after'].some(p=>{const css=getComputedStyle(el,p);return css.display!=='none'&&css.visibility==='visible'&&Number(css.opacity)>0&&!['none','normal','""',"''",'" "'].includes(css.content);}))return null;
+  return '_';
+ });
+ const spaceCount=letters.filter(ch=>ch==='_').length;
+ return {game,guide,tiles,spaceCount,letters:letters.length===tiles.length&&letters.every(Boolean)&&spaceCount<tiles.length-spaceCount?letters.join('').toUpperCase():null};
 }
 function fsCtReadWordBoard(town){
  const verifiedBoard=fsCtReadNativeWordBoard();if(verifiedBoard)return verifiedBoard;
@@ -300,12 +363,12 @@ function fsCtMountWordSuggestions(host,scope){
   if(!result.letters){clear();return;}
   if(shown===result.letters&&card?.isConnected){position(result);return;}
   clear();shown=result.letters;
-  const words=fsChristmasWordFix(result.letters).words;
+  const search=fsChristmasWordFix(result.letters,'',result.spaceCount??null),words=search.words;
   card=make('div',null,host,'sx-card');card.dataset.ctWordSuggestions='1';
   card.setAttribute('role','status');card.style.cssText='width:100%;max-width:360px;box-sizing:border-box;background:var(--sx-card,#19191f);color:var(--sx-text,#eee);padding:8px;border:1px solid #477e70;border-radius:8px;font:13px system-ui;text-align:center;pointer-events:none!important;overflow-wrap:anywhere';
-  make('strong','Word Fixer: '+result.letters,card);
-  const list=make('div',words.length?words.map(w=>w.toUpperCase()).join('  /  '):'No match in local dictionary.',card);list.style.cssText='font-size:clamp(18px,5vw,26px);font-weight:800;line-height:1.4;color:#9ff0c5';
-  make('small','Possible answers - enter manually',card,'sx-caption');
+  make('strong','Word Fixer: '+result.letters+(result.spaceCount?' ('+result.spaceCount+' space'+(result.spaceCount===1?'':'s')+')':''),card);
+  const list=make('div',words.length?words.slice(0,6).map(w=>w.toUpperCase()).join('  /  '):'No match in local dictionary.',card);list.style.cssText='font-size:clamp(18px,5vw,26px);font-weight:800;line-height:1.4;color:#9ff0c5';
+  make('small',(words.length>6?'Showing 6 of '+words.length+' matches. ': '')+(search.truncated?'Search limited. ':'')+'Possible answers - enter manually',card,'sx-caption');
   host.prepend(card);position(result);
  }
  // Recheck on the existing overlay tick, plus changes within the recognised
