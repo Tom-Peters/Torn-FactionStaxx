@@ -123,7 +123,7 @@ function syncChristmasManualOverlay(){
   function paint(context){
    for(const [key,tab] of tabs){const on=selected===key;tab.setAttribute('aria-pressed',String(on));tab.classList.toggle('sx-primary',on);}
    for(const [key,section] of sections){section.hidden=selected!==key;section.style.display=selected===key?'':'none';}
-   mount(selected,context);content.scrollTop=0;fsChristmasPaintOverlayStatus();
+   content.scrollTop=0;mount(selected,context);fsChristmasPaintOverlayStatus();
    if(selected==='daily'){const daily=sections.get('daily').querySelector('[data-ct-overlay-daily]');if(daily?.open&&!daily.hidden)daily.dispatchEvent(new Event('fs:ct-overlay-day-change'));}
   }
   for(const [key,label] of [['radar','Loot radar'],['tools','Game tools'],['daily','Daily']]){

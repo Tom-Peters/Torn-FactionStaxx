@@ -194,6 +194,7 @@ function renderChristmasManualAssistant(parent,fresh,contextOptions=null){
    for(const [,d] of tools)d.open=d===target;
    paintTabs();
    hint.textContent='Recognised '+label+' from visible headings. Helper selected; no game action taken.';
+   reveal(target);
   }
   const refresh=make('button','Recognise current game',contextCard);refresh.type='button';refresh.style.minHeight='44px';
   refresh.addEventListener('click',e=>{if(e.isTrusted&&active())showContext(fsChristmasReadGameContext(true));});

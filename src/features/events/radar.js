@@ -28,6 +28,19 @@ function fsChristmasRadarRegion(point,width,height){
  const arrows=[['\u2196','\u2191','\u2197'],['\u2190','\u2022','\u2192'],['\u2199','\u2193','\u2198']];
  return {label:region[v+1][h+1],arrow:arrows[v+1][h+1]};
 }
+// A fixed companion's inner scroll is not a native map/board scroll. Retain
+// only the existing snapshot when the exact scroller and panel bounds match.
+function fsCtSnapshotOverlayFrame(owner){
+ const content=owner.closest('#fs-ct-overlay-content'),panel=content?.parentElement;
+ if(!panel?.isConnected)return null;
+ const {left,top,right,bottom}=panel.getBoundingClientRect();
+ return {content,panel,rect:[left,top,right,bottom]};
+}
+function fsCtSnapshotOwnScroll(event,frame){
+ if(!frame||event.target!==frame.content||!frame.content.isConnected||!frame.panel.isConnected)return false;
+ const {left,top,right,bottom}=frame.panel.getBoundingClientRect();
+ return [left,top,right,bottom].every((value,i)=>Number.isFinite(value)&&value===frame.rect[i]);
+}
 // END CHRISTMAS VISIBLE LOOT RADAR
 // BEGIN CHRISTMAS RADAR FILTERS
 const fsCtRadarGroups=Object.freeze([['gifts','Gifts / other items'],['chests','Chests'],['keys','Keys'],['santa','Possible Santa'],['npc','Other NPCs']]);
@@ -85,7 +98,7 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const actions=settingsOnly?null:make('div',null,card,'sx-row');
  if(actions){actions.classList.add('fs-ct-radar-actions');actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';}
  const output=make('div','No scan yet.',card,'sx-caption');output.classList.add('fs-ct-radar-results');output.setAttribute('role','status');output.hidden=settingsOnly;
- const marks=new Set();let timer=null,style=null,observer=null;
+ const marks=new Set();let timer=null,style=null,observer=null,frame=null;
  const member=verified?.id,year=fsSeasonalContext().event.year,prefKey='factionstaxx-christmas-radar-prefs-v1:'+member+':'+year;
  const current=()=>fsSeasonalOwnerCurrent(fresh,member,year);
  const readPrefs=()=>{try{return fsCtRadarPrefs(JSON.parse(localStorage.getItem(prefKey)||'null'));}catch{return fsCtRadarPrefs(null);}};
@@ -119,16 +132,17 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  paintSettings();
  const clear=(message='Scan cleared. Scan again after moving.')=>{
   for(const node of marks)node.removeAttribute('data-fs-ct-radar-mark');
-  observer?.disconnect();observer=null;marks.clear();style?.remove();style=null;clearTimeout(timer);timer=null;
+  observer?.disconnect();observer=null;frame=null;marks.clear();style?.remove();style=null;clearTimeout(timer);timer=null;
   if(output.isConnected)output.textContent=message;
   document.removeEventListener('pointerdown',outside,true);
   document.removeEventListener('keydown',outside,true);
   window.removeEventListener('blur',lose);
   document.removeEventListener('visibilitychange',lose);
-  window.removeEventListener('resize',lose);document.removeEventListener('scroll',lose,true);
+  window.removeEventListener('resize',lose);document.removeEventListener('scroll',onScroll,true);
  };
  function outside(e){if(!e.composedPath().includes(card))clear();}
  function lose(){clear();}
+ function onScroll(e){if(!fsCtSnapshotOwnScroll(e,frame))clear();}
  if(settingsOnly){settings.open=true;return clear;}
  const scan=make('button','Scan visible loot',actions);scan.type='button';
  scan.style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
@@ -184,14 +198,16 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
   if(filtered.hidden)make('p',filtered.hidden+' recognised visible markers excluded by filters.',output,'sx-caption');
   if(prefs.notice&&filtered.priorityCount){const label=fsCtRadarGroups.find(([key])=>key===prefs.priority)[1];make('p','Priority match: '+filtered.priorityCount+' '+label+' in this scan.',output,'sx-good');}
   const palette=fsCtRadarPalette,screen=fsCtRadarScreenSummary(filtered.rows,prefs);
-  const legend=make('div',null,output);legend.classList.add('fs-ct-radar-legend');legend.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:4px;margin:6px 0';
+  const breakdown=make('details',null,output,'fs-ct-radar-breakdown');
+  make('summary','Screen breakdown & category counts',breakdown);
+  const legend=make('div',null,breakdown);legend.classList.add('fs-ct-radar-legend');legend.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:4px;margin:6px 0';
   legend.setAttribute('aria-label','Matching visible marker categories');legend.setAttribute('role','group');
   for(const category of screen.categories){
    const chip=make('div',null,legend);chip.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px;padding:4px 5px;border:1px solid var(--sx-action);border-left:3px solid '+palette[category.key]+';border-radius:6px;min-width:0';
    const label=make('span',category.label+(category.priority?' (priority)':''),chip);label.style.overflowWrap='anywhere';make('strong',String(category.count),chip);
   }
-  make('small','Current screen snapshot (0 = no matching recognised markers)',output,'sx-caption');
-  const screenGrid=make('div',null,output);screenGrid.classList.add('fs-ct-radar-screen');screenGrid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:4px 0';
+  make('small','Current screen snapshot (0 = no matching recognised markers)',breakdown,'sx-caption');
+  const screenGrid=make('div',null,breakdown);screenGrid.classList.add('fs-ct-radar-screen');screenGrid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:4px 0';
   screenGrid.setAttribute('role','group');screenGrid.setAttribute('aria-label','Counts in nine screen regions, not a map');
   for(const cell of screen.cells){
    const tile=make('div',null,screenGrid);tile.style.cssText='min-width:0;padding:3px 2px;text-align:center;border:1px solid '+(cell.priorityCount?palette[prefs.priority]:'var(--sx-action)')+';border-radius:5px;'+(cell.count?'background:var(--sx-action);':'');
@@ -214,10 +230,13 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
     }
    }
   }
+  // Put the actual matches/directions first; full nine-region detail remains available.
+  output.append(breakdown);
   make('p','Screen regions only. Player-relative direction, map coordinates and tile distance are not verified.',output,'sx-caption');
+  frame=fsCtSnapshotOverlayFrame(card);
   document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',outside,true);
   window.addEventListener('blur',lose);document.addEventListener('visibilitychange',lose);
-  window.addEventListener('resize',lose);document.addEventListener('scroll',lose,true);
+  window.addEventListener('resize',lose);document.addEventListener('scroll',onScroll,true);
   // Invalidate only: never rescan, read changed nodes or follow a moving player automatically.
   observer=new MutationObserver(()=>clear('Map changed. Scan again.'));
   observer.observe(town,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','src','transform','viewBox','x','y']});

@@ -36,3 +36,10 @@ test('visual aids add only detached noninteractive annotations with bounded life
  assert.doesNotMatch(ui,/\.click\(|img\.style|base64|\.value\s*=/);
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });
+
+test('visual or text snapshots retain only stable inner-overlay scrolling and clear on native geometry changes',()=>{
+ const a=src.indexOf('function renderChristmasVisualGames('),b=src.indexOf('// BEGIN CHRISTMAS GAME PREFERENCES',a),ui=src.slice(a,b);
+ assert.equal((ui.match(/frame=fsCtSnapshotOverlayFrame\(detail\)/g)||[]).length,2);
+ assert.equal((ui.match(/function onScroll\(e\)\{if\(!fsCtSnapshotOwnScroll\(e,frame\)\)clear\(\);\}/g)||[]).length,2);
+ assert.equal((ui.match(/document\.removeEventListener\('scroll',onScroll,true\)/g)||[]).length,2);
+});

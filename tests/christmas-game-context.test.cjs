@@ -34,3 +34,10 @@ test('opening CT tools takes a snapshot before overlay opens, and never enables 
  assert.match(ui,/e\.isTrusted&&active\(\)/);
  assert.doesNotMatch(ui,/localStorage\.setItem|\.click\(|dispatchEvent|fetch\(/);
 });
+
+test('manual game context recognition reveals the enabled helper without resetting the overlay scroll afterward',()=>{
+ const ui=src.slice(src.indexOf('if(contextOptions?.overlay===true)'),src.indexOf("make('p','Automatic highlighting"));
+ assert.ok(ui.indexOf('if(!enabled(key))')<ui.indexOf('reveal(target)'));
+ assert.ok(ui.indexOf('if(!target||target.hidden)return')<ui.indexOf('reveal(target)'));
+ assert.match(src,/content\.scrollTop=0;mount\(selected,context\);fsChristmasPaintOverlayStatus\(\)/);
+});
