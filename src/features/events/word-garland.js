@@ -737,13 +737,10 @@ const fsChristmasWordFixSeasonal=Object.freeze((
 ).split(' '));
 // Common phrases first; independent vocabulary, not a native game answer list.
 const fsChristmasWordFixPhrases=Object.freeze(('father christmas|christmas card|christmas cards|christmas cracker|christmas pudding|christmas dinner|christmas lights|christmas stocking|christmas carol|christmas present|christmas market|christmas spirit|christmas cheer|christmas wreath|christmas miracle|merry christmas|happy christmas|happy new year|new year|new years eve|new years day|boxing day|god rest ye|deck the halls|jingle bells|jingle bell|let it snow|holy night|o holy night|white christmas|winter wonderland|snow globe|snow angel|snow day|snow storm|snow ball|snow man|ice skating|ice skate|ice rink|ice cold|polar bear|hot chocolate|hot cocoa|mulled wine|figgy pudding|brandy butter|roast turkey|roast dinner|candy canes|sugar plum|sugar plums|gingerbread house|ginger bread|turtle dove|turtle doves|calling birds|gold rings|french hens|partridge in a pear tree|three wise men|wise man|little drummer boy|santa hat|santa sack|santa sleigh|santas sleigh|santas elves|santas grotto|secret santa|gift wrap|gift tag|gift box|gift bag|wrapping paper|paper chain|fairy lights|frosty the snowman|holy spirit|north star|peace on earth|good tidings|good will|love and joy|a white christmas|a christmas carol|night before christmas|the north pole|the first noel|joy to the world|away in a manger|on a sleigh|in the snow').split('|'));
-// Decode the static graph only on first Word Fixer use. Never download
+// Decode the static graph only on first word-game use. Never download
 // dictionary data or allocate a word array for the entire dictionary.
 let fsChristmasEnglishGraph=null,fsChristmasEnglishLast=null;
-function fsChristmasEnglishMatches(key,maxLength,exact){
- const cacheKey=key+':'+maxLength+':'+exact;
- if(fsChristmasEnglishLast?.key===cacheKey)return fsChristmasEnglishLast.result;
- if(maxLength<1||(exact&&maxLength>12))return {words:[],truncated:false};
+function fsChristmasEnglishDictionary(){
  if(!fsChristmasEnglishGraph){
   const bytes=atob(fsChristmasEnglishGraphData),offsets=new Uint32Array(fsChristmasEnglishGraphCount);
   let pos=0;
@@ -751,7 +748,13 @@ function fsChristmasEnglishMatches(key,maxLength,exact){
   if(pos!==bytes.length)throw Error('Invalid bundled English dictionary');
   fsChristmasEnglishGraph={bytes,offsets};
  }
- const {bytes,offsets}=fsChristmasEnglishGraph,counts=new Uint8Array(26),words=[];
+ return fsChristmasEnglishGraph;
+}
+function fsChristmasEnglishMatches(key,maxLength,exact){
+ const cacheKey=key+':'+maxLength+':'+exact;
+ if(fsChristmasEnglishLast?.key===cacheKey)return fsChristmasEnglishLast.result;
+ if(maxLength<1||(exact&&maxLength>12))return {words:[],truncated:false};
+ const {bytes,offsets}=fsChristmasEnglishDictionary(),counts=new Uint8Array(26),words=[];
  for(const ch of key)counts[ch.charCodeAt(0)-97]++;
  let work=0,truncated=false;
  const limit=Math.min(12,maxLength);
@@ -833,21 +836,68 @@ function fsChristmasWordFix(raw,extra='',blankCount=null){
  visit(key,spaces+1,[]);
  return {valid:true,words:[...found],truncated:truncated||dictionary.truncated};
 }
+// Pattern-constrained traversal of the same compact graph. Every revealed
+// letter is forbidden in unknown positions: native Hangman reveals all copies.
+function fsChristmasEnglishPattern(mask,forbidden){
+ if(mask.length<1||mask.length>12)return {words:[],truncated:false};
+ const {bytes,offsets}=fsChristmasEnglishDictionary(),words=[];
+ let work=0,truncated=false;
+ function walk(state,prefix){
+  const offset=offsets[state],header=bytes.charCodeAt(offset),depth=prefix.length;
+  if(depth===mask.length){if(header&128)words.push(prefix);return;}
+  const wanted=mask[depth];
+  for(let j=0;j<(header&31);j++){
+   if(++work>400000||words.length>=30000){truncated=true;return;}
+   const at=offset+1+j*3,ch=String.fromCharCode(bytes.charCodeAt(at)+97);
+   if(wanted==='?'?forbidden.has(ch):wanted!==ch)continue;
+   walk(bytes.charCodeAt(at+1)+256*bytes.charCodeAt(at+2),prefix+ch);
+   if(truncated)return;
+  }
+ }
+ walk(fsChristmasEnglishGraphRoot,'');
+ return {words,truncated};
+}
 function fsChristmasHangman(pattern,misses='',extra=''){
  if(typeof pattern!=='string'||typeof misses!=='string'||pattern.length>60||misses.length>80)return {valid:false,words:[],suggestions:[]};
  const mask=pattern.trim().toLowerCase().replace(/_/g,'?').replace(/ +/g,' '),wrong=misses.toLowerCase().replace(/[ ,]/g,'');
  if(!/^[a-z?]+(?: [a-z?]+)*$/.test(mask)||!/^[a-z]*$/.test(wrong))return {valid:false,words:[],suggestions:[]};
  const known=new Set([...mask].filter(x=>/[a-z]/.test(x))),excluded=new Set(wrong);
  if([...known].some(x=>excluded.has(x)))return {valid:false,words:[],suggestions:[]};
- const words=fsChristmasWordCandidates(extra).filter(w=>w.length===mask.length&&![...excluded].some(x=>w.includes(x))&&[...mask].every((x,i)=>x==='?'?/[a-z]/.test(w[i])&&!known.has(w[i]):w[i]===x));
- const counts=new Map();
- for(const w of words)for(const ch of new Set(w.replace(/ /g,'')))if(!known.has(ch)&&!excluded.has(ch))counts.set(ch,(counts.get(ch)||0)+1);
- const suggestions=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,5).map(([letter,count])=>({letter,count,percent:Math.round(count/words.length*100)}));
- return {valid:true,words,suggestions};
+ const forbidden=new Set([...known,...excluded]);
+ const matches=(word,pattern)=>word.length===pattern.length&&![...excluded].some(x=>word.includes(x))&&[...pattern].every((x,i)=>x==='?'?/[a-z]/.test(word[i])&&!known.has(word[i]):word[i]===x);
+ const seasonal=[...new Set([...fsChristmasWordCandidates(extra),...fsChristmasWordFixSeasonal,...fsChristmasWordFixPhrases,'nice','spirit'])];
+ const words=seasonal.filter(w=>matches(w,mask));
+ let truncated=false,groups=[];
+ function find(part){
+  const general=fsChristmasEnglishPattern(part,forbidden);
+  truncated=truncated||general.truncated;
+  return [...new Set([...seasonal.filter(w=>matches(w,part)),...general.words])];
+ }
+ if(!mask.includes(' ')){const existing=new Set(words);for(const w of find(mask))if(!existing.has(w)){words.push(w);existing.add(w);}}
+ // For phrases, use real curated phrases first. If none fit, offer
+ // independently matching words by position, not invented full phrases.
+ else if(!words.length)groups=mask.split(' ').map(part=>({pattern:part,words:find(part)}));
+ const frequencies=list=>{
+  const counts=new Map();
+  for(const w of list)for(const ch of new Set(w.replace(/ /g,'')))if(!forbidden.has(ch))counts.set(ch,(counts.get(ch)||0)+1);
+  return counts;
+ };
+ let suggestions=[];
+ if(words.length){
+  suggestions=[...frequencies(words)].map(([letter,count])=>({letter,count,percent:Math.round(count/words.length*100)}));
+ }else if(groups.length&&groups.every(g=>g.words.length)){
+  const counts=groups.map(g=>frequencies(g.words));
+  for(let code=97;code<=122;code++){
+   const letter=String.fromCharCode(code);if(forbidden.has(letter))continue;
+   let absent=1;groups.forEach((g,i)=>{absent*=1-(counts[i].get(letter)||0)/g.words.length;});
+   if(absent<1)suggestions.push({letter,count:null,percent:Math.round((1-absent)*100)});
+  }
+ }
+ suggestions.sort((a,b)=>(b.count??b.percent)-(a.count??a.percent)||a.letter.localeCompare(b.letter));
+ return {valid:true,words,suggestions:suggestions.slice(0,5),groups,truncated};
 }
 // END CHRISTMAS MANUAL WORD GAMES
 function renderChristmasWordGames(parent,active,enabled=()=>true){
- const clearOnEdit=(fields,output)=>{for(const input of fields)input.addEventListener('input',()=>{output.replaceChildren();});};
  const makeTool=(title,description)=>{const detail=make('details',null,parent);make('summary',title,detail);make('p',description,detail,'sx-caption');return detail;};
  const field=(host,label,placeholder,max)=>{const wrap=make('label',label,host);wrap.style.cssText='display:grid;gap:3px;margin:6px 0';const input=fsInputControl(wrap,'text');input.placeholder=placeholder;input.maxLength=max;input.autocomplete='off';input.autocapitalize='off';input.spellcheck=false;input.style.cssText='min-width:0;width:100%;box-sizing:border-box;min-height:40px';return input;};
  const extraField=host=>{const extra=fsDetailPanel(host,'Additional dictionary words (optional)');return field(extra,'Comma-separated words','Add known seasonal words',500);};
@@ -863,10 +913,18 @@ function renderChristmasWordGames(parent,active,enabled=()=>true){
  for(const input of [letters,wordExtra])input.addEventListener('input',updateWord);
  fsTouchButton('Find words',word,updateWord);
  fsTouchButton('Clear',word,()=>{if(!active()||!enabled('word'))return;letters.value='';wordExtra.value='';wordOut.replaceChildren();});
- const hang=makeTool('Hangman','Enter the current pattern, using ? or _ for each hidden letter and spaces between words. Include all revealed occurrences of each letter.');
+ const hang=makeTool('Hangman','Enter the current pattern, using ? or _ for each hidden letter and spaces between words. Include all revealed occurrences and incorrect letters. Uses the offline English dictionary.');
  const pattern=field(hang,'Revealed pattern','e.g. ?N?W',60),misses=field(hang,'Incorrect letters','e.g. A,E,I',80),hangExtra=extraField(hang),hangOut=resultBox(hang);
- clearOnEdit([pattern,misses,hangExtra],hangOut);
- fsTouchButton('Find possibilities',hang,()=>{if(!active()||!enabled('hang'))return;hangOut.replaceChildren();const r=fsChristmasHangman(pattern.value,misses.value,hangExtra.value);if(!r.valid){make('p','Check the pattern and incorrect letters; revealed letters cannot also be incorrect.',hangOut);return;}showWords(hangOut,r.words);if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=fsHeadingRow(hangOut,x.letter.toUpperCase());make('span',x.percent+'% of matching words',row);const bar=fsProgressBar(hangOut);bar.max=100;bar.value=x.percent;bar.setAttribute('aria-label',x.letter.toUpperCase()+' dictionary match frequency');bar.style.cssText='width:100%;height:7px;accent-color:#4ade80';}make('p','Dictionary frequency only, not a guaranteed game probability.',hangOut,'sx-caption');}});
+ const updateHang=()=>{if(!active()||!enabled('hang'))return;hangOut.replaceChildren();if(!pattern.value.trim())return;
+  const r=fsChristmasHangman(pattern.value,misses.value,hangExtra.value);
+  if(!r.valid){make('p','Check the pattern and incorrect letters; revealed letters cannot also be incorrect.',hangOut);return;}
+  if(r.suggestions.length){make('strong','Suggested letters',hangOut);for(const x of r.suggestions){const row=fsHeadingRow(hangOut,x.letter.toUpperCase());make('span',x.percent+'% dictionary coverage',row);const bar=fsProgressBar(hangOut);bar.max=100;bar.value=x.percent;bar.setAttribute('aria-label',x.letter.toUpperCase()+' dictionary match frequency');bar.style.cssText='width:100%;height:7px;accent-color:#4ade80';}}
+  if(r.words.length||!r.groups.length)showWords(hangOut,r.words);else for(const [i,g] of r.groups.entries()){make('strong','Word '+(i+1)+': '+g.pattern.toUpperCase(),hangOut);showWords(hangOut,g.words);}
+  if(r.truncated)make('small','Search limited; frequencies reflect the matches found.',hangOut,'sx-caption');
+  if(r.suggestions.length)make('p',r.groups.length?'Independent word matches, not verified phrases or game probabilities.':'Dictionary frequency only, not a guaranteed game probability.',hangOut,'sx-caption');
+ };
+ for(const input of [pattern,misses,hangExtra])input.addEventListener('input',updateHang);
+ fsTouchButton('Find possibilities',hang,updateHang);
  fsTouchButton('Clear',hang,()=>{if(!active()||!enabled('hang'))return;pattern.value='';misses.value='';hangExtra.value='';hangOut.replaceChildren();});
  return {word,hang,clearWord:()=>wordOut.replaceChildren(),clearHang:()=>hangOut.replaceChildren()};
 }
@@ -996,19 +1054,70 @@ function fsCtReadWordBoard(town){
  if(rows.length!==1)return {game,guide,letters:null};
  return {game,guide,tiles:rows[0].tiles,letters:rows[0].letters.toUpperCase()};
 }
+// Conservative Hangman recognition until the live native layout is
+// owner-verified. Accept a unique visible heading and explicit visible mask;
+// never derive hidden letters from HTML attributes or game state.
+function fsCtReadHangBoard(town){
+ const native=document.querySelector('#ct-wrap'),scopes=[];
+ if(native)scopes.push(...native.querySelectorAll('.status-area-container > div[class^="ctMiniGameWrapper___"]'));
+ if(town)scopes.push(...town.querySelectorAll('div[class^="game"],[role="dialog"],[aria-modal="true"]'));
+ scopes.push(...document.querySelectorAll('[role="dialog"],[aria-modal="true"]'));
+ if(scopes.length>60)return null;
+ const readMask=(value,singleWord)=>{
+  let m=value.trim().toUpperCase().replace(/_/g,'?').replace(/ +/g,' ');
+  const pieces=m.split(' ');
+  if(pieces.length>1&&pieces.every(p=>p.length===1)){if(!singleWord)return null;m=pieces.join('');}
+  return m.length>=2&&m.length<=60&&m.includes('?')&&/^[A-Z?]+(?: [A-Z?]+)*$/.test(m)?m:null;
+ };
+ const matches=new Map();
+ for(const game of new Set(scopes)){
+  if(game.closest('#factionstaxx-root'))continue;
+  const titleScope=native?.contains(game)?native:game;
+  const titleNodes=[...titleScope.querySelectorAll('h1,h2,h3,h4,[role="heading"],span,strong,div')];
+  if(titleNodes.length>800)continue;
+  const headings=titleNodes.filter(n=>n.children.length===0&&fsChristmasGameContext([n.innerText])&&fsCtWordVisible(n,titleScope));
+  if(headings.length!==1||fsChristmasGameContext([headings[0].innerText])!=='hang')continue;
+  const nodes=[...game.querySelectorAll('h1,h2,h3,h4,p,span,div,li,section,small,strong')];
+  if(nodes.length>300)continue;
+  const leaves=nodes.filter(n=>n.children.length===0&&fsCtWordVisible(n,game)&&!n.closest('button,[role="button"],input'));
+  const masks=[],misses=[];
+  for(const node of leaves){
+   const text=node.innerText?.trim()||'';
+   if(/^(?:time expired|game over|you (?:won|lost)|round complete|game complete)[.!]?$/i.test(text)){masks.length=0;misses.length=0;break;}
+   const labelled=text.match(/^(word|phrase|pattern|guess the word)\s*:\s*(.+)$/i);
+   const mask=readMask(labelled?labelled[2]:text,!!labelled&&/^(?:word|guess the word)$/i.test(labelled[1]));
+   if(mask&&(labelled||/^[A-Z?_]+(?: [A-Z?_]+)*$/.test(text)))masks.push({node,mask});
+   const miss=text.match(/^(?:incorrect (?:letters|guesses)|wrong (?:letters|guesses)|missed letters|misses)\s*:\s*(.*)$/i);
+   if(miss){
+    const value=miss[1].trim();
+    if(!value||/^(?:none|-)$/i.test(value))misses.push('');
+    else if(/^[A-Z ,]+$/i.test(value))misses.push(value.replace(/[ ,]/g,'').toUpperCase());
+   }
+  }
+  if(masks.length!==1||misses.length>1)continue;
+  const {node,mask}=masks[0];
+  // If explicit misses are unavailable, mark the incomplete clue set;
+  // never assume disabled keys correspond to wrong guesses.
+  const result={game,guide:null,tiles:[node],kind:'hang',pattern:mask,misses:misses[0]??'',missesKnown:misses.length===1};
+  if(!matches.has(node)||matches.get(node).game.contains(game))matches.set(node,result);
+ }
+ return matches.size===1?[...matches.values()][0]:null;
+}
 function fsCtMountWordSuggestions(host,scope){
  let card=null,observed=null,observer=null,shown=null,lease=0,leaseTimer=0,disposed=false;
  const scopeCurrent=()=>!disposed&&host.isConnected&&host.dataset.ctOverlayScope===scope&&String(verified?.id)+':'+fsSeasonalContext().event.year===scope;
  const current=()=>scopeCurrent()&&(fsChristmasOverlayCurrent()||(fsChristmasOverlayChromeAllowed()&&performance.now()<lease));
- function enabled(){try{return fsChristmasGamePrefs(JSON.parse(localStorage.getItem('factionstaxx-christmas-game-prefs-v1:'+scope)||'null')).word===true;}catch{return false;}}
+ function enabled(key){try{return fsChristmasGamePrefs(JSON.parse(localStorage.getItem('factionstaxx-christmas-game-prefs-v1:'+scope)||'null'))[key]===true;}catch{return false;}}
+ const anyEnabled=()=>enabled('word')||enabled('hang');
+ function read(){const town=document.querySelector('#christmastownroot');const word=enabled('word')?fsCtReadWordBoard(town):null;if(word)return {...word,kind:'word'};return enabled('hang')?fsCtReadHangBoard(town):null;}
  function clear(){card?.remove();card=null;shown=null;}
  function suspend(){lease=0;clearTimeout(leaseTimer);leaseTimer=0;observer?.disconnect();observer=null;observed=null;clear();}
  function touch(e){
-  if(!e.isTrusted||!scopeCurrent()||!enabled()||!fsChristmasOverlayChromeAllowed()||!e.target?.closest)return;
+  if(!e.isTrusted||!scopeCurrent()||!anyEnabled()||!fsChristmasOverlayChromeAllowed()||!e.target?.closest)return;
   if(!e.target.closest('#christmastownroot')&&!e.target.closest('#ct-wrap .status-area-container div[class^="ctMiniGameWrapper___"]')){
    const portal=e.target.closest('[role="dialog"],[aria-modal="true"],div[class^="game"],div[class^="modal"]');
    if(!portal||portal.closest('#factionstaxx-root'))return;
-   const result=fsCtReadWordBoard(document.querySelector('#christmastownroot'));
+   const result=read();
    if(!result?.game.contains(e.target))return;
   }
   lease=performance.now()+3000;clearTimeout(leaseTimer);
@@ -1019,16 +1128,18 @@ function fsCtMountWordSuggestions(host,scope){
  document.addEventListener('touchstart',touch,true);document.addEventListener('touchend',touch,true);
  function dispose(){disposed=true;suspend();document.removeEventListener('pointerdown',touch,true);document.removeEventListener('pointerup',touch,true);document.removeEventListener('touchstart',touch,true);document.removeEventListener('touchend',touch,true);}
  function position(result){
-  if(!card)return;
+  if(!card)return;card.style.display='';
   const rect=result.game.getBoundingClientRect(),tiles=result.tiles.map(el=>el.getBoundingClientRect());
   const bottom=Math.max(...tiles.map(r=>r.bottom)),left=Math.min(...tiles.map(r=>r.left)),right=Math.max(...tiles.map(r=>r.right));
-  const width=Math.max(0,Math.min(360,right-left,rect.width-16,innerWidth-16));
+  const width=Math.max(0,Math.min(360,result.kind==='hang'?rect.width-16:right-left,rect.width-16,innerWidth-16));
   const x=Math.max(8,Math.min(innerWidth-width-8,left+(right-left-width)/2)),y=Math.ceil(bottom+8);
   card.style.width=width+'px';
   const height=card.getBoundingClientRect().height,limit=Math.min(innerHeight-8,rect.bottom-8,result.guide?result.guide.getBoundingClientRect().top-8:Infinity);
   // Show directly under the tiles only if the native game owns that space
   // and no native interactive element occupies the proposed card area.
-  const safe=width>=90&&height>0&&y+height<=limit&&[x+4,x+width/2,x+width-4].every(px=>{
+  const overlapsKeys=(left,top,w,h)=>result.kind==='hang'&&[...result.game.querySelectorAll('button,input,select,textarea,a,[role="button"]')].some(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.left<left+w&&r.right>left&&r.top<top+h&&r.bottom>top;});
+  const keyboardOverlap=overlapsKeys(x,y,width,height);
+  const safe=!keyboardOverlap&&width>=90&&height>0&&y+height<=limit&&[x+4,x+width/2,x+width-4].every(px=>{
    const hit=document.elementFromPoint(px,y+height/2);
    return hit&&result.game.contains(hit)&&!hit.closest('button,input,select,textarea,a,[role="button"],[draggable="true"]');
   });
@@ -1042,25 +1153,42 @@ function fsCtMountWordSuggestions(host,scope){
   if(rect.bottom>=0&&rect.bottom+height+12<=innerHeight){
    card.style.position='fixed';card.style.width=fallbackWidth+'px';card.style.top=Math.ceil(rect.bottom+4)+'px';card.style.left=Math.max(8,Math.min(innerWidth-fallbackWidth-8,rect.left))+'px';
   }else{card.style.position='';card.style.width='100%';card.style.top='';card.style.left='';}
+  if(result.kind==='hang'){
+   const dock=card.getBoundingClientRect();
+   if(overlapsKeys(dock.left,dock.top,dock.width,dock.height)){
+    if(rect.top>=height+12){card.style.position='fixed';card.style.width=fallbackWidth+'px';card.style.top=Math.floor(rect.top-height-4)+'px';card.style.left=Math.max(8,Math.min(innerWidth-fallbackWidth-8,rect.left))+'px';}
+    else card.style.display='none';
+   }
+  }
  }
  function refresh(){
-  if(!current()||!enabled()){suspend();return;}
-  let result;try{result=fsCtReadWordBoard(document.querySelector('#christmastownroot'));}catch{suspend();return;}
+  if(!current()||!anyEnabled()){suspend();return;}
+  let result;try{result=read();}catch{suspend();return;}
   if(!result){suspend();return;}
   if(observed!==result.game){
    observer?.disconnect();observed=result.game;
    observer=new MutationObserver(refresh);
    observer.observe(observed,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','style','hidden','aria-hidden']});
   }
-  if(!result.letters){clear();return;}
-  if(shown===result.letters&&card?.isConnected){position(result);return;}
-  clear();shown=result.letters;
-  const search=fsChristmasWordFix(result.letters,'',result.spaceCount??null),words=search.words;
-  card=make('div',null,host,'sx-card');card.dataset.ctWordSuggestions='1';
+  const key=result.kind==='hang'?'hang:'+result.pattern+':'+result.misses+':'+result.missesKnown:result.letters;
+  if(!key){clear();return;}
+  if(shown===key&&card?.isConnected){position(result);return;}
+  clear();shown=key;
+  const search=result.kind==='hang'?fsChristmasHangman(result.pattern,result.misses):fsChristmasWordFix(result.letters,'',result.spaceCount??null),words=search.words;
+  if(!search.valid){clear();return;}
+  card=make('div',null,host,'sx-card');if(result.kind==='hang')card.dataset.ctHangSuggestions='1';else card.dataset.ctWordSuggestions='1';
   card.setAttribute('role','status');card.style.cssText='width:100%;max-width:360px;box-sizing:border-box;background:var(--sx-card,#19191f);color:var(--sx-text,#eee);padding:8px;border:1px solid #477e70;border-radius:8px;font:13px system-ui;text-align:center;pointer-events:none!important;overflow-wrap:anywhere';
-  make('strong','Word Fixer: '+result.letters+(result.spaceCount?' ('+result.spaceCount+' space'+(result.spaceCount===1?'':'s')+')':''),card);
-  const list=make('div',words.length?words.slice(0,6).map(w=>w.toUpperCase()).join('  /  '):'No match in local dictionary.',card);list.style.cssText='font-size:clamp(18px,5vw,26px);font-weight:800;line-height:1.4;color:#9ff0c5';
-  make('small',(words.length>6?'Showing 6 of '+words.length+' matches. ': '')+(search.truncated?'Search limited. ':'')+'Possible answers - enter manually',card,'sx-caption');
+  if(result.kind==='hang'){
+   make('strong','Hangman: '+result.pattern,card);
+   const guesses=make('div',search.suggestions.length?'Guess: '+search.suggestions.map(x=>x.letter.toUpperCase()+' '+x.percent+'%').join(' / '):'No suggested letters',card);guesses.style.cssText='font-size:clamp(15px,4vw,20px);font-weight:800;color:#9ff0c5';
+   const possible=words.length?words.slice(0,4).map(w=>w.toUpperCase()).join(' / '):search.groups?.length?search.groups.map(g=>g.words.slice(0,2).map(w=>w.toUpperCase()).join('/')||'?').join(' | '):'No match in local dictionary.';
+   make('div',possible,card);
+   make('small',(result.missesKnown?'': 'Wrong guesses not recognised; use manual helper for exact exclusions. ')+(search.truncated?'Search limited. ':'')+(search.groups?.length?'Independent word matches. ':'')+'Dictionary coverage - guess manually.',card,'sx-caption');
+  }else{
+   make('strong','Word Fixer: '+result.letters+(result.spaceCount?' ('+result.spaceCount+' space'+(result.spaceCount===1?'':'s')+')':''),card);
+   const list=make('div',words.length?words.slice(0,6).map(w=>w.toUpperCase()).join('  /  '):'No match in local dictionary.',card);list.style.cssText='font-size:clamp(18px,5vw,26px);font-weight:800;line-height:1.4;color:#9ff0c5';
+   make('small',(words.length>6?'Showing 6 of '+words.length+' matches. ': '')+(search.truncated?'Search limited. ':'')+'Possible answers - enter manually',card,'sx-caption');
+  }
   host.prepend(card);position(result);
  }
  // Recheck on the existing overlay tick, plus changes within the recognised

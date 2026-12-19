@@ -336,11 +336,36 @@ module.exports=async function check(browser){
   await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('NICE'));
   await wordPage.evaluate(()=>window.setWordTiles('IISPTR'));
   await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('SPIRIT'));
-  await wordPage.evaluate(()=>{access=false;words.tick();});
+  // Synthetic labelled Hangman, not a claim about the physical PDA DOM.
+  await wordPage.evaluate(()=>{
+   const native=document.querySelector('#ct-wrap');
+   native.innerHTML='<h2>Hangman</h2><div class="status-area-container"><div class="ctMiniGameWrapper___fixture" style="position:relative;width:300px;height:460px;background:#ddd;margin:0 auto"><p id="hang-mask" style="margin:30px 0 0">Pattern: S?IRI?</p><p id="hang-misses" style="position:absolute;bottom:70px">Incorrect letters: A, E, O</p><div style="position:absolute;bottom:10px"><button>P</button><button>T</button></div></div></div>';
+   localStorage.setItem('factionstaxx-christmas-game-prefs-v1:123:2026',JSON.stringify({word:true,hang:true}));words.tick();
+  });
+  const hang=wordPage.locator('[data-ct-hang-suggestions]');
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]')?.innerText.includes('SPIRIT'));
+  assert.equal(await suggestions.count(),0);
+  assert.match(await hang.innerText(),/Guess:/);
+  await wordPage.evaluate(()=>{document.querySelector('#hang-mask').innerText='Pattern: S?IRIT';});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]')?.innerText.includes('P 100%'));
+  await wordPage.evaluate(()=>{document.querySelector('#hang-misses').innerText='Incorrect letters: P';});
+  await wordPage.waitForFunction(()=>!document.querySelector('[data-ct-hang-suggestions]')?.innerText.includes('SPIRIT'));
+  await wordPage.evaluate(()=>{document.querySelector('#hang-misses').innerText='Incorrect letters: A';});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]')?.innerText.includes('SPIRIT'));
+  await wordPage.evaluate(()=>{document.querySelector('#hang-misses').remove();});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]')?.innerText.includes('Wrong guesses not recognised'));
+  await wordPage.evaluate(()=>{document.querySelector('#hang-mask').style.visibility='hidden';});
+  await wordPage.waitForFunction(()=>!document.querySelector('[data-ct-hang-suggestions]'));
+  await wordPage.evaluate(()=>{document.querySelector('#hang-mask').style.visibility='visible';words.tick();});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-hang-suggestions]'));
+  await wordPage.evaluate(()=>{localStorage.setItem('factionstaxx-christmas-game-prefs-v1:123:2026',JSON.stringify({word:true}));words.tick();});
+  assert.equal(await hang.count(),0);
+  await wordPage.evaluate(()=>{localStorage.setItem('factionstaxx-christmas-game-prefs-v1:123:2026',JSON.stringify({word:true,hang:true}));words.tick();access=false;words.tick();});
+  assert.equal(await hang.count(),0);
   assert.equal(await suggestions.count(),0);
   assert.equal(await wordPage.evaluate(()=>metrics.requests.length),0);
  }finally{await wordPage.close();}
- console.log('PASS live Word Fixer visible round changes, hidden letters, blur and permission lifecycle');
+ console.log('PASS live Word Fixer and labelled Hangman visible round changes, hidden clues, blur and permission lifecycle');
  console.log('PASS actual radar fixture: trusted scans, unobscured markers, compact breakdown, stable overlay scrolling and native-scroll/map-change invalidation');
 
 };
