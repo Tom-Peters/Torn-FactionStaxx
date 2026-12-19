@@ -33,15 +33,16 @@ function renderChristmasVisualGames(parent,active,enabled=()=>true){
   const swatch=make('span',null,legend);swatch.style.cssText='width:16px;height:16px;box-sizing:border-box;border:3px solid '+config.colour+';border-radius:3px';
   make('small',mode==='clawz'?'Contrast only - not prize identification':mode==='wreath'?'Visible labelled wreath images':'Visible labelled Santa images',legend,'sx-caption');
   const out=fsStatusNotice(detail,'No active highlight.','sx-caption','div');
-  const outlines=[];let layer=null,timer=null,observer=null;
+  const outlines=[];let layer=null,timer=null,observer=null,frame=null;
   function clear(message='No active highlight.'){
-   clearTimeout(timer);timer=null;observer?.disconnect();observer=null;
+   clearTimeout(timer);timer=null;observer?.disconnect();observer=null;frame=null;
    layer?.remove();layer=null;outlines.length=0;out.textContent=message;
    window.removeEventListener('blur',lose);window.removeEventListener('resize',lose);
-   document.removeEventListener('visibilitychange',lose);document.removeEventListener('scroll',lose,true);
+   document.removeEventListener('visibilitychange',lose);document.removeEventListener('scroll',onScroll,true);
    document.removeEventListener('keydown',outside,true);document.removeEventListener('pointerdown',outside,true);
   }
   function lose(){clear();}
+  function onScroll(e){if(!fsCtSnapshotOwnScroll(e,frame))clear();}
   function outside(e){if(!e.composedPath().includes(detail))clear();}
   function visiblePoint(node){
    if(!node?.getClientRects().length)return null;
@@ -75,10 +76,11 @@ function renderChristmasVisualGames(parent,active,enabled=()=>true){
    }
    document.body.append(layer);
    out.textContent=outlines.length+' visible image'+(outlines.length===1?'':'s')+' outlined. Snapshot clears when the board changes.';
+   frame=fsCtSnapshotOverlayFrame(detail);
    observer=new MutationObserver(()=>clear('Board changed. Highlight again if needed.'));
    observer.observe(game,{subtree:true,childList:true,attributes:true,characterData:true});
    window.addEventListener('blur',lose);window.addEventListener('resize',lose);
-   document.addEventListener('visibilitychange',lose);document.addEventListener('scroll',lose,true);
+   document.addEventListener('visibilitychange',lose);document.addEventListener('scroll',onScroll,true);
    document.addEventListener('keydown',outside,true);document.addEventListener('pointerdown',outside,true);
    timer=setTimeout(()=>clear('Highlight expired.'),3000);
   });
@@ -102,15 +104,16 @@ function renderChristmasTypocalypse(parent,active){
  make('p','Reading aid: open Typocalypse yourself, then take a short snapshot of its visible words. Bottom of screen first, not guaranteed game priority. Type into Torn yourself. Historical layout; 2026 not yet verified.',detail,'sx-caption');
  const actions=make('div',null,detail);actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';
  const out=fsStatusNotice(detail,null,'sx-card','div');
- let timer=null,observer=null;
+ let timer=null,observer=null,frame=null;
  const clear=(message='No current snapshot.')=>{
-  clearTimeout(timer);timer=null;observer?.disconnect();observer=null;
+  clearTimeout(timer);timer=null;observer?.disconnect();observer=null;frame=null;
   out.replaceChildren();make('p',message,out,'sx-caption');
   window.removeEventListener('blur',lose);window.removeEventListener('resize',lose);
-  document.removeEventListener('visibilitychange',lose);document.removeEventListener('scroll',lose,true);
+  document.removeEventListener('visibilitychange',lose);document.removeEventListener('scroll',onScroll,true);
   document.removeEventListener('keydown',outside,true);document.removeEventListener('pointerdown',outside,true);
  };
  function lose(){clear();}
+  function onScroll(e){if(!fsCtSnapshotOwnScroll(e,frame))clear();}
  function outside(e){if(!e.composedPath().includes(detail))clear();}
  detail.addEventListener('toggle',()=>{if(!detail.open)clear();});
  const scan=make('button','Read visible words',actions);scan.type='button';scan.style.cssText='min-height:44px;min-width:0;white-space:normal';
@@ -140,10 +143,11 @@ function renderChristmasTypocalypse(parent,active){
   make('p',words.length+' visible words | bottom of screen first',out,'sx-caption');
   const list=make('div',null,out);list.style.cssText='display:flex;flex-wrap:wrap;gap:4px';
   for(const word of words){const line=make('div',word,list);line.style.cssText='font-weight:700;font-size:18px;line-height:1.4;overflow-wrap:anywhere;min-width:0;max-width:100%;padding:3px 6px;border:1px solid #64748b;border-radius:5px';}
+  frame=fsCtSnapshotOverlayFrame(detail);
   observer=new MutationObserver(()=>clear('Board changed. Read again if needed.'));
   observer.observe(board,{subtree:true,childList:true,attributes:true,characterData:true});
   window.addEventListener('blur',lose);window.addEventListener('resize',lose);
-  document.addEventListener('visibilitychange',lose);document.addEventListener('scroll',lose,true);
+  document.addEventListener('visibilitychange',lose);document.addEventListener('scroll',onScroll,true);
   document.addEventListener('keydown',outside,true);document.addEventListener('pointerdown',outside,true);
   timer=setTimeout(()=>clear('Snapshot expired. Read again if needed.'),3000);
  });

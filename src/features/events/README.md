@@ -75,3 +75,17 @@ All existing execution positions, private key handling, request cadence, read-on
 - Local/browser test: `node development/christmas-overlay-browser-check.cjs`
   (requires Playwright/Chromium). Browser fixtures are isolated and are not live
   Torn or physical PDA acceptance. Rollback baseline: v0.8.17 at `e6d314e`.
+
+## Live snapshot readability (v0.8.19)
+
+- Loot matches and screen directions lead the radar results; the complete
+  nine-region summary and enabled category counts are in a collapsed disclosure.
+- The radar, visual game aids and typing snapshot survive scrolling the exact
+  fixed overlay content only while the panel bounds remain unchanged. Native
+  scrolling, map/board changes, focus loss, docking, resizing, tab changes and
+  the existing expiry deadlines still invalidate snapshots. No rescanning.
+- Recognising an already-enabled helper reveals it inside the overlay; the
+  app does not enable helpers or take any game actions.
+- Browser validation additionally exercises the actual radar renderer with
+  synthetic visible and occluded map markers. This is not live-event
+  selector or physical PDA validation. Rollback baseline: v0.8.18.

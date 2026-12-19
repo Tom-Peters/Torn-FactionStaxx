@@ -54,7 +54,33 @@ test('NPC scanning uses the same visible marker gate and clears on geometry chan
  assert.match(code,/visiblePoint\(marker,npc\)/);
  assert.match(code,/window\.addEventListener\('resize',lose\)/);
  assert.match(code,/window\.removeEventListener\('resize',lose\)/);
- assert.match(code,/document\.removeEventListener\('scroll',lose,true\)/);
+ assert.match(code,/document\.removeEventListener\('scroll',onScroll,true\)/);
  assert.match(code,/Player-relative direction, map coordinates and tile distance are not verified/);
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
+});
+
+test('snapshot survives only scroll inside the same connected overlay with unchanged panel bounds',()=>{
+ const {frame,ownScroll}=new Function(src.slice(start,end)+';return {frame:fsCtSnapshotOverlayFrame,ownScroll:fsCtSnapshotOwnScroll}')();
+ let rect={left:8,top:350,right:312,bottom:620};
+ const panel={isConnected:true,getBoundingClientRect:()=>rect};
+ const content={isConnected:true,parentElement:panel},owner={closest:selector=>selector==='#fs-ct-overlay-content'?content:null};
+ const captured=frame(owner);
+ assert.equal(ownScroll({target:content},captured),true);
+ assert.equal(ownScroll({target:{}},captured),false);
+ assert.equal(ownScroll({target:content},null),false);
+ rect={...rect,top:349};assert.equal(ownScroll({target:content},captured),false);
+ rect={...rect,top:350};content.isConnected=false;
+ assert.equal(ownScroll({target:content},captured),false);
+ content.isConnected=true;panel.isConnected=false;
+ assert.equal(ownScroll({target:content},captured),false);
+ assert.equal(frame(owner),null);
+});
+test('radar keeps directional matches above the optional screen breakdown and retains expiry',()=>{
+ const ui=src.slice(src.indexOf('function renderChristmasVisibleRadar('),src.indexOf('// BEGIN CHRISTMAS MANUAL WORD GAMES'));
+ assert.match(ui,/const breakdown=make\('details',null,output,'fs-ct-radar-breakdown'\)/);
+ assert.match(ui,/output\.append\(breakdown\)/);
+ assert.doesNotMatch(ui,/breakdown\.open=true/);
+ assert.match(ui,/frame=fsCtSnapshotOverlayFrame\(card\)/);
+ assert.match(ui,/function onScroll\(e\)\{if\(!fsCtSnapshotOwnScroll\(e,frame\)\)clear\(\);\}/);
+ assert.match(ui,/timer=setTimeout\(\(\)=>clear\('Snapshot expired\. Scan again\.'\),10000\)/);
 });

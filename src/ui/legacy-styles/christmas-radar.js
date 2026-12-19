@@ -14,6 +14,8 @@ fsUiTypography.textContent+=`/* Christmas radar: responsive presentation of the 
 #factionstaxx-root .fs-christmas-radar .fs-ct-radar-screen>div>strong{font-size:15px}
 #factionstaxx-root .fs-christmas-radar .fs-ct-radar-screen>div>small{font-size:11px;line-height:1.25}
 #factionstaxx-root .fs-christmas-radar .fs-ct-radar-results>section{gap:4px!important;padding:6px 0!important}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-breakdown{min-width:0;padding:4px 6px;border:1px solid #36584c;border-radius:8px;margin:6px 0}
+#factionstaxx-root .fs-christmas-radar .fs-ct-radar-breakdown>summary{font-weight:600;min-height:44px;align-content:center}
 #factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings{min-width:0;padding:6px 8px!important;margin:4px 0!important;border-radius:8px!important}
 #factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings>summary{font-weight:700;min-height:44px;align-content:center}
 #factionstaxx-root .fs-christmas-radar .fs-ct-radar-settings>label{box-sizing:border-box;gap:6px!important;min-width:0}
