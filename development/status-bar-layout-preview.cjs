@@ -123,7 +123,7 @@ await p.evaluate(({fn})=>{
  n.dataset.layoutPhase='normal:peace';n.dataset.headerDisplay='compact';
  window.__syncSticky=new Function('barHost','fsHeaderScrollAnchor','panel','barResuming','fsHeaderDisplayPrefs',fn+';return fsSyncCompactHeaderStickiness')(n,anchor,{hidden:true},false,()=>({mode:'compact'}));
  window.scrollTo(0,0);window.__syncSticky();
-},{fn:source.slice(source.indexOf('function fsCompactHeaderOffset('),source.indexOf('function syncLauncher('))});
+},{fn:source.slice(source.indexOf('function fsCompactHeaderOffset('),source.indexOf('function fsNormalizeHeaderPrefs('))+source.slice(source.indexOf('function fsStickyHeaderDisplay('),source.indexOf('function syncLauncher('))});
 await p.waitForFunction(()=>window.scrollY===0);
 await p.evaluate(()=>window.__syncSticky());
 assert.equal(await status.getAttribute('data-header-display'),'compact');
