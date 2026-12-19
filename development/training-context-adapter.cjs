@@ -16,11 +16,11 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
   const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
   const detail=doc.createElement('p'),stats=doc.createElement('div'),note=doc.createElement('p'),advice=doc.createElement('p'),timing=doc.createElement('p'),gyms=doc.createElement('p');
   detail.setAttribute('data-fs-part','plan');stats.setAttribute('data-fs-part','stats');note.setAttribute('data-fs-part','note');
-  const tiles=['strength','defense','speed','dexterity'].map(stat=>{const tile=doc.createElement('p');tile.setAttribute('data-stat',stat);stats.append(tile);return [stat,tile];});
-  advice.setAttribute('data-fs-part','plan');timing.setAttribute('data-fs-part','note');gyms.setAttribute('data-fs-part','note');root.append(heading,gym,trains,detail,advice,stats,timing,gyms,note);
+  const tiles=['strength','defense','speed','dexterity'].map(stat=>{const tile=doc.createElement('div'),label=doc.createElement('span'),value=doc.createElement('strong'),sub=doc.createElement('small');tile.setAttribute('data-stat',stat);tile.append(label,value,sub);stats.append(tile);return [stat,tile,label,value,sub];});
+  advice.setAttribute('data-fs-part','plan');timing.setAttribute('data-fs-part','note');gyms.setAttribute('data-fs-part','note');const forecasts=doc.createElement('p'),requirements=doc.createElement('p');forecasts.setAttribute('data-fs-part','note');requirements.setAttribute('data-fs-part','note');root.append(heading,gym,trains,detail,advice,stats,timing,gyms,forecasts,requirements,note);
   const paint=scope.guard(()=>{
    // Recheck authority on every shared-data notification, not only navigation.
-   if(!allowed()){root.hidden=true;setText(gym,'');setText(trains,'');setText(detail,'');setText(note,'');setText(advice,'');setText(timing,'');setText(gyms,'');for(const [,tile] of tiles)setText(tile,'');return;}
+   if(!allowed()){root.hidden=true;setText(gym,'');setText(trains,'');setText(detail,'');setText(note,'');setText(advice,'');setText(timing,'');setText(gyms,'');setText(forecasts,'');setText(requirements,'');for(const [,,label,value,sub] of tiles){setText(label,'');setText(value,'');setText(sub,'');}return;}
    let data;try{data=readSummary();}catch{data=null;}
    const cost=data?.energyCost,count=data?.availableTrains;
    const validCost=Number.isSafeInteger(cost)&&cost>0;
@@ -34,7 +34,7 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
    const usable=validCount&&Number.isSafeInteger(data?.trainEnergy)&&data.trainEnergy===count*cost&&Number.isSafeInteger(data?.unusedEnergy)&&data.unusedEnergy>=0&&data.unusedEnergy<cost;
    detail.hidden=!usable;setText(detail,usable?data.trainEnergy+' E trainable now \u00b7 '+data.unusedEnergy+' E remaining':'');
    stats.hidden=!validCost||!Array.isArray(data?.stats);note.hidden=stats.hidden;
-   for(const [stat,tile] of tiles){
+   for(const [stat,tile,label,value,sub] of tiles){
     const row=data?.stats?.find?.(r=>r.stat===stat),dots=row?.dots,rate=row?.historicalRate,gain=row?.historicalGain,predicted=row?.predictedGain;
     const name=stat[0].toUpperCase()+stat.slice(1);
     const known=typeof dots==='number'&&Number.isFinite(dots)&&dots>=0&&dots<=10;
@@ -42,7 +42,10 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
     tile.setAttribute('data-state',known&&dots===0?'unavailable':known?'known':'unknown');
     const model=known&&dots>0&&usable&&Number.isFinite(predicted)&&predicted>=0;
     tile.setAttribute('data-recommended',String(data?.recommendation?.stat===stat));
-    setText(tile,name+(data?.recommendation?.stat===stat?' \u00b7 Recommended':'')+' \u00b7 '+(!known?'Availability unknown':dots===0?'Not trainable':model?'~+'+predicted.toLocaleString('en-GB')+' \u00b7 '+(data.trainEnergy>0?(predicted/data.trainEnergy).toFixed(2)+' / E':'0 E')+' (base)':estimated?'~+'+Math.round(gain).toLocaleString('en-GB')+' \u00b7 '+rate.toFixed(2)+' / E (historical)':dots+' dots \u00b7 Gain unavailable'));
+    setText(label,name+(data?.recommendation?.stat===stat?' \u00b7 Recommended':''));
+    setText(value,!known?'Checking':dots===0?'Not trainable':model?'~+'+predicted.toLocaleString('en-GB'):estimated?'~+'+Math.round(gain).toLocaleString('en-GB'):'Awaiting data');
+    setText(sub,!known?'Gym ratings pending':dots===0?'Choose another stat or gym':model?data.trainEnergy+' E \u00b7 '+(Number.isFinite(row.predictedRate)?row.predictedRate.toFixed(2)+' / E':'0 E')+(data.perksVerified?'':' (base)'):estimated?rate.toFixed(2)+' / E (historical)':dots+' dots');
+
    }
    const rec=data?.recommendation,goal=data?.goal;
    advice.hidden=!rec&&!goal;
@@ -58,7 +61,9 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
    if(data?.bestGyms?.length)gymLines.push('Available alternatives: '+data.bestGyms.map(g=>g.name+' ('+g.dots+' dots)').join(', '));
    if(data?.unavailableGyms?.length)gymLines.push('Currently unavailable: '+data.unavailableGyms.join(', '));
    gyms.hidden=!gymLines.length;setText(gyms,gymLines.join(' \u00b7 '));
-   setText(note,stats.hidden?'':'Base predictions exclude unverified gym perks and use recent happiness and battle stats. Historical estimates use captured gains; results vary.');
+   const projection=data?.forecast||[];forecasts.hidden=!projection.length;setText(forecasts,projection.length?'Natural training (ideal, no drugs/refills): '+projection.map(f=>f.hours===24?'24h ~+'+f.gain.toLocaleString('en-GB'):'7d ~+'+f.gain.toLocaleString('en-GB')).join(' / '):'');
+   const nearby=(data?.requirements||[]).filter(r=>r.gap>0).sort((a,b)=>a.gap-b.gap).slice(0,2);requirements.hidden=!nearby.length;setText(requirements,nearby.length?'Specialist stat ratios (not unlock confirmation): '+nearby.map(r=>r.name+' needs ~'+r.gap.toLocaleString('en-GB')+' '+r.focus).join('; '):'');
+   setText(note,stats.hidden?'':'TrainingStaxx V2 mean estimate; random gains and happiness loss vary. '+(data?.perksVerified?'Recognised personal gym perks included.':'Waiting for verified gym perks; base estimate only.')+(data?.statsRefreshing?' Battle stats refreshing.':'')+' Historical estimates use captured gains.');
   });
   scope.own(()=>root.remove());
   const header=host.querySelector?.(':scope > #factionstaxx-status-host');

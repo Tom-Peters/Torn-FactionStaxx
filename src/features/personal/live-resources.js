@@ -4,6 +4,7 @@ function parseLiveResources(bars,cooldown,now=Date.now()){
   const b=bars?.bars?.[key]??(key==='happy'?bars?.bars?.happiness:null);
   if(Number.isSafeInteger(b?.current)&&b.current>=0&&Number.isSafeInteger(b?.maximum)&&b.maximum>0)data[key]={current:b.current,maximum:b.maximum};
  }
+ const e=bars?.bars?.energy;if(data.energy&&Number.isSafeInteger(e.interval)&&e.interval>=60&&Number.isSafeInteger(e.increment)&&e.increment>0&&Number.isFinite(e.ticktime)&&e.ticktime>=0&&e.ticktime<=e.interval)data.energyRegen={interval:e.interval,increment:e.increment,ticktime:e.ticktime};
  const drug=cooldown?.cooldowns?.drug;if(Number.isSafeInteger(drug)&&drug>=0)data.drugReadyAt=now+drug*1000;
  const medical=cooldown?.cooldowns?.medical;if(Number.isSafeInteger(medical)&&medical>=0)data.medicalCooldown=medical;
  return Object.keys(data).length>1?data:null;

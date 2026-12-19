@@ -16,7 +16,7 @@ function fixture(){
   fsReadTornUrl:()=>{throw Error('Unexpected provider request');},
   tornRead:()=>{calls.push('gym');return new Promise(resolve=>{release=resolve;signalStarted();});}
  };
- const api=vm.runInNewContext(source+'\n({bind:fsBindGymSummaryPreference,enabled:fsGymSummaryEnabled,paint:fsPaintGymTrains,refresh:fsRefreshGymReading,read:fsGymReadingFor,summary:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary,predict:fsGymPredict,cost:fsGymCost,catalog:fsGymCatalogRows,recommend:fsGymRecommendation,refreshStats:fsRefreshGymStats})',env);
+ const api=vm.runInNewContext(source+'\n({bind:fsBindGymSummaryPreference,enabled:fsGymSummaryEnabled,paint:fsPaintGymTrains,refresh:fsRefreshGymReading,read:fsGymReadingFor,summary:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary,predict:fsGymPredict,cost:fsGymCost,catalog:fsGymCatalogRows,recommend:fsGymRecommendation,refreshStats:fsRefreshGymStats,perks:fsGymPerkModel,forecast:fsGymNaturalForecast,requirements:fsGymSpecialistRequirements,refreshPerks:fsRefreshGymPerks})',env);
  return {api,env,now,calls,classes,barTrainCell,gymStarted,release:()=>release({gym:{id:1}})};
 }
 test('unbound and unavailable preferences preserve existing display; only explicit false suppresses it',()=>{
@@ -88,7 +88,7 @@ test('Torn v2 nested gym ratings and unlocked availability are preserved',()=>{
 test('base estimates respect energy, happiness, eligibility and model bounds',()=>{
  const {api}=fixture(),gain=api.predict(5000000,3475,7.5,25,4);
  assert.ok(gain>0);assert.ok(api.predict(5000000,3475,6,25,4)<gain);assert.ok(api.predict(5000000,1000,7.5,25,4)<gain);
- assert.equal(api.predict(5000000,3475,0,25,4),null);assert.equal(api.predict(60000000,3475,7.5,25,4),null);assert.equal(api.predict(5000000,3475,7.5,25,0),0);
+ assert.equal(api.predict(5000000,3475,0,25,4),null);assert.ok(api.predict(60000000,3475,7.5,25,4)>0);assert.equal(api.predict(5000000,3475,7.5,25,0),0);
  const rows=[{stat:'strength',current:100,dots:7,predictedGain:50},{stat:'speed',current:100,dots:6,predictedGain:30}];
  assert.equal(api.recommend(rows,null).stat,'strength');assert.equal(api.recommend(rows,{stat:'speed',target:200}).stat,'speed');
 });
@@ -108,4 +108,49 @@ test('battle stat requests are coalesced and bounded across repeated gym updates
  assert.equal(f.api.summary(f.now+60000).stats[0].current,100);
  f.env.identity={id:456};assert.equal(f.api.summary(f.now+60000).stats[0].current,null);
  f.env.verified.permissions=[];await f.api.refreshStats(f.now+1000000);assert.equal(f.calls.filter(x=>x==='battlestats').length,1);
+});
+
+test('V2 prediction matches old TrainingStaxx 0.42.5 synthetic reference values',()=>{
+ const {api}=fixture();
+ for(const [name,current,happy,dots,cost,n,m,drain,expected] of [
+ ['strength',5000000,3475,7.5,25,4,1.04,.5,23396],
+ ['speed',3000000,3475,7.5,25,4,1.04,.5,14109],
+ ['defense',60000000,3475,7.5,25,4,1.1,.4,246093],
+ ['dexterity',50000000,99999,8,50,2,1.32,.3,382304]
+ ])assert.equal(api.predict(current,happy,dots,cost,n,name,m,drain),expected);
+ const perks=api.perks({perks:{faction:['10% Gym gains','5% Strength gym gains'],job:['50% reduced happiness loss in gym'],education:['2% gym gains']}});
+ assert.ok(Math.abs(perks.multipliers.strength-1.1781)<1e-9);assert.ok(Math.abs(perks.multipliers.speed-1.122)<1e-9);assert.equal(perks.drain,.25);
+ assert.equal(api.catalog({gyms:[{id:12,name:'Frontline Fitness',energy_cost:25,modifiers:{strength:75,speed:75,defense:0,dexterity:0}}]})[0].strength,7.5);
+});
+test('natural forecasts and specialist ratios remain estimates from explicit inputs',()=>{
+ const {api,now}=fixture(),regen={interval:600,increment:5,ticktime:600};
+ const day=api.forecast(5000000,'strength',7.5,25,110,150,3475,3475,regen,null,now,24),week=api.forecast(5000000,'strength',7.5,25,110,150,3475,3475,regen,null,now,168);
+ assert.ok(day.gain>0&&week.gain>day.gain);assert.ok(day.energy<=110+720);assert.equal(api.forecast(5000000,'strength',7.5,25,110,150,3475,3475,null,null,now,24),null);
+ assert.equal(api.requirements({strength:100,defense:100,speed:100,dexterity:100})[0].gap,50);
+});
+test('fresh complete catalogue repairs cached partial active gym without a network request',()=>{
+ const f=fixture();
+ f.env.localStorage.setItem('factionstaxx-gym-catalog-v2',JSON.stringify({at:f.now,rows:[{id:12,name:'Frontline Fitness',energy_cost:25,strength:7.5,speed:7.5,defense:0,dexterity:0}]}));
+ f.env.sessionStorage.setItem('factionstaxx-active-gym-v1:123',JSON.stringify({owner:123,id:12,at:f.now,cost:25,name:'Frontline Fitness',dots:{}}));
+ assert.equal(f.api.summary(f.now).stats[0].dots,7.5);assert.equal(f.api.summary(f.now).stats[1].dots,0);assert.deepEqual(f.calls,[]);
+});
+test('stats and perks warm off gym once per verified cache lifetime; depletion triggers only bounded stats read',async()=>{
+ const f=fixture(),cache=new Map();let energy=100;
+ Object.assign(f.env,{session:{expires:f.now+3600000},identityKeyProof:'verified-proof',fsWarEnergy:()=>energy,
+  readSession:k=>cache.get(k),writeSession:(k,v)=>cache.set(k,v),
+  tornRead:async selection=>{f.calls.push(selection);return selection==='perks'?{perks:{faction:['4% gym gains']}}:{battlestats:{strength:{value:100},defense:{value:200},speed:{value:300},dexterity:{value:400}}};}});
+ f.env.location.pathname='/index.php';
+ await Promise.all([f.api.refreshStats(f.now),f.api.refreshPerks(f.now),f.api.refreshPerks(f.now)]);
+ f.env.location.pathname='/gym.php';await f.api.refreshStats(f.now+1000);
+ assert.equal(f.api.summary(f.now+1000).perksVerified,true);assert.equal(f.calls.filter(x=>x==='perks').length,1);
+ energy=75;await f.api.refreshStats(f.now+10000);assert.equal(f.calls.filter(x=>x==='battlestats').length,1);
+ await f.api.refreshStats(f.now+31000);assert.equal(f.calls.filter(x=>x==='battlestats').length,2);
+ f.env.identityKeyProof='different';assert.equal(f.api.summary(f.now+31000).perksVerified,false);
+});
+test('current gym is requested while shared catalogue is still pending',async()=>{
+ const f=fixture();let releaseCatalog;
+ f.env.fsReadPublicReference=()=>new Promise(resolve=>{releaseCatalog=resolve;});
+ const pending=f.api.refresh(f.now);await f.gymStarted;assert.deepEqual(f.calls,['gym']);f.release();
+ releaseCatalog({body:{gyms:[{id:1,name:'Gym',energy_cost:10,modifiers:{strength:5,speed:5,defense:5,dexterity:5}}]},observedAt:f.now});
+ await pending;assert.equal(f.api.read(123,Date.now()).dots.strength,5);
 });

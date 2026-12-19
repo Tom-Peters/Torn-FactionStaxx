@@ -32,3 +32,14 @@ function fsNativeEnergyMutation(record){
  const relevant=n=>n.nodeType===1&&(n.matches(fsNativeEnergyScope)||Boolean(n.querySelector(fsNativeEnergyScope))||(inSidebar&&(n.matches(fsNativeEnergyBarSelector)||Boolean(n.querySelector(fsNativeEnergyBarSelector))))||(inEnergy&&(n.matches(fsNativeEnergyValueSelector)||Boolean(n.querySelector(fsNativeEnergyValueSelector)))));
  return [...record.addedNodes,...record.removedNodes].some(relevant);
 }
+
+// Same narrow visible-sidebar evidence boundary as the native energy reading.
+function fsReadNativeGymHappy(doc){
+ const values=new Map(),nodes=new Set();
+ for(const root of doc.querySelectorAll(fsNativeEnergyScope))for(const bar of root.querySelectorAll('[class*="bar_"][class*="happy_"],[class*="bar_"][class*="happiness_"]')){
+  if(bar.closest('#factionstaxx-root,#factionstaxx-status-host,.fs-native-war-controls,#warstaxx-root'))continue;
+  for(const node of bar.querySelectorAll(fsNativeEnergyValueSelector))if(node.getClientRects().length)nodes.add(node);
+ }
+ for(const node of nodes){const value=fsParseNativeEnergy(node.textContent);if(!value)return null;values.set(value.current+':'+value.maximum,value);}
+ return values.size===1?values.values().next().value:null;
+}

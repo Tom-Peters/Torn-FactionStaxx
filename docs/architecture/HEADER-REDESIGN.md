@@ -67,3 +67,33 @@ After first affirmative Attack Assistant feature consent, the usage switch defau
 Use Torn v2 active gym and unlocked availability with nested public gym modifiers. The existing central scheduler reads personal battle stats only in admitted peacetime gym/home contexts, at most once per 15 minutes per verified session (including reloads). A reduced shared gym catalogue may be supplemented by one centrally budgeted public Torn catalogue request per cache lifetime. Public API schemas: https://www.torn.com/swagger.php. No new CoreStaxx endpoint or deployment.
 
 The gym planner estimates base gains for whole available trains using the published https://wiki.torn.com/wiki/Gym model, with estimated happiness loss between trains. Unverified perks and stats above the former 50m cap are not extrapolated; recent observed rates remain explicitly historical. Goal selection, alternative unlocked gyms, drug cooldown, refill objective evidence and possible boosted happiness reset are advisory, never gameplay automation. Personal goals are owner-keyed on the device; cross-device sync requires a separate server contract. Gym availability is not hidden gym-experience progress. Existing permission, consent and phase restrictions remain in force. Actual PDA acceptance remains outstanding.
+
+## v0.8.14 TrainingStaxx model parity and cache-first planner
+
+Investigated owner-authored TrainingStaxx v0.42.5, main installer blob `06185d488771ccb183be67e2a774ef7c37dfa5a6` and its [calculation audit](https://github.com/Tom-Peters/Torn-TrainingStaxx/blob/main/docs/TRAINING-MODEL.md). Ported the pure Vladar/JTS V2 gain model, distinct stat constants, multiplicative recognised gym perks, mean happiness loss and post-50m community approximation. The synthetic reference cases are generated from the old source, not personal account data. Per-energy display is the old tool's single-train rate, not batch average. Manual extra gym bonus, future perk changes and actual random gains remain unverified. [Training formula](https://www.torn.com/forums.php?p=threads&t=16182535); [specialist requirements and API dot scaling](https://wiki.torn.com/wiki/Gym).
+
+The existing verified foreground scheduler warms stats (15 min) and normalised perk multipliers (30 min) across ordinary peacetime pages, reads the gym and catalogue concurrently, uses complete cached ratings to repair incomplete active-gym display immediately, and uses visible native happy/energy when available. Unknown values remain unknown; incomplete catalogue retries are bounded to five minutes. An observed gym-page energy decrease requests a bounded battle-stat check (minimum 30 s), never proves a train. Owner/proof/session fencing, phase, permissions, preference and central transport remain in force. Cold loads still depend on Torn/CoreStaxx and the shared budget; actual PDA timing must be measured.
+
+Natural-only 24h and 7d scenario uses verified regen increment, interval and tick, sequential V2 model and quarter-hour happiness regeneration, assuming ideal on-time manual training, no drugs/refills/sleep, constant gym/perks. Specialist stat ratio gaps are advisory, not proof of membership, prerequisite unlock or fee. The next parity batch should cover full budget-aware natural/Xanax/refill scenarios, sleep, jump/stack/booster simulations, inventory and prices through existing providers, history/verification and richer balance/goal reporting. Do not restore standalone script runtime, separate scheduler, extra API key or automatic gameplay. No backend deployment.
+
+### Attribution for adapted calculation logic
+
+TrainingStaxx v0.42.5, Copyright (c) 2026 IamEEKY, MIT License.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -147,3 +147,10 @@ fsUiTypography.textContent+=`
 [data-fs-home-training] label{display:flex;flex-direction:column;gap:4px;min-width:0}
 [data-fs-home-training] input,[data-fs-home-training] select{min-width:0;width:100%;box-sizing:border-box}
 `;
+
+fsUiTypography.textContent+=`
+[data-fs-module="training.gym-context"] [data-stat]{display:grid;gap:2px;min-width:0}
+[data-fs-module="training.gym-context"] [data-stat]>strong{font-size:16px;line-height:1.2;color:#86efac;font-variant-numeric:tabular-nums}
+[data-fs-module="training.gym-context"] [data-stat]>small{font-size:10px;line-height:1.3;color:#b5b2c3}
+[data-fs-module="training.gym-context"] [data-stat][data-state=unavailable]>strong,[data-fs-module="training.gym-context"] [data-stat][data-state=unknown]>strong{font-size:13px;color:#a2a0af}
+`;
