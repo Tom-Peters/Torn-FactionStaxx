@@ -1,0 +1,129 @@
+'use strict';
+// Preview-only client boundary for the shared outside-target service.
+// No timer, automatic refresh, attack execution or permission grant.
+const {projectOutsideFeeds}=require('./discovery.cjs');
+const route='attack-outside-targets',modeList=['chain','mug'];
+const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
+const fresh=(at,now,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&now-at<=age;
+const modes=v=>Array.isArray(v)&&v.length>0&&v.length<=2&&new Set(v).size===v.length&&v.every(m=>modeList.includes(m));
+const unique=(rows,limit)=>Array.isArray(rows)&&rows.length<=limit&&rows.every(r=>id(r?.id))&&new Set(rows.map(r=>r.id)).size===rows.length;
+const scopeKeys=['actorId','epoch','pageToken','auth','revision','mode','warId'];
+const same=(a,b)=>!!a&&!!b&&scopeKeys.every(k=>a[k]===b[k]);
+const validIds=(ids,actor)=>Array.isArray(ids)&&ids.length>=1&&ids.length<=25&&ids.every(n=>id(n)&&n!==actor)&&new Set(ids).size===ids.length;
+function projectCoreOutsideResponse(raw,scope,requested){
+ const now=scope?.now;
+ if(!id(scope?.actorId)||!Number.isSafeInteger(now)||!validIds(requested,scope.actorId)||raw?.actorId!==scope.actorId||!fresh(raw.at,now,15000)||!unique(raw.profiles,requested.length)||!unique(raw.policy,requested.length))return null;
+ const ids=new Set(requested),profiles=new Map(),policies=new Map();
+ for(const r of raw.profiles){
+  if(!ids.has(r.id)||!fresh(r.observedAt,now,15000)||r.observedAt>raw.at||!Number.isSafeInteger(r.level)||r.level<1||r.level>100||!Number.isSafeInteger(r.lastActionAt)||r.lastActionAt<=0||r.lastActionAt>r.observedAt||!['Online','Idle','Offline'].includes(r.lastActionStatus)||!modes(r.modes)||r.modes.includes('chain')&&r.lastActionStatus!=='Offline')return null;
+  profiles.set(r.id,{id:r.id,level:r.level,levelKnown:true,levelAt:r.observedAt,factionId:null,factionKnown:true,factionAt:r.observedAt,activityKnown:true,activityAt:r.observedAt,lastActionAt:r.lastActionAt,lastActionStatus:r.lastActionStatus,status:'ready',statusAt:r.observedAt,location:'Torn',modes:r.modes.slice()});
+ }
+ for(const r of raw.policy){
+  const p=profiles.get(r.id);
+  if(!ids.has(r.id)||!p||r.relationship!=='opponent'||r.relationshipAt!==p.statusAt||r.excluded!==false||!['standard','hard'].includes(r.difficulty)||!fresh(r.policyAt,now,86400000)||r.policyAt>raw.at||!fresh(r.reservation?.at,now,15000)||r.reservation.at>raw.at||typeof r.reservation.blocked!=='boolean'||Object.hasOwn(r.reservation,'owner')||!modes(r.modes)||r.modes.some(m=>!p.modes.includes(m)))return null;
+  policies.set(r.id,{relationship:'opponent',relationshipAt:r.relationshipAt,excluded:false,difficulty:r.difficulty,reservation:{blocked:r.reservation.blocked,at:r.reservation.at},modes:r.modes.slice()});
+ }
+ const meta={actorId:scope.actorId,epoch:scope.epoch,pageToken:scope.pageToken,verified:true,at:raw.at};
+ const rows={},policyRows=new Map();
+ for(const mode of modeList)rows[mode]=[...profiles.values()].filter(p=>p.modes.includes(mode)&&policies.get(p.id)?.modes.includes(mode));
+ for(const [target,p] of policies)policyRows.set(target,p);
+ return {profiles:{...meta,source:'torn-outside-profiles',rows},policy:{...meta,source:'verified-outside-target-policy',rows:policyRows}};
+}
+function createCoreOutsideClient({readContext,request}={}){
+ if(typeof readContext!=='function'||typeof request!=='function')throw TypeError('Outside target client dependencies required');
+ let owner=null,value=null,pending=null,closed=false,lease=null,lastNow=0;
+ function context(){
+  if(closed)return null;
+  try{
+   const s=readContext();
+   if(!s||!id(s.actorId)||typeof s.epoch!=='string'||!s.epoch||typeof s.pageToken!=='string'||!s.pageToken||typeof s.auth!=='string'||!/^[a-f0-9]{64}$/.test(s.auth)||!Number.isSafeInteger(s.revision)||s.revision<1||!Number.isSafeInteger(s.now)||s.now<lastNow||!fresh(s.authorizationAt,s.now,60000)||s.foreground!==true||s.enabled!==true||s.location!=='Torn'||s.travelling!==false||!['chain','mug','chain-save'].includes(s.mode)||s.mode==='chain-save'&&!id(s.warId))return null;
+   lastNow=s.now;return {...s};
+  }catch{return null;}
+ }
+ function current(){
+  const s=context();
+  if(!same(owner,s)){owner=s;value=null;lease=null;pending=null;}
+  return s;
+ }
+ function snapshot(){
+  const s=current();
+  if(!s||!value||!fresh(value.profiles.at,s.now,15000))return null;
+  const mode=s.mode==='chain-save'?'chain':s.mode;
+  const profiles={...value.profiles,rows:{[mode]:value.profiles.rows[mode].map(p=>({...p,modes:p.modes.slice()}))}};
+  const policy={...value.policy,rows:new Map([...value.policy.rows].map(([k,p])=>[k,{...p,reservation:{...p.reservation},modes:p.modes.slice()}]))};
+  return {profiles,policy};
+ }
+ async function invoke(body,accept){
+  const s=current();
+  if(!s||pending)return false;
+  const op={};pending=op;
+  const live=()=>{const after=current();return pending===op&&same(s,after);};
+  try{
+   if(!live())return false;
+   const raw=await request(route,'POST',s.auth,body,live);
+   if(!live())return false;
+   return accept(raw,current())===true;
+  }catch{return false;}
+  finally{if(pending===op)pending=null;}
+ }
+ async function read(ids,refresh=false){
+  const s=current();
+  if(!s||!validIds(ids,s.actorId)||refresh&&ids.length!==1||pending)return false;
+  const requested=ids.slice();value=null;lease=null;
+  return invoke({version:1,action:refresh?'refresh':'read',ids:requested},(raw,after)=>{
+   value=projectCoreOutsideResponse(raw,after,requested);return value!==null;
+  });
+ }
+ function eligible(s,target,mode){
+  if(!s||s.mode!==mode||!id(target)||target===s.actorId)return false;
+  const v=snapshot();if(!v)return false;
+  const feed=projectOutsideFeeds({scope:s,now:s.now,limits:{discoveryMs:15000,statusMs:15000,relationshipMs:15000,reservationMs:15000},...v});
+  const row=feed[mode==='chain-save'?'chain':mode]?.rows.find(r=>r.id===target);
+  return !!row&&(mode!=='chain-save'||row.difficulty==='standard');
+ }
+ // Called only after the existing controller's explicit user gesture and
+ // personal FF/energy/chain/war verification. A lease is not an attack permit.
+ async function claim(target,mode){
+  const s=current();
+  if(!eligible(s,target,mode)||pending)return false;
+  lease=null;
+  return invoke({version:1,action:'claim',target,mode},(raw,after)=>{
+   if(raw?.actorId!==after.actorId||raw.target!==target||!Number.isSafeInteger(raw.expires)||raw.expires<=after.now||raw.expires>after.now+45000||!eligible(after,target,mode))return false;
+   lease={target,mode,expires:raw.expires};return true;
+  });
+ }
+ function hasClaim(target,mode){
+  const s=current();return !!s&&lease?.target===target&&lease.mode===mode&&lease.expires>s.now&&eligible(s,target,mode);
+ }
+ async function release(target){
+  const s=current();if(!s||lease?.target!==target||pending)return false;
+  lease=null;
+  return invoke({version:1,action:'release',target},(raw,after)=>raw?.actorId===after.actorId&&raw.target===target&&raw.released===true);
+ }
+ return Object.freeze({read:ids=>read(ids),refresh:target=>read([target],true),snapshot,claim,hasClaim,release,close(){closed=true;owner=null;value=null;pending=null;lease=null;}});
+}
+// Bind to the controller's existing user-click verification/navigation seam.
+// Do not bypass native final checks, and never fall back to an unclaimed
+// outside target. Other modes preserve their original verification path.
+function createCoreOutsideOpenBoundary({client,readContext,verifyOpen,navigate}={}){
+ if(!client||[client.claim,client.hasClaim,readContext,verifyOpen,navigate].some(f=>typeof f!=='function'))throw TypeError('Outside open boundary dependencies required');
+ const outside=a=>['chain','mug','chain-save'].includes(a?.mode);
+ const matches=a=>{try{
+  const s=readContext();return !!s&&s.actorId===a.actorId&&s.pageToken===a.pageToken&&s.mode===a.mode&&(s.warId??null)===(a.warId??null)&&s.foreground===true&&s.enabled===true&&a.signal?.aborted!==true;
+ }catch{return false;}};
+ return Object.freeze({
+  async verifyOpen(a){
+   if(!outside(a))return verifyOpen(a);
+   if(!matches(a))return {allowed:false};
+   const proof=await verifyOpen(a);
+   if(!matches(a)||proof?.allowed!==true||['actorId','targetId','source','mode','warId','pageToken'].some(k=>a[k]!==proof[k]))return {allowed:false};
+   if(!await client.claim(a.targetId,a.mode)||!matches(a)||!client.hasClaim(a.targetId,a.mode))return {allowed:false};
+   return proof;
+  },
+  navigate(a){
+   if(outside(a)&&(!matches(a)||!client.hasClaim(a.targetId,a.mode)))return false;
+   return navigate(a)===true;
+  }
+ });
+}
+module.exports={createCoreOutsideClient,projectCoreOutsideResponse,createCoreOutsideOpenBoundary};

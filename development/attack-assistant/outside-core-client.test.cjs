@@ -1,0 +1,56 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {createCoreOutsideClient,projectCoreOutsideResponse}=require('./outside-core-client.cjs');
+const {projectOutsideFeeds,discoverTargets}=require('./discovery.cjs');
+const now=1700000000000,day=86400000,target=42;
+const scope=()=>({actorId:12,epoch:'1',pageToken:'p',auth:'a'.repeat(64),revision:1,mode:'chain',warId:null,now,authorizationAt:now,foreground:true,enabled:true,location:'Torn',travelling:false});
+const response=(mode='chain')=>({actorId:12,at:now,profiles:[{id:target,observedAt:now,level:25,lastActionAt:now-(mode==='chain'?28:2)*day,lastActionStatus:mode==='chain'?'Offline':'Online',modes:[mode]}],policy:[{id:target,relationship:'opponent',relationshipAt:now,excluded:false,difficulty:'standard',reservation:{blocked:false,at:now},policyAt:now,modes:[mode]}]});
+const limits={discoveryMs:15000,statusMs:15000,relationshipMs:15000,reservationMs:15000,authorizationMs:60000,locationMs:15000,ffMs:86400000,ffSourceMs:2419200000,maxDemand:20};
+test('valid Core evidence joins existing outside discovery and personal FF; unknown FF only demands verification',()=>{
+ const s=scope(),v=projectCoreOutsideResponse(response(),s,[target]);assert.ok(v);
+ const feeds=projectOutsideFeeds({scope:s,now,limits,...v});assert.equal(feeds.chain.rows.length,1);
+ const input={now,actor:{id:12,authorized:true,authorizationAt:now,locationAt:now,location:'Torn',travelling:false},preferences:{enabled:true},limits,feeds,ffCache:{verified:true,actorId:12,keyOwnerId:12,rows:new Map()}};
+ assert.deepEqual(discoverTargets(input).ffDemand,[target]);
+ input.ffCache.rows.set(target,{ff:1,at:now});assert.equal(discoverTargets(input).targets.chain[0].ff.value,1);
+});
+test('reject cross-account, unsolicited, stale, invalid and duplicate evidence; no inferred policy',()=>{
+ const s=scope();
+ for(const mutate of [x=>x.actorId=13,x=>x.profiles[0].id=99,x=>x.profiles[0].observedAt=now-16000,x=>x.policy[0].reservation.owner=13,x=>x.profiles.push(x.profiles[0]),x=>x.policy[0].modes=['mug'],x=>x.policy[0].policyAt=now-day-1]){const r=response();mutate(r);assert.equal(projectCoreOutsideResponse(r,s,[target]),null);}
+ const r=response();r.policy=[];const v=projectCoreOutsideResponse(r,s,[target]);assert.equal(projectOutsideFeeds({scope:s,now,limits,...v}).chain.rows.length,0);
+});
+test('explicit read, refresh and claim, unchanged timestamps and owner-only release',async()=>{
+ const s=scope(),calls=[];
+ const c=createCoreOutsideClient({readContext:()=>s,request:async(route,method,auth,body,live)=>{assert.equal(route,'attack-outside-targets');assert.equal(method,'POST');assert.equal(auth,s.auth);assert.equal(live(),true);calls.push(body.action);return body.action==='claim'?{actorId:12,target,expires:now+45000}:body.action==='release'?{actorId:12,target,released:true}:response();}});
+ assert.equal(c.snapshot(),null);assert.deepEqual(calls,[]);
+ assert.equal(await c.claim(target,'chain'),false);
+ assert.equal(await c.read([target]),true);assert.equal(await c.refresh(target),true);
+ assert.equal(await c.claim(target,'chain'),true);assert.equal(c.hasClaim(target,'chain'),true);
+ assert.equal(await c.release(target+1),false);assert.equal(await c.release(target),true);assert.equal(c.hasClaim(target,'chain'),false);
+ assert.deepEqual(calls,['read','refresh','claim','release']);
+ s.now+=16000;assert.equal(c.snapshot(),null);
+});
+test('scope change during request drops response and claim; blocked or wrong mode cannot claim',async()=>{
+ const s=scope();let reply=response();let change=false,requests=0,guardAfterChange=null;
+ const c=createCoreOutsideClient({readContext:()=>s,request:async(_r,_m,_a,b,live)=>{requests++;if(change){s.pageToken='new';guardAfterChange=live();}return reply;}});
+ assert.equal(await c.read([target]),true);assert.equal(await c.claim(target,'mug'),false);
+ reply=response();reply.policy[0].reservation.blocked=true;assert.equal(await c.read([target]),true);assert.equal(await c.claim(target,'chain'),false);
+ change=true;assert.equal(await c.read([target]),false);assert.equal(c.snapshot(),null);assert.equal(requests,3);assert.equal(guardAfterChange,false);
+});
+test('mug mode accepted only with matching active evidence, chain-save requires standard difficulty and active war scope',async()=>{
+ const s=scope();s.mode='mug';let r=response('mug');const c=createCoreOutsideClient({readContext:()=>s,request:async(_r,_m,_a,b)=>b.action==='claim'?{actorId:12,target,expires:now+45000}:r});
+ assert.equal(await c.read([target]),true);assert.equal(await c.claim(target,'mug'),true);
+ s.mode='chain-save';assert.equal(await c.read([target]),false);s.warId=99;r=response();r.policy[0].difficulty='hard';assert.equal(await c.read([target]),true);assert.equal(await c.claim(target,'chain-save'),false);
+ r.policy[0].difficulty='standard';assert.equal(await c.read([target]),true);assert.equal(await c.claim(target,'chain-save'),true);
+});
+
+test('controller verification seam claims only after native approval and requires the lease immediately before navigation',async()=>{
+ const {createCoreOutsideOpenBoundary}=require('./outside-core-client.cjs');
+ const s=scope();let claims=0,navigations=0,held=false,approved=false;
+ const c=createCoreOutsideOpenBoundary({readContext:()=>s,client:{async claim(){claims++;held=true;return true;},hasClaim:()=>held},verifyOpen:async a=>({...a,allowed:approved}),navigate:()=>{navigations++;return true;}});
+ const action={actorId:12,targetId:target,source:'next',mode:'chain',warId:null,pageToken:'p'};
+ assert.equal((await c.verifyOpen(action)).allowed,false);assert.equal(claims,0);assert.equal(c.navigate(action),false);
+ approved=true;assert.equal((await c.verifyOpen(action)).allowed,true);assert.equal(claims,1);
+ held=false;assert.equal(c.navigate(action),false);held=true;assert.equal(c.navigate(action),true);
+ s.pageToken='new';assert.equal(c.navigate(action),false);assert.equal(navigations,1);
+ const war={...action,mode:'war'};assert.equal((await c.verifyOpen(war)).allowed,true);assert.equal(c.navigate(war),true);assert.equal(claims,1);
+});
