@@ -1,0 +1,45 @@
+name: Build Discord embed preview candidate
+on:
+  push:
+    branches: ['feature/discord-command-centre-embed-previews']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build exact candidate and test
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/feature/discord-command-centre-embed-previews'
+          test "$(git rev-parse HEAD^)" = '30c15cc12397780e53bfb61d94ec3f357081eabd'
+          node <<'NODE'
+          const fs=require('node:fs'),p='development/FactionStaxx.readable.user.js';let s=fs.readFileSync(p,'utf8');
+          for(const [old,next] of [['// @version      0.8.6','// @version      0.8.7'],["const fsVersion='0.8.6';","const fsVersion='0.8.7';"]]){
+           if(s.split(old).length!==2)throw Error('Unexpected version marker');s=s.replace(old,next);
+          }
+          fs.writeFileSync(p,s);
+          NODE
+          node development/sync-feature-sources.cjs --write
+          node development/sync-feature-sources.cjs
+          node development/sync-ui-design-system.cjs
+          npm --prefix development/compact-installer ci --ignore-scripts --no-audit --no-fund
+          node development/compact-installer/release-compact.cjs --write
+          node development/compact-installer/release-compact.cjs
+          node --check FactionStaxx.user.js
+          node --check development/FactionStaxx.readable.user.js
+          node --test tests/*.test.cjs | awk '/^not ok |^ok |^# (tests|pass|fail)/{print}'
+          node --test development/ui-feature-source-sync.test.cjs
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add FactionStaxx.user.js development/FactionStaxx.readable.user.js
+          git commit -m 'Build tested embed preview candidate'
+          git push origin HEAD:refs/heads/feature/discord-command-centre-embed-previews
