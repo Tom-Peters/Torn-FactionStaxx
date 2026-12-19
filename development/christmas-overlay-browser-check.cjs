@@ -182,6 +182,12 @@ module.exports=async function check(browser){
   assert.equal(await nativeGift.getAttribute('data-fs-ct-auto-mark'),'gifts');
   assert.equal(await page.locator('#clipped-auto-gift').getAttribute('data-fs-ct-auto-mark'),null,'Off-map clipped loot is never highlighted');
   assert.match(await page.locator('[data-ct-auto-quick]').textContent(),/[\u2190-\u2199]/,'Direction is available when the authenticated marker is visible');
+  const pointer=page.locator('[data-ct-auto-map-pointer]');
+  await page.waitForFunction(()=>document.querySelector('[data-ct-auto-map-pointer]'));
+  assert.equal(await pointer.getAttribute('data-ct-pointer-mode'),'near','Visible target uses near-avatar pointer');
+  assert.equal(await pointer.evaluate(n=>getComputedStyle(n).pointerEvents),'none','Map pointer cannot intercept native taps');
+  assert.equal(await pointer.evaluate(n=>{const r=n.getBoundingClientRect();return document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).includes(n)}),false,'Pointer excluded from hit stack');
+
   for(const id of ['ct-painted-control-gift','ct-pseudo-control-gift','ct-unknown-cover-gift'])assert.equal(await page.locator('#'+id).getAttribute('data-fs-ct-auto-mark'),null);
   await page.getByRole('button',{name:'Close CT tools'}).click();
   await page.evaluate(()=>{
@@ -205,6 +211,9 @@ module.exports=async function check(browser){
   await page.evaluate(()=>{
    const {rows,origin}=fsCtRadarCollectVisible(fsChristmasNativeMapContext(),verified.id,true);
    if(!origin||!rows.find(r=>r.node.id==='native-nearby'&&r.nearby)||!rows.find(r=>r.node.id==='native-covered'&&r.nearby))throw Error('Expected explicit loaded-nearby classification');
+   const target=fsCtRadarNearest(rows.filter(r=>r.node.id==='native-nearby'),origin);
+   const rect=document.querySelector('ul.map-controls').getBoundingClientRect(),pos=fsCtRadarPointerPosition(rect,origin,target,innerWidth,innerHeight);
+   if(!pos?.offscreen||Math.abs(pos.x-(Math.max(0,rect.left)+16))>.01||target.arrow!=='\u2190')throw Error('Nearby loaded target should give an inward-clamped left edge pointer');
    const strict=fsCtRadarCollectVisible(fsChristmasNativeMapContext(),verified.id);
    if(strict.rows.some(r=>r.node.id==='native-nearby'||r.node.id==='native-covered'))throw Error('Manual scan remains visible-only');
    for(const id of ['native-nearby','native-covered','native-hidden','native-far'])document.getElementById(id).parentElement.remove();
@@ -216,8 +225,22 @@ module.exports=async function check(browser){
   await page.evaluate(()=>{const native=document.querySelector('img[src="/images/items/christmas_town/gifts/animated/6.gif"]').parentElement;native.remove();const item=document.createElement('div');item.className='ct-item';item.style.cssText='position:absolute;left:200px;top:140px';item.innerHTML='<img id="new-auto-gift" width="32" height="32" src="/images/gift.png">';document.querySelector('.items-layer').append(item);});
   await page.waitForFunction(()=>document.querySelector('#new-auto-gift')?.hasAttribute('data-fs-ct-auto-mark'),null,{timeout:5000}).catch(async error=>{console.error(await page.evaluate(()=>{const image=document.querySelector('#new-auto-gift'),r=image.getBoundingClientRect();return {focus:document.hasFocus(),imageComplete:image.complete,rect:r.toJSON(),stack:document.elementsFromPoint(r.x+r.width/2,r.y+r.height/2).slice(0,6).map(n=>[n.tagName,n.id,n.className]),status:document.querySelector('[data-ct-auto-quick]')?.textContent};}));throw error;});
   assert.equal(await nativeGift.count(),0,'Picked-up marker is removed');
+  await page.evaluate(()=>{
+   const layer=document.querySelector('.items-layer');
+   for(const item of layer.querySelectorAll('.ct-item'))item.style.display='none';
+   const next=document.createElement('div');next.className='ct-item';next.style.cssText='position:absolute;width:30px;height:30px;left:-50px;top:145px';
+   next.innerHTML='<img id="pointer-edge-target" style="position:absolute;margin:auto;inset:0;max-width:30px;max-height:30px" src="/images/items/christmas_town/gifts/animated/6.gif">';layer.append(next);
+  });
+  await page.waitForFunction(()=>document.querySelector('[data-ct-auto-map-pointer]')?.dataset.ctPointerMode==='edge');
+  assert.equal(await pointer.evaluate(n=>{const r=n.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}),true,'Edge pointer stays inside the screen');
+  assert.match(await page.locator('[data-ct-auto-quick]').textContent(),/Auto 1 \u2190/);
+  await page.evaluate(()=>document.querySelector('#pointer-edge-target').parentElement.remove());
+  await page.waitForFunction(()=>!document.querySelector('[data-ct-auto-map-pointer]'));
+  await page.evaluate(()=>{document.querySelector('#new-auto-gift').parentElement.style.display='';});
+  await page.waitForFunction(()=>document.querySelector('#new-auto-gift')?.hasAttribute('data-fs-ct-auto-mark'));
   await page.evaluate(()=>{document.hasFocus=()=>false;fsChristmasSuspendOverlay();});
   assert.equal(await page.locator('[data-fs-ct-auto-mark]').count(),0,'Blur clears marks');
+  assert.equal(await pointer.count(),0,'Blur clears map pointer');
   await page.evaluate(()=>syncChristmasManualOverlay());
   assert.equal(await page.locator('[data-fs-ct-auto-mark]').count(),0,'Unfocused timer cannot scan');
   await page.mouse.click(200,140);
@@ -225,6 +248,7 @@ module.exports=async function check(browser){
   assert.equal(await page.evaluate(()=>metrics.requests.length),beforeRequests,'Auto radar performs zero API calls');
   await page.evaluate(()=>{access=false;syncChristmasManualOverlay()});
   assert.equal(await page.locator('[data-fs-ct-auto-mark]').count(),0,'Permission loss clears auto marks');
+  assert.equal(await pointer.count(),0,'Permission loss clears map pointer');
  }finally{await page.close();}
  console.log('PASS actual radar fixture: trusted scans, unobscured markers, compact breakdown, stable overlay scrolling and native-scroll/map-change invalidation');
 

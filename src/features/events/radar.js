@@ -356,23 +356,39 @@ function fsCtRadarCollectVisible(native,member,includeNearby=false){
 // Automatic presentation is a separate, account/year-scoped opt-in. It owns
 // its own highlights so closing the companion never expires a visible gift.
 let fsCtAutoRadar=null;
+// One selected target drives both the existing text arrow and the map pointer.
 function fsCtRadarNearest(rows,origin){
  if(!origin)return null;
  let best=null,distance=Infinity;
  for(const row of rows){
   if(row.category!=='loot')continue;
   const dx=row.point.x-origin.x,dy=row.point.y-origin.y,d=Math.hypot(dx,dy);
-  if(d<distance){distance=d;best={dx,dy};}
+  if(d<distance){distance=d;best={row,dx,dy,distance:d};}
  }
  if(!best)return null;
  const compass=['\u2192','\u2198','\u2193','\u2199','\u2190','\u2196','\u2191','\u2197'];
- return distance<2?'\u2022':compass[(Math.round(Math.atan2(best.dy,best.dx)/(Math.PI/4))+8)%8];
+ best.arrow=distance<2?'\u2022':compass[(Math.round(Math.atan2(best.dy,best.dx)/(Math.PI/4))+8)%8];
+ return best;
+}
+// Pure screen geometry only. The actual native map rectangle must contain the
+// authenticated avatar. In-view pointers stay near the avatar; off-map ones
+// sit just inside the edge along the same straight bearing. This is not a route.
+function fsCtRadarPointerPosition(rect,origin,nearest,width,height){
+ if(!rect||!origin||!nearest||![rect.left,rect.top,rect.right,rect.bottom,origin.x,origin.y,nearest.dx,nearest.dy,nearest.distance,width,height].every(Number.isFinite)||nearest.distance<36)return null;
+ const l=Math.max(0,rect.left),t=Math.max(0,rect.top),r=Math.min(width,rect.right),b=Math.min(height,rect.bottom),pad=16;
+ if(r-l<pad*2||b-t<pad*2||origin.x<l+pad||origin.x>r-pad||origin.y<t+pad||origin.y>b-pad)return null;
+ const dx=nearest.dx/nearest.distance,dy=nearest.dy/nearest.distance;
+ const edge=Math.min(dx>0?(r-pad-origin.x)/dx:dx<0?(l+pad-origin.x)/dx:Infinity,dy>0?(b-pad-origin.y)/dy:dy<0?(t+pad-origin.y)/dy:Infinity);
+ const targetX=origin.x+nearest.dx,targetY=origin.y+nearest.dy,offscreen=targetX<l||targetX>r||targetY<t||targetY>b;
+ const travel=Math.min(edge,offscreen?Infinity:Math.min(38,nearest.distance/2));
+ if(!Number.isFinite(travel)||travel<18)return null;
+ return {x:origin.x+dx*travel,y:origin.y+dy*travel,angle:Math.atan2(nearest.dy,nearest.dx)*180/Math.PI,offscreen};
 }
 function fsCtMountAutoRadar(host,scope){
  const member=verified?.id,year=fsSeasonalContext().event.year;
  const key='factionstaxx-christmas-auto-radar-v1:'+scope;
  let on=false;try{on=localStorage.getItem(key)==='1';}catch{}
- let marks=new Set(),style=null,observer=null,observed=null,frame=0,lease=0,last=0,summary='Auto ready',count=0,arrow=null,active=false,disposed=false;
+ let marks=new Set(),style=null,pointer=null,observer=null,observed=null,frame=0,lease=0,last=0,summary='Auto ready',count=0,arrow=null,active=false,disposed=false;
  const current=()=>!disposed&&host.isConnected&&fsChristmasOverlayChromeAllowed()&&verified?.id===member&&fsSeasonalContext().event.year===year;
  const allowed=()=>on&&current()&&(document.hasFocus()||performance.now()<lease);
  const text=(node,value)=>{if(node&&node.textContent!==value)node.textContent=value;};
@@ -382,7 +398,29 @@ function fsCtMountAutoRadar(host,scope){
   if(status){status.hidden=!on;text(status,summary);const manual=status.parentElement?.querySelector('.fs-ct-radar-results');if(manual)manual.hidden=on;}
   text(quick,on?(active?'Auto '+count+(arrow?' '+arrow:''):'Auto ready'):'Scan');
  }
+ function clearPointer(){pointer?.remove();pointer=null;}
+ function paintMapPointer(native,origin,nearest){
+  if(!origin||!nearest){clearPointer();return;}
+  // A real native movement surface, never the whole Christmas page/root.
+  const controls=native.town.querySelector('ul.map-controls');
+  if(!controls?.getClientRects().length){clearPointer();return;}
+  const pos=fsCtRadarPointerPosition(controls.getBoundingClientRect(),origin,nearest,window.innerWidth,window.innerHeight);
+  if(!pos){clearPointer();return;}
+  // Keep the pointer out of the companion/header, and never intercept the map.
+  const top=document.elementFromPoint(pos.x,pos.y);
+  if(!top||!native.town.contains(top)){clearPointer();return;}
+  if(!pointer){
+   pointer=document.createElement('span');pointer.dataset.ctAutoMapPointer='1';pointer.setAttribute('aria-hidden','true');pointer.textContent='\u27a4';
+   pointer.style.cssText='position:fixed;display:grid;place-items:center;width:28px;height:28px;box-sizing:border-box;border:2px solid currentColor;border-radius:50%;background:#102521e8;font:700 21px/1 system-ui,sans-serif;box-shadow:0 1px 5px #000a;pointer-events:none!important;user-select:none;z-index:1';
+   host.prepend(pointer);
+  }
+  pointer.dataset.ctPointerMode=pos.offscreen?'edge':'near';
+  pointer.style.left=pos.x.toFixed(1)+'px';pointer.style.top=pos.y.toFixed(1)+'px';
+  pointer.style.transform='translate(-50%,-50%) rotate('+pos.angle.toFixed(1)+'deg)';
+  pointer.style.color=fsCtRadarPalette[fsCtRadarGroup(nearest.row.kind)]||fsCtRadarPalette.gifts;
+ }
  function clearMarks(){
+  clearPointer();
   for(const node of marks)node.removeAttribute('data-fs-ct-auto-mark');
   marks.clear();count=0;arrow=null;active=false;summary='Auto ready';paint();
  }
@@ -423,7 +461,8 @@ function fsCtMountAutoRadar(host,scope){
   }
   for(const node of marks)if(!next.has(node))node.removeAttribute('data-fs-ct-auto-mark');
   for(const row of filtered){const group=fsCtRadarGroup(row.kind);if(row.node.getAttribute('data-fs-ct-auto-mark')!==group)row.node.setAttribute('data-fs-ct-auto-mark',group);}
-  marks=next;count=filtered.filter(row=>row.category==='loot').length;arrow=fsCtRadarNearest(filtered,origin);active=true;
+  marks=next;count=filtered.filter(row=>row.category==='loot').length;const nearest=fsCtRadarNearest(filtered,origin);arrow=nearest?.arrow||null;active=true;
+  paintMapPointer(native,origin,nearest);
   const near=filtered.filter(row=>row.category==='loot'&&row.nearby).length;
   summary=(count-near)+' visible'+(near?' + '+near+' nearby loaded':'')+' loot / '+(filtered.length-count)+' NPCs'+(arrow?' | '+arrow+' nearest loaded loot (no pathfinding)':'')+'. Highlights update as you play.';
   paint();
@@ -445,6 +484,7 @@ function fsCtMountAutoRadar(host,scope){
  function geometry(e){
   if(e?.target?.closest?.('#fs-christmas-manual-overlay'))return;
   if(!on)return;
+  clearPointer();
   if(allowed())queue();else clearMarks();
  }
  function tick(){
