@@ -58,4 +58,25 @@ await status.evaluate(n=>{n.classList.remove('fs-active-war');n.querySelector('.
 
  await p.evaluate(()=>{const x=window.__commandPreview;x.renderer.destroy();x.slot.remove();delete window.__commandPreview;});
 }
-await status.screenshot({path:out+'/normal-'+width+'.png'});await status.evaluate(n=>{n.setAttribute('data-ct-festive','');n.setAttribute('data-ct-snow','');});assert.notEqual(await status.locator('.sx-bar').evaluate(n=>getComputedStyle(n).backgroundImage),'none');await status.screenshot({path:out+'/festive-'+width+'.png'});await status.evaluate(n=>n.hidden=true);assert.equal(await status.isVisible(),false);await p.close();}}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})
+await status.screenshot({path:out+'/normal-'+width+'.png'});await status.evaluate(n=>{n.setAttribute('data-ct-festive','');n.setAttribute('data-ct-snow','');});assert.notEqual(await status.locator('.sx-bar').evaluate(n=>getComputedStyle(n).backgroundImage),'none');await status.screenshot({path:out+'/festive-'+width+'.png'});// Compact telemetry / sticky shell fixture: existing command geometry stays intact.
+await status.evaluate(n=>{
+ n.removeAttribute('data-ct-festive');n.removeAttribute('data-ct-snow');n.dataset.headerDisplay='minimal';n.dataset.layoutPhase='normal:peace';n.dataset.chainWarning='false';
+ const row=n.querySelector('.fs-command-strip'),chain=row.querySelector('.fs-top-cell');chain.hidden=false;
+ const drug=n.querySelector('.fs-top-data .fs-top-cell');drug.hidden=false;drug.classList.add('fs-command-drug');row.append(drug);
+ const energy=document.createElement('span');energy.className='fs-top-cell fs-command-energy';energy.innerHTML='<span class="fs-top-label">E</span><strong class="fs-top-value" data-tone="danger">24/150</strong>';row.append(energy);
+ const actions=row.querySelector('.fs-command-actions'),fallback=document.createElement('div');fallback.className='fs-aa-group fs-command-fallback';for(const label of ['Attack Next','Save Chain','Settings']){const control=document.createElement('button');control.textContent=label;fallback.append(control);}actions.append(fallback);
+ const header=document.createElement('header');header.id='headerroot';header.style.cssText='position:fixed;top:0;left:0;right:0;height:42px;background:#222;z-index:10';document.body.prepend(header);document.body.style.paddingTop='42px';
+ const filler=document.createElement('div');filler.style.height='1800px';document.body.append(filler);
+ n.style.setProperty('--fs-native-header-offset','42px');n.dataset.compactSticky='true';
+});
+assert(await status.locator('.fs-command-energy').isVisible());assert(await status.locator('.fs-command-drug').isVisible());assert(await status.locator('.fs-command-fallback').isVisible());
+assert.equal(await status.locator('.fs-combat-controls').isVisible(),false);
+assert.equal(await status.locator('.fs-command-energy strong').evaluate(n=>getComputedStyle(n).color),'rgb(252, 165, 165)');
+assert(await status.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+await status.evaluate(n=>n.dataset.chainWarning='true');assert(await status.locator('.fs-combat-controls').isVisible());
+await status.evaluate(n=>n.dataset.chainWarning='false');
+await p.evaluate(()=>window.scrollTo(0,500));await p.waitForFunction(()=>window.scrollY>=400);
+assert.equal(await status.evaluate(n=>getComputedStyle(n).position),'sticky');
+assert(await status.evaluate(n=>n.getBoundingClientRect().top>=41&&n.getBoundingClientRect().top<=43));
+await status.screenshot({path:out+'/combat-sticky-'+width+'.png'});
+await status.evaluate(n=>n.hidden=true);assert.equal(await status.isVisible(),false);await p.close();}}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})

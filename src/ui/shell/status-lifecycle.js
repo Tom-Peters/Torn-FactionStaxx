@@ -25,8 +25,39 @@ function mountStatusBar(){
  syncLauncher();
  return !!host;
 }
+// Sticky as one compact shell only when a recognized native header gives a safe offset.
+ // Fail back to normal flow on unknown or cramped layouts; never use fixed positioning.
+function fsCompactHeaderOffset(headers, viewportHeight, height, readStyle){
+ if(!Number.isFinite(viewportHeight)||!Number.isFinite(height)||height<=0||!headers.length)return null;
+ let offset=0;
+ for(const header of headers){
+  const rect=header.getBoundingClientRect(),style=readStyle(header);
+  if(!rect.height||!Number.isFinite(rect.bottom))continue;
+  if(['fixed','sticky'].includes(style.position)&&rect.top<=1&&rect.bottom>0)offset=Math.max(offset,Math.ceil(rect.bottom));
+ }
+ return height+offset<=viewportHeight*.45?offset:null;
+}
+// Device-local, account-scoped display preferences only. CoreStaxx sync is a later verified contract.
+function fsNormalizeHeaderPrefs(raw){
+ return {mode:['full','compact','minimal'].includes(raw?.mode)?raw.mode:'compact',chainWarning:Number.isSafeInteger(raw?.chainWarning)&&raw.chainWarning>=1&&raw.chainWarning<=300?raw.chainWarning:90};
+}
+function fsHeaderDisplayPrefs(){
+ if(!statusBarAllowed())return fsNormalizeHeaderPrefs(null);
+ try{return fsNormalizeHeaderPrefs(JSON.parse(localStorage.getItem('fs-header-display-v1:'+identity.id)||'null'));}catch{return fsNormalizeHeaderPrefs(null);}
+}
+function fsSaveHeaderDisplayPrefs(value){
+ if(!statusBarAllowed())return false;
+ try{localStorage.setItem('fs-header-display-v1:'+identity.id,JSON.stringify(fsNormalizeHeaderPrefs(value)));return true;}catch{return false;}
+}
+function fsSyncCompactHeaderStickiness(){
+ if(!barHost.isConnected||barHost.hidden||barResuming||!panel.hidden){delete barHost.dataset.compactSticky;return;}
+ const headers=[...document.querySelectorAll('#headerroot,#header-root,#header,[role="banner"]')].filter(n=>!n.closest('#factionstaxx-root,#factionstaxx-status-host')&&n.getClientRects().length);
+ const offset=fsCompactHeaderOffset(headers,window.innerHeight,barHost.getBoundingClientRect().height,n=>getComputedStyle(n));
+ if(offset===null){delete barHost.dataset.compactSticky;return;}
+ barHost.style.setProperty('--fs-native-header-offset',offset+'px');barHost.dataset.compactSticky='true';
+}
 function syncLauncher(){const visible=!barHost.hidden&&barHost.isConnected&&barEnabled()&&(barResuming||statusBarAllowed());toggle.hidden=visible;toggle.style.display=visible?'none':'block';barOpen.setAttribute('aria-expanded',String(!panel.hidden));}
-function hideBar(){if(typeof fsAttackCommandFallback!=='undefined')fsAttackCommandFallback.hidden=true;barResuming=false;fsStatusResumeLock(false);barHost.style.removeProperty('min-height');fsNavMark.hidden=true;fsWarCompetitionPosition.hidden=true;barCompCell.hidden=true;barTrainCell.hidden=true;barData.classList.remove('fs-has-comp','fs-has-trains');barCompetition=null;barCompetitionAt=0;barHost.hidden=true;barText.textContent='';barPlan.textContent='';barHint.textContent='';for(const v of Object.values(barValues))v.textContent='\u2014';toggle.textContent='FS';toggle.style.borderColor='';syncLauncher()}
+function hideBar(){if(typeof fsAttackCommandFallback!=='undefined')fsAttackCommandFallback.hidden=true;barResuming=false;fsStatusResumeLock(false);delete barHost.dataset.compactSticky;barHost.style.removeProperty('min-height');fsNavMark.hidden=true;fsWarCompetitionPosition.hidden=true;barCompCell.hidden=true;barTrainCell.hidden=true;barData.classList.remove('fs-has-comp','fs-has-trains');barCompetition=null;barCompetitionAt=0;barHost.hidden=true;barText.textContent='';barPlan.textContent='';barHint.textContent='';for(const v of Object.values(barValues))v.textContent='\u2014';toggle.textContent='FS';toggle.style.borderColor='';syncLauncher()}
 let barOrderText='',barObjectives=null,barFetchAt=0,barObjectiveAt=0,barPolling=false,barResuming=false,barCompetition=null,barCompetitionAt=0,competitionLeaderboardJump=null;
 function openCompetitionLeaderboardFromBar(){
  if(!allowedFeature('competitions'))return;

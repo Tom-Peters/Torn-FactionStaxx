@@ -1,0 +1,39 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const read=n=>fs.readFileSync(path.join(__dirname,'..','src/ui/shell',n+'.js'),'utf8');
+const paint=read('status-paint-poll'),lifecycle=read('status-lifecycle');
+const energy=new Function(paint+'\nreturn fsCommandEnergyView')();
+const helpers=lifecycle.slice(lifecycle.indexOf('function fsCompactHeaderOffset'),lifecycle.indexOf('function fsSyncCompactHeaderStickiness'));
+test('personal energy prefers native and preserves stacks, threshold and unknown',()=>{
+ assert.deepEqual(energy({current:24,maximum:150},{current:99,maximum:150}),{text:'24/150',tone:'danger',source:'Visible Torn energy'});
+ assert.equal(energy({current:25,maximum:150},null).tone,'good');
+ assert.equal(energy(null,{current:1000,maximum:150}).text,'1000/150');
+ assert.equal(energy(null,{current:0,maximum:150}).tone,'danger');
+ assert.equal(energy({current:0,maximum:0},null).tone,'unknown');
+});
+test('header display preferences are account-local, bounded and permission gated',()=>{
+ let allowed=true;const storage=new Map(),identity={id:1};
+ const f=new Function('statusBarAllowed','identity','localStorage',helpers+'\nreturn {read:fsHeaderDisplayPrefs,save:fsSaveHeaderDisplayPrefs,normalize:fsNormalizeHeaderPrefs}')(()=>allowed,identity,{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)});
+ assert.deepEqual(f.read(),{mode:'compact',chainWarning:90});
+ assert.equal(f.save({mode:'minimal',chainWarning:45}),true);
+ assert.deepEqual(f.read(),{mode:'minimal',chainWarning:45});
+ identity.id=2;assert.deepEqual(f.read(),{mode:'compact',chainWarning:90});
+ allowed=false;assert.equal(f.save({mode:'full',chainWarning:10}),false);
+ assert.deepEqual(f.normalize({mode:'bogus',chainWarning:999}),{mode:'compact',chainWarning:90});
+});
+test('sticky offset fails closed if unknown or cramped and respects fixed native header',()=>{
+ const offset=new Function(helpers+'\nreturn fsCompactHeaderOffset')();
+ const header=(position,top,bottom)=>({position,getBoundingClientRect:()=>({top,bottom,height:bottom-top})});
+ const style=n=>({position:n.position});
+ assert.equal(offset([header('fixed',0,42)],700,230,style),42);
+ assert.equal(offset([header('static',0,42)],700,230,style),0);
+ assert.equal(offset([header('fixed',0,80)],500,180,style),null);
+ assert.equal(offset([],700,100,style),null);
+});
+test('combat telemetry does not create a new network request and resume locks relocated controls',()=>{
+ const fn=paint.slice(paint.indexOf('function fsPaintCommandTelemetry'));
+ assert.doesNotMatch(fn,/\b(?:fetch|tornRead|v3|readLiveResources)\s*\(/);
+ assert.match(fn,/statusBarAllowed\(\).*verified.permissions.includes\('personal'\)/);
+ assert.match(read('status-resume'),/fsCommandHost.inert=on/);
+ assert.match(read('status-structure'),/if\(key==='drug'\)\{if\(statusBarAllowed\(\)&&!barResuming&&verified.permissions.includes\('personal'\)\)/);
+});

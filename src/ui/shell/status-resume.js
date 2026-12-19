@@ -12,8 +12,8 @@
   if(barHost.dataset.layoutPhase!==key){barHost.dataset.layoutPhase=key;barHost.style.removeProperty('min-height');}
  }
  function fsStatusResumeLock(on){
-  barHost.dataset.resuming=String(on);barHost.setAttribute('aria-busy',String(on));
-  barData.inert=on;fsCombatControls.inert=on;barMain.inert=on;fsLiveWarStrip.inert=on;fsWarDetails.disabled=on;
+  barHost.dataset.resuming=String(on);if(on){delete barHost.dataset.compactSticky;delete barHost.dataset.chainWarning;delete barHost.dataset.headerDisplay;}barHost.setAttribute('aria-busy',String(on));
+  barData.inert=on;fsCommandHost.inert=on;fsPersonalEnergyCell.hidden=true;fsCombatControls.inert=on;barMain.inert=on;fsLiveWarStrip.inert=on;fsWarDetails.disabled=on;
  }
  function fsApplyStatusLayout(resume,old,now){
   const x=readSession(fsStatusLayoutSlot),mode=fsStatusLayoutMode(resume,now),phase=resume.phase||'unknown';

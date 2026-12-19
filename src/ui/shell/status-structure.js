@@ -15,8 +15,12 @@ const barValues={};
 for(const [key,label] of [['drug','Drug cooldown'],['objectives','Objectives'],['reset','Daily reset']]){
  const cell=make('button',null,barData,'fs-top-cell');cell.type='button';if(key==='reset')cell.hidden=true;cell.setAttribute('aria-label',({drug:'Drug cooldown',objectives:'Daily objectives',reset:'Daily reset'})[key]);
  make('span',label,cell,'fs-top-label');barValues[key]=make('strong','\u2014',cell,'fs-top-value');
- cell.onclick=()=>{if(key==='objectives'&&fsChristmasDisplayMode()==='event'){fsOpenChristmasStatus('overview');return;}open(true);if(!fsUiValid())return;if(warWorkspaceActive()&&fsUiAllowed('@war')){void fsUiGo({key:'@war',tab:'mine:mine'});return;}if(key==='drug'&&fsUiAllowed('circle_resources')){void fsUiGo({key:'circle_resources'});return;}if(fsUiAllowed('objectives'))void fsUiGo({key:'objectives',prepare:()=>{objectivePeriod='today';}});else if(fsUiAllowed('personal'))void fsUiGo({key:'personal'});};
+ cell.onclick=()=>{if(key==='drug'){if(statusBarAllowed()&&!barResuming&&verified.permissions.includes('personal'))location.href=fsFactionPath+'#/tab=armoury&start=0&sub=drugs';return;}if(key==='objectives'&&fsChristmasDisplayMode()==='event'){fsOpenChristmasStatus('overview');return;}open(true);if(!fsUiValid())return;if(warWorkspaceActive()&&fsUiAllowed('@war')){void fsUiGo({key:'@war',tab:'mine:mine'});return;}if(key==='drug'&&fsUiAllowed('circle_resources')){void fsUiGo({key:'circle_resources'});return;}if(fsUiAllowed('objectives'))void fsUiGo({key:'objectives',prepare:()=>{objectivePeriod='today';}});else if(fsUiAllowed('personal'))void fsUiGo({key:'personal'});};
 }
+const fsPersonalEnergyCell=make('span',null,barData,'fs-top-cell fs-command-energy');fsPersonalEnergyCell.hidden=true;
+make('span','E',fsPersonalEnergyCell,'fs-top-label');
+const fsPersonalEnergyValue=make('strong','\u2014',fsPersonalEnergyCell,'fs-top-value');
+fsPersonalEnergyCell.setAttribute('aria-label','Personal energy unavailable');
 const barTrainCell=make('button',null,barData,'fs-top-cell');barTrainCell.type='button';barTrainCell.hidden=true;
 make('span','Trains',barTrainCell,'fs-top-label');barValues.trains=make('strong','\u2014',barTrainCell,'fs-top-value');
 barTrainCell.onclick=()=>{location.href='https://www.torn.com/gym.php';};

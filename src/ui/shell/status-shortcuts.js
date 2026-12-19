@@ -29,6 +29,10 @@ const fsCommandHost=make('div',null,barHost,'fs-command-strip');
 fsCommandHost.setAttribute('role','group');fsCommandHost.setAttribute('aria-label','Tactical command strip');
 fsCommandHost.append(fsChainCell);
 const fsAttackCommandHost=make('div',null,fsCommandHost,'fs-command-actions');
+// Move the existing cooldown control (no independent data or action owner).
+if(typeof barValues!=='undefined'&&typeof fsPersonalEnergyCell!=='undefined'){
+ const drug=barValues.drug.parentElement;drug.classList.add('fs-command-drug');fsCommandHost.append(drug,fsPersonalEnergyCell);
+}
 // Keep a compact, non-actionable setup row visible while the admitted runtime is unavailable.
 const fsAttackCommandFallback=make('div',null,fsAttackCommandHost,'fs-aa-group fs-command-fallback');
 fsAttackCommandFallback.hidden=true;
