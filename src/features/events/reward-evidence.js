@@ -269,23 +269,26 @@ async function fsCtLiveFeedRefresh(state,manual=false){
  if(!fsCtLiveFeedCanRead(state,manual)||!state.enabled||state.pending||state.last&&Date.now()-state.last<(manual?15000:60000))return;
  const apiKey=PDA_KEY,token=session.token,revision=featureCacheRevision,generation=state.generation,window=fsCtLiveActivityWindow(Date.now());
  const live=()=>fsCtLiveFeedCanRead(state,manual)&&state.enabled&&state.generation===generation&&PDA_KEY===apiKey&&session?.token===token&&featureCacheRevision===revision;
- state.pending=true;state.last=Date.now();state.error='';
+ state.pending=true;state.last=Date.now();state.error='';let stage='API key owner check';
  try{
   if(state.ownerKey!==apiKey){
    const owner=await fsReadTornUrl('https://api.torn.com/v2/user/basic',apiKey,true,null,live);
    if(!live())return;if(owner?.profile?.id!==state.member)throw Error('owner');
    state.ownerKey=apiKey;state.category=null;
   }
+  stage='Christmas log category';
   if(!state.category){
    const category=fsCtEvidenceCategory(await fsReadTornUrl('https://api.torn.com/v2/torn/logcategories',apiKey,false,null,live));
    if(!live())return;if(!category)throw Error('category');state.category=category;
   }
+  stage='Christmas activity request';
   const url=fsCtEvidenceUrl(state.category,window);
   if(!url)throw Error('window');
   const body=await fsReadTornUrl(url,apiKey,true,null,live);
   if(!live())return;
   // Merge only validated IDs/timestamps/titles, never raw payloads, annotations,
   // inventory counts, or private data outside this Christmas log category.
+  stage='activity validation';
   const current=fsCtLiveActivityWindow(Date.now());
   let stored=[],savedRefs=null;try{const saved=JSON.parse(localStorage.getItem(state.key)||'null');stored=saved?.rows??[];savedRefs=saved?.refs;}catch{}
   const previous=fsCtEvidenceMerge(state.rows,[],current),other=fsCtEvidenceMerge(stored,[],current);
@@ -298,6 +301,7 @@ async function fsCtLiveFeedRefresh(state,manual=false){
   for(const raw of body.log){
    const ids=fsCtLiveItemIds(raw);if(ids.length)refs[raw.id]=ids;
   }
+  stage='local storage';
   localStorage.setItem(state.key,JSON.stringify({at,rows:next,partial,refs}));
   state.rows=next;state.at=at;state.partial=partial;state.refs=refs;
   if(Object.keys(refs).length&&(!state.catalogAttempt||Date.now()-state.catalogAttempt>=3600000)){
@@ -307,7 +311,7 @@ async function fsCtLiveFeedRefresh(state,manual=false){
     if(live())state.names=new Map(catalog.map(item=>[item.id,item.name]));
    }catch{/* Activity remains recorded even when names are unavailable. */}
   }
- }catch{if(live())state.error='Activity unavailable - check key permissions or retry';}
+ }catch{if(live())state.error=stage+' failed. '+(state.at?'Saved pickups retained. ':'')+'Use Refresh.';}
  finally{state.pending=false;if(fsCtLiveFeedCanRead(state,true))fsChristmasPaintOverlayStatus();}
 }
 function fsCtLiveFeedTick(){
@@ -336,6 +340,16 @@ function fsCtLiveFeedPaint(card){
  const signature=state.scope+':'+state.at+':'+state.rows.length+':'+state.names.size;
  if(list.dataset.ctLiveFeedSignature!==signature){
   list.dataset.ctLiveFeedSignature=signature;list.replaceChildren();
-  for(const row of state.rows.slice(0,5)){const line=make('div',new Date(row.timestamp*1000).toISOString().slice(11,16)+' \u00b7 '+row.details.title+(state.refs[row.id]?.length?' - '+state.refs[row.id].map(id=>state.names.get(id)||'Item #'+id).join(', '):''),list,'sx-caption');line.style.overflowWrap='anywhere';}
+  const pickups=state.rows.filter(row=>row.details.id===8930||row.details.id===8931);
+  if(!pickups.length)make('small',state.at?'No item/key finds in saved activity yet.':'Refresh to load pickups for today.',list,'sx-caption');
+  else{
+   const identified=pickups.filter(row=>row.details.id===8930&&state.refs[row.id]?.length).length;
+   make('small',identified+'/'+summary.items+' item finds include identifiable item IDs.',list,'sx-caption');
+   for(const row of pickups.slice(0,30)){
+    const name=state.refs[row.id]?.length?state.refs[row.id].map(id=>state.names.get(id)||'Item #'+id).join(', '):row.details.id===8930?'Item find - item ID not supplied or recognised':'Key find';
+    const line=make('div',new Date(row.timestamp*1000).toISOString().slice(11,16)+' | '+name,list,'sx-caption');line.style.overflowWrap='anywhere';
+   }
+   if(pickups.length>30)make('small','Showing 30 latest pickups; counts include all saved pickups.',list,'sx-caption');
+  }
  }
 }

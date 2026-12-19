@@ -4,7 +4,7 @@ function fsChristmasOverlayCurrent(){
 }
 // PDA can temporarily report no document focus when tapping web UI. The
 // presentation shell may open while visible; all native reads and writes
-// still require fsChristmasOverlayCurrent() and trusted user actions.
+// require a trusted tap and visible native map proof; passive reads and daily writes still require focus.
 function fsChristmasOverlayChromeAllowed(){
  return location.pathname==='/christmas_town.php'&&!document.hidden&&allowedFeature('seasonal')&&!warWorkspaceActive()&&panel.hidden===true;
 }
@@ -75,7 +75,7 @@ function syncChristmasManualOverlay(){
  const pref=fsViewState('christmas-overlay',()=>({scope,side:'left'}));
  if(pref.scope!==scope){pref.scope=scope;pref.side='left';}
  host.id='fs-christmas-manual-overlay';host.style.cssText='position:fixed;bottom:max(8px,env(safe-area-inset-bottom));width:min(360px,calc(100vw - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right))));pointer-events:none;z-index:4;display:flex;flex-direction:column;gap:4px';
- const body=make('section',null,host,'sx-card');fsChristmasOverlayPanel=body;body.hidden=true;body.setAttribute('aria-label','Christmas Town manual tools');body.id='fs-ct-overlay-body';body.style.cssText='display:none;flex-direction:column;gap:4px;pointer-events:auto;max-height:min(50vh,360px);max-height:min(50dvh,360px);overflow:hidden;box-sizing:border-box;width:100%;min-width:0;border:1px solid #477e70;border-radius:12px;background:var(--sx-card,#19191f);padding:6px;box-shadow:0 4px 20px #000a';
+ const body=make('section',null,host,'sx-card');fsChristmasOverlayPanel=body;body.hidden=true;body.setAttribute('aria-label','Christmas Town manual tools');body.id='fs-ct-overlay-body';body.style.cssText='display:none;flex-direction:column;gap:4px;pointer-events:auto;max-height:min(42vh,220px);max-height:min(42dvh,220px);overflow:hidden;box-sizing:border-box;width:100%;min-width:0;border:1px solid #477e70;border-radius:12px;background:var(--sx-card,#19191f);padding:6px;box-shadow:0 4px 20px #000a';
  function dock(){
   const right=pref.side==='right';
   host.style.left=right?'auto':'max(8px,env(safe-area-inset-left))';host.style.right=right?'max(8px,env(safe-area-inset-right))':'auto';
@@ -96,9 +96,9 @@ function syncChristmasManualOverlay(){
   if(requested==='top'){const header=document.getElementById('factionstaxx-status-host'),bottom=header?.getBoundingClientRect().bottom;if(Number.isFinite(bottom)&&bottom>0&&bottom<innerHeight-120){host.style.top=Math.ceil(bottom+4)+'px';host.style.bottom='auto';}}
   body.replaceChildren();
   const heading=make('div',null,body,'sx-row');heading.style.cssText='display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;flex:none';
-  const title=make('strong','CT tools',heading);title.style.cssText='flex:1;min-width:0';
+  const title=make('strong','CT tools',heading);title.style.cssText='flex:1;min-width:0;font-size:12px';
   let expanded=false;
-  body.style.maxHeight='min(50vh,360px)';if(CSS.supports('max-height','min(50dvh,360px)'))body.style.maxHeight='min(50dvh,360px)';
+  body.style.maxHeight='min(42vh,220px)';if(CSS.supports('max-height','min(42dvh,220px)'))body.style.maxHeight='min(42dvh,220px)';
   const side=fsTouchButton(pref.side==='right'?'Move left':'Move right',heading,()=>{
    if(!fsChristmasOverlayChromeAllowed()||body.hidden)return;
    fsChristmasRadarClear?.();fsChristmasToolsClear?.();pref.side=pref.side==='right'?'left':'right';dock();side.textContent=pref.side==='right'?'Move left':'Move right';
@@ -106,20 +106,21 @@ function syncChristmasManualOverlay(){
   const size=button('Expand',heading,()=>{
    if(!fsChristmasOverlayChromeAllowed()||body.hidden)return;
    fsChristmasRadarClear?.();fsChristmasToolsClear?.();expanded=!expanded;
-   const fallback=expanded?'min(72vh,620px)':'min(50vh,360px)',dynamic=expanded?'min(72dvh,620px)':'min(50dvh,360px)';
+   const fallback=expanded?'min(72vh,620px)':'min(42vh,220px)',dynamic=expanded?'min(72dvh,620px)':'min(42dvh,220px)';
    body.style.maxHeight=CSS.supports('max-height',dynamic)?dynamic:fallback;
    size.textContent=expanded?'Compact':'Expand';size.setAttribute('aria-pressed',String(expanded));
   });size.style.cssText='min-height:44px;padding:4px 8px';size.setAttribute('aria-pressed','false');
   // Keep navigation visible while scrolling a single selected tool. Do not scroll the Torn page.
   const nav=make('div',null,body);nav.setAttribute('role','group');nav.setAttribute('aria-label','Christmas overlay sections');nav.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:none';
   const content=make('div',null,body);content.id='fs-ct-overlay-content';content.style.cssText='overflow:auto;overscroll-behavior:contain;flex:1 1 auto;min-height:0;min-width:0;scroll-padding-block:6px';
-  let selected=initial?'tools':'radar';if(requested==='loot')selected='loot';
+  let selected=initial?'tools':'radar';if(requested==='loot'||requested==='radar')selected=requested;
   const tabs=new Map(),sections=new Map(),mounted=new Set();
   const visible=key=>host.isConnected&&!body.hidden&&selected===key&&fsChristmasOverlayCurrent();
+  const radarVisible=()=>host.isConnected&&!body.hidden&&selected==='radar'&&fsChristmasOverlayChromeAllowed();
   function mount(key,context){
    if(mounted.has(key))return;
    mounted.add(key);const section=sections.get(key);
-   if(key==='radar')fsChristmasRadarClear=renderChristmasVisibleRadar(section,()=>visible('radar'));
+   if(key==='radar')fsChristmasRadarClear=renderChristmasVisibleRadar(section,radarVisible);
    else if(key==='tools')fsChristmasToolsClear=renderChristmasManualAssistant(section,()=>visible('tools'),{overlay:true,initial:context});
    else if(key==='loot')renderChristmasLiveFeed(section);
    else{
@@ -151,6 +152,12 @@ function syncChristmasManualOverlay(){
   paint(initial);
  }
  const toggle=button('CT tools',dockRow,e=>openTools(e));
+ const scanToggle=button('Scan',dockRow,e=>{
+  if(e?.isTrusted!==true||!fsChristmasOverlayChromeAllowed())return;
+  if(!body.hidden&&!body.querySelector('[aria-controls=fs-ct-overlay-radar][aria-pressed=true]'))close();
+  if(body.hidden)openTools(e,'radar');
+  fsChristmasRadarClear?.scan?.(e);
+ });scanToggle.setAttribute('aria-label','Quick scan visible loot');scanToggle.style.cssText='min-height:44px;background:#203b32;border-color:#477e70;touch-action:manipulation';
  const lootToggle=button('Live loot',dockRow,e=>{if(body.hidden){openTools(e,'loot');return;}const tab=body.querySelector('[aria-controls=fs-ct-overlay-loot]');if(tab&&!tab.matches('[aria-pressed=true]')){close();openTools(e,'loot');}});
  fsChristmasLootToggle=lootToggle;lootToggle.style.cssText='min-height:44px;background:#203b32;border-color:#477e70;white-space:normal';lootToggle.setAttribute('aria-label','Open live loot activity');
  fsChristmasOverlayToggle=toggle;toggle.style.cssText='pointer-events:auto!important;touch-action:manipulation;min-height:44px;background:#193e36;border-color:#477e70';toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',body.id);
@@ -161,7 +168,7 @@ function syncChristmasManualOverlay(){
 function fsChristmasPaintOverlayStatus(){
  const body=fsChristmasOverlayPanel,toggle=fsChristmasOverlayToggle;if(!body||!toggle)return;
  const event=fsChristmasDisplayMode()==='event',p=event?fsChristmasStatusProgress():null;
- const label=body.hidden?'CT tools'+(p?' | '+p.done+'/8':fsChristmasNativeLivePage()?' \u00b7 Live':''):'Close CT tools';if(toggle.textContent!==label)toggle.textContent=label;
+ const label=body.hidden?'CT tools'+(p?' | '+p.done+'/8':fsChristmasNativeMapContext().map?' \u00b7 Live':''):'Close CT tools';if(toggle.textContent!==label)toggle.textContent=label;
  const feed=fsCtLiveFeedState();if(fsChristmasLootToggle&&feed){const counts=fsCtLiveActivitySummary(feed.rows),label=feed.at?counts.items+' item \u00b7 '+counts.keys+' key':feed.enabled?'Loot: tracking':'Live loot';if(fsChristmasLootToggle.textContent!==label)fsChristmasLootToggle.textContent=label;}
  fsCtLiveFeedPaint(body.querySelector('[data-ct-live-feed]'));
  const tab=body.querySelector('[data-ct-overlay-daily-tab]');if(tab){const text=p?'Daily '+p.done+'/8':'Daily';if(tab.textContent!==text)tab.textContent=text;}

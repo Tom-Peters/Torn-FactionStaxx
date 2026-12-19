@@ -91,10 +91,7 @@ function fsCtRadarScreenSummary(rows,raw){
 // END CHRISTMAS RADAR FILTERS
 function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const card=make('section',null,parent,'sx-card fs-christmas-radar');
- if(!settingsOnly){
-  make('strong','Visible loot',card);
-  make('p','Scan the visible screen only. Marker compatibility not yet verified for 2026.',card,'sx-caption');
- }
+ if(!settingsOnly){card.style.cssText='padding:4px;margin:0;min-width:0';}
  const actions=settingsOnly?null:make('div',null,card,'sx-row');
  if(actions){actions.classList.add('fs-ct-radar-actions');actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';}
  const output=make('div','No scan yet.',card,'sx-caption');output.classList.add('fs-ct-radar-results');output.setAttribute('role','status');output.hidden=settingsOnly;
@@ -147,21 +144,20 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const scan=make('button','Scan visible loot',actions);scan.type='button';
  scan.style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
  // Capture a real user click on this specific control; never scan from timers or background events.
- scan.addEventListener('click',e=>{
+ function runScan(e){
   if(!e.isTrusted)return;
   clear('No scan yet.');
-  if(!fsChristmasRadarAllowed(fresh(),fsChristmasPersonalToolsActive(),e.isTrusted)||!current()){output.textContent='Radar available only on the active Christmas Town map.';return;}
+  const native=fsChristmasManualMapAccess(e);
+  if(!fsChristmasRadarAllowed(fresh(),!!native.map,e.isTrusted)||!current()){output.textContent=native.reason||'Open the Radar tab on the visible Christmas Town page.';return;}
   prefs=readPrefs();paintSettings();
   if(!Object.values(prefs.groups).some(Boolean)){output.textContent='All radar categories are disabled. Enable a filter before scanning.';return;}
-  const town=document.querySelector('#christmastownroot'),map=town?.querySelector('.items-layer');
-  if(!map){output.textContent='Map layout not recognised. No scan performed.';return;}
+  const {town,map}=native;
   const rows=[],width=window.innerWidth,height=window.innerHeight;
   function visiblePoint(marker,owner){
    if(!marker?.getClientRects().length)return null;
    for(let el=marker;el;el=el.parentElement){
     const css=getComputedStyle(el);
     if(css.visibility!=='visible'||css.display==='none'||Number(css.opacity)===0)return null;
-    if(el===town)break;
    }
    const point=fsChristmasRadarPoint(marker.getBoundingClientRect(),width,height);
    if(!point)return null;
@@ -241,7 +237,9 @@ function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
   observer=new MutationObserver(()=>clear('Map changed. Scan again.'));
   observer.observe(town,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','src','transform','viewBox','x','y']});
   timer=setTimeout(()=>clear('Snapshot expired. Scan again.'),10000);
- });
+ }
+ scan.addEventListener('click',runScan);
+ clear.scan=runScan;
  button('Clear scan',actions,()=>clear()).style.cssText='min-height:44px;min-width:0;white-space:normal;padding:4px';
  return clear;
 }

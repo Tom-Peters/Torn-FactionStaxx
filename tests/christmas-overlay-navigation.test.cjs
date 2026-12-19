@@ -7,8 +7,8 @@ const ui=src.slice(a,b);
 test('overlay has compact accessible section navigation and safe-area sizing',()=>{
  assert.match(ui,/env\(safe-area-inset-left\)/);
  assert.match(ui,/env\(safe-area-inset-right\)/);
- assert.match(ui,/max-height:min\(50dvh,360px\)/);
- assert.match(ui,/expanded\?'min\(72dvh,620px\)':'min\(50dvh,360px\)'/);
+ assert.match(ui,/max-height:min\(42dvh,220px\)/);
+ assert.match(ui,/expanded\?'min\(72dvh,620px\)':'min\(42dvh,220px\)'/);
  assert.match(ui,/aria-label','Christmas overlay sections'/);
  assert.match(ui,/aria-pressed',String\(on\)/);
  assert.match(ui,/aria-controls',body.id/);
@@ -19,7 +19,7 @@ test('selected section alone may act and switching clears both snapshots',()=>{
  assert.match(ui,/let selected=initial\?'tools':'radar'/);
  assert.match(ui,/selected===key&&fsChristmasOverlayCurrent\(\)/);
  assert.match(ui,/fsChristmasRadarClear\?\.\(\);fsChristmasToolsClear\?\.\(\);selected=key;paint\(context\)/);
- assert.match(ui,/renderChristmasVisibleRadar\(section,\(\)=>visible\('radar'\)\)/);
+ assert.match(ui,/renderChristmasVisibleRadar\(section,radarVisible\)/);
  assert.match(ui,/renderChristmasManualAssistant\(section,\(\)=>visible\('tools'\),\{overlay:true,initial:context\}\)/);
  assert.match(ui,/toggle.focus\(\{preventScroll:true\}\)/);
 });
@@ -32,7 +32,7 @@ test('daily progress and loot journal link use existing workspace and no additio
 
 test('compact default can be explicitly expanded without retaining a stale scan or game snapshot',()=>{
  assert.match(ui,/let expanded=false/);
- assert.match(ui,/body.style.maxHeight='min\(50vh,360px\)'/);
+ assert.match(ui,/body.style.maxHeight='min\(42vh,220px\)'/);
  assert.match(ui,/if\(!fsChristmasOverlayChromeAllowed\(\)\|\|body.hidden\)return/);
  assert.match(ui,/fsChristmasRadarClear\?\.\(\);fsChristmasToolsClear\?\.\(\);expanded=!expanded/);
  assert.match(ui,/CSS.supports\('max-height',dynamic\)\?dynamic:fallback/);

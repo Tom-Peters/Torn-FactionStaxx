@@ -60,7 +60,7 @@ module.exports=async function check(browser){
    await page.evaluate(()=>{document.hasFocus=()=>false;syncChristmasManualOverlay()});
    await page.getByRole('button',{name:'Open Christmas Town overlay from header'}).click();
    assert(await nav.isVisible(),'Presentation opens during transient PDA document focus loss');
-   assert.equal(await page.evaluate(()=>radarFresh()),false,'Unfocused chrome cannot inspect native map');
+   assert.equal(await page.evaluate(()=>fsChristmasPersonalToolsActive()),false,'Passive native reads remain focus gated');
    assert((await dock.boundingBox()).y>=48,'Header entry docks below status bar');
    await page.getByRole('button',{name:'Close CT tools'}).click();
    await page.evaluate(()=>{delete document.hasFocus;metrics.radar=0;metrics.tools=0;metrics.contexts=[];});
@@ -71,7 +71,7 @@ module.exports=async function check(browser){
    await page.locator('#fs-ct-overlay-content').evaluate(n=>n.scrollTop=100);
    assert.equal((await nav.boundingBox()).y,navY,'Pinned navigation on scroll');
    assert.equal(await page.evaluate(()=>window.scrollY),0,'Native page did not jump');
-   const b=await body.boundingBox();assert(b.x>=0&&b.x+b.width<=width&&b.y>=0&&b.y+b.height<=height);
+   const b=await body.boundingBox();assert(b.x>=0&&b.x+b.width<=width&&b.y>=0&&b.y+b.height<=height);assert(b.height<=Math.min(height*.42,220)+2,'Compact default height limits map obstruction');
    await nav.getByRole('button',{name:'Game tools'}).click();
    assert.deepEqual(await page.evaluate(()=>[metrics.radar,metrics.tools,radarFresh(),toolsFresh()]),[1,1,false,true]);
    await nav.getByRole('button',{name:'Daily 0/8'}).click();
@@ -106,7 +106,7 @@ module.exports=async function check(browser){
  try{
   const kinds=['chests/1.gif','chests/2.gif','chests/3.gif','combinationchest/1.gif','keys/gold.png','keys/silver.png','keys/bronze.png','gift.png'];
   const markers=kinds.map((kind,i)=>'<div class="ct-item" style="position:absolute;left:'+((i%4)*80+12)+'px;top:'+(Math.floor(i/4)*70+10)+'px"><img width="32" height="32" src="/images/'+kind+'"></div>').join('');
-  const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="christmastownroot" style="height:1600px"><div class="items-layer" style="position:relative;height:1600px">'+markers+'<div class="ct-item" style="position:absolute;left:12px;top:625px"><img width="32" height="32" src="/images/chests/1.gif"></div></div></div><div id="factionstaxx-root"></div>';
+  const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="christmastownroot" style="height:1600px"><div class="items-layer" style="position:relative;width:0;height:0">'+markers+'<div class="ct-item" style="position:absolute;left:12px;top:625px"><img width="32" height="32" src="/images/chests/1.gif"></div></div></div><div id="factionstaxx-root"></div>';
   await page.route('https://www.torn.com/**',r=>r.request().url().endsWith('/christmas_town.php')?r.fulfill({contentType:'text/html',body:html}):r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="red"/></svg>'}));
   await page.goto('https://www.torn.com/christmas_town.php');
   await page.addStyleTag({content:'*{box-sizing:border-box}body{margin:0}#factionstaxx-root{font:14px sans-serif;color:#fff;--sx-card:#19191f;--sx-action:#284133}#factionstaxx-root button{color:white;background:#273b32;border:1px solid #477e70;border-radius:6px;padding:4px;min-height:44px}.sx-card{padding:4px}'+style.textContent});
@@ -129,10 +129,12 @@ module.exports=async function check(browser){
   assert.equal(await page.evaluate(()=>metrics.requests.filter(u=>u.includes('/user/log?')).length),2,'Pausing stops polling');
   await page.getByRole('button',{name:'Close CT tools'}).click();
   await page.getByRole('button',{name:'CT tools · Live',exact:true}).click();
+  await page.evaluate(()=>{document.hasFocus=()=>false;});
   await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Scan visible loot').click());
   assert.equal(await page.locator('[data-fs-ct-radar-mark]').count(),0,'Synthetic scan is rejected');
-  await page.getByRole('button',{name:'Scan visible loot'}).click();
-  assert.equal(await page.locator('[data-fs-ct-radar-mark]').count(),8,'Only unobscured rendered markers');
+  await page.getByRole('button',{name:'Quick scan visible loot'}).click();
+  assert.equal(await page.locator('[data-fs-ct-radar-mark]').count(),8,'Trusted PDA quick scan handles zero-size item layer and unfocused WebView; only unobscured rendered markers');
+  await page.evaluate(()=>{delete document.hasFocus;});
   const details=page.locator('.fs-ct-radar-breakdown');
   assert.equal(await details.evaluate(d=>d.open),false,'Verbose breakdown collapsed by default');
   assert(await page.locator('.fs-ct-radar-results').evaluate(n=>n.querySelector('section').compareDocumentPosition(n.querySelector('details'))&Node.DOCUMENT_POSITION_FOLLOWING),'Directional matches precede breakdown');
@@ -148,7 +150,7 @@ module.exports=async function check(browser){
   await page.evaluate(()=>window.scrollTo(0,25));
   await page.waitForFunction(()=>!document.querySelector('[data-fs-ct-radar-mark]'));
   await scroller.evaluate(n=>n.scrollTop=0);
-  await page.getByRole('button',{name:'Scan visible loot'}).click();
+  await page.getByRole('button',{name:'Scan visible loot',exact:true}).click();
   assert(await page.locator('[data-fs-ct-radar-mark]').count()>0);
   await page.evaluate(()=>document.querySelector('.ct-item').classList.add('changed'));
   await page.waitForFunction(()=>!document.querySelector('[data-fs-ct-radar-mark]'));

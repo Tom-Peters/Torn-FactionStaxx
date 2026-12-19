@@ -32,7 +32,7 @@ test('settings and priority notices remain scoped to trusted foreground scans',(
  assert.match(ui,/if\(!e\.isTrusted\|\|!current\(\)\)/);
  assert.match(ui,/clear\('Filters changed\. Scan again\.'\)/);
  assert.match(ui,/if\(!e\.isTrusted\)return/);
- assert.match(ui,/fsChristmasRadarAllowed\(fresh\(\),fsChristmasPersonalToolsActive\(\),e\.isTrusted\)/);
+ assert.match(ui,/fsChristmasRadarAllowed\(fresh\(\),!!native.map,e\.isTrusted\)/);
  assert.match(ui,/for\(const row of filtered\.rows\)row\.node\.setAttribute/);
  assert.match(ui,/if\(prefs\.notice&&filtered\.priorityCount\)/);
  assert.match(ui,/new MutationObserver\(\(\)=>clear\('Map changed\. Scan again\.'\)\)/);

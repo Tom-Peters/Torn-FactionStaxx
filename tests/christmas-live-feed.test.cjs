@@ -23,17 +23,18 @@ test('only explicit item IDs on known item finds; no inferred quantities or unre
  const out=refs({a:[206,206],b:[17],x:[12]},[row('a',8930),row('b',8931)]);
  assert.deepEqual({...out},{a:[206]});
 });
-test('native map proof is local, foreground, permission and war scoped; official mode alone also permits personal overlay tools',()=>{
- const code=region(context,'function fsChristmasNativeLivePage','function fsChristmasStatusProgress');
- const state={path:'/christmas_town.php',focus:true,visible:true,permission:true,war:false,native:true,overlay:true,mode:'preview'};
- const map={isConnected:true,getClientRects:()=>[1],getBoundingClientRect:()=>({width:320,height:320})};
- const town={getClientRects:()=>[1],querySelector:()=>map};
+test('native map proof tolerates zero-size positioned layers; only trusted manual interaction can operate during PDA focus loss',()=>{
+ const code=region(context,'function fsChristmasNativeMapContext','function fsChristmasStatusProgress');
+ const state={path:'/christmas_town.php',focus:true,visible:true,permission:true,war:false,native:true,overlay:true,mode:'preview',hiddenLayer:false,offscreen:false};
+ const town={isConnected:true,getClientRects:()=>[1],getBoundingClientRect:()=>state.offscreen?{left:0,top:900,right:300,bottom:1200,width:300,height:300}:{left:0,top:10,right:300,bottom:310,width:300,height:300},querySelector:sel=>sel==='.items-layer'?map:null};
+ const map={isConnected:true,parentElement:town,getClientRects:()=>[],getBoundingClientRect:()=>({width:0,height:0})};
  const doc={get hidden(){return !state.visible;},hasFocus:()=>state.focus,querySelector:()=>state.native?town:null};
  const loc={get pathname(){return state.path;}};
- const f=new Function('state','document','location','allowedFeature','warWorkspaceActive','getComputedStyle','fsChristmasOverlayCurrent','fsChristmasDisplayMode',code+'\nreturn {native:fsChristmasNativeLivePage,tools:fsChristmasPersonalToolsActive}')(state,doc,loc,()=>state.permission,()=>state.war,()=>({visibility:'visible'}),()=>state.overlay,()=>state.mode);
- assert.equal(f.tools(),true);assert.equal(f.native(),true);
- for(const [name,value] of [['path','/gym.php'],['focus',false],['visible',false],['permission',false],['war',true],['native',false]]){const before=state[name];state[name]=value;assert.equal(f.native(),false,name);state[name]=before;}
- state.native=false;assert.equal(f.tools(),false);state.mode='event';assert.equal(f.tools(),true);state.overlay=false;assert.equal(f.tools(),false);
+ const f=new Function('state','document','location','window','allowedFeature','warWorkspaceActive','getComputedStyle','fsChristmasOverlayCurrent','fsChristmasOverlayChromeAllowed','fsChristmasDisplayMode',code+'\nreturn {native:fsChristmasNativeLivePage,tools:fsChristmasPersonalToolsActive,manual:fsChristmasManualMapAccess}')(state,doc,loc,{innerWidth:400,innerHeight:800},()=>state.permission,()=>state.war,el=>({visibility:'visible',display:el===map&&state.hiddenLayer?'none':'block',opacity:'1'}),()=>state.overlay&&state.focus,()=>state.overlay&&state.visible&&state.permission&&!state.war&&state.path==='/christmas_town.php',()=>state.mode);
+ assert.equal(f.native(),true);assert.equal(f.tools(),true);
+ state.focus=false;assert.equal(f.native(),false);assert.equal(f.tools(),false);assert.equal(f.manual({isTrusted:false}).map,undefined);assert.equal(f.manual({isTrusted:true}).map,map);
+ for(const [name,value] of [['path','/gym.php'],['visible',false],['permission',false],['war',true],['native',false],['hiddenLayer',true],['offscreen',true]]){const before=state[name];state[name]=value;assert.equal(f.manual({isTrusted:true}).map,undefined,name);state[name]=before;}
+ state.focus=true;state.native=false;assert.equal(f.tools(),false);state.mode='event';assert.equal(f.tools(),true);state.overlay=false;assert.equal(f.tools(),false);
  assert.doesNotMatch(code,/eventCalendar\s*=|fsConfirmedChristmasWindows\s*=/);
 });
 test('live tracker keeps personal logs device-local and uses guarded budgeted transport',()=>{
