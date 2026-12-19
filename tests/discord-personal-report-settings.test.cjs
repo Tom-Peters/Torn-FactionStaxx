@@ -36,3 +36,12 @@ test('old backend is read-only and stale session cannot save',async()=>{
  f.ctx.connectionEpoch=2;f.all().find(n=>n.textContent==='Save report preference').onclick();
  assert.equal(f.calls.some(x=>x.method==='PUT'),false);
 });
+
+test('disabled report delivery cannot renew consent and invalid revision remains read-only',async()=>{
+ const f=await fixture({linked:true,available:false,optedIn:true,revision:2});
+ f.all().find(n=>n.textContent==='Save report preference').onclick();
+ await new Promise(setImmediate);
+ assert.equal(f.calls.some(x=>x.method==='PUT'),false);
+ const invalid=await fixture({linked:true,available:true,optedIn:false,revision:-1});
+ assert.equal(invalid.all().some(n=>n.tag==='input'),false);
+});
