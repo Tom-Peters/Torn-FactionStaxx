@@ -28,7 +28,7 @@ test('reading aid checks real visibility and never changes native game input',()
  assert.match(ui,/document\.removeEventListener\('keydown',outside,true\)/);
  assert.doesNotMatch(ui,/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest|dispatchEvent|setInterval)\s*\(/);
  assert.doesNotMatch(ui,/\.value\s*=|\.click\(|clipboard/);
- assert.match(src,/fsChristmasToolsClear=renderChristmasManualAssistant\(body,/);
+ assert.match(src,/fsChristmasToolsClear=renderChristmasManualAssistant\(section,/);
  assert.match(src,/function closeChristmasManualOverlay\(\)\{[^\n]*fsChristmasToolsClear\?\.\(\)/);
  assert.doesNotMatch(src,/[^\x00-\x7f]/);
 });

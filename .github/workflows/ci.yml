@@ -120,6 +120,20 @@ jobs:
       - name: Exact userscript and responsive fixture checks
         if: ${{ !cancelled() }}
         run: FS_COMPACT_PREVIEW="$PWD/FactionStaxx.user.js" node development/ui-polish-browser-check.cjs
+  christmas-overlay-review:
+    if: ${{ (github.event_name == 'pull_request' && startsWith(github.head_ref, 'fix/christmas-live-overlay-')) }}
+    name: Christmas overlay browser review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node development/christmas-overlay-browser-check.cjs
+
   candidate:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_demo_regression == true }}
     name: v0.7.0 candidate regression

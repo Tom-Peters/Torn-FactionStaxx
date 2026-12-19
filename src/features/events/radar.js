@@ -79,8 +79,8 @@ function fsCtRadarScreenSummary(rows,raw){
 function renderChristmasVisibleRadar(parent,fresh,settingsOnly=false){
  const card=make('section',null,parent,'sx-card fs-christmas-radar');
  if(!settingsOnly){
-  make('strong','Nearby loot radar - preview',card);
-  make('p','Scan visible gifts, chests, keys and NPCs. Directions refer to the screen, not your character. Historical marker conventions; 2026 layout not yet verified.',card,'sx-caption');
+  make('strong','Visible loot',card);
+  make('p','Scan the visible screen only. Marker compatibility not yet verified for 2026.',card,'sx-caption');
  }
  const actions=settingsOnly?null:make('div',null,card,'sx-row');
  if(actions){actions.classList.add('fs-ct-radar-actions');actions.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:4px';}

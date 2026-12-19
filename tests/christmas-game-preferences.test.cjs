@@ -43,8 +43,9 @@ test('basic navigation stays separate and enabled games have responsive shortcut
  assert.ok(ui.includes('button(label,key?gameNav:basicNav'));
  assert.ok(ui.includes('gameEmpty.hidden=menu.enabled>0'));
  assert.ok(ui.includes('gameNav.hidden=menu.enabled===0'));
- assert.ok(ui.includes('settingsTitle.focus({preventScroll:true})'));
+ assert.ok(ui.includes('reveal(settings)'));
  assert.ok(ui.includes("detail.querySelector('summary')?.focus({preventScroll:true})"));
+ assert.ok(ui.includes("card.closest('#fs-ct-overlay-content')"));
  assert.ok(ui.includes("b.classList.toggle('sx-primary',on)"));
 });
 test('word and hangman suggestions are invalidated on editing, disabling and closing',()=>{

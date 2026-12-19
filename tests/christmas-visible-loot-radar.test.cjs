@@ -31,7 +31,7 @@ test('radar is a native overlay tool, not a new game transport',()=>{
  assert.match(section,/document\.elementFromPoint/);
  assert.match(section,/url\.origin!==location\.origin/);
  assert.doesNotMatch(section,/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest|setInterval)\s*\(/);
- assert.match(src,/fsChristmasRadarClear=renderChristmasVisibleRadar\(body,/);
+ assert.match(src,/fsChristmasRadarClear=renderChristmasVisibleRadar\(section,/);
  assert.match(src,/function closeChristmasManualOverlay\(\)\{fsChristmasRadarClear\?\.\(\)/);
 });
 
