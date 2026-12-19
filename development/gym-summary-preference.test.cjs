@@ -16,7 +16,7 @@ function fixture(){
   fsReadTornUrl:()=>{throw Error('Unexpected provider request');},
   tornRead:()=>{calls.push('gym');return new Promise(resolve=>{release=resolve;signalStarted();});}
  };
- const api=vm.runInNewContext(source+'\n({bind:fsBindGymSummaryPreference,enabled:fsGymSummaryEnabled,paint:fsPaintGymTrains,refresh:fsRefreshGymReading,read:fsGymReadingFor,summary:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary,predict:fsGymPredict,cost:fsGymCost,catalog:fsGymCatalogRows,recommend:fsGymRecommendation,refreshStats:fsRefreshGymStats,perks:fsGymPerkModel,forecast:fsGymNaturalForecast,requirements:fsGymSpecialistRequirements,refreshPerks:fsRefreshGymPerks})',env);
+ const api=vm.runInNewContext(source+'\n({bind:fsBindGymSummaryPreference,enabled:fsGymSummaryEnabled,paint:fsPaintGymTrains,refresh:fsRefreshGymReading,read:fsGymReadingFor,summary:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary,predict:fsGymPredict,cost:fsGymCost,catalog:fsGymCatalogRows,recommend:fsGymRecommendation,refreshStats:fsRefreshGymStats,perks:fsGymPerkModel,forecast:fsGymNaturalForecast,requirements:fsGymSpecialistRequirements,refreshPerks:fsRefreshGymPerks,observe:fsGymObserveTraining,parseResult:fsGymParseResult,factor:fsGymFeedbackFactor})',env);
  return {api,env,now,calls,classes,barTrainCell,gymStarted,release:()=>release({gym:{id:1}})};
 }
 test('unbound and unavailable preferences preserve existing display; only explicit false suppresses it',()=>{
@@ -153,4 +153,38 @@ test('current gym is requested while shared catalogue is still pending',async()=
  const pending=f.api.refresh(f.now);await f.gymStarted;assert.deepEqual(f.calls,['gym']);f.release();
  releaseCatalog({body:{gyms:[{id:1,name:'Gym',energy_cost:10,modifiers:{strength:5,speed:5,defense:5,dexterity:5}}]},observedAt:f.now});
  await pending;assert.equal(f.api.read(123,Date.now()).dots.strength,5);
+});
+
+test('native result compares the frozen prediction and gradually learns only after corroborated energy use',()=>{
+ const f=fixture(),cache=new Map();let energy=120,happy=3475,result='You gained 123 strength';
+ Object.assign(f.env,{session:{expires:f.now+3600000},identityKeyProof:'proof',readSession:k=>cache.get(k),writeSession:(k,v)=>cache.set(k,v),
+  fsNativeGymToolbarAllowed:()=>true,fsReadNativeEnergy:()=>({current:energy}),fsReadNativeGymHappy:()=>({current:happy,maximum:3475}),
+  document:{querySelector:()=>({innerText:result})},fsWarEnergy:()=>energy});
+ f.env.verified.stats={at:f.now,strength:5000000,defense:4000000,speed:3000000,dexterity:2000000};
+ f.env.sessionStorage.setItem('factionstaxx-active-gym-v1:123',JSON.stringify({owner:123,id:12,at:f.now,cost:25,name:'Gym',dots:{strength:7.5,defense:0,speed:7.5,dexterity:0}}));
+ f.api.observe(f.now);assert.equal(f.api.summary(f.now).feedback,null); // old result ignored
+ const prior=f.api.predict(5000000,3475,7.5,25,1,'strength',1,.5,true);
+ energy=95;happy=3463;f.api.observe(f.now+1000);assert.equal(f.api.summary(f.now+1000).feedback,null); // depletion alone insufficient
+ result='You completed 1 train. You gained '+(prior*1.04).toFixed(2)+' strength';
+ f.api.observe(f.now+2000);const data=f.api.summary(f.now+2000);
+ assert.equal(data.feedback.energy,25);assert.ok(Math.abs(data.feedback.predicted-prior)<.01);assert.equal(data.feedback.learned,true);
+ assert.ok(data.stats[0].learnedFactor>1.01&&data.stats[0].learnedFactor<1.02);assert.equal(data.stats[2].learnedFactor,1);
+ f.api.observe(f.now+3000);assert.equal(cache.get('factionstaxx-gym-feedback-v1').samples.length,1);
+ f.env.identity={id:456};assert.equal(f.api.summary(f.now+3000).feedback,null);
+});
+test('bounded calibration does not mix different gym, perk, happy or stat contexts',()=>{
+ const {api}=fixture();const x={gym:12,stat:'strength',base:'null',current:5000000,happy:3475,ratio:1.04};
+ assert.equal(api.factor([x,x,x],'strength',12,'null',5000000,3475),1.04);
+ assert.equal(api.factor([x],'speed',12,'null',5000000,3475),1);
+ assert.equal(api.factor([x],'strength',13,'null',5000000,3475),1);
+ assert.equal(api.factor([x],'strength',12,'verified',5000000,3475),1);
+ assert.equal(api.factor([x],'strength',12,'null',5000000,99999),1);
+ assert.equal(api.parseResult('Torn result: +6,100.89 strength'),null);
+});
+test('failed perk read is retried on bounded backoff rather than thirty minutes',async()=>{
+ const f=fixture(),cache=new Map();let attempts=0;
+ Object.assign(f.env,{session:{expires:f.now+3600000},identityKeyProof:'proof',readSession:k=>cache.get(k),writeSession:(k,v)=>cache.set(k,v),
+  tornRead:async()=>{attempts++;if(attempts===1)throw Error('temporary');return {perks:{faction:['4% gym gains']}};}});
+ await f.api.refreshPerks(f.now);await f.api.refreshPerks(f.now+1000);assert.equal(attempts,1);
+ await f.api.refreshPerks(f.now+120001);assert.equal(attempts,2);
 });

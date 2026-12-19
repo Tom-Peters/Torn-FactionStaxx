@@ -18,10 +18,16 @@ function statusBarAnchor(doc=document){
  }
  return null;
 }
+let fsHeaderScrollAnchor=null;
 function mountStatusBar(){
  const host=statusBarAnchor();
- if(host){if(barHost.parentElement!==host)host.prepend(barHost);}
- else if(barHost.isConnected)barHost.remove();
+ if(host){
+  if(barHost.parentElement!==host)host.prepend(barHost);
+  if(!fsHeaderScrollAnchor){fsHeaderScrollAnchor=document.createElement('span');fsHeaderScrollAnchor.setAttribute('aria-hidden','true');fsHeaderScrollAnchor.style.cssText='display:block;height:0;width:0;min-height:0;margin:0;padding:0;grid-column:1/-1;flex:0 0 0;';}
+  if(fsHeaderScrollAnchor.nextElementSibling!==barHost)barHost.before(fsHeaderScrollAnchor);
+  fsSyncCompactHeaderStickiness();
+ }
+ else if(barHost.isConnected){barHost.remove();fsHeaderScrollAnchor?.remove();}
  syncLauncher();
  return !!host;
 }
@@ -52,12 +58,24 @@ function fsSaveHeaderDisplayPrefs(value){
  if(!statusBarAllowed())return false;
  try{localStorage.setItem('fs-header-display-v1:'+identity.id,JSON.stringify(fsNormalizeHeaderPrefs(value)));return true;}catch{return false;}
 }
+function fsStickyHeaderDisplay(preferred,stuck,phase){
+ return stuck&&String(phase||'').startsWith('normal:')&&phase!=='normal:event'?'minimal':preferred;
+}
 function fsSyncCompactHeaderStickiness(){
- if(!barHost.isConnected||barHost.hidden||barResuming||!panel.hidden){delete barHost.dataset.compactSticky;return;}
+ const clear=()=>{delete barHost.dataset.compactSticky;delete barHost.dataset.stuck;};
+ if(!barHost.isConnected||barHost.hidden||barResuming||!panel.hidden){clear();return;}
  const headers=[...document.querySelectorAll('#headerroot,#header-root,#header,[role="banner"]')].filter(n=>!n.closest('#factionstaxx-root,#factionstaxx-status-host')&&n.getClientRects().length);
- const offset=fsCompactHeaderOffset(headers,window.innerHeight,barHost.getBoundingClientRect().height,n=>getComputedStyle(n));
- if(offset===null){delete barHost.dataset.compactSticky;return;}
- barHost.style.setProperty('--fs-native-header-offset',offset+'px');barHost.dataset.compactSticky='true';
+ const preferred=fsHeaderDisplayPrefs().mode;
+ // Determine stuck state from the normal-flow anchor, not the changing header height.
+ const offset=fsCompactHeaderOffset(headers,window.innerHeight,Math.min(barHost.getBoundingClientRect().height,80),n=>getComputedStyle(n));
+ if(offset===null){clear();barHost.dataset.headerDisplay=preferred;return;}
+ const stuck=fsHeaderScrollAnchor?.isConnected&&fsHeaderScrollAnchor.getBoundingClientRect().top<offset-1;
+ const display=fsStickyHeaderDisplay(preferred,stuck,barHost.dataset.layoutPhase);
+ barHost.dataset.headerDisplay=display;
+ // Keep the original safe height gate for battle and expanded views.
+ const safe=fsCompactHeaderOffset(headers,window.innerHeight,barHost.getBoundingClientRect().height,n=>getComputedStyle(n));
+ if(safe===null){clear();return;}
+ barHost.style.setProperty('--fs-native-header-offset',safe+'px');barHost.dataset.compactSticky='true';barHost.dataset.stuck=String(!!stuck);
 }
 function syncLauncher(){const visible=!barHost.hidden&&barHost.isConnected&&barEnabled()&&(barResuming||statusBarAllowed());toggle.hidden=visible;toggle.style.display=visible?'none':'block';barOpen.setAttribute('aria-expanded',String(!panel.hidden));}
 function hideBar(){if(typeof fsAttackCommandFallback!=='undefined')fsAttackCommandFallback.hidden=true;barResuming=false;fsStatusResumeLock(false);delete barHost.dataset.compactSticky;barHost.style.removeProperty('min-height');fsNavMark.hidden=true;fsWarCompetitionPosition.hidden=true;barCompCell.hidden=true;barTrainCell.hidden=true;barData.classList.remove('fs-has-comp','fs-has-trains');barCompetition=null;barCompetitionAt=0;barHost.hidden=true;fsSyncNativeGymToolbar();barText.textContent='';barPlan.textContent='';barHint.textContent='';for(const v of Object.values(barValues))v.textContent='\u2014';toggle.textContent='FS';toggle.style.borderColor='';syncLauncher()}

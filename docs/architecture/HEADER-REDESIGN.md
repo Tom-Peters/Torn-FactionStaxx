@@ -97,3 +97,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+### v0.8.15 — gym feedback and mobile sticky density
+- Retain selected full/compact/minimal density in normal flow, automatically use minimal while pinned during normal peacetime; retain war, stacking, chain warnings and active seasonal telemetry.
+- Mobile header and contextual gym panel use near-viewport width, leaving a 4px edge inset without resizing Torn content. Gym timings, alternatives, forecasts and ratios are available in a collapsed disclosure.
+- Compare newly visible native gym gain text with a frozen pre-train model and corroborated native energy cost. Old results and energy drops alone cannot train the model. Same-stat/gym/perk/context corrections use a bounded median and gradually ramp over three comparable results. Session-only, owner/proof-bound samples; no extra requests, gameplay action, or CoreStaxx changes. Unverified perks remain labelled base; failed perk reads retry on a bounded existing transport interval.
+- Actual device evidence remains required for native result matching and perk availability. Rollback: known-good v0.8.14.

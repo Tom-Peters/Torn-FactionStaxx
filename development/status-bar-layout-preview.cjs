@@ -115,6 +115,26 @@ await status.evaluate(n=>{n.dataset.resuming='false';n.querySelector('.fs-top-ph
 await selector.selectOption('full');const full=await status.evaluate(n=>({height:n.clientHeight,scroll:n.scrollWidth,width:n.clientWidth}));
 console.log(width,'PDA full',full);assert(full.height<240);assert(full.scroll<=full.width+1);assert(await selector.isVisible());
 await status.screenshot({path:out+'/pda-full-'+width+'.png'});await selector.selectOption('compact');
+// Actual sticky helper restores selected density, with a narrow native parent.
+await p.evaluate(({fn})=>{
+ const n=document.querySelector('#factionstaxx-status-host'),parent=document.createElement('main'),lead=document.createElement('div'),anchor=document.createElement('span'),tail=document.createElement('div');
+ lead.style.height='180px';tail.style.height='1800px';parent.style.cssText='width:77%;margin:0 auto';anchor.style.cssText='display:block;height:0';
+ n.style.removeProperty('max-width');n.style.removeProperty('margin-inline');n.before(parent);parent.append(lead,anchor,n,tail);
+ n.dataset.layoutPhase='normal:peace';n.dataset.headerDisplay='compact';
+ window.__syncSticky=new Function('barHost','fsHeaderScrollAnchor','panel','barResuming','fsHeaderDisplayPrefs',fn+';return fsSyncCompactHeaderStickiness')(n,anchor,{hidden:true},false,()=>({mode:'compact'}));
+ window.scrollTo(0,0);window.__syncSticky();
+},{fn:source.slice(source.indexOf('function fsCompactHeaderOffset('),source.indexOf('function syncLauncher('))});
+await p.waitForFunction(()=>window.scrollY===0);
+await p.evaluate(()=>window.__syncSticky());
+assert.equal(await status.getAttribute('data-header-display'),'compact');
+if(width<=767){
+ const rect=await status.boundingBox();assert(rect.x>=3&&rect.x<=5&&rect.width>=width-10,JSON.stringify(rect));
+ assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+}
+await p.evaluate(()=>window.scrollTo(0,500));await p.waitForFunction(()=>window.scrollY>=400);await p.evaluate(()=>window.__syncSticky());
+assert.equal(await status.getAttribute('data-header-display'),'minimal');assert(await status.locator('.fs-command-fallback button').last().isVisible());
+await p.evaluate(()=>window.scrollTo(0,0));await p.waitForFunction(()=>window.scrollY===0);await p.evaluate(()=>window.__syncSticky());
+assert.equal(await status.getAttribute('data-header-display'),'compact');
 // War must keep urgent chain telemetry when density preferences change.
 await status.evaluate(n=>{n.dataset.chainWarning='true';n.dataset.chainState='active';});
 assert(await status.locator('.fs-command-strip .fs-war-only-cell').isVisible());
