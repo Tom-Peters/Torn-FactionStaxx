@@ -47,3 +47,34 @@ fsUiTypography.textContent+="\n#factionstaxx-status-host .fs-command-actions [hi
 fsUiTypography.textContent+="\n/* Compact combat telemetry; preserve measured 280px action basis. */\n#factionstaxx-status-host[data-compact-sticky=true]{position:sticky;top:var(--fs-native-header-offset,0px);z-index:2;background:#16151b}\n#factionstaxx-status-host .fs-command-strip>.fs-top-cell{flex:0 1 auto;order:0;min-height:30px!important;padding:3px 6px!important}\n#factionstaxx-status-host .fs-command-strip>.fs-command-drug{order:1}\n#factionstaxx-status-host .fs-command-strip>.fs-command-energy{order:2;cursor:default}\n#factionstaxx-status-host .fs-command-actions{order:3}\n#factionstaxx-status-host .fs-command-energy .fs-top-value[data-tone=good]{color:#86efac}\n#factionstaxx-status-host .fs-command-energy .fs-top-value[data-tone=danger]{color:#fca5a5}\n#factionstaxx-status-host .fs-command-energy .fs-top-value[data-tone=unknown]{color:#a1a1aa}\n#factionstaxx-status-host .fs-top-data:not(.fs-war-bar){grid-template-columns:repeat(auto-fit,minmax(0,1fr))}\n#factionstaxx-status-host .fs-top-data:not(:has(>.fs-top-cell:not([hidden]))){display:none!important}\n";
 
 fsUiTypography.textContent+="\n#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase='normal:event']) .fs-top-plan,#factionstaxx-status-host[data-header-display=minimal][data-layout-phase^=normal]:not([data-layout-phase='normal:event']) .fs-top-plan{display:none!important}\n#factionstaxx-status-host[data-header-display=minimal][data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not([data-chain-warning=true]):not(:has(.fs-aa-bar:not([hidden]) .fs-aa-retal:not([hidden]))) :is(.fs-top-data,.fs-top-hint,.fs-combat-controls){display:none!important}\n#factionstaxx-status-host[data-chain-warning=true] .fs-command-strip{border-top-color:#fca5a5}\n";
+
+// Compact is a separate density, not Full with the tomorrow label hidden.
+// Keep the same controls and data owners; only collapse redundant normal-state presentation.
+fsUiTypography.textContent+=`
+#factionstaxx-status-host[data-header-display=compact]:not([hidden])[data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not(:has(.fs-top-data.fs-has-comp)){
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center
+}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not(:has(.fs-top-data.fs-has-comp))>.sx-bar{grid-column:1;grid-row:1;min-width:0;border-radius:0}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:not([data-layout-phase='normal:event']):not(:has(.fs-top-data.fs-has-comp))>.fs-top-data{grid-column:2;grid-row:1;min-width:0;padding:2px 4px!important;gap:3px!important}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]>:is(.fs-top-hint,.fs-combat-controls,.fs-command-strip,.fs-live-war-strip){grid-column:1/-1}
+#factionstaxx-status-host[data-header-display=compact] .sx-bar{padding:3px 5px!important;gap:4px!important;min-height:0!important}
+#factionstaxx-status-host[data-header-display=compact] .sx-bar>button{min-width:30px!important;min-height:30px!important;padding:2px 5px!important;font-size:12px!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-top-phase{font-size:13px!important;white-space:nowrap!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-top-data:not(.fs-war-bar){display:flex;align-items:center;gap:3px!important;padding:2px 5px!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-top-data:not(.fs-war-bar) .fs-top-cell{min-height:26px!important;padding:2px 4px!important;gap:1px!important;border-radius:4px!important;flex:1 1 auto}
+#factionstaxx-status-host[data-header-display=compact] .fs-top-data:not(.fs-war-bar) .fs-top-cell .fs-top-label{font-size:9px!important;white-space:nowrap!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-top-data:not(.fs-war-bar) .fs-top-value{font-size:11px!important}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal] .fs-top-hint[data-kind=routine]{display:none!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-top-hint{padding:1px 5px!important;font-size:10px!important;line-height:1.25!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-combat-controls{display:flex;gap:3px!important;padding:3px 5px!important;flex-wrap:wrap}
+#factionstaxx-status-host[data-header-display=compact] .fs-combat-controls>button{flex:1 1 auto;min-width:0;min-height:30px!important;padding:2px 4px!important;font-size:11px!important;white-space:nowrap!important}
+#factionstaxx-status-host[data-header-display=compact]:has(.fs-command-drug:not([hidden])) .fs-drugs-jump,#factionstaxx-status-host[data-header-display=compact][data-current-gym=true] .fs-gym-jump{display:none!important}
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase^=normal]:is([data-chain-state=unknown],[data-chain-state=inactive]):not([data-chain-warning=true]) .fs-command-strip>.fs-war-only-cell{display:none!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-strip{gap:3px;margin:0 5px 3px;padding-top:3px;align-items:center}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-strip>.fs-top-cell{min-height:27px!important;gap:3px;padding:2px 4px!important;flex-direction:row!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-actions button{min-height:30px!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(.fs-aa-bar:not([hidden]))){flex-basis:200px}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-fallback{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-fallback button{white-space:nowrap;font-size:10px!important;padding:2px 4px!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-fallback button:last-child{min-width:48px}
+`;

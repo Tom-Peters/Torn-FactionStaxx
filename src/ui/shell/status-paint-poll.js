@@ -28,23 +28,24 @@ function paintStatusBar(){
  barCompCell.hidden=!comp;barData.classList.toggle('fs-has-comp',!!comp);
  if(comp){barValues.competition.textContent=comp.text;barValues.competition.style.color=comp.color;barCompCell.title=comp.title;barCompCell.setAttribute('aria-label',comp.title+'; open competitions');}
  else{barValues.competition.textContent='--';barCompCell.title='';}
- barHint.textContent=['war','preparation'].includes(phase)?barOrderText||'Review war instructions':progress?.remaining===0?'Daily targets reached':Number.isFinite(progress?.remaining)?progress.remaining+' daily targets remaining':'Faction objectives awaiting evidence';
+ barHint.dataset.kind='routine';barHint.removeAttribute('title');barHint.textContent=['war','preparation'].includes(phase)?barOrderText||'Review war instructions':progress?.remaining===0?'Daily targets reached':Number.isFinite(progress?.remaining)?progress.remaining+' daily targets remaining':'Faction objectives awaiting evidence';
  if(hidePausedObjectives)barHint.textContent='';
- if(memberPref('alerts')&&!['war','preparation'].includes(phase)){const alert=memberAlertText(barObjectives,data,now);if(alert)barHint.textContent=alert;}
+ if(memberPref('alerts')&&!['war','preparation'].includes(phase)){const alert=memberAlertText(barObjectives,data,now);if(alert){barHint.dataset.kind='alert';barHint.textContent=alert;}}
  if(eventMode==='event'){
-  const context=fsSeasonalContext(now),p=fsChristmasStatusProgress(now);
+  barHint.dataset.kind='event';const context=fsSeasonalContext(now),p=fsChristmasStatusProgress(now);
   barText.textContent='Seasonal';barText.style.color=phaseColor('event');
   barPlan.textContent='Christmas Town | '+fsChristmasIndividualTiming(context);barPlan.style.color='#fbbf24';
   setWarBarCell('objectives','Christmas rewards',p.done+'/8');
   barValues.objectives.style.color=p.complete?'#4ade80':'#fbbf24';barData.classList.remove('fs-no-objectives');
   barHint.textContent=(p.complete?'Daily rewards recorded | ':'Next: ')+p.next;
  }else if(otherEvent){
-  barText.textContent='Seasonal';barText.style.color=phaseColor('event');
+  barHint.dataset.kind='event';barText.textContent='Seasonal';barText.style.color=phaseColor('event');
   barPlan.textContent=otherEvent.name+' | '+fsPersonalEventTiming(otherEvent,now);barPlan.style.color='#fbbf24';
   setWarBarCell('objectives','Daily objectives','Paused');barValues.objectives.style.color='#a7f3d0';barData.classList.remove('fs-no-objectives');barHint.textContent='Normal training targets paused. Check your event details in Torn.';
  }else if(eventMode==='preview'){
   const context=fsSeasonalContext(now);
-  barHint.textContent='Christmas Town | '+fsChristmasPersonalCountdown(context)+(barHint.textContent?' | '+barHint.textContent:'');
+  const timing=fsChristmasPersonalCountdown(context),detail='Christmas Town | '+timing+(barHint.textContent?' | '+barHint.textContent:'');
+  const wasAlert=barHint.dataset.kind==='alert';barHint.dataset.kind='event';barHint.title=detail;barHint.textContent=fsHeaderDisplayPrefs().mode==='compact'?'Christmas: '+timing.split(' | ')[0].replace('to estimated personal opening','to est. opening')+(barHint.textContent&&wasAlert?' | '+barHint.textContent:''):detail;
  }
  fsPaintCommandTelemetry(now);fsRememberStatusLayout(now);
 }
@@ -76,7 +77,7 @@ function fsCommandEnergyView(native,cached){
  return {text:b?b.current+'/'+b.maximum:'\u2014',tone:b?(b.current<25?'danger':'good'):'unknown',source:b===null?'Unavailable':b===native?'Visible Torn energy':'Recent Torn reading'};
 }
 function fsPaintCommandTelemetry(now){
- barHost.dataset.headerDisplay=fsHeaderDisplayPrefs().mode;
+ barHost.dataset.headerDisplay=fsHeaderDisplayPrefs().mode;barHost.dataset.currentGym=String(location.pathname==='/gym.php');
  const personal=statusBarAllowed()&&!barResuming&&verified.permissions.includes('personal');
  const chain=statusBarAllowed()&&!barResuming&&verified.permissions.includes('war');
  const drug=barValues.drug.parentElement;
@@ -92,6 +93,6 @@ function fsPaintCommandTelemetry(now){
  fsPersonalEnergyCell.setAttribute('aria-label','Personal energy '+energy.text+'; '+energy.source);
  fsChainCell.hidden=!chain;
  fsChainCell.disabled=!chain||warMode(verified.war)!=='war';
- if(chain)fsPaintChainClock(now);else delete barHost.dataset.chainWarning;
+ if(chain)fsPaintChainClock(now);else{delete barHost.dataset.chainWarning;delete barHost.dataset.chainState;}
  fsSyncCompactHeaderStickiness();
 }
