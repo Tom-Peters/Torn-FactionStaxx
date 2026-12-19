@@ -55,7 +55,11 @@
   return null;
  }
  function fsChainSnapshot(now){
-  if(!fsLiveContext()){fsDisconnectNativeChain();return null;}
+  if(!fsLiveContext()){
+   // No new API reads outside ranked war; accept only the verified member's own visible faction page.
+   if(statusBarAllowed()&&!barResuming&&verified.permissions.includes('war')&&/^\/factions\.php$/i.test(location.pathname)&&new URLSearchParams(location.search).get('step')==='your')return fsReadNativeChain(now);
+   fsDisconnectNativeChain();return null;
+  }
   const native=fsReadNativeChain(now);
   if(native)return native;
   const chain=fsLiveValue('chain',now,90000);
@@ -71,8 +75,11 @@
   return {top:status||top+' | '+time,bubble:status||bubble+(mini?'':' | '+time),urgent:Boolean(chain&&!status&&Number.isFinite(chain.remaining)&&chain.remaining>0&&chain.remaining<=90),title:!chain?'No recent chain reading':chain.source==='native'?'Mirrors the visible Torn chain timer.':'API estimate; verify timing in Torn.'};
  }
  function fsPaintChainClock(now=Date.now()){
-  if(barResuming)return;
+  if(barResuming||!statusBarAllowed()||!barEnabled()||!verified.permissions.includes('war'))return;
   const chain=fsChainSnapshot(now),view=fsChainDisplay(chain);
   const short=view.top.replace(/^Chain /i,'');if(fsLiveChain.textContent!==short)fsLiveChain.textContent=short;
-  fsLiveChain.title=view.title;fsLiveChain.dataset.tone=view.urgent?'danger':'normal';
+  const remaining=chain?.remaining,threshold=fsHeaderDisplayPrefs().chainWarning;
+  const urgent=Boolean(chain&&!(chain.cooldown>0)&&chain.count!==0&&Number.isFinite(remaining)&&remaining>0&&remaining<=threshold);
+  fsLiveChain.title=view.title;fsLiveChain.dataset.tone=urgent?'danger':'normal';
+  barHost.dataset.chainWarning=String(urgent);
  }

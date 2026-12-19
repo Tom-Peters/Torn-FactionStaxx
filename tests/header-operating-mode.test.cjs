@@ -8,12 +8,18 @@ test('header mode never converts scheduled activities into operating modes',()=>
  assert.equal(mode('normal'),'Peacetime');
  for(const phase of ['unknown',null,undefined,'training','event'])assert.equal(mode(phase),'Checking status');
 });
+test('legacy schedule phases share canonical status labels',()=>{
+ const label=new Function(shell('phase-display')+'\nreturn phaseName')();
+ for(const p of ['training','peace','recovery'])assert.equal(label(p),'Peacetime');
+ for(const p of ['preparation','stacking'])assert.equal(label(p),'Stacking');
+ assert.equal(label('war'),'War');assert.equal(label('event'),'Seasonal');assert.equal(label('unknown'),'Unknown');
+});
 test('normal and resume painters hide daily reset, but war retains starts/telemetry',()=>{
  assert.match(shell('status-paint-poll'),/setWarBarCell\('reset','Daily reset','',true\)/);
  assert.match(shell('status-resume'),/setWarBarCell\('reset','Daily reset','',true\)/);
  assert.match(shell('war-status-paint'),/setWarBarCell\('reset','War starts'/);
- assert.match(shell('war-status-paint'),/fsHeaderOperatingMode\(mode\).*adviceLabel/);
- assert.doesNotMatch(shell('status-paint-poll'),/barText\.textContent='Event Time'/);
+ assert.match(shell('war-status-paint'),/fsHeaderOperatingMode\(mode\).*adviceLabel.*:'Stacking'/);
+ assert.match(shell('status-paint-poll'),/barText\.textContent='Seasonal'/);
 });
 test('FFScouter home control reuses the guarded explicit preference action',()=>{
  assert.match(shell('status-shortcuts'),/fsFFToggle\.hidden=true/);

@@ -21,3 +21,15 @@ Baseline: main `6e8d41aa402e080430387e8f1e35c2ed0f3902da`, v0.8.3. The recorded 
 6. Exact-head parity, regression, connected/browser and physical PDA acceptance; reconcile main, preserve rollback, publish each validated runtime batch using the canonical installer and unchanged update path.
 
 This is an incremental redesign, not completion of all planned surfaces. Do not treat an isolated browser fixture or draft as a live release.
+
+## v0.8.5 batch 2 candidate
+
+Base v0.8.4 merge `4f0969313b132171d74d509aa0ab5f676bb6abe9`. Relocates the existing drug cooldown control next to personal energy and the existing chain/attack strip; uses owner-scoped recent resources or the visible native energy bar only. Energy below 25 is red, no fabricated zeroes, and the cooldown opens the native faction drugs page only with a verified personal permission. The chain clock uses existing war telemetry and, in peacetime, only a visible own-faction native chain reading; no new API reads. Unknown chain readings remain explicit outside supported contexts, including travel. The existing Attack Assistant owns its actions and eligibility.
+
+Full/Compact/Minimal and a 1–300 second display warning (default 90) are device-local, account-scoped settings; they do not override attack admission or change the existing Chain Save policy. Minimal preserves combat controls and expands ordinary rows when a verified urgent chain or visible retaliation is present. Compact suppresses the ordinary tomorrow line; event and war details remain. Sticky positioning keeps the compact shell together under a recognized native header, falls back to in-flow when offset/space cannot be verified, and does not move or independently pin the protected attack renderer. Native scrolling/PDA acceptance is still required. CoreStaxx sync, shortcut ordering and the contextual gym toolbar remain separate later batches.
+
+### Owner clarification: four visible statuses and Attack Assistant recovery
+
+Show Peacetime, Stacking, War and Seasonal. Legacy training/recovery schedule values are presented as Peacetime; preparation is presented as Stacking. Keep unknown/checking/cached states honest. Active ranked-war telemetry takes precedence over seasonal presentation. New leadership schedule choices use the existing peace/preparation/war API keys, while existing weekly legacy choices and distinct objective policies remain editable; no server-side schedule or objective migration is implied.
+
+Correct the invalid unquoted CSS attribute value for normal seasonal layout, which also invalidated the minimal-mode selector. Combat settings can now recover a missing local Attack Assistant advertisement through an explicit, throttled, verified account check directly in Combat & FFScouter; only the original exact hint can trigger automatic discovery. Independent consent, transport admission, current-owner checks and existing API budgets are unchanged. The actual reported account's preference endpoint has not been verified by this offline fixture; no CoreStaxx deployment is included.

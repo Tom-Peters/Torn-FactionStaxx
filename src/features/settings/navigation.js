@@ -27,6 +27,7 @@ function fsSettingsGroup(tab){
 function fsSettingsSelect(tab){
  const group=fsSettingsGroup(tab);
  identityBox.dataset.fsSettingsCategory=group;
+ if(group==='appearance')fsRefreshHeaderDisplaySettings();
  for(const node of identityBox.querySelectorAll(':scope > [data-fs-settings-group]'))node.toggleAttribute('data-fs-settings-away',node.dataset.fsSettingsGroup!==group);
  for(const [key,control] of fsSettingsCategoryButtons){if(key===group)control.setAttribute('aria-current','page');else control.removeAttribute('aria-current');}
  const index=group==='index';fsSettingsNav.hidden=!index;fsSettingsNavLabel.hidden=!index;fsSettingsHeaderHost.hidden=index;fsSettingsBack.hidden=index;fsSettingsCategoryHeading.hidden=index;

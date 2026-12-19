@@ -38,7 +38,7 @@ function fsUiLanding(prior){
  return {key:fsUiAllowed('@war')&&!(fsUiDashboardChoice?.context===context&&fsUiDashboardChoice.key==='@home')?'@war':'@home'};
 }
 function fsUiPhaseLabel(w=verified?.war){
- const mode=warMode(w);return mode==='preparing'?'War preparation':mode==='stacking'?'War stacking':mode==='war'?'Ranked war':(fsChristmasDisplayMode(Date.now(),w)==='event'||fsOtherActiveEvent(Date.now(),w))?'Event Time':phaseName(w?.phase);
+ const mode=warMode(w);return ['preparing','stacking'].includes(mode)?'Stacking':mode==='war'?'War':(fsChristmasDisplayMode(Date.now(),w)==='event'||fsOtherActiveEvent(Date.now(),w))?'Seasonal':phaseName(w?.phase);
 }
 function fsUiCloseOverlay(restoreFocus=true){if(!fsUiOverlay)return false;const target=fsUiOverlayReturn;fsUiOverlay.remove();fsUiOverlay=null;fsUiOverlayReturn=null;if(restoreFocus&&target?.isConnected&&!panel.hidden)target.focus?.({preventScroll:true});return true;}
 function fsUiReset(){fsUiActionCache.clear();fsUiActionPending.clear();fsUiRoute=null;fsUiStack=[];fsUiRecent=[];fsUiIndex.clear();fsUiIndexScans.clear();fsUiOwner=null;fsUiPhaseSeen=null;fsUiSerial++;fsUiCloseOverlay(false);}
