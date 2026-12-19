@@ -29,7 +29,9 @@ jobs:
           const begin=' async function drawDiscord(){',end='\n const tabs=';
           const a=s.indexOf(begin),b=s.indexOf(end,a);
           if(a<0||b<0||s.indexOf(begin,a+1)>=0||crypto.createHash('sha256').update(s.slice(a,b)).digest('hex')!=='ca75a3e1b652373386bc8294160bbe00f7c49b562b6569227fde1c5284649e92')throw Error('Leadership Discord baseline changed');
-          s=s.slice(0,a)+'// BEGIN LEADERSHIP DISCORD SETTINGS\n'+fs.readFileSync('src/features/settings/leadership-discord.js','utf8').trimEnd()+'\n// END LEADERSHIP DISCORD SETTINGS'+s.slice(b);
+          const anchor='// BEGIN MODULAR ADMIN LEADERSHIP WORKSPACE\n';
+          if(s.split(anchor).length!==2)throw Error('Expected one leadership workspace region');
+          s=s.replace(anchor,'// BEGIN LEADERSHIP DISCORD SETTINGS\n'+fs.readFileSync('src/features/settings/leadership-discord.js','utf8').trimEnd()+'\n// END LEADERSHIP DISCORD SETTINGS\n'+anchor);
           for(const [old,next] of [['// @version      0.8.4','// @version      0.8.5'],["const fsVersion='0.8.4';","const fsVersion='0.8.5';"]]){
             if(s.split(old).length!==2)throw Error('Unexpected version marker');
             s=s.replace(old,next);
