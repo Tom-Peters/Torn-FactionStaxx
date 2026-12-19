@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const start=src.indexOf('// BEGIN CHRISTMAS VISIBLE LOOT RADAR'),end=src.indexOf('// END CHRISTMAS VISIBLE LOOT RADAR');
 assert.ok(start>=0&&end>start);
-const radar=new Function(src.slice(start,end)+'\nreturn {kind:fsChristmasVisibleLootKind,allowed:fsChristmasRadarAllowed,point:fsChristmasRadarPoint,npc:fsChristmasRadarNpcKind,region:fsChristmasRadarRegion};')();
+const radar=new Function(src.slice(start,end)+'\nreturn {kind:fsChristmasVisibleLootKind,allowed:fsChristmasRadarAllowed,point:fsChristmasRadarPoint,npc:fsChristmasRadarNpcKind,region:fsChristmasRadarRegion,stackHit:fsCtRadarStackHit};')();
 test('loot classifier recognises known chest and key types without inventing unknown tiers',()=>{
  assert.equal(radar.kind('/images/chests/1.gif'),'Gold chest');
  assert.equal(radar.kind('/images/chests/2.gif'),'Silver chest');
@@ -25,10 +25,30 @@ test('viewport geometry clips partial images and rejects invalid or offscreen it
  assert.equal(radar.point({left:NaN,top:0,right:20,bottom:20},100,100),null);
  assert.equal(radar.point(null,100,100),null);
 });
+test('hit stack skips only proved transparent native movement controls',()=>{
+ const ul={tagName:'UL',childNodes:[]},i={tagName:'I',childNodes:[]},image={},owner={contains:el=>el===image},town={contains:el=>el===ul};
+ ul.closest=()=>ul;i.closest=()=>ul;
+ const transparent={backgroundColor:'rgba(0, 0, 0, 0)',backgroundImage:'none',opacity:'1',boxShadow:'none',filter:'none',backdropFilter:'none',borderImageSource:'none',outlineStyle:'none',content:'normal'};
+ for(const side of ['Top','Right','Bottom','Left'])transparent['border'+side+'Style']='none';
+ let styles=new Map(),pseudo=new Map();
+ const style=(el,p)=>p?(pseudo.get(el)??{content:'none'}):(styles.get(el)??transparent);
+ assert.equal(radar.stackHit([i,ul,image,owner],owner,town,style),true);
+ assert.equal(radar.stackHit([i,ul,{},image],owner,town,style),false);
+ assert.equal(radar.stackHit([i,ul],owner,town,style),false);
+ for(const painted of [{backgroundColor:'rgb(0, 0, 0)'},{backgroundImage:'url(sprite.png)'},{boxShadow:'0px 0px 4px black'},{backdropFilter:'blur(3px)'},{borderTopStyle:'solid',borderTopWidth:'2px',borderTopColor:'rgb(0, 0, 0)'}]){
+  styles.set(i,{...transparent,...painted});assert.equal(radar.stackHit([i,ul,image],owner,town,style),false);
+ }
+ styles.clear();pseudo.set(i,{...transparent,content:'""',backgroundColor:'rgb(0, 0, 0)'});
+ assert.equal(radar.stackHit([i,ul,image],owner,town,style),false);
+ pseudo.set(i,{...transparent,content:'"arrow"'});assert.equal(radar.stackHit([i,ul,image],owner,town,style),false);
+ pseudo.clear();i.childNodes=[{nodeType:3,textContent:'Arrow'}];assert.equal(radar.stackHit([i,ul,image],owner,town,style),false);
+ i.childNodes=[];assert.equal(radar.stackHit([i,ul,image],owner,{contains:()=>false},style),false);
+});
 test('radar is a native overlay tool, not a new game transport',()=>{
  const section=src.slice(src.indexOf('function renderChristmasVisibleRadar('),src.indexOf('function renderChristmasManualAssistant('));
  assert.match(section,/if\(!e\.isTrusted\)return/);
  assert.match(section,/document\.elementFromPoint/);
+ assert.match(section,/fsCtRadarStackHit\(document\.elementsFromPoint/);
  assert.match(section,/finally\{probe\.remove\(\);marker\.removeAttribute\('data-fs-ct-hit-probe'\);\}/);
  assert.match(section,/!img\.complete\|\|!img\.naturalWidth\|\|!img\.naturalHeight/);
  assert.match(section,/if\(url\.origin===location\.origin\)kind=fsChristmasVisibleLootKind/);
