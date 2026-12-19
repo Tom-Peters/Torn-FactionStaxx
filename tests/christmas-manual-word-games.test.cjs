@@ -3,9 +3,9 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const start=src.indexOf('// BEGIN CHRISTMAS MANUAL WORD GAMES'),end=src.indexOf('// END CHRISTMAS MANUAL WORD GAMES');
 assert.ok(start>=0&&end>start);
-const m=new Function(src.slice(start,end)+'\nreturn {fix:fsChristmasWordFix,hang:fsChristmasHangman,bank:fsChristmasWordCandidates};')();
+const m=new Function(src.slice(start,end)+'\nreturn {fix:fsChristmasWordFix,hang:fsChristmasHangman,bank:fsChristmasWordCandidates,english:fsChristmasEnglishMatches};')();
 test('Word Fixer matches exact letter multiplicities, case and multi-word answers',()=>{
- assert.deepEqual(m.fix('WONS').words,['snow','owns','sown']);
+ assert.deepEqual(m.fix('WONS').words.slice(0,3),['snow','owns','sown']);
  assert.equal(m.fix('RIF').words[0],'fir');
  assert.equal(m.fix('RAUWNP').words[0],'unwrap');
  assert.equal(m.fix('GEPAACK').words[0],'package');
@@ -48,6 +48,41 @@ test('multiword search preserves repeated letters and bounds ambiguous output',(
  const many=m.fix('aaaaaaaaaaaaaaa_____','a,aa,aaa,aaaa,aaaaa,aaaaaa');
  assert.ok(many.truncated);
  assert.ok(many.words.length<=200);
+});
+test('bundled English dictionary finds ordinary words, inflections and exact anagrams',()=>{
+ assert.equal(m.fix('ICNE','',0).words[0],'nice');
+ assert.equal(m.fix('IISPTR','',0).words[0],'spirit');
+ for(const w of ['nice','spirit','computer','running','packages','friendship','celebrations','decorating','zebra','pencils']){
+  const key=w.split('').sort().join('');
+  assert.ok(m.english(key,key.length,true).words.includes(w),w);
+ }
+ const r=m.english('aabclst',7,false);
+ assert.ok(r.words.includes('cat'));
+ assert.ok(r.words.includes('cats'));
+ assert.ok(r.words.every(w=>{const letters=[...'aabclst'];return [...w].every(ch=>{const i=letters.indexOf(ch);if(i<0)return false;letters.splice(i,1);return true;});}));
+ assert.ok(m.fix('TAZCERB_').words.includes('cat zebra')===false); // wrong letter inventory cannot form the phrase
+ assert.ok(m.fix('ATAZCERB_').words.includes('cat zebra'));
+});
+test('bundled dictionary graph is acyclic, complete, compact and carries source attribution',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const graph=new Function(src.slice(start,end)+'\nreturn {data:fsChristmasEnglishGraphData,count:fsChristmasEnglishGraphCount,root:fsChristmasEnglishGraphRoot};')();
+ const data=Buffer.from(graph.data,'base64'),sizes=[];
+ let pos=0;
+ for(let i=0;i<graph.count;i++){
+  const header=data[pos++],edges=header&31;
+  let total=(header&128)?1:0,previous=-1;
+  for(let j=0;j<edges;j++){
+   const ch=data[pos++],child=data[pos++]+256*data[pos++];
+   assert.ok(ch>previous&&ch<26&&child<i);
+   previous=ch;total+=sizes[child];
+  }
+  sizes.push(total);
+ }
+ assert.equal(pos,data.length);
+ assert.equal(sizes[graph.root],96191);
+ assert.ok(graph.data.length<400000);
+ const notice=fs.readFileSync(path.join(__dirname,'../docs/licenses/SCOWL.txt'),'utf8').trim();
+ assert.ok(src.includes(notice));
 });
 test('custom words are local, bounded, normalized and deduplicated',()=>{
  assert.equal(m.bank('SNOW, snow, Snow').filter(w=>w==='snow').length,1);

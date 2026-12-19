@@ -332,6 +332,10 @@ module.exports=async function check(browser){
   await wordPage.evaluate(()=>window.setWordTiles('ETL__ITSNOW'));
   await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('LET IT SNOW'));
   assert.match(await suggestions.innerText(),/2 spaces/);
+  await wordPage.evaluate(()=>window.setWordTiles('ICNE'));
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('NICE'));
+  await wordPage.evaluate(()=>window.setWordTiles('IISPTR'));
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('SPIRIT'));
   await wordPage.evaluate(()=>{access=false;words.tick();});
   assert.equal(await suggestions.count(),0);
   assert.equal(await wordPage.evaluate(()=>metrics.requests.length),0);
