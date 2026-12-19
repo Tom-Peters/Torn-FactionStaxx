@@ -175,7 +175,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
 function fsRenderDiscordPreviewCard(parent,result,make){
  const p=result?.payload;
  if(result?.delivery!=='not-sent'||!['example','cached'].includes(result.source)||!Array.isArray(p?.embeds)||p.embeds.length<1||p.embeds.length>10)throw Error('Embed preview unavailable on this CoreStaxx version.');
- const label=result.source==='example'?'Example data — not faction statistics':'Cached evidence — not a delivery confirmation';
+ const label=result.source==='example'?'Example data \u2014 not faction statistics':'Cached evidence \u2014 not a delivery confirmation';
  make('p',label,parent,'sx-caption');
  const safe=(value,limit)=>typeof value==='string'?value.slice(0,limit):'';
  const plain=value=>value.replace(/<t:(\d{1,12}):t>/g,(_,n)=>{
@@ -234,7 +234,7 @@ function fsMountDiscordEmbedPreview({reports,select,auth,current,activityInterva
    const result=await v3('admin?view=discord-preview&kind='+selected+'&mode='+source+'&interval='+(['60','120'].includes(interval)?interval:'120'),'GET',auth);
    if(!current()||!section.isConnected||request!==ticket)return;
    if(result?.kind!==selected||result?.source!==(source==='sample'?'example':'cached'))throw Error('Preview not supported by the connected CoreStaxx version.');
-   fsRenderDiscordPreviewCard(output,result,make);notice.textContent='Preview only — nothing sent.';
+   fsRenderDiscordPreviewCard(output,result,make);notice.textContent='Preview only \u2014 nothing sent.';
   }catch(e){if(current()&&section.isConnected&&request===ticket){output.replaceChildren();notice.textContent=e.message||'Preview unavailable.';}}
   finally{loading=false;action.disabled=false;}
  });
