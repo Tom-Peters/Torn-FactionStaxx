@@ -256,7 +256,7 @@ module.exports=async function check(browser){
  try{
   await wordPage.route('https://www.torn.com/christmas_town.php',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="christmastownroot"><div class="game-fixture"><h2>Word Fixer</h2><div id="letters" style="display:flex;gap:10px"><span>N</span><span>O</span><span>W</span><span>S</span></div></div></div><div id="factionstaxx-root"></div>'}));
   await wordPage.goto('https://www.torn.com/christmas_town.php');
-  await wordPage.addScriptTag({content:setup+wordRuntime+'\n'+region('function fsChristmasRadarPoint(', 'function fsCtRadarTransparentColor(').replace(/^/, 'function fsChristmasRadarPoint(')+'\nconst host=make("aside",null,root);host.dataset.ctOverlayScope="123:2026";const fsChristmasOverlayCurrent=()=>access&&!document.hidden&&document.hasFocus();localStorage.setItem("factionstaxx-christmas-game-prefs-v1:123:2026",JSON.stringify({word:true}));document.hasFocus=()=>true;const words=fsCtMountWordSuggestions(host,"123:2026");words.tick();'});
+  await wordPage.addScriptTag({content:setup+wordRuntime+'\n'+region('function fsChristmasRadarPoint(', 'function fsCtRadarTransparentColor(').replace(/^/, 'function fsChristmasRadarPoint(')+'\nconst host=make("aside",null,root);host.dataset.ctOverlayScope="123:2026";const fsChristmasOverlayCurrent=()=>access&&!document.hidden&&document.hasFocus();const fsChristmasOverlayChromeAllowed=()=>access&&!document.hidden;localStorage.setItem("factionstaxx-christmas-game-prefs-v1:123:2026",JSON.stringify({word:true}));document.hasFocus=()=>true;const words=fsCtMountWordSuggestions(host,"123:2026");words.tick();'});
   const suggestions=wordPage.locator('[data-ct-word-suggestions]');
   assert.match(await suggestions.innerText(),/SNOW.*OWNS.*SOWN/);
   await wordPage.evaluate(()=>{document.querySelector('#letters').innerHTML='<span>G</span><span>I</span><span>F</span><span>T</span>';});
@@ -270,6 +270,21 @@ module.exports=async function check(browser){
   assert.equal(await suggestions.count(),0);
   await wordPage.evaluate(()=>{document.hasFocus=()=>true;words.tick();});
   assert.equal(await suggestions.count(),1);
+  await wordPage.evaluate(()=>{
+   document.querySelector('#christmastownroot').innerHTML='<section id="native-modal" style="width:300px;height:480px;margin:40px auto;background:#ddd;position:relative;padding:8px;box-sizing:border-box"><div style="display:flex;justify-content:space-between"><span>Word Fixer</span><span>Level: 1/8</span></div><div id="tiles" style="display:flex;margin-top:40px;height:90px"><div style="flex:1;display:grid;place-items:center">R</div><div style="flex:1;display:grid;place-items:center">I</div><div style="flex:1;display:grid;place-items:center">F</div></div><p id="guide" style="position:absolute;bottom:8px;font-size:12px">Drag and drop letters to arrange them into a word.</p></section>';
+   words.tick();
+  });
+  assert.match(await suggestions.innerText(),/FIR/);
+  const tileBox=await wordPage.locator('#tiles').boundingBox(),suggestionBox=await suggestions.boundingBox(),guideBox=await wordPage.locator('#guide').boundingBox();
+  assert(suggestionBox.y>=tileBox.y+tileBox.height&&suggestionBox.y+suggestionBox.height<guideBox.y,'Suggestion placed between letters and native instruction');
+  await wordPage.evaluate(()=>{document.querySelector('#tiles').innerHTML='RAUWNP'.split('').map(c=>'<div style="flex:1;display:grid;place-items:center">'+c+'</div>').join('');});
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('UNWRAP'));
+  await wordPage.evaluate(()=>{const modal=document.querySelector('#native-modal');modal.setAttribute('role','dialog');document.body.append(modal);words.tick();});
+  assert.match(await suggestions.innerText(),/UNWRAP/);
+  await wordPage.evaluate(()=>{document.hasFocus=()=>false;words.suspend();words.tick();});
+  assert.equal(await suggestions.count(),0);
+  await wordPage.locator('#tiles div').first().click();
+  await wordPage.waitForFunction(()=>document.querySelector('[data-ct-word-suggestions]')?.innerText.includes('UNWRAP'));
   await wordPage.evaluate(()=>{access=false;words.tick();});
   assert.equal(await suggestions.count(),0);
   assert.equal(await wordPage.evaluate(()=>metrics.requests.length),0);
