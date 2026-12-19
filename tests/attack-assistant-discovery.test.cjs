@@ -4,11 +4,11 @@ const {discoverTargets}=require('../development/attack-assistant/discovery.cjs')
 const {buildAttackPlan}=require('../development/attack-assistant/plan.cjs');
 const {chainSaveModel}=require('../development/attack-assistant/chain-save.cjs');
 function fixtures(discover,plan,chainSave,check){
- const now=100000,actor={id:1,authorized:true,authorizationAt:now,location:'Torn',locationAt:now,travelling:false,energyKnown:true,energy:25,energyAt:now};
+ const now=2000000000000,actor={id:1,authorized:true,authorizationAt:now,location:'Torn',locationAt:now,travelling:false,energyKnown:true,energy:25,energyAt:now};
  const modes=Object.fromEntries(['war','chain','mug','overseas','retaliation','manual'].map(m=>[m,{minFF:1,maxFF:3,queueSize:5}]));
  const preferences={enabled:true,showTopBar:true,chainSave:{enabled:true},modes};
  const limits=Object.fromEntries(['authorization','location','discovery','order','relationship','status','reservation','ff','ffSource','chain','fight','energy','history'].map(k=>[k+'Ms',1000]));limits.upcomingMs=60000;limits.maxDemand=2;
- const row=(id,extra={})=>({id,relationship:'opponent',relationshipAt:now,excluded:false,location:'Torn',status:'ready',statusAt:now,reservation:{blocked:false,at:now},difficulty:'standard',factionKnown:true,factionId:11,factionAt:now,...extra});
+ const row=(id,extra={})=>({id,relationship:'opponent',relationshipAt:now,excluded:false,location:'Torn',status:'ready',statusAt:now,reservation:{blocked:false,at:now},difficulty:'standard',factionKnown:true,factionId:null,factionAt:now,activityKnown:true,activityAt:now,lastActionAt:now-28*86400000,...extra});
  const feed=(rows,extra={})=>({actorId:1,verified:true,complete:true,at:now,rows,...extra});
  const war={id:5,active:true,order:'attack',at:now,opponentFactionId:10};
  const rows=new Map([[20,{ff:1,at:now}],[21,{ff:1.004,at:now}],[22,{ff:4,at:now}],[23,{ff:2,at:now}],[24,{ff:1,at:now}]]);
@@ -43,6 +43,10 @@ function fixtures(discover,plan,chainSave,check){
  ['war hold no war queue',()=>d({...base,war:{...war,order:'hold'}}).coverage.war==='unavailable'],
  ['war scope mismatch denied',()=>d({...base,feeds:{war:feed([row(20,{warEligible:true,warId:5})],{warId:6})}}).coverage.war==='unavailable'],
  ['unknown retaliation expiry excluded',()=>d({...base,feeds:{retaliation:feed([row(20)])}}).targets.retaliation.length===0],
+ ['unrelated faction rejected before FF demand',()=>d(withChain([row(30,{factionId:11})])).ffDemand.length===0],
+ ['active chain target rejected before FF demand',()=>d(withChain([row(30,{lastActionAt:now-1000})])).ffDemand.length===0],
+ ['fresh factionless mug selected, inactive mug omitted',()=>d({...base,feeds:{mug:feed([row(20,{lastActionAt:now-1000}),row(21)])}}).targets.mug.map(x=>x.id).join()==='20'],
+ ['evidence postdating feed excluded',()=>d(withChain([row(20)],{at:now-1})).targets.chain.length===0],
  ['no synthetic mug source',()=>!Object.hasOwn(d(base).targets,'mug')],
  ['partial evidence marked',()=>d(withChain([row(20)],{complete:false})).coverage.chain==='partial'],
  ['travel blocks discovery',()=>d({...base,actor:{...actor,travelling:true}}).state==='unavailable']

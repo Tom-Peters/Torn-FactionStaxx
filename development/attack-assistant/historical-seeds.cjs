@@ -1,5 +1,6 @@
 'use strict';
 // Historical seeds are non-actionable until independently verified.
+const {outsideTargetEligibility}=require('./discovery.cjs');
 function historicalChainSeeds(input){
  const {now,actor,war,chain,leadership,preferences,limits,seeds,current,existingIds=[]}=input||{};
  const id=v=>Number.isSafeInteger(v)&&v>0;
@@ -16,11 +17,11 @@ function historicalChainSeeds(input){
  for(const s of seeds.value.candidates){
   if(!id(s?.id)||s.id===actor.id||existing.has(s.id)||counts.get(s.id)!==1||s.source!=='own-outgoing-win'||s.historicalAwardedFF!==1||s.requiresCurrentVerification!==true||!fresh(s.lastObservedAt,30*86400000)||s.lastObservedAt>seeds.at)continue;
   const t=validCurrent?current.rows.get(s.id):null;
-  if(!t||t.id!==s.id||!fresh(t.statusAt,limits?.statusMs)||!fresh(t.relationshipAt,limits?.relationshipMs)||!fresh(t.factionAt,limits?.relationshipMs)||!fresh(t.reservation?.at,limits?.reservationMs)||[t.statusAt,t.relationshipAt,t.factionAt,t.reservation?.at].some(at=>at>current.at)){
+  if(!t||t.id!==s.id||!fresh(t.statusAt,limits?.statusMs)||!fresh(t.relationshipAt,limits?.relationshipMs)||!fresh(t.factionAt,limits?.relationshipMs)||!fresh(t.activityAt,limits?.relationshipMs)||t.activityKnown!==true||!Number.isSafeInteger(t.lastActionAt)||t.lastActionAt<=0||t.lastActionAt>t.activityAt||!fresh(t.reservation?.at,limits?.reservationMs)||[t.statusAt,t.relationshipAt,t.factionAt,t.activityAt,t.reservation?.at].some(at=>at>current.at)){
    if(result.statusDemand.length<budget)result.statusDemand.push(s.id);continue;
   }
-  if(t.relationship!=='opponent'||t.excluded!==false||t.factionKnown!==true||!(t.factionId===null||id(t.factionId))||t.factionId===war.opponentFactionId||t.reservation.blocked!==false||t.location!==actor.location||t.difficulty!=='standard'||!['ready','hospital'].includes(t.status)||t.statusAt<=s.lastObservedAt)continue;
-  rows.push({id:t.id,relationship:t.relationship,relationshipAt:t.relationshipAt,excluded:false,factionKnown:true,factionId:t.factionId,factionAt:t.factionAt,reservation:{blocked:false,at:t.reservation.at},location:t.location,status:t.status,statusAt:t.statusAt,releaseAt:t.releaseAt,difficulty:'standard'});
+  if(t.relationship!=='opponent'||t.excluded!==false||outsideTargetEligibility({mode:'chain-save',target:t,now,limits})||t.reservation.blocked!==false||t.location!==actor.location||t.difficulty!=='standard'||!['ready','hospital'].includes(t.status)||t.statusAt<=s.lastObservedAt)continue;
+  rows.push({id:t.id,relationship:t.relationship,relationshipAt:t.relationshipAt,excluded:false,factionKnown:true,factionId:t.factionId,factionAt:t.factionAt,activityKnown:true,activityAt:t.activityAt,lastActionAt:t.lastActionAt,reservation:{blocked:false,at:t.reservation.at},location:t.location,status:t.status,statusAt:t.statusAt,releaseAt:t.releaseAt,difficulty:'standard'});
  }
  return {...result,state:'available',feed:{actorId:actor.id,verified:true,at:validCurrent?current.at:seeds.at,complete:false,rows}};
 }

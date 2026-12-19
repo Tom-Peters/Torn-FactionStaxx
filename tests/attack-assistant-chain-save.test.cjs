@@ -2,16 +2,19 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {chainSaveModel,compactLayout}=require('../development/attack-assistant/chain-save.cjs');
 function fixtures(model,layout,check){
- const now=100000,actor={id:1,authorized:true,authorizationAt:now,energyKnown:true,energy:25,energyAt:now};
+ const now=2000000000000,actor={id:1,authorized:true,authorizationAt:now,energyKnown:true,energy:25,energyAt:now};
  const prefs={enabled:true,showTopBar:true,chainSave:{enabled:true,amberSeconds:60,redSeconds:30},modes:{chain:{allowHard:true,allowRecentLoss:true}}};
- const row=(id,factionId)=>({id,factionId,factionKnown:true,factionAt:now,difficulty:'standard',ff:2});
- const input={now,actor,preferences:prefs,leadership:{verified:true,warId:5,at:now,mode:'always'},war:{id:5,active:true,opponentFactionId:10,order:'attack',at:now},chain:{actorId:1,active:true,at:now,endsAt:now+30000},fight:{actorId:1,state:'finished',at:now},limits:Object.fromEntries(['authorization','order','chain','fight','energy','relationship'].map(k=>[k+'Ms',1000])),targets:{chain:[row(20,10),row(21,11),row(22,null)]}};
+ const row=(id,factionId)=>({id,factionId,factionKnown:true,factionAt:now,activityKnown:true,activityAt:now,lastActionAt:now-28*86400000,difficulty:'standard',ff:2});
+ const input={now,actor,preferences:prefs,leadership:{verified:true,warId:5,at:now,mode:'always'},war:{id:5,active:true,opponentFactionId:10,order:'attack',at:now},chain:{actorId:1,active:true,at:now,endsAt:now+30000},fight:{actorId:1,state:'finished',at:now},limits:Object.fromEntries(['authorization','order','chain','fight','energy','relationship'].map(k=>[k+'Ms',1000])),targets:{chain:[row(20,10),row(23,11),row(21,null),row(22,null)]}};
  const stub=({mode,preferences,targets})=>{if(mode!=='chain'||preferences.modes.chain.allowHard!==false||preferences.modes.chain.allowRecentLoss!==false)throw Error('wrong policy');return {state:targets.length?'prepared':'empty',queue:targets};};
  const v=x=>model(x,stub);
  const l={availablePx:200,mainMinPx:90,saveMinPx:44,dropdownMinPx:32,gapPx:2,namePx:25,chainSave:{visible:true}};
  const cases=[
- ['outside opponent selected and war state unchanged',()=>v(input).targetId===21&&input.war.order==='attack'],
+ ['inactive factionless opponent selected and war state unchanged',()=>v(input).targetId===21&&input.war.order==='attack'],
  ['factionless confirmed allowed',()=>v({...input,targets:{chain:[row(22,null)]}}).targetId===22],
+ ['unrelated faction excluded',()=>v({...input,targets:{chain:[row(23,11)]}}).state==='empty'],
+ ['recently active factionless excluded',()=>v({...input,targets:{chain:[{...row(22,null),lastActionAt:now-1000}]}}).state==='empty'],
+ ['unknown activity excluded',()=>v({...input,targets:{chain:[{...row(22,null),activityKnown:false}]}}).state==='empty'],
  ['unknown faction excluded',()=>v({...input,targets:{chain:[{...row(22,null),factionKnown:false}]}}).targetId===null],
  ['stale faction excluded',()=>v({...input,targets:{chain:[{...row(22,null),factionAt:now-1001}]}}).targetId===null],
  ['war opponent only excluded',()=>v({...input,targets:{chain:[row(20,10)]}}).state==='empty'],

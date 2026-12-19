@@ -1,5 +1,6 @@
 'use strict';
 // Pure candidate; no timers, navigation, DOM or requests.
+const {outsideTargetEligibility}=require('./discovery.cjs');
 function chainSaveSettings(raw={}){
  if(!raw||typeof raw!=='object')return null;
  const {minFF=1,maxFF=1,amberSeconds=60,redSeconds=30,queueSize=5}=raw;
@@ -66,7 +67,7 @@ function chainSaveModel(input,buildPlan){
  const counts=new Map();for(const t of candidates)if(id(t?.id))counts.set(t.id,(counts.get(t.id)||0)+1);
  const filtered=candidates.filter(t=>{
    // Explicit faction membership evidence; null faction ID only for confirmed factionless players.
-   if(!id(t?.id)||counts.get(t.id)!==1||!fresh(t.factionAt,limits?.relationshipMs)||t.factionKnown!==true||!(t.factionId===null||id(t.factionId))||t.factionId===war.opponentFactionId)return false;
+   if(!id(t?.id)||counts.get(t.id)!==1||outsideTargetEligibility({mode:'chain-save',target:t,now,limits}))return false;
    if(t.difficulty!=='standard')return false;
    return !Array.isArray(skips)||!skips.some(s=>s?.actorId===actor.id&&['chain','chain-save'].includes(s.mode)&&s.targetId===t.id&&Number.isFinite(s.until)&&s.until>now);
  });

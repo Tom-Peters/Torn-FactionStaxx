@@ -1,5 +1,6 @@
 'use strict';
 // Independent v0.8 candidate; inspired by erebos_styx. No runtime integration.
+const {outsideTargetEligibility}=require('./discovery.cjs');
 function buildAttackPlan(input) {
   const modes=['war','chain','mug','overseas','retaliation','manual'];
   const {now,actor,mode,preferences,targets,war,limits}=input||{};
@@ -21,6 +22,8 @@ function buildAttackPlan(input) {
     const deny=reason=>rejected.push({id:positiveId(id)?id:null,reason});
     if(!positiveId(id)||id===actor.id||counts.get(id)!==1){deny('Invalid, self or duplicate target');continue;}
     if(t.relationship!=='opponent'||!fresh(t.relationshipAt,limits?.relationshipMs)){deny('Opponent relationship unconfirmed');continue;}
+    const outsideReason=outsideTargetEligibility({mode,target:t,now,limits});
+    if(outsideReason){deny(outsideReason);continue;}
     if(t.location!==actor.location||!fresh(t.statusAt,limits?.statusMs)||t.status!=='ready'){deny('Not confirmed available in current location');continue;}
     if(mode==='war'&&(t.warEligible!==true||t.warId!==war.id||!positiveId(war.id))){deny('Not in eligible war queue');continue;}
     if(mode==='retaliation'&&(!Number.isFinite(t.retaliationUntil)||t.retaliationUntil<=now)){deny('Retaliation opportunity expired or unconfirmed');continue;}

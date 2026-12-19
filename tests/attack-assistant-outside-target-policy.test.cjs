@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {outsideTargetEligibility:check}=require('../development/attack-assistant/discovery.cjs');
+const now=2000000000000,day=86400000,limits={relationshipMs:25000};
+const row={factionKnown:true,factionId:null,factionAt:now,activityKnown:true,activityAt:now,lastActionAt:now-21*day};
+const allowed=(mode,extra={})=>check({mode,target:{...row,...extra},now,limits})===null;
+test('chain and save use exact three-week boundary',()=>{for(const mode of ['chain','chain-save']){assert.equal(allowed(mode),true);assert.equal(allowed(mode,{lastActionAt:now-21*day+1}),false)}});
+test('mug uses exact seven-day boundary',()=>{assert.equal(allowed('mug',{lastActionAt:now-7*day}),true);assert.equal(allowed('mug',{lastActionAt:now-7*day-1}),false);assert.equal(allowed('mug',{lastActionAt:now}),true)});
+test('all faction memberships or ambiguous affiliation fail closed',()=>{for(const mode of ['chain','chain-save','mug'])for(const extra of [{factionId:13},{factionId:0},{factionId:undefined},{factionKnown:false},{factionAt:now-25001},{factionAt:now+1}])assert.equal(allowed(mode,{lastActionAt:mode==='mug'?now:row.lastActionAt,...extra}),false)});
+test('unknown stale future or inconsistent last action fails closed',()=>{for(const mode of ['chain','chain-save','mug'])for(const extra of [{activityKnown:false},{activityAt:undefined},{activityAt:now-25001},{activityAt:now+1},{lastActionAt:undefined},{lastActionAt:0},{lastActionAt:now+1},{activityAt:now-1,lastActionAt:now}])assert.equal(allowed(mode,extra),false)});
+test('war, retaliation, overseas and manual retain independent rules',()=>{for(const mode of ['war','retaliation','overseas','manual'])assert.equal(allowed(mode,{factionId:13,activityKnown:false}),true)});

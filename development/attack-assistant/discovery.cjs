@@ -1,5 +1,17 @@
 'use strict';
 // Pure existing-feed discovery contract, no network or runtime registration.
+// v0.8.1 outside-target policy, independently implemented; inspired by erebos_styx.
+const DAY_MS=86400000;
+function outsideTargetEligibility({mode,target:t,now,limits}){
+ if(!['chain','chain-save','mug'].includes(mode))return null;
+ const fresh=at=>Number.isSafeInteger(now)&&Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(limits?.relationshipMs)&&limits.relationshipMs>0&&now-at<=limits.relationshipMs;
+ if(t?.factionKnown!==true||t.factionId!==null||!fresh(t.factionAt))return 'Factionless status unconfirmed';
+ if(t.activityKnown!==true||!fresh(t.activityAt)||!Number.isSafeInteger(t.lastActionAt)||t.lastActionAt<=0||t.lastActionAt>t.activityAt)return 'Last activity unconfirmed';
+ const age=now-t.lastActionAt;
+ if(mode==='mug'&&age>7*DAY_MS)return 'Not active within seven days';
+ if(mode!=='mug'&&age<21*DAY_MS)return 'Not inactive for three weeks';
+ return null;
+}
 function discoverTargets(input){
  const {now,actor,war,limits,preferences,feeds,ffCache}=input||{};
  const id=v=>Number.isSafeInteger(v)&&v>0;
@@ -19,6 +31,8 @@ function discoverTargets(input){
   for(const t of feed.rows){
    if(!id(t?.id)||counts.get(t.id)!==1){partial=true;continue;}
    if(t.id===actor.id||t.relationship!=='opponent'||!fresh(t.relationshipAt,limits?.relationshipMs)||t.excluded!==false||t.location!==actor.location||!fresh(t.statusAt,limits?.statusMs)||t.reservation?.blocked!==false||!fresh(t.reservation.at,limits?.reservationMs))continue;
+   if(outsideTargetEligibility({mode,target:t,now,limits}))continue;
+   if(['chain','mug'].includes(mode)&&[t.factionAt,t.activityAt].some(at=>at>feed.at)){partial=true;continue;}
    if(mode==='war'&&(t.warEligible!==true||t.warId!==war.id))continue;
    if(mode==='retaliation'&&(!Number.isFinite(t.retaliationUntil)||t.retaliationUntil<=now))continue;
    if(mode==='overseas'&&actor.location==='Torn')continue;
@@ -42,4 +56,4 @@ function discoverTargets(input){
  out.state=Object.values(out.coverage).some(s=>s!=='unavailable')?'available':'unavailable';
  return out;
 }
-module.exports={discoverTargets};
+module.exports={discoverTargets,outsideTargetEligibility};

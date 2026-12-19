@@ -3,9 +3,9 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {chainSaveModel,chainSaveSettings,outsideHitSummary}=require('../development/attack-assistant/chain-save.cjs');
 const {buildAttackPlan}=require('../development/attack-assistant/plan.cjs');
 function additional(model,settings,summary,buildPlan,check){
- const now=100000,actor={id:1,authorized:true,authorizationAt:now,energyKnown:true,energy:25,energyAt:now,location:'Torn',locationAt:now,travelling:false};
+ const now=2000000000000,actor={id:1,authorized:true,authorizationAt:now,energyKnown:true,energy:25,energyAt:now,location:'Torn',locationAt:now,travelling:false};
  const prefs={enabled:true,showTopBar:true,chainSave:{enabled:true},modes:{chain:{minFF:2,maxFF:3,queueSize:2}}};
- const row=(id,ff=1)=>({id,factionId:11,factionKnown:true,factionAt:now,difficulty:'standard',relationship:'opponent',relationshipAt:now,location:'Torn',status:'ready',statusAt:now,reservation:{blocked:false,at:now},ff:{actorId:1,at:now,value:ff},excluded:false});
+ const row=(id,ff=1)=>({id,factionId:null,factionKnown:true,factionAt:now,activityKnown:true,activityAt:now,lastActionAt:now-28*86400000,difficulty:'standard',relationship:'opponent',relationshipAt:now,location:'Torn',status:'ready',statusAt:now,reservation:{blocked:false,at:now},ff:{actorId:1,at:now,value:ff},excluded:false});
  const input={now,actor,preferences:prefs,leadership:{verified:true,warId:5,at:now,mode:'below',maxSeconds:60},war:{id:5,active:true,opponentFactionId:10,order:'attack',at:now},chain:{actorId:1,active:true,at:now,endsAt:now+30000},fight:{actorId:1,state:'finished',at:now},limits:Object.fromEntries(['authorization','order','chain','fight','energy','relationship','location','status','reservation','ff','history'].map(k=>[k+'Ms',1000])),targets:{chain:[row(20,2),row(21),row(22)]}};
  const v=x=>model(x,buildPlan);
  const h=(targetId,lastResult='win')=>({actorId:1,targetId,lastResult,verified:true,at:now});

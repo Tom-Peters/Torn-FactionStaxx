@@ -2,11 +2,11 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {buildAttackPlan}=require('../development/attack-assistant/plan.cjs');
 function runFixtures(plan,check){
- const now=100000,actor={id:10,authorized:true,authorizationAt:now,location:'Torn',locationAt:now,travelling:false};
+ const now=2000000000000,actor={id:10,authorized:true,authorizationAt:now,location:'Torn',locationAt:now,travelling:false};
  const limits=Object.fromEntries(['authorization','location','order','relationship','status','reservation','ff','history'].map(k=>[k+'Ms',1000]));
  const prefs={minFF:1,maxFF:3,queueSize:2};
  const preferences={enabled:true,modes:Object.fromEntries(['war','chain','mug','overseas','retaliation','manual'].map(k=>[k,prefs]))};
- const row=id=>({id,relationship:'opponent',relationshipAt:now,location:'Torn',status:'ready',statusAt:now,warEligible:true,warId:3,reservation:{blocked:false,at:now},ff:{actorId:10,at:now,value:2},excluded:false,difficulty:'standard'});
+ const row=id=>({id,factionKnown:true,factionId:null,factionAt:now,activityKnown:true,activityAt:now,lastActionAt:now-28*86400000,relationship:'opponent',relationshipAt:now,location:'Torn',status:'ready',statusAt:now,warEligible:true,warId:3,reservation:{blocked:false,at:now},ff:{actorId:10,at:now,value:2},excluded:false,difficulty:'standard'});
  const input={now,actor,mode:'war',preferences,limits,war:{id:3,active:true,order:'attack',at:now},targets:[row(20),row(21),row(22)]};
  const ids=x=>plan(x).queue.map(r=>r.id);
  const single=t=>({...input,targets:[t]});
@@ -36,7 +36,7 @@ function runFixtures(plan,check){
  ['valid retaliation',()=>ids({...single({...row(20),retaliationUntil:now+1}),mode:'retaliation'}).length===1],
  ['chain without war order',()=>ids({...input,mode:'chain',war:undefined}).length===2],
  ['future status rejected',()=>ids(single({...row(20),statusAt:now+1})).length===0],
- ['mode settings independent',()=>ids({...input,mode:'mug',preferences:{...preferences,modes:{...preferences.modes,mug:{...prefs,maxFF:1.5}}}}).length===0],
+ ['mode settings independent',()=>ids({...input,mode:'mug',targets:input.targets.map(t=>({...t,lastActionAt:now-1000})),preferences:{...preferences,modes:{...preferences.modes,mug:{...prefs,maxFF:1.5}}}}).length===0],
  ['unknown exclusion',()=>ids(single({...row(20),excluded:undefined})).length===0],
  ['war queue scope',()=>ids(single({...row(20),warId:4})).length===0],
  ['no travel readiness inference',()=>plan({...input,actor:{...actor,travelling:true}}).state==='unavailable'],

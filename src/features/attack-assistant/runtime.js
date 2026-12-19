@@ -74,6 +74,18 @@ return {createAttackController};
  const part1=(()=>{
 'use strict';
 // Pure existing-feed discovery contract, no network or runtime registration.
+// v0.8.1 outside-target policy, independently implemented; inspired by erebos_styx.
+const DAY_MS=86400000;
+function outsideTargetEligibility({mode,target:t,now,limits}){
+ if(!['chain','chain-save','mug'].includes(mode))return null;
+ const fresh=at=>Number.isSafeInteger(now)&&Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(limits?.relationshipMs)&&limits.relationshipMs>0&&now-at<=limits.relationshipMs;
+ if(t?.factionKnown!==true||t.factionId!==null||!fresh(t.factionAt))return 'Factionless status unconfirmed';
+ if(t.activityKnown!==true||!fresh(t.activityAt)||!Number.isSafeInteger(t.lastActionAt)||t.lastActionAt<=0||t.lastActionAt>t.activityAt)return 'Last activity unconfirmed';
+ const age=now-t.lastActionAt;
+ if(mode==='mug'&&age>7*DAY_MS)return 'Not active within seven days';
+ if(mode!=='mug'&&age<21*DAY_MS)return 'Not inactive for three weeks';
+ return null;
+}
 function discoverTargets(input){
  const {now,actor,war,limits,preferences,feeds,ffCache}=input||{};
  const id=v=>Number.isSafeInteger(v)&&v>0;
@@ -93,6 +105,8 @@ function discoverTargets(input){
   for(const t of feed.rows){
    if(!id(t?.id)||counts.get(t.id)!==1){partial=true;continue;}
    if(t.id===actor.id||t.relationship!=='opponent'||!fresh(t.relationshipAt,limits?.relationshipMs)||t.excluded!==false||t.location!==actor.location||!fresh(t.statusAt,limits?.statusMs)||t.reservation?.blocked!==false||!fresh(t.reservation.at,limits?.reservationMs))continue;
+   if(outsideTargetEligibility({mode,target:t,now,limits}))continue;
+   if(['chain','mug'].includes(mode)&&[t.factionAt,t.activityAt].some(at=>at>feed.at)){partial=true;continue;}
    if(mode==='war'&&(t.warEligible!==true||t.warId!==war.id))continue;
    if(mode==='retaliation'&&(!Number.isFinite(t.retaliationUntil)||t.retaliationUntil<=now))continue;
    if(mode==='overseas'&&actor.location==='Torn')continue;
@@ -116,11 +130,12 @@ function discoverTargets(input){
  out.state=Object.values(out.coverage).some(s=>s!=='unavailable')?'available':'unavailable';
  return out;
 }
-return {discoverTargets};
+return {discoverTargets,outsideTargetEligibility};
  })();
  const part2=(()=>{
 'use strict';
 // Historical seeds are non-actionable until independently verified.
+const {outsideTargetEligibility}=part1;
 function historicalChainSeeds(input){
  const {now,actor,war,chain,leadership,preferences,limits,seeds,current,existingIds=[]}=input||{};
  const id=v=>Number.isSafeInteger(v)&&v>0;
@@ -137,11 +152,11 @@ function historicalChainSeeds(input){
  for(const s of seeds.value.candidates){
   if(!id(s?.id)||s.id===actor.id||existing.has(s.id)||counts.get(s.id)!==1||s.source!=='own-outgoing-win'||s.historicalAwardedFF!==1||s.requiresCurrentVerification!==true||!fresh(s.lastObservedAt,30*86400000)||s.lastObservedAt>seeds.at)continue;
   const t=validCurrent?current.rows.get(s.id):null;
-  if(!t||t.id!==s.id||!fresh(t.statusAt,limits?.statusMs)||!fresh(t.relationshipAt,limits?.relationshipMs)||!fresh(t.factionAt,limits?.relationshipMs)||!fresh(t.reservation?.at,limits?.reservationMs)||[t.statusAt,t.relationshipAt,t.factionAt,t.reservation?.at].some(at=>at>current.at)){
+  if(!t||t.id!==s.id||!fresh(t.statusAt,limits?.statusMs)||!fresh(t.relationshipAt,limits?.relationshipMs)||!fresh(t.factionAt,limits?.relationshipMs)||!fresh(t.activityAt,limits?.relationshipMs)||t.activityKnown!==true||!Number.isSafeInteger(t.lastActionAt)||t.lastActionAt<=0||t.lastActionAt>t.activityAt||!fresh(t.reservation?.at,limits?.reservationMs)||[t.statusAt,t.relationshipAt,t.factionAt,t.activityAt,t.reservation?.at].some(at=>at>current.at)){
    if(result.statusDemand.length<budget)result.statusDemand.push(s.id);continue;
   }
-  if(t.relationship!=='opponent'||t.excluded!==false||t.factionKnown!==true||!(t.factionId===null||id(t.factionId))||t.factionId===war.opponentFactionId||t.reservation.blocked!==false||t.location!==actor.location||t.difficulty!=='standard'||!['ready','hospital'].includes(t.status)||t.statusAt<=s.lastObservedAt)continue;
-  rows.push({id:t.id,relationship:t.relationship,relationshipAt:t.relationshipAt,excluded:false,factionKnown:true,factionId:t.factionId,factionAt:t.factionAt,reservation:{blocked:false,at:t.reservation.at},location:t.location,status:t.status,statusAt:t.statusAt,releaseAt:t.releaseAt,difficulty:'standard'});
+  if(t.relationship!=='opponent'||t.excluded!==false||outsideTargetEligibility({mode:'chain-save',target:t,now,limits})||t.reservation.blocked!==false||t.location!==actor.location||t.difficulty!=='standard'||!['ready','hospital'].includes(t.status)||t.statusAt<=s.lastObservedAt)continue;
+  rows.push({id:t.id,relationship:t.relationship,relationshipAt:t.relationshipAt,excluded:false,factionKnown:true,factionId:t.factionId,factionAt:t.factionAt,activityKnown:true,activityAt:t.activityAt,lastActionAt:t.lastActionAt,reservation:{blocked:false,at:t.reservation.at},location:t.location,status:t.status,statusAt:t.statusAt,releaseAt:t.releaseAt,difficulty:'standard'});
  }
  return {...result,state:'available',feed:{actorId:actor.id,verified:true,at:validCurrent?current.at:seeds.at,complete:false,rows}};
 }
@@ -368,6 +383,7 @@ return {presentation,skipDurationMs,retaliationHaptic};
  const part7=(()=>{
 'use strict';
 // Pure candidate; no timers, navigation, DOM or requests.
+const {outsideTargetEligibility}=part1;
 function chainSaveSettings(raw={}){
  if(!raw||typeof raw!=='object')return null;
  const {minFF=1,maxFF=1,amberSeconds=60,redSeconds=30,queueSize=5}=raw;
@@ -434,7 +450,7 @@ function chainSaveModel(input,buildPlan){
  const counts=new Map();for(const t of candidates)if(id(t?.id))counts.set(t.id,(counts.get(t.id)||0)+1);
  const filtered=candidates.filter(t=>{
    // Explicit faction membership evidence; null faction ID only for confirmed factionless players.
-   if(!id(t?.id)||counts.get(t.id)!==1||!fresh(t.factionAt,limits?.relationshipMs)||t.factionKnown!==true||!(t.factionId===null||id(t.factionId))||t.factionId===war.opponentFactionId)return false;
+   if(!id(t?.id)||counts.get(t.id)!==1||outsideTargetEligibility({mode:'chain-save',target:t,now,limits}))return false;
    if(t.difficulty!=='standard')return false;
    return !Array.isArray(skips)||!skips.some(s=>s?.actorId===actor.id&&['chain','chain-save'].includes(s.mode)&&s.targetId===t.id&&Number.isFinite(s.until)&&s.until>now);
  });
@@ -471,6 +487,7 @@ return {chainSaveModel,compactLayout,chainSaveSettings,outsideHitSummary};
  const part8=(()=>{
 'use strict';
 // Independent v0.8 candidate; inspired by erebos_styx. No runtime integration.
+const {outsideTargetEligibility}=part1;
 function buildAttackPlan(input) {
   const modes=['war','chain','mug','overseas','retaliation','manual'];
   const {now,actor,mode,preferences,targets,war,limits}=input||{};
@@ -492,6 +509,8 @@ function buildAttackPlan(input) {
     const deny=reason=>rejected.push({id:positiveId(id)?id:null,reason});
     if(!positiveId(id)||id===actor.id||counts.get(id)!==1){deny('Invalid, self or duplicate target');continue;}
     if(t.relationship!=='opponent'||!fresh(t.relationshipAt,limits?.relationshipMs)){deny('Opponent relationship unconfirmed');continue;}
+    const outsideReason=outsideTargetEligibility({mode,target:t,now,limits});
+    if(outsideReason){deny(outsideReason);continue;}
     if(t.location!==actor.location||!fresh(t.statusAt,limits?.statusMs)||t.status!=='ready'){deny('Not confirmed available in current location');continue;}
     if(mode==='war'&&(t.warEligible!==true||t.warId!==war.id||!positiveId(war.id))){deny('Not in eligible war queue');continue;}
     if(mode==='retaliation'&&(!Number.isFinite(t.retaliationUntil)||t.retaliationUntil<=now)){deny('Retaliation opportunity expired or unconfirmed');continue;}
