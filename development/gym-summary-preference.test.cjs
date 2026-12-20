@@ -188,3 +188,51 @@ test('failed perk read is retried on bounded backoff rather than thirty minutes'
  await f.api.refreshPerks(f.now);await f.api.refreshPerks(f.now+1000);assert.equal(attempts,1);
  await f.api.refreshPerks(f.now+120001);assert.equal(attempts,2);
 });
+
+test('cached reduced gym data publishes before a slow shared catalogue finishes',async()=>{
+ const f=fixture();let releaseCatalog;
+ f.env.localStorage.setItem('factionstaxx-gym-catalog-v2',JSON.stringify({at:f.now,rows:[{id:1,name:'Gym',energy_cost:10}]}));
+ f.env.fsReadPublicReference=()=>new Promise(resolve=>{releaseCatalog=resolve;});
+ const pending=f.api.refresh(f.now);await f.gymStarted;f.release();await new Promise(setImmediate);
+ assert.equal(f.api.summary(Date.now()).availableTrains,10);
+ assert.equal(f.api.summary(Date.now()).stats[0].dots,null);
+ releaseCatalog({body:{gyms:[{id:1,name:'Gym',energy_cost:10,modifiers:{strength:5,speed:5,defense:5,dexterity:5}}]},observedAt:f.now});
+ await pending;assert.equal(f.api.summary(Date.now()).stats[0].dots,5);
+});
+test('reduced shared catalogue publishes before slow direct enrichment',async()=>{
+ const f=fixture();let releaseDirect,started;
+ const directStarted=new Promise(resolve=>{started=resolve;});
+ f.env.fsReadTornUrl=()=>new Promise(resolve=>{releaseDirect=resolve;started();});
+ const pending=f.api.refresh(f.now);await f.gymStarted;f.release();await directStarted;await Promise.resolve();
+ assert.equal(f.api.summary(Date.now()).availableTrains,10);
+ releaseDirect({gyms:[{id:1,name:'Gym',energy_cost:10,modifiers:{strength:7,speed:5,defense:5,dexterity:5}}]});
+ await pending;assert.equal(f.api.summary(Date.now()).stats[0].dots,7);
+});
+test('an explicit visible active gym label resolves a cached catalogue without requests or evidence writes',()=>{
+ const f=fixture();const node=(label,visible=true)=>({textContent:label,getAttribute:()=>null,getClientRects:()=>visible?[{}]:[],closest:()=>null});
+ let nodes=[node('Gym'),node('Active gym: Gym',false)];
+ f.env.document={querySelector:()=>({querySelectorAll:()=>nodes})};
+ f.env.localStorage.setItem('factionstaxx-gym-catalog-v2',JSON.stringify({at:f.now,rows:[{id:1,name:'Gym',energy_cost:10,strength:5},{id:2,name:'Other Gym',energy_cost:25}]}));
+ assert.equal(f.api.summary(f.now).availableTrains,null);
+ nodes=[node('Active gym: Gym')];assert.equal(f.api.summary(f.now).availableTrains,10);
+ nodes=[node('Current gym: Other Gym')];assert.equal(f.api.summary(f.now).availableTrains,4);
+ nodes=[node('Current gym: Other Gym'),node('Active gym: Gym')];assert.equal(f.api.summary(f.now).availableTrains,null);
+ assert.equal(f.env.sessionStorage.getItem('factionstaxx-active-gym-v1:123'),null);assert.deepEqual(f.calls,[]);
+});
+test('status gym polls are independent of unrelated in-flight status calls',async()=>{
+ const source=fs.readFileSync(path.resolve(__dirname,'../src/ui/shell/status-paint-poll.js'),'utf8'),calls=[];
+ const env={Date,barPolling:true,barHost:{hidden:false},document:{hidden:false},statusBarAllowed:()=>true,
+  fsRefreshGymReading:()=>calls.push('gym'),fsRefreshGymStats:()=>calls.push('stats'),fsRefreshGymPerks:()=>calls.push('perks')};
+ const poll=vm.runInNewContext(source+'\npollStatusBar',env);await poll();assert.deepEqual(calls,['gym','stats','perks']);
+ env.document.hidden=true;await poll();assert.equal(calls.length,3);
+});
+test('a changed active gym invalidates an old cached count before slow catalogue completes',async()=>{
+ const f=fixture();let releaseCatalog;
+ f.env.sessionStorage.setItem('factionstaxx-active-gym-v1:123',JSON.stringify({owner:123,id:2,at:f.now,cost:25,name:'Old Gym'}));
+ f.env.localStorage.setItem('factionstaxx-gym-catalog-v2',JSON.stringify({at:f.now,rows:[{id:2,name:'Old Gym',energy_cost:25}]}));
+ f.env.fsReadPublicReference=()=>new Promise(resolve=>{releaseCatalog=resolve;});
+ const pending=f.api.refresh(f.now);await f.gymStarted;f.release();await new Promise(setImmediate);
+ assert.equal(f.api.summary(Date.now()).availableTrains,null);
+ releaseCatalog({body:{gyms:[{id:1,name:'Gym',energy_cost:10,modifiers:{strength:5,speed:5,defense:5,dexterity:5}}]},observedAt:f.now});
+ await pending;assert.equal(f.api.summary(Date.now()).availableTrains,10);
+});

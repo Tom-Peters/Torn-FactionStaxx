@@ -177,3 +177,11 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-compact-sticky=true][data-stuck=true]:not([data-chain-warning=true]):not(:has(.fs-aa-bar:not([hidden]) .fs-aa-retal:not([hidden]))) :is(.sx-bar,.fs-command-strip){pointer-events:auto;background-color:#16151b}
 #factionstaxx-status-host[data-compact-sticky=true][data-stuck=true]:not([data-chain-warning=true]):not(:has(.fs-aa-bar:not([hidden]) .fs-aa-retal:not([hidden]))) .fs-command-strip{transform:translateY(var(--fs-sticky-command-shift,0px));border-radius:0 0 7px 7px;box-shadow:0 0 0 4px #16151b}
 `;
+
+fsUiTypography.textContent+=`
+/* Reserve the planner's normal metric and tile geometry during hydration. */
+[data-fs-module="training.gym-context"]>[data-fs-part=metric]{min-height:2.6em!important}
+[data-fs-module="training.gym-context"] [data-stat]{min-height:86px;box-sizing:border-box}
+[data-fs-module="training.gym-context"]>[data-fs-part=plan]{min-height:1.4em}
+[data-fs-module="training.gym-context"] [data-stat]>span{min-height:2.6em}
+`;

@@ -1,0 +1,21 @@
+# Training performance — v0.8 blocker
+
+Base: main v0.8.36, aae8e5c29b176711fe3947409026dd2b22b847f5.
+Candidate: v0.8.37. Client only; no CoreStaxx backend, competition scoring, data model, permissions or API budget changes.
+
+## Startup and dependency audit
+
+- The existing shell and contextual adapter require verified status-bar/personal permission, consent, foreground gym and an eligible faction phase. That admission boundary is intentionally retained; cold identity/permission renewal can still require network.
+- Previously the status poll returned before gym refresh when any status-bar request was pending. Gym refresh now runs independently, using its existing per-request coalescing, cache TTL and backoff.
+- Previously personal gym selection was awaited only after the shared public catalogue and optional direct catalogue enrichment completed. Both reads are now independent: a valid cached or reduced catalogue publishes the personal gym/cost immediately; subsequent complete ratings enrich that same observation. Changed gym IDs invalidate conflicting old readings immediately.
+- Native sidebar energy/happiness are already read from visible local Torn DOM. Explicit visible active/current gym labels can now match a unique gym in a fresh catalogue, without waiting for a request. This is presentation-only, never persisted as API or competition evidence. Unknown/ambiguous labels do not invent a gym. Actual Torn PDA DOM selector coverage still requires physical acceptance.
+- Repeated synchronous header/planner paints share a gym/energy sample within a paint; the public catalogue JSON is only reparsed when its stored bytes change. Existing native mutation observation coalesces relevant gym/energy changes into a frame, without extra polling or a second observer.
+- The planner keeps its normal stat tile and energy-plan geometry while hydrating, with explicit unknown labels rather than fabricated zeroes. It does not make gameplay actions.
+- Prediction equation, verified perk/stat cache boundaries, actual-vs-predicted calibration and scoring authority stay intact. Competition-home request cadence, shared collector and leaderboard code are unchanged.
+
+## Acceptance gates
+
+- Existing full regression and deterministic compact installer parity.
+- Targeted gym tests: slow CoreStaxx catalogue and slow direct enrichment, no extra request on visible label, unknown/ambiguous evidence, changed gym invalidation, account/permission isolation, bounded stats/perks reads and unchanged numerical reference predictions.
+- CI mobile fixture runs real generated adapter, gym module, native bars and canonical CSS at 320/360/390/768px under 4x CPU throttling. Measures from admitted activation to rendered cached/native count, refresh and energy-change display; each must be under 500ms, no provider requests, no overflow, bounded hydration geometry change. Synthetic fixture timing is **not** live PDA performance.
+- Hold merge/release until exact-head checks pass and owner confirms no active/critical chain. Known-good rollback: v0.8.36. Keep update URL unchanged. Physical PDA validation remains outstanding until owner tests.
