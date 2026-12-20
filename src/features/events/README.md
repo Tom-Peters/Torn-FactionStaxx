@@ -232,3 +232,19 @@ shell instead of destroying its input. All native observation remains suspended,
 and the selected file is read only after returning to the visible, still
 permitted Christmas Town page. Other hidden, navigation, scope and permission
 changes continue to dispose normally.
+
+### Map-only floating presentation (v0.8.45 candidate)
+The owner's PDA screenshots confirm imported images restore. The confirmed
+map surface now occupies the lower right beside actual visible CT dock
+buttons (not the width of their invisible wrapper); fit to available space
+or move above real overlapping controls on narrow viewports. Default
+compact width increases from 144 to 176 CSS pixels, with 144/176/208 sizing
+and migration of existing relative size preferences. Only the image and
+floating top-right minimise control are present in normal view; tap the
+image to expand, minimise to shrink/hide, and restore from the small icon.
+Map settings move to the existing CT tools panel header. Setup/preview,
+region/cache, coordinate readout, map source credit, layer toggles, zoom and
+waypoints all remain accessible there. Calibration uses an enlarged map,
+short live coordinate/point instruction and zoom controls only. Existing
+local images are preserved. No imagery redistribution, game requests,
+automated movement, extra observation or unverified alignment changes.

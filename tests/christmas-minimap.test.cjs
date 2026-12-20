@@ -65,3 +65,17 @@ test('native picker suspension is bounded and retains only a permission-scoped s
  const hooks=fs.readFileSync(path.join(__dirname,'../src/ui/shell/startup-event-hooks.js'),'utf8');
  assert.match(hooks,/fsCacheStorage.flush\(\);fsChristmasHideOverlay\(\);/);
 });
+
+test('floating map migrates relative sizes and separates settings from normal image-only presentation',()=>{
+ const code=source.slice(source.indexOf('const fsCtMiniReferences='),source.indexOf('function fsCtMiniCoordinate('));
+ const ctx=vm.createContext({});vm.runInContext(code,ctx);
+ assert.equal(ctx.fsCtMiniPrefs(null).size,176);
+ assert.equal(ctx.fsCtMiniPrefs({size:112}).size,144);
+ assert.equal(ctx.fsCtMiniPrefs({size:144}).size,176);
+ assert.equal(ctx.fsCtMiniPrefs({size:176}).size,208);
+ assert.equal(ctx.fsCtMiniPrefs({size:176,floatingLayout:true}).size,176);
+ assert.match(source,/referenceTools.hidden=!settings/);
+ assert.match(source,/collapse.style.cssText='position:absolute;right:4px;top:4px/);
+ assert.match(source,/fsCtMinimap\?\.hideForTools\(true\)/);
+ assert.match(source,/const occupied=\[\.\.\.row\?\.children/);
+});

@@ -426,6 +426,7 @@ module.exports=async function check(browser){
   await miniPage.addScriptTag({content:setup+model+'\n'+liveContext+'\n'+itemCatalog+'\n'+liveEvidence+'\n'+radar.replace('function renderChristmasVisibleRadar(', 'function unusedRenderChristmasVisibleRadar(')+'\n'+wordRuntime+'\n'+overlay+'\nsyncChristmasManualOverlay();'});
   await miniPage.evaluate(()=>{document.hasFocus=()=>true;syncChristmasManualOverlay();});
   const mini=miniPage.locator('#fs-ct-minimap');
+  const openSettings=async()=>{await miniPage.locator('#fs-christmas-manual-overlay [aria-controls="fs-ct-overlay-body"]').click();await miniPage.getByRole('button',{name:'Map settings',exact:true}).click();};
   await mini.waitFor({state:'visible',timeout:5000});
   assert.match(await mini.textContent(),/X 124.*Y -134/);
   assert.equal(referenceRequests,0,'No third-party image request before explicit tap');
@@ -444,6 +445,24 @@ module.exports=async function check(browser){
   await mini.getByRole('button',{name:'Try original map host'}).click();
   await mini.locator('img').waitFor({state:'visible'});
   await mini.getByRole('button',{name:'This is the map'}).click();
+  // Confirmed compact view is map-only, with a floating top-right minimise
+  // control. The full-width CT wrapper must not push it unnecessarily high.
+  assert.equal(await mini.locator('button:visible').count(),1);
+  assert.equal(await mini.getByLabel('Import map image').isVisible(),false);
+  const compact=await mini.boundingBox(),minimise=await mini.getByRole('button',{name:'Collapse or restore minimap'}).boundingBox();
+  assert(compact.width>=144&&compact.width<=208);
+  assert(minimise.x+minimise.width<=compact.x+compact.width&&minimise.y>=compact.y&&minimise.y<compact.y+10);
+  assert(700-compact.y-compact.height<=12,'Compact map docks at the bottom beside the real buttons');
+  await mini.getByRole('button',{name:'Expand or shrink map image'}).click();
+  assert((await mini.boundingBox()).width>compact.width);
+  assert.equal(await mini.locator('button:visible').count(),1);
+  await mini.getByRole('button',{name:'Collapse or restore minimap'}).click();
+  assert.equal(Math.round((await mini.boundingBox()).width),Math.round(compact.width));
+  await mini.getByRole('button',{name:'Collapse or restore minimap'}).click();
+  assert.equal(await mini.locator('img').isVisible(),false);
+  await mini.getByRole('button',{name:'Collapse or restore minimap'}).click();
+  assert(await mini.locator('img').isVisible());
+  await openSettings();
   assert(!(await mini.getByRole('button',{name:'Match live position (3 points)'}).isDisabled()));
   assert(await mini.getByText('2026 Candy Cane community walkthrough').isVisible());
   assert(await mini.getByRole('button',{name:'Set waypoint'}).isDisabled(),'No navigation before calibration');
@@ -458,6 +477,7 @@ module.exports=async function check(browser){
   await clickImage(.2,.3);
   assert.match(await mini.textContent(),/Reference aligned to your three checks/);
   assert(await mini.getByLabel('Estimated player position').isVisible());
+  await openSettings();
   await mini.getByRole('textbox',{name:'Waypoint coordinates'}).fill('125,-110');
   await mini.getByRole('button',{name:'Set waypoint'}).click();
   assert.match(await mini.textContent(),/5 tiles/);
@@ -488,7 +508,9 @@ module.exports=async function check(browser){
      await miniPage.evaluate(()=>{delete document.hidden;syncChristmasManualOverlay();});
     }
     await mini.getByRole('button',{name:'This is the map'}).click({timeout:10000});
-    await mini.getByText('Image saved on this device.',{exact:false}).waitFor({state:'visible',timeout:10000});
+    await miniPage.waitForFunction(()=>document.querySelector('#fs-ct-minimap').textContent.includes('Image saved on this device.'));
+    assert.equal(await mini.locator('button:visible').count(),1);
+    await openSettings();
    }catch(e){throw new Error('Import fixture: '+await mini.textContent(),{cause:e});}finally{fs.rmSync(dir,{recursive:true,force:true});}
   };
   await importImage(320,240);
@@ -513,7 +535,7 @@ module.exports=async function check(browser){
   await selectRegion('town');
   try{await mini.getByText('Saved image restored.',{exact:false}).waitFor({state:'visible',timeout:7000});}catch(e){throw new Error('Restore fixture: '+await mini.textContent(),{cause:e});}
   await miniPage.evaluate(()=>{access=false;syncChristmasManualOverlay();access=true;syncChristmasManualOverlay();});
-  await mini.getByRole('button',{name:'Expand or shrink Christmas map'}).click();
+  await openSettings();
   try{await mini.getByText('Saved image restored.',{exact:false}).waitFor({state:'visible',timeout:7000});}catch(e){throw new Error('Restore fixture: '+await mini.textContent(),{cause:e});}
   assert.equal(await mini.locator('img').evaluate(img=>img.naturalWidth),320);
   await selectRegion('caves');
