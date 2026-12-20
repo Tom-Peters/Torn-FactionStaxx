@@ -135,7 +135,7 @@ jobs:
       - run: node development/gym-performance-browser-check.cjs
 
   christmas-overlay-review:
-    if: ${{ (github.event_name == 'pull_request' && startsWith(github.head_ref, 'fix/christmas-live-overlay-')) }}
+    if: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'fix/christmas-live-overlay-') || startsWith(github.head_ref, 'feature/christmas-minimap-')) }}
     name: Christmas overlay browser review
     runs-on: ubuntu-24.04
     timeout-minutes: 8
