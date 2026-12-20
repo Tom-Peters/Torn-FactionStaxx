@@ -26,7 +26,42 @@ test('older source imagery is only linked, with explicit user action and local-f
  assert.match(source,/loadedReference=previewReference/);
  assert.match(source,/matchButton.disabled=!loadedReference/);
  assert.match(source,/mapImage.referrerPolicy='no-referrer'/);
- assert.match(source,/mapImage.src=fileUrl\|\|entry\[2\]/);
+ assert.match(source,/if\(localFile\)\{if\(fileUrl\)mapImage.src=fileUrl;else mapImage.onerror\(\);\}else mapImage.src=entry\[2\]/);
  assert.match(source,/URL.createObjectURL\(localFile\)/);
  assert.doesNotMatch(source.slice(source.indexOf('// BEGIN CHRISTMAS MINIMAP')),/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest)\s*\(/);
+});
+
+test('map cache is local, scope and region isolated and saves only confirmed local images',()=>{
+ assert.match(source,/indexedDB.open\('factionstaxx-christmas-reference-v1',1\)/);
+ assert.match(source,/key=scope\+':'\+id/);
+ assert.match(source,/if\(blob\)cacheWrite\(id,'put',blob\)/);
+ assert.match(source,/new Blob\(\[await blob.arrayBuffer\(\)\]/);
+ assert.match(source,/Promise.resolve\(cacheTasks.get\(id\)\)/);
+ assert.match(source,/fromCache\)loadedReference=id/);
+ assert.match(source,/Forget saved region image/);
+});
+
+test('local image format is detected from bytes, not its MIME label or filename',async()=>{
+ const code=source.slice(source.indexOf('async function fsCtMiniReadImage('),source.indexOf('function fsCtMiniImageCache('));
+ const ctx=vm.createContext({Blob,Uint8Array});vm.runInContext(code,ctx);
+ for(const [bytes,type] of [
+  [[255,216,255,0],'image/jpeg'],
+  [[137,80,78,71,13,10,26,10],'image/png'],
+  [[82,73,70,70,1,0,0,0,87,69,66,80],'image/webp']
+ ]){
+  const image=await ctx.fsCtMiniReadImage(new Blob([new Uint8Array(bytes)],{type:'application/octet-stream'}));
+  assert.equal(image.type,type);
+  assert.equal(image.size,bytes.length);
+ }
+ assert.equal(await ctx.fsCtMiniReadImage(new Blob(['not an image'],{type:'image/jpeg'})),null);
+ assert.equal(await ctx.fsCtMiniReadImage(new Blob([])),null);
+});
+
+test('native picker suspension is bounded and retains only a permission-scoped shell',()=>{
+ assert.match(source,/document.hidden&&fsCtMinimap\?\.pickerPending\(\)/);
+ assert.match(source,/fsChristmasSuspendOverlay\(\);return/);
+ assert.match(source,/pickerPending:\(\)=>scopeCurrent\(\)&&pickerUntil>performance.now\(\)/);
+ assert.match(source,/pickerUntil=performance.now\(\)\+120000/);
+ const hooks=fs.readFileSync(path.join(__dirname,'../src/ui/shell/startup-event-hooks.js'),'utf8');
+ assert.match(hooks,/fsCacheStorage.flush\(\);fsChristmasHideOverlay\(\);/);
 });
