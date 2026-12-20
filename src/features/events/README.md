@@ -195,3 +195,13 @@ transform for live sprites is not verified. Local size/collapse/layer settings
 persist; trial alignment remains session-only. Source images are subject
 to the external host/browser cache and no offline persistence is promised.
 Physical PDA trial still required; safeguard the known-good main rollback.
+
+### Region-blocked map host (v0.8.43 candidate)
+The owner PDA screenshot showed an image served by the host that was actually
+a regional restriction, rather than a map. Expansion no longer loads any
+external image. Import a valid local image or explicitly try the original
+host; even a successfully decoded image remains an unconfirmed preview.
+Only a deliberate confirmation enables alignment. Rejecting a preview removes
+it and clears alignment; changing region does likewise. No new map source or
+2026 validity is established, and native map identity remains required for
+waypoints. Coordinates and local settings remain independent of imagery.
