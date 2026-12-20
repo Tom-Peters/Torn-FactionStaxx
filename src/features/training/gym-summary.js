@@ -587,8 +587,8 @@ function fsSyncNativeGymToolbar(){
 function fsGymInstallLocalStyles(doc){
  const id='fs-gym-context-styles';
  if(doc.getElementById(id))return;
- const style=doc.createElement('style');style.id=id;
- style.textContent=`
+ const gymStyle=doc.createElement('style');gymStyle.id=id;
+ gymStyle.textContent=`
 [data-fs-module="training.gym-context"]{gap:4px!important;padding:8px!important}
 [data-fs-module="training.gym-context"]>[data-fs-part=metric]{padding:3px 6px!important;margin:0!important;min-height:0!important}
 [data-fs-module="training.gym-context"]>[data-fs-part=stats]{flex:0 0 100%;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
@@ -617,5 +617,5 @@ function fsGymInstallLocalStyles(doc){
 [data-fs-module="training.gym-context"]>[data-fs-part=plan]{min-height:1.4em}
 [data-fs-module="training.gym-context"] [data-stat]>span{min-height:2.6em}
 `;
- doc.head.append(style);
+ doc.head.append(gymStyle);
 }
