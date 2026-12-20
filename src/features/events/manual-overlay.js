@@ -89,15 +89,15 @@ function syncChristmasManualOverlay(){
  dock();
  function close(){
   fsChristmasRadarClear?.();fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;
-  body.hidden=true;body.style.display='none';body.replaceChildren();toggle.setAttribute('aria-expanded','false');fsChristmasHeaderToggle?.setAttribute('aria-expanded','false');host.style.top='auto';host.style.bottom='max(8px,env(safe-area-inset-bottom))';fsChristmasPaintOverlayStatus();toggle.focus({preventScroll:true});fsCtAutoRadar?.refresh();
+  body.hidden=true;body.style.display='none';body.replaceChildren();fsCtMinimap?.hideForTools(false);toggle.setAttribute('aria-expanded','false');fsChristmasHeaderToggle?.setAttribute('aria-expanded','false');host.style.top='auto';host.style.bottom='max(8px,env(safe-area-inset-bottom))';fsChristmasPaintOverlayStatus();toggle.focus({preventScroll:true});fsCtAutoRadar?.refresh();
  }
- const dockRow=make('div',null,host);dockRow.style.cssText='display:flex;gap:4px;max-width:100%;pointer-events:auto!important;touch-action:manipulation;flex-wrap:wrap';
+ const dockRow=make('div',null,host);dockRow.dataset.ctDockRow='1';dockRow.style.cssText='display:flex;gap:4px;max-width:100%;pointer-events:auto!important;touch-action:manipulation;flex-wrap:wrap';
  function openTools(e,requested){
   if(!fsChristmasOverlayChromeAllowed()){closeChristmasManualOverlay();return;}
   e?.stopPropagation?.();
   if(!body.hidden){close();return;}
   const initial=body.hidden?fsChristmasReadGameContext(e?.isTrusted===true):null;
-  body.hidden=false;body.style.display='flex';toggle.setAttribute('aria-expanded','true');fsChristmasHeaderToggle?.setAttribute('aria-expanded','true');
+  body.hidden=false;body.style.display='flex';fsCtMinimap?.hideForTools(true);toggle.setAttribute('aria-expanded','true');fsChristmasHeaderToggle?.setAttribute('aria-expanded','true');
   if(requested==='top'){const header=document.getElementById('factionstaxx-status-host'),bottom=header?.getBoundingClientRect().bottom;if(Number.isFinite(bottom)&&bottom>0&&bottom<innerHeight-120){host.style.top=Math.ceil(bottom+4)+'px';host.style.bottom='auto';}}
   body.replaceChildren();
   const heading=make('div',null,body,'sx-row');heading.style.cssText='display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;flex:none';
@@ -115,6 +115,7 @@ function syncChristmasManualOverlay(){
    body.style.maxHeight=CSS.supports('max-height',dynamic)?dynamic:fallback;
    size.textContent=expanded?'Compact':'Expand';size.setAttribute('aria-pressed',String(expanded));
   });size.style.cssText='min-height:44px;padding:4px 8px';size.setAttribute('aria-pressed','false');
+  fsTouchButton('Map settings',heading,e=>{if(!e.isTrusted||!fsChristmasOverlayChromeAllowed())return;close();fsCtMinimap?.openSettings(e);});
   // Keep navigation visible while scrolling a single selected tool. Do not scroll the Torn page.
   const nav=make('div',null,body);nav.setAttribute('role','group');nav.setAttribute('aria-label','Christmas overlay sections');nav.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:none';
   const content=make('div',null,body);content.id='fs-ct-overlay-content';content.style.cssText='overflow:auto;overscroll-behavior:contain;flex:1 1 auto;min-height:0;min-width:0;scroll-padding-block:6px';
@@ -219,7 +220,7 @@ function fsCtMiniProject(fit,point){
 const fsCtMiniQuest2026=Object.freeze([['Do: tin',106,-129],['Re: coal',119,-125],['Mi: crystal',127,-124],['Far: gold',100,-142],['Sol: silver',106,-141],['La: platinum',139,-141],['Ti: iron',131,-134],['Fortune teller',157,27],['Prison entrance',180,155],['Prison sign',182,172],['Penguin compound approach',40,287]]);
 const fsCtMiniLayers=Object.freeze([['loot','Loot'],['npc','NPC / Santa'],['games','Games'],['globe','Snowglobe'],['waypoint','Waypoint']]);
 function fsCtMiniPrefs(raw){
- return {collapsed:raw?.collapsed===true,size:[112,144,176].includes(raw?.size)?raw.size:144,reference:fsCtMiniReferences.some(row=>row[0]===raw?.reference)?raw.reference:'town',
+ return {collapsed:raw?.collapsed===true,floatingLayout:true,size:raw?.floatingLayout===true&&[144,176,208].includes(raw?.size)?raw.size:raw?.size===112?144:raw?.size===176?208:176,reference:fsCtMiniReferences.some(row=>row[0]===raw?.reference)?raw.reference:'town',
   layers:Object.fromEntries(fsCtMiniLayers.map(([id])=>[id,raw?.layers?.[id]!==false]))};
 }
 function fsCtMiniCoordinate(town){
@@ -296,7 +297,7 @@ function fsCtMiniImageCache(scope,id,action,blob){
 function fsCtMountMinimap(host,scope){
  const key='factionstaxx-christmas-minimap-v1:'+scope;
  const member=verified?.id;let prefs=fsCtMiniPrefs(fsSeasonalReadJson(key,null));
- let disposed=false,expanded=false,observer=null,town=null,frame=0,position=null,identity=null,waypoint=null,axis='up',pointer=null,lease=0;
+ let disposed=false,expanded=false,settingsOpen=false,toolsOpen=false,observer=null,town=null,frame=0,position=null,identity=null,waypoint=null,axis='up',pointer=null,lease=0;
  let selectedReference=prefs.reference,loadedReference='',previewReference='',fileUrl='',previewFile=null,imageEpoch=0,pickerUntil=0,deferredImport=false,anchors=[],fit=null,calibrating=false,zoom=1,manualMatch=false,pinSignature='';
  const scopeCurrent=()=>!disposed&&host.isConnected&&location.pathname==='/christmas_town.php'&&allowedFeature('seasonal')&&!warWorkspaceActive()&&panel.hidden===true&&String(verified?.id)+':'+fsSeasonalContext().event.year===scope;
  const current=()=>scopeCurrent()&&!document.hidden;
@@ -313,18 +314,23 @@ function fsCtMountMinimap(host,scope){
  }
  const mini=make('section',null,root);mini.id='fs-ct-minimap';mini.hidden=true;
  mini.setAttribute('aria-label','Christmas Town minimap');
- mini.style.cssText='position:fixed;right:max(8px,env(safe-area-inset-right));bottom:max(48px,calc(env(safe-area-inset-bottom) + 44px));z-index:4;background:var(--sx-card,#19191f);color:inherit;border:1px solid #477e70;border-radius:10px;padding:5px;box-sizing:border-box;pointer-events:auto;max-width:calc(100vw - 16px);box-shadow:0 3px 12px #0008;overflow:auto;max-height:70vh';
- const heading=make('div',null,mini);heading.style.cssText='display:flex;align-items:center;gap:4px';
- const title=make('strong','Map',heading);title.style.flex='1';
- const collapse=button('\u2212',heading,e=>{if(!e.isTrusted||!current())return;prefs.collapsed=!prefs.collapsed;expanded=false;save();layout();queue();});
+ mini.style.cssText='position:fixed;right:max(6px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));z-index:4;background:var(--sx-card,#19191f);color:inherit;border:1px solid #477e70;border-radius:10px;box-sizing:border-box;pointer-events:auto;max-width:calc(100vw - 12px);box-shadow:0 3px 12px #0008;overflow:hidden;max-height:70vh';
+ const heading=make('div',null,mini);heading.style.cssText='display:none;align-items:center;gap:4px;padding-right:42px;min-height:32px';
+ const title=make('strong','Map settings',heading);title.style.flex='1';
+ const collapse=button('\u2212',mini,e=>{if(!e.isTrusted||!current())return;lease=performance.now()+1200;
+  if(settingsOpen){settingsOpen=false;expanded=false;prefs.collapsed=false;}
+  else if(calibrating){expanded=!expanded;}
+  else if(expanded){expanded=false;}else prefs.collapsed=!prefs.collapsed;
+  save();layout();queue();
+ });
  collapse.setAttribute('aria-label','Collapse or restore minimap');
- const launch=button('',mini,e=>{if(!e.isTrusted||!current())return;lease=performance.now()+1200;expanded=!expanded;prefs.collapsed=false;layout();refresh();});
- launch.style.cssText='width:100%;padding:0;overflow:hidden;display:block;touch-action:manipulation';
+ collapse.style.cssText='position:absolute;right:4px;top:4px;z-index:3;min-width:36px;min-height:36px;width:36px;height:36px;padding:0;border-radius:9px;background:#19191fdf;color:white;font-size:19px;line-height:1;touch-action:manipulation;box-shadow:0 1px 4px #0007';
+ const launch=button('Set up map',mini,e=>openSettings(e));
+ launch.style.cssText='width:100%;min-height:44px;padding:6px 40px 6px 6px;touch-action:manipulation';
  launch.setAttribute('aria-label','Expand or shrink Christmas map');
- launch.textContent='Open map';
  const viewport=make('div',null,mini);viewport.style.cssText='position:relative;overflow:auto;max-height:44vh;touch-action:pan-x pan-y;background:#182923';
  const imagePlane=make('div',null,viewport);imagePlane.style.cssText='position:relative;width:100%;line-height:0';
- const mapImage=make('img',null,imagePlane);mapImage.alt='Christmas Town reference map';mapImage.referrerPolicy='no-referrer';mapImage.draggable=false;mapImage.style.cssText='display:block;width:100%;height:auto;max-width:none';
+ const mapImage=make('img',null,imagePlane);mapImage.alt='Christmas Town reference map';mapImage.referrerPolicy='no-referrer';mapImage.draggable=false;mapImage.tabIndex=0;mapImage.setAttribute('role','button');mapImage.setAttribute('aria-label','Expand or shrink map image');mapImage.style.cssText='display:block;width:100%;height:auto;max-width:none';
  const marker=make('span',null,imagePlane);marker.hidden=true;marker.style.cssText='position:absolute;width:12px;height:12px;border-radius:100%;border:2px solid white;background:#38bdf8;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 6px #000;z-index:1';
  marker.setAttribute('aria-label','Estimated player position');
  const mapPins=make('div',null,imagePlane);mapPins.style.cssText='position:absolute;inset:0;pointer-events:none';
@@ -333,6 +339,10 @@ function fsCtMountMinimap(host,scope){
  const coords=make('div','Waiting for coordinates',mini);coords.style.cssText='text-align:center;font-size:11px;font-variant-numeric:tabular-nums';
  mini.insertBefore(coords,viewport);
  const referenceTools=make('div',null,mini);mini.insertBefore(referenceTools,viewport);referenceTools.style.cssText='display:grid;gap:5px;font-size:12px;padding-top:4px';
+ const calibrationBar=make('div',null,mini);calibrationBar.style.cssText='display:none;gap:3px;padding:4px;font-size:11px';
+ const calibrationText=make('div','',calibrationBar);
+ const calibrationZoom=make('div',null,calibrationBar);calibrationZoom.style.cssText='display:flex;gap:3px;align-items:center';
+ for(const n of [1,2,4,8])button(n+'x',calibrationZoom,e=>{if(e.isTrusted&&current()){zoom=n;layout();}});
  const detail=make('div',null,mini);detail.style.cssText='display:grid;gap:5px;font-size:12px;padding-top:4px';
  const status=make('div','',referenceTools,'sx-caption');
  const mapSource=make('a','Map by Calligraphy (2023 forum source)',referenceTools);mapSource.href='https://www.torn.com/forums.php?a=0&b=0&f=61&p=threads&t=16373930';mapSource.target='_blank';mapSource.rel='noopener noreferrer';
@@ -365,7 +375,7 @@ function fsCtMountMinimap(host,scope){
  button('Try original map host',referenceTools,e=>{if(!e.isTrusted||!current())return;loadReference(source.value);});
  const verifyRow=make('div',null,referenceTools);verifyRow.style.cssText='display:none;gap:4px;flex-wrap:wrap';
  button('This is the map',verifyRow,e=>{if(!e.isTrusted||!current()||!previewReference||!mapImage.complete||!mapImage.naturalWidth)return;
-  loadedReference=previewReference;previewReference='';mapMsg.textContent='Map confirmed by you. Match live positions before showing your marker.';layout();queue();
+  loadedReference=previewReference;previewReference='';settingsOpen=false;expanded=false;mapMsg.textContent='Map confirmed by you. Match live positions before showing your marker.';layout();queue();
   const blob=previewFile,id=loadedReference,epoch=imageEpoch;previewFile=null;
   if(blob)cacheWrite(id,'put',blob).then(r=>{if(current()&&imageEpoch===epoch&&loadedReference===id&&!calibrating&&!fit)mapMsg.textContent=r.ok?'Image saved on this device. Match live positions before showing your marker.':'Image confirmed for this session; device cache unavailable.';});
  });
@@ -377,14 +387,17 @@ function fsCtMountMinimap(host,scope){
  const zoomRow=make('div',null,detail);zoomRow.style.cssText='display:flex;gap:4px;flex-wrap:wrap';make('span','Map zoom',zoomRow);
  for(const n of [1,2,4,8])button(n+'x',zoomRow,e=>{if(e.isTrusted&&current()){zoom=n;layout();}});
  const matchButton=button('Match live position (3 points)',detail,e=>{if(!e.isTrusted||!current()||!loadedReference||!mapImage.complete||!mapImage.naturalWidth||!position)return;
-  anchors=[];fit=null;manualMatch=true;calibrating=true;mapMsg.textContent='Point 1: tap your current position on the reference map.';marker.hidden=true;});
+  anchors=[];fit=null;manualMatch=true;calibrating=true;settingsOpen=false;expanded=true;mapMsg.textContent='Point 1: tap your current position on the reference map.';marker.hidden=true;layout();});
  button('Reset alignment',detail,e=>{if(!e.isTrusted||!current())return;clearCalibration();mapMsg.textContent='Alignment reset. Match three live positions when ready.';});
+ function toggleImage(e){if(!e.isTrusted||!current()||settingsOpen||calibrating||!loadedReference)return;lease=performance.now()+1200;expanded=!expanded;layout();refresh();}
+ mapImage.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&!calibrating){e.preventDefault();toggleImage(e);}});
  mapImage.addEventListener('click',e=>{
-  if(!e.isTrusted||!current()||!expanded||!calibrating||!position||!focused())return;
-  const live=fsCtMiniCoordinate(town)?.point;if(!live||live.x!==position.x||live.y!==position.y){mapMsg.textContent='Position changed. Try again after stopping.';return;}
+  if(!calibrating){toggleImage(e);return;}
+  if(!e.isTrusted||!current()||!expanded||!position||!focused())return;
+  const live=fsCtMiniCoordinate(town)?.point;if(!live||live.x!==position.x||live.y!==position.y){mapMsg.textContent='Position changed. Try again after stopping.';layout();return;}
   const r=mapImage.getBoundingClientRect();if(!r.width||!r.height)return;
   const p={x:position.x,y:position.y,u:(e.clientX-r.left)/r.width,v:(e.clientY-r.top)/r.height};
-  if(anchors.some(a=>a.x===p.x&&a.y===p.y)){mapMsg.textContent='Move to a new landmark before adding another point.';return;}
+  if(anchors.some(a=>a.x===p.x&&a.y===p.y)){mapMsg.textContent='Move to a new landmark before adding another point.';layout();return;}
   anchors.push(p);
   if(anchors.length===1){mapMsg.textContent='Point 2: walk to a recognizable landmark at least five tiles away on BOTH axes, then tap its map position.';}
   else if(anchors.length===2){mapMsg.textContent='Point 3: walk to a different landmark, not in a straight line with the first two, then tap it.';}
@@ -422,7 +435,7 @@ function fsCtMountMinimap(host,scope){
  }
  const size=make('div',null,detail);size.style.cssText='display:flex;gap:4px;align-items:center';
  make('span','Minimap size',size);
- for(const n of [112,144,176]){const b=button(String(n),size,e=>{if(e.isTrusted&&current()){prefs.size=n;save();layout();}});b.setAttribute('aria-label','Minimap size '+n);}
+ for(const n of [144,176,208]){const b=button(String(n),size,e=>{if(e.isTrusted&&current()){prefs.size=n;save();layout();}});b.setAttribute('aria-label','Minimap size '+n);}
  const layers=make('div',null,detail);layers.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
  for(const [id,label] of fsCtMiniLayers.filter(([id])=>!['loot','npc'].includes(id))){const l=make('label',null,layers),input=make('input',null,l);input.type='checkbox';input.checked=prefs.layers[id];make('span',label,l);input.onchange=e=>{if(e.isTrusted&&current()){prefs.layers[id]=input.checked;save();refresh();}};}
  make('div','Loot and NPC arrows remain in the live CT radar. Their positions are not projected onto this older image yet.',detail,'sx-caption');
@@ -439,13 +452,36 @@ function fsCtMountMinimap(host,scope){
  button('Set waypoint',waypointTools,e=>{if(!e.isTrusted||!focused()||!identity||!fit||fit.sx<=0||!axis||!position)return;const p=fsCtCoordinate(input.value);if(p){waypoint={...p,map:identity.id};refresh();}});
  button('Clear',waypointTools,e=>{if(e.isTrusted&&current()){waypoint=null;refresh();}});
  const arrow=make('div','',mini);arrow.style.cssText='text-align:center;color:#c084fc;font-weight:700;font-size:12px';
+ function openSettings(e){
+  if(!e?.isTrusted||!current()||!fsChristmasNativeMapContext().map)return;lease=performance.now()+1200;
+  settingsOpen=true;expanded=true;prefs.collapsed=false;save();layout();refresh();
+ }
  function layout(){
-  mini.style.width=prefs.collapsed?'auto':expanded?'min(360px,calc(100vw - 16px))':`min(${prefs.size}px,calc(100vw - 16px))`;
-  launch.hidden=prefs.collapsed;launch.style.display=prefs.collapsed?'none':'block';coords.hidden=prefs.collapsed;detail.hidden=!expanded||prefs.collapsed;detail.style.display=detail.hidden?'none':'grid';
-  collapse.textContent=prefs.collapsed?'+':'\u2212';launch.textContent=expanded?'Shrink map':'Open map';launch.setAttribute('aria-expanded',String(expanded));arrow.hidden=prefs.collapsed;
-  referenceTools.hidden=!expanded||prefs.collapsed;referenceTools.style.display=referenceTools.hidden?'none':'grid';
-  verifyRow.style.display=previewReference?'flex':'none';matchButton.disabled=!loadedReference;
-  viewport.hidden=prefs.collapsed||(!expanded&&!loadedReference);viewport.style.display=viewport.hidden?'none':'block';imagePlane.style.width=(expanded?zoom*100:fit?300:100)+'%';viewport.style.maxHeight=expanded?'38vh':'120px';
+  const settings=settingsOpen&&!prefs.collapsed,wide=expanded||settings;
+  const base=8,margin=6,maxWidth=Math.max(36,innerWidth-margin*2);
+  let width=prefs.collapsed?44:Math.min(wide?360:prefs.size,maxWidth),bottom=base;
+  // The dock wrapper spans the whole mobile width even when its visible
+  // buttons only occupy the left side. Measure actual controls, not wrapper.
+  const row=host.querySelector('[data-ct-dock-row]'),body=host.querySelector('#fs-ct-overlay-body');
+  const occupied=[...row?.children||[],...body&&!body.hidden?[body]:[]].map(el=>el.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0&&r.bottom>innerHeight-110&&r.top<innerHeight);
+  if(!wide&&!prefs.collapsed&&occupied.length){
+   const rightmost=Math.max(...occupied.map(r=>r.right)),available=innerWidth-margin-rightmost-5;
+   if(available>=144)width=Math.min(width,available);
+  }
+  for(const r of occupied)if(r.right>innerWidth-margin-width&&r.left<innerWidth-margin)bottom=Math.max(bottom,innerHeight-r.top+4);
+  mini.style.width=width+'px';mini.style.bottom='max('+Math.ceil(bottom)+'px,env(safe-area-inset-bottom))';
+  mini.style.padding=settings?'5px':'0';mini.style.minHeight=prefs.collapsed?'44px':'0';mini.style.overflow=settings?'auto':'hidden';
+  mini.style.maxHeight=settings?'70vh':'65vh';heading.style.display=settings?'flex':'none';
+  launch.hidden=prefs.collapsed||settings||!!loadedReference;launch.style.display=launch.hidden?'none':'block';
+  coords.hidden=!settings&&!calibrating;coords.style.display=coords.hidden?'none':'block';
+  detail.hidden=!settings;detail.style.display=settings?'grid':'none';referenceTools.hidden=!settings;referenceTools.style.display=settings?'grid':'none';
+  collapse.textContent=prefs.collapsed?'+':'\u2212';collapse.title=settings?'Close map settings':expanded?'Shrink map':prefs.collapsed?'Restore minimap':'Minimise map';
+  launch.setAttribute('aria-expanded',String(settings));arrow.hidden=!settings;
+  verifyRow.style.display=settings&&previewReference?'flex':'none';matchButton.disabled=!loadedReference;
+  viewport.hidden=prefs.collapsed||(!settings&&!loadedReference);viewport.style.display=viewport.hidden?'none':'block';imagePlane.style.width=(wide?zoom*100:fit?300:100)+'%';
+  viewport.style.maxHeight=settings?'38vh':expanded?'57vh':'min(210px,36vh)';
+  mapImage.style.cursor=settings?'default':'pointer';
+  calibrationBar.style.display=calibrating&&!settings&&!prefs.collapsed?'grid':'none';calibrationText.textContent=calibrating?mapMsg.textContent:'';
  }
  function clearPointer(){pointer?.remove();pointer=null;arrow.textContent='';}
  function resetMap(){position=null;identity=null;axis='up';clearCalibration();clearPointer();}
@@ -453,6 +489,7 @@ function fsCtMountMinimap(host,scope){
  function queue(){if(!frame&&focused())frame=requestAnimationFrame(()=>{frame=0;refresh();});}
  function refresh(){
   if(!focused()){suspend();return;}
+  if(toolsOpen){mini.hidden=true;clearPointer();return;}
   const native=fsChristmasNativeMapContext();
   if(!native.map){suspend();return;}
   if(town!==native.town||!observer){if(town!==native.town)resetMap();observer?.disconnect();town=native.town;observer=new MutationObserver(changes=>{if(changes.some(change=>!change.target.parentElement?.closest('.users-layer')||change.target.parentElement?.closest('#ctUser'+member)))queue();});observer.observe(town,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['style','class','data-map-name','data-map-id']});}
@@ -461,15 +498,12 @@ function fsCtMountMinimap(host,scope){
   if(next?.id!==identity?.id){clearCalibration();clearPointer();}
   if(position&&(Math.abs(position.x-live.point.x)>25||Math.abs(position.y-live.point.y)>25))clearCalibration();
   identity=next;position=live.point;
-  // Dock clear of the existing bottom tools on narrow phones.
-  const other=host.getBoundingClientRect(),w=expanded?Math.min(360,innerWidth-16):prefs.size;
-  mini.style.bottom=Math.max(48,other.bottom>innerHeight-100&&other.right>innerWidth-w-8?innerHeight-other.top+6:48)+'px';
   mini.hidden=false;layout();
-  title.textContent=expanded?(identity?.name||'Map identity unconfirmed'):'Map';
+  title.textContent='Map settings';
   coords.textContent='X '+position.x+' \u00b7 Y '+position.y;
   status.textContent=(loadedReference?'Reference image confirmed by you. ':'No confirmed map image. ')+(fit?'Personally matched, not verified for 2026. ':'Not aligned yet. ')+(identity?'Current map: '+identity.name:'Native map identity unavailable; route arrows disabled.');
   guides.hidden=!prefs.layers.globe;gameInfo.hidden=!prefs.layers.games;waypointTools.hidden=!prefs.layers.waypoint;
-  if(expanded&&prefs.layers.games&&identity&&fit&&fit.sx>0&&axis){
+  if(settingsOpen&&prefs.layers.games&&identity&&fit&&fit.sx>0&&axis){
    const now=Date.now(),year=fsSeasonalContext().event.year;
    const cat=fsCtCatalogue(fsSeasonalReadJson('factionstaxx-christmas-coordinate-catalogue-v1:'+scope,null),year,now,true);
    const pins=(cat?.locations||[]).filter(row=>row.category==='game'&&row.map.toLowerCase()===identity.name.toLowerCase()&&row.axis===axis&&fsCtCatalogueReviewStatus(row,now)==='checked');
@@ -509,6 +543,6 @@ function fsCtMountMinimap(host,scope){
  layout();restoreReference(selectedReference);return {pickerPending:()=>scopeCurrent()&&pickerUntil>performance.now(),tick:()=>{
   if(current()&&deferredImport){if(pickerUntil>performance.now())importSelected();else{deferredImport=false;pickerUntil=0;}}
   if(focused())queue();else suspend();
- },suspend,dispose(){disposed=true;suspend();if(fileUrl)URL.revokeObjectURL(fileUrl);mapImage.removeAttribute('src');mini.remove();document.removeEventListener('pointerup',interact,true);window.removeEventListener('resize',queue);document.removeEventListener('visibilitychange',suspend);window.removeEventListener('blur',suspend);}};
+ },openSettings,hideForTools(on){toolsOpen=on===true;if(toolsOpen){mini.hidden=true;clearPointer();}else queue();},suspend,dispose(){disposed=true;suspend();if(fileUrl)URL.revokeObjectURL(fileUrl);mapImage.removeAttribute('src');mini.remove();document.removeEventListener('pointerup',interact,true);window.removeEventListener('resize',queue);document.removeEventListener('visibilitychange',suspend);window.removeEventListener('blur',suspend);}};
 }
 // END CHRISTMAS MINIMAP

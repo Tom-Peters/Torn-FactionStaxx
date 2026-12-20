@@ -137,7 +137,7 @@ test('shared pressed state only updates aria-pressed, without changing click, di
 });
 test('production action helpers are wired without new implicit handlers',()=>{
  assert.equal((src.match(/\bfsActionButton\(/g)||[]).length,6);
- assert.equal((src.match(/\bfsTouchButton\(/g)||[]).length,44);
+ assert.equal((src.match(/\bfsTouchButton\(/g)||[]).length,45);
  assert.equal((src.match(/\bfsSetPressed\(/g)||[]).length,51);
 });
 test('shared typed inputs preserve DOM identity, class and caller-owned constraints',()=>{
