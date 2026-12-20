@@ -7259,7 +7259,7 @@ function fsGymInstallLocalStyles(doc){
 // Two animation frames let the browser paint before continuing initialization.
 if(location.pathname==='/gym.php'&&!document.hidden&&barEnabled()&&statusBarAnchor()&&document.querySelector('#gymroot')){
  fsGymShellReady=false;
- fsDsInstallWorkspaceStyles(document);fsGymInstallLocalStyles(document);
+ fsDsInstall();fsDsInstallWorkspaceStyles(document);fsGymInstallLocalStyles(document);
  fsSyncNativeGymToolbar();
  await new Promise(resolve=>{let done=false;const finish=()=>{if(!done){done=true;resolve();}};setTimeout(finish,125);requestAnimationFrame(()=>requestAnimationFrame(finish));});
 }
@@ -7917,7 +7917,8 @@ function fsDsDisclosure(parent,label){
  make('summary',label,details);return details;
 }
 function fsDsInstall(){
- const skin=make('style',null,document.head);skin.id='fs-design-system';
+ const existing=document.getElementById('fs-design-system');if(existing)return existing;
+ const skin=document.createElement('style');skin.id='fs-design-system';document.head.append(skin);
  skin.textContent=`
 #factionstaxx-root .sx-panel,
 [data-fs-module="training.gym-context"] {

@@ -43,7 +43,8 @@ const design=src.match(/function fsDsInstall\(\)\{[\s\S]*?skin\.textContent=\x60
     assert(elapsed<500,'Cold full startup '+elapsed);
     await page.locator('#factionstaxx-root').waitFor({state:'attached'});
     assert.equal(await planner.count(),1);
-    assert(await planner.evaluate(el=>Math.abs(el.getBoundingClientRect().height-window.fsFixtureHeight)<=4),'Early-to-shell geometry shift');
+    const geometry=await planner.evaluate(el=>({early:window.fsFixtureHeight,settled:el.getBoundingClientRect().height}));
+    assert(Math.abs(geometry.early-geometry.settled)<=4,'Early-to-shell geometry shift '+JSON.stringify(geometry));
     assert.match(await planner.locator('[data-fs-part=heading]').textContent(),/Local estimates/);
     assert.match(await planner.textContent(),/1 available train/);
     assert.match(await planner.locator('[data-stat=defense] strong').textContent(),/Not trainable/);
