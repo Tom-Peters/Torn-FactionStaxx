@@ -38,7 +38,7 @@ function auditSourceOwnership(source,registry=regions){
   "const fsVersion='"+metadata[1]+"';",
   'if(window.top!==window.self)return;',
   'const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);',
-  'function boot(){',
+  'async function boot(){',
   "if(!document.body||!document.head||document.getElementById('factionstaxx-root'))return;",
   "const worker='https://corestaxx.tom-peters.workers.dev',faction=57819;",
   'const showAbsenceApprovals=false;',

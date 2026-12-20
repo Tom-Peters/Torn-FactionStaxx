@@ -1,5 +1,6 @@
 // Private presentation-only preference binding. Until an approved pilot
 // attaches a verified reader, preserve the existing status summary behavior.
+let fsGymShellReady=true;
 let fsGymSummaryBinding=null,fsGymSummaryPreferenceEpoch=0,fsGymSummaryLastEnabled=true;
 function fsBindGymSummaryPreference(readPreference){
  if(typeof readPreference!=='function')throw Error('Gym summary preference reader required');
@@ -257,6 +258,40 @@ function fsGymNativeReading(doc,catalog,now){
  }
  return matches.size===1?matches.values().next().value:null;
 }
+// Display-only own stats from the currently visible native gym, never storage,
+// server responses, activity evidence or account identification.
+function fsGymNativeStats(doc){
+ const root=doc?.querySelector?.('#gymroot'),values={},conflicts=new Set();
+ if(!root?.querySelectorAll)return values;
+ for(const node of root.querySelectorAll('h1,h2,h3,h4,strong,b,span,div,[aria-label]')){
+  if(!node.getClientRects?.().length||node.closest?.('[data-fs-module],#factionstaxx-root,#factionstaxx-status-host'))continue;
+  const text=String(node.innerText??node.textContent??'').trim().replace(/\s+/g,' ');
+  if(text.length>60)continue;
+  const m=text.match(/^(strength|defen[cs]e|speed|dexterity)\s*:?\s*(\d{1,3}(?:,\d{3})+|\d+)$/i);
+  if(!m)continue;
+  const stat=m[1].toLowerCase().replace('defence','defense'),n=Number(m[2].replace(/,/g,''));
+  if(!Number.isSafeInteger(n)||n<0)continue;
+  if(Object.hasOwn(values,stat)&&values[stat]!==n)conflicts.add(stat);
+  else values[stat]=n;
+ }
+ for(const stat of conflicts)delete values[stat];
+ return values;
+}
+function fsReadLocalGymSummary(now=Date.now()){
+ // No identity, session, private cache, API or shared evidence is consulted.
+ if(location.pathname!=='/gym.php'||document.hidden)return null;
+ const gym=fsGymNativeReading(document,null,now),energy=gym?.nativeEnergy??fsReadNativeEnergy(document)?.current,
+  count=fsAvailableGymTrains(energy,gym?.cost),trainEnergy=count===null?null:count*gym.cost,
+  happy=fsReadNativeGymHappy(document)?.current??null,values=fsGymNativeStats(document),dots=fsGymDots(gym?.dots);
+ const stats=['strength','defense','speed','dexterity'].map(stat=>{
+  const current=values[stat]??null,predictedGain=fsGymPredict(current,happy,dots[stat],gym?.cost,count,stat),
+   single=fsGymPredict(current,happy,dots[stat],gym?.cost,1,stat,1,.5,true);
+  return {stat,current,dots:dots[stat]??null,predictedGain,predictedRate:single===null?null:single/gym.cost};
+ });
+ return Object.freeze({localOnly:true,gymName:gym?.name??null,gymReference:gym?.reference===true,
+  energyCost:gym?.cost??null,availableTrains:count,trainEnergy,unusedEnergy:trainEnergy===null?null:energy-trainEnergy,
+  stats,happy,perksVerified:false});
+}
 function fsGymCachedCatalog(now){
  let cat=null;try{cat=fsGymCacheRead(fsGymCatalogKey,localStorage)}catch{}
  return cat&&Number.isFinite(cat.at)&&cat.at<=now&&now-cat.at<86400000&&Array.isArray(cat.rows)?cat:null;
@@ -362,9 +397,10 @@ function fsReadSharedGymSummary(now=Date.now()){
  const gym=fsGymReadingFor(identity.id,now);
  const energy=fsGymDisplayEnergy(now),count=fsAvailableGymTrains(energy,gym?.cost),trainEnergy=count===null?null:count*gym.cost;
  const dots=fsGymDots(gym?.dots),rates=fsGymRecentRates(identity.id,now),sample=fsGymStatsFor(identity.id,now),goal=fsGymReadGoal(identity.id);
+ const nativeStats=typeof document!=='undefined'&&typeof location!=='undefined'&&location.pathname==='/gym.php'?fsGymNativeStats(document):{};
  const resource=typeof freshWarResources==='function'?freshWarResources(now):null,visibleHappy=typeof fsReadNativeGymHappy==='function'?fsReadNativeGymHappy(document):null,happyBar=visibleHappy??resource?.happy,happy=happyBar?.current,perks=fsGymPerksFor(identity.id,now);
  const stats=['strength','defense','speed','dexterity'].map(stat=>{
-  const current=sample?.values?.[stat]??null,feedback=fsGymFeedback?.owner===identity.id&&fsGymFeedback.proof===identityKeyProof&&fsGymFeedback.epoch===connectionEpoch?fsGymFeedback:null;
+  const current=nativeStats[stat]??sample?.values?.[stat]??null,feedback=fsGymFeedback?.owner===identity.id&&fsGymFeedback.proof===identityKeyProof&&fsGymFeedback.epoch===connectionEpoch?fsGymFeedback:null;
   const factor=fsGymFeedbackFactor(feedback?.samples,stat,gym?.id,JSON.stringify(perks??null),current,happy),multiplier=(perks?.multipliers?.[stat]??1)*factor;
   const predictedGain=fsGymPredict(current,happy,dots[stat],gym?.cost,count,stat,multiplier,perks?.drain??0.5);
   const single=fsGymPredict(current,happy,dots[stat],gym?.cost,1,stat,multiplier,perks?.drain??0.5,true);
@@ -498,39 +534,88 @@ function fsGymNativeMutation(record){
  if(el.closest('#gymroot')){
   // Ignore animation class churn and unrelated attribute changes.
   if(record.type==='attributes')return record.attributeName==='aria-label';
-  return record.type==='childList'||el.closest('h1,h2,h3,h4,[aria-label]')||/You gained|You completed/i.test(el.textContent||'');
+  return record.type==='childList'||record.type==='characterData';
  }
  return record.type==='childList'&&[...record.addedNodes,...record.removedNodes].some(n=>n.nodeType===1&&(n.matches('#gymroot')||n.querySelector('#gymroot')));
 }
 function fsQueueNativeGymPaint(){
- if(fsGymNativeFrame!==null||!fsNativeGymToolbarAllowed())return;
+ if(fsGymNativeFrame!==null||!fsGymPlannerAllowed())return;
  fsGymNativeFrame=requestAnimationFrame(()=>{
   fsGymNativeFrame=null;
-  if(fsNativeGymToolbarAllowed())paintStatusBar();
+  if(fsGymPlannerAllowed())paintStatusBar();
  });
 }
 let fsNativeGymToolbar=null,fsNativeGymRetiring=null;
 function fsNativeGymToolbarAllowed(){
- return !document.hidden&&!barHost.hidden&&barEnabled()&&!barResuming&&location.pathname==='/gym.php'&&statusBarAllowed()&&
+ return fsGymShellReady&&!document.hidden&&!barHost.hidden&&barEnabled()&&!barResuming&&location.pathname==='/gym.php'&&statusBarAllowed()&&
   consentFor(identity.id)&&verified.permissions.includes('personal')&&fsGymSummaryEnabled()&&
   !warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now())&&
   ['training','peace'].includes(verified.war?.phase);
 }
+// Before account recognition only, present a private, read-only calculation.
+// Known denial or known non-peacetime still uses the original authority gate.
+function fsGymLocalPlannerAllowed(){
+ return !document.hidden&&location.pathname==='/gym.php'&&barEnabled()&&fsGymSummaryEnabled()&&
+  (!fsGymShellReady||!verified&&identity?.member!==false);
+}
+function fsGymPlannerAllowed(){return fsNativeGymToolbarAllowed()||fsGymLocalPlannerAllowed();}
+function fsReadNativePlannerSummary(){
+ return fsNativeGymToolbarAllowed()?fsReadSharedGymSummary():fsGymLocalPlannerAllowed()?fsReadLocalGymSummary():null;
+}
 function fsSyncNativeGymToolbar(){
- const eligible=fsNativeGymToolbarAllowed(),owner=fsNativeGymToolbar;
- if(owner&&(!eligible||owner.id!==identity?.id||owner.auth!==session?.token||owner.epoch!==connectionEpoch)){
+ const eligible=fsGymPlannerAllowed(),owner=fsNativeGymToolbar;
+ if(owner&&!eligible){
   fsNativeGymToolbar=null;
-  // Invalidate immediately; hide the old read-only view while cleanup drains.
   fsNotifySharedGymSummary();
   fsNativeGymRetiring=Promise.resolve(owner.boundary.close()).then(result=>{if(result?.status==='CLOSED'){fsNativeGymRetiring=null;fsSyncNativeGymToolbar();}},()=>{});
   return;
  }
  if(!eligible||owner||fsNativeGymRetiring)return;
  try{
-  const entry={id:identity.id,auth:session.token,epoch:connectionEpoch,boundary:null};
-  const admitted=()=>fsNativeGymToolbar===entry&&fsNativeGymToolbarAllowed()&&identity?.id===entry.id&&session?.token===entry.auth&&connectionEpoch===entry.epoch;
-  const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsNativeGymToolbarAllowed,readSummary:fsReadSharedGymSummary,subscribeSummary:fsSubscribeSharedGymSummary});
+  const entry={boundary:null};
+  // Same DOM instance during local-to-verified transition. Every paint checks
+  // current authority; no session token or protected snapshot is retained here.
+  const admitted=()=>fsNativeGymToolbar===entry&&fsGymPlannerAllowed();
+  const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsGymPlannerAllowed,readSummary:fsReadNativePlannerSummary,subscribeSummary:fsSubscribeSharedGymSummary});
   entry.boundary=fsCreateBrowserActivationBoundary({platform,...registration,admitted});fsNativeGymToolbar=entry;
-  void entry.boundary.start().catch(()=>{}); // Navigation/permission changes retire any failed generation.
+  void entry.boundary.start().catch(()=>{});
  }catch{}
+}
+
+// Install the same scoped training geometry for the early and normal shell.
+// No dependency on the later global typography or a second stylesheet.
+function fsGymInstallLocalStyles(doc){
+ const id='fs-gym-context-styles';
+ if(doc.getElementById(id))return;
+ const gymStyle=doc.createElement('style');gymStyle.id=id;
+ gymStyle.textContent=`
+[data-fs-module="training.gym-context"]{gap:4px!important;padding:8px!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=metric]{padding:3px 6px!important;margin:0!important;min-height:0!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=stats]{flex:0 0 100%;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+[data-fs-module="training.gym-context"] [data-stat]{margin:0;padding:6px;border:1px solid #51485e;border-radius:5px;background:#24232b;font-size:11px;overflow-wrap:anywhere}
+[data-fs-module="training.gym-context"] [data-stat][data-state=unavailable]{color:#a2a0af}
+[data-fs-module="training.gym-context"]>[data-fs-part=plan]{flex:0 0 100%;font-weight:700;color:#86efac;margin:0;font-size:12px}
+[data-fs-module="training.gym-context"]>[data-fs-part=note]{flex:0 0 100%;margin:0;color:#a2a0af;font-size:10px}
+[data-fs-module="training.gym-context"] [hidden]{display:none!important}
+[data-fs-module="training.gym-context"] [data-stat]{font-size:12px;line-height:1.4;padding:8px}
+[data-fs-module="training.gym-context"] [data-stat][data-recommended=true]{border-color:#86efac;border-inline-start:3px solid #86efac}
+[data-fs-module="training.gym-context"] [data-stat]{display:grid;gap:2px;min-width:0}
+[data-fs-module="training.gym-context"] [data-stat]>strong{font-size:16px;line-height:1.2;color:#86efac;font-variant-numeric:tabular-nums}
+[data-fs-module="training.gym-context"] [data-stat]>small{font-size:10px;line-height:1.3;color:#b5b2c3}
+[data-fs-module="training.gym-context"] [data-stat][data-state=unavailable]>strong,[data-fs-module="training.gym-context"] [data-stat][data-state=unknown]>strong{font-size:13px;color:#a2a0af}
+@media(max-width:767px){[data-fs-module="training.gym-context"]{width:calc(100vw - 8px)!important;max-width:none!important;margin-inline:calc((100% - 100vw + 8px)/2)!important;box-sizing:border-box}}
+[data-fs-module="training.gym-context"]>[data-fs-part=heading]{font-size:13px!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=metric]{flex:1 1 42%;border:0!important;background:transparent!important;padding:1px 0!important;font-size:12px!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=details]{flex:0 0 100%;min-width:0;font-size:11px;color:#a2a0af}
+[data-fs-module="training.gym-context"]>[data-fs-part=details]>summary{cursor:pointer;padding:5px 0;color:#c7b8f4}
+[data-fs-module="training.gym-context"]>[data-fs-part=details]>p{margin:4px 0;line-height:1.4}
+[data-fs-module="training.gym-context"]>[data-fs-part=feedback]{flex:0 0 100%;margin:0;padding:6px;color:#86efac;border:1px solid #396955;border-radius:5px;font-size:11px;box-sizing:border-box}
+[data-fs-module="training.gym-context"] [data-stat]{padding:5px 7px}
+[data-fs-module="training.gym-context"] [data-stat]>small:empty{display:none}
+[data-fs-module="training.gym-context"]>[data-fs-part=metric]{min-height:3em!important}
+[data-fs-module="training.gym-context"] [data-stat]{min-height:86px;box-sizing:border-box}
+[data-fs-module="training.gym-context"]>[data-fs-part=plan]{min-height:1.4em}
+[data-fs-module="training.gym-context"] [data-stat]>span{min-height:2.6em}
+`;
+ doc.head.append(gymStyle);
 }

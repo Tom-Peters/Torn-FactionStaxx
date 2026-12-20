@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const src=require('./support/readable-bundle.cjs').readReadableBundle();
-const code=src.slice(src.indexOf('function fsReferenceData('),src.indexOf('const fsGymCatalogKey='));
+const code=src.slice(src.indexOf('function fsReferenceData('),src.indexOf('// END MODULAR CORE PUBLIC REFERENCE DATA'));
 const now=1797208000000,session={token:'fixture',expires:now+60000},verified={permissions:['personal','war']};
 const {fsReferenceData:select,fsReadPublicReference:read}=new Function('session','verified','Date','v3',code+'return {fsReferenceData,fsReadPublicReference}')(session,verified,{now:()=>now},null);
 const data={gyms:{gyms:[{id:1,name:'Gym',energy_cost:5}]},education:{education:{1:{name:'Intravenous Therapy'}}},bloodlogtypes:{logtypes:{2:{title:'Blood bag fill'}}},rankedwartemplates:{rankedwartemplates:{modes:[{name:'Mode',description:'Rule'}],rules:[]}}};

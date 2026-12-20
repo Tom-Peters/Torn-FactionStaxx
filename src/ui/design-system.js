@@ -24,7 +24,8 @@ function fsDsDisclosure(parent,label){
  make('summary',label,details);return details;
 }
 function fsDsInstall(){
- const skin=make('style',null,document.head);skin.id='fs-design-system';
+ const existing=document.getElementById('fs-design-system');if(existing)return existing;
+ const skin=document.createElement('style');skin.id='fs-design-system';document.head.append(skin);
  skin.textContent=`
 /* @fs-ui-css */
 `;

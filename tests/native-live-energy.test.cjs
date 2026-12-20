@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const part=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert.ok(i>=0&&j>i);return src.slice(i,j);};
-const energySrc=part('const fsNativeEnergyScope=','function setWarBarCell(');
+const energySrc=part('const fsNativeEnergyScope=','// END MODULAR WAR NATIVE ENERGY');
 const api=new Function(energySrc+'return {parse:fsParseNativeEnergy,read:fsReadNativeEnergy,mutation:fsNativeEnergyMutation,scope:fsNativeEnergyScope,bar:fsNativeEnergyBarSelector,value:fsNativeEnergyValueSelector}')();
 const node=(text,visible=true)=>({textContent:text,getClientRects:()=>visible?[{}]:[]});
 const bar=(nodes,injected=false)=>({closest:()=>injected?{}:null,querySelectorAll:selector=>selector===api.value?nodes:[]});
