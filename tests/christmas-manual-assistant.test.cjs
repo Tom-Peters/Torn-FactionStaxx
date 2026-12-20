@@ -58,7 +58,8 @@ test('touch clues preserve manual entry and reject inconsistent history before s
 test('floating toolbar mounts with the main panel closed and is resynced by real lifecycle hooks',()=>{
  const live=src.slice(src.indexOf('function fsChristmasOverlayCurrent()'),src.indexOf('function closeChristmasManualOverlay()'));
  assert.ok(live.includes("allowedFeature('seasonal')&&!warWorkspaceActive(),!panel.hidden"));
- assert.ok(live.includes("if(!allowed){closeChristmasManualOverlay();return}"));
+ assert.ok(live.includes("if(!allowed){fsChristmasHideOverlay();return}"));
+ assert.match(live,/function fsChristmasHideOverlay\(\)\{\s*if\(document.hidden&&fsCtMinimap\?\.pickerPending\(\)\)\{fsChristmasSuspendOverlay\(\);return;\}\s*closeChristmasManualOverlay\(\);/);
  assert.ok(live.includes("if(fsChristmasOverlay?.isConnected)return"));
  assert.match(src,/function tickSeasonalWorkspace\(\)\{\s*(?:syncChristmasFestive\(\);\s*)?syncChristmasManualOverlay\(\);/);
  assert.ok(src.includes("if(v)closeChristmasManualOverlay();else syncChristmasManualOverlay();"));

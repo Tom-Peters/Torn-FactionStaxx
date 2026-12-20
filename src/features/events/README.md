@@ -216,3 +216,19 @@ use. No image redistribution, remote downloads into storage, map observations,
 coordinate anchors or alignment persistence. Main town and ice cave images
 provided by the owner look similar to current play but are not calibrated or
 verified as 2026 maps. Goblin cave imagery is still unavailable.
+
+### Mobile image import hardening (v0.8.44 candidate)
+Detect JPEG, PNG and WebP from raster magic bytes, not file extensions or the
+Android provider MIME label. Read into an independent Blob before closing the
+selection, then decode and require explicit confirmation. A trusted Preview
+selected image tap also handles document providers whose change event is not
+trusted. If a PDA webview refuses blob URLs, fall back to a local data URL
+from the same bytes; never request a remote image as a side effect. Invalid
+images, unreadable files and display failures have separate status messages.
+Private owner-provided images are not committed to the repository.
+The native Android file chooser can background the page. For at most two
+minutes after a trusted file-input click, preserve the suspended presentation
+shell instead of destroying its input. All native observation remains suspended,
+and the selected file is read only after returning to the visible, still
+permitted Christmas Town page. Other hidden, navigation, scope and permission
+changes continue to dispose normally.

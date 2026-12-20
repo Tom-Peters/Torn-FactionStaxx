@@ -469,11 +469,24 @@ module.exports=async function check(browser){
   assert.equal(await mini.getByLabel('Estimated player position').isVisible(),false);
   // Import two different synthetic images, retain independently by region,
   // restore without third-party traffic, and verify local deletion/remount.
-  const importImage=async(width,height)=>{
-   const bytes=await miniPage.evaluate(([width,height])=>{const c=document.createElement('canvas');c.width=width;c.height=height;return c.toDataURL('image/png').split(',')[1];},[width,height]);
+  const importImage=async(width,height,mislabel=false)=>{
+   const bytes=await miniPage.evaluate(([width,height,mislabel])=>{const c=document.createElement('canvas');c.width=width;c.height=height;return c.toDataURL(mislabel?'image/webp':'image/png').split(',')[1];},[width,height,mislabel]);
    const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'fs-ct-image-'));const filename=path.join(dir,'reference.png');
    try{
-    fs.writeFileSync(filename,Buffer.from(bytes,'base64'));await mini.getByLabel('Import map image').setInputFiles(filename);
+    fs.writeFileSync(filename,Buffer.from(bytes,'base64'));
+    if(mislabel){
+     await mini.getByLabel('Import map image').setInputFiles({name:'reference.jpg',mimeType:'application/octet-stream',buffer:Buffer.from(bytes,'base64')});
+     await mini.getByRole('button',{name:'Preview selected image'}).click();
+    }else{
+     const pending=miniPage.waitForEvent('filechooser');
+     await mini.getByLabel('Import map image').click();
+     const chooser=await pending;
+     await miniPage.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});fsChristmasHideOverlay();syncChristmasManualOverlay();});
+     assert.equal(await mini.count(),1,'Native file chooser must not dispose its input');
+     assert.equal(await mini.isVisible(),false,'All game tools suspended while hidden');
+     await chooser.setFiles(filename);
+     await miniPage.evaluate(()=>{delete document.hidden;syncChristmasManualOverlay();});
+    }
     await mini.getByRole('button',{name:'This is the map'}).click({timeout:10000});
     await mini.getByText('Image saved on this device.',{exact:false}).waitFor({state:'visible',timeout:10000});
    }catch(e){throw new Error('Import fixture: '+await mini.textContent(),{cause:e});}finally{fs.rmSync(dir,{recursive:true,force:true});}
@@ -482,7 +495,10 @@ module.exports=async function check(browser){
   const region=mini.getByLabel('Reference map region');const selectRegion=async id=>{await region.focus();await region.press(id==='town'?'Home':'End');assert.equal(await region.inputValue(),id);};
   await selectRegion('caves');
   await mini.getByText('Import a valid map image for this region.',{exact:true}).waitFor({state:'visible'});
-  await importImage(180,120);
+  await miniPage.evaluate(()=>{window.savedObjectURL=URL.createObjectURL;URL.createObjectURL=()=>{throw Error('fixture blob unsupported')};});
+  await importImage(180,120,true);
+  assert.match(await mini.locator('img').getAttribute('src'),/^data:image\/webp/);
+  await miniPage.evaluate(()=>{URL.createObjectURL=window.savedObjectURL;});
   const requestsBeforeRestore=referenceRequests;
   await selectRegion('town');
   try{await mini.getByText('Saved image restored.',{exact:false}).waitFor({state:'visible',timeout:7000});}catch(e){throw new Error('Restore fixture: '+await mini.textContent(),{cause:e});}

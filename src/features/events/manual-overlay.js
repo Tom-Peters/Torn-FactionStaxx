@@ -63,9 +63,14 @@ function renderChristmasOverlayDailyControls(parent,host,body,fresh){
  const redraw=()=>{if(current()){parent.dataset.ctOverlayControlsDay=fsCtDay();paint();drawLoot();}};
  parent.addEventListener('toggle',redraw);parent.addEventListener('fs:ct-overlay-day-change',redraw);
 }
+// Preserve only the suspended shell during a trusted native file chooser.
+function fsChristmasHideOverlay(){
+ if(document.hidden&&fsCtMinimap?.pickerPending()){fsChristmasSuspendOverlay();return;}
+ closeChristmasManualOverlay();
+}
 function syncChristmasManualOverlay(){
  const allowed=fsChristmasOverlayChromeAllowed();
- if(!allowed){closeChristmasManualOverlay();return}
+ if(!allowed){fsChristmasHideOverlay();return}
  const scope=String(verified?.id)+':'+fsSeasonalContext().event.year;
  if(fsChristmasOverlay?.isConnected&&fsChristmasOverlay.dataset.ctOverlayScope!==scope)closeChristmasManualOverlay();
  if(fsChristmasOverlay?.isConnected){fsCtLiveFeedTick();fsCtAutoRadar?.tick();fsCtMinimap?.tick();fsCtWordSuggestions?.tick();fsChristmasPaintOverlayStatus();}
@@ -255,6 +260,20 @@ function fsCtMiniVector(from,to,axis){
 function fsCtMiniImageValid(blob){
  return blob instanceof Blob&&['image/png','image/jpeg','image/webp'].includes(blob.type)&&blob.size>0&&blob.size<=24*1024*1024;
 }
+// Mobile document providers may supply a missing or incorrect MIME type.
+// Validate the actual raster signature and copy bytes away from the picker.
+async function fsCtMiniReadImage(file){
+ if(!file||!Number.isFinite(file.size)||file.size<=0||file.size>24*1024*1024)return null;
+ const bytes=typeof file.arrayBuffer==='function'?await file.arrayBuffer():await new Promise((resolve,reject)=>{
+  const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsArrayBuffer(file);
+ });
+ const b=new Uint8Array(bytes);
+ let type='';
+ if(b.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v))type='image/png';
+ else if(b.length>=3&&b[0]===255&&b[1]===216&&b[2]===255)type='image/jpeg';
+ else if(b.length>=12&&[82,73,70,70].every((v,i)=>b[i]===v)&&[87,69,66,80].every((v,i)=>b[8+i]===v))type='image/webp';
+ return type?new Blob([bytes],{type}):null;
+}
 function fsCtMiniImageCache(scope,id,action,blob){
  return new Promise(resolve=>{
   let request,blocked=false;
@@ -278,8 +297,9 @@ function fsCtMountMinimap(host,scope){
  const key='factionstaxx-christmas-minimap-v1:'+scope;
  const member=verified?.id;let prefs=fsCtMiniPrefs(fsSeasonalReadJson(key,null));
  let disposed=false,expanded=false,observer=null,town=null,frame=0,position=null,identity=null,waypoint=null,axis='up',pointer=null,lease=0;
- let selectedReference=prefs.reference,loadedReference='',previewReference='',fileUrl='',previewFile=null,imageEpoch=0,anchors=[],fit=null,calibrating=false,zoom=1,manualMatch=false,pinSignature='';
- const current=()=>!disposed&&host.isConnected&&fsChristmasOverlayChromeAllowed()&&String(verified?.id)+':'+fsSeasonalContext().event.year===scope;
+ let selectedReference=prefs.reference,loadedReference='',previewReference='',fileUrl='',previewFile=null,imageEpoch=0,pickerUntil=0,deferredImport=false,anchors=[],fit=null,calibrating=false,zoom=1,manualMatch=false,pinSignature='';
+ const scopeCurrent=()=>!disposed&&host.isConnected&&location.pathname==='/christmas_town.php'&&allowedFeature('seasonal')&&!warWorkspaceActive()&&panel.hidden===true&&String(verified?.id)+':'+fsSeasonalContext().event.year===scope;
+ const current=()=>scopeCurrent()&&!document.hidden;
  const focused=()=>current()&&(document.hasFocus()||performance.now()<lease);
  const save=()=>{try{localStorage.setItem(key,JSON.stringify(prefs));}catch{}};
  const cacheTasks=new Map();
@@ -319,8 +339,29 @@ function fsCtMountMinimap(host,scope){
  const source=make('select',null,referenceTools);source.setAttribute('aria-label','Reference map region');
  for(const [id,label] of fsCtMiniReferences){const o=make('option',label,source);o.value=id;}source.value=prefs.reference;
  const mapMsg=make('div','Import a valid reference image, or try the original host (may be region blocked).',referenceTools,'sx-caption');
- const file=make('input',null,referenceTools);file.type='file';file.accept='image/png,image/jpeg,image/webp';file.setAttribute('aria-label','Import map image');file.style.cssText='max-width:100%;width:100%';
- file.onchange=e=>{if(!e.isTrusted||!current())return;const f=file.files?.[0];if(!fsCtMiniImageValid(f)){mapMsg.textContent='Choose a PNG, JPEG or WebP up to 24 MB.';return;}file.value='';loadReference(source.value,f);};
+ const file=make('input',null,referenceTools);file.type='file';file.accept='image/*,.jpg,.jpeg,.png,.webp';file.setAttribute('aria-label','Import map image');file.style.cssText='max-width:100%;width:100%';
+ async function importSelected(){
+  pickerUntil=0;deferredImport=false;const f=file.files?.[0],id=source.value;
+  if(!f){mapMsg.textContent='No file selected. Choose a saved image from your device.';return;}
+  discardReference();const epoch=imageEpoch;mapMsg.textContent='Reading selected image...';placeholder.textContent='Reading local file...';layout();
+  try{
+   const blob=await fsCtMiniReadImage(f);
+   if(!current()||epoch!==imageEpoch||source.value!==id)return;
+   file.value='';
+   if(!blob){mapMsg.textContent='Unsupported or empty image. Choose a PNG, JPEG or WebP up to 24 MB.';placeholder.textContent='No confirmed map image.';return;}
+   loadReference(id,blob);
+  }catch{
+   if(current()&&epoch===imageEpoch){mapMsg.textContent='Could not read the selected file. Choose it again from Downloads.';placeholder.textContent='No confirmed map image.';}
+  }
+ }
+ file.addEventListener('click',e=>{if(e.isTrusted&&current())pickerUntil=performance.now()+120000;});
+ file.addEventListener('cancel',e=>{if(e.isTrusted){pickerUntil=0;deferredImport=false;}});
+ file.onchange=e=>{
+  if(!scopeCurrent())return;
+  if(document.hidden){if(pickerUntil>performance.now())deferredImport=e.isTrusted;return;}
+  pickerUntil=0;if(e.isTrusted)importSelected();else mapMsg.textContent='File selected. Tap Preview selected image.';
+ };
+ button('Preview selected image',referenceTools,e=>{if(e.isTrusted&&current())importSelected();});
  button('Try original map host',referenceTools,e=>{if(!e.isTrusted||!current())return;loadReference(source.value);});
  const verifyRow=make('div',null,referenceTools);verifyRow.style.cssText='display:none;gap:4px;flex-wrap:wrap';
  button('This is the map',verifyRow,e=>{if(!e.isTrusted||!current()||!previewReference||!mapImage.complete||!mapImage.naturalWidth)return;
@@ -362,11 +403,22 @@ function fsCtMountMinimap(host,scope){
  }
  function loadReference(id,localFile=null,fromCache=false){
   const entry=fsCtMiniReferences.find(row=>row[0]===id);if(!entry)return;
-  discardReference();previewFile=fromCache?null:localFile;fileUrl=localFile?URL.createObjectURL(localFile):'';
+  discardReference();previewFile=fromCache?null:localFile;try{fileUrl=localFile?URL.createObjectURL(localFile):'';}catch{fileUrl='';}
   selectedReference=id;prefs.reference=id;save();placeholder.textContent='Loading reference preview...';mapMsg.textContent='Preview only. Confirm the actual map, not a host error image.';layout();
-  mapImage.onload=()=>{if(!current())return;if(fromCache)loadedReference=id;else previewReference=id;mapImage.hidden=false;mapImage.style.display='block';placeholder.hidden=true;placeholder.style.display='none';mapMsg.textContent=fromCache?'Saved image restored. Match live positions before showing your marker.':'Is this the actual map? If it shows a regional restriction or error, reject it.';layout();queue();};
-  mapImage.onerror=()=>{if(!current())return;discardReference();mapMsg.textContent='Image unavailable. Import a valid map image instead.';layout();queue();};
-  mapImage.src=fileUrl||entry[2];
+  let fallback=false;const epoch=imageEpoch;
+  mapImage.onload=()=>{if(!current()||imageEpoch!==epoch)return;if(fromCache)loadedReference=id;else previewReference=id;mapImage.hidden=false;mapImage.style.display='block';placeholder.hidden=true;placeholder.style.display='none';mapMsg.textContent=fromCache?'Saved image restored. Match live positions before showing your marker.':'Is this the actual map? If it shows a regional restriction or error, reject it.';layout();queue();};
+  mapImage.onerror=()=>{
+   if(!current()||imageEpoch!==epoch)return;
+   // Some PDA webviews refuse local blob URLs. Try an in-memory data URL
+   // for the same validated bytes, not a network request or a new image.
+   if(localFile&&!fallback){fallback=true;try{
+    const reader=new FileReader();reader.onload=()=>{if(current()&&imageEpoch===epoch&&typeof reader.result==='string')mapImage.src=reader.result;};
+    reader.onerror=()=>{if(current()&&imageEpoch===epoch){discardReference();mapMsg.textContent='Could not read local image bytes. Choose the file again.';layout();queue();}};
+    reader.readAsDataURL(localFile);return;
+   }catch{}}
+   discardReference();mapMsg.textContent=localFile?'Could not display this local image. Try another saved PNG, JPEG or WebP.':'Image unavailable. Import a valid map image instead.';layout();queue();
+  };
+  if(localFile){if(fileUrl)mapImage.src=fileUrl;else mapImage.onerror();}else mapImage.src=entry[2];
  }
  const size=make('div',null,detail);size.style.cssText='display:flex;gap:4px;align-items:center';
  make('span','Minimap size',size);
@@ -454,6 +506,9 @@ function fsCtMountMinimap(host,scope){
  }
  function interact(e){if(!e.isTrusted||!current()||!e.target.closest?.('#christmastownroot,#fs-ct-minimap'))return;lease=performance.now()+1200;queue();}
  document.addEventListener('pointerup',interact,true);window.addEventListener('resize',queue);document.addEventListener('visibilitychange',suspend);window.addEventListener('blur',suspend);
- layout();restoreReference(selectedReference);return {tick:()=>{if(focused())queue();else suspend();},suspend,dispose(){disposed=true;suspend();if(fileUrl)URL.revokeObjectURL(fileUrl);mapImage.removeAttribute('src');mini.remove();document.removeEventListener('pointerup',interact,true);window.removeEventListener('resize',queue);document.removeEventListener('visibilitychange',suspend);window.removeEventListener('blur',suspend);}};
+ layout();restoreReference(selectedReference);return {pickerPending:()=>scopeCurrent()&&pickerUntil>performance.now(),tick:()=>{
+  if(current()&&deferredImport){if(pickerUntil>performance.now())importSelected();else{deferredImport=false;pickerUntil=0;}}
+  if(focused())queue();else suspend();
+ },suspend,dispose(){disposed=true;suspend();if(fileUrl)URL.revokeObjectURL(fileUrl);mapImage.removeAttribute('src');mini.remove();document.removeEventListener('pointerup',interact,true);window.removeEventListener('resize',queue);document.removeEventListener('visibilitychange',suspend);window.removeEventListener('blur',suspend);}};
 }
 // END CHRISTMAS MINIMAP
