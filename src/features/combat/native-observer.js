@@ -1,6 +1,6 @@
  const fsTacticalObserver=new MutationObserver(records=>{
   if(document.hidden)return;
-  if(location.pathname==='/gym.php'&&fsNativeGymToolbarAllowed()&&records.some(fsGymNativeMutation))fsQueueNativeGymPaint();
+  if(location.pathname==='/gym.php'&&fsGymPlannerAllowed()&&records.some(fsGymNativeMutation))fsQueueNativeGymPaint();
   if(adviceContext()&&records.some(fsNativeEnergyMutation)){fsQueueLiveTacticalRefresh();return;}
   if(/^#\/war(?:\/|$)/i.test(location.hash||'')&&records.some(fsNativeTacticalMutation))fsQueueLiveTacticalRefresh(false);
  });

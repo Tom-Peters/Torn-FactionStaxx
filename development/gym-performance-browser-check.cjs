@@ -10,6 +10,40 @@ const design=src.match(/function fsDsInstall\(\)\{[\s\S]*?skin\.textContent=\x60
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.FS_CHROMIUM_EXECUTABLE?{executablePath:process.env.FS_CHROMIUM_EXECUTABLE}:{})});
  try{
+  // Full installed compact script, genuinely cold identity, saturated local
+  // budget. Test actual startup and delayed native DOM, not a pre-admitted adapter.
+  for(const width of [320,390]){
+   const page=await browser.newPage({viewport:{width,height:850},isMobile:true,hasTouch:true});
+   try{
+    const client=await page.context().newCDPSession(page);
+    await client.send('Emulation.setCPUThrottlingRate',{rate:4});
+    const errors=[],outbound=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',r=>r.request().url()==='https://www.torn.com/gym.php'?r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><main id="mainContent"><div id="sidebarroot"><div class="bar_x energy_x"><span class="bar-value">40/150</span></div><div class="bar_x happy_x"><span class="bar-value">3459/3475</span></div></div><div id="gymroot"><div class="gym-info"><strong>Frontline Fitness</strong><div>You have <span>40/150</span> energy</div></div><div><strong>Strength</strong> <span>5,594,591</span></div><div><strong>Defense</strong> <span>2,001,797</span></div><div><strong>Speed</strong> <span>3,034,535</span></div><div><strong>Dexterity</strong> <span>1,007,916</span></div><button id="train">Train</button></div></main>'}):(outbound.push(r.request().url()),r.abort()));
+    await page.addInitScript(()=>{
+     window.GM_getValue=(k,d)=>k==='factionstaxx-browser-api-key-v1'?'testkey123456789':d;
+     window.GM_setValue=()=>{};window.GM_deleteValue=()=>{};
+     localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(30).fill(Date.now())));
+    });
+    await page.goto('https://www.torn.com/gym.php');
+    await page.addScriptTag({content:'window.fsFixtureStart=performance.now();\n'+read('FactionStaxx.user.js')});
+    const planner=page.locator('[data-fs-module="training.gym-context"]');
+    await planner.locator('[data-stat=strength] strong').filter({hasText:/^~\+/}).waitFor({timeout:3000});
+    const elapsed=await page.evaluate(()=>performance.now()-window.fsFixtureStart);
+    assert(elapsed<500,'Cold full startup '+elapsed);
+    assert.equal(await planner.count(),1);
+    assert.match(await planner.locator('[data-fs-part=heading]').textContent(),/Local estimates/);
+    assert.match(await planner.textContent(),/1 available train/);
+    assert.match(await planner.locator('[data-stat=defense] strong').textContent(),/Not trainable/);
+    assert.equal(await page.locator('#factionstaxx-status-host').isVisible(),false);
+    assert.equal(await planner.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+    await page.locator('.gym-info span').evaluate(el=>el.textContent='65/150');
+    await planner.locator('[data-fs-part=metric]').filter({hasText:'2 available trains'}).waitFor({timeout:700});
+    assert.equal(await planner.count(),1);
+    assert.deepEqual(errors,[]);assert.deepEqual(outbound,[]);
+    console.log('PASS cold full installer, blocked identity '+width+'px @ 4x CPU '+elapsed.toFixed(1)+' ms');
+   }finally{await page.close();}
+  }
   for(const width of [320,360,390,768]){
    const page=await browser.newPage({viewport:{width,height:850},deviceScaleFactor:2,isMobile:true,hasTouch:true});
    try{

@@ -257,6 +257,40 @@ function fsGymNativeReading(doc,catalog,now){
  }
  return matches.size===1?matches.values().next().value:null;
 }
+// Display-only own stats from the currently visible native gym, never storage,
+// server responses, activity evidence or account identification.
+function fsGymNativeStats(doc){
+ const root=doc?.querySelector?.('#gymroot'),values={},conflicts=new Set();
+ if(!root?.querySelectorAll)return values;
+ for(const node of root.querySelectorAll('h1,h2,h3,h4,strong,b,span,div,[aria-label]')){
+  if(!node.getClientRects?.().length||node.closest?.('[data-fs-module],#factionstaxx-root,#factionstaxx-status-host'))continue;
+  const text=String(node.innerText??node.textContent??'').trim().replace(/\s+/g,' ');
+  if(text.length>60)continue;
+  const m=text.match(/^(strength|defen[cs]e|speed|dexterity)\s*:?\s*(\d{1,3}(?:,\d{3})+|\d+)$/i);
+  if(!m)continue;
+  const stat=m[1].toLowerCase().replace('defence','defense'),n=Number(m[2].replace(/,/g,''));
+  if(!Number.isSafeInteger(n)||n<0)continue;
+  if(Object.hasOwn(values,stat)&&values[stat]!==n)conflicts.add(stat);
+  else values[stat]=n;
+ }
+ for(const stat of conflicts)delete values[stat];
+ return values;
+}
+function fsReadLocalGymSummary(now=Date.now()){
+ // No identity, session, private cache, API or shared evidence is consulted.
+ if(location.pathname!=='/gym.php'||document.hidden)return null;
+ const gym=fsGymNativeReading(document,null,now),energy=gym?.nativeEnergy??fsReadNativeEnergy(document)?.current,
+  count=fsAvailableGymTrains(energy,gym?.cost),trainEnergy=count===null?null:count*gym.cost,
+  happy=fsReadNativeGymHappy(document)?.current??null,values=fsGymNativeStats(document),dots=fsGymDots(gym?.dots);
+ const stats=['strength','defense','speed','dexterity'].map(stat=>{
+  const current=values[stat]??null,predictedGain=fsGymPredict(current,happy,dots[stat],gym?.cost,count,stat),
+   single=fsGymPredict(current,happy,dots[stat],gym?.cost,1,stat,1,.5,true);
+  return {stat,current,dots:dots[stat]??null,predictedGain,predictedRate:single===null?null:single/gym.cost};
+ });
+ return Object.freeze({localOnly:true,gymName:gym?.name??null,gymReference:gym?.reference===true,
+  energyCost:gym?.cost??null,availableTrains:count,trainEnergy,unusedEnergy:trainEnergy===null?null:energy-trainEnergy,
+  stats,happy,perksVerified:false});
+}
 function fsGymCachedCatalog(now){
  let cat=null;try{cat=fsGymCacheRead(fsGymCatalogKey,localStorage)}catch{}
  return cat&&Number.isFinite(cat.at)&&cat.at<=now&&now-cat.at<86400000&&Array.isArray(cat.rows)?cat:null;
@@ -362,9 +396,10 @@ function fsReadSharedGymSummary(now=Date.now()){
  const gym=fsGymReadingFor(identity.id,now);
  const energy=fsGymDisplayEnergy(now),count=fsAvailableGymTrains(energy,gym?.cost),trainEnergy=count===null?null:count*gym.cost;
  const dots=fsGymDots(gym?.dots),rates=fsGymRecentRates(identity.id,now),sample=fsGymStatsFor(identity.id,now),goal=fsGymReadGoal(identity.id);
+ const nativeStats=typeof document!=='undefined'&&typeof location!=='undefined'&&location.pathname==='/gym.php'?fsGymNativeStats(document):{};
  const resource=typeof freshWarResources==='function'?freshWarResources(now):null,visibleHappy=typeof fsReadNativeGymHappy==='function'?fsReadNativeGymHappy(document):null,happyBar=visibleHappy??resource?.happy,happy=happyBar?.current,perks=fsGymPerksFor(identity.id,now);
  const stats=['strength','defense','speed','dexterity'].map(stat=>{
-  const current=sample?.values?.[stat]??null,feedback=fsGymFeedback?.owner===identity.id&&fsGymFeedback.proof===identityKeyProof&&fsGymFeedback.epoch===connectionEpoch?fsGymFeedback:null;
+  const current=nativeStats[stat]??sample?.values?.[stat]??null,feedback=fsGymFeedback?.owner===identity.id&&fsGymFeedback.proof===identityKeyProof&&fsGymFeedback.epoch===connectionEpoch?fsGymFeedback:null;
   const factor=fsGymFeedbackFactor(feedback?.samples,stat,gym?.id,JSON.stringify(perks??null),current,happy),multiplier=(perks?.multipliers?.[stat]??1)*factor;
   const predictedGain=fsGymPredict(current,happy,dots[stat],gym?.cost,count,stat,multiplier,perks?.drain??0.5);
   const single=fsGymPredict(current,happy,dots[stat],gym?.cost,1,stat,multiplier,perks?.drain??0.5,true);
@@ -498,15 +533,15 @@ function fsGymNativeMutation(record){
  if(el.closest('#gymroot')){
   // Ignore animation class churn and unrelated attribute changes.
   if(record.type==='attributes')return record.attributeName==='aria-label';
-  return record.type==='childList'||el.closest('h1,h2,h3,h4,[aria-label]')||/You gained|You completed/i.test(el.textContent||'');
+  return record.type==='childList'||record.type==='characterData';
  }
  return record.type==='childList'&&[...record.addedNodes,...record.removedNodes].some(n=>n.nodeType===1&&(n.matches('#gymroot')||n.querySelector('#gymroot')));
 }
 function fsQueueNativeGymPaint(){
- if(fsGymNativeFrame!==null||!fsNativeGymToolbarAllowed())return;
+ if(fsGymNativeFrame!==null||!fsGymPlannerAllowed())return;
  fsGymNativeFrame=requestAnimationFrame(()=>{
   fsGymNativeFrame=null;
-  if(fsNativeGymToolbarAllowed())paintStatusBar();
+  if(fsGymPlannerAllowed())paintStatusBar();
  });
 }
 let fsNativeGymToolbar=null,fsNativeGymRetiring=null;
@@ -516,21 +551,32 @@ function fsNativeGymToolbarAllowed(){
   !warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now())&&
   ['training','peace'].includes(verified.war?.phase);
 }
+// Before account recognition only, present a private, read-only calculation.
+// Known denial or known non-peacetime still uses the original authority gate.
+function fsGymLocalPlannerAllowed(){
+ return !document.hidden&&location.pathname==='/gym.php'&&barEnabled()&&fsGymSummaryEnabled()&&
+  !verified&&identity?.member!==false;
+}
+function fsGymPlannerAllowed(){return fsNativeGymToolbarAllowed()||fsGymLocalPlannerAllowed();}
+function fsReadNativePlannerSummary(){
+ return fsNativeGymToolbarAllowed()?fsReadSharedGymSummary():fsGymLocalPlannerAllowed()?fsReadLocalGymSummary():null;
+}
 function fsSyncNativeGymToolbar(){
- const eligible=fsNativeGymToolbarAllowed(),owner=fsNativeGymToolbar;
- if(owner&&(!eligible||owner.id!==identity?.id||owner.auth!==session?.token||owner.epoch!==connectionEpoch)){
+ const eligible=fsGymPlannerAllowed(),owner=fsNativeGymToolbar;
+ if(owner&&!eligible){
   fsNativeGymToolbar=null;
-  // Invalidate immediately; hide the old read-only view while cleanup drains.
   fsNotifySharedGymSummary();
   fsNativeGymRetiring=Promise.resolve(owner.boundary.close()).then(result=>{if(result?.status==='CLOSED'){fsNativeGymRetiring=null;fsSyncNativeGymToolbar();}},()=>{});
   return;
  }
  if(!eligible||owner||fsNativeGymRetiring)return;
  try{
-  const entry={id:identity.id,auth:session.token,epoch:connectionEpoch,boundary:null};
-  const admitted=()=>fsNativeGymToolbar===entry&&fsNativeGymToolbarAllowed()&&identity?.id===entry.id&&session?.token===entry.auth&&connectionEpoch===entry.epoch;
-  const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsNativeGymToolbarAllowed,readSummary:fsReadSharedGymSummary,subscribeSummary:fsSubscribeSharedGymSummary});
+  const entry={boundary:null};
+  // Same DOM instance during local-to-verified transition. Every paint checks
+  // current authority; no session token or protected snapshot is retained here.
+  const admitted=()=>fsNativeGymToolbar===entry&&fsGymPlannerAllowed();
+  const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsGymPlannerAllowed,readSummary:fsReadNativePlannerSummary,subscribeSummary:fsSubscribeSharedGymSummary});
   entry.boundary=fsCreateBrowserActivationBoundary({platform,...registration,admitted});fsNativeGymToolbar=entry;
-  void entry.boundary.start().catch(()=>{}); // Navigation/permission changes retire any failed generation.
+  void entry.boundary.start().catch(()=>{});
  }catch{}
 }

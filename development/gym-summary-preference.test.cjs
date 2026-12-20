@@ -16,7 +16,7 @@ function fixture(){
   fsReadTornUrl:()=>{throw Error('Unexpected provider request');},
   tornRead:()=>{calls.push('gym');return new Promise(resolve=>{release=resolve;signalStarted();});}
  };
- const api=vm.runInNewContext(source+'\n({bind:fsBindGymSummaryPreference,enabled:fsGymSummaryEnabled,paint:fsPaintGymTrains,refresh:fsRefreshGymReading,read:fsGymReadingFor,summary:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary,predict:fsGymPredict,cost:fsGymCost,catalog:fsGymCatalogRows,recommend:fsGymRecommendation,refreshStats:fsRefreshGymStats,perks:fsGymPerkModel,forecast:fsGymNaturalForecast,requirements:fsGymSpecialistRequirements,refreshPerks:fsRefreshGymPerks,observe:fsGymObserveTraining,parseResult:fsGymParseResult,factor:fsGymFeedbackFactor})',env);
+ const api=vm.runInNewContext(source+'\n({bind:fsBindGymSummaryPreference,enabled:fsGymSummaryEnabled,paint:fsPaintGymTrains,refresh:fsRefreshGymReading,read:fsGymReadingFor,summary:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary,predict:fsGymPredict,cost:fsGymCost,catalog:fsGymCatalogRows,recommend:fsGymRecommendation,refreshStats:fsRefreshGymStats,perks:fsGymPerkModel,forecast:fsGymNaturalForecast,requirements:fsGymSpecialistRequirements,refreshPerks:fsRefreshGymPerks,observe:fsGymObserveTraining,parseResult:fsGymParseResult,factor:fsGymFeedbackFactor,local:fsReadLocalGymSummary,allowed:fsGymLocalPlannerAllowed,nativeSummary:fsReadNativePlannerSummary})',env);
  return {api,env,now,calls,classes,barTrainCell,gymStarted,release:()=>release({gym:{id:1}})};
 }
 test('unbound and unavailable preferences preserve existing display; only explicit false suppresses it',()=>{
@@ -254,4 +254,32 @@ test('fresh API gym cost takes priority over published reference and plain names
  f.env.localStorage.setItem('factionstaxx-gym-catalog-v2',JSON.stringify({at:f.now,rows:[{id:12,name:'Frontline Fitness',energy_cost:30,strength:8,speed:8,defense:0,dexterity:0}]}));
  const d=f.api.summary(f.now);assert.equal(d.energyCost,30);assert.equal(d.availableTrains,2);assert.equal(d.gymReference,false);assert.equal(d.stats[0].dots,8);
  group.innerText='Frontline Fitness';assert.equal(f.api.summary(f.now).availableTrains,null);
+});
+
+test('local cold planner uses visible own data with no identity or private cache and fails closed after denial',()=>{
+ const {api,env,now,calls}=fixture();
+ const node=(text,visible=true)=>({innerText:text,textContent:text,tagName:'DIV',childElementCount:0,getClientRects:()=>visible?[{}]:[],closest:()=>null,getAttribute:()=>null});
+ const gym=node('Frontline Fitness'),summary=node('Frontline Fitness You have 40/150 energy');
+ gym.parentElement=summary;
+ const root={querySelectorAll:()=>[gym,node('Strength 5,594,591'),node('Speed 3,034,535'),node('Defense 2,001,797'),node('Dexterity 1,007,916'),node('Strength 999',false)]};
+ summary.parentElement=root;
+ Object.assign(env,{document:{hidden:false,querySelector:()=>root},identity:null,verified:null,
+  barHost:{hidden:true},barEnabled:()=>true,barResuming:false,fsReadNativeEnergy:()=>({current:40}),fsReadNativeGymHappy:()=>({current:3459,maximum:3475})});
+ // Local path must not read either storage, contact providers, or publish evidence.
+ env.localStorage={getItem(){throw Error('Private storage read');}};
+ env.sessionStorage=env.localStorage;
+ assert.equal(api.allowed(),true);
+ const result=api.nativeSummary(now);
+ assert.equal(result.localOnly,true);
+ assert.equal(result.gymName,'Frontline Fitness');assert.equal(result.availableTrains,1);
+ assert.equal(result.trainEnergy,25);assert.equal(result.unusedEnergy,15);
+ assert.equal(result.stats.find(r=>r.stat==='strength').current,5594591);
+ assert.ok(result.stats.find(r=>r.stat==='strength').predictedGain>0);
+ assert.equal(result.stats.find(r=>r.stat==='defense').predictedGain,null);
+ assert.equal(result.perksVerified,false);assert.deepEqual(calls,[]);
+ env.identity={id:123,member:false};assert.equal(api.allowed(),false);assert.equal(api.nativeSummary(),null);
+ env.identity=null;env.verified={permissions:[]};assert.equal(api.allowed(),false);assert.equal(api.nativeSummary(),null);
+ env.verified=null;const dispose=api.bind(()=>false);assert.equal(api.allowed(),false);dispose();
+ env.document.hidden=true;assert.equal(api.allowed(),false);env.document.hidden=false;
+ env.location.pathname='/index.php';assert.equal(api.allowed(),false);
 });

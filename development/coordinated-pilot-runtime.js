@@ -1000,6 +1000,7 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
    const validCount=validCost&&Number.isSafeInteger(count)&&count>=0;
    const name=typeof data?.gymName==='string'&&data.gymName.trim()?data.gymName.trim().slice(0,80):'Active gym';
    root.hidden=false;
+   setText(heading,data?.localOnly?'Gym planner \u00b7 Local estimates':'Gym planner');
    gym.setAttribute('data-state',validCost?'known':'unavailable');
    trains.setAttribute('data-state',validCount?(count===0?'zero':'ready'):'unavailable');
    setText(gym,validCost?name+' - '+cost+' E per train'+(data?.gymReference?' (reference)':''):'Active gym not verified yet');
@@ -1047,7 +1048,7 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
   });
   scope.own(()=>root.remove());
   const header=host.querySelector?.(':scope > #factionstaxx-status-host');
-  if(header?.parentElement===host&&typeof header.after==='function')header.after(root);else host.append(root);
+  if(header?.parentElement===host&&typeof header.after==='function')header.after(root);else if(typeof host.prepend==='function')host.prepend(root);else host.append(root);
   let unsubscribe=null;scope.own(()=>{if(unsubscribe)unsubscribe();});
   unsubscribe=subscribeSummary(paint);
   if(typeof unsubscribe!=='function'){unsubscribe=null;throw Error('Gym summary subscription unavailable');}
