@@ -30892,7 +30892,7 @@ fsUiTypography.textContent+=`
 
 fsUiTypography.textContent+=`
 /* Reserve the planner's normal metric and tile geometry during hydration. */
-[data-fs-module="training.gym-context"]>[data-fs-part=metric]{min-height:2.6em!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=metric]{min-height:3em!important}
 [data-fs-module="training.gym-context"] [data-stat]{min-height:86px;box-sizing:border-box}
 [data-fs-module="training.gym-context"]>[data-fs-part=plan]{min-height:1.4em}
 [data-fs-module="training.gym-context"] [data-stat]>span{min-height:2.6em}
