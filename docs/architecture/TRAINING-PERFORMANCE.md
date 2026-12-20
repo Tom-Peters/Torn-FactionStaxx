@@ -19,3 +19,11 @@ Candidate: v0.8.37. Client only; no CoreStaxx backend, competition scoring, data
 - Targeted gym tests: slow CoreStaxx catalogue and slow direct enrichment, no extra request on visible label, unknown/ambiguous evidence, changed gym invalidation, account/permission isolation, bounded stats/perks reads and unchanged numerical reference predictions.
 - CI mobile fixture runs real generated adapter, gym module, native bars and canonical CSS at 320/360/390/768px under 4x CPU throttling. Measures from admitted activation to rendered cached/native count, refresh and energy-change display; each must be under 500ms, no provider requests, no overflow, bounded hydration geometry change. Synthetic fixture timing is **not** live PDA performance.
 - Hold merge/release until exact-head checks pass and owner confirms no active/critical chain. Known-good rollback: v0.8.36. Keep update URL unchanged. Physical PDA validation remains outstanding until owner tests.
+
+## v0.8.38 follow-up: physical PDA cold-load report
+
+Owner's screenshot after v0.8.37 showed Frontline Fitness and 30/150 energy on the native page, while the planner stayed unverified until API data arrived. It also showed a separate enabled training script requesting its own data. The owner was asked to disable the redundant script; no assumption that it caused the entire delay.
+
+The previous native fixture only recognised an explicit "Active gym:" heading and required a warm catalogue. Extend presentation-only detection to exact known gym names adjacent to the native "You have ... energy" summary, confined to visible gym content; reject ambiguous and list-only names. Include a small read-only public reference table for standard/specialist gyms from https://wiki.torn.com/wiki/Gym, labelled reference in the planner, and prefer fresh API catalogue/verified observations where available. No reference-derived observation is persisted or used as training/competition evidence. Predictions still require valid personal stats and happiness; no fabricated stats.
+
+Add cold-cache Frontline Fitness fixture (30 energy, 25 per train, one available train, 7.5 strength/speed dots) and API-cost precedence regression. Physical DOM is still uninspected: the fixture models the screenshot, so PDA acceptance must be repeated after release. Rollback: v0.8.37 / 10ec50f.

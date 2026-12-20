@@ -236,3 +236,22 @@ test('a changed active gym invalidates an old cached count before slow catalogue
  releaseCatalog({body:{gyms:[{id:1,name:'Gym',energy_cost:10,modifiers:{strength:5,speed:5,defense:5,dexterity:5}}]},observedAt:f.now});
  await pending;assert.equal(f.api.summary(Date.now()).availableTrains,10);
 });
+test('PDA active gym name beside native energy text works on cold catalogue without provider calls',()=>{
+ const f=fixture(),root={querySelectorAll:()=>nodes};
+ const visible=()=>[{}],group={innerText:'Frontline Fitness\nYou have 30 / 150 energy',parentElement:root};
+ const name={textContent:'Frontline Fitness',parentElement:group,getAttribute:()=>null,getClientRects:visible,closest:()=>null};
+ let nodes=[name];f.env.document={querySelector:()=>root};f.env.fsWarEnergy=()=>null;
+ const d=f.api.summary(f.now);assert.equal(d.gymName,'Frontline Fitness');assert.equal(d.energyCost,25);assert.equal(d.availableTrains,1);
+ assert.equal(d.stats[0].dots,7.5);assert.equal(d.stats[1].dots,0);assert.equal(d.gymReference,true);
+ assert.equal(f.env.sessionStorage.getItem('factionstaxx-active-gym-v1:123'),null);assert.deepEqual(f.calls,[]);
+ group.innerText='Frontline Fitness\nMembership available';assert.equal(f.api.summary(f.now).availableTrains,null);
+ group.innerText='Frontline Fitness\nYou have 30 / 150 energy';name.getClientRects=()=>[];assert.equal(f.api.summary(f.now).availableTrains,null);
+});
+test('fresh API gym cost takes priority over published reference and plain names alone cannot qualify',()=>{
+ const f=fixture(),root={querySelectorAll:()=>nodes},group={innerText:'Frontline Fitness\nYou have 60 energy',parentElement:null};
+ const name={textContent:'Frontline Fitness',parentElement:group,getAttribute:()=>null,getClientRects:()=>[{}],closest:()=>null};
+ let nodes=[name];f.env.document={querySelector:()=>root};f.env.fsWarEnergy=()=>60;
+ f.env.localStorage.setItem('factionstaxx-gym-catalog-v2',JSON.stringify({at:f.now,rows:[{id:12,name:'Frontline Fitness',energy_cost:30,strength:8,speed:8,defense:0,dexterity:0}]}));
+ const d=f.api.summary(f.now);assert.equal(d.energyCost,30);assert.equal(d.availableTrains,2);assert.equal(d.gymReference,false);assert.equal(d.stats[0].dots,8);
+ group.innerText='Frontline Fitness';assert.equal(f.api.summary(f.now).availableTrains,null);
+});
