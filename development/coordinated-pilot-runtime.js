@@ -1005,8 +1005,8 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
    setText(gym,validCost?name+' - '+cost+' E per train':'Active gym not verified yet');
    setText(trains,validCount?count+' available '+(count===1?'train':'trains'):'Available trains not yet verified');
    const usable=validCount&&Number.isSafeInteger(data?.trainEnergy)&&data.trainEnergy===count*cost&&Number.isSafeInteger(data?.unusedEnergy)&&data.unusedEnergy>=0&&data.unusedEnergy<cost;
-   detail.hidden=!usable;setText(detail,usable?data.trainEnergy+' E trainable now \u00b7 '+data.unusedEnergy+' E remaining':'');
-   stats.hidden=!validCost||!Array.isArray(data?.stats);note.hidden=stats.hidden;
+   detail.hidden=false;setText(detail,usable?data.trainEnergy+' E trainable now \u00b7 '+data.unusedEnergy+' E remaining':'Trainable energy pending');
+   stats.hidden=false;note.hidden=!validCost||!Array.isArray(data?.stats);
    for(const [stat,tile,label,value,sub] of tiles){
     const row=data?.stats?.find?.(r=>r.stat===stat),dots=row?.dots,rate=row?.historicalRate,gain=row?.historicalGain,predicted=row?.predictedGain;
     const name=stat[0].toUpperCase()+stat.slice(1);
@@ -1017,7 +1017,7 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
     tile.setAttribute('data-recommended',String(data?.recommendation?.stat===stat));
     setText(label,name+(data?.recommendation?.stat===stat?' \u00b7 Recommended':''));
     setText(value,!known?'Checking':dots===0?'Not trainable':model?'~+'+predicted.toLocaleString('en-GB'):estimated?'~+'+Math.round(gain).toLocaleString('en-GB'):'Awaiting data');
-    setText(sub,!known?'Gym ratings pending':dots===0?'':model?(Number.isFinite(row.predictedRate)?row.predictedRate.toFixed(2)+' / E':'')+(row.learnedFactor!==1&&Number.isFinite(row.learnedFactor)?' (adjusted)':data.perksVerified?'':' (base)'):estimated?rate.toFixed(2)+' / E (historical)':dots+' dots');
+    setText(sub,!known?'Gym ratings pending':dots===0?'Unavailable in this gym':model?(Number.isFinite(row.predictedRate)?row.predictedRate.toFixed(2)+' / E':'')+(row.learnedFactor!==1&&Number.isFinite(row.learnedFactor)?' (adjusted)':data.perksVerified?'':' (base)'):estimated?rate.toFixed(2)+' / E (historical)':dots+' dots');
 
    }
    const result=data?.feedback;
@@ -1028,8 +1028,9 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
    }else setText(feedback,'');
    const rec=data?.recommendation,goal=data?.goal;
    advice.hidden=!rec&&!goal;
-   setText(advice,rec?.stat?'Train '+rec.stat+' \u00b7 '+rec.reason:rec?.reason|| (goal?'Goal: '+goal.stat+' '+goal.target.toLocaleString('en-GB'):''));
-   if(goal&&Number.isFinite(goal.current))setText(advice,advice.textContent+' \u00b7 Goal '+Math.min(100,Math.floor(goal.current/goal.target*100))+'%');
+   let adviceText=rec?.stat?'Train '+rec.stat+' \u00b7 '+rec.reason:rec?.reason|| (goal?'Goal: '+goal.stat+' '+goal.target.toLocaleString('en-GB'):'');
+   if(goal&&Number.isFinite(goal.current))adviceText+=' \u00b7 Goal '+Math.min(100,Math.floor(goal.current/goal.target*100))+'%';
+   setText(advice,adviceText);
    const clock=at=>new Date(at).toISOString().slice(11,16)+' TCT',lines=[];
    if(Number.isFinite(data?.drugReadyAt))lines.push('Drug cooldown: '+(data.drugReadyAt<=Date.now()?'elapsed \u2014 confirm in Torn':clock(data.drugReadyAt)));
    if(data?.refill)lines.push('Daily energy refill: '+data.refill+' in objectives');

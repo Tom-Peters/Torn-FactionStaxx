@@ -1,4 +1,8 @@
 function paintStatusBar(){
+ const prior=fsGymPaintScope;fsGymPaintScope={};
+ try{fsPaintStatusBarFrame();}finally{fsGymPaintScope=prior;}
+}
+function fsPaintStatusBarFrame(){
  fsSyncNativeGymToolbar();fsGymObserveTraining(Date.now());fsNotifySharedGymSummary();
  fsPaintNotificationBell();
  if(barResuming&&barEnabled()){fsPaintStatusResume(Date.now());return}
@@ -53,8 +57,9 @@ function paintStatusBar(){
  fsPaintCommandTelemetry(now);fsRememberStatusLayout(now);
 }
 async function pollStatusBar(){
- if(barPolling||barHost.hidden||document.hidden||!statusBarAllowed())return;
+ if(barHost.hidden||document.hidden||!statusBarAllowed())return;
  void fsRefreshGymReading(Date.now());void fsRefreshGymStats(Date.now());void fsRefreshGymPerks(Date.now());
+ if(barPolling)return;
  const now=Date.now(),needResources=verified.permissions.includes('personal')&&now-barFetchAt>=60000,needGoals=!warWorkspaceActive()&&verified.permissions.includes('objectives')&&(now-barObjectiveAt>=120000||barObjectives&&barObjectives.day!==Math.floor(now/86400000)*86400000);
  const canComp=allowedFeature('competitions'),needComp=canComp&&now-barCompetitionAt>=300000;
  if(!canComp){barCompetition=null;barCompetitionAt=0;}
