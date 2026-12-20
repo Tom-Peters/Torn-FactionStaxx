@@ -33,6 +33,24 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{
+  // Reproduce a scrolled native equipment card painting above the sticky status
+  // bar. Use the canonical sticky rule and confirm pointer hit-testing as well
+  // as visual layering, with a higher-priority native dialog preserved.
+  const layers=await browser.newPage({viewport:{width:390,height:850}});
+  try{
+   await layers.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><header id="native-header">Native header</header><main><div id="factionstaxx-status-host" data-compact-sticky="true"><button id="fs-test">Settings</button></div><div id="equipment">Equipment preview</div><div id="native-dialog" hidden>Native dialog</div></main>');
+   await layers.addStyleTag({content:'body{margin:0}main{min-height:1800px;padding-top:80px}#native-header{position:fixed;top:0;height:50px;width:100%;z-index:1000;background:#222}#factionstaxx-status-host{--fs-native-header-offset:50px;width:100%;height:48px}#fs-test{width:100%;height:48px}#equipment{position:relative;margin-top:20px;height:450px;z-index:100;background:#666}#native-dialog{position:fixed;top:50px;left:0;width:100%;height:90px;z-index:1000;background:#222}'+styles.fsUiTypography});
+   await layers.evaluate(()=>window.scrollTo(0,160));
+   const result=await layers.evaluate(()=>{
+    const host=document.querySelector('#factionstaxx-status-host'),equip=document.querySelector('#equipment'),dialog=document.querySelector('#native-dialog'),hit=()=>document.elementFromPoint(30,70)?.id;
+    const overlap=equip.getBoundingClientRect().top<70&&equip.getBoundingClientRect().bottom>70;
+    const sticky=hit(),top=host.getBoundingClientRect().top,header=document.elementFromPoint(30,20)?.id;
+    dialog.hidden=false;const modal=hit();
+    return {overlap,sticky,top,header,modal};
+   });
+   assert.deepEqual(result,{overlap:true,sticky:'fs-test',top:50,header:'native-header',modal:'native-dialog'});
+   console.log('PASS sticky status layers above equipment, below native header and dialog');
+  }finally{await layers.close();}
   await require('./ui-navigation-browser-check.cjs')(browser);
   await require('./ui-feedback-browser-check.cjs')(browser);
   await require('./ui-charts-browser-check.cjs')(browser);

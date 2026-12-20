@@ -109,3 +109,7 @@ Preserve the measured normal-flow header height as a bottom flow reservation whi
 
 ### v0.8.17 — scroll-independent sticky presentation
 Physical PDA still jumped on v0.8.16. Replace scroll-frame density changes and height compensation with a boundary IntersectionObserver, native CSS sticky, and a visual-only transform of the command row. Preferred density and all layout dimensions remain fixed across the sticky boundary; ordinary detail rows become invisible without leaving layout and the transparent unused region passes taps to Torn. Urgent chain/retaliation and war/stacking/seasonal presentation remain visible. The account-local Display setting **Pin header while scrolling** defaults enabled and permits a non-sticky diagnostic fallback without disabling the header or its controls. No new requests or CoreStaxx changes. Retest on actual PDA; rollback v0.8.16.
+
+### v0.8.41 — sticky status layering
+
+PDA Items screenshot shows the equipment preview overlapping the pinned command strip. Raise only the sticky status host from z-index 2 to 500, a bounded content-overlay layer below higher-level dialogs. Keep its native header offset, pointer handling, normal-flow and modal stacking unchanged. Offline browser fixture reproduces an overlapping equipment layer and verifies the header and higher-priority dialog remain accessible. Actual Torn PDA stacking contexts still need device acceptance. No API, layout or scoring changes. Rollback: v0.8.40 / 3f26e06.

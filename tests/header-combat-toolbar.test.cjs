@@ -57,3 +57,8 @@ test('sticky transition uses a boundary observer and transform, not a scroll fra
  assert.match(css,/transform:translateY\(var\(--fs-sticky-command-shift/);
  assert.match(css,/visibility:hidden!important;pointer-events:none!important/);
 });
+
+test('sticky layer outranks ordinary content without using the overlay ceiling',()=>{
+ const css=fs.readFileSync(path.join(__dirname,'../src/ui/legacy-styles/workspace-typography.js'),'utf8');
+ assert.match(css,/\[data-compact-sticky=true\]\{position:sticky;top:var\(--fs-native-header-offset,0px\);z-index:500;/);
+});
