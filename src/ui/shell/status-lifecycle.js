@@ -1,6 +1,6 @@
 const fsWarDetails=button('\u2304',bar,()=>{const expanded=barHost.dataset.warDetails!=='true';barHost.dataset.warDetails=String(expanded);fsWarDetails.textContent=expanded?'\u2303':'\u2304';fsWarDetails.setAttribute('aria-expanded',String(expanded));});
  fsWarDetails.classList.add('fs-war-details-toggle');fsWarDetails.hidden=true;fsWarDetails.title='Show or hide additional war information';fsWarDetails.setAttribute('aria-label','Additional war information');fsWarDetails.setAttribute('aria-expanded','false');
- 
+
 
 function barEnabled(){try{return localStorage.getItem('factionstaxx-bar-hidden')!=='1'}catch{return true}}
  function setBarEnabled(enabled){

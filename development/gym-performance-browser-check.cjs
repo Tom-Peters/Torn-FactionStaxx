@@ -26,12 +26,24 @@ const design=src.match(/function fsDsInstall\(\)\{[\s\S]*?skin\.textContent=\x60
      localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(30).fill(Date.now())));
     });
     await page.goto('https://www.torn.com/gym.php');
+    await page.evaluate(()=>{
+     const observer=new MutationObserver(()=>{
+      const node=document.querySelector('[data-fs-module="training.gym-context"] [data-stat="strength"] strong');
+      if(!node||!/^~\+/.test(node.textContent)||!node.getClientRects().length)return;
+      observer.disconnect();
+      requestAnimationFrame(()=>{window.fsFixturePaint=performance.now()-window.fsFixtureStart;window.fsFixtureHeight=node.closest('[data-fs-module]').getBoundingClientRect().height;});
+     });
+     observer.observe(document.body,{subtree:true,childList:true,characterData:true});
+    });
     await page.addScriptTag({content:'window.fsFixtureStart=performance.now();\n'+read('FactionStaxx.user.js')});
     const planner=page.locator('[data-fs-module="training.gym-context"]');
     await planner.locator('[data-stat=strength] strong').filter({hasText:/^~\+/}).waitFor({timeout:3000});
-    const elapsed=await page.evaluate(()=>performance.now()-window.fsFixtureStart);
+    await page.waitForFunction(()=>Number.isFinite(window.fsFixturePaint));
+    const elapsed=await page.evaluate(()=>window.fsFixturePaint);
     assert(elapsed<500,'Cold full startup '+elapsed);
+    await page.locator('#factionstaxx-root').waitFor({state:'attached'});
     assert.equal(await planner.count(),1);
+    assert(await planner.evaluate(el=>Math.abs(el.getBoundingClientRect().height-window.fsFixtureHeight)<=4),'Early-to-shell geometry shift');
     assert.match(await planner.locator('[data-fs-part=heading]').textContent(),/Local estimates/);
     assert.match(await planner.textContent(),/1 available train/);
     assert.match(await planner.locator('[data-stat=defense] strong').textContent(),/Not trainable/);
@@ -62,7 +74,7 @@ const design=src.match(/function fsDsInstall\(\)\{[\s\S]*?skin\.textContent=\x60
       const freshWarResources=()=>null,warStackSummary=()=>({energy:null}),readSession=k=>JSON.parse(sessionStorage.getItem(k)||'null');
       const barHost={hidden:false},barEnabled=()=>true,barResuming=false,consentFor=()=>true;
       function paintStatusBar(){fsNotifySharedGymSummary();}
-      `+read('src/features/war/native-energy.js')+'\n'+read('src/features/training/gym-summary.js')});
+      `+read('src/features/war/native-energy.js')+'\n'+read('src/features/training/gym-summary.js')+'\nfsGymInstallLocalStyles(document);'});
     const result=await page.evaluate(async()=>{
      const now=Date.now(),host=document.querySelector('#host');
      localStorage.setItem(fsGymCatalogKey,JSON.stringify({at:now,rows:[{id:1,name:'Test Gym',energy_cost:10,strength:7.5,defense:0,speed:6,dexterity:5}]}));

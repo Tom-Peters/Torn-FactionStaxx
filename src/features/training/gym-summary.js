@@ -1,5 +1,6 @@
 // Private presentation-only preference binding. Until an approved pilot
 // attaches a verified reader, preserve the existing status summary behavior.
+let fsGymShellReady=true;
 let fsGymSummaryBinding=null,fsGymSummaryPreferenceEpoch=0,fsGymSummaryLastEnabled=true;
 function fsBindGymSummaryPreference(readPreference){
  if(typeof readPreference!=='function')throw Error('Gym summary preference reader required');
@@ -546,7 +547,7 @@ function fsQueueNativeGymPaint(){
 }
 let fsNativeGymToolbar=null,fsNativeGymRetiring=null;
 function fsNativeGymToolbarAllowed(){
- return !document.hidden&&!barHost.hidden&&barEnabled()&&!barResuming&&location.pathname==='/gym.php'&&statusBarAllowed()&&
+ return fsGymShellReady&&!document.hidden&&!barHost.hidden&&barEnabled()&&!barResuming&&location.pathname==='/gym.php'&&statusBarAllowed()&&
   consentFor(identity.id)&&verified.permissions.includes('personal')&&fsGymSummaryEnabled()&&
   !warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now())&&
   ['training','peace'].includes(verified.war?.phase);
@@ -555,7 +556,7 @@ function fsNativeGymToolbarAllowed(){
 // Known denial or known non-peacetime still uses the original authority gate.
 function fsGymLocalPlannerAllowed(){
  return !document.hidden&&location.pathname==='/gym.php'&&barEnabled()&&fsGymSummaryEnabled()&&
-  !verified&&identity?.member!==false;
+  (!fsGymShellReady||!verified&&identity?.member!==false);
 }
 function fsGymPlannerAllowed(){return fsNativeGymToolbarAllowed()||fsGymLocalPlannerAllowed();}
 function fsReadNativePlannerSummary(){
@@ -579,4 +580,42 @@ function fsSyncNativeGymToolbar(){
   entry.boundary=fsCreateBrowserActivationBoundary({platform,...registration,admitted});fsNativeGymToolbar=entry;
   void entry.boundary.start().catch(()=>{});
  }catch{}
+}
+
+// Install the same scoped training geometry for the early and normal shell.
+// No dependency on the later global typography or a second stylesheet.
+function fsGymInstallLocalStyles(doc){
+ const id='fs-gym-context-styles';
+ if(doc.getElementById(id))return;
+ const style=doc.createElement('style');style.id=id;
+ style.textContent=`
+[data-fs-module="training.gym-context"]{gap:4px!important;padding:8px!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=metric]{padding:3px 6px!important;margin:0!important;min-height:0!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=stats]{flex:0 0 100%;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+[data-fs-module="training.gym-context"] [data-stat]{margin:0;padding:6px;border:1px solid #51485e;border-radius:5px;background:#24232b;font-size:11px;overflow-wrap:anywhere}
+[data-fs-module="training.gym-context"] [data-stat][data-state=unavailable]{color:#a2a0af}
+[data-fs-module="training.gym-context"]>[data-fs-part=plan]{flex:0 0 100%;font-weight:700;color:#86efac;margin:0;font-size:12px}
+[data-fs-module="training.gym-context"]>[data-fs-part=note]{flex:0 0 100%;margin:0;color:#a2a0af;font-size:10px}
+[data-fs-module="training.gym-context"] [hidden]{display:none!important}
+[data-fs-module="training.gym-context"] [data-stat]{font-size:12px;line-height:1.4;padding:8px}
+[data-fs-module="training.gym-context"] [data-stat][data-recommended=true]{border-color:#86efac;border-inline-start:3px solid #86efac}
+[data-fs-module="training.gym-context"] [data-stat]{display:grid;gap:2px;min-width:0}
+[data-fs-module="training.gym-context"] [data-stat]>strong{font-size:16px;line-height:1.2;color:#86efac;font-variant-numeric:tabular-nums}
+[data-fs-module="training.gym-context"] [data-stat]>small{font-size:10px;line-height:1.3;color:#b5b2c3}
+[data-fs-module="training.gym-context"] [data-stat][data-state=unavailable]>strong,[data-fs-module="training.gym-context"] [data-stat][data-state=unknown]>strong{font-size:13px;color:#a2a0af}
+@media(max-width:767px){[data-fs-module="training.gym-context"]{width:calc(100vw - 8px)!important;max-width:none!important;margin-inline:calc((100% - 100vw + 8px)/2)!important;box-sizing:border-box}}
+[data-fs-module="training.gym-context"]>[data-fs-part=heading]{font-size:13px!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=metric]{flex:1 1 42%;border:0!important;background:transparent!important;padding:1px 0!important;font-size:12px!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=details]{flex:0 0 100%;min-width:0;font-size:11px;color:#a2a0af}
+[data-fs-module="training.gym-context"]>[data-fs-part=details]>summary{cursor:pointer;padding:5px 0;color:#c7b8f4}
+[data-fs-module="training.gym-context"]>[data-fs-part=details]>p{margin:4px 0;line-height:1.4}
+[data-fs-module="training.gym-context"]>[data-fs-part=feedback]{flex:0 0 100%;margin:0;padding:6px;color:#86efac;border:1px solid #396955;border-radius:5px;font-size:11px;box-sizing:border-box}
+[data-fs-module="training.gym-context"] [data-stat]{padding:5px 7px}
+[data-fs-module="training.gym-context"] [data-stat]>small:empty{display:none}
+[data-fs-module="training.gym-context"]>[data-fs-part=metric]{min-height:3em!important}
+[data-fs-module="training.gym-context"] [data-stat]{min-height:86px;box-sizing:border-box}
+[data-fs-module="training.gym-context"]>[data-fs-part=plan]{min-height:1.4em}
+[data-fs-module="training.gym-context"] [data-stat]>span{min-height:2.6em}
+`;
+ doc.head.append(style);
 }
