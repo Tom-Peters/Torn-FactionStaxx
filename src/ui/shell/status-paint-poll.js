@@ -5,7 +5,9 @@ function paintStatusBar(){
 function fsPaintStatusBarFrame(){
  fsSyncNativeGymToolbar();fsGymObserveTraining(Date.now());fsNotifySharedGymSummary();
  fsPaintNotificationBell();
- if(barResuming&&barEnabled()){fsPaintStatusResume(Date.now());return}
+ if(barResuming&&barEnabled()){fsLocalTopBarClear();fsPaintStatusResume(Date.now());return}
+ if(fsLocalTopBarPaint())return;
+ fsLocalTopBarClear();
  if(!statusBarAllowed()||!barEnabled()){if(!barHost.hidden)hideBar();return}
  if(barHost.hidden||document.hidden)return;
  syncChristmasFestive();

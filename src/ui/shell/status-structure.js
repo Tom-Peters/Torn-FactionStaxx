@@ -1,7 +1,7 @@
 const root=make('div',null,document.body,'staxx-v2');root.id='factionstaxx-root';
 const toggle=button('FS',root,()=>open(panel.hidden),'sx-primary sx-launch');toggle.title='FactionStaxx '+fsVersion;toggle.style.cssText='visibility:visible!important;opacity:1!important;min-width:44px;min-height:40px;pointer-events:auto!important';toggle.setAttribute('aria-label','Open FactionStaxx');toggle.setAttribute('aria-expanded','false');
 const panel=make('section',null,root,'sx-panel');panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','FactionStaxx');
-const barHost=make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=true;
+const barHost=fsLocalTopBarHost??make('div',null,null,'staxx-v2');barHost.id='factionstaxx-status-host';barHost.hidden=!fsLocalTopBarView;
 const bar=make('div',null,barHost,'sx-bar');
 const barOpen=button('FS',bar,()=>open(panel.hidden),'sx-primary');
 barOpen.setAttribute('aria-label','Open FactionStaxx');

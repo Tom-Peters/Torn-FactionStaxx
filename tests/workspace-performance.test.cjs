@@ -121,12 +121,16 @@ test('CoreStaxx request sharing is scoped to permissions and war, with no stale 
 test('phase-aware API budget reserves more priority capacity during war and computes correct retry',()=>{
  const build=new Function(segment('fsTornBudgetLimit')+segment('fsTornBudgetRetry')+'return {limit:fsTornBudgetLimit,retry:fsTornBudgetRetry}')();
  for(const [mode,limit] of [['normal',20],['preparing',15],['stacking',12],['war',10]]){
-  assert.equal(build.limit(mode),limit);assert.equal(build.limit(mode,true),30);
+  assert.equal(build.limit(mode),limit);assert.equal(build.limit(mode,true),26);assert.equal(build.limit(mode,'identity'),30);assert.equal(build.limit(mode,'war-critical'),mode==='war'?30:26);
  }
  const now=100000,hits=Array.from({length:20},(_,i)=>now-59000+i*1000);
  assert.equal(build.retry(hits,10,now),11000);
  assert.equal(build.retry(hits,20,now),1000);
  assert.equal(build.retry(hits,30,now),0);
+ const saturated=Array(26).fill(now-1000);
+ assert.equal(build.retry(saturated,build.limit('normal',true),now),59000);
+ assert.equal(build.retry(saturated,build.limit('normal','identity'),now),0);
+ assert.equal(build.retry([...saturated,...Array(4).fill(now)],30,now),59000);
 });
 test('Torn transport never retries a known HTTP cooldown and preserves priority on bridge fallback',async()=>{
  const i=src.indexOf('async function fsFetchTornUrl('),j=src.indexOf('function identityFrom(',i);
@@ -182,4 +186,15 @@ test('API history storage failure retains page metrics and rejects malformed per
  const h=create({getItem:()=>JSON.stringify(invalid),setItem:()=>{throw Error('quota')}},()=>now,10000);
  assert.equal(h.snapshot(60).since,null);h.add('CoreStaxx','cached',2);h.add('CoreStaxx','cached',-2);h.flush();
  assert.equal(h.snapshot(60).rows[1].cached,2);assert.equal(h.snapshot(60).error,'History could not be saved');
+});
+
+test('only current-key account basic and faction reads can claim reserved identity capacity',async()=>{
+ const start=src.indexOf('function fsTornResponseTTL('),end=src.indexOf('async function fsFetchTornUrl(',start),seen=[];
+ const read=new Function('PDA_KEY','fsTornGuard','staxxReserveTorn','fsFetchTornUrl','const fsTornResponseCache=new Map(),fsTornPending=new Map();'+src.slice(start,end)+'return fsReadTornUrl')('current',()=>{},priority=>seen.push(priority),async()=>({ok:true}));
+ const get=(path,key='current',purpose='identity')=>read('https://api.torn.com'+path,key,false,null,null,purpose);
+ await get('/v2/user/basic');await get('/v2/user/faction');
+ await get('/v2/user/basic','other');await get('/v2/user/basic','current','');
+ await get('/v2/user/bars');await get('/v2/faction/57819/chain');
+ await get('/v2/user/log');
+ assert.deepEqual(seen,['identity','identity',true,true,true,'war-critical',false]);
 });

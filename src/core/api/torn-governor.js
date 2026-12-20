@@ -15,7 +15,8 @@ function staxxObserveTorn(code,status){
  for(const storage of [()=>localStorage,()=>sessionStorage])try{storage().setItem(staxxTornSlots.cooldown,String(staxxTornLocalUntil));}catch{}
 }
 function fsTornBudgetLimit(mode,priority=false){
- if(priority)return 30;
+ if(priority==='identity'||priority==='war-critical'&&mode==='war')return 30;
+ if(priority)return 26; // Preserve four of the existing 30 slots for verification and transport fallback.
  return mode==='war'?10:mode==='stacking'?12:mode==='preparing'?15:20;
 }
 function fsTornBudgetRetry(hits,limit,now){

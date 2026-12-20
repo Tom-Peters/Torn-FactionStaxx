@@ -73,7 +73,7 @@ function fsStopStickyPresentation(){
 function fsSyncCompactHeaderStickiness(){
  const prefs=fsHeaderDisplayPrefs(),preferred=prefs.mode;
  if(!barResuming&&barHost.dataset.headerDisplay!==preferred)barHost.dataset.headerDisplay=preferred;
- if(!prefs.sticky||!barHost.isConnected||barHost.hidden||barResuming||!panel.hidden){fsStopStickyPresentation();return;}
+ if(barHost.dataset.localOnly==='true'||!prefs.sticky||!barHost.isConnected||barHost.hidden||barResuming||!panel.hidden){fsStopStickyPresentation();return;}
  const headers=[...document.querySelectorAll('#headerroot,#header-root,#header,[role="banner"]')].filter(n=>!n.closest('#factionstaxx-root,#factionstaxx-status-host')&&n.getClientRects().length);
  const offset=fsCompactHeaderOffset(headers,window.innerHeight,barHost.getBoundingClientRect().height,n=>getComputedStyle(n));
  if(offset===null){fsStopStickyPresentation();return;}
@@ -98,7 +98,7 @@ function fsSyncCompactHeaderStickiness(){
  const visual=String(collapse&&!!heading&&!!command);
  if(barHost.dataset.stuck!==visual)barHost.dataset.stuck=visual;
 }
-function syncLauncher(){const visible=!barHost.hidden&&barHost.isConnected&&barEnabled()&&(barResuming||statusBarAllowed());toggle.hidden=visible;toggle.style.display=visible?'none':'block';barOpen.setAttribute('aria-expanded',String(!panel.hidden));}
+function syncLauncher(){const visible=!barHost.hidden&&barHost.isConnected&&barEnabled()&&(barResuming||statusBarAllowed()||barHost.dataset.localOnly==='true');toggle.hidden=visible;toggle.style.display=visible?'none':'block';barOpen.setAttribute('aria-expanded',String(!panel.hidden));}
 function hideBar(){if(typeof fsAttackCommandFallback!=='undefined')fsAttackCommandFallback.hidden=true;barResuming=false;fsStatusResumeLock(false);fsStopStickyPresentation();barHost.style.removeProperty('min-height');fsNavMark.hidden=true;fsWarCompetitionPosition.hidden=true;barCompCell.hidden=true;barTrainCell.hidden=true;barData.classList.remove('fs-has-comp','fs-has-trains');barCompetition=null;barCompetitionAt=0;barHost.hidden=true;fsSyncNativeGymToolbar();barText.textContent='';barPlan.textContent='';barHint.textContent='';for(const v of Object.values(barValues))v.textContent='\u2014';toggle.textContent='FS';toggle.style.borderColor='';syncLauncher()}
 let barOrderText='',barObjectives=null,barFetchAt=0,barObjectiveAt=0,barObjectiveObservedAt=0,barPolling=false,barResuming=false,barCompetition=null,barCompetitionAt=0,competitionLeaderboardJump=null;
 function openCompetitionLeaderboardFromBar(){
