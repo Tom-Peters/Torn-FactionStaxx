@@ -30,3 +30,13 @@ test('older source imagery is only linked, with explicit user action and local-f
  assert.match(source,/URL.createObjectURL\(localFile\)/);
  assert.doesNotMatch(source.slice(source.indexOf('// BEGIN CHRISTMAS MINIMAP')),/\b(?:fetch|XMLHttpRequest|GM_xmlhttpRequest)\s*\(/);
 });
+
+test('map cache is local, scope and region isolated and saves only confirmed local images',()=>{
+ assert.match(source,/indexedDB.open\('factionstaxx-christmas-reference-v1',1\)/);
+ assert.match(source,/key=scope\+':'\+id/);
+ assert.match(source,/if\(blob\)cacheWrite\(id,'put',blob\)/);
+ assert.match(source,/new Blob\(\[await blob.arrayBuffer\(\)\]/);
+ assert.match(source,/Promise.resolve\(cacheTasks.get\(id\)\)/);
+ assert.match(source,/fromCache\)loadedReference=id/);
+ assert.match(source,/Forget saved region image/);
+});

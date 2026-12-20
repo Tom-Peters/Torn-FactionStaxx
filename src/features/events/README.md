@@ -205,3 +205,14 @@ Only a deliberate confirmation enables alignment. Rejecting a preview removes
 it and clears alignment; changing region does likewise. No new map source or
 2026 validity is established, and native map identity remains required for
 waypoints. Coordinates and local settings remain independent of imagery.
+
+### Local reference-image persistence (v0.8.44 candidate)
+Per verified member, event year and selected region, a deliberately confirmed
+imported PNG/JPEG/WebP (maximum 24 MB) is retained in same-device IndexedDB.
+The minimap paints coordinates without waiting for storage; valid cached images
+restore asynchronously without network access. Separate region selections retain
+separate images; each can be forgotten. Cache errors degrade to session-only
+use. No image redistribution, remote downloads into storage, map observations,
+coordinate anchors or alignment persistence. Main town and ice cave images
+provided by the owner look similar to current play but are not calibrated or
+verified as 2026 maps. Goblin cave imagery is still unavailable.

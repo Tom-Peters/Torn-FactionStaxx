@@ -467,6 +467,42 @@ module.exports=async function check(browser){
   await miniPage.evaluate(()=>document.querySelector('[data-map-name]').setAttribute('data-map-id','5fe74d1d40487048df1f6189'));
   await miniPage.waitForFunction(()=>!document.querySelector('#fs-ct-minimap').textContent.includes('tiles (direct)'));
   assert.equal(await mini.getByLabel('Estimated player position').isVisible(),false);
+  // Import two different synthetic images, retain independently by region,
+  // restore without third-party traffic, and verify local deletion/remount.
+  const importImage=async(width,height)=>{
+   const bytes=await miniPage.evaluate(([width,height])=>{const c=document.createElement('canvas');c.width=width;c.height=height;return c.toDataURL('image/png').split(',')[1];},[width,height]);
+   const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'fs-ct-image-'));const filename=path.join(dir,'reference.png');
+   try{
+    fs.writeFileSync(filename,Buffer.from(bytes,'base64'));await mini.getByLabel('Import map image').setInputFiles(filename);
+    await mini.getByRole('button',{name:'This is the map'}).click({timeout:10000});
+    await mini.getByText('Image saved on this device.',{exact:false}).waitFor({state:'visible',timeout:10000});
+   }catch(e){throw new Error('Import fixture: '+await mini.textContent(),{cause:e});}finally{fs.rmSync(dir,{recursive:true,force:true});}
+  };
+  await importImage(320,240);
+  const region=mini.getByLabel('Reference map region');const selectRegion=async id=>{await region.focus();await region.press(id==='town'?'Home':'End');assert.equal(await region.inputValue(),id);};
+  await selectRegion('caves');
+  await mini.getByText('Import a valid map image for this region.',{exact:true}).waitFor({state:'visible'});
+  await importImage(180,120);
+  const requestsBeforeRestore=referenceRequests;
+  await selectRegion('town');
+  try{await mini.getByText('Saved image restored.',{exact:false}).waitFor({state:'visible',timeout:7000});}catch(e){throw new Error('Restore fixture: '+await mini.textContent(),{cause:e});}
+  assert.equal(await mini.locator('img').evaluate(img=>img.naturalWidth),320);
+  assert.equal(await mini.getByLabel('Estimated player position').isVisible(),false);
+  await selectRegion('caves');
+  try{await mini.getByText('Saved image restored.',{exact:false}).waitFor({state:'visible',timeout:7000});}catch(e){throw new Error('Restore fixture: '+await mini.textContent(),{cause:e});}
+  assert.equal(await mini.locator('img').evaluate(img=>img.naturalWidth),180);
+  assert.equal(referenceRequests,requestsBeforeRestore);
+  await mini.getByRole('button',{name:'Forget saved region image'}).click();
+  await mini.getByText('Saved image removed for this region.').waitFor({state:'visible'});
+  await selectRegion('town');
+  try{await mini.getByText('Saved image restored.',{exact:false}).waitFor({state:'visible',timeout:7000});}catch(e){throw new Error('Restore fixture: '+await mini.textContent(),{cause:e});}
+  await miniPage.evaluate(()=>{access=false;syncChristmasManualOverlay();access=true;syncChristmasManualOverlay();});
+  await mini.getByRole('button',{name:'Expand or shrink Christmas map'}).click();
+  try{await mini.getByText('Saved image restored.',{exact:false}).waitFor({state:'visible',timeout:7000});}catch(e){throw new Error('Restore fixture: '+await mini.textContent(),{cause:e});}
+  assert.equal(await mini.locator('img').evaluate(img=>img.naturalWidth),320);
+  await selectRegion('caves');
+  assert.equal(await mini.locator('img').isVisible(),false);
+  assert.equal(referenceRequests,requestsBeforeRestore);
   await mini.getByRole('button',{name:'Collapse or restore minimap'}).click();
   assert.equal(await mini.locator('img').isVisible(),false);
   await miniPage.evaluate(()=>{access=false;syncChristmasManualOverlay()});

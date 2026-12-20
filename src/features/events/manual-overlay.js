@@ -250,14 +250,47 @@ function fsCtMiniVector(from,to,axis){
  const d=fsCtCoordinateDirection(from,to,axis,true);
  return d?{x:d.dx,y:axis==='up'?-d.dy:d.dy,distance:d.gridDistance}:null;
 }
+// Only confirmed, manually imported image blobs are retained. No live game
+// observations, alignment, remote images or network operations are cached.
+function fsCtMiniImageValid(blob){
+ return blob instanceof Blob&&['image/png','image/jpeg','image/webp'].includes(blob.type)&&blob.size>0&&blob.size<=24*1024*1024;
+}
+function fsCtMiniImageCache(scope,id,action,blob){
+ return new Promise(resolve=>{
+  let request,blocked=false;
+  try{request=indexedDB.open('factionstaxx-christmas-reference-v1',1);}catch{return resolve({ok:false});}
+  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains('images'))db.createObjectStore('images');};
+  request.onerror=()=>resolve({ok:false});
+  request.onblocked=()=>{blocked=true;resolve({ok:false});};
+  request.onsuccess=()=>{
+   const db=request.result;let tx,value;if(blocked){db.close();return;}
+   try{
+    tx=db.transaction('images',action==='get'?'readonly':'readwrite');const store=tx.objectStore('images'),key=scope+':'+id;
+    const op=action==='get'?store.get(key):action==='delete'?store.delete(key):store.put(blob,key);
+    op.onsuccess=()=>{value=op.result;};
+    tx.oncomplete=()=>{db.close();resolve({ok:true,blob:value});};
+    tx.onabort=tx.onerror=()=>{db.close();resolve({ok:false});};
+   }catch{db.close();resolve({ok:false});}
+  };
+ });
+}
 function fsCtMountMinimap(host,scope){
  const key='factionstaxx-christmas-minimap-v1:'+scope;
  const member=verified?.id;let prefs=fsCtMiniPrefs(fsSeasonalReadJson(key,null));
  let disposed=false,expanded=false,observer=null,town=null,frame=0,position=null,identity=null,waypoint=null,axis='up',pointer=null,lease=0;
- let selectedReference=prefs.reference,loadedReference='',previewReference='',fileUrl='',anchors=[],fit=null,calibrating=false,zoom=1,manualMatch=false,pinSignature='';
+ let selectedReference=prefs.reference,loadedReference='',previewReference='',fileUrl='',previewFile=null,imageEpoch=0,anchors=[],fit=null,calibrating=false,zoom=1,manualMatch=false,pinSignature='';
  const current=()=>!disposed&&host.isConnected&&fsChristmasOverlayChromeAllowed()&&String(verified?.id)+':'+fsSeasonalContext().event.year===scope;
  const focused=()=>current()&&(document.hasFocus()||performance.now()<lease);
  const save=()=>{try{localStorage.setItem(key,JSON.stringify(prefs));}catch{}};
+ const cacheTasks=new Map();
+ // Serialize changes per region so forgetting an image cannot race a save.
+ function cacheWrite(id,action,blob){
+  const task=Promise.resolve(cacheTasks.get(id)).then(async()=>{
+   const value=action==='put'?new Blob([await blob.arrayBuffer()],{type:blob.type}):undefined;
+   return fsCtMiniImageCache(scope,id,action,value);
+  }).catch(()=>({ok:false}));
+  cacheTasks.set(id,task);task.then(()=>{if(cacheTasks.get(id)===task)cacheTasks.delete(id);});return task;
+ }
  const mini=make('section',null,root);mini.id='fs-ct-minimap';mini.hidden=true;
  mini.setAttribute('aria-label','Christmas Town minimap');
  mini.style.cssText='position:fixed;right:max(8px,env(safe-area-inset-right));bottom:max(48px,calc(env(safe-area-inset-bottom) + 44px));z-index:4;background:var(--sx-card,#19191f);color:inherit;border:1px solid #477e70;border-radius:10px;padding:5px;box-sizing:border-box;pointer-events:auto;max-width:calc(100vw - 16px);box-shadow:0 3px 12px #0008;overflow:auto;max-height:70vh';
@@ -271,7 +304,7 @@ function fsCtMountMinimap(host,scope){
  launch.textContent='Open map';
  const viewport=make('div',null,mini);viewport.style.cssText='position:relative;overflow:auto;max-height:44vh;touch-action:pan-x pan-y;background:#182923';
  const imagePlane=make('div',null,viewport);imagePlane.style.cssText='position:relative;width:100%;line-height:0';
- const mapImage=make('img',null,imagePlane);mapImage.alt='Calligraphy 2023 reference map';mapImage.referrerPolicy='no-referrer';mapImage.draggable=false;mapImage.style.cssText='display:block;width:100%;height:auto;max-width:none';
+ const mapImage=make('img',null,imagePlane);mapImage.alt='Christmas Town reference map';mapImage.referrerPolicy='no-referrer';mapImage.draggable=false;mapImage.style.cssText='display:block;width:100%;height:auto;max-width:none';
  const marker=make('span',null,imagePlane);marker.hidden=true;marker.style.cssText='position:absolute;width:12px;height:12px;border-radius:100%;border:2px solid white;background:#38bdf8;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 6px #000;z-index:1';
  marker.setAttribute('aria-label','Estimated player position');
  const mapPins=make('div',null,imagePlane);mapPins.style.cssText='position:absolute;inset:0;pointer-events:none';
@@ -287,13 +320,19 @@ function fsCtMountMinimap(host,scope){
  for(const [id,label] of fsCtMiniReferences){const o=make('option',label,source);o.value=id;}source.value=prefs.reference;
  const mapMsg=make('div','Import a valid reference image, or try the original host (may be region blocked).',referenceTools,'sx-caption');
  const file=make('input',null,referenceTools);file.type='file';file.accept='image/png,image/jpeg,image/webp';file.setAttribute('aria-label','Import map image');file.style.cssText='max-width:100%;width:100%';
- file.onchange=e=>{if(!e.isTrusted||!current())return;const f=file.files?.[0];if(!f||!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>24*1024*1024){mapMsg.textContent='Choose a PNG, JPEG or WebP up to 24 MB.';return;}loadReference(source.value,f);};
+ file.onchange=e=>{if(!e.isTrusted||!current())return;const f=file.files?.[0];if(!fsCtMiniImageValid(f)){mapMsg.textContent='Choose a PNG, JPEG or WebP up to 24 MB.';return;}file.value='';loadReference(source.value,f);};
  button('Try original map host',referenceTools,e=>{if(!e.isTrusted||!current())return;loadReference(source.value);});
  const verifyRow=make('div',null,referenceTools);verifyRow.style.cssText='display:none;gap:4px;flex-wrap:wrap';
  button('This is the map',verifyRow,e=>{if(!e.isTrusted||!current()||!previewReference||!mapImage.complete||!mapImage.naturalWidth)return;
-  loadedReference=previewReference;previewReference='';mapMsg.textContent='Map confirmed by you. Match live positions before showing your marker.';layout();queue();});
+  loadedReference=previewReference;previewReference='';mapMsg.textContent='Map confirmed by you. Match live positions before showing your marker.';layout();queue();
+  const blob=previewFile,id=loadedReference,epoch=imageEpoch;previewFile=null;
+  if(blob)cacheWrite(id,'put',blob).then(r=>{if(current()&&imageEpoch===epoch&&loadedReference===id&&!calibrating&&!fit)mapMsg.textContent=r.ok?'Image saved on this device. Match live positions before showing your marker.':'Image confirmed for this session; device cache unavailable.';});
+ });
  button('Not a map / image blocked',verifyRow,e=>{if(!e.isTrusted||!current())return;discardReference();mapMsg.textContent='Image rejected. Import a valid map image instead.';layout();queue();});
- source.onchange=e=>{if(!e.isTrusted||!current())return;discardReference();selectedReference=source.value;prefs.reference=source.value;save();mapMsg.textContent='Import a valid map image for this region.';layout();queue();};
+ source.onchange=e=>{if(!e.isTrusted||!current())return;restoreReference(source.value);};
+ button('Forget saved region image',referenceTools,e=>{if(!e.isTrusted||!current())return;const id=selectedReference;discardReference();const epoch=imageEpoch;layout();queue();
+  cacheWrite(id,'delete').then(r=>{if(current()&&imageEpoch===epoch)mapMsg.textContent=r.ok?'Saved image removed for this region.':'Device cache unavailable; image cleared from this view.';});
+ });
  const zoomRow=make('div',null,detail);zoomRow.style.cssText='display:flex;gap:4px;flex-wrap:wrap';make('span','Map zoom',zoomRow);
  for(const n of [1,2,4,8])button(n+'x',zoomRow,e=>{if(e.isTrusted&&current()){zoom=n;layout();}});
  const matchButton=button('Match live position (3 points)',detail,e=>{if(!e.isTrusted||!current()||!loadedReference||!mapImage.complete||!mapImage.naturalWidth||!position)return;
@@ -308,20 +347,24 @@ function fsCtMountMinimap(host,scope){
   anchors.push(p);
   if(anchors.length===1){mapMsg.textContent='Point 2: walk to a recognizable landmark at least five tiles away on BOTH axes, then tap its map position.';}
   else if(anchors.length===2){mapMsg.textContent='Point 3: walk to a different landmark, not in a straight line with the first two, then tap it.';}
-  else{fit=fsCtMiniFit(anchors);calibrating=false;mapMsg.textContent=fit?'Reference aligned to your three checks (still a 2023 map).':'Alignment did not match within two tiles. Reset and try another area.';if(!fit)manualMatch=false;}
+  else{fit=fsCtMiniFit(anchors);calibrating=false;mapMsg.textContent=fit?'Reference aligned to your three checks (not independently verified for 2026).':'Alignment did not match within two tiles. Reset and try another area.';if(!fit)manualMatch=false;}
   refresh();
  });
  function clearCalibration(){anchors=[];fit=null;calibrating=false;manualMatch=false;marker.hidden=true;mapPins.replaceChildren();pinSignature='';waypoint=null;}
  function discardReference(){
-  mapImage.onload=null;mapImage.onerror=null;mapImage.removeAttribute('src');
+  imageEpoch++;previewFile=null;mapImage.onload=null;mapImage.onerror=null;mapImage.removeAttribute('src');
   if(fileUrl)URL.revokeObjectURL(fileUrl);fileUrl='';loadedReference='';previewReference='';clearCalibration();zoom=1;
   mapImage.hidden=true;mapImage.style.display='none';placeholder.hidden=false;placeholder.style.display='block';placeholder.textContent='No confirmed map image.';
  }
- function loadReference(id,localFile=null){
+ function restoreReference(id){
+  discardReference();selectedReference=id;prefs.reference=id;save();const epoch=imageEpoch;mapMsg.textContent='Import a valid map image for this region.';layout();queue();
+  Promise.resolve(cacheTasks.get(id)).then(()=>fsCtMiniImageCache(scope,id,'get')).then(r=>{if(!current()||epoch!==imageEpoch||selectedReference!==id)return;if(r.ok&&fsCtMiniImageValid(r.blob))loadReference(id,r.blob,true);});
+ }
+ function loadReference(id,localFile=null,fromCache=false){
   const entry=fsCtMiniReferences.find(row=>row[0]===id);if(!entry)return;
-  discardReference();fileUrl=localFile?URL.createObjectURL(localFile):'';
+  discardReference();previewFile=fromCache?null:localFile;fileUrl=localFile?URL.createObjectURL(localFile):'';
   selectedReference=id;prefs.reference=id;save();placeholder.textContent='Loading reference preview...';mapMsg.textContent='Preview only. Confirm the actual map, not a host error image.';layout();
-  mapImage.onload=()=>{if(!current())return;previewReference=id;mapImage.hidden=false;mapImage.style.display='block';placeholder.hidden=true;placeholder.style.display='none';mapMsg.textContent='Is this the actual map? If it shows a regional restriction or error, reject it.';layout();queue();};
+  mapImage.onload=()=>{if(!current())return;if(fromCache)loadedReference=id;else previewReference=id;mapImage.hidden=false;mapImage.style.display='block';placeholder.hidden=true;placeholder.style.display='none';mapMsg.textContent=fromCache?'Saved image restored. Match live positions before showing your marker.':'Is this the actual map? If it shows a regional restriction or error, reject it.';layout();queue();};
   mapImage.onerror=()=>{if(!current())return;discardReference();mapMsg.textContent='Image unavailable. Import a valid map image instead.';layout();queue();};
   mapImage.src=fileUrl||entry[2];
  }
@@ -411,6 +454,6 @@ function fsCtMountMinimap(host,scope){
  }
  function interact(e){if(!e.isTrusted||!current()||!e.target.closest?.('#christmastownroot,#fs-ct-minimap'))return;lease=performance.now()+1200;queue();}
  document.addEventListener('pointerup',interact,true);window.addEventListener('resize',queue);document.addEventListener('visibilitychange',suspend);window.addEventListener('blur',suspend);
- layout();return {tick:()=>{if(focused())queue();else suspend();},suspend,dispose(){disposed=true;suspend();if(fileUrl)URL.revokeObjectURL(fileUrl);mapImage.removeAttribute('src');mini.remove();document.removeEventListener('pointerup',interact,true);window.removeEventListener('resize',queue);document.removeEventListener('visibilitychange',suspend);window.removeEventListener('blur',suspend);}};
+ layout();restoreReference(selectedReference);return {tick:()=>{if(focused())queue();else suspend();},suspend,dispose(){disposed=true;suspend();if(fileUrl)URL.revokeObjectURL(fileUrl);mapImage.removeAttribute('src');mini.remove();document.removeEventListener('pointerup',interact,true);window.removeEventListener('resize',queue);document.removeEventListener('visibilitychange',suspend);window.removeEventListener('blur',suspend);}};
 }
 // END CHRISTMAS MINIMAP
