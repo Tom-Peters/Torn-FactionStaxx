@@ -20,7 +20,11 @@ test('unverified, collinear, reversed-Y and inconsistent checkpoints fail closed
 });
 test('older source imagery is only linked, with explicit user action and local-file alternative',()=>{
  assert.match(source,/2023 reference map/);
- assert.match(source,/if\(expanded&&!loadedReference&&!mapImage.getAttribute\('src'\)\)loadReference\(source.value\)/);
+ assert.doesNotMatch(source,/if\(expanded[^;]*loadReference/);
+ assert.match(source,/Try original map host/);
+ assert.match(source,/Not a map \/ image blocked/);
+ assert.match(source,/loadedReference=previewReference/);
+ assert.match(source,/matchButton.disabled=!loadedReference/);
  assert.match(source,/mapImage.referrerPolicy='no-referrer'/);
  assert.match(source,/mapImage.src=fileUrl\|\|entry\[2\]/);
  assert.match(source,/URL.createObjectURL\(localFile\)/);

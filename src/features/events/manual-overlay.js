@@ -254,7 +254,7 @@ function fsCtMountMinimap(host,scope){
  const key='factionstaxx-christmas-minimap-v1:'+scope;
  const member=verified?.id;let prefs=fsCtMiniPrefs(fsSeasonalReadJson(key,null));
  let disposed=false,expanded=false,observer=null,town=null,frame=0,position=null,identity=null,waypoint=null,axis='up',pointer=null,lease=0;
- let selectedReference=prefs.reference,loadedReference='',fileUrl='',anchors=[],fit=null,calibrating=false,zoom=1,manualMatch=false,pinSignature='';
+ let selectedReference=prefs.reference,loadedReference='',previewReference='',fileUrl='',anchors=[],fit=null,calibrating=false,zoom=1,manualMatch=false,pinSignature='';
  const current=()=>!disposed&&host.isConnected&&fsChristmasOverlayChromeAllowed()&&String(verified?.id)+':'+fsSeasonalContext().event.year===scope;
  const focused=()=>current()&&(document.hasFocus()||performance.now()<lease);
  const save=()=>{try{localStorage.setItem(key,JSON.stringify(prefs));}catch{}};
@@ -265,7 +265,7 @@ function fsCtMountMinimap(host,scope){
  const title=make('strong','Map',heading);title.style.flex='1';
  const collapse=button('\u2212',heading,e=>{if(!e.isTrusted||!current())return;prefs.collapsed=!prefs.collapsed;expanded=false;save();layout();queue();});
  collapse.setAttribute('aria-label','Collapse or restore minimap');
- const launch=button('',mini,e=>{if(!e.isTrusted||!current())return;lease=performance.now()+1200;expanded=!expanded;prefs.collapsed=false;if(expanded&&!loadedReference&&!mapImage.getAttribute('src'))loadReference(source.value);layout();refresh();});
+ const launch=button('',mini,e=>{if(!e.isTrusted||!current())return;lease=performance.now()+1200;expanded=!expanded;prefs.collapsed=false;layout();refresh();});
  launch.style.cssText='width:100%;padding:0;overflow:hidden;display:block;touch-action:manipulation';
  launch.setAttribute('aria-label','Expand or shrink Christmas map');
  launch.textContent='Open map';
@@ -275,21 +275,28 @@ function fsCtMountMinimap(host,scope){
  const marker=make('span',null,imagePlane);marker.hidden=true;marker.style.cssText='position:absolute;width:12px;height:12px;border-radius:100%;border:2px solid white;background:#38bdf8;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 6px #000;z-index:1';
  marker.setAttribute('aria-label','Estimated player position');
  const mapPins=make('div',null,imagePlane);mapPins.style.cssText='position:absolute;inset:0;pointer-events:none';
- const placeholder=make('div','Tap Open map to load the 2023 reference.',viewport,'sx-caption');placeholder.style.padding='7px';
+ const placeholder=make('div','No confirmed map image.',viewport,'sx-caption');placeholder.style.padding='7px';
  mapImage.hidden=true;mapImage.style.display='none';
  const coords=make('div','Waiting for coordinates',mini);coords.style.cssText='text-align:center;font-size:11px;font-variant-numeric:tabular-nums';
+ mini.insertBefore(coords,viewport);
+ const referenceTools=make('div',null,mini);mini.insertBefore(referenceTools,viewport);referenceTools.style.cssText='display:grid;gap:5px;font-size:12px;padding-top:4px';
  const detail=make('div',null,mini);detail.style.cssText='display:grid;gap:5px;font-size:12px;padding-top:4px';
- const status=make('div','',detail,'sx-caption');
- const mapSource=make('a','Map by Calligraphy (2023 forum source)',detail);mapSource.href='https://www.torn.com/forums.php?a=0&b=0&f=61&p=threads&t=16373930';mapSource.target='_blank';mapSource.rel='noopener noreferrer';
- const source=make('select',null,detail);source.setAttribute('aria-label','Reference map region');
+ const status=make('div','',referenceTools,'sx-caption');
+ const mapSource=make('a','Map by Calligraphy (2023 forum source)',referenceTools);mapSource.href='https://www.torn.com/forums.php?a=0&b=0&f=61&p=threads&t=16373930';mapSource.target='_blank';mapSource.rel='noopener noreferrer';
+ const source=make('select',null,referenceTools);source.setAttribute('aria-label','Reference map region');
  for(const [id,label] of fsCtMiniReferences){const o=make('option',label,source);o.value=id;}source.value=prefs.reference;
- const mapMsg=make('div','Choose a region and load its original image. It may differ from 2026.',detail,'sx-caption');
- button('Load reference map',detail,e=>{if(!e.isTrusted||!current())return;loadReference(source.value);});
- const file=make('input',null,detail);file.type='file';file.accept='image/png,image/jpeg,image/webp';file.setAttribute('aria-label','Open downloaded reference image');
+ const mapMsg=make('div','Import a valid reference image, or try the original host (may be region blocked).',referenceTools,'sx-caption');
+ const file=make('input',null,referenceTools);file.type='file';file.accept='image/png,image/jpeg,image/webp';file.setAttribute('aria-label','Import map image');file.style.cssText='max-width:100%;width:100%';
  file.onchange=e=>{if(!e.isTrusted||!current())return;const f=file.files?.[0];if(!f||!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>24*1024*1024){mapMsg.textContent='Choose a PNG, JPEG or WebP up to 24 MB.';return;}loadReference(source.value,f);};
+ button('Try original map host',referenceTools,e=>{if(!e.isTrusted||!current())return;loadReference(source.value);});
+ const verifyRow=make('div',null,referenceTools);verifyRow.style.cssText='display:none;gap:4px;flex-wrap:wrap';
+ button('This is the map',verifyRow,e=>{if(!e.isTrusted||!current()||!previewReference||!mapImage.complete||!mapImage.naturalWidth)return;
+  loadedReference=previewReference;previewReference='';mapMsg.textContent='Map confirmed by you. Match live positions before showing your marker.';layout();queue();});
+ button('Not a map / image blocked',verifyRow,e=>{if(!e.isTrusted||!current())return;discardReference();mapMsg.textContent='Image rejected. Import a valid map image instead.';layout();queue();});
+ source.onchange=e=>{if(!e.isTrusted||!current())return;discardReference();selectedReference=source.value;prefs.reference=source.value;save();mapMsg.textContent='Import a valid map image for this region.';layout();queue();};
  const zoomRow=make('div',null,detail);zoomRow.style.cssText='display:flex;gap:4px;flex-wrap:wrap';make('span','Map zoom',zoomRow);
  for(const n of [1,2,4,8])button(n+'x',zoomRow,e=>{if(e.isTrusted&&current()){zoom=n;layout();}});
- button('Match live position (3 points)',detail,e=>{if(!e.isTrusted||!current()||!mapImage.complete||!mapImage.naturalWidth||!position)return;
+ const matchButton=button('Match live position (3 points)',detail,e=>{if(!e.isTrusted||!current()||!loadedReference||!mapImage.complete||!mapImage.naturalWidth||!position)return;
   anchors=[];fit=null;manualMatch=true;calibrating=true;mapMsg.textContent='Point 1: tap your current position on the reference map.';marker.hidden=true;});
  button('Reset alignment',detail,e=>{if(!e.isTrusted||!current())return;clearCalibration();mapMsg.textContent='Alignment reset. Match three live positions when ready.';});
  mapImage.addEventListener('click',e=>{
@@ -305,12 +312,17 @@ function fsCtMountMinimap(host,scope){
   refresh();
  });
  function clearCalibration(){anchors=[];fit=null;calibrating=false;manualMatch=false;marker.hidden=true;mapPins.replaceChildren();pinSignature='';waypoint=null;}
+ function discardReference(){
+  mapImage.onload=null;mapImage.onerror=null;mapImage.removeAttribute('src');
+  if(fileUrl)URL.revokeObjectURL(fileUrl);fileUrl='';loadedReference='';previewReference='';clearCalibration();zoom=1;
+  mapImage.hidden=true;mapImage.style.display='none';placeholder.hidden=false;placeholder.style.display='block';placeholder.textContent='No confirmed map image.';
+ }
  function loadReference(id,localFile=null){
   const entry=fsCtMiniReferences.find(row=>row[0]===id);if(!entry)return;
-  if(fileUrl)URL.revokeObjectURL(fileUrl);fileUrl=localFile?URL.createObjectURL(localFile):'';
-  selectedReference=id;prefs.reference=id;save();loadedReference='';clearCalibration();zoom=1;mapImage.hidden=true;mapImage.style.display='none';placeholder.hidden=false;placeholder.style.display='block';placeholder.textContent='Loading reference image...';mapMsg.textContent='2023 reference, not independently validated for 2026.';
-  mapImage.onload=()=>{if(!current())return;loadedReference=id;mapImage.hidden=false;mapImage.style.display='block';placeholder.hidden=true;placeholder.style.display='none';mapMsg.textContent='Older map loaded. Match live positions before showing your marker.';layout();queue();};
-  mapImage.onerror=()=>{loadedReference='';placeholder.hidden=false;placeholder.style.display='block';placeholder.textContent='Image unavailable. Download from the forum and use the file picker.';mapMsg.textContent='Could not load the original image. No substitute map is shown.';};
+  discardReference();fileUrl=localFile?URL.createObjectURL(localFile):'';
+  selectedReference=id;prefs.reference=id;save();placeholder.textContent='Loading reference preview...';mapMsg.textContent='Preview only. Confirm the actual map, not a host error image.';layout();
+  mapImage.onload=()=>{if(!current())return;previewReference=id;mapImage.hidden=false;mapImage.style.display='block';placeholder.hidden=true;placeholder.style.display='none';mapMsg.textContent='Is this the actual map? If it shows a regional restriction or error, reject it.';layout();queue();};
+  mapImage.onerror=()=>{if(!current())return;discardReference();mapMsg.textContent='Image unavailable. Import a valid map image instead.';layout();queue();};
   mapImage.src=fileUrl||entry[2];
  }
  const size=make('div',null,detail);size.style.cssText='display:flex;gap:4px;align-items:center';
@@ -336,7 +348,9 @@ function fsCtMountMinimap(host,scope){
   mini.style.width=prefs.collapsed?'auto':expanded?'min(360px,calc(100vw - 16px))':`min(${prefs.size}px,calc(100vw - 16px))`;
   launch.hidden=prefs.collapsed;launch.style.display=prefs.collapsed?'none':'block';coords.hidden=prefs.collapsed;detail.hidden=!expanded||prefs.collapsed;detail.style.display=detail.hidden?'none':'grid';
   collapse.textContent=prefs.collapsed?'+':'\u2212';launch.textContent=expanded?'Shrink map':'Open map';launch.setAttribute('aria-expanded',String(expanded));arrow.hidden=prefs.collapsed;
-  viewport.hidden=prefs.collapsed;viewport.style.display=prefs.collapsed?'none':'block';imagePlane.style.width=(expanded?zoom*100:fit?300:100)+'%';viewport.style.maxHeight=expanded?'38vh':'120px';
+  referenceTools.hidden=!expanded||prefs.collapsed;referenceTools.style.display=referenceTools.hidden?'none':'grid';
+  verifyRow.style.display=previewReference?'flex':'none';matchButton.disabled=!loadedReference;
+  viewport.hidden=prefs.collapsed||(!expanded&&!loadedReference);viewport.style.display=viewport.hidden?'none':'block';imagePlane.style.width=(expanded?zoom*100:fit?300:100)+'%';viewport.style.maxHeight=expanded?'38vh':'120px';
  }
  function clearPointer(){pointer?.remove();pointer=null;arrow.textContent='';}
  function resetMap(){position=null;identity=null;axis='up';clearCalibration();clearPointer();}
@@ -358,7 +372,7 @@ function fsCtMountMinimap(host,scope){
   mini.hidden=false;layout();
   title.textContent=expanded?(identity?.name||'Map identity unconfirmed'):'Map';
   coords.textContent='X '+position.x+' \u00b7 Y '+position.y;
-  status.textContent='2023 reference map trial. '+(fit?'Personally matched, not verified for 2026. ':'Not aligned yet. ')+(identity?'Current map: '+identity.name:'Native map identity unavailable; route arrows disabled.');
+  status.textContent=(loadedReference?'Reference image confirmed by you. ':'No confirmed map image. ')+(fit?'Personally matched, not verified for 2026. ':'Not aligned yet. ')+(identity?'Current map: '+identity.name:'Native map identity unavailable; route arrows disabled.');
   guides.hidden=!prefs.layers.globe;gameInfo.hidden=!prefs.layers.games;waypointTools.hidden=!prefs.layers.waypoint;
   if(expanded&&prefs.layers.games&&identity&&fit&&fit.sx>0&&axis){
    const now=Date.now(),year=fsSeasonalContext().event.year;
