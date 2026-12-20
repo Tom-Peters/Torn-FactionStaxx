@@ -1002,7 +1002,7 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
    root.hidden=false;
    gym.setAttribute('data-state',validCost?'known':'unavailable');
    trains.setAttribute('data-state',validCount?(count===0?'zero':'ready'):'unavailable');
-   setText(gym,validCost?name+' - '+cost+' E per train':'Active gym not verified yet');
+   setText(gym,validCost?name+' - '+cost+' E per train'+(data?.gymReference?' (reference)':''):'Active gym not verified yet');
    setText(trains,validCount?count+' available '+(count===1?'train':'trains'):'Available trains not yet verified');
    const usable=validCount&&Number.isSafeInteger(data?.trainEnergy)&&data.trainEnergy===count*cost&&Number.isSafeInteger(data?.unusedEnergy)&&data.unusedEnergy>=0&&data.unusedEnergy<cost;
    detail.hidden=false;setText(detail,usable?data.trainEnergy+' E trainable now \u00b7 '+data.unusedEnergy+' E remaining':'Trainable energy pending');

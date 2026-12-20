@@ -49,12 +49,21 @@ const design=src.match(/function fsDsInstall\(\)\{[\s\S]*?skin\.textContent=\x60
      const cacheElapsed=performance.now()-refreshStart,restored=trains.textContent,restoreHeight=root.getBoundingClientRect().height;
      document.querySelector('.energy_x span').textContent='70/150';const change=performance.now();
      fsQueueNativeGymPaint();await waitPaint();
-     return {elapsed,cacheElapsed,changeElapsed:performance.now()-change,initial,initialPrediction,pending,restored,updated:trains.textContent,original,pendingHeight,restoreHeight,nativeShift:Math.abs(nativePending-nativeBefore),overflow:root.scrollWidth>root.clientWidth+1};
+     const updated=trains.textContent,changeElapsed=performance.now()-change;
+     // PDA screenshot: plain current gym name and native 'You have' energy text.
+     // Start cold, without a personal API observation or shared catalogue.
+     fsGymReading=null;sessionStorage.removeItem(fsGymActiveKey+123);localStorage.removeItem(fsGymCatalogKey);
+     document.querySelector('#gymroot').innerHTML='<div class="gym-info"><strong>Frontline Fitness</strong><div>You have <span>30</span>/150 energy</div></div><button id="train">Train</button>';
+     document.querySelector('.energy_x span').textContent='30/150';
+     const coldStart=performance.now();fsNotifySharedGymSummary();await waitPaint();
+     const coldElapsed=performance.now()-coldStart,coldTrains=trains.textContent,coldGym=root.querySelector('[data-fs-part=metric]').textContent,coldStrength=root.querySelector('[data-stat=strength] strong').textContent;
+     return {elapsed,cacheElapsed,changeElapsed,initial,initialPrediction,pending,restored,updated,original,pendingHeight,restoreHeight,nativeShift:Math.abs(nativePending-nativeBefore),overflow:root.scrollWidth>root.clientWidth+1,coldElapsed,coldTrains,coldGym,coldStrength};
     });
     assert.equal(result.initial,'10 available trains');assert.match(result.initialPrediction,/^~\+/);
     assert.equal(result.pending,'Available trains not yet verified');assert.equal(result.restored,'10 available trains');
     assert.equal(result.updated,'7 available trains');assert(result.elapsed<500&&result.cacheElapsed<500&&result.changeElapsed<500,JSON.stringify(result));
     assert(!result.overflow);assert(result.nativeShift<=4&&Math.abs(result.original-result.pendingHeight)<=4&&Math.abs(result.restoreHeight-result.original)<=4,JSON.stringify(result));
+    assert.equal(result.coldTrains,'1 available train');assert.match(result.coldGym,/Frontline Fitness - 25 E per train \(reference\)/);assert.match(result.coldStrength,/^~\+/);assert(result.coldElapsed<500);
     assert.equal(requests,0);console.log('PASS '+width+'px @ 4x CPU '+JSON.stringify(result));
    }finally{await page.close();}
   }

@@ -27,8 +27,9 @@ function fsGymCacheRead(key,store){try{
  return value;
 }catch{return null}}
 function fsGymDisplayEnergy(now){
- if(!fsGymPaintScope)return fsWarEnergy(now);
- if(!Object.hasOwn(fsGymPaintScope,'energy'))fsGymPaintScope.energy=fsWarEnergy(now);
+ const read=()=>fsWarEnergy(now)??(typeof location!=='undefined'&&location.pathname==='/gym.php'?fsGymReadingFor(identity?.id,now)?.nativeEnergy??null:null);
+ if(!fsGymPaintScope)return read();
+ if(!Object.hasOwn(fsGymPaintScope,'energy'))fsGymPaintScope.energy=read();
  return fsGymPaintScope.energy;
 }
 function fsGymCacheWrite(key,store,value){try{store.setItem(key,JSON.stringify(value))}catch{}}
@@ -188,22 +189,71 @@ function fsGymRecentRates(owner,now){
 function fsAvailableGymTrains(energy,cost){
  return Number.isSafeInteger(energy)&&energy>=0&&Number.isSafeInteger(cost)&&cost>0?Math.floor(energy/cost):null;
 }
-// Only explicit visible active-gym labels may override cached personal evidence.
-// Never infer the active gym from an unlocked gym list or the user's selection.
+// Static public reference for immediate estimates only; authenticated API evidence
+// continues to own cache writes, unlocked status and competition/calibration.
+// Source: https://wiki.torn.com/wiki/Gym (standard and specialist gym tables).
+// Columns: energy cost, strength, speed, defense, dexterity. Zero means unavailable.
+const fsGymPublishedReference=Object.freeze({
+ 'Premier Fitness':[5,2,2,2,2],'Average Joes':[5,2.4,2.4,2.8,2.4],
+ "Woody's Workout":[5,2.8,3.2,3,2.8],'Beach Bods':[5,3.2,3.2,3.2,0],
+ 'Silver Gym':[5,3.4,3.6,3.4,3.2],'Pour Femme':[5,3.4,3.6,3.6,3.8],
+ 'Davies Den':[5,3.7,0,3.7,3.7],'Global Gym':[5,4,4,4,4],
+ 'Knuckle Heads':[10,4.8,4.4,4,4.2],'Pioneer Fitness':[10,4.4,4.5,4.8,4.4],
+ 'Anabolic Anomalies':[10,5,4.5,5.2,4.5],'Core':[10,5,5.2,5,5],
+ 'Racing Fitness':[10,5,5.4,4.8,5.2],'Complete Cardio':[10,5.5,5.8,5.5,5.2],
+ 'Legs, Bums and Tums':[10,0,5.6,5.6,5.8],'Deep Burn':[10,6,6,6,6],
+ 'Apollo Gym':[10,6,6.2,6.4,6.2],'Gun Shop':[10,6.6,6.4,6.2,6.2],
+ 'Force Training':[10,6.4,6.6,6.4,6.8],"Cha Cha's":[10,6.4,6.4,6.8,7],
+ 'Atlas':[10,7,6.4,6.4,6.6],'Last Round':[10,6.8,6.6,7,6.6],
+ 'The Edge':[10,6.8,7,7,6.8],"George's":[10,7.3,7.3,7.3,7.3],
+ 'Balboas Gym':[25,0,0,7.5,7.5],'Frontline Fitness':[25,7.5,7.5,0,0],
+ 'Gym 3000':[50,8,0,0,0],'Mr. Isoyamas':[50,0,0,8,0],
+ 'Total Rebound':[50,0,8,0,0],'Elites':[50,0,0,0,8],
+ 'The Sports Science Lab':[25,9,9,9,9],'Fight Club':[10,10,10,10,10]
+});
+function fsGymNormalizeName(value){return String(value||'').trim().replace(/\s+/g,' ').replace(/[\u2019\u2018]/g,"'").toLowerCase();}
+function fsGymReferenceFor(name,catalog){
+ const key=fsGymNormalizeName(name),rows=(catalog?.rows||[]).filter(r=>fsGymNormalizeName(r.name)===key);
+ if(rows.length>1)return null;
+ const api=rows.length===1?fsGymCost({gym:{id:rows[0].id}},rows):null;
+ const published=Object.keys(fsGymPublishedReference).find(n=>fsGymNormalizeName(n)===key);
+ if(!published)return api;
+ const [cost,strength,speed,defense,dexterity]=fsGymPublishedReference[published],dots={strength,speed,defense,dexterity};
+ if(api&&api.cost!==cost)return api; // live values override reference
+ if(api&&Object.keys(api.dots).length===4)return api;
+ return {id:api?.id??null,name:api?.name??published,cost,dots:{...dots,...api?.dots},unlocked:null,reference:true};
+}
+// A plain gym name qualifies only alongside the native own-energy summary.
+// Do not infer the active gym from a gym catalogue, selected tab or hidden node.
 function fsGymNativeReading(doc,catalog,now){
- if(!doc||!Array.isArray(catalog?.rows)||!Number.isFinite(catalog.at)||catalog.at>now||now-catalog.at>=86400000)return null;
+ if(!doc)return null;
  const root=doc.querySelector?.('#gymroot');
  if(!root?.querySelectorAll)return null;
- const matches=new Map();
- for(const node of root.querySelectorAll('h1,h2,h3,h4,[aria-label]')){
-  if(!node.getClientRects?.().length||node.closest?.('[data-fs-module],#factionstaxx-root,#factionstaxx-status-host'))continue;
+ const visible=node=>node.getClientRects?.().length&&!node.closest?.('[data-fs-module],#factionstaxx-root,#factionstaxx-status-host');
+ const usable=catalog&&Number.isFinite(catalog.at)&&catalog.at<=now&&now-catalog.at<86400000?catalog:null;
+ const matches=new Map(),energyPattern=/\bYou have\s+([\d,]+)(?:\s*\/\s*[\d,]+)?\s*(?:energy\b|E\b)/i;
+ for(const node of root.querySelectorAll('h1,h2,h3,h4,[aria-label],strong,b,span,div,[class*="name"],[class*="title"]')){
+  if(!visible(node)||node.tagName==='DIV'&&node.childElementCount>0&&!node.getAttribute('aria-label'))continue;
   const label=String(node.getAttribute('aria-label')||node.textContent||'').trim();
-  const name=label.match(/^(?:active|current) gym\s*:\s*(.{1,80})$/i)?.[1]?.trim();
-  if(!name)continue;
-  const rows=catalog.rows.filter(r=>r.name?.toLowerCase()===name.toLowerCase());
-  if(rows.length!==1)return null;
-  const row=rows[0],reading=fsGymCost({gym:{id:row.id}},catalog.rows);
-  if(reading)matches.set(reading.id,reading);
+  if(label.length>100)continue;
+  const explicit=label.match(/^(?:active|current) gym\s*:\s*(.{1,80})$/i)?.[1]?.trim();
+  const reading=fsGymReferenceFor(explicit||label,usable);
+  if(!reading)continue;
+  let nativeEnergy=null;
+  if(!explicit){
+   let parent=node.parentElement;
+   // Keep the evidence in a small nearby native summary, not the entire gym list.
+   for(let depth=0;parent&&parent!==root&&depth<3;depth++,parent=parent.parentElement){
+    const text=String(parent.innerText??parent.textContent??'').trim();
+    if(text.length>280)break;
+    const m=text.match(energyPattern);
+    if(m){const n=Number(m[1].replace(/,/g,''));if(Number.isSafeInteger(n)&&n>=0)nativeEnergy=n;break;}
+   }
+   if(nativeEnergy===null)continue;
+  }
+  const key=fsGymNormalizeName(reading.name);
+  if(matches.has(key)&&matches.get(key).nativeEnergy!==null&&nativeEnergy!==null&&matches.get(key).nativeEnergy!==nativeEnergy)return null;
+  matches.set(key,{...reading,nativeEnergy:nativeEnergy??matches.get(key)?.nativeEnergy??null});
  }
  return matches.size===1?matches.values().next().value:null;
 }
@@ -225,8 +275,9 @@ function fsGymReadCurrent(owner,now,allowNative){
   const native=fsGymNativeReading(document,fsGymCachedCatalog(now),now);
   if(native){
    // DOM is presentation-only; do not persist it as API evidence or extend its TTL.
-   const same=g?.owner===owner&&g.id===native.id&&g.cost===native.cost&&Number.isFinite(g.at)&&g.at<=now&&now-g.at<600000;
-   return {...native,owner,at:now,dots:{...(same?fsGymDots(g.dots):{}),...native.dots},unlocked:same?g.unlocked:null};
+   const same=g?.owner===owner&&fsGymNormalizeName(g.name)===fsGymNormalizeName(native.name)&&Number.isFinite(g.at)&&g.at<=now&&now-g.at<600000;
+   if(same&&native.reference&&Object.keys(fsGymDots(g.dots)).length===4)return {...g,nativeEnergy:native.nativeEnergy};
+   return {...native,owner,at:now,id:same?g.id:native.id,dots:{...(same?fsGymDots(g.dots):{}),...native.dots},unlocked:same?g.unlocked:null};
   }
  }
  if(g?.owner===owner&&g.id&&Object.keys(fsGymDots(g.dots)).length<4){const cat=fsGymCacheRead(fsGymCatalogKey,localStorage),row=cat?.rows?.find(r=>r.id===g.id);if(row&&Number.isFinite(cat.at)&&cat.at<=now&&now-cat.at<86400000&&Object.keys(fsGymDots(row)).length===4)g={...g,dots:fsGymDots(row)};}
@@ -267,7 +318,8 @@ function fsGymObserveTraining(now){
  }
  const root=document.querySelector('#gymroot'),energy=fsReadNativeEnergy(document)?.current,happy=fsReadNativeGymHappy(document)?.current;
  const gym=fsGymReadingFor(owner,now,false),sample=fsGymStatsFor(owner,now),perks=fsGymPerksFor(owner,now);
- if(fsGymReadingFor(owner,now)?.id!==gym?.id){fsGymBefore=null;fsGymCandidate=null;fsGymLastResult=null;return;}
+ const presentation=fsGymReadingFor(owner,now);
+ if(presentation?.reference||presentation?.id!==gym?.id||presentation?.cost!==gym?.cost){fsGymBefore=null;fsGymCandidate=null;fsGymLastResult=null;return;}
  if(!root||!Number.isSafeInteger(energy)||!Number.isFinite(happy)||!gym?.id||!sample)return;
  const result=fsGymParseResult(root.innerText),key=result?.key??'';
  const base=JSON.stringify(perks??null);
@@ -332,7 +384,7 @@ function fsReadSharedGymSummary(now=Date.now()){
   forecast=fsGymForecastMemo.forecast;
  }
  const feedback=fsGymFeedback?.owner===identity.id&&fsGymFeedback.proof===identityKeyProof&&fsGymFeedback.epoch===connectionEpoch?fsGymFeedback.last:null;
- return Object.freeze({feedback:feedback&&now-feedback.at<=600000?feedback:null,forecast,requirements:fsGymSpecialistRequirements(sample?.values),gymName:gym?.name??null,energyCost:gym?.cost??null,availableTrains:count,trainEnergy,unusedEnergy:trainEnergy===null?null:energy-trainEnergy,
+ return Object.freeze({feedback:feedback&&now-feedback.at<=600000?feedback:null,forecast,requirements:fsGymSpecialistRequirements(sample?.values),gymName:gym?.name??null,gymReference:gym?.reference===true,energyCost:gym?.cost??null,availableTrains:count,trainEnergy,unusedEnergy:trainEnergy===null?null:energy-trainEnergy,
   stats,recommendation,perksVerified:!!perks,statsRefreshing:!!fsGymStatsRequest||fsGymStatsNeedsRefresh,goal:goal?{...goal,current:goalCurrent}:null,statsAt:sample?.at??null,happy:happy??null,
   drugReadyAt:Number.isFinite(resource?.drugReadyAt)?resource.drugReadyAt:null,refill:refill?.known===true?(refill.actual>0?'recorded':'not recorded'):null,
   happyResetAt:Number.isFinite(happy)&&happy>happyBar.maximum?(Math.floor(now/900000)+1)*900000:null,
