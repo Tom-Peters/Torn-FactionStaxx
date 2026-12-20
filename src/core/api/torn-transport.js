@@ -10,13 +10,15 @@ function fsTornResponseTTL(url){
  if(/^\/v2\/faction\/(?:\d+\/)?attacks$/.test(p))return 10000;
  return 0;
 }
-async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservation=null,beforeDispatch=null){
+async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservation=null,beforeDispatch=null,purpose=''){
  if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');
  const key=apiKey+'|'+url,ttl=fresh?0:fsTornResponseTTL(url),now=Date.now(),cached=fsTornResponseCache.get(key);
  if(ttl&&cached&&Number.isFinite(cached.at)&&cached.at<=now&&now-cached.at<ttl){if(typeof fsApiMetric==='function')fsApiMetric('Torn','cached');return JSON.parse(cached.body);}
  if(fsTornPending.has(key)){if(typeof fsApiMetric==='function')fsApiMetric('Torn','shared');return JSON.parse(JSON.stringify(await fsTornPending.get(key)));}
 
- const priority=/\/v2\/user\/(?:basic|faction|bars|cooldowns)(?:\?|$)|\/v2\/faction\/\d+\/(?:chain|members|rankedwars)(?:\?|$)/.test(url);
+ const identityRoute=/^https:\/\/api\.torn\.com\/v2\/user\/(?:basic|faction)$/.test(url);
+ const warRoute=/^https:\/\/api\.torn\.com\/v2\/faction\/\d+\/(?:chain|members|rankedwars)(?:\?|$)/.test(url);
+ const priority=purpose==='identity'&&identityRoute&&apiKey===PDA_KEY?'identity':warRoute?'war-critical':identityRoute||/\/v2\/user\/(?:bars|cooldowns)(?:\?|$)/.test(url);
  // Publish the pending promise before the asynchronous budget reservation.
  let dispatched=false;
  const task=(async()=>{

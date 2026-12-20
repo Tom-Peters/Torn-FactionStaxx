@@ -27,6 +27,13 @@ const design=src.match(/function fsDsInstall\(\)\{[\s\S]*?skin\.textContent=\x60
     });
     await page.goto('https://www.torn.com/gym.php');
     await page.evaluate(()=>{
+     const topObserver=new MutationObserver(()=>{
+      const bar=document.querySelector('[data-fs-local-bar]');
+      if(!bar||!bar.textContent.includes('E 40/150')||!bar.textContent.includes('Trains 1')||!bar.getClientRects().length)return;
+      topObserver.disconnect();
+      requestAnimationFrame(()=>{window.fsFixtureTopPaint=performance.now()-window.fsFixtureStart;window.fsFixtureTopHeight=bar.getBoundingClientRect().height;});
+     });
+     topObserver.observe(document.body,{subtree:true,childList:true,characterData:true});
      const observer=new MutationObserver(()=>{
       const node=document.querySelector('[data-fs-module="training.gym-context"] [data-stat="strength"] strong');
       if(!node||!/^~\+/.test(node.textContent)||!node.getClientRects().length)return;
@@ -48,13 +55,22 @@ const design=src.match(/function fsDsInstall\(\)\{[\s\S]*?skin\.textContent=\x60
     assert.match(await planner.locator('[data-fs-part=heading]').textContent(),/Local estimates/);
     assert.match(await planner.textContent(),/1 available train/);
     assert.match(await planner.locator('[data-stat=defense] strong').textContent(),/Not trainable/);
-    assert.equal(await page.locator('#factionstaxx-status-host').isVisible(),false);
+    const top=page.locator('#factionstaxx-status-host'),local=top.locator('[data-fs-local-bar]');
+    assert.equal(await top.count(),1);assert.equal(await local.isVisible(),true);
+    assert.equal(await top.getAttribute('data-local-only'),'true');
+    assert.match(await local.textContent(),/Verifying/);assert.match(await local.textContent(),/E 40\/150/);assert.match(await local.textContent(),/Trains 1/);
+    assert.equal(await top.locator(':scope > :not([data-fs-local-bar]):visible').count(),0);
+    await page.waitForFunction(()=>Number.isFinite(window.fsFixtureTopPaint));
+    const topPaint=await local.evaluate(el=>({elapsed:window.fsFixtureTopPaint,early:window.fsFixtureTopHeight,settled:el.getBoundingClientRect().height,overflow:el.scrollWidth>el.clientWidth+1}));
+    assert(topPaint.elapsed<500&&!topPaint.overflow&&Math.abs(topPaint.early-topPaint.settled)<=4,JSON.stringify(topPaint));
     assert.equal(await planner.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
     await page.locator('.gym-info span').evaluate(el=>el.textContent='65/150');
+    await page.locator('.energy_x span').evaluate(el=>el.textContent='65/150');
+    await local.locator('.fs-local-trains').filter({hasText:'Trains 2'}).waitFor({timeout:1500});
     await planner.locator('[data-fs-part=metric]').filter({hasText:'2 available trains'}).waitFor({timeout:700});
     assert.equal(await planner.count(),1);
     assert.deepEqual(errors,[]);assert.deepEqual(outbound,[]);
-    console.log('PASS cold full installer, blocked identity '+width+'px @ 4x CPU '+elapsed.toFixed(1)+' ms');
+    console.log('PASS cold full installer, blocked identity '+width+'px @ 4x CPU '+elapsed.toFixed(1)+' ms; top bar '+JSON.stringify(topPaint));
    }finally{await page.close();}
   }
   for(const width of [320,360,390,768]){
