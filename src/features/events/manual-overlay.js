@@ -9,7 +9,7 @@ function fsChristmasOverlayChromeAllowed(){
  return location.pathname==='/christmas_town.php'&&!document.hidden&&allowedFeature('seasonal')&&!warWorkspaceActive()&&panel.hidden===true;
 }
 function fsChristmasSuspendOverlay(){
- fsChristmasRadarClear?.();fsChristmasToolsClear?.();fsCtAutoRadar?.suspend();fsCtWordSuggestions?.suspend();
+ fsChristmasRadarClear?.();fsChristmasToolsClear?.();fsCtAutoRadar?.suspend();fsCtMinimap?.suspend();fsCtWordSuggestions?.suspend();
  if(fsChristmasOverlay?.isConnected)fsChristmasPaintOverlayStatus();
 }
 function fsCtOverlayRewardChange(raw,shown,key,delta,year,now){
@@ -68,7 +68,7 @@ function syncChristmasManualOverlay(){
  if(!allowed){closeChristmasManualOverlay();return}
  const scope=String(verified?.id)+':'+fsSeasonalContext().event.year;
  if(fsChristmasOverlay?.isConnected&&fsChristmasOverlay.dataset.ctOverlayScope!==scope)closeChristmasManualOverlay();
- if(fsChristmasOverlay?.isConnected){fsCtLiveFeedTick();fsCtAutoRadar?.tick();fsCtWordSuggestions?.tick();fsChristmasPaintOverlayStatus();}
+ if(fsChristmasOverlay?.isConnected){fsCtLiveFeedTick();fsCtAutoRadar?.tick();fsCtMinimap?.tick();fsCtWordSuggestions?.tick();fsChristmasPaintOverlayStatus();}
  if(fsChristmasOverlay?.isConnected)return;
  closeChristmasManualOverlay();
  const host=make('aside',null,root);fsChristmasOverlay=host;host.dataset.ctOverlayScope=scope;
@@ -164,6 +164,7 @@ function syncChristmasManualOverlay(){
  const header=typeof barMain!=='undefined'?barMain:document.querySelector('#factionstaxx-status-host .fs-top-main');
  if(header){const shortcut=button('CT',header,e=>openTools(e,'top'));fsChristmasHeaderToggle=shortcut;shortcut.id='fs-ct-header-toggle';shortcut.style.cssText='flex:0 0 auto;min-width:36px;min-height:32px;padding:3px 6px;border-color:#477e70;pointer-events:auto!important;touch-action:manipulation';shortcut.setAttribute('aria-label','Open Christmas Town overlay from header');shortcut.setAttribute('aria-expanded','false');shortcut.setAttribute('aria-controls',body.id);}
  fsCtAutoRadar=fsCtMountAutoRadar(host,scope);fsCtAutoRadar.tick();
+ fsCtMinimap=fsCtMountMinimap(host,scope);fsCtMinimap.tick();
  fsCtWordSuggestions=fsCtMountWordSuggestions(host,scope);fsCtWordSuggestions.tick();
  fsChristmasPaintOverlayStatus();
 }
@@ -179,4 +180,223 @@ function fsChristmasPaintOverlayStatus(){
  if(p&&!body.hidden&&daily.open&&!daily.parentElement.hidden&&(wasHidden||daily.dataset.ctOverlayControlsDay!==fsCtDay()))daily.dispatchEvent(new Event('fs:ct-overlay-day-change'));
  if(p){const progress=daily.querySelector('[data-ct-overlay-progress]'),next=daily.querySelector('[data-ct-overlay-next]'),bar=daily.querySelector('[data-ct-overlay-bar]');const text=p.done+'/8 daily rewards | Routes & journal';if(progress.textContent!==text)progress.textContent=text;if(next.textContent!==p.next)next.textContent=p.next;if(bar&&bar.value!==p.done)bar.value=p.done;}
 }
-function closeChristmasManualOverlay(){fsChristmasRadarClear?.();fsCtWordSuggestions?.dispose();fsCtWordSuggestions=null;fsCtAutoRadar?.dispose();fsCtAutoRadar=null;fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;fsChristmasHeaderToggle?.remove();fsChristmasHeaderToggle=null;if(fsChristmasOverlay){fsChristmasOverlay.remove();fsChristmasOverlay=null;fsChristmasOverlayToggle=null;fsChristmasOverlayPanel=null;fsChristmasLootToggle=null;}}
+let fsCtMinimap=null;
+function closeChristmasManualOverlay(){fsChristmasRadarClear?.();fsCtMinimap?.dispose();fsCtMinimap=null;fsCtWordSuggestions?.dispose();fsCtWordSuggestions=null;fsCtAutoRadar?.dispose();fsCtAutoRadar=null;fsChristmasRadarClear=null;fsChristmasToolsClear?.();fsChristmasToolsClear=null;fsChristmasHeaderToggle?.remove();fsChristmasHeaderToggle=null;if(fsChristmasOverlay){fsChristmasOverlay.remove();fsChristmasOverlay=null;fsChristmasOverlayToggle=null;fsChristmasOverlayPanel=null;fsChristmasLootToggle=null;}}
+
+// BEGIN CHRISTMAS MINIMAP
+// Owner-approved trial of Calligraphy's 2023 reference map, linked at its
+// original source rather than copied into the installer. Images load only on
+// a trusted tap; no background requests, no game data or terrain collection.
+const fsCtMiniReferences=Object.freeze([
+ ['town','Main town','https://i.imgur.com/3jJRs6e.jpg'],
+ ['dungeon','Dungeon','https://i.imgur.com/IZtEwnU.jpg'],
+ ['torture','Ice dungeons','https://i.imgur.com/UIWm8wC.jpg'],
+ ['caves','Ice caves','https://i.imgur.com/g1Wi6Gu.jpg']
+]);
+function fsCtMiniFit(points){
+ if(!Array.isArray(points)||points.length!==3||points.some(p=>![p.x,p.y,p.u,p.v].every(Number.isFinite)||p.u<0||p.u>1||p.v<0||p.v>1))return null;
+ const [a,b,c]=points,dx=b.x-a.x,dy=b.y-a.y;
+ if(Math.abs(dx)<5||Math.abs(dy)<5)return null;
+ const sx=(b.u-a.u)/dx,sy=(b.v-a.v)/dy;
+ // North increases Y, so screen V decreases. East-positive is confirmed by
+ // the actual horizontal anchor displacement, not assumed from a join URL.
+ if(!Number.isFinite(sx)||!Number.isFinite(sy)||Math.abs(sx)<.000001||sy>=-.000001)return null;
+ const ox=a.u-sx*a.x,oy=a.v-sy*a.y;
+ const err=Math.hypot((c.u-ox)/sx-c.x,(c.v-oy)/sy-c.y);
+ if(!Number.isFinite(err)||err>2||Math.abs((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x))<25)return null;
+ return {sx,sy,ox,oy,error:err};
+}
+function fsCtMiniProject(fit,point){
+ if(!fit||!point)return null;
+ const u=fit.ox+fit.sx*point.x,v=fit.oy+fit.sy*point.y;
+ return Number.isFinite(u)&&Number.isFinite(v)&&u>=0&&u<=1&&v>=0&&v<=1?{u,v}:null;
+}
+const fsCtMiniQuest2026=Object.freeze([['Do: tin',106,-129],['Re: coal',119,-125],['Mi: crystal',127,-124],['Far: gold',100,-142],['Sol: silver',106,-141],['La: platinum',139,-141],['Ti: iron',131,-134],['Fortune teller',157,27],['Prison entrance',180,155],['Prison sign',182,172],['Penguin compound approach',40,287]]);
+const fsCtMiniLayers=Object.freeze([['loot','Loot'],['npc','NPC / Santa'],['games','Games'],['globe','Snowglobe'],['waypoint','Waypoint']]);
+function fsCtMiniPrefs(raw){
+ return {collapsed:raw?.collapsed===true,size:[112,144,176].includes(raw?.size)?raw.size:144,reference:fsCtMiniReferences.some(row=>row[0]===raw?.reference)?raw.reference:'town',
+  layers:Object.fromEntries(fsCtMiniLayers.map(([id])=>[id,raw?.layers?.[id]!==false]))};
+}
+function fsCtMiniCoordinate(town){
+ // Only a visible, isolated coordinate pair in the native HUD; no hidden
+ // application state, remote players, chat input, or arbitrary page text.
+ const walker=document.createTreeWalker(town,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{acceptNode(node){
+  if(node.nodeType===1)return node.matches('#world,.items-layer,.users-layer,textarea,input,script,style,[contenteditable=true]')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
+  return fsCtCoordinate(node.nodeValue)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP;
+ }});
+ const found=[];let node;const controls=town.querySelector('ul.map-controls'),mapTop=controls?.getBoundingClientRect().top;
+ while((node=walker.nextNode())){
+  const el=node.parentElement,r=el.getBoundingClientRect(),css=getComputedStyle(el);
+  if(Number.isFinite(mapTop)&&mapTop>0&&r.bottom>mapTop+2)continue;
+  if(r.width<=0||r.height<=0||r.right<=0||r.bottom<=0||r.left>=innerWidth||r.top>=innerHeight||css.visibility!=='visible'||css.display==='none')continue;
+  if(el.checkVisibility&&!el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))continue;
+  found.push({el,point:fsCtCoordinate(node.nodeValue)});
+  if(found.length>1)return null;
+ }
+ return found[0]||null;
+}
+function fsCtMiniMapIdentity(town){
+ // Require a rendered explicit map label; never treat a generic page title
+ // or an old join URL as proof of the currently loaded custom map.
+ const nodes=[...town.querySelectorAll('[data-map-name], [data-map-id]')].filter(el=>{
+  const r=el.getBoundingClientRect();return (!el.checkVisibility||el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))&&r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&getComputedStyle(el).visibility==='visible';
+ });
+ const names=[...new Set(nodes.map(el=>el.getAttribute('data-map-name')).filter(v=>typeof v==='string'&&v.trim()&&v.length<=80))];
+ const ids=[...new Set(nodes.map(el=>el.getAttribute('data-map-id')).filter(v=>typeof v==='string'&&/^[a-f0-9]{24}$/i.test(v)))];
+ if(names.length!==1||ids.length!==1)return null;
+ return {name:names[0],id:ids[0]};
+}
+function fsCtMiniVector(from,to,axis){
+ const d=fsCtCoordinateDirection(from,to,axis,true);
+ return d?{x:d.dx,y:axis==='up'?-d.dy:d.dy,distance:d.gridDistance}:null;
+}
+function fsCtMountMinimap(host,scope){
+ const key='factionstaxx-christmas-minimap-v1:'+scope;
+ const member=verified?.id;let prefs=fsCtMiniPrefs(fsSeasonalReadJson(key,null));
+ let disposed=false,expanded=false,observer=null,town=null,frame=0,position=null,identity=null,waypoint=null,axis='up',pointer=null,lease=0;
+ let selectedReference=prefs.reference,loadedReference='',fileUrl='',anchors=[],fit=null,calibrating=false,zoom=1,manualMatch=false,pinSignature='';
+ const current=()=>!disposed&&host.isConnected&&fsChristmasOverlayChromeAllowed()&&String(verified?.id)+':'+fsSeasonalContext().event.year===scope;
+ const focused=()=>current()&&(document.hasFocus()||performance.now()<lease);
+ const save=()=>{try{localStorage.setItem(key,JSON.stringify(prefs));}catch{}};
+ const mini=make('section',null,root);mini.id='fs-ct-minimap';mini.hidden=true;
+ mini.setAttribute('aria-label','Christmas Town minimap');
+ mini.style.cssText='position:fixed;right:max(8px,env(safe-area-inset-right));bottom:max(48px,calc(env(safe-area-inset-bottom) + 44px));z-index:4;background:var(--sx-card,#19191f);color:inherit;border:1px solid #477e70;border-radius:10px;padding:5px;box-sizing:border-box;pointer-events:auto;max-width:calc(100vw - 16px);box-shadow:0 3px 12px #0008;overflow:auto;max-height:70vh';
+ const heading=make('div',null,mini);heading.style.cssText='display:flex;align-items:center;gap:4px';
+ const title=make('strong','Map',heading);title.style.flex='1';
+ const collapse=button('\u2212',heading,e=>{if(!e.isTrusted||!current())return;prefs.collapsed=!prefs.collapsed;expanded=false;save();layout();queue();});
+ collapse.setAttribute('aria-label','Collapse or restore minimap');
+ const launch=button('',mini,e=>{if(!e.isTrusted||!current())return;lease=performance.now()+1200;expanded=!expanded;prefs.collapsed=false;if(expanded&&!loadedReference&&!mapImage.getAttribute('src'))loadReference(source.value);layout();refresh();});
+ launch.style.cssText='width:100%;padding:0;overflow:hidden;display:block;touch-action:manipulation';
+ launch.setAttribute('aria-label','Expand or shrink Christmas map');
+ launch.textContent='Open map';
+ const viewport=make('div',null,mini);viewport.style.cssText='position:relative;overflow:auto;max-height:44vh;touch-action:pan-x pan-y;background:#182923';
+ const imagePlane=make('div',null,viewport);imagePlane.style.cssText='position:relative;width:100%;line-height:0';
+ const mapImage=make('img',null,imagePlane);mapImage.alt='Calligraphy 2023 reference map';mapImage.referrerPolicy='no-referrer';mapImage.draggable=false;mapImage.style.cssText='display:block;width:100%;height:auto;max-width:none';
+ const marker=make('span',null,imagePlane);marker.hidden=true;marker.style.cssText='position:absolute;width:12px;height:12px;border-radius:100%;border:2px solid white;background:#38bdf8;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 6px #000;z-index:1';
+ marker.setAttribute('aria-label','Estimated player position');
+ const mapPins=make('div',null,imagePlane);mapPins.style.cssText='position:absolute;inset:0;pointer-events:none';
+ const placeholder=make('div','Tap Open map to load the 2023 reference.',viewport,'sx-caption');placeholder.style.padding='7px';
+ mapImage.hidden=true;mapImage.style.display='none';
+ const coords=make('div','Waiting for coordinates',mini);coords.style.cssText='text-align:center;font-size:11px;font-variant-numeric:tabular-nums';
+ const detail=make('div',null,mini);detail.style.cssText='display:grid;gap:5px;font-size:12px;padding-top:4px';
+ const status=make('div','',detail,'sx-caption');
+ const mapSource=make('a','Map by Calligraphy (2023 forum source)',detail);mapSource.href='https://www.torn.com/forums.php?a=0&b=0&f=61&p=threads&t=16373930';mapSource.target='_blank';mapSource.rel='noopener noreferrer';
+ const source=make('select',null,detail);source.setAttribute('aria-label','Reference map region');
+ for(const [id,label] of fsCtMiniReferences){const o=make('option',label,source);o.value=id;}source.value=prefs.reference;
+ const mapMsg=make('div','Choose a region and load its original image. It may differ from 2026.',detail,'sx-caption');
+ button('Load reference map',detail,e=>{if(!e.isTrusted||!current())return;loadReference(source.value);});
+ const file=make('input',null,detail);file.type='file';file.accept='image/png,image/jpeg,image/webp';file.setAttribute('aria-label','Open downloaded reference image');
+ file.onchange=e=>{if(!e.isTrusted||!current())return;const f=file.files?.[0];if(!f||!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>24*1024*1024){mapMsg.textContent='Choose a PNG, JPEG or WebP up to 24 MB.';return;}loadReference(source.value,f);};
+ const zoomRow=make('div',null,detail);zoomRow.style.cssText='display:flex;gap:4px;flex-wrap:wrap';make('span','Map zoom',zoomRow);
+ for(const n of [1,2,4,8])button(n+'x',zoomRow,e=>{if(e.isTrusted&&current()){zoom=n;layout();}});
+ button('Match live position (3 points)',detail,e=>{if(!e.isTrusted||!current()||!mapImage.complete||!mapImage.naturalWidth||!position)return;
+  anchors=[];fit=null;manualMatch=true;calibrating=true;mapMsg.textContent='Point 1: tap your current position on the reference map.';marker.hidden=true;});
+ button('Reset alignment',detail,e=>{if(!e.isTrusted||!current())return;clearCalibration();mapMsg.textContent='Alignment reset. Match three live positions when ready.';});
+ mapImage.addEventListener('click',e=>{
+  if(!e.isTrusted||!current()||!expanded||!calibrating||!position||!focused())return;
+  const live=fsCtMiniCoordinate(town)?.point;if(!live||live.x!==position.x||live.y!==position.y){mapMsg.textContent='Position changed. Try again after stopping.';return;}
+  const r=mapImage.getBoundingClientRect();if(!r.width||!r.height)return;
+  const p={x:position.x,y:position.y,u:(e.clientX-r.left)/r.width,v:(e.clientY-r.top)/r.height};
+  if(anchors.some(a=>a.x===p.x&&a.y===p.y)){mapMsg.textContent='Move to a new landmark before adding another point.';return;}
+  anchors.push(p);
+  if(anchors.length===1){mapMsg.textContent='Point 2: walk to a recognizable landmark at least five tiles away on BOTH axes, then tap its map position.';}
+  else if(anchors.length===2){mapMsg.textContent='Point 3: walk to a different landmark, not in a straight line with the first two, then tap it.';}
+  else{fit=fsCtMiniFit(anchors);calibrating=false;mapMsg.textContent=fit?'Reference aligned to your three checks (still a 2023 map).':'Alignment did not match within two tiles. Reset and try another area.';if(!fit)manualMatch=false;}
+  refresh();
+ });
+ function clearCalibration(){anchors=[];fit=null;calibrating=false;manualMatch=false;marker.hidden=true;mapPins.replaceChildren();pinSignature='';waypoint=null;}
+ function loadReference(id,localFile=null){
+  const entry=fsCtMiniReferences.find(row=>row[0]===id);if(!entry)return;
+  if(fileUrl)URL.revokeObjectURL(fileUrl);fileUrl=localFile?URL.createObjectURL(localFile):'';
+  selectedReference=id;prefs.reference=id;save();loadedReference='';clearCalibration();zoom=1;mapImage.hidden=true;mapImage.style.display='none';placeholder.hidden=false;placeholder.style.display='block';placeholder.textContent='Loading reference image...';mapMsg.textContent='2023 reference, not independently validated for 2026.';
+  mapImage.onload=()=>{if(!current())return;loadedReference=id;mapImage.hidden=false;mapImage.style.display='block';placeholder.hidden=true;placeholder.style.display='none';mapMsg.textContent='Older map loaded. Match live positions before showing your marker.';layout();queue();};
+  mapImage.onerror=()=>{loadedReference='';placeholder.hidden=false;placeholder.style.display='block';placeholder.textContent='Image unavailable. Download from the forum and use the file picker.';mapMsg.textContent='Could not load the original image. No substitute map is shown.';};
+  mapImage.src=fileUrl||entry[2];
+ }
+ const size=make('div',null,detail);size.style.cssText='display:flex;gap:4px;align-items:center';
+ make('span','Minimap size',size);
+ for(const n of [112,144,176]){const b=button(String(n),size,e=>{if(e.isTrusted&&current()){prefs.size=n;save();layout();}});b.setAttribute('aria-label','Minimap size '+n);}
+ const layers=make('div',null,detail);layers.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
+ for(const [id,label] of fsCtMiniLayers.filter(([id])=>!['loot','npc'].includes(id))){const l=make('label',null,layers),input=make('input',null,l);input.type='checkbox';input.checked=prefs.layers[id];make('span',label,l);input.onchange=e=>{if(e.isTrusted&&current()){prefs.layers[id]=input.checked;save();refresh();}};}
+ make('div','Loot and NPC arrows remain in the live CT radar. Their positions are not projected onto this older image yet.',detail,'sx-caption');
+ const guides=make('div',null,detail);
+ const globeLink=make('a','2026 Candy Cane community walkthrough',guides);globeLink.href='https://www.reddit.com/r/torncity/comments/1yoma7s/penguin_quest_2026_christmas_town/';globeLink.target='_blank';globeLink.rel='noopener noreferrer';
+ make('div','Community reference \u2014 locations and route not independently calibrated.',guides,'sx-caption');
+ const questList=make('details',null,guides);make('summary','Reported 2026 quest coordinates',questList);
+ for(const [name,x,y] of fsCtMiniQuest2026)make('div',name+' | '+x+', '+y,questList);
+ const gameInfo=make('div','Game pins require personally checked current-map catalogue locations.',detail,'sx-caption');
+ const gamePins=make('div',null,gameInfo);let gameSignature='';
+ const waypointTools=make('div',null,detail);
+ make('div','North increases Y (owner confirmed). Direct waypoints require a matched map and native map identity.',waypointTools,'sx-caption');
+ const input=make('input',null,waypointTools);input.type='text';input.maxLength=30;input.placeholder='Waypoint X, Y';input.setAttribute('aria-label','Waypoint coordinates');
+ button('Set waypoint',waypointTools,e=>{if(!e.isTrusted||!focused()||!identity||!fit||fit.sx<=0||!axis||!position)return;const p=fsCtCoordinate(input.value);if(p){waypoint={...p,map:identity.id};refresh();}});
+ button('Clear',waypointTools,e=>{if(e.isTrusted&&current()){waypoint=null;refresh();}});
+ const arrow=make('div','',mini);arrow.style.cssText='text-align:center;color:#c084fc;font-weight:700;font-size:12px';
+ function layout(){
+  mini.style.width=prefs.collapsed?'auto':expanded?'min(360px,calc(100vw - 16px))':`min(${prefs.size}px,calc(100vw - 16px))`;
+  launch.hidden=prefs.collapsed;launch.style.display=prefs.collapsed?'none':'block';coords.hidden=prefs.collapsed;detail.hidden=!expanded||prefs.collapsed;detail.style.display=detail.hidden?'none':'grid';
+  collapse.textContent=prefs.collapsed?'+':'\u2212';launch.textContent=expanded?'Shrink map':'Open map';launch.setAttribute('aria-expanded',String(expanded));arrow.hidden=prefs.collapsed;
+  viewport.hidden=prefs.collapsed;viewport.style.display=prefs.collapsed?'none':'block';imagePlane.style.width=(expanded?zoom*100:fit?300:100)+'%';viewport.style.maxHeight=expanded?'38vh':'120px';
+ }
+ function clearPointer(){pointer?.remove();pointer=null;arrow.textContent='';}
+ function resetMap(){position=null;identity=null;axis='up';clearCalibration();clearPointer();}
+ function suspend(){lease=0;observer?.disconnect();observer=null;cancelAnimationFrame(frame);frame=0;clearPointer();marker.hidden=true;mini.hidden=true;if(disposed||document.hidden||!current()){town=null;resetMap();}}
+ function queue(){if(!frame&&focused())frame=requestAnimationFrame(()=>{frame=0;refresh();});}
+ function refresh(){
+  if(!focused()){suspend();return;}
+  const native=fsChristmasNativeMapContext();
+  if(!native.map){suspend();return;}
+  if(town!==native.town||!observer){if(town!==native.town)resetMap();observer?.disconnect();town=native.town;observer=new MutationObserver(changes=>{if(changes.some(change=>!change.target.parentElement?.closest('.users-layer')||change.target.parentElement?.closest('#ctUser'+member)))queue();});observer.observe(town,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['style','class','data-map-name','data-map-id']});}
+  const live=fsCtMiniCoordinate(town);if(!live){position=null;clearCalibration();clearPointer();mini.hidden=false;layout();coords.textContent='Live coordinates unavailable';status.textContent='Reference only. Position cannot be read from the native HUD.';return;}
+  const next=fsCtMiniMapIdentity(town);
+  if(next?.id!==identity?.id){clearCalibration();clearPointer();}
+  if(position&&(Math.abs(position.x-live.point.x)>25||Math.abs(position.y-live.point.y)>25))clearCalibration();
+  identity=next;position=live.point;
+  // Dock clear of the existing bottom tools on narrow phones.
+  const other=host.getBoundingClientRect(),w=expanded?Math.min(360,innerWidth-16):prefs.size;
+  mini.style.bottom=Math.max(48,other.bottom>innerHeight-100&&other.right>innerWidth-w-8?innerHeight-other.top+6:48)+'px';
+  mini.hidden=false;layout();
+  title.textContent=expanded?(identity?.name||'Map identity unconfirmed'):'Map';
+  coords.textContent='X '+position.x+' \u00b7 Y '+position.y;
+  status.textContent='2023 reference map trial. '+(fit?'Personally matched, not verified for 2026. ':'Not aligned yet. ')+(identity?'Current map: '+identity.name:'Native map identity unavailable; route arrows disabled.');
+  guides.hidden=!prefs.layers.globe;gameInfo.hidden=!prefs.layers.games;waypointTools.hidden=!prefs.layers.waypoint;
+  if(expanded&&prefs.layers.games&&identity&&fit&&fit.sx>0&&axis){
+   const now=Date.now(),year=fsSeasonalContext().event.year;
+   const cat=fsCtCatalogue(fsSeasonalReadJson('factionstaxx-christmas-coordinate-catalogue-v1:'+scope,null),year,now,true);
+   const pins=(cat?.locations||[]).filter(row=>row.category==='game'&&row.map.toLowerCase()===identity.name.toLowerCase()&&row.axis===axis&&fsCtCatalogueReviewStatus(row,now)==='checked');
+   const signature=JSON.stringify(pins);
+   if(signature!==gameSignature){gameSignature=signature;gamePins.replaceChildren();for(const pin of pins)button(pin.name+' | '+pin.x+', '+pin.y,gamePins,e=>{if(e.isTrusted&&focused()&&identity&&fit&&fit.sx>0&&axis){waypoint={x:pin.x,y:pin.y,map:identity.id};refresh();}});}
+  }else if(gameSignature){gameSignature='';gamePins.replaceChildren();}
+  for(const el of waypointTools.querySelectorAll('input,select,button'))el.disabled=!identity||!fit||fit.sx<=0;
+  clearPointer();
+  const area=native.town.querySelector('ul.map-controls')?.getBoundingClientRect();
+  // No screen-space loot is plotted on the reference image: the existing
+  // loot and NPC radar continues unchanged until tile scale is confirmed.
+  const sample=fsCtAutoRadar?.minimapSnapshot?.(),snapshot=sample?.town===town?sample:null;
+  const projected=loadedReference===selectedReference&&manualMatch?fsCtMiniProject(fit,position):null;
+  const signature=JSON.stringify([fit,prefs.layers.globe,loadedReference,selectedReference]);
+  if(signature!==pinSignature){pinSignature=signature;mapPins.replaceChildren();
+  if(fit&&prefs.layers.globe&&loadedReference===selectedReference){
+   const rows=selectedReference==='caves'?fsCtMiniQuest2026.slice(0,7):selectedReference==='town'?fsCtMiniQuest2026.slice(7,10):[];
+   for(const [label,x,y] of rows){const pin=fsCtMiniProject(fit,{x,y});if(!pin)continue;const dot=make('span','',mapPins);dot.title=label+' (community report)';dot.setAttribute('aria-label',dot.title);dot.style.cssText='position:absolute;left:'+(pin.u*100)+'%;top:'+(pin.v*100)+'%;transform:translate(-50%,-50%);width:10px;height:10px;border:2px solid #38bdf8;border-radius:50%;background:#10182788;box-shadow:0 0 3px #000';}
+  }}
+  marker.hidden=!projected||prefs.collapsed;
+  if(projected){marker.style.left=(projected.u*100)+'%';marker.style.top=(projected.v*100)+'%';
+   if(!expanded){viewport.scrollLeft=projected.u*imagePlane.offsetWidth-viewport.clientWidth/2;viewport.scrollTop=projected.v*imagePlane.offsetHeight-viewport.clientHeight/2;}
+  }
+  if(prefs.layers.waypoint&&identity&&fit&&fit.sx>0&&waypoint?.map===identity.id&&axis){
+   const v=fsCtMiniVector(position,waypoint,axis);if(v?.distance){
+    const a=Math.atan2(v.y,v.x),dx=Math.cos(a),dy=Math.sin(a),arrows=['\u2192','\u2198','\u2193','\u2199','\u2190','\u2196','\u2191','\u2197'];
+    arrow.textContent=arrows[(Math.round(a/(Math.PI/4))+8)%8]+' '+v.distance+' tiles (direct)';
+    const origin=snapshot?.origin;
+    if(origin&&area){const pos=fsCtRadarPointerPosition(area,origin,{dx:dx*1000,dy:dy*1000,distance:1000},innerWidth,innerHeight);
+     if(pos&&native.town.contains(document.elementFromPoint(pos.x,pos.y))){pointer=make('span','\u27a4',host);pointer.setAttribute('aria-hidden','true');pointer.style.cssText='position:fixed;pointer-events:none!important;color:#c084fc;font:bold 24px sans-serif;text-shadow:0 1px 5px #000;z-index:2;left:'+pos.x+'px;top:'+pos.y+'px;transform:translate(-50%,-50%) rotate('+a+'rad)';}
+    }
+   }
+  }
+ }
+ function interact(e){if(!e.isTrusted||!current()||!e.target.closest?.('#christmastownroot,#fs-ct-minimap'))return;lease=performance.now()+1200;queue();}
+ document.addEventListener('pointerup',interact,true);window.addEventListener('resize',queue);document.addEventListener('visibilitychange',suspend);window.addEventListener('blur',suspend);
+ layout();return {tick:()=>{if(focused())queue();else suspend();},suspend,dispose(){disposed=true;suspend();if(fileUrl)URL.revokeObjectURL(fileUrl);mapImage.removeAttribute('src');mini.remove();document.removeEventListener('pointerup',interact,true);window.removeEventListener('resize',queue);document.removeEventListener('visibilitychange',suspend);window.removeEventListener('blur',suspend);}};
+}
+// END CHRISTMAS MINIMAP

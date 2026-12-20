@@ -9,7 +9,8 @@ function region(begin,end){
  const a=source.indexOf(begin),b=source.indexOf(end,a+begin.length);
  assert(a>=0&&b>a);return source.slice(a+begin.length,b);
 }
-const overlay=region('// BEGIN SEASONAL SOURCE MANUAL OVERLAY\n','\n// END SEASONAL SOURCE MANUAL OVERLAY');
+const miniSupport=region('// BEGIN CHRISTMAS MANUAL COORDINATE GUIDE','// END CHRISTMAS MANUAL COORDINATE GUIDE')+region('// BEGIN CHRISTMAS COORDINATE CATALOGUE','// END CHRISTMAS COORDINATE CATALOGUE');
+const overlay=miniSupport+'\n'+region('// BEGIN SEASONAL SOURCE MANUAL OVERLAY\n','\n// END SEASONAL SOURCE MANUAL OVERLAY');
 const wordRuntime=region('// BEGIN CHRISTMAS MANUAL WORD GAMES','// END CHRISTMAS MANUAL WORD GAMES')+region('// BEGIN CHRISTMAS LIVE WORD SUGGESTIONS','// END CHRISTMAS LIVE WORD SUGGESTIONS')+region('// BEGIN CHRISTMAS GAME PREFERENCES','// END CHRISTMAS GAME PREFERENCES')+region('// BEGIN CHRISTMAS GAME CONTEXT','function fsChristmasContextAllowed(');
 const radar=region('// BEGIN SEASONAL SOURCE RADAR\n','\n// END SEASONAL SOURCE RADAR');
 const liveContext='// Live native UI is evidence for on-page personal tools'+region('// Live native UI is evidence for on-page personal tools','function fsChristmasStatusProgress');
@@ -43,6 +44,7 @@ const allowedFeature=()=>access,warWorkspaceActive=()=>false,fsSeasonalContext=(
 const viewState=new Map(),fsViewState=(key,initial)=>{if(!viewState.has(key))viewState.set(key,initial());return viewState.get(key)};
 const fsChristmasReadGameContext=trusted=>{metrics.contexts.push([trusted,!!document.querySelector('#fs-ct-overlay-body:not([hidden])')]);return trusted?context:null};
 const fsSeasonalReadPrefixedJson=(prefix,suffix,fallback)=>JSON.parse(localStorage.getItem(prefix+suffix)||'null')??fallback;
+const fsSeasonalReadJson=(key,fallback)=>JSON.parse(localStorage.getItem(key)||'null')??fallback;
 const fsCtLootFormat=v=>v===null?'Unknown':String(v);
 const fsEventScheduleSync=()=>metrics.share++;
 const fsOpenChristmasStatus=view=>metrics.opened.push(view||'overview');
@@ -413,6 +415,52 @@ module.exports=async function check(browser){
   assert.equal(await wordPage.evaluate(()=>metrics.requests.length),0);
  }finally{await wordPage.close();}
  console.log('PASS live Word Fixer and labelled/native Hangman visible round changes, hidden clues, blur and permission lifecycle');
+ // Minimap is an independent display-only companion. The data attributes
+ // below are a candidate native identity contract, not proof of live markup.
+ const miniPage=await browser.newPage({viewport:{width:390,height:700}});
+ try{
+  await miniPage.route('https://www.torn.com/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><div id="christmastownroot"><div data-map-id="5be8379b241ebe455993a48e" data-map-name="Christmas Town" style="height:30px">124,-134</div><div class="items-layer"></div><ul class="map-controls" style="width:300px;height:300px"></ul></div><div id="factionstaxx-root"></div>'}));
+  let referenceRequests=0;
+  await miniPage.route('https://i.imgur.com/**',r=>{referenceRequests++;return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="#567"/></svg>'});});
+  await miniPage.goto('https://www.torn.com/christmas_town.php');
+  await miniPage.addScriptTag({content:setup+model+'\n'+liveContext+'\n'+itemCatalog+'\n'+liveEvidence+'\n'+radar.replace('function renderChristmasVisibleRadar(', 'function unusedRenderChristmasVisibleRadar(')+'\n'+wordRuntime+'\n'+overlay+'\nsyncChristmasManualOverlay();'});
+  await miniPage.evaluate(()=>{document.hasFocus=()=>true;syncChristmasManualOverlay();});
+  const mini=miniPage.locator('#fs-ct-minimap');
+  await mini.waitFor({state:'visible',timeout:5000});
+  assert.match(await mini.textContent(),/X 124.*Y -134/);
+  assert.equal(referenceRequests,0,'No third-party image request before explicit tap');
+  await mini.getByRole('button',{name:'Expand or shrink Christmas map'}).click();
+  await mini.locator('img').waitFor({state:'visible'});
+  assert.equal(referenceRequests,1,'Only the selected external reference requested');
+  assert(await mini.getByText('2026 Candy Cane community walkthrough').isVisible());
+  assert(await mini.getByRole('button',{name:'Set waypoint'}).isDisabled(),'No navigation before calibration');
+  await mini.getByRole('button',{name:'Match live position (3 points)'}).click();
+  const clickImage=async(u,v)=>{const rect=await mini.locator('img').boundingBox();await mini.locator('img').click({position:{x:Math.round(rect.width*u),y:Math.round(rect.height*v)}})};
+  await clickImage(.2,.7);
+  await miniPage.evaluate(()=>document.querySelector('[data-map-name]').firstChild.nodeValue='134,-124');
+  await miniPage.waitForFunction(()=>document.querySelector('#fs-ct-minimap').textContent.includes('X 134'));
+  await clickImage(.4,.5);
+  await miniPage.evaluate(()=>document.querySelector('[data-map-name]').firstChild.nodeValue='124,-114');
+  await miniPage.waitForFunction(()=>document.querySelector('#fs-ct-minimap').textContent.includes('Y -114'));
+  await clickImage(.2,.3);
+  assert.match(await mini.textContent(),/Reference aligned to your three checks/);
+  assert(await mini.getByLabel('Estimated player position').isVisible());
+  await mini.getByRole('textbox',{name:'Waypoint coordinates'}).fill('125,-110');
+  await mini.getByRole('button',{name:'Set waypoint'}).click();
+  assert.match(await mini.textContent(),/5 tiles/);
+  await miniPage.evaluate(()=>document.querySelector('[data-map-name]').firstChild.nodeValue='125,-111');
+  await miniPage.waitForFunction(()=>document.querySelector('#fs-ct-minimap').textContent.includes('X 125'));
+  assert.match(await mini.textContent(),/1 tiles/);
+  await miniPage.evaluate(()=>document.querySelector('[data-map-name]').setAttribute('data-map-id','5fe74d1d40487048df1f6189'));
+  await miniPage.waitForFunction(()=>!document.querySelector('#fs-ct-minimap').textContent.includes('tiles (direct)'));
+  assert.equal(await mini.getByLabel('Estimated player position').isVisible(),false);
+  await mini.getByRole('button',{name:'Collapse or restore minimap'}).click();
+  assert.equal(await mini.locator('img').isVisible(),false);
+  await miniPage.evaluate(()=>{access=false;syncChristmasManualOverlay()});
+  assert.equal(await mini.count(),0);
+  assert.equal(await miniPage.evaluate(()=>metrics.requests.length),0);
+ }finally{await miniPage.close();}
+ console.log('PASS Christmas reference minimap: explicit image load, three-point alignment, signed coordinates, map change, collapse, permission cleanup and zero game requests');
  console.log('PASS actual radar fixture: trusted scans, unobscured markers, compact breakdown, stable overlay scrolling and native-scroll/map-change invalidation');
 
 };

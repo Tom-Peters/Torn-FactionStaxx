@@ -388,7 +388,7 @@ function fsCtMountAutoRadar(host,scope){
  const member=verified?.id,year=fsSeasonalContext().event.year;
  const key='factionstaxx-christmas-auto-radar-v1:'+scope;
  let on=false;try{on=localStorage.getItem(key)==='1';}catch{}
- let marks=new Set(),style=null,pointer=null,observer=null,observed=null,frame=0,lease=0,last=0,summary='Auto ready',count=0,arrow=null,active=false,disposed=false;
+ let minimapSnapshot=null,marks=new Set(),style=null,pointer=null,observer=null,observed=null,frame=0,lease=0,last=0,summary='Auto ready',count=0,arrow=null,active=false,disposed=false;
  const current=()=>!disposed&&host.isConnected&&fsChristmasOverlayChromeAllowed()&&verified?.id===member&&fsSeasonalContext().event.year===year;
  const allowed=()=>on&&current()&&(document.hasFocus()||performance.now()<lease);
  const text=(node,value)=>{if(node&&node.textContent!==value)node.textContent=value;};
@@ -420,7 +420,7 @@ function fsCtMountAutoRadar(host,scope){
   pointer.style.color=fsCtRadarPalette[fsCtRadarGroup(nearest.row.kind)]||fsCtRadarPalette.gifts;
  }
  function clearMarks(){
-  clearPointer();
+  minimapSnapshot=null;clearPointer();
   for(const node of marks)node.removeAttribute('data-fs-ct-auto-mark');
   marks.clear();count=0;arrow=null;active=false;summary='Auto ready';paint();
  }
@@ -461,7 +461,7 @@ function fsCtMountAutoRadar(host,scope){
   }
   for(const node of marks)if(!next.has(node))node.removeAttribute('data-fs-ct-auto-mark');
   for(const row of filtered){const group=fsCtRadarGroup(row.kind);if(row.node.getAttribute('data-fs-ct-auto-mark')!==group)row.node.setAttribute('data-fs-ct-auto-mark',group);}
-  marks=next;count=filtered.filter(row=>row.category==='loot').length;const nearest=fsCtRadarNearest(filtered,origin);arrow=nearest?.arrow||null;active=true;
+  minimapSnapshot={town:native.town,rows:filtered,origin};marks=next;count=filtered.filter(row=>row.category==='loot').length;const nearest=fsCtRadarNearest(filtered,origin);arrow=nearest?.arrow||null;active=true;
   paintMapPointer(native,origin,nearest);
   const near=filtered.filter(row=>row.category==='loot'&&row.nearby).length;
   summary=(count-near)+' visible'+(near?' + '+near+' nearby loaded':'')+' loot / '+(filtered.length-count)+' NPCs'+(arrow?' | '+arrow+' nearest loaded loot (no pathfinding)':'')+'. Highlights update as you play.';
@@ -507,5 +507,5 @@ function fsCtMountAutoRadar(host,scope){
   disposed=true;suspend();
   document.removeEventListener('pointerup',nativeTouch,true);document.removeEventListener('click',nativeTouch,true);document.removeEventListener('load',imageReady,true);document.removeEventListener('scroll',geometry,true);window.removeEventListener('resize',geometry);
  }
- return {enabled:()=>on,paint,refresh,interact,tick,toggle,suspend,dispose};
+ return {enabled:()=>on,paint,refresh,interact,tick,toggle,suspend,dispose,minimapSnapshot:()=>allowed()&&performance.now()-last<1200?minimapSnapshot:null};
 }

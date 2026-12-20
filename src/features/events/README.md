@@ -172,3 +172,26 @@ Owner pre-update Firefox screenshots establish the native board under CT mini-ga
 
 ### Christmas-first Hangman recommendation (v0.8.36)
 Owner PDA screenshot confirms v0.8.35 reads the four-cell pattern ?I?E and exclusions A/N/O/R correctly, but following the highest suggested letters failed. Torn's public Christmas Town wiki identifies Hangman as Christmas-themed. Equal weighting across the generic spelling lexicon biased coverage towards unrelated words. Use a focused independently curated Christmas shortlist (existing seasonal terms plus traditional carol, Nativity, gift and winter terms), then broader seasonal vocabulary, then English fallback when no higher-priority matches remain. Keep all matching candidates in the solver; show the active tier explicitly and report coverage only within that tier, with information gain as a tie-breaker. No game-answer key, hidden state, new gameplay requests, auto-guesses or backend changes. Screenshot-derived regression checks GIVE/WISE versus BIKE and fallback transitions; actual answer is unknown and success rate requires further live testing. Rollback v0.8.35.
+
+### 2026 Christmas Town older-map trial (v0.8.42 candidate)
+Owner approved the older reference map for manual comparison against live
+Christmas Town, and confirmed increasing Y moves north. The owner screenshot
+confirms signed visible coordinate format. The [official wiki](https://wiki.torn.com/wiki/Christmas_Town)
+lists the new Candy Cane globe; a [2026 walkthrough](https://www.reddit.com/r/torncity/comments/1yoma7s/penguin_quest_2026_christmas_town/)
+reuses an earlier map. Link to the original four 2023 images from
+[Calligraphy's forum post](https://www.torn.com/forums.php?a=0&b=0&f=61&p=threads&t=16373930)
+on explicit user tap only (no Torn game requests). Do not copy image bytes into
+the public repo or imply 2026 validity. If the host blocks the image, the user
+can choose a downloaded local image without uploading it anywhere.
+Three personally matched landmarks fit an axis-aligned transform, require
+a non-collinear third checkpoint within two tiles of the prediction, and
+invalidate on map transition or large coordinate jumps. The marker is an
+estimate, not proof of contemporary terrain. Map identity cannot be inferred
+from the join URL or generic page title; route arrows remain disabled until
+native map identity and the match are both available. No obstacle routing,
+fog of war, terrain collection, automated movement or CoreStaxx sharing.
+The existing live loot and NPC radar stays independent because a pixel-to-tile
+transform for live sprites is not verified. Local size/collapse/layer settings
+persist; trial alignment remains session-only. Source images are subject
+to the external host/browser cache and no offline persistence is promised.
+Physical PDA trial still required; safeguard the known-good main rollback.
