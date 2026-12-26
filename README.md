@@ -10,6 +10,8 @@ https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx
 
 The existing remote URL remains unchanged for automatic updates. Open the FS launcher or the FactionStaxx entry in TornStaxx Hub.
 
+From v0.7.202, FactionStaxx uses `https://corestaxx.tom-peters.workers.dev` for the existing CoreStaxx backend. The original endpoint remains available for older installations; your account, member permissions and historic data stay the same. A userscript manager may request permission for the new hostname during update. Do not reinstall or reset your settings merely to switch the endpoint.
+
 ## Connecting
 
 Account recognition uses the configured Torn PDA API key directly with Torn. On first connection, review and accept the faction connection consent. The Worker verifies identity and membership using the key over HTTPS; the key is not stored by the Worker. Subsequent visits can reuse an expiring member session and reconnect automatically. Disconnect to revoke that consent and clear the local session.
@@ -59,7 +61,7 @@ Comparative activity heatmaps for leadership preparation/stacking. 3/7/14/30 day
 
 ## 0.5.11
 
-Black Skull pre-war planning: relative BSE/BSS, strongest known regular, manual targets, candidate evidence, current shared assignments/locks/claims, coverage gaps and audit history. Leadership or delegated Skull Capo may publish revisioned assignments and shared policy via the existing WarStaxx command room; ordinary Skull membership is not management authority. Optional Worker variable FACTIONSTAXX_SKULL_MANAGER_IDS (comma-separated player IDs) delegates eligible Inner Circle members; existing valid member-bound capo grants also work. Requires updated shared worker and fresh complete opponent roster for editing. Proposals never auto-publish.
+Black Skull pre-war planning: relative BSE/BSS, strongest known regular, manual targets, candidate evidence, current shared assignments/locks/claims, coverage gaps and audit history. Leadership or delegated Skull Capo may publish revisioned assignments and shared policy via the existing CoreStaxx war command room; ordinary Skull membership is not management authority. Optional Worker variable FACTIONSTAXX_SKULL_MANAGER_IDS (comma-separated player IDs) delegates eligible Inner Circle members; existing valid member-bound capo grants also work. Requires updated shared worker and fresh complete opponent roster for editing. Proposals never auto-publish.
 
 
 ## 0.5.12
@@ -79,7 +81,7 @@ Live strategic command overview: official score, score difference, observed 30/6
 
 ## 0.5.15
 
-Member-bound war roll call uses the existing revisioned WarStaxx command room. Members declare at-start, later TCT window or unavailable; only authorised leadership can view the full attendance report, opening Skull coverage, known strength and energy cohorts and declared reinforcements. Opening strategy and tactical windows consume shared attendance. Declarations do not establish future online presence. Requires updated shared worker; no new configuration.
+Member-bound war roll call uses the existing revisioned CoreStaxx war command room. Members declare at-start, later TCT window or unavailable; only authorised leadership can view the full attendance report, opening Skull coverage, known strength and energy cohorts and declared reinforcements. Opening strategy and tactical windows consume shared attendance. Declarations do not establish future online presence. Requires updated shared worker; no new configuration.
 
 
 ## 0.5.16
