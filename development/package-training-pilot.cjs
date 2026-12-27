@@ -5,7 +5,7 @@ const {prepareTrainingRenewal}=require('./training-renewal-candidate.cjs');
 const root=path.resolve(__dirname,'..');
 const VERSION='0.8.46-pilot.1',FILENAME='FactionStaxx-Training-'+VERSION+'.user.js';
 // Requalify the isolated pilot against an explicitly pinned readable assembly, never a moving main.
-const BASELINE_SHA256='1e335557be1a43996cb249f55a42c3416df7a70faa31d9f21ad52a69f8e5c1a5';
+const BASELINE_SHA256='a5c8d95bffbd16f684a9233a521f6ba9d582b44aebef4b4fd38d0188fdc31a23';
 const sha=value=>crypto.createHash('sha256').update(value).digest('hex');
 function buildTrainingPilotSource({bundle,lifecycle,connection}){
  const replace=(before,after)=>{

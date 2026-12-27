@@ -133,50 +133,93 @@ function fsWatchlistCommand(record,action,input){
 }
 function fsWatchlistValue(n,suffix=''){return Number.isFinite(n)?String(Math.round(n*100)/100)+suffix:'Unknown'}
 function fsWatchlistDate(n){return Number.isSafeInteger(n)&&n>0&&n<=8640000000000000?new Date(n).toISOString().replace('T',' ').slice(0,16)+' TCT':'Unknown'}
+function fsWatchlistReview(previous,latest,command,conflict){
+ const after=latest.entries.find(e=>e.factionId===command.factionId);
+ const changes=[];
+ const sameTags=(a,b)=>a.tags.length===b.tags.length&&a.tags.every((t,i)=>t===b.tags[i]);
+ const settings=command.action==='configure';
+ if(previous.limit!==latest.limit)changes.push('Manual limit changed');
+ if(previous.retentionDays!==latest.retentionDays)changes.push('Retention changed');
+ for(const old of previous.entries){
+  const entry=latest.entries.find(e=>e.factionId===old.factionId);
+  const label='Faction #'+old.factionId;
+  if(!entry){changes.push(label+' removed');continue}
+  const fields=[];
+  if(!sameTags(old,entry))fields.push('tags');
+  if(old.note!==entry.note)fields.push('private note');
+  if(fields.length)changes.push(label+' changed '+fields.join(' and '));
+ }
+ for(const entry of latest.entries){
+  if(!previous.entries.some(e=>e.factionId===entry.factionId))changes.push('Faction #'+entry.factionId+' added');
+ }
+ const matches=settings?command.limit===latest.limit&&command.retentionDays===latest.retentionDays:
+  command.action==='remove'?!after:after&&sameTags(command,after)&&command.note===after.note;
+ let change=changes.length?changes.slice(0,3).join('. ')+'.':'No visible changes.';
+ if(changes.length>3)change+=' '+(changes.length-3)+(changes.length===4?' more change.':' more changes.');
+ const outcome=conflict?'Change not saved.':'Save not confirmed.';
+ const advice=matches?'The current list matches your request. No retry needed.':'Review the current list before trying again.';
+ return outcome+' Revision '+previous.revision+' \u2192 '+latest.revision+'. '+change+' '+advice;
+}
 function renderFactionWatchlist(parent,auth,fresh){
  const host=make('section',null,parent,'fs-admin-block'),principal=verified?.id,scope=accessSignature(verified),epoch=connectionEpoch;
- const current=()=>host.isConnected&&fresh()&&session?.token===auth&&session.expires>Date.now()&&identity?.id===principal&&verified?.id===principal&&connectionEpoch===epoch&&accessSignature(verified)===scope&&fsWatchlistAllowed(verified);
+ function current(){
+  if(!host.isConnected)return false;
+  if(fresh()&&session?.token===auth&&session.expires>Date.now()&&identity?.id===principal&&verified?.id===principal&&connectionEpoch===epoch&&accessSignature(verified)===scope&&fsWatchlistAllowed(verified))return true;
+  deny();return false;
+ }
  const request=(route,method='GET',body=null)=>{if(!current())throw Error('Watchlist access changed');return v3Request(route,method,auth,body,current)};
  make('h3','Faction watchlist',host);
  make('p','Private to authorised leadership and Inner Circle. Uses existing CoreStaxx evidence; no additional client polling.',host,'sx-caption');
  const status=fsStatusNotice(host,'Load the current watchlist.','sx-caption','p',true),content=make('div',null,host);
  let busy=false,record=null,report=null;
+ // Keep only the scope, revision floor and a non-sensitive outcome across failed reads.
+ let faction=null,minimumRevision=0,outcome='';
  const putStatus=(message,warn=false)=>fsPaintStatusNotice(status,message,warn?'sx-warn':'sx-caption');
  const accessError=e=>[401,403,404].includes(e?.status);
- const deny=e=>{record=null;report=null;content.replaceChildren();putStatus(e?.status===404?'Watchlist is not enabled.':'Watchlist access unavailable. Check account and permissions.',true)};
- const invalid=()=>{record=null;report=null;content.replaceChildren();putStatus('Watchlist unavailable. Reload to try again.',true)};
+ const deny=e=>{outcome='';record=null;report=null;content.replaceChildren();putStatus(e?.status===404?'Watchlist is not enabled.':'Watchlist access unavailable. Check account and permissions.',true)};
+ const invalid=message=>{record=null;report=null;content.replaceChildren();putStatus((outcome?outcome+' ':'')+message,true)};
  const field=(p,label,type,value)=>{const l=make('label',label,p,'sx-field'),n=make('input',null,l);n.type=type;n.value=String(value??'');n.style.maxWidth='100%';return n};
  const rows=(p,items)=>{const grid=make('div',null,p,'sx-grid');for(const [label,value] of items)featureCard(grid,label,value)};
  const details=(p,label)=>{const d=fsDetailPanel(p,label,'sx-card');fsDecorateDisclosure(d,'chart');return d};
- const buttonRun=(label,p,fn,primary=false)=>button(label,p,()=>{if(current()&&!busy)void fn()},primary?'sx-primary':undefined);
- async function load(message=''){
-  if(busy||!current())return;busy=true;record=null;report=null;content.replaceChildren();putStatus(message||'Loading watchlist\u2026');
+ const buttonRun=(label,p,fn,primary=false)=>{
+  const control=button(label,p,()=>{if(control.isConnected&&!control.disabled&&current()&&!busy)void fn()},primary?'sx-primary':undefined);
+  return control;
+ };
+ async function load(review=null){
+  if(busy||!current())return;busy=true;record=null;report=null;content.replaceChildren();putStatus(outcome||'Loading watchlist\u2026');
   try{
    const r=await request('faction-watchlist');if(!current())return;record=fsWatchlistRecord(r?.record);
+   if((faction!==null&&faction!==record.faction)||record.revision<minimumRevision){
+    invalid('Watchlist out of date. Reload before editing.');return;
+   }
+   faction=record.faction;minimumRevision=record.revision;
+   const message=review?fsWatchlistReview(review.previous,record,review.command,review.conflict):outcome;
    try{
     const intel=await request('faction-watchlist-intelligence');if(!current())return;
     if(intel?.version!==1||intel.faction!==record.faction||intel.revision!==record.revision||!Array.isArray(intel.entries)||intel.entries.length>record.limit+1||intel.entries.some(e=>!fsWatchlistId(e?.factionId)||e.factionId===record.faction||!Array.isArray(e.sources))||new Set(intel.entries.map(e=>e.factionId)).size!==intel.entries.length||record.entries.some(r=>!intel.entries.some(e=>e.factionId===r.factionId&&e.sources.includes('manual')))||intel.entries.some(e=>e.sources.includes('manual')!==record.entries.some(r=>r.factionId===e.factionId))){record=null;throw Object.assign(Error('Evidence changed'),{status:409})}
     report=intel;putStatus(message||'Watchlist loaded. Evidence as of '+fsWatchlistDate(intel.asOf)+'.',message.startsWith('Change not saved')||message.startsWith('Save not confirmed'));
-   }catch(e){if(!current())return;if(accessError(e)){deny(e);return}if(e?.status===409){record=null;content.replaceChildren();putStatus('Watchlist or war phase changed. Reload before editing.',true);return}putStatus((message?message+' ':'')+'Manual list loaded; intelligence unavailable. Reload for evidence.',true)}
-   if(record&&current())draw();
-  }catch(e){if(current()){if(accessError(e))deny(e);else invalid()}}finally{busy=false}
+   }catch(e){if(!current())return;if(accessError(e)){deny(e);return}if(e?.status===409){invalid('Watchlist or war phase changed. Reload before editing.');return}putStatus((message?message+' ':'')+'Manual list loaded; intelligence unavailable. Reload for evidence.',true)}
+   if(record&&current()){draw();outcome=''}
+  }catch(e){if(current()){if(accessError(e))deny(e);else invalid('Watchlist unavailable. Reload to try again.')}}finally{busy=false}
  }
  async function save(action,input){
   if(busy||!current()||!record)return;let command;
   try{command=fsWatchlistCommand(record,action,input)}catch(e){putStatus(e.message,true);return}
   busy=true;content.replaceChildren();putStatus('Saving\u2026');
-  let next='';
+  let review=null;
   try{
    const result=await request('faction-watchlist','PUT',command);if(!current())return;
    const saved=fsWatchlistRecord(result?.record);
    if(!['saved','unchanged'].includes(result?.status)||saved.faction!==record.faction||saved.revision!==command.expectedRevision+(result.status==='saved'?1:0))throw Error('Save not confirmed');
-   next=result.status==='saved'?'Watchlist saved.':'No changes needed.';
+   minimumRevision=saved.revision;
+   outcome=result.status==='saved'?'Watchlist saved.':'No changes needed.';
   }catch(e){
    if(!current())return;
    if(accessError(e)){deny(e);return}
-   next=e?.status===409?'Change not saved: the watchlist changed or the requested change conflicts. Review the refreshed list and submit again.':'Save not confirmed. Review the refreshed list before trying again.';
+   review={previous:record,command,conflict:e?.status===409};
+   outcome=review.conflict?'Change not saved. Review the list before retrying.':'Save not confirmed. Check the list before retrying.';
   }finally{busy=false;record=null;report=null}
-  if(current())await load(next);
+  if(current())await load(review);
  }
  function roster(p,r){
   if(!r){make('p','Roster evidence unknown.',p,'sx-caption');return}
@@ -255,6 +298,6 @@ function renderFactionWatchlist(parent,auth,fresh){
   }
   const more=buttonRun('Load change audit',audit,auditPage);
  }
- if(!current()){deny({status:403});return}
+ if(!current())return;
  buttonRun('Load / refresh watchlist',host,()=>load(),true);
 }
