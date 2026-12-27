@@ -19,6 +19,14 @@ function scheduleSessionSync(){
   void connect(true);
  },2000);
 }
+// A read-only access response cannot confirm that a previous sync scored.
+// Retain only this warning, never the previous permissions or personal data.
+function fsAccessAfterRead(previous,next){
+ if(previous?.gymStandingsPending!==true||next?.gymStandingsPending!==undefined||
+    next?.competitionsEnabled!==true||previous.id!==next.id||
+    accessSignature(previous)!==accessSignature(next)||!gymConsentFor(next.id))return next;
+ return {...next,gymStandingsPending:true};
+}
 async function connect(force=false){
  if(!identity?.member||!consentFor(identity.id)||connecting)return;
  fsModulePilotTransportTransition();
@@ -30,7 +38,7 @@ async function connect(force=false){
  try{
   let d,syncedGym=false;const old=readSession(sessionCache);
   if(old?.id===identity.id&&old.expires>Date.now()&&/^[a-f0-9]{64}$/.test(old.token)){
-   session=old;try{d=await v3('me')}catch(e){if(e.status!==401)throw e;fsModulePilotTransportTransition();session=null;}
+   session=old;try{d=await v3('me');if(old.token===oldSessionToken)d=fsAccessAfterRead(verified,d)}catch(e){if(e.status!==401)throw e;fsModulePilotTransportTransition();session=null;}
    if(!live())return;
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
    const liveResourceDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&(resourceConsentFor(memberId)||activityConsentFor(memberId))&&Date.now()-lastSessionAttempt>=5*60000;
@@ -57,7 +65,11 @@ async function connect(force=false){
   const prior=resume?(openingView&&fsUiRoute===openingRoute?{...openingView,scroll:panel.scrollTop}:fsUiSnapshot()):null;
   const stack=resume?fsUiStack.filter(fsUiRouteAllowed):[];
 
-  const refreshGym=syncedGym&&d.competitionsEnabled===true&&['@home','circle_home','competitions'].includes(prior?.key);
+  // The rank has its own five-minute poll. Drop the old sample before repaint.
+  if(d.permissions.includes('status_bar')&&(!sameAccess||syncedGym)){
+   barCompetition=null;barCompetitionAt=0;
+  }
+  const refreshGym=syncedGym&&d.competitionsEnabled===true&&['@home','circle_home','personal','objectives','competitions'].includes(prior?.key);
   if(!sameAccess||previousToken!==session.token||phaseChanged||refreshGym||(!fsUiRoute&&!activeFeature&&!warViewNodes)){
    if(resume){fsUiSyncOwner();fsUiStack=stack;}
    clearProfile();renderFeatureAccess(prior);syncProfile();

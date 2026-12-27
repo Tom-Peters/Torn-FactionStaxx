@@ -37,22 +37,33 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  // direct Torn API calls, invented winners, or modifications to prize records.
  async function requestWarLeaderboard(post,control){
   if(!fresh()||!warOnly||!canManage||!current||current.status!=='active'||busy)return;
+  const requested=current.id;
+  const active=()=>fresh()&&host.isConnected&&current?.id===requested&&current.status==='active';
+  if(!active())return;
   busy=true;control.disabled=true;fsPaintStatusNotice(actionNotice,post?'Requesting a fresh leaderboard and Discord post...':'Recalculating from captured war attacks...','sx-caption');
+  let outcome='';
   try{
    const response=await v3('competitions','PUT',auth,{type:'refresh_leaderboard',id:current.id,post});
-   if(!fresh())return;
+   if(!active())return;
    const result=response?.leaderboardRefresh;
    if(!result)throw Error('Leaderboard refresh was not confirmed');
    if(result.status==='no-evidence'){fsPaintStatusNotice(actionNotice,'No captured war-attack standings yet. Check evidence collection.','sx-warn');return;}
-   if(result.status!=='ok'||result.competitionId!==current.id)throw Error('The active war competition changed. Refresh the page.');
-   const previous=competitionStandingsFor(data,current.id)||{};
-   const preview={...previous,asOf:result.asOf,rankings:result.rankings,unrankedCount:result.unrankedCount,provisionalIds:result.rankings.filter(r=>r.partial).map(r=>r.id),mine:result.rankings.find(r=>r.id===me.id)||null};
-   data.standingsByCompetition??={};data.standingsByCompetition[current.id]=preview;standings=preview;
-   const outcome=post?(result.queued?'Discord leaderboard post queued.':result.postCooldownSeconds?'Already requested. Next Discord post in '+result.postCooldownSeconds+' seconds.':'Discord post could not be queued.'):'Leaderboard loaded.';
-   actionNotice.textContent=outcome+' Snapshot '+stamp(result.asOf)+'. '+(result.refreshed?'Recalculated from captured evidence.':'Recent snapshot reused (2-minute cooldown).')+' Torn collection may lag.';
-   actionNotice.className=post&&!result.queued?'sx-warn':'sx-good';
-   if(!post)show('overview');
-  }catch(e){if(fresh()){fsPaintStatusNotice(actionNotice,e.message||'Leaderboard request failed','sx-warn');}}
+   if(result.status!=='ok'||result.competitionId!==requested)throw Error('The active war competition changed. Refresh the page.');
+   if(post)outcome=result.queued?'Discord leaderboard post queued.':result.postCooldownSeconds?'Already requested. Next Discord post in '+result.postCooldownSeconds+' seconds.':'Discord post could not be queued.';
+   // The acknowledgement contains only announcement places. Read the complete
+   // authorised board once and never retry a write when that read fails.
+   const {data:latest,me:access}=await loadFeatureRead('competitions',auth);
+   if(!active())return;
+   const previous=competitionStandingsFor(data,requested),board=competitionStandingsFor(latest,requested);
+   if(access?.id!==me.id||accessSignature(access)!==accessSignature(me)||latest?.manage!==true||
+     !latest.competitions?.some(c=>c.id===requested&&c.status==='active'&&c.metric===current.metric)||
+     !Array.isArray(board?.rankings)||!Number.isFinite(board.asOf)||!Number.isFinite(result.asOf)||
+     board.asOf<result.asOf||board.asOf<previous?.asOf)throw Error('Complete standings could not be verified.');
+   data.standingsByCompetition??={};data.standingsByCompetition[requested]=board;standings=board;
+   const note=result.sourceIssue?'Recalculation unconfirmed. Showing the last verified scores.':result.refreshed?'Recalculated from captured evidence.':'Recent snapshot reused (2-minute cooldown).';
+   fsPaintStatusNotice(actionNotice,(outcome||'Leaderboard loaded.')+' Snapshot '+stamp(board.asOf)+'. '+note+' Torn collection may lag.',result.sourceIssue||post&&!result.queued?'sx-warn':'sx-good');
+   if(prefs.tab==='overview')show('overview');
+  }catch(e){if(active())fsPaintStatusNotice(actionNotice,outcome?outcome+' Full standings unavailable. Refresh the view to check scores.':e.message||'Leaderboard request failed','sx-warn');}
   finally{busy=false;if(control.isConnected)control.disabled=false;}
  }
  const nav=fsSubnav(host,'Competition sections','sx-tabs fs-period'),body=make('div',null,host,'fs-workspace-surface');
@@ -206,7 +217,8 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    }
    if(partial.has(me.id))make('p','Your score may change as more logs arrive. Final prizes require complete evidence.',out,'sx-caption');
    if(standings?.mine?.reason)make('p',standings.mine.reason==='baseline-unavailable'?'Your locked pre-competition baseline is unavailable. Captured gym energy is not an adjusted score.':fsWarCompetitionMetric(current.metric)?'Your ranked attack coverage is awaiting verification.':'Your gym activity is awaiting verification.',out,'sx-caption');
-   if(current.metric==='gym_energy'&&!entryBlocked&&(!standings?.mine?.rank||partial.has(me.id))){
+   if(current.metric==='gym_energy'&&!entryBlocked&&(!standings?.mine?.rank||partial.has(me.id)||
+      (verified?.gymStandingsPending===true&&gymConsentFor(me.id)))){
     const diag=fsSurfaceCard(out,'section'),health=verified?.gymSyncHealth,sharing=gymConsentFor(me.id);
     make('strong','Gym score synchronisation',diag);
     if(sharing&&verified?.gymStandingsPending===true)make('p','Score refresh unconfirmed. Check the last leaderboard update and retry after the sync cooldown.',diag,'sx-warn');

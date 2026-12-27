@@ -110,7 +110,8 @@ test('production status notices, repaint paths and inline indicators reuse share
   assert.match(region,/fsPaintStatusNotice\(status,'Loading verified Discord settings/);
   assert.match(region,/fsPaintStatusNotice\(status,e\.message/);
  }
- assert.equal((src.match(/\bfsPaintStatusNotice\(/g)||[]).length,grouped?17:16);
+ assert.equal((src.match(/\bfsPaintStatusNotice\(/g)||[]).length,grouped?18:17);
+ assert.match(src,/fsPaintStatusNotice\(actionNotice,\(outcome\|\|'Leaderboard loaded\.'/);
  assert.equal((src.match(/\bfsStatusIndicator\(/g)||[]).length,10);
 });
 test('shared labelled and icon actions retain the same manual handler, text, classes and accessible name',()=>{

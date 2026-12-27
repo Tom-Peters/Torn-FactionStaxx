@@ -17,12 +17,17 @@ function compare(rows,key){
  return {before,after,delta,reviewSlowdown:delta>0,limit,pass:after.p95<=limit};
 }
 module.exports={compare};
-function fixture(){
+function fixture(contest){
  const id=123,key='abcdefghijklmnop',token='a'.repeat(64);
  const member={id,name:'Fixture Member',groups:['member'],permissions:['personal','status_bar'],
   war:{phase:'training',warId:null},collectionEnabled:false,competitionsEnabled:false};
+ if(contest){
+  member.permissions.push('leaderboard','stats_sync');
+  member.competitionsEnabled=member.collectionEnabled=true;
+ }
  localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
  for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
+ if(contest)localStorage.setItem('factionstaxx-gym-consent-'+id,'1');
  window.GM_getValue=(k,d)=>k==='factionstaxx-browser-api-key-v1'?key:d;
  window.GM_setValue=window.GM_deleteValue=()=>{};
  const calls=window.mockCalls=[];
@@ -36,9 +41,14 @@ function fixture(){
     {faction:{id:57819,position:'Member'}}:{energy:{current:100,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
   }else if(u.origin==='https://corestaxx.tom-peters.workers.dev'&&u.pathname.startsWith('/v3/faction/')){
    if(route==='session'&&opts.method==='PUT'&&opts.headers.Authorization==='ApiKey '+key){
-    data={...member,token,expires:Date.now()+1200000};
+    data={...member,...(contest?{gymStandingsPending:true}:{}),token,expires:Date.now()+1200000};
    }else if(opts.method==='GET'&&opts.headers.Authorization==='Bearer '+token){
     if(route==='me')data=member;
+    else if(contest&&['competition-home','competitions'].includes(route)){
+     const competitionId='c'.repeat(32),mine={id,name:member.name,rank:1,score:125};
+     data={competitions:[{id:competitionId,metric:'gym_energy',mode:'standard',status:'active',practice:true,title:'Fixture Gym'}],
+      history:[],standings:{competitionId,asOf:Date.now(),mine,rankings:[mine],unrankedCount:0}};
+    }
     else{status=503;data={error:'offline fixture'};}
    }else throw Error('Unexpected member request '+route);
   }else throw Error('Unexpected fixture request '+u.origin);
@@ -63,7 +73,7 @@ function fixture(){
  };
  window.frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
 }
-async function prepare(browser,installer,errors){
+async function prepare(browser,installer,errors,contest=false){
  const page=await browser.newPage({viewport:{width:390,height:850},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
@@ -77,7 +87,7 @@ async function prepare(browser,installer,errors){
   }
   errors.push('Unexpected browser request '+u.origin+u.pathname);return r.abort();
  });
- await page.addInitScript(fixture);
+ await page.addInitScript(fixture,contest);
  await page.goto(url);
  await page.evaluate(()=>{
   const observer=new MutationObserver(()=>{
@@ -92,6 +102,7 @@ async function prepare(browser,installer,errors){
  await page.waitForFunction(()=>window.mockCalls.some(([m,r])=>m==='PUT'&&r==='session')&&
   Number.isFinite(window.verifiedAt));
  await page.evaluate(async()=>{await frame();launcher().click();});
+ if(contest)return page;
  await page.locator('.fs-settings-button').click();
  await page.locator('.fs-settings-jump button[aria-label="Account & connection"]').click();
  await page.locator('#fs-account-settings').getByText(/Server verified · member/).waitFor();
@@ -136,6 +147,22 @@ async function journey(){
  launcher();
  return {resume,settings,settingsHandler,home,homeHandler,http:mockHttpCount()-priorHttp,mocks:mockCalls.slice(startCalls)};
 }
+async function checkStandings(browser,installer,errors){
+ const page=await prepare(browser,installer,errors,true);
+ try{
+  await page.locator('.fs-ui-direct-tool[data-feature="competitions"]').click({timeout:5000});
+  const view=page.locator('.fs-comp-workspace');
+  await view.locator('.fs-comp-rank-list [data-mine=true]').waitFor({timeout:5000});
+  assert.match(await view.innerText(),/125/);
+  assert.match(await view.innerText(),/Score refresh unconfirmed/);
+  assert.equal(await view.getByRole('button',{name:'Sync my gym logs'}).count(),1);
+  const calls=await page.evaluate(()=>mockCalls);
+  assert.deepEqual(calls.filter(([m])=>m!=='GET'),[['PUT','session']]);
+  assert.equal(calls.filter(([,r])=>r==='competitions').length,1);
+  assert.deepEqual(errors,[]);
+  console.log('Ranked gym member retains the pending warning after access refresh');
+ }finally{await page.close();}
+}
 async function run(){
  const {chromium}=require('playwright');
  const builds=[process.argv[2],path.join(__dirname,'../FactionStaxx.user.js')].map(p=>fs.readFileSync(p,'utf8'));
@@ -143,6 +170,7 @@ async function run(){
  const browser=await chromium.launch({headless:true,executablePath:process.env.FS_CHROMIUM_EXECUTABLE||undefined});
  try{
   const errors=[],pages=[],rows=[[],[]];
+  await checkStandings(browser,builds[1],errors);
   for(const build of builds){
    const page=await prepare(browser,build,errors);
    console.log('Verified setup',pages.length?'candidate':'baseline',await page.evaluate(()=>({

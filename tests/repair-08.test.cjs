@@ -194,3 +194,37 @@ test('warm member p95 checks each direction independently, accepts equality and 
   assert.throws(()=>compare([baseline,samples],key));
  }
 });
+
+test('only the gym warning survives a same-access read, never old grants, data or withdrawn consent',()=>{
+ const previous={id:1,permissions:['personal','leaderboard'],groups:['member'],competitionsEnabled:true,
+  stats:{total:111},gymStandingsPending:true};
+ const next={id:1,permissions:['leaderboard','personal'],groups:['member'],competitionsEnabled:true};
+ const c={gymConsentFor:()=>true};
+ vm.runInNewContext(read('core/data/feature-cache.js')+'\n'+read('core/connection/session.js'),c);
+ const result=c.fsAccessAfterRead(previous,next);
+ assert.deepEqual({...result},{...next,gymStandingsPending:true});
+ assert.equal(Object.hasOwn(next,'gymStandingsPending'),false);
+ for(const changes of [{id:2},{permissions:['personal']},{groups:['leadership']},{competitionsEnabled:false},{gymStandingsPending:false}]){
+  const changed={...next,...changes};
+  assert.equal(c.fsAccessAfterRead(previous,changed),changed);
+ }
+ c.gymConsentFor=()=>false;
+ assert.equal(c.fsAccessAfterRead(previous,next),next);
+});
+
+test('a rank poll that started before sync cannot restore old competition positions',async()=>{
+ const noop=()=>{};
+ let resolve;
+ const c={barHost:{hidden:false},document:{hidden:false},statusBarAllowed:()=>true,barPolling:false,
+  fsRefreshGymReading:noop,fsRefreshGymStats:noop,fsRefreshGymPerks:noop,paintStatusBar:noop,
+  verified:{permissions:[]},warWorkspaceActive:()=>false,allowedFeature:()=>true,
+  barCompetitionAt:0,barCompetition:null,identity:{id:1},session:{token:'fixture'},connectionEpoch:7,
+  v3:()=>new Promise(done=>{resolve=done})};
+ vm.runInNewContext(read('ui/shell/status-paint-poll.js'),c);
+ c.paintStatusBar=noop;
+ const stale=c.pollStatusBar();assert.ok(c.barCompetitionAt>0);
+ c.barCompetitionAt=0;resolve({position:{rank:5}});await stale;
+ assert.equal(c.barCompetition,null);assert.equal(c.barCompetitionAt,0);
+ const later=c.pollStatusBar();resolve({position:{rank:2}});await later;
+ assert.equal(c.barCompetition.position.rank,2);
+});

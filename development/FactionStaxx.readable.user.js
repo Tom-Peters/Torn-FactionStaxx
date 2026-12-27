@@ -9184,7 +9184,7 @@ async function pollStatusBar(){
   const [resources,goals,comp]=await Promise.allSettled([needResources?readLiveResources(id):null,needGoals?v3('objectives?period=today','GET',auth):null,needComp?v3('competition-home','GET',auth):null]);
   if(!fresh())return;
   if(needGoals){if(goals.status==='fulfilled'){barObjectives=goals.value;barObjectiveObservedAt=Date.now();}else if(now-barObjectiveObservedAt>=300000)barObjectives=null;}
-  if(needComp&&comp.status==='fulfilled'&&allowedFeature('competitions'))barCompetition={...comp.value,receivedAt:Date.now()};
+  if(needComp&&barCompetitionAt===now&&comp.status==='fulfilled'&&allowedFeature('competitions'))barCompetition={...comp.value,receivedAt:Date.now()};
   if(needResources&&resources.status==='rejected'&&resourceCache?.player===id&&Date.now()-resourceCache.at>=180000)resourceCache=null;
   paintStatusBar();
  }finally{barPolling=false}
@@ -11100,6 +11100,14 @@ function scheduleSessionSync(){
   void connect(true);
  },2000);
 }
+// A read-only access response cannot confirm that a previous sync scored.
+// Retain only this warning, never the previous permissions or personal data.
+function fsAccessAfterRead(previous,next){
+ if(previous?.gymStandingsPending!==true||next?.gymStandingsPending!==undefined||
+    next?.competitionsEnabled!==true||previous.id!==next.id||
+    accessSignature(previous)!==accessSignature(next)||!gymConsentFor(next.id))return next;
+ return {...next,gymStandingsPending:true};
+}
 async function connect(force=false){
  if(!identity?.member||!consentFor(identity.id)||connecting)return;
  fsModulePilotTransportTransition();
@@ -11111,7 +11119,7 @@ async function connect(force=false){
  try{
   let d,syncedGym=false;const old=readSession(sessionCache);
   if(old?.id===identity.id&&old.expires>Date.now()&&/^[a-f0-9]{64}$/.test(old.token)){
-   session=old;try{d=await v3('me')}catch(e){if(e.status!==401)throw e;fsModulePilotTransportTransition();session=null;}
+   session=old;try{d=await v3('me');if(old.token===oldSessionToken)d=fsAccessAfterRead(verified,d)}catch(e){if(e.status!==401)throw e;fsModulePilotTransportTransition();session=null;}
    if(!live())return;
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
    const liveResourceDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&(resourceConsentFor(memberId)||activityConsentFor(memberId))&&Date.now()-lastSessionAttempt>=5*60000;
@@ -11138,7 +11146,11 @@ async function connect(force=false){
   const prior=resume?(openingView&&fsUiRoute===openingRoute?{...openingView,scroll:panel.scrollTop}:fsUiSnapshot()):null;
   const stack=resume?fsUiStack.filter(fsUiRouteAllowed):[];
 
-  const refreshGym=syncedGym&&d.competitionsEnabled===true&&['@home','circle_home','competitions'].includes(prior?.key);
+  // The rank has its own five-minute poll. Drop the old sample before repaint.
+  if(d.permissions.includes('status_bar')&&(!sameAccess||syncedGym)){
+   barCompetition=null;barCompetitionAt=0;
+  }
+  const refreshGym=syncedGym&&d.competitionsEnabled===true&&['@home','circle_home','personal','objectives','competitions'].includes(prior?.key);
   if(!sameAccess||previousToken!==session.token||phaseChanged||refreshGym||(!fsUiRoute&&!activeFeature&&!warViewNodes)){
    if(resume){fsUiSyncOwner();fsUiStack=stack;}
    clearProfile();renderFeatureAccess(prior);syncProfile();
@@ -25984,22 +25996,33 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  // direct Torn API calls, invented winners, or modifications to prize records.
  async function requestWarLeaderboard(post,control){
   if(!fresh()||!warOnly||!canManage||!current||current.status!=='active'||busy)return;
+  const requested=current.id;
+  const active=()=>fresh()&&host.isConnected&&current?.id===requested&&current.status==='active';
+  if(!active())return;
   busy=true;control.disabled=true;fsPaintStatusNotice(actionNotice,post?'Requesting a fresh leaderboard and Discord post...':'Recalculating from captured war attacks...','sx-caption');
+  let outcome='';
   try{
    const response=await v3('competitions','PUT',auth,{type:'refresh_leaderboard',id:current.id,post});
-   if(!fresh())return;
+   if(!active())return;
    const result=response?.leaderboardRefresh;
    if(!result)throw Error('Leaderboard refresh was not confirmed');
    if(result.status==='no-evidence'){fsPaintStatusNotice(actionNotice,'No captured war-attack standings yet. Check evidence collection.','sx-warn');return;}
-   if(result.status!=='ok'||result.competitionId!==current.id)throw Error('The active war competition changed. Refresh the page.');
-   const previous=competitionStandingsFor(data,current.id)||{};
-   const preview={...previous,asOf:result.asOf,rankings:result.rankings,unrankedCount:result.unrankedCount,provisionalIds:result.rankings.filter(r=>r.partial).map(r=>r.id),mine:result.rankings.find(r=>r.id===me.id)||null};
-   data.standingsByCompetition??={};data.standingsByCompetition[current.id]=preview;standings=preview;
-   const outcome=post?(result.queued?'Discord leaderboard post queued.':result.postCooldownSeconds?'Already requested. Next Discord post in '+result.postCooldownSeconds+' seconds.':'Discord post could not be queued.'):'Leaderboard loaded.';
-   actionNotice.textContent=outcome+' Snapshot '+stamp(result.asOf)+'. '+(result.refreshed?'Recalculated from captured evidence.':'Recent snapshot reused (2-minute cooldown).')+' Torn collection may lag.';
-   actionNotice.className=post&&!result.queued?'sx-warn':'sx-good';
-   if(!post)show('overview');
-  }catch(e){if(fresh()){fsPaintStatusNotice(actionNotice,e.message||'Leaderboard request failed','sx-warn');}}
+   if(result.status!=='ok'||result.competitionId!==requested)throw Error('The active war competition changed. Refresh the page.');
+   if(post)outcome=result.queued?'Discord leaderboard post queued.':result.postCooldownSeconds?'Already requested. Next Discord post in '+result.postCooldownSeconds+' seconds.':'Discord post could not be queued.';
+   // The acknowledgement contains only announcement places. Read the complete
+   // authorised board once and never retry a write when that read fails.
+   const {data:latest,me:access}=await loadFeatureRead('competitions',auth);
+   if(!active())return;
+   const previous=competitionStandingsFor(data,requested),board=competitionStandingsFor(latest,requested);
+   if(access?.id!==me.id||accessSignature(access)!==accessSignature(me)||latest?.manage!==true||
+     !latest.competitions?.some(c=>c.id===requested&&c.status==='active'&&c.metric===current.metric)||
+     !Array.isArray(board?.rankings)||!Number.isFinite(board.asOf)||!Number.isFinite(result.asOf)||
+     board.asOf<result.asOf||board.asOf<previous?.asOf)throw Error('Complete standings could not be verified.');
+   data.standingsByCompetition??={};data.standingsByCompetition[requested]=board;standings=board;
+   const note=result.sourceIssue?'Recalculation unconfirmed. Showing the last verified scores.':result.refreshed?'Recalculated from captured evidence.':'Recent snapshot reused (2-minute cooldown).';
+   fsPaintStatusNotice(actionNotice,(outcome||'Leaderboard loaded.')+' Snapshot '+stamp(board.asOf)+'. '+note+' Torn collection may lag.',result.sourceIssue||post&&!result.queued?'sx-warn':'sx-good');
+   if(prefs.tab==='overview')show('overview');
+  }catch(e){if(active())fsPaintStatusNotice(actionNotice,outcome?outcome+' Full standings unavailable. Refresh the view to check scores.':e.message||'Leaderboard request failed','sx-warn');}
   finally{busy=false;if(control.isConnected)control.disabled=false;}
  }
  const nav=fsSubnav(host,'Competition sections','sx-tabs fs-period'),body=make('div',null,host,'fs-workspace-surface');
@@ -26153,7 +26176,8 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    }
    if(partial.has(me.id))make('p','Your score may change as more logs arrive. Final prizes require complete evidence.',out,'sx-caption');
    if(standings?.mine?.reason)make('p',standings.mine.reason==='baseline-unavailable'?'Your locked pre-competition baseline is unavailable. Captured gym energy is not an adjusted score.':fsWarCompetitionMetric(current.metric)?'Your ranked attack coverage is awaiting verification.':'Your gym activity is awaiting verification.',out,'sx-caption');
-   if(current.metric==='gym_energy'&&!entryBlocked&&(!standings?.mine?.rank||partial.has(me.id))){
+   if(current.metric==='gym_energy'&&!entryBlocked&&(!standings?.mine?.rank||partial.has(me.id)||
+      (verified?.gymStandingsPending===true&&gymConsentFor(me.id)))){
     const diag=fsSurfaceCard(out,'section'),health=verified?.gymSyncHealth,sharing=gymConsentFor(me.id);
     make('strong','Gym score synchronisation',diag);
     if(sharing&&verified?.gymStandingsPending===true)make('p','Score refresh unconfirmed. Check the last leaderboard update and retry after the sync cooldown.',diag,'sx-warn');
@@ -26656,7 +26680,7 @@ async function selectFeatureLegacy(k,force=false){
   const data=k==='objectives'&&rawData?{...rawData,fields:Array.isArray(rawData.fields)?rawData.fields.map(field=>({...field})):[]}:rawData;
   if(!fresh())return;
   if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Invalid faction access');
-  const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed)fsModulePilotTransportTransition();verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
+  const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed)fsModulePilotTransportTransition();verified=fsAccessAfterRead(verified,me);updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
   if(changed){clearPageCache();clearProfile();if(!me.permissions.includes('status_bar'))hideBar();if(!me.permissions.includes('war')){clearOrders('War access changed.');metrics.hidden=true;refresh.hidden=true;}drawIdentity();renderFeatureAccess();return}
   
 if(!fresh())return;
@@ -27807,7 +27831,7 @@ function syncProfile(){
   try{
    const me=await v3('me','GET',auth);if(!fresh())return;
    if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Unverified profile session');
-   const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed)fsModulePilotTransportTransition();verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
+   const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed)fsModulePilotTransportTransition();verified=fsAccessAfterRead(verified,me);updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
    if(changed){clearProfile();renderFeatureAccess();syncProfile();return}
    const data=await v3('profile?player='+player+'&days='+profileDays,'GET',auth);if(!fresh())return;
    if(data?.id!==player||!Array.isArray(data.sections))throw Error('Invalid profile evidence');

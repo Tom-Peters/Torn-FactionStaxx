@@ -71,3 +71,35 @@ node --test tests/discord-*.test.cjs tests/native-oc-cpr.test.cjs tests/repair-0
 ```
 
 Ten historical client proposals have now been compared. The reviews record differences and leave the original branches open.
+
+## Fourth pass against main 93ca3db and the repair branch at 2c30940
+
+These are comparisons of the eleven remaining client heads on 27 December 2026. The findings distinguish retained behaviour from unresolved differences. No pull request was merged or closed.
+
+### Account and dashboard
+
+- **#1 at 06a2b6c9bf** introduced verified personal views, history, ranks and disconnect or erasure. The current connection code in `src/core/connection` handles acknowledgement, expiry and renewal. The navigation policy and personal renderer use current grants. The offline member test covers a permitted session and account navigation. It cannot verify historical server erasure or all roster scopes. Keep those checks for the access review.
+- **#19 at 39b2696a5a** included a saved leadership widget order. Current `circle-home.js` distinguishes fresh, stale and missing evidence and `leadership-home.js` renders management summaries. The local dashboard pins do not implement server-synchronised leadership widget order. Retain the layout requirement for dashboard review. Do not introduce the old role editor.
+- **#23 at 6d29cd2e1d** showed every row with a fixed update cadence. Current `competitions/home.js` reads one protected board for all displayed lanes. The presentation uses the snapshot time, the top five and the member's own place. The complete list belongs in Competitions. A ranked test member with 125 E lost the pending refresh warning after an access read on the old build. The new installer test exercises that case. The war refresh fixture separately reproduced a 12-row table shrinking to ten when the announcement response replaced it. Retain the proposal for comparison of both dashboard cards on devices.
+- **#105 at 02ccd9e080** stores six authorised keys by faction and member and removes the external Hub launcher. Current `workspace-picker.js` and `workspace-directory.js` retain the scoped store and check the connection generation. The dashboard pin tests cover revocation, switching, reordering, invalid storage and war or seasonal priority. Review migration of actual saved preferences before closure.
+
+### War and attack
+
+- **#25 at 179ab026f8** used Command, Enemies, Assignments and My war as the four primary actions. The current war workspace offers eight shortcuts to eligible leadership, including Targets, Attendance, Matchups and War comps. The navigation tests check the role gate and four-column layout. The two layouts differ. Preserve the current permission model and review the smaller layout separately.
+- **#192 at 7f9926c008** includes generated attack regions in addition to the isolated preparation described in its opening notes. The current controller, discovery, combat evidence and Save Chain modules have all changed. The present tests cover the eligibility cut-offs and the saved countdown policy. Keep receipt compatibility, final-click checks and live permissions separate. Importing the older generated regions would replace newer decisions.
+
+### Settings, navigation and presentation
+
+- **#146 at 5fb1faa1c1** grouped recovery and destructive settings. Current `connection-actions.js` and `key-actions.js` give Disconnect and Remove saved key the danger style. The shared switches use native inputs. The Settings lifecycle test checks one selection per destination and clearing private controls on exit. Actual key recovery through a userscript upgrade remains open.
+- **#147 at 293b296036** proposed a Back tooltip naming the previous authorised route. The current navigation renderer filters related links and uses a stable accessible Back label. It lacks that contextual tooltip. The history tests establish navigation behaviour only. Retain the wording question for accessibility review.
+- **#148 at 2a69ad5c81** embedded a standalone design factory with its own tokens. Today's `src/ui/design-system.js` supplies switch, button, field and disclosure helpers alongside separate theme tokens. Source parity tests cover assembly. They cannot establish equivalent appearance across every old control.
+- **#150 at 297af2cd03** supplied another isolated component factory and CSS. Current shared navigation, feedback, table and chart modules have separate owners. The component tests exercise semantics and manual handlers. Keep the old visual fixture for review and avoid installing a second factory.
+- **#118 at 2e7dfb5afc** combines data and styling passes. The installed source has separate worker read, cache and valuation paths. The proposed form, seasonal and responsive CSS blocks are not byte-identical to the current assembly. Request coalescing, denied price reads and responsive layout have separate checks. These do not prove every historical styling or data change equivalent. Retain for a split review.
+
+Reproduce the focused checks from the repository root. Run the verified browser check with the v0.8.45 compact installer as its first argument.
+
+```sh
+node --test tests/{dashboard-pins,competitions,war-manual-leaderboard,war-navigation-eight-buttons,war-competition-navigation,repair-08,shared-workspace-components,attack-assistant-discovery,attack-assistant-chain-save,attack-assistant-controller,attack-assistant-combat-evidence,workspace-performance,christmas-shared-market}.test.cjs
+```
+
+All 21 client proposals now have an initial comparison. Recheck the head, remaining differences, device evidence and owner decision before closing any of them.
