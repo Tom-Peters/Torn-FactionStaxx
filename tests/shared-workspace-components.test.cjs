@@ -106,11 +106,12 @@ test('production status notices, repaint paths and inline indicators reuse share
  const grouped=src.includes('// BEGIN LEADERSHIP DISCORD SETTINGS');
  if(grouped){
   const region=src.slice(src.indexOf('// BEGIN LEADERSHIP DISCORD SETTINGS'),src.indexOf('// END LEADERSHIP DISCORD SETTINGS'));
-  assert.equal((region.match(/\bfsPaintStatusNotice\(/g)||[]).length,2);
+  assert.equal((region.match(/\bfsPaintStatusNotice\(/g)||[]).length,3);
+  assert.match(region,/fsPaintStatusNotice\(status,'Discord access changed\.[^']+','sx-warn'\)/);
   assert.match(region,/fsPaintStatusNotice\(status,'Loading verified Discord settings/);
   assert.match(region,/fsPaintStatusNotice\(status,e\.message/);
  }
- assert.equal((src.match(/\bfsPaintStatusNotice\(/g)||[]).length,grouped?18:17);
+ assert.equal((src.match(/\bfsPaintStatusNotice\(/g)||[]).length,grouped?19:17);
  assert.match(src,/fsPaintStatusNotice\(actionNotice,\(outcome\|\|'Leaderboard loaded\.'/);
  assert.equal((src.match(/\bfsStatusIndicator\(/g)||[]).length,10);
 });

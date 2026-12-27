@@ -28,7 +28,7 @@ test('new view does not change normal gym competition route or war-only access',
 function refreshFixture(mode='ok'){
  const rows=n=>Array.from({length:n},(_,i)=>({id:i+1,rank:i+1,score:30-i}));
  const member={id:12,permissions:['reports','targets']},war={id:'war',status:'active',metric:'ranked_war'};
- const board=asOf=>({competitionId:war.id,asOf,rankings:rows(12),mine:rows(12)[11],unrankedCount:0});
+ const board=asOf=>({competitionId:war.id,asOf,rankings:rows(12),mine:rows(12)[mode==='wrong-owner'&&asOf===300?10:11],unrankedCount:0});
  const initial=board(200),gym={competitionId:'gym'},data={standingsByCompetition:{war:initial,gym}};
  const calls=[],notice={},control={isConnected:true};
  const ctx={data,current:war,me:member,verified:member,auth:'test',host:{isConnected:true},actionNotice:notice,
@@ -61,7 +61,7 @@ test('a ten-place war announcement cannot replace a full board or erase the twel
  assert.deepEqual(f.calls,[['competitions','PUT',false],['competitions','GET','test']]);
 });
 test('an older, lagging, denied, failed or detached read cannot replace standings or resend a post',async()=>{
- for(const mode of ['old','lag','revoked','lost','detached']){
+ for(const mode of ['old','lag','revoked','lost','detached','wrong-owner']){
   const f=refreshFixture(mode);await f.run(true);
   assert.equal(f.ctx.standings,f.initial,mode);
   assert.equal(f.ctx.data.standingsByCompetition.war,f.initial,mode);

@@ -103,3 +103,13 @@ node --test tests/{dashboard-pins,competitions,war-manual-leaderboard,war-naviga
 ```
 
 All 21 client proposals now have an initial comparison. Recheck the head, remaining differences, device evidence and owner decision before closing any of them.
+
+## Head reconciliation and recovery review, 27 December 2026
+
+The 21 open historical client proposals were checked against the recorded head prefixes and the draft at `0a6026f`. All matched. Twenty target main. **#146 targets `ui/polish-corestaxx-consolidated-07101`**, so its patch is relative to an intermediate branch. Keep it open for the client maintainer's device acceptance review. Its browser check assumes a connection directory and Back path from v0.7.102. The present disconnected route goes to account recovery and hides unrelated shortcuts. The current browser test checks both danger buttons, the recovery path and combat gating. The old path and the new path are not interchangeable.
+
+- **#23** remains open for the competition display review. The four-member offline fixture checks a zero score, an unranked member, a partial row and later evidence. Missing counts are now labelled unavailable and a mismatched personal position cannot replace the viewer's own. The proposal's fixed polling cadence and complete home table remain outside this repair.
+- **#84** remains open for the notification review. Simulated sample and cached previews use GET only. A lost grant or a denied preview clears the controls, and a stale channel discovery button cannot start a request. These checks cannot demonstrate a real delivery.
+- **#353** remains a documentation decision. The patch still touches the README only. The client maintainer needs verified legacy service availability before retaining the operational claim.
+
+No original branch or proposal was removed. Recheck each target and head immediately before any future decision.

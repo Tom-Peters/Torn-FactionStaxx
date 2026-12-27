@@ -10290,18 +10290,28 @@ const fsDiscordSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Personal Discord settings',fsDiscordSettings);
 make('p','Manage account linking, private reminders and optional public recognition. Faction-wide alerts and reports are managed in Leadership > Discord.',fsDiscordSettings,'sx-caption');
 const fsDiscordPanel=make('div',null,fsDiscordSettings);fsDiscordPanel.hidden=true;
-let fsDiscordBusy=false,fsDiscordRequest=0;
-function fsDiscordCurrent(auth,epoch,request){return !identityBox.hidden&&!fsDiscordPanel.hidden&&session?.token===auth&&session?.expires>Date.now()&&connectionEpoch===epoch&&request===fsDiscordRequest;}
+let fsDiscordBusy=null,fsDiscordRequest=0;
 async function fsLoadDiscordSettings(body=null){
- if(fsDiscordBusy){fsDiscordPanel.replaceChildren();make('p','Previous request is finishing. Reload to retry.',fsDiscordPanel,'sx-caption');button('Reload settings',fsDiscordPanel,()=>void fsLoadDiscordSettings());return;}
- const auth=session?.token,epoch=connectionEpoch,request=++fsDiscordRequest;
+ if(identityBox.hidden||fsDiscordPanel.hidden||!fsDiscordPanel.isConnected)return;
+ const auth=session?.token,epoch=connectionEpoch,actor=identity?.id,scope=accessSignature(verified);
+ if(fsDiscordBusy?.current())return;
+ const request=++fsDiscordRequest;
  fsDiscordPanel.replaceChildren();
- if(!auth||!verified||session.expires<=Date.now()){make('p','Connect to FactionStaxx first.',fsDiscordPanel,'sx-warn');return;}
- fsDiscordBusy=true;
+ if(!auth||!actor||verified?.id!==actor||!(session.expires>Date.now())){make('p','Connect to FactionStaxx first.',fsDiscordPanel,'sx-warn');return;}
+ // Never adopt a newer account, grant or session for an earlier control.
+ function current(error){
+  if(request!==fsDiscordRequest||identityBox.hidden||fsDiscordPanel.hidden||!fsDiscordPanel.isConnected)return false;
+  if(error?.status!==401&&error?.status!==403&&session?.token===auth&&session.expires>Date.now()&&connectionEpoch===epoch&&identity?.id===actor&&verified?.id===actor&&accessSignature(verified)===scope)return true;
+  fsDiscordRequest++;fsDiscordPanel.replaceChildren();
+  make('p','Account access changed. Reopen Discord settings.',fsDiscordPanel,'sx-warn');
+  return false;
+ }
+ const reload=payload=>{if(current())void fsLoadDiscordSettings(payload)};
+ fsDiscordBusy={request,current};
  make('p',body?'Saving...':'Loading...',fsDiscordPanel,'sx-caption');
  try{
   const data=await v3('discord-personal',body?'PUT':'GET',auth,body);
-  if(!fsDiscordCurrent(auth,epoch,request))return;
+  if(!current())return;
   if(typeof data?.linked!=='boolean')throw Error('Discord settings unavailable; the backend may still be updating.');
   fsUiSyncOwner();fsUiActionRemember('discord-personal',data);
   fsDiscordPanel.replaceChildren();
@@ -10309,7 +10319,7 @@ async function fsLoadDiscordSettings(body=null){
   if(!data.enabled)make('p','Personal Discord service is currently disabled.',fsDiscordPanel,'sx-warn');
   if(!data.linked){
    make('p','Link Discord in Torn first. FactionStaxx verifies your own account; no manual Discord ID is needed.',fsDiscordPanel,'sx-caption');
-   if(data.enabled)button('Verify and link my Discord',fsDiscordPanel,()=>void fsLoadDiscordSettings({type:'link'}),'sx-primary');
+   if(data.enabled)button('Verify and link my Discord',fsDiscordPanel,()=>reload({type:'link'}),'sx-primary');
   }else{
    if(typeof data.muted==='boolean'){
     const host=make('section',null,fsDiscordPanel,'fs-settings-section');make('h4','Notification delivery',host);
@@ -10318,7 +10328,7 @@ async function fsLoadDiscordSettings(body=null){
     make('p','Quiet hours use Torn City Time (UTC), including overnight periods. Faction channel posts are unaffected.',host,'sx-caption');
     const hours=make('div',null,host,'sx-grid');function quietSelect(label,value){const field=make('label',label,hours,'sx-field'),s=make('select',null,field);s.setAttribute('aria-label',label);const off=make('option','Off',s);off.value='';for(let h=0;h<24;h++){const o=make('option',String(h).padStart(2,'0')+':00',s);o.value=String(h);}s.value=Number.isInteger(value)?String(value):'';s.disabled=!data.enabled;return s;}
     const start=quietSelect('Quiet hours start (TCT)',data.quietStart),end=quietSelect('Quiet hours end (TCT)',data.quietEnd),feedback=make('p','',host,'sx-caption');feedback.setAttribute('role','status');
-    if(data.enabled)button('Save delivery settings',host,()=>{const a=start.value===''?null:Number(start.value),b=end.value===''?null:Number(end.value);if((a===null)!==(b===null)||a!==null&&a===b){feedback.textContent='Choose two different hours, or set both to Off.';return;}void fsLoadDiscordSettings({type:'delivery_preferences',muted:mute.checked,quietStart:a,quietEnd:b});},'sx-primary');
+    if(data.enabled)button('Save delivery settings',host,()=>{const a=start.value===''?null:Number(start.value),b=end.value===''?null:Number(end.value);if((a===null)!==(b===null)||a!==null&&a===b){feedback.textContent='Choose two different hours, or set both to Off.';return;}reload({type:'delivery_preferences',muted:mute.checked,quietStart:a,quietEnd:b});},'sx-primary');
    }
    const reminderHost=make('section',null,fsDiscordPanel,'fs-settings-section');make('h4','Reminders and recognition',reminderHost);
    const preferences={};
@@ -10329,17 +10339,17 @@ async function fsLoadDiscordSettings(body=null){
     preferences[key]=input;
    }
    if(!data.resourceRemindersAvailable||!resourceConsentFor(identity?.id))make('p','Energy and cooldown reminders need resource sharing enabled and fresh readings. They may not arrive while you are offline.',reminderHost,'sx-warn');
-   if(data.enabled)button('Save Discord preferences',reminderHost,()=>void fsLoadDiscordSettings({type:'preferences',revision:data.revision,energy:preferences.energy.checked,drug:preferences.drug.checked,recognition:preferences.recognition.checked}),'sx-primary');
+   if(data.enabled)button('Save Discord preferences',reminderHost,()=>reload({type:'preferences',revision:data.revision,energy:preferences.energy.checked,drug:preferences.drug.checked,recognition:preferences.recognition.checked}),'sx-primary');
    const opsHost=make('section',null,fsDiscordPanel,'fs-settings-section');
    make('h4','Operational reminders',opsHost);
    const opsBody=make('div',null,opsHost);
    let opsBusy=false;
    async function loadOps(body=null){
-    if(opsBusy||!fsDiscordCurrent(auth,epoch,request)||!opsHost.isConnected)return;
+    if(opsBusy||!current()||!opsHost.isConnected)return;
     opsBusy=true;opsBody.replaceChildren();make('p',body?'Saving...':'Loading...',opsBody,'sx-caption');
     try{
      const ops=await v3('discord-personal?view=operations',body?'PUT':'GET',auth,body);
-     if(!fsDiscordCurrent(auth,epoch,request)||!opsHost.isConnected)return;
+     if(!current()||!opsHost.isConnected)return;
      opsBody.replaceChildren();
      if(!ops?.linked||!ops.enabled){make('p','Operational reminders unavailable.',opsBody,'sx-warn');return;}
      const controls={};
@@ -10351,7 +10361,7 @@ async function fsLoadDiscordSettings(body=null){
      button('Save operational reminders',opsBody,()=>void loadOps({revision:ops.revision,oc:controls.oc.checked,orders:controls.orders.checked}),'sx-primary');
      make('p','Competition verification reminders are automatic for enrolled members with a linked Discord account, subject to mute and quiet hours. Verification itself remains mandatory.',opsBody,'sx-caption');
      if(body)make('p','Operational reminders saved.',opsBody,'sx-caption');
-    }catch(e){if(fsDiscordCurrent(auth,epoch,request)&&opsHost.isConnected){opsBody.replaceChildren();make('p',e.message||'Operational reminders unavailable.',opsBody,'sx-warn');button('Retry',opsBody,()=>void loadOps());}}
+    }catch(e){if(current(e)&&opsHost.isConnected){opsBody.replaceChildren();make('p',e.message||'Operational reminders unavailable.',opsBody,'sx-warn');button('Retry',opsBody,()=>void loadOps());}}
     finally{opsBusy=false;}
    }
    button('Manage OC, war and competition reminders',opsHost,()=>void loadOps());
@@ -10359,11 +10369,11 @@ async function fsLoadDiscordSettings(body=null){
    make('h4','Personal war reminders',warHost);
    const warBody=make('div',null,warHost);let warBusy=false;
    async function loadWarPrefs(body=null){
-    if(warBusy||!fsDiscordCurrent(auth,epoch,request)||!warHost.isConnected)return;
+    if(warBusy||!current()||!warHost.isConnected)return;
     warBusy=true;warBody.replaceChildren();make('p',body?'Saving...':'Loading...',warBody,'sx-caption');
     try{
      const war=await v3('discord-personal?view=war',body?'PUT':'GET',auth,body);
-     if(!fsDiscordCurrent(auth,epoch,request)||!warHost.isConnected)return;
+     if(!current()||!warHost.isConnected)return;
      warBody.replaceChildren();
      if(!war?.linked||!war.enabled){make('p','War reminders unavailable.',warBody,'sx-warn');return;}
      const controls={};
@@ -10374,7 +10384,7 @@ async function fsLoadDiscordSettings(body=null){
      make('p','Requires current war access, consented resource data and fresh evidence. Target alerts do not guarantee availability or a successful attack.',warBody,'sx-caption');
      button('Save war reminders',warBody,()=>void loadWarPrefs({revision:war.revision,stacking:controls.stacking.checked,targets:controls.targets.checked}),'sx-primary');
      if(body)make('p','War reminders saved.',warBody,'sx-caption');
-    }catch(e){if(fsDiscordCurrent(auth,epoch,request)&&warHost.isConnected){warBody.replaceChildren();make('p',e.message||'War reminders unavailable.',warBody,'sx-warn');button('Retry',warBody,()=>void loadWarPrefs());}}
+    }catch(e){if(current(e)&&warHost.isConnected){warBody.replaceChildren();make('p',e.message||'War reminders unavailable.',warBody,'sx-warn');button('Retry',warBody,()=>void loadWarPrefs());}}
     finally{warBusy=false;}
    }
    button('Manage personal war reminders',warHost,()=>void loadWarPrefs());
@@ -10383,28 +10393,32 @@ async function fsLoadDiscordSettings(body=null){
    make('p','Optional private summary of your recorded training, drug use, refills and attacks. Sent during peacetime, between 08:00 and 22:00 TCT, subject to your mute and quiet hours. Missing data is shown as unavailable, not zero.',reportHost,'sx-caption');
    const reportBody=make('div',null,reportHost);let reportBusy=false;
    async function loadReport(body=null){
-    if(reportBusy||!fsDiscordCurrent(auth,epoch,request)||!reportHost.isConnected)return;
+    if(reportBusy||!current()||!reportHost.isConnected)return;
     reportBusy=true;reportBody.replaceChildren();make('p',body?'Saving report preference...':'Checking report availability...',reportBody,'sx-caption');
     try{
      const report=await v3('discord-personal?view=report',body?'PUT':'GET',auth,body);
-     if(!fsDiscordCurrent(auth,epoch,request)||!reportHost.isConnected)return;
+     if(!current()||!reportHost.isConnected)return;
      reportBody.replaceChildren();
      if(report?.linked!==true||typeof report.available!=='boolean'||typeof report.optedIn!=='boolean'||!Number.isSafeInteger(report.revision)||report.revision<0){make('p','Personal reports are not available on this backend yet.',reportBody,'sx-caption');return;}
+     if(body&&(report.optedIn!==body.optedIn||report.revision<body.revision)){
+      make('p','Report preference not confirmed. Reload before changing it again.',reportBody,'sx-warn');
+      button('Retry report settings',reportBody,()=>void loadReport());return;
+     }
      const row=make('label',null,reportBody,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong','Receive my daily report',copy);make('small',report.optedIn?'Opted in':'Off - no daily report DMs',copy,'sx-caption');
      const input=make('input',null,row);input.type='checkbox';input.setAttribute('role','switch');input.checked=report.optedIn;input.disabled=!report.available&&!report.optedIn;
      if(!report.available)make('p','Report delivery is currently unavailable. You can still withdraw existing consent.',reportBody,'sx-caption');
-     if(report.available||report.optedIn)button('Save report preference',reportBody,()=>{if(!report.available&&input.checked)return;void loadReport({type:'report_preferences',revision:report.revision,optedIn:input.checked});},'sx-primary');
+     if(report.available||report.optedIn)button('Save report preference',reportBody,()=>{if(!input.isConnected||(!report.available&&input.checked))return;void loadReport({type:'report_preferences',revision:report.revision,optedIn:input.checked});},'sx-primary');
      if(body)make('p','Report preference saved.',reportBody,'sx-caption');
-    }catch(e){if(fsDiscordCurrent(auth,epoch,request)&&reportHost.isConnected){reportBody.replaceChildren();make('p',e.message||'Personal reports unavailable.',reportBody,'sx-warn');button('Retry report settings',reportBody,()=>void loadReport());}}
+    }catch(e){if(current(e)&&reportHost.isConnected){reportBody.replaceChildren();make('p',body?'Report preference not confirmed. Reload before changing it again.':'Personal reports unavailable.',reportBody,'sx-warn');button('Retry report settings',reportBody,()=>void loadReport());}}
     finally{reportBusy=false;}
    }
    void loadReport();
    const linkHost=make('section',null,fsDiscordPanel,'fs-settings-section');make('h4','Account link',linkHost);
-   button('Unlink Discord',linkHost,()=>{if(confirm('Remove your Discord link, personal reminders, daily report and recognition consent?'))void fsLoadDiscordSettings({type:'unlink'});},'fs-settings-danger');
+   button('Unlink Discord',linkHost,()=>{if(current()&&confirm('Remove your Discord link, personal reminders, daily report and recognition consent?'))reload({type:'unlink'});},'fs-settings-danger');
   }
   if(body)status.textContent=data.linked?'Discord settings saved.':'Discord account is not linked.';
- }catch(e){if(fsDiscordCurrent(auth,epoch,request)){fsDiscordPanel.replaceChildren();make('p',e.message||'Discord settings unavailable.',fsDiscordPanel,'sx-warn');button('Reload settings',fsDiscordPanel,()=>void fsLoadDiscordSettings());}}
- finally{fsDiscordBusy=false;}
+ }catch(e){if(current(e)){fsDiscordPanel.replaceChildren();make('p',e.message||'Discord settings unavailable.',fsDiscordPanel,'sx-warn');button('Reload settings',fsDiscordPanel,()=>reload());}}
+ finally{if(fsDiscordBusy?.request===request)fsDiscordBusy=null;}
 }
 const fsDiscordOpen=button('Manage Discord notifications',fsDiscordSettings,()=>{if(fsUiAllowed('@settings')){void fsUiGo({key:'@settings',tab:fsDiscordPanel.hidden?'discord':'notifications'});return;}fsDiscordPanel.hidden=!fsDiscordPanel.hidden;if(!fsDiscordPanel.hidden)void fsLoadDiscordSettings();else{fsDiscordRequest++;fsDiscordPanel.replaceChildren();}});
 // END SETTINGS DISCORD
@@ -25040,12 +25054,19 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
   const status=fsStatusNotice(host,'Loading Discord settings\u2026','sx-caption','p',true);
   const panel=make('div',null,host);
   let data=null,busy=false,loading=false,activeView='overview';
-  const current=()=>fresh()&&host.isConnected;
+  let retired=false;
+  function current(error){
+   if(retired||!host.isConnected)return false;
+   if(fresh()&&error?.status!==401&&error?.status!==403)return true;
+   retired=true;data=null;panel.replaceChildren();
+   fsPaintStatusNotice(status,'Discord access changed. Reopen management to verify access.','sx-warn');
+   return false;
+  }
   const date=at=>at?new Date(at).toISOString().slice(0,16).replace('T',' ')+' TCT':'Not confirmed';
   async function load(){
    if(loading||!current())return;loading=true;panel.replaceChildren();fsPaintStatusNotice(status,'Loading verified Discord settings...','sx-caption');
    try{data=await v3('admin?view=discord','GET',auth);if(!current())return false;draw();return true;}
-   catch(e){if(current()){panel.replaceChildren();fsPaintStatusNotice(status,e.message||'Discord settings unavailable. The backend may still be updating.','sx-warn');button('Retry',panel,()=>void load());}return false;}
+   catch(e){if(current(e)){panel.replaceChildren();fsPaintStatusNotice(status,e.message||'Discord settings unavailable. The backend may still be updating.','sx-warn');button('Retry',panel,()=>void load());}return false;}
    finally{loading=false;}
   }
   function draw(){
@@ -25058,6 +25079,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
     views.set(key,{control,section});
    }
    function showView(key){
+    if(!current())return;
     if(!views.has(key))key='overview';
     activeView=key;
     for(const [id,{control,section}] of views){const selected=id===key;section.hidden=!selected;control.setAttribute('aria-pressed',String(selected));control.classList.toggle('sx-primary',selected);}
@@ -25077,7 +25099,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
    make('h4','Test delivery',diagnostics);
    make('p','A test sends a real example message to the saved destination. It does not save settings or trigger a personal DM.',diagnostics,'sx-caption');
    const sample=select(diagnostics,'Test notification type',[['general','Connectivity'],['chain','Chain alerts'],['war','War preparation'],['skulls','Black Skull threat'],['oc','Organised crime'],['personal','Personal reminder (example only)'],['recognition','Member recognition'],['briefing','Daily briefing']],'general');
-   button('Send test notification',diagnostics,async()=>{if(busy||!current()||!confirm('Send an example notification to the saved Discord destination?'))return;busy=true;try{const r=await v3('admin?view=discord','PUT',auth,{type:'test',sample:sample.value});if(current())status.textContent=r.content||'Test outcome unavailable.';}catch(e){if(current())status.textContent=e.message||'Test failed';}finally{busy=false;}},'sx-primary');
+   button('Send test notification',diagnostics,async()=>{if(busy||!current()||!confirm('Send an example notification to the saved Discord destination?'))return;busy=true;try{const r=await v3('admin?view=discord','PUT',auth,{type:'test',sample:sample.value});if(current())status.textContent=r.content||'Test outcome unavailable.';}catch(e){if(current(e))status.textContent=e.message||'Test failed';}finally{busy=false;}},'sx-primary');
    const timings=data.timings||{},deployment=data.priorityDeployment;
    const runtimeMissing=[];
    for(const k of ['activityEnabled','overdoseEnabled','retaliationEnabled'])if(typeof timings[k]!=='boolean')runtimeMissing.push('timings.'+k);
@@ -25163,6 +25185,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
    make('p','Find existing channels and roles. Nothing is created or rerouted automatically.',discovery,'sx-caption');
    const inventory=make('div',null,discovery);
    async function discover(){
+    if(!current()||!inventory.isConnected)return;
     inventory.replaceChildren();make('p','Checking Discord server...',inventory,'sx-caption');
     try{
      const result=await v3('admin?view=discord-channels','GET',auth);
@@ -25192,11 +25215,11 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
       make('span',label,row,'sx-caption');
       if(!data.testingMode&&!result.testingMode&&!item.private&&item.status==='missing'&&result.guildPermissions.manage)button('Create',row,async()=>{
        if(busy||!current()||!confirm('Create empty #'+item.name+' in the Discord server with default server permissions? No alerts will be routed.'))return;
-       busy=true;try{const r=await v3('admin?view=discord-channels','PUT',auth,{name:item.name,confirm:true});if(!current())return;if(!r.created)throw Error(r.error||'Creation not confirmed');status.textContent='Created #'+r.name;await discover();}catch(e){if(current())status.textContent=e.message||'Channel creation failed';}finally{busy=false;}
+       busy=true;try{const r=await v3('admin?view=discord-channels','PUT',auth,{name:item.name,confirm:true});if(!current())return;if(!r.created)throw Error(r.error||'Creation not confirmed');status.textContent='Created #'+r.name;await discover();}catch(e){if(current(e))status.textContent=e.message||'Channel creation failed';}finally{busy=false;}
       });
      }
      make('p',data.testingMode?'Channel creation is disabled during single-channel testing.':'Private channels require a separate role review. Existing channels and permissions are never changed.',inventory,'sx-caption');
-    }catch(e){if(current()&&inventory.isConnected){inventory.replaceChildren();make('p',e.message||'Unable to discover channels',inventory,'sx-warn');}}
+    }catch(e){if(current(e)&&inventory.isConnected){inventory.replaceChildren();make('p',e.message||'Unable to discover channels',inventory,'sx-warn');}}
    }
    button('Discover channels and roles',discovery,()=>void discover(),'sx-primary');
    showView(activeView);
@@ -25208,7 +25231,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
     if(!Number.isInteger(w)||!Number.isInteger(u)||w<90||w>240||u<30||u>120||w-u<60||[c,r].some(v=>v&&!/^[0-9]{15,22}$/.test(v))){status.textContent='Check warning times and Discord IDs.';return;}
     busy=true;status.textContent='Saving\u2026';
     try{const saved=await v3('admin?view=discord','PUT',auth,{revision:data.revision,policy:{start:toggles.start.checked,warning:toggles.warning.checked,urgent:toggles.urgent.checked,warningSeconds:w,urgentSeconds:u,channel:c,role:r,timings:{...(scheduleSupported?{briefingEnabled:scheduleToggles.briefingEnabled.checked,briefingHour:Number(briefingHour.value),briefingMinute:Number(briefingMinute.value),ocInterval:Number(ocInterval.value),ocRecruitment:scheduleToggles.ocRecruitment.checked,ocAttention:scheduleToggles.ocAttention.checked,ocCompleted:scheduleToggles.ocCompleted.checked}:{}),...(runtimeSupported?{activityEnabled:runtimeControls.activityEnabled.checked,activityInterval:Number(activityInterval.value),overdoseEnabled:runtimeControls.overdoseEnabled.checked,retaliationEnabled:runtimeControls.retaliationEnabled.checked}:{}),...(weeklySupported?{weeklyEnabled:weekly.checked,weeklyHour:Number(weeklyHour.value),weeklyMinute:Number(weeklyMinute.value)}:{}),...Object.fromEntries(Object.entries(extendedControls).map(([key,input])=>[key,input.checked]))}}});if(!current())return;if(!saved?.saved)throw Error(saved?.error||'Save not confirmed');const refreshed=await load();if(current()&&refreshed)status.textContent='Notification settings saved.';}
-    catch(e){if(current())status.textContent=e.message||'Unable to save settings';}finally{busy=false;}
+    catch(e){if(current(e))status.textContent=e.message||'Unable to save settings';}finally{busy=false;}
    },'sx-primary');saveButton.disabled=!policySupported;
   }
   await load();
@@ -25278,7 +25301,7 @@ function fsMountDiscordEmbedPreview({reports,select,auth,current,activityInterva
    if(!current()||!section.isConnected||request!==ticket)return;
    if(result?.kind!==selected||result?.source!==(source==='sample'?'example':'cached'))throw Error('Preview not supported by the connected CoreStaxx version.');
    fsRenderDiscordPreviewCard(output,result,make);notice.textContent='Preview only \u2014 nothing sent.';
-  }catch(e){if(current()&&section.isConnected&&request===ticket){output.replaceChildren();notice.textContent=e.message||'Preview unavailable.';}}
+  }catch(e){if(current(e)&&section.isConnected&&request===ticket){output.replaceChildren();notice.textContent=e.message||'Preview unavailable.';}}
   finally{loading=false;action.disabled=false;}
  });
 }
@@ -25684,7 +25707,9 @@ function competitionHomeLeaderboard(parent,standings,memberId){
  const partial=new Set(standings?.provisionalIds||[]);
  const section=make('section',null,parent,'fs-comp-home-board');
  const h=fsHeadingRow(section,'Leaderboard','h3','fs-comp-board-heading');make('span',standings?.asOf?'Updated '+stamp(standings.asOf):'Awaiting logs',h,'sx-caption');
- if(!rows.length){make('p','No ranked scores yet. Missing logs are not zero.',section,'sx-caption');return}
+ if(!Array.isArray(standings?.rankings)){make('p','Leaderboard unavailable. Refresh to try again.',section,'sx-caption');return}
+ const awaiting=Number.isSafeInteger(standings.unrankedCount)&&standings.unrankedCount>=0?standings.unrankedCount+' awaiting verification':'Verification count unavailable';
+ if(!rows.length){make('p','No ranked scores yet. Missing logs are not zero.',section,'sx-caption');make('p',awaiting,section,'sx-caption');return}
  const max=Math.max(0,...rows.map(r=>Number.isFinite(r.score)?r.score:0));
  for(const r of rows){
   const line=make('div',null,section,'fs-visual-rank fs-comp-home-rank');line.dataset.mine=String(r.id===memberId);line.dataset.place=String(r.rank);
@@ -25697,13 +25722,14 @@ function competitionHomeLeaderboard(parent,standings,memberId){
   fsVisualTrack(line,r.score,max,r.rank===1?'#4ade80':r.id===memberId?'#38bdf8':'#7893aa');
  }
  const mine=standings?.mine;
- if(mine?.rank&&!rows.some(r=>r.id===memberId))make('p','Your position: #'+mine.rank+' / '+(Number.isFinite(mine.score)?mine.score.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked')+(partial.has(memberId)?' (partial logs)':''),section,'sx-caption');
- make('p',(standings.rankings.length>5?'Top 5 of '+standings.rankings.length+' ranked \u00b7 ':'')+(standings.unrankedCount??0)+' awaiting verification \u00b7 provisional standings',section,'sx-caption');
+ if(mine?.rank&&(mine.id===undefined||mine.id===memberId)&&!rows.some(r=>r.id===memberId))make('p','Your position: #'+mine.rank+' / '+(Number.isFinite(mine.score)?mine.score.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked')+(partial.has(memberId)?' (partial logs)':''),section,'sx-caption');
+ make('p',(standings.rankings.length>5?'Top 5 of '+standings.rankings.length+' ranked \u00b7 ':'')+awaiting+' \u00b7 provisional standings',section,'sx-caption');
 }
 // Never borrow the primary leaderboard for a different competition.
-function competitionStandingsFor(data,id){
+function competitionStandingsFor(data,id,memberId){
  const lane=data?.standingsByCompetition;
  const board=lane&&Object.hasOwn(lane,id)?lane[id]:data?.standings;
+ if(memberId!==undefined&&board?.mine?.id!==undefined&&board.mine.id!==memberId)return null;
  return board?.competitionId===id?board:null;
 }
 function openCompetitionLanes(competitions){
@@ -26013,7 +26039,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  const queue=competitions.filter(c=>c.status==='scheduled');
  const finished=competitions.filter(c=>c.status==='finished');
  const pendingHistory=competitions.filter(c=>c.awaitingResults).sort((a,b)=>(b.finishedAt??b.startAt)-(a.finishedAt??a.startAt));
- let standings=current?competitionStandingsFor(data,current.id):null;const career=data.career||{};
+ let standings=current?competitionStandingsFor(data,current.id,me.id):null;const career=data.career||{};
  const modeName=competitionScoringName;
  const scoreName=n=>Number.isFinite(n)?n.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked';
  const statusName=c=>c.awaitingResults?'Awaiting verification':c.status==='paused'?'Paused':c.status==='active'?'Active':c.status==='scheduled'?'Scheduled':'Finished';
@@ -26056,7 +26082,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    // authorised board once and never retry a write when that read fails.
    const {data:latest,me:access}=await loadFeatureRead('competitions',auth);
    if(!active())return;
-   const previous=competitionStandingsFor(data,requested),board=competitionStandingsFor(latest,requested);
+   const previous=competitionStandingsFor(data,requested,me.id),board=competitionStandingsFor(latest,requested,me.id);
    if(access?.id!==me.id||accessSignature(access)!==accessSignature(me)||latest?.manage!==true||
      !latest.competitions?.some(c=>c.id===requested&&c.status==='active'&&c.metric===current.metric)||
      !Array.isArray(board?.rankings)||!Number.isFinite(board.asOf)||!Number.isFinite(result.asOf)||
@@ -26186,7 +26212,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   if(visibleLanes.length>1){
    const laneTabs=fsActionGroup(out);laneTabs.setAttribute('aria-label','Select competition');
    for(const c of visibleLanes){
-    const b=button((fsWarCompetitionMetric(c.metric)?'Ranked war':'Training')+(c.awaitingResults?' \u00b7 Results pending':c.status==='paused'?' \u00b7 Paused':''),laneTabs,()=>{if(!fresh())return;if(!warOnly&&fsUiRoute?.key==='competitions')fsUiRecord({key:'competitions',tab:'overview',id:c.id},false);current=c;prefs.id=c.id;standings=competitionStandingsFor(data,c.id);show('overview')});
+    const b=button((fsWarCompetitionMetric(c.metric)?'Ranked war':'Training')+(c.awaitingResults?' \u00b7 Results pending':c.status==='paused'?' \u00b7 Paused':''),laneTabs,()=>{if(!fresh())return;if(!warOnly&&fsUiRoute?.key==='competitions')fsUiRecord({key:'competitions',tab:'overview',id:c.id},false);current=c;prefs.id=c.id;standings=competitionStandingsFor(data,c.id,me.id);show('overview')});
     fsSetPressed(b,c.id===current?.id);
    }
   }
@@ -26439,7 +26465,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    for(const c of pendingHistory){
     const card=fsSurfaceCard(out,'section');card.dataset.fsArchiveName=c.title;make('strong',c.title,card);make('p',c.finishedAt?'Scoring closed '+stamp(c.finishedAt):'Scoring closed; exact finish unavailable',card,'sx-caption');
     if(c.closeReason==='war-ended-unverified')make('p','War ended; exact finish time is awaiting evidence.',card,'sx-warn');
-    const snapshot=competitionStandingsFor(data,c.id),mine=snapshot?.capturedPending?.find(e=>e.id===me.id)||snapshot?.rankings?.find(e=>e.id===me.id);
+    const snapshot=competitionStandingsFor(data,c.id,me.id),mine=snapshot?.capturedPending?.find(e=>e.id===me.id)||snapshot?.rankings?.find(e=>e.id===me.id);
     if(Number.isFinite(mine?.score))make('p','Your captured score: '+scoreName(mine.score),card,'sx-caption');
     make('p','Not final rankings or prize allocations.',card,'sx-caption');
     button('View captured scores'+(canManage?' / review':''),card,()=>{if(!fresh())return;if(!warOnly&&fsUiRoute?.key==='competitions')fsUiRecord({key:'competitions',tab:'overview',id:c.id},false);current=c;standings=snapshot;show('overview');});

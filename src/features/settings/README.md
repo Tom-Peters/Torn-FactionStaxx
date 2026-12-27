@@ -20,3 +20,9 @@ Leadership Discord now has a canonical in-place region in `leadership-discord.js
 A verified route selects its requested category once. Opening Settings without a verified route still starts at Account. Closing clears the key field and retires pending Discord and CPR reads. The category selection synchronises permission-dependent controls.
 
 For extended Discord alerts, a missing or malformed deployment flag makes that field read-only and omits it from saves. The three channel alerts show missing or unknown approval separately. Personal reminders require member consent and fresh shared resources. No saved state certifies delivery. Exercise these paths with `node --test tests/discord-command-centre-settings.test.cjs tests/repair-08.test.cjs`.
+
+### 08B and 08C Discord access recovery
+
+Each personal settings request and its controls belong to one verified account, access signature, connection and panel generation. Closing and reopening Settings can start a fresh read while the old one finishes. An older reply cannot clear the new panel. Contradictory daily report consent or a regressing revision offers a read-only retry. Leadership checks access before discovery and retires the loaded controls on a stale view or an explicit access denial, including during preview. No new send route, role, permission or automatic retry.
+
+Exercise both surfaces with `node --test tests/discord-personal-report-settings.test.cjs tests/discord-command-centre-settings.test.cjs`. These use fixtures and do not send Discord messages.

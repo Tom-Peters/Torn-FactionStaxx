@@ -4,12 +4,19 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
   const status=fsStatusNotice(host,'Loading Discord settings\u2026','sx-caption','p',true);
   const panel=make('div',null,host);
   let data=null,busy=false,loading=false,activeView='overview';
-  const current=()=>fresh()&&host.isConnected;
+  let retired=false;
+  function current(error){
+   if(retired||!host.isConnected)return false;
+   if(fresh()&&error?.status!==401&&error?.status!==403)return true;
+   retired=true;data=null;panel.replaceChildren();
+   fsPaintStatusNotice(status,'Discord access changed. Reopen management to verify access.','sx-warn');
+   return false;
+  }
   const date=at=>at?new Date(at).toISOString().slice(0,16).replace('T',' ')+' TCT':'Not confirmed';
   async function load(){
    if(loading||!current())return;loading=true;panel.replaceChildren();fsPaintStatusNotice(status,'Loading verified Discord settings...','sx-caption');
    try{data=await v3('admin?view=discord','GET',auth);if(!current())return false;draw();return true;}
-   catch(e){if(current()){panel.replaceChildren();fsPaintStatusNotice(status,e.message||'Discord settings unavailable. The backend may still be updating.','sx-warn');button('Retry',panel,()=>void load());}return false;}
+   catch(e){if(current(e)){panel.replaceChildren();fsPaintStatusNotice(status,e.message||'Discord settings unavailable. The backend may still be updating.','sx-warn');button('Retry',panel,()=>void load());}return false;}
    finally{loading=false;}
   }
   function draw(){
@@ -22,6 +29,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
     views.set(key,{control,section});
    }
    function showView(key){
+    if(!current())return;
     if(!views.has(key))key='overview';
     activeView=key;
     for(const [id,{control,section}] of views){const selected=id===key;section.hidden=!selected;control.setAttribute('aria-pressed',String(selected));control.classList.toggle('sx-primary',selected);}
@@ -41,7 +49,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
    make('h4','Test delivery',diagnostics);
    make('p','A test sends a real example message to the saved destination. It does not save settings or trigger a personal DM.',diagnostics,'sx-caption');
    const sample=select(diagnostics,'Test notification type',[['general','Connectivity'],['chain','Chain alerts'],['war','War preparation'],['skulls','Black Skull threat'],['oc','Organised crime'],['personal','Personal reminder (example only)'],['recognition','Member recognition'],['briefing','Daily briefing']],'general');
-   button('Send test notification',diagnostics,async()=>{if(busy||!current()||!confirm('Send an example notification to the saved Discord destination?'))return;busy=true;try{const r=await v3('admin?view=discord','PUT',auth,{type:'test',sample:sample.value});if(current())status.textContent=r.content||'Test outcome unavailable.';}catch(e){if(current())status.textContent=e.message||'Test failed';}finally{busy=false;}},'sx-primary');
+   button('Send test notification',diagnostics,async()=>{if(busy||!current()||!confirm('Send an example notification to the saved Discord destination?'))return;busy=true;try{const r=await v3('admin?view=discord','PUT',auth,{type:'test',sample:sample.value});if(current())status.textContent=r.content||'Test outcome unavailable.';}catch(e){if(current(e))status.textContent=e.message||'Test failed';}finally{busy=false;}},'sx-primary');
    const timings=data.timings||{},deployment=data.priorityDeployment;
    const runtimeMissing=[];
    for(const k of ['activityEnabled','overdoseEnabled','retaliationEnabled'])if(typeof timings[k]!=='boolean')runtimeMissing.push('timings.'+k);
@@ -127,6 +135,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
    make('p','Find existing channels and roles. Nothing is created or rerouted automatically.',discovery,'sx-caption');
    const inventory=make('div',null,discovery);
    async function discover(){
+    if(!current()||!inventory.isConnected)return;
     inventory.replaceChildren();make('p','Checking Discord server...',inventory,'sx-caption');
     try{
      const result=await v3('admin?view=discord-channels','GET',auth);
@@ -156,11 +165,11 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
       make('span',label,row,'sx-caption');
       if(!data.testingMode&&!result.testingMode&&!item.private&&item.status==='missing'&&result.guildPermissions.manage)button('Create',row,async()=>{
        if(busy||!current()||!confirm('Create empty #'+item.name+' in the Discord server with default server permissions? No alerts will be routed.'))return;
-       busy=true;try{const r=await v3('admin?view=discord-channels','PUT',auth,{name:item.name,confirm:true});if(!current())return;if(!r.created)throw Error(r.error||'Creation not confirmed');status.textContent='Created #'+r.name;await discover();}catch(e){if(current())status.textContent=e.message||'Channel creation failed';}finally{busy=false;}
+       busy=true;try{const r=await v3('admin?view=discord-channels','PUT',auth,{name:item.name,confirm:true});if(!current())return;if(!r.created)throw Error(r.error||'Creation not confirmed');status.textContent='Created #'+r.name;await discover();}catch(e){if(current(e))status.textContent=e.message||'Channel creation failed';}finally{busy=false;}
       });
      }
      make('p',data.testingMode?'Channel creation is disabled during single-channel testing.':'Private channels require a separate role review. Existing channels and permissions are never changed.',inventory,'sx-caption');
-    }catch(e){if(current()&&inventory.isConnected){inventory.replaceChildren();make('p',e.message||'Unable to discover channels',inventory,'sx-warn');}}
+    }catch(e){if(current(e)&&inventory.isConnected){inventory.replaceChildren();make('p',e.message||'Unable to discover channels',inventory,'sx-warn');}}
    }
    button('Discover channels and roles',discovery,()=>void discover(),'sx-primary');
    showView(activeView);
@@ -172,7 +181,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
     if(!Number.isInteger(w)||!Number.isInteger(u)||w<90||w>240||u<30||u>120||w-u<60||[c,r].some(v=>v&&!/^[0-9]{15,22}$/.test(v))){status.textContent='Check warning times and Discord IDs.';return;}
     busy=true;status.textContent='Saving\u2026';
     try{const saved=await v3('admin?view=discord','PUT',auth,{revision:data.revision,policy:{start:toggles.start.checked,warning:toggles.warning.checked,urgent:toggles.urgent.checked,warningSeconds:w,urgentSeconds:u,channel:c,role:r,timings:{...(scheduleSupported?{briefingEnabled:scheduleToggles.briefingEnabled.checked,briefingHour:Number(briefingHour.value),briefingMinute:Number(briefingMinute.value),ocInterval:Number(ocInterval.value),ocRecruitment:scheduleToggles.ocRecruitment.checked,ocAttention:scheduleToggles.ocAttention.checked,ocCompleted:scheduleToggles.ocCompleted.checked}:{}),...(runtimeSupported?{activityEnabled:runtimeControls.activityEnabled.checked,activityInterval:Number(activityInterval.value),overdoseEnabled:runtimeControls.overdoseEnabled.checked,retaliationEnabled:runtimeControls.retaliationEnabled.checked}:{}),...(weeklySupported?{weeklyEnabled:weekly.checked,weeklyHour:Number(weeklyHour.value),weeklyMinute:Number(weeklyMinute.value)}:{}),...Object.fromEntries(Object.entries(extendedControls).map(([key,input])=>[key,input.checked]))}}});if(!current())return;if(!saved?.saved)throw Error(saved?.error||'Save not confirmed');const refreshed=await load();if(current()&&refreshed)status.textContent='Notification settings saved.';}
-    catch(e){if(current())status.textContent=e.message||'Unable to save settings';}finally{busy=false;}
+    catch(e){if(current(e))status.textContent=e.message||'Unable to save settings';}finally{busy=false;}
    },'sx-primary');saveButton.disabled=!policySupported;
   }
   await load();
@@ -242,7 +251,7 @@ function fsMountDiscordEmbedPreview({reports,select,auth,current,activityInterva
    if(!current()||!section.isConnected||request!==ticket)return;
    if(result?.kind!==selected||result?.source!==(source==='sample'?'example':'cached'))throw Error('Preview not supported by the connected CoreStaxx version.');
    fsRenderDiscordPreviewCard(output,result,make);notice.textContent='Preview only \u2014 nothing sent.';
-  }catch(e){if(current()&&section.isConnected&&request===ticket){output.replaceChildren();notice.textContent=e.message||'Preview unavailable.';}}
+  }catch(e){if(current(e)&&section.isConnected&&request===ticket){output.replaceChildren();notice.textContent=e.message||'Preview unavailable.';}}
   finally{loading=false;action.disabled=false;}
  });
 }

@@ -18,7 +18,7 @@ function fixture(partial=false,configure=()=>{}){
  }return method==='GET'?structuredClone(data):payload.type==='test'?{content:'Accepted'}:{saved:true}},Date,URLSearchParams};
  const run=vm.runInNewContext(source+'\n fsRenderLeadershipDiscord({body,fresh,auth,field,select})',ctx);
  const all=(n=body)=>[n,...n.children.flatMap(x=>all(x))],get=(tag,text)=>all().find(n=>n.tag===tag&&n.textContent===text),section=label=>all().find(n=>n.tag==='section'&&n.attrs['aria-label']===label),toggle=label=>all().find(n=>n.tag==='label'&&n.children.some(x=>x.textContent.trim()===label)).children[0];
- return {run,body,calls,get,section,toggle,deny:()=>{live=false},cancel:()=>{confirmed=false},confirmations:()=>confirmations};
+ return {run,body,calls,get,section,toggle,ctx,deny:()=>{live=false},cancel:()=>{confirmed=false},confirmations:()=>confirmations};
 }
 test('categories are accessible; switching preserves unsaved report changes and does not fetch',async()=>{
  const f=fixture();await f.run;
@@ -104,4 +104,36 @@ test('unconfirmed approval stays unknown, disabled deployment stays off and unsu
  assert.equal(timings.capFollowupEnabled,false);
  assert.equal(timings.membershipEnabled,true);
  assert.ok(!('defenceEnabled' in timings)&&!('finalStackingEnabled' in timings));
+});
+
+test('revoked leadership cannot discover channels or keep a cached preview on screen',async()=>{
+ const f=fixture();await f.run;
+ f.get('select','Preview data').value='cached';
+ await f.get('button','Preview embed').onclick();
+ assert.ok(f.get('h4','Preview test report'));
+ const discover=f.get('button','Discover channels and roles');
+ f.deny();discover.onclick();await new Promise(setImmediate);
+ assert.equal(f.calls.length,2);
+ assert.equal(f.get('h4','Preview test report'),undefined);
+ assert.equal(f.get('button','Save notification settings'),undefined);
+});
+test('losing access during a cached preview retires the control centre without a send',async()=>{
+ const f=fixture();await f.run;
+ f.get('select','Preview data').value='cached';
+ const pending=f.get('button','Preview embed').onclick();
+ f.deny();await pending;
+ assert.deepEqual(f.calls.map(c=>c.method),['GET','GET']);
+ assert.equal(f.get('h4','Preview test report'),undefined);
+ assert.equal(f.get('button','Send test notification'),undefined);
+});
+
+test('denied cached preview clears leadership controls even before the local role changes',async()=>{
+ const f=fixture();await f.run;
+ f.get('select','Preview data').value='cached';
+ f.ctx.v3=async(route,method)=>{
+  assert.equal(method,'GET');throw Object.assign(Error('private error'),{status:403});
+ };
+ await f.get('button','Preview embed').onclick();
+ assert.equal(f.get('button','Save notification settings'),undefined);
+ assert.equal(f.get('p','private error'),undefined);
 });

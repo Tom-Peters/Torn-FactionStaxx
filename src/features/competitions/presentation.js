@@ -34,7 +34,9 @@ function competitionHomeLeaderboard(parent,standings,memberId){
  const partial=new Set(standings?.provisionalIds||[]);
  const section=make('section',null,parent,'fs-comp-home-board');
  const h=fsHeadingRow(section,'Leaderboard','h3','fs-comp-board-heading');make('span',standings?.asOf?'Updated '+stamp(standings.asOf):'Awaiting logs',h,'sx-caption');
- if(!rows.length){make('p','No ranked scores yet. Missing logs are not zero.',section,'sx-caption');return}
+ if(!Array.isArray(standings?.rankings)){make('p','Leaderboard unavailable. Refresh to try again.',section,'sx-caption');return}
+ const awaiting=Number.isSafeInteger(standings.unrankedCount)&&standings.unrankedCount>=0?standings.unrankedCount+' awaiting verification':'Verification count unavailable';
+ if(!rows.length){make('p','No ranked scores yet. Missing logs are not zero.',section,'sx-caption');make('p',awaiting,section,'sx-caption');return}
  const max=Math.max(0,...rows.map(r=>Number.isFinite(r.score)?r.score:0));
  for(const r of rows){
   const line=make('div',null,section,'fs-visual-rank fs-comp-home-rank');line.dataset.mine=String(r.id===memberId);line.dataset.place=String(r.rank);
@@ -47,13 +49,14 @@ function competitionHomeLeaderboard(parent,standings,memberId){
   fsVisualTrack(line,r.score,max,r.rank===1?'#4ade80':r.id===memberId?'#38bdf8':'#7893aa');
  }
  const mine=standings?.mine;
- if(mine?.rank&&!rows.some(r=>r.id===memberId))make('p','Your position: #'+mine.rank+' / '+(Number.isFinite(mine.score)?mine.score.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked')+(partial.has(memberId)?' (partial logs)':''),section,'sx-caption');
- make('p',(standings.rankings.length>5?'Top 5 of '+standings.rankings.length+' ranked \u00b7 ':'')+(standings.unrankedCount??0)+' awaiting verification \u00b7 provisional standings',section,'sx-caption');
+ if(mine?.rank&&(mine.id===undefined||mine.id===memberId)&&!rows.some(r=>r.id===memberId))make('p','Your position: #'+mine.rank+' / '+(Number.isFinite(mine.score)?mine.score.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked')+(partial.has(memberId)?' (partial logs)':''),section,'sx-caption');
+ make('p',(standings.rankings.length>5?'Top 5 of '+standings.rankings.length+' ranked \u00b7 ':'')+awaiting+' \u00b7 provisional standings',section,'sx-caption');
 }
 // Never borrow the primary leaderboard for a different competition.
-function competitionStandingsFor(data,id){
+function competitionStandingsFor(data,id,memberId){
  const lane=data?.standingsByCompetition;
  const board=lane&&Object.hasOwn(lane,id)?lane[id]:data?.standings;
+ if(memberId!==undefined&&board?.mine?.id!==undefined&&board.mine.id!==memberId)return null;
  return board?.competitionId===id?board:null;
 }
 function openCompetitionLanes(competitions){

@@ -19,3 +19,7 @@ A routine identity read cannot confirm that gym scores were recalculated. A pend
 A manual war refresh returns announcement places. The workspace reads the complete standings and member access once before replacing the current board. It checks the competition, account, permissions and snapshot times. If this read fails after a confirmed post request, the notice retains the queue outcome. Refreshing the view does not repeat the post.
 
 Regression coverage lives in `tests/repair-08.test.cjs`, `tests/war-manual-leaderboard.test.cjs` and the offline compact installer fixture in `development/repair-verified-browser-check.cjs`.
+
+### 08C recovery display
+
+An unavailable board, a valid empty ranking and an unknown count have distinct labels. Missing evidence never supplies a zero count. An explicitly mismatched personal row cannot supply the viewer's position. The full workspace also rejects a mismatched board when refreshing after a war announcement. Run `node --test tests/competition-recovery-home.test.cjs tests/war-manual-leaderboard.test.cjs`. The four-member fixture is synthetic and does not verify or modify a live practice contest.

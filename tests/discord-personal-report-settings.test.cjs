@@ -9,11 +9,11 @@ async function fixture(report){
   replaceChildren(){this.children=[];}
  }
  const identityBox=new Node('root'),make=(tag,text,p)=>new Node(tag,text,p),button=(text,p,fn)=>Object.assign(make('button',text,p),{onclick:fn});
- const ctx={identityBox,make,button,session:{token:'fixture',expires:Date.now()+100000},connectionEpoch:1,verified:true,fsUiSyncOwner(){},fsUiActionRemember(){},resourceConsentFor:()=>true,identity:{id:42},v3:async(route,method,auth,body)=>{calls.push({route,method,body});if(route.includes('view=report'))return method==='PUT'?{...report,optedIn:body.optedIn,revision:report.revision+1}:report;return {linked:true,enabled:true,resourceRemindersAvailable:true,revision:1};}};
+ const ctx={identityBox,make,button,session:{token:'fixture',expires:Date.now()+100000},connectionEpoch:1,verified:{id:42,groups:['member'],permissions:['personal']},accessSignature:JSON.stringify,fsUiSyncOwner(){},fsUiActionRemember(){},resourceConsentFor:()=>true,identity:{id:42},v3:async(route,method,auth,body)=>{calls.push({route,method,body});if(route.includes('view=report'))return method==='PUT'?{...report,optedIn:body.optedIn,revision:report.revision+1}:report;return {linked:true,enabled:true,resourceRemindersAvailable:true,revision:1};}};
  await vm.runInNewContext(src+'\nfsDiscordPanel.hidden=false;fsLoadDiscordSettings()',ctx);
  const all=(n=identityBox)=>[n,...n.children.flatMap(x=>all(x))];
  const section=()=>all().find(n=>n.tag==='section'&&n.children.some(x=>x.textContent==='Daily personal report'));
- return {calls,all:()=>all(section()),ctx};
+ return {calls,all:()=>all(section()),panel:()=>all(),ctx};
 }
 test('linked report defaults off, explicit save writes only separate preference',async()=>{
  const f=await fixture({linked:true,available:true,optedIn:false,revision:0});
@@ -44,4 +44,52 @@ test('disabled report delivery cannot renew consent and invalid revision remains
  assert.equal(f.calls.some(x=>x.method==='PUT'),false);
  const invalid=await fixture({linked:true,available:true,optedIn:false,revision:-1});
  assert.equal(invalid.all().some(n=>n.tag==='input'),false);
+});
+
+const optedOut={linked:true,available:true,optedIn:false,revision:4};
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+test('Discord controls cannot submit the previous account preferences with renewed authority',async()=>{
+ for(const change of ['actor','role','renewal','rerender']){
+  const f=await fixture(optedOut);
+  const old=f.panel().find(n=>n.textContent==='Save Discord preferences');
+  if(change==='actor'){f.ctx.identity.id=43;f.ctx.verified.id=43}
+  if(change==='role')f.ctx.verified.permissions=[];
+  if(change==='renewal')f.ctx.session.token='renewed';
+  if(change==='rerender')await f.ctx.fsLoadDiscordSettings();
+  old.onclick();await tick();
+  assert.equal(f.calls.filter(c=>c.method==='PUT').length,0,change);
+ }
+});
+test('late personal report preference cannot render after an account or access change',async()=>{
+ const f=await fixture(optedOut);
+ let resolve;
+ f.ctx.v3=()=>new Promise(r=>{resolve=r});
+ f.all().find(n=>n.tag==='input').checked=true;
+ f.all().find(n=>n.textContent==='Save report preference').onclick();
+ f.ctx.verified.permissions=[];
+ resolve({...optedOut,optedIn:true,revision:5});await tick();
+ assert.ok(!f.panel().some(n=>['Opted in','Report preference saved.','Unlink Discord'].includes(n.textContent)));
+});
+test('a stale or contradictory report acknowledgement needs a read-only retry',async()=>{
+ for(const result of [{...optedOut,revision:5},{...optedOut,optedIn:true,revision:3}]){
+  const f=await fixture(optedOut),methods=[];
+  f.ctx.v3=async(route,method)=>{methods.push(method);return method==='PUT'?result:optedOut};
+  f.all().find(n=>n.tag==='input').checked=true;
+  f.all().find(n=>n.textContent==='Save report preference').onclick();await tick();
+  assert.ok(!f.all().some(n=>n.textContent==='Report preference saved.'));
+  f.all().find(n=>n.textContent==='Retry report settings').onclick();await tick();
+  assert.deepEqual(methods,['PUT','GET']);
+ }
+});
+test('closing and reopening after renewal retires the old read without blocking the new session',async()=>{
+ const f=await fixture(optedOut),read=f.ctx.v3;
+ let resolve;
+ f.ctx.v3=()=>new Promise(r=>{resolve=r});
+ const pending=f.ctx.fsLoadDiscordSettings();
+ vm.runInContext('fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren()',f.ctx);
+ f.ctx.connectionEpoch++;f.ctx.session.token='renewed';f.ctx.v3=read;
+ await vm.runInContext('fsDiscordPanel.hidden=false;fsLoadDiscordSettings()',f.ctx);
+ resolve({linked:false,enabled:true});await pending;
+ assert.ok(f.panel().some(n=>n.textContent==='Torn Discord account linked'));
+ assert.ok(!f.panel().some(n=>/Previous request|Discord not linked/.test(n.textContent)));
 });
