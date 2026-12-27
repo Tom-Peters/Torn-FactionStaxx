@@ -9408,7 +9408,22 @@ const accountHead=make('div',null,identityBox,'sx-row fs-settings-head');const a
 const accountDone=button('Done',accountHead,()=>{if(fsUiRoute?.key==='@settings'&&fsUiAllowed('@settings')){if(fsUiStack.length)fsUiBack();else void fsUiGo({key:'@home'},true);}else showAccountSettings(false);});
 head.after(identityBox);
 const reliabilityNotice=make('p','',null,'fs-reliability-notice');reliabilityNotice.hidden=true;reliabilityNotice.setAttribute('role','status');identityBox.after(reliabilityNotice);
-function showAccountSettings(show){const opening=show&&identityBox.hidden;identityBox.hidden=!show;if(opening)fsSettingsSelect('account');settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}fsSyncModulePilotSettings();}
+function showAccountSettings(show,tab){
+ const opening=show&&identityBox.hidden;
+ identityBox.hidden=!show;
+ settingsButton.setAttribute('aria-expanded',String(show));
+ if(show){
+  fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';
+  // Selecting a category already synchronises all permission-bound controls.
+  if(opening||tab!==undefined){fsSettingsSelect(tab??'account');return;}
+ }else{
+  fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();
+  fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();
+  keyInput.value='';
+  if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();
+ }
+ fsSyncModulePilotSettings();
+}
 // END SETTINGS PANEL LIFECYCLE
 // BEGIN SETTINGS CONNECTION STATUS
 function updateConnectionStatus(){
@@ -10579,7 +10594,7 @@ async function toggleActivitySharing(){
 let resourceShareMessage=make('p','Live resource sharing is on by default for connected members. Authorised leadership can see the latest energy, nerve, happiness and drug cooldown when server collection is enabled. Disable sharing here at any time.',identityBox,'sx-caption');resourceShareMessage.hidden=true;const stackingEnergyNotice=make('p','Optional: allow authorised war leadership to see your last recorded energy for up to 24 hours. Only the latest energy and its timestamp are kept; other resource visibility remains one hour.',identityBox,'sx-caption');const stackingDrugNotice=make('p','Optional: allow authorised war leadership to see your last observed drug cooldown deadline for up to 24 hours. It is not proof of current drug readiness.',identityBox,'sx-caption');sharingSection.append(resourceShareMessage,stackingEnergyNotice,stackingDrugNotice,activityNotice);sharingSection.hidden=true;
 const sharingNotice=make('div',null,panel,'fs-sharing-notice');sharingNotice.hidden=true;
 make('span','Live resources and recognised activity sharing default to on. Review or opt out in settings.',sharingNotice,'sx-caption');
-button('Settings',sharingNotice,()=>{if(fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'privacy'});else{showAccountSettings(true);fsSettingsSelect('privacy');identityBox.scrollIntoView({block:'nearest'});}});
+button('Settings',sharingNotice,()=>{if(fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'privacy'});else{showAccountSettings(true,'privacy');identityBox.scrollIntoView({block:'nearest'});}});
 button('Dismiss',sharingNotice,()=>{try{localStorage.setItem('factionstaxx-sharing-notice-v2-'+identity.id,'1')}catch{}sharingNotice.hidden=true});
 identityBox.after(sharingNotice);
 const adoptionNotice=make('div',null,panel,'fs-sharing-notice');adoptionNotice.hidden=true;
@@ -19476,7 +19491,7 @@ function fsUiBriefingRows(now=Date.now()){
 // END DASHBOARD BRIEFING MODEL
 // BEGIN MODULAR SETTINGS OPEN TAB
 function fsUiShowSettingsTab(tab,restore=false){
- showAccountSettings(true);fsSettingsSelect(tab);
+ showAccountSettings(true,tab??'index');
  if(tab==='advanced')void fsCacheManagerPaint();
  if(fsSettingsGroup(tab)==='combat'&&verified.permissions.includes('war')){const epoch=featureEpoch,auth=session.token;fsRenderPersonalMedical(featureBody,()=>fsUiValid()&&fsUiRoute?.key==='@settings'&&featureEpoch===epoch&&session?.token===auth);}
  const cpr=tab==='cpr',discord=tab==='discord';
@@ -19512,7 +19527,9 @@ async function fsUiGo(r,restore=false,force=false){
   if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{fsUiShowSettingsTab(r.tab,restore);}
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war),r);featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
- if(serial===fsUiSerial&&fsUiValid())fsUiRefreshRelated();
+ // Navigation already painted these two static destinations. Other views
+ // can resolve member context while rendering and need a fresh check.
+ if(k!=='@home'&&k!=='@settings'&&serial===fsUiSerial&&fsUiValid())fsUiRefreshRelated();
  if(restore&&serial===fsUiSerial&&fsUiValid())fsUiRestoreScroll(r.scroll,()=>serial===fsUiSerial&&fsUiValid()&&!panel.hidden&&!document.hidden);
 }
 async function selectFeature(k,force=false){
@@ -25108,8 +25125,15 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
    for(const [key,label,flag] of [['inactivityEnabled','Inactivity escalation','inactivity'],['membershipEnabled','Faction membership changes','membership'],['defenceEnabled','Defensive activity','defence'],['capFollowupEnabled','Personal energy-cap follow-up (eligibility required)','capFollowup'],['finalStackingEnabled','Personal final stacking reminder (eligibility required)','finalStacking']]){
     const supported=typeof timings[key]==='boolean'&&typeof data.extendedDeployment?.[flag]==='boolean';
     const l=make('label',null,alerts,'sx-field'),i=make('input',null,l);i.type='checkbox';i.checked=timings[key]===true;i.indeterminate=!supported;i.disabled=!supported;make('span',' '+label,l);
-    if(supported){extendedControls[key]=i;make('p',data.extendedDeployment[flag]?'Deployment switch on; delivery not verified.':'Deployment switch off; saved preference only.',alerts,'sx-caption');}
+    if(!supported){make('p','Unavailable in the current settings. Changes will be omitted.',alerts,'sx-caption');continue;}
+    extendedControls[key]=i;
+    const personal=flag==='capFollowup'||flag==='finalStacking';
+    const state=!timings[key]?'Off':!data.extendedDeployment[flag]?'Saved - deployment switch off':
+     !personal&&deployment?.routeApproved!==true?(deployment?.routeApproved===false?'Saved - channel approval required':'Saved - channel approval unknown'):
+     'Saved - delivery not verified';
+    make('p',state,alerts,'sx-caption');
    }
+   make('p','Personal reminders require each member to opt in to energy or stacking reminders on their linked Discord account and share fresh resource data.',alerts,'sx-caption');
    make('h4','OC recruitment policy',alerts);
    make('p','Minimum role checkpoint pass rate: 60%. Only available members not already assigned to an OC are eligible. Unknown CPR or item eligibility is excluded.',alerts,'sx-caption');
    featureCard(alerts,'Faction CPR source',data.cprSource==='native-member-reported'?'Native member sharing (no extra key)':'CPR source not updated');

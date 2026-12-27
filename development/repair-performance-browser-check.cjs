@@ -63,10 +63,12 @@ async function run(){
    const sample=await account.evaluate(btn=>new Promise((resolve,reject)=>{
     const start=performance.now();
     btn.click();
+    const handler=performance.now()-start;
     requestAnimationFrame(()=>{
      const account=document.querySelector('#fs-account-settings[data-fs-settings-category="account"] .fs-settings-back');
      if(!account?.getClientRects().length||account.disabled)return reject(Error('Account view unavailable'));
-     resolve({bar:window.bar,navigation:performance.now()-start});
+     const navigation=performance.now()-start;
+     resolve({bar:window.bar,navigation,handler,frameAndLayout:navigation-handler});
     });
    }));
    assert.ok(sample.bar>0);
@@ -84,7 +86,17 @@ async function run(){
    console.error(b?'candidate':'baseline',i+1,sample);
   }
   const result={environment:'Offline Chromium '+browser.version()+', 390x850 touch, new document, local Settings, 1x CPU',requests:0,baseline:rows[0],candidate:rows[1]};
-  if(n>=20){result.before=summarise(rows[0]);result.after=summarise(rows[1]);}
+  if(n>=20){
+   result.before=summarise(rows[0]);result.after=summarise(rows[1]);
+   for(const key of ['bar','navigation','handler','frameAndLayout']){
+    const [before,after]=rows.map(samples=>{
+     const values=samples.map(r=>r[key]).sort((a,b)=>a-b);
+     return {median:values[Math.ceil(n*.5)-1],p95:values[Math.ceil(n*.95)-1]};
+    });
+    const delta=after.p95-before.p95;
+    console.log('Local comparison',key,JSON.stringify({before,after,delta,reviewSlowdown:delta>0}));
+   }
+  }
   console.log(JSON.stringify(result,null,2));
   if(!result.after||!result.after.bar.pass||!result.after.navigation.pass)process.exitCode=1;
  }finally{await browser.close();}

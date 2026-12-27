@@ -160,3 +160,37 @@ test('08B / 08C confirmed renewal restores only current account and permitted na
   }else if(mode!=='switched')assert.equal(views[0],null);
  }
 });
+
+test('verified Settings selects the destination once, local setup opens Account and exit clears private controls',()=>{
+ const tabs=[],cleared=[];
+ let syncs=0;
+ const ctx={identityBox:{hidden:true},settingsButton:{setAttribute(){}},fsStatusBarSetting:{},fsStatusBarNotice:{},
+  barEnabled:()=>true,fsSettingsSelect:tab=>{tabs.push(tab);ctx.fsSyncModulePilotSettings();},
+  fsSyncModulePilotSettings:()=>syncs++,fsCPRRequest:0,fsDiscordRequest:0,document:{},keyInput:{value:'fixture'},
+  fsCPRPanel:{hidden:true,replaceChildren:()=>cleared.push('cpr')},fsDiscordPanel:{hidden:true,replaceChildren:()=>cleared.push('discord')},
+  fsSettingsGroup:tab=>tab};
+ const lifecycle=read('features/settings/panel-lifecycle.js');
+ vm.runInNewContext(lifecycle.slice(lifecycle.indexOf('function showAccountSettings('))+'\n'+read('features/settings/open-tab.js'),ctx);
+ ctx.fsUiShowSettingsTab(undefined);
+ ctx.fsUiShowSettingsTab('appearance');
+ ctx.showAccountSettings(false);
+ assert.deepEqual(tabs,['index','appearance']);assert.equal(syncs,3);
+ assert.equal(ctx.keyInput.value,'');assert.deepEqual(cleared,['cpr','discord']);
+ assert.equal(ctx.fsCPRRequest,1);assert.equal(ctx.fsDiscordRequest,1);
+ ctx.showAccountSettings(true);
+ assert.deepEqual(tabs,['index','appearance','account']);assert.equal(syncs,4);
+});
+test('warm member p95 checks each direction independently, accepts equality and rejects missing samples',()=>{
+ const {compare}=require('../development/repair-verified-browser-check.cjs');
+ for(const [key,limit] of Object.entries({resume:500,settings:200,home:200})){
+  const samples=Array.from({length:20},(_,i)=>({[key]:i===0?limit+1:limit}));
+  const baseline=samples.map(()=>({[key]:20}));
+  assert.equal(compare([baseline,samples],key).pass,true);
+  samples[19][key]++;
+  const result=compare([baseline,samples],key);
+  assert.equal(result.pass,false);assert.equal(result.reviewSlowdown,true);assert.equal(result.after.overLimit,2);
+  assert.throws(()=>compare([baseline.slice(1),samples],key));
+  samples[10][key]=NaN;
+  assert.throws(()=>compare([baseline,samples],key));
+ }
+});

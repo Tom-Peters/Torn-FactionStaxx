@@ -31,3 +31,5 @@ All existing execution positions, private key handling, request cadence, read-on
 Android browsers with CloseWatcher use the active marked URL to scope native close requests. The listener is retired on page hide, an unrelated URL or panel exit. Browser Back, Escape and same-document traversal share the overlay, permitted history and panel exit order. Never consume an unrelated Torn route.
 
 The shell takes an in-memory snapshot on suspension before clearing the visible workspace. Restore requires the same session, owner, epoch and a still-permitted route. A successful foreground renewal may carry navigation across a token change only after identity, access and war context checks. Protected data is fetched again. The offline regression cases are in tests/repair-08.test.cjs. Physical PDA acceptance remains separate.
+
+Home and Settings use the related links already computed during the navigation redraw. Other destinations retain the second permission check after their view resolves, because member context can change while a view loads.

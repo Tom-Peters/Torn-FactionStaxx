@@ -14,3 +14,9 @@ All existing execution positions, private key handling, request cadence, read-on
 ## Discord Command Centre — batch 2
 
 Leadership Discord now has a canonical in-place region in `leadership-discord.js`, keeping the existing authorised management closure and backend contracts. Categories partition the existing controls into Overview, Dashboards & reports, Alerts & notifications, Channels & roles and Diagnostics. Edits survive category changes, one save applies all supported settings, unsupported values are not defaulted or written, and real test delivery requires confirmation. Existing weekly and extended alert settings are surfaced only when the backend confirms the fields. Personal settings retain independent link, quiet hours, recognition, operational and war preferences. The real embed renderer preview, new private leadership routing and personal performance reports remain later batches. No new API reads, polling, bot identity, role mapping, permissions or backend changes. Candidate artifact generation and full exact-head release validation are required before main publication.
+
+## 08A navigation and 08C reminders
+
+A verified route selects its requested category once. Opening Settings without a verified route still starts at Account. Closing clears the key field and retires pending Discord and CPR reads. The category selection synchronises permission-dependent controls.
+
+For extended Discord alerts, a missing or malformed deployment flag makes that field read-only and omits it from saves. The three channel alerts show missing or unknown approval separately. Personal reminders require member consent and fresh shared resources. No saved state certifies delivery. Exercise these paths with `node --test tests/discord-command-centre-settings.test.cjs tests/repair-08.test.cjs`.

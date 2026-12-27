@@ -22,7 +22,9 @@ async function fsUiGo(r,restore=false,force=false){
   if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{fsUiShowSettingsTab(r.tab,restore);}
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war),r);featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
- if(serial===fsUiSerial&&fsUiValid())fsUiRefreshRelated();
+ // Navigation already painted these two static destinations. Other views
+ // can resolve member context while rendering and need a fresh check.
+ if(k!=='@home'&&k!=='@settings'&&serial===fsUiSerial&&fsUiValid())fsUiRefreshRelated();
  if(restore&&serial===fsUiSerial&&fsUiValid())fsUiRestoreScroll(r.scroll,()=>serial===fsUiSerial&&fsUiValid()&&!panel.hidden&&!document.hidden);
 }
 async function selectFeature(k,force=false){

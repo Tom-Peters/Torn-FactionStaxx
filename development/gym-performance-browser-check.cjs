@@ -99,6 +99,7 @@ async function coldGym(browser,width,installer,measureOnly=false){
     const bar=document.querySelector('[data-fs-local-bar]');
     if(!bar||!bar.textContent.includes('E 40/150')||!bar.textContent.includes('Trains 1')||!bar.getClientRects().length)return;
     topObserver.disconnect();
+    window.fsBarReady=performance.now()-window.fsFixtureStart;
     requestAnimationFrame(()=>{window.fsFixtureTopPaint=performance.now()-window.fsFixtureStart;window.fsFixtureTopHeight=bar.getBoundingClientRect().height;});
    });
    topObserver.observe(document.body,{subtree:true,childList:true,characterData:true});
@@ -106,6 +107,7 @@ async function coldGym(browser,width,installer,measureOnly=false){
     const node=document.querySelector('[data-fs-module="training.gym-context"] [data-stat="strength"] strong');
     if(!node||!/^~\+/.test(node.textContent)||!node.getClientRects().length)return;
     observer.disconnect();
+    window.fsPlannerReady=performance.now()-window.fsFixtureStart;
     requestAnimationFrame(()=>{window.fsFixturePaint=performance.now()-window.fsFixtureStart;window.fsFixtureHeight=node.closest('[data-fs-module]').getBoundingClientRect().height;});
    });
    observer.observe(document.body,{subtree:true,childList:true,characterData:true});
@@ -121,7 +123,7 @@ async function coldGym(browser,width,installer,measureOnly=false){
      document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)!==btn)throw Error('Missing, duplicate or obstructed Gym launcher');
     if(!panels[0].textContent.includes('1 available train')||!/^~\+/.test(panels[0].querySelector('[data-stat=strength] strong').textContent))
      throw Error('Incomplete prediction');
-    return {bar:window.fsFixtureTopPaint,planner:window.fsFixturePaint};
+    return {bar:window.fsFixtureTopPaint,planner:window.fsFixturePaint,barReady:window.fsBarReady,plannerReady:window.fsPlannerReady};
    });
    assert.deepEqual(errors,[]);assert.deepEqual(outbound,[]);
    return sample;

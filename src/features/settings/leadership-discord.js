@@ -101,8 +101,15 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
    for(const [key,label,flag] of [['inactivityEnabled','Inactivity escalation','inactivity'],['membershipEnabled','Faction membership changes','membership'],['defenceEnabled','Defensive activity','defence'],['capFollowupEnabled','Personal energy-cap follow-up (eligibility required)','capFollowup'],['finalStackingEnabled','Personal final stacking reminder (eligibility required)','finalStacking']]){
     const supported=typeof timings[key]==='boolean'&&typeof data.extendedDeployment?.[flag]==='boolean';
     const l=make('label',null,alerts,'sx-field'),i=make('input',null,l);i.type='checkbox';i.checked=timings[key]===true;i.indeterminate=!supported;i.disabled=!supported;make('span',' '+label,l);
-    if(supported){extendedControls[key]=i;make('p',data.extendedDeployment[flag]?'Deployment switch on; delivery not verified.':'Deployment switch off; saved preference only.',alerts,'sx-caption');}
+    if(!supported){make('p','Unavailable in the current settings. Changes will be omitted.',alerts,'sx-caption');continue;}
+    extendedControls[key]=i;
+    const personal=flag==='capFollowup'||flag==='finalStacking';
+    const state=!timings[key]?'Off':!data.extendedDeployment[flag]?'Saved - deployment switch off':
+     !personal&&deployment?.routeApproved!==true?(deployment?.routeApproved===false?'Saved - channel approval required':'Saved - channel approval unknown'):
+     'Saved - delivery not verified';
+    make('p',state,alerts,'sx-caption');
    }
+   make('p','Personal reminders require each member to opt in to energy or stacking reminders on their linked Discord account and share fresh resource data.',alerts,'sx-caption');
    make('h4','OC recruitment policy',alerts);
    make('p','Minimum role checkpoint pass rate: 60%. Only available members not already assigned to an OC are eligible. Unknown CPR or item eligibility is excluded.',alerts,'sx-caption');
    featureCard(alerts,'Faction CPR source',data.cprSource==='native-member-reported'?'Native member sharing (no extra key)':'CPR source not updated');

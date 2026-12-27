@@ -1,10 +1,11 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../src/features/settings/leadership-discord.js'),'utf8');
-function fixture(partial=false){
+function fixture(partial=false,configure=()=>{}){
  let live=true,confirmed=true,confirmations=0,calls=[];
  const data={configured:true,revision:7,testingMode:true,policy:{start:true,warning:true,urgent:true,warningSeconds:120,urgentSeconds:60,channel:'',role:''},timings:{briefingEnabled:true,briefingHour:8,briefingMinute:0,ocInterval:5,ocRecruitment:true,ocAttention:true,ocCompleted:true,activityEnabled:true,activityInterval:120,overdoseEnabled:false,retaliationEnabled:false,weeklyEnabled:true,weeklyHour:9,weeklyMinute:0,inactivityEnabled:true},priorityDeployment:{overdose:true,retaliation:true,routeApproved:true,collectionMinutes:1},extendedDeployment:{inactivity:true}};
  if(partial){delete data.timings.briefingMinute;delete data.timings.weeklyMinute;delete data.priorityDeployment;}
+ configure(data);
  class Node {
   constructor(tag,text,p){this.tag=tag;this.textContent=text||'';this.children=[];this.attrs={};this.style={};this.classList={toggle(){}};this.parent=p;this.isConnected=true;if(p)p.children.push(this);}
   setAttribute(k,v){this.attrs[k]=v;}
@@ -69,4 +70,38 @@ test('embed previews are explicit read-only requests using unsaved interval and 
  assert.ok(f.get('p','Cached evidence — not a delivery confirmation'));
  assert.equal(f.calls.some(c=>c.method==='PUT'),false);
  f.deny();await f.get('button','Preview embed').onclick();assert.equal(f.calls.length,3);
+});
+
+test('channel approval affects faction alerts only and personal reminders explain individual opt-in',async()=>{
+ const f=fixture(false,data=>{
+  data.priorityDeployment.routeApproved=false;
+  Object.assign(data.timings,{membershipEnabled:true,defenceEnabled:true,capFollowupEnabled:true,finalStackingEnabled:true});
+  Object.assign(data.extendedDeployment,{membership:true,defence:true,capFollowup:true,finalStacking:true});
+ });
+ await f.run;
+ const messages=f.section('Alerts & notifications').children.filter(n=>n.tag==='p').map(n=>n.textContent);
+ assert.equal(messages.filter(m=>m==='Saved - channel approval required').length,3);
+ assert.equal(messages.filter(m=>m==='Saved - delivery not verified').length,2);
+ assert.ok(messages.some(m=>m.includes('each member to opt in')&&m.includes('resource data')));
+ f.toggle('Personal energy-cap follow-up (eligibility required)').checked=false;
+ await f.get('button','Save notification settings').onclick();
+ const {timings}=f.calls.find(x=>x.method==='PUT').payload.policy;
+ assert.equal(timings.capFollowupEnabled,false);
+ for(const key of ['membershipEnabled','defenceEnabled','inactivityEnabled','finalStackingEnabled'])assert.equal(timings[key],true);
+});
+test('unconfirmed approval stays unknown, disabled deployment stays off and unsupported fields are omitted',async()=>{
+ const f=fixture(false,data=>{
+  delete data.priorityDeployment.routeApproved;
+  Object.assign(data.timings,{membershipEnabled:true,defenceEnabled:true,capFollowupEnabled:false});
+  Object.assign(data.extendedDeployment,{membership:false,defence:'true',capFollowup:true});
+ });
+ await f.run;
+ const messages=f.section('Alerts & notifications').children.map(n=>n.textContent);
+ for(const m of ['Saved - channel approval unknown','Saved - deployment switch off','Off'])assert.ok(messages.includes(m),m);
+ assert.ok(f.toggle('Defensive activity').disabled&&f.toggle('Defensive activity').indeterminate);
+ await f.get('button','Save notification settings').onclick();
+ const {timings}=f.calls.find(x=>x.method==='PUT').payload.policy;
+ assert.equal(timings.capFollowupEnabled,false);
+ assert.equal(timings.membershipEnabled,true);
+ assert.ok(!('defenceEnabled' in timings)&&!('finalStackingEnabled' in timings));
 });

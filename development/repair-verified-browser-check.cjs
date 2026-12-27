@@ -1,0 +1,195 @@
+'use strict';
+// Offline compact installers. Simulated visibility and an ordinary member session.
+// No saved account, real network, background collector or native game controls.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const url='https://www.torn.com/index.php';
+const limits={resume:500,settings:200,home:200};
+function compare(rows,key){
+ const limit=limits[key];
+ assert.ok(limit);
+ const [before,after]=rows.map(samples=>{
+  assert.equal(samples.length,20);
+  const values=samples.map(s=>s[key]).sort((a,b)=>a-b);
+  assert.ok(values.every(n=>Number.isFinite(n)&&n>0),'Invalid '+key+' sample');
+  return {median:values[9],p95:values[18],overLimit:values.filter(n=>n>limit).length};
+ });
+ const delta=after.p95-before.p95;
+ return {before,after,delta,reviewSlowdown:delta>0,limit,pass:after.p95<=limit};
+}
+module.exports={compare};
+function fixture(){
+ const id=123,key='abcdefghijklmnop',token='a'.repeat(64);
+ const member={id,name:'Fixture Member',groups:['member'],permissions:['personal','status_bar'],
+  war:{phase:'training',warId:null},collectionEnabled:false,competitionsEnabled:false};
+ localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
+ for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
+ window.GM_getValue=(k,d)=>k==='factionstaxx-browser-api-key-v1'?key:d;
+ window.GM_setValue=window.GM_deleteValue=()=>{};
+ const calls=window.mockCalls=[];
+ window.mockHttpCount=()=>performance.getEntriesByType('resource').filter(e=>e.name.startsWith('https://api.torn.com/')).length;
+ window.GM_xmlhttpRequest=opts=>queueMicrotask(()=>{
+  const u=new URL(opts.url),route=u.pathname.replace('/v3/faction/','');
+  calls.push([opts.method,route]);
+  let data,status=200;
+  if(u.origin==='https://api.torn.com'&&opts.method==='GET'){
+   data=u.pathname.endsWith('/basic')?{profile:{id,name:member.name}}:u.pathname.endsWith('/faction')?
+    {faction:{id:57819,position:'Member'}}:{energy:{current:100,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
+  }else if(u.origin==='https://corestaxx.tom-peters.workers.dev'&&u.pathname.startsWith('/v3/faction/')){
+   if(route==='session'&&opts.method==='PUT'&&opts.headers.Authorization==='ApiKey '+key){
+    data={...member,token,expires:Date.now()+1200000};
+   }else if(opts.method==='GET'&&opts.headers.Authorization==='Bearer '+token){
+    if(route==='me')data=member;
+    else{status=503;data={error:'offline fixture'};}
+   }else throw Error('Unexpected member request '+route);
+  }else throw Error('Unexpected fixture request '+u.origin);
+  opts.onload({status,responseText:JSON.stringify(data)});
+ });
+ window.visibility=hidden=>{
+  Object.defineProperties(document,{hidden:{configurable:true,value:hidden},
+   visibilityState:{configurable:true,value:hidden?'hidden':'visible'}});
+  document.dispatchEvent(new Event('visibilitychange'));
+ };
+ window.control=selector=>{
+  const buttons=[...document.querySelectorAll(selector)].filter(b=>b.getClientRects().length);
+  const b=buttons[0],r=b?.getBoundingClientRect();
+  if(buttons.length!==1||b.disabled||b.matches(':disabled,[aria-disabled=true]')||
+    !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))throw Error('Unavailable control '+selector);
+  return b;
+ };
+ window.launcher=()=>{
+  const host=document.querySelector('#factionstaxx-status-host');
+  if(!host?.innerText.includes('Peacetime')||host.dataset.localOnly==='true')throw Error('Missing verified status');
+  return control('#factionstaxx-status-host button[aria-label="Open FactionStaxx"]');
+ };
+ window.frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+}
+async function prepare(browser,installer,errors){
+ const page=await browser.newPage({viewport:{width:390,height:850},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>{
+  const request=r.request(),u=new URL(request.url());
+  if(request.isNavigationRequest()&&request.url()===url)return r.fulfill({contentType:'text/html',
+   body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><main id="mainContent">Offline</main>'});
+  if(u.origin==='https://api.torn.com'&&['GET','OPTIONS'].includes(request.method())){
+   const data=u.pathname.endsWith('/basic')?{profile:{id:123,name:'Fixture Member'}}:u.pathname.endsWith('/faction')?
+    {faction:{id:57819,position:'Member'}}:{energy:{current:100,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
+   return r.fulfill({json:data,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Authorization, Accept, Content-Type'}});
+  }
+  errors.push('Unexpected browser request '+u.origin+u.pathname);return r.abort();
+ });
+ await page.addInitScript(fixture);
+ await page.goto(url);
+ await page.evaluate(()=>{
+  const observer=new MutationObserver(()=>{
+   const host=document.querySelector('#factionstaxx-status-host');
+   if(!host?.innerText.includes('Peacetime'))return;
+   observer.disconnect();
+   requestAnimationFrame(()=>{launcher();window.verifiedAt=performance.now()-window.started;});
+  });
+  observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true});
+ });
+ await page.addScriptTag({content:'window.started=performance.now();\n'+installer});
+ await page.waitForFunction(()=>window.mockCalls.some(([m,r])=>m==='PUT'&&r==='session')&&
+  Number.isFinite(window.verifiedAt));
+ await page.evaluate(async()=>{await frame();launcher().click();});
+ await page.locator('.fs-settings-button').click();
+ await page.locator('.fs-settings-jump button[aria-label="Account & connection"]').click();
+ await page.locator('#fs-account-settings').getByText(/Server verified · member/).waitFor();
+ await page.keyboard.press('Escape');
+ await page.locator('.fs-settings-jump button[aria-label="Account & connection"]').waitFor();
+ await page.keyboard.press('Escape');
+ await page.locator('.fs-ui-home-action').first().waitFor();
+ await page.keyboard.press('Escape');
+ await page.waitForURL(url);
+ return page;
+}
+async function journey(){
+ const startCalls=mockCalls.length,priorHttp=mockHttpCount();
+ visibility(true);
+ await frame();
+ const start=performance.now();
+ visibility(false);
+ await frame();
+ const open=launcher();
+ const resume=performance.now()-start;
+ open.click();
+ await frame();
+ const settingsButton=control('.fs-settings-button');
+ control('.fs-ui-home-action[aria-label="Open Action Centre"]');
+ const toSettings=performance.now();
+ settingsButton.click();
+ const settingsHandler=performance.now()-toSettings;
+ await frame();
+ control('.fs-settings-jump button[aria-label="Account & connection"]');
+ const back=control('button[aria-label="Back within FactionStaxx"]');
+ const settings=performance.now()-toSettings;
+ const toHome=performance.now();
+ back.click();
+ const homeHandler=performance.now()-toHome;
+ await frame();
+ if(document.querySelector('#fs-account-settings')?.getClientRects().length)throw Error('Settings still visible');
+ control('.fs-ui-home-action[aria-label="Open Action Centre"]');
+ control('.fs-settings-button');
+ const home=performance.now()-toHome;
+ control('button[aria-label="Close FactionStaxx"]').click();
+ await frame();
+ launcher();
+ return {resume,settings,settingsHandler,home,homeHandler,http:mockHttpCount()-priorHttp,mocks:mockCalls.slice(startCalls)};
+}
+async function run(){
+ const {chromium}=require('playwright');
+ const builds=[process.argv[2],path.join(__dirname,'../FactionStaxx.user.js')].map(p=>fs.readFileSync(p,'utf8'));
+ assert.ok(builds[0]!==builds[1],'Expected distinct installers');
+ const browser=await chromium.launch({headless:true,executablePath:process.env.FS_CHROMIUM_EXECUTABLE||undefined});
+ try{
+  const errors=[],pages=[],rows=[[],[]];
+  for(const build of builds){
+   const page=await prepare(browser,build,errors);
+   console.log('Verified setup',pages.length?'candidate':'baseline',await page.evaluate(()=>({
+    simulatedSignInMs:window.verifiedAt,http:mockHttpCount(),mocks:mockCalls
+   })));
+   pages.push(page);
+  }
+  console.log('Verified offline member, 390x850 touch, 1x CPU, Chromium',browser.version());
+  for(let j=0;j<20;j++)for(const b of [j%2,1-j%2]){
+   const page=pages[b];
+   await page.bringToFront();
+   const sample=await page.evaluate(journey);
+   await page.waitForURL(url);
+   assert.deepEqual(errors,[]);
+   rows[b].push(sample);
+   console.log('Verified sample',j+1,b?'candidate':'baseline',JSON.stringify(sample));
+  }
+  let pass=true;
+  for(const key of Object.keys(limits)){
+   const result=compare(rows,key);
+   console.log('Verified comparison',key,JSON.stringify(result));
+   if(!result.pass)pass=false;
+  }
+  // Check restoration independently so the timed return trip never includes suspension.
+  const candidate=pages[1];
+  await candidate.evaluate(async()=>{
+   launcher().click();
+   await frame();
+   control('.fs-settings-button').click();
+   await frame();
+   control('.fs-settings-jump button[aria-label="Account & connection"]').click();
+   await frame();
+   visibility(true);
+   await frame();
+   if(document.querySelector('button[aria-label="Back within FactionStaxx"]')?.getClientRects().length)
+    throw Error('Workspace navigation survived suspension');
+   visibility(false);
+   await frame();
+   control('#fs-account-settings[data-fs-settings-category="account"] .fs-settings-back');
+  });
+  await candidate.locator('#fs-account-settings').getByText(/Server verified · member/).waitFor();
+  await candidate.keyboard.press('Escape');
+  await candidate.locator('.fs-settings-jump button[aria-label="Account & connection"]').waitFor();
+  await candidate.keyboard.press('Escape');
+  await candidate.locator('.fs-ui-home-action').first().waitFor();
+  assert.deepEqual(errors,[]);
+  assert.ok(pass,'Verified member p95 exceeded limit');
+ }finally{await browser.close();}
+}
+if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1;});

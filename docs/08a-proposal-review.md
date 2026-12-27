@@ -45,3 +45,29 @@ node --test tests/ffscouter-registration-concurrency.test.cjs tests/christmas-sh
 ```
 
 These six reviews do not settle the remaining proposals. No proposal was closed.
+
+## Third pass against the repair branch at `e710d58`
+
+### [#84](https://github.com/Tom-Peters/Torn-FactionStaxx/pull/84) — alert controls
+
+At `ebee6d8d`, the proposal tested five additional switches. The current Command Centre groups them differently and already omits unsupported fields. It had lost the separate channel approval status and the explanation of member consent. The repair restores both in `src/features/settings/leadership-discord.js`. Inactivity, membership and defence depend on channel approval. The two private reminders depend on the individual member's preferences. An enabled switch provides no evidence of delivery. Tests exercise the full renderer and inspect the save payload, including partially supported responses.
+
+### [#77](https://github.com/Tom-Peters/Torn-FactionStaxx/pull/77) — notification diagnostics
+
+The tests at `2d607783` distinguish a development queue from live delivery. The existing preview checks for an unsent example or cached embed, and test delivery needs confirmation. These checks do not cover the proposed routing drafts, queue recovery actions or competition migration controls. Keep those proposals separate until their owner permissions and service contracts have been reconciled. No new queue action is exposed here.
+
+### [#76](https://github.com/Tom-Peters/Torn-FactionStaxx/pull/76) — identity management
+
+The proposal at `8d5550a0` includes owner-only role mapping, paginated identity preview, revision checks, per-member approvals and execution diagnostics. Current Discord channel and role selectors configure notification destinations. They do not establish authority to change members' identities. Leave identity management open for separate review. No role mutation was introduced.
+
+### [#55](https://github.com/Tom-Peters/Torn-FactionStaxx/pull/55) — foreground CPR
+
+At `c91f4f83` the proposal adds automatic capture on trusted interaction and separate coverage, planning and recommendation views. The current `src/features/settings/oc-cpr.js` checks visibility, focus and an explicit text selection in the active crimes page. It requires a separate submission. Preserve that behaviour. The proposed automatic sharing and additional views need their own scope and consent review.
+
+Reproduce the current behaviour with the following tests.
+
+```sh
+node --test tests/discord-*.test.cjs tests/native-oc-cpr.test.cjs tests/repair-08.test.cjs
+```
+
+Ten historical client proposals have now been compared. The reviews record differences and leave the original branches open.

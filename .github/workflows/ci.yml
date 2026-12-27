@@ -120,7 +120,7 @@ jobs:
       - name: Exact userscript and responsive fixture checks
         if: ${{ !cancelled() }}
         run: FS_COMPACT_PREVIEW="$PWD/FactionStaxx.user.js" node development/ui-polish-browser-check.cjs
-      - name: Verify 08A–08D permissions, compatibility, Back and local timings
+      - name: Verify 08A–08D permissions, compatibility, Back and offline timings
         if: github.head_ref == 'dev/08a-08d'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -134,6 +134,7 @@ jobs:
           node development/repair-client-compatibility.cjs "$base" "$PWD"
           node development/repair-back-browser-check.cjs
           node development/repair-performance-browser-check.cjs "$base/FactionStaxx.user.js"
+          node development/repair-verified-browser-check.cjs "$base/FactionStaxx.user.js"
   firefox-review:
     if: github.event_name == 'pull_request' && github.head_ref == 'dev/08a-08d'
     name: Firefox desktop navigation and keyboard
