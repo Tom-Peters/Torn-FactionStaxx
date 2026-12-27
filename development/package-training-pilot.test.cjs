@@ -15,18 +15,18 @@ test('pilot assembly is deterministic and reversible to exact canonical source e
  let restored=candidate.replace(patches.lifecycle,()=>input.lifecycle).replace(patches.connection,()=>input.connection);
  restored=restored.replace(/^\/\/ @name\s+.*$/m,'// @name         FactionStaxx - Faction Tools')
   .replace(/^\/\/ @namespace\s+.*$/m,'// @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx')
-  .replace(/^\/\/ @version\s+.*$/m,'// @version      0.8.0')
+  .replace(/^\/\/ @version\s+.*$/m,'// @version      0.8.46')
   .replace(/^\/\/ @description\s+.*$/m,'// @description  Automatic member recognition and permission-verified personal orders.')
   .replace(/^\/\/ @updateURL\s+.*$/m,'// @updateURL    https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js')
   .replace(/^\/\/ @downloadURL\s+.*$/m,'// @downloadURL  https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js')
-  .replace("const fsVersion='"+VERSION+"';","const fsVersion='0.8.0';");
+  .replace("const fsVersion='"+VERSION+"';","const fsVersion='0.8.46';");
  assert.ok(restored===input.bundle,'Unexpected change outside the two source regions and manual pilot metadata');
 });
 test('rejects changed baseline, duplicate source boundary, enabled public gate and noncanonical source',()=>{
- for(const bad of [{...input,bundle:input.bundle.replace('0.8.0','0.8.1')},{...input,bundle:input.bundle+'\n'+input.lifecycle},{...input,lifecycle:input.lifecycle.replace('TransportEnabled(){return false;}','TransportEnabled(){return true;}')},{...input,connection:input.connection+'\n// drift'}])
+ for(const bad of [{...input,bundle:input.bundle.replace('0.8.46','0.8.47')},{...input,bundle:input.bundle+'\n'+input.lifecycle},{...input,lifecycle:input.lifecycle.replace('TransportEnabled(){return false;}','TransportEnabled(){return true;}')},{...input,connection:input.connection+'\n// drift'}])
   assert.throws(()=>buildTrainingPilotSource(bad));
 });
 
 test('same-version source drift outside the reviewed pilot boundaries fails closed',()=>{
- assert.throws(()=>buildTrainingPilotSource({...input,bundle:input.bundle+'\n// unexpected same-version drift'}),/Qualified production baseline content mismatch/);
+ assert.throws(()=>buildTrainingPilotSource({...input,bundle:input.bundle+'\n// unexpected same-version drift'}),/Pinned readable baseline content mismatch/);
 });

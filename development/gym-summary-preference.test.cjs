@@ -16,7 +16,7 @@ function fixture(){
   fsReadTornUrl:()=>{throw Error('Unexpected provider request');},
   tornRead:()=>{calls.push('gym');return new Promise(resolve=>{release=resolve;signalStarted();});}
  };
- const api=vm.runInNewContext(source+'\n({bind:fsBindGymSummaryPreference,enabled:fsGymSummaryEnabled,paint:fsPaintGymTrains,refresh:fsRefreshGymReading,read:fsGymReadingFor,summary:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary,predict:fsGymPredict,cost:fsGymCost,catalog:fsGymCatalogRows,recommend:fsGymRecommendation,refreshStats:fsRefreshGymStats,perks:fsGymPerkModel,forecast:fsGymNaturalForecast,requirements:fsGymSpecialistRequirements,refreshPerks:fsRefreshGymPerks,observe:fsGymObserveTraining,parseResult:fsGymParseResult,factor:fsGymFeedbackFactor,local:fsReadLocalGymSummary,allowed:fsGymLocalPlannerAllowed,nativeSummary:fsReadNativePlannerSummary})',env);
+ const api=vm.runInNewContext(source+'\n({nativeReading:fsGymNativeReading,bind:fsBindGymSummaryPreference,enabled:fsGymSummaryEnabled,paint:fsPaintGymTrains,refresh:fsRefreshGymReading,read:fsGymReadingFor,summary:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary,predict:fsGymPredict,cost:fsGymCost,catalog:fsGymCatalogRows,recommend:fsGymRecommendation,refreshStats:fsRefreshGymStats,perks:fsGymPerkModel,forecast:fsGymNaturalForecast,requirements:fsGymSpecialistRequirements,refreshPerks:fsRefreshGymPerks,observe:fsGymObserveTraining,parseResult:fsGymParseResult,factor:fsGymFeedbackFactor,local:fsReadLocalGymSummary,allowed:fsGymLocalPlannerAllowed,nativeSummary:fsReadNativePlannerSummary})',env);
  return {api,env,now,calls,classes,barTrainCell,gymStarted,release:()=>release({gym:{id:1}})};
 }
 test('unbound and unavailable preferences preserve existing display; only explicit false suppresses it',()=>{
@@ -282,4 +282,20 @@ test('local cold planner uses visible own data with no identity or private cache
  env.verified=null;const dispose=api.bind(()=>false);assert.equal(api.allowed(),false);dispose();
  env.document.hidden=true;assert.equal(api.allowed(),false);env.document.hidden=false;
  env.location.pathname='/index.php';assert.equal(api.allowed(),false);
+});
+
+test('native gym lookup measures only matching names and refuses hidden or ambiguous evidence',()=>{
+ const f=fixture();let measures=0;
+ const node=(textContent,visible=true)=>({textContent,getAttribute:()=>null,closest:()=>null,getClientRects(){measures++;return visible?[{}]:[];}});
+ const nodes=Array.from({length:400},(_,i)=>node('Train '+i));
+ nodes.push(node('Current gym: Frontline Fitness',false),node('Active gym: George’s'));
+ const doc={querySelector:()=>({querySelectorAll:()=>nodes})};
+ const read=catalog=>f.api.nativeReading(doc,catalog,f.now);
+ assert.equal(read(null).name,"George's");assert.equal(measures,2);
+ const rows=[{id:1,name:"George's",energy_cost:20},{id:2,name:'George’s',energy_cost:25}];
+ assert.equal(read({at:f.now,rows}),null);
+ assert.equal(read({at:f.now,rows:rows.slice(0,1)}).cost,20);
+ assert.equal(read({at:f.now-86400000,rows}).cost,10);
+ nodes.push(node('Active gym: Frontline Fitness'));
+ assert.equal(read(null),null);assert.deepEqual(f.calls,[]);
 });

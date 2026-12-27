@@ -6848,11 +6848,13 @@ const fsGymPublishedReference=Object.freeze({
  'The Sports Science Lab':[25,9,9,9,9],'Fight Club':[10,10,10,10,10]
 });
 function fsGymNormalizeName(value){return String(value||'').trim().replace(/\s+/g,' ').replace(/[\u2019\u2018]/g,"'").toLowerCase();}
+// Index static reference names once. Live catalogue rows still win and can be ambiguous.
+const fsGymReferenceNames=new Map(Object.keys(fsGymPublishedReference).map(name=>[fsGymNormalizeName(name),name]));
 function fsGymReferenceFor(name,catalog){
  const key=fsGymNormalizeName(name),rows=(catalog?.rows||[]).filter(r=>fsGymNormalizeName(r.name)===key);
  if(rows.length>1)return null;
  const api=rows.length===1?fsGymCost({gym:{id:rows[0].id}},rows):null;
- const published=Object.keys(fsGymPublishedReference).find(n=>fsGymNormalizeName(n)===key);
+ const published=fsGymReferenceNames.get(key);
  if(!published)return api;
  const [cost,strength,speed,defense,dexterity]=fsGymPublishedReference[published],dots={strength,speed,defense,dexterity};
  if(api&&api.cost!==cost)return api; // live values override reference
@@ -6869,12 +6871,12 @@ function fsGymNativeReading(doc,catalog,now){
  const usable=catalog&&Number.isFinite(catalog.at)&&catalog.at<=now&&now-catalog.at<86400000?catalog:null;
  const matches=new Map(),energyPattern=/\bYou have\s+([\d,]+)(?:\s*\/\s*[\d,]+)?\s*(?:energy\b|E\b)/i;
  for(const node of root.querySelectorAll('h1,h2,h3,h4,[aria-label],strong,b,span,div,[class*="name"],[class*="title"]')){
-  if(!visible(node)||node.tagName==='DIV'&&node.childElementCount>0&&!node.getAttribute('aria-label'))continue;
+  if(node.tagName==='DIV'&&node.childElementCount>0&&!node.getAttribute('aria-label'))continue;
   const label=String(node.getAttribute('aria-label')||node.textContent||'').trim();
   if(label.length>100)continue;
   const explicit=label.match(/^(?:active|current) gym\s*:\s*(.{1,80})$/i)?.[1]?.trim();
   const reading=fsGymReferenceFor(explicit||label,usable);
-  if(!reading)continue;
+  if(!reading||!visible(node))continue;
   let nativeEnergy=null;
   if(!explicit){
    let parent=node.parentElement;
@@ -7288,6 +7290,9 @@ function fsLocalTopBarStyles(){
 function fsLocalTopBarPaint(now=Date.now()){
  if(!fsLocalTopBarAllowed())return false;
  const anchor=statusBarAnchor();if(!anchor)return false;
+ // Read native geometry before inserting styles or modifying the host.
+ const gym=location.pathname==='/gym.php'?fsGymNativeReading(document,null,now):null;
+ const visible=fsReadNativeEnergy(document),energy=visible?.current??gym?.nativeEnergy??null;
  fsLocalTopBarStyles();
  const host=fsLocalTopBarShellReady?barHost:fsLocalTopBarHost??document.createElement('div');
  fsLocalTopBarHost=host;host.id='factionstaxx-status-host';host.classList.add('staxx-v2');host.dataset.localOnly='true';host.hidden=false;
@@ -7305,8 +7310,6 @@ function fsLocalTopBarPaint(now=Date.now()){
   }
   fsLocalTopBarView={root,state,energy,trains};
  }
- const gym=location.pathname==='/gym.php'?fsGymNativeReading(document,null,now):null;
- const visible=fsReadNativeEnergy(document),energy=visible?.current??gym?.nativeEnergy??null;
  const count=fsAvailableGymTrains(energy,gym?.cost),v=fsLocalTopBarView;
  let status='Verifying account';
  if(fsLocalTopBarShellReady){
@@ -7324,8 +7327,9 @@ function fsLocalTopBarPaint(now=Date.now()){
 }
 // First paint ahead of the heavier shell, with the same host adopted later.
 if(fsLocalTopBarAllowed()&&statusBarAnchor()){
- fsGymShellReady=false;fsDsInstall();fsDsInstallWorkspaceStyles(document);fsGymInstallLocalStyles(document);
- fsLocalTopBarPaint();if(location.pathname==='/gym.php'&&document.querySelector('#gymroot'))fsSyncNativeGymToolbar();
+ fsGymShellReady=false;fsLocalTopBarPaint();
+ fsDsInstall();fsDsInstallWorkspaceStyles(document);fsGymInstallLocalStyles(document);
+ if(location.pathname==='/gym.php'&&document.querySelector('#gymroot'))fsSyncNativeGymToolbar();
  await new Promise(resolve=>{let done=false;const finish=()=>{if(!done){done=true;resolve();}};setTimeout(finish,125);requestAnimationFrame(()=>requestAnimationFrame(finish));});
 }
 // END MODULAR SHELL GYM FIRST PAINT

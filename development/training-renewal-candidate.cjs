@@ -8,6 +8,10 @@ function prepareTrainingRenewal({lifecycle,connection}){
   if(source.split(before).length!==2)throw Error('Unexpected Training renewal boundary');
   source=source.replace(before,after);
  };
+ // The current shell owns the only Gym planner. Keep the verified preference
+ // binding, but do not supply a second mount point to the pilot adapter.
+ replace('resolveHost:()=>fsCreateSharedModuleFactories().resolveTrainingHost({platform:{window,document},resolveAnchor:statusBarAnchor}),',
+  'resolveHost:()=>null,');
  const runtime=`
 ${createTrainingPilotRefresh.toString()}
 let fsModulePilotRefresh=null,fsModulePilotRefreshView=null;

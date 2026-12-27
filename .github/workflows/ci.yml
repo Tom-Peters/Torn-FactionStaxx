@@ -120,6 +120,20 @@ jobs:
       - name: Exact userscript and responsive fixture checks
         if: ${{ !cancelled() }}
         run: FS_COMPACT_PREVIEW="$PWD/FactionStaxx.user.js" node development/ui-polish-browser-check.cjs
+      - name: Verify 08A–08D permissions, compatibility, Back and local timings
+        if: github.head_ref == 'dev/08a-08d'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          base="$(mktemp -d)"
+          trap 'git worktree remove --force "$base"' EXIT
+          git worktree add --detach "$base" "$BASE_SHA"
+          node --test development/gym-summary-preference.test.cjs development/attack-assistant/outside-core-client.test.cjs
+          node development/repair-permission-matrix.cjs
+          node development/repair-client-compatibility.cjs "$base" "$PWD"
+          node development/repair-back-browser-check.cjs
+          node development/repair-performance-browser-check.cjs "$base/FactionStaxx.user.js"
   gym-performance-review:
     if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'dev/08a-08d' || startsWith(github.head_ref, 'fix/gym-performance-')) }}
     name: Gym local-first mobile performance

@@ -50,3 +50,12 @@ All existing execution positions, private key handling, request cadence, read-on
 Sticky header observation and resize schedule a single measurement per frame. Cleanup cancels queued work, removes CSS offsets and disconnects the observer. Browser fixtures check placement and tap targets. Verify slow scrolling, rotation, foreground resume and Android Back separately on the reference phone.
 
 For a disconnected launcher and local Settings comparison, run `node development/repair-performance-browser-check.cjs /path/to/baseline.user.js` with Playwright and Chromium installed. This fixture alternates two installers for 20 trials each. It rejects missing or slow readings. It does not measure a verified Home view, physical input, warm device resume or real network latency.
+
+The local Gym bar reads native geometry before installing styles and changing the host. The local lookup indexes published names once and checks layout only for candidate gym labels. Live catalogue overrides, ambiguity checks and visibility requirements still apply. The offline Gym fixture retains the 500 ms limit at 4× CPU slowdown. Its measurements describe Chromium fixtures, not physical Torn PDA sessions.
+
+For the 08A–08D development branch, the UI review job also runs the following offline checks from the repository root.
+
+- `node development/repair-permission-matrix.cjs` exercises six target modes and five access profiles in each of four phases.
+- `node development/repair-client-compatibility.cjs /path/to/base "$PWD"` checks that both clients reject malformed or unavailable service replies before a claim.
+- `node development/repair-back-browser-check.cjs` exercises touch, history, Escape and URL restoration in eight Chromium configurations.
+- The timing comparison uses the pull request's exact base installer. It excludes network calls and uses 20 paired samples. A failed candidate p95 limit fails the job.
