@@ -22,4 +22,26 @@ Run from the repository root with the compact installer present.
 node --test tests/corestaxx-endpoint.test.cjs tests/christmas-personal-window.test.cjs tests/personal-torn-calendar.test.cjs development/module-extension-shared-runtime.test.cjs
 ```
 
-The 30 regression cases passed against the reviewed runtime. The comparison covers three proposals. It makes no finding about the other proposals.
+The 30 regression cases passed against the reviewed runtime. The first pass covers three proposals.
+
+## Second pass against the repair branch at `fed66ad`
+
+### [#93](https://github.com/Tom-Peters/Torn-FactionStaxx/pull/93) — overlapping registration checks
+
+The tests proposed at `594c7e1c` isolate concurrent requests by account, credential and combat epoch. The existing FFScouter transport already shares simultaneous calls but used the same cache and pending key after an epoch change. Two new tests reproduced a stale cached registration and an older pending call being reused. The repair adds the epoch to the in-memory key and rejects an account or epoch change before accepting a response. Failures still clear pending calls. Shared device cooldowns remain in force. The new fixture covers the current transport rather than installing the earlier helper. Keep open for final client review of cache and registration behaviour.
+
+### [#103](https://github.com/Tom-Peters/Torn-FactionStaxx/pull/103) — shared market valuations
+
+The proposal at `c697d52b` distinguishes an unsupported price endpoint from an explicit denial. The existing estimator shared requests correctly but caught all errors and could contact Torn after a denial. A new failing case demonstrated the fallback. The repair blocks 401 and 403, rejects absent session scope and retains the supported 404 fallback. Tests check concurrent calls, expiry, stale data and the original observation time. Keep open for client and service contract review.
+
+### [#134](https://github.com/Tom-Peters/Torn-FactionStaxx/pull/134) — central training and energy summaries
+
+At `4a50140c` this proposal adds aggregate validation, missing-observation handling and per-section freshness. Current `src/features/war/xanax-tracker.js` distinguishes unknown from zero locally. The background reader in `src/features/war/medical-readiness.js` checks envelope age and access revision. Neither proves the proposed central denominators and optional per-section freshness. Retain for joint client and service review after the repair freeze. No new collection or provider access was added.
+
+The second pass adds 12 focused checks including existing coverage. Run them with the command below.
+
+```sh
+node --test tests/ffscouter-registration-concurrency.test.cjs tests/christmas-shared-market.test.cjs tests/unified-background-feed.test.cjs
+```
+
+These six reviews do not settle the remaining proposals. No proposal was closed.

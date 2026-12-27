@@ -248,3 +248,7 @@ waypoints all remain accessible there. Calibration uses an enlarged map,
 short live coordinate/point instruction and zoom controls only. Existing
 local images are preserved. No imagery redistribution, game requests,
 automated movement, extra observation or unverified alignment changes.
+
+## 08B loot price permissions
+
+The manual session estimator requires a current account and session. A 401 or 403 from the shared price route ends the read. Missing routes on older servers and incomplete price catalogues retain the existing manual fallback while the original access context is current. Read-only estimates do not save journal entries.

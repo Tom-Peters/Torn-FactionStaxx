@@ -12296,13 +12296,19 @@ let fsChristmasPriceCache=null,fsChristmasPricePending=null;
 async function fsChristmasLoadPrices(){
  const auth=session?.token,scope=fsDashboardReadScope(auth),revision=featureCacheRevision;
  const current=()=>revision===featureCacheRevision&&auth===session?.token&&scope===fsDashboardReadScope(auth);
+ if(!auth||!scope)throw Error('Market price context changed');
  const now=Date.now(),old=fsChristmasPriceCache;
  if(old&&old.scope===scope&&old.auth===auth&&old.revision===revision&&now>=old.checkedAt&&now-old.checkedAt<60000&&now>=old.value.at&&now-old.value.at<86400000)return old.value;
  if(fsChristmasPricePending&&fsChristmasPricePending.scope===scope&&fsChristmasPricePending.auth===auth&&fsChristmasPricePending.revision===revision)return fsChristmasPricePending.task;
  const pending={scope,auth,revision,task:null};
  pending.task=(async()=>{
   let value=null;
-  if(auth&&scope)try{value=fsChristmasSharedPrices(await v3('item-prices','GET',auth),Date.now());}catch{/* Older Worker or temporarily unavailable. */}
+  try{value=fsChristmasSharedPrices(await v3('item-prices','GET',auth),Date.now());}
+  catch(error){
+   // Denied or expired authority must never trigger a second provider read.
+   if(error?.status===401||error?.status===403)throw error;
+   // Older Workers or unavailable prices retain the existing manual fallback.
+  }
   if(!current())throw Error('Market price context changed');
   if(!value){
    const raw=await fsReadTornUrl('https://api.torn.com/torn/?selections=items'),items=fsChristmasMarketCatalog(raw);
@@ -28625,13 +28631,17 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const u=new URL(route,'https://ffscouter.com/api/v1/'),key=u.searchParams.get('key'),scope=fsFFRequestScope(key);
   if(u.origin!=='https://ffscouter.com'||!scope||!u.pathname.startsWith('/api/v1/'))throw Error('Invalid FFScouter response');
   u.searchParams.delete('key');u.searchParams.sort();
-  const cacheKey=scope+'|'+u.pathname+'?'+u.searchParams,now=Date.now(),ttl=u.pathname.endsWith('/check-key')?3600000:u.pathname.includes('/activity/')?1800000:0,cached=fsFFRequestCache.get(cacheKey);
+  // Keep consent/key generations separate even when the same key is selected again.
+  // The device cooldown remains shared, so toggling FFS cannot reset it.
+  const epoch=fsCombatEpoch;
+  const current=()=>{if(epoch!==fsCombatEpoch||scope!==fsFFRequestScope(key))throw Error('FFScouter context changed');};
+  const cacheKey=scope+'|'+epoch+'|'+u.pathname+'?'+u.searchParams,now=Date.now(),ttl=u.pathname.endsWith('/check-key')?3600000:u.pathname.includes('/activity/')?1800000:0,cached=fsFFRequestCache.get(cacheKey);
   if(ttl&&cached&&Number.isFinite(cached.at)&&cached.at>0&&cached.at<=now&&now-cached.at<ttl){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','cached');return JSON.parse(cached.body);}
-  if(fsFFRequestPending.has(cacheKey)){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','shared');return JSON.parse(JSON.stringify(await fsFFRequestPending.get(cacheKey)));}
+  if(fsFFRequestPending.has(cacheKey)){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','shared');const result=await fsFFRequestPending.get(cacheKey);current();return JSON.parse(JSON.stringify(result));}
   const until=fsFFReadCooldown(scope);if(until){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','blocked');throw Object.assign(Error('rate'),{status:429,apiCode:20,retryAfter:Math.ceil((until-now)/1000)});}
   if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','dispatched');
   const task=(async()=>{
-   try{const body=await fsFFTransport(route);if(ttl){const encoded=JSON.stringify(body);if(encoded.length<=500000){fsFFRequestCache.set(cacheKey,{at:Date.now(),body:encoded});while(fsFFRequestCache.size>48)fsFFRequestCache.delete(fsFFRequestCache.keys().next().value);}}return body;}
+   try{const body=await fsFFTransport(route);current();if(ttl){const encoded=JSON.stringify(body);if(encoded.length<=500000){fsFFRequestCache.set(cacheKey,{at:Date.now(),body:encoded});while(fsFFRequestCache.size>48)fsFFRequestCache.delete(fsFFRequestCache.keys().next().value);}}return body;}
    catch(e){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','failed');if(e?.status===429||e?.apiCode===20)fsFFWriteCooldown(scope,Math.max(fsFFReadCooldown(scope),Date.now()+Math.max(60,e.retryAfter||300)*1000));throw e;}
   })();fsFFRequestPending.set(cacheKey,task);try{return await task;}finally{fsFFRequestPending.delete(cacheKey);}
  }
