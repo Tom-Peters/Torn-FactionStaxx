@@ -17,13 +17,21 @@ function compare(rows,key){
  return {before,after,delta,reviewSlowdown:delta>0,limit,pass:after.p95<=limit};
 }
 module.exports={compare};
-function fixture(contest){
+function fixture(scenario){
+ const contest=scenario==='contest',watch=scenario==='watchlist';
  const id=123,key='abcdefghijklmnop',token='a'.repeat(64);
  const member={id,name:'Fixture Member',groups:['member'],permissions:['personal','status_bar'],
   war:{phase:'training',warId:null},collectionEnabled:false,competitionsEnabled:false};
  if(contest){
   member.permissions.push('leaderboard','stats_sync');
   member.competitionsEnabled=member.collectionEnabled=true;
+ }
+ const list=watch?{version:1,faction:57819,revision:7,limit:10,retentionDays:30,
+  entries:[{factionId:123,tags:['war'],note:'before'}]}:null;
+ if(watch){
+  member.groups=['leadership'];
+  member.permissions.push('war','stats_all','activity_all','reports','review','targets','orders','manage_faction');
+  localStorage.setItem('factionstaxx-pinned-tools-v1:57819:123',JSON.stringify(['manage_faction']));
  }
  // Seed only the first document. Later installs must retain real storage.
  if(!sessionStorage.getItem('fixture-started')){
@@ -46,8 +54,23 @@ function fixture(contest){
   }else if(u.origin==='https://corestaxx.tom-peters.workers.dev'&&u.pathname.startsWith('/v3/faction/')){
    if(route==='session'&&opts.method==='PUT'&&opts.headers.Authorization==='ApiKey '+key){
     data={...member,...(contest?{gymStandingsPending:true}:{}),token,expires:Date.now()+1200000};
+   }else if(watch&&route==='faction-watchlist'&&opts.method==='PUT'&&opts.headers.Authorization==='Bearer '+token){
+    const body=JSON.parse(opts.data);
+    if(body.expectedRevision!==list.revision||body.action!=='edit'||body.factionId!==123)throw Error('Unexpected watchlist write');
+    if(list.revision===7){
+     // A second editor won the race before this request arrived.
+     list.revision++;list.entries[0].note='first edit';status=409;data={error:'conflict'};
+    }else{
+     // Accept the deliberate retry, then drop its acknowledgement.
+     list.revision++;list.entries[0].note=body.note;return opts.onerror({status:0});
+    }
    }else if(opts.method==='GET'&&opts.headers.Authorization==='Bearer '+token){
     if(route==='me')data=member;
+    else if(watch&&route==='admin')data={access:'leadership',effectivePhase:'training',members:[]};
+    else if(watch&&route==='faction-watchlist')data={record:list};
+    else if(watch&&route==='faction-watchlist-intelligence')data={version:1,faction:list.faction,
+     revision:list.revision,asOf:Date.now(),entries:[{factionId:123,sources:['manual']}]};
+    else if(watch&&route==='faction-watchlist-audit'&&u.search==='?limit=20'){status=403;data={error:'denied'};}
     else if(contest&&['competition-home','competitions'].includes(route)){
      const competitionId='c'.repeat(32),mine={id,name:member.name,rank:1,score:125};
      data={competitions:[{id:competitionId,metric:'gym_energy',mode:'standard',status:'active',practice:true,title:'Fixture Gym'}],
@@ -77,7 +100,7 @@ function fixture(contest){
  };
  window.frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
 }
-async function prepare(browser,installer,errors,contest=false){
+async function prepare(browser,installer,errors,scenario=null){
  const page=await browser.newPage({viewport:{width:390,height:850},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
@@ -91,7 +114,7 @@ async function prepare(browser,installer,errors,contest=false){
   }
   errors.push('Unexpected browser request '+u.origin+u.pathname);return r.abort();
  });
- await page.addInitScript(fixture,contest);
+ await page.addInitScript(fixture,scenario);
  await page.goto(url);
  await page.evaluate(()=>{
   const observer=new MutationObserver(()=>{
@@ -106,7 +129,7 @@ async function prepare(browser,installer,errors,contest=false){
  await page.waitForFunction(()=>window.mockCalls.some(([m,r])=>m==='PUT'&&r==='session')&&
   Number.isFinite(window.verifiedAt));
  await page.evaluate(async()=>{await frame();launcher().click();});
- if(contest)return page;
+ if(scenario)return page;
  await page.locator('.fs-settings-button').click();
  await page.locator('.fs-settings-jump button[aria-label="Account & connection"]').click();
  await page.locator('#fs-account-settings').getByText(/Server verified · member/).waitFor();
@@ -152,7 +175,7 @@ async function journey(){
  return {resume,settings,settingsHandler,home,homeHandler,http:mockHttpCount()-priorHttp,mocks:mockCalls.slice(startCalls)};
 }
 async function checkStandings(browser,installer,errors){
- const page=await prepare(browser,installer,errors,true);
+ const page=await prepare(browser,installer,errors,'contest');
  try{
   await page.locator('.fs-ui-direct-tool[data-feature="competitions"]').click({timeout:5000});
   const view=page.locator('.fs-comp-workspace');
@@ -165,6 +188,38 @@ async function checkStandings(browser,installer,errors){
   assert.equal(calls.filter(([,r])=>r==='competitions').length,1);
   assert.deepEqual(errors,[]);
   console.log('Ranked gym member retains the pending warning after access refresh');
+ }finally{await page.close();}
+}
+async function checkWatchlist(browser,installer,errors){
+ const page=await prepare(browser,installer,errors,'watchlist');
+ try{
+  page.setDefaultTimeout(5000);
+  await page.getByRole('group',{name:'Pinned tools'}).locator('[data-feature="manage_faction"]').click();
+  await page.getByLabel('More management views').selectOption('Watchlist');
+  const tap=name=>page.getByText(name,{exact:true}).click();
+  const save=async note=>{
+   await tap('Edit manual entry');
+   await page.getByLabel('Private note').filter({visible:true}).fill(note);
+   await tap('Save changes');
+  };
+  await tap('Load / refresh watchlist');
+  await save('my edit');
+  await page.getByText(/Change not saved.*7.*8.*#123.*note/).waitFor();
+  await page.getByText('first edit',{exact:true}).waitFor();
+  await save('reviewed');
+  await page.getByText(/Save not confirmed.*matches/).waitFor();
+  await page.getByText('reviewed',{exact:true}).waitFor();
+  await tap('Change audit');
+  await tap('Load change audit');
+  await page.getByText(/Watchlist access unavailable/).waitFor();
+  assert.equal(await page.getByText('reviewed',{exact:true}).count(),0);
+  assert.equal(await page.getByLabel('Private note').count(),0);
+  const calls=await page.evaluate(()=>mockCalls.filter(([m,r])=>r.startsWith('faction-watchlist')));
+  const read=[['GET','faction-watchlist'],['GET','faction-watchlist-intelligence']];
+  const edit=['PUT','faction-watchlist'];
+  assert.deepEqual(calls,[...read,edit,...read,edit,...read,['GET','faction-watchlist-audit']]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS watchlist conflict, manual retry, lost reply and audit denial, no replay');
  }finally{await page.close();}
 }
 async function checkUpgrade(browser,[before,after],errors){
@@ -216,6 +271,7 @@ async function run(){
   await require('./compact-installer/stylesheet-browser-check.cjs').checkStyles(browser,builds[1]);
   await checkUpgrade(browser,builds,errors);
   await checkStandings(browser,builds[1],errors);
+  await checkWatchlist(browser,builds[1],errors);
   for(const build of builds){
    const page=await prepare(browser,build,errors);
    console.log('Verified setup',pages.length?'candidate':'baseline',await page.evaluate(()=>({
