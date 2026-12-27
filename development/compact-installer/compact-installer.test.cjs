@@ -227,3 +227,37 @@ test('actual full normalized stylesheet sequence is byte-identical after packing
  // The source is never overwritten with packed data.
  assert.doesNotMatch(source,/\bfsUnpackStaticStyle\b/);
 });
+
+function observeStyleWrites(script){
+ const elements=[],writes=[],context={document:{createElement(tag){
+  const id=elements.length;
+  let value='';
+  const node={get textContent(){return value;},set textContent(next){writes.push([id,next]);value=next;}};
+  elements.push(node);
+  return node;
+ }}};
+ vm.runInNewContext(script,context);
+ return {writes,final:elements.map(n=>n.textContent),checkpoint:context.checkpoint};
+}
+
+test('compact boot batches adjacent static style writes but respects reads, resets, dynamic inputs and other nodes',async()=>{
+ const css=JSON.stringify(packedFixture);
+ const code='(function(){function boot(){const a=document.createElement("style"),b=document.createElement("style");'+
+  'a.textContent='+css+'; // adjacent\na.textContent+='+css+';a.textContent+='+css+';'+
+  'globalThis.checkpoint=a.textContent;a.textContent+='+css+';b.textContent='+css+';'+
+  'a.textContent+='+css+';a.textContent="reset";a.textContent+=String(42);a.textContent+='+css+';'+
+  'a.textContent='+css+';a.textContent+='+css+';}boot();})();';
+ const before=observeStyleWrites(code),after=observeStyleWrites(await compact(header+code));
+ assert.deepEqual(after.final,before.final);
+ assert.equal(after.checkpoint,packedFixture.repeat(3));
+ assert.deepEqual(after.writes,[before.writes[2],...before.writes.slice(3,9),before.writes.at(-1)]);
+});
+
+test('compact boot leaves nested, computed, parenthesised and non-style writes alone',async()=>{
+ const css=JSON.stringify(packedFixture);
+ const code='(function(){function boot(){const a=document.createElement("style"),b=document.createElement("div");'+
+  'a.textContent='+css+';a["textContent"]+='+css+';a.textContent+=('+css+');'+
+  'b.textContent='+css+';b.textContent+='+css+';'+
+  'function nested(){a.textContent+='+css+';a.textContent+='+css+';}nested();}boot();})();';
+ assert.deepEqual(observeStyleWrites(await compact(header+code)),observeStyleWrites(code));
+});

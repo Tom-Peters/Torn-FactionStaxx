@@ -25,9 +25,13 @@ function fixture(contest){
   member.permissions.push('leaderboard','stats_sync');
   member.competitionsEnabled=member.collectionEnabled=true;
  }
- localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
- for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
- if(contest)localStorage.setItem('factionstaxx-gym-consent-'+id,'1');
+ // Seed only the first document. Later installs must retain real storage.
+ if(!sessionStorage.getItem('fixture-started')){
+  sessionStorage.setItem('fixture-started','1');
+  localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
+  for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
+  if(contest)localStorage.setItem('factionstaxx-gym-consent-'+id,'1');
+ }
  window.GM_getValue=(k,d)=>k==='factionstaxx-browser-api-key-v1'?key:d;
  window.GM_setValue=window.GM_deleteValue=()=>{};
  const calls=window.mockCalls=[];
@@ -163,6 +167,45 @@ async function checkStandings(browser,installer,errors){
   console.log('Ranked gym member retains the pending warning after access refresh');
  }finally{await page.close();}
 }
+async function checkUpgrade(browser,[before,after],errors){
+ const metadata=s=>s.split('// ==/UserScript==')[0].replace(/^\/\/ @version.*$/m,'');
+ assert.equal(metadata(before),metadata(after),'Installation identity or grants changed');
+ const page=await prepare(browser,before,errors);
+ try{
+  await page.getByLabel('Header style').selectOption('minimal');
+  await page.evaluate(()=>launcher().click());
+  await page.getByLabel('Target stat total').fill('4567890');
+  await page.getByRole('button',{name:'Save goal'}).click();
+  // Simulate a legacy directory containing both a valid pin and revoked tools.
+  await page.evaluate(()=>localStorage.setItem('factionstaxx-pinned-tools-v1:57819:123',
+   JSON.stringify(['personal','manage_faction','circle_member'])));
+  const preferences=()=>page.evaluate(()=>['fs-header-display-v1:123','factionstaxx-gym-goal-v1:123',
+   'factionstaxx-pinned-tools-v1:57819:123','factionstaxx-consent-123','factionstaxx-gym-consent-123',
+   'factionstaxx-resource-consent-123','factionstaxx-activity-consent-123'].map(k=>localStorage.getItem(k)));
+  const saved=await preferences();
+  assert.equal(JSON.parse(saved[0]).mode,'minimal');
+  assert.equal(JSON.parse(saved[1]).target,4567890);
+  assert.deepEqual(saved.slice(3),['factionstaxx-2026-11-v2','0','0','0']);
+  for(const [kind,installer] of [['upgrade',after],['rollback',before]]){
+   await page.goto(url);
+   await page.addScriptTag({content:installer});
+   await page.waitForFunction(()=>{try{return mockCalls.some(([m,r])=>m==='GET'&&r==='me')&&!!launcher();}catch{return false;}});
+   assert.equal(await page.locator('#factionstaxx-status-host').count(),1);
+   assert.equal(await page.locator('#factionstaxx-root').count(),1);
+   assert.equal(await page.getByLabel('Header style').inputValue(),'minimal');
+   await page.evaluate(()=>launcher().click());
+   assert.equal(await page.getByLabel('Target stat total').inputValue(),'4567890');
+   const pins=page.getByRole('group',{name:'Pinned tools'});
+   await pins.waitFor();
+   assert.deepEqual(await pins.locator('button').evaluateAll(nodes=>nodes.map(n=>n.dataset.feature)),['personal']);
+   assert.deepEqual(await preferences(),saved);
+   const calls=await page.evaluate(()=>mockCalls);
+   assert.deepEqual(calls.filter(([method])=>method!=='GET'),[]);
+   assert.deepEqual(errors,[]);
+   console.log('PASS offline',kind,'one toolbar and workspace, saved header, goal and consent, filtered pins, no writes',calls);
+  }
+ }finally{await page.close();}
+}
 async function run(){
  const {chromium}=require('playwright');
  const builds=[process.argv[2],path.join(__dirname,'../FactionStaxx.user.js')].map(p=>fs.readFileSync(p,'utf8'));
@@ -170,6 +213,8 @@ async function run(){
  const browser=await chromium.launch({headless:true,executablePath:process.env.FS_CHROMIUM_EXECUTABLE||undefined});
  try{
   const errors=[],pages=[],rows=[[],[]];
+  await require('./compact-installer/stylesheet-browser-check.cjs').checkStyles(browser,builds[1]);
+  await checkUpgrade(browser,builds,errors);
   await checkStandings(browser,builds[1],errors);
   for(const build of builds){
    const page=await prepare(browser,build,errors);
