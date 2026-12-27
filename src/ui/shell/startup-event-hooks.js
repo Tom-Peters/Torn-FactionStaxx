@@ -2,4 +2,25 @@ setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
 document.addEventListener('fs:member-evidence',()=>memberCoachView?.draw());
 setInterval(()=>{if(ocReadinessView&&!ocReadinessView.tick())ocReadinessView=null;updatePhaseCountdown();publishFactionActions();tickSeasonalWorkspace();if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
-window.addEventListener('blur',fsChristmasSuspendOverlay);document.addEventListener('visibilitychange',()=>{if(document.hidden){fsApiHistory.flush();void fsCacheStorage.flush();fsChristmasHideOverlay();clearPageCache(false);clearProfile();clearFeatureAccess();return}if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!panel.hidden&&verified)renderFeatureAccess();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});
+let fsSuspendedView=null;
+function fsSuspendWorkspace(){
+ fsSuspendedView=null;
+ if(panel.hidden||!fsUiRoute||!session?.token||session.expires<=Date.now()||identity?.id!==verified?.id)return;
+ const owner=accessSignature(verified)+'|'+connectionEpoch;
+ if(owner!==fsUiOwner)return;
+ fsSuspendedView={owner,session,route:fsUiSnapshot(),stack:fsUiStack.slice()};
+}
+function fsResumeWorkspace(){
+ const prior=fsSuspendedView;fsSuspendedView=null;
+ if(panel.hidden||!verified)return;
+ if(prior&&session===prior.session&&fsUiValid()){
+  fsUiSyncOwner();
+  if(fsUiOwner===prior.owner&&fsUiRouteAllowed(prior.route)){
+   fsUiStack=prior.stack.filter(fsUiRouteAllowed);
+   renderFeatureAccess(prior.route);
+   return;
+  }
+ }
+ renderFeatureAccess();
+}
+window.addEventListener('blur',fsChristmasSuspendOverlay);document.addEventListener('visibilitychange',()=>{if(document.hidden){fsApiHistory.flush();void fsCacheStorage.flush();fsChristmasHideOverlay();clearPageCache(false);clearProfile();fsSuspendWorkspace();clearFeatureAccess();return}if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}fsResumeWorkspace();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});

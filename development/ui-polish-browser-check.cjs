@@ -308,7 +308,14 @@ const fixture='<!doctype html><meta name="viewport" content="width=device-width,
     assert(await group.locator('button').first().evaluate(n=>n.getBoundingClientRect().height>=44));
     assert.equal(await group.locator('.fs-control-icon').evaluate(n=>getComputedStyle(n).width),'16px');
     assert.equal(await group.locator('.fs-control-icon').evaluate(n=>getComputedStyle(n).height),'16px');
-    assert.equal(await actions.locator('.fs-toolbar-actions').evaluate(n=>getComputedStyle(n).justifyContent),'flex-end');
+    // Some Chromium builds serialise flex-end as flow-end. Also verify
+    // actual placement, so accepting either spelling cannot hide a layout bug.
+    const alignment=await actions.locator('.fs-toolbar-actions').evaluate(n=>{
+     const css=getComputedStyle(n),button=n.querySelector('button');
+     return {value:css.justifyContent,delta:n.getBoundingClientRect().right-parseFloat(css.paddingRight)-parseFloat(css.borderRightWidth)-button.getBoundingClientRect().right};
+    });
+    assert.match(alignment.value,/^(flex|flow)-end$/);
+    assert.ok(Math.abs(alignment.delta)<=1,JSON.stringify(alignment));
     await visual.evaluate(()=>{
      const host=document.createElement('div');host.id='fs-visual-baseline-probe';host.innerHTML='<section class="fs-visual-board"><progress class="fs-progress-bar" max="10" value="0" aria-label="Zero"></progress><progress class="fs-progress-bar" max="10" value="3" style="accent-color:rgb(74,222,128);height:12px"></progress><progress class="fs-progress-bar" hidden></progress><div class="fs-visual-track" data-known="false"></div><div class="fs-chart-key"><span style="--fs-key-color:#38bdf8">Recorded</span><span style="--fs-key-color:#4ade80">Goal</span></div></section>';
      document.querySelector('#factionstaxx-root .sx-panel .fs-feature-body').append(host);

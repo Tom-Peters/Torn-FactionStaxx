@@ -99,12 +99,7 @@ function createCoreOutsideClient({readContext,request,readPersonalFF=()=>null}={
  function hasClaim(target,mode){
   const s=current();return !!s&&lease?.target===target&&lease.mode===mode&&lease.expires>s.now&&eligible(s,target,mode);
  }
- async function release(target){
-  const s=current();if(!s||lease?.target!==target||pending)return false;
-  lease=null;
-  return invoke({version:1,action:'release',target},(raw,after)=>raw?.actorId===after.actorId&&raw.target===target&&raw.released===true);
- }
- return Object.freeze({read:ids=>read(ids),refresh:target=>read([target],true),snapshot,claim,hasClaim,release,close(){closed=true;owner=null;value=null;pending=null;lease=null;}});
+ return Object.freeze({read:ids=>read(ids),refresh:target=>read([target],true),snapshot,claim,hasClaim,close(){closed=true;owner=null;value=null;pending=null;lease=null;}});
 }
 // Bind to the controller's existing user-click verification/navigation seam.
 // Do not bypass native final checks, and never fall back to an unclaimed

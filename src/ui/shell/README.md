@@ -44,3 +44,9 @@ All existing execution positions, private key handling, request cadence, read-on
 - `legacy-version-attribute.js`: Existing root compatibility attribute, unchanged.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## 08A–08D candidate
+
+Sticky header observation and resize schedule a single measurement per frame. Cleanup cancels queued work, removes CSS offsets and disconnects the observer. Browser fixtures check placement and tap targets. Verify slow scrolling, rotation, foreground resume and Android Back separately on the reference phone.
+
+For a disconnected launcher and local Settings comparison, run `node development/repair-performance-browser-check.cjs /path/to/baseline.user.js` with Playwright and Chromium installed. This fixture alternates two installers for 20 trials each. It rejects missing or slow readings. It does not measure a verified Home view, physical input, warm device resume or real network latency.

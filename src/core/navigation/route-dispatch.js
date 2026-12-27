@@ -31,8 +31,8 @@ async function selectFeature(k,force=false){
  if(fsUiRoute?.key===k&&(k!=='circle_member'||String(fsUiRoute.id??'')===String(r.id??''))&&!fsUiOverlay)return selectFeatureLegacy(k,force);
  return fsUiGo(r,false,force);
 }
-function renderFeatureAccess(){
- fsUiSyncOwner();const prior=fsUiSnapshot();clearFeatureAccess(true);warViewToggle.hidden=true;
+function renderFeatureAccess(resumeRoute=null){
+ fsUiSyncOwner();const prior=resumeRoute||fsUiSnapshot();clearFeatureAccess(true);warViewToggle.hidden=true;
  if(!fsUiValid())return;
  const circle=innerCircleMember(verified);expandCircle.hidden=!circle;featureHost.classList.toggle('fs-circle-workspace',circle);root.classList.toggle('fs-circle-mobile-ready',circle);featureHost.hidden=false;fsUiEnterHistory();
  fsUiPruneRoutes();void fsUiGo(fsUiLanding(prior),true);

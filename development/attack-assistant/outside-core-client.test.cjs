@@ -18,16 +18,16 @@ test('reject cross-account, unsolicited, stale, invalid and duplicate evidence; 
  for(const mutate of [x=>x.actorId=13,x=>x.profiles[0].id=99,x=>x.profiles[0].observedAt=now-16000,x=>x.policy[0].reservation.owner=13,x=>x.profiles.push(x.profiles[0]),x=>x.policy[0].modes=['mug'],x=>x.policy[0].policyAt=now-day-1]){const r=response();mutate(r);assert.equal(projectCoreOutsideResponse(r,s,[target]),null);}
  const r=response();r.policy=[];const v=projectCoreOutsideResponse(r,s,[target]);assert.equal(projectOutsideFeeds({scope:s,now,limits,...v}).chain.rows.length,0);
 });
-test('explicit read, refresh and claim, unchanged timestamps and owner-only release',async()=>{
+test('explicit read, refresh and claim, unchanged timestamps and expiry-only lease',async()=>{
  const s=scope(),calls=[];
  const c=createCoreOutsideClient({readContext:()=>s,request:async(route,method,auth,body,live)=>{assert.equal(route,'attack-outside-targets');assert.equal(method,'POST');assert.equal(auth,s.auth);assert.equal(live(),true);calls.push(body.action);return body.action==='claim'?{actorId:12,target,expires:now+45000}:body.action==='release'?{actorId:12,target,released:true}:response();}});
  assert.equal(c.snapshot(),null);assert.deepEqual(calls,[]);
  assert.equal(await c.claim(target,'chain'),false);
  assert.equal(await c.read([target]),true);assert.equal(await c.refresh(target),true);
  assert.equal(await c.claim(target,'chain'),true);assert.equal(c.hasClaim(target,'chain'),true);
- assert.equal(await c.release(target+1),false);assert.equal(await c.release(target),true);assert.equal(c.hasClaim(target,'chain'),false);
- assert.deepEqual(calls,['read','refresh','claim','release']);
- s.now+=16000;assert.equal(c.snapshot(),null);
+ assert.equal(c.release,undefined);
+ assert.deepEqual(calls,['read','refresh','claim']);
+ s.now+=16000;assert.equal(c.snapshot(),null);assert.equal(c.hasClaim(target,'chain'),false);
 });
 test('scope change during request drops response and claim; blocked or wrong mode cannot claim',async()=>{
  const s=scope();let reply=response();let change=false,requests=0,guardAfterChange=null;

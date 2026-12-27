@@ -326,13 +326,13 @@ const fsGymFeedbackSlot='factionstaxx-gym-feedback-v1';
 let fsGymFeedback=null,fsGymBefore=null,fsGymLastResult=null,fsGymCandidate=null;
 function fsGymParseResult(text){
  const re=/\bYou gained\s+([\d,.]+)\s+(strength|defense|speed|dexterity)\b/gi;
- let m,last;while((m=re.exec(String(text||''))))last=m;
+ let m,last,occurrences=0;while((m=re.exec(String(text||'')))){last=m;occurrences++;}
  if(!last)return null;
  const actual=Number(last[1].replace(/,/g,'')),stat=last[2].toLowerCase();
  if(!Number.isFinite(actual)||actual<=0)return null;
  const prior=String(text).slice(Math.max(0,last.index-170),last.index).trimEnd();
  const count=Number(prior.match(/You completed\s+(\d+)\b[^\n]{0,140}$/i)?.[1]);
- return {actual,stat,count:Number.isSafeInteger(count)&&count>0?count:null,key:stat+':'+actual+':'+(count||0)};
+ return {actual,stat,count:Number.isSafeInteger(count)&&count>0?count:null,key:stat+':'+actual+':'+(count||0)+':'+occurrences};
 }
 function fsGymFeedbackFactor(samples,stat,gym,base,current,happy){
  const ratios=(samples||[]).filter(x=>x.stat===stat&&x.gym===gym&&x.base===base&&x.current>0&&Math.abs(current/x.current-1)<=.1&&Math.abs(happy-x.happy)<=Math.max(100,x.happy*.1)).map(x=>x.ratio).sort((a,b)=>a-b);
@@ -345,7 +345,7 @@ function fsGymObserveTraining(now){
   fsGymBefore=null;fsGymLastResult=null;fsGymCandidate=null;return;
  }
  const owner=identity.id,proof=identityKeyProof,epoch=connectionEpoch;
- if(!proof)return;
+ if(!proof){fsGymBefore=null;fsGymLastResult=null;fsGymCandidate=null;return;}
  if(!fsGymFeedback||fsGymFeedback.owner!==owner||fsGymFeedback.proof!==proof||fsGymFeedback.epoch!==epoch){
   const cached=readSession(fsGymFeedbackSlot);
   const valid=cached?.owner===owner&&cached.proof===proof&&cached.expires>now&&Array.isArray(cached.samples);
@@ -358,7 +358,7 @@ function fsGymObserveTraining(now){
  if(!root||!Number.isSafeInteger(energy)||!Number.isFinite(happy)||!gym?.id||!sample)return;
  const result=fsGymParseResult(root.innerText),key=result?.key??'';
  const base=JSON.stringify(perks??null);
- if(fsGymBefore&&fsGymBefore.gym!==gym.id){fsGymBefore=null;fsGymCandidate=null;fsGymLastResult=null;}
+ if(fsGymBefore&&(fsGymBefore.gym!==gym.id||fsGymBefore.cost!==gym.cost||fsGymBefore.base!==base||now<fsGymBefore.at)){fsGymBefore=null;fsGymCandidate=null;fsGymLastResult=null;}
  if(fsGymLastResult===null){fsGymLastResult=key;}
  else if(key!==fsGymLastResult){
   fsGymLastResult=key;
@@ -367,7 +367,9 @@ function fsGymObserveTraining(now){
  const pending=fsGymCandidate;
  if(pending){
   const b=pending.before,r=pending.result,spent=b.energy-energy,n=spent/b.cost;
-  if(now-pending.at>5000||b.gym!==gym.id||b.base!==base)fsGymCandidate=null;
+  if(now<pending.at||now-pending.at>5000||b.gym!==gym.id||b.cost!==gym.cost||b.base!==base||spent<0){
+   fsGymCandidate=null;fsGymBefore=null;
+  }
   else if(Number.isSafeInteger(n)&&n>0&&n<=150&&(!r.count||r.count===n)){
    const current=b.values[r.stat],dots=b.dots[r.stat],mult=b.perks?.multipliers?.[r.stat]??1,drain=b.perks?.drain??.5;
    const raw=fsGymPredict(current,b.happy,dots,b.cost,n,r.stat,mult,drain,true);
@@ -375,6 +377,7 @@ function fsGymObserveTraining(now){
     const previousFactor=fsGymFeedbackFactor(fsGymFeedback.samples,r.stat,b.gym,b.base,current,b.happy);
     const predicted=raw*previousFactor,ratio=r.actual/raw;
     const comparable=ratio>=.85&&ratio<=1.15&&Math.abs(happy-b.happy)<=Math.max(100,spent);
+    fsGymFeedback.samples=fsGymFeedback.samples.filter(x=>now>=x.at&&now-x.at<=86400000);
     if(comparable){fsGymFeedback.samples.push({stat:r.stat,gym:b.gym,base:b.base,current,happy:b.happy,ratio,at:now});fsGymFeedback.samples=fsGymFeedback.samples.slice(-40);}
     fsGymFeedback.last={stat:r.stat,actual:r.actual,predicted,energy:spent,at:now,learned:comparable};
     writeSession(fsGymFeedbackSlot,{owner,proof,expires:session.expires,samples:fsGymFeedback.samples,last:fsGymFeedback.last});
@@ -401,7 +404,7 @@ function fsReadSharedGymSummary(now=Date.now()){
  const resource=typeof freshWarResources==='function'?freshWarResources(now):null,visibleHappy=typeof fsReadNativeGymHappy==='function'?fsReadNativeGymHappy(document):null,happyBar=visibleHappy??resource?.happy,happy=happyBar?.current,perks=fsGymPerksFor(identity.id,now);
  const stats=['strength','defense','speed','dexterity'].map(stat=>{
   const current=nativeStats[stat]??sample?.values?.[stat]??null,feedback=fsGymFeedback?.owner===identity.id&&fsGymFeedback.proof===identityKeyProof&&fsGymFeedback.epoch===connectionEpoch?fsGymFeedback:null;
-  const factor=fsGymFeedbackFactor(feedback?.samples,stat,gym?.id,JSON.stringify(perks??null),current,happy),multiplier=(perks?.multipliers?.[stat]??1)*factor;
+  const factor=fsGymFeedbackFactor(feedback?.samples.filter(x=>now>=x.at&&now-x.at<=86400000),stat,gym?.id,JSON.stringify(perks??null),current,happy),multiplier=(perks?.multipliers?.[stat]??1)*factor;
   const predictedGain=fsGymPredict(current,happy,dots[stat],gym?.cost,count,stat,multiplier,perks?.drain??0.5);
   const single=fsGymPredict(current,happy,dots[stat],gym?.cost,1,stat,multiplier,perks?.drain??0.5,true);
   return {stat,dots:dots[stat]??null,current,predictedGain,learnedFactor:factor,predictedRate:single!==null?single/gym.cost:null,perkMultiplier:perks?.multipliers?.[stat]??null,

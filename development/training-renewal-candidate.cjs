@@ -57,7 +57,7 @@ function fsModulePilotRefreshVerified(payload){
  'try{handle.owner.lifecycle.failDispatch(handle.ticket);if(fsModulePilotCoordinatedId()===null)fsModulePilotRefresh?.lost();fsSyncCoordinatedPilotSettings();}catch{fsModulePilotTransportTransition();}');
  replace('if(fsModulePilotCoordinatedId()===null){\n  fsModulePilotClearCoordinatedConsent();fsModulePilotCoordinatedBinding=null;\n  fsModulePilotDropCoordinatedView(false);','if(fsModulePilotCoordinatedId()===null){\n  fsModulePilotClearCoordinatedConsent();fsModulePilotCoordinatedBinding=null;\n  fsModulePilotRefresh?.lost();fsModulePilotDropCoordinatedView(false);');
  const original='finally{connecting=false;drawIdentity();}';
- if(connection.split(original).length!==2||connection.split('void refreshDevelopmentAlerts();').length!==2||connection.split('let d;const old=readSession(sessionCache);').length!==2)throw Error('Unexpected verified connection boundary');
+ if(connection.split(original).length!==2||connection.split('void refreshDevelopmentAlerts();').length!==2||connection.split('let d,syncedGym=false;const old=readSession(sessionCache);').length!==2)throw Error('Unexpected verified connection boundary');
  // Never replay the stored resume snapshot. Only the successful current
  // connect attempt can hand its just-installed verified payload to the hint.
  const connectionSource=connection.replace('connecting=true;drawIdentity();','let pilotVerified=null;connecting=true;drawIdentity();')

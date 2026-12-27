@@ -25,3 +25,9 @@ All existing execution positions, private key handling, request cadence, read-on
 - `context-routes.js`: Existing permitted action and member-related route context.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## 08A–08D candidate
+
+Android browsers with CloseWatcher use the active marked URL to scope native close requests. The listener is retired on page hide, an unrelated URL or panel exit. Browser Back, Escape and same-document traversal share the overlay, permitted history and panel exit order. Never consume an unrelated Torn route.
+
+The shell takes an in-memory snapshot on suspension before clearing the visible workspace. Restore requires the same session, owner, epoch and a still-permitted route. A successful foreground renewal may carry navigation across a token change only after identity, access and war context checks. Protected data is fetched again. The offline regression cases are in tests/repair-08.test.cjs. Physical PDA acceptance remains separate.

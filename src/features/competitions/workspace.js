@@ -209,6 +209,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    if(current.metric==='gym_energy'&&!entryBlocked&&(!standings?.mine?.rank||partial.has(me.id))){
     const diag=fsSurfaceCard(out,'section'),health=verified?.gymSyncHealth,sharing=gymConsentFor(me.id);
     make('strong','Gym score synchronisation',diag);
+    if(sharing&&verified?.gymStandingsPending===true)make('p','Score refresh unconfirmed. Check the last leaderboard update and retry after the sync cooldown.',diag,'sx-warn');
     const descriptions={disabled:'Server gym collection is disabled.',permission_disabled:'Your faction role does not permit gym-log collection.',not_attempted:'No gym-log sync has been recorded.',key_restricted:'Your Torn API key cannot read the required gym logs.',selection_denied:'Torn denied access to gym logs.',rate_limited:'Torn API rate limit reached; retry after cooldown.',timeout:'The last Torn request timed out.',request_failed:'The last gym-log request failed.',captured:'Gym logs captured. Scores still require an eligible baseline and verified scoring evidence.',history_pending:'Recent gym logs captured; older pages are still being checked.',pagination_blocked:'Torn log pagination blocked complete coverage.',partial:'Some logs or history are incomplete.'};
     make('p',!sharing?'Gym-log sharing is off. It is separate from general activity sharing.':descriptions[health?.status]||'Gym sync status not yet available from the server.',diag,'sx-caption');
     if(Number.isFinite(health?.at))make('small','Last sync attempt: '+stamp(health.at)+(health.unparsed?' \u00b7 '+health.unparsed+' unparsed records':''),diag,'sx-caption');
@@ -216,7 +217,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
      if(!fresh()||connecting)return;sync.disabled=true;
      try{
       if(!sharing){await toggleGymConsent();}else{if(fsTornCooldownUntil()>Date.now()){make('p','Torn API cooldown is active.',diag,'sx-warn');return;}if(Date.now()-lastSessionAttempt<120000){make('p','A sync was requested recently. Try again after two minutes.',diag,'sx-caption');return;}await connect(true);}
-      if(identity?.id===me.id&&!panel.hidden&&activeFeature==='competitions')void selectFeature('competitions',true);
+      if(sync.isConnected&&fresh()&&identity?.id===me.id&&activeFeature==='competitions')void selectFeature('competitions',true);
      }finally{if(sync.isConnected)sync.disabled=false;}
     },'sx-primary');
     sync.disabled=sharing&&(verified?.collectionEnabled===false||!verified?.permissions?.includes('stats_sync')||!verified?.permissions?.includes('personal'));

@@ -142,3 +142,9 @@ Owner approved availability to every verified member with the required effective
 ## v0.8.3 — Training command-strip visibility
 
 Show a compact disabled Attack Next / Save Chain and Settings fallback when a verified member has an Attack Assistant grant or discovery hint but no rendered live assistant. The fallback disappears when the live renderer is visible, or authorization/status access is lost or cached state resumes. No permission, preference, provider, targeting, deployment or gameplay execution change. Cold-start Training browser fixtures passed at 320, 390 and 1280 px, along with 1767/1767 regression and 346/346 source-sync checks in build #50469132247. Individual live Torn device confirmation remains outstanding.
+
+## 08A–08D candidate
+
+A saved countdown threshold is displayed as unavailable on the connected path. The local timer cannot grant permission. Edits to the leadership form invalidate its confirmation. The authorised Always path retains its separate freshness, policy, actor, target, claim and manual navigation checks.
+
+The outside-target client now forgets local state without dispatching an early release. Existing leases expire at their server deadline. There is no early-release button or background release request. Account erasure remains independent. Recheck both the readable assembly and compact installer after changes to this directory.
