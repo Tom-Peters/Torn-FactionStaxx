@@ -155,12 +155,26 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright@1.56.1
       - run: npx playwright install --with-deps chromium
-      - run: node development/gym-performance-browser-check.cjs
+      - name: Measure the installed Gym and compare both mobile widths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          REPAIR_BRANCH: ${{ github.head_ref == 'dev/08a-08d' }}
+        run: |
+          set -euo pipefail
+          if [[ "$REPAIR_BRANCH" == true ]]; then
+            git show "$BASE_SHA:FactionStaxx.user.js" > "$RUNNER_TEMP/base.user.js"
+            node --test development/repair-gym-comparison.test.cjs
+            node development/gym-performance-browser-check.cjs "$RUNNER_TEMP/base.user.js"
+          else
+            node development/gym-performance-browser-check.cjs
+          fi
 
   christmas-overlay-review:
     if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'dev/08a-08d' || startsWith(github.head_ref, 'fix/christmas-live-overlay-') || startsWith(github.head_ref, 'feature/christmas-minimap-')) }}
