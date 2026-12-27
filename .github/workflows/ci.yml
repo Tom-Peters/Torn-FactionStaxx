@@ -66,7 +66,7 @@ jobs:
             echo 'No production script or regression changes.'
           fi
   ui-polish-review:
-    if: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'ui/polish-') || startsWith(github.head_ref, 'feature/corestaxx-integration-')) }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'dev/08a-08d' || startsWith(github.head_ref, 'ui/polish-') || startsWith(github.head_ref, 'feature/corestaxx-integration-')) }}
     name: UI polish baseline and browser review
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -121,7 +121,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: FS_COMPACT_PREVIEW="$PWD/FactionStaxx.user.js" node development/ui-polish-browser-check.cjs
   gym-performance-review:
-    if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'fix/gym-performance-') }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'dev/08a-08d' || startsWith(github.head_ref, 'fix/gym-performance-')) }}
     name: Gym local-first mobile performance
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -135,7 +135,7 @@ jobs:
       - run: node development/gym-performance-browser-check.cjs
 
   christmas-overlay-review:
-    if: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'fix/christmas-live-overlay-') || startsWith(github.head_ref, 'feature/christmas-minimap-')) }}
+    if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'dev/08a-08d' || startsWith(github.head_ref, 'fix/christmas-live-overlay-') || startsWith(github.head_ref, 'feature/christmas-minimap-')) }}
     name: Christmas overlay browser review
     runs-on: ubuntu-24.04
     timeout-minutes: 8
