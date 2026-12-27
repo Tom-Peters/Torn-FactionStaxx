@@ -34,7 +34,7 @@ All existing execution positions, private key handling, request cadence, read-on
 - `dom-primitives.js`: Existing basic DOM and button constructors.
 - `native-link-primitive.js`: Same-site native link constructor.
 - `startup-restore.js`: Existing design initialization, cache restore and pagehide flush.
-- `startup-event-hooks.js`: Existing timed UI refresh and visibility hooks.
+- `startup-event-hooks.js`: Clear authenticated settings on suspension. Check expiry on the existing one-second timer and on resume. Preserve an in-progress renewal while removing the expired view.
 - `startup-dom-navigation.js`: Existing status bar observer and navigation lifecycle.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.

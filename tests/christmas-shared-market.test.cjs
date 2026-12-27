@@ -42,3 +42,12 @@ test('an expired session cannot start or reuse a price read',async()=>{
  await c.load();c.expire();await assert.rejects(c.load(),/context changed/);
  assert.equal(shared,1);assert.equal(direct,0);
 });
+
+test('market access changes invalidate completed observations and reject future or stale evidence',async()=>{
+ let reads=0;
+ const c=make(async()=>{reads++;return raw;},async()=>assert.fail('Unexpected direct read'));
+ await c.load();c.change();await c.load();
+ assert.equal(reads,2);
+ assert.equal(c.project({...raw,observedAt:now+1},now),null);
+ assert.equal(c.project({...raw,status:'stale'},now),null);
+});

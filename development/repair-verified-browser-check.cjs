@@ -66,6 +66,10 @@ function fixture(scenario){
     }
    }else if(opts.method==='GET'&&opts.headers.Authorization==='Bearer '+token){
     if(route==='me')data=member;
+    else if(scenario==='expiry'&&route==='discord-personal'){
+     data=u.search==='?view=report'?{linked:true,available:true,optedIn:true,revision:3}:
+      {linked:true,enabled:true,resourceRemindersAvailable:false,revision:1};
+    }
     else if(watch&&route==='admin')data={access:'leadership',effectivePhase:'training',members:[]};
     else if(watch&&route==='faction-watchlist')data={record:list};
     else if(watch&&route==='faction-watchlist-intelligence')data={version:1,faction:list.faction,
@@ -190,6 +194,33 @@ async function checkStandings(browser,installer,errors){
   console.log('Ranked gym member retains the pending warning after access refresh');
  }finally{await page.close();}
 }
+async function checkPrivateExpiry(browser,installer,errors){
+ const page=await prepare(browser,installer,errors,'expiry');
+ try{
+  page.setDefaultTimeout(5000);
+  await page.locator('.fs-settings-button').click();
+  await page.locator('.fs-settings-jump button[aria-label="Notifications & Discord"]').click();
+  await page.getByText('Manage Discord notifications',{exact:true}).click();
+  const privateRow=page.getByText('Unlink Discord',{exact:true});
+  const report=page.getByRole('switch',{name:/Receive my daily report/});
+  await report.waitFor();
+  assert.ok(await report.isChecked());
+  await page.evaluate(()=>visibility(true));
+  assert.equal(await privateRow.count(),0);
+  await page.evaluate(()=>visibility(false));
+  await report.waitFor();
+  assert.ok(await report.isChecked());
+  assert.equal(await privateRow.count(),1);
+  // Advance only this disposable page's wall clock beyond the 20-minute grant.
+  await page.evaluate(()=>{const expired=Date.now()+1210000;Date.now=()=>expired;});
+  await privateRow.waitFor({state:'detached',timeout:3500});
+  assert.equal(await page.getByText('Receive my daily report',{exact:true}).count(),0);
+  const calls=await page.evaluate(()=>mockCalls.filter(([,route])=>route==='discord-personal'));
+  assert.deepEqual(calls,Array.from({length:4},()=>['GET','discord-personal']));
+  assert.deepEqual(errors,[]);
+  console.log('PASS private settings cleared on suspension, restored by read and removed on expiry');
+ }finally{await page.close();}
+}
 async function checkWatchlist(browser,installer,errors){
  const page=await prepare(browser,installer,errors,'watchlist');
  try{
@@ -272,6 +303,7 @@ async function run(){
   await checkUpgrade(browser,builds,errors);
   await checkStandings(browser,builds[1],errors);
   await checkWatchlist(browser,builds[1],errors);
+  await checkPrivateExpiry(browser,builds[1],errors);
   for(const build of builds){
    const page=await prepare(browser,build,errors);
    console.log('Verified setup',pages.length?'candidate':'baseline',await page.evaluate(()=>({

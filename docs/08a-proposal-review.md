@@ -113,3 +113,13 @@ The 21 open historical client proposals were checked against the recorded head p
 - **#353** remains a documentation decision. The patch still touches the README only. The client maintainer needs verified legacy service availability before retaining the operational claim.
 
 No original branch or proposal was removed. Recheck each target and head immediately before any future decision.
+
+## Rechecking historical read behaviour against 715902c
+
+All 21 recorded proposal heads still matched on 27 December. The following checks compare behaviour where the proposed helper names no longer match the installed source.
+
+- **#93** shares identical pending registration reads. The current combat transport also separates credentials, rejects both waiting readers after an account change and retains a provider cooldown across a combat context change. The historical source extraction test cannot run unchanged against the compact installer.
+- **#103** reuses observations within one access context. The current tests also verify a fresh shared read after a completed cache entry loses its grant revision, reject future or stale observations, and distinguish an absent endpoint from explicit denial. The fallback label is now “Torn API”.
+- **#353** still only changes documentation. Both installer forms use a single matching hostname grant. The offline upgrade and recovery checks preserved installation identity, header preference, training goal and consent values. This leaves the old endpoint's availability unverified.
+
+Run `node --test tests/{ffscouter-registration-concurrency,christmas-shared-market,corestaxx-endpoint}.test.cjs` in Bash. Keep the proposals open for the separate review decisions above.

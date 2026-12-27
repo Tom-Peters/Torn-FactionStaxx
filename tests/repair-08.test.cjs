@@ -228,3 +228,17 @@ test('a rank poll that started before sync cannot restore old competition positi
  const later=c.pollStatusBar();resolve({position:{rank:2}});await later;
  assert.equal(c.barCompetition.position.rank,2);
 });
+
+test('08B expiry clears an open private view without cancelling a pending renewal',()=>{
+ const hooks=read('ui/shell/startup-event-hooks.js');
+ for(const mode of ['valid','expired','renewing','unauthorised','setup']){
+  const calls=[];
+  const c={verified:mode==='setup'?null:{id:42},session:mode==='unauthorised'?null:{expires:mode==='valid'?101:100},
+   Date:{now:()=>100},identityBox:{hidden:false},featureHost:{hidden:false},connecting:mode==='renewing'||mode==='unauthorised',
+   showAccountSettings:v=>calls.push(['settings',v]),clearFeatureAccess:()=>calls.push('clear'),
+   invalidateConnection:()=>calls.push('invalidate'),drawIdentity:()=>calls.push('draw')};
+  vm.runInNewContext(hooks.slice(0,hooks.indexOf('setInterval(')),c);
+  c.fsCheckWorkspaceExpiry();
+  assert.deepEqual(calls,mode==='valid'||mode==='setup'?[]:mode==='expired'?[['settings',false],'invalidate','draw']:[['settings',false],'clear'],mode);
+ }
+});
