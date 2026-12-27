@@ -999,6 +999,13 @@ return {createVerifiedIntegrationSession};
 // First native contextual adapter candidate. The host and cached data reader
 // are supplied by FactionStaxx; never locate or modify Torn training controls.
 const ID='training.gym-context';
+// The prediction model returns whole gains. Avoid initialising browser
+// locale data on the first mobile frame just to group decimal digits.
+function formatGain(value){
+ if(!Number.isSafeInteger(value))return value.toLocaleString('en-GB');
+ const digits=String(value);
+ return digits.length<=3?digits:digits.replace(/\B(?=(\d{3})+(?!\d))/g,',');
+}
 function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAllowed}){
  if([resolveHost,readSummary,subscribeSummary,isAllowed].some(fn=>typeof fn!=='function'))throw Error('Invalid gym context dependencies');
  const allowed=()=>{try{return isAllowed()===true;}catch{return false;}};
@@ -1044,7 +1051,7 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
     const model=known&&dots>0&&usable&&Number.isFinite(predicted)&&predicted>=0;
     tile.setAttribute('data-recommended',String(data?.recommendation?.stat===stat));
     setText(label,name+(data?.recommendation?.stat===stat?' \u00b7 Recommended':''));
-    setText(value,!known?'Checking':dots===0?'Not trainable':model?'~+'+predicted.toLocaleString('en-GB'):estimated?'~+'+Math.round(gain).toLocaleString('en-GB'):'Awaiting data');
+    setText(value,!known?'Checking':dots===0?'Not trainable':model?'~+'+formatGain(predicted):estimated?'~+'+formatGain(Math.round(gain)):'Awaiting data');
     setText(sub,!known?'Gym ratings pending':dots===0?'Unavailable in this gym':model?(Number.isFinite(row.predictedRate)?row.predictedRate.toFixed(2)+' / E':'')+(row.learnedFactor!==1&&Number.isFinite(row.learnedFactor)?' (adjusted)':data.perksVerified?'':' (base)'):estimated?rate.toFixed(2)+' / E (historical)':dots+' dots');
 
    }
@@ -1074,12 +1081,13 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
    setText(note,stats.hidden?'':'TrainingStaxx V2 mean estimate; random gains and happiness loss vary. '+(data?.perksVerified?'Recognised personal gym perks included.':'Waiting for verified gym perks; base estimate only.')+(data?.statsRefreshing?' Battle stats refreshing.':'')+' Historical estimates use captured gains.');
   });
   scope.own(()=>root.remove());
-  const header=host.querySelector?.(':scope > #factionstaxx-status-host');
-  if(header?.parentElement===host&&typeof header.after==='function')header.after(root);else if(typeof host.prepend==='function')host.prepend(root);else host.append(root);
   let unsubscribe=null;scope.own(()=>{if(unsubscribe)unsubscribe();});
   unsubscribe=subscribeSummary(paint);
   if(typeof unsubscribe!=='function'){unsubscribe=null;throw Error('Gym summary subscription unavailable');}
+  // Build the complete card while detached, before a host layout can be forced.
   paint();
+  const header=host.querySelector?.(':scope > #factionstaxx-status-host');
+  if(header?.parentElement===host&&typeof header.after==='function')header.after(root);else if(typeof host.prepend==='function')host.prepend(root);else host.append(root);
  }});
 }
 function gymContextMountRule({permitted,available,enabled}){
@@ -6901,6 +6909,9 @@ function fsGymNativeStats(doc){
  const root=doc?.querySelector?.('#gymroot'),values={},conflicts=new Set();
  if(!root?.querySelectorAll)return values;
  for(const node of root.querySelectorAll('h1,h2,h3,h4,strong,b,span,div,[aria-label]')){
+  // Skip unrelated controls without forcing a layout. Only rendered text
+  // can supply the value, including when descendants are hidden.
+  if(!/(?:strength|defen[cs]e|speed|dexterity)/i.test(node.textContent??node.innerText??''))continue;
   if(!node.getClientRects?.().length||node.closest?.('[data-fs-module],#factionstaxx-root,#factionstaxx-status-host'))continue;
   const text=String(node.innerText??node.textContent??'').trim().replace(/\s+/g,' ');
   if(text.length>60)continue;
@@ -6914,10 +6925,11 @@ function fsGymNativeStats(doc){
  for(const stat of conflicts)delete values[stat];
  return values;
 }
-function fsReadLocalGymSummary(now=Date.now()){
+function fsReadLocalGymSummary(now=Date.now(),native=null){
  // No identity, session, private cache, API or shared evidence is consulted.
  if(location.pathname!=='/gym.php'||document.hidden)return null;
- const gym=fsGymNativeReading(document,null,now),energy=gym?.nativeEnergy??fsReadNativeEnergy(document)?.current,
+ const gym=native?native.gym:fsGymNativeReading(document,null,now),
+  energy=gym?.nativeEnergy??(native?native.visible:fsReadNativeEnergy(document))?.current,
   count=fsAvailableGymTrains(energy,gym?.cost),trainEnergy=count===null?null:count*gym.cost,
   happy=fsReadNativeGymHappy(document)?.current??null,values=fsGymNativeStats(document),dots=fsGymDots(gym?.dots);
  const stats=['strength','defense','speed','dexterity'].map(stat=>{
@@ -7202,7 +7214,16 @@ function fsGymPlannerAllowed(){return fsNativeGymToolbarAllowed()||fsGymLocalPla
 function fsReadNativePlannerSummary(){
  return fsNativeGymToolbarAllowed()?fsReadSharedGymSummary():fsGymLocalPlannerAllowed()?fsReadLocalGymSummary():null;
 }
-function fsSyncNativeGymToolbar(){
+// Consume the cold DOM reading at most once. A new root, a completed shell
+// or a change in access always requires a new reading under current authority.
+function fsGymMountReader(initial){
+ return ()=>{
+  const first=initial;initial=null;
+  if(first&&!fsGymShellReady&&fsGymLocalPlannerAllowed()&&document.querySelector('#gymroot')===first.root)return first.summary;
+  return fsReadNativePlannerSummary();
+ };
+}
+function fsSyncNativeGymToolbar(initial=null){
  const eligible=fsGymPlannerAllowed(),owner=fsNativeGymToolbar;
  if(owner&&!eligible){
   fsNativeGymToolbar=null;
@@ -7216,7 +7237,7 @@ function fsSyncNativeGymToolbar(){
   // Same DOM instance during local-to-verified transition. Every paint checks
   // current authority; no session token or protected snapshot is retained here.
   const admitted=()=>fsNativeGymToolbar===entry&&fsGymPlannerAllowed();
-  const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsGymPlannerAllowed,readSummary:fsReadNativePlannerSummary,subscribeSummary:fsSubscribeSharedGymSummary});
+  const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsGymPlannerAllowed,readSummary:initial?fsGymMountReader(initial):fsReadNativePlannerSummary,subscribeSummary:fsSubscribeSharedGymSummary});
   entry.boundary=fsCreateBrowserActivationBoundary({platform,...registration,admitted});fsNativeGymToolbar=entry;
   void entry.boundary.start().catch(()=>{});
  }catch{}
@@ -7293,6 +7314,8 @@ function fsLocalTopBarPaint(now=Date.now()){
  // Read native geometry before inserting styles or modifying the host.
  const gym=location.pathname==='/gym.php'?fsGymNativeReading(document,null,now):null;
  const visible=fsReadNativeEnergy(document),energy=visible?.current??gym?.nativeEnergy??null;
+ const coldRoot=!fsLocalTopBarShellReady&&location.pathname==='/gym.php'&&document.querySelector('#gymroot');
+ const initial=coldRoot&&fsGymLocalPlannerAllowed()?{root:coldRoot,summary:fsReadLocalGymSummary(now,{gym,visible})}:null;
  fsLocalTopBarStyles();
  const host=fsLocalTopBarShellReady?barHost:fsLocalTopBarHost??document.createElement('div');
  fsLocalTopBarHost=host;host.id='factionstaxx-status-host';host.classList.add('staxx-v2');host.dataset.localOnly='true';host.hidden=false;
@@ -7323,13 +7346,16 @@ function fsLocalTopBarPaint(now=Date.now()){
  text(v.trains,count===null?'':'Trains '+count);v.trains.hidden=count===null;
  if(host.parentElement!==anchor)anchor.prepend(host);
  if(fsLocalTopBarShellReady)syncLauncher();
+ else if(initial){
+  fsDsInstall();fsGymInstallLocalStyles(document);
+  fsSyncNativeGymToolbar(initial);
+ }
  return true;
 }
 // First paint ahead of the heavier shell, with the same host adopted later.
-if(fsLocalTopBarAllowed()&&statusBarAnchor()){
- fsGymShellReady=false;fsLocalTopBarPaint();
- fsDsInstall();fsDsInstallWorkspaceStyles(document);fsGymInstallLocalStyles(document);
- if(location.pathname==='/gym.php'&&document.querySelector('#gymroot'))fsSyncNativeGymToolbar();
+// The full workspace stylesheet is installed with the main shell.
+fsGymShellReady=false;
+if(fsLocalTopBarPaint()){
  await new Promise(resolve=>{let done=false;const finish=()=>{if(!done){done=true;resolve();}};setTimeout(finish,125);requestAnimationFrame(()=>requestAnimationFrame(finish));});
 }
 // END MODULAR SHELL GYM FIRST PAINT

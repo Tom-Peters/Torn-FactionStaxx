@@ -129,11 +129,25 @@ jobs:
           base="$(mktemp -d)"
           trap 'git worktree remove --force "$base"' EXIT
           git worktree add --detach "$base" "$BASE_SHA"
-          node --test development/gym-summary-preference.test.cjs development/attack-assistant/outside-core-client.test.cjs
+          node --test development/gym-summary-preference.test.cjs development/attack-assistant/outside-core-client.test.cjs development/training-context-adapter.test.cjs development/training-context-registration.test.cjs development/browser-integration-runtime.test.cjs
           node development/repair-permission-matrix.cjs
           node development/repair-client-compatibility.cjs "$base" "$PWD"
           node development/repair-back-browser-check.cjs
           node development/repair-performance-browser-check.cjs "$base/FactionStaxx.user.js"
+  firefox-review:
+    if: github.event_name == 'pull_request' && github.head_ref == 'dev/08a-08d'
+    name: Firefox desktop navigation and keyboard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps firefox
+      - run: node development/repair-back-browser-check.cjs --firefox
+
   gym-performance-review:
     if: ${{ github.event_name == 'pull_request' && (github.head_ref == 'dev/08a-08d' || startsWith(github.head_ref, 'fix/gym-performance-')) }}
     name: Gym local-first mobile performance

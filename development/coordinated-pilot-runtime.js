@@ -972,6 +972,13 @@ return {createVerifiedIntegrationSession};
 // First native contextual adapter candidate. The host and cached data reader
 // are supplied by FactionStaxx; never locate or modify Torn training controls.
 const ID='training.gym-context';
+// The prediction model returns whole gains. Avoid initialising browser
+// locale data on the first mobile frame just to group decimal digits.
+function formatGain(value){
+ if(!Number.isSafeInteger(value))return value.toLocaleString('en-GB');
+ const digits=String(value);
+ return digits.length<=3?digits:digits.replace(/\B(?=(\d{3})+(?!\d))/g,',');
+}
 function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAllowed}){
  if([resolveHost,readSummary,subscribeSummary,isAllowed].some(fn=>typeof fn!=='function'))throw Error('Invalid gym context dependencies');
  const allowed=()=>{try{return isAllowed()===true;}catch{return false;}};
@@ -1017,7 +1024,7 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
     const model=known&&dots>0&&usable&&Number.isFinite(predicted)&&predicted>=0;
     tile.setAttribute('data-recommended',String(data?.recommendation?.stat===stat));
     setText(label,name+(data?.recommendation?.stat===stat?' \u00b7 Recommended':''));
-    setText(value,!known?'Checking':dots===0?'Not trainable':model?'~+'+predicted.toLocaleString('en-GB'):estimated?'~+'+Math.round(gain).toLocaleString('en-GB'):'Awaiting data');
+    setText(value,!known?'Checking':dots===0?'Not trainable':model?'~+'+formatGain(predicted):estimated?'~+'+formatGain(Math.round(gain)):'Awaiting data');
     setText(sub,!known?'Gym ratings pending':dots===0?'Unavailable in this gym':model?(Number.isFinite(row.predictedRate)?row.predictedRate.toFixed(2)+' / E':'')+(row.learnedFactor!==1&&Number.isFinite(row.learnedFactor)?' (adjusted)':data.perksVerified?'':' (base)'):estimated?rate.toFixed(2)+' / E (historical)':dots+' dots');
 
    }
@@ -1047,12 +1054,13 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
    setText(note,stats.hidden?'':'TrainingStaxx V2 mean estimate; random gains and happiness loss vary. '+(data?.perksVerified?'Recognised personal gym perks included.':'Waiting for verified gym perks; base estimate only.')+(data?.statsRefreshing?' Battle stats refreshing.':'')+' Historical estimates use captured gains.');
   });
   scope.own(()=>root.remove());
-  const header=host.querySelector?.(':scope > #factionstaxx-status-host');
-  if(header?.parentElement===host&&typeof header.after==='function')header.after(root);else if(typeof host.prepend==='function')host.prepend(root);else host.append(root);
   let unsubscribe=null;scope.own(()=>{if(unsubscribe)unsubscribe();});
   unsubscribe=subscribeSummary(paint);
   if(typeof unsubscribe!=='function'){unsubscribe=null;throw Error('Gym summary subscription unavailable');}
+  // Build the complete card while detached, before a host layout can be forced.
   paint();
+  const header=host.querySelector?.(':scope > #factionstaxx-status-host');
+  if(header?.parentElement===host&&typeof header.after==='function')header.after(root);else if(typeof host.prepend==='function')host.prepend(root);else host.append(root);
  }});
 }
 function gymContextMountRule({permitted,available,enabled}){

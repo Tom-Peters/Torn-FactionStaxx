@@ -59,3 +59,7 @@ For the 08A–08D development branch, the UI review job also runs the following 
 - `node development/repair-client-compatibility.cjs /path/to/base "$PWD"` checks that both clients reject malformed or unavailable service replies before a claim.
 - `node development/repair-back-browser-check.cjs` exercises touch, history, Escape and URL restoration in eight Chromium configurations.
 - The timing comparison uses the pull request's exact base installer. It excludes network calls and uses 20 paired samples. A failed candidate p95 limit fails the job.
+
+On a cold Gym page the local status bar and planner share one reading of the visible page. The first planner paint consumes it once. A changed Gym root, a completed shell, a hidden page, or a disabled preference invalidates that handoff. The verified path always rechecks its authority. No API request, persistent cache or identity is added. The card is filled before insertion and the workspace styles load with the shell.
+
+The desktop browser check runs with `node development/repair-back-browser-check.cjs --firefox`. It covers keyboard access, same-document Back, Escape, history state and URL restoration at 768 and 1280 CSS px in both themes. Playwright injects the compact installer with simulated userscript storage. Real Tampermonkey installation and physical Torn PDA testing remain separate checks.

@@ -266,6 +266,9 @@ function fsGymNativeStats(doc){
  const root=doc?.querySelector?.('#gymroot'),values={},conflicts=new Set();
  if(!root?.querySelectorAll)return values;
  for(const node of root.querySelectorAll('h1,h2,h3,h4,strong,b,span,div,[aria-label]')){
+  // Skip unrelated controls without forcing a layout. Only rendered text
+  // can supply the value, including when descendants are hidden.
+  if(!/(?:strength|defen[cs]e|speed|dexterity)/i.test(node.textContent??node.innerText??''))continue;
   if(!node.getClientRects?.().length||node.closest?.('[data-fs-module],#factionstaxx-root,#factionstaxx-status-host'))continue;
   const text=String(node.innerText??node.textContent??'').trim().replace(/\s+/g,' ');
   if(text.length>60)continue;
@@ -279,10 +282,11 @@ function fsGymNativeStats(doc){
  for(const stat of conflicts)delete values[stat];
  return values;
 }
-function fsReadLocalGymSummary(now=Date.now()){
+function fsReadLocalGymSummary(now=Date.now(),native=null){
  // No identity, session, private cache, API or shared evidence is consulted.
  if(location.pathname!=='/gym.php'||document.hidden)return null;
- const gym=fsGymNativeReading(document,null,now),energy=gym?.nativeEnergy??fsReadNativeEnergy(document)?.current,
+ const gym=native?native.gym:fsGymNativeReading(document,null,now),
+  energy=gym?.nativeEnergy??(native?native.visible:fsReadNativeEnergy(document))?.current,
   count=fsAvailableGymTrains(energy,gym?.cost),trainEnergy=count===null?null:count*gym.cost,
   happy=fsReadNativeGymHappy(document)?.current??null,values=fsGymNativeStats(document),dots=fsGymDots(gym?.dots);
  const stats=['strength','defense','speed','dexterity'].map(stat=>{
@@ -567,7 +571,16 @@ function fsGymPlannerAllowed(){return fsNativeGymToolbarAllowed()||fsGymLocalPla
 function fsReadNativePlannerSummary(){
  return fsNativeGymToolbarAllowed()?fsReadSharedGymSummary():fsGymLocalPlannerAllowed()?fsReadLocalGymSummary():null;
 }
-function fsSyncNativeGymToolbar(){
+// Consume the cold DOM reading at most once. A new root, a completed shell
+// or a change in access always requires a new reading under current authority.
+function fsGymMountReader(initial){
+ return ()=>{
+  const first=initial;initial=null;
+  if(first&&!fsGymShellReady&&fsGymLocalPlannerAllowed()&&document.querySelector('#gymroot')===first.root)return first.summary;
+  return fsReadNativePlannerSummary();
+ };
+}
+function fsSyncNativeGymToolbar(initial=null){
  const eligible=fsGymPlannerAllowed(),owner=fsNativeGymToolbar;
  if(owner&&!eligible){
   fsNativeGymToolbar=null;
@@ -581,7 +594,7 @@ function fsSyncNativeGymToolbar(){
   // Same DOM instance during local-to-verified transition. Every paint checks
   // current authority; no session token or protected snapshot is retained here.
   const admitted=()=>fsNativeGymToolbar===entry&&fsGymPlannerAllowed();
-  const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsGymPlannerAllowed,readSummary:fsReadNativePlannerSummary,subscribeSummary:fsSubscribeSharedGymSummary});
+  const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsGymPlannerAllowed,readSummary:initial?fsGymMountReader(initial):fsReadNativePlannerSummary,subscribeSummary:fsSubscribeSharedGymSummary});
   entry.boundary=fsCreateBrowserActivationBoundary({platform,...registration,admitted});fsNativeGymToolbar=entry;
   void entry.boundary.start().catch(()=>{});
  }catch{}
