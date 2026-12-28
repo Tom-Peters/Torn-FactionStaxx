@@ -18,13 +18,18 @@ function compare(rows,key){
 }
 module.exports={compare};
 function fixture(scenario){
- const contest=scenario==='contest'||scenario==='recovery',watch=scenario==='watchlist';
+ const review=scenario==='review-leader'||scenario==='review-member';
+ const contest=review||scenario==='contest'||scenario==='recovery',watch=scenario==='watchlist';
  const id=123,key='abcdefghijklmnop',token='a'.repeat(64);
  const member={id,name:'Fixture Member',groups:['member'],permissions:['personal','status_bar'],
   war:{phase:'training',warId:null},collectionEnabled:false,competitionsEnabled:false};
  if(contest){
   member.permissions.push('leaderboard','stats_sync');
   member.competitionsEnabled=member.collectionEnabled=true;
+ }
+ if(review){
+  localStorage.setItem('factionstaxx-pinned-tools-v1:57819:123',JSON.stringify(['competitions']));
+  if(scenario==='review-leader'){member.groups=['leadership'];member.permissions.push('reports','targets');}
  }
  const list=watch?{version:1,faction:57819,revision:7,limit:10,retentionDays:30,
   entries:[{factionId:123,tags:['war'],note:'before'}]}:null;
@@ -79,6 +84,10 @@ function fixture(scenario){
      const competitionId='c'.repeat(32),mine={id,name:member.name,rank:1,score:125};
      data={competitions:[{id:competitionId,metric:'gym_energy',mode:'standard',status:'active',practice:true,title:'Fixture Gym'}],
       history:[],standings:{competitionId,asOf:Date.now(),mine,rankings:scenario==='recovery'?'unsupported':[mine],unrankedCount:0}};
+     if(review&&route==='competitions'){
+      data.manage=true;
+      data.deliveryIssues=[{competition:competitionId,title:'Fixture notice',eventKey:'manual:123',state:'uncertain',updatedAt:Date.now()}];
+     }
     }
     else{status=503;data={error:'offline fixture'};}
    }else throw Error('Unexpected member request '+route);
@@ -192,6 +201,40 @@ async function checkStandings(browser,installer,errors){
   assert.equal(calls.filter(([,r])=>r==='competitions').length,1);
   assert.deepEqual(errors,[]);
   console.log('Ranked gym member retains the pending warning after access refresh');
+ }finally{await page.close();}
+}
+async function checkDeliveryReview(browser,installer,errors,scenario){
+ const page=await prepare(browser,installer,errors,scenario);
+ try{
+  page.setDefaultTimeout(7000);
+  const prompts=[];
+  page.on('dialog',async dialog=>{prompts.push([dialog.type(),dialog.message()]);await dialog.dismiss();});
+  await page.getByRole('group',{name:'Pinned tools'}).locator('[data-feature="competitions"]').click();
+  const view=page.locator('.fs-comp-workspace');
+  await view.locator('.fs-comp-rank-list').waitFor();
+  const choices=view.getByLabel('More competition views');
+  if(scenario==='review-leader'){
+   await choices.selectOption('delivery');
+   await view.getByText('Discord delivery review',{exact:true}).waitFor();
+   assert.match(await view.innerText(),/Fixture notice/);
+   assert.match(await view.innerText(),/manual:123 \/ uncertain/);
+   for(const name of ['Retry','Skip'])await view.getByRole('button',{name,exact:true}).click();
+   assert.deepEqual(prompts.map(([type])=>type),['confirm','confirm']);
+   assert.match(prompts[0][1],/checked Discord/);
+   assert.match(prompts[1][1],/without sending/);
+   assert.match(await view.innerText(),/manual:123 \/ uncertain/);
+  }else{
+   // A stale management response cannot grant a member management access.
+   assert.equal(await view.locator('option[value="delivery"]').count(),0);
+   assert.doesNotMatch(await view.innerText(),/Fixture notice|manual:123|Discord delivery review/);
+   assert.equal(await view.getByRole('button',{name:/^(Retry|Skip)$/}).count(),0);
+  }
+  await page.evaluate(()=>frame());
+  const calls=await page.evaluate(()=>mockCalls);
+  assert.deepEqual(calls.filter(([m])=>m!=='GET'),[['PUT','session']]);
+  assert.deepEqual(calls.filter(([,r])=>r==='competitions'),[['GET','competitions']]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS compact delivery review',scenario,'declined',prompts.length,'no competition write');
  }finally{await page.close();}
 }
 async function checkRecoveryContract(browser,installer,errors){
@@ -320,6 +363,9 @@ async function run(){
   await require('./compact-installer/stylesheet-browser-check.cjs').checkStyles(browser,builds[1]);
   await checkUpgrade(browser,builds,errors);
   await checkStandings(browser,builds[1],errors);
+  for(const build of builds)for(const scenario of ['review-leader','review-member']){
+   await checkDeliveryReview(browser,build,errors,scenario);
+  }
   await checkWatchlist(browser,builds[1],errors);
   await checkPrivateExpiry(browser,builds[1],errors);
   await checkRecoveryContract(browser,builds[1],errors);
