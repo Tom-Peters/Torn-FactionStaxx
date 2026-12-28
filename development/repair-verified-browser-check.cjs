@@ -19,7 +19,7 @@ function compare(rows,key){
 module.exports={compare};
 function fixture(scenario){
  const review=scenario==='review-leader'||scenario==='review-member';
- const contest=review||scenario==='contest'||scenario==='recovery',watch=scenario==='watchlist';
+ const contest=review||scenario==='back-stack'||scenario==='contest'||scenario==='recovery',watch=scenario==='watchlist';
  const id=123,key='abcdefghijklmnop',token='a'.repeat(64);
  const member={id,name:'Fixture Member',groups:['member'],permissions:['personal','status_bar'],
   war:{phase:'training',warId:null},collectionEnabled:false,competitionsEnabled:false};
@@ -92,7 +92,9 @@ function fixture(scenario){
     else{status=503;data={error:'offline fixture'};}
    }else throw Error('Unexpected member request '+route);
   }else throw Error('Unexpected fixture request '+u.origin);
-  opts.onload({status,responseText:JSON.stringify(data)});
+  const respond=()=>opts.onload({status,responseText:JSON.stringify(data)});
+  if(scenario==='sticky-gym'&&route==='session')window.finishSession=respond;
+  else respond();
  });
  window.visibility=hidden=>{
   Object.defineProperties(document,{hidden:{configurable:true,value:hidden},
@@ -114,12 +116,14 @@ function fixture(scenario){
  window.frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
 }
 async function prepare(browser,installer,errors,scenario=null){
+ const gym=scenario==='sticky-gym',target=gym?'https://www.torn.com/gym.php':url;
  const page=await browser.newPage({viewport:{width:390,height:850},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
   const request=r.request(),u=new URL(request.url());
-  if(request.isNavigationRequest()&&request.url()===url)return r.fulfill({contentType:'text/html',
-   body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><main id="mainContent">Offline</main>'});
+  if(request.isNavigationRequest()&&request.url()===target)return r.fulfill({contentType:'text/html',
+   body:gym?'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><body style="margin:0"><header id="headerroot" style="position:fixed;top:0;height:48px;width:100%;z-index:600;background:#222">Offline header</header><div style="height:128px"></div><main id="mainContent" style="min-height:3600px"><div id="gymroot">Offline Gym</div></main>':
+    '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><main id="mainContent">Offline</main>'});
   if(u.origin==='https://api.torn.com'&&['GET','OPTIONS'].includes(request.method())){
    const data=u.pathname.endsWith('/basic')?{profile:{id:123,name:'Fixture Member'}}:u.pathname.endsWith('/faction')?
     {faction:{id:57819,position:'Member'}}:{energy:{current:100,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
@@ -128,7 +132,11 @@ async function prepare(browser,installer,errors,scenario=null){
   errors.push('Unexpected browser request '+u.origin+u.pathname);return r.abort();
  });
  await page.addInitScript(fixture,scenario);
- await page.goto(url);
+ await page.goto(target);
+ if(scenario==='back-stack')await page.evaluate(()=>{
+  history.replaceState({native:'prior'},'','?fixture=prior#/previous');
+  history.pushState({native:'original'},'','?fixture=one#/original');
+ });
  await page.evaluate(()=>{
   const observer=new MutationObserver(()=>{
    const host=document.querySelector('#factionstaxx-status-host');
@@ -139,8 +147,13 @@ async function prepare(browser,installer,errors,scenario=null){
   observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true});
  });
  await page.addScriptTag({content:'window.started=performance.now();\n'+installer});
+ if(gym){
+  await page.waitForFunction(()=>typeof window.finishSession==='function',{},{timeout:6000});
+  await page.evaluate(()=>{control('[data-fs-local-bar] button');window.finishSession();});
+ }
  await page.waitForFunction(()=>window.mockCalls.some(([m,r])=>m==='PUT'&&r==='session')&&
   Number.isFinite(window.verifiedAt));
+ if(gym)return page;
  await page.evaluate(async()=>{await frame();launcher().click();});
  if(scenario)return page;
  await page.locator('.fs-settings-button').click();
@@ -187,6 +200,102 @@ async function journey(){
  launcher();
  return {resume,settings,settingsHandler,home,homeHandler,http:mockHttpCount()-priorHttp,mocks:mockCalls.slice(startCalls)};
 }
+// These exercise actual compact code in a mocked browser. Android hardware
+// Back, touch and WebView frame times remain separate device checks.
+async function checkBackStack(browser,installer,errors){
+ const page=await prepare(browser,installer,errors,'back-stack');
+ try{
+  page.setDefaultTimeout(6000);
+  const panel=page.locator('#factionstaxx-root'),child=page.locator('.fs-comp-workspace');
+  const marker=page.url(),depth=await page.evaluate(()=>history.length);
+  assert.match(marker,/\?fixture=one&__factionstaxx_ui=[^#]+#\/original$/);
+  await page.locator('.fs-ui-direct-tool[data-feature="competitions"]').tap();
+  await child.waitFor();
+  await page.getByRole('button',{name:'All tools',exact:true}).tap();
+  const tools=page.locator('.fs-ui-overlay');
+  await tools.waitFor();
+  await page.goBack();
+  await tools.waitFor({state:'detached'});
+  await child.waitFor();
+  assert.equal(page.url(),marker);
+  await page.goBack();
+  await page.locator('.fs-ui-home-action').first().waitFor();
+  assert.equal(await panel.getAttribute('data-open'),'true');
+  assert.equal(page.url(),marker);
+  assert.equal(await page.evaluate(()=>history.length),depth);
+  await page.goBack();
+  await page.waitForURL(url+'?fixture=one#/original');
+  assert.equal(await panel.getAttribute('data-open'),'false');
+  assert.deepEqual(await page.evaluate(()=>history.state),{native:'original'});
+  await page.goBack();
+  await page.waitForURL(url+'?fixture=prior#/previous');
+  assert.deepEqual(await page.evaluate(()=>history.state),{native:'prior'});
+  assert.equal(await panel.getAttribute('data-open'),'false');
+  assert.deepEqual(errors,[]);
+  console.log('PASS compact browser Back through Tools, child, Home, native URL and prior page state');
+ }finally{await page.close();}
+}
+
+async function checkStickyGym(browser,installer,errors){
+ const page=await prepare(browser,installer,errors,'sticky-gym');
+ try{
+  page.setDefaultTimeout(6000);
+  const host=page.locator('#factionstaxx-status-host');
+  const sticky=async offset=>page.waitForFunction(expected=>{
+   const bar=document.querySelector('#factionstaxx-status-host');
+   return bar&&getComputedStyle(bar).position==='sticky'&&parseFloat(getComputedStyle(bar).top)===expected;
+  },offset);
+  await sticky(48);
+  const result=await page.evaluate(async()=>{
+   const bar=document.querySelector('#factionstaxx-status-host');
+   const boundary=Math.round(bar.getBoundingClientRect().top+scrollY-48);
+   if(boundary<16)throw Error('Missing approach to sticky boundary');
+   const sample=async y=>{
+    window.scrollTo(0,y);
+    await frame();await frame();
+    const rect=bar.getBoundingClientRect();
+    if(Math.abs(scrollY-y)>1)throw Error('Scroll jump '+y+' to '+scrollY);
+    if(Math.abs(rect.top-Math.max(48,boundary+48-y))>2)throw Error('Unexpected sticky top '+rect.top+' at '+y);
+    if(document.querySelectorAll('#factionstaxx-status-host').length!==1)throw Error('Duplicate bar');
+    if(document.elementFromPoint(25,20)?.id!=='headerroot')throw Error('Native header obstructed');
+    launcher();
+    return rect.height;
+   };
+   const heights=[];
+   for(let d=-12;d<=12;d++)heights.push(await sample(boundary+d));
+   for(let d=12;d>=-12;d--)heights.push(await sample(boundary+d));
+   await sample(boundary+80);
+   const rest=scrollY;
+   for(let n=0;n<12;n++){await frame();if(scrollY!==rest)throw Error('Movement after stopping');}
+   return {samples:heights.length,drift:Math.max(...heights)-Math.min(...heights)};
+  });
+  assert.ok(result.drift<=2,'Bar height drift: '+result.drift);
+  await host.getByRole('button',{name:'Open FactionStaxx',exact:true}).tap();
+  await page.locator('.fs-settings-button').tap();
+  await page.locator('.fs-settings-jump button[aria-label="Account & connection"]').tap();
+  await page.locator('.fs-settings-back').tap();
+  await page.getByRole('button',{name:'Close FactionStaxx',exact:true}).tap();
+  await page.waitForURL('https://www.torn.com/gym.php');
+  await page.setViewportSize({width:850,height:390});
+  await page.evaluate(()=>{
+   const old=document.querySelector('#headerroot'),replacement=old.cloneNode(true);
+   replacement.style.height='56px';
+   old.replaceWith(replacement);
+  });
+  await page.setViewportSize({width:390,height:850});
+  await sticky(56);
+  for(let i=0;i<2;i++){
+   await page.evaluate(async()=>{visibility(true);await frame();visibility(false);await frame();await frame();});
+   await sticky(56);
+   await page.evaluate(()=>{launcher();});
+   assert.equal(await host.count(),1);
+  }
+  assert.deepEqual(await page.evaluate(()=>mockCalls.filter(([method])=>method!=='GET')),[['PUT','session']]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS compact Gym slow scroll, stop, Settings taps, rotation, header replacement and two resumes',result);
+ }finally{await page.close();}
+}
+
 async function checkStandings(browser,installer,errors){
  const page=await prepare(browser,installer,errors,'contest');
  try{
@@ -362,6 +471,8 @@ async function run(){
   const errors=[],pages=[],rows=[[],[]];
   await require('./compact-installer/stylesheet-browser-check.cjs').checkStyles(browser,builds[1]);
   await checkUpgrade(browser,builds,errors);
+  await checkBackStack(browser,builds[1],errors);
+  await checkStickyGym(browser,builds[1],errors);
   await checkStandings(browser,builds[1],errors);
   for(const build of builds)for(const scenario of ['review-leader','review-member']){
    await checkDeliveryReview(browser,build,errors,scenario);
