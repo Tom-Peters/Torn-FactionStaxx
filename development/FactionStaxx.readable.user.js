@@ -10979,7 +10979,7 @@ function fsTornResponseTTL(url){
  if(/^\/v2\/faction\/(?:\d+\/)?attacks$/.test(p))return 10000;
  return 0;
 }
-async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservation=null,beforeDispatch=null,purpose=''){
+async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservation=null,beforeDispatch=null,purpose='',identityTransport=null){
  if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');
  const key=apiKey+'|'+url,ttl=fresh?0:fsTornResponseTTL(url),now=Date.now(),cached=fsTornResponseCache.get(key);
  if(ttl&&cached&&Number.isFinite(cached.at)&&cached.at<=now&&now-cached.at<ttl){if(typeof fsApiMetric==='function')fsApiMetric('Torn','cached');return JSON.parse(cached.body);}
@@ -10995,7 +10995,7 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
   dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
   const attackFFTicket=url==='https://api.torn.com/v2/user/basic'&&typeof fsAttackCaptureFFOwner==='function'?fsAttackCaptureFFOwner(apiKey):null;
   const attackBarsTicket=typeof fsAttackCaptureTornBars==='function'?fsAttackCaptureTornBars(url,apiKey):null;
-  const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster,beforeDispatch,fresh);
+  const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster,beforeDispatch,fresh,identityTransport);
   if(attackFFTicket)fsAttackConfirmFFOwner(attackFFTicket,body,requestedAt);
   if(attackBarsTicket)fsAttackRecordTornBars(attackBarsTicket,body,requestedAt,apiKey);
   // Only successful original dispatches report evidence, never cached or joined reads.
@@ -11010,7 +11010,7 @@ function fsTornStampRoster(url,body,requestedAt){
  const ts=Number(body.timestamp),at=ts>0?(ts<1e12?ts*1000:ts):0;
  return {...body,timestamp:Number.isFinite(at)&&at>0&&at<=requestedAt?at:requestedAt};
 }
-async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeDispatch=null,fresh=false){
+async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeDispatch=null,fresh=false,identityTransport=null){
  const check=()=>{if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');};
  check();
  const headers={Authorization:'ApiKey '+apiKey,Accept:'application/json'};
@@ -11024,11 +11024,14 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
  // A page timeout on either selection stalls the combined resource display.
  const ownResources=typeof PDA_KEY==='string'&&apiKey===PDA_KEY&&/^https:\/\/api\.torn\.com\/v2\/user\/(?:bars|cooldowns)$/.test(url);
  const pdaRead=(priority==='identity'||ownLocation||ownResources)&&typeof hasPdaKey!=='undefined'&&hasPdaKey===true&&(typeof PDA_httpGet==='function'||typeof window!=='undefined'&&typeof window.PDA_httpGet==='function');
- const nativeFirst=pdaRead||liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');
+ // Keep a successful page fallback only for the paired membership check.
+ const pairedPage=priority==='identity'&&identityTransport?.pageBasic===true&&url==='https://api.torn.com/v2/user/faction';
+ const nativeFirst=(pdaRead&&!pairedPage)||liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');
  if(nativeFirst){
   try{check();res=await workerHttp(url,'GET',headers);body=res.data;}
   catch{fsTornGuard();await staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');}
  }
+ const pageFallback=nativeFirst&&!res;
  if(!res)try{
   check();timer=setTimeout(()=>controller.abort(),liveRoster?4000:10000);
   res=await fetch(url,{headers,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
@@ -11040,6 +11043,7 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
  }finally{clearTimeout(timer)}
  const problem=tornApiError(res,body);
  if(problem){fsTornRecordLimit(problem);throw problem;}
+ if(pageFallback&&priority==='identity'&&identityTransport&&url==='https://api.torn.com/v2/user/basic')identityTransport.pageBasic=true;
  return body;
 }
 // END MODULAR CORE TORN REQUEST TRANSPORT
@@ -11072,7 +11076,8 @@ async function recognize(force=false,resumed=null){
  if(!validApiKey(PDA_KEY)){identityName.textContent='API key required';identityNote.textContent='Add your Torn API key in Account settings, or configure it in Torn PDA.';current.textContent='Set up FactionStaxx';note.textContent='Enter your Torn API key to connect.';updateConnectionStatus();if(!panel.hidden)showAccountSettings(true);return;}
  fsCasinoNativeTransition();recognizing=true;verifyButton.disabled=true;identityNote.textContent='Checking your account with Torn\u2026';updateConnectionStatus();
  try{
-  const accountRead=selection=>fsReadTornUrl('https://api.torn.com/v2/user/'+selection,PDA_KEY,false,null,null,'identity');
+  const identityTransport={};
+  const accountRead=selection=>fsReadTornUrl('https://api.torn.com/v2/user/'+selection,PDA_KEY,false,null,null,'identity',identityTransport);
   const basic=await accountRead('basic'),member=await accountRead('faction');
   const result=identityFrom(basic,member);if(!result)throw Error('Torn returned an unrecognised identity response.');
   if((identity&&identity.id!==result.id)||!result.member){invalidateConnection();}

@@ -31,3 +31,9 @@ With an injected PDA key and the native GET bridge, the two exact user resource 
 On the first verified bar with the panel closed, confirmed training or peace and no war ID, optional display snapshots may finish loading afterwards. Pending hydration exposes no legacy snapshot and respects later clears and writes. Renewal and war startup retain the existing wait.
 
 In isolated mobile Chromium on v0.8.48, holding the native display store delayed the verified bar by about 1.2 s after the mocked access response. Separately, stalling page reads delayed energy by about 10.2 s. The regression now requires fresh energy while those dependencies are held, plus a working page fallback after bridge failure. These checks do not measure physical PDA startup, account verification time or Android Back.
+
+### Paired identity fallback
+
+If the PDA bridge fails on basic identity and the page succeeds, start the matching faction check on the page too. This saves a second bridge timeout and a request slot when the bridge remains unavailable. The hint lasts for one recognition attempt only. Neither identity response is cached. Native remains first on the next attempt. Every fallback still reserves its own slot, and provider errors stop the sequence.
+
+The offline mobile regression covers a broken bridge with three slots left, a provider limit on the page and a return to native when the second page read fails. A synthetic timeout is a regression fixture only. The cause and duration of any physical device delay still need verification.

@@ -21,11 +21,20 @@ async function checkIdentity(browser,installer,scenario){
  const errors=[],web=[],page=await offline(browser,errors,web);
  try{
   await page.evaluate(s=>{
-   const calls=window.calls=[],n=s==='full'?30:s==='limited'?0:28;
+   const bridge=['bridge','page-limited','native-return'].includes(s);
+   const calls=window.calls=[],n=s==='full'?30:s==='limited'?0:s==='native-return'?26:bridge?27:28;
+   if(bridge)window.fetch=async (url,opts)=>{
+    const u=new URL(url);calls.push('web '+u.pathname);
+    if(u.origin!=='https://api.torn.com'||opts.credentials!=='omit'||opts.redirect!=='error'||opts.cache!=='no-store')throw Error('Unexpected page access');
+    if(s==='native-return'&&u.pathname.endsWith('/faction'))throw Error('Page unavailable');
+    const data=s==='page-limited'?{error:{code:5,error:'Fixture limit'}}:u.pathname.endsWith('/basic')?{profile:{id:123,name:'Fixture'}}:{faction:{id:57819,position:'Member'}};
+    return new Response(JSON.stringify(data));
+   };
    localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(n).fill(Date.now())));
    window.PDA_httpGet=async url=>{
     const u=new URL(url);calls.push(u.pathname);
     if(u.origin!=='https://api.torn.com'||!['/v2/user/basic','/v2/user/faction'].includes(u.pathname))throw Error('Unexpected read');
+    if(bridge&&(s!=='native-return'||u.pathname.endsWith('/basic')))throw Error('Unavailable bridge');
     const data=s==='limited'?{error:{code:5,error:'Fixture limit'}}:u.pathname.endsWith('/basic')?{profile:{id:123,name:'Fixture'}}:{faction:{id:57819,position:'Member'}};
     return {status:200,responseText:JSON.stringify(data)};
    };
@@ -35,6 +44,16 @@ async function checkIdentity(browser,installer,scenario){
   const result=await page.evaluate(()=>({text:document.querySelector('.fs-local-state').textContent,calls,budget:JSON.parse(localStorage.getItem('staxx-torn-api-budget-v1')).length,cooldown:Number(localStorage.getItem('staxx-torn-api-cooldown-v1'))>Date.now()}));
   assert.deepEqual(errors,[]);
   assert.deepEqual(web,[]);
+  if(['bridge','page-limited','native-return'].includes(scenario)){
+   const expected=['/v2/user/basic','web /v2/user/basic'];
+   if(scenario!=='page-limited')expected.push('web /v2/user/faction');
+   if(scenario==='native-return')expected.push('/v2/user/faction');
+   assert.deepEqual(result.calls,expected);
+   assert.equal(result.budget,scenario==='page-limited'?29:30);
+   assert.equal(result.cooldown,scenario==='page-limited');
+   assert.match(result.text,scenario==='page-limited'?/retry in/i:/Connect account/i);
+   return;
+  }
   const normal=scenario==='normal',limited=scenario==='limited';
   assert.deepEqual(result.calls,normal?['/v2/user/basic','/v2/user/faction']:limited?['/v2/user/basic']:[]);
   assert.equal(result.budget,limited?1:30);
@@ -236,7 +255,7 @@ async function checkColdResources(browser,installer,scenario){
  }finally{await page.close();}
 }
 async function checkPda(browser,installer){
- for(const s of ['normal','full','limited'])await checkIdentity(browser,installer,s);
+ for(const s of ['normal','full','limited','bridge','page-limited','native-return'])await checkIdentity(browser,installer,s);
  for(const s of ['web','storage','fallback','denied'])await checkColdResources(browser,installer,s);
  console.log('PASS simulated PDA verified resources with stalled page transport, pending storage and native fallback');
  for(const s of ['chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable'])await checkCombat(browser,installer,s);

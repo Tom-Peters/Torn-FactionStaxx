@@ -26,7 +26,8 @@ async function recognize(force=false,resumed=null){
  if(!validApiKey(PDA_KEY)){identityName.textContent='API key required';identityNote.textContent='Add your Torn API key in Account settings, or configure it in Torn PDA.';current.textContent='Set up FactionStaxx';note.textContent='Enter your Torn API key to connect.';updateConnectionStatus();if(!panel.hidden)showAccountSettings(true);return;}
  fsCasinoNativeTransition();recognizing=true;verifyButton.disabled=true;identityNote.textContent='Checking your account with Torn\u2026';updateConnectionStatus();
  try{
-  const accountRead=selection=>fsReadTornUrl('https://api.torn.com/v2/user/'+selection,PDA_KEY,false,null,null,'identity');
+  const identityTransport={};
+  const accountRead=selection=>fsReadTornUrl('https://api.torn.com/v2/user/'+selection,PDA_KEY,false,null,null,'identity',identityTransport);
   const basic=await accountRead('basic'),member=await accountRead('faction');
   const result=identityFrom(basic,member);if(!result)throw Error('Torn returned an unrecognised identity response.');
   if((identity&&identity.id!==result.id)||!result.member){invalidateConnection();}
