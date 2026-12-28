@@ -14,15 +14,33 @@ function phaseRecommendation(phase,role,energy,stats,objectives){
  return {title:'Review training objectives',detail:(available===null?'Current energy unavailable.':'Available energy: '+available+' E.')+focus};
 }
 let recommendationAt=0,recommendationCache=null;
+function fsRecommendationScope(d){
+ return d&&identity?.member===true&&d.id===identity.id&&session?.id===d.id&&session?.token&&session.expires>Date.now()&&
+  Array.isArray(d?.permissions)&&!d.war?.warId?JSON.stringify([accessSignature(d),d.war?.phase,Math.floor(Date.now()/86400000)]):'';
+}
+function fsPruneRecommendation(){
+ const saved=recommendationCache;
+ if(!saved||saved.scope===fsRecommendationScope(verified))return;
+ recommendationCache=null;recommendationAt=0;
+ // The same two nodes can now belong to a live order.
+ if(current.textContent===saved.title&&note.textContent===saved.detail){
+  current.textContent='Faction connected';note.textContent='Checking current guidance';
+ }
+}
 async function refreshRecommendation(d,attempt){
- const phase=d.war?.phase||'unknown';
- if(phase==='war'&&d.war?.warId)return;
- const live=()=>attempt===connectionEpoch&&verified?.id===d.id;
- const render=(energy,objectives)=>{if(!live())return;const rec=phaseRecommendation(phase,d.groups||[],energy,d.stats,objectives);current.textContent=rec.title;note.textContent=rec.detail;};
- render(null,null);
- if(!['training','peace','recovery','preparation'].includes(phase))return;
- if(recommendationCache?.id===d.id&&recommendationCache.phase===phase&&Date.now()-recommendationAt<300000){render(recommendationCache.energy,recommendationCache.objectives);return}
- const [bars,objectives]=await Promise.all([readLiveResources(d.id).catch(()=>null),d.permissions.includes('objectives')?v3('objectives?period=today').catch(()=>null):null]);
+ const phase=d.war?.phase||'unknown',scope=fsRecommendationScope(d);
+ const live=()=>scope&&attempt===connectionEpoch&&scope===fsRecommendationScope(verified);
  if(!live())return;
- recommendationAt=Date.now();recommendationCache={id:d.id,phase,energy:bars?.energy,objectives};if(objectives){barObjectives=objectives;barObjectiveAt=barObjectiveObservedAt=Date.now()}render(recommendationCache.energy,objectives);paintStatusBar();
+ fsPruneRecommendation();
+ const personal=d.permissions.includes('personal'),goals=d.permissions.includes('objectives');
+ const render=rec=>{current.textContent=rec.title;note.textContent=rec.detail;};
+ if(recommendationCache?.scope===scope&&Date.now()-recommendationAt<300000){render(recommendationCache);return;}
+ render(phaseRecommendation(phase,d.groups||[],null,null,null));
+ if(!['training','peace','recovery','preparation'].includes(phase)||!personal&&!goals)return;
+ const [bars,objectives]=await Promise.all([personal?readLiveResources(d.id).catch(()=>null):null,goals?v3('objectives?period=today').catch(()=>null):null]);
+ if(!live())return;
+ const rec=phaseRecommendation(phase,d.groups||[],bars?.energy,personal?d.stats:null,objectives);
+ recommendationAt=Date.now();recommendationCache={scope,...rec};
+ if(objectives){barObjectives=objectives;barObjectiveAt=barObjectiveObservedAt=Date.now();}
+ render(rec);paintStatusBar();
 }

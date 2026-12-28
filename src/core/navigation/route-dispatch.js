@@ -34,6 +34,7 @@ async function selectFeature(k,force=false){
  return fsUiGo(r,false,force);
 }
 function renderFeatureAccess(resumeRoute=null){
+ if(typeof fsPruneRecommendation==='function')fsPruneRecommendation();
  fsUiSyncOwner();const prior=resumeRoute||fsUiSnapshot();clearFeatureAccess(true);warViewToggle.hidden=true;
  if(!fsUiValid())return;
  const circle=innerCircleMember(verified);expandCircle.hidden=!circle;featureHost.classList.toggle('fs-circle-workspace',circle);root.classList.toggle('fs-circle-mobile-ready',circle);featureHost.hidden=false;fsUiEnterHistory();

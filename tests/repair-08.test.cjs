@@ -289,3 +289,34 @@ test('08A resource transport scopes native priority to exact PDA reads and reche
   assert.deepEqual(calls,({native:['native'],blocked:['native','guard','reserve'],cooldown:['native','guard'],fallback:['native','guard','reserve','web']})[mode]||['web'],mode);
  }
 });
+
+test('08B recommendation reads and cached advice follow personal and objective grants independently',async()=>{
+ const calls=[],member=permissions=>({id:1,permissions,war:{phase:'training',warId:null},stats:{strength:1,speed:2,dexterity:3,defense:4}});
+ const c={identity:{id:1,member:true},session:{id:1,token:'fixture',expires:Date.now()+60000},connectionEpoch:1,current:{},note:{},
+  accessSignature:d=>JSON.stringify(d?.permissions),paintStatusBar(){},barObjectives:null,barObjectiveAt:0,barObjectiveObservedAt:0,
+  readLiveResources:async()=>{calls.push('energy');return {energy:{current:87}};},
+  v3:async()=>{calls.push('objectives');return {fields:[{key:'gym',met:true}]};}};
+ vm.runInNewContext(read('features/personal/recommendation.js'),c);
+ const run=permissions=>c.refreshRecommendation(c.verified=member(permissions),1);
+ await run(['personal']);
+ assert.match(c.note.textContent,/87 E/);
+ await run([]);
+ assert.doesNotMatch(c.note.textContent,/87 E|Lowest recorded stat/);
+ await run(['objectives']);
+ assert.equal(c.current.textContent,'Training target reached');
+ await run([]);
+ assert.notEqual(c.current.textContent,'Training target reached');
+ assert.deepEqual(calls,['energy','objectives']);
+ await run(['personal']);
+ c.verified=member([]);
+ c.fsPruneRecommendation();
+ assert.doesNotMatch(c.note.textContent,/87 E|Lowest recorded stat/);
+ let finish;
+ c.readLiveResources=()=>new Promise(resolve=>{finish=resolve;});
+ const pending=run(['personal']);
+ c.verified=member([]);
+ c.fsPruneRecommendation();
+ finish({energy:{current:99}});
+ await pending;
+ assert.doesNotMatch(c.note.textContent,/99 E|Lowest recorded stat/);
+});

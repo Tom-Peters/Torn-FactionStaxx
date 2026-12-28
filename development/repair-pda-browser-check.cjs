@@ -145,7 +145,7 @@ async function checkColdResources(browser,installer,scenario){
  try{
   await page.evaluate(s=>{
    const id=123,now=Date.now(),calls=window.calls=[];
-   const member={id,name:'Fixture',permissions:['personal','status_bar'],groups:['member'],collectionEnabled:false,competitionsEnabled:false,
+   const member={id,name:'Fixture',permissions:s==='denied'?[]:['personal','status_bar'],groups:['member'],collectionEnabled:false,competitionsEnabled:false,
     war:{phase:'training',mode:'normal',warId:null,opponentId:null,observed:now}};
    localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
    for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
@@ -180,6 +180,13 @@ async function checkColdResources(browser,installer,scenario){
    };
   },scenario);
   await page.addScriptTag({content:installer.replace('###PDA-APIKEY###','abcdefghijklmnop')});
+  if(scenario==='denied'){
+   await page.waitForFunction(()=>document.querySelector('.sx-action')?.textContent.includes('Current energy unavailable'));
+   const reads=await page.evaluate(()=>window.calls.filter(x=>/ (bars|cooldowns|objectives)$/.test(x)||x.startsWith('unexpected')));
+   assert.deepEqual(reads,[]);
+   assert.deepEqual(errors,[]);
+   return;
+  }
   await page.waitForFunction(()=>document.querySelector('.fs-command-energy:not([hidden]) .fs-top-value')?.textContent==='87/150');
   const calls=await page.evaluate(()=>window.calls);
   assert.deepEqual(errors,[]);
@@ -195,7 +202,7 @@ async function checkColdResources(browser,installer,scenario){
 }
 async function checkPda(browser,installer){
  for(const s of ['normal','full','limited'])await checkIdentity(browser,installer,s);
- for(const s of ['web','storage','fallback'])await checkColdResources(browser,installer,s);
+ for(const s of ['web','storage','fallback','denied'])await checkColdResources(browser,installer,s);
  console.log('PASS simulated PDA verified resources with stalled page transport, pending storage and native fallback');
  for(const s of ['chain','mug','refreshed','mode','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable'])await checkCombat(browser,installer,s);
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');
