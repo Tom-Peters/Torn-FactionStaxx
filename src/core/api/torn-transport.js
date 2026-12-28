@@ -49,7 +49,9 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
  const controller=new AbortController();
  // Prefer an available cross-origin bridge for active-war roster reads,
  // avoiding a page-fetch timeout before the first native request.
- const nativeFirst=liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');
+ // On PDA a failed page fetch can spend the second identity slot before faction verification.
+ const pdaIdentity=priority==='identity'&&typeof hasPdaKey!=='undefined'&&hasPdaKey===true&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function');
+ const nativeFirst=pdaIdentity||liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');
  if(nativeFirst){
   try{check();res=await workerHttp(url,'GET',headers);body=res.data;}
   catch{fsTornGuard();await staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');}

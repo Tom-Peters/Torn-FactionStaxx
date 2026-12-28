@@ -59,7 +59,10 @@ function fsAttackResumeNavigationAccess(){
  const id=identity.id,auth=session.token,epoch=connectionEpoch;
  const current=()=>{const b=fsAttackAccountSnapshot();return !connecting&&!document.hidden&&identity?.id===id&&session?.token===auth&&connectionEpoch===epoch&&b.actorId===id&&b.featureConsent&&b.attackDeveloperOptIn&&b.consentEpoch===c.consentEpoch;};
  // One guarded CoreStaxx admission read for the new document, never a Torn poll.
- if(current())void v3Request('me','GET',auth,null,current).catch(()=>{}).finally(()=>fsAttackQueueSettingsRefresh());
+ if(current())void v3Request('me','GET',auth,null,current).then(me=>{
+  // Restore only a previously opted-in session. Open Settings owns its own read.
+  if(current()&&fsAttackGrantMatches(me?.attackAssistantPilot,id)&&fsAttackTransportOwner()?.approvedPlayer()===id&&!fsAttackAdvertisedSettings())return fsAttackRuntimeOwner()?.load('preferences');
+ }).catch(()=>{}).finally(()=>fsAttackQueueSettingsRefresh());
 }
 function fsAttackSettingsAuthority(){
  try{

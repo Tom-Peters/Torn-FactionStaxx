@@ -117,14 +117,27 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
   const diagnostics=document.createElement('details');diagnostics.className='fs-aa-diagnostics';diagnostics.setAttribute('data-fs-ui','disclosure');
   const summary=document.createElement('summary');summary.textContent='Connection and data status';
   const list=document.createElement('dl');diagnostics.append(summary,list);
-  const diagnosticNodes=attackDiagnosticRows(c,null,null).map(r=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=r.label;dd.textContent=r.value;list.append(dt,dd);return dd;});
+  // A current combat-page observation adds a row and can disappear on the next refresh.
+  const diagnosticNodes=[];
+  function paintDiagnostics(rows){
+   while(diagnosticNodes.length>rows.length){const {dt,dd}=diagnosticNodes.pop();dt.remove();dd.remove();}
+   rows.forEach(({label,value},i)=>{
+    if(!diagnosticNodes[i]){
+     const dt=document.createElement('dt'),dd=document.createElement('dd');
+     list.append(dt,dd);diagnosticNodes.push({dt,dd});
+    }
+    const {dt,dd}=diagnosticNodes[i];
+    if(dt.textContent!==label)dt.textContent=label;
+    if(dd.textContent!==value)dd.textContent=value;
+   });
+  }
   const host=document.createElement('div');root.append(heading,status,load,diagnostics,host);settingsRoot.append(root);
   const p={actorId:c.actorId,epoch:c.epoch,root,session:null,form:null};current=p;
   const valid=()=>{const t=context();return current===p&&t?.actorId===p.actorId&&t.epoch===p.epoch&&t.settingsVisible===true&&t.category==='combat';};
   p.paint=()=>{if(!valid()||!p.session||!p.form)return;const s=p.session.snapshot();status.textContent=automatic&&['IDLE','READY','SAVED','UNCHANGED'].includes(s.status)?(s.status==='READY'?'Your saved preferences':s.status==='IDLE'?'Checking saved preferences…':messages[s.status]):messages[s.status]||messages.FAILED;load.disabled=s.busy||!s.permitted;load.hidden=automatic&&!['FAILED','ACCESS_REQUIRED','UNAVAILABLE'].includes(s.status);p.form.render({...s,permitted:s.permitted&&!!s.record,message:''});
    let d=null,r=null;try{d=readDiagnostics();}catch{}try{r=readSyncStatus();}catch{}
    if(!valid())return;
-   const rows=attackDiagnosticRows(c,d,r);rows.forEach((row,i)=>{if(diagnosticNodes[i].textContent!==row.value)diagnosticNodes[i].textContent=row.value;});
+   paintDiagnostics(attackDiagnosticRows(c,d,r));
   };
   try{
    p.session=createSession({onChange:p.paint});

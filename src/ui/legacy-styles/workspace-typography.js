@@ -70,7 +70,7 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display=compact] .fs-command-strip{gap:3px;margin:0 5px 3px;padding-top:3px;align-items:center}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-strip>.fs-top-cell{min-height:27px!important;gap:3px;padding:2px 4px!important;flex-direction:row!important}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-actions button{min-height:30px!important}
-#factionstaxx-status-host[data-header-display=compact] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(.fs-aa-bar:not([hidden]))){flex-basis:200px}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(>.fs-aa-command-slot)){flex-basis:200px}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-fallback{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-fallback button{white-space:nowrap;font-size:10px!important;padding:2px 4px!important}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-fallback button:last-child{min-width:48px}
@@ -97,7 +97,7 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display=minimal] .sx-bar>button{min-width:30px!important;min-height:30px!important;padding:2px 5px!important}
 #factionstaxx-status-host[data-header-display=minimal] .fs-command-strip{gap:3px;margin:0 5px 3px;padding-top:3px;align-items:center}
 #factionstaxx-status-host[data-header-display=minimal] .fs-command-strip>.fs-top-cell{min-height:27px!important;gap:3px;padding:2px 4px!important;flex-direction:row!important}
-#factionstaxx-status-host[data-header-display=minimal] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(.fs-aa-bar:not([hidden]))){flex-basis:200px}
+#factionstaxx-status-host[data-header-display=minimal] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(>.fs-aa-command-slot)){flex-basis:200px}
 #factionstaxx-status-host[data-header-display=minimal] .fs-command-actions button{min-height:30px!important;font-size:10px!important;padding:2px 4px!important}
 #factionstaxx-status-host[data-header-display=full] .fs-combat-controls{display:flex;flex-wrap:wrap}
 #factionstaxx-status-host[data-header-display=full] .fs-combat-controls>button{flex:1 1 auto;white-space:nowrap!important}
@@ -128,7 +128,7 @@ fsUiTypography.textContent+=`
 
 // Use the compact command arrangement in ordinary Full view when space allows.
 fsUiTypography.textContent+=`
-#factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(.fs-aa-bar:not([hidden]))){flex-basis:200px}
+#factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(>.fs-aa-command-slot)){flex-basis:200px}
 #factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-fallback{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
 #factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-fallback button{min-height:30px!important;white-space:nowrap;font-size:10px!important;padding:2px 4px!important}
 `;

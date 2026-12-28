@@ -19,7 +19,7 @@ function compare(rows,key){
 module.exports={compare};
 function fixture(scenario){
  const review=scenario==='review-leader'||scenario==='review-member';
- const contest=review||scenario==='back-stack'||scenario==='contest'||scenario==='recovery',watch=scenario==='watchlist';
+ const contest=review||scenario==='back-stack'||scenario==='workspace-resume'||scenario==='contest'||scenario==='recovery',watch=scenario==='watchlist';
  const id=123,key='abcdefghijklmnop',token='a'.repeat(64);
  const member={id,name:'Fixture Member',groups:['member'],permissions:['personal','status_bar'],
   war:{phase:'training',warId:null},collectionEnabled:false,competitionsEnabled:false};
@@ -70,7 +70,10 @@ function fixture(scenario){
      list.revision++;list.entries[0].note=body.note;return opts.onerror({status:0});
     }
    }else if(opts.method==='GET'&&opts.headers.Authorization==='Bearer '+token){
-    if(route==='me')data=member;
+    // Keep collection current so the five-minute identity check tests
+    // session reuse independently of the deferred Gym sync timer.
+    if(route==='me'&&scenario==='workspace-resume')data={...member,syncHealth:{at:Date.now()},gymSyncHealth:{at:Date.now()}};
+    else if(route==='me')data=member;
     else if(['expiry','recovery'].includes(scenario)&&route==='discord-personal'){
      data=u.search==='?view=report'?{linked:true,available:true,optedIn:scenario==='recovery'?'unknown':true,revision:3}:
       {linked:true,enabled:true,resourceRemindersAvailable:false,revision:1};
@@ -133,7 +136,7 @@ async function prepare(browser,installer,errors,scenario=null){
  });
  await page.addInitScript(fixture,scenario);
  await page.goto(target);
- if(scenario==='back-stack')await page.evaluate(()=>{
+ if(scenario==='back-stack'||scenario==='workspace-resume')await page.evaluate(()=>{
   history.replaceState({native:'prior'},'','?fixture=prior#/previous');
   history.pushState({native:'original'},'','?fixture=one#/original');
  });
@@ -233,6 +236,63 @@ async function checkBackStack(browser,installer,errors){
   assert.equal(await panel.getAttribute('data-open'),'false');
   assert.deepEqual(errors,[]);
   console.log('PASS compact browser Back through Tools, child, Home, native URL and prior page state');
+ }finally{await page.close();}
+}
+
+// A foreground identity check can keep the same token but advance the
+// connection epoch. The following suspension must still own its route.
+async function checkWorkspaceResume(browser,installer,errors){
+ const page=await prepare(browser,installer,errors,'workspace-resume');
+ try{
+  page.setDefaultTimeout(6000);
+  const marker=page.url(),panel=page.locator('#factionstaxx-root');
+  const child=page.locator('.fs-comp-workspace');
+  const back=page.getByRole('button',{name:'Back within FactionStaxx',exact:true});
+  const count=route=>page.evaluate(route=>mockCalls.filter(([m,r])=>m==='GET'&&r===route).length,route);
+  await page.locator('.fs-ui-direct-tool[data-feature="competitions"]').tap();
+  await child.waitFor();
+  const reads=await count('competitions');
+  await page.evaluate(async()=>{
+   visibility(true);await frame();visibility(true);await frame();
+   if(document.querySelector('.fs-comp-workspace'))throw Error('Protected view survived suspension');
+   visibility(false);await frame();
+  });
+  await child.waitFor();
+  await page.evaluate(async()=>{visibility(false);await frame();await frame();});
+  await child.waitFor();
+  assert.equal(await count('competitions'),reads+1,'Duplicate visibility triggered another read');
+  await page.locator('.fs-settings-button').tap();
+  await page.locator('.fs-settings-jump button[aria-label="Account & connection"]').tap();
+  const account=page.locator('#fs-account-settings[data-fs-settings-category="account"] .fs-settings-back');
+  const me=await count('me');
+  await page.evaluate(async()=>{
+   visibility(true);await frame();
+   const now=Date.now;
+   Date.now=()=>now()+301000;
+   visibility(false);
+  });
+  await page.waitForFunction(n=>mockCalls.filter(([m,r])=>m==='GET'&&r==='me').length>n,me);
+  await page.locator('#fs-account-settings').getByText(/Server verified · member/).waitFor();
+  await account.waitFor();
+  await page.evaluate(async()=>{await frame();await frame();visibility(true);await frame();visibility(false);});
+  await account.waitFor();
+  assert.equal(await panel.getAttribute('data-open'),'true');
+  assert.equal(page.url(),marker);
+  await account.tap();
+  await back.tap();
+  await child.waitFor();
+  await page.getByRole('button',{name:'All tools',exact:true}).tap();
+  await page.locator('.fs-ui-overlay').getByRole('button',{name:'Close',exact:true}).tap();
+  await child.waitFor();
+  await back.tap();
+  await page.locator('.fs-ui-home-action').first().waitFor();
+  assert.equal(page.url(),marker);
+  await back.tap();
+  await page.waitForURL(url+'?fixture=one#/original');
+  assert.deepEqual(await page.evaluate(()=>history.state),{native:'original'});
+  assert.deepEqual(await page.evaluate(()=>mockCalls.filter(([m])=>m!=='GET')),[['PUT','session']]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS duplicate visibility, verified refresh, second resume and in-panel touch Back');
  }finally{await page.close();}
 }
 
@@ -472,7 +532,9 @@ async function run(){
   await require('./compact-installer/stylesheet-browser-check.cjs').checkStyles(browser,builds[1]);
   await checkUpgrade(browser,builds,errors);
   await checkBackStack(browser,builds[1],errors);
+  await checkWorkspaceResume(browser,builds[1],errors);
   await checkStickyGym(browser,builds[1],errors);
+  await require('./repair-pda-browser-check.cjs').checkPda(browser,builds[1]);
   await checkStandings(browser,builds[1],errors);
   for(const build of builds)for(const scenario of ['review-leader','review-member']){
    await checkDeliveryReview(browser,build,errors,scenario);
