@@ -34,4 +34,10 @@ function fsResumeWorkspace(){
  }
  renderFeatureAccess();
 }
-window.addEventListener('blur',fsChristmasSuspendOverlay);document.addEventListener('visibilitychange',()=>{if(document.hidden){fsApiHistory.flush();void fsCacheStorage.flush();fsChristmasHideOverlay();clearPageCache(false);clearProfile();fsSuspendWorkspace();if(verified&&!identityBox.hidden)showAccountSettings(false);clearFeatureAccess();return}fsCheckWorkspaceExpiry();fsResumeWorkspace();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});
+// Repeated hidden notifications must not overwrite the only route snapshot
+// after its DOM was cleared. Likewise, restore and refetch once per return.
+let fsWorkspaceHidden=document.hidden;
+window.addEventListener('blur',fsChristmasSuspendOverlay);document.addEventListener('visibilitychange',()=>{
+ if(fsWorkspaceHidden===document.hidden)return;
+ fsWorkspaceHidden=document.hidden;
+ if(document.hidden){fsApiHistory.flush();void fsCacheStorage.flush();fsChristmasHideOverlay();clearPageCache(false);clearProfile();fsSuspendWorkspace();if(verified&&!identityBox.hidden)showAccountSettings(false);clearFeatureAccess();return}fsCheckWorkspaceExpiry();fsResumeWorkspace();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});

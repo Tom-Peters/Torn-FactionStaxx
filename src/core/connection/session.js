@@ -73,6 +73,12 @@ async function connect(force=false){
   if(!sameAccess||previousToken!==session.token||phaseChanged||refreshGym||(!fsUiRoute&&!activeFeature&&!warViewNodes)){
    if(resume){fsUiSyncOwner();fsUiStack=stack;}
    clearProfile();renderFeatureAccess(prior);syncProfile();
+  }else if(resume){
+   // A successful /me read can reuse the session while advancing the epoch.
+   // Retire old callbacks and keep only the current permitted navigation
+   // without repainting the workspace or starting another feature request.
+   const currentRoute=fsUiRoute;
+   fsUiSyncOwner();fsUiRoute=currentRoute;fsUiStack=stack;
   }
   identityNote.textContent='Server verified \u00b7 '+(Array.isArray(d.groups)?d.groups.join(', '):'Member')+(d.collectionEnabled?' \u00b7 Stat sync enabled':' \u00b7 Stat sync disabled');
   if(d.war?.warId&&d.permissions.includes('war')){war.value=String(d.war.warId);try{sessionStorage.setItem('factionstaxx-war',war.value)}catch{}}

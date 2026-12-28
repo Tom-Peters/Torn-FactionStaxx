@@ -63,7 +63,7 @@ test('08A unrelated Torn navigation remains native and removes watcher',()=>{
 test('08A / D1 resume preserves only an authorised same-session snapshot',()=>{
  const hooks=read('ui/shell/startup-event-hooks.js');
  for(const change of ['none','access','session','epoch','route']){
-  const c={accessSignature:()=>c.role,role:'officer',fsUiOwner:'officer|5',connectionEpoch:5,panel:{hidden:false},
+  const c={document:{hidden:false},accessSignature:()=>c.role,role:'officer',fsUiOwner:'officer|5',connectionEpoch:5,panel:{hidden:false},
    fsUiRoute:{key:'reports'},fsUiStack:[{key:'home'},{key:'revoked'}],session:{token:'fixture',expires:Date.now()+100000},
    identity:{id:5},verified:{id:5},fsUiSnapshot:()=>({key:'reports',scroll:230,filter:'active'}),fsUiValid:()=>true,
    fsUiSyncOwner(){c.fsUiOwner=c.role+'|'+c.connectionEpoch;},fsUiRouteAllowed:r=>r.key!=='revoked'&&change!=='route',
@@ -129,7 +129,7 @@ test('08A timing qualification rejects missing samples, placeholders and a slow 
  rows[1].bar=0;assert.throws(()=>summarise(rows));
 });
 test('08B / 08C confirmed renewal restores only current account and permitted navigation, invalidates reads once',async()=>{
- for(const mode of ['rotate','reuse','revoked','war','switched']){
+ for(const mode of ['rotate','reuse','read','revoked','war','switched']){
   const noop=()=>{},token='a'.repeat(64),member={id:1,groups:['member'],permissions:['personal','leaderboard'],competitionsEnabled:true};
   const views=[],evictions=[],requests=[];
   const c={identity:{id:1,member:true},verified:member,session:{id:1,token},connecting:false,connectionEpoch:3,
@@ -138,19 +138,28 @@ test('08B / 08C confirmed renewal restores only current account and permitted na
    fsUiValid:()=>true,fsUiSnapshot:()=>({...c.fsUiRoute,id:'practice'}),panel:{scrollTop:93},
    fsUiSyncOwner(){c.fsUiStack=[];c.fsUiRoute=null;},
    accessSignature:v=>JSON.stringify([v.id,v.permissions]),warMode:w=>w?.phase,
-   sessionCache:'test',readSession:()=>null,identityNote:{},current:{},note:{},status:{},metrics:{},PDA_KEY:'fixture',
+   sessionCache:'test',readSession:()=>mode==='read'?{id:1,token,expires:Date.now()+900000}:null,fsTornCooldownUntil:()=>0,gymWithdrawalPending:()=>false,identityNote:{},current:{},note:{},status:{},metrics:{},PDA_KEY:'fixture',
    identityKeyProof:null,SESSION_POLICY:1,fsCacheStorage:{init:noop},
    clearPageCache:value=>evictions.push(value),renderFeatureAccess:r=>views.push(r),
    consentFor:()=>true,gymConsentFor:()=>true,
    v3:async(route,method,key,data)=>{
-    requests.push([route,method,data.gymLogConsent]);
+    requests.push([route,method,data?.gymLogConsent]);
+    if(mode==='read')return member;
     if(mode==='switched')c.identity.id=2;
     return {...member,token:mode==='reuse'?token:'b'.repeat(64),expires:Date.now()+800000,
      permissions:mode==='revoked'?[]:member.permissions,war:mode==='war'?{phase:'war'}:null};
    },invalidateConnection:()=>assert.fail('unexpected invalidation')};
   for(const name of 'fsModulePilotTransportTransition drawIdentity fsTornGuard resourceConsentFor stackingEnergyConsentFor stackingDrugConsentFor activityConsentFor writeSession setReliabilityWarning fsRestoreNavSnapshot updateBriefingNotice fsWarDisplayState fsQueueLiveTacticalRefresh fsPollNativeMember clearProfile syncProfile clearOrders refreshRecommendation hideBar refreshDevelopmentAlerts'.split(' '))c[name]=noop;
   vm.runInNewContext(read('core/connection/session.js'),c);
-  await c.connect(true);
+  await c.connect(mode!=='read');
+  if(mode==='read'){
+   assert.deepEqual(requests,[['me',undefined,undefined]]);
+   assert.equal(views.length,0);
+   assert.equal(evictions.length,0);
+   assert.equal(c.fsUiRoute.key,'competitions');
+   assert.deepEqual(c.fsUiStack,[{key:'@home'}]);
+   continue;
+  }
   assert.deepEqual(requests,[['session','PUT',true]]);
   assert.equal(views.length,mode==='switched'?0:1);
   assert.equal(evictions.length,views.length);
