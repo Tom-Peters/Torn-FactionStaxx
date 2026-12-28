@@ -164,3 +164,11 @@ The offline compact browser check covers enabled, opted-out, disabled, revoked, 
 When the initial peace observation had expired, a later confirmed member read with a fresh observation still left Chain on Checking. Use the timestamp from that read only for its current admitted scope, matching account and permissions, and compatible peace evidence. A stale, missing or conflicting observation cannot enable a search. The PDA bridge gets first attempt for the guarded timestamped own-location read, with the same budget, cooldown and freshness checks.
 
 A pending mode save keeps the previous selection visible, names the mode being saved and blocks further taps until the response settles. The offline browser cases exercise a delayed mock save, fresh recheck, contradictory phase, and unavailable or expired evidence. No live search, attack or settings change is part of these checks.
+
+## v0.8.49 draft · Verified member defaults and app return
+
+An eligible member starts with Use Attack Assistant on. Data access still needs explicit consent. The enabled preference defaults to on only when a valid owner record omits it. A saved off wins. A missing or invalid response grants nothing. Rollout requires a compatible service that stores an explicit first off. Do not release the client independently of that check.
+
+Suspension retires the current advice and settings tickets. Returning can restore the two choices from the same tab's verified session, with a fresh admission check before reading preferences. Successful renewal can carry these choices only from a still-valid matching member and permission set. A hint can request confirmation but cannot grant access. No new persistent storage or automatic game action is involved.
+
+The guarded check can replace an initially unknown phase with verified training or peace in the current Attack scope only. Existing freshness limits apply. No new timestamp is generated. Unknown, stale, conflicting and scheduled samples remain blocked. The mobile browser checks use synthetic credentials, intercept all requests and never initiate a target search or attack.

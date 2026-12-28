@@ -420,6 +420,9 @@ function createAttackPreferencePolicy(){
   if(!Number.isSafeInteger(actorId)||actorId<=0||raw?.actorId!==actorId||raw.version!==1||!Number.isSafeInteger(raw.revision)||raw.revision<0||!raw.values||typeof raw.values!=='object'||Array.isArray(raw.values))throw Error('Invalid account record');
   const values=Object.create(null);
   for(const k of fields.keys())if(own(raw.values,k))values[k]=raw.values[k];
+  // A confirmed owner record may omit the preference. Never enable from
+  // a missing response, or replace an explicit false with the default.
+  if(!own(values,'enabled'))values.enabled=true;
   resolve(values);return {actorId,version:1,revision:raw.revision,values};
  }
  function prepare(base,latest,edits,actorId){

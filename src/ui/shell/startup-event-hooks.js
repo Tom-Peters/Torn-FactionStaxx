@@ -55,7 +55,9 @@ function fsSuspendWorkspace(){
  const owner=fsUiOwner;
  if(owner!==accessSignature(verified)+'|'+connectionEpoch&&
     !fsRefreshOwnsView(fsWorkspaceRefresh,{owner,session}))return;
- fsSuspendedView={owner,session,route:fsUiSnapshot(),stack:fsUiStack.slice()};
+ // Remember only the open surface. Rebuild its contents with current permissions.
+ const actions=fsUiOverlay?.getAttribute('aria-label')==='Action Centre';
+ fsSuspendedView={owner,session,route:fsUiSnapshot(),stack:fsUiStack.slice(),actions,context:fsUiWarContext()};
 }
 function fsResumeWorkspace(){
  if(fsRefreshOwnsView(fsWorkspaceRefresh,fsSuspendedView))return;
@@ -66,6 +68,8 @@ function fsResumeWorkspace(){
   if(fsUiOwner===prior.owner&&fsUiRouteAllowed(prior.route)){
    fsUiStack=prior.stack.filter(fsUiRouteAllowed);
    renderFeatureAccess(prior.route);
+   if(prior.actions&&prior.context===fsUiWarContext()&&fsUiRoute?.key===prior.route.key&&
+      !fsUiOverlay&&!document.hidden&&fsUiValid()&&fsUiOwner===prior.owner)fsUiActions();
    return;
   }
  }
@@ -77,4 +81,6 @@ let fsWorkspaceHidden=document.hidden;
 window.addEventListener('blur',fsChristmasSuspendOverlay);document.addEventListener('visibilitychange',()=>{
  if(fsWorkspaceHidden===document.hidden)return;
  fsWorkspaceHidden=document.hidden;
- if(document.hidden){fsApiHistory.flush();void fsCacheStorage.flush();fsChristmasHideOverlay();clearPageCache(false);clearProfile();fsSuspendWorkspace();if(verified&&!identityBox.hidden)showAccountSettings(false);clearFeatureAccess();return}fsCheckWorkspaceExpiry();fsResumeWorkspace();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});
+ if(document.hidden){fsAttackSuspendNavigationAccess();fsApiHistory.flush();void fsCacheStorage.flush();fsChristmasHideOverlay();clearPageCache(false);clearProfile();fsSuspendWorkspace();if(verified&&!identityBox.hidden)showAccountSettings(false);clearFeatureAccess();return}fsCheckWorkspaceExpiry();fsResumeWorkspace();
+ if(!connecting&&Date.now()-identityCheckedAt<300000)fsAttackResumeNavigationAccess();
+ paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});

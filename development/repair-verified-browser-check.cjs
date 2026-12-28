@@ -249,6 +249,19 @@ async function checkWorkspaceResume(browser,installer,errors){
   const child=page.locator('.fs-comp-workspace');
   const back=page.getByRole('button',{name:'Back within FactionStaxx',exact:true});
   const count=route=>page.evaluate(route=>mockCalls.filter(([m,r])=>m==='GET'&&r===route).length,route);
+  const actions=page.getByRole('region',{name:'Action Centre',exact:true});
+  await page.getByRole('button',{name:'Open Action Centre',exact:true}).tap();
+  await actions.waitFor();
+  for(let i=0;i<2;i++){
+   await page.evaluate(async()=>{visibility(true);await frame();visibility(true);});
+   assert.equal(await page.locator('.fs-ui-overlay').count(),0);
+   await page.evaluate(async()=>{visibility(false);await frame();visibility(false);});
+   await actions.waitFor();
+   assert.equal(await actions.count(),1);
+   assert.equal(page.url(),marker);
+  }
+  await page.keyboard.press('Escape');
+  await actions.waitFor({state:'detached'});
   await page.locator('.fs-ui-direct-tool[data-feature="competitions"]').tap();
   await child.waitFor();
   const reads=await count('competitions');

@@ -62,17 +62,19 @@ test('08A unrelated Torn navigation remains native and removes watcher',()=>{
 });
 test('08A / D1 resume preserves only an authorised same-session snapshot',()=>{
  const hooks=read('ui/shell/startup-event-hooks.js');
- for(const change of ['none','access','session','epoch','route']){
+ for(const change of ['none','access','session','epoch','route','war']){
   const c={document:{hidden:false},accessSignature:()=>c.role,role:'officer',fsUiOwner:'officer|5',connectionEpoch:5,panel:{hidden:false},
+   fsUiOverlay:{getAttribute:()=>'Action Centre'},fsUiWarContext:()=>c.war,war:'normal',actions:0,fsUiActions:()=>c.actions++,
    fsUiRoute:{key:'reports'},fsUiStack:[{key:'home'},{key:'revoked'}],session:{token:'fixture',expires:Date.now()+100000},
    identity:{id:5},verified:{id:5},fsUiSnapshot:()=>({key:'reports',scroll:230,filter:'active'}),fsUiValid:()=>true,
    fsUiSyncOwner(){c.fsUiOwner=c.role+'|'+c.connectionEpoch;},fsUiRouteAllowed:r=>r.key!=='revoked'&&change!=='route',
-   renderFeatureAccess:r=>{c.result=r;}};
+   renderFeatureAccess:r=>{c.result=r;c.fsUiRoute=r;}};
   vm.runInNewContext(hooks.slice(hooks.indexOf('let fsSuspendedView'),hooks.indexOf("window.addEventListener('blur'")),c);
-  c.fsSuspendWorkspace();c.fsUiStack=[];c.fsUiRoute=null;
+  c.fsSuspendWorkspace();c.fsUiStack=[];c.fsUiRoute=null;c.fsUiOverlay=null;if(change==='war')c.war='changed';
   if(change==='access')c.role='member';if(change==='session')c.session={...c.session};if(change==='epoch')c.connectionEpoch++;
   c.fsResumeWorkspace();
-  if(change==='none'){assert.equal(c.result.scroll,230);assert.equal(c.result.filter,'active');assert.equal(c.fsUiStack.length,1);}
+  assert.equal(c.actions,change==='none'?1:0);
+  if(change==='none'||change==='war'){assert.equal(c.result.scroll,230);assert.equal(c.result.filter,'active');assert.equal(c.fsUiStack.length,1);}
   else assert.equal(c.result,undefined);
  }
 });
@@ -319,4 +321,29 @@ test('08B recommendation reads and cached advice follow personal and objective g
  finish({energy:{current:99}});
  await pending;
  assert.doesNotMatch(c.note.textContent,/99 E|Lowest recorded stat/);
+});
+
+test('08B the use switch starts on without granting data consent, and an explicit off survives suspension',()=>{
+ const {createAttackAccountConsent}=require('../development/attack-assistant/account-consent.cjs');
+ const s={identity:{id:123,member:true},session:{id:123,token:'a'.repeat(64),expires:Date.now()+600000},
+  verified:{id:123,permissions:['personal','status_bar','war']},connectionConsent:true,connectionEpoch:2};
+ let saved=null;
+ const c=createAttackAccountConsent({readAuthority:()=>s,defaultUseOnConsent:true,readSaved:()=>saved,saveChoices:(_s,_scope,choice)=>{saved=choice;}});
+ assert.equal(c.snapshot().attackDeveloperOptIn,true);
+ assert.equal(c.snapshot().featureConsent,false);
+ assert.equal(saved,null);
+ assert.ok(c.setChoice(c.openSettings(),'attackDeveloperOptIn',false));
+ const stale=c.openSettings();c.transition();
+ assert.equal(c.setChoice(stale,'attackDeveloperOptIn',true),false);
+ assert.ok(c.setChoice(c.openSettings(),'featureConsent',true));
+ assert.equal(c.snapshot().attackDeveloperOptIn,false);
+});
+test('08B verified member defaults are distinct from a missing record or an explicit off',()=>{
+ const p=require('../development/attack-assistant/preferences.cjs').createAttackPreferencePolicy();
+ const first={actorId:1,version:1,revision:0,values:{}};
+ assert.equal(p.record(first,1).values.enabled,true);
+ assert.equal(Object.hasOwn(first.values,'enabled'),false);
+ assert.equal(p.prepare(first,first,{enabled:false},1).write.patch.enabled,false);
+ assert.equal(p.record({...first,revision:1,values:{enabled:false}},1).values.enabled,false);
+ for(const invalid of [null,{...first,actorId:2},{...first,values:{enabled:1}}])assert.throws(()=>p.record(invalid,1));
 });

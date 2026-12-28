@@ -2377,6 +2377,9 @@ function createAttackPreferencePolicy(){
   if(!Number.isSafeInteger(actorId)||actorId<=0||raw?.actorId!==actorId||raw.version!==1||!Number.isSafeInteger(raw.revision)||raw.revision<0||!raw.values||typeof raw.values!=='object'||Array.isArray(raw.values))throw Error('Invalid account record');
   const values=Object.create(null);
   for(const k of fields.keys())if(own(raw.values,k))values[k]=raw.values[k];
+  // A confirmed owner record may omit the preference. Never enable from
+  // a missing response, or replace an explicit false with the default.
+  if(!own(values,'enabled'))values.enabled=true;
   resolve(values);return {actorId,version:1,revision:raw.revision,values};
  }
  function prepare(base,latest,edits,actorId){
@@ -7514,7 +7517,7 @@ function fsAttackPhaseForScope(v){
  const owner=fsAttackTransportOwner(),scope=owner?.acquireScope();
  const sample=scope&&fsAttackPhaseSamples.get(scope);
  if(!sample||sample.verified!==v||!scope.isCurrent())return v;
- return {...v,war:{...v.war,observed:sample.observed}};
+ return {...v,war:{...v.war,...(sample.phase?{mode:'normal',phase:sample.phase}:{}),observed:sample.observed}};
 }
 const fsAttackNativeLimits=Object.freeze({authorizationMs:60000,energyMs:10000,locationMs:15000,chainMs:15000,ffMs:86400000,ffSourceMs:2419200000,fightMs:5000,historyMs:300000,orderMs:90000,statusMs:15000,relationshipMs:15000,reservationMs:60000,discoveryMs:90000,maxDemand:20,maxStatusDemand:3,upcomingMs:60000});
 // Translate the verified non-war phase for Attack only. Preserve observation time and reject ambiguous schedules.
@@ -7735,7 +7738,7 @@ function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=
    if(owner&&!same(owner,current))clear();
    if(closed)return null;
    owner=current;
-  if(restorePending){restorePending=false;try{const saved=readSaved(s,current);usageChosen=!!saved;featureConsent=saved?.featureConsent===true;attackDeveloperOptIn=saved?.attackDeveloperOptIn===true;}catch{}}
+  if(restorePending){restorePending=false;try{const saved=readSaved(s,current);usageChosen=!!saved;featureConsent=saved?.featureConsent===true;attackDeveloperOptIn=saved?saved.attackDeveloperOptIn===true:defaultUseOnConsent===true;}catch{}}
   return {s,current};
   }catch{clear();return null;}
  }
@@ -7763,7 +7766,9 @@ function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=
   // Only this boundary supplies feature consent, opt-in and their epoch.
   return {...c.s,featureConsent,attackDeveloperOptIn,consentEpoch};
  }
- function transition(){clear();}
+ // Discard authority and tickets immediately. A new observation may reload
+ // choices only from the caller's independently checked session envelope.
+ function transition(){clear();restorePending=true;}
  function close(){closed=true;clear();}
  return Object.freeze({snapshot,openSettings,closeSettings,setChoice,readState,transition,close});
 }
@@ -9853,14 +9858,24 @@ function fsAttackGrantMatches(g,id){
 function fsAttackClearSavedChoices(){
  const saved=readSession(sessionCache);if(saved?.attackChoices){delete saved.attackChoices;writeSession(sessionCache,saved);}
 }
+function fsAttackRenewChoices(old,next,d){
+ const saved=readSession(sessionCache),choice=saved?.attackChoices;
+ if(!choice||!old||old.id!==next.id||saved.id!==old.id||saved.token!==old.token||saved.expires!==old.expires||
+    !(old.expires>Date.now())||!(next.expires>Date.now())||!Array.isArray(d.permissions)||
+    choice.permissions!==JSON.stringify([...new Set(d.permissions)].sort())||
+    (!fsAttackGrantMatches(d.attackAssistantPilot,next.id)&&!fsAttackPendingGrant(d)))return;
+ next.attackChoices={permissions:choice.permissions,featureConsent:choice.featureConsent===true,attackDeveloperOptIn:choice.attackDeveloperOptIn===true};
+}
+function fsAttackPendingGrant(v){return v?.attackAssistantPilot===undefined&&v?.attackAssistantPilotHint===1;}
 function fsAttackReconcileSavedChoices(){
+ fsAttackResumeChecked=false;
  const saved=readSession(sessionCache),choice=saved?.attackChoices;if(!choice)return;
  const p=verified?.permissions,signature=Array.isArray(p)?JSON.stringify([...new Set(p)].sort()):'';
- if(saved.id!==identity?.id||saved.token!==session?.token||saved.expires!==session?.expires||choice.permissions!==signature||!fsAttackGrantMatches(verified?.attackAssistantPilot,identity?.id))fsAttackClearSavedChoices();
+ if(saved.id!==identity?.id||saved.token!==session?.token||saved.expires!==session?.expires||choice.permissions!==signature||(!fsAttackPendingGrant(verified)&&!fsAttackGrantMatches(verified?.attackAssistantPilot,identity?.id)))fsAttackClearSavedChoices();
 }
 function fsAttackReadSavedChoices(s,scope){
  const saved=readSession(sessionCache),c=saved?.attackChoices;
- if(!c)return null;
+ if(!c||fsAttackPendingGrant(s.verified))return null;
  const matched=saved.id===scope.id&&saved.token===scope.token&&saved.expires===scope.expires&&c.permissions===scope.permissions&&fsAttackGrantMatches(s.verified?.attackAssistantPilot,scope.id);
  if(!matched){fsAttackClearSavedChoices();return null;}
  return {featureConsent:c.featureConsent===true,attackDeveloperOptIn:c.attackDeveloperOptIn===true};
@@ -9879,27 +9894,54 @@ function fsAttackConfirmPhase(me,id){
  const scope=owner.acquireScope();
  if(!scope?.isCurrent())return false;
  const prior=fsAttackVerifiedPhase(verified)?.war,next=fsAttackVerifiedPhase(me)?.war;
- if(prior?.mode==='peace'){
+ // A missing initial observation can recover from a fresh verified read.
+ // A known match or schedule cannot be converted to peace by this path.
+ const unknown=prior?.mode==='unknown'&&prior.phase==='unknown'&&prior.warId===null&&
+  prior.opponentId===null&&prior.startAt==null&&prior.stackAt==null&&prior.observed==null;
+ if(prior?.mode==='peace'||unknown){
   const observed=next?.observed;
   const valid=accessSignature(me)===accessSignature(verified)&&next?.mode==='peace'&&
    next.warId===null&&next.opponentId===null&&next.startAt==null&&next.stackAt==null&&
    Number.isSafeInteger(observed)&&observed>0&&observed<=Date.now();
-  fsAttackPhaseSamples.set(scope,{verified,observed:valid?observed:null});
+  fsAttackPhaseSamples.set(scope,{verified,observed:valid?observed:null,phase:valid&&unknown?next.phase:null});
  }
  return true;
 }
-var fsAttackResumeChecked=false;
-function fsAttackResumeNavigationAccess(){
+var fsAttackResumeChecked=false,fsAttackResumeGeneration=0;
+function fsAttackSuspendNavigationAccess(){
+ fsAttackResumeChecked=false;fsAttackResumeGeneration++;
+}
+async function fsAttackResumeNavigationAccess(){
  if(fsAttackResumeChecked||document.hidden||!statusBarAllowed()||connecting)return;
  fsAttackResumeChecked=true;
  const saved=readSession(sessionCache);
  if(!saved?.attackChoices)return;
+ const before=verified,token=session?.token,attempt=connectionEpoch,generation=++fsAttackResumeGeneration;
+ const live=()=>generation===fsAttackResumeGeneration&&!connecting&&!document.hidden&&verified===before&&identity?.id===saved.id&&session?.token===token&&
+  saved.token===token&&session.expires===saved.expires&&session.expires>Date.now()&&connectionEpoch===attempt&&consentFor(saved.id);
+ if(!live())return;
+ if(fsAttackPendingGrant(before)){
+  if(saved.attackChoices.featureConsent!==true||saved.attackChoices.attackDeveloperOptIn!==true)return;
+  // A renewal hint authorises discovery only, never advice.
+  try{
+   const me=await v3Request('me','GET',token,null,live);
+   if(!live())return;
+   if(me?.id!==saved.id||accessSignature(me)!==accessSignature(before)||!fsAttackGrantMatches(me.attackAssistantPilot,saved.id)){
+    fsAttackClearSavedChoices();return;
+   }
+   verified={...before,attackAssistantPilot:me.attackAssistantPilot};
+   fsAttackAccountOwner?.transition();
+  }catch{return;}
+ }
  if(!fsAttackGrantMatches(verified?.attackAssistantPilot,identity.id)){fsAttackClearSavedChoices();return;}
+ if(fsAttackAdvertisedSettings()){fsAttackQueueSettingsRefresh();return;}
  const c=fsAttackEnsureAccountOwner()?.snapshot();
  if(!c?.featureConsent||!c.attackDeveloperOptIn)return;
  const id=identity.id,auth=session.token,epoch=connectionEpoch;
- const current=()=>{const b=fsAttackAccountSnapshot();return !connecting&&!document.hidden&&identity?.id===id&&session?.token===auth&&connectionEpoch===epoch&&b.actorId===id&&b.featureConsent&&b.attackDeveloperOptIn&&b.consentEpoch===c.consentEpoch;};
- // One guarded CoreStaxx admission read for the new document, never a Torn poll.
+ const current=()=>{const b=fsAttackAccountSnapshot();return generation===fsAttackResumeGeneration&&!connecting&&!document.hidden&&identity?.id===id&&session?.token===auth&&connectionEpoch===epoch&&b.actorId===id&&b.featureConsent&&b.attackDeveloperOptIn&&b.consentEpoch===c.consentEpoch;};
+ // Never reuse the previous admission, including after a rapid app switch.
+ const owner=fsAttackTransportOwner();
+ if(owner&&await owner.whenSettled()!==true)return;
  if(current())void v3Request('me','GET',auth,null,current).then(me=>{
   // Restore only a previously opted-in session. Open Settings owns its own read.
   if(current()&&fsAttackConfirmPhase(me,id)&&!fsAttackAdvertisedSettings())return fsAttackRuntimeOwner()?.load('preferences');
@@ -11221,7 +11263,9 @@ async function connect(force=false){
     else if((overdue||liveResourceDue||gymDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
    }
   }
-  if(!d){fsTornGuard();lastSessionAttempt=Date.now();syncedGym=gymConsentFor(memberId);d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
+  if(!d){fsTornGuard();lastSessionAttempt=Date.now();syncedGym=gymConsentFor(memberId);d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();const renewed={id:d.id,token:d.token,expires:d.expires};
+   if(session===old&&typeof fsAttackRenewChoices==='function')fsAttackRenewChoices(old,renewed,d);
+   session=renewed;writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
   if(!live())return;
   if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
   const previous=verified,previousToken=oldSessionToken;const phaseChanged=warMode(previous?.war)!==warMode(d.war)||previous?.war?.warId!==d.war?.warId;
@@ -32063,7 +32107,9 @@ function fsSuspendWorkspace(){
  const owner=fsUiOwner;
  if(owner!==accessSignature(verified)+'|'+connectionEpoch&&
     !fsRefreshOwnsView(fsWorkspaceRefresh,{owner,session}))return;
- fsSuspendedView={owner,session,route:fsUiSnapshot(),stack:fsUiStack.slice()};
+ // Remember only the open surface. Rebuild its contents with current permissions.
+ const actions=fsUiOverlay?.getAttribute('aria-label')==='Action Centre';
+ fsSuspendedView={owner,session,route:fsUiSnapshot(),stack:fsUiStack.slice(),actions,context:fsUiWarContext()};
 }
 function fsResumeWorkspace(){
  if(fsRefreshOwnsView(fsWorkspaceRefresh,fsSuspendedView))return;
@@ -32074,6 +32120,8 @@ function fsResumeWorkspace(){
   if(fsUiOwner===prior.owner&&fsUiRouteAllowed(prior.route)){
    fsUiStack=prior.stack.filter(fsUiRouteAllowed);
    renderFeatureAccess(prior.route);
+   if(prior.actions&&prior.context===fsUiWarContext()&&fsUiRoute?.key===prior.route.key&&
+      !fsUiOverlay&&!document.hidden&&fsUiValid()&&fsUiOwner===prior.owner)fsUiActions();
    return;
   }
  }
@@ -32085,7 +32133,9 @@ let fsWorkspaceHidden=document.hidden;
 window.addEventListener('blur',fsChristmasSuspendOverlay);document.addEventListener('visibilitychange',()=>{
  if(fsWorkspaceHidden===document.hidden)return;
  fsWorkspaceHidden=document.hidden;
- if(document.hidden){fsApiHistory.flush();void fsCacheStorage.flush();fsChristmasHideOverlay();clearPageCache(false);clearProfile();fsSuspendWorkspace();if(verified&&!identityBox.hidden)showAccountSettings(false);clearFeatureAccess();return}fsCheckWorkspaceExpiry();fsResumeWorkspace();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});
+ if(document.hidden){fsAttackSuspendNavigationAccess();fsApiHistory.flush();void fsCacheStorage.flush();fsChristmasHideOverlay();clearPageCache(false);clearProfile();fsSuspendWorkspace();if(verified&&!identityBox.hidden)showAccountSettings(false);clearFeatureAccess();return}fsCheckWorkspaceExpiry();fsResumeWorkspace();
+ if(!connecting&&Date.now()-identityCheckedAt<300000)fsAttackResumeNavigationAccess();
+ paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});
 // END MODULAR SHELL STARTUP EVENT HOOKS
 // BEGIN MODULAR SHELL STARTUP DOM NAVIGATION
 let barMountQueued=false;
