@@ -20,7 +20,7 @@ function syncProfile(){
   try{
    const me=await v3('me','GET',auth);if(!fresh())return;
    if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Unverified profile session');
-   const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed)fsModulePilotTransportTransition();verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
+   const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed)fsModulePilotTransportTransition();verified=fsAccessAfterRead(verified,me);updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
    if(changed){clearProfile();renderFeatureAccess();syncProfile();return}
    const data=await v3('profile?player='+player+'&days='+profileDays,'GET',auth);if(!fresh())return;
    if(data?.id!==player||!Array.isArray(data.sections))throw Error('Invalid profile evidence');

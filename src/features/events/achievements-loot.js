@@ -82,13 +82,19 @@ let fsChristmasPriceCache=null,fsChristmasPricePending=null;
 async function fsChristmasLoadPrices(){
  const auth=session?.token,scope=fsDashboardReadScope(auth),revision=featureCacheRevision;
  const current=()=>revision===featureCacheRevision&&auth===session?.token&&scope===fsDashboardReadScope(auth);
+ if(!auth||!scope)throw Error('Market price context changed');
  const now=Date.now(),old=fsChristmasPriceCache;
  if(old&&old.scope===scope&&old.auth===auth&&old.revision===revision&&now>=old.checkedAt&&now-old.checkedAt<60000&&now>=old.value.at&&now-old.value.at<86400000)return old.value;
  if(fsChristmasPricePending&&fsChristmasPricePending.scope===scope&&fsChristmasPricePending.auth===auth&&fsChristmasPricePending.revision===revision)return fsChristmasPricePending.task;
  const pending={scope,auth,revision,task:null};
  pending.task=(async()=>{
   let value=null;
-  if(auth&&scope)try{value=fsChristmasSharedPrices(await v3('item-prices','GET',auth),Date.now());}catch{/* Older Worker or temporarily unavailable. */}
+  try{value=fsChristmasSharedPrices(await v3('item-prices','GET',auth),Date.now());}
+  catch(error){
+   // Denied or expired authority must never trigger a second provider read.
+   if(error?.status===401||error?.status===403)throw error;
+   // Older Workers or unavailable prices retain the existing manual fallback.
+  }
   if(!current())throw Error('Market price context changed');
   if(!value){
    const raw=await fsReadTornUrl('https://api.torn.com/torn/?selections=items'),items=fsChristmasMarketCatalog(raw);

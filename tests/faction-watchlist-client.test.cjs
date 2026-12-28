@@ -66,3 +66,106 @@ test('official-only opponent remains read-only and unknown values are not zero',
  const f=fixture({handle:route=>route==='faction-watchlist'?{record}:{version:1,faction:record.faction,revision:0,entries:[{factionId:77,sources:['ranked-war-current'],collection:'shared-war-collector',roster:null}],asOf:Date.now()}});
  f.click('Load / refresh watchlist');await tick();assert.match(f.texts(),/Faction #77.*Current ranked war/);assert.match(f.texts(),/Roster evidence unknown/);assert.doesNotMatch(f.texts(),/Remove manual entry/);
 });
+
+const initial={...record,revision:7,entries:[{factionId:123,tags:['war'],note:'initial note'}]};
+const snapshot=(list,route)=>route==='faction-watchlist'?{record:clone(list)}:{
+ version:1,faction:list.faction,revision:list.revision,asOf:Date.now(),
+ entries:list.entries.map(({factionId})=>({factionId,sources:['manual']}))
+};
+const refresh=async f=>{f.click('Load / refresh watchlist');await tick()};
+const edit=async(f,note)=>{f.field('Private note',note);f.click('Save changes');await tick()};
+const writes=f=>f.calls.filter(x=>x.method==='PUT');
+const notice=f=>f.root.all().find(n=>n.tag==='status').textContent;
+
+test('two editors see the changed fields and revision before a deliberate retry, with no replay after acknowledgement loss',async()=>{
+ let list=clone(initial);
+ const accepted=[];
+ const handle=(route,method,command)=>{
+  if(method==='GET')return snapshot(list,route);
+  if(command.expectedRevision!==list.revision)throw Object.assign(Error('conflict'),{status:409});
+  list.entries[0].note=command.note;accepted.push(++list.revision);
+  if(accepted.length===2)throw Error('acknowledgement lost');
+  return {status:'saved',record:clone(list)};
+ };
+ const a=fixture({handle}),b=fixture({member:{...actor,id:43,groups:['leadership']},handle});
+ await Promise.all([refresh(a),refresh(b)]);
+ const stale=b.root.all().find(n=>n.textContent==='Save changes');
+ await edit(a,'first note');
+ await edit(b,'second note');
+ assert.match(notice(b),/Change not saved.*7.*8.*#123.*note/i);
+ assert.doesNotMatch(notice(b),/initial note|first note|second note/);
+ assert.match(b.texts(),/first note/);
+ stale.onclick();await tick();
+ assert.equal(writes(b).length,1);
+ assert.deepEqual(accepted,[8]);
+ await edit(b,'reviewed note');
+ assert.deepEqual(writes(b).map(x=>x.body.expectedRevision),[7,8]);
+ assert.deepEqual(accepted,[8,9]);
+ assert.match(notice(b),/Save not confirmed.*matches/i);
+ assert.match(b.texts(),/revision 9.*reviewed note/);
+ assert.doesNotMatch(b.texts(),/Watchlist saved/);
+});
+test('an acknowledged revision cannot be rolled back or replaced with another faction on refresh',async()=>{
+ let list=clone(initial);
+ const f=fixture({handle:(route,method)=>method==='PUT'?{status:'saved',record:{...initial,revision:8}}:snapshot(list,route)});
+ await refresh(f);await edit(f,'changed');
+ assert.match(notice(f),/saved.*Reload before editing/i);
+ assert.doesNotMatch(f.texts(),/Save changes|initial note/);
+ list={...initial,faction:999,revision:9};
+ await refresh(f);
+ assert.doesNotMatch(f.texts(),/initial note|Save changes/);
+ list={...initial,revision:9};await refresh(f);
+ assert.match(f.texts(),/revision 9.*Save changes/);
+ assert.equal(writes(f).length,1);
+});
+test('offline recovery retains the uncertain outcome through a failed read without resending or exposing a draft',async()=>{
+ let offline=false;
+ const f=fixture({handle:(route,method)=>{
+  if(method==='PUT')offline=true;
+  if(offline)throw Error('untrusted transport text');
+  return snapshot(initial,route);
+ }});
+ await refresh(f);await edit(f,'draft note');
+ assert.match(notice(f),/Save not confirmed.*Reload/i);
+ assert.doesNotMatch(f.texts(),/untrusted|draft note|initial note|Save changes/);
+ offline=false;await refresh(f);
+ assert.match(notice(f),/Save not confirmed/);
+ assert.match(f.texts(),/initial note.*Save changes/);
+ assert.equal(writes(f).length,1);
+});
+test('losing access during an audit removes existing private controls, notes and pending rows',async()=>{
+ let resolve;
+ const f=fixture({handle:route=>route.startsWith('faction-watchlist-audit')?new Promise(r=>{resolve=r}):snapshot(initial,route)});
+ await refresh(f);f.click('Load change audit');
+ f.c.verified={...actor,groups:['member']};
+ resolve({entries:[{faction:initial.faction,actorId:42,action:'edit',revision:7}],nextBeforeRevision:null});await tick();
+ assert.doesNotMatch(f.texts(),/initial note|Save changes|Player #42/);
+ assert.match(notice(f),/access unavailable/i);
+});
+test('conflict summaries cover other entries and settings without echoing tags or notes',()=>{
+ const f=fixture();
+ const added={factionId:456,note:'hidden text',tags:['confidential']};
+ const latest={...initial,revision:8,entries:[added],limit:12,retentionDays:21};
+ const review=(action,input)=>f.c.fsWatchlistReview(initial,latest,f.c.fsWatchlistCommand(initial,action,input),true);
+ const text=review('configure',{limit:12,retentionDays:21});
+ assert.match(text,/Manual limit changed.*Retention changed.*#123 removed.*1 more change.*No retry needed/);
+ assert.doesNotMatch(text,/hidden text|confidential/);
+ assert.match(review('remove',{factionId:123}),/No retry needed/);
+ assert.match(review('add',{...added,tags:'confidential'}),/No retry needed/);
+ assert.match(review('add',{...added,tags:'different'}),/Review the current list/);
+});
+test('manual removal retains dated shared war evidence and removes the private editor for that opponent',async()=>{
+ let list=initial;
+ const f=fixture({handle:(route,method,body)=>{
+  if(method==='PUT'){
+   assert.equal(body.action,'remove');assert.equal(body.expectedRevision,7);
+   list={...record,revision:8};return {status:'saved',record:list};
+  }
+  if(route==='faction-watchlist')return snapshot(list,route);
+  return {...snapshot(list,route),entries:[{factionId:123,sources:list.entries.length?['manual','ranked-war-current']:['ranked-war-current'],collection:'shared-war-collector',roster:{state:'Stale',observedAt:Date.UTC(2026,11,23,12,34)}}]};
+ }});
+ await refresh(f);f.click('Remove manual entry');await tick();
+ assert.match(f.texts(),/Faction #123.*Current ranked war.*Shared war collector.*Stale.*2026-12-23 12:34 TCT/);
+ assert.doesNotMatch(f.texts(),/Remove manual entry|Save changes|initial note/);
+ assert.deepEqual(f.calls.map(c=>c.method),['GET','GET','PUT','GET','GET']);
+});

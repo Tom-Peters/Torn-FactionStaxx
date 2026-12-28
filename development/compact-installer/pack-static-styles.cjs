@@ -37,8 +37,9 @@ function locateStaticWrites(body){
   (member(n.callee,'document','createElement')&&n.arguments.length===1)||
   (knownMake&&ident(n.callee,'make')&&n.arguments.length===3&&n.arguments[1]?.type==='Literal'&&n.arguments[1].value===null&&member(n.arguments[2],'document','head'))
  );
- const writes=[];
- for(const stmt of statements){
+ const writes=[],joins=[];
+ let previous=null;
+ for(const [index,stmt] of statements.entries()){
   // Collect only declarations in this lexical block, prior to the assignment.
   if(stmt.type==='VariableDeclaration'&&stmt.kind==='const'){
    for(const d of stmt.declarations)if(d.id.type==='Identifier'&&styleInit(d.init))styleNames.add(d.id.name);
@@ -46,11 +47,23 @@ function locateStaticWrites(body){
   const a=stmt.type==='ExpressionStatement'?stmt.expression:null;
   if(a?.type!=='AssignmentExpression'||!['=','+='].includes(a.operator)||a.left.type!=='MemberExpression'||a.left.computed||a.left.object.type!=='Identifier'||!styleNames.has(a.left.object.name)||!ident(a.left.property,'textContent'))continue;
   const css=staticString(a.right);
-  if(typeof css==='string'&&css.length>=100&&!css.includes(MARKER))writes.push({start:a.right.start,end:a.right.end,css});
+  if(typeof css!=='string'||css.length<100||css.includes(MARKER))continue;
+  writes.push({start:a.right.start,end:a.right.end,css});
+  // Each += on a connected style replaces and reparses its entire sheet.
+  // Only join consecutive, bare string assignments to the same style. Keep
+  // reads, resets, other statements and the comments between fragments intact.
+  const name=a.left.object.name;
+  if(body.slice(stmt.start,a.right.start).replace(/\s/g,'')!==name+'.textContent'+a.operator||
+     !/^\s*;?$/.test(body.slice(a.right.end,stmt.end)))continue;
+  if(a.operator==='+='&&previous?.index===index-1&&previous.name===name){
+   const gap=body.slice(previous.end,stmt.start);
+   joins.push({start:previous.literalEnd,end:a.right.start,text:'+'+gap});
+  }
+  previous={index,name,end:stmt.end,literalEnd:a.right.end};
  }
  // No helper outside boot; preserve any directive prologue.
  const first=statements.find(n=>!n.directive);
- return first?{at:first.start,writes}:null;
+ return first?{at:first.start,writes,joins}:null;
 }
 function createDictionary(writes){
  // Count with the same non-overlapping, longest-first matcher used for packing.
@@ -64,7 +77,7 @@ function createDictionary(writes){
  const encodeMap=new Map(selected.map((token,i)=>[token,MARKER+CODES[i]]));
  return {dictionary,encodeMap,pattern:selected.length?new RegExp(selected.map(escapeRegExp).join('|'),'g'):null};
 }
-function packStaticStyles(body){
+function packStaticStyles(body,{batch=false}={}){
  const unchanged={body,fragments:0,savedBytes:0,entries:0,originalBytes:0,packedLiteralBytes:0};
  if(typeof body!=='string')throw Error('Expected executable userscript body');
  // A reserved helper collision opts out, even if the occurrence is in a comment.
@@ -87,11 +100,20 @@ function packStaticStyles(body){
  }
  if(!patches.length)return unchanged;
  patches.push({start:match.at,end:match.at,text:helper});
- let result=body;
- for(const p of patches.sort((a,b)=>b.start-a.start))result=result.slice(0,p.start)+p.text+result.slice(p.end);
+ const fragments=patches.length-1;
+ if(batch)patches.push(...match.joins);
+ const parts=[];
+ let offset=0;
+ for(const p of patches.sort((a,b)=>a.start-b.start)){
+  if(p.start<offset)throw Error('Overlapping static stylesheet edits');
+  parts.push(body.slice(offset,p.start),p.text);
+  offset=p.end;
+ }
+ parts.push(body.slice(offset));
+ const result=parts.join('');
  if(Buffer.byteLength(result)>=Buffer.byteLength(body))return unchanged;
  // Always parse the modified program before returning it to the minifier.
  acorn.parse(result,{ecmaVersion:'latest'});
- return {body:result,fragments:patches.length-1,savedBytes:Buffer.byteLength(body)-Buffer.byteLength(result),entries:Object.keys(dictionary).length,originalBytes,packedLiteralBytes};
+ return {body:result,fragments,savedBytes:Buffer.byteLength(body)-Buffer.byteLength(result),entries:Object.keys(dictionary).length,originalBytes,packedLiteralBytes};
 }
 module.exports={packStaticStyles,locateStaticWrites};

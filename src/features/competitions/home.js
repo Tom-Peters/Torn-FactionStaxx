@@ -29,6 +29,7 @@ async function renderCompetitionHome(parent,auth,fresh){
      if(!fresh()||!board.isConnected||!allowedFeature('competitions'))return;
      board.replaceChildren();
      if(!result?.competitions?.some(c=>c.id===current.id&&['active','paused'].includes(c.status))){make('p','Competition changed. Refresh to see current standings.',board,'sx-caption');return}
+     if(current.metric==='gym_energy'&&verified?.gymStandingsPending===true)make('p','Score refresh unconfirmed. Check the last update and retry in Competitions.',board,'sx-warn');
      competitionHomeLeaderboard(board,competitionStandingsFor(result,current.id),verified?.id);
     }).catch(()=>{if(fresh()&&board.isConnected){board.replaceChildren();make('p','Leaderboard unavailable. Refresh to try again.',board,'sx-caption');}});
    }

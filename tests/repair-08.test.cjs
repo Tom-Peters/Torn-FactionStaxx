@@ -1,0 +1,244 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const read=file=>fs.readFileSync(path.join(__dirname,'../src',file),'utf8');
+const {chainSaveModel}=require('../development/attack-assistant/chain-save.cjs');
+const {outsideTargetEligibility}=require('../development/attack-assistant/discovery.cjs');
+const {mountWarPolicyPanel}=require('../development/attack-assistant/war-policy-panel.cjs');
+const now=1700000000000;
+test('08A live Save Chain denies threshold even when a local countdown qualifies',()=>{
+ const data={now,coreOutside:true,preferences:{enabled:true,showTopBar:true,chainSave:{enabled:true}},
+ actor:{id:1,authorized:true,authorizationAt:now},war:{id:5,active:true,order:'attack',at:now,opponentFactionId:2},
+ leadership:{verified:true,mode:'below',maxSeconds:60,at:now,warId:5},limits:{authorizationMs:500,orderMs:500,chainMs:500}};
+ for(const seconds of [59,60,61]){
+  const model=chainSaveModel({...data,chain:{actorId:1,active:true,endsAt:now+seconds*1000,at:now}},()=>assert.fail('unexpected selection'));
+  assert.equal(model.canOpen,false);assert.equal(model.state,'hold');assert.equal(model.thresholdBlocked,true);
+  assert.equal(model.targetId,null);assert.match(model.reason,/cannot be verified/);
+ }
+});
+test('08A member and leader see truthful policy, edits invalidate confirmation',()=>{
+ class Element{
+  constructor(tag){this.tag=tag;this.children=[];this.handlers={};}
+  append(child){this.children.push(child);}
+  setAttribute(){}
+  addEventListener(name,fn){this.handlers[name]=fn;}
+ }
+ const state={status:'READY',record:{canEdit:false,revision:2,policy:{mode:'below',maxSeconds:60}},permitted:true,canEdit:false,warId:5};
+ const view=mountWarPolicyPanel({document:{createElement:tag=>new Element(tag)},host:new Element('div'),session:{snapshot:()=>state}});
+ const [,,,effective,,form]=view.root.children;
+ assert.match(effective.textContent,/60 s.*unavailable/);assert.equal(form.hidden,true);
+ state.record.canEdit=state.canEdit=true;view.refresh();
+ const [field,,,confirm,save]=form.children;
+ confirm.children[0].checked=true;confirm.children[0].handlers.change();
+ field.children[0].value='always';field.children[0].handlers.change();
+ assert.equal(save.disabled,true);assert.equal(confirm.children[0].checked,false);
+ assert.equal(state.record.policy.mode,'below');
+});
+function historyFixture(){
+ const location={href:'https://www.torn.com/factions.php?step=your#/war'},original=location.href,watchers=[];
+ class Watcher{
+  constructor(){watchers.push(this);}
+  addEventListener(k,v){this[k]=v;}
+  destroy(){this.dead=true;}
+ }
+ const c={panel:{hidden:false},window:{navigator:{userAgent:'Android'},CloseWatcher:Watcher},location,history:{state:{torn:true},pushState(s,_,v){this.state=s;location.href=v;},back(){location.href=original;}},
+ fsUiSerial:0,fsUiMarker:null,fsUiURL:null,fsUiStack:[{key:'home',scroll:72},{key:'revoked'}],fsUiRoute:{key:'child'},identityBox:{hidden:true},overlay:true,
+ fsUiCloseOverlay(){if(!c.overlay)return false;c.overlay=false;return true;},fsUiRouteAllowed:r=>r.key!=='revoked',fsUiGo:r=>{c.fsUiRoute=r;},open(){c.panel.hidden=true;c.fsUiExitHistory();}};
+ vm.runInNewContext(read('core/navigation/history.js'),c);
+ c.fsUiEnterHistory();
+ return {c,original,watchers};
+}
+test('08A Android close, then popstate, then close consumes one level at a time',()=>{
+ const {c,original,watchers}=historyFixture();
+ assert.equal(c.history.state.torn,true);assert.ok(c.location.href.endsWith('#/war'));
+ watchers[0].close();assert.equal(c.overlay,false);assert.equal(c.fsUiRoute.key,'child');
+ c.location.href=original;c.fsUiPop({});assert.equal(c.fsUiRoute.scroll,72);
+ watchers[1].close();assert.equal(c.panel.hidden,false);
+ watchers[2].close();assert.equal(c.panel.hidden,true);assert.equal(c.location.href,original);assert.equal(c.fsUiMarker,null);
+});
+test('08A unrelated Torn navigation remains native and removes watcher',()=>{
+ const {c,watchers}=historyFixture();c.location.href='https://www.torn.com/gym.php';
+ c.fsUiPop({stopImmediatePropagation(){assert.fail('unrelated handler swallowed');}});
+ assert.equal(watchers[0].dead,true);assert.ok(c.panel.hidden);assert.match(c.location.href,/gym.php$/);
+});
+test('08A / D1 resume preserves only an authorised same-session snapshot',()=>{
+ const hooks=read('ui/shell/startup-event-hooks.js');
+ for(const change of ['none','access','session','epoch','route']){
+  const c={accessSignature:()=>c.role,role:'officer',fsUiOwner:'officer|5',connectionEpoch:5,panel:{hidden:false},
+   fsUiRoute:{key:'reports'},fsUiStack:[{key:'home'},{key:'revoked'}],session:{token:'fixture',expires:Date.now()+100000},
+   identity:{id:5},verified:{id:5},fsUiSnapshot:()=>({key:'reports',scroll:230,filter:'active'}),fsUiValid:()=>true,
+   fsUiSyncOwner(){c.fsUiOwner=c.role+'|'+c.connectionEpoch;},fsUiRouteAllowed:r=>r.key!=='revoked'&&change!=='route',
+   renderFeatureAccess:r=>{c.result=r;}};
+  vm.runInNewContext(hooks.slice(hooks.indexOf('let fsSuspendedView'),hooks.indexOf("window.addEventListener('blur'")),c);
+  c.fsSuspendWorkspace();c.fsUiStack=[];c.fsUiRoute=null;
+  if(change==='access')c.role='member';if(change==='session')c.session={...c.session};if(change==='epoch')c.connectionEpoch++;
+  c.fsResumeWorkspace();
+  if(change==='none'){assert.equal(c.result.scroll,230);assert.equal(c.result.filter,'active');assert.equal(c.fsUiStack.length,1);}
+  else assert.equal(c.result,undefined);
+ }
+});
+test('08B fresh factionless activity windows include the exact second and respect personal settings',()=>{
+ const day=86400000;
+ for(const [mode,key,days] of [['chain','chainInactiveDays',21],['mug','mugActiveDays',7],['chain','chainInactiveDays',28],['mug','mugActiveDays',3]]){
+  for(const delta of [-1000,0,1000]){
+   const target={id:51,factionKnown:true,factionId:null,factionAt:now,activityKnown:true,activityAt:now,lastActionAt:now-days*day-delta};
+   const check=t=>outsideTargetEligibility({mode,now,target:t,limits:{relationshipMs:1000},preferences:days===21||days===7?{}:{outsideTargets:{[key]:days}}});
+   assert.equal(check(target)===null,mode==='mug'?delta<=0:delta>=0);
+   for(const bad of [{activityKnown:false},{factionId:2},{activityAt:now-1001},{lastActionAt:now+1}])assert.ok(check({...target,...bad}));
+  }
+ }
+});
+function gym(){
+ const file=read('features/training/gym-summary.js');
+ const c={identity:{id:2},identityKeyProof:'test',connectionEpoch:1,session:{expires:now+60000},energy:100,root:{innerText:''},cost:10,readSession:()=>null,writeSession:(_,data)=>c.saved=data,
+ fsNativeGymToolbarAllowed:()=>true,document:{querySelector:()=>c.root},fsReadNativeEnergy:()=>({current:c.energy}),fsReadNativeGymHappy:()=>({current:1000}),
+ fsGymReadingFor:()=>({cost:c.cost,id:1,dots:{strength:5}}),fsGymStatsFor:()=>({values:{strength:3000}}),fsGymPerksFor:()=>null,fsGymDots:x=>x,fsGymPredict:()=>100};
+ vm.runInNewContext(file.slice(file.indexOf('const fsGymFeedbackSlot'),file.indexOf('let fsGymForecastMemo')),c);
+ c.tick=(dt,energy,text)=>{c.energy=energy;c.root.innerText=text;c.fsGymObserveTraining(now+dt);};
+ c.tick(0,100,'');return c;
+}
+test('08C independent identical training results count once each, redraws never double-count',()=>{
+ const c=gym(),line='You completed 1 train. You gained 109 strength\n';
+ for(let n=1;n<=3;n++){
+  c.tick(n*100,100-10*n,line.repeat(n));c.tick(n*100+1,100-10*n,line.repeat(n));
+  assert.equal(c.saved.samples.length,n);
+  assert.ok(Math.abs(c.fsGymFeedbackFactor(c.saved.samples,'strength',1,'null',3000,1000)-(1+n*.03))<1e-10);
+ }
+});
+test('08C delayed energy, changed cost, account switch, outlier and count mismatch',()=>{
+ for(const d of [5000,5001]){
+  const c=gym();c.tick(1,100,'You gained 109 strength');c.tick(1+d,90,'You gained 109 strength');
+  assert.equal(!!c.saved,d===5000);
+ }
+ for(const d of [15000,15001]){
+  const c=gym();c.tick(d,90,'You gained 109 strength');assert.equal(!!c.saved,d===15000);
+ }
+ for(const gain of [84,85,115,116]){const c=gym();c.tick(5,90,'You gained '+gain+' strength');assert.equal(c.saved.last.learned,gain>=85&&gain<=115);}
+ for(const change of ['cost','owner','count']){
+  const c=gym();if(change==='cost')c.cost=5;if(change==='owner')c.identity.id++;
+  c.tick(5,90,'You completed 2 trains. You gained 109 strength');assert.equal(c.saved,undefined);
+ }
+});
+
+test('08A timing qualification rejects missing samples, placeholders and a slow 19th sample',()=>{
+ const {summarise}=require('../development/repair-performance-browser-check.cjs');
+ const rows=Array.from({length:20},(_,i)=>i<18?{bar:5,navigation:6}:{bar:500,navigation:200});
+ assert.throws(()=>summarise(rows.slice(1)));
+ assert.equal(summarise(rows).bar.pass,true);assert.equal(summarise(rows).navigation.pass,true);
+ for(const i of [18,19])rows[i]={bar:501,navigation:201};
+ assert.equal(summarise(rows).bar.pass,false);assert.equal(summarise(rows).navigation.pass,false);
+ rows[1].bar=0;assert.throws(()=>summarise(rows));
+});
+test('08B / 08C confirmed renewal restores only current account and permitted navigation, invalidates reads once',async()=>{
+ for(const mode of ['rotate','reuse','revoked','war','switched']){
+  const noop=()=>{},token='a'.repeat(64),member={id:1,groups:['member'],permissions:['personal','leaderboard'],competitionsEnabled:true};
+  const views=[],evictions=[],requests=[];
+  const c={identity:{id:1,member:true},verified:member,session:{id:1,token},connecting:false,connectionEpoch:3,
+   fsUiRoute:{key:'competitions',tab:'overview'},fsUiStack:[{key:'@home'},{key:'restricted'}],
+   fsUiRouteAllowed:r=>r.key!=='restricted'&&c.verified.permissions.includes('personal'),
+   fsUiValid:()=>true,fsUiSnapshot:()=>({...c.fsUiRoute,id:'practice'}),panel:{scrollTop:93},
+   fsUiSyncOwner(){c.fsUiStack=[];c.fsUiRoute=null;},
+   accessSignature:v=>JSON.stringify([v.id,v.permissions]),warMode:w=>w?.phase,
+   sessionCache:'test',readSession:()=>null,identityNote:{},current:{},note:{},status:{},metrics:{},PDA_KEY:'fixture',
+   identityKeyProof:null,SESSION_POLICY:1,fsCacheStorage:{init:noop},
+   clearPageCache:value=>evictions.push(value),renderFeatureAccess:r=>views.push(r),
+   consentFor:()=>true,gymConsentFor:()=>true,
+   v3:async(route,method,key,data)=>{
+    requests.push([route,method,data.gymLogConsent]);
+    if(mode==='switched')c.identity.id=2;
+    return {...member,token:mode==='reuse'?token:'b'.repeat(64),expires:Date.now()+800000,
+     permissions:mode==='revoked'?[]:member.permissions,war:mode==='war'?{phase:'war'}:null};
+   },invalidateConnection:()=>assert.fail('unexpected invalidation')};
+  for(const name of 'fsModulePilotTransportTransition drawIdentity fsTornGuard resourceConsentFor stackingEnergyConsentFor stackingDrugConsentFor activityConsentFor writeSession setReliabilityWarning fsRestoreNavSnapshot updateBriefingNotice fsWarDisplayState fsQueueLiveTacticalRefresh fsPollNativeMember clearProfile syncProfile clearOrders refreshRecommendation hideBar refreshDevelopmentAlerts'.split(' '))c[name]=noop;
+  vm.runInNewContext(read('core/connection/session.js'),c);
+  await c.connect(true);
+  assert.deepEqual(requests,[['session','PUT',true]]);
+  assert.equal(views.length,mode==='switched'?0:1);
+  assert.equal(evictions.length,views.length);
+  if(mode==='rotate'||mode==='reuse'){
+   assert.equal(views[0].id,'practice');assert.equal(views[0].scroll,93);
+   assert.deepEqual(c.fsUiStack,[{key:'@home'}]);
+  }else if(mode!=='switched')assert.equal(views[0],null);
+ }
+});
+
+test('verified Settings selects the destination once, local setup opens Account and exit clears private controls',()=>{
+ const tabs=[],cleared=[];
+ let syncs=0;
+ const ctx={identityBox:{hidden:true},settingsButton:{setAttribute(){}},fsStatusBarSetting:{},fsStatusBarNotice:{},
+  barEnabled:()=>true,fsSettingsSelect:tab=>{tabs.push(tab);ctx.fsSyncModulePilotSettings();},
+  fsSyncModulePilotSettings:()=>syncs++,fsCPRRequest:0,fsDiscordRequest:0,document:{},keyInput:{value:'fixture'},
+  fsCPRPanel:{hidden:true,replaceChildren:()=>cleared.push('cpr')},fsDiscordPanel:{hidden:true,replaceChildren:()=>cleared.push('discord')},
+  fsSettingsGroup:tab=>tab};
+ const lifecycle=read('features/settings/panel-lifecycle.js');
+ vm.runInNewContext(lifecycle.slice(lifecycle.indexOf('function showAccountSettings('))+'\n'+read('features/settings/open-tab.js'),ctx);
+ ctx.fsUiShowSettingsTab(undefined);
+ ctx.fsUiShowSettingsTab('appearance');
+ ctx.showAccountSettings(false);
+ assert.deepEqual(tabs,['index','appearance']);assert.equal(syncs,3);
+ assert.equal(ctx.keyInput.value,'');assert.deepEqual(cleared,['cpr','discord']);
+ assert.equal(ctx.fsCPRRequest,1);assert.equal(ctx.fsDiscordRequest,1);
+ ctx.showAccountSettings(true);
+ assert.deepEqual(tabs,['index','appearance','account']);assert.equal(syncs,4);
+});
+test('warm member p95 checks each direction independently, accepts equality and rejects missing samples',()=>{
+ const {compare}=require('../development/repair-verified-browser-check.cjs');
+ for(const [key,limit] of Object.entries({resume:500,settings:200,home:200})){
+  const samples=Array.from({length:20},(_,i)=>({[key]:i===0?limit+1:limit}));
+  const baseline=samples.map(()=>({[key]:20}));
+  assert.equal(compare([baseline,samples],key).pass,true);
+  samples[19][key]++;
+  const result=compare([baseline,samples],key);
+  assert.equal(result.pass,false);assert.equal(result.reviewSlowdown,true);assert.equal(result.after.overLimit,2);
+  assert.throws(()=>compare([baseline.slice(1),samples],key));
+  samples[10][key]=NaN;
+  assert.throws(()=>compare([baseline,samples],key));
+ }
+});
+
+test('only the gym warning survives a same-access read, never old grants, data or withdrawn consent',()=>{
+ const previous={id:1,permissions:['personal','leaderboard'],groups:['member'],competitionsEnabled:true,
+  stats:{total:111},gymStandingsPending:true};
+ const next={id:1,permissions:['leaderboard','personal'],groups:['member'],competitionsEnabled:true};
+ const c={gymConsentFor:()=>true};
+ vm.runInNewContext(read('core/data/feature-cache.js')+'\n'+read('core/connection/session.js'),c);
+ const result=c.fsAccessAfterRead(previous,next);
+ assert.deepEqual({...result},{...next,gymStandingsPending:true});
+ assert.equal(Object.hasOwn(next,'gymStandingsPending'),false);
+ for(const changes of [{id:2},{permissions:['personal']},{groups:['leadership']},{competitionsEnabled:false},{gymStandingsPending:false}]){
+  const changed={...next,...changes};
+  assert.equal(c.fsAccessAfterRead(previous,changed),changed);
+ }
+ c.gymConsentFor=()=>false;
+ assert.equal(c.fsAccessAfterRead(previous,next),next);
+});
+
+test('a rank poll that started before sync cannot restore old competition positions',async()=>{
+ const noop=()=>{};
+ let resolve;
+ const c={barHost:{hidden:false},document:{hidden:false},statusBarAllowed:()=>true,barPolling:false,
+  fsRefreshGymReading:noop,fsRefreshGymStats:noop,fsRefreshGymPerks:noop,paintStatusBar:noop,
+  verified:{permissions:[]},warWorkspaceActive:()=>false,allowedFeature:()=>true,
+  barCompetitionAt:0,barCompetition:null,identity:{id:1},session:{token:'fixture'},connectionEpoch:7,
+  v3:()=>new Promise(done=>{resolve=done})};
+ vm.runInNewContext(read('ui/shell/status-paint-poll.js'),c);
+ c.paintStatusBar=noop;
+ const stale=c.pollStatusBar();assert.ok(c.barCompetitionAt>0);
+ c.barCompetitionAt=0;resolve({position:{rank:5}});await stale;
+ assert.equal(c.barCompetition,null);assert.equal(c.barCompetitionAt,0);
+ const later=c.pollStatusBar();resolve({position:{rank:2}});await later;
+ assert.equal(c.barCompetition.position.rank,2);
+});
+
+test('08B expiry clears an open private view without cancelling a pending renewal',()=>{
+ const hooks=read('ui/shell/startup-event-hooks.js');
+ for(const mode of ['valid','expired','renewing','unauthorised','setup']){
+  const calls=[];
+  const c={verified:mode==='setup'?null:{id:42},session:mode==='unauthorised'?null:{expires:mode==='valid'?101:100},
+   Date:{now:()=>100},identityBox:{hidden:false},featureHost:{hidden:false},connecting:mode==='renewing'||mode==='unauthorised',
+   showAccountSettings:v=>calls.push(['settings',v]),clearFeatureAccess:()=>calls.push('clear'),
+   invalidateConnection:()=>calls.push('invalidate'),drawIdentity:()=>calls.push('draw')};
+  vm.runInNewContext(hooks.slice(0,hooks.indexOf('setInterval(')),c);
+  c.fsCheckWorkspaceExpiry();
+  assert.deepEqual(calls,mode==='valid'||mode==='setup'?[]:mode==='expired'?[['settings',false],'invalidate','draw']:[['settings',false],'clear'],mode);
+ }
+});

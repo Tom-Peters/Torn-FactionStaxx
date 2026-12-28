@@ -22,7 +22,9 @@ async function fsUiGo(r,restore=false,force=false){
   if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{fsUiShowSettingsTab(r.tab,restore);}
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war),r);featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
- if(serial===fsUiSerial&&fsUiValid())fsUiRefreshRelated();
+ // Navigation already painted these two static destinations. Other views
+ // can resolve member context while rendering and need a fresh check.
+ if(k!=='@home'&&k!=='@settings'&&serial===fsUiSerial&&fsUiValid())fsUiRefreshRelated();
  if(restore&&serial===fsUiSerial&&fsUiValid())fsUiRestoreScroll(r.scroll,()=>serial===fsUiSerial&&fsUiValid()&&!panel.hidden&&!document.hidden);
 }
 async function selectFeature(k,force=false){
@@ -31,8 +33,8 @@ async function selectFeature(k,force=false){
  if(fsUiRoute?.key===k&&(k!=='circle_member'||String(fsUiRoute.id??'')===String(r.id??''))&&!fsUiOverlay)return selectFeatureLegacy(k,force);
  return fsUiGo(r,false,force);
 }
-function renderFeatureAccess(){
- fsUiSyncOwner();const prior=fsUiSnapshot();clearFeatureAccess(true);warViewToggle.hidden=true;
+function renderFeatureAccess(resumeRoute=null){
+ fsUiSyncOwner();const prior=resumeRoute||fsUiSnapshot();clearFeatureAccess(true);warViewToggle.hidden=true;
  if(!fsUiValid())return;
  const circle=innerCircleMember(verified);expandCircle.hidden=!circle;featureHost.classList.toggle('fs-circle-workspace',circle);root.classList.toggle('fs-circle-mobile-ready',circle);featureHost.hidden=false;fsUiEnterHistory();
  fsUiPruneRoutes();void fsUiGo(fsUiLanding(prior),true);

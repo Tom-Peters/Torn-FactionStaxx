@@ -44,3 +44,7 @@ All existing execution positions, private key handling, request cadence, read-on
 - `badge-observers.js`: Existing badge observers and sync timers.
 
 All existing execution positions, private key handling, request cadence, read-only evidence, display cache limitations and permissions are preserved. Source-only ownership; no new loading, automation or data collection.
+
+## 08B request isolation
+
+Concurrent FFScouter reads may share work only for the same device slot, combat epoch and normalised route. A response arriving after an owner or combat epoch change is discarded before caching. Device rate limits still apply across epochs. The registration tests use an in-memory transport with synthetic credentials.

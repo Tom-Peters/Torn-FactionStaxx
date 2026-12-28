@@ -27,6 +27,11 @@ function fsLocalTopBarStyles(){
 function fsLocalTopBarPaint(now=Date.now()){
  if(!fsLocalTopBarAllowed())return false;
  const anchor=statusBarAnchor();if(!anchor)return false;
+ // Read native geometry before inserting styles or modifying the host.
+ const gym=location.pathname==='/gym.php'?fsGymNativeReading(document,null,now):null;
+ const visible=fsReadNativeEnergy(document),energy=visible?.current??gym?.nativeEnergy??null;
+ const coldRoot=!fsLocalTopBarShellReady&&location.pathname==='/gym.php'&&document.querySelector('#gymroot');
+ const initial=coldRoot&&fsGymLocalPlannerAllowed()?{root:coldRoot,summary:fsReadLocalGymSummary(now,{gym,visible})}:null;
  fsLocalTopBarStyles();
  const host=fsLocalTopBarShellReady?barHost:fsLocalTopBarHost??document.createElement('div');
  fsLocalTopBarHost=host;host.id='factionstaxx-status-host';host.classList.add('staxx-v2');host.dataset.localOnly='true';host.hidden=false;
@@ -44,8 +49,6 @@ function fsLocalTopBarPaint(now=Date.now()){
   }
   fsLocalTopBarView={root,state,energy,trains};
  }
- const gym=location.pathname==='/gym.php'?fsGymNativeReading(document,null,now):null;
- const visible=fsReadNativeEnergy(document),energy=visible?.current??gym?.nativeEnergy??null;
  const count=fsAvailableGymTrains(energy,gym?.cost),v=fsLocalTopBarView;
  let status='Verifying account';
  if(fsLocalTopBarShellReady){
@@ -59,11 +62,15 @@ function fsLocalTopBarPaint(now=Date.now()){
  text(v.trains,count===null?'':'Trains '+count);v.trains.hidden=count===null;
  if(host.parentElement!==anchor)anchor.prepend(host);
  if(fsLocalTopBarShellReady)syncLauncher();
+ else if(initial){
+  fsDsInstall();fsGymInstallLocalStyles(document);
+  fsSyncNativeGymToolbar(initial);
+ }
  return true;
 }
 // First paint ahead of the heavier shell, with the same host adopted later.
-if(fsLocalTopBarAllowed()&&statusBarAnchor()){
- fsGymShellReady=false;fsDsInstall();fsDsInstallWorkspaceStyles(document);fsGymInstallLocalStyles(document);
- fsLocalTopBarPaint();if(location.pathname==='/gym.php'&&document.querySelector('#gymroot'))fsSyncNativeGymToolbar();
+// The full workspace stylesheet is installed with the main shell.
+fsGymShellReady=false;
+if(fsLocalTopBarPaint()){
  await new Promise(resolve=>{let done=false;const finish=()=>{if(!done){done=true;resolve();}};setTimeout(finish,125);requestAnimationFrame(()=>requestAnimationFrame(finish));});
 }

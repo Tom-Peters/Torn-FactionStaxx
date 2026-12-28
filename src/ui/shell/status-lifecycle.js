@@ -63,10 +63,16 @@ function fsStickyHeaderDisplay(preferred,stuck,phase){
 }
 // CSS sticky owns positioning. Only visual presentation changes at the
 // sentinel boundary; neither the header's layout nor the page's scroll offset changes.
-let fsStickyObserver=null,fsStickyObservedAnchor=null,fsStickyObservedOffset=null;
+let fsStickyFrame=null,fsStickyObserver=null,fsStickyObservedAnchor=null,fsStickyObservedOffset=null;
+function fsQueueStickyMeasurement(){
+ if(fsStickyFrame!==null)return;
+ fsStickyFrame=requestAnimationFrame(()=>{fsStickyFrame=null;fsSyncCompactHeaderStickiness();});
+}
 function fsStopStickyPresentation(){
+ if(fsStickyFrame!==null){cancelAnimationFrame(fsStickyFrame);fsStickyFrame=null;}
  if(fsStickyObserver)fsStickyObserver.disconnect();
  fsStickyObserver=null;fsStickyObservedAnchor=null;fsStickyObservedOffset=null;
+ barHost.style.removeProperty('--fs-native-header-offset');
  delete barHost.dataset.compactSticky;delete barHost.dataset.stuck;
  barHost.style.removeProperty('--fs-sticky-command-shift');
 }
@@ -82,10 +88,11 @@ function fsSyncCompactHeaderStickiness(){
  if(barHost.dataset.compactSticky!=='true')barHost.dataset.compactSticky='true';
  const anchor=fsHeaderScrollAnchor;
  // IntersectionObserver reports only boundary changes, never every scroll frame.
- if(anchor?.isConnected&&typeof window.IntersectionObserver==='function'&&(fsStickyObservedAnchor!==anchor||fsStickyObservedOffset!==offset)){
+ if(!anchor?.isConnected){fsStopStickyPresentation();return;}
+ if(typeof window.IntersectionObserver==='function'&&(fsStickyObservedAnchor!==anchor||fsStickyObservedOffset!==offset)){
   if(fsStickyObserver)fsStickyObserver.disconnect();
   fsStickyObservedAnchor=anchor;fsStickyObservedOffset=offset;
-  fsStickyObserver=new window.IntersectionObserver(()=>fsSyncCompactHeaderStickiness(),{rootMargin:(1-offset)+'px 0px 0px 0px'});
+  fsStickyObserver=new window.IntersectionObserver(fsQueueStickyMeasurement,{rootMargin:(1-offset)+'px 0px 0px 0px'});
   fsStickyObserver.observe(anchor);
  }
  const stuck=!!anchor?.isConnected&&anchor.getBoundingClientRect().top<offset-1;

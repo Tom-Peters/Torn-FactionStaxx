@@ -11,7 +11,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  const queue=competitions.filter(c=>c.status==='scheduled');
  const finished=competitions.filter(c=>c.status==='finished');
  const pendingHistory=competitions.filter(c=>c.awaitingResults).sort((a,b)=>(b.finishedAt??b.startAt)-(a.finishedAt??a.startAt));
- let standings=current?competitionStandingsFor(data,current.id):null;const career=data.career||{};
+ let standings=current?competitionStandingsFor(data,current.id,me.id):null;const career=data.career||{};
  const modeName=competitionScoringName;
  const scoreName=n=>Number.isFinite(n)?n.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked';
  const statusName=c=>c.awaitingResults?'Awaiting verification':c.status==='paused'?'Paused':c.status==='active'?'Active':c.status==='scheduled'?'Scheduled':'Finished';
@@ -37,22 +37,33 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  // direct Torn API calls, invented winners, or modifications to prize records.
  async function requestWarLeaderboard(post,control){
   if(!fresh()||!warOnly||!canManage||!current||current.status!=='active'||busy)return;
+  const requested=current.id;
+  const active=()=>fresh()&&host.isConnected&&current?.id===requested&&current.status==='active';
+  if(!active())return;
   busy=true;control.disabled=true;fsPaintStatusNotice(actionNotice,post?'Requesting a fresh leaderboard and Discord post...':'Recalculating from captured war attacks...','sx-caption');
+  let outcome='';
   try{
    const response=await v3('competitions','PUT',auth,{type:'refresh_leaderboard',id:current.id,post});
-   if(!fresh())return;
+   if(!active())return;
    const result=response?.leaderboardRefresh;
    if(!result)throw Error('Leaderboard refresh was not confirmed');
    if(result.status==='no-evidence'){fsPaintStatusNotice(actionNotice,'No captured war-attack standings yet. Check evidence collection.','sx-warn');return;}
-   if(result.status!=='ok'||result.competitionId!==current.id)throw Error('The active war competition changed. Refresh the page.');
-   const previous=competitionStandingsFor(data,current.id)||{};
-   const preview={...previous,asOf:result.asOf,rankings:result.rankings,unrankedCount:result.unrankedCount,provisionalIds:result.rankings.filter(r=>r.partial).map(r=>r.id),mine:result.rankings.find(r=>r.id===me.id)||null};
-   data.standingsByCompetition??={};data.standingsByCompetition[current.id]=preview;standings=preview;
-   const outcome=post?(result.queued?'Discord leaderboard post queued.':result.postCooldownSeconds?'Already requested. Next Discord post in '+result.postCooldownSeconds+' seconds.':'Discord post could not be queued.'):'Leaderboard loaded.';
-   actionNotice.textContent=outcome+' Snapshot '+stamp(result.asOf)+'. '+(result.refreshed?'Recalculated from captured evidence.':'Recent snapshot reused (2-minute cooldown).')+' Torn collection may lag.';
-   actionNotice.className=post&&!result.queued?'sx-warn':'sx-good';
-   if(!post)show('overview');
-  }catch(e){if(fresh()){fsPaintStatusNotice(actionNotice,e.message||'Leaderboard request failed','sx-warn');}}
+   if(result.status!=='ok'||result.competitionId!==requested)throw Error('The active war competition changed. Refresh the page.');
+   if(post)outcome=result.queued?'Discord leaderboard post queued.':result.postCooldownSeconds?'Already requested. Next Discord post in '+result.postCooldownSeconds+' seconds.':'Discord post could not be queued.';
+   // The acknowledgement contains only announcement places. Read the complete
+   // authorised board once and never retry a write when that read fails.
+   const {data:latest,me:access}=await loadFeatureRead('competitions',auth);
+   if(!active())return;
+   const previous=competitionStandingsFor(data,requested,me.id),board=competitionStandingsFor(latest,requested,me.id);
+   if(access?.id!==me.id||accessSignature(access)!==accessSignature(me)||latest?.manage!==true||
+     !latest.competitions?.some(c=>c.id===requested&&c.status==='active'&&c.metric===current.metric)||
+     !Array.isArray(board?.rankings)||!Number.isFinite(board.asOf)||!Number.isFinite(result.asOf)||
+     board.asOf<result.asOf||board.asOf<previous?.asOf)throw Error('Complete standings could not be verified.');
+   data.standingsByCompetition??={};data.standingsByCompetition[requested]=board;standings=board;
+   const note=result.sourceIssue?'Recalculation unconfirmed. Showing the last verified scores.':result.refreshed?'Recalculated from captured evidence.':'Recent snapshot reused (2-minute cooldown).';
+   fsPaintStatusNotice(actionNotice,(outcome||'Leaderboard loaded.')+' Snapshot '+stamp(board.asOf)+'. '+note+' Torn collection may lag.',result.sourceIssue||post&&!result.queued?'sx-warn':'sx-good');
+   if(prefs.tab==='overview')show('overview');
+  }catch(e){if(active())fsPaintStatusNotice(actionNotice,outcome?outcome+' Full standings unavailable. Refresh the view to check scores.':e.message||'Leaderboard request failed','sx-warn');}
   finally{busy=false;if(control.isConnected)control.disabled=false;}
  }
  const nav=fsSubnav(host,'Competition sections','sx-tabs fs-period'),body=make('div',null,host,'fs-workspace-surface');
@@ -173,7 +184,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   if(visibleLanes.length>1){
    const laneTabs=fsActionGroup(out);laneTabs.setAttribute('aria-label','Select competition');
    for(const c of visibleLanes){
-    const b=button((fsWarCompetitionMetric(c.metric)?'Ranked war':'Training')+(c.awaitingResults?' \u00b7 Results pending':c.status==='paused'?' \u00b7 Paused':''),laneTabs,()=>{if(!fresh())return;if(!warOnly&&fsUiRoute?.key==='competitions')fsUiRecord({key:'competitions',tab:'overview',id:c.id},false);current=c;prefs.id=c.id;standings=competitionStandingsFor(data,c.id);show('overview')});
+    const b=button((fsWarCompetitionMetric(c.metric)?'Ranked war':'Training')+(c.awaitingResults?' \u00b7 Results pending':c.status==='paused'?' \u00b7 Paused':''),laneTabs,()=>{if(!fresh())return;if(!warOnly&&fsUiRoute?.key==='competitions')fsUiRecord({key:'competitions',tab:'overview',id:c.id},false);current=c;prefs.id=c.id;standings=competitionStandingsFor(data,c.id,me.id);show('overview')});
     fsSetPressed(b,c.id===current?.id);
    }
   }
@@ -206,9 +217,11 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    }
    if(partial.has(me.id))make('p','Your score may change as more logs arrive. Final prizes require complete evidence.',out,'sx-caption');
    if(standings?.mine?.reason)make('p',standings.mine.reason==='baseline-unavailable'?'Your locked pre-competition baseline is unavailable. Captured gym energy is not an adjusted score.':fsWarCompetitionMetric(current.metric)?'Your ranked attack coverage is awaiting verification.':'Your gym activity is awaiting verification.',out,'sx-caption');
-   if(current.metric==='gym_energy'&&!entryBlocked&&(!standings?.mine?.rank||partial.has(me.id))){
+   if(current.metric==='gym_energy'&&!entryBlocked&&(!standings?.mine?.rank||partial.has(me.id)||
+      (verified?.gymStandingsPending===true&&gymConsentFor(me.id)))){
     const diag=fsSurfaceCard(out,'section'),health=verified?.gymSyncHealth,sharing=gymConsentFor(me.id);
     make('strong','Gym score synchronisation',diag);
+    if(sharing&&verified?.gymStandingsPending===true)make('p','Score refresh unconfirmed. Check the last leaderboard update and retry after the sync cooldown.',diag,'sx-warn');
     const descriptions={disabled:'Server gym collection is disabled.',permission_disabled:'Your faction role does not permit gym-log collection.',not_attempted:'No gym-log sync has been recorded.',key_restricted:'Your Torn API key cannot read the required gym logs.',selection_denied:'Torn denied access to gym logs.',rate_limited:'Torn API rate limit reached; retry after cooldown.',timeout:'The last Torn request timed out.',request_failed:'The last gym-log request failed.',captured:'Gym logs captured. Scores still require an eligible baseline and verified scoring evidence.',history_pending:'Recent gym logs captured; older pages are still being checked.',pagination_blocked:'Torn log pagination blocked complete coverage.',partial:'Some logs or history are incomplete.'};
     make('p',!sharing?'Gym-log sharing is off. It is separate from general activity sharing.':descriptions[health?.status]||'Gym sync status not yet available from the server.',diag,'sx-caption');
     if(Number.isFinite(health?.at))make('small','Last sync attempt: '+stamp(health.at)+(health.unparsed?' \u00b7 '+health.unparsed+' unparsed records':''),diag,'sx-caption');
@@ -216,7 +229,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
      if(!fresh()||connecting)return;sync.disabled=true;
      try{
       if(!sharing){await toggleGymConsent();}else{if(fsTornCooldownUntil()>Date.now()){make('p','Torn API cooldown is active.',diag,'sx-warn');return;}if(Date.now()-lastSessionAttempt<120000){make('p','A sync was requested recently. Try again after two minutes.',diag,'sx-caption');return;}await connect(true);}
-      if(identity?.id===me.id&&!panel.hidden&&activeFeature==='competitions')void selectFeature('competitions',true);
+      if(sync.isConnected&&fresh()&&identity?.id===me.id&&activeFeature==='competitions')void selectFeature('competitions',true);
      }finally{if(sync.isConnected)sync.disabled=false;}
     },'sx-primary');
     sync.disabled=sharing&&(verified?.collectionEnabled===false||!verified?.permissions?.includes('stats_sync')||!verified?.permissions?.includes('personal'));
@@ -224,7 +237,8 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    make('h3','Leaderboard',out);
    if(capturedGym.length){const pending=fsSurfaceCard(out,'section');make('strong','Captured gym energy',pending);make('p','Recorded training only. Not an adjusted score or prize ranking.',pending,'sx-caption');for(const e of capturedGym){const line=fsHeadingRow(pending,e.name);make('span',fmt(e.energy)+' E',line);if(e.reason==='baseline-unavailable')make('small','Baseline unavailable',pending,'sx-caption');}}
    if(current.awaitingResults&&standings?.capturedPending?.length){const pending=fsSurfaceCard(out,'section');make('strong','Captured scores \u2014 verification pending',pending);make('p','Not final rankings or prize allocations.',pending,'sx-caption');for(const e of standings.capturedPending){const line=fsHeadingRow(pending,e.name);make('span',scoreName(e.score),line);}}
-   if(!standings?.rankings?.length){if(!standings?.capturedPending?.length&&!capturedGym.length)emptyState(out,'Awaiting verified evidence',competitionLaneName(current)==='Ranked-war competition'?'Scores will appear when ranked-war combat evidence is collected. Missing evidence does not count as zero.':'Captured energy will appear after member gym log synchronisation. Missing logs do not count as zero.');}
+   if(!standings)emptyState(out,'Leaderboard unavailable','Refresh to try again.');
+   else if(!standings.rankings.length){if(!standings.capturedPending?.length&&!capturedGym.length)emptyState(out,'Awaiting verified evidence',competitionLaneName(current)==='Ranked-war competition'?'Scores will appear when ranked-war combat evidence is collected. Missing evidence does not count as zero.':'Captured energy will appear after member gym log synchronisation. Missing logs do not count as zero.');}
    else{
     if(current.awaitingResults)make('p','Verified scores only - positions may change as more logs arrive.',out,'sx-warn');
     make('p','Updated '+stamp(standings.asOf),out,'sx-caption');
@@ -424,7 +438,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    for(const c of pendingHistory){
     const card=fsSurfaceCard(out,'section');card.dataset.fsArchiveName=c.title;make('strong',c.title,card);make('p',c.finishedAt?'Scoring closed '+stamp(c.finishedAt):'Scoring closed; exact finish unavailable',card,'sx-caption');
     if(c.closeReason==='war-ended-unverified')make('p','War ended; exact finish time is awaiting evidence.',card,'sx-warn');
-    const snapshot=competitionStandingsFor(data,c.id),mine=snapshot?.capturedPending?.find(e=>e.id===me.id)||snapshot?.rankings?.find(e=>e.id===me.id);
+    const snapshot=competitionStandingsFor(data,c.id,me.id),mine=snapshot?.capturedPending?.find(e=>e.id===me.id)||snapshot?.rankings?.find(e=>e.id===me.id);
     if(Number.isFinite(mine?.score))make('p','Your captured score: '+scoreName(mine.score),card,'sx-caption');
     make('p','Not final rankings or prize allocations.',card,'sx-caption');
     button('View captured scores'+(canManage?' / review':''),card,()=>{if(!fresh())return;if(!warOnly&&fsUiRoute?.key==='competitions')fsUiRecord({key:'competitions',tab:'overview',id:c.id},false);current=c;standings=snapshot;show('overview');});

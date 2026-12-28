@@ -88,14 +88,16 @@ function mountWarPolicyPanel({document,host,session}={}){
  const reload=add(root,'button','Load / refresh policy');reload.type='button';reload.setAttribute('data-fs-ui','button');
  const form=add(root,'form'),modeWrap=add(form,'label','Policy'),mode=add(modeWrap,'select');
  modeWrap.className='fs-aa-field';mode.setAttribute('data-fs-ui','field');
- for(const [v,t] of [['','Choose policy'],['never','Never permit'],['always','Permit during war'],['below','Only to protect the chain']]){const o=add(mode,'option',t);o.value=v;}
+ for(const [v,t] of [['','Choose policy'],['never','Never permit'],['always','Permit during war'],['below','Threshold (unavailable)']]){const o=add(mode,'option',t);o.value=v;}
  const threshold=add(form,'label','Remaining chain time (seconds)'),seconds=add(threshold,'input');seconds.type='number';seconds.min='1';seconds.max='300';seconds.step='1';threshold.className='fs-aa-field';seconds.setAttribute('data-fs-ui','field');
+ const warning=add(form,'p','Threshold saving is unavailable. A saved limit cannot authorise an outside hit until the countdown can be verified.');
+ warning.setAttribute('role','status');
  const confirmWrap=add(form,'label'),confirm=add(confirmWrap,'input');confirm.type='checkbox';confirmWrap.className='fs-aa-toggle';add(confirmWrap,'span',' Confirm change for this ranked war');
  const save=add(form,'button','Save policy');save.type='submit';save.setAttribute('data-fs-ui','button');save.setAttribute('data-fs-tone','primary');
  let key=null,disposed=false,busy=false;
  const messages={IDLE:'Load current policy.',LOADING:'Loading policy…',SAVING:'Saving policy…',READY:'Policy loaded.',SAVED:'Policy saved.',CONFLICT:'Policy changed elsewhere. Review latest policy.',UNCHANGED:'No changes.',INVALID:'Check the selected policy.',STALE:'Policy expired. Refresh before editing.',ACCESS_REQUIRED:'Permission required.',UNAVAILABLE:'Policy unavailable.',FAILED:'Could not verify policy.'};
  function update(){
-  threshold.hidden=mode.value!=='below';seconds.required=!threshold.hidden;
+  threshold.hidden=mode.value!=='below';warning.hidden=threshold.hidden;seconds.required=!threshold.hidden;
   save.disabled=busy||!confirm.checked||!['always','never','below'].includes(mode.value)||mode.value==='below'&&(!Number.isInteger(Number(seconds.value))||Number(seconds.value)<1||Number(seconds.value)>300);
  }
  function render(){
@@ -103,16 +105,18 @@ function mountWarPolicyPanel({document,host,session}={}){
   const s=session.snapshot(),r=s.record;
   root.hidden=!s.permitted;status.textContent=messages[s.status]||messages.FAILED;busy=s.busy;
   reload.disabled=busy||!s.permitted;
-  effective.textContent=!r||!r.policy?'No verified policy — Chain Save not authorised.':r.policy.mode==='never'?'Outside hits disabled.':r.policy.mode==='always'?'Outside hits permitted, subject to orders.':'Outside hits permitted at '+r.policy.maxSeconds+' seconds or less.';
+  effective.textContent=!r||!r.policy?'No verified policy — Chain Save not authorised.':r.policy.mode==='never'?'Outside hits disabled.':r.policy.mode==='always'?'Outside hits permitted, subject to orders.':'Saved limit '+r.policy.maxSeconds+' s. Save Chain unavailable: countdown cannot be verified.';
   const nextKey=r?s.warId+':'+r.revision+':'+r.canEdit:null;
   if(key!==nextKey){key=nextKey;mode.value=r?.policy?.mode||'';seconds.value=String(r?.policy?.maxSeconds??60);confirm.checked=false;}
+  if(busy||!s.canEdit)confirm.checked=false;
   form.hidden=!s.canEdit;mode.disabled=seconds.disabled=confirm.disabled=busy||!s.canEdit;update();if(!s.canEdit)save.disabled=true;
  }
  async function perform(fn){if(disposed||busy)return;busy=true;try{const task=fn();render();await task;}catch{}finally{if(!disposed){busy=false;render();}}}
+ const change=()=>{confirm.checked=false;update();};
  const load=e=>{if(e?.isTrusted===true&&!reload.disabled)void perform(()=>session.load());};
  const submit=e=>{e.preventDefault();const s=session.snapshot();if(e.isTrusted!==true||disposed||save.disabled||!s.canEdit||!s.record||!confirm.checked)return;const policy=mode.value==='below'?{mode:'below',maxSeconds:Number(seconds.value)}:{mode:mode.value};confirm.checked=false;void perform(()=>session.save({warId:s.warId,expectedRevision:s.record.revision,policy}));};
- reload.addEventListener('click',load);form.addEventListener('submit',submit);mode.addEventListener('change',update);seconds.addEventListener('input',update);confirm.addEventListener('change',update);
+ reload.addEventListener('click',load);form.addEventListener('submit',submit);mode.addEventListener('change',change);seconds.addEventListener('input',change);confirm.addEventListener('change',update);
  render();
- return {root,refresh:render,destroy(){if(disposed)return;disposed=true;reload.removeEventListener('click',load);form.removeEventListener('submit',submit);mode.removeEventListener('change',update);seconds.removeEventListener('input',update);confirm.removeEventListener('change',update);root.remove();}};
+ return {root,refresh:render,destroy(){if(disposed)return;disposed=true;reload.removeEventListener('click',load);form.removeEventListener('submit',submit);mode.removeEventListener('change',change);seconds.removeEventListener('input',change);confirm.removeEventListener('change',update);root.remove();}};
 }
 module.exports={createWarPolicySession,mountWarPolicyPanel};

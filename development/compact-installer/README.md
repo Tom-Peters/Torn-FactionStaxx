@@ -6,11 +6,24 @@ preview from the parity-checked canonical readable assembly at
 `development/FactionStaxx.readable.user.js`. It is not a second
 distribution URL, remote module loader, release switch or production deployment.
 
-The pinned Terser dependency is build-only. The compact build removes whitespace
-and comments and renames local lexical identifiers. It keeps function/class
-names, disables compression/optimizer and property mangling, preserves the
-entire userscript header byte-for-byte and emits ASCII-safe JavaScript. No
-runtime dependency, fetch, eval wrapper or decompression is introduced.
+The build uses pinned Terser with a single guarded compression pass. It
+preserves function and class names, property names and the complete userscript
+header. The ASCII output includes a local dictionary for repeated CSS strings.
+
+## Startup stylesheet writes
+
+The compact builder combines adjacent static string assignments to the same
+style element within the top level of `boot`. A later assignment must append.
+An intervening statement, another style, a new assignment, a dynamic value
+or a computed property stops the group. The ordering and individual decoded
+CSS fragments stay intact. The readable assembly still has the original writes.
+
+The repair branch runs a separate browser check before timing navigation.
+It compares the ordered stylesheet IDs and text digests against a readable
+build with the same CSS comment normalisation. It also checks that both
+replacement count and cumulative characters written fall by at least half.
+The instrumentation runs only in disposable offline pages. The regular Gym
+check retains its original time limits and uninstrumented pages.
 
 From the repository root:
 
@@ -22,7 +35,10 @@ npm --prefix development/compact-installer test
 node development/compact-installer/compact-installer.cjs --out /tmp/FactionStaxx.preview.user.js
 ```
 
-Optionally supply `--source path/to/readable.user.js` to build from a separate\nreadable assembly; omitting it uses the canonical readable assembly. The\nsource is read-only and the preview output cannot replace any existing file.\nOmit `--out` for metrics only. Output must be a new file ending in
+Optionally supply `--source path/to/readable.user.js` to build from a separate
+readable assembly; omitting it uses the canonical readable assembly. The
+source is read-only and the preview output cannot replace any existing file.
+Omit `--out` for metrics only. Output must be a new file ending in
 `.preview.user.js`; the tool deliberately cannot overwrite the distributed
 `FactionStaxx.user.js`. The compact preview workflow requires deterministic
 output, exact metadata parity, syntax validation, and offline desktop/mobile

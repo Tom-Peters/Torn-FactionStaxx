@@ -16,7 +16,7 @@ function fixture(){
   fsReadTornUrl:()=>{throw Error('Unexpected provider request');},
   tornRead:()=>{calls.push('gym');return new Promise(resolve=>{release=resolve;signalStarted();});}
  };
- const api=vm.runInNewContext(source+'\n({bind:fsBindGymSummaryPreference,enabled:fsGymSummaryEnabled,paint:fsPaintGymTrains,refresh:fsRefreshGymReading,read:fsGymReadingFor,summary:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary,predict:fsGymPredict,cost:fsGymCost,catalog:fsGymCatalogRows,recommend:fsGymRecommendation,refreshStats:fsRefreshGymStats,perks:fsGymPerkModel,forecast:fsGymNaturalForecast,requirements:fsGymSpecialistRequirements,refreshPerks:fsRefreshGymPerks,observe:fsGymObserveTraining,parseResult:fsGymParseResult,factor:fsGymFeedbackFactor,local:fsReadLocalGymSummary,allowed:fsGymLocalPlannerAllowed,nativeSummary:fsReadNativePlannerSummary})',env);
+ const api=vm.runInNewContext(source+'\n({mountReader:fsGymMountReader,shellReady:v=>{fsGymShellReady=v;},nativeStats:fsGymNativeStats,nativeReading:fsGymNativeReading,bind:fsBindGymSummaryPreference,enabled:fsGymSummaryEnabled,paint:fsPaintGymTrains,refresh:fsRefreshGymReading,read:fsGymReadingFor,summary:fsReadSharedGymSummary,subscribe:fsSubscribeSharedGymSummary,notify:fsNotifySharedGymSummary,predict:fsGymPredict,cost:fsGymCost,catalog:fsGymCatalogRows,recommend:fsGymRecommendation,refreshStats:fsRefreshGymStats,perks:fsGymPerkModel,forecast:fsGymNaturalForecast,requirements:fsGymSpecialistRequirements,refreshPerks:fsRefreshGymPerks,observe:fsGymObserveTraining,parseResult:fsGymParseResult,factor:fsGymFeedbackFactor,local:fsReadLocalGymSummary,allowed:fsGymLocalPlannerAllowed,nativeSummary:fsReadNativePlannerSummary})',env);
  return {api,env,now,calls,classes,barTrainCell,gymStarted,release:()=>release({gym:{id:1}})};
 }
 test('unbound and unavailable preferences preserve existing display; only explicit false suppresses it',()=>{
@@ -282,4 +282,47 @@ test('local cold planner uses visible own data with no identity or private cache
  env.verified=null;const dispose=api.bind(()=>false);assert.equal(api.allowed(),false);dispose();
  env.document.hidden=true;assert.equal(api.allowed(),false);env.document.hidden=false;
  env.location.pathname='/index.php';assert.equal(api.allowed(),false);
+});
+
+test('native gym lookup measures only matching names and refuses hidden or ambiguous evidence',()=>{
+ const f=fixture();let measures=0;
+ const node=(textContent,visible=true)=>({textContent,getAttribute:()=>null,closest:()=>null,getClientRects(){measures++;return visible?[{}]:[];}});
+ const nodes=Array.from({length:400},(_,i)=>node('Train '+i));
+ nodes.push(node('Current gym: Frontline Fitness',false),node('Active gym: George’s'));
+ const doc={querySelector:()=>({querySelectorAll:()=>nodes})};
+ const read=catalog=>f.api.nativeReading(doc,catalog,f.now);
+ assert.equal(read(null).name,"George's");assert.equal(measures,2);
+ const rows=[{id:1,name:"George's",energy_cost:20},{id:2,name:'George’s',energy_cost:25}];
+ assert.equal(read({at:f.now,rows}),null);
+ assert.equal(read({at:f.now,rows:rows.slice(0,1)}).cost,20);
+ assert.equal(read({at:f.now-86400000,rows}).cost,10);
+ nodes.push(node('Active gym: Frontline Fitness'));
+ assert.equal(read(null),null);assert.deepEqual(f.calls,[]);
+});
+
+test('cold mount consumes one local reading, then uses fresh data and current access',()=>{
+ const {env,api}=fixture(),root={querySelectorAll:()=>[]},summary={localOnly:true,gymName:'First'};
+ const start=()=>api.mountReader({root,summary});
+ let current=root,reads=0;
+ Object.assign(env,{document:{hidden:false,querySelector:()=>current},verified:null,identity:null,
+  barEnabled:()=>true,barHost:{hidden:true},fsReadNativeGymHappy:()=>null,fsReadNativeEnergy:()=>{reads++;return null;}});
+ api.shellReady(false);
+ const once=start();
+ assert.equal(once(),summary);assert.equal(reads,0);
+ assert.equal(once().gymName,null);assert.equal(reads,1);
+ const changed=start();current={querySelectorAll:()=>[]};assert.equal(changed().gymName,null);current=root;
+ const hidden=start();env.document.hidden=true;assert.equal(hidden(),null);
+ env.document.hidden=false;assert.equal(hidden().gymName,null);
+ const routed=start();env.location.pathname='/item.php';assert.equal(routed(),null);env.location.pathname='/gym.php';
+ const disabled=start(),release=api.bind(()=>false);assert.equal(disabled(),null);release();
+ const ready=start();api.shellReady(true);assert.equal(ready().gymName,null);
+ env.identity={id:1,member:false};assert.equal(start()(),null);
+});
+test('native stat lookup skips irrelevant layout and still rejects hidden and conflicting values',()=>{
+ const {api}=fixture();let calls=0;
+ const node=(textContent,innerText=textContent,visible=true)=>({textContent,innerText,closest:()=>null,getClientRects(){calls++;return visible?[1]:[];}});
+ const nodes=Array.from({length:400},()=>node('Training history'));
+ nodes.push(node('Strength 100999','Strength 100'),node('Strength 500',undefined,false),node('Speed 3'),node('Speed 4'));
+ const stats=api.nativeStats({querySelector:()=>({querySelectorAll:()=>nodes})});
+ assert.deepEqual({...stats},{strength:100});assert.equal(calls,4);
 });

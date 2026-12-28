@@ -26,7 +26,7 @@ async function compact(source){
  // Guarded standard compression; never assume pure property reads or perform unsafe transforms.
  // Preserve callable/class identity and arity, top-level bindings, properties and ASCII for PDA.
  const normalized=normalizeStyleComments(body).body;
- const result=await minify(packStaticStyles(normalized).body,{
+ const result=await minify(packStaticStyles(normalized,{batch:true}).body,{
   compress:{defaults:true,unsafe:false,pure_getters:false,keep_fnames:true,keep_classnames:true,keep_fargs:true,toplevel:false,drop_console:false,drop_debugger:false,passes:1},
   mangle:{toplevel:false,keep_fnames:true,keep_classnames:true},
   format:{ascii_only:true,comments:/^! FactionStaxx bundled dictionary notices/,max_line_len:1000}

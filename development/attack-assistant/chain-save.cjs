@@ -58,6 +58,8 @@ function chainSaveModel(input,buildPlan){
  if(leadership.mode==='never')return result('hold',{...extra,reason:'Outside hits disabled by leadership'});
  if(leadership.mode==='below'){
   if(!Number.isSafeInteger(leadership.maxSeconds)||leadership.maxSeconds<1||leadership.maxSeconds>300)return result('hold',{...extra,reason:'Invalid leadership threshold'});
+  // The live reservation service cannot independently confirm a local timer.
+  if(input.coreOutside===true)return result('hold',{...extra,reason:'Save Chain unavailable: countdown cannot be verified',thresholdBlocked:true});
   if(remainingMs>leadership.maxSeconds*1000)return result('hold',{...extra,reason:'Outside hits not yet permitted'});
  }
  const candidates=Array.isArray(input.chainSaveTargets)?input.chainSaveTargets:targets?.chain;

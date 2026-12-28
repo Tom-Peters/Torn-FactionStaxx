@@ -49,7 +49,7 @@ test('policy panel ignores untrusted synthetic requests',async()=>{
  const session={snapshot:()=>({permitted:true,warId:5,record:{revision:1,policy:{mode:'never'},canEdit:true},canEdit:true,busy:false,status:'READY'}),load:async()=>{loads++},save:async()=>{saves++}};
  const panel=mountWarPolicyPanel({document:{createElement:make},host,session});
  const button=panel.root.children.find(n=>n.tag==='button'),f=panel.root.children.find(n=>n.tag==='form');
- const checkbox=f.children[2].children[0];checkbox.checked=true;checkbox.listeners.change();
+ const checkbox=f.children.flatMap(n=>n.children).find(n=>n.type==='checkbox');checkbox.checked=true;checkbox.listeners.change();
  button.listeners.click({isTrusted:false});f.listeners.submit({isTrusted:false,preventDefault(){}});
  assert.equal(loads,0);assert.equal(saves,0);
  button.listeners.click({isTrusted:true});await Promise.resolve();await Promise.resolve();assert.equal(loads,1);

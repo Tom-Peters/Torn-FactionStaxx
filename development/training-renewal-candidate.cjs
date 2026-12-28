@@ -8,6 +8,10 @@ function prepareTrainingRenewal({lifecycle,connection}){
   if(source.split(before).length!==2)throw Error('Unexpected Training renewal boundary');
   source=source.replace(before,after);
  };
+ // The current shell owns the only Gym planner. Keep the verified preference
+ // binding, but do not supply a second mount point to the pilot adapter.
+ replace('resolveHost:()=>fsCreateSharedModuleFactories().resolveTrainingHost({platform:{window,document},resolveAnchor:statusBarAnchor}),',
+  'resolveHost:()=>null,');
  const runtime=`
 ${createTrainingPilotRefresh.toString()}
 let fsModulePilotRefresh=null,fsModulePilotRefreshView=null;
@@ -57,7 +61,7 @@ function fsModulePilotRefreshVerified(payload){
  'try{handle.owner.lifecycle.failDispatch(handle.ticket);if(fsModulePilotCoordinatedId()===null)fsModulePilotRefresh?.lost();fsSyncCoordinatedPilotSettings();}catch{fsModulePilotTransportTransition();}');
  replace('if(fsModulePilotCoordinatedId()===null){\n  fsModulePilotClearCoordinatedConsent();fsModulePilotCoordinatedBinding=null;\n  fsModulePilotDropCoordinatedView(false);','if(fsModulePilotCoordinatedId()===null){\n  fsModulePilotClearCoordinatedConsent();fsModulePilotCoordinatedBinding=null;\n  fsModulePilotRefresh?.lost();fsModulePilotDropCoordinatedView(false);');
  const original='finally{connecting=false;drawIdentity();}';
- if(connection.split(original).length!==2||connection.split('void refreshDevelopmentAlerts();').length!==2||connection.split('let d;const old=readSession(sessionCache);').length!==2)throw Error('Unexpected verified connection boundary');
+ if(connection.split(original).length!==2||connection.split('void refreshDevelopmentAlerts();').length!==2||connection.split('let d,syncedGym=false;const old=readSession(sessionCache);').length!==2)throw Error('Unexpected verified connection boundary');
  // Never replay the stored resume snapshot. Only the successful current
  // connect attempt can hand its just-installed verified payload to the hint.
  const connectionSource=connection.replace('connecting=true;drawIdentity();','let pilotVerified=null;connecting=true;drawIdentity();')

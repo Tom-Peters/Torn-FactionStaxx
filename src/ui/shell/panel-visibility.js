@@ -8,4 +8,7 @@ function open(v){
  if(changed)document.dispatchEvent(new CustomEvent('staxx:panel',{detail:{id:'faction',open:v}}));
  if(v)closeChristmasManualOverlay();else syncChristmasManualOverlay();
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();fsUiBack()}});
+document.addEventListener('keydown',e=>{if(!e.defaultPrevented&&!panel.hidden&&(e.key==='Escape'||(e.key==='BrowserBack'&&e.cancelable))){
+  e.preventDefault();
+  if(!e.repeat)fsUiBack();
+ }});

@@ -14,3 +14,5 @@ Run `node development/sync-feature-sources.cjs --write` and `node development/co
 - `resume.js`: Existing authorised session resume and recognition.
 
 Source-only extraction in original lexical positions; existing behavior, authority, privacy, and requests retained. No new automation or permissions. Deterministic compact release regenerated after source sync.
+
+During the 08C repair, same-account reads retain an unconfirmed gym standings warning only while access and consent match. A session write uses its own response. No previous grants or evidence are copied. Session refreshes now include the competition cards in My activity and Today.

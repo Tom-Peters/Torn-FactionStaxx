@@ -1,5 +1,5 @@
 function fsUiShowSettingsTab(tab,restore=false){
- showAccountSettings(true);fsSettingsSelect(tab);
+ showAccountSettings(true,tab??'index');
  if(tab==='advanced')void fsCacheManagerPaint();
  if(fsSettingsGroup(tab)==='combat'&&verified.permissions.includes('war')){const epoch=featureEpoch,auth=session.token;fsRenderPersonalMedical(featureBody,()=>fsUiValid()&&fsUiRoute?.key==='@settings'&&featureEpoch===epoch&&session?.token===auth);}
  const cpr=tab==='cpr',discord=tab==='discord';

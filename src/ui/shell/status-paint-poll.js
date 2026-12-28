@@ -74,7 +74,7 @@ async function pollStatusBar(){
   const [resources,goals,comp]=await Promise.allSettled([needResources?readLiveResources(id):null,needGoals?v3('objectives?period=today','GET',auth):null,needComp?v3('competition-home','GET',auth):null]);
   if(!fresh())return;
   if(needGoals){if(goals.status==='fulfilled'){barObjectives=goals.value;barObjectiveObservedAt=Date.now();}else if(now-barObjectiveObservedAt>=300000)barObjectives=null;}
-  if(needComp&&comp.status==='fulfilled'&&allowedFeature('competitions'))barCompetition={...comp.value,receivedAt:Date.now()};
+  if(needComp&&barCompetitionAt===now&&comp.status==='fulfilled'&&allowedFeature('competitions'))barCompetition={...comp.value,receivedAt:Date.now()};
   if(needResources&&resources.status==='rejected'&&resourceCache?.player===id&&Date.now()-resourceCache.at>=180000)resourceCache=null;
   paintStatusBar();
  }finally{barPolling=false}

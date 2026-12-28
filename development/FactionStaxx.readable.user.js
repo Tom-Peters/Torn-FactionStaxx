@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.8.45
+// @version      0.8.46
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -19,7 +19,7 @@
 // ==/UserScript==
 (function(){
 'use strict';
-const fsVersion='0.8.45';
+const fsVersion='0.8.46';
 // BEGIN MODULAR WAR SHARED PREPARATION STATE
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 // END MODULAR WAR SHARED PREPARATION STATE
@@ -999,6 +999,13 @@ return {createVerifiedIntegrationSession};
 // First native contextual adapter candidate. The host and cached data reader
 // are supplied by FactionStaxx; never locate or modify Torn training controls.
 const ID='training.gym-context';
+// The prediction model returns whole gains. Avoid initialising browser
+// locale data on the first mobile frame just to group decimal digits.
+function formatGain(value){
+ if(!Number.isSafeInteger(value))return value.toLocaleString('en-GB');
+ const digits=String(value);
+ return digits.length<=3?digits:digits.replace(/\B(?=(\d{3})+(?!\d))/g,',');
+}
 function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAllowed}){
  if([resolveHost,readSummary,subscribeSummary,isAllowed].some(fn=>typeof fn!=='function'))throw Error('Invalid gym context dependencies');
  const allowed=()=>{try{return isAllowed()===true;}catch{return false;}};
@@ -1044,7 +1051,7 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
     const model=known&&dots>0&&usable&&Number.isFinite(predicted)&&predicted>=0;
     tile.setAttribute('data-recommended',String(data?.recommendation?.stat===stat));
     setText(label,name+(data?.recommendation?.stat===stat?' \u00b7 Recommended':''));
-    setText(value,!known?'Checking':dots===0?'Not trainable':model?'~+'+predicted.toLocaleString('en-GB'):estimated?'~+'+Math.round(gain).toLocaleString('en-GB'):'Awaiting data');
+    setText(value,!known?'Checking':dots===0?'Not trainable':model?'~+'+formatGain(predicted):estimated?'~+'+formatGain(Math.round(gain)):'Awaiting data');
     setText(sub,!known?'Gym ratings pending':dots===0?'Unavailable in this gym':model?(Number.isFinite(row.predictedRate)?row.predictedRate.toFixed(2)+' / E':'')+(row.learnedFactor!==1&&Number.isFinite(row.learnedFactor)?' (adjusted)':data.perksVerified?'':' (base)'):estimated?rate.toFixed(2)+' / E (historical)':dots+' dots');
 
    }
@@ -1074,12 +1081,13 @@ function createGymContextAdapter({resolveHost,readSummary,subscribeSummary,isAll
    setText(note,stats.hidden?'':'TrainingStaxx V2 mean estimate; random gains and happiness loss vary. '+(data?.perksVerified?'Recognised personal gym perks included.':'Waiting for verified gym perks; base estimate only.')+(data?.statsRefreshing?' Battle stats refreshing.':'')+' Historical estimates use captured gains.');
   });
   scope.own(()=>root.remove());
-  const header=host.querySelector?.(':scope > #factionstaxx-status-host');
-  if(header?.parentElement===host&&typeof header.after==='function')header.after(root);else if(typeof host.prepend==='function')host.prepend(root);else host.append(root);
   let unsubscribe=null;scope.own(()=>{if(unsubscribe)unsubscribe();});
   unsubscribe=subscribeSummary(paint);
   if(typeof unsubscribe!=='function'){unsubscribe=null;throw Error('Gym summary subscription unavailable');}
+  // Build the complete card while detached, before a host layout can be forced.
   paint();
+  const header=host.querySelector?.(':scope > #factionstaxx-status-host');
+  if(header?.parentElement===host&&typeof header.after==='function')header.after(root);else if(typeof host.prepend==='function')host.prepend(root);else host.append(root);
  }});
 }
 function gymContextMountRule({permitted,available,enabled}){
@@ -1962,7 +1970,7 @@ function createAttackController(d){
  function model(s){
   const view=topBarModel(commandStrip===true?{...s,separateRetaliation:true}:s,buildPlan),chainSave=chainSaveModel(s,buildPlan),layout=compactLayout({...s.measurement,chainSave});
   const findNext=!pending&&!committed&&!view.targetId&&['chain','mug'].includes(view.mode)&&canFindOutside(view.mode)===true;
-  const findSave=!pending&&!committed&&!chainSave.targetId&&chainSave.visible===true&&canFindOutside('chain-save')===true;
+  const findSave=!pending&&!committed&&!chainSave.targetId&&chainSave.state!=='hold'&&chainSave.visible===true&&canFindOutside('chain-save')===true;
   return {actorId:s.actor.id,view,chainSave,layout,...(findNext?{findNext:true}:{}),...(findSave?{findSave:true}:{}),...(commandStrip===true?{retaliation:view.retaliation??null}:{}),presentation:presentation({...s,view,layout:{availableNamePx:layout.showName?s.measurement?.namePx:0,measuredNamePx:s.measurement?.namePx}})};
  }
  function refresh(){if(!renderer||destroyed)return;try{const s=read();if(!s){renderer.render(null);return;}const m=model(s);if(pending||committed){m.view={...m.view,canOpen:false,canSkip:false};m.chainSave={...m.chainSave,canOpen:false,targetId:null};m.presentation={...m.presentation,canOpen:false};if(commandStrip===true)m.retaliation=null;}renderer.render(m);}catch{renderer.render(null);report('EVIDENCE_UNAVAILABLE');}}
@@ -2540,6 +2548,8 @@ function chainSaveModel(input,buildPlan){
  if(leadership.mode==='never')return result('hold',{...extra,reason:'Outside hits disabled by leadership'});
  if(leadership.mode==='below'){
   if(!Number.isSafeInteger(leadership.maxSeconds)||leadership.maxSeconds<1||leadership.maxSeconds>300)return result('hold',{...extra,reason:'Invalid leadership threshold'});
+  // The live reservation service cannot independently confirm a local timer.
+  if(input.coreOutside===true)return result('hold',{...extra,reason:'Save Chain unavailable: countdown cannot be verified',thresholdBlocked:true});
   if(remainingMs>leadership.maxSeconds*1000)return result('hold',{...extra,reason:'Outside hits not yet permitted'});
  }
  const candidates=Array.isArray(input.chainSaveTargets)?input.chainSaveTargets:targets?.chain;
@@ -2715,7 +2725,7 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
   const accessible=[text,p.accessibleName,meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,view?.reason].filter(Boolean).join(', ');
   next.setAttribute('aria-label',accessible);next.title=accessible;
   const saveLabel=[findSave===true?'Find Chain Save targets':'Chain Save: outside ranked war hit',Number.isFinite(cs?.ff)?'FF '+cs.ff.toFixed(2):null,cs?.urgent?'Chain time low':null,cs?.reason||((commandStrip===true&&cs?.visible!==true)?'Available during an eligible ranked-war chain':null)].filter(Boolean).join(', ');
-  save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=findSave===true?'Find Chain Save targets':Number.isFinite(cs?.ff)?'Chain Save \u00b7 FF '+cs.ff.toFixed(2):'Chain Save';
+  save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=cs?.thresholdBlocked?'Save Chain unavailable: unverified timer':findSave===true?'Find Chain Save targets':Number.isFinite(cs?.ff)?'Chain Save \u00b7 FF '+cs.ff.toFixed(2):'Chain Save';
   menuNext.textContent=text+' \u00b7 '+meta.textContent;
   menuNext.setAttribute('aria-label',accessible);
   for(const [m,b] of modeButtons){const state=p.dropdown?.modes?.find(x=>x.id===m);b.setAttribute('aria-pressed',String(state?.preferred===true));b.dataset.active=String(state?.active===true);b.disabled=!state;}
@@ -2747,7 +2757,7 @@ function composeSnapshot(raw,policy,parts){
  if(!Number.isSafeInteger(actor?.id)||actor.id<=0||actor.authorized!==true||!fresh(actor.authorizationAt,limits?.authorizationMs)||scope?.actorId!==actor.id||scope.permitted!==true||scope.consent!==true||!fresh(scope.at,limits?.authorizationMs)||typeof scope.pageToken!=='string'||!scope.pageToken)return null;
  const record=policy.record(raw.preferenceRecord,actor.id),preferences=policy.runtime(record.values);
  // No private fields, API keys or arbitrary service objects in the composed snapshot.
- const snapshot={now,actor:{id:actor.id,authorized:true,authorizationAt:actor.authorizationAt,location:actor.location,locationAt:actor.locationAt,travelling:actor.travelling,energy:actor.energy,energyAt:actor.energyAt,energyKnown:actor.energyKnown},pageToken:scope.pageToken,preferences,limits,war:raw.war,chain:raw.chain,leadership:raw.leadership,measurement:raw.measurement,identity:raw.identity,assignment:raw.assignment,skips:Array.isArray(raw.skips)?raw.skips.filter(s=>s?.actorId===actor.id):[]};
+ const snapshot={now,actor:{id:actor.id,authorized:true,authorizationAt:actor.authorizationAt,location:actor.location,locationAt:actor.locationAt,travelling:actor.travelling,energy:actor.energy,energyAt:actor.energyAt,energyKnown:actor.energyKnown},pageToken:scope.pageToken,preferences,limits,war:raw.war,chain:raw.chain,leadership:raw.leadership,coreOutside:raw.coreOutside===true,measurement:raw.measurement,identity:raw.identity,assignment:raw.assignment,skips:Array.isArray(raw.skips)?raw.skips.filter(s=>s?.actorId===actor.id):[]};
  const discovery=discoverTargets({...snapshot,feeds:raw.feeds,ffCache:raw.ffCache});
  const history=combatHistory({now,actorId:actor.id,evidence:raw.attackEvidence,limits});
  // Use normalized verified outcomes, never arbitrary history carried by candidate rows.
@@ -3177,7 +3187,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
  async function guardedRequest(route,method,auth,body,beforeSend=()=>true){
   const s=current();if(!s||auth!==s.auth||!s.foreground||!Object.hasOwn(routes,route)||!routes[route].includes(method))throw denied();
   const outsideScoped=route==='attack-outside-targets';
-  if(outsideScoped&&(!body||body.version!==1||!['read','refresh','claim','release'].includes(body.action)||typeof beforeSend!=='function'||typeof s.pageToken!=='string'||!s.pageToken))throw denied();
+  if(outsideScoped&&(!body||body.version!==1||!['read','refresh','claim'].includes(body.action)||typeof beforeSend!=='function'||typeof s.pageToken!=='string'||!s.pageToken))throw denied();
   const warScoped=outsideScoped&&body?.action==='claim'&&body.mode==='chain-save'||route==='attack-war-policy'||route==='attack-discovery'||route.startsWith('attack-contribution');
   if(warScoped&&(!s.warId||!fresh(s.warAt,s.now,600000)))throw denied();
   if(route==='attack-contribution?scope=all'&&!['stats_all','reports'].every(p=>s.permissions.split(',').includes(p)))throw denied();
@@ -3578,7 +3588,7 @@ function createAttackShellRegistration({document,runtime,signals,readHost,readOb
   const g=readGeometry({bar:h.bar,slot,main:h.barMain,...command});
   const measurement=measureProtectedBar({...g,bar:h.bar,slot,main:h.barMain,...command});
   const warId=raw.war?.active===true?raw.war.id:null;
-  return {...raw,...(o.navigationOnly===true&&!o.combat?{navigationOnly:true}:{}),now:s.now,limits:o.limits,preferenceRecord:r.preferenceRecord,leadership:r.leadership?.warId===warId?r.leadership:null,historicalSeeds:o.coreOutside!==true&&r.historicalSeeds?.warId===warId?r.historicalSeeds:null,historicalCurrent:o.coreOutside!==true&&o.historicalCurrent?.actorId===s.actorId&&o.historicalCurrent.warId===warId?o.historicalCurrent:null,attackEvidence:o.attackEvidence?.actorId===s.actorId?o.attackEvidence:null,measurement,skips:Array.isArray(o.skips)?o.skips.filter(v=>v?.actorId===s.actorId):[]};
+  return {...raw,coreOutside:o.coreOutside===true,...(o.navigationOnly===true&&!o.combat?{navigationOnly:true}:{}),now:s.now,limits:o.limits,preferenceRecord:r.preferenceRecord,leadership:r.leadership?.warId===warId?r.leadership:null,historicalSeeds:o.coreOutside!==true&&r.historicalSeeds?.warId===warId?r.historicalSeeds:null,historicalCurrent:o.coreOutside!==true&&o.historicalCurrent?.actorId===s.actorId&&o.historicalCurrent.warId===warId?o.historicalCurrent:null,attackEvidence:o.attackEvidence?.actorId===s.actorId?o.attackEvidence:null,measurement,skips:Array.isArray(o.skips)?o.skips.filter(v=>v?.actorId===s.actorId):[]};
  }
  let mount=null;
  return createAttackLifecycleAdapter({document,readShell,subscribe:signals.subscribe,subscribeTick:signals.subscribeTick,installStyles,required:['core.registry'],createModule({context,slot,isCurrent,commandStrip}){
@@ -4507,14 +4517,16 @@ function mountWarPolicyPanel({document,host,session}={}){
  const reload=add(root,'button','Load / refresh policy');reload.type='button';reload.setAttribute('data-fs-ui','button');
  const form=add(root,'form'),modeWrap=add(form,'label','Policy'),mode=add(modeWrap,'select');
  modeWrap.className='fs-aa-field';mode.setAttribute('data-fs-ui','field');
- for(const [v,t] of [['','Choose policy'],['never','Never permit'],['always','Permit during war'],['below','Only to protect the chain']]){const o=add(mode,'option',t);o.value=v;}
+ for(const [v,t] of [['','Choose policy'],['never','Never permit'],['always','Permit during war'],['below','Threshold (unavailable)']]){const o=add(mode,'option',t);o.value=v;}
  const threshold=add(form,'label','Remaining chain time (seconds)'),seconds=add(threshold,'input');seconds.type='number';seconds.min='1';seconds.max='300';seconds.step='1';threshold.className='fs-aa-field';seconds.setAttribute('data-fs-ui','field');
+ const warning=add(form,'p','Threshold saving is unavailable. A saved limit cannot authorise an outside hit until the countdown can be verified.');
+ warning.setAttribute('role','status');
  const confirmWrap=add(form,'label'),confirm=add(confirmWrap,'input');confirm.type='checkbox';confirmWrap.className='fs-aa-toggle';add(confirmWrap,'span',' Confirm change for this ranked war');
  const save=add(form,'button','Save policy');save.type='submit';save.setAttribute('data-fs-ui','button');save.setAttribute('data-fs-tone','primary');
  let key=null,disposed=false,busy=false;
  const messages={IDLE:'Load current policy.',LOADING:'Loading policy\u2026',SAVING:'Saving policy\u2026',READY:'Policy loaded.',SAVED:'Policy saved.',CONFLICT:'Policy changed elsewhere. Review latest policy.',UNCHANGED:'No changes.',INVALID:'Check the selected policy.',STALE:'Policy expired. Refresh before editing.',ACCESS_REQUIRED:'Permission required.',UNAVAILABLE:'Policy unavailable.',FAILED:'Could not verify policy.'};
  function update(){
-  threshold.hidden=mode.value!=='below';seconds.required=!threshold.hidden;
+  threshold.hidden=mode.value!=='below';warning.hidden=threshold.hidden;seconds.required=!threshold.hidden;
   save.disabled=busy||!confirm.checked||!['always','never','below'].includes(mode.value)||mode.value==='below'&&(!Number.isInteger(Number(seconds.value))||Number(seconds.value)<1||Number(seconds.value)>300);
  }
  function render(){
@@ -4522,17 +4534,19 @@ function mountWarPolicyPanel({document,host,session}={}){
   const s=session.snapshot(),r=s.record;
   root.hidden=!s.permitted;status.textContent=messages[s.status]||messages.FAILED;busy=s.busy;
   reload.disabled=busy||!s.permitted;
-  effective.textContent=!r||!r.policy?'No verified policy \u2014 Chain Save not authorised.':r.policy.mode==='never'?'Outside hits disabled.':r.policy.mode==='always'?'Outside hits permitted, subject to orders.':'Outside hits permitted at '+r.policy.maxSeconds+' seconds or less.';
+  effective.textContent=!r||!r.policy?'No verified policy \u2014 Chain Save not authorised.':r.policy.mode==='never'?'Outside hits disabled.':r.policy.mode==='always'?'Outside hits permitted, subject to orders.':'Saved limit '+r.policy.maxSeconds+' s. Save Chain unavailable: countdown cannot be verified.';
   const nextKey=r?s.warId+':'+r.revision+':'+r.canEdit:null;
   if(key!==nextKey){key=nextKey;mode.value=r?.policy?.mode||'';seconds.value=String(r?.policy?.maxSeconds??60);confirm.checked=false;}
+  if(busy||!s.canEdit)confirm.checked=false;
   form.hidden=!s.canEdit;mode.disabled=seconds.disabled=confirm.disabled=busy||!s.canEdit;update();if(!s.canEdit)save.disabled=true;
  }
  async function perform(fn){if(disposed||busy)return;busy=true;try{const task=fn();render();await task;}catch{}finally{if(!disposed){busy=false;render();}}}
+ const change=()=>{confirm.checked=false;update();};
  const load=e=>{if(e?.isTrusted===true&&!reload.disabled)void perform(()=>session.load());};
  const submit=e=>{e.preventDefault();const s=session.snapshot();if(e.isTrusted!==true||disposed||save.disabled||!s.canEdit||!s.record||!confirm.checked)return;const policy=mode.value==='below'?{mode:'below',maxSeconds:Number(seconds.value)}:{mode:mode.value};confirm.checked=false;void perform(()=>session.save({warId:s.warId,expectedRevision:s.record.revision,policy}));};
- reload.addEventListener('click',load);form.addEventListener('submit',submit);mode.addEventListener('change',update);seconds.addEventListener('input',update);confirm.addEventListener('change',update);
+ reload.addEventListener('click',load);form.addEventListener('submit',submit);mode.addEventListener('change',change);seconds.addEventListener('input',change);confirm.addEventListener('change',update);
  render();
- return {root,refresh:render,destroy(){if(disposed)return;disposed=true;reload.removeEventListener('click',load);form.removeEventListener('submit',submit);mode.removeEventListener('change',update);seconds.removeEventListener('input',update);confirm.removeEventListener('change',update);root.remove();}};
+ return {root,refresh:render,destroy(){if(disposed)return;disposed=true;reload.removeEventListener('click',load);form.removeEventListener('submit',submit);mode.removeEventListener('change',change);seconds.removeEventListener('input',change);confirm.removeEventListener('change',update);root.remove();}};
 }
 return {createWarPolicySession,mountWarPolicyPanel};
  })();
@@ -4690,12 +4704,7 @@ function createCoreOutsideClient({readContext,request,readPersonalFF=()=>null}={
  function hasClaim(target,mode){
   const s=current();return !!s&&lease?.target===target&&lease.mode===mode&&lease.expires>s.now&&eligible(s,target,mode);
  }
- async function release(target){
-  const s=current();if(!s||lease?.target!==target||pending)return false;
-  lease=null;
-  return invoke({version:1,action:'release',target},(raw,after)=>raw?.actorId===after.actorId&&raw.target===target&&raw.released===true);
- }
- return Object.freeze({read:ids=>read(ids),refresh:target=>read([target],true),snapshot,claim,hasClaim,release,close(){closed=true;owner=null;value=null;pending=null;lease=null;}});
+ return Object.freeze({read:ids=>read(ids),refresh:target=>read([target],true),snapshot,claim,hasClaim,close(){closed=true;owner=null;value=null;pending=null;lease=null;}});
 }
 // Bind to the controller's existing user-click verification/navigation seam.
 // Do not bypass native final checks, and never fall back to an unclaimed
@@ -6579,7 +6588,7 @@ function fsCasinoSyncNativeSettings(){
 }
 // END CASINO RUNTIME
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.8.45","coreContract":"1.0.0","sourceCount":343,"order":["core.api","core.connection","core.data","core.navigation","core.registry","feature.administration","feature.analytics","feature.attack-assistant","ui.workspace","feature.casino","feature.combat","feature.competitions","feature.crimes","feature.dashboard","feature.events","feature.faction","feature.notifications","feature.personal","feature.settings","feature.training","feature.war","ui.legacy-styles","ui.shell"],"modules":[{"id":"core.api","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/api/metrics.js","src/core/api/torn-cooldown.js","src/core/api/torn-errors.js","src/core/api/torn-governor.js","src/core/api/torn-transport.js","src/core/api/worker-http.js","src/core/api/worker-reads.js","src/core/api/worker-scheduler.js"],"required":[],"optional":[]},{"id":"core.connection","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/connection/cooldown-view.js","src/core/connection/identity.js","src/core/connection/resume.js","src/core/connection/session.js","src/core/connection/state.js"],"required":[],"optional":[]},{"id":"core.data","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/data/cache-storage.js","src/core/data/feature-cache.js","src/core/data/feature-reads.js","src/core/data/leaderboard-cache.js","src/core/data/public-reference.js","src/core/data/valid-id.js"],"required":[],"optional":[]},{"id":"core.navigation","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/context-routes.js","src/core/navigation/history.js","src/core/navigation/legacy-feature-access.js","src/core/navigation/legacy-feature-state.js","src/core/navigation/legacy-nav-groups.js","src/core/navigation/legacy-workspace-dispatch.js","src/core/navigation/live-nav-snapshot.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/task-launcher.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.administration","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/administration/case-model.js","src/features/administration/case-workspace.js","src/features/administration/leadership-workspace.js"],"required":[],"optional":[]},{"id":"feature.analytics","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/analytics/activity-model.js","src/features/analytics/captured-hours.js","src/features/analytics/daily-comparison.js","src/features/analytics/development-evidence.js","src/features/analytics/development-priorities.js","src/features/analytics/faction-development.js","src/features/analytics/growth-model.js","src/features/analytics/leadership-development.js","src/features/analytics/leadership-reports.js","src/features/analytics/member-activity.js","src/features/analytics/member-coach.js","src/features/analytics/member-development.js","src/features/analytics/personal-development.js","src/features/analytics/personal-log-service.js","src/features/analytics/personal-reports.js","src/features/analytics/roster-activity.js","src/features/analytics/roster-model.js","src/features/analytics/weekly-progress.js"],"required":[],"optional":[]},{"id":"feature.attack-assistant","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/attack-assistant/owner.js","src/features/attack-assistant/runtime.js","src/features/attack-assistant/transport.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.combat","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/combat/assessment.js","src/features/combat/badge-geometry.js","src/features/combat/badge-layout.js","src/features/combat/badge-mount.js","src/features/combat/badge-observers.js","src/features/combat/external-evidence.js","src/features/combat/ffscouter-access.js","src/features/combat/ffscouter-activity.js","src/features/combat/ffscouter-batches.js","src/features/combat/ffscouter-device-cache.js","src/features/combat/ffscouter-estimate-display.js","src/features/combat/ffscouter-transport.js","src/features/combat/integration-state.js","src/features/combat/native-clocks.js","src/features/combat/native-observer.js","src/features/combat/native-personal-display.js","src/features/combat/native-presence.js","src/features/combat/native-refresh-queue.js","src/features/combat/native-render.js","src/features/combat/native-row-details.js","src/features/combat/native-sort-state.js","src/features/combat/overview.js","src/features/combat/personal-fight-archive.js","src/features/combat/personal-fight-reads.js","src/features/combat/player-identity.js","src/features/combat/profile-state.js","src/features/combat/profile-stats.js","src/features/combat/profile-sync.js","src/features/combat/profile-workspace.js","src/features/combat/timeline-navigation.js"],"required":[],"optional":[]},{"id":"feature.competitions","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/competitions/home.js","src/features/competitions/model.js","src/features/competitions/presentation.js","src/features/competitions/ranked-policy.js","src/features/competitions/workspace.js"],"required":[],"optional":[]},{"id":"feature.crimes","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/crimes/faction-oc.js","src/features/crimes/oc-readiness.js","src/features/crimes/personal-oc.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-cache-state.js","src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/api-health.js","src/features/dashboard/briefing-notices.js","src/features/dashboard/briefing.js","src/features/dashboard/circle-home.js","src/features/dashboard/development-alerts.js","src/features/dashboard/evidence-coverage.js","src/features/dashboard/home-renderer.js","src/features/dashboard/leadership-home.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.events","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/events/achievements-loot.js","src/features/events/archive-view.js","src/features/events/backup-goals.js","src/features/events/challenges-hint.js","src/features/events/competition-preview.js","src/features/events/coordinate-catalogue.js","src/features/events/enrolment-preview.js","src/features/events/event-context.js","src/features/events/event-engine.js","src/features/events/festive-countdown.js","src/features/events/game-preferences.js","src/features/events/loot-presentation.js","src/features/events/manual-assistant.js","src/features/events/manual-overlay.js","src/features/events/map-routes.js","src/features/events/ornaments.js","src/features/events/participation.js","src/features/events/personal-calendar.js","src/features/events/radar.js","src/features/events/reward-classification.js","src/features/events/reward-evidence.js","src/features/events/scratchpad.js","src/features/events/session-journal.js","src/features/events/session-model.js","src/features/events/snow-globes.js","src/features/events/visual-typing.js","src/features/events/word-garland.js","src/features/events/workspace-overview.js","src/features/events/workspace.js"],"required":[],"optional":[]},{"id":"feature.faction","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/faction/resource-model.js","src/features/faction/resource-workspace.js"],"required":[],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.personal","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/personal/live-resources.js","src/features/personal/recommendation.js"],"required":[],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/developer-diagnostics.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/leadership-discord.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation-mount.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/open-tab.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"feature.war","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/war/activity.js","src/features/war/advice-context.js","src/features/war/advice-refresh.js","src/features/war/availability-policy.js","src/features/war/comparison.js","src/features/war/completed-archive.js","src/features/war/contribution.js","src/features/war/country-model.js","src/features/war/display-cache.js","src/features/war/display-observations.js","src/features/war/effective-roster.js","src/features/war/enemy-roster.js","src/features/war/finish-forecast-model.js","src/features/war/finish-forecast-native.js","src/features/war/historical-comparison.js","src/features/war/historical-model.js","src/features/war/hospital-radar.js","src/features/war/intelligence.js","src/features/war/legacy-orders.js","src/features/war/live-command.js","src/features/war/live-observation-state.js","src/features/war/matchups.js","src/features/war/medical-readiness.js","src/features/war/medical-workspace.js","src/features/war/native-chain.js","src/features/war/native-combat-model.js","src/features/war/native-combat-poll.js","src/features/war/native-contribution.js","src/features/war/native-country-groups.js","src/features/war/native-enemy-intel.js","src/features/war/native-energy.js","src/features/war/native-friendly-header.js","src/features/war/native-impact-state.js","src/features/war/native-member-feed.js","src/features/war/native-pulse.js","src/features/war/native-reservations.js","src/features/war/native-template.js","src/features/war/official-telemetry-model.js","src/features/war/official-telemetry-poll.js","src/features/war/opening-tactics.js","src/features/war/operational-feed.js","src/features/war/opponent-history.js","src/features/war/opponent-scouting.js","src/features/war/pan-audit-evidence.js","src/features/war/pan-audit-poll.js","src/features/war/pan-audit-summary.js","src/features/war/personal-advice.js","src/features/war/preparation-dashboard.js","src/features/war/preparation-service.js","src/features/war/preparation-workspace.js","src/features/war/prewar-roster.js","src/features/war/public-roster-reads.js","src/features/war/roll-call.js","src/features/war/shared-decision.js","src/features/war/shared-live-feed.js","src/features/war/shared-preparation-state.js","src/features/war/shared-public-roster.js","src/features/war/shared-readiness-presentation.js","src/features/war/skull-planning.js","src/features/war/stacking-command.js","src/features/war/status-mode.js","src/features/war/strategic-model.js","src/features/war/strategic-workspace.js","src/features/war/target-board.js","src/features/war/template-model.js","src/features/war/travel-evidence.js","src/features/war/workspace.js","src/features/war/xanax-tracker.js"],"required":[],"optional":[]},{"id":"ui.legacy-styles","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/legacy-styles/boot-christmas-festive.js","src/ui/legacy-styles/boot-christmas-mobile.js","src/ui/legacy-styles/boot-christmas-snow.js","src/ui/legacy-styles/boot-design-tokens.js","src/ui/legacy-styles/boot-historical-reports.js","src/ui/legacy-styles/boot-reliability-notice.js","src/ui/legacy-styles/boot-workspace-snow.js","src/ui/legacy-styles/christmas-collection.js","src/ui/legacy-styles/christmas-command-centre.js","src/ui/legacy-styles/christmas-journal.js","src/ui/legacy-styles/christmas-manual-helper.js","src/ui/legacy-styles/christmas-manual-tools.js","src/ui/legacy-styles/christmas-radar.js","src/ui/legacy-styles/circle-base.js","src/ui/legacy-styles/circle-detail.js","src/ui/legacy-styles/circle-reporting.js","src/ui/legacy-styles/compact-activity-cards.js","src/ui/legacy-styles/compact-base.js","src/ui/legacy-styles/compact-charts-resources.js","src/ui/legacy-styles/compact-command.js","src/ui/legacy-styles/compact-competition.js","src/ui/legacy-styles/compact-contribution-defence.js","src/ui/legacy-styles/compact-dashboard-shell.js","src/ui/legacy-styles/compact-enemy-filters.js","src/ui/legacy-styles/compact-feature-overrides.js","src/ui/legacy-styles/compact-finishing.js","src/ui/legacy-styles/compact-grouped-navigation.js","src/ui/legacy-styles/compact-hierarchy.js","src/ui/legacy-styles/compact-history-goals.js","src/ui/legacy-styles/compact-member-detail.js","src/ui/legacy-styles/compact-navigation.js","src/ui/legacy-styles/compact-resource-mix.js","src/ui/legacy-styles/compact-responsive-charts.js","src/ui/legacy-styles/compact-scan-lists.js","src/ui/legacy-styles/compact-search-controls.js","src/ui/legacy-styles/compact-shared-scan.js","src/ui/legacy-styles/compact-skull-load.js","src/ui/legacy-styles/compact-workspace-context.js","src/ui/legacy-styles/global-motion-rule.js","src/ui/legacy-styles/member-base.js","src/ui/legacy-styles/member-detail.js","src/ui/legacy-styles/member-polish.js","src/ui/legacy-styles/member-workspace.js","src/ui/legacy-styles/native-combat.js","src/ui/legacy-styles/native-compact-overrides.js","src/ui/legacy-styles/operations-visual.js","src/ui/legacy-styles/panel-status-skin.js","src/ui/legacy-styles/profile-intel.js","src/ui/legacy-styles/shared-finishing.js","src/ui/legacy-styles/shared-hierarchy.js","src/ui/legacy-styles/workspace-feature-polish.js","src/ui/legacy-styles/workspace-final-polish.js","src/ui/legacy-styles/workspace-skin.js","src/ui/legacy-styles/workspace-typography.js"],"required":[],"optional":[]},{"id":"ui.shell","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/shell/bridge-focus.js","src/ui/shell/dom-primitives.js","src/ui/shell/gym-first-paint.js","src/ui/shell/header-structure.js","src/ui/shell/legacy-version-attribute.js","src/ui/shell/live-war-status.js","src/ui/shell/native-link-primitive.js","src/ui/shell/panel-visibility.js","src/ui/shell/phase-display.js","src/ui/shell/startup-dom-navigation.js","src/ui/shell/startup-event-hooks.js","src/ui/shell/startup-restore.js","src/ui/shell/status-lifecycle.js","src/ui/shell/status-paint-poll.js","src/ui/shell/status-resume.js","src/ui/shell/status-shortcuts.js","src/ui/shell/status-structure.js","src/ui/shell/status-summaries.js","src/ui/shell/war-status-cells.js","src/ui/shell/war-status-paint.js","src/ui/shell/workspace-host.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/formatters.js","src/ui/workspace/icons.js","src/ui/workspace/legacy-visual-components.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/mobile-table-wrapper.js","src/ui/workspace/operation-chart-helpers.js","src/ui/workspace/overlay.js","src/ui/workspace/period-buttons.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.8.46","coreContract":"1.0.0","sourceCount":343,"order":["core.api","core.connection","core.data","core.navigation","core.registry","feature.administration","feature.analytics","feature.attack-assistant","ui.workspace","feature.casino","feature.combat","feature.competitions","feature.crimes","feature.dashboard","feature.events","feature.faction","feature.notifications","feature.personal","feature.settings","feature.training","feature.war","ui.legacy-styles","ui.shell"],"modules":[{"id":"core.api","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/api/metrics.js","src/core/api/torn-cooldown.js","src/core/api/torn-errors.js","src/core/api/torn-governor.js","src/core/api/torn-transport.js","src/core/api/worker-http.js","src/core/api/worker-reads.js","src/core/api/worker-scheduler.js"],"required":[],"optional":[]},{"id":"core.connection","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/connection/cooldown-view.js","src/core/connection/identity.js","src/core/connection/resume.js","src/core/connection/session.js","src/core/connection/state.js"],"required":[],"optional":[]},{"id":"core.data","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/data/cache-storage.js","src/core/data/feature-cache.js","src/core/data/feature-reads.js","src/core/data/leaderboard-cache.js","src/core/data/public-reference.js","src/core/data/valid-id.js"],"required":[],"optional":[]},{"id":"core.navigation","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/context-routes.js","src/core/navigation/history.js","src/core/navigation/legacy-feature-access.js","src/core/navigation/legacy-feature-state.js","src/core/navigation/legacy-nav-groups.js","src/core/navigation/legacy-workspace-dispatch.js","src/core/navigation/live-nav-snapshot.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/task-launcher.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.administration","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/administration/case-model.js","src/features/administration/case-workspace.js","src/features/administration/leadership-workspace.js"],"required":[],"optional":[]},{"id":"feature.analytics","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/analytics/activity-model.js","src/features/analytics/captured-hours.js","src/features/analytics/daily-comparison.js","src/features/analytics/development-evidence.js","src/features/analytics/development-priorities.js","src/features/analytics/faction-development.js","src/features/analytics/growth-model.js","src/features/analytics/leadership-development.js","src/features/analytics/leadership-reports.js","src/features/analytics/member-activity.js","src/features/analytics/member-coach.js","src/features/analytics/member-development.js","src/features/analytics/personal-development.js","src/features/analytics/personal-log-service.js","src/features/analytics/personal-reports.js","src/features/analytics/roster-activity.js","src/features/analytics/roster-model.js","src/features/analytics/weekly-progress.js"],"required":[],"optional":[]},{"id":"feature.attack-assistant","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/attack-assistant/owner.js","src/features/attack-assistant/runtime.js","src/features/attack-assistant/transport.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.combat","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/combat/assessment.js","src/features/combat/badge-geometry.js","src/features/combat/badge-layout.js","src/features/combat/badge-mount.js","src/features/combat/badge-observers.js","src/features/combat/external-evidence.js","src/features/combat/ffscouter-access.js","src/features/combat/ffscouter-activity.js","src/features/combat/ffscouter-batches.js","src/features/combat/ffscouter-device-cache.js","src/features/combat/ffscouter-estimate-display.js","src/features/combat/ffscouter-transport.js","src/features/combat/integration-state.js","src/features/combat/native-clocks.js","src/features/combat/native-observer.js","src/features/combat/native-personal-display.js","src/features/combat/native-presence.js","src/features/combat/native-refresh-queue.js","src/features/combat/native-render.js","src/features/combat/native-row-details.js","src/features/combat/native-sort-state.js","src/features/combat/overview.js","src/features/combat/personal-fight-archive.js","src/features/combat/personal-fight-reads.js","src/features/combat/player-identity.js","src/features/combat/profile-state.js","src/features/combat/profile-stats.js","src/features/combat/profile-sync.js","src/features/combat/profile-workspace.js","src/features/combat/timeline-navigation.js"],"required":[],"optional":[]},{"id":"feature.competitions","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/competitions/home.js","src/features/competitions/model.js","src/features/competitions/presentation.js","src/features/competitions/ranked-policy.js","src/features/competitions/workspace.js"],"required":[],"optional":[]},{"id":"feature.crimes","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/crimes/faction-oc.js","src/features/crimes/oc-readiness.js","src/features/crimes/personal-oc.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-cache-state.js","src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/api-health.js","src/features/dashboard/briefing-notices.js","src/features/dashboard/briefing.js","src/features/dashboard/circle-home.js","src/features/dashboard/development-alerts.js","src/features/dashboard/evidence-coverage.js","src/features/dashboard/home-renderer.js","src/features/dashboard/leadership-home.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.events","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/events/achievements-loot.js","src/features/events/archive-view.js","src/features/events/backup-goals.js","src/features/events/challenges-hint.js","src/features/events/competition-preview.js","src/features/events/coordinate-catalogue.js","src/features/events/enrolment-preview.js","src/features/events/event-context.js","src/features/events/event-engine.js","src/features/events/festive-countdown.js","src/features/events/game-preferences.js","src/features/events/loot-presentation.js","src/features/events/manual-assistant.js","src/features/events/manual-overlay.js","src/features/events/map-routes.js","src/features/events/ornaments.js","src/features/events/participation.js","src/features/events/personal-calendar.js","src/features/events/radar.js","src/features/events/reward-classification.js","src/features/events/reward-evidence.js","src/features/events/scratchpad.js","src/features/events/session-journal.js","src/features/events/session-model.js","src/features/events/snow-globes.js","src/features/events/visual-typing.js","src/features/events/word-garland.js","src/features/events/workspace-overview.js","src/features/events/workspace.js"],"required":[],"optional":[]},{"id":"feature.faction","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/faction/resource-model.js","src/features/faction/resource-workspace.js"],"required":[],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.personal","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/personal/live-resources.js","src/features/personal/recommendation.js"],"required":[],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/developer-diagnostics.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/leadership-discord.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation-mount.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/open-tab.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"feature.war","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/war/activity.js","src/features/war/advice-context.js","src/features/war/advice-refresh.js","src/features/war/availability-policy.js","src/features/war/comparison.js","src/features/war/completed-archive.js","src/features/war/contribution.js","src/features/war/country-model.js","src/features/war/display-cache.js","src/features/war/display-observations.js","src/features/war/effective-roster.js","src/features/war/enemy-roster.js","src/features/war/finish-forecast-model.js","src/features/war/finish-forecast-native.js","src/features/war/historical-comparison.js","src/features/war/historical-model.js","src/features/war/hospital-radar.js","src/features/war/intelligence.js","src/features/war/legacy-orders.js","src/features/war/live-command.js","src/features/war/live-observation-state.js","src/features/war/matchups.js","src/features/war/medical-readiness.js","src/features/war/medical-workspace.js","src/features/war/native-chain.js","src/features/war/native-combat-model.js","src/features/war/native-combat-poll.js","src/features/war/native-contribution.js","src/features/war/native-country-groups.js","src/features/war/native-enemy-intel.js","src/features/war/native-energy.js","src/features/war/native-friendly-header.js","src/features/war/native-impact-state.js","src/features/war/native-member-feed.js","src/features/war/native-pulse.js","src/features/war/native-reservations.js","src/features/war/native-template.js","src/features/war/official-telemetry-model.js","src/features/war/official-telemetry-poll.js","src/features/war/opening-tactics.js","src/features/war/operational-feed.js","src/features/war/opponent-history.js","src/features/war/opponent-scouting.js","src/features/war/pan-audit-evidence.js","src/features/war/pan-audit-poll.js","src/features/war/pan-audit-summary.js","src/features/war/personal-advice.js","src/features/war/preparation-dashboard.js","src/features/war/preparation-service.js","src/features/war/preparation-workspace.js","src/features/war/prewar-roster.js","src/features/war/public-roster-reads.js","src/features/war/roll-call.js","src/features/war/shared-decision.js","src/features/war/shared-live-feed.js","src/features/war/shared-preparation-state.js","src/features/war/shared-public-roster.js","src/features/war/shared-readiness-presentation.js","src/features/war/skull-planning.js","src/features/war/stacking-command.js","src/features/war/status-mode.js","src/features/war/strategic-model.js","src/features/war/strategic-workspace.js","src/features/war/target-board.js","src/features/war/template-model.js","src/features/war/travel-evidence.js","src/features/war/workspace.js","src/features/war/xanax-tracker.js"],"required":[],"optional":[]},{"id":"ui.legacy-styles","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/legacy-styles/boot-christmas-festive.js","src/ui/legacy-styles/boot-christmas-mobile.js","src/ui/legacy-styles/boot-christmas-snow.js","src/ui/legacy-styles/boot-design-tokens.js","src/ui/legacy-styles/boot-historical-reports.js","src/ui/legacy-styles/boot-reliability-notice.js","src/ui/legacy-styles/boot-workspace-snow.js","src/ui/legacy-styles/christmas-collection.js","src/ui/legacy-styles/christmas-command-centre.js","src/ui/legacy-styles/christmas-journal.js","src/ui/legacy-styles/christmas-manual-helper.js","src/ui/legacy-styles/christmas-manual-tools.js","src/ui/legacy-styles/christmas-radar.js","src/ui/legacy-styles/circle-base.js","src/ui/legacy-styles/circle-detail.js","src/ui/legacy-styles/circle-reporting.js","src/ui/legacy-styles/compact-activity-cards.js","src/ui/legacy-styles/compact-base.js","src/ui/legacy-styles/compact-charts-resources.js","src/ui/legacy-styles/compact-command.js","src/ui/legacy-styles/compact-competition.js","src/ui/legacy-styles/compact-contribution-defence.js","src/ui/legacy-styles/compact-dashboard-shell.js","src/ui/legacy-styles/compact-enemy-filters.js","src/ui/legacy-styles/compact-feature-overrides.js","src/ui/legacy-styles/compact-finishing.js","src/ui/legacy-styles/compact-grouped-navigation.js","src/ui/legacy-styles/compact-hierarchy.js","src/ui/legacy-styles/compact-history-goals.js","src/ui/legacy-styles/compact-member-detail.js","src/ui/legacy-styles/compact-navigation.js","src/ui/legacy-styles/compact-resource-mix.js","src/ui/legacy-styles/compact-responsive-charts.js","src/ui/legacy-styles/compact-scan-lists.js","src/ui/legacy-styles/compact-search-controls.js","src/ui/legacy-styles/compact-shared-scan.js","src/ui/legacy-styles/compact-skull-load.js","src/ui/legacy-styles/compact-workspace-context.js","src/ui/legacy-styles/global-motion-rule.js","src/ui/legacy-styles/member-base.js","src/ui/legacy-styles/member-detail.js","src/ui/legacy-styles/member-polish.js","src/ui/legacy-styles/member-workspace.js","src/ui/legacy-styles/native-combat.js","src/ui/legacy-styles/native-compact-overrides.js","src/ui/legacy-styles/operations-visual.js","src/ui/legacy-styles/panel-status-skin.js","src/ui/legacy-styles/profile-intel.js","src/ui/legacy-styles/shared-finishing.js","src/ui/legacy-styles/shared-hierarchy.js","src/ui/legacy-styles/workspace-feature-polish.js","src/ui/legacy-styles/workspace-final-polish.js","src/ui/legacy-styles/workspace-skin.js","src/ui/legacy-styles/workspace-typography.js"],"required":[],"optional":[]},{"id":"ui.shell","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/shell/bridge-focus.js","src/ui/shell/dom-primitives.js","src/ui/shell/gym-first-paint.js","src/ui/shell/header-structure.js","src/ui/shell/legacy-version-attribute.js","src/ui/shell/live-war-status.js","src/ui/shell/native-link-primitive.js","src/ui/shell/panel-visibility.js","src/ui/shell/phase-display.js","src/ui/shell/startup-dom-navigation.js","src/ui/shell/startup-event-hooks.js","src/ui/shell/startup-restore.js","src/ui/shell/status-lifecycle.js","src/ui/shell/status-paint-poll.js","src/ui/shell/status-resume.js","src/ui/shell/status-shortcuts.js","src/ui/shell/status-structure.js","src/ui/shell/status-summaries.js","src/ui/shell/war-status-cells.js","src/ui/shell/war-status-paint.js","src/ui/shell/workspace-host.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/formatters.js","src/ui/workspace/icons.js","src/ui/workspace/legacy-visual-components.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/mobile-table-wrapper.js","src/ui/workspace/operation-chart-helpers.js","src/ui/workspace/overlay.js","src/ui/workspace/period-buttons.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 async function boot(){
@@ -6847,11 +6856,13 @@ const fsGymPublishedReference=Object.freeze({
  'The Sports Science Lab':[25,9,9,9,9],'Fight Club':[10,10,10,10,10]
 });
 function fsGymNormalizeName(value){return String(value||'').trim().replace(/\s+/g,' ').replace(/[\u2019\u2018]/g,"'").toLowerCase();}
+// Index static reference names once. Live catalogue rows still win and can be ambiguous.
+const fsGymReferenceNames=new Map(Object.keys(fsGymPublishedReference).map(name=>[fsGymNormalizeName(name),name]));
 function fsGymReferenceFor(name,catalog){
  const key=fsGymNormalizeName(name),rows=(catalog?.rows||[]).filter(r=>fsGymNormalizeName(r.name)===key);
  if(rows.length>1)return null;
  const api=rows.length===1?fsGymCost({gym:{id:rows[0].id}},rows):null;
- const published=Object.keys(fsGymPublishedReference).find(n=>fsGymNormalizeName(n)===key);
+ const published=fsGymReferenceNames.get(key);
  if(!published)return api;
  const [cost,strength,speed,defense,dexterity]=fsGymPublishedReference[published],dots={strength,speed,defense,dexterity};
  if(api&&api.cost!==cost)return api; // live values override reference
@@ -6868,12 +6879,12 @@ function fsGymNativeReading(doc,catalog,now){
  const usable=catalog&&Number.isFinite(catalog.at)&&catalog.at<=now&&now-catalog.at<86400000?catalog:null;
  const matches=new Map(),energyPattern=/\bYou have\s+([\d,]+)(?:\s*\/\s*[\d,]+)?\s*(?:energy\b|E\b)/i;
  for(const node of root.querySelectorAll('h1,h2,h3,h4,[aria-label],strong,b,span,div,[class*="name"],[class*="title"]')){
-  if(!visible(node)||node.tagName==='DIV'&&node.childElementCount>0&&!node.getAttribute('aria-label'))continue;
+  if(node.tagName==='DIV'&&node.childElementCount>0&&!node.getAttribute('aria-label'))continue;
   const label=String(node.getAttribute('aria-label')||node.textContent||'').trim();
   if(label.length>100)continue;
   const explicit=label.match(/^(?:active|current) gym\s*:\s*(.{1,80})$/i)?.[1]?.trim();
   const reading=fsGymReferenceFor(explicit||label,usable);
-  if(!reading)continue;
+  if(!reading||!visible(node))continue;
   let nativeEnergy=null;
   if(!explicit){
    let parent=node.parentElement;
@@ -6898,6 +6909,9 @@ function fsGymNativeStats(doc){
  const root=doc?.querySelector?.('#gymroot'),values={},conflicts=new Set();
  if(!root?.querySelectorAll)return values;
  for(const node of root.querySelectorAll('h1,h2,h3,h4,strong,b,span,div,[aria-label]')){
+  // Skip unrelated controls without forcing a layout. Only rendered text
+  // can supply the value, including when descendants are hidden.
+  if(!/(?:strength|defen[cs]e|speed|dexterity)/i.test(node.textContent??node.innerText??''))continue;
   if(!node.getClientRects?.().length||node.closest?.('[data-fs-module],#factionstaxx-root,#factionstaxx-status-host'))continue;
   const text=String(node.innerText??node.textContent??'').trim().replace(/\s+/g,' ');
   if(text.length>60)continue;
@@ -6911,10 +6925,11 @@ function fsGymNativeStats(doc){
  for(const stat of conflicts)delete values[stat];
  return values;
 }
-function fsReadLocalGymSummary(now=Date.now()){
+function fsReadLocalGymSummary(now=Date.now(),native=null){
  // No identity, session, private cache, API or shared evidence is consulted.
  if(location.pathname!=='/gym.php'||document.hidden)return null;
- const gym=fsGymNativeReading(document,null,now),energy=gym?.nativeEnergy??fsReadNativeEnergy(document)?.current,
+ const gym=native?native.gym:fsGymNativeReading(document,null,now),
+  energy=gym?.nativeEnergy??(native?native.visible:fsReadNativeEnergy(document))?.current,
   count=fsAvailableGymTrains(energy,gym?.cost),trainEnergy=count===null?null:count*gym.cost,
   happy=fsReadNativeGymHappy(document)?.current??null,values=fsGymNativeStats(document),dots=fsGymDots(gym?.dots);
  const stats=['strength','defense','speed','dexterity'].map(stat=>{
@@ -6960,13 +6975,13 @@ const fsGymFeedbackSlot='factionstaxx-gym-feedback-v1';
 let fsGymFeedback=null,fsGymBefore=null,fsGymLastResult=null,fsGymCandidate=null;
 function fsGymParseResult(text){
  const re=/\bYou gained\s+([\d,.]+)\s+(strength|defense|speed|dexterity)\b/gi;
- let m,last;while((m=re.exec(String(text||''))))last=m;
+ let m,last,occurrences=0;while((m=re.exec(String(text||'')))){last=m;occurrences++;}
  if(!last)return null;
  const actual=Number(last[1].replace(/,/g,'')),stat=last[2].toLowerCase();
  if(!Number.isFinite(actual)||actual<=0)return null;
  const prior=String(text).slice(Math.max(0,last.index-170),last.index).trimEnd();
  const count=Number(prior.match(/You completed\s+(\d+)\b[^\n]{0,140}$/i)?.[1]);
- return {actual,stat,count:Number.isSafeInteger(count)&&count>0?count:null,key:stat+':'+actual+':'+(count||0)};
+ return {actual,stat,count:Number.isSafeInteger(count)&&count>0?count:null,key:stat+':'+actual+':'+(count||0)+':'+occurrences};
 }
 function fsGymFeedbackFactor(samples,stat,gym,base,current,happy){
  const ratios=(samples||[]).filter(x=>x.stat===stat&&x.gym===gym&&x.base===base&&x.current>0&&Math.abs(current/x.current-1)<=.1&&Math.abs(happy-x.happy)<=Math.max(100,x.happy*.1)).map(x=>x.ratio).sort((a,b)=>a-b);
@@ -6979,7 +6994,7 @@ function fsGymObserveTraining(now){
   fsGymBefore=null;fsGymLastResult=null;fsGymCandidate=null;return;
  }
  const owner=identity.id,proof=identityKeyProof,epoch=connectionEpoch;
- if(!proof)return;
+ if(!proof){fsGymBefore=null;fsGymLastResult=null;fsGymCandidate=null;return;}
  if(!fsGymFeedback||fsGymFeedback.owner!==owner||fsGymFeedback.proof!==proof||fsGymFeedback.epoch!==epoch){
   const cached=readSession(fsGymFeedbackSlot);
   const valid=cached?.owner===owner&&cached.proof===proof&&cached.expires>now&&Array.isArray(cached.samples);
@@ -6992,7 +7007,7 @@ function fsGymObserveTraining(now){
  if(!root||!Number.isSafeInteger(energy)||!Number.isFinite(happy)||!gym?.id||!sample)return;
  const result=fsGymParseResult(root.innerText),key=result?.key??'';
  const base=JSON.stringify(perks??null);
- if(fsGymBefore&&fsGymBefore.gym!==gym.id){fsGymBefore=null;fsGymCandidate=null;fsGymLastResult=null;}
+ if(fsGymBefore&&(fsGymBefore.gym!==gym.id||fsGymBefore.cost!==gym.cost||fsGymBefore.base!==base||now<fsGymBefore.at)){fsGymBefore=null;fsGymCandidate=null;fsGymLastResult=null;}
  if(fsGymLastResult===null){fsGymLastResult=key;}
  else if(key!==fsGymLastResult){
   fsGymLastResult=key;
@@ -7001,7 +7016,9 @@ function fsGymObserveTraining(now){
  const pending=fsGymCandidate;
  if(pending){
   const b=pending.before,r=pending.result,spent=b.energy-energy,n=spent/b.cost;
-  if(now-pending.at>5000||b.gym!==gym.id||b.base!==base)fsGymCandidate=null;
+  if(now<pending.at||now-pending.at>5000||b.gym!==gym.id||b.cost!==gym.cost||b.base!==base||spent<0){
+   fsGymCandidate=null;fsGymBefore=null;
+  }
   else if(Number.isSafeInteger(n)&&n>0&&n<=150&&(!r.count||r.count===n)){
    const current=b.values[r.stat],dots=b.dots[r.stat],mult=b.perks?.multipliers?.[r.stat]??1,drain=b.perks?.drain??.5;
    const raw=fsGymPredict(current,b.happy,dots,b.cost,n,r.stat,mult,drain,true);
@@ -7009,6 +7026,7 @@ function fsGymObserveTraining(now){
     const previousFactor=fsGymFeedbackFactor(fsGymFeedback.samples,r.stat,b.gym,b.base,current,b.happy);
     const predicted=raw*previousFactor,ratio=r.actual/raw;
     const comparable=ratio>=.85&&ratio<=1.15&&Math.abs(happy-b.happy)<=Math.max(100,spent);
+    fsGymFeedback.samples=fsGymFeedback.samples.filter(x=>now>=x.at&&now-x.at<=86400000);
     if(comparable){fsGymFeedback.samples.push({stat:r.stat,gym:b.gym,base:b.base,current,happy:b.happy,ratio,at:now});fsGymFeedback.samples=fsGymFeedback.samples.slice(-40);}
     fsGymFeedback.last={stat:r.stat,actual:r.actual,predicted,energy:spent,at:now,learned:comparable};
     writeSession(fsGymFeedbackSlot,{owner,proof,expires:session.expires,samples:fsGymFeedback.samples,last:fsGymFeedback.last});
@@ -7035,7 +7053,7 @@ function fsReadSharedGymSummary(now=Date.now()){
  const resource=typeof freshWarResources==='function'?freshWarResources(now):null,visibleHappy=typeof fsReadNativeGymHappy==='function'?fsReadNativeGymHappy(document):null,happyBar=visibleHappy??resource?.happy,happy=happyBar?.current,perks=fsGymPerksFor(identity.id,now);
  const stats=['strength','defense','speed','dexterity'].map(stat=>{
   const current=nativeStats[stat]??sample?.values?.[stat]??null,feedback=fsGymFeedback?.owner===identity.id&&fsGymFeedback.proof===identityKeyProof&&fsGymFeedback.epoch===connectionEpoch?fsGymFeedback:null;
-  const factor=fsGymFeedbackFactor(feedback?.samples,stat,gym?.id,JSON.stringify(perks??null),current,happy),multiplier=(perks?.multipliers?.[stat]??1)*factor;
+  const factor=fsGymFeedbackFactor(feedback?.samples.filter(x=>now>=x.at&&now-x.at<=86400000),stat,gym?.id,JSON.stringify(perks??null),current,happy),multiplier=(perks?.multipliers?.[stat]??1)*factor;
   const predictedGain=fsGymPredict(current,happy,dots[stat],gym?.cost,count,stat,multiplier,perks?.drain??0.5);
   const single=fsGymPredict(current,happy,dots[stat],gym?.cost,1,stat,multiplier,perks?.drain??0.5,true);
   return {stat,dots:dots[stat]??null,current,predictedGain,learnedFactor:factor,predictedRate:single!==null?single/gym.cost:null,perkMultiplier:perks?.multipliers?.[stat]??null,
@@ -7196,7 +7214,16 @@ function fsGymPlannerAllowed(){return fsNativeGymToolbarAllowed()||fsGymLocalPla
 function fsReadNativePlannerSummary(){
  return fsNativeGymToolbarAllowed()?fsReadSharedGymSummary():fsGymLocalPlannerAllowed()?fsReadLocalGymSummary():null;
 }
-function fsSyncNativeGymToolbar(){
+// Consume the cold DOM reading at most once. A new root, a completed shell
+// or a change in access always requires a new reading under current authority.
+function fsGymMountReader(initial){
+ return ()=>{
+  const first=initial;initial=null;
+  if(first&&!fsGymShellReady&&fsGymLocalPlannerAllowed()&&document.querySelector('#gymroot')===first.root)return first.summary;
+  return fsReadNativePlannerSummary();
+ };
+}
+function fsSyncNativeGymToolbar(initial=null){
  const eligible=fsGymPlannerAllowed(),owner=fsNativeGymToolbar;
  if(owner&&!eligible){
   fsNativeGymToolbar=null;
@@ -7210,7 +7237,7 @@ function fsSyncNativeGymToolbar(){
   // Same DOM instance during local-to-verified transition. Every paint checks
   // current authority; no session token or protected snapshot is retained here.
   const admitted=()=>fsNativeGymToolbar===entry&&fsGymPlannerAllowed();
-  const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsGymPlannerAllowed,readSummary:fsReadNativePlannerSummary,subscribeSummary:fsSubscribeSharedGymSummary});
+  const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsGymPlannerAllowed,readSummary:initial?fsGymMountReader(initial):fsReadNativePlannerSummary,subscribeSummary:fsSubscribeSharedGymSummary});
   entry.boundary=fsCreateBrowserActivationBoundary({platform,...registration,admitted});fsNativeGymToolbar=entry;
   void entry.boundary.start().catch(()=>{});
  }catch{}
@@ -7284,6 +7311,11 @@ function fsLocalTopBarStyles(){
 function fsLocalTopBarPaint(now=Date.now()){
  if(!fsLocalTopBarAllowed())return false;
  const anchor=statusBarAnchor();if(!anchor)return false;
+ // Read native geometry before inserting styles or modifying the host.
+ const gym=location.pathname==='/gym.php'?fsGymNativeReading(document,null,now):null;
+ const visible=fsReadNativeEnergy(document),energy=visible?.current??gym?.nativeEnergy??null;
+ const coldRoot=!fsLocalTopBarShellReady&&location.pathname==='/gym.php'&&document.querySelector('#gymroot');
+ const initial=coldRoot&&fsGymLocalPlannerAllowed()?{root:coldRoot,summary:fsReadLocalGymSummary(now,{gym,visible})}:null;
  fsLocalTopBarStyles();
  const host=fsLocalTopBarShellReady?barHost:fsLocalTopBarHost??document.createElement('div');
  fsLocalTopBarHost=host;host.id='factionstaxx-status-host';host.classList.add('staxx-v2');host.dataset.localOnly='true';host.hidden=false;
@@ -7301,8 +7333,6 @@ function fsLocalTopBarPaint(now=Date.now()){
   }
   fsLocalTopBarView={root,state,energy,trains};
  }
- const gym=location.pathname==='/gym.php'?fsGymNativeReading(document,null,now):null;
- const visible=fsReadNativeEnergy(document),energy=visible?.current??gym?.nativeEnergy??null;
  const count=fsAvailableGymTrains(energy,gym?.cost),v=fsLocalTopBarView;
  let status='Verifying account';
  if(fsLocalTopBarShellReady){
@@ -7316,12 +7346,16 @@ function fsLocalTopBarPaint(now=Date.now()){
  text(v.trains,count===null?'':'Trains '+count);v.trains.hidden=count===null;
  if(host.parentElement!==anchor)anchor.prepend(host);
  if(fsLocalTopBarShellReady)syncLauncher();
+ else if(initial){
+  fsDsInstall();fsGymInstallLocalStyles(document);
+  fsSyncNativeGymToolbar(initial);
+ }
  return true;
 }
 // First paint ahead of the heavier shell, with the same host adopted later.
-if(fsLocalTopBarAllowed()&&statusBarAnchor()){
- fsGymShellReady=false;fsDsInstall();fsDsInstallWorkspaceStyles(document);fsGymInstallLocalStyles(document);
- fsLocalTopBarPaint();if(location.pathname==='/gym.php'&&document.querySelector('#gymroot'))fsSyncNativeGymToolbar();
+// The full workspace stylesheet is installed with the main shell.
+fsGymShellReady=false;
+if(fsLocalTopBarPaint()){
  await new Promise(resolve=>{let done=false;const finish=()=>{if(!done){done=true;resolve();}};setTimeout(finish,125);requestAnimationFrame(()=>requestAnimationFrame(finish));});
 }
 // END MODULAR SHELL GYM FIRST PAINT
@@ -8685,10 +8719,16 @@ function fsStickyHeaderDisplay(preferred,stuck,phase){
 }
 // CSS sticky owns positioning. Only visual presentation changes at the
 // sentinel boundary; neither the header's layout nor the page's scroll offset changes.
-let fsStickyObserver=null,fsStickyObservedAnchor=null,fsStickyObservedOffset=null;
+let fsStickyFrame=null,fsStickyObserver=null,fsStickyObservedAnchor=null,fsStickyObservedOffset=null;
+function fsQueueStickyMeasurement(){
+ if(fsStickyFrame!==null)return;
+ fsStickyFrame=requestAnimationFrame(()=>{fsStickyFrame=null;fsSyncCompactHeaderStickiness();});
+}
 function fsStopStickyPresentation(){
+ if(fsStickyFrame!==null){cancelAnimationFrame(fsStickyFrame);fsStickyFrame=null;}
  if(fsStickyObserver)fsStickyObserver.disconnect();
  fsStickyObserver=null;fsStickyObservedAnchor=null;fsStickyObservedOffset=null;
+ barHost.style.removeProperty('--fs-native-header-offset');
  delete barHost.dataset.compactSticky;delete barHost.dataset.stuck;
  barHost.style.removeProperty('--fs-sticky-command-shift');
 }
@@ -8704,10 +8744,11 @@ function fsSyncCompactHeaderStickiness(){
  if(barHost.dataset.compactSticky!=='true')barHost.dataset.compactSticky='true';
  const anchor=fsHeaderScrollAnchor;
  // IntersectionObserver reports only boundary changes, never every scroll frame.
- if(anchor?.isConnected&&typeof window.IntersectionObserver==='function'&&(fsStickyObservedAnchor!==anchor||fsStickyObservedOffset!==offset)){
+ if(!anchor?.isConnected){fsStopStickyPresentation();return;}
+ if(typeof window.IntersectionObserver==='function'&&(fsStickyObservedAnchor!==anchor||fsStickyObservedOffset!==offset)){
   if(fsStickyObserver)fsStickyObserver.disconnect();
   fsStickyObservedAnchor=anchor;fsStickyObservedOffset=offset;
-  fsStickyObserver=new window.IntersectionObserver(()=>fsSyncCompactHeaderStickiness(),{rootMargin:(1-offset)+'px 0px 0px 0px'});
+  fsStickyObserver=new window.IntersectionObserver(fsQueueStickyMeasurement,{rootMargin:(1-offset)+'px 0px 0px 0px'});
   fsStickyObserver.observe(anchor);
  }
  const stuck=!!anchor?.isConnected&&anchor.getBoundingClientRect().top<offset-1;
@@ -9143,7 +9184,7 @@ async function pollStatusBar(){
   const [resources,goals,comp]=await Promise.allSettled([needResources?readLiveResources(id):null,needGoals?v3('objectives?period=today','GET',auth):null,needComp?v3('competition-home','GET',auth):null]);
   if(!fresh())return;
   if(needGoals){if(goals.status==='fulfilled'){barObjectives=goals.value;barObjectiveObservedAt=Date.now();}else if(now-barObjectiveObservedAt>=300000)barObjectives=null;}
-  if(needComp&&comp.status==='fulfilled'&&allowedFeature('competitions'))barCompetition={...comp.value,receivedAt:Date.now()};
+  if(needComp&&barCompetitionAt===now&&comp.status==='fulfilled'&&allowedFeature('competitions'))barCompetition={...comp.value,receivedAt:Date.now()};
   if(needResources&&resources.status==='rejected'&&resourceCache?.player===id&&Date.now()-resourceCache.at>=180000)resourceCache=null;
   paintStatusBar();
  }finally{barPolling=false}
@@ -9194,7 +9235,10 @@ function open(v){
  if(changed)document.dispatchEvent(new CustomEvent('staxx:panel',{detail:{id:'faction',open:v}}));
  if(v)closeChristmasManualOverlay();else syncChristmasManualOverlay();
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();fsUiBack()}});
+document.addEventListener('keydown',e=>{if(!e.defaultPrevented&&!panel.hidden&&(e.key==='Escape'||(e.key==='BrowserBack'&&e.cancelable))){
+  e.preventDefault();
+  if(!e.repeat)fsUiBack();
+ }});
 // END MODULAR SHELL PANEL VISIBILITY
 // BEGIN MODULAR SHELL PHASE DISPLAY
 const phaseName=p=>({event:'Seasonal',training:'Peacetime',peace:'Peacetime',preparation:'Stacking',stacking:'Stacking',war:'War',recovery:'Peacetime',unknown:'Unknown'})[p]||'Unknown';
@@ -9364,7 +9408,22 @@ const accountHead=make('div',null,identityBox,'sx-row fs-settings-head');const a
 const accountDone=button('Done',accountHead,()=>{if(fsUiRoute?.key==='@settings'&&fsUiAllowed('@settings')){if(fsUiStack.length)fsUiBack();else void fsUiGo({key:'@home'},true);}else showAccountSettings(false);});
 head.after(identityBox);
 const reliabilityNotice=make('p','',null,'fs-reliability-notice');reliabilityNotice.hidden=true;reliabilityNotice.setAttribute('role','status');identityBox.after(reliabilityNotice);
-function showAccountSettings(show){const opening=show&&identityBox.hidden;identityBox.hidden=!show;if(opening)fsSettingsSelect('account');settingsButton.setAttribute('aria-expanded',String(show));if(show){fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';}if(!show){fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();keyInput.value='';if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();}fsSyncModulePilotSettings();}
+function showAccountSettings(show,tab){
+ const opening=show&&identityBox.hidden;
+ identityBox.hidden=!show;
+ settingsButton.setAttribute('aria-expanded',String(show));
+ if(show){
+  fsStatusBarSetting.checked=barEnabled();fsStatusBarNotice.textContent='';
+  // Selecting a category already synchronises all permission-bound controls.
+  if(opening||tab!==undefined){fsSettingsSelect(tab??'account');return;}
+ }else{
+  fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();
+  fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();
+  keyInput.value='';
+  if(document.activeElement&&identityBox.contains(document.activeElement))settingsButton.focus();
+ }
+ fsSyncModulePilotSettings();
+}
 // END SETTINGS PANEL LIFECYCLE
 // BEGIN SETTINGS CONNECTION STATUS
 function updateConnectionStatus(){
@@ -10231,18 +10290,28 @@ const fsDiscordSettings=make('section',null,identityBox,'fs-settings-section');
 make('h3','Personal Discord settings',fsDiscordSettings);
 make('p','Manage account linking, private reminders and optional public recognition. Faction-wide alerts and reports are managed in Leadership > Discord.',fsDiscordSettings,'sx-caption');
 const fsDiscordPanel=make('div',null,fsDiscordSettings);fsDiscordPanel.hidden=true;
-let fsDiscordBusy=false,fsDiscordRequest=0;
-function fsDiscordCurrent(auth,epoch,request){return !identityBox.hidden&&!fsDiscordPanel.hidden&&session?.token===auth&&session?.expires>Date.now()&&connectionEpoch===epoch&&request===fsDiscordRequest;}
+let fsDiscordBusy=null,fsDiscordRequest=0;
 async function fsLoadDiscordSettings(body=null){
- if(fsDiscordBusy){fsDiscordPanel.replaceChildren();make('p','Previous request is finishing. Reload to retry.',fsDiscordPanel,'sx-caption');button('Reload settings',fsDiscordPanel,()=>void fsLoadDiscordSettings());return;}
- const auth=session?.token,epoch=connectionEpoch,request=++fsDiscordRequest;
+ if(identityBox.hidden||fsDiscordPanel.hidden||!fsDiscordPanel.isConnected)return;
+ const auth=session?.token,epoch=connectionEpoch,actor=identity?.id,scope=accessSignature(verified);
+ if(fsDiscordBusy?.current())return;
+ const request=++fsDiscordRequest;
  fsDiscordPanel.replaceChildren();
- if(!auth||!verified||session.expires<=Date.now()){make('p','Connect to FactionStaxx first.',fsDiscordPanel,'sx-warn');return;}
- fsDiscordBusy=true;
+ if(!auth||!actor||verified?.id!==actor||!(session.expires>Date.now())){make('p','Connect to FactionStaxx first.',fsDiscordPanel,'sx-warn');return;}
+ // Never adopt a newer account, grant or session for an earlier control.
+ function current(error){
+  if(request!==fsDiscordRequest||identityBox.hidden||fsDiscordPanel.hidden||!fsDiscordPanel.isConnected)return false;
+  if(error?.status!==401&&error?.status!==403&&session?.token===auth&&session.expires>Date.now()&&connectionEpoch===epoch&&identity?.id===actor&&verified?.id===actor&&accessSignature(verified)===scope)return true;
+  fsDiscordRequest++;fsDiscordPanel.replaceChildren();
+  make('p','Account access changed. Reopen Discord settings.',fsDiscordPanel,'sx-warn');
+  return false;
+ }
+ const reload=payload=>{if(current())void fsLoadDiscordSettings(payload)};
+ fsDiscordBusy={request,current};
  make('p',body?'Saving...':'Loading...',fsDiscordPanel,'sx-caption');
  try{
   const data=await v3('discord-personal',body?'PUT':'GET',auth,body);
-  if(!fsDiscordCurrent(auth,epoch,request))return;
+  if(!current())return;
   if(typeof data?.linked!=='boolean')throw Error('Discord settings unavailable; the backend may still be updating.');
   fsUiSyncOwner();fsUiActionRemember('discord-personal',data);
   fsDiscordPanel.replaceChildren();
@@ -10250,7 +10319,7 @@ async function fsLoadDiscordSettings(body=null){
   if(!data.enabled)make('p','Personal Discord service is currently disabled.',fsDiscordPanel,'sx-warn');
   if(!data.linked){
    make('p','Link Discord in Torn first. FactionStaxx verifies your own account; no manual Discord ID is needed.',fsDiscordPanel,'sx-caption');
-   if(data.enabled)button('Verify and link my Discord',fsDiscordPanel,()=>void fsLoadDiscordSettings({type:'link'}),'sx-primary');
+   if(data.enabled)button('Verify and link my Discord',fsDiscordPanel,()=>reload({type:'link'}),'sx-primary');
   }else{
    if(typeof data.muted==='boolean'){
     const host=make('section',null,fsDiscordPanel,'fs-settings-section');make('h4','Notification delivery',host);
@@ -10259,7 +10328,7 @@ async function fsLoadDiscordSettings(body=null){
     make('p','Quiet hours use Torn City Time (UTC), including overnight periods. Faction channel posts are unaffected.',host,'sx-caption');
     const hours=make('div',null,host,'sx-grid');function quietSelect(label,value){const field=make('label',label,hours,'sx-field'),s=make('select',null,field);s.setAttribute('aria-label',label);const off=make('option','Off',s);off.value='';for(let h=0;h<24;h++){const o=make('option',String(h).padStart(2,'0')+':00',s);o.value=String(h);}s.value=Number.isInteger(value)?String(value):'';s.disabled=!data.enabled;return s;}
     const start=quietSelect('Quiet hours start (TCT)',data.quietStart),end=quietSelect('Quiet hours end (TCT)',data.quietEnd),feedback=make('p','',host,'sx-caption');feedback.setAttribute('role','status');
-    if(data.enabled)button('Save delivery settings',host,()=>{const a=start.value===''?null:Number(start.value),b=end.value===''?null:Number(end.value);if((a===null)!==(b===null)||a!==null&&a===b){feedback.textContent='Choose two different hours, or set both to Off.';return;}void fsLoadDiscordSettings({type:'delivery_preferences',muted:mute.checked,quietStart:a,quietEnd:b});},'sx-primary');
+    if(data.enabled)button('Save delivery settings',host,()=>{const a=start.value===''?null:Number(start.value),b=end.value===''?null:Number(end.value);if((a===null)!==(b===null)||a!==null&&a===b){feedback.textContent='Choose two different hours, or set both to Off.';return;}reload({type:'delivery_preferences',muted:mute.checked,quietStart:a,quietEnd:b});},'sx-primary');
    }
    const reminderHost=make('section',null,fsDiscordPanel,'fs-settings-section');make('h4','Reminders and recognition',reminderHost);
    const preferences={};
@@ -10270,17 +10339,17 @@ async function fsLoadDiscordSettings(body=null){
     preferences[key]=input;
    }
    if(!data.resourceRemindersAvailable||!resourceConsentFor(identity?.id))make('p','Energy and cooldown reminders need resource sharing enabled and fresh readings. They may not arrive while you are offline.',reminderHost,'sx-warn');
-   if(data.enabled)button('Save Discord preferences',reminderHost,()=>void fsLoadDiscordSettings({type:'preferences',revision:data.revision,energy:preferences.energy.checked,drug:preferences.drug.checked,recognition:preferences.recognition.checked}),'sx-primary');
+   if(data.enabled)button('Save Discord preferences',reminderHost,()=>reload({type:'preferences',revision:data.revision,energy:preferences.energy.checked,drug:preferences.drug.checked,recognition:preferences.recognition.checked}),'sx-primary');
    const opsHost=make('section',null,fsDiscordPanel,'fs-settings-section');
    make('h4','Operational reminders',opsHost);
    const opsBody=make('div',null,opsHost);
    let opsBusy=false;
    async function loadOps(body=null){
-    if(opsBusy||!fsDiscordCurrent(auth,epoch,request)||!opsHost.isConnected)return;
+    if(opsBusy||!current()||!opsHost.isConnected)return;
     opsBusy=true;opsBody.replaceChildren();make('p',body?'Saving...':'Loading...',opsBody,'sx-caption');
     try{
      const ops=await v3('discord-personal?view=operations',body?'PUT':'GET',auth,body);
-     if(!fsDiscordCurrent(auth,epoch,request)||!opsHost.isConnected)return;
+     if(!current()||!opsHost.isConnected)return;
      opsBody.replaceChildren();
      if(!ops?.linked||!ops.enabled){make('p','Operational reminders unavailable.',opsBody,'sx-warn');return;}
      const controls={};
@@ -10292,7 +10361,7 @@ async function fsLoadDiscordSettings(body=null){
      button('Save operational reminders',opsBody,()=>void loadOps({revision:ops.revision,oc:controls.oc.checked,orders:controls.orders.checked}),'sx-primary');
      make('p','Competition verification reminders are automatic for enrolled members with a linked Discord account, subject to mute and quiet hours. Verification itself remains mandatory.',opsBody,'sx-caption');
      if(body)make('p','Operational reminders saved.',opsBody,'sx-caption');
-    }catch(e){if(fsDiscordCurrent(auth,epoch,request)&&opsHost.isConnected){opsBody.replaceChildren();make('p',e.message||'Operational reminders unavailable.',opsBody,'sx-warn');button('Retry',opsBody,()=>void loadOps());}}
+    }catch(e){if(current(e)&&opsHost.isConnected){opsBody.replaceChildren();make('p',e.message||'Operational reminders unavailable.',opsBody,'sx-warn');button('Retry',opsBody,()=>void loadOps());}}
     finally{opsBusy=false;}
    }
    button('Manage OC, war and competition reminders',opsHost,()=>void loadOps());
@@ -10300,11 +10369,11 @@ async function fsLoadDiscordSettings(body=null){
    make('h4','Personal war reminders',warHost);
    const warBody=make('div',null,warHost);let warBusy=false;
    async function loadWarPrefs(body=null){
-    if(warBusy||!fsDiscordCurrent(auth,epoch,request)||!warHost.isConnected)return;
+    if(warBusy||!current()||!warHost.isConnected)return;
     warBusy=true;warBody.replaceChildren();make('p',body?'Saving...':'Loading...',warBody,'sx-caption');
     try{
      const war=await v3('discord-personal?view=war',body?'PUT':'GET',auth,body);
-     if(!fsDiscordCurrent(auth,epoch,request)||!warHost.isConnected)return;
+     if(!current()||!warHost.isConnected)return;
      warBody.replaceChildren();
      if(!war?.linked||!war.enabled){make('p','War reminders unavailable.',warBody,'sx-warn');return;}
      const controls={};
@@ -10315,7 +10384,7 @@ async function fsLoadDiscordSettings(body=null){
      make('p','Requires current war access, consented resource data and fresh evidence. Target alerts do not guarantee availability or a successful attack.',warBody,'sx-caption');
      button('Save war reminders',warBody,()=>void loadWarPrefs({revision:war.revision,stacking:controls.stacking.checked,targets:controls.targets.checked}),'sx-primary');
      if(body)make('p','War reminders saved.',warBody,'sx-caption');
-    }catch(e){if(fsDiscordCurrent(auth,epoch,request)&&warHost.isConnected){warBody.replaceChildren();make('p',e.message||'War reminders unavailable.',warBody,'sx-warn');button('Retry',warBody,()=>void loadWarPrefs());}}
+    }catch(e){if(current(e)&&warHost.isConnected){warBody.replaceChildren();make('p',e.message||'War reminders unavailable.',warBody,'sx-warn');button('Retry',warBody,()=>void loadWarPrefs());}}
     finally{warBusy=false;}
    }
    button('Manage personal war reminders',warHost,()=>void loadWarPrefs());
@@ -10324,28 +10393,32 @@ async function fsLoadDiscordSettings(body=null){
    make('p','Optional private summary of your recorded training, drug use, refills and attacks. Sent during peacetime, between 08:00 and 22:00 TCT, subject to your mute and quiet hours. Missing data is shown as unavailable, not zero.',reportHost,'sx-caption');
    const reportBody=make('div',null,reportHost);let reportBusy=false;
    async function loadReport(body=null){
-    if(reportBusy||!fsDiscordCurrent(auth,epoch,request)||!reportHost.isConnected)return;
+    if(reportBusy||!current()||!reportHost.isConnected)return;
     reportBusy=true;reportBody.replaceChildren();make('p',body?'Saving report preference...':'Checking report availability...',reportBody,'sx-caption');
     try{
      const report=await v3('discord-personal?view=report',body?'PUT':'GET',auth,body);
-     if(!fsDiscordCurrent(auth,epoch,request)||!reportHost.isConnected)return;
+     if(!current()||!reportHost.isConnected)return;
      reportBody.replaceChildren();
      if(report?.linked!==true||typeof report.available!=='boolean'||typeof report.optedIn!=='boolean'||!Number.isSafeInteger(report.revision)||report.revision<0){make('p','Personal reports are not available on this backend yet.',reportBody,'sx-caption');return;}
+     if(body&&(report.optedIn!==body.optedIn||report.revision<body.revision)){
+      make('p','Report preference not confirmed. Reload before changing it again.',reportBody,'sx-warn');
+      button('Retry report settings',reportBody,()=>void loadReport());return;
+     }
      const row=make('label',null,reportBody,'fs-setting-row'),copy=make('span',null,row,'fs-pref-copy');make('strong','Receive my daily report',copy);make('small',report.optedIn?'Opted in':'Off - no daily report DMs',copy,'sx-caption');
      const input=make('input',null,row);input.type='checkbox';input.setAttribute('role','switch');input.checked=report.optedIn;input.disabled=!report.available&&!report.optedIn;
      if(!report.available)make('p','Report delivery is currently unavailable. You can still withdraw existing consent.',reportBody,'sx-caption');
-     if(report.available||report.optedIn)button('Save report preference',reportBody,()=>{if(!report.available&&input.checked)return;void loadReport({type:'report_preferences',revision:report.revision,optedIn:input.checked});},'sx-primary');
+     if(report.available||report.optedIn)button('Save report preference',reportBody,()=>{if(!input.isConnected||(!report.available&&input.checked))return;void loadReport({type:'report_preferences',revision:report.revision,optedIn:input.checked});},'sx-primary');
      if(body)make('p','Report preference saved.',reportBody,'sx-caption');
-    }catch(e){if(fsDiscordCurrent(auth,epoch,request)&&reportHost.isConnected){reportBody.replaceChildren();make('p',e.message||'Personal reports unavailable.',reportBody,'sx-warn');button('Retry report settings',reportBody,()=>void loadReport());}}
+    }catch(e){if(current(e)&&reportHost.isConnected){reportBody.replaceChildren();make('p',body?'Report preference not confirmed. Reload before changing it again.':'Personal reports unavailable.',reportBody,'sx-warn');button('Retry report settings',reportBody,()=>void loadReport());}}
     finally{reportBusy=false;}
    }
    void loadReport();
    const linkHost=make('section',null,fsDiscordPanel,'fs-settings-section');make('h4','Account link',linkHost);
-   button('Unlink Discord',linkHost,()=>{if(confirm('Remove your Discord link, personal reminders, daily report and recognition consent?'))void fsLoadDiscordSettings({type:'unlink'});},'fs-settings-danger');
+   button('Unlink Discord',linkHost,()=>{if(current()&&confirm('Remove your Discord link, personal reminders, daily report and recognition consent?'))reload({type:'unlink'});},'fs-settings-danger');
   }
   if(body)status.textContent=data.linked?'Discord settings saved.':'Discord account is not linked.';
- }catch(e){if(fsDiscordCurrent(auth,epoch,request)){fsDiscordPanel.replaceChildren();make('p',e.message||'Discord settings unavailable.',fsDiscordPanel,'sx-warn');button('Reload settings',fsDiscordPanel,()=>void fsLoadDiscordSettings());}}
- finally{fsDiscordBusy=false;}
+ }catch(e){if(current(e)){fsDiscordPanel.replaceChildren();make('p',e.message||'Discord settings unavailable.',fsDiscordPanel,'sx-warn');button('Reload settings',fsDiscordPanel,()=>reload());}}
+ finally{if(fsDiscordBusy?.request===request)fsDiscordBusy=null;}
 }
 const fsDiscordOpen=button('Manage Discord notifications',fsDiscordSettings,()=>{if(fsUiAllowed('@settings')){void fsUiGo({key:'@settings',tab:fsDiscordPanel.hidden?'discord':'notifications'});return;}fsDiscordPanel.hidden=!fsDiscordPanel.hidden;if(!fsDiscordPanel.hidden)void fsLoadDiscordSettings();else{fsDiscordRequest++;fsDiscordPanel.replaceChildren();}});
 // END SETTINGS DISCORD
@@ -10535,7 +10608,7 @@ async function toggleActivitySharing(){
 let resourceShareMessage=make('p','Live resource sharing is on by default for connected members. Authorised leadership can see the latest energy, nerve, happiness and drug cooldown when server collection is enabled. Disable sharing here at any time.',identityBox,'sx-caption');resourceShareMessage.hidden=true;const stackingEnergyNotice=make('p','Optional: allow authorised war leadership to see your last recorded energy for up to 24 hours. Only the latest energy and its timestamp are kept; other resource visibility remains one hour.',identityBox,'sx-caption');const stackingDrugNotice=make('p','Optional: allow authorised war leadership to see your last observed drug cooldown deadline for up to 24 hours. It is not proof of current drug readiness.',identityBox,'sx-caption');sharingSection.append(resourceShareMessage,stackingEnergyNotice,stackingDrugNotice,activityNotice);sharingSection.hidden=true;
 const sharingNotice=make('div',null,panel,'fs-sharing-notice');sharingNotice.hidden=true;
 make('span','Live resources and recognised activity sharing default to on. Review or opt out in settings.',sharingNotice,'sx-caption');
-button('Settings',sharingNotice,()=>{if(fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'privacy'});else{showAccountSettings(true);fsSettingsSelect('privacy');identityBox.scrollIntoView({block:'nearest'});}});
+button('Settings',sharingNotice,()=>{if(fsUiAllowed('@settings'))void fsUiGo({key:'@settings',tab:'privacy'});else{showAccountSettings(true,'privacy');identityBox.scrollIntoView({block:'nearest'});}});
 button('Dismiss',sharingNotice,()=>{try{localStorage.setItem('factionstaxx-sharing-notice-v2-'+identity.id,'1')}catch{}sharingNotice.hidden=true});
 identityBox.after(sharingNotice);
 const adoptionNotice=make('div',null,panel,'fs-sharing-notice');adoptionNotice.hidden=true;
@@ -11041,16 +11114,26 @@ function scheduleSessionSync(){
   void connect(true);
  },2000);
 }
+// A read-only access response cannot confirm that a previous sync scored.
+// Retain only this warning, never the previous permissions or personal data.
+function fsAccessAfterRead(previous,next){
+ if(previous?.gymStandingsPending!==true||next?.gymStandingsPending!==undefined||
+    next?.competitionsEnabled!==true||previous.id!==next.id||
+    accessSignature(previous)!==accessSignature(next)||!gymConsentFor(next.id))return next;
+ return {...next,gymStandingsPending:true};
+}
 async function connect(force=false){
  if(!identity?.member||!consentFor(identity.id)||connecting)return;
  fsModulePilotTransportTransition();
+ const openingRoute=verified&&session?.token&&fsUiValid()?fsUiRoute:null;
+ const openingView=openingRoute&&fsUiRouteAllowed(openingRoute)?fsUiSnapshot():null;
  const attempt=++connectionEpoch,memberId=identity.id,oldSessionToken=session?.token;
  const live=()=>attempt===connectionEpoch&&identity?.id===memberId&&consentFor(memberId);
  connecting=true;drawIdentity();identityNote.textContent='Verifying access with faction server\u2026';
  try{
-  let d;const old=readSession(sessionCache);
+  let d,syncedGym=false;const old=readSession(sessionCache);
   if(old?.id===identity.id&&old.expires>Date.now()&&/^[a-f0-9]{64}$/.test(old.token)){
-   session=old;try{d=await v3('me')}catch(e){if(e.status!==401)throw e;fsModulePilotTransportTransition();session=null;}
+   session=old;try{d=await v3('me');if(old.token===oldSessionToken)d=fsAccessAfterRead(verified,d)}catch(e){if(e.status!==401)throw e;fsModulePilotTransportTransition();session=null;}
    if(!live())return;
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
    const liveResourceDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&(resourceConsentFor(memberId)||activityConsentFor(memberId))&&Date.now()-lastSessionAttempt>=5*60000;
@@ -11060,18 +11143,32 @@ async function connect(force=false){
     else if((overdue||liveResourceDue||gymDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
    }
   }
-  if(!d){fsTornGuard();lastSessionAttempt=Date.now();d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
+  if(!d){fsTornGuard();lastSessionAttempt=Date.now();syncedGym=gymConsentFor(memberId);d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
   if(!live())return;
   if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
   const previous=verified,previousToken=oldSessionToken;const phaseChanged=warMode(previous?.war)!==warMode(d.war)||previous?.war?.warId!==d.war?.warId;
   const sameAccess=previous&&accessSignature(previous)===accessSignature(d);
-  if(!sameAccess||previousToken!==session.token)clearPageCache(Boolean(previous));
+  if(!sameAccess||previousToken!==session.token||syncedGym)clearPageCache(Boolean(previous)&&(!sameAccess||previousToken!==session.token));
   await fsCacheStorage.init();if(!live())return;
   if(!sameAccess||previousToken!==session.token)fsModulePilotTransportTransition();
   verified=d;if(typeof fsAttackReconcileSavedChoices==='function')fsAttackReconcileSavedChoices();setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);fsRestoreNavSnapshot(d);updateBriefingNotice();
   // Hydrate cached native war rows as soon as access is verified, not on the next periodic tick.
   fsWarDisplayState();fsQueueLiveTacticalRefresh();void fsPollNativeMember();
-  if(!sameAccess||previousToken!==session.token||phaseChanged||(!fsUiRoute&&!activeFeature&&!warViewNodes)){clearProfile();renderFeatureAccess();syncProfile();}
+  // Renewals rotate bearer tokens. Carry only navigation state across a
+  // verified same-account, same-access and same-war renewal. Re-fetch data.
+  const resume=sameAccess&&!phaseChanged&&previousToken&&fsUiRoute&&fsUiValid()&&fsUiRouteAllowed(fsUiRoute);
+  const prior=resume?(openingView&&fsUiRoute===openingRoute?{...openingView,scroll:panel.scrollTop}:fsUiSnapshot()):null;
+  const stack=resume?fsUiStack.filter(fsUiRouteAllowed):[];
+
+  // The rank has its own five-minute poll. Drop the old sample before repaint.
+  if(d.permissions.includes('status_bar')&&(!sameAccess||syncedGym)){
+   barCompetition=null;barCompetitionAt=0;
+  }
+  const refreshGym=syncedGym&&d.competitionsEnabled===true&&['@home','circle_home','personal','objectives','competitions'].includes(prior?.key);
+  if(!sameAccess||previousToken!==session.token||phaseChanged||refreshGym||(!fsUiRoute&&!activeFeature&&!warViewNodes)){
+   if(resume){fsUiSyncOwner();fsUiStack=stack;}
+   clearProfile();renderFeatureAccess(prior);syncProfile();
+  }
   identityNote.textContent='Server verified \u00b7 '+(Array.isArray(d.groups)?d.groups.join(', '):'Member')+(d.collectionEnabled?' \u00b7 Stat sync enabled':' \u00b7 Stat sync disabled');
   if(d.war?.warId&&d.permissions.includes('war')){war.value=String(d.war.warId);try{sessionStorage.setItem('factionstaxx-war',war.value)}catch{}}
   clearOrders('Faction connection verified.');
@@ -12240,13 +12337,19 @@ let fsChristmasPriceCache=null,fsChristmasPricePending=null;
 async function fsChristmasLoadPrices(){
  const auth=session?.token,scope=fsDashboardReadScope(auth),revision=featureCacheRevision;
  const current=()=>revision===featureCacheRevision&&auth===session?.token&&scope===fsDashboardReadScope(auth);
+ if(!auth||!scope)throw Error('Market price context changed');
  const now=Date.now(),old=fsChristmasPriceCache;
  if(old&&old.scope===scope&&old.auth===auth&&old.revision===revision&&now>=old.checkedAt&&now-old.checkedAt<60000&&now>=old.value.at&&now-old.value.at<86400000)return old.value;
  if(fsChristmasPricePending&&fsChristmasPricePending.scope===scope&&fsChristmasPricePending.auth===auth&&fsChristmasPricePending.revision===revision)return fsChristmasPricePending.task;
  const pending={scope,auth,revision,task:null};
  pending.task=(async()=>{
   let value=null;
-  if(auth&&scope)try{value=fsChristmasSharedPrices(await v3('item-prices','GET',auth),Date.now());}catch{/* Older Worker or temporarily unavailable. */}
+  try{value=fsChristmasSharedPrices(await v3('item-prices','GET',auth),Date.now());}
+  catch(error){
+   // Denied or expired authority must never trigger a second provider read.
+   if(error?.status===401||error?.status===403)throw error;
+   // Older Workers or unavailable prices retain the existing manual fallback.
+  }
   if(!current())throw Error('Market price context changed');
   if(!value){
    const raw=await fsReadTornUrl('https://api.torn.com/torn/?selections=items'),items=fsChristmasMarketCatalog(raw);
@@ -18749,13 +18852,35 @@ function fsUiPushHistory(){
  if(location.href!==fsUiURL)return false;
  try{history.pushState({...((history.state&&typeof history.state==='object'&&!Array.isArray(history.state))?history.state:{}),__factionStaxxUI:fsUiMarker},'',target);return location.href===target;}catch{return false;}
 }
+// Android WebViews can deliver a native close request instead of popstate.
+// Keep the marked entry as a fallback. Only consume a close for our own URL.
+let fsUiWatcher=null;
+function fsUiDisarmClose(){
+ const watcher=fsUiWatcher;fsUiWatcher=null;
+ watcher?.destroy();
+}
+function fsUiArmClose(){
+ if(panel.hidden||fsUiWatcher||typeof window.CloseWatcher!=='function'||!/Android/i.test(window.navigator?.userAgent||''))return;
+ if(!fsUiMarker||location.href!==fsUiHistoryURL(fsUiURL,fsUiMarker))return;
+ try{
+  const watcher=new window.CloseWatcher();
+  fsUiWatcher=watcher;
+  watcher.addEventListener('close',()=>{
+   if(fsUiWatcher!==watcher)return;
+   fsUiWatcher=null;
+   if(panel.hidden||!fsUiMarker||location.href!==fsUiHistoryURL(fsUiURL,fsUiMarker))return;
+   if(fsUiBack())fsUiArmClose();
+  },{once:true});
+ }catch{fsUiDisarmClose();}
+}
 function fsUiEnterHistory(){
  if(panel.hidden)return;
- if(fsUiMarker){if(location.href===fsUiURL)fsUiPushHistory();return;}
+ if(fsUiMarker){if(location.href===fsUiURL)fsUiPushHistory();fsUiArmClose();return;}
  fsUiURL=location.href;fsUiMarker='fs-'+Date.now()+'-'+(++fsUiSerial);
- if(!fsUiPushHistory()){fsUiMarker=null;fsUiURL=null;}
+ if(!fsUiPushHistory()){fsUiMarker=null;fsUiURL=null;}else fsUiArmClose();
 }
 function fsUiExitHistory(){
+ fsUiDisarmClose();
  const m=fsUiMarker,u=fsUiURL;fsUiMarker=null;fsUiURL=null;
  if(m&&u&&location.href===fsUiHistoryURL(u,m)){try{history.back()}catch{}}
 }
@@ -18770,11 +18895,13 @@ function fsUiPop(event){
  if(panel.hidden||!fsUiMarker)return;
  const active=fsUiHistoryURL(fsUiURL,fsUiMarker);
  if(location.href===active)return;
+ fsUiDisarmClose();
  if(location.href!==fsUiURL){fsUiMarker=null;fsUiURL=null;open(false);return;}
  // Own same-document traversal only: do not let native page listeners process it as a Torn route.
  event?.stopImmediatePropagation?.();
  const remain=fsUiBack();
  if(remain&&!panel.hidden&&fsUiMarker&&!fsUiPushHistory()){fsUiMarker=null;fsUiURL=null;}
+ if(remain)fsUiArmClose();
 }
 // END CORE NAVIGATION HISTORY HANDLERS
 // BEGIN CORE NAVIGATION ROUTE RECORDING
@@ -19390,7 +19517,7 @@ function fsUiBriefingRows(now=Date.now()){
 // END DASHBOARD BRIEFING MODEL
 // BEGIN MODULAR SETTINGS OPEN TAB
 function fsUiShowSettingsTab(tab,restore=false){
- showAccountSettings(true);fsSettingsSelect(tab);
+ showAccountSettings(true,tab??'index');
  if(tab==='advanced')void fsCacheManagerPaint();
  if(fsSettingsGroup(tab)==='combat'&&verified.permissions.includes('war')){const epoch=featureEpoch,auth=session.token;fsRenderPersonalMedical(featureBody,()=>fsUiValid()&&fsUiRoute?.key==='@settings'&&featureEpoch===epoch&&session?.token===auth);}
  const cpr=tab==='cpr',discord=tab==='discord';
@@ -19426,7 +19553,9 @@ async function fsUiGo(r,restore=false,force=false){
   if(k==='@home')fsUiDrawHome();else if(k==='@event_archive')fsUiDrawEventArchive(r);else{fsUiShowSettingsTab(r.tab,restore);}
  }else if(k==='@war'){featureEpoch++;activeFeature=null;renderWarWorkspace(warMode(verified.war),r);featureTabs.hidden=false;}
  else await selectFeatureLegacy(k,force);
- if(serial===fsUiSerial&&fsUiValid())fsUiRefreshRelated();
+ // Navigation already painted these two static destinations. Other views
+ // can resolve member context while rendering and need a fresh check.
+ if(k!=='@home'&&k!=='@settings'&&serial===fsUiSerial&&fsUiValid())fsUiRefreshRelated();
  if(restore&&serial===fsUiSerial&&fsUiValid())fsUiRestoreScroll(r.scroll,()=>serial===fsUiSerial&&fsUiValid()&&!panel.hidden&&!document.hidden);
 }
 async function selectFeature(k,force=false){
@@ -19435,8 +19564,8 @@ async function selectFeature(k,force=false){
  if(fsUiRoute?.key===k&&(k!=='circle_member'||String(fsUiRoute.id??'')===String(r.id??''))&&!fsUiOverlay)return selectFeatureLegacy(k,force);
  return fsUiGo(r,false,force);
 }
-function renderFeatureAccess(){
- fsUiSyncOwner();const prior=fsUiSnapshot();clearFeatureAccess(true);warViewToggle.hidden=true;
+function renderFeatureAccess(resumeRoute=null){
+ fsUiSyncOwner();const prior=resumeRoute||fsUiSnapshot();clearFeatureAccess(true);warViewToggle.hidden=true;
  if(!fsUiValid())return;
  const circle=innerCircleMember(verified);expandCircle.hidden=!circle;featureHost.classList.toggle('fs-circle-workspace',circle);root.classList.toggle('fs-circle-mobile-ready',circle);featureHost.hidden=false;fsUiEnterHistory();
  fsUiPruneRoutes();void fsUiGo(fsUiLanding(prior),true);
@@ -24925,12 +25054,19 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
   const status=fsStatusNotice(host,'Loading Discord settings\u2026','sx-caption','p',true);
   const panel=make('div',null,host);
   let data=null,busy=false,loading=false,activeView='overview';
-  const current=()=>fresh()&&host.isConnected;
+  let retired=false;
+  function current(error){
+   if(retired||!host.isConnected)return false;
+   if(fresh()&&error?.status!==401&&error?.status!==403)return true;
+   retired=true;data=null;panel.replaceChildren();
+   fsPaintStatusNotice(status,'Discord access changed. Reopen management to verify access.','sx-warn');
+   return false;
+  }
   const date=at=>at?new Date(at).toISOString().slice(0,16).replace('T',' ')+' TCT':'Not confirmed';
   async function load(){
    if(loading||!current())return;loading=true;panel.replaceChildren();fsPaintStatusNotice(status,'Loading verified Discord settings...','sx-caption');
    try{data=await v3('admin?view=discord','GET',auth);if(!current())return false;draw();return true;}
-   catch(e){if(current()){panel.replaceChildren();fsPaintStatusNotice(status,e.message||'Discord settings unavailable. The backend may still be updating.','sx-warn');button('Retry',panel,()=>void load());}return false;}
+   catch(e){if(current(e)){panel.replaceChildren();fsPaintStatusNotice(status,e.message||'Discord settings unavailable. The backend may still be updating.','sx-warn');button('Retry',panel,()=>void load());}return false;}
    finally{loading=false;}
   }
   function draw(){
@@ -24943,6 +25079,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
     views.set(key,{control,section});
    }
    function showView(key){
+    if(!current())return;
     if(!views.has(key))key='overview';
     activeView=key;
     for(const [id,{control,section}] of views){const selected=id===key;section.hidden=!selected;control.setAttribute('aria-pressed',String(selected));control.classList.toggle('sx-primary',selected);}
@@ -24962,7 +25099,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
    make('h4','Test delivery',diagnostics);
    make('p','A test sends a real example message to the saved destination. It does not save settings or trigger a personal DM.',diagnostics,'sx-caption');
    const sample=select(diagnostics,'Test notification type',[['general','Connectivity'],['chain','Chain alerts'],['war','War preparation'],['skulls','Black Skull threat'],['oc','Organised crime'],['personal','Personal reminder (example only)'],['recognition','Member recognition'],['briefing','Daily briefing']],'general');
-   button('Send test notification',diagnostics,async()=>{if(busy||!current()||!confirm('Send an example notification to the saved Discord destination?'))return;busy=true;try{const r=await v3('admin?view=discord','PUT',auth,{type:'test',sample:sample.value});if(current())status.textContent=r.content||'Test outcome unavailable.';}catch(e){if(current())status.textContent=e.message||'Test failed';}finally{busy=false;}},'sx-primary');
+   button('Send test notification',diagnostics,async()=>{if(busy||!current()||!confirm('Send an example notification to the saved Discord destination?'))return;busy=true;try{const r=await v3('admin?view=discord','PUT',auth,{type:'test',sample:sample.value});if(current())status.textContent=r.content||'Test outcome unavailable.';}catch(e){if(current(e))status.textContent=e.message||'Test failed';}finally{busy=false;}},'sx-primary');
    const timings=data.timings||{},deployment=data.priorityDeployment;
    const runtimeMissing=[];
    for(const k of ['activityEnabled','overdoseEnabled','retaliationEnabled'])if(typeof timings[k]!=='boolean')runtimeMissing.push('timings.'+k);
@@ -25022,8 +25159,15 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
    for(const [key,label,flag] of [['inactivityEnabled','Inactivity escalation','inactivity'],['membershipEnabled','Faction membership changes','membership'],['defenceEnabled','Defensive activity','defence'],['capFollowupEnabled','Personal energy-cap follow-up (eligibility required)','capFollowup'],['finalStackingEnabled','Personal final stacking reminder (eligibility required)','finalStacking']]){
     const supported=typeof timings[key]==='boolean'&&typeof data.extendedDeployment?.[flag]==='boolean';
     const l=make('label',null,alerts,'sx-field'),i=make('input',null,l);i.type='checkbox';i.checked=timings[key]===true;i.indeterminate=!supported;i.disabled=!supported;make('span',' '+label,l);
-    if(supported){extendedControls[key]=i;make('p',data.extendedDeployment[flag]?'Deployment switch on; delivery not verified.':'Deployment switch off; saved preference only.',alerts,'sx-caption');}
+    if(!supported){make('p','Unavailable in the current settings. Changes will be omitted.',alerts,'sx-caption');continue;}
+    extendedControls[key]=i;
+    const personal=flag==='capFollowup'||flag==='finalStacking';
+    const state=!timings[key]?'Off':!data.extendedDeployment[flag]?'Saved - deployment switch off':
+     !personal&&deployment?.routeApproved!==true?(deployment?.routeApproved===false?'Saved - channel approval required':'Saved - channel approval unknown'):
+     'Saved - delivery not verified';
+    make('p',state,alerts,'sx-caption');
    }
+   make('p','Personal reminders require each member to opt in to energy or stacking reminders on their linked Discord account and share fresh resource data.',alerts,'sx-caption');
    make('h4','OC recruitment policy',alerts);
    make('p','Minimum role checkpoint pass rate: 60%. Only available members not already assigned to an OC are eligible. Unknown CPR or item eligibility is excluded.',alerts,'sx-caption');
    featureCard(alerts,'Faction CPR source',data.cprSource==='native-member-reported'?'Native member sharing (no extra key)':'CPR source not updated');
@@ -25041,6 +25185,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
    make('p','Find existing channels and roles. Nothing is created or rerouted automatically.',discovery,'sx-caption');
    const inventory=make('div',null,discovery);
    async function discover(){
+    if(!current()||!inventory.isConnected)return;
     inventory.replaceChildren();make('p','Checking Discord server...',inventory,'sx-caption');
     try{
      const result=await v3('admin?view=discord-channels','GET',auth);
@@ -25070,11 +25215,11 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
       make('span',label,row,'sx-caption');
       if(!data.testingMode&&!result.testingMode&&!item.private&&item.status==='missing'&&result.guildPermissions.manage)button('Create',row,async()=>{
        if(busy||!current()||!confirm('Create empty #'+item.name+' in the Discord server with default server permissions? No alerts will be routed.'))return;
-       busy=true;try{const r=await v3('admin?view=discord-channels','PUT',auth,{name:item.name,confirm:true});if(!current())return;if(!r.created)throw Error(r.error||'Creation not confirmed');status.textContent='Created #'+r.name;await discover();}catch(e){if(current())status.textContent=e.message||'Channel creation failed';}finally{busy=false;}
+       busy=true;try{const r=await v3('admin?view=discord-channels','PUT',auth,{name:item.name,confirm:true});if(!current())return;if(!r.created)throw Error(r.error||'Creation not confirmed');status.textContent='Created #'+r.name;await discover();}catch(e){if(current(e))status.textContent=e.message||'Channel creation failed';}finally{busy=false;}
       });
      }
      make('p',data.testingMode?'Channel creation is disabled during single-channel testing.':'Private channels require a separate role review. Existing channels and permissions are never changed.',inventory,'sx-caption');
-    }catch(e){if(current()&&inventory.isConnected){inventory.replaceChildren();make('p',e.message||'Unable to discover channels',inventory,'sx-warn');}}
+    }catch(e){if(current(e)&&inventory.isConnected){inventory.replaceChildren();make('p',e.message||'Unable to discover channels',inventory,'sx-warn');}}
    }
    button('Discover channels and roles',discovery,()=>void discover(),'sx-primary');
    showView(activeView);
@@ -25086,7 +25231,7 @@ async function fsRenderLeadershipDiscord({body,fresh,auth,field,select}){
     if(!Number.isInteger(w)||!Number.isInteger(u)||w<90||w>240||u<30||u>120||w-u<60||[c,r].some(v=>v&&!/^[0-9]{15,22}$/.test(v))){status.textContent='Check warning times and Discord IDs.';return;}
     busy=true;status.textContent='Saving\u2026';
     try{const saved=await v3('admin?view=discord','PUT',auth,{revision:data.revision,policy:{start:toggles.start.checked,warning:toggles.warning.checked,urgent:toggles.urgent.checked,warningSeconds:w,urgentSeconds:u,channel:c,role:r,timings:{...(scheduleSupported?{briefingEnabled:scheduleToggles.briefingEnabled.checked,briefingHour:Number(briefingHour.value),briefingMinute:Number(briefingMinute.value),ocInterval:Number(ocInterval.value),ocRecruitment:scheduleToggles.ocRecruitment.checked,ocAttention:scheduleToggles.ocAttention.checked,ocCompleted:scheduleToggles.ocCompleted.checked}:{}),...(runtimeSupported?{activityEnabled:runtimeControls.activityEnabled.checked,activityInterval:Number(activityInterval.value),overdoseEnabled:runtimeControls.overdoseEnabled.checked,retaliationEnabled:runtimeControls.retaliationEnabled.checked}:{}),...(weeklySupported?{weeklyEnabled:weekly.checked,weeklyHour:Number(weeklyHour.value),weeklyMinute:Number(weeklyMinute.value)}:{}),...Object.fromEntries(Object.entries(extendedControls).map(([key,input])=>[key,input.checked]))}}});if(!current())return;if(!saved?.saved)throw Error(saved?.error||'Save not confirmed');const refreshed=await load();if(current()&&refreshed)status.textContent='Notification settings saved.';}
-    catch(e){if(current())status.textContent=e.message||'Unable to save settings';}finally{busy=false;}
+    catch(e){if(current(e))status.textContent=e.message||'Unable to save settings';}finally{busy=false;}
    },'sx-primary');saveButton.disabled=!policySupported;
   }
   await load();
@@ -25156,7 +25301,7 @@ function fsMountDiscordEmbedPreview({reports,select,auth,current,activityInterva
    if(!current()||!section.isConnected||request!==ticket)return;
    if(result?.kind!==selected||result?.source!==(source==='sample'?'example':'cached'))throw Error('Preview not supported by the connected CoreStaxx version.');
    fsRenderDiscordPreviewCard(output,result,make);notice.textContent='Preview only \u2014 nothing sent.';
-  }catch(e){if(current()&&section.isConnected&&request===ticket){output.replaceChildren();notice.textContent=e.message||'Preview unavailable.';}}
+  }catch(e){if(current(e)&&section.isConnected&&request===ticket){output.replaceChildren();notice.textContent=e.message||'Preview unavailable.';}}
   finally{loading=false;action.disabled=false;}
  });
 }
@@ -25297,50 +25442,93 @@ function fsWatchlistCommand(record,action,input){
 }
 function fsWatchlistValue(n,suffix=''){return Number.isFinite(n)?String(Math.round(n*100)/100)+suffix:'Unknown'}
 function fsWatchlistDate(n){return Number.isSafeInteger(n)&&n>0&&n<=8640000000000000?new Date(n).toISOString().replace('T',' ').slice(0,16)+' TCT':'Unknown'}
+function fsWatchlistReview(previous,latest,command,conflict){
+ const after=latest.entries.find(e=>e.factionId===command.factionId);
+ const changes=[];
+ const sameTags=(a,b)=>a.tags.length===b.tags.length&&a.tags.every((t,i)=>t===b.tags[i]);
+ const settings=command.action==='configure';
+ if(previous.limit!==latest.limit)changes.push('Manual limit changed');
+ if(previous.retentionDays!==latest.retentionDays)changes.push('Retention changed');
+ for(const old of previous.entries){
+  const entry=latest.entries.find(e=>e.factionId===old.factionId);
+  const label='Faction #'+old.factionId;
+  if(!entry){changes.push(label+' removed');continue}
+  const fields=[];
+  if(!sameTags(old,entry))fields.push('tags');
+  if(old.note!==entry.note)fields.push('private note');
+  if(fields.length)changes.push(label+' changed '+fields.join(' and '));
+ }
+ for(const entry of latest.entries){
+  if(!previous.entries.some(e=>e.factionId===entry.factionId))changes.push('Faction #'+entry.factionId+' added');
+ }
+ const matches=settings?command.limit===latest.limit&&command.retentionDays===latest.retentionDays:
+  command.action==='remove'?!after:after&&sameTags(command,after)&&command.note===after.note;
+ let change=changes.length?changes.slice(0,3).join('. ')+'.':'No visible changes.';
+ if(changes.length>3)change+=' '+(changes.length-3)+(changes.length===4?' more change.':' more changes.');
+ const outcome=conflict?'Change not saved.':'Save not confirmed.';
+ const advice=matches?'The current list matches your request. No retry needed.':'Review the current list before trying again.';
+ return outcome+' Revision '+previous.revision+' \u2192 '+latest.revision+'. '+change+' '+advice;
+}
 function renderFactionWatchlist(parent,auth,fresh){
  const host=make('section',null,parent,'fs-admin-block'),principal=verified?.id,scope=accessSignature(verified),epoch=connectionEpoch;
- const current=()=>host.isConnected&&fresh()&&session?.token===auth&&session.expires>Date.now()&&identity?.id===principal&&verified?.id===principal&&connectionEpoch===epoch&&accessSignature(verified)===scope&&fsWatchlistAllowed(verified);
+ function current(){
+  if(!host.isConnected)return false;
+  if(fresh()&&session?.token===auth&&session.expires>Date.now()&&identity?.id===principal&&verified?.id===principal&&connectionEpoch===epoch&&accessSignature(verified)===scope&&fsWatchlistAllowed(verified))return true;
+  deny();return false;
+ }
  const request=(route,method='GET',body=null)=>{if(!current())throw Error('Watchlist access changed');return v3Request(route,method,auth,body,current)};
  make('h3','Faction watchlist',host);
  make('p','Private to authorised leadership and Inner Circle. Uses existing CoreStaxx evidence; no additional client polling.',host,'sx-caption');
  const status=fsStatusNotice(host,'Load the current watchlist.','sx-caption','p',true),content=make('div',null,host);
  let busy=false,record=null,report=null;
+ // Keep only the scope, revision floor and a non-sensitive outcome across failed reads.
+ let faction=null,minimumRevision=0,outcome='';
  const putStatus=(message,warn=false)=>fsPaintStatusNotice(status,message,warn?'sx-warn':'sx-caption');
  const accessError=e=>[401,403,404].includes(e?.status);
- const deny=e=>{record=null;report=null;content.replaceChildren();putStatus(e?.status===404?'Watchlist is not enabled.':'Watchlist access unavailable. Check account and permissions.',true)};
- const invalid=()=>{record=null;report=null;content.replaceChildren();putStatus('Watchlist unavailable. Reload to try again.',true)};
+ const deny=e=>{outcome='';record=null;report=null;content.replaceChildren();putStatus(e?.status===404?'Watchlist is not enabled.':'Watchlist access unavailable. Check account and permissions.',true)};
+ const invalid=message=>{record=null;report=null;content.replaceChildren();putStatus((outcome?outcome+' ':'')+message,true)};
  const field=(p,label,type,value)=>{const l=make('label',label,p,'sx-field'),n=make('input',null,l);n.type=type;n.value=String(value??'');n.style.maxWidth='100%';return n};
  const rows=(p,items)=>{const grid=make('div',null,p,'sx-grid');for(const [label,value] of items)featureCard(grid,label,value)};
  const details=(p,label)=>{const d=fsDetailPanel(p,label,'sx-card');fsDecorateDisclosure(d,'chart');return d};
- const buttonRun=(label,p,fn,primary=false)=>button(label,p,()=>{if(current()&&!busy)void fn()},primary?'sx-primary':undefined);
- async function load(message=''){
-  if(busy||!current())return;busy=true;record=null;report=null;content.replaceChildren();putStatus(message||'Loading watchlist\u2026');
+ const buttonRun=(label,p,fn,primary=false)=>{
+  const control=button(label,p,()=>{if(control.isConnected&&!control.disabled&&current()&&!busy)void fn()},primary?'sx-primary':undefined);
+  return control;
+ };
+ async function load(review=null){
+  if(busy||!current())return;busy=true;record=null;report=null;content.replaceChildren();putStatus(outcome||'Loading watchlist\u2026');
   try{
    const r=await request('faction-watchlist');if(!current())return;record=fsWatchlistRecord(r?.record);
+   if((faction!==null&&faction!==record.faction)||record.revision<minimumRevision){
+    invalid('Watchlist out of date. Reload before editing.');return;
+   }
+   faction=record.faction;minimumRevision=record.revision;
+   const message=review?fsWatchlistReview(review.previous,record,review.command,review.conflict):outcome;
    try{
     const intel=await request('faction-watchlist-intelligence');if(!current())return;
     if(intel?.version!==1||intel.faction!==record.faction||intel.revision!==record.revision||!Array.isArray(intel.entries)||intel.entries.length>record.limit+1||intel.entries.some(e=>!fsWatchlistId(e?.factionId)||e.factionId===record.faction||!Array.isArray(e.sources))||new Set(intel.entries.map(e=>e.factionId)).size!==intel.entries.length||record.entries.some(r=>!intel.entries.some(e=>e.factionId===r.factionId&&e.sources.includes('manual')))||intel.entries.some(e=>e.sources.includes('manual')!==record.entries.some(r=>r.factionId===e.factionId))){record=null;throw Object.assign(Error('Evidence changed'),{status:409})}
     report=intel;putStatus(message||'Watchlist loaded. Evidence as of '+fsWatchlistDate(intel.asOf)+'.',message.startsWith('Change not saved')||message.startsWith('Save not confirmed'));
-   }catch(e){if(!current())return;if(accessError(e)){deny(e);return}if(e?.status===409){record=null;content.replaceChildren();putStatus('Watchlist or war phase changed. Reload before editing.',true);return}putStatus((message?message+' ':'')+'Manual list loaded; intelligence unavailable. Reload for evidence.',true)}
-   if(record&&current())draw();
-  }catch(e){if(current()){if(accessError(e))deny(e);else invalid()}}finally{busy=false}
+   }catch(e){if(!current())return;if(accessError(e)){deny(e);return}if(e?.status===409){invalid('Watchlist or war phase changed. Reload before editing.');return}putStatus((message?message+' ':'')+'Manual list loaded; intelligence unavailable. Reload for evidence.',true)}
+   if(record&&current()){draw();outcome=''}
+  }catch(e){if(current()){if(accessError(e))deny(e);else invalid('Watchlist unavailable. Reload to try again.')}}finally{busy=false}
  }
  async function save(action,input){
   if(busy||!current()||!record)return;let command;
   try{command=fsWatchlistCommand(record,action,input)}catch(e){putStatus(e.message,true);return}
   busy=true;content.replaceChildren();putStatus('Saving\u2026');
-  let next='';
+  let review=null;
   try{
    const result=await request('faction-watchlist','PUT',command);if(!current())return;
    const saved=fsWatchlistRecord(result?.record);
    if(!['saved','unchanged'].includes(result?.status)||saved.faction!==record.faction||saved.revision!==command.expectedRevision+(result.status==='saved'?1:0))throw Error('Save not confirmed');
-   next=result.status==='saved'?'Watchlist saved.':'No changes needed.';
+   minimumRevision=saved.revision;
+   outcome=result.status==='saved'?'Watchlist saved.':'No changes needed.';
   }catch(e){
    if(!current())return;
    if(accessError(e)){deny(e);return}
-   next=e?.status===409?'Change not saved: the watchlist changed or the requested change conflicts. Review the refreshed list and submit again.':'Save not confirmed. Review the refreshed list before trying again.';
+   review={previous:record,command,conflict:e?.status===409};
+   outcome=review.conflict?'Change not saved. Review the list before retrying.':'Save not confirmed. Check the list before retrying.';
   }finally{busy=false;record=null;report=null}
-  if(current())await load(next);
+  if(current())await load(review);
  }
  function roster(p,r){
   if(!r){make('p','Roster evidence unknown.',p,'sx-caption');return}
@@ -25419,7 +25607,7 @@ function renderFactionWatchlist(parent,auth,fresh){
   }
   const more=buttonRun('Load change audit',audit,auditPage);
  }
- if(!current()){deny({status:403});return}
+ if(!current())return;
  buttonRun('Load / refresh watchlist',host,()=>load(),true);
 }
 // END MODULAR ADMIN LEADERSHIP WORKSPACE
@@ -25519,7 +25707,9 @@ function competitionHomeLeaderboard(parent,standings,memberId){
  const partial=new Set(standings?.provisionalIds||[]);
  const section=make('section',null,parent,'fs-comp-home-board');
  const h=fsHeadingRow(section,'Leaderboard','h3','fs-comp-board-heading');make('span',standings?.asOf?'Updated '+stamp(standings.asOf):'Awaiting logs',h,'sx-caption');
- if(!rows.length){make('p','No ranked scores yet. Missing logs are not zero.',section,'sx-caption');return}
+ if(!Array.isArray(standings?.rankings)){make('p','Leaderboard unavailable. Refresh to try again.',section,'sx-caption');return}
+ const awaiting=Number.isSafeInteger(standings.unrankedCount)&&standings.unrankedCount>=0?standings.unrankedCount+' awaiting verification':'Verification count unavailable';
+ if(!rows.length){make('p','No ranked scores yet. Missing logs are not zero.',section,'sx-caption');make('p',awaiting,section,'sx-caption');return}
  const max=Math.max(0,...rows.map(r=>Number.isFinite(r.score)?r.score:0));
  for(const r of rows){
   const line=make('div',null,section,'fs-visual-rank fs-comp-home-rank');line.dataset.mine=String(r.id===memberId);line.dataset.place=String(r.rank);
@@ -25532,14 +25722,23 @@ function competitionHomeLeaderboard(parent,standings,memberId){
   fsVisualTrack(line,r.score,max,r.rank===1?'#4ade80':r.id===memberId?'#38bdf8':'#7893aa');
  }
  const mine=standings?.mine;
- if(mine?.rank&&!rows.some(r=>r.id===memberId))make('p','Your position: #'+mine.rank+' / '+(Number.isFinite(mine.score)?mine.score.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked')+(partial.has(memberId)?' (partial logs)':''),section,'sx-caption');
- make('p',(standings.rankings.length>5?'Top 5 of '+standings.rankings.length+' ranked \u00b7 ':'')+(standings.unrankedCount??0)+' awaiting verification \u00b7 provisional standings',section,'sx-caption');
+ if(mine?.rank&&(mine.id===undefined||mine.id===memberId)&&!rows.some(r=>r.id===memberId))make('p','Your position: #'+mine.rank+' / '+(Number.isFinite(mine.score)?mine.score.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked')+(partial.has(memberId)?' (partial logs)':''),section,'sx-caption');
+ make('p',(standings.rankings.length>5?'Top 5 of '+standings.rankings.length+' ranked \u00b7 ':'')+awaiting+' \u00b7 provisional standings',section,'sx-caption');
 }
 // Never borrow the primary leaderboard for a different competition.
-function competitionStandingsFor(data,id){
+function competitionStandingsFor(data,id,memberId){
  const lane=data?.standingsByCompetition;
  const board=lane&&Object.hasOwn(lane,id)?lane[id]:data?.standings;
- return board?.competitionId===id?board:null;
+ if(board?.competitionId!==id||!Array.isArray(board.rankings))return null;
+ if(memberId!==undefined&&board.mine?.id!==undefined&&board.mine.id!==memberId)return null;
+ // Both views consume these arrays. An incompatible snapshot is unavailable,
+ // while a verified empty ranking is valid and can still show pending evidence.
+ for(const field of ['rankings','capturedPending','capturedEnergyPending','dailyTop10','unranked']){
+  const rows=board[field];
+  if(rows!=null&&(!Array.isArray(rows)||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row))))return null;
+ }
+ if(board.provisionalIds!=null&&!Array.isArray(board.provisionalIds))return null;
+ return board;
 }
 function openCompetitionLanes(competitions){
  const priority=c=>c.awaitingResults?4:c.status==='active'?(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?0:1):(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?2:3);
@@ -25579,6 +25778,7 @@ async function renderCompetitionHome(parent,auth,fresh){
      if(!fresh()||!board.isConnected||!allowedFeature('competitions'))return;
      board.replaceChildren();
      if(!result?.competitions?.some(c=>c.id===current.id&&['active','paused'].includes(c.status))){make('p','Competition changed. Refresh to see current standings.',board,'sx-caption');return}
+     if(current.metric==='gym_energy'&&verified?.gymStandingsPending===true)make('p','Score refresh unconfirmed. Check the last update and retry in Competitions.',board,'sx-warn');
      competitionHomeLeaderboard(board,competitionStandingsFor(result,current.id),verified?.id);
     }).catch(()=>{if(fresh()&&board.isConnected){board.replaceChildren();make('p','Leaderboard unavailable. Refresh to try again.',board,'sx-caption');}});
    }
@@ -25847,7 +26047,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  const queue=competitions.filter(c=>c.status==='scheduled');
  const finished=competitions.filter(c=>c.status==='finished');
  const pendingHistory=competitions.filter(c=>c.awaitingResults).sort((a,b)=>(b.finishedAt??b.startAt)-(a.finishedAt??a.startAt));
- let standings=current?competitionStandingsFor(data,current.id):null;const career=data.career||{};
+ let standings=current?competitionStandingsFor(data,current.id,me.id):null;const career=data.career||{};
  const modeName=competitionScoringName;
  const scoreName=n=>Number.isFinite(n)?n.toLocaleString('en-GB',{maximumFractionDigits:2}):'Unranked';
  const statusName=c=>c.awaitingResults?'Awaiting verification':c.status==='paused'?'Paused':c.status==='active'?'Active':c.status==='scheduled'?'Scheduled':'Finished';
@@ -25873,22 +26073,33 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
  // direct Torn API calls, invented winners, or modifications to prize records.
  async function requestWarLeaderboard(post,control){
   if(!fresh()||!warOnly||!canManage||!current||current.status!=='active'||busy)return;
+  const requested=current.id;
+  const active=()=>fresh()&&host.isConnected&&current?.id===requested&&current.status==='active';
+  if(!active())return;
   busy=true;control.disabled=true;fsPaintStatusNotice(actionNotice,post?'Requesting a fresh leaderboard and Discord post...':'Recalculating from captured war attacks...','sx-caption');
+  let outcome='';
   try{
    const response=await v3('competitions','PUT',auth,{type:'refresh_leaderboard',id:current.id,post});
-   if(!fresh())return;
+   if(!active())return;
    const result=response?.leaderboardRefresh;
    if(!result)throw Error('Leaderboard refresh was not confirmed');
    if(result.status==='no-evidence'){fsPaintStatusNotice(actionNotice,'No captured war-attack standings yet. Check evidence collection.','sx-warn');return;}
-   if(result.status!=='ok'||result.competitionId!==current.id)throw Error('The active war competition changed. Refresh the page.');
-   const previous=competitionStandingsFor(data,current.id)||{};
-   const preview={...previous,asOf:result.asOf,rankings:result.rankings,unrankedCount:result.unrankedCount,provisionalIds:result.rankings.filter(r=>r.partial).map(r=>r.id),mine:result.rankings.find(r=>r.id===me.id)||null};
-   data.standingsByCompetition??={};data.standingsByCompetition[current.id]=preview;standings=preview;
-   const outcome=post?(result.queued?'Discord leaderboard post queued.':result.postCooldownSeconds?'Already requested. Next Discord post in '+result.postCooldownSeconds+' seconds.':'Discord post could not be queued.'):'Leaderboard loaded.';
-   actionNotice.textContent=outcome+' Snapshot '+stamp(result.asOf)+'. '+(result.refreshed?'Recalculated from captured evidence.':'Recent snapshot reused (2-minute cooldown).')+' Torn collection may lag.';
-   actionNotice.className=post&&!result.queued?'sx-warn':'sx-good';
-   if(!post)show('overview');
-  }catch(e){if(fresh()){fsPaintStatusNotice(actionNotice,e.message||'Leaderboard request failed','sx-warn');}}
+   if(result.status!=='ok'||result.competitionId!==requested)throw Error('The active war competition changed. Refresh the page.');
+   if(post)outcome=result.queued?'Discord leaderboard post queued.':result.postCooldownSeconds?'Already requested. Next Discord post in '+result.postCooldownSeconds+' seconds.':'Discord post could not be queued.';
+   // The acknowledgement contains only announcement places. Read the complete
+   // authorised board once and never retry a write when that read fails.
+   const {data:latest,me:access}=await loadFeatureRead('competitions',auth);
+   if(!active())return;
+   const previous=competitionStandingsFor(data,requested,me.id),board=competitionStandingsFor(latest,requested,me.id);
+   if(access?.id!==me.id||accessSignature(access)!==accessSignature(me)||latest?.manage!==true||
+     !latest.competitions?.some(c=>c.id===requested&&c.status==='active'&&c.metric===current.metric)||
+     !Array.isArray(board?.rankings)||!Number.isFinite(board.asOf)||!Number.isFinite(result.asOf)||
+     board.asOf<result.asOf||board.asOf<previous?.asOf)throw Error('Complete standings could not be verified.');
+   data.standingsByCompetition??={};data.standingsByCompetition[requested]=board;standings=board;
+   const note=result.sourceIssue?'Recalculation unconfirmed. Showing the last verified scores.':result.refreshed?'Recalculated from captured evidence.':'Recent snapshot reused (2-minute cooldown).';
+   fsPaintStatusNotice(actionNotice,(outcome||'Leaderboard loaded.')+' Snapshot '+stamp(board.asOf)+'. '+note+' Torn collection may lag.',result.sourceIssue||post&&!result.queued?'sx-warn':'sx-good');
+   if(prefs.tab==='overview')show('overview');
+  }catch(e){if(active())fsPaintStatusNotice(actionNotice,outcome?outcome+' Full standings unavailable. Refresh the view to check scores.':e.message||'Leaderboard request failed','sx-warn');}
   finally{busy=false;if(control.isConnected)control.disabled=false;}
  }
  const nav=fsSubnav(host,'Competition sections','sx-tabs fs-period'),body=make('div',null,host,'fs-workspace-surface');
@@ -26009,7 +26220,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
   if(visibleLanes.length>1){
    const laneTabs=fsActionGroup(out);laneTabs.setAttribute('aria-label','Select competition');
    for(const c of visibleLanes){
-    const b=button((fsWarCompetitionMetric(c.metric)?'Ranked war':'Training')+(c.awaitingResults?' \u00b7 Results pending':c.status==='paused'?' \u00b7 Paused':''),laneTabs,()=>{if(!fresh())return;if(!warOnly&&fsUiRoute?.key==='competitions')fsUiRecord({key:'competitions',tab:'overview',id:c.id},false);current=c;prefs.id=c.id;standings=competitionStandingsFor(data,c.id);show('overview')});
+    const b=button((fsWarCompetitionMetric(c.metric)?'Ranked war':'Training')+(c.awaitingResults?' \u00b7 Results pending':c.status==='paused'?' \u00b7 Paused':''),laneTabs,()=>{if(!fresh())return;if(!warOnly&&fsUiRoute?.key==='competitions')fsUiRecord({key:'competitions',tab:'overview',id:c.id},false);current=c;prefs.id=c.id;standings=competitionStandingsFor(data,c.id,me.id);show('overview')});
     fsSetPressed(b,c.id===current?.id);
    }
   }
@@ -26042,9 +26253,11 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    }
    if(partial.has(me.id))make('p','Your score may change as more logs arrive. Final prizes require complete evidence.',out,'sx-caption');
    if(standings?.mine?.reason)make('p',standings.mine.reason==='baseline-unavailable'?'Your locked pre-competition baseline is unavailable. Captured gym energy is not an adjusted score.':fsWarCompetitionMetric(current.metric)?'Your ranked attack coverage is awaiting verification.':'Your gym activity is awaiting verification.',out,'sx-caption');
-   if(current.metric==='gym_energy'&&!entryBlocked&&(!standings?.mine?.rank||partial.has(me.id))){
+   if(current.metric==='gym_energy'&&!entryBlocked&&(!standings?.mine?.rank||partial.has(me.id)||
+      (verified?.gymStandingsPending===true&&gymConsentFor(me.id)))){
     const diag=fsSurfaceCard(out,'section'),health=verified?.gymSyncHealth,sharing=gymConsentFor(me.id);
     make('strong','Gym score synchronisation',diag);
+    if(sharing&&verified?.gymStandingsPending===true)make('p','Score refresh unconfirmed. Check the last leaderboard update and retry after the sync cooldown.',diag,'sx-warn');
     const descriptions={disabled:'Server gym collection is disabled.',permission_disabled:'Your faction role does not permit gym-log collection.',not_attempted:'No gym-log sync has been recorded.',key_restricted:'Your Torn API key cannot read the required gym logs.',selection_denied:'Torn denied access to gym logs.',rate_limited:'Torn API rate limit reached; retry after cooldown.',timeout:'The last Torn request timed out.',request_failed:'The last gym-log request failed.',captured:'Gym logs captured. Scores still require an eligible baseline and verified scoring evidence.',history_pending:'Recent gym logs captured; older pages are still being checked.',pagination_blocked:'Torn log pagination blocked complete coverage.',partial:'Some logs or history are incomplete.'};
     make('p',!sharing?'Gym-log sharing is off. It is separate from general activity sharing.':descriptions[health?.status]||'Gym sync status not yet available from the server.',diag,'sx-caption');
     if(Number.isFinite(health?.at))make('small','Last sync attempt: '+stamp(health.at)+(health.unparsed?' \u00b7 '+health.unparsed+' unparsed records':''),diag,'sx-caption');
@@ -26052,7 +26265,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
      if(!fresh()||connecting)return;sync.disabled=true;
      try{
       if(!sharing){await toggleGymConsent();}else{if(fsTornCooldownUntil()>Date.now()){make('p','Torn API cooldown is active.',diag,'sx-warn');return;}if(Date.now()-lastSessionAttempt<120000){make('p','A sync was requested recently. Try again after two minutes.',diag,'sx-caption');return;}await connect(true);}
-      if(identity?.id===me.id&&!panel.hidden&&activeFeature==='competitions')void selectFeature('competitions',true);
+      if(sync.isConnected&&fresh()&&identity?.id===me.id&&activeFeature==='competitions')void selectFeature('competitions',true);
      }finally{if(sync.isConnected)sync.disabled=false;}
     },'sx-primary');
     sync.disabled=sharing&&(verified?.collectionEnabled===false||!verified?.permissions?.includes('stats_sync')||!verified?.permissions?.includes('personal'));
@@ -26060,7 +26273,8 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    make('h3','Leaderboard',out);
    if(capturedGym.length){const pending=fsSurfaceCard(out,'section');make('strong','Captured gym energy',pending);make('p','Recorded training only. Not an adjusted score or prize ranking.',pending,'sx-caption');for(const e of capturedGym){const line=fsHeadingRow(pending,e.name);make('span',fmt(e.energy)+' E',line);if(e.reason==='baseline-unavailable')make('small','Baseline unavailable',pending,'sx-caption');}}
    if(current.awaitingResults&&standings?.capturedPending?.length){const pending=fsSurfaceCard(out,'section');make('strong','Captured scores \u2014 verification pending',pending);make('p','Not final rankings or prize allocations.',pending,'sx-caption');for(const e of standings.capturedPending){const line=fsHeadingRow(pending,e.name);make('span',scoreName(e.score),line);}}
-   if(!standings?.rankings?.length){if(!standings?.capturedPending?.length&&!capturedGym.length)emptyState(out,'Awaiting verified evidence',competitionLaneName(current)==='Ranked-war competition'?'Scores will appear when ranked-war combat evidence is collected. Missing evidence does not count as zero.':'Captured energy will appear after member gym log synchronisation. Missing logs do not count as zero.');}
+   if(!standings)emptyState(out,'Leaderboard unavailable','Refresh to try again.');
+   else if(!standings.rankings.length){if(!standings.capturedPending?.length&&!capturedGym.length)emptyState(out,'Awaiting verified evidence',competitionLaneName(current)==='Ranked-war competition'?'Scores will appear when ranked-war combat evidence is collected. Missing evidence does not count as zero.':'Captured energy will appear after member gym log synchronisation. Missing logs do not count as zero.');}
    else{
     if(current.awaitingResults)make('p','Verified scores only - positions may change as more logs arrive.',out,'sx-warn');
     make('p','Updated '+stamp(standings.asOf),out,'sx-caption');
@@ -26260,7 +26474,7 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    for(const c of pendingHistory){
     const card=fsSurfaceCard(out,'section');card.dataset.fsArchiveName=c.title;make('strong',c.title,card);make('p',c.finishedAt?'Scoring closed '+stamp(c.finishedAt):'Scoring closed; exact finish unavailable',card,'sx-caption');
     if(c.closeReason==='war-ended-unverified')make('p','War ended; exact finish time is awaiting evidence.',card,'sx-warn');
-    const snapshot=competitionStandingsFor(data,c.id),mine=snapshot?.capturedPending?.find(e=>e.id===me.id)||snapshot?.rankings?.find(e=>e.id===me.id);
+    const snapshot=competitionStandingsFor(data,c.id,me.id),mine=snapshot?.capturedPending?.find(e=>e.id===me.id)||snapshot?.rankings?.find(e=>e.id===me.id);
     if(Number.isFinite(mine?.score))make('p','Your captured score: '+scoreName(mine.score),card,'sx-caption');
     make('p','Not final rankings or prize allocations.',card,'sx-caption');
     button('View captured scores'+(canManage?' / review':''),card,()=>{if(!fresh())return;if(!warOnly&&fsUiRoute?.key==='competitions')fsUiRecord({key:'competitions',tab:'overview',id:c.id},false);current=c;standings=snapshot;show('overview');});
@@ -26544,7 +26758,7 @@ async function selectFeatureLegacy(k,force=false){
   const data=k==='objectives'&&rawData?{...rawData,fields:Array.isArray(rawData.fields)?rawData.fields.map(field=>({...field})):[]}:rawData;
   if(!fresh())return;
   if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Invalid faction access');
-  const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed)fsModulePilotTransportTransition();verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
+  const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed)fsModulePilotTransportTransition();verified=fsAccessAfterRead(verified,me);updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
   if(changed){clearPageCache();clearProfile();if(!me.permissions.includes('status_bar'))hideBar();if(!me.permissions.includes('war')){clearOrders('War access changed.');metrics.hidden=true;refresh.hidden=true;}drawIdentity();renderFeatureAccess();return}
   
 if(!fresh())return;
@@ -27695,7 +27909,7 @@ function syncProfile(){
   try{
    const me=await v3('me','GET',auth);if(!fresh())return;
    if(me?.id!==identity?.id||!Array.isArray(me.permissions))throw Error('Unverified profile session');
-   const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed)fsModulePilotTransportTransition();verified=me;updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
+   const changed=accessSignature(me)!==accessSignature(verified),warChanged=fsNavWarChanged(verified?.war,me.war);if(changed)fsModulePilotTransportTransition();verified=fsAccessAfterRead(verified,me);updateBriefingNotice();if(changed||warChanged){saveResume(me);fsRestoreNavSnapshot(me);}
    if(changed){clearProfile();renderFeatureAccess();syncProfile();return}
    const data=await v3('profile?player='+player+'&days='+profileDays,'GET',auth);if(!fresh())return;
    if(data?.id!==player||!Array.isArray(data.sections))throw Error('Invalid profile evidence');
@@ -28543,13 +28757,17 @@ compactSkin.textContent+="\n/* 0.6.0 task-first dashboard and visual hierarchy *
   const u=new URL(route,'https://ffscouter.com/api/v1/'),key=u.searchParams.get('key'),scope=fsFFRequestScope(key);
   if(u.origin!=='https://ffscouter.com'||!scope||!u.pathname.startsWith('/api/v1/'))throw Error('Invalid FFScouter response');
   u.searchParams.delete('key');u.searchParams.sort();
-  const cacheKey=scope+'|'+u.pathname+'?'+u.searchParams,now=Date.now(),ttl=u.pathname.endsWith('/check-key')?3600000:u.pathname.includes('/activity/')?1800000:0,cached=fsFFRequestCache.get(cacheKey);
+  // Keep consent/key generations separate even when the same key is selected again.
+  // The device cooldown remains shared, so toggling FFS cannot reset it.
+  const epoch=fsCombatEpoch;
+  const current=()=>{if(epoch!==fsCombatEpoch||scope!==fsFFRequestScope(key))throw Error('FFScouter context changed');};
+  const cacheKey=scope+'|'+epoch+'|'+u.pathname+'?'+u.searchParams,now=Date.now(),ttl=u.pathname.endsWith('/check-key')?3600000:u.pathname.includes('/activity/')?1800000:0,cached=fsFFRequestCache.get(cacheKey);
   if(ttl&&cached&&Number.isFinite(cached.at)&&cached.at>0&&cached.at<=now&&now-cached.at<ttl){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','cached');return JSON.parse(cached.body);}
-  if(fsFFRequestPending.has(cacheKey)){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','shared');return JSON.parse(JSON.stringify(await fsFFRequestPending.get(cacheKey)));}
+  if(fsFFRequestPending.has(cacheKey)){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','shared');const result=await fsFFRequestPending.get(cacheKey);current();return JSON.parse(JSON.stringify(result));}
   const until=fsFFReadCooldown(scope);if(until){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','blocked');throw Object.assign(Error('rate'),{status:429,apiCode:20,retryAfter:Math.ceil((until-now)/1000)});}
   if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','dispatched');
   const task=(async()=>{
-   try{const body=await fsFFTransport(route);if(ttl){const encoded=JSON.stringify(body);if(encoded.length<=500000){fsFFRequestCache.set(cacheKey,{at:Date.now(),body:encoded});while(fsFFRequestCache.size>48)fsFFRequestCache.delete(fsFFRequestCache.keys().next().value);}}return body;}
+   try{const body=await fsFFTransport(route);current();if(ttl){const encoded=JSON.stringify(body);if(encoded.length<=500000){fsFFRequestCache.set(cacheKey,{at:Date.now(),body:encoded});while(fsFFRequestCache.size>48)fsFFRequestCache.delete(fsFFRequestCache.keys().next().value);}}return body;}
    catch(e){if(typeof fsApiMetric==='function')fsApiMetric('FFScouter','failed');if(e?.status===429||e?.apiCode===20)fsFFWriteCooldown(scope,Math.max(fsFFReadCooldown(scope),Date.now()+Math.max(60,e.retryAfter||300)*1000));throw e;}
   })();fsFFRequestPending.set(cacheKey,task);try{return await task;}finally{fsFFRequestPending.delete(cacheKey);}
  }
@@ -31683,17 +31901,52 @@ void fsCacheStorage.init();void resumeOrRecognize();
 window.addEventListener('pagehide',()=>{fsApiHistory.flush();void fsCacheStorage.flush();});
 // END MODULAR SHELL STARTUP RESTORE
 // BEGIN MODULAR SHELL STARTUP EVENT HOOKS
-setInterval(()=>{fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();if(typeof fsAttackRuntimeShellTick==='function')void fsAttackRuntimeShellTick();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice();void fsPollWarPrepMonitor();if(!document.hidden&&warWorkspaceActive())void fsReadSharedPrep()},1000);
+// Do not leave a protected panel visible until the next identity poll.
+// A renewal that is already running owns its result. Retire only the old view.
+function fsCheckWorkspaceExpiry(){
+ if(!verified||session?.expires>Date.now())return;
+ if(!identityBox.hidden)showAccountSettings(false);
+ if(connecting){
+  if(!featureHost.hidden)clearFeatureAccess();
+  return;
+ }
+ invalidateConnection();drawIdentity();
+}
+setInterval(()=>{fsCheckWorkspaceExpiry();fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();if(typeof fsAttackRuntimeShellTick==='function')void fsAttackRuntimeShellTick();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice();void fsPollWarPrepMonitor();if(!document.hidden&&warWorkspaceActive())void fsReadSharedPrep()},1000);
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
 document.addEventListener('fs:member-evidence',()=>memberCoachView?.draw());
-setInterval(()=>{if(ocReadinessView&&!ocReadinessView.tick())ocReadinessView=null;updatePhaseCountdown();publishFactionActions();tickSeasonalWorkspace();if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
-window.addEventListener('blur',fsChristmasSuspendOverlay);document.addEventListener('visibilitychange',()=>{if(document.hidden){fsApiHistory.flush();void fsCacheStorage.flush();fsChristmasHideOverlay();clearPageCache(false);clearProfile();clearFeatureAccess();return}if(session&&session.expires<=Date.now()){invalidateConnection();drawIdentity()}if(!panel.hidden&&verified)renderFeatureAccess();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});
+setInterval(()=>{if(ocReadinessView&&!ocReadinessView.tick())ocReadinessView=null;updatePhaseCountdown();publishFactionActions();tickSeasonalWorkspace();if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
+let fsSuspendedView=null;
+function fsSuspendWorkspace(){
+ fsSuspendedView=null;
+ if(panel.hidden||!fsUiRoute||!session?.token||session.expires<=Date.now()||identity?.id!==verified?.id)return;
+ const owner=accessSignature(verified)+'|'+connectionEpoch;
+ if(owner!==fsUiOwner)return;
+ fsSuspendedView={owner,session,route:fsUiSnapshot(),stack:fsUiStack.slice()};
+}
+function fsResumeWorkspace(){
+ const prior=fsSuspendedView;fsSuspendedView=null;
+ if(panel.hidden||!verified)return;
+ if(prior&&session===prior.session&&fsUiValid()){
+  fsUiSyncOwner();
+  if(fsUiOwner===prior.owner&&fsUiRouteAllowed(prior.route)){
+   fsUiStack=prior.stack.filter(fsUiRouteAllowed);
+   renderFeatureAccess(prior.route);
+   return;
+  }
+ }
+ renderFeatureAccess();
+}
+window.addEventListener('blur',fsChristmasSuspendOverlay);document.addEventListener('visibilitychange',()=>{if(document.hidden){fsApiHistory.flush();void fsCacheStorage.flush();fsChristmasHideOverlay();clearPageCache(false);clearProfile();fsSuspendWorkspace();if(verified&&!identityBox.hidden)showAccountSettings(false);clearFeatureAccess();return}fsCheckWorkspaceExpiry();fsResumeWorkspace();paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});
 // END MODULAR SHELL STARTUP EVENT HOOKS
 // BEGIN MODULAR SHELL STARTUP DOM NAVIGATION
 let barMountQueued=false;
 const barObserver=new MutationObserver(()=>{if(barHost.hidden||barHost.isConnected||barMountQueued||(!barResuming&&!statusBarAllowed()))return;barMountQueued=true;requestAnimationFrame(()=>{barMountQueued=false;if(!barHost.hidden&&(barResuming||statusBarAllowed()))mountStatusBar()})});
 barObserver.observe(document.body,{childList:true,subtree:true});
 featureBody.addEventListener('click',e=>{if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||!fsUiAllowed('circle_member'))return;const a=e.target.closest?.('a[href]');if(!a)return;let u;try{u=new URL(a.href)}catch{return}if(u.hostname!=='www.torn.com'||u.pathname!=='/profiles.php')return;const id=u.searchParams.get('XID'),m=fsUiIndex.get('circle_member:'+id);if(m&&Date.now()-m.at<300000&&a.textContent.trim()===m.name){e.preventDefault();e.stopPropagation();fsUiPreview(id,m.name);}});
+window.addEventListener('resize',fsQueueStickyMeasurement,{passive:true});
+window.addEventListener('pagehide',fsUiDisarmClose);
+window.addEventListener('pageshow',fsUiArmClose);
 window.addEventListener('popstate',fsUiPop,true);window.addEventListener('popstate',syncProfile);window.addEventListener('hashchange',syncProfile);
 let lastProfileLocation=location.href;setInterval(()=>{if(location.href!==lastProfileLocation){lastProfileLocation=location.href;clearProfile();syncProfile();syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()}else if(!document.hidden&&profileHost&&!profileHost.isConnected)syncProfile()},1000);
 // END MODULAR SHELL STARTUP DOM NAVIGATION

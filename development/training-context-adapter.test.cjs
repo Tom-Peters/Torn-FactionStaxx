@@ -63,3 +63,16 @@ test('unknown or invalid cached values are not displayed as verified zero; text 
  assert.equal(f.panel().children[2].textContent,'Available trains not yet verified');
  await f.boundary.close();
 });
+
+test('predicted whole gains retain en-GB digit grouping across sizes and fractional fallback',async()=>{
+ const f=fixture();
+ Object.assign(f.shared,{trainEnergy:150,unusedEnergy:0,stats:[{stat:'strength',dots:7.5,predictedGain:0}]});
+ await f.boundary.start();
+ try{
+  for(const value of [0,7,999,1000,50000,1234567,1234567890,Number.MAX_SAFE_INTEGER,1000.5]){
+   f.shared.stats[0].predictedGain=value;f.notify();
+   const tile=f.panel().children[4].children[0];
+   assert.equal(tile.children[1].textContent,'~+'+value.toLocaleString('en-GB'));
+  }
+ }finally{await f.boundary.close();}
+});

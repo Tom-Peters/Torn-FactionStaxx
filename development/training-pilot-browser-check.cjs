@@ -64,19 +64,40 @@ async function run(browser,{pilot,bridge,width,script=source}){
   const opt=page.getByRole('switch',{name:'Sync module preferences'});
   if(pilot){
    await opt.waitFor();assert.equal(await opt.isChecked(),false);assert.equal(await readCount(),0);
-   await opt.check();
+   const planner=page.locator(selector);
+   await planner.waitFor({state:'attached'});
+   const original=await planner.elementHandle();
+   await opt.click();assert.equal(await opt.isChecked(),true);
    const box=page.locator('.fs-module-pilot');
    const load=box.getByRole('button',{name:/load/i});
    await load.click();
-   await page.locator(selector).waitFor({state:'attached'});
+   const pref=box.locator('fieldset input[type=checkbox]');
+   await pref.waitFor({state:'visible'});
+   assert.equal(await pref.isChecked(),true);
+   assert.equal(await planner.count(),1);
+   assert.equal(await original.evaluate(n=>n.isConnected),true);
    assert.equal(await readCount(),1);
+   // A confirmed change must remove the native planner, then restore it once.
+   await pref.click();
+   await planner.waitFor({state:'detached'});
+   assert.equal(await pref.isChecked(),false);
+   await pref.click();
+   await planner.waitFor({state:'attached'});
+   assert.equal(await planner.count(),1);assert.equal(await pref.isChecked(),true);
+   await pref.click();
+   await planner.waitFor({state:'detached'});
+   const requests=(await calls()).filter(x=>x.route==='module-preferences').map(x=>x.method);
+   assert.deepEqual(requests,['GET','GET','PUT','GET','PUT','GET','PUT']);
+   await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
+   await opt.waitFor({state:'detached'});
+   // Dropping the pilot removes its override. The ordinary local planner returns.
+   await planner.waitFor({state:'attached'});
+   assert.equal(await planner.count(),1);
    await page.evaluate(()=>{history.pushState({},'','/item.php');window.dispatchEvent(new PopStateEvent('popstate'));});
    await page.locator(selector).waitFor({state:'detached'});
    await page.evaluate(()=>{history.pushState({},'','/gym.php');window.dispatchEvent(new PopStateEvent('popstate'));});
    await page.locator(selector).waitFor({state:'attached'});
-   await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
-   await opt.waitFor({state:'detached'});await page.locator(selector).waitFor({state:'detached'});
-   assert.equal(await readCount(),1);
+   assert.equal(await readCount(),requests.length);
   }else{
    assert.equal(await opt.count(),0);assert.equal(await page.getByRole('button',{name:'Check Training module availability'}).count(),0);
    assert.equal(await readCount(),0);
