@@ -39,3 +39,9 @@ Home and Settings use the related links already computed during the navigation r
 The v0.8.46 device report described a panel that remained open but returned to Home. In offline Chromium the installed script lost its route after duplicate hidden events and on the next suspension following a successful same-token access check. Process one transition per visibility change. After a verified same-access, same-phase read, retire the old navigation owner and retain only the current permitted route and filtered stack. No session, private data or history is persisted by this repair.
 
 The same phone left the current Torn page on Android Back. Browser history, CloseWatcher and keyboard checks cover only events delivered to the page. Torn PDA can instead navigate using its own tab history. When the host consumes Back, use Close in Tools and the Back button inside FactionStaxx. Do not intercept unrelated Torn navigation or claim a physical fix from browser results. Keep #89 open for a device retest.
+
+## v0.8.48 draft · suspension while access is refreshing
+
+On v0.8.47 a second hide during the five-minute account check could leave the saved route attached to the previous connection epoch. Test with the account read held, then complete it before and after returning to the app. Both paths must clear protected content while hidden and restore Account only after unchanged access is confirmed. Changed permissions must drop the old view. The handoff is in memory, bound to the same history marker, session, expiry, access and war context. No route is stored across a reload.
+
+A separate browser fixture starts with a valid session but an older recognition timestamp. Recheck Torn membership and avoid a second access exchange only for the just-confirmed session within 30 seconds. Forced checks, withdrawal, expiry and mismatches retain the existing checks. The mock host Back tests cannot establish physical Android Back behaviour.

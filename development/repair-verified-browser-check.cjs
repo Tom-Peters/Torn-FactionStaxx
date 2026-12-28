@@ -296,6 +296,75 @@ async function checkWorkspaceResume(browser,installer,errors){
  }finally{await page.close();}
 }
 
+// Advance the fixture clock, then suspend a second time while /me is
+// deliberately held. No private workspace should paint during the handoff.
+async function checkInterruptedRefresh(browser,installer,errors,scenario){
+ const page=await prepare(browser,installer,errors,'workspace-resume');
+ try{
+  page.setDefaultTimeout(8000);
+  const account=page.locator('#fs-account-settings[data-fs-settings-category="account"] .fs-settings-back:visible');
+  await page.locator('.fs-settings-button').tap();
+  await page.locator('.fs-settings-jump button[aria-label="Account & connection"]').tap();
+  await account.waitFor();
+  await page.evaluate(async scenario=>{
+   const gm=window.GM_xmlhttpRequest,now=Date.now;
+   window.GM_xmlhttpRequest=opts=>{
+    if(!window.releaseAccess&&new URL(opts.url).pathname.endsWith('/me')){
+     const done=opts.onload;
+     opts.onload=response=>{
+      window.releaseAccess=()=>{
+       if(scenario==='permissions'){
+        const member=JSON.parse(response.responseText);
+        member.permissions=member.permissions.filter(p=>p!=='leaderboard');
+        response.responseText=JSON.stringify(member);
+       }
+       done(response);
+      };
+     };
+    }
+    gm(opts);
+   };
+   Date.now=()=>now()+301000;
+   visibility(true);await frame();visibility(false);
+  },scenario);
+  await page.waitForFunction(()=>typeof window.releaseAccess==='function');
+  await page.evaluate(async scenario=>{
+   visibility(true);await frame();
+   if(scenario==='foreground'){visibility(false);await frame();}
+  },scenario);
+  assert.equal(await account.count(),0);
+  await page.evaluate(async scenario=>{
+   releaseAccess();await frame();await frame();
+   if(scenario!=='foreground')visibility(false);
+  },scenario);
+  if(scenario==='permissions'){
+   await page.locator('.fs-ui-home-action').first().waitFor();
+   assert.equal(await account.count(),0);
+  }else{
+   await account.waitFor();
+   await account.tap();
+   await page.locator('.fs-settings-jump button[aria-label="Account & connection"]').waitFor();
+  }
+ }finally{await page.close();}
+}
+async function checkStaleIdentity(browser,installer,errors){
+ const page=await prepare(browser,installer,errors,'workspace-resume');
+ try{
+  await page.evaluate(()=>{
+   const key='factionstaxx-recognition-v1',saved=JSON.parse(sessionStorage.getItem(key));
+   saved.at-=301000;sessionStorage.setItem(key,JSON.stringify(saved));
+  });
+  await page.goto(url);
+  await page.addScriptTag({content:installer});
+  await page.waitForFunction(()=>{
+   const saved=JSON.parse(sessionStorage.getItem('factionstaxx-recognition-v1'));
+   return saved?.member&&Date.now()-saved.at<10000;
+  },null,{timeout:8000});
+  await page.evaluate(async()=>{await frame();await frame();});
+  const calls=await page.evaluate(()=>mockCalls.filter(([,r])=>r==='me'||r==='session'));
+  assert.deepEqual(calls,[['GET','me']],'A confirmed resume must not repeat the access exchange');
+ }finally{await page.close();}
+}
 async function checkStickyGym(browser,installer,errors){
  const page=await prepare(browser,installer,errors,'sticky-gym');
  try{
@@ -533,6 +602,9 @@ async function run(){
   await checkUpgrade(browser,builds,errors);
   await checkBackStack(browser,builds[1],errors);
   await checkWorkspaceResume(browser,builds[1],errors);
+  for(const scenario of ['background','foreground','permissions'])await checkInterruptedRefresh(browser,builds[1],errors,scenario);
+  await checkStaleIdentity(browser,builds[1],errors);
+  console.log('PASS suspend during access refresh, changed permissions and stale identity recheck');
   await checkStickyGym(browser,builds[1],errors);
   await require('./repair-pda-browser-check.cjs').checkPda(browser,builds[1]);
   await checkStandings(browser,builds[1],errors);

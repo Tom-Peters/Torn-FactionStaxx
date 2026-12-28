@@ -12,7 +12,14 @@ async function resumeOrRecognize(){
   if(resume.bar&&barEnabled()){barResuming=true;barHost.hidden=false;fsStatusResumeLock(true);fsApplyStatusLayout(resume,old,now);paintStatusBar();mountStatusBar();}
   // Restore server-authorised access before a fresh Torn API check, so a
   // rate-limited Torn response cannot strand an otherwise valid session.
-  drawIdentity();await connect();if(!recent||!verified)void recognize();return;
+  drawIdentity();
+  const confirmed=await connect();
+  // A stale identity still needs Torn verification. Do not immediately repeat
+  // a successful access exchange for the exact same account and session.
+  if(!recent||!verified)void recognize(false,confirmed===true&&verified&&session?{
+   id:saved.id,session,verified,epoch:connectionEpoch,at:Date.now()
+  }:null);
+  return;
  }
  // If the key has changed, don't use the old session. Full recognition
  // remains the fallback when there is no resume record.

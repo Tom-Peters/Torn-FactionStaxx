@@ -60,13 +60,13 @@ function fsModulePilotRefreshVerified(payload){
  replace('try{handle.owner.lifecycle.failDispatch(handle.ticket);fsSyncCoordinatedPilotSettings();}catch{fsModulePilotTransportTransition();}',
  'try{handle.owner.lifecycle.failDispatch(handle.ticket);if(fsModulePilotCoordinatedId()===null)fsModulePilotRefresh?.lost();fsSyncCoordinatedPilotSettings();}catch{fsModulePilotTransportTransition();}');
  replace('if(fsModulePilotCoordinatedId()===null){\n  fsModulePilotClearCoordinatedConsent();fsModulePilotCoordinatedBinding=null;\n  fsModulePilotDropCoordinatedView(false);','if(fsModulePilotCoordinatedId()===null){\n  fsModulePilotClearCoordinatedConsent();fsModulePilotCoordinatedBinding=null;\n  fsModulePilotRefresh?.lost();fsModulePilotDropCoordinatedView(false);');
- const original='finally{connecting=false;drawIdentity();}';
+ const original='finally{\n  connecting=false;\n  if(handoff)fsEndWorkspaceRefresh(handoff);\n  drawIdentity();\n }';
  if(connection.split(original).length!==2||connection.split('void refreshDevelopmentAlerts();').length!==2||connection.split('let d,syncedGym=false;const old=readSession(sessionCache);').length!==2)throw Error('Unexpected verified connection boundary');
  // Never replay the stored resume snapshot. Only the successful current
  // connect attempt can hand its just-installed verified payload to the hint.
  const connectionSource=connection.replace('connecting=true;drawIdentity();','let pilotVerified=null;connecting=true;drawIdentity();')
   .replace('void refreshDevelopmentAlerts();','void refreshDevelopmentAlerts();pilotVerified=d;')
-  .replace(original,'finally{connecting=false;drawIdentity();if(live()&&pilotVerified===verified)fsModulePilotRefreshVerified(pilotVerified);}');
+  .replace(original,original.replace('drawIdentity();','drawIdentity();if(live()&&pilotVerified===verified)fsModulePilotRefreshVerified(pilotVerified);'));
  return {lifecycle:source,connection:connectionSource};
 }
 module.exports={prepareTrainingRenewal};

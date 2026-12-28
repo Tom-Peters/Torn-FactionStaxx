@@ -20,7 +20,7 @@ function drawIdentity(){
  if(fsLocalTopBarShellReady&&!verified)fsLocalTopBarPaint();
 }
 function invalidateConnection(){fsModulePilotTransportTransition();fsClearWarDisplay();setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;barObjectiveObservedAt=0;writeSession(fsHeaderDrugSlot,null);writeSession(fsGymStatsSlot,null);writeSession(fsGymPerkSlot,null);fsGymForecastMemo=null;writeSession(fsGymFeedbackSlot,null);fsGymFeedback=null;fsGymBefore=null;fsGymCandidate=null;fsGymLastResult=null;fsGymObservedEnergy=null;fsGymStatsNeedsRefresh=false;writeSession(fsStatusLayoutSlot,null);resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
-async function recognize(force=false){
+async function recognize(force=false,resumed=null){
  if(recognizing||connecting)return;
  if(Date.now()<Math.max(identityRetryAt,fsTornCooldownUntil())){fsPaintIdentityCooldown();return;}
  if(!validApiKey(PDA_KEY)){identityName.textContent='API key required';identityNote.textContent='Add your Torn API key in Account settings, or configure it in Torn PDA.';current.textContent='Set up FactionStaxx';note.textContent='Enter your Torn API key to connect.';updateConnectionStatus();if(!panel.hidden)showAccountSettings(true);return;}
@@ -35,7 +35,15 @@ async function recognize(force=false){
   if(!identityKeyProof)identityKeyProof=await keyProof();
   identityNote.textContent=result.member?'Faction membership recognised'+(result.position?' \u00b7 '+result.position:'')+'.':'This account is not a current member of this faction.';
   drawIdentity();
-  if(result.member&&consentFor(result.id)){chooseDefaultGymSharing(result.id);await connect(force);}
+  if(result.member&&consentFor(result.id)){
+   chooseDefaultGymSharing(result.id);
+   const now=Date.now();
+   const current=!force&&resumed?.id===result.id&&resumed.epoch===connectionEpoch&&
+    session===resumed.session&&session?.id===result.id&&session.expires>now+300000&&
+    verified===resumed.verified&&verified?.id===result.id&&!identityWarning&&
+    now>=resumed.at&&now-resumed.at<30000&&!gymWithdrawalPending(result.id);
+   if(!current)await connect(force);
+  }
  }catch(e){
   const retryable=e?.retryable!==false;
   const liveSession=retryable&&identity?.member&&verified?.id===identity.id&&session?.expires>Date.now();

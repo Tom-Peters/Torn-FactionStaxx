@@ -36,7 +36,7 @@ test('temporary Torn API failures are recognised and given backoff',()=>{
  assert.equal(classify({ok:true,status:200},{profile:{id:123}}),null);
 });
 test('a temporary failure retains only an existing unexpired verified server session',()=>{
- const verify=section('async function recognize(force=false){','async function enableConnection(){');
+ const verify=section('async function recognize(force=false,resumed=null){','async function enableConnection(){');
  assert.match(verify,/liveSession=retryable&&identity\?\.member&&verified\?\.id===identity\.id&&session\?\.expires>Date\.now\(\)/);
  assert.match(verify,/if\(liveSession\)/);
  assert.match(verify,/if\(!retryable\)writeSession\(identityCache,null\)/);
@@ -46,7 +46,7 @@ test('a temporary failure retains only an existing unexpired verified server ses
 test('resume restores server-authorised access before rechecking stale Torn identity',()=>{
  const resume=section('async function resumeOrRecognize(){','compactSkin.textContent+=');
  assert.match(resume,/identityKeyProof===resume\.proof/);
- assert.match(resume,/await connect\(\);if\(!recent\|\|!verified\)void recognize\(\)/);
+ assert.match(resume,/const confirmed=await connect\(\);[\s\S]*?if\(!recent\|\|!verified\)void recognize\(false,confirmed===true&&verified&&session\?/);
  assert.doesNotThrow(()=>new Function(src));
 });
 
@@ -68,7 +68,7 @@ test('rate limits survive reloads, prevent manual bypass and do not extend when 
  assert.doesNotThrow(()=>reopened.fsTornGuard());
  reopened.fsTornRecordLimit({apiCode:14});
  assert.equal(reopened.fsTornCooldownUntil(),now+600000);
- const verify=section('async function recognize(force=false){','async function enableConnection(){');
+ const verify=section('async function recognize(force=false,resumed=null){','async function enableConnection(){');
  assert.match(verify,/Date\.now\(\)<Math\.max\(identityRetryAt,fsTornCooldownUntil\(\)\)/);
  assert.doesNotMatch(verify,/!force&&Date\.now\(\)<identityRetryAt/);
 });
@@ -105,4 +105,28 @@ test('PDA lock recovery reserves normally and never bypasses cooldown or budget'
  limit=false;now+=60001;await reserve(true);assert.equal(attempts,2);
  await assert.rejects(build(false)(true),/busy/);assert.equal(attempts,3);
  assert.ok(guards>=5);
+});
+
+test('confirmed resume rechecks Torn identity and only reuses unchanged current access',async()=>{
+ const vm=require('node:vm');
+ const source=section('async function recognize(force=false,resumed=null){','async function enableConnection(){');
+ for(const variation of ['same','force','expiry','epoch','role','session','warning','elapsed','withdrawal','different','removed']){
+  const now=100000,noop=()=>{},calls=[],id=123;
+  let invalid=0;
+  const c={Date:{now:()=>now},identity:{id,member:true},session:{id,expires:now+1200000},verified:{id},connectionEpoch:1,recognizing:false,connecting:false,identityRetryAt:0,identityWarning:false,fsTornCooldownUntil:()=>0,
+  validApiKey:()=>true,PDA_KEY:'fixture',identityKeyProof:'fixture',verifyButton:{},identityNote:{},fsCasinoNativeTransition:noop,updateConnectionStatus:noop,fsReadTornUrl:async u=>calls.push(u.split('/').at(-1)),
+  identityFrom:()=>({id:variation==='different'?456:id,member:variation!=='removed'}),invalidateConnection(){invalid++;c.session=null;c.verified=null},writeSession:noop,identityCache:'test',drawIdentity:noop,consentFor:i=>i===id,chooseDefaultGymSharing:noop,setReliabilityWarning:noop,gymWithdrawalPending:()=>variation==='withdrawal',connect:async()=>calls.push('connect')};
+  const r={id,session:c.session,verified:c.verified,epoch:1,at:now};
+  if(variation==='expiry')c.session.expires=now+300000;
+  if(variation==='epoch')c.connectionEpoch=2;
+  if(variation==='role')c.verified={id};
+  if(variation==='session')c.session={...c.session};
+  if(variation==='elapsed')r.at=now-30000;
+  if(variation==='warning')c.identityWarning=true;
+  vm.runInNewContext(source,c);
+  await c.recognize(variation==='force',r);
+  assert.deepEqual(calls,['basic','faction',...(['same','different','removed'].includes(variation)?[]:['connect'])],variation);
+  assert.equal(invalid,Number(['removed','different'].includes(variation)),variation);
+  assert.equal(c.identityRetryAt,0);
+ }
 });
