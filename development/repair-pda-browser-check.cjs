@@ -140,8 +140,63 @@ async function checkCombat(browser,installer,scenario){
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
 }
+async function checkColdResources(browser,installer,scenario){
+ const errors=[],page=await offline(browser,errors);
+ try{
+  await page.evaluate(s=>{
+   const id=123,now=Date.now(),calls=window.calls=[];
+   const member={id,name:'Fixture',permissions:['personal','status_bar'],groups:['member'],collectionEnabled:false,competitionsEnabled:false,
+    war:{phase:'training',mode:'normal',warId:null,opponentId:null,observed:now}};
+   localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
+   for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
+   sessionStorage.setItem('factionstaxx-verified-session-v1',JSON.stringify({id,token:'a'.repeat(64),expires:now+1200000}));
+   // Keep the native snapshot pending until after the energy paint.
+   if(s==='storage'){
+    const schedule=window.setTimeout;
+    window.setTimeout=(fn,ms,...args)=>schedule(fn,ms===1200?30000:ms,...args);
+    window.PDA_storage={getMany:()=>new Promise(resolve=>{window.releaseCache=()=>resolve({});}),setMany:async()=>{}};
+   }
+   function torn(path){
+    if(path==='basic')return {profile:{id,name:'Fixture',status:{state:'Okay',until:null}}};
+    if(path==='faction')return {faction:{id:57819,position:'Member'}};
+    if(path==='bars')return {bars:{energy:{current:87,maximum:150}}};
+    if(path==='cooldowns')return {cooldowns:{drug:0,medical:0,booster:0}};
+    return {};
+   }
+   window.fetch=async (url,opts)=>{
+    const u=new URL(url),path=u.pathname.split('/').at(-1);
+    if(u.origin!=='https://api.torn.com'||opts?.method&&opts.method!=='GET'){calls.push('unexpected web');throw Error('unexpected web');}
+    calls.push('web '+path);
+    if(s==='web'&&['bars','cooldowns'].includes(path))await new Promise((_,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('blocked'))));
+    return {ok:true,status:200,json:async()=>torn(path)};
+   };
+   window.PDA_httpGet=async url=>{
+    const u=new URL(url),path=u.pathname.split('/').at(-1);
+    calls.push('native '+path);
+    if(!['me','reference-data'].includes(path)&&u.origin!=='https://api.torn.com')calls.push('unexpected native');
+    if(s==='fallback'&&path==='bars')throw Error('bridge unavailable');
+    if(u.origin==='https://api.torn.com'||path==='me')return {status:200,responseText:JSON.stringify(path==='me'?member:torn(path))};
+    return {status:503,responseText:'{}'};
+   };
+  },scenario);
+  await page.addScriptTag({content:installer.replace('###PDA-APIKEY###','abcdefghijklmnop')});
+  await page.waitForFunction(()=>document.querySelector('.fs-command-energy:not([hidden]) .fs-top-value')?.textContent==='87/150');
+  const calls=await page.evaluate(()=>window.calls);
+  assert.deepEqual(errors,[]);
+  assert.equal(calls.some(x=>x.startsWith('unexpected')),false);
+  assert.equal(calls.filter(x=>x==='native me').length,1);
+  for(const name of ['bars','cooldowns']){
+   const reads=calls.filter(x=>x.endsWith(' '+name));
+   assert.deepEqual(reads,scenario==='fallback'&&name==='bars'?['native bars','web bars']:['native '+name]);
+   assert.ok(calls.indexOf('native me')<calls.indexOf('native '+name));
+  }
+  if(scenario==='storage')await page.evaluate(()=>window.releaseCache());
+ }finally{await page.close();}
+}
 async function checkPda(browser,installer){
  for(const s of ['normal','full','limited'])await checkIdentity(browser,installer,s);
+ for(const s of ['web','storage','fallback'])await checkColdResources(browser,installer,s);
+ console.log('PASS simulated PDA verified resources with stalled page transport, pending storage and native fallback');
  for(const s of ['chain','mug','refreshed','mode','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable'])await checkCombat(browser,installer,s);
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');
 }

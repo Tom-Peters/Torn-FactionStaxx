@@ -56,7 +56,12 @@ async function connect(force=false){
   const previous=verified,previousToken=oldSessionToken;const phaseChanged=warMode(previous?.war)!==warMode(d.war)||previous?.war?.warId!==d.war?.warId;
   const sameAccess=previous&&accessSignature(previous)===accessSignature(d);
   if(!sameAccess||previousToken!==session.token||syncedGym)clearPageCache(Boolean(previous)&&(!sameAccess||previousToken!==session.token));
-  await fsCacheStorage.init();if(!live())return;
+  // Startup already hydrates display snapshots. No war rows are needed
+  // for a first verified PDA bar during confirmed training or peace.
+  const coldBar=typeof hasPdaKey!=='undefined'&&hasPdaKey===true&&!previous&&panel.hidden&&
+   d.permissions.includes('status_bar')&&d.war?.warId===null&&['training','peace'].includes(d.war.phase)&&warMode(d.war)==='normal';
+  if(!coldBar)await fsCacheStorage.init();
+  if(!live())return;
   if(!sameAccess||previousToken!==session.token)fsModulePilotTransportTransition();
   verified=d;if(typeof fsAttackReconcileSavedChoices==='function')fsAttackReconcileSavedChoices();setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);fsRestoreNavSnapshot(d);updateBriefingNotice();
   // Hydrate cached native war rows as soon as access is verified, not on the next periodic tick.

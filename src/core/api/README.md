@@ -23,3 +23,11 @@ Source-only extraction in original lexical positions; existing behavior, authori
 For identity verification with an injected PDA key and a PDA GET bridge, try the bridge first. With 28 of 30 local slots already spent, a failed page fetch followed by a successful native retry used both remaining slots for basic identity and delayed faction verification. The two successful native reads now fit. A fallback still requires its own reservation. A full budget and provider cooldown still block requests.
 
 The offline cases run from `development/repair-verified-browser-check.cjs`. A retry on a physical device can have other causes and still needs device evidence.
+
+## v0.8.49 draft · Verified PDA bar
+
+With an injected PDA key and the native GET bridge, the two exact user resource routes (bars and cooldowns) use the same native-first path as identity. A transport failure still needs another budget reservation before page fallback. A provider error stays subject to the existing cooldown. Desktop routing and the number of requested selections are unchanged.
+
+On the first verified bar with the panel closed, confirmed training or peace and no war ID, optional display snapshots may finish loading afterwards. Pending hydration exposes no legacy snapshot and respects later clears and writes. Renewal and war startup retain the existing wait.
+
+In isolated mobile Chromium on v0.8.48, holding the native display store delayed the verified bar by about 1.2 s after the mocked access response. Separately, stalling page reads delayed energy by about 10.2 s. The regression now requires fresh energy while those dependencies are held, plus a working page fallback after bridge failure. These checks do not measure physical PDA startup, account verification time or Android Back.

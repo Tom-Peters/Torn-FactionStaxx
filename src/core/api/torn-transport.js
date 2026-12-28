@@ -52,7 +52,9 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
  // On PDA a failed page fetch can spend the second identity slot before faction verification.
  // Guarded, timestamped own-location reads have a short evidence lifetime.
  const ownLocation=fresh&&apiKey===PDA_KEY&&typeof beforeDispatch==='function'&&/^https:\/\/api\.torn\.com\/v2\/user\/basic\?timestamp=[1-9]\d{9,10}$/.test(url);
- const pdaRead=(priority==='identity'||ownLocation)&&typeof hasPdaKey!=='undefined'&&hasPdaKey===true&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function');
+ // A page timeout on either selection stalls the combined resource display.
+ const ownResources=typeof PDA_KEY==='string'&&apiKey===PDA_KEY&&/^https:\/\/api\.torn\.com\/v2\/user\/(?:bars|cooldowns)$/.test(url);
+ const pdaRead=(priority==='identity'||ownLocation||ownResources)&&typeof hasPdaKey!=='undefined'&&hasPdaKey===true&&(typeof PDA_httpGet==='function'||typeof window!=='undefined'&&typeof window.PDA_httpGet==='function');
  const nativeFirst=pdaRead||liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');
  if(nativeFirst){
   try{check();res=await workerHttp(url,'GET',headers);body=res.data;}

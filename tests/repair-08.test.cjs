@@ -251,3 +251,41 @@ test('08B expiry clears an open private view without cancelling a pending renewa
   assert.deepEqual(calls,mode==='valid'||mode==='setup'?[]:mode==='expired'?[['settings',false],'invalidate','draw']:[['settings',false],'clear'],mode);
  }
 });
+
+test('08A native display hydration hides legacy rows until settled and respects intervening clears and writes',async()=>{
+ const slot='factionstaxx-dashboard-cache-v1';
+ for(const action of ['hydrate','clear','replace','fallback']){
+  let release;
+  const native={getMany:()=>new Promise(resolve=>{release=resolve;}),setMany:async()=>{}};
+  const legacy={getItem:k=>k===slot?JSON.stringify({at:1}):null,removeItem(){}};
+  const c={setTimeout,clearTimeout};
+  vm.runInNewContext(read('core/data/cache-storage.js'),c);
+  const cache=c.fsCreateCacheStorage(native,null,legacy),pending=cache.init();
+  assert.equal(cache.get(slot),null);
+  if(action==='clear')cache.set(slot,null);
+  if(action==='replace')cache.set(slot,{at:3});
+  release(action==='fallback'?{}:{[slot]:{at:2}});
+  await pending;
+  assert.equal(cache.get(slot)?.at??null,{hydrate:2,clear:null,replace:3,fallback:1}[action]);
+  await cache.flush();
+ }
+});
+
+test('08A resource transport scopes native priority to exact PDA reads and rechecks fallback budget',async()=>{
+ const root='https://api.torn.com/v2/user/';
+ for(const mode of ['desktop','otherKey','query','other','noBridge','native','blocked','cooldown','fallback']){
+  const calls=[];
+  const c={hasPdaKey:mode!=='desktop',PDA_KEY:'fixture',AbortController,setTimeout,clearTimeout,
+   fetch:async()=>{calls.push('web');return {ok:true,json:async()=>({})};},
+   workerHttp:async()=>{calls.push('native');if(mode!=='native')throw Error('bridge');return {ok:true,data:{}};},
+   fsTornGuard(){calls.push('guard');if(mode==='cooldown')throw Error('limit');},
+   staxxReserveTorn:async priority=>{assert.equal(priority,true);calls.push('reserve');if(mode==='blocked')throw Error('limit');},
+   tornApiError:()=>null};
+  if(mode!=='noBridge')c.PDA_httpGet=()=>{};
+  vm.runInNewContext(read('core/api/torn-transport.js'),c);
+  const request=c.fsFetchTornUrl(root+(mode==='query'?'bars?x=1':mode==='other'?'gym':'bars'),mode==='otherKey'?'second':'fixture',true);
+  if(mode==='blocked'||mode==='cooldown')await assert.rejects(request,/limit/);
+  else await request;
+  assert.deepEqual(calls,({native:['native'],blocked:['native','guard','reserve'],cooldown:['native','guard'],fallback:['native','guard','reserve','web']})[mode]||['web'],mode);
+ }
+});
