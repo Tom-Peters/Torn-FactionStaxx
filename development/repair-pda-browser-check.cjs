@@ -1,0 +1,119 @@
+'use strict';
+// Disposable mobile contexts with a synthetic PDA key. Every network path
+// is intercepted. Never tap an attack, search, save or game control.
+const assert=require('node:assert/strict');
+const url='https://www.torn.com/index.php';
+async function offline(browser,errors,web){
+ const page=await browser.newPage({viewport:{width:390,height:850},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+ page.setDefaultTimeout(8000);
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',route=>{
+  const req=route.request(),u=new URL(req.url());
+  if(req.isNavigationRequest()&&req.url()===url)return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><main id="mainContent">Offline</main>'});
+  if(web&&u.origin==='https://api.torn.com'&&['GET','OPTIONS'].includes(req.method()))web.push(u.pathname);
+  else errors.push('Unexpected request '+u.pathname);
+  return route.abort('failed');
+ });
+ await page.goto(url);
+ return page;
+}
+async function checkIdentity(browser,installer,scenario){
+ const errors=[],web=[],page=await offline(browser,errors,web);
+ try{
+  await page.evaluate(s=>{
+   const calls=window.calls=[],n=s==='full'?30:s==='limited'?0:28;
+   localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(n).fill(Date.now())));
+   window.PDA_httpGet=async url=>{
+    const u=new URL(url);calls.push(u.pathname);
+    if(u.origin!=='https://api.torn.com'||!['/v2/user/basic','/v2/user/faction'].includes(u.pathname))throw Error('Unexpected read');
+    const data=s==='limited'?{error:{code:5,error:'Fixture limit'}}:u.pathname.endsWith('/basic')?{profile:{id:123,name:'Fixture'}}:{faction:{id:57819,position:'Member'}};
+    return {status:200,responseText:JSON.stringify(data)};
+   };
+  },scenario);
+  await page.addScriptTag({content:installer.replace('###PDA-APIKEY###','abcdefghijklmnop')});
+  await page.waitForFunction(()=>/retry in|Connect account/i.test(document.querySelector('.fs-local-state')?.textContent||''),null,{timeout:8000});
+  const result=await page.evaluate(()=>({text:document.querySelector('.fs-local-state').textContent,calls,budget:JSON.parse(localStorage.getItem('staxx-torn-api-budget-v1')).length,cooldown:Number(localStorage.getItem('staxx-torn-api-cooldown-v1'))>Date.now()}));
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(web,[]);
+  const normal=scenario==='normal',limited=scenario==='limited';
+  assert.deepEqual(result.calls,normal?['/v2/user/basic','/v2/user/faction']:limited?['/v2/user/basic']:[]);
+  assert.equal(result.budget,limited?1:30);
+  assert.equal(result.cooldown,limited);
+  assert.match(result.text,normal?/Connect account/i:/retry in/i);
+ }finally{await page.close();}
+}
+async function checkCombat(browser,installer,scenario){
+ const errors=[],page=await offline(browser,errors);
+ try{
+  await page.evaluate(s=>{
+   const now=Date.now(),id=123,token='a'.repeat(64),permissions=['personal','status_bar','war'],expires=now+1200000;
+   const calls=window.calls=[];
+   let checks=0;
+   localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
+   for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
+   sessionStorage.setItem('factionstaxx-verified-session-v1',JSON.stringify({id,token,expires,attackChoices:{permissions:JSON.stringify(permissions),featureConsent:true,attackDeveloperOptIn:s!=='off'}}));
+   const grant={version:1,playerId:id,enabled:true,audience:'member',modules:['feature.attack-assistant']};
+   const member={id,name:'Fixture',permissions,groups:['member'],collectionEnabled:false,competitionsEnabled:false,
+    war:{phase:s==='mug'?'peace':'training',mode:'normal',warId:s==='scheduled'?42:null,opponentId:null,observed:s==='stale'?now-120000:now},attackAssistantPilot:grant};
+   const res=data=>({status:200,responseText:JSON.stringify(data)});
+   window.fetch=async (url,opts)=>{
+    const u=new URL(url);if(opts?.method&&opts.method!=='GET'||u.origin!=='https://api.torn.com')calls.push('unexpected web');
+    if(u.pathname.endsWith('/basic')&&u.searchParams.has('timestamp'))calls.push('location');
+    if(u.origin!=='https://api.torn.com')throw Error('blocked web');
+    return {ok:true,status:200,json:async()=>torn(u)};
+   };
+   function torn(u){
+    if(u.pathname.endsWith('/basic'))return {profile:{id,name:'Fixture',status:{state:'Okay',until:null}}};
+    if(u.pathname.endsWith('/faction'))return {faction:{id:57819,position:'Member'}};
+    return {energy:{current:100,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
+   }
+   window.PDA_httpGet=async url=>{
+    const u=new URL(url),path=u.pathname.split('/').at(-1);calls.push('GET '+path);
+    if(u.origin==='https://api.torn.com')return res(torn(u));
+    if(path==='me'){
+     checks++;
+     if(s==='revoked'&&checks>1)return res({...member,permissions:['personal','status_bar']});
+     return res(member);
+    }
+    if(path==='attack-preferences'&&s!=='unavailable')return res({version:1,actorId:s==='wrong'?321:id,revision:2,values:{enabled:s!=='disabled',showTopBar:true,preferredMode:s==='mug'?'mug':'chain'}});
+    if(!['reference-data','attack-preferences'].includes(path)&&!(s==='scheduled'&&path==='war-orders'))calls.push('unexpected GET '+s+' '+path);
+    return {status:503,responseText:'{}'};
+   };
+   window.PDA_httpPut=async url=>{calls.push('unexpected PUT');return {status:403,responseText:'{}'}};
+  },scenario);
+  await page.addScriptTag({content:installer.replace('###PDA-APIKEY###','abcdefghijklmnop')});
+  const enabled=scenario==='chain'||scenario==='mug',read=!['off','revoked'].includes(scenario);
+  const next=page.locator('.fs-aa-next:visible');
+  await next.first().waitFor();
+  if(enabled){
+   await page.locator('.fs-aa-bar .fs-aa-next:enabled:visible').waitFor();
+   assert.match(await next.textContent(),/Find targets/);
+   assert.equal(await page.locator('.fs-aa-current-mode:visible').textContent(),scenario==='chain'?'Chain':'Mug');
+  }else{
+   // Allow two normal shell pulses after the verified fallback appears.
+   await page.waitForTimeout(2200);
+   assert.equal(await next.isDisabled(),true,scenario);
+  }
+  assert.equal(await next.count(),1);
+  const calls=await page.evaluate(()=>window.calls);
+  assert.equal(calls.filter(c=>c==='GET attack-preferences').length,read?1:0,scenario);
+  assert.equal(calls.includes('location'),enabled,scenario);
+  if(scenario==='chain'){
+   await page.locator('.fs-aa-drop:visible').tap();
+   await page.getByRole('button',{name:'Attack Assistant settings',exact:true}).tap();
+   await page.locator('.fs-aa-settings:visible').waitFor();
+   assert.match(await page.locator('.fs-aa-settings-entry').textContent(),/Combat page observation/);
+   assert.equal(await page.locator('.fs-aa-settings select').first().inputValue(),'chain');
+  }
+  assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c.startsWith('unexpected'))),[]);
+  const target=new URL(page.url());target.searchParams.delete('__factionstaxx_ui');
+  assert.equal(target.href,url);
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+}
+async function checkPda(browser,installer){
+ for(const s of ['normal','full','limited'])await checkIdentity(browser,installer,s);
+ for(const s of ['chain','mug','off','disabled','revoked','wrong','stale','scheduled','unavailable'])await checkCombat(browser,installer,s);
+ console.log('PASS simulated PDA identity budget and member Attack Assistant controls');
+}
+module.exports={checkPda};

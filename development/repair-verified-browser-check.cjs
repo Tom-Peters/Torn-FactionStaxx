@@ -534,6 +534,7 @@ async function run(){
   await checkBackStack(browser,builds[1],errors);
   await checkWorkspaceResume(browser,builds[1],errors);
   await checkStickyGym(browser,builds[1],errors);
+  await require('./repair-pda-browser-check.cjs').checkPda(browser,builds[1]);
   await checkStandings(browser,builds[1],errors);
   for(const build of builds)for(const scenario of ['review-leader','review-member']){
    await checkDeliveryReview(browser,build,errors,scenario);

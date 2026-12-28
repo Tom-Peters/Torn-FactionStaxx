@@ -17,3 +17,9 @@ Run `node development/sync-feature-sources.cjs --write` and `node development/co
 - `torn-cooldown.js`: Existing cooldown state and guard.
 
 Source-only extraction in original lexical positions; existing behavior, authority, privacy, and requests retained. No new automation or permissions. Deterministic compact release regenerated after source sync.
+
+## v0.8.47 draft · PDA identity reads
+
+For identity verification with an injected PDA key and a PDA GET bridge, try the bridge first. With 28 of 30 local slots already spent, a failed page fetch followed by a successful native retry used both remaining slots for basic identity and delayed faction verification. The two successful native reads now fit. A fallback still requires its own reservation. A full budget and provider cooldown still block requests.
+
+The offline cases run from `development/repair-verified-browser-check.cjs`. A retry on a physical device can have other causes and still needs device evidence.

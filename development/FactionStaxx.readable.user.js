@@ -3931,14 +3931,27 @@ function mountAttackSettingsEntry({document,settingsRoot,readContext,subscribe,c
   const diagnostics=document.createElement('details');diagnostics.className='fs-aa-diagnostics';diagnostics.setAttribute('data-fs-ui','disclosure');
   const summary=document.createElement('summary');summary.textContent='Connection and data status';
   const list=document.createElement('dl');diagnostics.append(summary,list);
-  const diagnosticNodes=attackDiagnosticRows(c,null,null).map(r=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=r.label;dd.textContent=r.value;list.append(dt,dd);return dd;});
+  // A current combat-page observation adds a row and can disappear on the next refresh.
+  const diagnosticNodes=[];
+  function paintDiagnostics(rows){
+   while(diagnosticNodes.length>rows.length){const {dt,dd}=diagnosticNodes.pop();dt.remove();dd.remove();}
+   rows.forEach(({label,value},i)=>{
+    if(!diagnosticNodes[i]){
+     const dt=document.createElement('dt'),dd=document.createElement('dd');
+     list.append(dt,dd);diagnosticNodes.push({dt,dd});
+    }
+    const {dt,dd}=diagnosticNodes[i];
+    if(dt.textContent!==label)dt.textContent=label;
+    if(dd.textContent!==value)dd.textContent=value;
+   });
+  }
   const host=document.createElement('div');root.append(heading,status,load,diagnostics,host);settingsRoot.append(root);
   const p={actorId:c.actorId,epoch:c.epoch,root,session:null,form:null};current=p;
   const valid=()=>{const t=context();return current===p&&t?.actorId===p.actorId&&t.epoch===p.epoch&&t.settingsVisible===true&&t.category==='combat';};
   p.paint=()=>{if(!valid()||!p.session||!p.form)return;const s=p.session.snapshot();status.textContent=automatic&&['IDLE','READY','SAVED','UNCHANGED'].includes(s.status)?(s.status==='READY'?'Your saved preferences':s.status==='IDLE'?'Checking saved preferences\u2026':messages[s.status]):messages[s.status]||messages.FAILED;load.disabled=s.busy||!s.permitted;load.hidden=automatic&&!['FAILED','ACCESS_REQUIRED','UNAVAILABLE'].includes(s.status);p.form.render({...s,permitted:s.permitted&&!!s.record,message:''});
    let d=null,r=null;try{d=readDiagnostics();}catch{}try{r=readSyncStatus();}catch{}
    if(!valid())return;
-   const rows=attackDiagnosticRows(c,d,r);rows.forEach((row,i)=>{if(diagnosticNodes[i].textContent!==row.value)diagnosticNodes[i].textContent=row.value;});
+   paintDiagnostics(attackDiagnosticRows(c,d,r));
   };
   try{
    p.session=createSession({onChange:p.paint});
@@ -7495,7 +7508,9 @@ function createAttackRuntimeOwner({transport,factories,manager,request,clock=Dat
 }
 let fsAttackRuntimeInstance=null;
 const fsAttackNativeLimits=Object.freeze({authorizationMs:60000,energyMs:10000,locationMs:15000,chainMs:15000,ffMs:86400000,ffSourceMs:2419200000,fightMs:5000,historyMs:300000,orderMs:90000,statusMs:15000,relationshipMs:15000,reservationMs:60000,discoveryMs:90000,maxDemand:20,maxStatusDemand:3,upcomingMs:60000});
-function fsAttackReadNativeInput(s){try{const t=fsAttackTransportOwner()?.guardedState();if(!s?.foreground||!t?.pilotEnabled||t.pilotPlayerId!==s.actorId||t.identity?.id!==s.actorId||t.session?.token!==s.auth||t.pageToken!==s.pageToken||t.authorizationAt!==s.authorizationAt||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||!Number.isSafeInteger(faction)||faction<=0)return null;return {now:s.now,actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,identity:t.identity,verified:t.verified,session:t.session,scope:{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,permitted:true,consent:true,at:s.authorizationAt},sourceScope:{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,factionId:faction},limits:fsAttackNativeLimits,adviceReference:typeof currentWarAdvice==='function'?currentWarAdvice(s.now):null,decisionReference:typeof fsLocalWarDecision==='object'?fsLocalWarDecision:null,sources:{},opponentEvidence:{},combatEvidence:{},skips:[]};}catch{return null;}}
+// Translate the verified non-war phase for Attack only. Preserve observation time and reject ambiguous schedules.
+function fsAttackVerifiedPhase(v){const w=v?.war;return w?.mode==='normal'&&['training','peace'].includes(w.phase)&&w.warId===null&&w.opponentId===null&&w.startAt==null&&w.stackAt==null?{...v,war:{...w,mode:'peace'}}:v;}
+function fsAttackReadNativeInput(s){try{const t=fsAttackTransportOwner()?.guardedState();if(!s?.foreground||!t?.pilotEnabled||t.pilotPlayerId!==s.actorId||t.identity?.id!==s.actorId||t.session?.token!==s.auth||t.pageToken!==s.pageToken||t.authorizationAt!==s.authorizationAt||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||!Number.isSafeInteger(faction)||faction<=0)return null;return {now:s.now,actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,identity:t.identity,verified:fsAttackVerifiedPhase(t.verified),session:t.session,scope:{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,permitted:true,consent:true,at:s.authorizationAt},sourceScope:{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,factionId:faction},limits:fsAttackNativeLimits,adviceReference:typeof currentWarAdvice==='function'?currentWarAdvice(s.now):null,decisionReference:typeof fsLocalWarDecision==='object'?fsLocalWarDecision:null,sources:{},opponentEvidence:{},combatEvidence:{},skips:[]};}catch{return null;}}
 // A passive host reader for the admitted generation; it does not grant activation.
 function fsAttackReadStatusHost(s){try{const input=fsAttackReadNativeInput(s);if(!input||barResuming||!statusBarAllowed()||!barEnabled()||barHost.hidden||!barHost.isConnected||identity?.id!==s.actorId||session?.token!==s.auth)return null;return {actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,verified:true,resuming:false,barHost,bar,barMain,commandStrip:true,commandHost:fsAttackCommandHost};}catch{return null;}}
 function fsAttackReadCommandGeometry(){return {readStyle:n=>getComputedStyle(n),viewportWidth:document.documentElement.clientWidth};}
@@ -9841,7 +9856,10 @@ function fsAttackResumeNavigationAccess(){
  const id=identity.id,auth=session.token,epoch=connectionEpoch;
  const current=()=>{const b=fsAttackAccountSnapshot();return !connecting&&!document.hidden&&identity?.id===id&&session?.token===auth&&connectionEpoch===epoch&&b.actorId===id&&b.featureConsent&&b.attackDeveloperOptIn&&b.consentEpoch===c.consentEpoch;};
  // One guarded CoreStaxx admission read for the new document, never a Torn poll.
- if(current())void v3Request('me','GET',auth,null,current).catch(()=>{}).finally(()=>fsAttackQueueSettingsRefresh());
+ if(current())void v3Request('me','GET',auth,null,current).then(me=>{
+  // Restore only a previously opted-in session. Open Settings owns its own read.
+  if(current()&&fsAttackGrantMatches(me?.attackAssistantPilot,id)&&fsAttackTransportOwner()?.approvedPlayer()===id&&!fsAttackAdvertisedSettings())return fsAttackRuntimeOwner()?.load('preferences');
+ }).catch(()=>{}).finally(()=>fsAttackQueueSettingsRefresh());
 }
 function fsAttackSettingsAuthority(){
  try{
@@ -10911,7 +10929,9 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
  const controller=new AbortController();
  // Prefer an available cross-origin bridge for active-war roster reads,
  // avoiding a page-fetch timeout before the first native request.
- const nativeFirst=liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');
+ // On PDA a failed page fetch can spend the second identity slot before faction verification.
+ const pdaIdentity=priority==='identity'&&typeof hasPdaKey!=='undefined'&&hasPdaKey===true&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function');
+ const nativeFirst=pdaIdentity||liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');
  if(nativeFirst){
   try{check();res=await workerHttp(url,'GET',headers);body=res.data;}
   catch{fsTornGuard();await staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');}
@@ -31589,7 +31609,7 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display=compact] .fs-command-strip{gap:3px;margin:0 5px 3px;padding-top:3px;align-items:center}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-strip>.fs-top-cell{min-height:27px!important;gap:3px;padding:2px 4px!important;flex-direction:row!important}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-actions button{min-height:30px!important}
-#factionstaxx-status-host[data-header-display=compact] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(.fs-aa-bar:not([hidden]))){flex-basis:200px}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(>.fs-aa-command-slot)){flex-basis:200px}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-fallback{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-fallback button{white-space:nowrap;font-size:10px!important;padding:2px 4px!important}
 #factionstaxx-status-host[data-header-display=compact] .fs-command-fallback button:last-child{min-width:48px}
@@ -31616,7 +31636,7 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display=minimal] .sx-bar>button{min-width:30px!important;min-height:30px!important;padding:2px 5px!important}
 #factionstaxx-status-host[data-header-display=minimal] .fs-command-strip{gap:3px;margin:0 5px 3px;padding-top:3px;align-items:center}
 #factionstaxx-status-host[data-header-display=minimal] .fs-command-strip>.fs-top-cell{min-height:27px!important;gap:3px;padding:2px 4px!important;flex-direction:row!important}
-#factionstaxx-status-host[data-header-display=minimal] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(.fs-aa-bar:not([hidden]))){flex-basis:200px}
+#factionstaxx-status-host[data-header-display=minimal] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(>.fs-aa-command-slot)){flex-basis:200px}
 #factionstaxx-status-host[data-header-display=minimal] .fs-command-actions button{min-height:30px!important;font-size:10px!important;padding:2px 4px!important}
 #factionstaxx-status-host[data-header-display=full] .fs-combat-controls{display:flex;flex-wrap:wrap}
 #factionstaxx-status-host[data-header-display=full] .fs-combat-controls>button{flex:1 1 auto;white-space:nowrap!important}
@@ -31647,7 +31667,7 @@ fsUiTypography.textContent+=`
 
 // Use the compact command arrangement in ordinary Full view when space allows.
 fsUiTypography.textContent+=`
-#factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(.fs-aa-bar:not([hidden]))){flex-basis:200px}
+#factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-actions:has(>.fs-command-fallback:not([hidden])):not(:has(>.fs-aa-command-slot)){flex-basis:200px}
 #factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-fallback{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
 #factionstaxx-status-host[data-header-display=full][data-layout-phase^=normal] .fs-command-fallback button{min-height:30px!important;white-space:nowrap;font-size:10px!important;padding:2px 4px!important}
 `;

@@ -148,3 +148,13 @@ Show a compact disabled Attack Next / Save Chain and Settings fallback when a ve
 A saved countdown threshold is displayed as unavailable on the connected path. The local timer cannot grant permission. Edits to the leadership form invalidate its confirmation. The authorised Always path retains its separate freshness, policy, actor, target, claim and manual navigation checks.
 
 The outside-target client now forgets local state without dispatching an early release. Existing leases expire at their server deadline. There is no early-release button or background release request. Account erasure remains independent. Recheck both the readable assembly and compact installer after changes to this directory.
+
+## v0.8.47 draft · verified member controls
+
+The disabled Settings-only fallback can be legitimate. A member with saved consent and opt-in in the same verified tab also saw it in the offline reproduction. A successful admission check did not load preferences. The 200 px fallback rule then prevented the mounted command slot from passing its 280 px layout check. An optional combat-page diagnostic could also remove the preferences form during rendering.
+
+- Read the current owner's preferences after successful guarded revalidation. An open Attack Settings view owns its own read. Keep consent, expiry, admission and account checks in place.
+- Give a mounted command slot the existing full basis. Keep the compact fallback when no slot exists. Reconcile the optional diagnostic row as observations change.
+- Translate verified normal training or peace with explicit empty war and opponent IDs and no scheduled start or stack into the existing peace input. Preserve observation time. Only the user's selected Chain or Mug mode may request personal location through the existing sampler.
+
+The offline compact browser check covers enabled, opted-out, disabled, revoked, wrong-owner, unavailable, stale and scheduled fixtures. It inspects the manual Find targets control and Settings without searching, saving or navigating to a fight. Physical PDA verification and live acceptance remain open.
