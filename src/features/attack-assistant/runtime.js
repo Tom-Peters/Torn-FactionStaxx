@@ -372,7 +372,7 @@ return {combatHistory,reconcileCombatIntent,prepareCombatQueues};
  const part4=(()=>{
 'use strict';
 // Typed, disconnected preference policy.
-function createAttackPreferencePolicy(){
+function createAttackPreferencePolicy({memberDefaults=false}={}){
  const modes=['war','chain','mug','overseas','retaliation','manual'];
  const fields=new Map();
  const boolean=(key,label,value)=>fields.set(key,{key,label,type:'boolean',value});
@@ -422,7 +422,7 @@ function createAttackPreferencePolicy(){
   for(const k of fields.keys())if(own(raw.values,k))values[k]=raw.values[k];
   // A confirmed owner record may omit the preference. Never enable from
   // a missing response, or replace an explicit false with the default.
-  if(!own(values,'enabled'))values.enabled=true;
+  if(memberDefaults&&!own(values,'enabled'))values.enabled=true;
   resolve(values);return {actorId,version:1,revision:raw.revision,values};
  }
  function prepare(base,latest,edits,actorId){
@@ -2079,7 +2079,7 @@ function createAttackSettingsPreview({document,host,make,policy=createAttackPref
 function createAttackSettingsShell({document,host,make,makeSwitch,readAdvertised,readAdmitted,account,request,openCombatSettings,verifyAccess=()=>Promise.resolve(false),onVerifiedRecord=()=>{},clock=Date.now,readDiagnostics=()=>null,automatic=false}={}){
  if(!document||!host||[make,makeSwitch,readAdvertised,readAdmitted,request,openCombatSettings,verifyAccess,readDiagnostics,onVerifiedRecord,clock,account?.open,account?.close,account?.snapshot,account?.choose].some(f=>typeof f!=='function'))throw TypeError('Attack Settings dependencies required');
  let view=null,closed=false;
- const policy=createAttackPreferencePolicy();
+ const policy=createAttackPreferencePolicy({memberDefaults:automatic});
  const valid=s=>s&&Number.isSafeInteger(s.actorId)&&s.actorId>0&&typeof s.auth==='string'&&/^[a-f0-9]{64}$/.test(s.auth)&&Number.isSafeInteger(s.connectionEpoch)&&s.connectionEpoch>=0;
  const same=(a,b)=>valid(a)&&valid(b)&&a.actorId===b.actorId&&a.auth===b.auth&&a.connectionEpoch===b.connectionEpoch;
  function advertised(){try{const s=readAdvertised();return !closed&&valid(s)?s:null;}catch{return null;}}
@@ -3170,7 +3170,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});
  return Object.freeze({...entry,async onShellTick(){const result=await entry.onShellTick();if(result&&ownLocation&&await ownLocation.tick())entry.onNativeRefresh();if(result&&outside&&await outside.tick())entry.onNativeRefresh();return result;},readVerificationProviders,offerFF,readNativeProjection(){try{const s=runtime.current();if(isAdmitted()!==true||!s?.foreground)return null;const raw=read(s),out=raw?projectRuntimeInput(raw,helpers):null,after=runtime.current();return out&&isAdmitted()===true&&after?.actorId===s.actorId&&after.epoch===s.epoch&&after.pageToken===s.pageToken&&after.auth===s.auth?out:null;}catch{return null;}},readCombatPageStatus:()=>combatPage?.status()??null,captureNativeEvidence:evidence.capture,recordNativeEvidence:evidence.record,captureFFOwner:captureFF,confirmFFOwner:ff.confirmOwner,retireNativeEvidence(){evidence.close();ff.close();outside?.close();core?.close();finder?.close();nativeActionOwner?.close();combatPage?.close();ownLocation?.close();}});
 }
-function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy()});}
+function createRuntime(dependencies){return createAttackRuntimeServices({...dependencies,policy:createAttackPreferencePolicy({memberDefaults:true})});}
 return {createAttackBrowserCandidate,createRuntime,createNativeProducerAdapters,projectRuntimeInput,createNativeEvidenceInput,createAttackSettingsShell,createAttackSettingsPreview,createReceiptConsentClient,createReceiptOffer,createIntentJournal,createReceiptDelivery,createReceiptSettingsShell,createWarPolicyBridge};
  })();
  return Object.freeze(part38);

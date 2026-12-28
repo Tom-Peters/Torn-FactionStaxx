@@ -40,6 +40,7 @@ function fsAttackRenewChoices(old,next,d){
 function fsAttackPendingGrant(v){return v?.attackAssistantPilot===undefined&&v?.attackAssistantPilotHint===1;}
 function fsAttackReconcileSavedChoices(){
  fsAttackResumeChecked=false;
+ fsAttackAccountOwner?.restore();
  const saved=readSession(sessionCache),choice=saved?.attackChoices;if(!choice)return;
  const p=verified?.permissions,signature=Array.isArray(p)?JSON.stringify([...new Set(p)].sort()):'';
  if(saved.id!==identity?.id||saved.token!==session?.token||saved.expires!==session?.expires||choice.permissions!==signature||(!fsAttackPendingGrant(verified)&&!fsAttackGrantMatches(verified?.attackAssistantPilot,identity?.id)))fsAttackClearSavedChoices();
@@ -102,6 +103,7 @@ async function fsAttackResumeNavigationAccess(){
    }
    verified={...before,attackAssistantPilot:me.attackAssistantPilot};
    fsAttackAccountOwner?.transition();
+   fsAttackAccountOwner?.restore();
   }catch{return;}
  }
  if(!fsAttackGrantMatches(verified?.attackAssistantPilot,identity.id)){fsAttackClearSavedChoices();return;}

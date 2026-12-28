@@ -35,7 +35,7 @@ function createAttackShellAccount({readAuthority,onInvalidate,window,document,st
   openSettings:()=>ready&&!disposed?consent.openSettings():null,
   closeSettings:consent.closeSettings,
   setChoice:(...args)=>ready&&!disposed&&consent.setChoice(...args),
-  readState:consent.readState,transition:revoke,close
+  readState:consent.readState,restore:consent.restore,transition:revoke,close
  });
 }
 module.exports={createAttackShellAccount};

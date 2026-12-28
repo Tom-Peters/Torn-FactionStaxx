@@ -81,6 +81,6 @@ let fsWorkspaceHidden=document.hidden;
 window.addEventListener('blur',fsChristmasSuspendOverlay);document.addEventListener('visibilitychange',()=>{
  if(fsWorkspaceHidden===document.hidden)return;
  fsWorkspaceHidden=document.hidden;
- if(document.hidden){fsAttackSuspendNavigationAccess();fsApiHistory.flush();void fsCacheStorage.flush();fsChristmasHideOverlay();clearPageCache(false);clearProfile();fsSuspendWorkspace();if(verified&&!identityBox.hidden)showAccountSettings(false);clearFeatureAccess();return}fsCheckWorkspaceExpiry();fsResumeWorkspace();
+ if(document.hidden){fsAttackSuspendNavigationAccess();fsApiHistory.flush();void fsCacheStorage.flush();fsChristmasHideOverlay();clearPageCache(false);clearProfile();fsSuspendWorkspace();if(verified&&!identityBox.hidden)showAccountSettings(false);clearFeatureAccess();return}fsCheckWorkspaceExpiry();fsAttackAccountOwner?.restore();fsResumeWorkspace();
  if(!connecting&&Date.now()-identityCheckedAt<300000)fsAttackResumeNavigationAccess();
  paintStatusBar();void pollStatusBar();if(Date.now()-identityCheckedAt>=300000)void recognize();syncProfile();syncChristmasManualOverlay()});

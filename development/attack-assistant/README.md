@@ -167,7 +167,7 @@ A pending mode save keeps the previous selection visible, names the mode being s
 
 ## v0.8.49 draft · Verified member defaults and app return
 
-An eligible member starts with Use Attack Assistant on. Data access still needs explicit consent. The enabled preference defaults to on only when a valid owner record omits it. A saved off wins. A missing or invalid response grants nothing. Rollout requires a compatible service that stores an explicit first off. Do not release the client independently of that check.
+Use Attack Assistant defaults to on when an eligible member grants data access. Data access still needs explicit consent. The enabled preference defaults to on only when a valid owner record omits it. A saved off wins. A missing or invalid response grants nothing. Rollout requires a compatible service that stores an explicit first off. Do not release the client independently of that check.
 
 Suspension retires the current advice and settings tickets. Returning can restore the two choices from the same tab's verified session, with a fresh admission check before reading preferences. Successful renewal can carry these choices only from a still-valid matching member and permission set. A hint can request confirmation but cannot grant access. No new persistent storage or automatic game action is involved.
 

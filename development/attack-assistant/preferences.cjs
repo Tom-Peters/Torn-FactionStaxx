@@ -1,6 +1,6 @@
 'use strict';
 // Typed, disconnected preference policy.
-function createAttackPreferencePolicy(){
+function createAttackPreferencePolicy({memberDefaults=false}={}){
  const modes=['war','chain','mug','overseas','retaliation','manual'];
  const fields=new Map();
  const boolean=(key,label,value)=>fields.set(key,{key,label,type:'boolean',value});
@@ -50,7 +50,7 @@ function createAttackPreferencePolicy(){
   for(const k of fields.keys())if(own(raw.values,k))values[k]=raw.values[k];
   // A confirmed owner record may omit the preference. Never enable from
   // a missing response, or replace an explicit false with the default.
-  if(!own(values,'enabled'))values.enabled=true;
+  if(memberDefaults&&!own(values,'enabled'))values.enabled=true;
   resolve(values);return {actorId,version:1,revision:raw.revision,values};
  }
  function prepare(base,latest,edits,actorId){

@@ -323,23 +323,26 @@ test('08B recommendation reads and cached advice follow personal and objective g
  assert.doesNotMatch(c.note.textContent,/99 E|Lowest recorded stat/);
 });
 
-test('08B the use switch starts on without granting data consent, and an explicit off survives suspension',()=>{
+test('08B the use switch defaults on with consent, and an explicit off survives verified return',()=>{
  const {createAttackAccountConsent}=require('../development/attack-assistant/account-consent.cjs');
  const s={identity:{id:123,member:true},session:{id:123,token:'a'.repeat(64),expires:Date.now()+600000},
   verified:{id:123,permissions:['personal','status_bar','war']},connectionConsent:true,connectionEpoch:2};
  let saved=null;
  const c=createAttackAccountConsent({readAuthority:()=>s,defaultUseOnConsent:true,readSaved:()=>saved,saveChoices:(_s,_scope,choice)=>{saved=choice;}});
- assert.equal(c.snapshot().attackDeveloperOptIn,true);
+ assert.equal(c.snapshot().attackDeveloperOptIn,false);
  assert.equal(c.snapshot().featureConsent,false);
  assert.equal(saved,null);
+ assert.ok(c.setChoice(c.openSettings(),'featureConsent',true));
+ assert.equal(c.snapshot().attackDeveloperOptIn,true);
  assert.ok(c.setChoice(c.openSettings(),'attackDeveloperOptIn',false));
- const stale=c.openSettings();c.transition();
+ const stale=c.openSettings();c.transition();c.restore();
  assert.equal(c.setChoice(stale,'attackDeveloperOptIn',true),false);
+ assert.equal(c.snapshot().featureConsent,true);
  assert.ok(c.setChoice(c.openSettings(),'featureConsent',true));
  assert.equal(c.snapshot().attackDeveloperOptIn,false);
 });
 test('08B verified member defaults are distinct from a missing record or an explicit off',()=>{
- const p=require('../development/attack-assistant/preferences.cjs').createAttackPreferencePolicy();
+ const p=require('../development/attack-assistant/preferences.cjs').createAttackPreferencePolicy({memberDefaults:true});
  const first={actorId:1,version:1,revision:0,values:{}};
  assert.equal(p.record(first,1).values.enabled,true);
  assert.equal(Object.hasOwn(first.values,'enabled'),false);

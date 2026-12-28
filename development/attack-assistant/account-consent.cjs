@@ -32,7 +32,7 @@ function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=
    if(owner&&!same(owner,current))clear();
    if(closed)return null;
    owner=current;
-  if(restorePending){restorePending=false;try{const saved=readSaved(s,current);usageChosen=!!saved;featureConsent=saved?.featureConsent===true;attackDeveloperOptIn=saved?saved.attackDeveloperOptIn===true:defaultUseOnConsent===true;}catch{}}
+  if(restorePending){restorePending=false;try{const saved=readSaved(s,current);usageChosen=!!saved;featureConsent=saved?.featureConsent===true;attackDeveloperOptIn=saved?.attackDeveloperOptIn===true;}catch{}}
   return {s,current};
   }catch{clear();return null;}
  }
@@ -60,10 +60,11 @@ function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=
   // Only this boundary supplies feature consent, opt-in and their epoch.
   return {...c.s,featureConsent,attackDeveloperOptIn,consentEpoch};
  }
- // Discard authority and tickets immediately. A new observation may reload
- // choices only from the caller's independently checked session envelope.
- function transition(){clear();restorePending=true;}
+ function transition(){clear();}
+ // A lifecycle transition alone never restores consent. Only the shell's
+ // explicit return path can re-read a matching verified session.
+ function restore(){if(!closed&&!owner)restorePending=true;}
  function close(){closed=true;clear();}
- return Object.freeze({snapshot,openSettings,closeSettings,setChoice,readState,transition,close});
+ return Object.freeze({snapshot,openSettings,closeSettings,setChoice,readState,transition,restore,close});
 }
 module.exports={createAttackAccountConsent};
