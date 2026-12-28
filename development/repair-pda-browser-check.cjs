@@ -203,7 +203,13 @@ async function checkColdResources(browser,installer,scenario){
     war:{phase:'training',mode:'normal',warId:null,opponentId:null,observed:now}};
    localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
    for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
-   sessionStorage.setItem('factionstaxx-verified-session-v1',JSON.stringify({id,token:'a'.repeat(64),expires:now+1200000}));
+   if(s==='service'||s==='throttled'){
+    window.PDA_httpPut=async url=>{
+     calls.push('put '+new URL(url).pathname.split('/').at(-1));
+     await new Promise(resolve=>{window.finishSession=resolve;});
+     return {status:s==='service'?503:429,responseText:'{}'};
+    };
+   }else sessionStorage.setItem('factionstaxx-verified-session-v1',JSON.stringify({id,token:'a'.repeat(64),expires:now+1200000}));
    // Keep the native snapshot pending until after the energy paint.
    if(s==='storage'){
     const schedule=window.setTimeout;
@@ -234,6 +240,18 @@ async function checkColdResources(browser,installer,scenario){
    };
   },scenario);
   await page.addScriptTag({content:installer.replace('###PDA-APIKEY###','abcdefghijklmnop')});
+  if(scenario==='service'||scenario==='throttled'){
+   const label=page.locator('.fs-local-state');
+   await page.waitForFunction(()=>typeof window.finishSession==='function');
+   assert.equal(await label.textContent(),'Verifying account');
+   await page.evaluate(()=>window.finishSession());
+   await page.waitForFunction(()=>document.querySelector('.fs-local-state')?.textContent!=='Verifying account');
+   assert.match(await label.textContent(),scenario==='service'?/^Not connected$/:/retry in/i);
+   assert.deepEqual(await page.evaluate(()=>window.calls),['native basic','native faction','put session']);
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('factionstaxx-verified-session-v1')),null);
+   assert.deepEqual(errors,[]);
+   return;
+  }
   if(scenario==='denied'){
    await page.waitForFunction(()=>document.querySelector('.sx-action')?.textContent.includes('Current energy unavailable'));
    const reads=await page.evaluate(()=>window.calls.filter(x=>/ (bars|cooldowns|objectives)$/.test(x)||x.startsWith('unexpected')));
@@ -256,7 +274,7 @@ async function checkColdResources(browser,installer,scenario){
 }
 async function checkPda(browser,installer){
  for(const s of ['normal','full','limited','bridge','page-limited','native-return'])await checkIdentity(browser,installer,s);
- for(const s of ['web','storage','fallback','denied'])await checkColdResources(browser,installer,s);
+ for(const s of ['web','storage','fallback','denied','service','throttled'])await checkColdResources(browser,installer,s);
  console.log('PASS simulated PDA verified resources with stalled page transport, pending storage and native fallback');
  for(const s of ['chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable'])await checkCombat(browser,installer,s);
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');

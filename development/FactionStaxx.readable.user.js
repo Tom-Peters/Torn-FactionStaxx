@@ -7358,6 +7358,7 @@ function fsLocalTopBarPaint(now=Date.now()){
   if(!validApiKey(PDA_KEY))status='API key required';
   else if(wait>0)status='Verifying \u00b7 retry in '+fsCooldownLabel(wait);
   else if(identity?.member&&!consentFor(identity.id))status='Connect account';
+  else if(identity?.member&&!recognizing&&!connecting)status='Not connected';
  }
  const text=(n,value)=>{if(n.textContent!==value)n.textContent=value;};
  text(v.state,status);text(v.energy,energy===null?'E \u2014':'E '+energy+(visible?'/'+visible.maximum:''));
