@@ -11212,7 +11212,12 @@ async function v3Request(route,method,auth,body,beforeSend=null){
   const send=()=>{if(beforeSend!==null&&beforeSend()!==true)throw Error('Request authority changed');developerHandle=fsDeveloperBegin(route,method,auth);return workerHttp(V3+route,method,{Authorization:(route==='session'?'ApiKey ':'Bearer ')+auth,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},body?JSON.stringify(body):undefined);};
   const res=await (typeof fsAttackTransportDispatch==='function'?fsAttackTransportDispatch(route,method,auth,send):send());
   const data=res.data;
-  if(!res.ok){const e=Error(data?.error||'Faction service unavailable');e.status=res.status;if(route==='session'&&(e.status===429||/rate limit|too many requests/i.test(e.message))){e.apiCode=5;fsTornRecordLimit(e);}throw e}
+  if(!res.ok){
+   const e=Error(data?.error||'Faction service unavailable');e.status=res.status;
+   if(route==='session'&&e.status===429&&/\bretry in five minutes[.!]?$/i.test(e.message.trim()))e.sessionRetryMs=300000;
+   else if(route==='session'&&(e.status===429||/rate limit|too many requests/i.test(e.message))){e.apiCode=5;fsTornRecordLimit(e);}
+   throw e;
+  }
   if(method==='GET'&&/^war-/.test(route)&&session?.token===auth&&verified?.war?.warId){lastWarDataAt=Date.now();if(identityWarning)updateReliabilityUI();}
   fsModulePilotTransportComplete(pilotHandle,data);fsDeveloperComplete(developerHandle,data);
   return data;
@@ -11249,6 +11254,14 @@ function fsAccessAfterRead(previous,next){
     accessSignature(previous)!==accessSignature(next)||!gymConsentFor(next.id))return next;
  return {...next,gymStandingsPending:true};
 }
+// The service can throttle new sessions independently of Torn reads.
+const fsSessionWaitSlot='factionstaxx-session-wait-v1';
+let fsSessionWaitAt=0;
+function fsSessionWaitUntil(){
+ const now=Date.now(),saved=readSession(fsSessionWaitSlot);
+ const valid=t=>Number.isFinite(t)&&t>now&&t<=now+300000?t:0;
+ return Math.max(valid(saved),valid(fsSessionWaitAt));
+}
 async function connect(force=false){
  if(!identity?.member||!consentFor(identity.id)||connecting)return;
  fsModulePilotTransportTransition();
@@ -11267,11 +11280,12 @@ async function connect(force=false){
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
    const liveResourceDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&(resourceConsentFor(memberId)||activityConsentFor(memberId))&&Date.now()-lastSessionAttempt>=5*60000;
    const gymDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&gymConsentFor(memberId)&&d.competitionsEnabled===true&&(!Number.isFinite(d.gymSyncHealth?.at)||Date.now()-d.gymSyncHealth.at>=5*60000)&&Date.now()-lastSessionAttempt>=5*60000;
-   if(!fsTornCooldownUntil()){
+   if(!fsTornCooldownUntil()&&!fsSessionWaitUntil()){
     if(gymWithdrawalPending(memberId)||(force&&Date.now()-lastSessionAttempt>=120000)||old.expires<=Date.now()+300000)d=null;
     else if((overdue||liveResourceDue||gymDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
    }
   }
+  if(!d&&fsSessionWaitUntil())throw Object.assign(Error('Session retry pending'),{cooldownActive:true});
   if(!d){fsTornGuard();lastSessionAttempt=Date.now();syncedGym=gymConsentFor(memberId);d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();const renewed={id:d.id,token:d.token,expires:d.expires};
    if(session===old&&typeof fsAttackRenewChoices==='function')fsAttackRenewChoices(old,renewed,d);
    session=renewed;writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
@@ -11327,8 +11341,15 @@ async function connect(force=false){
   confirmed=true;
 
  }catch(e){if(live()){
+ if(e.sessionRetryMs===300000){
+  fsSessionWaitAt=Date.now()+e.sessionRetryMs;
+  writeSession(fsSessionWaitSlot,fsSessionWaitAt);
+ }
  if((temporaryWorkerError(e)||e.cooldownActive)&&verified?.id===memberId&&session?.expires>Date.now()){setReliabilityWarning('Faction server temporarily unavailable');identityNote.textContent='Existing verified session remains active; reconnecting automatically.';}
- else{invalidateConnection();identityNote.textContent=(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.');}
+ else{invalidateConnection();
+  const wait=fsSessionWaitUntil();
+  if(wait)identityRetryAt=Math.max(identityRetryAt,wait);
+  identityNote.textContent=(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.');}
 }}
  finally{
   connecting=false;

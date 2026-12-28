@@ -203,13 +203,20 @@ async function checkColdResources(browser,installer,scenario){
     war:{phase:'training',mode:'normal',warId:null,opponentId:null,observed:now}};
    localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
    for(const purpose of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+purpose+'-consent-'+id,'0');
-   if(s==='service'||s==='throttled'){
+   if(s==='capacity-valid'){
+    sessionStorage.setItem('factionstaxx-session-wait-v1',String(now+180000));
+    window.PDA_httpPut=async()=>{calls.push('unexpected PUT');throw Error('unexpected renewal');};
+   }
+   if(s==='service'||s==='throttled'||s==='capacity'){
+    if(s==='capacity'){
+     const now=Date.now;window.shift=0;Date.now=()=>now()+window.shift;
+    }
     window.PDA_httpPut=async url=>{
      calls.push('put '+new URL(url).pathname.split('/').at(-1));
      await new Promise(resolve=>{window.finishSession=resolve;});
-     return {status:s==='service'?503:429,responseText:'{}'};
+     return {status:s==='service'?503:429,responseText:s==='capacity'?JSON.stringify({error:'Fixture busy; retry in five minutes'}):'{}'};
     };
-   }else sessionStorage.setItem('factionstaxx-verified-session-v1',JSON.stringify({id,token:'a'.repeat(64),expires:now+1200000}));
+   }else sessionStorage.setItem('factionstaxx-verified-session-v1',JSON.stringify({id,token:'a'.repeat(64),expires:now+(s==='capacity-valid'?240000:1200000)}));
    // Keep the native snapshot pending until after the energy paint.
    if(s==='storage'){
     const schedule=window.setTimeout;
@@ -240,7 +247,7 @@ async function checkColdResources(browser,installer,scenario){
    };
   },scenario);
   await page.addScriptTag({content:installer.replace('###PDA-APIKEY###','abcdefghijklmnop')});
-  if(scenario==='service'||scenario==='throttled'){
+  if(scenario==='service'||scenario==='throttled'||scenario==='capacity'){
    const label=page.locator('.fs-local-state');
    await page.waitForFunction(()=>typeof window.finishSession==='function');
    assert.equal(await label.textContent(),'Verifying account');
@@ -249,6 +256,20 @@ async function checkColdResources(browser,installer,scenario){
    assert.match(await label.textContent(),scenario==='service'?/^Not connected$/:/retry in/i);
    assert.deepEqual(await page.evaluate(()=>window.calls),['native basic','native faction','put session']);
    assert.equal(await page.evaluate(()=>sessionStorage.getItem('factionstaxx-verified-session-v1')),null);
+   if(scenario==='capacity'){
+    assert.match(await label.textContent(),/retry in (?:5:00|4:5[0-9])/i);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('staxx-torn-api-cooldown-v1')),null);
+    const deadline=await page.evaluate(()=>Number(sessionStorage.getItem('factionstaxx-session-wait-v1')));
+    assert.ok(Number.isSafeInteger(deadline)&&deadline>0);
+    await page.evaluate(()=>{window.shift=95000;});
+    await page.waitForFunction(()=>/retry in 3:/i.test(document.querySelector('.fs-local-state')?.textContent||''));
+    assert.deepEqual(await page.evaluate(()=>window.calls),['native basic','native faction','put session']);
+    assert.equal(await page.evaluate(()=>Number(sessionStorage.getItem('factionstaxx-session-wait-v1'))),deadline);
+    await page.evaluate(()=>{window.shift=301000;});
+    await page.waitForFunction(()=>window.calls.filter(c=>c==='put session').length===2);
+    assert.deepEqual(await page.evaluate(()=>window.calls),['native basic','native faction','put session','native basic','native faction','put session']);
+   }
+   if(scenario==='throttled')assert.match(await label.textContent(),/retry in 1:/i);
    assert.deepEqual(errors,[]);
    return;
   }
@@ -274,7 +295,7 @@ async function checkColdResources(browser,installer,scenario){
 }
 async function checkPda(browser,installer){
  for(const s of ['normal','full','limited','bridge','page-limited','native-return'])await checkIdentity(browser,installer,s);
- for(const s of ['web','storage','fallback','denied','service','throttled'])await checkColdResources(browser,installer,s);
+ for(const s of ['web','storage','fallback','denied','service','throttled','capacity','capacity-valid'])await checkColdResources(browser,installer,s);
  console.log('PASS simulated PDA verified resources with stalled page transport, pending storage and native fallback');
  for(const s of ['chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable'])await checkCombat(browser,installer,s);
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');

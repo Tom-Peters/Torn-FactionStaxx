@@ -37,3 +37,9 @@ In isolated mobile Chromium on v0.8.48, holding the native display store delayed
 If the PDA bridge fails on basic identity and the page succeeds, start the matching faction check on the page too. This saves a second bridge timeout and a request slot when the bridge remains unavailable. The hint lasts for one recognition attempt only. Neither identity response is cached. Native remains first on the next attempt. Every fallback still reserves its own slot, and provider errors stop the sequence.
 
 The offline mobile regression covers a broken bridge with three slots left, a provider limit on the page and a return to native when the second page read fails. A synthetic timeout is a regression fixture only. The cause and duration of any physical device delay still need verification.
+
+### Session retry timing
+
+A session 429 that explicitly asks for a five-minute wait applies to new session requests. Keep only the bounded deadline in the tab, with an in-memory fallback if tab storage is unavailable. A successful account check can still verify a valid session. The wait grants no access and cannot extend a session. Do not use this deadline as a Torn API cooldown. Other rate limits keep the existing shared backoff.
+
+The isolated mobile test advances a synthetic clock through 95 and 301 seconds. It checks the countdown, one retry after expiry and no early renewal of a verified session while the service is throttled.
