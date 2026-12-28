@@ -49,7 +49,6 @@ function fsAttackSaveChoices(s,scope,choices){
 }
 // Use the existing guarded member read for the admitted scope only. The
 // dashboard may still carry an older sample. Never advance the provider clock.
-const fsAttackPhaseSamples=new WeakMap();
 function fsAttackConfirmPhase(me,id){
  const owner=fsAttackTransportOwner();
  if(me?.id!==id||!fsAttackGrantMatches(me.attackAssistantPilot,id)||owner?.approvedPlayer()!==id)return false;
@@ -64,12 +63,6 @@ function fsAttackConfirmPhase(me,id){
   fsAttackPhaseSamples.set(scope,{verified,observed:valid?observed:null});
  }
  return true;
-}
-function fsAttackPhaseForScope(v){
- const owner=fsAttackTransportOwner(),scope=owner?.acquireScope();
- const sample=scope&&fsAttackPhaseSamples.get(scope);
- if(!sample||sample.verified!==v||!scope.isCurrent())return v;
- return {...v,war:{...v.war,observed:sample.observed}};
 }
 var fsAttackResumeChecked=false;
 function fsAttackResumeNavigationAccess(){

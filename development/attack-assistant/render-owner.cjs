@@ -10,6 +10,14 @@ function renderAttackOwner(read){
  body=body.slice(0,-end.length);
  const result='// Generated Attack Assistant owner; no automatic activation.\nfunction fsCreateAttackRuntimeOwner(dependencies){\n'+body+' return createAttackRuntimeOwner({...dependencies,candidate:{readFFState:fsAttackReadFFState,...dependencies?.candidate}});\n}\n'+
  'let fsAttackRuntimeInstance=null;\n'+
+ `const fsAttackPhaseSamples=new WeakMap();
+function fsAttackPhaseForScope(v){
+ const owner=fsAttackTransportOwner(),scope=owner?.acquireScope();
+ const sample=scope&&fsAttackPhaseSamples.get(scope);
+ if(!sample||sample.verified!==v||!scope.isCurrent())return v;
+ return {...v,war:{...v.war,observed:sample.observed}};
+}
+`+
  "const fsAttackNativeLimits=Object.freeze({authorizationMs:60000,energyMs:10000,locationMs:15000,chainMs:15000,ffMs:86400000,ffSourceMs:2419200000,fightMs:5000,historyMs:300000,orderMs:90000,statusMs:15000,relationshipMs:15000,reservationMs:60000,discoveryMs:90000,maxDemand:20,maxStatusDemand:3,upcomingMs:60000});\n"+
  "// Translate the verified non-war phase for Attack only. Preserve observation time and reject ambiguous schedules.\nfunction fsAttackVerifiedPhase(v){const w=v?.war;return w?.mode==='normal'&&['training','peace'].includes(w.phase)&&w.warId===null&&w.opponentId===null&&w.startAt==null&&w.stackAt==null?{...v,war:{...w,mode:'peace'}}:v;}\n"+
  "function fsAttackReadNativeInput(s){try{const t=fsAttackTransportOwner()?.guardedState();if(!s?.foreground||!t?.pilotEnabled||t.pilotPlayerId!==s.actorId||t.identity?.id!==s.actorId||t.session?.token!==s.auth||t.pageToken!==s.pageToken||t.authorizationAt!==s.authorizationAt||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||!Number.isSafeInteger(faction)||faction<=0)return null;return {now:s.now,actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,identity:t.identity,verified:fsAttackVerifiedPhase(fsAttackPhaseForScope(t.verified)),session:t.session,scope:{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,permitted:true,consent:true,at:s.authorizationAt},sourceScope:{actorId:s.actorId,epoch:s.epoch,pageToken:s.pageToken,factionId:faction},limits:fsAttackNativeLimits,adviceReference:typeof currentWarAdvice==='function'?currentWarAdvice(s.now):null,decisionReference:typeof fsLocalWarDecision==='object'?fsLocalWarDecision:null,sources:{},opponentEvidence:{},combatEvidence:{},skips:[]};}catch{return null;}}\n"+
