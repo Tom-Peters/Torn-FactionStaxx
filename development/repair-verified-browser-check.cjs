@@ -18,7 +18,7 @@ function compare(rows,key){
 }
 module.exports={compare};
 function fixture(scenario){
- const contest=scenario==='contest',watch=scenario==='watchlist';
+ const contest=scenario==='contest'||scenario==='recovery',watch=scenario==='watchlist';
  const id=123,key='abcdefghijklmnop',token='a'.repeat(64);
  const member={id,name:'Fixture Member',groups:['member'],permissions:['personal','status_bar'],
   war:{phase:'training',warId:null},collectionEnabled:false,competitionsEnabled:false};
@@ -66,8 +66,8 @@ function fixture(scenario){
     }
    }else if(opts.method==='GET'&&opts.headers.Authorization==='Bearer '+token){
     if(route==='me')data=member;
-    else if(scenario==='expiry'&&route==='discord-personal'){
-     data=u.search==='?view=report'?{linked:true,available:true,optedIn:true,revision:3}:
+    else if(['expiry','recovery'].includes(scenario)&&route==='discord-personal'){
+     data=u.search==='?view=report'?{linked:true,available:true,optedIn:scenario==='recovery'?'unknown':true,revision:3}:
       {linked:true,enabled:true,resourceRemindersAvailable:false,revision:1};
     }
     else if(watch&&route==='admin')data={access:'leadership',effectivePhase:'training',members:[]};
@@ -78,7 +78,7 @@ function fixture(scenario){
     else if(contest&&['competition-home','competitions'].includes(route)){
      const competitionId='c'.repeat(32),mine={id,name:member.name,rank:1,score:125};
      data={competitions:[{id:competitionId,metric:'gym_energy',mode:'standard',status:'active',practice:true,title:'Fixture Gym'}],
-      history:[],standings:{competitionId,asOf:Date.now(),mine,rankings:[mine],unrankedCount:0}};
+      history:[],standings:{competitionId,asOf:Date.now(),mine,rankings:scenario==='recovery'?'unsupported':[mine],unrankedCount:0}};
     }
     else{status=503;data={error:'offline fixture'};}
    }else throw Error('Unexpected member request '+route);
@@ -194,6 +194,24 @@ async function checkStandings(browser,installer,errors){
   console.log('Ranked gym member retains the pending warning after access refresh');
  }finally{await page.close();}
 }
+async function checkRecoveryContract(browser,installer,errors){
+ const page=await prepare(browser,installer,errors,'recovery');
+ try{
+  page.setDefaultTimeout(5000);
+  await page.locator('.fs-ui-direct-tool[data-feature="competitions"]').click();
+  const view=page.locator('.fs-comp-workspace');
+  await view.getByText('Leaderboard unavailable',{exact:true}).waitFor();
+  assert.equal(await view.locator('.fs-comp-rank-list').count(),0);
+  await page.locator('.fs-settings-button').click();
+  await page.locator('.fs-settings-jump button[aria-label="Notifications & Discord"]').click();
+  await page.getByText('Manage Discord notifications',{exact:true}).click();
+  await page.getByText('Personal reports are not available on this backend yet.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Save report preference'}).count(),0);
+  assert.deepEqual(await page.evaluate(()=>mockCalls.filter(([m])=>m!=='GET')),[['PUT','session']]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS incompatible report and leaderboard responses fail safely without provider writes');
+ }finally{await page.close();}
+}
 async function checkPrivateExpiry(browser,installer,errors){
  const page=await prepare(browser,installer,errors,'expiry');
  try{
@@ -304,6 +322,7 @@ async function run(){
   await checkStandings(browser,builds[1],errors);
   await checkWatchlist(browser,builds[1],errors);
   await checkPrivateExpiry(browser,builds[1],errors);
+  await checkRecoveryContract(browser,builds[1],errors);
   for(const build of builds){
    const page=await prepare(browser,build,errors);
    console.log('Verified setup',pages.length?'candidate':'baseline',await page.evaluate(()=>({

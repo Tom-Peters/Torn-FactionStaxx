@@ -25729,8 +25729,16 @@ function competitionHomeLeaderboard(parent,standings,memberId){
 function competitionStandingsFor(data,id,memberId){
  const lane=data?.standingsByCompetition;
  const board=lane&&Object.hasOwn(lane,id)?lane[id]:data?.standings;
- if(memberId!==undefined&&board?.mine?.id!==undefined&&board.mine.id!==memberId)return null;
- return board?.competitionId===id?board:null;
+ if(board?.competitionId!==id||!Array.isArray(board.rankings))return null;
+ if(memberId!==undefined&&board.mine?.id!==undefined&&board.mine.id!==memberId)return null;
+ // Both views consume these arrays. An incompatible snapshot is unavailable,
+ // while a verified empty ranking is valid and can still show pending evidence.
+ for(const field of ['rankings','capturedPending','capturedEnergyPending','dailyTop10','unranked']){
+  const rows=board[field];
+  if(rows!=null&&(!Array.isArray(rows)||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row))))return null;
+ }
+ if(board.provisionalIds!=null&&!Array.isArray(board.provisionalIds))return null;
+ return board;
 }
 function openCompetitionLanes(competitions){
  const priority=c=>c.awaitingResults?4:c.status==='active'?(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?0:1):(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?2:3);
@@ -26265,7 +26273,8 @@ function renderCompetitions(parent,data,me,auth,fresh,options={}){
    make('h3','Leaderboard',out);
    if(capturedGym.length){const pending=fsSurfaceCard(out,'section');make('strong','Captured gym energy',pending);make('p','Recorded training only. Not an adjusted score or prize ranking.',pending,'sx-caption');for(const e of capturedGym){const line=fsHeadingRow(pending,e.name);make('span',fmt(e.energy)+' E',line);if(e.reason==='baseline-unavailable')make('small','Baseline unavailable',pending,'sx-caption');}}
    if(current.awaitingResults&&standings?.capturedPending?.length){const pending=fsSurfaceCard(out,'section');make('strong','Captured scores \u2014 verification pending',pending);make('p','Not final rankings or prize allocations.',pending,'sx-caption');for(const e of standings.capturedPending){const line=fsHeadingRow(pending,e.name);make('span',scoreName(e.score),line);}}
-   if(!standings?.rankings?.length){if(!standings?.capturedPending?.length&&!capturedGym.length)emptyState(out,'Awaiting verified evidence',competitionLaneName(current)==='Ranked-war competition'?'Scores will appear when ranked-war combat evidence is collected. Missing evidence does not count as zero.':'Captured energy will appear after member gym log synchronisation. Missing logs do not count as zero.');}
+   if(!standings)emptyState(out,'Leaderboard unavailable','Refresh to try again.');
+   else if(!standings.rankings.length){if(!standings.capturedPending?.length&&!capturedGym.length)emptyState(out,'Awaiting verified evidence',competitionLaneName(current)==='Ranked-war competition'?'Scores will appear when ranked-war combat evidence is collected. Missing evidence does not count as zero.':'Captured energy will appear after member gym log synchronisation. Missing logs do not count as zero.');}
    else{
     if(current.awaitingResults)make('p','Verified scores only - positions may change as more logs arrive.',out,'sx-warn');
     make('p','Updated '+stamp(standings.asOf),out,'sx-caption');

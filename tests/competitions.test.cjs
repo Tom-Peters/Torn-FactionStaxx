@@ -244,3 +244,14 @@ test('captured adjusted gym energy remains distinct from the competition score',
  assert.match(src,/Recorded training only\. Not an adjusted score or prize ranking\./);
  assert.match(src,/No members have a usable baseline/);
 });
+
+test('incompatible competition board collections fail closed without substituting another lane',()=>{
+ const {competitionStandingsFor}=new Function(code+';return {competitionStandingsFor}')();
+ const valid={competitionId:'gym',rankings:[]};
+ for(const fields of [{rankings:'v2'},{rankings:[null]},{capturedPending:{}},{provisionalIds:7},
+  {capturedEnergyPending:['v2']},{dailyTop10:{rows:[]}},{unranked:42}]){
+  const board={...valid,...fields};
+  assert.equal(competitionStandingsFor({standings:valid,standingsByCompetition:{gym:board}},'gym'),null);
+ }
+ assert.equal(competitionStandingsFor({standings:valid},'gym'),valid);
+});

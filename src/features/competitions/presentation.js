@@ -56,8 +56,16 @@ function competitionHomeLeaderboard(parent,standings,memberId){
 function competitionStandingsFor(data,id,memberId){
  const lane=data?.standingsByCompetition;
  const board=lane&&Object.hasOwn(lane,id)?lane[id]:data?.standings;
- if(memberId!==undefined&&board?.mine?.id!==undefined&&board.mine.id!==memberId)return null;
- return board?.competitionId===id?board:null;
+ if(board?.competitionId!==id||!Array.isArray(board.rankings))return null;
+ if(memberId!==undefined&&board.mine?.id!==undefined&&board.mine.id!==memberId)return null;
+ // Both views consume these arrays. An incompatible snapshot is unavailable,
+ // while a verified empty ranking is valid and can still show pending evidence.
+ for(const field of ['rankings','capturedPending','capturedEnergyPending','dailyTop10','unranked']){
+  const rows=board[field];
+  if(rows!=null&&(!Array.isArray(rows)||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row))))return null;
+ }
+ if(board.provisionalIds!=null&&!Array.isArray(board.provisionalIds))return null;
+ return board;
 }
 function openCompetitionLanes(competitions){
  const priority=c=>c.awaitingResults?4:c.status==='active'?(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?0:1):(c.warId||['ranked_war','ranked_war_respect','ranked_war_energy'].includes(c.metric)?2:3);
