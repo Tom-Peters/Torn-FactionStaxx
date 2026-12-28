@@ -13,15 +13,52 @@ setInterval(()=>{fsCheckWorkspaceExpiry();fsPaintIdentityCooldown();if(!document
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
 document.addEventListener('fs:member-evidence',()=>memberCoachView?.draw());
 setInterval(()=>{if(ocReadinessView&&!ocReadinessView.tick())ocReadinessView=null;updatePhaseCountdown();publishFactionActions();tickSeasonalWorkspace();if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);
-let fsSuspendedView=null;
+let fsSuspendedView=null,fsWorkspaceRefresh=null;
+// A document can become hidden while Torn identity is resolving, or while
+// the server rechecks access. Keep a route only across this exact exchange.
+function fsBeginWorkspaceRefresh(){
+ if(panel.hidden||!session?.token||session.expires<=Date.now()||!verified||verified.id!==identity?.id)return null;
+ const owner=accessSignature(verified)+'|'+connectionEpoch;
+ if(fsUiOwner!==owner&&!(fsSuspendedView?.owner===owner&&fsSuspendedView.session===session))return null;
+ return fsWorkspaceRefresh={owner,marker:fsUiMarker,epoch:connectionEpoch+1,token:session.token,expires:session.expires,context:fsUiWarContext()};
+}
+function fsRefreshOwnsView(op,view){
+ return !!op&&op===fsWorkspaceRefresh&&op.epoch===connectionEpoch&&op.marker===fsUiMarker&&
+  view?.owner===op.owner&&view.session?.token===op.token&&view.session.expires===op.expires;
+}
+function fsFinishWorkspaceRefresh(op,unchanged){
+ const view=fsSuspendedView;
+ if(!fsRefreshOwnsView(op,view))return false;
+ fsWorkspaceRefresh=null;
+ if(!unchanged||panel.hidden||fsUiRoute||session?.token!==op.token||session.expires!==op.expires||
+    session.expires<=Date.now()||op.context!==fsUiWarContext()||op.owner!==accessSignature(verified)+'|'+(connectionEpoch-1)){
+  fsSuspendedView=null;return false;
+ }
+ view.owner=accessSignature(verified)+'|'+connectionEpoch;
+ view.session=session;
+ if(document.hidden)return false;
+ fsResumeWorkspace();return true;
+}
+function fsEndWorkspaceRefresh(op){
+ if(fsWorkspaceRefresh!==op)return;
+ const pending=fsRefreshOwnsView(op,fsSuspendedView);
+ fsWorkspaceRefresh=null;
+ if(pending){
+  fsSuspendedView=null;
+  if(!document.hidden&&!panel.hidden&&verified&&!fsUiRoute)renderFeatureAccess();
+ }
+}
 function fsSuspendWorkspace(){
+ if(!fsUiRoute&&fsRefreshOwnsView(fsWorkspaceRefresh,fsSuspendedView))return;
  fsSuspendedView=null;
  if(panel.hidden||!fsUiRoute||!session?.token||session.expires<=Date.now()||identity?.id!==verified?.id)return;
- const owner=accessSignature(verified)+'|'+connectionEpoch;
- if(owner!==fsUiOwner)return;
+ const owner=fsUiOwner;
+ if(owner!==accessSignature(verified)+'|'+connectionEpoch&&
+    !fsRefreshOwnsView(fsWorkspaceRefresh,{owner,session}))return;
  fsSuspendedView={owner,session,route:fsUiSnapshot(),stack:fsUiStack.slice()};
 }
 function fsResumeWorkspace(){
+ if(fsRefreshOwnsView(fsWorkspaceRefresh,fsSuspendedView))return;
  const prior=fsSuspendedView;fsSuspendedView=null;
  if(panel.hidden||!verified)return;
  if(prior&&session===prior.session&&fsUiValid()){

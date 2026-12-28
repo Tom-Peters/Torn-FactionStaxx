@@ -70,7 +70,9 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
   next.dataset.tone=tone;save.dataset.tone=['red','amber','normal'].includes(cs?.tone)?cs.tone:'normal';
   icon(nextIcon,p.icon==='hospital'?'hospital':'swords');order.hidden=!p.orderIcon;if(p.orderIcon)icon(order,'orders');
   const state=view?.state;
-  const text=findNext===true?'Find targets':state==='fighting'?'Fighting':state==='hold'?'Hold':state==='checking'?'Checking':n>0?(tone==='retaliation'?'Retal ':'Next ')+n:'No target';
+  const saving=!!current?.savingMode;
+  drop.disabled=saving;drop.setAttribute('aria-busy',String(saving));
+  const text=saving?'Saving '+current.savingMode:findNext===true?'Find targets':state==='fighting'?'Fighting':state==='hold'?'Hold':state==='checking'?(view.mode?'Checking':'Phase unknown'):n>0?(tone==='retaliation'?'Retal ':'Next ')+n:'No target';
   const safeName=typeof p.name==='string'?p.name:'';
   name.hidden=commandStrip===true||!(l?.showName===true&&p.showName===true&&safeName);name.textContent=name.hidden?'':safeName;
   label.textContent=commandStrip===true?'Attack Next':text;meta.textContent=Number.isFinite(p.ff)?'FF '+p.ff.toFixed(2):commandStrip===true?text:'FF --';

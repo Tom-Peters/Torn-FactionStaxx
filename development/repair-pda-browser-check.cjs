@@ -54,11 +54,11 @@ async function checkCombat(browser,installer,scenario){
    sessionStorage.setItem('factionstaxx-verified-session-v1',JSON.stringify({id,token,expires,attackChoices:{permissions:JSON.stringify(permissions),featureConsent:true,attackDeveloperOptIn:s!=='off'}}));
    const grant={version:1,playerId:id,enabled:true,audience:'member',modules:['feature.attack-assistant']};
    const member={id,name:'Fixture',permissions,groups:['member'],collectionEnabled:false,competitionsEnabled:false,
-    war:{phase:s==='mug'?'peace':'training',mode:'normal',warId:s==='scheduled'?42:null,opponentId:null,observed:s==='stale'?now-120000:now},attackAssistantPilot:grant};
+    war:{phase:s==='mug'?'peace':'training',mode:'normal',warId:s==='scheduled'?42:null,opponentId:null,observed:['stale','refreshed'].includes(s)?now-120000:now},attackAssistantPilot:grant};
    const res=data=>({status:200,responseText:JSON.stringify(data)});
    window.fetch=async (url,opts)=>{
     const u=new URL(url);if(opts?.method&&opts.method!=='GET'||u.origin!=='https://api.torn.com')calls.push('unexpected web');
-    if(u.pathname.endsWith('/basic')&&u.searchParams.has('timestamp'))calls.push('location');
+    if(u.pathname.endsWith('/basic')&&u.searchParams.has('timestamp'))calls.push('unexpected page location');
     if(u.origin!=='https://api.torn.com')throw Error('blocked web');
     return {ok:true,status:200,json:async()=>torn(u)};
    };
@@ -69,26 +69,40 @@ async function checkCombat(browser,installer,scenario){
    }
    window.PDA_httpGet=async url=>{
     const u=new URL(url),path=u.pathname.split('/').at(-1);calls.push('GET '+path);
-    if(u.origin==='https://api.torn.com')return res(torn(u));
+    if(u.origin==='https://api.torn.com'){
+     if(u.pathname.endsWith('/basic')&&u.searchParams.has('timestamp'))calls.push('location');
+     return res(torn(u));
+    }
     if(path==='me'){
      checks++;
      if(s==='revoked'&&checks>1)return res({...member,permissions:['personal','status_bar']});
+     if(s==='refreshed'&&checks===2)return res({...member,war:{...member.war,observed:Date.now()}});
+     if(s==='conflict'&&checks===2)return res({...member,war:{...member.war,warId:42}});
      return res(member);
     }
     if(path==='attack-preferences'&&s!=='unavailable')return res({version:1,actorId:s==='wrong'?321:id,revision:2,values:{enabled:s!=='disabled',showTopBar:true,preferredMode:s==='mug'?'mug':'chain'}});
     if(!['reference-data','attack-preferences'].includes(path)&&!(s==='scheduled'&&path==='war-orders'))calls.push('unexpected GET '+s+' '+path);
     return {status:503,responseText:'{}'};
    };
-   window.PDA_httpPut=async url=>{calls.push('unexpected PUT');return {status:403,responseText:'{}'}};
+   window.PDA_httpPut=async (url,headers,body)=>{
+    if(s==='mode'&&new URL(url).pathname.endsWith('/attack-preferences')){
+     const edit=JSON.parse(body);
+     if(edit.expectedRevision===2&&JSON.stringify(edit.patch)==='{"preferredMode":"mug"}'){
+      calls.push('mock mode save');
+      return new Promise(resolve=>{window.finishMode=()=>resolve(res({version:1,actorId:id,revision:3,values:{enabled:true,showTopBar:true,preferredMode:'mug'}}));});
+     }
+    }
+    calls.push('unexpected PUT');return {status:403,responseText:'{}'};
+   };
   },scenario);
   await page.addScriptTag({content:installer.replace('###PDA-APIKEY###','abcdefghijklmnop')});
-  const enabled=scenario==='chain'||scenario==='mug',read=!['off','revoked'].includes(scenario);
+  const enabled=['chain','mug','refreshed','mode'].includes(scenario),read=!['off','revoked'].includes(scenario);
   const next=page.locator('.fs-aa-next:visible');
   await next.first().waitFor();
   if(enabled){
    await page.locator('.fs-aa-bar .fs-aa-next:enabled:visible').waitFor();
    assert.match(await next.textContent(),/Find targets/);
-   assert.equal(await page.locator('.fs-aa-current-mode:visible').textContent(),scenario==='chain'?'Chain':'Mug');
+   assert.equal(await page.locator('.fs-aa-current-mode:visible').textContent(),scenario==='mug'?'Mug':'Chain');
   }else{
    // Allow two normal shell pulses after the verified fallback appears.
    await page.waitForTimeout(2200);
@@ -98,6 +112,21 @@ async function checkCombat(browser,installer,scenario){
   const calls=await page.evaluate(()=>window.calls);
   assert.equal(calls.filter(c=>c==='GET attack-preferences').length,read?1:0,scenario);
   assert.equal(calls.includes('location'),enabled,scenario);
+  if(['stale','conflict','scheduled'].includes(scenario))assert.match(await next.textContent(),/Phase unknown/);
+  if(scenario==='mode'){
+   const menu=page.locator('.fs-aa-drop:visible');
+   await menu.tap();
+   await page.locator('.fs-aa-mode[aria-label="mug"]').tap();
+   await page.waitForFunction(()=>typeof window.finishMode==='function');
+   assert.equal(await menu.isDisabled(),true);
+   assert.equal(await next.isDisabled(),true);
+   assert.match(await next.textContent(),/Saving mug/);
+   assert.equal(await page.locator('.fs-aa-current-mode:visible').textContent(),'Chain');
+   await page.evaluate(()=>finishMode());
+   await page.locator('.fs-aa-current-mode:visible').filter({hasText:/^Mug$/}).waitFor();
+   assert.equal(await menu.isEnabled(),true);
+   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c==='mock mode save').length),1);
+  }
   if(scenario==='chain'){
    await page.locator('.fs-aa-drop:visible').tap();
    await page.getByRole('button',{name:'Attack Assistant settings',exact:true}).tap();
@@ -113,7 +142,7 @@ async function checkCombat(browser,installer,scenario){
 }
 async function checkPda(browser,installer){
  for(const s of ['normal','full','limited'])await checkIdentity(browser,installer,s);
- for(const s of ['chain','mug','off','disabled','revoked','wrong','stale','scheduled','unavailable'])await checkCombat(browser,installer,s);
+ for(const s of ['chain','mug','refreshed','mode','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable'])await checkCombat(browser,installer,s);
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');
 }
 module.exports={checkPda};

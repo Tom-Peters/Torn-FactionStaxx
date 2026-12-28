@@ -47,6 +47,30 @@ function fsAttackSaveChoices(s,scope,choices){
  saved.attackChoices={permissions:scope.permissions,featureConsent:choices.featureConsent===true,attackDeveloperOptIn:choices.attackDeveloperOptIn===true};
  writeSession(sessionCache,saved);
 }
+// Use the existing guarded member read for the admitted scope only. The
+// dashboard may still carry an older sample. Never advance the provider clock.
+const fsAttackPhaseSamples=new WeakMap();
+function fsAttackConfirmPhase(me,id){
+ const owner=fsAttackTransportOwner();
+ if(me?.id!==id||!fsAttackGrantMatches(me.attackAssistantPilot,id)||owner?.approvedPlayer()!==id)return false;
+ const scope=owner.acquireScope();
+ if(!scope?.isCurrent())return false;
+ const prior=fsAttackVerifiedPhase(verified)?.war,next=fsAttackVerifiedPhase(me)?.war;
+ if(prior?.mode==='peace'){
+  const observed=next?.observed;
+  const valid=accessSignature(me)===accessSignature(verified)&&next?.mode==='peace'&&
+   next.warId===null&&next.opponentId===null&&next.startAt==null&&next.stackAt==null&&
+   Number.isSafeInteger(observed)&&observed>0&&observed<=Date.now();
+  fsAttackPhaseSamples.set(scope,{verified,observed:valid?observed:null});
+ }
+ return true;
+}
+function fsAttackPhaseForScope(v){
+ const owner=fsAttackTransportOwner(),scope=owner?.acquireScope();
+ const sample=scope&&fsAttackPhaseSamples.get(scope);
+ if(!sample||sample.verified!==v||!scope.isCurrent())return v;
+ return {...v,war:{...v.war,observed:sample.observed}};
+}
 var fsAttackResumeChecked=false;
 function fsAttackResumeNavigationAccess(){
  if(fsAttackResumeChecked||document.hidden||!statusBarAllowed()||connecting)return;
@@ -61,7 +85,7 @@ function fsAttackResumeNavigationAccess(){
  // One guarded CoreStaxx admission read for the new document, never a Torn poll.
  if(current())void v3Request('me','GET',auth,null,current).then(me=>{
   // Restore only a previously opted-in session. Open Settings owns its own read.
-  if(current()&&fsAttackGrantMatches(me?.attackAssistantPilot,id)&&fsAttackTransportOwner()?.approvedPlayer()===id&&!fsAttackAdvertisedSettings())return fsAttackRuntimeOwner()?.load('preferences');
+  if(current()&&fsAttackConfirmPhase(me,id)&&!fsAttackAdvertisedSettings())return fsAttackRuntimeOwner()?.load('preferences');
  }).catch(()=>{}).finally(()=>fsAttackQueueSettingsRefresh());
 }
 function fsAttackSettingsAuthority(){
@@ -155,7 +179,7 @@ async function fsAttackVerifyPilotAccess(){
  const a=fsAttackAdvertisedSettings(),c=fsAttackAccountSnapshot();
  if(!a||!c.available||c.actorId!==a.actorId||!c.featureConsent||!c.attackDeveloperOptIn)return false;
  const current=()=>{const b=fsAttackAdvertisedSettings(),s=fsAttackAccountSnapshot();return !!b&&b.actorId===a.actorId&&b.auth===a.auth&&b.connectionEpoch===a.connectionEpoch&&s.available&&s.actorId===a.actorId&&s.featureConsent&&s.attackDeveloperOptIn&&s.consentEpoch===c.consentEpoch;};
- try{if(!current())return false;const owner=fsAttackTransportOwner();if(owner&&await owner.whenSettled()!==true)return false;if(!current())return false;await v3Request('me','GET',a.auth,null,current);return current()&&fsAttackTransportOwner()?.approvedPlayer()===a.actorId;}catch{return false;}
+ try{if(!current())return false;const owner=fsAttackTransportOwner();if(owner&&await owner.whenSettled()!==true)return false;if(!current())return false;const me=await v3Request('me','GET',a.auth,null,current);return current()&&fsAttackConfirmPhase(me,a.actorId);}catch{return false;}
 }
 function fsAttackSettingsDiagnostics(){
  const a=fsAttackAdmittedSettings(),d=fsAttackRuntimeOwner()?.diagnosticSnapshot(),b=fsAttackAdmittedSettings();

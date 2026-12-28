@@ -32,6 +32,8 @@ async function connect(force=false){
  fsModulePilotTransportTransition();
  const openingRoute=verified&&session?.token&&fsUiValid()?fsUiRoute:null;
  const openingView=openingRoute&&fsUiRouteAllowed(openingRoute)?fsUiSnapshot():null;
+ const handoff=typeof fsBeginWorkspaceRefresh==='function'?fsBeginWorkspaceRefresh():null;
+ let confirmed=false;
  const attempt=++connectionEpoch,memberId=identity.id,oldSessionToken=session?.token;
  const live=()=>attempt===connectionEpoch&&identity?.id===memberId&&consentFor(memberId);
  connecting=true;drawIdentity();identityNote.textContent='Verifying access with faction server\u2026';
@@ -70,7 +72,9 @@ async function connect(force=false){
    barCompetition=null;barCompetitionAt=0;
   }
   const refreshGym=syncedGym&&d.competitionsEnabled===true&&['@home','circle_home','personal','objectives','competitions'].includes(prior?.key);
-  if(!sameAccess||previousToken!==session.token||phaseChanged||refreshGym||(!fsUiRoute&&!activeFeature&&!warViewNodes)){
+  const restored=handoff&&fsFinishWorkspaceRefresh(handoff,sameAccess&&!phaseChanged&&previousToken===session.token);
+  if(restored){syncProfile();}
+  else if(!sameAccess||previousToken!==session.token||phaseChanged||refreshGym||(!fsUiRoute&&!activeFeature&&!warViewNodes)){
    if(resume){fsUiSyncOwner();fsUiStack=stack;}
    clearProfile();renderFeatureAccess(prior);syncProfile();
   }else if(resume){
@@ -91,13 +95,19 @@ async function connect(force=false){
   if(!d.war?.warId)void refreshRecommendation(d,attempt);
   if(!d.permissions.includes('status_bar'))hideBar();
   void refreshDevelopmentAlerts();
+  confirmed=true;
 
  }catch(e){if(live()){
  if((temporaryWorkerError(e)||e.cooldownActive)&&verified?.id===memberId&&session?.expires>Date.now()){setReliabilityWarning('Faction server temporarily unavailable');identityNote.textContent='Existing verified session remains active; reconnecting automatically.';}
  else{invalidateConnection();identityNote.textContent=(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.');}
 }}
- finally{connecting=false;drawIdentity();}
+ finally{
+  connecting=false;
+  if(handoff)fsEndWorkspaceRefresh(handoff);
+  drawIdentity();
+ }
  if(live()&&typeof fsAttackResumeNavigationAccess==='function')fsAttackResumeNavigationAccess();
+ return confirmed&&live();
 }
 async function disconnect(){
  fsModulePilotTransportTransition();

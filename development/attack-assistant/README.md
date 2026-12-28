@@ -158,3 +158,9 @@ The disabled Settings-only fallback can be legitimate. A member with saved conse
 - Translate verified normal training or peace with explicit empty war and opponent IDs and no scheduled start or stack into the existing peace input. Preserve observation time. Only the user's selected Chain or Mug mode may request personal location through the existing sampler.
 
 The offline compact browser check covers enabled, opted-out, disabled, revoked, wrong-owner, unavailable, stale and scheduled fixtures. It inspects the manual Find targets control and Settings without searching, saving or navigating to a fight. Physical PDA verification and live acceptance remain open.
+
+## v0.8.48 draft · Chain checking and mode changes
+
+When the initial peace observation had expired, a later confirmed member read with a fresh observation still left Chain on Checking. Use the timestamp from that read only for its current admitted scope, matching account and permissions, and compatible peace evidence. A stale, missing or conflicting observation cannot enable a search. The PDA bridge gets first attempt for the guarded timestamped own-location read, with the same budget, cooldown and freshness checks.
+
+A pending mode save keeps the previous selection visible, names the mode being saved and blocks further taps until the response settles. The offline browser cases exercise a delayed mock save, fresh recheck, contradictory phase, and unavailable or expired evidence. No live search, attack or settings change is part of these checks.
