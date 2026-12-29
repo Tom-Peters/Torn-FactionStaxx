@@ -24,7 +24,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
  async function guardedRequest(route,method,auth,body,beforeSend=()=>true){
   const s=current();if(!s||auth!==s.auth||!s.foreground||!Object.hasOwn(routes,route)||!routes[route].includes(method))throw denied();
   const outsideScoped=route==='attack-outside-targets';
-  if(outsideScoped&&(!body||body.version!==1||!['read','refresh','claim'].includes(body.action)||typeof beforeSend!=='function'||typeof s.pageToken!=='string'||!s.pageToken))throw denied();
+  if(outsideScoped&&(!body||body.version!==1||!['read','refresh','claim','list','recheck'].includes(body.action)||typeof beforeSend!=='function'||typeof s.pageToken!=='string'||!s.pageToken))throw denied();
   const warScoped=outsideScoped&&body?.action==='claim'&&body.mode==='chain-save'||route==='attack-war-policy'||route==='attack-discovery'||route.startsWith('attack-contribution');
   if(warScoped&&(!s.warId||!fresh(s.warAt,s.now,600000)))throw denied();
   if(route==='attack-contribution?scope=all'&&!['stats_all','reports'].every(p=>s.permissions.split(',').includes(p)))throw denied();

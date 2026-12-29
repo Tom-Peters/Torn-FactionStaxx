@@ -1,0 +1,94 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {createSavedOpponents}=require('../development/attack-assistant/outside-core-client.cjs');
+function fixture(){
+ const s={actorId:9,mode:'chain',epoch:'1',auth:'b'.repeat(64),pageToken:'page',revision:2,enabled:true,foreground:true,now:1700000000000};
+ const calls=[],painted=[];
+ let visible=true,hook=null;
+ const item={id:13,level:25,observedAt:s.now-1800000,lastActionAt:s.now-30*86400000,owner:9876};
+ const list=createSavedOpponents({readContext:()=>({...s,authorizationAt:s.now}),request:async(route,method,auth,body,live)=>{
+  assert.equal(live(),true);calls.push(body);
+  const raw={actorId:s.actorId,mode:s.mode,at:s.now,candidates:[item]};
+  if(hook)await hook(raw);return raw;
+ }});
+ return {s,calls,painted,list,poll:()=>list.poll(s.actorId,s.mode,()=>visible,r=>painted.push(r)),hide(){visible=false;},hook(fn){hook=fn;}};
+}
+test('list never imports profile fields as proof, joins no requests and respects the minute budget',async()=>{
+ const f=fixture();
+ await Promise.all([f.poll(),f.poll()]);
+ assert.deepEqual(f.calls,[{version:1,action:'list',mode:'chain'}]);
+ assert.deepEqual(f.painted,[[{id:13,level:25,minutes:30,days:30}]]);
+ assert.equal(f.list.contains(9,'chain',13),true);
+ f.s.now+=4999;await f.poll();assert.equal(f.calls.length,1);
+ f.s.now++;await f.poll();assert.equal(f.calls[1].action,'recheck');
+ f.s.now+=59999;await f.poll();assert.equal(f.calls.length,2);
+ f.hide();f.s.now+=60000;await f.poll();assert.equal(f.calls.length,2);
+ f.s.mode='mug';assert.equal(f.list.contains(9,'mug',13),false);
+});
+test('a changed page, mode, access, phase or visibility cannot publish a delayed list',async()=>{
+ for(const change of [{pageToken:'new'},{revision:3},{enabled:false},{mode:'mug'},{schedule:111},{foreground:false},{actorId:8},null]){
+  const f=fixture();f.hook(()=>change?Object.assign(f.s,change):f.hide());await f.poll();
+  assert.deepEqual(f.painted,[]);assert.equal(f.list.contains(9,'chain',13),false);
+ }
+});
+test('stale, malformed, wrong-mode and wrong-account lists fail closed',async()=>{
+ for(const bad of [{actorId:8},{mode:'mug'},{at:100},{candidates:[{id:13}]}]){
+  const f=fixture();f.hook(raw=>Object.assign(raw,bad));await f.poll();assert.deepEqual(f.painted,[null]);assert.equal(f.list.contains(9,'chain',13),false);
+ }
+});
+
+const {rankSavedOpponents}=require('../development/attack-assistant/outside-core-client.cjs');
+const now=1798555200000;
+function member(actorId,mode='mug'){
+ const s={actorId,now,epoch:'e',mode,preferences:{outsideTargets:{preferWins:true},modes:{[mode]:{minFF:1,maxFF:3,allowHard:false}}}};
+ const mine={actorId,keyOwnerId:actorId,epoch:'e',ownerVerified:true,verified:true,ownerGeneration:'a',cacheGeneration:'a',at:now,
+  rows:new Map([31,32,33].map(id=>[id,{ff:id===31?(actorId===11?1:5):1.2,at:now,updatedAt:now-10000}]))};
+ const rows=[31,32,33].map(id=>({id,days:2,level:25,minutes:5,ff:1,win:true,average:99999}));
+ const record=(defender,amount)=>({id:String(amount),details:{id:8155},timestamp:now/1000-12,data:{defender,money_mugged:amount}});
+ const mugs={actorId,at:now,records:[record(33,1000000),record(33,0),record(33,0),record(32,-20)]};
+ const attacks={actorId,at:now,records:[{id:2,attacker:{id:actorId},defender:{id:32},ended:now/1000-100,result:'Attacked'}]};
+ return {mine,s,rows,attacks,mugs};
+}
+test('identical saved target is FF 1 for one viewer and FF 5 outside the other viewer’s limits',()=>{
+ const a=member(11),b=member(12);
+ for(const [x,score] of [[a,1],[b,5]]){
+  const r=rankSavedOpponents(x.rows,x.s,x.mine,null,null);
+  const row=r.rows.find(t=>t.id===31);
+  assert.equal(row.value,score);assert.equal(row.outside,score===5);
+  assert.equal(row.win,false);assert.equal(row.average,null);
+  assert.equal(r.rows[0].id,score===1?31:32);
+ }
+ assert.equal(rankSavedOpponents(b.rows,b.s,a.mine,a.attacks,a.mugs),null);
+ for(const bad of [{keyOwnerId:11},{ownerVerified:false},{cacheGeneration:'b'},{at:now-70000},{epoch:'old'}])
+  assert.equal(rankSavedOpponents(b.rows,b.s,{...b.mine,...bad}),null);
+ const privateOnly=rankSavedOpponents(b.rows,b.s,b.mine,a.attacks,a.mugs);
+ assert.ok(privateOnly.rows.every(r=>!r.win&&r.average===null));
+});
+test('past wins boost both modes, zero proceeds count, duplicate logs do not, recent losses supersede wins',()=>{
+ for(const mode of ['chain','mug']){
+  const {s,rows,mine,attacks,mugs}=member(11,mode);
+  const ranked=rankSavedOpponents(rows,s,mine,attacks,mugs);
+  assert.equal(ranked.rows[0].id,mode==='mug'?33:32);
+  assert.equal(ranked.rows.find(r=>r.id===33).average,mode==='mug'?500000:null);
+  assert.equal(ranked.rows.find(r=>r.id===32).win,true);
+  attacks.records.push({...attacks.records[0],id:3,result:'Lost',ended:now/1000-30});
+  assert.equal(rankSavedOpponents(rows,s,mine,attacks,mugs).rows.find(r=>r.id===32).win,false);
+  mine.rows.get(31).updatedAt=null;
+  assert.equal(rankSavedOpponents(rows,s,mine,null,null).rows.find(r=>r.id===31).value,null);
+ }
+});
+test('a late personal lookup or a changed key cannot retain a ranked view',async()=>{
+ const s={actorId:9,epoch:'e',mode:'mug',auth:'a'.repeat(64),pageToken:'p',revision:1,foreground:true,enabled:true,now,authorizationAt:now};
+ let keyLive=true,withdraw=false;
+ const list=createSavedOpponents({readContext:()=>({...s}),request:async()=>({at:now,actorId:9,mode:'mug',candidates:[{id:31,level:10,lastActionAt:now-100000,observedAt:now}]}),
+  rankPersonal:async rows=>{if(withdraw)s.revision++;return {rows:rows.map(r=>({...r,value:1})),live:()=>keyLive};}});
+ let value;
+ const poll=()=>list.poll(9,'mug',()=>true,rows=>{value=rows?.[0]?.value;});
+ await poll();assert.equal(await list.rank(9,'mug',()=>true,()=>{}),true);
+ await poll();assert.equal(value,1);
+ keyLive=false;await poll();assert.equal(value,undefined);
+ s.revision++;keyLive=true;withdraw=true;await poll();
+ assert.equal(await list.rank(9,'mug',()=>true,()=>{}),false);
+ await poll();assert.equal(value,undefined);
+});

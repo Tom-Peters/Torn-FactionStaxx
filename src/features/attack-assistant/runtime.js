@@ -71,7 +71,7 @@ function createAttackController(d){
     if(!current())return false;
     let label='Retry later',deadline=0;
     const notice=(message,at)=>{label=message;deadline=Number.isSafeInteger(at)?at:0;};
-    const found=await findOutside({actorId:a.actorId,mode:a.mode,source:a.source,pageToken:context.pageToken,signal:op.abort.signal,notice});
+    const found=await findOutside({actorId:a.actorId,mode:a.mode,source:a.source,pageToken:context.pageToken,signal:op.abort.signal,notice,...(a.savedId!==undefined?{savedId:a.savedId}:{})});
     if(!current())return false;
     const setup=!found&&needsSetup(label);
     if(op.finding)lookup={mode:a.mode,ok:found===true,label,deadline,until:setup?Infinity:!found&&deadline?deadline:(read()?.now??s.now)+15000};
@@ -727,7 +727,7 @@ return {buildAttackPlan};
  const part9=(()=>{
 'use strict';
 // Disconnected native DOM renderer; emits explicit intents only.
-function mountAttackBar({document,host,onAction,commandStrip=false,trustedActions=false}={}){
+function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=false,trustedActions=false}={}){
  if(!document?.createElement||!host?.append||typeof onAction!=='function')throw TypeError('Attack bar requires a host and action dispatcher');
  const root=document.createElement('div');root.className=commandStrip===true?'fs-aa-bar fs-aa-compact':'fs-aa-bar';root.setAttribute('role','group');root.setAttribute('aria-label','Attack Assistant');
  const group=document.createElement('div');group.className='fs-aa-group';root.append(group);
@@ -745,6 +745,66 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
  const menuSave=button(menu,'fs-aa-menu-action','Chain Save: outside ranked war hit');menuSave.textContent='Chain Save';
  const menuSkip=button(menu,'fs-aa-menu-action','Skip next opponent');menuSkip.textContent='Skip next opponent';
  const menuSkipSave=button(menu,'fs-aa-menu-action','Skip Chain Save opponent');menuSkipSave.textContent='Skip Chain Save opponent';
+ const saved=savedOpponents?button(menu,'fs-aa-menu-action fs-aa-enemies','Saved enemies'):null;
+ const panel=saved?node('div','fs-aa-menu-heading fs-aa-enemy-list',menu):null;
+ let showing=null,painted;
+ function hideList(){
+  if(!panel)return;
+  showing=null;painted=undefined;panel.hidden=true;panel.replaceChildren();
+  saved.textContent='Saved enemies';saved.setAttribute('aria-expanded','false');
+ }
+ function updateList(){
+  if(!saved)return;
+  const actor=current?.actorId,mode=current?.view?.mode;
+  saved.hidden=!current?.findNext||current.view.ffSettings===true||!savedOpponents.available(actor,mode);
+  if(saved.hidden||!opened||showing?.mode!==mode||showing?.actor!==actor){if(showing)hideList();return;}
+  const ticket=showing;
+  const live=()=>!destroyed&&opened&&!root.hidden&&!menu.hidden&&!panel.hidden&&showing===ticket;
+  savedOpponents.poll(actor,mode,live,(rows,ranked)=>{
+   if(!live()||painted===rows)return;
+   painted=rows;panel.replaceChildren();
+   const head=node('div','fs-aa-menu-note',panel);
+   head.textContent=!rows?'List unavailable \u00b7 use Find targets':!rows.length?'None saved yet \u00b7 use Find targets':(mode==='chain'?'Chain':'Mug')+' \u00b7 '+rows.length+' saved \u00b7 tap to recheck';
+   if(rows?.length){
+    if(ranked){
+     head.textContent='Your FF \u00b7 '+(ranked.history?'recent fights':'fight history unavailable')+
+      (mode==='mug'?(ranked.proceeds?' \u00b7 average mug':' \u00b7 mug log unavailable'):'')+
+      (rows.some(r=>r.value===null)?' \u00b7 missing FF needs a check':'');
+    }else{
+     const order=button(panel,'fs-aa-menu-action fs-aa-enemy-rank','Rank for me');
+     order.textContent='Rank for me';
+     const note=node('div','fs-aa-menu-note',panel);
+     note.textContent='Uses your FFScouter and recent fights'+(mode==='mug'?' and mug log':'')+'. Private to you.';
+     order.addEventListener('click',async event=>{
+      if(!trusted(event)||!live()||painted!==rows||order.disabled)return;
+      order.disabled=true;order.textContent='Checking your FF\u2026';
+      let message='';
+      const ok=await savedOpponents.rank(actor,mode,live,m=>{message=m;});
+      if(!live())return;
+      if(ok){painted=undefined;updateList();}
+      else{order.disabled=false;order.textContent='Rank for me';note.textContent=message||'Check your FFScouter key or try again later';}
+     });
+    }
+   }
+   for(const row of rows||[]){
+    const detail=ranked?' \u00b7 '+(row.value===null?'FF pending':'FF '+row.value.toFixed(2))+(row.outside?' \u00b7 outside filters':'')+
+     (row.win?' \u00b7 won':'')+(row.average!==null?' \u00b7 avg $'+row.average.toLocaleString('en-US'):''):' \u00b7 checked '+(row.minutes?row.minutes+'m':'<1m')+' ago';
+    const label='#'+row.id+' \u00b7 L'+row.level+' \u00b7 '+(row.days?row.days+'d':'<1d')+' inactive'+detail;
+    const b=button(panel,'fs-aa-menu-action fs-aa-enemy','Check '+label);b.textContent=label;b.disabled=row.outside===true;
+    b.addEventListener('click',event=>{
+     if(!trusted(event)||b.disabled||!live()||painted!==rows||!current?.findNext||!savedOpponents.contains(actor,mode,row.id))return;
+     close(false);onAction({kind:'find',source:'next',actorId:actor,mode,savedId:row.id});
+    });
+   }
+  });
+ }
+ saved?.addEventListener('click',event=>{
+  if(!trusted(event)||destroyed||!opened||root.hidden||saved.hidden||!current?.findNext)return;
+  if(showing){hideList();return;}
+  showing={actor:current.actorId,mode:current.view.mode};
+  panel.hidden=false;panel.textContent='Loading saved enemies\u2026';saved.textContent='Hide enemies';saved.setAttribute('aria-expanded','true');updateList();
+ });
+ hideList();
  const modeLabel=node('div','fs-aa-menu-heading',menu);modeLabel.textContent='Attack mode';
  const modes=['war','chain','mug','overseas','retaliation','manual'];
  const modeButtons=new Map(modes.map(m=>{const b=button(menu,'fs-aa-mode',m);b.textContent=m[0].toUpperCase()+m.slice(1);return [m,b];}));
@@ -753,7 +813,7 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
  let current=null,destroyed=false,opened=false;
  const trusted=e=>trustedActions!==true||e?.isTrusted===true;
  const positive=v=>Number.isSafeInteger(v)&&v>0;
- function close(restore=false){opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
+ function close(restore=false){hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
  function toggle(){if(destroyed||root.hidden)return;if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[menuNext,menuSave,menuSkip,menuSkipSave,...modeButtons.values(),settings].find(b=>!b.hidden&&!b.disabled);first?.focus();}
  function emit(kind,source,button,event){
   if(!trusted(event))return;
@@ -788,6 +848,7 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
   if(root.hidden||previous!==actorId)close(false);
   preview.hidden=true;preview.textContent='';
   if(root.hidden)return;
+  updateList();
   const split=l?.placement==='split';next.hidden=!split;save.hidden=!split||(commandStrip!==true&&(l?.inlineSave!==true||cs?.visible!==true));
   if(retaliation){const available=split&&r?.canOpen===true&&r.queueMode==='retaliation'&&positive(r.targetId)&&Number.isFinite(r.ff);retaliation.hidden=!available;retaliation.disabled=!available;retaliation.title=available?'Retaliation, FF '+r.ff.toFixed(2)+'; hospitalise manually':'Retaliation unavailable';retaliation.setAttribute('aria-label',retaliation.title);}
   const validNext=positive(view?.targetId)&&view?.canOpen===true&&p.canOpen===true;
@@ -881,11 +942,11 @@ function composeSnapshot(raw,policy,parts){
 }
 function createUnifiedAttackAssistant(services,parts){
  const {createAttackPreferencePolicy,createAttackController,mountAttackBar,buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs}=parts;
- const {document,readServices,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus,canFindOutside,findOutside,trustedActions=false,commandStrip=false}=services||{};
+ const {document,readServices,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus,canFindOutside,findOutside,savedOpponents,trustedActions=false,commandStrip=false}=services||{};
  if(typeof readServices!=='function')throw TypeError('Shared service snapshot required');
  const policy=createAttackPreferencePolicy();
  const read=()=>composeSnapshot(readServices(),policy,parts);
- const controller=createAttackController({mount:(host,onAction)=>mountAttackBar({document,host,onAction,commandStrip,trustedActions}),commandStrip,readSnapshot:read,buildPlan:buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus,canFindOutside,findOutside,trustedActions});
+ const controller=createAttackController({mount:(host,onAction)=>mountAttackBar({document,host,onAction,commandStrip,savedOpponents,trustedActions}),commandStrip,readSnapshot:read,buildPlan:buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus,canFindOutside,findOutside,trustedActions});
  return {attach:controller.attach,refresh:controller.refresh,detach:controller.detach,destroy:controller.destroy,dispatch:controller.dispatch,diagnostics(){try{return read()?.diagnostics??null;}catch{return null;}}};
 }
 return {composeSnapshot:(raw,policy)=>composeSnapshot(raw,policy,parts),createUnifiedAttackAssistant:services=>createUnifiedAttackAssistant(services,parts),composeSnapshotWithParts:composeSnapshot,createWithParts:createUnifiedAttackAssistant};
@@ -1288,7 +1349,7 @@ function createAttackRuntimeServices({readState,request,policy,clock=Date.now,on
  async function guardedRequest(route,method,auth,body,beforeSend=()=>true){
   const s=current();if(!s||auth!==s.auth||!s.foreground||!Object.hasOwn(routes,route)||!routes[route].includes(method))throw denied();
   const outsideScoped=route==='attack-outside-targets';
-  if(outsideScoped&&(!body||body.version!==1||!['read','refresh','claim'].includes(body.action)||typeof beforeSend!=='function'||typeof s.pageToken!=='string'||!s.pageToken))throw denied();
+  if(outsideScoped&&(!body||body.version!==1||!['read','refresh','claim','list','recheck'].includes(body.action)||typeof beforeSend!=='function'||typeof s.pageToken!=='string'||!s.pageToken))throw denied();
   const warScoped=outsideScoped&&body?.action==='claim'&&body.mode==='chain-save'||route==='attack-war-policy'||route==='attack-discovery'||route.startsWith('attack-contribution');
   if(warScoped&&(!s.warId||!fresh(s.warAt,s.now,600000)))throw denied();
   if(route==='attack-contribution?scope=all'&&!['stats_all','reports'].every(p=>s.permissions.split(',').includes(p)))throw denied();
@@ -1668,7 +1729,7 @@ function createAttackShellSignals(){
  }
  return {subscribe:f=>subscribe(listeners,f),subscribeTick:f=>subscribe(ticks,f),publish,pulse,dispose(){closed=true;listeners.clear();ticks.clear();}};
 }
-function createAttackShellRegistration({document,runtime,signals,readHost,readObservations,helpers,readGeometry,readProviders,offerStatus,offerFF,installStyles,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,canFindOutside,findOutside,trustedActions=false,parts}={}){
+function createAttackShellRegistration({document,runtime,signals,readHost,readObservations,helpers,readGeometry,readProviders,offerStatus,offerFF,installStyles,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,canFindOutside,findOutside,savedOpponents,trustedActions=false,parts}={}){
  const {createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar}=parts||{};
  if(!document||typeof runtime?.current!=='function'||typeof runtime?.snapshot!=='function'||typeof signals?.subscribe!=='function'||typeof signals?.subscribeTick!=='function'||[readHost,readObservations,readGeometry,readProviders,offerStatus,offerFF,installStyles,verifyOpen,navigate,saveSkips,saveMode,openSettings,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar].some(f=>typeof f!=='function'))throw TypeError('Attack shell dependencies required');
  const id=v=>Number.isSafeInteger(v)&&v>0;
@@ -1698,7 +1759,7 @@ function createAttackShellRegistration({document,runtime,signals,readHost,readOb
  let mount=null;
  return createAttackLifecycleAdapter({document,readShell,subscribe:signals.subscribe,subscribeTick:signals.subscribeTick,installStyles,required:['core.registry'],createModule({context,slot,isCurrent,commandStrip}){
   const read=()=>input(context,slot,isCurrent);
-  const module=createUnifiedAttackAssistant({document,readServices:read,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,commandStrip,canFindOutside,findOutside,trustedActions});
+  const module=createUnifiedAttackAssistant({document,readServices:read,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,onStatus,commandStrip,canFindOutside,findOutside,savedOpponents,trustedActions});
   mount={context,module,read,isCurrent};return module;
  },createBridge({context,isCurrent,onRefresh}){
   const p=mount;if(!p||!key(p.context,context))throw Error('Missing module mount');
@@ -2852,8 +2913,116 @@ function createCoreOutsideOpenBoundary({client,readContext,verifyOpen,navigate}=
   }
  });
 }
-// Explicit Find gesture: search provides IDs only, CoreStaxx provides all
-// usable profile evidence. No direct Torn profile requests or shell polling.
+// Advisory ranking only. No shared record may assert personal victories,
+// proceeds or FF. Private results never become claim or eligibility proof.
+function rankSavedOpponents(rows,s,ff,attacks,mugs){
+ const actor=s.actorId,now=s.now,mode=s.mode,p=s.preferences?.modes?.[mode];
+ if(!id(actor)||!p||!modeList.includes(mode)||!Number.isFinite(p.minFF)||!Number.isFinite(p.maxFF)||
+    ff?.actorId!==actor||ff.keyOwnerId!==actor||ff.epoch!==s.epoch||ff.verified!==true||ff.ownerVerified!==true||
+    !ff.ownerGeneration||ff.ownerGeneration!==ff.cacheGeneration||!(ff.rows instanceof Map)||!fresh(ff.at,now,60000))return null;
+ const read=v=>v?.actorId===actor&&fresh(v.at,now,60000)&&Array.isArray(v.records)&&v.records.length<=100?v.records:null;
+ const fights=read(attacks),logs=mode==='mug'?read(mugs):null;
+ const outcomes=new Map(),income=new Map(),seen=new Set();
+ const time=t=>Number.isSafeInteger(t)&&t>0?(t<1e12?t*1000:t):0;
+ for(const a of fights||[]){
+  const target=a?.defender?.id??a?.defender_id,at=time(a?.ended??a?.timestamp_ended);
+  if((a?.attacker?.id??a?.attacker_id)!==actor||!id(target)||target===actor||!id(a?.id??a?.attack_id)||!fresh(at,now,90*86400000))continue;
+  const win=/^(Attacked|Mugged|Hospitali[sz]ed)$/i.test(a.result||'');
+  const prev=outcomes.get(target);
+  if(!prev||at>prev.at||at===prev.at&&!win)outcomes.set(target,{at,win});
+ }
+ for(const r of logs||[]){
+  const t=r?.data?.defender,amount=r?.data?.money_mugged;
+  if(r?.details?.id!==8155||!id(t)||t===actor||!Number.isSafeInteger(amount)||amount<0||
+     typeof r.id!=='string'||!r.id||seen.has(r.id)||!fresh(time(r.timestamp),now,90*86400000))continue;
+  seen.add(r.id);const prev=income.get(t)||{total:0,count:0};
+  if(Number.isSafeInteger(prev.total+amount))income.set(t,{total:prev.total+amount,count:prev.count+1});
+ }
+ const ranked=rows.map(({id:target,level,days,minutes})=>{
+  const f=ff.rows.get(target),m=income.get(target);
+  const value=Number.isFinite(f?.ff)&&f.ff>=1&&fresh(f.at,now,86400000)&&fresh(f.updatedAt,now,2419200000)&&f.updatedAt<=f.at?f.ff:null;
+  const win=outcomes.get(target)?.win===true;
+  const average=m?Math.round(m.total/m.count):null;
+  const outside=value!==null&&(value<p.minFF||value>p.maxFF||value>2&&!p.allowHard);
+  const tier=value===null?1:outside?2:0;
+  // A past win is a preference, never a way around the member's FF range.
+  const score=(win&&s.preferences.outsideTargets?.preferWins!==false?2:0)-
+   (value??0)+(mode==='mug'?1/(1+days)+Math.min(4,Math.log10(1+(average??0)/1000)):0);
+  return {id:target,level,days,minutes,value,win,average,outside,tier,score};
+ });
+ ranked.sort((a,b)=>a.tier-b.tier||b.score-a.score);
+ return {rows:ranked,history:!!fights,proceeds:!!logs};
+}
+function createSavedOpponents({readContext,request,rankPersonal}){
+ // Hints never enter the evidence cache. Only a manual Find can resolve an
+ // opaque selected ID through the normal Core and private Fair Fight checks.
+ let owner=null,rows=null,due=0,pending=null,lastOffer=0,ranking=null,active=null,cooldown=0;
+ function clearRanking(){ranking=null;active=null;}
+ function context(){
+  let s;
+  try{s=readContext();}catch{}
+  if(!s?.enabled||s.foreground!==true||!modeList.includes(s.mode)||!fresh(s.authorizationAt,s.now,60000))s=null;
+  if(!same(s,owner)||s.phase!==owner.phase||s.schedule!==owner.schedule){
+   owner=s;rows=null;pending=null;due=0;clearRanking();cooldown=0;
+  }
+  return s;
+ }
+ function available(actor,mode){
+  const s=context();return !!s&&s.actorId===actor&&s.mode===mode;
+ }
+ async function poll(actor,mode,visible,paint){
+  if(!visible()||!available(actor,mode)||pending)return;
+  const s=context();
+  if(!s)return;
+  if(active)return;
+  if(ranking&&!ranking.live())ranking=null;
+  if(s.now<due){paint(ranking?.rows??rows,ranking);return;}
+  const op={};pending=op;due=s.now+60000;
+  const live=()=>visible()&&available(actor,mode)&&pending===op;
+  try{
+   // Initial open is cache only. Maintenance gets one offer per minute
+   // while the list stays visible. Core applies the shared lease and budget.
+   const action=rows&&(!lastOffer||s.now-lastOffer>=60000)?'recheck':'list';
+   if(action==='recheck')lastOffer=s.now;
+   const raw=await request(route,'POST',s.auth,{version:1,action,mode},live);
+   if(!live())return;
+   if(raw?.actorId!==actor||raw.mode!==mode||!fresh(raw.at,context().now,15000)||!unique(raw.candidates,25)||
+      raw.candidates.some(r=>r.id===actor||!Number.isSafeInteger(r.level)||r.level<1||r.level>100||!fresh(r.observedAt,raw.at,86400000)||!Number.isSafeInteger(r.lastActionAt)||r.lastActionAt<=0||r.lastActionAt>r.observedAt))throw Error('Invalid list');
+   // Let a long-idle entry get its first maintenance slot in an ordinary
+   // list visit. The first paint never waits on the provider.
+   if(action==='list'&&raw.candidates.length&&raw.at-raw.candidates[0].observedAt>900000)
+    due=Math.max(lastOffer+60000,s.now+5000);
+   ranking=null;
+   rows=raw.candidates.map(r=>({id:r.id,level:r.level,days:Math.floor((raw.at-r.lastActionAt)/86400000),minutes:Math.floor((raw.at-r.observedAt)/60000)}));
+  }catch{if(live())rows=null;}
+  finally{
+   if(pending===op){
+    const show=live();pending=null;
+    if(show)paint(rows);else due=0;
+   }
+  }
+ }
+ async function rank(actor,mode,visible,notify){
+  if(!visible()||!available(actor,mode)||active||pending||!rows?.length||!rankPersonal)return false;
+  const s=owner,op={},start=context();
+  if(!start||owner!==s)return false;
+  if(start.now<cooldown){notify('Please wait '+Math.ceil((cooldown-start.now)/1000)+'s');return false;}
+  cooldown=start.now+60000;active=op;
+  const live=()=>visible()&&available(actor,mode)&&owner===s&&active===op;
+  try{
+   const result=await rankPersonal(rows,start,live,notify);
+   if(!live()||!result||!result.live())return false;
+   ranking=result;due=context().now+60000;return true;
+  }catch{return false;}
+  finally{if(active===op)active=null;}
+ }
+ function contains(actor,mode,target){
+  const s=context();return !!s&&s.actorId===actor&&s.mode===mode&&rows?.some(r=>r.id===target)===true;
+ }
+ return Object.freeze({available,poll,contains,rank});
+}
+// Explicit Find uses search or a saved ID. Only fresh evidence from
+// CoreStaxx may enter the personal Fair Fight and claim pipeline.
 function createCoreOutsideFinder({readContext,offerSearch,client}={}){
  if([readContext,offerSearch,client?.read,client?.refresh].some(f=>typeof f!=='function'))throw TypeError('Outside finder dependencies required');
  let owner=null,ids=[],tried=new Set(),cursor=null,pages=0,busy=null,closed=false,lastSearch=0,lastRefresh=0,cacheChecked=false;
@@ -2866,7 +3035,7 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
   if(!same(owner,s)){owner=s;ids=[];tried=new Set();cursor=null;pages=0;busy=null;cacheChecked=false;}
   return s;
  }
- async function find(signal,notice=()=>{}){
+ async function find(signal,notice=()=>{},savedId){
   const s=current();if(!s||busy||signal?.aborted)return false;
   const op={};busy=op;
   const wait=(at,ms)=>{notice('Wait',at+ms);return false;};
@@ -2874,7 +3043,8 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
   const failed=status=>{failure=status?'Core '+status:'Core offline';};
   const live=()=>{const after=current();return !signal?.aborted&&busy===op&&same(s,after);};
   try{
-   if(!ids.length||tried.size>=ids.length){
+   if(savedId!==undefined&&(!modeList.includes(s.mode)||!validIds([savedId],s.actorId)))return false;
+   if(savedId===undefined&&(!ids.length||tried.size>=ids.length)){
     if(lastSearch&&s.now-lastSearch<60000)return wait(lastSearch,60000);
     const path=outsideSearchPath(s.mode==='chain-save'?'chain':s.mode,cursor);
     if(!path)return false;
@@ -2900,12 +3070,12 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
     cursor=pages<5&&next&&next!==cursor?next:null;if(!cursor)pages=0;
    }
    if(!live())return false;
-   if(!ids.length){notice('No matches');return false;}
+   if(savedId===undefined&&!ids.length){notice('No matches');return false;}
    step='Core lookup';
-   if(!cacheChecked){
-    const checked=await client.read(ids,failed);
+   if(savedId!==undefined||!cacheChecked){
+    const checked=await client.read(savedId===undefined?ids:[savedId],failed);
     if(!live()||checked!==true){notice(live()?failure||'Invalid lookup':'Check location');return false;}
-    cacheChecked=true;
+    if(savedId===undefined)cacheChecked=true;
     // Only a verified empty result can use the same gesture for one
     // candidate. Never fan out or retry a failed read in the background.
     if(!modeList.includes(s.mode))return true;
@@ -2916,11 +3086,11 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
    if(!live()||!afterRead)return false;
    if(lastRefresh&&afterRead.now-lastRefresh<10000)return wait(lastRefresh,10000);
    step='Core refresh';
-   const target=ids.find(n=>!tried.has(n));if(!target)return false;
+   const target=savedId??ids.find(n=>!tried.has(n));if(!target)return false;
    lastRefresh=afterRead.now;
    const refreshed=await client.refresh(target,failed);
    if(!live()){notice('Check location');return false;}
-   if(refreshed===true)tried.add(target);
+   if(refreshed===true){if(savedId===undefined)tried.add(target);}
    else notice(failure||'Invalid refresh');
    return refreshed===true;
   }catch(e){
@@ -2931,7 +3101,7 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
  }
  return Object.freeze({find,close(){closed=true;owner=null;busy=null;ids=[];tried.clear();}});
 }
-return {createCoreOutsideClient,projectCoreOutsideResponse,createCoreOutsideOpenBoundary,createCoreOutsideFinder};
+return {rankSavedOpponents,createSavedOpponents,createCoreOutsideClient,projectCoreOutsideResponse,createCoreOutsideOpenBoundary,createCoreOutsideFinder};
  })();
  const part36=(()=>{
 'use strict';
@@ -3181,11 +3351,11 @@ const {createIntentJournal,createReceiptDelivery}=part31;
 const {createReceiptSettingsShell}=part32;
 const {createWarPolicyBridge}=part34;
 const {createOutsideDiscovery}=part1;
-const {createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoundary}=part35;
+const {rankSavedOpponents,createSavedOpponents,createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoundary}=part35;
 const {createNativeAttackActions}=part36;
 const {observeCombatPage,createCombatPageSampler}=part37;
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,verifyFFOwner,offerOutsideRead,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage,offerOwnLocation}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,verifyFFOwner,offerOutsideRead,prepareRanking,readPersonalLog,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage,offerOwnLocation}={}){
  const preferencePolicy=createAttackPreferencePolicy();
  let outside=null,core=null,finder=null,nativeActionOwner=null;
  function outsideContext(requestedMode){
@@ -3212,7 +3382,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   const scheduled=raw?.verified?.outsideSchedule===true&&phase?.phase==='preparation'&&
    ['preparing','stacking'].includes(phase.mode)&&phase.startAt>s.now;
   if(raw?.actorId!==s.actorId||raw.epoch!==s.epoch||raw.pageToken!==s.pageToken||raw.identity?.id!==s.actorId||raw.verified?.id!==s.actorId||raw.session?.id!==s.actorId||raw.session?.token!==s.auth||raw.session.expires<=s.now||raw.scope?.actorId!==s.actorId||raw.scope.at!==s.authorizationAt||raw.scope?.permitted!==true||raw.scope?.consent!==true||!raw.verified?.permissions?.includes('personal')||(!scheduled&&phase?.mode!=='peace')||!Number.isSafeInteger(phase.observed)||phase.observed<=0||phase.observed>s.now||!Number.isFinite(raw.limits?.orderMs)||s.now-phase.observed>=raw.limits.orderMs||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||s.authorizationAt>s.now||!Number.isFinite(raw.limits?.authorizationMs)||s.now-s.authorizationAt>=raw.limits.authorizationMs||!['chain','mug'].includes(pref.preferredMode))return null;
-  return {...s,revision:r.preferenceRecord.revision,mode:pref.preferredMode,phase:phase.mode,schedule:scheduled?phase.warId:null,enabled:pref.enabled===true&&pref.showTopBar===true};
+  return {...s,revision:r.preferenceRecord.revision,mode:pref.preferredMode,preferences:pref,phase:phase.mode,schedule:scheduled?phase.warId:null,enabled:pref.enabled===true&&pref.showTopBar===true};
  }
  const ownLocation=typeof offerOwnLocation==='function'?createOwnLocationSampler({current:locationContext,capture:evidence.capture,record:evidence.record,offer:offerOwnLocation}):null;
  function manualLookup(mode){
@@ -3268,9 +3438,39 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  let providerServices=typeof offerNativeFF==='function'?{...shellServices,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:shellServices;
  if(core&&finder&&typeof shellServices?.verifyOpen==='function'&&typeof shellServices?.navigate==='function'){
   const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:shellServices.verifyOpen,navigate:shellServices.navigate});
-  providerServices={...providerServices,...boundary,
+  async function rankPersonal(rows,start,live,notice){
+   if(!live()||typeof prepareRanking!=='function'||!prepareRanking(start.actorId)){
+    notice('Check your FFScouter settings');return null;
+   }
+   const before=ffCurrent();
+   if(!before||before.actorId!==start.actorId||before.auth!==start.auth||before.epoch!==start.epoch||before.pageToken!==start.pageToken||!live()){
+    notice('Check your FFScouter settings');return null;
+   }
+   const bound=()=>matches(before,ffCurrent());
+   if(!ffProvider()&&(typeof verifyFFOwner!=='function'||!await verifyFFOwner(()=>live()&&bound(),notice)))return null;
+   const owner=ffProvider();
+   if(!owner||!bound()||!live())return null;
+   const valid=()=>matches(owner,ffProvider());
+   const current=()=>live()&&valid();
+   const ids=rows.map(r=>r.id);
+   // This explicit gesture uses the existing FF batch and cooldown. No
+   // background job has access to either credential or personal estimate.
+   if(!owner.busy&&owner.cooldownUntil<=owner.now&&typeof offerNativeFF==='function'&&ids.length<=25)
+    await offerNativeFF({actorId:owner.actorId,ids,key:owner.key,cacheScope:owner.cacheScope,combatEpoch:owner.combatEpoch,live:current});
+   if(!current())return null;
+   const read=kind=>typeof readPersonalLog==='function'&&current()?readPersonalLog(kind,start.actorId,current):null;
+   const attacks=await read('attacks');
+   const mugs=start.mode==='mug'?await read('mugs'):null;
+   if(!current())return null;
+   const evidence=ff.snapshot(readFFState()?.rows),s=locationContext();
+   if(!s||!current())return null;
+   const result=rankSavedOpponents(rows,s,evidence,attacks,mugs);
+   return result?{...result,live:valid}:null;
+  }
+  const savedOpponents=createSavedOpponents({readContext:locationContext,request:runtime.request,rankPersonal});
+  providerServices={...providerServices,...boundary,savedOpponents,
    canFindOutside:mode=>!!outsideContext(mode)||manualLookup(mode),
-   findOutside:async({mode,signal,notice=()=>{}})=>{
+   findOutside:async({actorId,mode,signal,notice=()=>{},savedId})=>{
     if(signal?.aborted)return false;
     const checkKey=typeof verifyFFOwner==='function'&&['chain','mug'].includes(mode);
     const before=checkKey?ffCurrent():null;
@@ -3304,7 +3504,8 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
       notice('FFS unverified');return false;
      }
     }
-    return finder.find(signal,notice);
+    if(savedId!==undefined&&!savedOpponents.contains(actorId,mode,savedId)){notice('Reopen list');return false;}
+    return finder.find(signal,notice,savedId);
    }};
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});

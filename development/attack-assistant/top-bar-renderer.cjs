@@ -1,6 +1,6 @@
 'use strict';
 // Disconnected native DOM renderer; emits explicit intents only.
-function mountAttackBar({document,host,onAction,commandStrip=false,trustedActions=false}={}){
+function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=false,trustedActions=false}={}){
  if(!document?.createElement||!host?.append||typeof onAction!=='function')throw TypeError('Attack bar requires a host and action dispatcher');
  const root=document.createElement('div');root.className=commandStrip===true?'fs-aa-bar fs-aa-compact':'fs-aa-bar';root.setAttribute('role','group');root.setAttribute('aria-label','Attack Assistant');
  const group=document.createElement('div');group.className='fs-aa-group';root.append(group);
@@ -18,6 +18,66 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
  const menuSave=button(menu,'fs-aa-menu-action','Chain Save: outside ranked war hit');menuSave.textContent='Chain Save';
  const menuSkip=button(menu,'fs-aa-menu-action','Skip next opponent');menuSkip.textContent='Skip next opponent';
  const menuSkipSave=button(menu,'fs-aa-menu-action','Skip Chain Save opponent');menuSkipSave.textContent='Skip Chain Save opponent';
+ const saved=savedOpponents?button(menu,'fs-aa-menu-action fs-aa-enemies','Saved enemies'):null;
+ const panel=saved?node('div','fs-aa-menu-heading fs-aa-enemy-list',menu):null;
+ let showing=null,painted;
+ function hideList(){
+  if(!panel)return;
+  showing=null;painted=undefined;panel.hidden=true;panel.replaceChildren();
+  saved.textContent='Saved enemies';saved.setAttribute('aria-expanded','false');
+ }
+ function updateList(){
+  if(!saved)return;
+  const actor=current?.actorId,mode=current?.view?.mode;
+  saved.hidden=!current?.findNext||current.view.ffSettings===true||!savedOpponents.available(actor,mode);
+  if(saved.hidden||!opened||showing?.mode!==mode||showing?.actor!==actor){if(showing)hideList();return;}
+  const ticket=showing;
+  const live=()=>!destroyed&&opened&&!root.hidden&&!menu.hidden&&!panel.hidden&&showing===ticket;
+  savedOpponents.poll(actor,mode,live,(rows,ranked)=>{
+   if(!live()||painted===rows)return;
+   painted=rows;panel.replaceChildren();
+   const head=node('div','fs-aa-menu-note',panel);
+   head.textContent=!rows?'List unavailable · use Find targets':!rows.length?'None saved yet · use Find targets':(mode==='chain'?'Chain':'Mug')+' · '+rows.length+' saved · tap to recheck';
+   if(rows?.length){
+    if(ranked){
+     head.textContent='Your FF · '+(ranked.history?'recent fights':'fight history unavailable')+
+      (mode==='mug'?(ranked.proceeds?' · average mug':' · mug log unavailable'):'')+
+      (rows.some(r=>r.value===null)?' · missing FF needs a check':'');
+    }else{
+     const order=button(panel,'fs-aa-menu-action fs-aa-enemy-rank','Rank for me');
+     order.textContent='Rank for me';
+     const note=node('div','fs-aa-menu-note',panel);
+     note.textContent='Uses your FFScouter and recent fights'+(mode==='mug'?' and mug log':'')+'. Private to you.';
+     order.addEventListener('click',async event=>{
+      if(!trusted(event)||!live()||painted!==rows||order.disabled)return;
+      order.disabled=true;order.textContent='Checking your FF…';
+      let message='';
+      const ok=await savedOpponents.rank(actor,mode,live,m=>{message=m;});
+      if(!live())return;
+      if(ok){painted=undefined;updateList();}
+      else{order.disabled=false;order.textContent='Rank for me';note.textContent=message||'Check your FFScouter key or try again later';}
+     });
+    }
+   }
+   for(const row of rows||[]){
+    const detail=ranked?' · '+(row.value===null?'FF pending':'FF '+row.value.toFixed(2))+(row.outside?' · outside filters':'')+
+     (row.win?' · won':'')+(row.average!==null?' · avg $'+row.average.toLocaleString('en-US'):''):' · checked '+(row.minutes?row.minutes+'m':'<1m')+' ago';
+    const label='#'+row.id+' · L'+row.level+' · '+(row.days?row.days+'d':'<1d')+' inactive'+detail;
+    const b=button(panel,'fs-aa-menu-action fs-aa-enemy','Check '+label);b.textContent=label;b.disabled=row.outside===true;
+    b.addEventListener('click',event=>{
+     if(!trusted(event)||b.disabled||!live()||painted!==rows||!current?.findNext||!savedOpponents.contains(actor,mode,row.id))return;
+     close(false);onAction({kind:'find',source:'next',actorId:actor,mode,savedId:row.id});
+    });
+   }
+  });
+ }
+ saved?.addEventListener('click',event=>{
+  if(!trusted(event)||destroyed||!opened||root.hidden||saved.hidden||!current?.findNext)return;
+  if(showing){hideList();return;}
+  showing={actor:current.actorId,mode:current.view.mode};
+  panel.hidden=false;panel.textContent='Loading saved enemies…';saved.textContent='Hide enemies';saved.setAttribute('aria-expanded','true');updateList();
+ });
+ hideList();
  const modeLabel=node('div','fs-aa-menu-heading',menu);modeLabel.textContent='Attack mode';
  const modes=['war','chain','mug','overseas','retaliation','manual'];
  const modeButtons=new Map(modes.map(m=>{const b=button(menu,'fs-aa-mode',m);b.textContent=m[0].toUpperCase()+m.slice(1);return [m,b];}));
@@ -26,7 +86,7 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
  let current=null,destroyed=false,opened=false;
  const trusted=e=>trustedActions!==true||e?.isTrusted===true;
  const positive=v=>Number.isSafeInteger(v)&&v>0;
- function close(restore=false){opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
+ function close(restore=false){hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
  function toggle(){if(destroyed||root.hidden)return;if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[menuNext,menuSave,menuSkip,menuSkipSave,...modeButtons.values(),settings].find(b=>!b.hidden&&!b.disabled);first?.focus();}
  function emit(kind,source,button,event){
   if(!trusted(event))return;
@@ -61,6 +121,7 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
   if(root.hidden||previous!==actorId)close(false);
   preview.hidden=true;preview.textContent='';
   if(root.hidden)return;
+  updateList();
   const split=l?.placement==='split';next.hidden=!split;save.hidden=!split||(commandStrip!==true&&(l?.inlineSave!==true||cs?.visible!==true));
   if(retaliation){const available=split&&r?.canOpen===true&&r.queueMode==='retaliation'&&positive(r.targetId)&&Number.isFinite(r.ff);retaliation.hidden=!available;retaliation.disabled=!available;retaliation.title=available?'Retaliation, FF '+r.ff.toFixed(2)+'; hospitalise manually':'Retaliation unavailable';retaliation.setAttribute('aria-label',retaliation.title);}
   const validNext=positive(view?.targetId)&&view?.canOpen===true&&p.canOpen===true;
