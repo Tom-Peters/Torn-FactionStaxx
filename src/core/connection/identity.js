@@ -46,7 +46,10 @@ async function recognize(force=false,resumed=null){
    throw error;
   }
   const result=identityFrom(basic,member);if(!result)throw Error('Torn returned an unrecognised identity response.');
-  if((identity&&identity.id!==result.id)||!result.member){invalidateConnection();}
+  if((identity&&identity.id!==result.id)||!result.member){
+   if(typeof fsForgetPdaCheck==='function'){fsForgetPdaCheck(identity?.id);if(!result.member)fsForgetPdaCheck(result.id);}
+   invalidateConnection();
+  }
   fsIdentityQuickRetryUsed=false;identity=result;identityCheckedAt=Date.now();identityRetryAt=0;setReliabilityWarning('');
   writeSession(identityCache,{...result,at:identityCheckedAt});
   if(!identityKeyProof)identityKeyProof=await keyProof();
@@ -83,6 +86,7 @@ async function recognize(force=false,resumed=null){
    // The server has already verified this session. Keep it only until its existing expiry.
    setReliabilityWarning(e.message||'Torn API temporarily unavailable');identityNote.textContent='Verified session retained; Torn API retry scheduled.';
   }else{
+   if(!retryable&&typeof fsForgetPdaCheck==='function')fsForgetPdaCheck(identity?.id);
    identity=null;identityCheckedAt=0;
    if(!retryable)writeSession(identityCache,null);
    invalidateConnection();

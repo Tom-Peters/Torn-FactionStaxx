@@ -160,17 +160,23 @@ fsUiTypography.textContent+=`
 /* Reserve the planner's normal metric and tile geometry during hydration. */
 `;
 
-// Keep a single countdown in compact mode. The detailed view retains its metric.
+// Before kickoff the main header owns the countdown in every display mode.
+// Do not reserve a fifth slot for a hidden shortcut or suppress chain warnings.
 fsUiTypography.textContent+=`
-#factionstaxx-status-host[data-header-display=compact]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-top-data [data-metric=reset],
-#factionstaxx-status-host[data-header-display=compact][data-layout-phase=preparing] .fs-top-data:not(:has(>[data-metric]:not([hidden],[data-metric=reset]))){display:none!important}
-#factionstaxx-status-host[data-header-display=compact]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-top-plan{display:block!important;white-space:nowrap;font-variant-numeric:tabular-nums}
-#factionstaxx-status-host[data-header-display=compact]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-combat-controls:has(.fs-war-jump:not([hidden])){display:flex;flex-wrap:wrap}
-#factionstaxx-status-host[data-header-display=compact]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-combat-controls>button:not([hidden]){flex:1 1 48px;text-align:center}
-#factionstaxx-status-host[data-header-display=compact]:is([data-layout-phase=preparing],[data-layout-phase=stacking])[data-chain-state=unknown]:not([data-chain-warning=true]) .fs-command-strip>.fs-war-only-cell{display:none!important}
-#factionstaxx-status-host[data-header-display=compact] .fs-header-style-select{width:76px;max-width:76px;padding-inline:3px}
+#factionstaxx-status-host[data-header-display]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-top-data [data-metric=reset],
+#factionstaxx-status-host[data-header-display]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-top-data:not(:has(>[data-metric]:not([hidden],[data-metric=reset]))){display:none!important}
+#factionstaxx-status-host[data-header-display]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-top-plan{display:block!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+#factionstaxx-status-host[data-header-display]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-combat-controls:has(.fs-war-jump:not([hidden])){display:flex;flex-wrap:wrap}
+#factionstaxx-status-host[data-header-display]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-combat-controls>button:not([hidden]){flex:1 1 48px;text-align:center}
+#factionstaxx-status-host[data-header-display]:is([data-layout-phase=preparing],[data-layout-phase=stacking])[data-chain-state=unknown]:not([data-chain-warning=true]) .fs-command-strip>.fs-war-only-cell{display:none!important}
+#factionstaxx-status-host[data-header-display] .fs-header-style-select{width:76px;max-width:76px;padding-inline:3px}
 #factionstaxx-status-host[data-header-display=compact] .fs-top-hint{font-size:11px!important;padding:3px 6px!important}
-#factionstaxx-status-host[data-header-display=compact] .fs-command-strip>.fs-top-cell:not([hidden]){flex-grow:1;justify-content:center}
-#factionstaxx-status-host[data-header-display=compact] .fs-command-actions .fs-aa-group button:disabled{opacity:1!important;background:#222128!important;color:#bbb6c7!important;border-color:#43404c!important;cursor:default}
-#factionstaxx-status-host[data-header-display=compact] .fs-command-actions .fs-aa-group .fs-aa-meta{color:#dbc7ff;font-size:10px!important;opacity:1}
+#factionstaxx-status-host[data-header-display] .fs-command-strip>.fs-top-cell:not([hidden]){flex-grow:1;justify-content:center}
+#factionstaxx-status-host[data-header-display] .fs-command-actions .fs-aa-group button:disabled{opacity:1!important;background:#222128!important;color:#bbb6c7!important;border-color:#43404c!important;cursor:default}
+#factionstaxx-status-host[data-header-display] .fs-command-actions .fs-aa-group .fs-aa-meta{color:#dbc7ff;font-size:10px!important;opacity:1}
+#factionstaxx-status-host[data-header-display=minimal]:is([data-layout-phase=preparing],[data-layout-phase=stacking]):not([data-chain-warning=true]):not(:has(.fs-aa-bar:not([hidden]) .fs-aa-retal:not([hidden]))) :is(.fs-top-data,.fs-top-hint[data-kind=routine],.fs-combat-controls){display:none!important}
+#factionstaxx-status-host[data-header-display=minimal]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-command-actions{flex-basis:230px}
+#factionstaxx-status-host[data-header-display=minimal]:is([data-layout-phase=preparing],[data-layout-phase=stacking]){row-gap:0!important;height:auto!important;min-height:0!important}
+#factionstaxx-status-host[data-header-display=full]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-top-hint{padding:5px 7px!important;font-size:12px!important}
+#factionstaxx-status-host[data-header-display=full]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-command-actions button{min-height:38px!important}
 `;

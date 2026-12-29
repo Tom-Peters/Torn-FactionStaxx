@@ -76,20 +76,24 @@ async function fsSyncVerifiedSession(id,owner,epoch){
  }
 }
 async function connect(force=false,prepared=null){
- if(!identity?.member||!consentFor(identity.id)||connecting)return;
+ const check=prepared?.recognition;
+ if(check){
+  if(identity||session||verified||connecting||!fsPdaCheckFresh(check.id,check.at))return;
+  prepared=null; // Require the normal guarded PUT. No cached response or bearer.
+ }else if(!identity?.member||!consentFor(identity.id)||connecting)return;
  fsModulePilotTransportTransition();
  const openingRoute=verified&&session?.token&&fsUiValid()?fsUiRoute:null;
  const openingView=openingRoute&&fsUiRouteAllowed(openingRoute)?fsUiSnapshot():null;
  const handoff=typeof fsBeginWorkspaceRefresh==='function'?fsBeginWorkspaceRefresh():null;
  let confirmed=false;
- const attempt=++connectionEpoch,memberId=identity.id,oldSessionToken=session?.token;
- const live=()=>attempt===connectionEpoch&&identity?.id===memberId&&consentFor(memberId);
+ const attempt=++connectionEpoch,memberId=check?.id??identity.id,oldSessionToken=session?.token;
+ const live=()=>attempt===connectionEpoch&&(identity?.id===memberId||check&&!identity)&&consentFor(memberId);
  connecting=true;drawIdentity();identityNote.textContent='Verifying access with faction server\u2026';
  try{
   let d,syncedGym=false;const old=readSession(sessionCache);
   if(prepared&&(old?.id!==memberId||old.token!==session?.token||old.expires!==session?.expires||!(old.expires>Date.now())))throw Error('Session changed');
   if(prepared?.result)session=old;
-  else if(old?.id===identity.id&&old.expires>Date.now()&&/^[a-f0-9]{64}$/.test(old.token)){
+  else if(!check&&old?.id===identity.id&&old.expires>Date.now()&&/^[a-f0-9]{64}$/.test(old.token)){
    session=old;try{d=await v3('me');if(old.token===oldSessionToken)d=fsAccessAfterRead(verified,d)}catch(e){if(e.status!==401||prepared?.readOnly)throw e;fsModulePilotTransportTransition();session=null;}
    if(!live())return;
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
@@ -102,7 +106,15 @@ async function connect(force=false,prepared=null){
   }
   if(!d&&prepared?.readOnly)throw Error('Invalid access response');
   if(!d&&!prepared&&fsSessionWaitUntil())throw Object.assign(Error('Session retry pending'),{cooldownActive:true});
-  if(!d){if(!prepared){fsTornGuard();lastSessionAttempt=Date.now();}syncedGym=gymConsentFor(memberId);d=prepared?.result??await v3('session','PUT',PDA_KEY,fsSessionPayload(memberId));if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();const renewed={id:d.id,token:d.token,expires:d.expires};
+  if(!d){if(!prepared){fsTornGuard();lastSessionAttempt=Date.now();}syncedGym=gymConsentFor(memberId);d=prepared?.result??await v3('session','PUT',PDA_KEY,fsSessionPayload(memberId));if(!live())return;
+   if(d.id!==memberId||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires)||d.expires<=Date.now()||!Array.isArray(d.permissions))throw Error('Invalid faction session');
+   if(check){
+    if(!fsPdaCheckFresh(memberId,check.at))throw Error('Account check expired');
+    identity={id:memberId,member:true,name:typeof d.name==='string'?d.name.slice(0,80):'Player '+memberId,position:''};
+    identityCheckedAt=check.at;identityRetryAt=0;
+    writeSession(identityCache,{...identity,at:check.at});
+   }
+   fsModulePilotTransportTransition();const renewed={id:d.id,token:d.token,expires:d.expires};
    if(session===old&&typeof fsAttackRenewChoices==='function')fsAttackRenewChoices(old,renewed,d);
    session=renewed;writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
   if(!live())return;
@@ -158,6 +170,7 @@ async function connect(force=false,prepared=null){
   if(!d.permissions.includes('status_bar'))hideBar();
   void refreshDevelopmentAlerts();
   confirmed=true;
+  if(!check&&typeof fsRememberPdaCheck==='function')void fsRememberPdaCheck(memberId,identityCheckedAt);
 
  }catch(e){if(live()){
  if(e.sessionRetryMs===300000){
@@ -165,7 +178,8 @@ async function connect(force=false,prepared=null){
   writeSession(fsSessionWaitSlot,fsSessionWaitAt);
  }
  if((temporaryWorkerError(e)||e.cooldownActive)&&verified?.id===memberId&&session?.expires>Date.now()){setReliabilityWarning('Faction server temporarily unavailable');identityNote.textContent='Existing verified session remains active; reconnecting automatically.';}
- else{invalidateConnection();
+ else{if(typeof fsForgetPdaCheck==='function')fsForgetPdaCheck(memberId);
+  invalidateConnection();
   const wait=fsSessionWaitUntil();
   if(wait)identityRetryAt=Math.max(identityRetryAt,wait);
   identityNote.textContent=(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.');}
@@ -180,7 +194,9 @@ async function connect(force=false,prepared=null){
 }
 async function disconnect(){
  fsModulePilotTransportTransition();
- const id=identity?.id;if(id&&typeof fsAttackForgetDevice==='function')fsAttackForgetDevice(id);if(id)try{localStorage.removeItem('factionstaxx-consent-'+id)}catch{}
+ const id=identity?.id;
+ if(id&&typeof fsForgetPdaCheck==='function')fsForgetPdaCheck(id);
+ if(id&&typeof fsAttackForgetDevice==='function')fsAttackForgetDevice(id);if(id)try{localStorage.removeItem('factionstaxx-consent-'+id)}catch{}
  const auth=session?.token;
  invalidateConnection();identityNote.textContent='Automatic faction connection disabled. Local recognition remains available.';drawIdentity();
  try{if(auth){try{await v3('resources','PUT',auth,{})}catch{}try{await v3('activity','PUT',auth,{})}catch{}await v3('logout','PUT',auth)}}catch{}
