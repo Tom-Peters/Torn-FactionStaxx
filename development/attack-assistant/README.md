@@ -206,3 +206,12 @@ Run the isolated PDA checks in development/repair-pda-browser-check.cjs via the 
 When the verified observations agree on an upcoming match, carry Preparing or Stacking into the empty non-war queue. Keep the selected mode, action checks and separate retaliation controls. An actionable search, target, fight or hold keeps its existing label. The scheduled phase alone never authorises an action. The offline PDA prep-chain scenario covers a fresh schedule in Chain mode through a second render.
 
 The shared browser allowance can include reservations from other tools. Settings > Advanced & storage > Cache manager shows the local category counts and the latest identity wait from the past hour. Unattributed timestamps do not identify an application. Fast PDA verification defaults on after a successful login for a consenting account. The device stores the player ID and a key-bound value. A new tab still requires fresh CoreStaxx verification before showing protected controls. A valid v0.8.53 check can migrate after that exchange. An expired check needs one regular login first. Disconnect removes the binding. Turning off Settings > Account & connection > Fast PDA verification removes both checks and keeps the feature off for that account on this device.
+
+## v0.8.55 · PDA follow-up to v0.8.54
+
+- Cold verification is **maybe fixed**. The player reports an improvement and will monitor it. No change to verification, account storage or the shared allowance in this patch.
+- The player confirmed Preparing stays visible with an empty Chain queue. Keep the phase and action checks unchanged.
+- Drug cooldown sometimes showed Unknown or a dash until a reload. A successful bars response could mask a missing cooldown during the resource cache window. Accept a valid drug value without waiting for bars. Allow one foreground cooldown-only recovery after five seconds or the longer requested delay, within the current refresh window. Respect account changes, permission checks and shared throttling. A tilde indicates a previous reading. Check means the cached timer has elapsed without a fresh confirmation.
+- New Year adds header confetti, gold accents and an in-panel countdown to midnight TCT. The greeting ends at 00:00 TCT on 2 January. The war countdown stays in place. The display preference and reduced-motion setting still apply.
+
+The PDA replay covers an omitted drug field followed by a 44-minute reading without reload, a second bars call or a change of phase. Physical device confirmation of the recovery is still open.

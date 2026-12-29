@@ -34,3 +34,59 @@ test('default assistant usage requires an explicit consent choice and preserves 
  const existing=createAttackAccountConsent({readAuthority:()=>authority,now:()=>1000,defaultUseOnConsent:true,readSaved:()=>({featureConsent:false,attackDeveloperOptIn:false})});
  existing.setChoice(existing.openSettings(),'featureConsent',true);assert.equal(existing.snapshot().attackDeveloperOptIn,false);
 });
+
+function cooldownFixture(cooldown,bars=()=>({bars:{energy:{current:110,maximum:150}}})){
+ const calls=[],saved=[];
+ const ctx={now:1000000,Date:{now:()=>ctx.now},connectionEpoch:1,identity:{id:7},verified:{id:7,permissions:['personal']},
+  session:{id:7,expires:2000000},identityKeyProof:'test',consentFor:()=>true,writeSession:(_,v)=>saved.push(v),
+  document:{hidden:false},barHost:{hidden:false},barResuming:false,connecting:false,recognizing:false,
+  statusBarAllowed:()=>true,barEnabled:()=>true,fsTornCooldownUntil:()=>0,staxxTornUntil:()=>0,warMode:()=>'preparing',
+  PDA_KEY:'fixture',paintStatusBar:()=>calls.push('paint'),
+  tornRead:async name=>{calls.push(name);return name==='bars'?bars():cooldown()},
+  fsReadTornUrl:async(url,key,fresh,observation,live)=>{
+   calls.push(url.split('/').pop());assert.equal(live(),true);
+   return {cooldowns:{drug:2640}};
+  }};
+ const api=vm.runInNewContext(read('src/features/personal/live-resources.js')+
+  '\n({read:readLiveResources,recover:fsRecoverHeaderDrug,current:fsCurrentDrug,cache:()=>resourceCache})',ctx);
+ return {ctx,calls,saved,...api};
+}
+test('partial response recovers once in foreground without refreshing the energy timestamp',async()=>{
+ const f=cooldownFixture(()=>({cooldowns:{medical:12}})),{ctx,calls}=f;
+ await Promise.all([f.read(7),f.read(7)]);
+ const initial=f.cache().at;
+ ctx.now+=4999;await f.recover(ctx.now);
+ ctx.now++;ctx.document.hidden=true;await f.recover(ctx.now);
+ ctx.document.hidden=false;ctx.staxxTornUntil=()=>ctx.now+1000;await f.recover(ctx.now);
+ assert.deepEqual(calls,['bars','cooldowns']);
+ ctx.staxxTornUntil=()=>0;
+ await Promise.all([f.recover(ctx.now),f.recover(ctx.now)]);
+ await f.recover(ctx.now+10000);
+ assert.deepEqual(calls,['bars','cooldowns','cooldowns','paint']);
+ assert.equal(f.cache().at,initial);assert.equal(f.cache().medicalCooldown,12);
+ assert.equal(f.current(ctx.now).readyAt,ctx.now+2640000);
+ assert.equal(f.cache().drugReadyAt,f.saved[0].readyAt);
+});
+test('limits, revoked access, changed account and expired recovery windows block the extra request',async()=>{
+ for(const error of [{retryable:false},{cooldownActive:true},{status:429},{apiCode:5},{retryDelayMs:30000}]){
+  const f=cooldownFixture(()=>{throw error});
+  await f.read(7);await f.recover(f.ctx.now+=6000);
+  assert.deepEqual(f.calls,['bars','cooldowns']);
+  if(error.retryDelayMs){await f.recover(f.ctx.now+=24000);assert.equal(f.calls.at(-1),'paint')}
+ }
+ for(const change of [{connectionEpoch:2},{identity:{id:9}},{consentFor:()=>false},{verified:{id:7,permissions:[]}},{now:1060000}]){
+  const f=cooldownFixture(()=>({cooldowns:{drug:-1}}));
+  await f.read(7);Object.assign(f.ctx,change);
+  await f.recover(f.ctx.now+=5000);
+  assert.deepEqual(f.calls,['bars','cooldowns']);
+ }
+});
+test('a valid zero is available immediately even while bars are still pending',async()=>{
+ let finish;
+ const f=cooldownFixture(()=>({cooldowns:{drug:0}}),()=>new Promise(resolve=>{finish=resolve}));
+ const task=f.read(7);await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.current(f.ctx.now).readyAt,f.ctx.now);
+ f.ctx.now+=6000;finish({});await task;await f.recover(f.ctx.now);
+ assert.deepEqual(f.calls,['bars','cooldowns']);
+ assert.equal(f.cache().drugReadyAt,1000000);
+});

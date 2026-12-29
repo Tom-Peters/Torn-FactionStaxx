@@ -4,9 +4,14 @@ function paintWarBar(mode,now){
  barText.textContent=(mode==='war'?fsHeaderOperatingMode(mode)+' | '+adviceLabel(advice.order):mode==='preparing'?'Preparing':'Stacking');barText.style.color=advice?adviceColor(advice.order):phaseColor(mode==='preparing'?'preparation':mode);
  barPlan.textContent=mode==='war'?'Ranked war #'+w.warId:'Starts in '+warTime(w.startAt,now);barPlan.style.color=barText.style.color;
  barTrainCell.hidden=true;barData.classList.remove('fs-no-objectives','fs-has-trains');barData.classList.add('fs-war-bar');barHost.classList.toggle('fs-active-war',mode==='war');fsWarDetails.hidden=mode!=='war';
- const cachedDrug=mode==='war'&&stack.drug==='Unknown'&&verified.permissions.includes('personal')?fsNavFresh(fsNavForVerified()?.drug,now,180000):null;
-  setWarBarCell('drug',mode==='war'?'Drug':'Drug cooldown',cachedDrug?warStackSummary({drugReadyAt:cachedDrug.value},now).drug:stack.drug,mode==='preparing');
-  barValues.drug.title=cachedDrug?'Cached cooldown; awaiting Torn':'Drug cooldown';
+ const personal=verified.permissions.includes('personal'),liveDrug=personal?fsCurrentDrug(now):null;
+ const known=personal&&!liveDrug?fsReadHeaderDrug(now):null;
+ const nav=personal&&!liveDrug&&!known&&mode==='war'?fsNavFresh(fsNavForVerified()?.drug,now,180000):null;
+ const cachedAt=known?.readyAt??nav?.value;
+ const drugText=liveDrug?warStackSummary({drugReadyAt:liveDrug.readyAt},now).drug:
+  Number.isFinite(cachedAt)?(cachedAt>now?'~'+warTime(cachedAt,now):'Check'):'Unknown';
+ setWarBarCell('drug',mode==='war'?'Drug':'Drug cooldown',drugText,mode==='preparing');
+ barValues.drug.title=Number.isFinite(cachedAt)?'Last known cooldown; verify in Torn':'Drug cooldown';
  setWarBarCell('objectives','Energy remaining',stack.remaining===null?'\u2014':stack.remaining+' E',mode!=='stacking');
  fsChainCell.hidden=mode!=='war';fsFinishCell.hidden=mode!=='war';
  const intel=mode==='war'?currentWarAdvice(now):null;

@@ -22,8 +22,9 @@ function fsPaintStatusBarFrame(){
  barPlan.textContent=next?(phaseName(next.phase)===phaseName(phase)?'':'Tomorrow: '+phaseName(next.phase)):'Tomorrow: awaiting plan';
  barPlan.style.color=next?phaseColor(next.phase):'#94a3b8';
  const data=verified.permissions.includes('personal')&&resourceCache?.player===identity.id&&now-resourceCache.at<180000?resourceCache:null;
- const ready=verified.permissions.includes('personal')?(Number.isFinite(data?.drugReadyAt)?{readyAt:data.drugReadyAt,at:data.at}:fsReadHeaderDrug(now)):null;
- fsPaintHeaderDrug(ready,now,!Number.isFinite(data?.drugReadyAt));
+ const liveDrug=verified.permissions.includes('personal')?fsCurrentDrug(now):null;
+ const ready=liveDrug||(verified.permissions.includes('personal')?fsReadHeaderDrug(now):null);
+ fsPaintHeaderDrug(ready,now,!liveDrug);
  const progress=verified.permissions.includes('objectives')?statusObjectiveSummary(barObjectives,now):null;
  const hidePausedObjectives=!verified.permissions.includes('objectives')||(['training','peace'].includes(phase)&&progress?.text==='Paused');
  barValues.objectives.parentElement.hidden=hidePausedObjectives;barData.classList.toggle('fs-no-objectives',hidePausedObjectives);
@@ -61,6 +62,7 @@ function fsPaintStatusBarFrame(){
 async function pollStatusBar(){
  if(barHost.hidden||document.hidden||!statusBarAllowed())return;
  void fsRefreshGymReading(Date.now());void fsRefreshGymStats(Date.now());void fsRefreshGymPerks(Date.now());
+ if(typeof fsRecoverHeaderDrug==='function')void fsRecoverHeaderDrug(Date.now());
  if(barPolling)return;
  const now=Date.now(),needResources=verified.permissions.includes('personal')&&now-barFetchAt>=60000,needGoals=!warWorkspaceActive()&&verified.permissions.includes('objectives')&&(now-barObjectiveAt>=120000||barObjectives&&barObjectives.day!==Math.floor(now/86400000)*86400000);
  const canComp=allowedFeature('competitions'),needComp=canComp&&now-barCompetitionAt>=300000;

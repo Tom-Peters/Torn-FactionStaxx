@@ -29,9 +29,9 @@ test('fireworks default on but respect explicit opt-out, blocked storage and fes
 });
 
 const sync=src.slice(src.indexOf('function syncChristmasFestive()'),src.indexOf('function renderChristmasAdvent('));
-function render({at=Date.UTC(2026,11,29),mode='preparing',grant=true,disabled=false,optOut=false,permitted=false}={}){
+function render({at=Date.UTC(2026,11,29),mode='preparing',grant=true,disabled=false,optOut=false,permitted=false,subtitle}={}){
  const attributes=[];
- const node=()=>({dataset:{},style:{setProperty(){}},hasAttribute:()=>false,toggleAttribute:(name,on)=>attributes.push([name,on])});
+ const node=()=>({querySelector:()=>subtitle,dataset:{},style:{setProperty(){}},hasAttribute:()=>false,toggleAttribute:(name,on)=>attributes.push([name,on])});
  const context={root:node(),barHost:node(),Date:class extends Date{static now(){return at;}},
   fsChristmasFestiveDisabled:()=>disabled,fsChristmasSnowEnabled:()=>!optOut,
   allowedFeature:()=>permitted,fsChristmasFestiveDay:(now,allowed,off)=>allowed&&!off?19:0,
@@ -56,5 +56,21 @@ test('both opt-outs still apply in and outside the seasonal workspace',()=>{
   assert.equal(render({permitted,disabled:true}).enabled,false);
   assert.equal(render({permitted,optOut:true}).enabled,false);
   assert.equal(render({permitted}).enabled,true);
+ }
+});
+test('New Year caption rolls over in TCT and restores the original workspace heading',()=>{
+ const subtitle={textContent:'Original version caption',dataset:{}};
+ render({subtitle,at:Date.UTC(2026,11,29,15,24)});
+ assert.equal(subtitle.textContent,'2027 in 2d 8h 36m TCT');
+ render({subtitle,at:Date.UTC(2026,11,31,23,59,59)});
+ assert.equal(subtitle.textContent,'2027 in 0h 1m TCT');
+ render({subtitle,at:Date.UTC(2027,0,1)});
+ assert.equal(subtitle.textContent,'Happy New Year 2027!');
+ render({subtitle,at:Date.UTC(2027,0,2)});
+ assert.equal(subtitle.textContent,'Original version caption');
+ for(const change of [{optOut:true},{mode:'war',permitted:true},{grant:false,permitted:true}]){
+  render({subtitle});
+  assert.equal(render({subtitle,...change}).enabled,false);
+  assert.equal(subtitle.textContent,'Original version caption');
  }
 });

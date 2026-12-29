@@ -26,19 +26,74 @@ function fsPaintHeaderDrug(sample,now,cached=false){
  barValues.drug.title=sample?(fresh?'Recent Torn cooldown reading':'Last known cooldown; verify in Torn'):'Torn drug cooldown not available yet';
  barValues.drug.style.color=sample&&remaining<=0&&fresh?'#4ade80':'#fbbf24';
 }
+// A failed cooldown selection must not inherit the one-minute energy cache.
+// Only the existing foreground status pulse may run one targeted recovery.
+let fsDrugRead=null;
+function fsDrugOwned(read){
+ return !!read&&read===fsDrugRead&&read.epoch===connectionEpoch&&identity?.id===read.player&&
+  verified?.id===read.player&&session?.id===read.player&&session.expires>Date.now()&&
+  verified.permissions.includes('personal')&&consentFor(read.player);
+}
+function fsCurrentDrug(now){
+ const read=fsDrugRead;
+ if(!fsDrugOwned(read))return null;
+ if(read.sample)return read.sample.at<=now&&now-read.sample.at<180000?read.sample:null;
+ // Keep a valid previous reading while the next pair is in flight.
+ if(resourcePending?.player===read.player&&resourceCache?.player===read.player&&
+    now>=resourceCache.at&&now-resourceCache.at<180000&&Number.isFinite(resourceCache.drugReadyAt))
+  return {at:resourceCache.at,readyAt:resourceCache.drugReadyAt};
+ return null;
+}
+function fsReceiveDrug(read,body){
+ if(!fsDrugOwned(read))return;
+ const seconds=body?.cooldowns?.drug,at=Date.now();
+ if(!Number.isSafeInteger(seconds)||seconds<0)return;
+ const readyAt=at+seconds*1000;
+ if(!Number.isSafeInteger(readyAt))return;
+ read.sample={at,readyAt};
+ if(identityKeyProof)writeSession(fsHeaderDrugSlot,{id:read.player,expires:session.expires,proof:identityKeyProof,at,readyAt});
+}
+async function fsRecoverHeaderDrug(now){
+ const read=fsDrugRead;
+ if(!read?.retryAt||now<read.retryAt)return;
+ if(!fsDrugOwned(read)||now-read.started>=60000){read.retryAt=0;return;}
+ const live=()=>fsDrugOwned(read)&&!document.hidden&&!barHost.hidden&&!barResuming&&statusBarAllowed()&&barEnabled();
+ if(!live()||connecting||recognizing||fsTornCooldownUntil()||staxxTornUntil())return;
+ read.retryAt=0;
+ try{
+  const body=await fsReadTornUrl('https://api.torn.com/v2/user/cooldowns',PDA_KEY,false,null,live);
+  if(!live())return;
+  fsReceiveDrug(read,body);
+  if(!read.sample)return;
+  // Never advance an older energy/medical reading when only the drug timer recovered.
+  if(resourceCache?.player===read.player&&resourceCache.at===read.resultAt)resourceCache.drugReadyAt=read.sample.readyAt;
+  paintStatusBar();
+ }catch{} // Resume the usual refresh cycle without another rapid retry.
+}
 async function readLiveResources(player,force=false){
  if(!force&&resourceCache?.player===player&&Date.now()-resourceCache.at<60000)return resourceCache;
- if(resourcePending?.player===player)return resourcePending.task;
  const epoch=connectionEpoch;
+ if(resourcePending?.player===player&&resourcePending.epoch===epoch)return resourcePending.task;
+ const read=fsDrugRead={player,epoch,started:Date.now(),sample:null,retryAt:0};
  const task=(async()=>{
-  const [bars,cd]=await Promise.allSettled([tornRead('bars'),tornRead('cooldowns')]);
+  const [bars,cd]=await Promise.allSettled([tornRead('bars'),tornRead('cooldowns').then(body=>{
+   fsReceiveDrug(read,body);
+   return body;
+  })]);
   const data=parseLiveResources(bars.status==='fulfilled'?bars.value:null,cd.status==='fulfilled'?cd.value:null);
+  if(fsDrugOwned(read)&&!read.sample){
+   const e=cd.status==='rejected'?cd.reason:null;
+   if(e?.retryable!==false&&!e?.cooldownActive&&e?.status!==429&&e?.apiCode==null){
+    const delay=Number.isFinite(e?.retryDelayMs)?e.retryDelayMs:5000;
+    read.retryAt=Date.now()+Math.max(5000,delay);
+   }
+  }
   if(!data)throw Error('Resource selections unavailable');
-  const result={...data,player};if(epoch===connectionEpoch&&identity?.id===player){resourceCache=result;
-  if(Number.isFinite(result.drugReadyAt)&&verified?.permissions?.includes('personal')&&session?.expires>Date.now()&&identityKeyProof)writeSession(fsHeaderDrugSlot,{id:player,expires:session.expires,proof:identityKeyProof,at:result.at,readyAt:result.drugReadyAt});
+  if(read.sample)data.drugReadyAt=read.sample.readyAt;
+  const result={...data,player};if(fsDrugOwned(read)){resourceCache=result;read.resultAt=result.at;
   if(warMode(verified?.war)==='war')fsQueueLiveTacticalRefresh();}return result;
  })();
- resourcePending={player,task};try{return await task}finally{if(resourcePending?.task===task)resourcePending=null}
+ resourcePending={player,epoch,task};try{return await task}finally{if(resourcePending?.task===task)resourcePending=null}
 }
 function renderLiveResources(parent,fresh,planned){
  const player=identity?.id,reset=tctResetAt(),card=make('div',null,parent,'sx-card fs-live-card');

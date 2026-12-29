@@ -43,9 +43,22 @@ function syncChristmasFestive(){
  const newYear=month===11&&dom>=26||month===0&&dom===1;
  const celebration=newYear&&identity?.member&&verified?.id===identity.id&&session?.token&&session.expires>now&&
   warMode(verified.war)!=='war'&&!fsChristmasFestiveDisabled();
- const enabled=!!(day||celebration)&&fsChristmasSnowEnabled();
+ const enabled=!!(newYear?celebration:day)&&fsChristmasSnowEnabled(),party=newYear&&enabled;
+ const subtitle=root.querySelector?.('.sx-header .sx-title + .sx-caption');
+ if(subtitle&&party){
+  const year=date.getUTCFullYear()+(month===11?1:0);
+  const minutes=Math.ceil((Date.UTC(year,0,1)-now)/60000),days=Math.floor(minutes/1440);
+  const label=month===0?'Happy New Year '+year+'!':year+' in '+(days?days+'d ':'')+Math.floor(minutes%1440/60)+'h '+minutes%60+'m TCT';
+  if(subtitle.dataset.fsOriginalLabel===undefined)subtitle.dataset.fsOriginalLabel=subtitle.textContent;
+  if(subtitle.textContent!==label)subtitle.textContent=label;
+ }else if(subtitle?.dataset.fsOriginalLabel!==undefined){
+  subtitle.textContent=subtitle.dataset.fsOriginalLabel;
+  delete subtitle.dataset.fsOriginalLabel;
+ }
  for(const node of [root,barHost]){
   node.toggleAttribute('data-ct-snow',enabled);
+  if(party){if(node.dataset.fsNewYear!=='true')node.dataset.fsNewYear='true'}
+  else if(node.dataset.fsNewYear)delete node.dataset.fsNewYear;
   if(!day){if(node.hasAttribute('data-ct-festive')){delete node.dataset.ctFestive;node.style.removeProperty('--fs-ct-glow')}continue}
   if(node.dataset.ctFestive===String(day))continue;
   node.dataset.ctFestive=String(day);node.style.setProperty('--fs-ct-glow',(day/19*.45).toFixed(3));
@@ -78,7 +91,7 @@ function renderChristmasAdvent(parent,year,fresh,show){
  make('span','Disable festive colours on this device',label);
  pref.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-festive-off',pref.checked?'1':'0')}catch{pref.checked=fsChristmasFestiveDisabled()}syncChristmasFestive()});
  const snowLabel=make('label',null,card,'sx-row'),snow=fsInputControl(snowLabel,'checkbox');snow.checked=fsChristmasSnowEnabled();
- make('span','Show fireworks on the FactionStaxx header and page (movement follows Display settings)',snowLabel);
+ make('span','Show fireworks and New Year decorations (motion follows Display settings)',snowLabel);
  snow.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-snow-on',snow.checked?'1':'0')}catch{snow.checked=fsChristmasSnowEnabled()}syncChristmasFestive()});
  pick(today);
 }
