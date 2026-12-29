@@ -67,3 +67,16 @@ test('only an undispatched local budget denial can release a manual lookup befor
   f.change({now:now+delay});await f.sampler.tick('chain');assert.equal(f.calls.length,2);
  }
 });
+
+test('a declined automatic preview leaves the reserved manual lookup available',async()=>{
+ let n=0;
+ const f=fixture(async()=>++n===1?{status:429,reason:'API budget',retryAfterMs:27000,dispatched:false}:
+  {status:200,original:true,at:now,body:{profile:{id:actor,status:{state:'Okay',until:null}}}});
+ const notices=[];
+ await f.sampler.tick('chain',(...args)=>notices.push(args),true,true);
+ assert.deepEqual(notices,[['API budget',now+27000]]);
+ assert.equal(f.project().location,undefined);
+ assert.equal(await f.sampler.tick('chain'),true);
+ assert.equal(f.project().location.name,'Torn');
+ assert.equal(n,2);
+});

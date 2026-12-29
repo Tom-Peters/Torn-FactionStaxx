@@ -73,8 +73,8 @@ test('navigation-only queues preserve recent target filtering and never override
  const input={now,actor:{id:actor,authorized:true,authorizationAt:now,energyKnown:true,energy:50,energyAt:now},limits:{fightMs:5000,authorizationMs:60000,energyMs:10000,orderMs:90000},preferences:{enabled:true,showTopBar:true,preferredMode:'chain'},war:{active:false,at:now},targets:{chain:[{id:target,statusAt:now-5},{id:43,statusAt:now}]},recent:[{actorId:actor,targetId:target,endedAt:now-1,verified:true}],navigationOnly:true,separateRetaliation:true};
  const q=prepareCombatQueues(input);assert.equal(q.state,'navigation-only');assert.equal(q.fight,null);assert.deepEqual(q.targets.chain.map(t=>t.id),[43]);
  const plan=({mode,targets})=>({mode,state:'prepared',queue:(targets||[]).map(t=>({id:t.id,ff:1}))});
- const view=topBarModel({...input,...q},plan);assert.equal(view.state,'confirm');assert.equal(view.canOpen,true);assert.equal(view.retaliation,null);
- assert.equal(topBarModel({...input,...q,actor:{...input.actor,energy:24}},plan).canOpen,false);
+ const view=topBarModel({...input,...q},plan);assert.equal(view.state,'ready');assert.equal(view.canOpen,true);assert.equal(view.retaliation,null);
+ assert.equal(topBarModel({...input,...q,actor:{...input.actor,energy:0}},plan).canOpen,true);
  const active=prepareCombatQueues({...input,combat:{actorId:actor,state:'active',verified:true,at:now,targetId:43}});
  assert.equal(active.state,'preparing');assert.equal(active.navigationOnly,undefined);
  assert.equal(topBarModel({...input,...active},plan).canOpen,false);

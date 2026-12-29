@@ -180,7 +180,7 @@ function fsAttackReadFailure(e){
  return {status:budget||limited?429:503,dispatched:e?.dispatched!==false,reason:budget?'API budget':limited?'Torn limit':Number.isSafeInteger(e?.apiCode)?'Torn '+e.apiCode:null,retryAfterMs:Math.max(1000,Number(e?.retryDelayMs)||60000)};
 }
 // Owner-only availability read through the shared governor, no API key export.
-async function fsAttackOfferOwnLocation(path,live,manual=false,verifyOwner=false){
+async function fsAttackOfferOwnLocation(path,live,manual=false,verifyOwner=false,automatic=false){
  if(typeof path!=='string'||!/^\/v2\/user\/basic\?timestamp=[1-9]\d{9,10}$/.test(path)||typeof live!=='function'||live()!==true||!PDA_KEY||!identityKeyProof)return {status:403};
  const key=PDA_KEY,actor=identity?.id,auth=session?.token,proof=identityKeyProof,epoch=connectionEpoch;
  const current=()=>live()===true&&PDA_KEY===key&&identityKeyProof===proof&&connectionEpoch===epoch&&identity?.id===actor&&verified?.id===actor&&session?.token===auth&&fsAttackTransportOwner()?.approvedPlayer()===actor;
@@ -201,7 +201,7 @@ async function fsAttackOfferOwnLocation(path,live,manual=false,verifyOwner=false
  try{
   if(!guard())return denied;
   let at=null;
-  const body=await fsReadTornUrl('https://api.torn.com'+path,separate?state.key:key,true,v=>{at=v;},guard,separate?'ff-owner':manual?'manual-outside':'');
+  const body=await fsReadTornUrl('https://api.torn.com'+path,separate?state.key:key,true,v=>{at=v;},guard,separate?(automatic?'ff-preview':'ff-owner'):automatic?'outside-preview':manual?'manual-outside':'');
   if(!guard()||!Number.isSafeInteger(at)||at<=0)return separate?denied:{status:403};
   const player=(body?.profile??body?.basic)?.id;
   if(separate&&player!==actor)return Number.isSafeInteger(player)?{status:403,reason:'Wrong FFS key'}:denied;
@@ -214,7 +214,7 @@ async function fsAttackOfferOwnLocation(path,live,manual=false,verifyOwner=false
  }
 }
 // Pilot-only outside search transport. Profiles are supplied by CoreStaxx.
-async function fsAttackOfferOutsideRead(path,live){
+async function fsAttackOfferOutsideRead(path,live,automatic=false){
  try{
   if(typeof path!=='string'||typeof live!=='function'||live()!==true||typeof PDA_KEY!=='string'||!PDA_KEY||!identityKeyProof)return {status:403};
   const url=new URL(path,'https://api.torn.com'),key=PDA_KEY,actor=identity?.id,auth=session?.token,proof=identityKeyProof,epoch=connectionEpoch;
@@ -222,7 +222,7 @@ async function fsAttackOfferOutsideRead(path,live){
   if(url.origin!=='https://api.torn.com'||url.username||url.password||url.hash||!search||new Set(url.searchParams.keys()).size!==[...url.searchParams.keys()].length)return {status:400};
   const guard=()=>live()===true&&PDA_KEY===key&&identityKeyProof===proof&&connectionEpoch===epoch&&identity?.id===actor&&verified?.id===actor&&session?.token===auth&&fsAttackTransportOwner()?.approvedPlayer()===actor;
   if(!guard())return {status:403};
-  let at=null;const body=await fsReadTornUrl(url.href,key,true,v=>{at=v;},guard,'manual-outside');
+  let at=null;const body=await fsReadTornUrl(url.href,key,true,v=>{at=v;},guard,automatic?'outside-preview':'manual-outside');
   if(!guard()||!Number.isSafeInteger(at)||at<=0)return {status:403};
   return {status:200,original:true,at,body};
  }catch(e){return fsAttackReadFailure(e);}
@@ -256,7 +256,7 @@ async function fsAttackReadPersonalLog(kind,actor,live){
 }
 // The selected FF key can differ from the PDA location key. Only an
 // original Torn basic read under that exact key may establish ownership.
-async function fsAttackVerifyFFOwner(live,notice){
+async function fsAttackVerifyFFOwner(live,notice,automatic=false){
  const state=fsAttackReadFFState(),actor=identity?.id,auth=session?.token,epoch=connectionEpoch;
  const guard=()=>{
   const f=fsAttackReadFFState();
@@ -267,7 +267,7 @@ async function fsAttackVerifyFFOwner(live,notice){
  try{
   fsFFDeviceLoad();
   let at=null;
-  const body=await fsReadTornUrl('https://api.torn.com/v2/user/basic?timestamp='+Math.floor(Date.now()/1000),state.key,true,v=>{at=v;},guard,'ff-owner');
+  const body=await fsReadTornUrl('https://api.torn.com/v2/user/basic?timestamp='+Math.floor(Date.now()/1000),state.key,true,v=>{at=v;},guard,automatic?'ff-preview':'ff-owner');
   if(!guard())return false;
   const player=(body?.profile||body?.basic)?.id;
   if(!Number.isSafeInteger(at)||!Number.isSafeInteger(player)){notice('FFS unverified');return false;}
