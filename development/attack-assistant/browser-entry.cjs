@@ -21,7 +21,7 @@ const {createIntentJournal,createReceiptDelivery}=require('./intent-journal.cjs'
 const {createReceiptSettingsShell}=require('./receipt-settings.cjs');
 const {createWarPolicyBridge}=require('./war-policy-bridge.cjs');
 const {createOutsideDiscovery}=require('./discovery.cjs');
-const {createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoundary}=require('./outside-core-client.cjs');
+const {createSavedOpponents,createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoundary}=require('./outside-core-client.cjs');
 const {createNativeAttackActions}=require('./native-actions.cjs');
 const {observeCombatPage,createCombatPageSampler}=require('./combat-page.cjs');
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
@@ -108,9 +108,10 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  let providerServices=typeof offerNativeFF==='function'?{...shellServices,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:shellServices;
  if(core&&finder&&typeof shellServices?.verifyOpen==='function'&&typeof shellServices?.navigate==='function'){
   const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:shellServices.verifyOpen,navigate:shellServices.navigate});
-  providerServices={...providerServices,...boundary,
+  const savedOpponents=createSavedOpponents({readContext:locationContext,request:runtime.request});
+  providerServices={...providerServices,...boundary,savedOpponents,
    canFindOutside:mode=>!!outsideContext(mode)||manualLookup(mode),
-   findOutside:async({mode,signal,notice=()=>{}})=>{
+   findOutside:async({actorId,mode,signal,notice=()=>{},savedId})=>{
     if(signal?.aborted)return false;
     const checkKey=typeof verifyFFOwner==='function'&&['chain','mug'].includes(mode);
     const before=checkKey?ffCurrent():null;
@@ -144,7 +145,8 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
       notice('FFS unverified');return false;
      }
     }
-    return finder.find(signal,notice);
+    if(savedId!==undefined&&!savedOpponents.contains(actorId,mode,savedId)){notice('Reopen list');return false;}
+    return finder.find(signal,notice,savedId);
    }};
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
