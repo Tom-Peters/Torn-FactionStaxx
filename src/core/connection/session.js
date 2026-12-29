@@ -172,6 +172,9 @@ async function connect(force=false,prepared=null){
   if(!d.permissions.includes('status_bar'))hideBar();
   void refreshDevelopmentAlerts();
   confirmed=true;
+  // Only a confirmed login may bind the current PDA key. A legacy five-minute
+  // check also needs this live exchange before it can become a device preference.
+  if(!check?.device&&typeof fsRememberPdaDevice==='function')void fsRememberPdaDevice(memberId);
   if(!check&&typeof fsRememberPdaCheck==='function')void fsRememberPdaCheck(memberId,identityCheckedAt);
 
  }catch(e){if(live()){

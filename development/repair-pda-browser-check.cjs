@@ -561,6 +561,7 @@ async function checkFreshPdaTab(browser,installer){
    const now=Date.now(),calls=window.calls=[];
    if(mode!=='withdrawn')localStorage.setItem('factionstaxx-consent-123','factionstaxx-2026-11-v2');
    for(const kind of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+kind+'-consent-123','0');
+   if(mode==='off-again')localStorage.setItem('factionstaxx-pda-fast-off-v1:123','1');
    if(mode.startsWith('device-')){
     localStorage.setItem('factionstaxx-pda-server-check-v1',JSON.stringify(stamp));
     localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(40).fill(Date.now()-14000)));
@@ -599,14 +600,25 @@ async function checkFreshPdaTab(browser,installer){
   assert.deepEqual(await page.evaluate(()=>calls.slice(0,3)),['basic','faction','session']);
   const setting=page.locator('input[aria-label="Fast PDA verification"]');
   const readDevice=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),deviceKey);
-  assert.equal(await readDevice(),null);
-  await setting.evaluate(el=>el.click());
   await page.waitForFunction(key=>localStorage.getItem(key),deviceKey);
+  assert.equal(await setting.isChecked(),true);
   const device=await readDevice();
   assert.deepEqual(Object.keys(device).sort(),['id','tag']);
   assert.equal(device.id,123);assert.notEqual(device.tag,stamp.tag);
   await setting.evaluate(el=>el.click());
   assert.equal(await readDevice(),null);
+  assert.equal(await page.evaluate(key=>localStorage.getItem(key),slot),null);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('factionstaxx-pda-fast-off-v1:123')),'1');
+  await start('off-again');
+  await page.waitForFunction(key=>sessionStorage.getItem(key),sessionKey);
+  await page.waitForFunction(()=>!document.querySelector('input[aria-label="Fast PDA verification"]').disabled);
+  assert.equal(await setting.isChecked(),false);
+  assert.equal(await readDevice(),null);
+  assert.equal(await page.evaluate(key=>localStorage.getItem(key),slot),null);
+  await setting.evaluate(el=>el.click());
+  await page.waitForFunction(key=>localStorage.getItem(key),deviceKey);
+  assert.deepEqual(await readDevice(),device);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('factionstaxx-pda-fast-off-v1:123')),null);
   for(const mode of ['device-cold','device-other','device-cancel']){
    await start(mode,device);
    await page.waitForFunction(()=>window.respond!==undefined);
@@ -640,6 +652,8 @@ async function checkFreshPdaTab(browser,installer){
    if(mode==='fresh'){
     await page.waitForFunction(key=>sessionStorage.getItem(key),sessionKey);
     assert.deepEqual(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),slot),stamp);
+    await page.waitForFunction(key=>localStorage.getItem(key),deviceKey);
+    assert.deepEqual(await readDevice(),device);
    }else{
     await page.waitForFunction(key=>!localStorage.getItem(key),slot);
     assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),sessionKey),null);

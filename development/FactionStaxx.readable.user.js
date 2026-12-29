@@ -10903,7 +10903,7 @@ const validId=v=>Number.isSafeInteger(v)&&v>0;
 const verifyButton=button('Check account',identityActions,()=>void recognize(true));
 const connectButton=button('Enable faction connection',identityActions,()=>void enableConnection(),'sx-primary');connectButton.hidden=true;
 const signOut=button('Disconnect',identityActions,()=>void disconnect(),'fs-settings-danger');signOut.hidden=true;
-const fsPdaFastSetting=fsDsSwitch(connectionSection,{label:'Fast PDA verification',hint:'Remember this player ID and a key-bound check on this device until you switch off or disconnect. CoreStaxx verifies each new login. No key, session token or permissions are saved in this preference.',onChange:on=>void fsSetPdaDevice(on)});
+const fsPdaFastSetting=fsDsSwitch(connectionSection,{label:'Fast PDA verification',hint:'On by default after verification. This device remembers your player ID and a key-bound check until you switch off or disconnect. CoreStaxx verifies each new login. This setting stores no key, token or permissions.',onChange:on=>void fsSetPdaDevice(on)});
 fsPdaFastSetting.parentElement.hidden=true;
 const fsPdaFastNotice=make('p','',connectionSection,'sx-caption');
 fsPdaFastNotice.setAttribute('role','status');
@@ -11645,6 +11645,9 @@ async function connect(force=false,prepared=null){
   if(!d.permissions.includes('status_bar'))hideBar();
   void refreshDevelopmentAlerts();
   confirmed=true;
+  // Only a confirmed login may bind the current PDA key. A legacy five-minute
+  // check also needs this live exchange before it can become a device preference.
+  if(!check?.device&&typeof fsRememberPdaDevice==='function')void fsRememberPdaDevice(memberId);
   if(!check&&typeof fsRememberPdaCheck==='function')void fsRememberPdaCheck(memberId,identityCheckedAt);
 
  }catch(e){if(live()){
@@ -28403,10 +28406,15 @@ function syncProfile(){
 const fsPdaCheckSlot='factionstaxx-pda-check-v1';
 // A device preference authorises a fresh server check, never a cached login.
 const fsPdaDeviceSlot='factionstaxx-pda-server-check-v1';
+// A deliberate off survives re-verification, including fresh tabs and upgrades.
+const fsPdaFastOff=id=>'factionstaxx-pda-fast-off-v1:'+id;
+function fsPdaFastAllowed(id){
+ try{return validId(id)&&localStorage.getItem(fsPdaFastOff(id))===null;}catch{return false;}
+}
 function fsPdaDeviceRaw(id){
  try{
   const raw=localStorage.getItem(fsPdaDeviceSlot),value=JSON.parse(raw);
-  if(value&&validId(value.id)&&(id===undefined||value.id===id)&&/^[a-f0-9]{64}$/.test(value.tag)&&consentFor(value.id))return raw;
+  if(value&&fsPdaFastAllowed(value.id)&&(id===undefined||value.id===id)&&/^[a-f0-9]{64}$/.test(value.tag)&&consentFor(value.id))return raw;
  }catch{}
  return null;
 }
@@ -28423,16 +28431,27 @@ function fsPaintPdaDevice(){
  fsPdaFastSetting.checked=!!id&&!!fsPdaDeviceRaw(id);
  fsPdaFastSetting.disabled=!id||connecting||recognizing;
 }
+async function fsRememberPdaDevice(id,manual=false){
+ try{
+  if(id!==fsPdaDeviceOwner()||(!manual&&!fsPdaFastAllowed(id)))return;
+  const epoch=connectionEpoch,tag=await fsPdaCheckTag(id,null);
+  if(!tag||epoch!==connectionEpoch||id!==fsPdaDeviceOwner()||(!manual&&!fsPdaFastAllowed(id)))return;
+  localStorage.setItem(fsPdaDeviceSlot,JSON.stringify({id,tag}));
+  if(manual)localStorage.removeItem(fsPdaFastOff(id));
+  fsPaintPdaDevice();
+ }catch{}
+}
 async function fsSetPdaDevice(enabled){
- const id=fsPdaDeviceOwner(),epoch=connectionEpoch;
+ const id=fsPdaDeviceOwner();
  if(!id||connecting||recognizing){fsPaintPdaDevice();return;}
  fsPdaFastSetting.disabled=true;
  try{
-  if(enabled){
-   const tag=await fsPdaCheckTag(id,null);
-   if(!tag||epoch!==connectionEpoch||id!==fsPdaDeviceOwner())return;
-   localStorage.setItem(fsPdaDeviceSlot,JSON.stringify({id,tag}));
-  }else fsForgetPdaDevice(id);
+  if(enabled)await fsRememberPdaDevice(id,true);
+  else{
+   fsForgetPdaDevice(id);
+   fsForgetPdaCheck(id);
+   localStorage.setItem(fsPdaFastOff(id),'1');
+  }
  }catch{}
  finally{
   fsPaintPdaDevice();
@@ -28452,7 +28471,7 @@ function fsExpirePdaCheck(raw,at){
 }
 function fsPdaCheckFresh(id,at){
  const now=Date.now();
- return validId(id)&&Number.isSafeInteger(at)&&at<=now&&now-at<300000&&consentFor(id);
+ return validId(id)&&Number.isSafeInteger(at)&&at<=now&&now-at<300000&&consentFor(id)&&fsPdaFastAllowed(id);
 }
 async function fsPdaCheckTag(id,at){
  const encode=value=>new TextEncoder().encode(value);
