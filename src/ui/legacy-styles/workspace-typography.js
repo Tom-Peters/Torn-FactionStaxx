@@ -188,3 +188,18 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host .fs-aa-pages{grid-template-columns:1fr auto 1fr;font-size:11px}
 #factionstaxx-status-host .fs-command-actions .fs-aa-enemy-list .fs-aa-enemy{text-align:left;overflow-wrap:anywhere;padding:7px}
 `;
+
+fsUiTypography.textContent+=`
+#factionstaxx-status-host .fs-command-actions .fs-aa-group:has(.fs-aa-targets:not([hidden])){grid-template-columns:minmax(94px,1.75fr) minmax(48px,.85fr) minmax(50px,1fr) minmax(53px,.9fr);gap:3px}
+#factionstaxx-status-host .fs-command-actions .fs-aa-group:has(.fs-aa-targets:not([hidden])) button{padding-inline:2px;gap:2px}
+#factionstaxx-status-host .fs-command-actions .fs-aa-group:has(.fs-aa-targets:not([hidden])) :is(.fs-aa-save .fs-aa-icon,.fs-aa-icon-wrap){display:none}
+#factionstaxx-status-host .fs-command-actions .fs-aa-group:has(.fs-aa-targets:not([hidden])) .fs-aa-save-label{white-space:normal;line-height:1.05;text-align:center}
+#factionstaxx-status-host .fs-command-actions .fs-aa-group:has(.fs-aa-targets:not([hidden])) .fs-aa-next{justify-content:center}
+#factionstaxx-status-host .fs-command-actions .fs-aa-group .fs-aa-targets{flex-direction:column;gap:0;padding-block:1px;background:#182e31;border-color:#427576;color:#c9eeea;line-height:1.05}
+#factionstaxx-status-host .fs-command-actions .fs-aa-targets[aria-expanded=true]{background:#214843;border-color:#6ed9bc}
+#factionstaxx-status-host .fs-command-actions .fs-aa-total{font-size:13px;font-variant-numeric:tabular-nums;color:#8cebd0}
+#factionstaxx-status-host .fs-command-actions .fs-aa-menu.fs-aa-list-only>:not(.fs-aa-enemy-list){display:none!important}
+#factionstaxx-status-host .fs-command-actions .fs-aa-target-caption{font-size:10px}
+#factionstaxx-status-host .fs-command-actions .fs-aa-group:has(.fs-aa-targets:not([hidden])):has(.fs-aa-retal:not([hidden])){grid-template-columns:minmax(0,1.6fr) minmax(48px,1fr) minmax(48px,1fr) minmax(53px,1fr)}
+#factionstaxx-status-host .fs-command-actions .fs-aa-group:has(.fs-aa-targets:not([hidden])) .fs-aa-retal:not([hidden]){grid-column:1/-1;grid-row:2}
+`;

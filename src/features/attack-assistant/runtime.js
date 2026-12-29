@@ -763,6 +763,12 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  function icon(parent,key){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');svg.setAttribute('class','fs-aa-icon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',paths[key]||paths.swords);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);parent.replaceChildren(svg);}
  function button(parent,cls,label){const n=node('button',cls,parent);n.type='button';n.setAttribute('aria-label',label);return n;}
  const next=button(group,'fs-aa-next','Next opponent'),nextIcon=node('span','fs-aa-icon-wrap',next),nextText=node('span','fs-aa-text',next),name=node('span','fs-aa-name',nextText),label=node('span','fs-aa-label',nextText),meta=node('span','fs-aa-meta',nextText),order=node('span','fs-aa-order',next);
+ const targets=commandStrip&&savedOpponents?button(group,'fs-aa-targets','Targets'):null;
+ const count=targets?node('strong','fs-aa-total',targets):null;
+ if(targets){
+  targets.hidden=true;targets.setAttribute('aria-expanded','false');
+  node('span','fs-aa-target-caption',targets).textContent='Targets';
+ }
  const save=button(group,'fs-aa-save','Chain Save: outside ranked war hit');icon(save,'link');const saveText=node('span','fs-aa-save-label',save);saveText.textContent=commandStrip===true?'Save Chain':'Save';
  const retaliation=commandStrip===true?button(group,'fs-aa-retal','Retaliation'):null;if(retaliation){icon(retaliation,'hospital');const label=node('span','fs-aa-retal-label',retaliation);label.textContent='Retal';retaliation.hidden=true;retaliation.disabled=true;}
  const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');const dropMode=commandStrip===true?node('span','fs-aa-current-mode',drop):null;
@@ -774,20 +780,47 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const saved=savedOpponents?button(menu,'fs-aa-menu-action fs-aa-enemies','Saved enemies'):null;
  const panel=saved?node('div','fs-aa-menu-heading fs-aa-enemy-list',menu):null;
  let showing=null,painted;
+ function showTotal(mode,value){
+  if(!targets)return;
+  const known=Number.isSafeInteger(value)&&value>=0;
+  const text=known?String(value):'\u2014',name=mode==='chain'?'Chain':'Mug';
+  if(count.textContent!==text)count.textContent=text;
+  const label=name+' targets \u00b7 '+(known?value+' eligible in the last 24 hours':'count unavailable');
+  if(targets.title!==label){targets.title=label;targets.setAttribute('aria-label',label);}
+ }
+ function updateTotal(actor,mode){
+  if(!targets)return;
+  targets.hidden=saved.hidden;
+  targets.disabled=!!current?.savingMode;
+  if(targets.hidden){count.textContent='';targets.title='';targets.setAttribute('aria-label','Targets');return;}
+  const live=()=>!destroyed&&!root.hidden&&!targets.hidden&&current?.actorId===actor&&current?.view?.mode===mode;
+  showTotal(mode,savedOpponents.total(actor,mode));
+  if(showing||targets.disabled)return;
+  const task=savedOpponents.warm(actor,mode,live);
+  if(task)task.then(()=>{
+   if(!live())return;
+   showTotal(mode,savedOpponents.total(actor,mode));
+   if(showing)updateList();
+  }).catch(()=>{if(live())showTotal(mode,null);});
+ }
  function hideList(){
   if(!panel)return;
-  showing=null;painted=undefined;panel.hidden=true;panel.replaceChildren();
+  menu.className='fs-aa-menu';showing=null;painted=undefined;panel.hidden=true;panel.replaceChildren();
+  targets?.setAttribute('aria-expanded','false');
   saved.textContent='Saved enemies';saved.setAttribute('aria-expanded','false');
  }
  function updateList(requested){
   if(!saved)return;
   const actor=current?.actorId,mode=current?.view?.mode;
   saved.hidden=!savedOpponents.available(actor,mode);
+  updateTotal(actor,mode);
   if(saved.hidden||!opened||showing?.mode!==mode||showing?.actor!==actor){if(showing)hideList();return;}
   const ticket=showing;
   const live=()=>!destroyed&&opened&&!root.hidden&&!menu.hidden&&!panel.hidden&&showing===ticket;
   savedOpponents.poll(actor,mode,live,(rows,ranked,pool)=>{
-   if(!live()||painted===rows)return;
+   if(!live())return;
+   showTotal(mode,pool?.total);
+   if(painted===rows)return;
    painted=rows;panel.replaceChildren();panel.scrollTop=0;
    if(pool){
     const dash=node('div','fs-aa-pool',panel);
@@ -857,11 +890,21 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    }
   },requested);
  }
- saved?.addEventListener('click',event=>{
+ function openList(event){
   if(!trusted(event)||destroyed||!opened||root.hidden||saved.hidden||!savedOpponents.available(current.actorId,current.view.mode))return;
   if(showing){hideList();return;}
-  showing={actor:current.actorId,mode:current.view.mode};
+  const direct=event.currentTarget===targets;
+  if(direct)menu.className='fs-aa-menu fs-aa-list-only';
+  showing={actor:current.actorId,mode:current.view.mode,direct};
+  targets?.setAttribute('aria-expanded','true');
   panel.hidden=false;panel.textContent='Loading saved enemies\u2026';saved.textContent='Hide enemies';saved.setAttribute('aria-expanded','true');updateList();
+ }
+ saved?.addEventListener('click',openList);
+ targets?.addEventListener('click',event=>{
+  if(!trusted(event)||destroyed||root.hidden||targets.hidden||targets.disabled||!current)return;
+  if(showing){close(false);return;}
+  opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','false');
+  openList(event);
  });
  hideList();
  const modeLabel=node('div','fs-aa-menu-heading',menu);modeLabel.textContent='Attack mode';
@@ -873,7 +916,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const trusted=e=>trustedActions!==true||e?.isTrusted===true;
  const positive=v=>Number.isSafeInteger(v)&&v>0;
  function close(restore=false){hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
- function toggle(){if(destroyed||root.hidden)return;if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[saved,menuNext,menuSave,menuSkip,menuSkipSave,...modeButtons.values(),settings].find(b=>b&&!b.hidden&&!b.disabled);first?.focus();}
+ function toggle(){if(destroyed||root.hidden)return;if(showing?.direct)close(false);if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[saved,menuNext,menuSave,menuSkip,menuSkipSave,...modeButtons.values(),settings].find(b=>b&&!b.hidden&&!b.disabled);first?.focus();}
  function emit(kind,source,button,event){
   if(!trusted(event))return;
   if(destroyed||root.hidden||!current||button?.hidden||button?.disabled||menu.contains(button)&&!opened)return;
@@ -3074,6 +3117,7 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs){
 function createSavedOpponents({readContext,request,rankPersonal}){
  // Hints never enter the evidence cache. Only a manual Find can resolve an
  // opaque selected ID through the normal Core and private Fair Fight checks.
+ let headerRead=null,headerDue=0,awaitingView=false;
  let owner=null,rows=null,pool=null,page=0,expires=0,due=0,pending=null,lastOffer=0,ranking=null,active=null,cooldown=0;
  function clearRanking(){ranking=null;active=null;}
  function context(){
@@ -3081,12 +3125,27 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   try{s=readContext();}catch{}
   if(!s?.enabled||s.foreground!==true||!modeList.includes(s.mode)||!fresh(s.authorizationAt,s.now,60000))s=null;
   if(!same(s,owner)||s.phase!==owner.phase||s.schedule!==owner.schedule){
-   owner=s;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
+   owner=s;awaitingView=false;headerRead=null;headerDue=0;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
   }
   return s;
  }
  function available(actor,mode){
   const s=context();return !!s&&s.actorId===actor&&s.mode===mode;
+ }
+ // Use the existing visible header pulse and the same member-scoped list
+ // as Find. A closed dashboard must never request profile maintenance.
+ function total(actor,mode){
+  const s=context();
+  return s&&s.actorId===actor&&s.mode===mode&&s.now<expires?pool?.total??null:null;
+ }
+ function warm(actor,mode,visible){
+  const s=context();
+  if(!s||!visible()||s.actorId!==actor||s.mode!==mode||active||pending||headerRead||
+     s.now<headerDue||s.now<expires&&rows||!rows&&s.now<due)return;
+  headerDue=s.now+60000;
+  const task=poll(actor,mode,visible,()=>{},undefined,true);
+  headerRead=task;
+  return task.finally(()=>{if(headerRead===task)headerRead=null;});
  }
  async function poll(actor,mode,visible,paint,requested,manual=false){
   if(!visible()||!available(actor,mode)||pending)return;
@@ -3102,6 +3161,10 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   const maintenance=!manual&&page===0&&!!rows;
   if(s.now>=expires&&rows){rows=null;pool=null;ranking=null;due=0;}
   if(ranking&&!ranking.live())ranking=null;
+  if(!manual&&awaitingView&&rows){
+   awaitingView=false;
+   if(!ranking)due=Math.max(lastOffer+60000,s.now+5000);
+  }
   if(s.now<due){paint(ranking?.rows??rows,ranking,pool);return;}
   const op={};pending=op;due=s.now+60000;
   const live=()=>visible()&&available(actor,mode)&&pending===op;
@@ -3126,8 +3189,9 @@ function createSavedOpponents({readContext,request,rankPersonal}){
     pool={total:stats.total,recent:stats.recent,page,latest:stats.total?Math.floor((raw.at-stats.latest)/60000):null};
    }else{pool=null;page=0;}
    expires=Math.min(raw.at+60000,...raw.candidates.map(r=>r.observedAt+86400000));
-   if(!page&&action==='list'&&raw.candidates.length&&raw.at-raw.candidates[0].observedAt>900000)
-    due=Math.max(lastOffer+60000,s.now+5000);
+   const old=!page&&action==='list'&&raw.candidates.length>0&&raw.at-raw.candidates[0].observedAt>900000;
+   awaitingView=manual&&old;
+   if(!manual&&old)due=Math.max(lastOffer+60000,s.now+5000);
    ranking=null;
    rows=raw.candidates.map(r=>({id:r.id,level:r.level,days:Math.floor((raw.at-r.lastActionAt)/86400000),minutes:Math.floor((raw.at-r.observedAt)/60000)}));
   }catch{if(live()){rows=null;ranking=null;pool=null;}}
@@ -3159,10 +3223,12 @@ function createSavedOpponents({readContext,request,rankPersonal}){
  }
  // An explicit Find can select one suggestion, never open it or claim it.
  async function best(actor,mode,live,notify,skips=[]){
-  if(!live()||!available(actor,mode)||active||pending)return null;
+  if(!live()||!available(actor,mode)||active)return null;
   const token=owner;
   const current=()=>live()&&available(actor,mode)&&owner===token;
-  await poll(actor,mode,current,()=>{},undefined,true);
+  if(headerRead)await headerRead;
+  if(!current()||pending||active)return null;
+  if(!rows||context().now>=expires)await poll(actor,mode,current,()=>{},undefined,true);
   if(!current()||!rows||pending||active)return null;
   if(!rows.length)return 0;
   if(!ranking?.live()&&!await rank(actor,mode,current,notify,true))return null;
@@ -3172,7 +3238,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
    !skips.some(x=>x.actorId===actor&&x.mode===mode&&x.targetId===r.id&&x.until>s.now));
   return best&&contains(actor,mode,best.id)?best.id:0;
  }
- return Object.freeze({available,poll,contains,rank,best});
+ return Object.freeze({available,poll,contains,rank,best,total,warm});
 }
 // Explicit Find uses search or a saved ID. Only fresh evidence from
 // CoreStaxx may enter the personal Fair Fight and claim pipeline.

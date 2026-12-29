@@ -206,6 +206,7 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs){
 function createSavedOpponents({readContext,request,rankPersonal}){
  // Hints never enter the evidence cache. Only a manual Find can resolve an
  // opaque selected ID through the normal Core and private Fair Fight checks.
+ let headerRead=null,headerDue=0,awaitingView=false;
  let owner=null,rows=null,pool=null,page=0,expires=0,due=0,pending=null,lastOffer=0,ranking=null,active=null,cooldown=0;
  function clearRanking(){ranking=null;active=null;}
  function context(){
@@ -213,12 +214,27 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   try{s=readContext();}catch{}
   if(!s?.enabled||s.foreground!==true||!modeList.includes(s.mode)||!fresh(s.authorizationAt,s.now,60000))s=null;
   if(!same(s,owner)||s.phase!==owner.phase||s.schedule!==owner.schedule){
-   owner=s;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
+   owner=s;awaitingView=false;headerRead=null;headerDue=0;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
   }
   return s;
  }
  function available(actor,mode){
   const s=context();return !!s&&s.actorId===actor&&s.mode===mode;
+ }
+ // Use the existing visible header pulse and the same member-scoped list
+ // as Find. A closed dashboard must never request profile maintenance.
+ function total(actor,mode){
+  const s=context();
+  return s&&s.actorId===actor&&s.mode===mode&&s.now<expires?pool?.total??null:null;
+ }
+ function warm(actor,mode,visible){
+  const s=context();
+  if(!s||!visible()||s.actorId!==actor||s.mode!==mode||active||pending||headerRead||
+     s.now<headerDue||s.now<expires&&rows||!rows&&s.now<due)return;
+  headerDue=s.now+60000;
+  const task=poll(actor,mode,visible,()=>{},undefined,true);
+  headerRead=task;
+  return task.finally(()=>{if(headerRead===task)headerRead=null;});
  }
  async function poll(actor,mode,visible,paint,requested,manual=false){
   if(!visible()||!available(actor,mode)||pending)return;
@@ -234,6 +250,10 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   const maintenance=!manual&&page===0&&!!rows;
   if(s.now>=expires&&rows){rows=null;pool=null;ranking=null;due=0;}
   if(ranking&&!ranking.live())ranking=null;
+  if(!manual&&awaitingView&&rows){
+   awaitingView=false;
+   if(!ranking)due=Math.max(lastOffer+60000,s.now+5000);
+  }
   if(s.now<due){paint(ranking?.rows??rows,ranking,pool);return;}
   const op={};pending=op;due=s.now+60000;
   const live=()=>visible()&&available(actor,mode)&&pending===op;
@@ -258,8 +278,9 @@ function createSavedOpponents({readContext,request,rankPersonal}){
     pool={total:stats.total,recent:stats.recent,page,latest:stats.total?Math.floor((raw.at-stats.latest)/60000):null};
    }else{pool=null;page=0;}
    expires=Math.min(raw.at+60000,...raw.candidates.map(r=>r.observedAt+86400000));
-   if(!page&&action==='list'&&raw.candidates.length&&raw.at-raw.candidates[0].observedAt>900000)
-    due=Math.max(lastOffer+60000,s.now+5000);
+   const old=!page&&action==='list'&&raw.candidates.length>0&&raw.at-raw.candidates[0].observedAt>900000;
+   awaitingView=manual&&old;
+   if(!manual&&old)due=Math.max(lastOffer+60000,s.now+5000);
    ranking=null;
    rows=raw.candidates.map(r=>({id:r.id,level:r.level,days:Math.floor((raw.at-r.lastActionAt)/86400000),minutes:Math.floor((raw.at-r.observedAt)/60000)}));
   }catch{if(live()){rows=null;ranking=null;pool=null;}}
@@ -291,10 +312,12 @@ function createSavedOpponents({readContext,request,rankPersonal}){
  }
  // An explicit Find can select one suggestion, never open it or claim it.
  async function best(actor,mode,live,notify,skips=[]){
-  if(!live()||!available(actor,mode)||active||pending)return null;
+  if(!live()||!available(actor,mode)||active)return null;
   const token=owner;
   const current=()=>live()&&available(actor,mode)&&owner===token;
-  await poll(actor,mode,current,()=>{},undefined,true);
+  if(headerRead)await headerRead;
+  if(!current()||pending||active)return null;
+  if(!rows||context().now>=expires)await poll(actor,mode,current,()=>{},undefined,true);
   if(!current()||!rows||pending||active)return null;
   if(!rows.length)return 0;
   if(!ranking?.live()&&!await rank(actor,mode,current,notify,true))return null;
@@ -304,7 +327,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
    !skips.some(x=>x.actorId===actor&&x.mode===mode&&x.targetId===r.id&&x.until>s.now));
   return best&&contains(actor,mode,best.id)?best.id:0;
  }
- return Object.freeze({available,poll,contains,rank,best});
+ return Object.freeze({available,poll,contains,rank,best,total,warm});
 }
 // Explicit Find uses search or a saved ID. Only fresh evidence from
 // CoreStaxx may enter the personal Fair Fight and claim pipeline.

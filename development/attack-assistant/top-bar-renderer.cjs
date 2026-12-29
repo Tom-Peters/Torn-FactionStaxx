@@ -10,6 +10,12 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  function icon(parent,key){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');svg.setAttribute('class','fs-aa-icon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',paths[key]||paths.swords);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.8');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);parent.replaceChildren(svg);}
  function button(parent,cls,label){const n=node('button',cls,parent);n.type='button';n.setAttribute('aria-label',label);return n;}
  const next=button(group,'fs-aa-next','Next opponent'),nextIcon=node('span','fs-aa-icon-wrap',next),nextText=node('span','fs-aa-text',next),name=node('span','fs-aa-name',nextText),label=node('span','fs-aa-label',nextText),meta=node('span','fs-aa-meta',nextText),order=node('span','fs-aa-order',next);
+ const targets=commandStrip&&savedOpponents?button(group,'fs-aa-targets','Targets'):null;
+ const count=targets?node('strong','fs-aa-total',targets):null;
+ if(targets){
+  targets.hidden=true;targets.setAttribute('aria-expanded','false');
+  node('span','fs-aa-target-caption',targets).textContent='Targets';
+ }
  const save=button(group,'fs-aa-save','Chain Save: outside ranked war hit');icon(save,'link');const saveText=node('span','fs-aa-save-label',save);saveText.textContent=commandStrip===true?'Save Chain':'Save';
  const retaliation=commandStrip===true?button(group,'fs-aa-retal','Retaliation'):null;if(retaliation){icon(retaliation,'hospital');const label=node('span','fs-aa-retal-label',retaliation);label.textContent='Retal';retaliation.hidden=true;retaliation.disabled=true;}
  const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');const dropMode=commandStrip===true?node('span','fs-aa-current-mode',drop):null;
@@ -21,20 +27,47 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const saved=savedOpponents?button(menu,'fs-aa-menu-action fs-aa-enemies','Saved enemies'):null;
  const panel=saved?node('div','fs-aa-menu-heading fs-aa-enemy-list',menu):null;
  let showing=null,painted;
+ function showTotal(mode,value){
+  if(!targets)return;
+  const known=Number.isSafeInteger(value)&&value>=0;
+  const text=known?String(value):'—',name=mode==='chain'?'Chain':'Mug';
+  if(count.textContent!==text)count.textContent=text;
+  const label=name+' targets · '+(known?value+' eligible in the last 24 hours':'count unavailable');
+  if(targets.title!==label){targets.title=label;targets.setAttribute('aria-label',label);}
+ }
+ function updateTotal(actor,mode){
+  if(!targets)return;
+  targets.hidden=saved.hidden;
+  targets.disabled=!!current?.savingMode;
+  if(targets.hidden){count.textContent='';targets.title='';targets.setAttribute('aria-label','Targets');return;}
+  const live=()=>!destroyed&&!root.hidden&&!targets.hidden&&current?.actorId===actor&&current?.view?.mode===mode;
+  showTotal(mode,savedOpponents.total(actor,mode));
+  if(showing||targets.disabled)return;
+  const task=savedOpponents.warm(actor,mode,live);
+  if(task)task.then(()=>{
+   if(!live())return;
+   showTotal(mode,savedOpponents.total(actor,mode));
+   if(showing)updateList();
+  }).catch(()=>{if(live())showTotal(mode,null);});
+ }
  function hideList(){
   if(!panel)return;
-  showing=null;painted=undefined;panel.hidden=true;panel.replaceChildren();
+  menu.className='fs-aa-menu';showing=null;painted=undefined;panel.hidden=true;panel.replaceChildren();
+  targets?.setAttribute('aria-expanded','false');
   saved.textContent='Saved enemies';saved.setAttribute('aria-expanded','false');
  }
  function updateList(requested){
   if(!saved)return;
   const actor=current?.actorId,mode=current?.view?.mode;
   saved.hidden=!savedOpponents.available(actor,mode);
+  updateTotal(actor,mode);
   if(saved.hidden||!opened||showing?.mode!==mode||showing?.actor!==actor){if(showing)hideList();return;}
   const ticket=showing;
   const live=()=>!destroyed&&opened&&!root.hidden&&!menu.hidden&&!panel.hidden&&showing===ticket;
   savedOpponents.poll(actor,mode,live,(rows,ranked,pool)=>{
-   if(!live()||painted===rows)return;
+   if(!live())return;
+   showTotal(mode,pool?.total);
+   if(painted===rows)return;
    painted=rows;panel.replaceChildren();panel.scrollTop=0;
    if(pool){
     const dash=node('div','fs-aa-pool',panel);
@@ -104,11 +137,21 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    }
   },requested);
  }
- saved?.addEventListener('click',event=>{
+ function openList(event){
   if(!trusted(event)||destroyed||!opened||root.hidden||saved.hidden||!savedOpponents.available(current.actorId,current.view.mode))return;
   if(showing){hideList();return;}
-  showing={actor:current.actorId,mode:current.view.mode};
+  const direct=event.currentTarget===targets;
+  if(direct)menu.className='fs-aa-menu fs-aa-list-only';
+  showing={actor:current.actorId,mode:current.view.mode,direct};
+  targets?.setAttribute('aria-expanded','true');
   panel.hidden=false;panel.textContent='Loading saved enemies…';saved.textContent='Hide enemies';saved.setAttribute('aria-expanded','true');updateList();
+ }
+ saved?.addEventListener('click',openList);
+ targets?.addEventListener('click',event=>{
+  if(!trusted(event)||destroyed||root.hidden||targets.hidden||targets.disabled||!current)return;
+  if(showing){close(false);return;}
+  opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','false');
+  openList(event);
  });
  hideList();
  const modeLabel=node('div','fs-aa-menu-heading',menu);modeLabel.textContent='Attack mode';
@@ -120,7 +163,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const trusted=e=>trustedActions!==true||e?.isTrusted===true;
  const positive=v=>Number.isSafeInteger(v)&&v>0;
  function close(restore=false){hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
- function toggle(){if(destroyed||root.hidden)return;if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[saved,menuNext,menuSave,menuSkip,menuSkipSave,...modeButtons.values(),settings].find(b=>b&&!b.hidden&&!b.disabled);first?.focus();}
+ function toggle(){if(destroyed||root.hidden)return;if(showing?.direct)close(false);if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[saved,menuNext,menuSave,menuSkip,menuSkipSave,...modeButtons.values(),settings].find(b=>b&&!b.hidden&&!b.disabled);first?.focus();}
  function emit(kind,source,button,event){
   if(!trusted(event))return;
   if(destroyed||root.hidden||!current||button?.hidden||button?.disabled||menu.contains(button)&&!opened)return;

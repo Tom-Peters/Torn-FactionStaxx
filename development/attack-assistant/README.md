@@ -301,3 +301,13 @@ Choose **Chain** or **Mug** beside **Save Chain**, then **Saved enemies**. The l
 The separate opening confirmation names the selected player ID. A long confirmation can pause the sidebar pulse. Read visible energy again and recheck expired location and opponent evidence for that same ID only. A claim requires fresh checks and must still belong to this member. If a profile expires while a valid reservation is in flight, at most one same-target verification can recover it. No duplicate claim, substitution, automatic attack or extension of the original timestamps. The one-use navigation proof starts after reservation and native verification. A failed open reports a short reason.
 
 Offline Jobs fixtures intercept the exact destination and make no game requests. They cover delays before and during reservation, the visible list in both modes, cancellation, low energy and conflict. Physical PDA acceptance remains open. Rollback to v0.8.64 at 5223bed2.
+
+### v0.8.66 · Targets on the command bar
+
+Choose **Chain** or **Mug** and tap **Targets** beside **Attack Next**. Tap it again to close. The mode menu still has **Saved enemies**. Both routes use the same list, even with a preview selected.
+
+The number is the full saved pool checked in the last 24 hours for this member and mode, before personal Fair Fight ranking and live availability checks. **0** means an empty pool. **—** means a total is pending or unavailable. **Last 15 min** shows recent checks including repeats. **Rank for me** checks your personal FF on the displayed page.
+
+The visible, authorised bar requests the existing Core list at most once a minute per stable context. Find shares that read. The count never requests provider checks, claims a target or opens a game page. The first view of an older cached list starts the ordinary five-second maintenance delay. Closing the list prevents further maintenance offers.
+
+Offline mobile fixtures exercise both list routes, mode changes, the preview and the confirmed destination. Physical Torn PDA acceptance remains open. Rollback to v0.8.65 at 11cd8f75.
