@@ -177,22 +177,41 @@ function fsAttackRecordTornBars(c,body,requestedAt,key){try{if(!c||key!==PDA_KEY
 // Send only fixed error categories to the UI. No provider messages or identifiers.
 function fsAttackReadFailure(e){
  const budget=e?.cooldownActive===false,limited=e?.cooldownActive===true||e?.status===429||[5,14].includes(e?.apiCode);
- return {status:budget||limited?429:503,reason:budget?'API budget':limited?'Torn limit':Number.isSafeInteger(e?.apiCode)?'Torn '+e.apiCode:null,retryAfterMs:Math.max(1000,Number(e?.retryDelayMs)||60000)};
+ return {status:budget||limited?429:503,dispatched:e?.dispatched!==false,reason:budget?'API budget':limited?'Torn limit':Number.isSafeInteger(e?.apiCode)?'Torn '+e.apiCode:null,retryAfterMs:Math.max(1000,Number(e?.retryDelayMs)||60000)};
 }
 // Owner-only availability read through the shared governor, no API key export.
-async function fsAttackOfferOwnLocation(path,live,manual=false){
+async function fsAttackOfferOwnLocation(path,live,manual=false,verifyOwner=false){
+ if(typeof path!=='string'||!/^\/v2\/user\/basic\?timestamp=[1-9]\d{9,10}$/.test(path)||typeof live!=='function'||live()!==true||!PDA_KEY||!identityKeyProof)return {status:403};
+ const key=PDA_KEY,actor=identity?.id,auth=session?.token,proof=identityKeyProof,epoch=connectionEpoch;
+ const current=()=>live()===true&&PDA_KEY===key&&identityKeyProof===proof&&connectionEpoch===epoch&&identity?.id===actor&&verified?.id===actor&&session?.token===auth&&fsAttackTransportOwner()?.approvedPlayer()===actor;
+ if(!current())return {status:403};
+ if(fsFFOwner!==actor)fsSyncCombat(false);
+ if(fsCombatPref('ff')&&fsCombatPref('ff-consent'))fsFFDeviceLoad();
+ // A Find tap already requires an original owner basic read. Use its
+ // status only for the same player. Background samples keep the PDA key.
+ const state=manual&&verifyOwner?fsAttackReadFFState():null;
+ const separate=!!state&&state.key!==key;
+ const guard=()=>{
+  if(!current())return false;
+  if(!manual||!verifyOwner)return true;
+  const f=fsAttackReadFFState();
+  return !!state&&!!f&&state.key===f.key&&state.cacheScope===f.cacheScope&&state.combatEpoch===f.combatEpoch;
+ };
+ const denied={status:403,reason:'FFS unverified'};
  try{
-  if(typeof path!=='string'||!/^\/v2\/user\/basic\?timestamp=[1-9]\d{9,10}$/.test(path)||typeof live!=='function'||live()!==true||!PDA_KEY||!identityKeyProof)return {status:403};
-  const key=PDA_KEY,actor=identity?.id,auth=session?.token,proof=identityKeyProof,epoch=connectionEpoch;
-  const guard=()=>live()===true&&PDA_KEY===key&&identityKeyProof===proof&&connectionEpoch===epoch&&identity?.id===actor&&verified?.id===actor&&session?.token===auth&&fsAttackTransportOwner()?.approvedPlayer()===actor;
-  if(!guard())return {status:403};
-  // Initialise the owner before capturing the dispatch. The first combat timer must not retire a fresh proof.
-  if(fsFFOwner!==actor)fsSyncCombat(false);
-  if(fsCombatPref('ff')&&fsCombatPref('ff-consent'))fsFFDeviceLoad();
-  let at=null;const body=await fsReadTornUrl('https://api.torn.com'+path,key,true,v=>{at=v;},guard,manual?'manual-outside':'');
-  if(!guard()||!Number.isSafeInteger(at)||at<=0)return {status:403};
+  if(!guard())return denied;
+  let at=null;
+  const body=await fsReadTornUrl('https://api.torn.com'+path,separate?state.key:key,true,v=>{at=v;},guard,separate?'ff-owner':manual?'manual-outside':'');
+  if(!guard()||!Number.isSafeInteger(at)||at<=0)return separate?denied:{status:403};
+  const player=(body?.profile??body?.basic)?.id;
+  if(separate&&player!==actor)return Number.isSafeInteger(player)?{status:403,reason:'Wrong FFS key'}:denied;
   return {status:200,original:true,at,body};
- }catch(e){return fsAttackReadFailure(e);}
+ }catch(e){
+  if(separate&&!guard())return denied;
+  const failure=fsAttackReadFailure(e);
+  if(separate&&failure.status!==429&&Number.isSafeInteger(e?.apiCode))failure.reason='FFS key error';
+  return failure;
+ }
 }
 // Pilot-only outside search transport. Profiles are supplied by CoreStaxx.
 async function fsAttackOfferOutsideRead(path,live){

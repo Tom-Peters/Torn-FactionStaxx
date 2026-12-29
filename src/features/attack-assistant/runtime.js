@@ -1185,6 +1185,11 @@ return {projectRuntimeInput};
 'use strict';
 // Candidate producer adapters for existing FS reads. No requests or DOM reads.
 // A producer must capture scope before the original observation/transport.
+function ownProfile(body){
+ // The identity reader supports both wrappers. Never combine records.
+ if(!body||body.error||body.profile!=null&&body.basic!=null)return null;
+ return body.profile??body.basic;
+}
 function createNativeProducerAdapters({current}={}){
  if(typeof current!=='function')throw TypeError('Native producer scope required');
  const id=v=>Number.isSafeInteger(v)&&v>0;
@@ -1214,7 +1219,7 @@ function createNativeProducerAdapters({current}={}){
   const m=admit(scope,at,LIVE_PROVIDER_MS);
   if(!m||scope.warId!==null)return null;
   const unknown={...m,verified:false,source:'torn-own-basic',state:'unknown'};
-  const p=body?.profile,status=p?.status;
+  const p=ownProfile(body),status=p?.status;
   if(original!==true||body?.error||p?.id!==scope.actorId||!status||typeof status.state!=='string')return unknown;
   const states={Okay:'ready',Hospital:'hospital',Traveling:'travelling',Abroad:'abroad',Jail:'jail',Federal:'unavailable',Fallen:'unavailable'};
   const state=Object.hasOwn(states,status.state)?states[status.state]:'unknown';
@@ -1339,18 +1344,22 @@ function createOwnLocationSampler({current,capture,record,offer}={}){
  let closed=false,busy=null,last=-Infinity,cooldown=0;
  const same=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','warId','revision','mode','phase','schedule'].every(k=>a[k]===b[k]);
  const read=()=>{try{const s=closed?null:current();return s?.foreground===true&&s.enabled===true&&s.warId===null&&(s.phase==='peace'||['preparing','stacking'].includes(s.phase)&&Number.isSafeInteger(s.schedule)&&s.schedule>0)&&Number.isSafeInteger(s.now)&&s.now>0&&Number.isSafeInteger(s.actorId)&&s.actorId>0?s:null;}catch{return null;}};
- async function tick(manualMode=null,notice=()=>{}){
+ async function tick(manualMode=null,notice=()=>{},verifyOwner=false){
   const s=read();if(!s||s.phase!=='peace'&&s.mode!==manualMode||busy)return false;
   if(s.now<cooldown||s.now-last<12000){notice('Wait',Math.max(cooldown,last+12000));return false;}
   const ticket=capture();if(!ticket||!same(s,read()))return false;
-  const op={};busy=op;last=s.now;
+  const op={},previous=last;busy=op;last=s.now;
   const live=()=>busy===op&&same(s,read());
   try{
-   const r=await offer('/v2/user/basic?timestamp='+Math.floor(s.now/1000),live,manualMode===s.mode);
+   const r=await offer('/v2/user/basic?timestamp='+Math.floor(s.now/1000),live,manualMode===s.mode,manualMode===s.mode&&verifyOwner);
    const after=read();if(!live()||!after||after.now<s.now)return false;
    if(r?.status!==200||r.original!==true||!Number.isSafeInteger(r.at)||r.at<s.now||r.at>after.now||after.now-r.at>=15000){
-    cooldown=after.now+Math.min(600000,Math.max(r?.reason==='API budget'?1000:60000,Number(r?.retryAfterMs)||0));
-    notice(r?.reason||'Location failed',cooldown);
+    // A denied local reservation made no call. A transport fallback
+    // denied after dispatch still owes the regular spacing.
+    const budget=r?.reason==='API budget',setup=['Wrong FFS key','FFS unverified','FFS key error'].includes(r?.reason);
+    if(budget&&r.dispatched===false)last=previous;
+    cooldown=setup?0:Math.max(last+12000,after.now+Math.min(600000,Math.max(budget?1000:60000,Number(r?.retryAfterMs)||0)));
+    notice(r?.reason||'Location failed',cooldown||undefined);
     return record('ownLocation',ticket,{at:after.now,original:false})===true;
    }
    // Optional timestamp may make a result older, never newer.
@@ -1360,10 +1369,17 @@ function createOwnLocationSampler({current,capture,record,offer}={}){
     if(!provider||provider>after.now||after.now-provider>=15000)body=null;
     else at=Math.min(at,provider);
    }
-   return record('ownLocation',ticket,{at,body,original:true})===true;
+   const accepted=record('ownLocation',ticket,{at,body,original:true})===true;
+   const p=ownProfile(body),state=p?.status?.state;
+   if(!accepted||p?.id!==s.actorId)notice('Status unknown');
+   else if(state!=='Okay'||![null,0].includes(p.status.until)){
+    const label={Hospital:'In hospital',Abroad:'Abroad',Traveling:'Travelling',Jail:'In jail'};
+    notice(Object.hasOwn(label,state)?label[state]:'Status unknown');
+   }
+   return accepted;
   }catch{
    const after=read();if(!live()||!after)return false;
-   cooldown=after.now+60000;return record('ownLocation',ticket,{at:after.now,original:false})===true;
+   cooldown=after.now+60000;notice('Status failed',cooldown);return record('ownLocation',ticket,{at:after.now,original:false})===true;
   }finally{if(busy===op)busy=null;}
  }
  return Object.freeze({tick,close(){closed=true;busy=null;}});
@@ -3085,7 +3101,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
    }
   }
  }
- async function rank(actor,mode,visible,notify){
+ async function rank(actor,mode,visible,notify,quick=false){
   if(!visible()||!available(actor,mode)||active||pending||!rows?.length||!rankPersonal)return false;
   const s=owner,op={},start=context();
   if(!start||owner!==s)return false;
@@ -3093,7 +3109,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   cooldown=start.now+60000;active=op;
   const live=()=>visible()&&available(actor,mode)&&owner===s&&active===op;
   try{
-   const result=await rankPersonal(rows,start,live,notify);
+   const result=await rankPersonal(rows,start,live,notify,quick);
    if(!live()||!result||!result.live())return false;
    const latest=context();
    if(!latest||latest.now>=expires||!live())return false;
@@ -3112,7 +3128,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   await poll(actor,mode,current,()=>{},undefined,true);
   if(!current()||!rows||pending||active)return null;
   if(!rows.length)return 0;
-  if(!ranking?.live()&&!await rank(actor,mode,current,notify))return null;
+  if(!ranking?.live()&&!await rank(actor,mode,current,notify,true))return null;
   const s=context();
   if(!s||!current()||!ranking?.live()||s.now>=expires)return null;
   const best=ranking.rows.find(r=>r.tier===0&&Number.isFinite(r.value)&&!r.outside&&
@@ -3538,7 +3554,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  let providerServices=typeof offerNativeFF==='function'?{...shellServices,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:shellServices;
  if(core&&finder&&typeof shellServices?.verifyOpen==='function'&&typeof shellServices?.navigate==='function'){
   const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:shellServices.verifyOpen,navigate:shellServices.navigate});
-  async function rankPersonal(rows,start,live,notice){
+  async function rankPersonal(rows,start,live,notice,quick=false){
    if(!live()||typeof prepareRanking!=='function'||!prepareRanking(start.actorId)){
     notice('Check your FFScouter settings');return null;
    }
@@ -3558,9 +3574,25 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    if(!owner.busy&&owner.cooldownUntil<=owner.now&&typeof offerNativeFF==='function'&&ids.length<=25)
     await offerNativeFF({actorId:owner.actorId,ids,key:owner.key,cacheScope:owner.cacheScope,combatEpoch:owner.combatEpoch,live:current});
    if(!current())return null;
-   const read=kind=>typeof readPersonalLog==='function'&&current()?readPersonalLog(kind,start.actorId,current):null;
-   const attacks=await read('attacks');
-   const mugs=start.mode==='mug'?await read('mugs'):null;
+   // Logs can improve ordering but cannot grant eligibility. On Find,
+   // bound the combined wait so a slow page does not consume the location
+   // proof. A late result cannot update a ranking or request another log.
+   let attacks=null,mugs=null,reading=true,timer;
+   const liveHistory=()=>reading&&current();
+   async function history(){
+    if(typeof readPersonalLog!=='function'||!liveHistory())return;
+    const fights=await readPersonalLog('attacks',start.actorId,liveHistory);
+    if(!liveHistory())return;
+    attacks=fights;
+    if(start.mode==='mug'){
+     const log=await readPersonalLog('mugs',start.actorId,liveHistory);
+     if(liveHistory())mugs=log;
+    }
+   }
+   try{
+    if(quick)await Promise.race([history(),new Promise(resolve=>{timer=setTimeout(resolve,1500);})]);
+    else await history();
+   }catch{}finally{reading=false;if(timer!==undefined)clearTimeout(timer);}
    if(!current())return null;
    const evidence=ff.snapshot(readFFState()?.rows),s=locationContext();
    if(!s||!current())return null;
@@ -3579,7 +3611,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
     // target, start a fight, or bypass any of the normal find/claim checks.
     if(!outsideContext(mode)&&manualLookup(mode)){
      notice('Check location');
-     await ownLocation.tick(mode,notice);
+     await ownLocation.tick(mode,notice,checkKey&&!ffProvider());
     }
     const start=outsideContext(mode);
     if(signal?.aborted||!start)return false;

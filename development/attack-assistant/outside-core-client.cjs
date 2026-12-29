@@ -248,7 +248,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
    }
   }
  }
- async function rank(actor,mode,visible,notify){
+ async function rank(actor,mode,visible,notify,quick=false){
   if(!visible()||!available(actor,mode)||active||pending||!rows?.length||!rankPersonal)return false;
   const s=owner,op={},start=context();
   if(!start||owner!==s)return false;
@@ -256,7 +256,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   cooldown=start.now+60000;active=op;
   const live=()=>visible()&&available(actor,mode)&&owner===s&&active===op;
   try{
-   const result=await rankPersonal(rows,start,live,notify);
+   const result=await rankPersonal(rows,start,live,notify,quick);
    if(!live()||!result||!result.live())return false;
    const latest=context();
    if(!latest||latest.now>=expires||!live())return false;
@@ -275,7 +275,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   await poll(actor,mode,current,()=>{},undefined,true);
   if(!current()||!rows||pending||active)return null;
   if(!rows.length)return 0;
-  if(!ranking?.live()&&!await rank(actor,mode,current,notify))return null;
+  if(!ranking?.live()&&!await rank(actor,mode,current,notify,true))return null;
   const s=context();
   if(!s||!current()||!ranking?.live()||s.now>=expires)return null;
   const best=ranking.rows.find(r=>r.tier===0&&Number.isFinite(r.value)&&!r.outside&&

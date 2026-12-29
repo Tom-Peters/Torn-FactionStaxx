@@ -3,9 +3,9 @@
 // is intercepted. Find taps use synthetic responses only. Never tap an attack, save or game control.
 const assert=require('node:assert/strict');
 const url='https://www.torn.com/index.php';
-async function offline(browser,errors,web,gym=false){
- const address=gym?url.replace('index.php','gym.php'):url;
- const content=gym?'<div id="sidebarroot"><div class="bar_x energy_x"><span class="bar-value">260/150</span></div><div class="bar_x happy_x"><span class="bar-value">3516/3475</span></div></div><div id="gymroot"><div class="gym-info"><strong>Frontline Fitness</strong><div>You have <span>260</span>/150 energy</div></div><div>Strength 10,086,586</div><div>Speed 3,034,535</div></div>':'Offline';
+async function offline(browser,errors,web,gym=false,faction=false){
+ const address=faction?url.replace('index.php','factions.php?step=your'):gym?url.replace('index.php','gym.php'):url;
+ const content=faction?'<div id="sidebarroot"><div class="bar_x energy_x"><span class="bar-value">105/150</span></div></div><div id="factions">Faction</div>':gym?'<div id="sidebarroot"><div class="bar_x energy_x"><span class="bar-value">260/150</span></div><div class="bar_x happy_x"><span class="bar-value">3516/3475</span></div></div><div id="gymroot"><div class="gym-info"><strong>Frontline Fitness</strong><div>You have <span>260</span>/150 energy</div></div><div>Strength 10,086,586</div><div>Speed 3,034,535</div></div>':'Offline';
  const context=await browser.newContext({viewport:{width:390,height:850},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  const page=await context.newPage();
  page.setDefaultTimeout(8000);
@@ -78,9 +78,9 @@ async function checkIdentity(browser,installer,scenario){
   assert.match(result.text,normal?/Connect account/i:/retry in/i);
  }finally{await page.context().close();}
 }
-async function checkCombat(browser,installer,scenario,ffCase='default'){
+async function checkCombat(browser,installer,scenario,ffCase='default',factionCase=''){
  const gym=['prep-chain','prep-mug'].includes(scenario);
- const errors=[],page=await offline(browser,errors,null,gym);
+ const errors=[],page=await offline(browser,errors,null,gym,!!factionCase);
  try{
   const sync=scenario.startsWith('sync-');
   if(sync){
@@ -144,7 +144,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
       if(path!=='basic'||!u.searchParams.has('timestamp'))calls.push('unexpected FFS owner route');
       calls.push('FFS owner');
       if(ffCase==='withdraw')localStorage.removeItem('fs-combat-'+id+'-ff-consent');
-      return res({profile:{id:ffCase==='wrong'?999:id,name:'Fixture'}});
+      return res({profile:{id:ffCase==='wrong'?999:id,name:'Fixture',status:{state:'Okay',until:null}}});
      }
      if(u.pathname.endsWith('/basic')&&u.searchParams.has('timestamp'))calls.push('location');
      return res(torn(u));
@@ -369,6 +369,46 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
     await page.setViewportSize({width,height:850});
     assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    }
+   if(factionCase){
+    await page.setViewportSize({width:360,height:830});
+    const full=factionCase==='full';
+    if(factionCase==='slow')await page.evaluate(()=>{
+     localStorage.removeItem('staxx-torn-api-budget-v1');
+     const original=window.fetch;
+     window.fetch=async(url,opts)=>{
+      const path=new URL(url).pathname;
+      if(path.endsWith('/attacksfull')){
+       calls.push('slow history');
+       await new Promise(resolve=>{window.resumeHistory=resolve;});
+      }
+      if(path.endsWith('/log'))calls.push('unexpected late log');
+      return original(url,opts);
+     };
+    });
+    else await page.evaluate(full=>{
+     const now=Date.now(),entries=Array(21).fill(now);
+     if(full)entries.unshift(now-56000);
+     localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(entries));
+    },full);
+    await next.tap();
+    if(full){
+     await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent.startsWith('API budget'));
+     await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent==='Find targets');
+     assert.deepEqual(await page.evaluate(()=>calls.filter(x=>['location','FFS owner','GET get-stats','read candidates'].includes(x))),[]);
+     await next.tap();
+    }
+    await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent.includes('FF 1.40'),null,{timeout:5500});
+    assert.equal(await next.isEnabled(),true);
+    if(factionCase==='slow'){
+     assert.equal(await page.evaluate(()=>calls.filter(x=>x==='slow history').length),1);
+     await page.evaluate(()=>window.resumeHistory());
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+    }
+    const trace=await page.evaluate(()=>calls);
+    assert.deepEqual(trace.filter(x=>x.startsWith('unexpected')||['location','FFS owner','GET search','GET get-stats','read candidates'].includes(x)),['FFS owner','GET get-stats','read candidates']);
+    assert.deepEqual(errors,[]);
+    return;
+   }
    if(scenario==='prep-chain'){
     assert.equal(await bar.locator('.fs-aa-current-mode:visible').innerText(),'Chain');
     await page.waitForFunction(()=>document.querySelector('#factionstaxx-status-host .fs-command-drug .fs-top-value')?.textContent==='44m',null,{timeout:12000});
@@ -456,7 +496,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
     if(scenario==='prep-mug')assert.equal(await next.locator('.fs-aa-label').innerText(),'Need 25 E');
     assert.equal(await page.evaluate(()=>calls.filter(x=>x==='GET search').length),['saved','auto'].includes(ffCase)?0:1);
     const owners=await page.evaluate(()=>calls.filter(x=>['location','FFS owner','GET search','GET get-stats'].includes(x)));
-    assert.deepEqual(owners,['location',...(ffCase!=='default'?['FFS owner']:[]),...(['saved','auto'].includes(ffCase)?[]:['GET search']),'GET get-stats']);
+    assert.deepEqual(owners,[ffCase==='default'?'location':'FFS owner',...(['saved','auto'].includes(ffCase)?[]:['GET search']),'GET get-stats']);
     const preview='Level 50 · FF 1.40 · Last active '+age+' ago';
     assert.ok((await next.getAttribute('aria-label')).includes(preview));
     for(const width of [320,360,390]){
@@ -472,7 +512,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
     });
     await page.waitForFunction(()=>document.querySelector('.fs-aa-next')?.disabled===true);
     const seen=await page.evaluate(()=>window.calls);
-    assert.deepEqual(seen.filter(x=>x==='location'||x.startsWith('search ')||x.endsWith(' candidates')||x==='unexpected post'),['location',...(['saved','auto'].includes(ffCase)?[]:[scenario==='prep-chain'?'search ASC':'search DESC']),'read candidates',...(scenario==='prep-mug'?['refresh candidates']:[])]);
+    assert.deepEqual(seen.filter(x=>['location','FFS owner'].includes(x)||x.startsWith('search ')||x.endsWith(' candidates')||x==='unexpected post'),[ffCase==='default'?'location':'FFS owner',...(['saved','auto'].includes(ffCase)?[]:[scenario==='prep-chain'?'search ASC':'search DESC']),'read candidates',...(scenario==='prep-mug'?['refresh candidates']:[])]);
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     await toggle.tap();
     assert.equal(await planner.locator('[data-fs-part=stats]').isVisible(),true);
@@ -864,6 +904,9 @@ async function checkPda(browser,installer){
  for(const s of ['prep-old','prep-live','prep-chain','prep-mug','prep-conflict','prep-stack','recheck-ok','recheck-old','recheck-match','recheck-denied','device-on','device-off','device-withdraw','device-denied','device-malformed','device-other','sync-timeout','sync-busy','sync-lost','sync-revoked','sync-denied','sync-ok','sync-offline','chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable']){console.log('Checking PDA',s);await checkCombat(browser,installer,s);}
  for(const variant of ['separate','wrong','off','withdraw'])await checkCombat(browser,installer,'prep-mug',variant);
  await checkCombat(browser,installer,'prep-chain','separate');
+ await checkCombat(browser,installer,'prep-chain','auto','one');
+ await checkCombat(browser,installer,'prep-mug','auto','full');
+ await checkCombat(browser,installer,'prep-mug','auto','slow');
  for(const mode of ['prep-chain','prep-mug'])await checkCombat(browser,installer,mode,'saved');
  for(const mode of ['prep-chain','prep-mug']){
   await checkCombat(browser,installer,mode,'auto');

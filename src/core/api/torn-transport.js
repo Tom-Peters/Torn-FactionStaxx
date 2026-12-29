@@ -30,7 +30,11 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
  // Publish the pending promise before the asynchronous budget reservation.
  let dispatched=false;
  const task=(async()=>{
-  try{fsTornGuard();await staxxReserveTorn(priority,url);if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
+  try{fsTornGuard();await staxxReserveTorn(priority,url);if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');}catch(e){
+   if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');
+   if(e?.cooldownActive===false&&manual)throw Object.assign(Error('Local budget wait'),{cooldownActive:false,retryDelayMs:e.retryDelayMs,dispatched:false});
+   throw e;
+  }
   dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
   // A live owner availability sample is also an original basic read. The
   // existing bridge checks exact key, account, generation and observation.

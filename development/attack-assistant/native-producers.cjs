@@ -1,6 +1,11 @@
 'use strict';
 // Candidate producer adapters for existing FS reads. No requests or DOM reads.
 // A producer must capture scope before the original observation/transport.
+function ownProfile(body){
+ // The identity reader supports both wrappers. Never combine records.
+ if(!body||body.error||body.profile!=null&&body.basic!=null)return null;
+ return body.profile??body.basic;
+}
 function createNativeProducerAdapters({current}={}){
  if(typeof current!=='function')throw TypeError('Native producer scope required');
  const id=v=>Number.isSafeInteger(v)&&v>0;
@@ -30,7 +35,7 @@ function createNativeProducerAdapters({current}={}){
   const m=admit(scope,at,LIVE_PROVIDER_MS);
   if(!m||scope.warId!==null)return null;
   const unknown={...m,verified:false,source:'torn-own-basic',state:'unknown'};
-  const p=body?.profile,status=p?.status;
+  const p=ownProfile(body),status=p?.status;
   if(original!==true||body?.error||p?.id!==scope.actorId||!status||typeof status.state!=='string')return unknown;
   const states={Okay:'ready',Hospital:'hospital',Traveling:'travelling',Abroad:'abroad',Jail:'jail',Federal:'unavailable',Fallen:'unavailable'};
   const state=Object.hasOwn(states,status.state)?states[status.state]:'unknown';
@@ -155,18 +160,22 @@ function createOwnLocationSampler({current,capture,record,offer}={}){
  let closed=false,busy=null,last=-Infinity,cooldown=0;
  const same=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','warId','revision','mode','phase','schedule'].every(k=>a[k]===b[k]);
  const read=()=>{try{const s=closed?null:current();return s?.foreground===true&&s.enabled===true&&s.warId===null&&(s.phase==='peace'||['preparing','stacking'].includes(s.phase)&&Number.isSafeInteger(s.schedule)&&s.schedule>0)&&Number.isSafeInteger(s.now)&&s.now>0&&Number.isSafeInteger(s.actorId)&&s.actorId>0?s:null;}catch{return null;}};
- async function tick(manualMode=null,notice=()=>{}){
+ async function tick(manualMode=null,notice=()=>{},verifyOwner=false){
   const s=read();if(!s||s.phase!=='peace'&&s.mode!==manualMode||busy)return false;
   if(s.now<cooldown||s.now-last<12000){notice('Wait',Math.max(cooldown,last+12000));return false;}
   const ticket=capture();if(!ticket||!same(s,read()))return false;
-  const op={};busy=op;last=s.now;
+  const op={},previous=last;busy=op;last=s.now;
   const live=()=>busy===op&&same(s,read());
   try{
-   const r=await offer('/v2/user/basic?timestamp='+Math.floor(s.now/1000),live,manualMode===s.mode);
+   const r=await offer('/v2/user/basic?timestamp='+Math.floor(s.now/1000),live,manualMode===s.mode,manualMode===s.mode&&verifyOwner);
    const after=read();if(!live()||!after||after.now<s.now)return false;
    if(r?.status!==200||r.original!==true||!Number.isSafeInteger(r.at)||r.at<s.now||r.at>after.now||after.now-r.at>=15000){
-    cooldown=after.now+Math.min(600000,Math.max(r?.reason==='API budget'?1000:60000,Number(r?.retryAfterMs)||0));
-    notice(r?.reason||'Location failed',cooldown);
+    // A denied local reservation made no call. A transport fallback
+    // denied after dispatch still owes the regular spacing.
+    const budget=r?.reason==='API budget',setup=['Wrong FFS key','FFS unverified','FFS key error'].includes(r?.reason);
+    if(budget&&r.dispatched===false)last=previous;
+    cooldown=setup?0:Math.max(last+12000,after.now+Math.min(600000,Math.max(budget?1000:60000,Number(r?.retryAfterMs)||0)));
+    notice(r?.reason||'Location failed',cooldown||undefined);
     return record('ownLocation',ticket,{at:after.now,original:false})===true;
    }
    // Optional timestamp may make a result older, never newer.
@@ -176,10 +185,17 @@ function createOwnLocationSampler({current,capture,record,offer}={}){
     if(!provider||provider>after.now||after.now-provider>=15000)body=null;
     else at=Math.min(at,provider);
    }
-   return record('ownLocation',ticket,{at,body,original:true})===true;
+   const accepted=record('ownLocation',ticket,{at,body,original:true})===true;
+   const p=ownProfile(body),state=p?.status?.state;
+   if(!accepted||p?.id!==s.actorId)notice('Status unknown');
+   else if(state!=='Okay'||![null,0].includes(p.status.until)){
+    const label={Hospital:'In hospital',Abroad:'Abroad',Traveling:'Travelling',Jail:'In jail'};
+    notice(Object.hasOwn(label,state)?label[state]:'Status unknown');
+   }
+   return accepted;
   }catch{
    const after=read();if(!live()||!after)return false;
-   cooldown=after.now+60000;return record('ownLocation',ticket,{at:after.now,original:false})===true;
+   cooldown=after.now+60000;notice('Status failed',cooldown);return record('ownLocation',ticket,{at:after.now,original:false})===true;
   }finally{if(busy===op)busy=null;}
  }
  return Object.freeze({tick,close(){closed=true;busy=null;}});
