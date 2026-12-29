@@ -57,6 +57,9 @@ async function fsRecoverHeaderDrug(now){
  const read=fsDrugRead;
  if(!read?.retryAt||now<read.retryAt)return;
  if(!fsDrugOwned(read)||now-read.started>=60000){read.retryAt=0;return;}
+ // Defer only the optional recovery. Keep its original expiry and
+ // leave normal readings, sign-in and live war requests untouched.
+ if(typeof fsManualRetryPending==='function'&&fsManualRetryPending(now))return;
  const live=()=>fsDrugOwned(read)&&!document.hidden&&!barHost.hidden&&!barResuming&&statusBarAllowed()&&barEnabled();
  if(!live()||connecting||recognizing||fsTornCooldownUntil()||staxxTornUntil())return;
  read.retryAt=0;

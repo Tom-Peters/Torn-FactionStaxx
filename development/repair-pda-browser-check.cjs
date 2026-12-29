@@ -394,6 +394,11 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     if(full){
      await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent.startsWith('API budget'));
      await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent==='Find targets');
+     // Let the optional five-second drug retry become due before the next tap.
+     if(scenario==='prep-chain'){
+      await page.waitForTimeout(2500);
+      assert.equal(await page.evaluate(()=>calls.filter(x=>x==='GET cooldowns').length),1);
+     }
      assert.deepEqual(await page.evaluate(()=>calls.filter(x=>['location','FFS owner','GET get-stats','read candidates'].includes(x))),[]);
      await next.tap();
     }
@@ -906,6 +911,7 @@ async function checkPda(browser,installer){
  await checkCombat(browser,installer,'prep-chain','separate');
  await checkCombat(browser,installer,'prep-chain','auto','one');
  await checkCombat(browser,installer,'prep-mug','auto','full');
+ await checkCombat(browser,installer,'prep-chain','auto','full');
  await checkCombat(browser,installer,'prep-mug','auto','slow');
  for(const mode of ['prep-chain','prep-mug'])await checkCombat(browser,installer,mode,'saved');
  for(const mode of ['prep-chain','prep-mug']){

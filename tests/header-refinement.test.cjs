@@ -183,3 +183,16 @@ test('Core denials reach the manual finder as a status only, never an empty cach
  assert.deepEqual(calls,['read']);
  assert.equal(client.snapshot(),null);
 });
+test('a manual retry defers only the optional cooldown recovery without extending its expiry',async()=>{
+ for(const delay of [14000,60000]){
+  const f=cooldownFixture(()=>({cooldowns:{medical:10}})),start=f.ctx.now;
+  f.ctx.fsManualRetryPending=now=>now<start+delay;
+  await f.read(7);
+  await f.recover(f.ctx.now=start+5000);
+  await f.recover(f.ctx.now=start+delay-1);
+  assert.deepEqual(f.calls,['bars','cooldowns']);
+  await f.recover(f.ctx.now=start+delay);
+  await f.recover(f.ctx.now+=1000);
+  assert.deepEqual(f.calls,delay<60000?['bars','cooldowns','cooldowns','paint']:['bars','cooldowns']);
+ }
+});
