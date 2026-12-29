@@ -11,6 +11,9 @@ test('fireworks paint only the opted-in workspace, sticky header, seasonal hero 
  assert.match(style.textContent,/@property --fs-radius-a/);
  assert.match(style.textContent,/--fs-drop-b:10px/);
  assert.match(style.textContent,/@keyframes fs-ct-fireworks/);
+ assert.match(style.textContent,/data-fs-new-year=finale/);
+ assert.match(style.textContent,/@keyframes fs-ct-finale/);
+ assert.match(style.textContent,/--fs-radius-e:1\.5/);
  assert.doesNotMatch(src,/@keyframes fs-ct-(?:workspace-snow|snowfall|snowbar)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/animation:none!important/);
@@ -28,11 +31,12 @@ test('fireworks default on but respect explicit opt-out, blocked storage and fes
  assert.ok(src.includes("fsChristmasFestiveDay(Date.now(),allowedFeature('seasonal'),fsChristmasFestiveDisabled())"));
 });
 
+const local=(...parts)=>new Date(...parts).getTime();
 const sync=src.slice(src.indexOf('function syncChristmasFestive()'),src.indexOf('function renderChristmasAdvent('));
-function render({at=Date.UTC(2026,11,29),mode='preparing',grant=true,disabled=false,optOut=false,permitted=false,subtitle}={}){
+function render({at=local(2026,11,29),mode='preparing',grant=true,disabled=false,optOut=false,permitted=false,subtitle,stages}={}){
  const attributes=[];
- const node=()=>({querySelector:()=>subtitle,dataset:{},style:{setProperty(){}},hasAttribute:()=>false,toggleAttribute:(name,on)=>attributes.push([name,on])});
- const context={root:node(),barHost:node(),Date:class extends Date{static now(){return at;}},
+ const node=(dataset={})=>({querySelector:()=>subtitle,dataset,style:{setProperty(){}},hasAttribute:()=>false,toggleAttribute:(name,on)=>attributes.push([name,on])});
+ const context={root:node(stages?.root),barHost:node(stages?.bar),Date:class extends Date{static now(){return at;}},
   fsChristmasFestiveDisabled:()=>disabled,fsChristmasSnowEnabled:()=>!optOut,
   allowedFeature:()=>permitted,fsChristmasFestiveDay:(now,allowed,off)=>allowed&&!off?19:0,
   verified:{id:123,war:{mode}},identity:{id:123,member:true},warMode:w=>w.mode,
@@ -47,8 +51,8 @@ test('New Year fireworks cover preparation and stacking without reopening event 
  assert.equal(render({mode:'war'}).enabled,false);
  assert.equal(render({grant:false}).enabled,false);
 });
-test('late December through 1 January UTC includes both boundaries and stops at midnight',()=>{
- for(const [at,expected] of [[Date.UTC(2026,11,26)-1,false],[Date.UTC(2026,11,26),true],[Date.UTC(2027,0,2)-1,true],[Date.UTC(2027,0,2),false]])
+test('late December through 1 January local time includes both boundaries and stops at midnight',()=>{
+ for(const [at,expected] of [[local(2026,11,26)-1,false],[local(2026,11,26),true],[local(2027,0,2)-1,true],[local(2027,0,2),false]])
   assert.equal(render({at}).enabled,expected);
 });
 test('both opt-outs still apply in and outside the seasonal workspace',()=>{
@@ -58,19 +62,57 @@ test('both opt-outs still apply in and outside the seasonal workspace',()=>{
   assert.equal(render({permitted}).enabled,true);
  }
 });
-test('New Year caption rolls over in TCT and restores the original workspace heading',()=>{
+test('New Year caption rolls over at local midnight and restores the original workspace heading',()=>{
  const subtitle={textContent:'Original version caption',dataset:{}};
- render({subtitle,at:Date.UTC(2026,11,29,15,24)});
- assert.equal(subtitle.textContent,'2027 in 2d 8h 36m TCT');
- render({subtitle,at:Date.UTC(2026,11,31,23,59,59)});
- assert.equal(subtitle.textContent,'2027 in 0h 1m TCT');
- render({subtitle,at:Date.UTC(2027,0,1)});
+ render({subtitle,at:local(2026,11,29,15,24)});
+ assert.equal(subtitle.textContent,'2027 in 2d 8h 36m local');
+ render({subtitle,at:local(2026,11,31,23,59,59)});
+ assert.equal(subtitle.textContent,'2027 in 0h 1m local');
+ render({subtitle,at:local(2027,0,1)});
  assert.equal(subtitle.textContent,'Happy New Year 2027!');
- render({subtitle,at:Date.UTC(2027,0,2)});
+ render({subtitle,at:local(2027,0,2)});
  assert.equal(subtitle.textContent,'Original version caption');
  for(const change of [{optOut:true},{mode:'war',permitted:true},{grant:false,permitted:true}]){
   render({subtitle});
   assert.equal(render({subtitle,...change}).enabled,false);
   assert.equal(subtitle.textContent,'Original version caption');
  }
+});
+test('both headers switch to the finale at 22:00 local, then clear at the end of 1 January',()=>{
+ const stages={root:{},bar:{}},subtitle={textContent:'Original',dataset:{}};
+ const check=(at,stage,change={})=>{
+  render({at,stages,subtitle,...change});
+  for(const node of Object.values(stages))assert.equal(node.fsNewYear,stage);
+ };
+ const start=local(2026,11,31,22),end=local(2027,0,2);
+ check(local(2026,11,30,23),'true');
+ check(start-1,'true');
+ check(start,'finale');
+ assert.equal(subtitle.textContent,'2027 in 2h 0m local');
+ for(const change of [{mode:'war'},{optOut:true},{disabled:true},{grant:false}]){
+  check(start,undefined,change);check(start,'finale');
+ }
+ check(local(2027,0,1),'finale');
+ assert.equal(subtitle.textContent,'Happy New Year 2027!');
+ check(end-1,'finale');
+ check(end,undefined);
+ assert.equal(subtitle.textContent,'Original');
+});
+test('the same instant has different New Year stages on devices east and west of UTC',()=>{
+ const original=process.env.TZ;
+ try{
+  const at=Date.UTC(2026,11,31,20);
+  for(const [zone,stage,label] of [
+   ['America/New_York','true','2027 in 9h 0m local'],
+   ['Europe/London','true','2027 in 4h 0m local'],
+   ['Asia/Kathmandu','finale','Happy New Year 2027!'],
+   ['Africa/Johannesburg','finale','2027 in 2h 0m local']
+  ]){
+   process.env.TZ=zone;
+   const stages={root:{},bar:{}},subtitle={textContent:'Original',dataset:{}};
+   render({at,stages,subtitle});
+   assert.equal(stages.bar.fsNewYear,stage,zone);
+   assert.equal(subtitle.textContent,label,zone);
+  }
+ }finally{if(original===undefined)delete process.env.TZ;else process.env.TZ=original}
 });
