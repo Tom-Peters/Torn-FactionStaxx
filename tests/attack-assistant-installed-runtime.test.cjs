@@ -81,11 +81,25 @@ test('admitted combat fixture preserves source age, diagnostics, and remains hea
  const doc=f.ctx.document,control={innerText:'MUG',isConnected:true,disabled:false,getAttribute:()=>null,closest:()=>null,getClientRects:()=>[{}],getBoundingClientRect:()=>({left:0,right:100,top:0,bottom:30,width:100,height:30}),contains:()=>false};
  const root={isConnected:true,contains:n=>n===control,querySelectorAll:selector=>selector.startsWith('button')?[control]:[]};control.parentElement=root;
  doc.querySelectorAll=()=>[root];doc.documentElement={clientWidth:800,clientHeight:600};doc.elementFromPoint=()=>control;
- f.ctx.location.href='https://www.torn.com/page.php?sid=attack&user2ID=456';f.events.get('hashchange')();
+ f.ctx.location.href='https://www.torn.com/loader.php?sid=attack&user2ID=456';f.events.get('hashchange')();
  f.advance(1);assert.equal(owner.readNativeProjection().combat.state,'active');assert.equal(owner.readNativeProjection().combat.at,f.now());
  assert.equal(owner.diagnosticSnapshot().native.combat,'active');
  f.advance(5000);doc.hasFocus=()=>false;assert.equal(owner.readNativeProjection().combat,undefined);
  assert.equal(owner.diagnosticSnapshot().native.combat,'unknown');
  assert.equal(f.requests(),0);assert.equal(f.mounts(),0);
  f.api.transition();await f.api.transport().whenSettled();
+});
+
+test('outbound action matches the War List attack link and rejects alternate or ambiguous addresses',()=>{
+ const {ctx}=fixture(),opened=[];
+ ctx.location={origin:'https://www.torn.com',assign:url=>opened.push(url)};
+ const link=read('src/features/combat/native-render.js').match(/attack\.href='([^']+)'\+id/);
+ assert.ok(link);
+ const canonical='/'+link[1]+'456';
+ assert.equal(ctx.fsAttackOpenNativePage(canonical),true);
+ for(const address of [canonical.replace('loader.php','page.php'),canonical+'&user2ID=7',canonical+'#extra',canonical.replace('456','0'),'https://other.example'+canonical])
+  assert.equal(ctx.fsAttackOpenNativePage(address),false);
+ ctx.location.origin='https://other.example';
+ assert.equal(ctx.fsAttackOpenNativePage(canonical),false);
+ assert.deepEqual(opened,[canonical]);
 });

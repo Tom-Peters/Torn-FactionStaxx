@@ -142,3 +142,23 @@ test('an accepted reservation crossing profile expiry can only use new evidence 
   assert.equal(ok,result==='ok');assert.equal(c.hasClaim(target,'chain'),result==='ok');
  }
 });
+
+test('saved selection takes one cache-first Core trip, keeps spacing and never retries a refusal',async()=>{
+ const {createCoreOutsideFinder}=require('./outside-core-client.cjs');
+ for(const mode of ['chain','mug']){
+  const s={...scope(),mode},calls=[],notices=[];
+  const client=createCoreOutsideClient({readContext:()=>s,request:async(_route,_method,_auth,body)=>{
+   calls.push(body);
+   if(calls.length===3)throw Object.assign(Error('denied'),{status:403});
+   return {actorId:s.actorId,at:s.now,profiles:[],policy:[]};
+  }});
+  const f=createCoreOutsideFinder({readContext:()=>s,client,offerSearch:()=>assert.fail('no search')});
+  const find=()=>f.find(null,msg=>notices.push(msg),target);
+  assert.equal(await find(),true);
+  s.now+=100;assert.equal(await find(),false);
+  s.now+=10000;assert.equal(await find(),false);
+  assert.deepEqual(calls.map(b=>[b.action,b.ids]),[['refresh',[target]],['read',[target]],['refresh',[target]]]);
+  assert.deepEqual(notices,['Wait','Core 403']);
+  assert.equal(client.snapshot(),null);
+ }
+});

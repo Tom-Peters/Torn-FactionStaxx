@@ -319,3 +319,11 @@ The Jobs page can remain open past the 60-second access check. In v0.8.66 the ve
 Routine PDA energy and cooldown reads leave one personal request available for a manual lookup for a consenting, opted-in member outside live war. Other requests and tabs can still use the shared budget. The eight sign-in slots and provider cooldowns remain protected. When the local allowance is full, **API budget** shows **Retry in** with a countdown. Tap **Find targets** again when available. No automatic search, reservation or navigation follows a wait.
 
 The target list uses the full command strip width when open. The mobile checks include 82 saved targets, 12 recent checks, a blocked lookup, access expiry, denial, manual recovery after idle and a fresh preview. Physical PDA verification is still open. Rollback to v0.8.66 at 8284e6d7.
+
+### v0.8.68 · Fast saved previews and the attack page
+
+Tap **Attack Next** to find a target. A ready preview now says **Open attack**. Tap it and confirm the player ID when prompted. The destination uses the same loader.php attack link as the War List. Fight actions remain manual. The previous Jobs test accepted a request to page.php and kept the source document open. The new browser cases require a replacement document on the exact loader route in both Chain and Mug.
+
+Find uses your verified FF without downloading optional fight or payout logs. **Targets → Rank for me** still uses those logs and can follow a quick preview. A saved target uses one cache-first Core refresh, which checks the shared cache before offering a provider request. The client still enforces refresh spacing and the server checks availability, permissions and reservations. Ordinary search results keep their batch read. There is no automatic navigation after Find or after a failed claim.
+
+Tests use offline pages and synthetic responses. Physical PDA verification remains open. Rollback to v0.8.67 at 1c206315.

@@ -101,7 +101,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    const head=node('div','fs-aa-menu-note',panel);
    head.textContent=!rows?'List unavailable · use Find targets':!rows.length?'None saved yet · use Find targets':(mode==='chain'?'Chain':'Mug')+' · '+rows.length+' saved · tap to recheck';
    if(rows?.length){
-    if(ranked){
+    if(ranked&&!ranked.quick){
      head.textContent='Your FF · '+(ranked.history?'recent fights':'fight history unavailable')+
       (mode==='mug'?(ranked.proceeds?' · average mug':' · mug log unavailable'):'')+
       (rows.some(r=>r.value===null)?' · missing FF needs a check':'');
@@ -111,7 +111,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
      const order=button(panel,'fs-aa-menu-action fs-aa-enemy-rank','Rank for me');
      order.textContent='Rank for me';
      const note=node('div','fs-aa-menu-note',panel);
-     note.textContent='Attack Next ranks this page using your FFScouter and recent fights'+(mode==='mug'?' and mug log':'')+'. Private to you.';
+     note.textContent='Attack Next uses your FF. Rank for me adds recent fights'+(mode==='mug'?' and mug history':'')+'. Private to you.';
      order.addEventListener('click',async event=>{
       if(!trusted(event)||!live()||painted!==rows||order.disabled)return;
       order.disabled=true;order.textContent='Checking your FF…';
@@ -228,6 +228,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   nextIcon.hidden=!!info||!!view.ffSettings;
   if(info){
+   if(validNext&&['chain','mug'].includes(view.mode))label.textContent='Open attack';
    preview.hidden=false;
    preview.textContent='Level '+info.level+' · '+meta.textContent+' · Last active '+info.age+' ago';
    meta.textContent='L'+info.level+' · '+meta.textContent+' · '+info.age;
@@ -238,7 +239,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const reason=view.lookup||findNext?null:view.reason;
-  const accessible=[...new Set([view.openStatus,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
+  const accessible=[...new Set([view.openStatus,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
   next.setAttribute('aria-label',accessible);next.title=accessible;
   const saveLabel=[findSave===true?'Find Chain Save targets':'Chain Save: outside ranked war hit',Number.isFinite(cs?.ff)?'FF '+cs.ff.toFixed(2):null,cs?.urgent?'Chain time low':null,cs?.reason||((commandStrip===true&&cs?.visible!==true)?'Available during an eligible ranked-war chain':null)].filter(Boolean).join(', ');
   save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=cs?.thresholdBlocked?'Save Chain unavailable: unverified timer':findSave===true?'Find Chain Save targets':Number.isFinite(cs?.ff)?'Chain Save · FF '+cs.ff.toFixed(2):'Chain Save';
