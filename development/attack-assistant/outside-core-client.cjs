@@ -127,16 +127,57 @@ function createCoreOutsideOpenBoundary({client,readContext,verifyOpen,navigate}=
   }
  });
 }
-function createSavedOpponents({readContext,request}){
+// Advisory ranking only. No shared record may assert personal victories,
+// proceeds or FF. Private results never become claim or eligibility proof.
+function rankSavedOpponents(rows,s,ff,attacks,mugs){
+ const actor=s.actorId,now=s.now,mode=s.mode,p=s.preferences?.modes?.[mode];
+ if(!id(actor)||!p||!modeList.includes(mode)||!Number.isFinite(p.minFF)||!Number.isFinite(p.maxFF)||
+    ff?.actorId!==actor||ff.keyOwnerId!==actor||ff.epoch!==s.epoch||ff.verified!==true||ff.ownerVerified!==true||
+    !ff.ownerGeneration||ff.ownerGeneration!==ff.cacheGeneration||!(ff.rows instanceof Map)||!fresh(ff.at,now,60000))return null;
+ const read=v=>v?.actorId===actor&&fresh(v.at,now,60000)&&Array.isArray(v.records)&&v.records.length<=100?v.records:null;
+ const fights=read(attacks),logs=mode==='mug'?read(mugs):null;
+ const outcomes=new Map(),income=new Map(),seen=new Set();
+ const time=t=>Number.isSafeInteger(t)&&t>0?(t<1e12?t*1000:t):0;
+ for(const a of fights||[]){
+  const target=a?.defender?.id??a?.defender_id,at=time(a?.ended??a?.timestamp_ended);
+  if((a?.attacker?.id??a?.attacker_id)!==actor||!id(target)||target===actor||!id(a?.id??a?.attack_id)||!fresh(at,now,90*86400000))continue;
+  const win=/^(Attacked|Mugged|Hospitali[sz]ed)$/i.test(a.result||'');
+  const prev=outcomes.get(target);
+  if(!prev||at>prev.at||at===prev.at&&!win)outcomes.set(target,{at,win});
+ }
+ for(const r of logs||[]){
+  const t=r?.data?.defender,amount=r?.data?.money_mugged;
+  if(r?.details?.id!==8155||!id(t)||t===actor||!Number.isSafeInteger(amount)||amount<0||
+     typeof r.id!=='string'||!r.id||seen.has(r.id)||!fresh(time(r.timestamp),now,90*86400000))continue;
+  seen.add(r.id);const prev=income.get(t)||{total:0,count:0};
+  if(Number.isSafeInteger(prev.total+amount))income.set(t,{total:prev.total+amount,count:prev.count+1});
+ }
+ const ranked=rows.map(({id:target,level,days,minutes})=>{
+  const f=ff.rows.get(target),m=income.get(target);
+  const value=Number.isFinite(f?.ff)&&f.ff>=1&&fresh(f.at,now,86400000)&&fresh(f.updatedAt,now,2419200000)&&f.updatedAt<=f.at?f.ff:null;
+  const win=outcomes.get(target)?.win===true;
+  const average=m?Math.round(m.total/m.count):null;
+  const outside=value!==null&&(value<p.minFF||value>p.maxFF||value>2&&!p.allowHard);
+  const tier=value===null?1:outside?2:0;
+  // A past win is a preference, never a way around the member's FF range.
+  const score=(win&&s.preferences.outsideTargets?.preferWins!==false?2:0)-
+   (value??0)+(mode==='mug'?1/(1+days)+Math.min(4,Math.log10(1+(average??0)/1000)):0);
+  return {id:target,level,days,minutes,value,win,average,outside,tier,score};
+ });
+ ranked.sort((a,b)=>a.tier-b.tier||b.score-a.score);
+ return {rows:ranked,history:!!fights,proceeds:!!logs};
+}
+function createSavedOpponents({readContext,request,rankPersonal}){
  // Hints never enter the evidence cache. Only a manual Find can resolve an
  // opaque selected ID through the normal Core and private Fair Fight checks.
- let owner=null,rows=null,due=0,pending=null,lastOffer=0;
+ let owner=null,rows=null,due=0,pending=null,lastOffer=0,ranking=null,active=null,cooldown=0;
+ function clearRanking(){ranking=null;active=null;}
  function context(){
   let s;
   try{s=readContext();}catch{}
   if(!s?.enabled||s.foreground!==true||!modeList.includes(s.mode)||!fresh(s.authorizationAt,s.now,60000))s=null;
   if(!same(s,owner)||s.phase!==owner.phase||s.schedule!==owner.schedule){
-   owner=s;rows=null;pending=null;due=0;
+   owner=s;rows=null;pending=null;due=0;clearRanking();cooldown=0;
   }
   return s;
  }
@@ -147,7 +188,9 @@ function createSavedOpponents({readContext,request}){
   if(!visible()||!available(actor,mode)||pending)return;
   const s=context();
   if(!s)return;
-  if(s.now<due){paint(rows);return;}
+  if(active)return;
+  if(ranking&&!ranking.live())ranking=null;
+  if(s.now<due){paint(ranking?.rows??rows,ranking);return;}
   const op={};pending=op;due=s.now+60000;
   const live=()=>visible()&&available(actor,mode)&&pending===op;
   try{
@@ -163,6 +206,7 @@ function createSavedOpponents({readContext,request}){
    // list visit. The first paint never waits on the provider.
    if(action==='list'&&raw.candidates.length&&raw.at-raw.candidates[0].observedAt>900000)
     due=Math.max(lastOffer+60000,s.now+5000);
+   ranking=null;
    rows=raw.candidates.map(r=>({id:r.id,level:r.level,days:Math.floor((raw.at-r.lastActionAt)/86400000),minutes:Math.floor((raw.at-r.observedAt)/60000)}));
   }catch{if(live())rows=null;}
   finally{
@@ -172,10 +216,24 @@ function createSavedOpponents({readContext,request}){
    }
   }
  }
+ async function rank(actor,mode,visible,notify){
+  if(!visible()||!available(actor,mode)||active||pending||!rows?.length||!rankPersonal)return false;
+  const s=owner,op={},start=context();
+  if(!start||owner!==s)return false;
+  if(start.now<cooldown){notify('Please wait '+Math.ceil((cooldown-start.now)/1000)+'s');return false;}
+  cooldown=start.now+60000;active=op;
+  const live=()=>visible()&&available(actor,mode)&&owner===s&&active===op;
+  try{
+   const result=await rankPersonal(rows,start,live,notify);
+   if(!live()||!result||!result.live())return false;
+   ranking=result;due=context().now+60000;return true;
+  }catch{return false;}
+  finally{if(active===op)active=null;}
+ }
  function contains(actor,mode,target){
   const s=context();return !!s&&s.actorId===actor&&s.mode===mode&&rows?.some(r=>r.id===target)===true;
  }
- return Object.freeze({available,poll,contains});
+ return Object.freeze({available,poll,contains,rank});
 }
 // Explicit Find uses search or a saved ID. Only fresh evidence from
 // CoreStaxx may enter the personal Fair Fight and claim pipeline.
@@ -257,4 +315,4 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
  }
  return Object.freeze({find,close(){closed=true;owner=null;busy=null;ids=[];tried.clear();}});
 }
-module.exports={createSavedOpponents,createCoreOutsideClient,projectCoreOutsideResponse,createCoreOutsideOpenBoundary,createCoreOutsideFinder};
+module.exports={rankSavedOpponents,createSavedOpponents,createCoreOutsideClient,projectCoreOutsideResponse,createCoreOutsideOpenBoundary,createCoreOutsideFinder};

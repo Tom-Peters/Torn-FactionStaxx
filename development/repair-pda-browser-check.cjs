@@ -91,7 +91,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
   }
   const device=scenario.startsWith('device-');
   const setup=async ({s,ffCase})=>{
-   const now=Date.now(),id=123,token='a'.repeat(64),permissions=s.startsWith('sync-')?['personal','stats_sync','status_bar','war']:['personal','status_bar','war'],expires=now+(s.startsWith('renew')?120000:1200000);
+   const now=Date.now(),id=ffCase==='rank-high'?321:123,token='a'.repeat(64),permissions=s.startsWith('sync-')?['personal','stats_sync','status_bar','war']:['personal','status_bar','war'],expires=now+(s.startsWith('renew')?120000:1200000);
    const calls=window.calls=[];
    let checks=0;
    localStorage.setItem('factionstaxx-consent-'+id,'factionstaxx-2026-11-v2');
@@ -104,7 +104,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
     if(s==='device-malformed')localStorage.setItem('factionstaxx-attack-choices-v1:123','123:11x');
    }
    const find=['prep-chain','prep-mug'].includes(s),outsideMode=s==='prep-chain'?'chain':'mug';
-   const separate=ffCase!=='default',ffKey=separate?'zzzzzzzzzzzzzzzz':'abcdefghijklmnop';
+   const separate=ffCase!=='default',ffKey=ffCase==='rank-high'?'yyyyyyyyyyyyyyyy':separate?'zzzzzzzzzzzzzzzz':'abcdefghijklmnop';
    if(separate)window.GM_getValue=(k,fallback)=>k==='factionstaxx-ffscouter-key-v1:'+id?ffKey:fallback;
    if(find&&ffCase!=='off')for(const name of ['ff','ff-consent'])localStorage.setItem('fs-combat-'+id+'-'+name,'1');
    const grant={version:1,playerId:id,enabled:true,audience:'member',modules:['feature.attack-assistant']};
@@ -124,6 +124,8 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
     return {ok:true,status:200,json:async()=>torn(u)};
    };
    function torn(u){
+    if(ffCase.startsWith('rank-')&&u.pathname.endsWith('/attacksfull'))return {attacks:[{id:78,attacker:{id},defender:{id:456},ended:Math.floor(Date.now()/1000)-4000,result:'Mugged'}]};
+    if(ffCase.startsWith('rank-')&&u.pathname.endsWith('/log')&&u.searchParams.get('log')==='8155')return {log:[{id:'test',details:{id:8155},timestamp:Math.floor(Date.now()/1000)-4000,data:{defender:456,money_mugged:712345}}]};
     if(find&&u.pathname.endsWith('/search')){
      calls.push('search '+u.searchParams.get('sort'));
      return {search:[{id:456,level:50,faction_id:null},{id:789,level:50,faction_id:123}]};
@@ -149,7 +151,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
     if(find&&u.origin==='https://ffscouter.com'){
      if(u.searchParams.get('key')!==ffKey)calls.push('unexpected FFS key');
      if(path==='check-key')return res({registered:true});
-     if(path==='get-stats'&&u.searchParams.get('targets')==='456')return res([{player_id:456,fair_fight:1.4,last_updated:Date.now()-5000}]);
+     if(path==='get-stats'&&u.searchParams.get('targets')==='456')return res([{player_id:456,fair_fight:ffCase==='rank-low'?1:ffCase==='rank-high'?5:1.4,last_updated:Date.now()-5000}]);
     }
     if(path==='me'){
      checks++;
@@ -179,7 +181,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
    if(find)window.PDA_httpPost=async (url,headers,body)=>{
     if([url,JSON.stringify(headers),body].some(v=>v.includes(ffKey)))calls.push('unexpected key in Core request');
     const req=JSON.parse(body),at=Date.now(),modes=[outsideMode];
-    if(ffCase==='saved'&&new URL(url).pathname.endsWith('/attack-outside-targets')&&req.action==='list'&&req.mode===outsideMode){
+    if((ffCase==='saved'||ffCase.startsWith('rank-'))&&new URL(url).pathname.endsWith('/attack-outside-targets')&&req.action==='list'&&req.mode===outsideMode){
      calls.push('list '+req.mode);
      return res({actorId:id,at,mode:outsideMode,candidates:[{id:456,observedAt:at-3600000,level:47,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000}]});
     }
@@ -392,6 +394,25 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
       localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(15).fill(Date.now())));
      });
      await page.waitForFunction(()=>document.querySelector('.fs-command-energy')?.textContent.includes('10/150'));
+    }
+    if(ffCase.startsWith('rank-')){
+     await page.evaluate(()=>localStorage.removeItem('staxx-torn-api-budget-v1'));
+     await page.setViewportSize({width:320,height:850});
+     await bar.locator('.fs-aa-drop').tap();
+     await bar.locator('.fs-aa-enemies').tap({timeout:4000});
+     await bar.locator('.fs-aa-enemy-rank').tap({timeout:4000});
+     const row=bar.locator('.fs-aa-enemy');
+     await page.waitForFunction(()=>document.querySelector('.fs-aa-enemy')?.textContent.includes('FF '),null,{timeout:7000});
+     const high=ffCase==='rank-high';
+     assert.ok((await row.innerText()).includes(high?'FF 5.00':'FF 1.00'));
+     assert.match(await row.innerText(),/won.*avg .712,345/);
+     assert.equal(await row.isDisabled(),high);
+     const trace=await page.evaluate(()=>calls);
+     assert.deepEqual(trace.filter(x=>x.startsWith('unexpected')||['GET search','read candidates','refresh candidates'].includes(x)),[]);
+     assert.equal(trace.filter(x=>x==='FFS owner').length,1);
+     assert.equal(trace.filter(x=>x==='GET get-stats').length,1);
+     assert.deepEqual(errors,[]);
+     return;
     }
     if(ffCase==='saved'){
      await page.setViewportSize({width:320,height:850});
@@ -819,6 +840,7 @@ async function checkPda(browser,installer){
  for(const variant of ['separate','wrong','off','withdraw'])await checkCombat(browser,installer,'prep-mug',variant);
  await checkCombat(browser,installer,'prep-chain','separate');
  for(const mode of ['prep-chain','prep-mug'])await checkCombat(browser,installer,mode,'saved');
+ for(const variant of ['rank-low','rank-high'])await checkCombat(browser,installer,'prep-mug',variant);
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');
 }
 module.exports={checkPda};

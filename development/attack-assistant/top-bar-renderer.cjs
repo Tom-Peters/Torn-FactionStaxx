@@ -33,16 +33,39 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(saved.hidden||!opened||showing?.mode!==mode||showing?.actor!==actor){if(showing)hideList();return;}
   const ticket=showing;
   const live=()=>!destroyed&&opened&&!root.hidden&&!menu.hidden&&!panel.hidden&&showing===ticket;
-  savedOpponents.poll(actor,mode,live,rows=>{
+  savedOpponents.poll(actor,mode,live,(rows,ranked)=>{
    if(!live()||painted===rows)return;
    painted=rows;panel.replaceChildren();
    const head=node('div','fs-aa-menu-note',panel);
    head.textContent=!rows?'List unavailable · use Find targets':!rows.length?'None saved yet · use Find targets':(mode==='chain'?'Chain':'Mug')+' · '+rows.length+' saved · tap to recheck';
+   if(rows?.length){
+    if(ranked){
+     head.textContent='Your FF · '+(ranked.history?'recent fights':'fight history unavailable')+
+      (mode==='mug'?(ranked.proceeds?' · average mug':' · mug log unavailable'):'')+
+      (rows.some(r=>r.value===null)?' · missing FF needs a check':'');
+    }else{
+     const order=button(panel,'fs-aa-menu-action fs-aa-enemy-rank','Rank for me');
+     order.textContent='Rank for me';
+     const note=node('div','fs-aa-menu-note',panel);
+     note.textContent='Uses your FFScouter and recent fights'+(mode==='mug'?' and mug log':'')+'. Private to you.';
+     order.addEventListener('click',async event=>{
+      if(!trusted(event)||!live()||painted!==rows||order.disabled)return;
+      order.disabled=true;order.textContent='Checking your FF…';
+      let message='';
+      const ok=await savedOpponents.rank(actor,mode,live,m=>{message=m;});
+      if(!live())return;
+      if(ok){painted=undefined;updateList();}
+      else{order.disabled=false;order.textContent='Rank for me';note.textContent=message||'Check your FFScouter key or try again later';}
+     });
+    }
+   }
    for(const row of rows||[]){
-    const label='#'+row.id+' · L'+row.level+' · '+(row.days?row.days+'d':'<1d')+' inactive · checked '+(row.minutes?row.minutes+'m':'<1m')+' ago';
-    const b=button(panel,'fs-aa-menu-action fs-aa-enemy','Check '+label);b.textContent=label;
+    const detail=ranked?' · '+(row.value===null?'FF pending':'FF '+row.value.toFixed(2))+(row.outside?' · outside filters':'')+
+     (row.win?' · won':'')+(row.average!==null?' · avg $'+row.average.toLocaleString('en-US'):''):' · checked '+(row.minutes?row.minutes+'m':'<1m')+' ago';
+    const label='#'+row.id+' · L'+row.level+' · '+(row.days?row.days+'d':'<1d')+' inactive'+detail;
+    const b=button(panel,'fs-aa-menu-action fs-aa-enemy','Check '+label);b.textContent=label;b.disabled=row.outside===true;
     b.addEventListener('click',event=>{
-     if(!trusted(event)||!live()||painted!==rows||!current?.findNext||!savedOpponents.contains(actor,mode,row.id))return;
+     if(!trusted(event)||b.disabled||!live()||painted!==rows||!current?.findNext||!savedOpponents.contains(actor,mode,row.id))return;
      close(false);onAction({kind:'find',source:'next',actorId:actor,mode,savedId:row.id});
     });
    }
