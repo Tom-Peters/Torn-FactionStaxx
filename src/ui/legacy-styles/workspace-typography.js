@@ -175,7 +175,6 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display] .fs-command-actions .fs-aa-group button:disabled{opacity:1!important;background:#222128!important;color:#bbb6c7!important;border-color:#43404c!important;cursor:default}
 #factionstaxx-status-host[data-header-display] .fs-command-actions .fs-aa-group .fs-aa-meta{color:#dbc7ff;font-size:10px!important;opacity:1}
 #factionstaxx-status-host[data-header-display=minimal]:is([data-layout-phase=preparing],[data-layout-phase=stacking]):not([data-chain-warning=true]):not(:has(.fs-aa-bar:not([hidden]) .fs-aa-retal:not([hidden]))) :is(.fs-top-data,.fs-top-hint[data-kind=routine],.fs-combat-controls){display:none!important}
-#factionstaxx-status-host[data-header-display=minimal]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-command-actions{flex-basis:230px}
 #factionstaxx-status-host[data-header-display=minimal]:is([data-layout-phase=preparing],[data-layout-phase=stacking]){row-gap:0!important;height:auto!important;min-height:0!important}
 #factionstaxx-status-host[data-header-display=full]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-top-hint{padding:5px 7px!important;font-size:12px!important}
 #factionstaxx-status-host[data-header-display=full]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-command-actions button{min-height:38px!important}

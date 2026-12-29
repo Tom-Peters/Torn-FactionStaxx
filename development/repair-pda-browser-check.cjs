@@ -315,6 +315,9 @@ async function checkCombat(browser,installer,scenario){
       for(const selector of ['.fs-command-drug','.fs-command-energy','.fs-aa-next','.fs-aa-save'])
        assert.equal(await bar.locator(selector+':visible').count(),1,mode+' '+selector);
       assert.equal(await bar.locator('.fs-combat-controls:visible').count(),mode==='minimal'?0:1);
+      // The attack runtime rejects a narrower basis on its next measurement.
+      assert.equal(await bar.locator('.fs-command-actions').evaluate(el=>getComputedStyle(el).flexBasis),'280px');
+      assert.equal(await bar.locator('.fs-aa-next:visible .fs-aa-meta').innerText(),'Preparing');
       assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       heights[mode]=await bar.evaluate(el=>el.offsetHeight);
      }
