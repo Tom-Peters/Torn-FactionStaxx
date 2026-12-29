@@ -3,7 +3,7 @@
 // after explicit controller verification. No automatic attack or finish action.
 const {createAttackPreferencePolicy}=require('./preferences.cjs');
 const {adaptExistingFS}=require('./fs-adapter.cjs');
-const {outsideTargetEligibility,outsideDifficulty}=require('./discovery.cjs');
+const {outsideTargetEligibility,outsideDifficulty,phaseWindow}=require('./discovery.cjs');
 const modes=['war','chain','mug','overseas','retaliation','manual','chain-save'];
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(at,now,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(age)&&age>0&&now-at<=age;
@@ -34,7 +34,7 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
    const out=adaptExistingFS({...n,now:s.now,session:{authenticated:true,expires:n.session.expires}},helpers),actor=out.actor,war=out.war,fight=out.combat;
    const manualOnly=a.navigationOnly===true&&n.navigationOnly===true&&!n.combat&&!fight&&a.mode!=='retaliation';
    const confirmed=a.navigationOnly!==true&&fight?.actorId===s.actorId&&['idle','finished'].includes(fight.state)&&fresh(fight.at,s.now,l.fightMs)&&(fight.state!=='finished'||id(fight.targetId)&&fight.targetId!==s.actorId&&fight.targetId!==a.targetId);
-   if(out.state!=='available'||actor?.id!==s.actorId||actor.energyKnown!==true||actor.energy<25||!fresh(actor.energyAt,s.now,l.energyMs)||(!manualOnly&&!confirmed)||!war||!fresh(war.at,s.now,l.orderMs)||(war.active?war.id:null)!==a.warId)return false;
+   if(out.state!=='available'||actor?.id!==s.actorId||actor.energyKnown!==true||actor.energy<25||!fresh(actor.energyAt,s.now,l.energyMs)||(!manualOnly&&!confirmed)||!war||!fresh(war.at,s.now,phaseWindow(war,a.mode,l,s.now))||(war.active?war.id:null)!==a.warId)return false;
    if(war.active&&war.order!=='attack'||!war.active&&['war','chain-save'].includes(a.mode)||war.active&&!['war','retaliation','chain-save'].includes(a.mode))return false;
    if(a.mode==='chain-save'){
     const lead=s.leadership,c=out.chain;

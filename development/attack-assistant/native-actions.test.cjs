@@ -99,3 +99,23 @@ test('terminal combat permits a different verified opponent only, including fina
  f.native.combat.targetId=null;assert.equal((await f.actions.verifyOpen(f.action)).allowed,false);
  f.native.combat.targetId=43;assert.equal((await f.actions.verifyOpen(f.action)).allowed,true);assert.equal(f.actions.navigate(f.action),true);
 });
+
+test('agreed fixture permits a manual outside recheck between samples, never beyond kickoff',async()=>{
+ const f=fixture(),n=f.native;
+ n.limits={...limits,scheduleMs:360000};
+ n.scope.warAt=now-299000;
+ n.verified.outsideSchedule=true;
+ n.verified.war={phase:'preparation',mode:'preparing',warId:7,opponentId:42,startAt:now+1000,observed:n.scope.warAt};
+ assert.equal((await f.actions.verifyOpen(f.action)).allowed,true);
+ f.change({now:now+1000});
+ assert.equal(f.actions.navigate(f.action),false);
+ assert.deepEqual(f.navs,[]);
+ f.change({now});
+ for(const change of [{opponentId:null},{phase:'war'},{startAt:now},{mode:'unknown'}]){
+  const prior=n.verified.war;n.verified.war={...prior,...change};
+  assert.equal((await f.actions.verifyOpen(f.action)).allowed,false);
+  n.verified.war=prior;
+ }
+ n.verified.outsideSchedule=false;
+ assert.equal((await f.actions.verifyOpen(f.action)).allowed,false);
+});

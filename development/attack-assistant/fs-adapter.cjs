@@ -1,4 +1,5 @@
 'use strict';
+const {agreedKickoff}=require('./discovery.cjs');
 // Existing FS helper-shape adapter, no direct shell access or network.
 function adaptExistingFS(input,helpers){
  const {now,identity,verified,session,scope,limits,warActive,warAdvice,localDecision,personalRows,observations,energy,location,chain,ff,combat,retaliation,outsideFeeds}=input||{};
@@ -32,12 +33,14 @@ function adaptExistingFS(input,helpers){
  if(retaliation?.actorId===actorId&&retaliation.verified===true&&retaliation.source==='verified-faction-retaliation'&&fresh(retaliation.at,limits?.discoveryMs)&&Array.isArray(retaliation.rows))result.feeds.retaliation={actorId,verified:true,at:retaliation.at,complete:false,rows:retaliation.rows};
  for(const mode of ['chain','mug']){const f=outsideFeeds?.[mode];if(f?.verified===true&&f.actorId===actorId&&fresh(f.at,limits?.discoveryMs)&&Array.isArray(f.rows))result.feeds[mode]=f;}
  const w=verified.war;
- if(typeof warActive!=='boolean'||!fresh(scope.warAt,limits?.orderMs)){
+ const kickoff=warActive===false&&w?.observed===scope.warAt?agreedKickoff(verified,now):null;
+ if(typeof warActive!=='boolean'||!fresh(scope.warAt,kickoff?(limits?.scheduleMs??limits?.orderMs):limits?.orderMs)||
+    verified.outsideSchedule===true&&!kickoff){
   if(['stale','waiting','preparing','stacking'].includes(verified.phaseHint))result.phaseHint=verified.phaseHint;
   result.diagnostics.push('WAR_PHASE_UNCONFIRMED');return result;
  }
  if(!warActive&&['preparing','stacking'].includes(verified.phaseHint))result.phaseHint=verified.phaseHint;
- if(!warActive){result.war={active:false,at:scope.warAt};return result;}
+ if(!warActive){result.war={active:false,at:scope.warAt,...(kickoff?{kickoff}:{})};return result;}
  if(!verified.permissions.includes('war')||!id(Number(w?.warId))||!id(Number(w?.opponentId))){result.diagnostics.push('WAR_SCOPE_UNAVAILABLE');return result;}
  const warId=Number(w.warId),opponentFactionId=Number(w.opponentId);
  const adviceFresh=warAdvice?.actorId===actorId&&warAdvice.warId===warId&&warAdvice.verified===true&&fresh(warAdvice.data?.receivedAt,limits?.orderMs);

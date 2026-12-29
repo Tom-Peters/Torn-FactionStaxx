@@ -2,6 +2,21 @@
 // Pure existing-feed discovery contract, no network or runtime registration.
 // v0.8.1 outside-target policy, independently implemented; inspired by erebos_styx.
 const DAY_MS=86400000;
+// The schedule is sampled every five minutes. Only an independently
+// confirmed future fixture can use that cadence. Never retime a sample.
+function agreedKickoff(verified,now){
+ const w=verified?.war,positive=n=>Number.isSafeInteger(n)&&n>0;
+ return verified?.outsideSchedule===true&&w?.phase==='preparation'&&
+  ['preparing','stacking'].includes(w.mode)&&positive(w.warId)&&positive(w.opponentId)&&
+  positive(w.startAt)&&w.startAt>now&&positive(w.observed)&&w.observed<=now?w.startAt:null;
+}
+function phaseWindow(war,mode,limits,now){
+ if(war?.active===false&&war.kickoff!=null){
+  if(!Number.isSafeInteger(war.kickoff)||war.kickoff<=now)return 0;
+  if(['chain','mug'].includes(mode))return limits?.scheduleMs??limits?.orderMs;
+ }
+ return limits?.orderMs;
+}
 function outsideTargetEligibility({mode,target:t,now,limits,preferences}){
  if(!['chain','chain-save','mug'].includes(mode))return null;
  const p=preferences?.outsideTargets??{};
@@ -182,4 +197,4 @@ function createOutsideDiscovery({readContext,request}={}){
  }
  return {tick,snapshot,close(){closed=true;owner=null;pool=pools();}};
 }
-module.exports={outsideDifficulty,discoverTargets,outsideTargetEligibility,outsideSearchPath,outsideNextCursor,outsideProfilePath,outsideProfileObservation,projectOutsideFeeds,createOutsideDiscovery};
+module.exports={agreedKickoff,phaseWindow,outsideDifficulty,discoverTargets,outsideTargetEligibility,outsideSearchPath,outsideNextCursor,outsideProfilePath,outsideProfileObservation,projectOutsideFeeds,createOutsideDiscovery};

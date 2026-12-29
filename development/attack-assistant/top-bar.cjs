@@ -1,4 +1,5 @@
 'use strict';
+const {phaseWindow}=require('./discovery.cjs');
 // Isolated candidate, no DOM, navigation, storage or network.
 function topBarModel(input,buildPlan){
  const modes=['war','chain','mug','overseas','retaliation','manual'];
@@ -8,7 +9,7 @@ function topBarModel(input,buildPlan){
  const make=(state,extra={})=>({state,mode:null,preferredMode:preferred||null,count:0,ff:null,targetId:null,canOpen:false,icon:'swords',...extra});
  if(!actor||!Number.isSafeInteger(actor.id)||actor.id<=0||actor.authorized!==true||!fresh(actor.authorizationAt,limits?.authorizationMs))return make('locked');
  if(preferences?.enabled!==true||preferences?.showTopBar!==true)return make('hidden');
- if(!modes.includes(preferred)||!fresh(war?.at,limits?.orderMs)||typeof war.active!=='boolean')return make('checking',['stale','waiting','preparing','stacking'].includes(input.phaseHint)?{phaseHint:input.phaseHint}:{});
+ if(!modes.includes(preferred)||!fresh(war?.at,phaseWindow(war,preferred,limits,now))||typeof war.active!=='boolean')return make('checking',['stale','waiting','preparing','stacking'].includes(input.phaseHint)?{phaseHint:input.phaseHint}:{});
  // The war queue is unavailable before kickoff. Keep all action gates
  // intact, including the user's independently selected non-war modes.
  if(!war.active&&preferred==='war'&&['preparing','stacking'].includes(input.phaseHint))

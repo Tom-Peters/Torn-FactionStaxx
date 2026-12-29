@@ -114,6 +114,21 @@ return {createAttackController};
 // Pure existing-feed discovery contract, no network or runtime registration.
 // v0.8.1 outside-target policy, independently implemented; inspired by erebos_styx.
 const DAY_MS=86400000;
+// The schedule is sampled every five minutes. Only an independently
+// confirmed future fixture can use that cadence. Never retime a sample.
+function agreedKickoff(verified,now){
+ const w=verified?.war,positive=n=>Number.isSafeInteger(n)&&n>0;
+ return verified?.outsideSchedule===true&&w?.phase==='preparation'&&
+  ['preparing','stacking'].includes(w.mode)&&positive(w.warId)&&positive(w.opponentId)&&
+  positive(w.startAt)&&w.startAt>now&&positive(w.observed)&&w.observed<=now?w.startAt:null;
+}
+function phaseWindow(war,mode,limits,now){
+ if(war?.active===false&&war.kickoff!=null){
+  if(!Number.isSafeInteger(war.kickoff)||war.kickoff<=now)return 0;
+  if(['chain','mug'].includes(mode))return limits?.scheduleMs??limits?.orderMs;
+ }
+ return limits?.orderMs;
+}
 function outsideTargetEligibility({mode,target:t,now,limits,preferences}){
  if(!['chain','chain-save','mug'].includes(mode))return null;
  const p=preferences?.outsideTargets??{};
@@ -294,7 +309,7 @@ function createOutsideDiscovery({readContext,request}={}){
  }
  return {tick,snapshot,close(){closed=true;owner=null;pool=pools();}};
 }
-return {outsideDifficulty,discoverTargets,outsideTargetEligibility,outsideSearchPath,outsideNextCursor,outsideProfilePath,outsideProfileObservation,projectOutsideFeeds,createOutsideDiscovery};
+return {agreedKickoff,phaseWindow,outsideDifficulty,discoverTargets,outsideTargetEligibility,outsideSearchPath,outsideNextCursor,outsideProfilePath,outsideProfileObservation,projectOutsideFeeds,createOutsideDiscovery};
  })();
  const part2=(()=>{
 'use strict';
@@ -484,6 +499,7 @@ return {createAttackPreferencePolicy};
  })();
  const part5=(()=>{
 'use strict';
+const {phaseWindow}=part1;
 // Isolated candidate, no DOM, navigation, storage or network.
 function topBarModel(input,buildPlan){
  const modes=['war','chain','mug','overseas','retaliation','manual'];
@@ -493,7 +509,7 @@ function topBarModel(input,buildPlan){
  const make=(state,extra={})=>({state,mode:null,preferredMode:preferred||null,count:0,ff:null,targetId:null,canOpen:false,icon:'swords',...extra});
  if(!actor||!Number.isSafeInteger(actor.id)||actor.id<=0||actor.authorized!==true||!fresh(actor.authorizationAt,limits?.authorizationMs))return make('locked');
  if(preferences?.enabled!==true||preferences?.showTopBar!==true)return make('hidden');
- if(!modes.includes(preferred)||!fresh(war?.at,limits?.orderMs)||typeof war.active!=='boolean')return make('checking',['stale','waiting','preparing','stacking'].includes(input.phaseHint)?{phaseHint:input.phaseHint}:{});
+ if(!modes.includes(preferred)||!fresh(war?.at,phaseWindow(war,preferred,limits,now))||typeof war.active!=='boolean')return make('checking',['stale','waiting','preparing','stacking'].includes(input.phaseHint)?{phaseHint:input.phaseHint}:{});
  // The war queue is unavailable before kickoff. Keep all action gates
  // intact, including the user's independently selected non-war modes.
  if(!war.active&&preferred==='war'&&['preparing','stacking'].includes(input.phaseHint))
@@ -985,6 +1001,7 @@ return {composeSnapshot:(raw,policy)=>composeSnapshot(raw,policy,parts),createUn
  })();
  const part11=(()=>{
 'use strict';
+const {agreedKickoff}=part1;
 // Explicit native observation projection; no live producer or provider calls.
 function projectNativeObservations(input,helpers){
  const {now,actorId,epoch,pageToken,identity,verified,session,scope,limits,skips,sources={}}=input||{};
@@ -998,7 +1015,8 @@ function projectNativeObservations(input,helpers){
  const admitted=(s,age)=>s?.actorId===actorId&&s.epoch===epoch&&s.verified===true&&fresh(s.at,age);
  const warId=verified.war?.warId,opponent=verified.war?.opponentId;
  const warActive=verified.war?.mode==='war'&&id(warId)&&id(opponent);
- if(fresh(verified.war?.observed,limits.orderMs)&&['war','peace','preparing','stacking','recovery'].includes(verified.war?.mode)&&(verified.war.mode!=='war'||warActive)){
+ const future=agreedKickoff(verified,now);
+ if(fresh(verified.war?.observed,future?(limits.scheduleMs??limits.orderMs):limits.orderMs)&&['war','peace','preparing','stacking','recovery'].includes(verified.war?.mode)&&(verified.war.mode!=='war'||warActive)){
   out.warActive=warActive;out.scope={...scope,warAt:verified.war.observed};
  }
  const e=sources.energy;
@@ -1016,8 +1034,6 @@ function projectNativeObservations(input,helpers){
  // The owner sample also supports an agreed future match. Never displace a
  // ranked-war roster or infer a country from travelling/abroad/hospital.
  const self=sources.ownLocation;
- const future=verified.outsideSchedule===true&&verified.war?.phase==='preparation'&&
-  ['preparing','stacking'].includes(verified.war.mode)&&id(warId)&&id(opponent)&&verified.war.startAt>now;
  if(out.warActive===false&&(verified.war?.mode==='peace'||future)&&self?.source==='torn-own-basic'&&admitted(self,limits.locationMs)&&self.state==='ready'){
   out.location={actorId,verified:true,at:self.at,name:'Torn',travelling:false,availability:'ready'};
  }
@@ -1515,6 +1531,7 @@ return {measureProtectedBar,menuBounds};
  })();
  const part18=(()=>{
 'use strict';
+const {agreedKickoff}=part1;
 // Existing FS helper-shape adapter, no direct shell access or network.
 function adaptExistingFS(input,helpers){
  const {now,identity,verified,session,scope,limits,warActive,warAdvice,localDecision,personalRows,observations,energy,location,chain,ff,combat,retaliation,outsideFeeds}=input||{};
@@ -1548,12 +1565,14 @@ function adaptExistingFS(input,helpers){
  if(retaliation?.actorId===actorId&&retaliation.verified===true&&retaliation.source==='verified-faction-retaliation'&&fresh(retaliation.at,limits?.discoveryMs)&&Array.isArray(retaliation.rows))result.feeds.retaliation={actorId,verified:true,at:retaliation.at,complete:false,rows:retaliation.rows};
  for(const mode of ['chain','mug']){const f=outsideFeeds?.[mode];if(f?.verified===true&&f.actorId===actorId&&fresh(f.at,limits?.discoveryMs)&&Array.isArray(f.rows))result.feeds[mode]=f;}
  const w=verified.war;
- if(typeof warActive!=='boolean'||!fresh(scope.warAt,limits?.orderMs)){
+ const kickoff=warActive===false&&w?.observed===scope.warAt?agreedKickoff(verified,now):null;
+ if(typeof warActive!=='boolean'||!fresh(scope.warAt,kickoff?(limits?.scheduleMs??limits?.orderMs):limits?.orderMs)||
+    verified.outsideSchedule===true&&!kickoff){
   if(['stale','waiting','preparing','stacking'].includes(verified.phaseHint))result.phaseHint=verified.phaseHint;
   result.diagnostics.push('WAR_PHASE_UNCONFIRMED');return result;
  }
  if(!warActive&&['preparing','stacking'].includes(verified.phaseHint))result.phaseHint=verified.phaseHint;
- if(!warActive){result.war={active:false,at:scope.warAt};return result;}
+ if(!warActive){result.war={active:false,at:scope.warAt,...(kickoff?{kickoff}:{})};return result;}
  if(!verified.permissions.includes('war')||!id(Number(w?.warId))||!id(Number(w?.opponentId))){result.diagnostics.push('WAR_SCOPE_UNAVAILABLE');return result;}
  const warId=Number(w.warId),opponentFactionId=Number(w.opponentId);
  const adviceFresh=warAdvice?.actorId===actorId&&warAdvice.warId===warId&&warAdvice.verified===true&&fresh(warAdvice.data?.receivedAt,limits?.orderMs);
@@ -3190,7 +3209,7 @@ return {rankSavedOpponents,createSavedOpponents,createCoreOutsideClient,projectC
 // after explicit controller verification. No automatic attack or finish action.
 const {createAttackPreferencePolicy}=part4;
 const {adaptExistingFS}=part18;
-const {outsideTargetEligibility,outsideDifficulty}=part1;
+const {outsideTargetEligibility,outsideDifficulty,phaseWindow}=part1;
 const modes=['war','chain','mug','overseas','retaliation','manual','chain-save'];
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(at,now,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFinite(age)&&age>0&&now-at<=age;
@@ -3221,7 +3240,7 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
    const out=adaptExistingFS({...n,now:s.now,session:{authenticated:true,expires:n.session.expires}},helpers),actor=out.actor,war=out.war,fight=out.combat;
    const manualOnly=a.navigationOnly===true&&n.navigationOnly===true&&!n.combat&&!fight&&a.mode!=='retaliation';
    const confirmed=a.navigationOnly!==true&&fight?.actorId===s.actorId&&['idle','finished'].includes(fight.state)&&fresh(fight.at,s.now,l.fightMs)&&(fight.state!=='finished'||id(fight.targetId)&&fight.targetId!==s.actorId&&fight.targetId!==a.targetId);
-   if(out.state!=='available'||actor?.id!==s.actorId||actor.energyKnown!==true||actor.energy<25||!fresh(actor.energyAt,s.now,l.energyMs)||(!manualOnly&&!confirmed)||!war||!fresh(war.at,s.now,l.orderMs)||(war.active?war.id:null)!==a.warId)return false;
+   if(out.state!=='available'||actor?.id!==s.actorId||actor.energyKnown!==true||actor.energy<25||!fresh(actor.energyAt,s.now,l.energyMs)||(!manualOnly&&!confirmed)||!war||!fresh(war.at,s.now,phaseWindow(war,a.mode,l,s.now))||(war.active?war.id:null)!==a.warId)return false;
    if(war.active&&war.order!=='attack'||!war.active&&['war','chain-save'].includes(a.mode)||war.active&&!['war','retaliation','chain-save'].includes(a.mode))return false;
    if(a.mode==='chain-save'){
     const lead=s.leadership,c=out.chain;
@@ -3431,7 +3450,7 @@ const {createReceiptConsentClient,createReceiptOffer}=part30;
 const {createIntentJournal,createReceiptDelivery}=part31;
 const {createReceiptSettingsShell}=part32;
 const {createWarPolicyBridge}=part34;
-const {createOutsideDiscovery}=part1;
+const {createOutsideDiscovery,agreedKickoff}=part1;
 const {rankSavedOpponents,createSavedOpponents,createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoundary}=part35;
 const {createNativeAttackActions}=part36;
 const {observeCombatPage,createCombatPageSampler}=part37;
@@ -3460,9 +3479,9 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   const s=isAdmitted()===true?runtime.current():null,r=runtime.snapshot();
   if(!s||s.foreground!==true||s.warId!==null||isHostAvailable(s)!==true||r?.actorId!==s.actorId||r.epoch!==s.epoch||r.pageToken!==s.pageToken||!r.preferenceRecord)return null;
   const pref=preferencePolicy.runtime(preferencePolicy.record(r.preferenceRecord,s.actorId).values),raw=readInput(s),phase=raw?.verified?.war;
-  const scheduled=raw?.verified?.outsideSchedule===true&&phase?.phase==='preparation'&&
-   ['preparing','stacking'].includes(phase.mode)&&phase.startAt>s.now;
-  if(raw?.actorId!==s.actorId||raw.epoch!==s.epoch||raw.pageToken!==s.pageToken||raw.identity?.id!==s.actorId||raw.verified?.id!==s.actorId||raw.session?.id!==s.actorId||raw.session?.token!==s.auth||raw.session.expires<=s.now||raw.scope?.actorId!==s.actorId||raw.scope.at!==s.authorizationAt||raw.scope?.permitted!==true||raw.scope?.consent!==true||!raw.verified?.permissions?.includes('personal')||(!scheduled&&phase?.mode!=='peace')||!Number.isSafeInteger(phase.observed)||phase.observed<=0||phase.observed>s.now||!Number.isFinite(raw.limits?.orderMs)||s.now-phase.observed>=raw.limits.orderMs||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||s.authorizationAt>s.now||!Number.isFinite(raw.limits?.authorizationMs)||s.now-s.authorizationAt>=raw.limits.authorizationMs||!['chain','mug'].includes(pref.preferredMode))return null;
+  const scheduled=agreedKickoff(raw?.verified,s.now);
+  const age=scheduled?(raw.limits?.scheduleMs??raw.limits?.orderMs):raw?.limits?.orderMs;
+  if(raw?.actorId!==s.actorId||raw.epoch!==s.epoch||raw.pageToken!==s.pageToken||raw.identity?.id!==s.actorId||raw.verified?.id!==s.actorId||raw.session?.id!==s.actorId||raw.session?.token!==s.auth||raw.session.expires<=s.now||raw.scope?.actorId!==s.actorId||raw.scope.at!==s.authorizationAt||raw.scope?.permitted!==true||raw.scope?.consent!==true||!raw.verified?.permissions?.includes('personal')||(!scheduled&&phase?.mode!=='peace')||!Number.isSafeInteger(phase.observed)||phase.observed<=0||phase.observed>s.now||!Number.isFinite(age)||s.now-phase.observed>=age||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||s.authorizationAt>s.now||!Number.isFinite(raw.limits?.authorizationMs)||s.now-s.authorizationAt>=raw.limits.authorizationMs||!['chain','mug'].includes(pref.preferredMode))return null;
   return {...s,revision:r.preferenceRecord.revision,mode:pref.preferredMode,preferences:pref,phase:phase.mode,schedule:scheduled?phase.warId:null,enabled:pref.enabled===true&&pref.showTopBar===true};
  }
  const ownLocation=typeof offerOwnLocation==='function'?createOwnLocationSampler({current:locationContext,capture:evidence.capture,record:evidence.record,offer:offerOwnLocation}):null;
