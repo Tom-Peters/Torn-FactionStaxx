@@ -92,3 +92,57 @@ test('a late personal lookup or a changed key cannot retain a ranked view',async
  assert.equal(await list.rank(9,'mug',()=>true,()=>{}),false);
  await poll();assert.equal(value,undefined);
 });
+
+test('estimates require three distinct completed fights by this member and shrink small samples',()=>{
+ const {s,rows,mine,attacks,mugs}=member(11);
+ const fight=attacks.records[0],rank=()=>rankSavedOpponents(rows,s,mine,attacks,mugs).rows.find(r=>r.id===32);
+ attacks.records.push(fight,{...fight,id:3,result:'Lost'},{...fight,id:4,result:'Assist'},
+  {...fight,id:5,attacker:{id:12}},{...fight,id:6,ended:now/1000-91*86400});
+ assert.equal(rank().chance,null);
+ attacks.records.push({...fight,id:7});
+ const r=rank();assert.deepEqual([r.wins,r.fightsSeen,r.chance],[2,3,60]);
+ assert.equal(rankSavedOpponents(rows,s,mine,null,null).rows[0].chance,null);
+});
+test('repeat payout uses typical proceeds, includes zeros and resists a single windfall',()=>{
+ const {s,rows,mine,mugs}=member(11);
+ const record=(id,defender,money_mugged)=>({...mugs.records[0],id,data:{defender,money_mugged}});
+ mugs.records=[record('a',31,9999999),record('b',31,0),record('c',31,0),
+  record('d',33,80000),record('e',33,0),record('f',33,90000),record('f',33,90000)];
+ const r=rankSavedOpponents(rows,s,mine,null,mugs).rows;
+ assert.equal(r[0].id,33);assert.equal(r[0].repeat,true);
+ assert.deepEqual([r[0].typical,r[0].paid,r[0].mugCount],[80000,2,3]);
+ assert.equal(r.find(x=>x.id===31).repeat,false);
+ assert.ok(rankSavedOpponents(rows,s,mine,null,{...mugs,actorId:12}).rows.every(x=>!x.repeat));
+});
+test('one tap selects the highest personal match, ignores skips and never claims or trusts shared scores',async()=>{
+ const {s,mine,attacks}=member(12,'chain');
+ Object.assign(s,{auth:'a'.repeat(64),pageToken:'p',revision:1,foreground:true,enabled:true,authorizationAt:now});
+ const calls=[];
+ const list=createSavedOpponents({readContext:()=>({...s}),request:async(_,method,auth,body)=>{
+  calls.push(body);return {actorId:s.actorId,at:s.now,mode:s.mode,candidates:[31,32,33].map(id=>({id,level:10,observedAt:now,lastActionAt:now-30*86400000,value:1,win:true}))};
+ },rankPersonal:async rows=>({...rankSavedOpponents(rows,s,mine,attacks,null),live:()=>true})});
+ const pick=(skip=[])=>list.best(12,'chain',()=>true,()=>{},skip);
+ assert.equal(await pick(),32);
+ assert.equal(await pick([{actorId:12,targetId:32,mode:'chain',until:now+100}]),33);
+ assert.equal(await pick([32,33].map(targetId=>({actorId:12,targetId,mode:'chain',until:now+100}))),0);
+ assert.deepEqual(calls,[{version:1,action:'list',mode:'chain'}]);
+ s.enabled=false;assert.equal(await pick(),null);
+});
+test('pagination checks pool metadata and replacement does not leave old selections available',async()=>{
+ const s={actorId:9,epoch:'e',mode:'chain',auth:'a'.repeat(64),pageToken:'p',revision:1,foreground:true,enabled:true,now,authorizationAt:now};
+ let bad=false,visible,stats;
+ const list=createSavedOpponents({readContext:()=>({...s}),request:async(_,method,auth,body)=>{
+  assert.equal(body.action,'list');const page=body.page??0;
+  return {actorId:9,at:now,mode:s.mode,pool:{page,total:26,recent:bad?27:1,latest:now,oldest:now-3600000},
+   candidates:Array.from({length:page?1:25},(_,i)=>({id:100+25*page+i,level:10,lastActionAt:now-7*86400000,observedAt:now-3600000}))};
+ }});
+ const show=page=>list.poll(9,'chain',()=>true,(rows,_,pool)=>{visible=rows;stats=pool;},page);
+ await show();assert.equal(visible.length,25);assert.equal(stats.total,26);
+ await show(1);assert.equal(visible[0].id,125);assert.equal(list.contains(9,'chain',100),false);
+ bad=true;await show(0);assert.equal(visible,null);assert.equal(stats,null);
+});
+test('expired first page keeps a single maintenance offer without carrying expired selection',async()=>{
+ const f=fixture();await f.poll();f.s.now+=61000;
+ assert.equal(f.list.contains(9,'chain',13),false);
+ await f.poll();assert.deepEqual(f.calls[1],{version:1,action:'recheck',mode:'chain'});
+});

@@ -46,6 +46,16 @@ function fsAttackCommandFallbackAllowed(){
 }
 function fsSyncStatusShortcuts(){
  fsAttackCommandFallback.hidden=!fsAttackCommandFallbackAllowed();
+ if(!fsAttackCommandFallback.hidden){
+  let label='Check access';
+  try{
+   const own=fsAttackAccountSnapshot();
+   if(fsAttackPendingGrant(verified))label='Verifying';
+   else if(own?.available&&own.actorId===verified.id)label=!own.featureConsent?'Allow access':!own.attackDeveloperOptIn?'Assistant off':'Not ready';
+  }catch{}
+  if(fsAttackFallbackNext.textContent!==label)fsAttackFallbackNext.textContent=label;
+  fsAttackFallbackNext.title=label+' - open Settings to check Attack Assistant';
+ }
  if(barResuming)return;
  const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),event=allowed&&!war?fsChristmasDisplayMode():null,other=allowed&&!war?fsOtherActiveEvent():null,training=allowed&&!war&&event!=='event'&&!other&&['training','peace','recovery'].includes(verified?.war?.phase);
  fsCombatControls.hidden=!allowed;

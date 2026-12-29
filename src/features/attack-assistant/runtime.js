@@ -753,16 +753,44 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   showing=null;painted=undefined;panel.hidden=true;panel.replaceChildren();
   saved.textContent='Saved enemies';saved.setAttribute('aria-expanded','false');
  }
- function updateList(){
+ function updateList(requested){
   if(!saved)return;
   const actor=current?.actorId,mode=current?.view?.mode;
   saved.hidden=!current?.findNext||current.view.ffSettings===true||!savedOpponents.available(actor,mode);
   if(saved.hidden||!opened||showing?.mode!==mode||showing?.actor!==actor){if(showing)hideList();return;}
   const ticket=showing;
   const live=()=>!destroyed&&opened&&!root.hidden&&!menu.hidden&&!panel.hidden&&showing===ticket;
-  savedOpponents.poll(actor,mode,live,(rows,ranked)=>{
+  savedOpponents.poll(actor,mode,live,(rows,ranked,pool)=>{
    if(!live()||painted===rows)return;
-   painted=rows;panel.replaceChildren();
+   painted=rows;panel.replaceChildren();panel.scrollTop=0;
+   if(pool){
+    const dash=node('div','fs-aa-pool',panel);
+    dash.setAttribute('aria-label','Enemy intelligence');
+    const stat=(value,caption)=>{
+     const box=node('div','fs-aa-stat',dash);
+     node('strong','',box).textContent=String(value);
+     node('span','',box).textContent=caption;
+    };
+    stat(pool.total,mode==='chain'?'Chain pool':'Mug pool');
+    stat(pool.recent,'Last 15 min');
+    stat(ranked?rows.filter(r=>r.tier===0).length:'\u2014','FF fits here');
+    if(pool.total){
+     const pages=Math.min(40,Math.ceil(pool.total/25)),controls=node('div','fs-aa-pages',panel);
+     for(const delta of [-1,1]){
+      if(delta===1)node('span','',controls).textContent=(pool.page+1)+' / '+pages;
+      const b=button(controls,'fs-aa-menu-action',delta<0?'Previous enemies':'More enemies');
+      b.textContent=delta<0?'Previous':'Next';
+      b.disabled=pool.page+delta<0||pool.page+delta>=pages;
+      b.hidden=pages===1;
+      b.addEventListener('click',e=>{
+       if(!trusted(e)||!live()||b.disabled||painted!==rows)return;
+       updateList(pool.page+delta);
+      });
+     }
+     controls.hidden=pages===1;
+     node('div','fs-aa-menu-note',panel).textContent='Newest check '+(pool.latest?pool.latest+'m':'<1m')+' ago \u00b7 Availability rechecked on selection';
+    }
+   }
    const head=node('div','fs-aa-menu-note',panel);
    head.textContent=!rows?'List unavailable \u00b7 use Find targets':!rows.length?'None saved yet \u00b7 use Find targets':(mode==='chain'?'Chain':'Mug')+' \u00b7 '+rows.length+' saved \u00b7 tap to recheck';
    if(rows?.length){
@@ -770,11 +798,13 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
      head.textContent='Your FF \u00b7 '+(ranked.history?'recent fights':'fight history unavailable')+
       (mode==='mug'?(ranked.proceeds?' \u00b7 average mug':' \u00b7 mug log unavailable'):'')+
       (rows.some(r=>r.value===null)?' \u00b7 missing FF needs a check':'');
+     if(ranked.history)node('div','fs-aa-menu-note',panel).textContent='Win estimate from 3+ personal fights in 90 days.'+
+      (mode==='mug'?' Repeat payout means at least 2 in 3 mugs paid, over 3+ mugs.':'');
     }else{
      const order=button(panel,'fs-aa-menu-action fs-aa-enemy-rank','Rank for me');
      order.textContent='Rank for me';
      const note=node('div','fs-aa-menu-note',panel);
-     note.textContent='Uses your FFScouter and recent fights'+(mode==='mug'?' and mug log':'')+'. Private to you.';
+     note.textContent='Attack Next ranks this page using your FFScouter and recent fights'+(mode==='mug'?' and mug log':'')+'. Private to you.';
      order.addEventListener('click',async event=>{
       if(!trusted(event)||!live()||painted!==rows||order.disabled)return;
       order.disabled=true;order.textContent='Checking your FF\u2026';
@@ -788,7 +818,9 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    }
    for(const row of rows||[]){
     const detail=ranked?' \u00b7 '+(row.value===null?'FF pending':'FF '+row.value.toFixed(2))+(row.outside?' \u00b7 outside filters':'')+
-     (row.win?' \u00b7 won':'')+(row.average!==null?' \u00b7 avg $'+row.average.toLocaleString('en-US'):''):' \u00b7 checked '+(row.minutes?row.minutes+'m':'<1m')+' ago';
+     (row.win?' \u00b7 won':'')+(row.average!==null?' \u00b7 avg $'+row.average.toLocaleString('en-US'):'')+
+     (row.chance!=null?' \u00b7 Est. '+row.chance+'% win ('+row.wins+'/'+row.fightsSeen+')':ranked.history?' \u00b7 Too few fights':'')+
+     (row.mugCount?' \u00b7 '+row.paid+'/'+row.mugCount+' paid'+(row.repeat?' \u00b7 Repeat payout \u00b7 typical $'+row.typical.toLocaleString('en-US'):''):''):' \u00b7 checked '+(row.minutes?row.minutes+'m':'<1m')+' ago';
     const label='#'+row.id+' \u00b7 L'+row.level+' \u00b7 '+(row.days?row.days+'d':'<1d')+' inactive'+detail;
     const b=button(panel,'fs-aa-menu-action fs-aa-enemy','Check '+label);b.textContent=label;b.disabled=row.outside===true;
     b.addEventListener('click',event=>{
@@ -796,7 +828,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
      close(false);onAction({kind:'find',source:'next',actorId:actor,mode,savedId:row.id});
     });
    }
-  });
+  },requested);
  }
  saved?.addEventListener('click',event=>{
   if(!trusted(event)||destroyed||!opened||root.hidden||saved.hidden||!current?.findNext)return;
@@ -2922,12 +2954,17 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs){
     !ff.ownerGeneration||ff.ownerGeneration!==ff.cacheGeneration||!(ff.rows instanceof Map)||!fresh(ff.at,now,60000))return null;
  const read=v=>v?.actorId===actor&&fresh(v.at,now,60000)&&Array.isArray(v.records)&&v.records.length<=100?v.records:null;
  const fights=read(attacks),logs=mode==='mug'?read(mugs):null;
- const outcomes=new Map(),income=new Map(),seen=new Set();
+ const outcomes=new Map(),samples=new Map(),fightIds=new Set(),income=new Map(),seen=new Set();
  const time=t=>Number.isSafeInteger(t)&&t>0?(t<1e12?t*1000:t):0;
  for(const a of fights||[]){
   const target=a?.defender?.id??a?.defender_id,at=time(a?.ended??a?.timestamp_ended);
   if((a?.attacker?.id??a?.attacker_id)!==actor||!id(target)||target===actor||!id(a?.id??a?.attack_id)||!fresh(at,now,90*86400000))continue;
   const win=/^(Attacked|Mugged|Hospitali[sz]ed)$/i.test(a.result||'');
+  const fight=a.id??a.attack_id;
+  if(fightIds.has(fight)||!win&&!/^(Lost|Stalemate|Escape|Escaped|Timeout|Defended)$/i.test(a.result||''))continue;
+  fightIds.add(fight);
+  const sample=samples.get(target)||{wins:0,count:0};
+  sample.count++;if(win)sample.wins++;samples.set(target,sample);
   const prev=outcomes.get(target);
   if(!prev||at>prev.at||at===prev.at&&!win)outcomes.set(target,{at,win});
  }
@@ -2935,20 +2972,29 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs){
   const t=r?.data?.defender,amount=r?.data?.money_mugged;
   if(r?.details?.id!==8155||!id(t)||t===actor||!Number.isSafeInteger(amount)||amount<0||
      typeof r.id!=='string'||!r.id||seen.has(r.id)||!fresh(time(r.timestamp),now,90*86400000))continue;
-  seen.add(r.id);const prev=income.get(t)||{total:0,count:0};
-  if(Number.isSafeInteger(prev.total+amount))income.set(t,{total:prev.total+amount,count:prev.count+1});
+  seen.add(r.id);const prev=income.get(t)||{total:0,count:0,paid:0,values:[]};
+  if(Number.isSafeInteger(prev.total+amount))income.set(t,{total:prev.total+amount,count:prev.count+1,paid:prev.paid+Number(amount>0),values:[...prev.values,amount]});
  }
  const ranked=rows.map(({id:target,level,days,minutes})=>{
   const f=ff.rows.get(target),m=income.get(target);
   const value=Number.isFinite(f?.ff)&&f.ff>=1&&fresh(f.at,now,86400000)&&fresh(f.updatedAt,now,2419200000)&&f.updatedAt<=f.at?f.ff:null;
   const win=outcomes.get(target)?.win===true;
   const average=m?Math.round(m.total/m.count):null;
+  const sample=samples.get(target),fightsSeen=sample?.count??0,wins=sample?.wins??0;
+  // Laplace smoothing prevents a perfect or impossible forecast on small samples.
+  const chance=fightsSeen>=3?Math.round(100*(wins+1)/(fightsSeen+2)):null;
+  const mugCount=m?.count??0,paid=m?.paid??0;
+  const amounts=m?.values.slice().sort((a,b)=>a-b)??[];
+  const typical=mugCount?amounts[Math.floor((mugCount-1)/2)]:null;
+  const repeat=mugCount>=3&&paid*3>=mugCount*2&&typical>0;
   const outside=value!==null&&(value<p.minFF||value>p.maxFF||value>2&&!p.allowHard);
   const tier=value===null?1:outside?2:0;
   // A past win is a preference, never a way around the member's FF range.
-  const score=(win&&s.preferences.outsideTargets?.preferWins!==false?2:0)-
-   (value??0)+(mode==='mug'?1/(1+days)+Math.min(4,Math.log10(1+(average??0)/1000)):0);
-  return {id:target,level,days,minutes,value,win,average,outside,tier,score};
+  const history=s.preferences.outsideTargets?.preferWins!==false;
+  const payout=repeat?typical:Math.min(average??0,typical??0);
+  const score=(history?(win?2:0)+(chance===null?0:(chance-50)/25):0)-
+   (value??0)+(mode==='mug'?1/(1+days)+(repeat?2:0)+Math.min(4,Math.log10(1+(payout+Math.min(average??0,500000)*0.5)/1000)):0);
+  return {id:target,level,days,minutes,value,win,average,outside,tier,score,chance,fightsSeen,wins,mugCount,paid,typical,repeat};
  });
  ranked.sort((a,b)=>a.tier-b.tier||b.score-a.score);
  return {rows:ranked,history:!!fights,proceeds:!!logs};
@@ -2956,49 +3002,67 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs){
 function createSavedOpponents({readContext,request,rankPersonal}){
  // Hints never enter the evidence cache. Only a manual Find can resolve an
  // opaque selected ID through the normal Core and private Fair Fight checks.
- let owner=null,rows=null,due=0,pending=null,lastOffer=0,ranking=null,active=null,cooldown=0;
+ let owner=null,rows=null,pool=null,page=0,expires=0,due=0,pending=null,lastOffer=0,ranking=null,active=null,cooldown=0;
  function clearRanking(){ranking=null;active=null;}
  function context(){
   let s;
   try{s=readContext();}catch{}
   if(!s?.enabled||s.foreground!==true||!modeList.includes(s.mode)||!fresh(s.authorizationAt,s.now,60000))s=null;
   if(!same(s,owner)||s.phase!==owner.phase||s.schedule!==owner.schedule){
-   owner=s;rows=null;pending=null;due=0;clearRanking();cooldown=0;
+   owner=s;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
   }
   return s;
  }
  function available(actor,mode){
   const s=context();return !!s&&s.actorId===actor&&s.mode===mode;
  }
- async function poll(actor,mode,visible,paint){
+ async function poll(actor,mode,visible,paint,requested,manual=false){
   if(!visible()||!available(actor,mode)||pending)return;
   const s=context();
   if(!s)return;
   if(active)return;
+  if(requested!==undefined){
+   if(!Number.isInteger(requested)||requested<0||requested>=40||requested*25>=(pool?.total??0))return;
+   page=requested;rows=null;pool=null;ranking=null;due=0;
+  }
+  // Expiry invalidates all rows, but a visible first page can still offer
+  // one server-chosen recheck. No expired IDs are sent or used for selection.
+  const maintenance=!manual&&page===0&&!!rows;
+  if(s.now>=expires&&rows){rows=null;pool=null;ranking=null;due=0;}
   if(ranking&&!ranking.live())ranking=null;
-  if(s.now<due){paint(ranking?.rows??rows,ranking);return;}
+  if(s.now<due){paint(ranking?.rows??rows,ranking,pool);return;}
   const op={};pending=op;due=s.now+60000;
   const live=()=>visible()&&available(actor,mode)&&pending===op;
   try{
    // Initial open is cache only. Maintenance gets one offer per minute
    // while the list stays visible. Core applies the shared lease and budget.
-   const action=rows&&(!lastOffer||s.now-lastOffer>=60000)?'recheck':'list';
+   const action=maintenance&&(!lastOffer||s.now-lastOffer>=60000)?'recheck':'list';
    if(action==='recheck')lastOffer=s.now;
-   const raw=await request(route,'POST',s.auth,{version:1,action,mode},live);
+   const raw=await request(route,'POST',s.auth,{version:1,action,mode,...(page?{page}:{})},live);
    if(!live())return;
    if(raw?.actorId!==actor||raw.mode!==mode||!fresh(raw.at,context().now,15000)||!unique(raw.candidates,25)||
       raw.candidates.some(r=>r.id===actor||!Number.isSafeInteger(r.level)||r.level<1||r.level>100||!fresh(r.observedAt,raw.at,86400000)||!Number.isSafeInteger(r.lastActionAt)||r.lastActionAt<=0||r.lastActionAt>r.observedAt))throw Error('Invalid list');
    // Let a long-idle entry get its first maintenance slot in an ordinary
    // list visit. The first paint never waits on the provider.
-   if(action==='list'&&raw.candidates.length&&raw.at-raw.candidates[0].observedAt>900000)
+   const stats=raw.pool;
+   if(stats!=null){
+    if(![0,page].includes(stats.page)||!Number.isSafeInteger(stats.total)||stats.total<0||
+       !Number.isSafeInteger(stats.recent)||stats.recent<0||stats.recent>stats.total||
+       Math.min(25,stats.total-stats.page*25)!==raw.candidates.length||
+       stats.total&&(!fresh(stats.oldest,raw.at,86400000)||!fresh(stats.latest,raw.at,86400000)||stats.oldest>stats.latest))throw Error('Invalid totals');
+    page=stats.page;
+    pool={total:stats.total,recent:stats.recent,page,latest:stats.total?Math.floor((raw.at-stats.latest)/60000):null};
+   }else{pool=null;page=0;}
+   expires=Math.min(raw.at+60000,...raw.candidates.map(r=>r.observedAt+86400000));
+   if(!page&&action==='list'&&raw.candidates.length&&raw.at-raw.candidates[0].observedAt>900000)
     due=Math.max(lastOffer+60000,s.now+5000);
    ranking=null;
    rows=raw.candidates.map(r=>({id:r.id,level:r.level,days:Math.floor((raw.at-r.lastActionAt)/86400000),minutes:Math.floor((raw.at-r.observedAt)/60000)}));
-  }catch{if(live())rows=null;}
+  }catch{if(live()){rows=null;ranking=null;pool=null;}}
   finally{
    if(pending===op){
     const show=live();pending=null;
-    if(show)paint(rows);else due=0;
+    if(show)paint(rows,null,pool);else due=0;
    }
   }
  }
@@ -3012,14 +3076,31 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   try{
    const result=await rankPersonal(rows,start,live,notify);
    if(!live()||!result||!result.live())return false;
-   ranking=result;due=context().now+60000;return true;
+   const latest=context();
+   if(!latest||latest.now>=expires||!live())return false;
+   ranking=result;due=Math.min(expires,latest.now+60000);return true;
   }catch{return false;}
   finally{if(active===op)active=null;}
  }
  function contains(actor,mode,target){
-  const s=context();return !!s&&s.actorId===actor&&s.mode===mode&&rows?.some(r=>r.id===target)===true;
+  const s=context();return !!s&&s.actorId===actor&&s.mode===mode&&s.now<expires&&rows?.some(r=>r.id===target)===true;
  }
- return Object.freeze({available,poll,contains,rank});
+ // An explicit Find can select one suggestion, never open it or claim it.
+ async function best(actor,mode,live,notify,skips=[]){
+  if(!live()||!available(actor,mode)||active||pending)return null;
+  const token=owner;
+  const current=()=>live()&&available(actor,mode)&&owner===token;
+  await poll(actor,mode,current,()=>{},undefined,true);
+  if(!current()||!rows||pending||active)return null;
+  if(!rows.length)return 0;
+  if(!ranking?.live()&&!await rank(actor,mode,current,notify))return null;
+  const s=context();
+  if(!s||!current()||!ranking?.live()||s.now>=expires)return null;
+  const best=ranking.rows.find(r=>r.tier===0&&Number.isFinite(r.value)&&!r.outside&&
+   !skips.some(x=>x.actorId===actor&&x.mode===mode&&x.targetId===r.id&&x.until>s.now));
+  return best&&contains(actor,mode,best.id)?best.id:0;
+ }
+ return Object.freeze({available,poll,contains,rank,best});
 }
 // Explicit Find uses search or a saved ID. Only fresh evidence from
 // CoreStaxx may enter the personal Fair Fight and claim pipeline.
@@ -3503,6 +3584,18 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
      if(!live()||!ffProvider()||!ff.snapshot(readFFState()?.rows)){
       notice('FFS unverified');return false;
      }
+    }
+    if(savedId===undefined&&checkKey&&savedOpponents.available(actorId,mode)){
+     const account=ffProvider();
+     const current=()=>{
+      const c=outsideContext(mode);
+      return !signal?.aborted&&c?.actorId===actorId&&c.revision===start.revision&&c.auth===start.auth&&
+       c.pageToken===start.pageToken&&c.epoch===start.epoch&&matches(account,ffProvider());
+     };
+     notice('Check saved list');
+     const pick=await savedOpponents.best(actorId,mode,current,notice,nativeActionOwner?.readSkips()??[]);
+     if(!current()||pick===null)return false;
+     if(pick)savedId=pick;
     }
     if(savedId!==undefined&&!savedOpponents.contains(actorId,mode,savedId)){notice('Reopen list');return false;}
     return finder.find(signal,notice,savedId);

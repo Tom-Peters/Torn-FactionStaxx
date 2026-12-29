@@ -174,6 +174,18 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
       notice('FFS unverified');return false;
      }
     }
+    if(savedId===undefined&&checkKey&&savedOpponents.available(actorId,mode)){
+     const account=ffProvider();
+     const current=()=>{
+      const c=outsideContext(mode);
+      return !signal?.aborted&&c?.actorId===actorId&&c.revision===start.revision&&c.auth===start.auth&&
+       c.pageToken===start.pageToken&&c.epoch===start.epoch&&matches(account,ffProvider());
+     };
+     notice('Check saved list');
+     const pick=await savedOpponents.best(actorId,mode,current,notice,nativeActionOwner?.readSkips()??[]);
+     if(!current()||pick===null)return false;
+     if(pick)savedId=pick;
+    }
     if(savedId!==undefined&&!savedOpponents.contains(actorId,mode,savedId)){notice('Reopen list');return false;}
     return finder.find(signal,notice,savedId);
    }};
