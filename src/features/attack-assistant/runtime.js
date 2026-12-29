@@ -856,7 +856,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    const head=node('div','fs-aa-menu-note',panel);
    head.textContent=!rows?'List unavailable \u00b7 use Find targets':!rows.length?'None saved yet \u00b7 use Find targets':(mode==='chain'?'Chain':'Mug')+' \u00b7 '+rows.length+' saved \u00b7 tap to recheck';
    if(rows?.length){
-    if(ranked){
+    if(ranked&&!ranked.quick){
      head.textContent='Your FF \u00b7 '+(ranked.history?'recent fights':'fight history unavailable')+
       (mode==='mug'?(ranked.proceeds?' \u00b7 average mug':' \u00b7 mug log unavailable'):'')+
       (rows.some(r=>r.value===null)?' \u00b7 missing FF needs a check':'');
@@ -866,7 +866,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
      const order=button(panel,'fs-aa-menu-action fs-aa-enemy-rank','Rank for me');
      order.textContent='Rank for me';
      const note=node('div','fs-aa-menu-note',panel);
-     note.textContent='Attack Next ranks this page using your FFScouter and recent fights'+(mode==='mug'?' and mug log':'')+'. Private to you.';
+     note.textContent='Attack Next uses your FF. Rank for me adds recent fights'+(mode==='mug'?' and mug history':'')+'. Private to you.';
      order.addEventListener('click',async event=>{
       if(!trusted(event)||!live()||painted!==rows||order.disabled)return;
       order.disabled=true;order.textContent='Checking your FF\u2026';
@@ -983,6 +983,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   nextIcon.hidden=!!info||!!view.ffSettings;
   if(info){
+   if(validNext&&['chain','mug'].includes(view.mode))label.textContent='Open attack';
    preview.hidden=false;
    preview.textContent='Level '+info.level+' \u00b7 '+meta.textContent+' \u00b7 Last active '+info.age+' ago';
    meta.textContent='L'+info.level+' \u00b7 '+meta.textContent+' \u00b7 '+info.age;
@@ -993,7 +994,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const reason=view.lookup||findNext?null:view.reason;
-  const accessible=[...new Set([view.openStatus,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
+  const accessible=[...new Set([view.openStatus,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
   next.setAttribute('aria-label',accessible);next.title=accessible;
   const saveLabel=[findSave===true?'Find Chain Save targets':'Chain Save: outside ranked war hit',Number.isFinite(cs?.ff)?'FF '+cs.ff.toFixed(2):null,cs?.urgent?'Chain time low':null,cs?.reason||((commandStrip===true&&cs?.visible!==true)?'Available during an eligible ranked-war chain':null)].filter(Boolean).join(', ');
   save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=cs?.thresholdBlocked?'Save Chain unavailable: unverified timer':findSave===true?'Find Chain Save targets':Number.isFinite(cs?.ff)?'Chain Save \u00b7 FF '+cs.ff.toFixed(2):'Chain Save';
@@ -3213,7 +3214,9 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   if(!visible()||!available(actor,mode)||active||pending||!rows?.length||!rankPersonal)return false;
   const s=owner,op={},start=context();
   if(!start||owner!==s)return false;
-  if(start.now<cooldown){notify('Please wait '+Math.ceil((cooldown-start.now)/1000)+'s');return false;}
+  const upgrade=!quick&&ranking?.quick===true&&ranking.live();
+  if(start.now<cooldown&&!upgrade){notify('Please wait '+Math.ceil((cooldown-start.now)/1000)+'s');return false;}
+  if(upgrade)ranking={...ranking,quick:false};
   cooldown=start.now+60000;active=op;
   const live=()=>visible()&&available(actor,mode)&&owner===s&&active===op;
   try{
@@ -3221,7 +3224,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
    if(!live()||!result||!result.live())return false;
    const latest=context();
    if(!latest||latest.now>=expires||!live())return false;
-   ranking=result;due=Math.min(expires,latest.now+60000);return true;
+   ranking={...result,quick};due=Math.min(expires,latest.now+60000);return true;
   }catch{return false;}
   finally{if(active===op)active=null;}
  }
@@ -3298,7 +3301,11 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
    if(!live())return false;
    if(savedId===undefined&&!ids.length){notice('No matches');return false;}
    step='Core lookup';
-   if(savedId!==undefined||!cacheChecked){
+   // For a single saved ID, Core refresh already reads its cache first.
+   // Avoid a second round trip on a miss. During local spacing allow only
+   // a read, and keep multi-ID search and Chain Save on their original path.
+   const direct=savedId!==undefined&&modeList.includes(s.mode)&&(!lastRefresh||s.now-lastRefresh>=10000);
+   if(!direct&&(savedId!==undefined||!cacheChecked)){
     const checked=await client.read(savedId===undefined?ids:[savedId],failed);
     if(!live()||checked!==true){notice(live()?failure||'Invalid lookup':'Check location');return false;}
     if(savedId===undefined)cacheChecked=true;
@@ -3448,7 +3455,7 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
   const p=proof;proof=null;const s=current();
   if(!p||!sameScope(p.scope,s)||!sameAction(p.selection,a)||!fresh(p.at,s.now,5000)||p.signal?.aborted===true||!ready(s,a))return false;
   // Exactly one canonical relative Torn URL for the selected numeric ID.
-  try{return openAttackPage('/page.php?sid=attack&user2ID='+a.targetId)===true;}catch{return false;}
+  try{return openAttackPage('/loader.php?sid=attack&user2ID='+a.targetId)===true;}catch{return false;}
  }
  function openSettings(a){
   const s=current();if(!s||a?.actorId!==s.actorId||!sameScope(s,current()))return false;
@@ -3742,25 +3749,15 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    if(!owner.busy&&owner.cooldownUntil<=owner.now&&typeof offerNativeFF==='function'&&ids.length<=25)
     await offerNativeFF({actorId:owner.actorId,ids,key:owner.key,cacheScope:owner.cacheScope,combatEpoch:owner.combatEpoch,live:current});
    if(!current())return null;
-   // Logs can improve ordering but cannot grant eligibility. On Find,
-   // bound the combined wait so a slow page does not consume the location
-   // proof. A late result cannot update a ranking or request another log.
-   let attacks=null,mugs=null,reading=true,timer;
-   const liveHistory=()=>reading&&current();
-   async function history(){
-    if(typeof readPersonalLog!=='function'||!liveHistory())return;
-    const fights=await readPersonalLog('attacks',start.actorId,liveHistory);
-    if(!liveHistory())return;
-    attacks=fights;
-    if(start.mode==='mug'){
-     const log=await readPersonalLog('mugs',start.actorId,liveHistory);
-     if(liveHistory())mugs=log;
-    }
+   // Attack Next needs current personal FF, not a history download.
+   // Only the explicit full ranking requests optional fight and mug logs.
+   let attacks=null,mugs=null;
+   if(!quick&&typeof readPersonalLog==='function'){
+    try{
+     attacks=await readPersonalLog('attacks',start.actorId,current);
+     if(start.mode==='mug'&&current())mugs=await readPersonalLog('mugs',start.actorId,current);
+    }catch{}
    }
-   try{
-    if(quick)await Promise.race([history(),new Promise(resolve=>{timer=setTimeout(resolve,1500);})]);
-    else await history();
-   }catch{}finally{reading=false;if(timer!==undefined)clearTimeout(timer);}
    if(!current())return null;
    const evidence=ff.snapshot(readFFState()?.rows),s=locationContext();
    if(!s||!current())return null;

@@ -85,10 +85,11 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
  try{
   const destinations=[];let arrived;const opened=new Promise(resolve=>{arrived=resolve;});
   if(jobs){
-   // No real requests, controls or game pages. Capture only the synthetic
-   // navigation URL, returning an empty response so the fixture survives.
-   await page.route('https://www.torn.com/page.php?sid=attack&user2ID=456',route=>{
+   // A 204 keeps the source page for negative and request-count assertions.
+   // The landing case must actually replace Jobs with an offline document.
+   await page.route('https://www.torn.com/loader.php?sid=attack&user2ID=456',route=>{
     destinations.push(route.request().url());arrived();
+    if(factionCase==='job-land')return route.fulfill({contentType:'text/html',body:'<!doctype html><link rel="icon" href="data:,"><main id="selected">Fixture 456</main>'});
     return route.fulfill({status:204});
    });
    await page.evaluate(()=>{
@@ -470,9 +471,14 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     assert.equal(await targets.getAttribute('aria-expanded'),'false');
     assert.equal(await bar.locator('.fs-aa-enemy-list:visible').count(),0);
     assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x.startsWith('list ')||x.startsWith('unexpected')||['location','FFS owner','GET get-stats','GET search','read candidates','refresh candidates'].includes(x))),['list '+mode]);
+    const dialogs=[];
+    if(factionCase==='job-land')page.on('dialog',async dialog=>{
+     dialogs.push(dialog.message());
+     await dialog.accept();
+    });
     await page.evaluate(({test,mode})=>{
      const post=window.PDA_httpPost;
-     window.confirm=message=>{
+     if(test!=='job-land')window.confirm=message=>{
       if(!message.includes('#456'))calls.push('unexpected target');
       calls.push('confirm');
       if(test==='job-late')window.elapsed+=16000;
@@ -493,6 +499,21 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     },{test:factionCase,mode:scenario==='prep-chain'?'chain':'mug'});
     await next.tap();
     await page.waitForFunction(()=>document.querySelector('.fs-aa-bar .fs-aa-next .fs-aa-meta')?.textContent.includes('FF 1.40'));
+    assert.equal(await next.locator('.fs-aa-label').innerText(),'Open attack');
+    assert.match(await next.getAttribute('aria-label'),/Open attack page for #456/);
+    if(factionCase==='job-land'){
+     assert.deepEqual(destinations,[]);
+     assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x.endsWith(' candidates')||x==='claim'||x.startsWith('unexpected'))),['refresh candidates']);
+     await next.tap();
+     await page.locator('#selected').waitFor({timeout:5000});
+     assert.equal(await page.locator('#selected').innerText(),'Fixture 456');
+     assert.equal(dialogs.length,1);
+     assert.match(dialogs[0],/#456/);
+     assert.equal(page.url(),'https://www.torn.com/loader.php?sid=attack&user2ID=456');
+     assert.deepEqual(destinations,[page.url()]);
+     assert.deepEqual(errors,[]);
+     return;
+    }
     assert.equal(await targets.locator('.fs-aa-total').textContent(),'1');
     await targets.tap();
     if(factionCase==='job-late'){
@@ -514,9 +535,9 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     assert.deepEqual(trace.filter(x=>x.startsWith('unexpected')),[]);
     assert.equal(trace.filter(x=>x==='confirm').length,1);
     assert.equal(trace.filter(x=>x==='claim').length,success||factionCase==='job-conflict'?1:0);
-    if(['job-late','job-edge'].includes(factionCase))assert.equal(trace.filter(x=>x==='read candidates').length,2);
+    if(['job-late','job-edge'].includes(factionCase))assert.deepEqual(trace.filter(x=>x.endsWith(' candidates')),['refresh candidates','refresh candidates']);
     if(factionCase==='job-conflict')assert.match(await next.innerText(),/Target changed/);
-    assert.deepEqual(destinations,success?['https://www.torn.com/page.php?sid=attack&user2ID=456']:[]);
+    assert.deepEqual(destinations,success?['https://www.torn.com/loader.php?sid=attack&user2ID=456']:[]);
     assert.deepEqual(errors,[]);
     return;
    }
@@ -532,7 +553,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
        calls.push('slow history');
        await new Promise(resolve=>{window.resumeHistory=resolve;});
       }
-      if(path.endsWith('/log'))calls.push('unexpected late log');
+      if(path.endsWith('/log'))calls.push('manual mug log');
       return original(url,opts);
      };
     });
@@ -556,12 +577,17 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent.includes('FF 1.40'),null,{timeout:5500});
     assert.equal(await next.isEnabled(),true);
     if(factionCase==='slow'){
+     assert.equal(await page.evaluate(()=>calls.filter(x=>x==='slow history').length),0);
+     // Full ranking is still available from an FF-only preview.
+     await bar.locator('.fs-aa-targets').tap();
+     await bar.locator('.fs-aa-enemy-rank').tap();
+     await page.waitForFunction(()=>typeof window.resumeHistory==='function');
      assert.equal(await page.evaluate(()=>calls.filter(x=>x==='slow history').length),1);
      await page.evaluate(()=>window.resumeHistory());
-     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+     await page.waitForFunction(()=>calls.includes('manual mug log'));
     }
     const trace=await page.evaluate(()=>calls);
-    assert.deepEqual(trace.filter(x=>x.startsWith('unexpected')||['location','FFS owner','GET search','GET get-stats','read candidates'].includes(x)),['FFS owner','GET get-stats','read candidates']);
+    assert.deepEqual(trace.filter(x=>x.startsWith('unexpected')||['location','FFS owner','GET search','GET get-stats','read candidates','refresh candidates'].includes(x)),['FFS owner','GET get-stats','refresh candidates']);
     assert.deepEqual(errors,[]);
     return;
    }
@@ -668,7 +694,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     });
     await page.waitForFunction(()=>document.querySelector('.fs-aa-next')?.disabled===true);
     const seen=await page.evaluate(()=>window.calls);
-    assert.deepEqual(seen.filter(x=>['location','FFS owner'].includes(x)||x.startsWith('search ')||x.endsWith(' candidates')||x==='unexpected post'),[ffCase==='default'?'location':'FFS owner',...(['saved','auto'].includes(ffCase)?[]:[scenario==='prep-chain'?'search ASC':'search DESC']),'read candidates',...(scenario==='prep-mug'?['refresh candidates']:[])]);
+    assert.deepEqual(seen.filter(x=>['location','FFS owner'].includes(x)||x.startsWith('search ')||x.endsWith(' candidates')||x==='unexpected post'),[ffCase==='default'?'location':'FFS owner',...(['saved','auto'].includes(ffCase)?['refresh candidates']:[scenario==='prep-chain'?'search ASC':'search DESC','read candidates',...(scenario==='prep-mug'?['refresh candidates']:[])])]);
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     await toggle.tap();
     assert.equal(await planner.locator('[data-fs-part=stats]').isVisible(),true);
@@ -1067,6 +1093,7 @@ async function checkPda(browser,installer){
  for(const variant of ['separate','wrong','off','withdraw'])await checkCombat(browser,installer,'prep-mug',variant);
  await checkCombat(browser,installer,'prep-chain','separate');
  for(const variant of ['job-late','job-edge','job-cancel','job-low','job-conflict','job-budget','job-denied'])await checkCombat(browser,installer,'prep-chain','auto',variant);
+ for(const mode of ['prep-chain','prep-mug'])await checkCombat(browser,installer,mode,'auto','job-land');
  await checkCombat(browser,installer,'prep-mug','auto','job-slow');
  await checkCombat(browser,installer,'prep-mug','auto','job-idle');
  await checkCombat(browser,installer,'prep-chain','auto','one');

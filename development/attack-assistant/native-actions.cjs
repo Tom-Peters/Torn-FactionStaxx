@@ -116,7 +116,7 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
   const p=proof;proof=null;const s=current();
   if(!p||!sameScope(p.scope,s)||!sameAction(p.selection,a)||!fresh(p.at,s.now,5000)||p.signal?.aborted===true||!ready(s,a))return false;
   // Exactly one canonical relative Torn URL for the selected numeric ID.
-  try{return openAttackPage('/page.php?sid=attack&user2ID='+a.targetId)===true;}catch{return false;}
+  try{return openAttackPage('/loader.php?sid=attack&user2ID='+a.targetId)===true;}catch{return false;}
  }
  function openSettings(a){
   const s=current();if(!s||a?.actorId!==s.actorId||!sameScope(s,current()))return false;

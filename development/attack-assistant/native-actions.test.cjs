@@ -15,7 +15,7 @@ function fixture(confirmNavigation=()=>false){
 test('native explicit verification issues one-shot canonical navigation, never an attack action',async()=>{
  const f=fixture();assert.equal(f.actions.navigate(f.action),false);
  assert.equal((await f.actions.verifyOpen(f.action)).allowed,true);assert.deepEqual(f.navs,[]);
- assert.equal(f.actions.navigate(f.action),true);assert.deepEqual(f.navs,['/page.php?sid=attack&user2ID=42']);
+ assert.equal(f.actions.navigate(f.action),true);assert.deepEqual(f.navs,['/loader.php?sid=attack&user2ID=42']);
  assert.equal(f.actions.navigate(f.action),false);
  assert.equal((await f.actions.verifyOpen({...f.action,targetId:actor})).allowed,false);
  assert.equal((await f.actions.verifyOpen({...f.action,targetId:'42'})).allowed,false);

@@ -295,7 +295,9 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   if(!visible()||!available(actor,mode)||active||pending||!rows?.length||!rankPersonal)return false;
   const s=owner,op={},start=context();
   if(!start||owner!==s)return false;
-  if(start.now<cooldown){notify('Please wait '+Math.ceil((cooldown-start.now)/1000)+'s');return false;}
+  const upgrade=!quick&&ranking?.quick===true&&ranking.live();
+  if(start.now<cooldown&&!upgrade){notify('Please wait '+Math.ceil((cooldown-start.now)/1000)+'s');return false;}
+  if(upgrade)ranking={...ranking,quick:false};
   cooldown=start.now+60000;active=op;
   const live=()=>visible()&&available(actor,mode)&&owner===s&&active===op;
   try{
@@ -303,7 +305,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
    if(!live()||!result||!result.live())return false;
    const latest=context();
    if(!latest||latest.now>=expires||!live())return false;
-   ranking=result;due=Math.min(expires,latest.now+60000);return true;
+   ranking={...result,quick};due=Math.min(expires,latest.now+60000);return true;
   }catch{return false;}
   finally{if(active===op)active=null;}
  }
@@ -380,7 +382,11 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
    if(!live())return false;
    if(savedId===undefined&&!ids.length){notice('No matches');return false;}
    step='Core lookup';
-   if(savedId!==undefined||!cacheChecked){
+   // For a single saved ID, Core refresh already reads its cache first.
+   // Avoid a second round trip on a miss. During local spacing allow only
+   // a read, and keep multi-ID search and Chain Save on their original path.
+   const direct=savedId!==undefined&&modeList.includes(s.mode)&&(!lastRefresh||s.now-lastRefresh>=10000);
+   if(!direct&&(savedId!==undefined||!cacheChecked)){
     const checked=await client.read(savedId===undefined?ids:[savedId],failed);
     if(!live()||checked!==true){notice(live()?failure||'Invalid lookup':'Check location');return false;}
     if(savedId===undefined)cacheChecked=true;

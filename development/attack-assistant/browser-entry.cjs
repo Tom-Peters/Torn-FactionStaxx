@@ -172,25 +172,15 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    if(!owner.busy&&owner.cooldownUntil<=owner.now&&typeof offerNativeFF==='function'&&ids.length<=25)
     await offerNativeFF({actorId:owner.actorId,ids,key:owner.key,cacheScope:owner.cacheScope,combatEpoch:owner.combatEpoch,live:current});
    if(!current())return null;
-   // Logs can improve ordering but cannot grant eligibility. On Find,
-   // bound the combined wait so a slow page does not consume the location
-   // proof. A late result cannot update a ranking or request another log.
-   let attacks=null,mugs=null,reading=true,timer;
-   const liveHistory=()=>reading&&current();
-   async function history(){
-    if(typeof readPersonalLog!=='function'||!liveHistory())return;
-    const fights=await readPersonalLog('attacks',start.actorId,liveHistory);
-    if(!liveHistory())return;
-    attacks=fights;
-    if(start.mode==='mug'){
-     const log=await readPersonalLog('mugs',start.actorId,liveHistory);
-     if(liveHistory())mugs=log;
-    }
+   // Attack Next needs current personal FF, not a history download.
+   // Only the explicit full ranking requests optional fight and mug logs.
+   let attacks=null,mugs=null;
+   if(!quick&&typeof readPersonalLog==='function'){
+    try{
+     attacks=await readPersonalLog('attacks',start.actorId,current);
+     if(start.mode==='mug'&&current())mugs=await readPersonalLog('mugs',start.actorId,current);
+    }catch{}
    }
-   try{
-    if(quick)await Promise.race([history(),new Promise(resolve=>{timer=setTimeout(resolve,1500);})]);
-    else await history();
-   }catch{}finally{reading=false;if(timer!==undefined)clearTimeout(timer);}
    if(!current())return null;
    const evidence=ff.snapshot(readFFState()?.rows),s=locationContext();
    if(!s||!current())return null;
