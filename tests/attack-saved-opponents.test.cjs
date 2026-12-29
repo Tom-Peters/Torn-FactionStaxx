@@ -141,3 +141,8 @@ test('pagination checks pool metadata and replacement does not leave old selecti
  await show(1);assert.equal(visible[0].id,125);assert.equal(list.contains(9,'chain',100),false);
  bad=true;await show(0);assert.equal(visible,null);assert.equal(stats,null);
 });
+test('expired first page keeps a single maintenance offer without carrying expired selection',async()=>{
+ const f=fixture();await f.poll();f.s.now+=61000;
+ assert.equal(f.list.contains(9,'chain',13),false);
+ await f.poll();assert.deepEqual(f.calls[1],{version:1,action:'recheck',mode:'chain'});
+});

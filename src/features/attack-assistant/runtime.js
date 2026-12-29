@@ -3025,6 +3025,9 @@ function createSavedOpponents({readContext,request,rankPersonal}){
    if(!Number.isInteger(requested)||requested<0||requested>=40||requested*25>=(pool?.total??0))return;
    page=requested;rows=null;pool=null;ranking=null;due=0;
   }
+  // Expiry invalidates all rows, but a visible first page can still offer
+  // one server-chosen recheck. No expired IDs are sent or used for selection.
+  const maintenance=!manual&&page===0&&!!rows;
   if(s.now>=expires&&rows){rows=null;pool=null;ranking=null;due=0;}
   if(ranking&&!ranking.live())ranking=null;
   if(s.now<due){paint(ranking?.rows??rows,ranking,pool);return;}
@@ -3033,7 +3036,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
   try{
    // Initial open is cache only. Maintenance gets one offer per minute
    // while the list stays visible. Core applies the shared lease and budget.
-   const action=!manual&&!page&&rows&&(!lastOffer||s.now-lastOffer>=60000)?'recheck':'list';
+   const action=maintenance&&(!lastOffer||s.now-lastOffer>=60000)?'recheck':'list';
    if(action==='recheck')lastOffer=s.now;
    const raw=await request(route,'POST',s.auth,{version:1,action,mode,...(page?{page}:{})},live);
    if(!live())return;
