@@ -139,10 +139,64 @@ test('pagination checks pool metadata and replacement does not leave old selecti
  const show=page=>list.poll(9,'chain',()=>true,(rows,_,pool)=>{visible=rows;stats=pool;},page);
  await show();assert.equal(visible.length,25);assert.equal(stats.total,26);
  await show(1);assert.equal(visible[0].id,125);assert.equal(list.contains(9,'chain',100),false);
+ assert.equal(list.total(9,'chain'),26);
  bad=true;await show(0);assert.equal(visible,null);assert.equal(stats,null);
 });
 test('expired first page keeps a single maintenance offer without carrying expired selection',async()=>{
  const f=fixture();await f.poll();f.s.now+=61000;
  assert.equal(f.list.contains(9,'chain',13),false);
  await f.poll();assert.deepEqual(f.calls[1],{version:1,action:'recheck',mode:'chain'});
+});
+
+function oneSaved(raw){
+ const at=raw.candidates[0].observedAt;
+ raw.pool={page:0,total:1,recent:0,oldest:at,latest:at};
+}
+test('header counts use only a visible, authorised list and never offer maintenance while closed',async()=>{
+ const f=fixture(),s=f.s;
+ f.hook(oneSaved);
+ const warm=()=>f.list.warm(9,'chain',()=>true);
+ await f.list.warm(9,'chain',()=>false);
+ await f.list.warm(8,'chain',()=>true);
+ await f.list.warm(9,'mug',()=>true);
+ s.foreground=false;await warm();assert.equal(f.calls.length,0);
+ s.foreground=true;await Promise.all([warm(),warm()]);
+ assert.equal(f.list.total(9,'chain'),1);
+ assert.equal(f.list.total(8,'chain'),null);
+ assert.equal(f.list.total(9,'mug'),null);
+ s.now+=59999;await warm();assert.equal(f.calls.length,1);
+ s.now++;assert.equal(f.list.total(9,'chain'),null);await warm();
+ assert.deepEqual(f.calls.map(x=>x.action),['list','list']);
+ s.now+=12000;await f.poll();assert.equal(f.calls.length,2);
+ assert.equal(f.painted[0][0].id,13);
+ s.now+=5000;await f.poll();assert.equal(f.calls[2].action,'recheck');
+});
+test('Find and the header share one pending list and distinguish a confirmed zero from no data',async()=>{
+ const f=fixture();
+ let finish;
+ f.hook(async raw=>{
+  await new Promise(resolve=>{finish=resolve;});
+  raw.candidates=[];raw.pool={page:0,total:0,recent:0,oldest:null,latest:null};
+ });
+ const warm=f.list.warm(9,'chain',()=>true);
+ const selection=f.list.best(9,'chain',()=>true,()=>{});
+ assert.equal(f.list.total(9,'chain'),null);
+ finish();await warm;
+ assert.equal(await selection,0);
+ assert.equal(f.list.total(9,'chain'),0);
+ assert.deepEqual(f.calls,[{version:1,action:'list',mode:'chain'}]);
+});
+test('invalid totals, old contexts and late replies cannot supply the header count',async()=>{
+ for(const change of [{actorId:12},{mode:'mug'},{phase:'war'},{revision:3},{enabled:false},{foreground:false},{epoch:'2'}]){
+  const f=fixture();
+  f.hook(raw=>{oneSaved(raw);Object.assign(f.s,change);});
+  await f.list.warm(9,'chain',()=>true);
+  assert.equal(f.list.total(f.s.actorId,f.s.mode),null);
+ }
+ for(const bad of [null,{total:2},{recent:3},{total:-1},{latest:1}]){
+  const f=fixture();
+  f.hook(raw=>{oneSaved(raw);if(bad)Object.assign(raw.pool,bad);else delete raw.pool;});
+  await f.list.warm(9,'chain',()=>true);
+  assert.equal(f.list.total(9,'chain'),null);
+ }
 });

@@ -194,9 +194,13 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     if(!['reference-data','attack-preferences'].includes(path)&&!((s==='scheduled'||s.startsWith('prep-'))&&path==='war-orders'))calls.push('unexpected GET '+s+' '+path);
     return {status:503,responseText:'{}'};
    };
-   if(find)window.PDA_httpPost=async (url,headers,body)=>{
+   window.PDA_httpPost=async (url,headers,body)=>{
     if([url,JSON.stringify(headers),body].some(v=>v.includes(ffKey)))calls.push('unexpected key in Core request');
     const req=JSON.parse(body),at=Date.now(),modes=[outsideMode];
+    if(!find&&req.action==='list'&&['chain','mug'].includes(req.mode)&&new URL(url).pathname.endsWith('/attack-outside-targets')){
+     calls.push('list '+req.mode);
+     return res({actorId:id,at,mode:req.mode,pool:{page:0,total:0,recent:0,latest:null,oldest:null},candidates:[]});
+    }
     if(find&&req.action==='list'&&req.mode===outsideMode&&new URL(url).pathname.endsWith('/attack-outside-targets')&&!['auto','saved'].includes(ffCase)&&!ffCase.startsWith('rank-')){
      calls.push('empty list');return res({actorId:id,at,mode:outsideMode,candidates:[]});
     }
@@ -382,9 +386,27 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
    for(const width of [320,360,390,768]){
     await page.setViewportSize({width,height:850});
     assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if(jobs){
+     const buttons=bar.locator('.fs-aa-group > button:visible');
+     assert.equal(await buttons.count(),4);
+     assert.ok(await buttons.evaluateAll(items=>items.every(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1&&el.getBoundingClientRect().right<=innerWidth)),scenario+' actions at '+width);
+    }
    }
    if(jobs){
     await page.setViewportSize({width:360,height:830});
+    const targets=bar.locator('.fs-aa-targets');
+    const mode=scenario==='prep-chain'?'chain':'mug';
+    await targets.locator('.fs-aa-total').filter({hasText:/^1$/}).waitFor({timeout:4000});
+    assert.match(await targets.getAttribute('aria-label'),new RegExp(mode+' targets','i'));
+    await targets.tap();
+    await bar.locator('.fs-aa-enemy').waitFor({timeout:4000});
+    assert.equal(await targets.getAttribute('aria-expanded'),'true');
+    assert.equal(await bar.locator('.fs-aa-mode:visible').count(),0);
+    assert.match(await bar.locator('.fs-aa-pool').innerText(),mode==='chain'?/Chain pool/:/Mug pool/);
+    await targets.tap();
+    assert.equal(await targets.getAttribute('aria-expanded'),'false');
+    assert.equal(await bar.locator('.fs-aa-enemy-list:visible').count(),0);
+    assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x.startsWith('list ')||x.startsWith('unexpected')||['location','FFS owner','GET get-stats','GET search','read candidates','refresh candidates'].includes(x))),['list '+mode]);
     await page.evaluate(({test,mode})=>{
      const post=window.PDA_httpPost;
      window.confirm=message=>{
@@ -408,14 +430,19 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     },{test:factionCase,mode:scenario==='prep-chain'?'chain':'mug'});
     await next.tap();
     await page.waitForFunction(()=>document.querySelector('.fs-aa-bar .fs-aa-next .fs-aa-meta')?.textContent.includes('FF 1.40'));
-    await bar.locator('.fs-aa-drop').tap();
-    await bar.locator('.fs-aa-enemies').tap();
+    assert.equal(await targets.locator('.fs-aa-total').textContent(),'1');
+    await targets.tap();
+    if(factionCase==='job-late'){
+     await bar.locator('.fs-aa-drop').tap();
+     await bar.locator('.fs-aa-enemies').tap();
+    }
     const pool=bar.locator('.fs-aa-pool');
     await pool.waitFor();
     assert.match(await pool.innerText(),scenario==='prep-chain'?/Chain pool/:/Mug pool/);
     assert.match(await bar.locator('.fs-aa-enemy').innerText(),/#456/);
     assert.equal(destinations.length,0);
-    await bar.locator('.fs-aa-drop').tap();
+    assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x.startsWith('list '))),['list '+mode]);
+    await targets.tap();
     await next.tap();
     const success=['job-late','job-slow','job-edge'].includes(factionCase);
     if(success)await Promise.race([opened,page.waitForTimeout(3500)]);
@@ -673,6 +700,9 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
    assert.equal(after.filter(c=>c==='GET attack-preferences').length,scenario==='resume-on'?2:1);
   }
   if(scenario==='mode'){
+   const counter=page.locator('.fs-aa-targets:visible');
+   await counter.locator('.fs-aa-total').filter({hasText:/^0$/}).waitFor({timeout:4000});
+   assert.match(await counter.getAttribute('aria-label'),/^Chain targets/);
    const menu=page.locator('.fs-aa-drop:visible');
    await menu.tap();
    await page.locator('.fs-aa-mode[aria-label="mug"]').tap();
@@ -684,6 +714,9 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
    await page.evaluate(()=>finishMode());
    await page.locator('.fs-aa-current-mode:visible').filter({hasText:/^Mug$/}).waitFor();
    assert.equal(await menu.isEnabled(),true);
+   await counter.locator('.fs-aa-total').filter({hasText:/^0$/}).waitFor({timeout:4000});
+   assert.match(await counter.getAttribute('aria-label'),/^Mug targets/);
+   assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x.startsWith('list '))),['list chain','list mug']);
    assert.equal(await page.evaluate(()=>window.calls.filter(c=>c==='mock mode save').length),1);
   }
   if(scenario==='chain'){
