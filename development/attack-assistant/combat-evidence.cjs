@@ -62,6 +62,6 @@ function prepareCombatQueues(input){
   out[mode]=targets[mode].filter(t=>id(t?.id)&&!blocked.has(t.id)&&(!recent.has(t.id)||(Number.isFinite(t.statusAt)&&t.statusAt>recent.get(t.id))));
  }
  if(navigationOnly)return {state:'navigation-only',targets:out,fight:null,navigationOnly:true};
- return {state:combat.state==='active'?'preparing':'ready',targets:out,fight:{actorId:actor.id,state:combat.state,at:combat.at}};
+ return {state:combat.state==='active'?'preparing':'ready',targets:out,fight:{actorId:actor.id,state:combat.state,at:combat.at,...(blocked.size?{targetId:combat.targetId}:{})}};
 }
 module.exports={combatHistory,reconcileCombatIntent,prepareCombatQueues};

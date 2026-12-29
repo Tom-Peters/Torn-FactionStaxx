@@ -160,20 +160,26 @@ function createOwnLocationSampler({current,capture,record,offer}={}){
  let closed=false,busy=null,last=-Infinity,cooldown=0;
  const same=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','warId','revision','mode','phase','schedule'].every(k=>a[k]===b[k]);
  const read=()=>{try{const s=closed?null:current();return s?.foreground===true&&s.enabled===true&&s.warId===null&&(s.phase==='peace'||['preparing','stacking'].includes(s.phase)&&Number.isSafeInteger(s.schedule)&&s.schedule>0)&&Number.isSafeInteger(s.now)&&s.now>0&&Number.isSafeInteger(s.actorId)&&s.actorId>0?s:null;}catch{return null;}};
- async function tick(manualMode=null,notice=()=>{},verifyOwner=false){
+ async function tick(manualMode=null,notice=()=>{},verifyOwner=false,automatic=false){
   const s=read();if(!s||s.phase!=='peace'&&s.mode!==manualMode||busy)return false;
   if(s.now<cooldown||s.now-last<12000){notice('Wait',Math.max(cooldown,last+12000));return false;}
   const ticket=capture();if(!ticket||!same(s,read()))return false;
   const op={},previous=last;busy=op;last=s.now;
   const live=()=>busy===op&&same(s,read());
   try{
-   const r=await offer('/v2/user/basic?timestamp='+Math.floor(s.now/1000),live,manualMode===s.mode,manualMode===s.mode&&verifyOwner);
+   const r=await offer('/v2/user/basic?timestamp='+Math.floor(s.now/1000),live,manualMode===s.mode,manualMode===s.mode&&verifyOwner,automatic);
    const after=read();if(!live()||!after||after.now<s.now)return false;
    if(r?.status!==200||r.original!==true||!Number.isSafeInteger(r.at)||r.at<s.now||r.at>after.now||after.now-r.at>=15000){
     // A denied local reservation made no call. A transport fallback
     // denied after dispatch still owes the regular spacing.
     const budget=r?.reason==='API budget',setup=['Wrong FFS key','FFS unverified','FFS key error'].includes(r?.reason);
     if(budget&&r.dispatched===false)last=previous;
+    // Passive reads have a smaller allowance. An undispatched preview
+    // must not delay a subsequent user lookup with its own budget.
+    if(automatic&&budget&&r.dispatched===false){
+     notice('API budget',after.now+Math.max(1000,Number(r.retryAfterMs)||60000));
+     return false;
+    }
     cooldown=setup?0:Math.max(last+12000,after.now+Math.min(600000,Math.max(budget?1000:60000,Number(r?.retryAfterMs)||0)));
     notice(r?.reason||'Location failed',cooldown||undefined);
     return record('ownLocation',ticket,{at:after.now,original:false})===true;

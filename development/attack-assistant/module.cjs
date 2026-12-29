@@ -50,7 +50,7 @@ function createUnifiedAttackAssistant(services,parts){
  if(typeof readServices!=='function')throw TypeError('Shared service snapshot required');
  const policy=createAttackPreferencePolicy();
  const read=()=>composeSnapshot(readServices(),policy,parts);
- const controller=createAttackController({mount:(host,onAction)=>mountAttackBar({document,host,onAction,commandStrip,savedOpponents,trustedActions}),commandStrip,readSnapshot:read,buildPlan:buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus,canFindOutside,findOutside,trustedActions});
+ const controller=createAttackController({mount:(host,onAction)=>mountAttackBar({document,host,onAction,commandStrip,savedOpponents,trustedActions}),commandStrip,readSnapshot:read,buildPlan:buildAttackPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,makeAbort,onStatus,canFindOutside,findOutside,savedOpponents,trustedActions});
  return {attach:controller.attach,refresh:controller.refresh,detach:controller.detach,destroy:controller.destroy,dispatch:controller.dispatch,diagnostics(){try{return read()?.diagnostics??null;}catch{return null;}}};
 }
 module.exports={composeSnapshot:(raw,policy)=>composeSnapshot(raw,policy,parts),createUnifiedAttackAssistant:services=>createUnifiedAttackAssistant(services,parts),composeSnapshotWithParts:composeSnapshot,createWithParts:createUnifiedAttackAssistant};

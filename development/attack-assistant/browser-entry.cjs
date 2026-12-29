@@ -110,7 +110,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    const ticket=evidence.capture(),value=ticket&&nativeActions.readEnergy();
    if(value){
     evidence.record('energy',ticket,{at:Date.now(),source:'native-energy',value});
-    if(!Number.isSafeInteger(value.current)||value.current<25)return null;
+    if(!Number.isSafeInteger(value.current)||value.current<0)return null;
    }
   }
   const raw=read(s);return raw?projectRuntimeInput(raw,helpers):null;
@@ -118,7 +118,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  const shellServices=nativeActionOwner?{...services,...nativeActionOwner,trustedActions:true}:services;
  let providerServices=typeof offerNativeFF==='function'?{...shellServices,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:shellServices;
  if(core&&finder&&typeof shellServices?.verifyOpen==='function'&&typeof shellServices?.navigate==='function'){
-  // A native confirmation dialog can outlast the original 15-second
+  // A preview or reservation can outlast the original 15-second
   // observation. Recheck only the exact ID explicitly chosen on this page.
   function verifySelection(a,reserve){
    if(!reserve||!a.navigationOnly)return shellServices.verifyOpen(a,reserve);
@@ -167,7 +167,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    const valid=()=>matches(owner,ffProvider());
    const current=()=>live()&&valid();
    const ids=rows.map(r=>r.id);
-   // This explicit gesture uses the existing FF batch and cooldown. No
+   // Foreground ranking uses the existing FF batch and cooldown. No
    // background job has access to either credential or personal estimate.
    if(!owner.busy&&owner.cooldownUntil<=owner.now&&typeof offerNativeFF==='function'&&ids.length<=25)
     await offerNativeFF({actorId:owner.actorId,ids,key:owner.key,cacheScope:owner.cacheScope,combatEpoch:owner.combatEpoch,live:current});
@@ -188,18 +188,27 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    return result?{...result,live:valid}:null;
   }
   const savedOpponents=createSavedOpponents({readContext:locationContext,request:runtime.request,rankPersonal});
-  providerServices={...providerServices,...boundary,savedOpponents,
+  // One automatic preview per foreground scope. A passive list read
+  // alone cannot claim a target, prepare a navigation proof or open a tab.
+  function canPrepare(actor,mode){
+   const s=locationContext(),f=ffCurrent();
+   if(!s?.enabled||s.actorId!==actor||s.mode!==mode||!f?.consent||!f.enabled||
+      document.visibilityState!=='visible'||document.hasFocus?.()!==true||
+      savedOpponents.total(actor,mode)===null)return false;
+   return true;
+  }
+  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,canPrepare},
    canFindOutside:mode=>!!outsideContext(mode)||manualLookup(mode),
-   findOutside:async({actorId,mode,signal,notice=()=>{},savedId})=>{
+   findOutside:async({actorId,mode,signal,notice=()=>{},savedId,automatic=false,excludeId})=>{
     if(signal?.aborted)return false;
     const checkKey=typeof verifyFFOwner==='function'&&['chain','mug'].includes(mode);
     const before=checkKey?ffCurrent():null;
     if(checkKey&&!before){notice('FFS off');return false;}
-    // A click may request our own current location. It cannot authorise a
+    // A preview may request our own current location. It cannot authorise a
     // target, start a fight, or bypass any of the normal find/claim checks.
     if(!outsideContext(mode)&&manualLookup(mode)){
      notice('Check location');
-     await ownLocation.tick(mode,notice,checkKey&&!ffProvider());
+     await ownLocation.tick(mode,notice,checkKey&&!ffProvider(),automatic);
     }
     const start=outsideContext(mode);
     if(signal?.aborted||!start)return false;
@@ -215,10 +224,10 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
      };
      if(!live())return false;
      // With the default key the location response already supplied proof.
-     // Check a separate key only on this gesture, before spending a search.
+     // Check a separate key before spending a search.
      if(!ffProvider()){
       notice('FFS unverified');
-      if(!await verifyFFOwner(live,notice))return false;
+      if(!await verifyFFOwner(live,notice,automatic))return false;
      }
      if(!live()||!ffProvider()||!ff.snapshot(readFFState()?.rows)){
       notice('FFS unverified');return false;
@@ -232,12 +241,15 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
        c.pageToken===start.pageToken&&c.epoch===start.epoch&&matches(account,ffProvider());
      };
      notice('Check saved list');
-     const pick=await savedOpponents.best(actorId,mode,current,notice,nativeActionOwner?.readSkips()??[]);
+     const skips=nativeActionOwner?.readSkips()??[];
+     if(excludeId)skips.push({actorId,mode,targetId:excludeId,until:start.now+60000});
+     const pick=await savedOpponents.best(actorId,mode,current,notice,skips);
      if(!current()||pick===null)return false;
      if(pick)savedId=pick;
+     else if(automatic&&savedOpponents.total(actorId,mode)!==0){notice('No saved match');return false;}
     }
     if(savedId!==undefined&&!savedOpponents.contains(actorId,mode,savedId)){notice('Reopen list');return false;}
-    return finder.find(signal,notice,savedId);
+    return finder.find(signal,notice,savedId,automatic);
    }};
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
