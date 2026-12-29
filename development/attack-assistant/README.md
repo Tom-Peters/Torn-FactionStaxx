@@ -285,3 +285,11 @@ A scheduled match can be several minutes old between ordinary five-minute update
 The header still shows the war phase. Use **Find targets** on Attack Next for a preview. If it shows **Phase stale**, open the mode menu and reselect your current mode once to request updated evidence. **Still stale** means the service has no newer usable observation. No extra polling or automatic target opening.
 
 Regression coverage includes both modes with a 295-second-old schedule, separate FF credentials, expired schedules, a trusted recheck, conflicting schedules and the kickoff boundary. Physical PDA confirmation remains open. Rollback to v0.8.62 at 3c46fae0.
+
+### v0.8.64 · Finding targets on a busy Faction page
+
+When Find needs both current availability and proof of a separate FFScouter key, one fresh Torn basic response can supply both. The player, key, account session and consent must still match. Missing or conflicting status data blocks the lookup. Background samples still use the PDA key. Only a local reservation refused before dispatch can skip the 12-second spacing between calls. After **API budget** counts down, tap **Find targets** again. The optional drug timer recovery on that page gives you ten seconds after the countdown to retry. Other tabs can still consume API capacity. No automatic search retry or change to the shared API limits.
+
+When selecting a saved enemy, Find waits up to 1.5 seconds in total for optional personal history. Late results cannot change that selection or trigger another log request. **Rank for me** retains its full history lookup. Personal FF, current target checks and the separate tap to open the attack page remain required.
+
+The offline Faction-page tests cover the last available request, an exhausted budget and a stalled history lookup. Physical PDA acceptance remains open. Rollback to v0.8.63 at 38be2897.

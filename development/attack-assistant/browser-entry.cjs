@@ -108,7 +108,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  let providerServices=typeof offerNativeFF==='function'?{...shellServices,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:shellServices;
  if(core&&finder&&typeof shellServices?.verifyOpen==='function'&&typeof shellServices?.navigate==='function'){
   const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:shellServices.verifyOpen,navigate:shellServices.navigate});
-  async function rankPersonal(rows,start,live,notice){
+  async function rankPersonal(rows,start,live,notice,quick=false){
    if(!live()||typeof prepareRanking!=='function'||!prepareRanking(start.actorId)){
     notice('Check your FFScouter settings');return null;
    }
@@ -128,9 +128,25 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    if(!owner.busy&&owner.cooldownUntil<=owner.now&&typeof offerNativeFF==='function'&&ids.length<=25)
     await offerNativeFF({actorId:owner.actorId,ids,key:owner.key,cacheScope:owner.cacheScope,combatEpoch:owner.combatEpoch,live:current});
    if(!current())return null;
-   const read=kind=>typeof readPersonalLog==='function'&&current()?readPersonalLog(kind,start.actorId,current):null;
-   const attacks=await read('attacks');
-   const mugs=start.mode==='mug'?await read('mugs'):null;
+   // Logs can improve ordering but cannot grant eligibility. On Find,
+   // bound the combined wait so a slow page does not consume the location
+   // proof. A late result cannot update a ranking or request another log.
+   let attacks=null,mugs=null,reading=true,timer;
+   const liveHistory=()=>reading&&current();
+   async function history(){
+    if(typeof readPersonalLog!=='function'||!liveHistory())return;
+    const fights=await readPersonalLog('attacks',start.actorId,liveHistory);
+    if(!liveHistory())return;
+    attacks=fights;
+    if(start.mode==='mug'){
+     const log=await readPersonalLog('mugs',start.actorId,liveHistory);
+     if(liveHistory())mugs=log;
+    }
+   }
+   try{
+    if(quick)await Promise.race([history(),new Promise(resolve=>{timer=setTimeout(resolve,1500);})]);
+    else await history();
+   }catch{}finally{reading=false;if(timer!==undefined)clearTimeout(timer);}
    if(!current())return null;
    const evidence=ff.snapshot(readFFState()?.rows),s=locationContext();
    if(!s||!current())return null;
@@ -149,7 +165,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
     // target, start a fight, or bypass any of the normal find/claim checks.
     if(!outsideContext(mode)&&manualLookup(mode)){
      notice('Check location');
-     await ownLocation.tick(mode,notice);
+     await ownLocation.tick(mode,notice,checkKey&&!ffProvider());
     }
     const start=outsideContext(mode);
     if(signal?.aborted||!start)return false;

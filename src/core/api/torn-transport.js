@@ -10,6 +10,13 @@ function fsTornResponseTTL(url){
  if(/^\/v2\/faction\/(?:\d+\/)?attacks$/.test(p))return 10000;
  return 0;
 }
+// A refused PDA lookup may need the first available slot after its
+// countdown. This page-local hint never reserves or grants a request.
+let fsManualRetryWindow=null;
+function fsManualRetryPending(now){
+ return !!fsManualRetryWindow&&fsManualRetryWindow.epoch===connectionEpoch&&
+  now>=fsManualRetryWindow.at&&now<fsManualRetryWindow.until&&warMode(verified?.war)!=='war';
+}
 async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservation=null,beforeDispatch=null,purpose='',identityTransport=null){
  if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');
  const key=apiKey+'|'+url,ttl=fresh?0:fsTornResponseTTL(url),now=Date.now(),cached=fsTornResponseCache.get(key);
@@ -30,7 +37,17 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
  // Publish the pending promise before the asynchronous budget reservation.
  let dispatched=false;
  const task=(async()=>{
-  try{fsTornGuard();await staxxReserveTorn(priority,url);if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
+  try{fsTornGuard();await staxxReserveTorn(priority,url);if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');}catch(e){
+   if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');
+   if(e?.cooldownActive===false&&manual){
+    if(Number.isFinite(e.retryDelayMs)&&e.retryDelayMs>0&&e.retryDelayMs<=60000&&typeof connectionEpoch!=='undefined'&&beforeDispatch()===true){
+     const at=Date.now();
+     fsManualRetryWindow={epoch:connectionEpoch,at,until:at+Math.max(1000,e.retryDelayMs)+10000};
+    }
+    throw Object.assign(Error('Local budget wait'),{cooldownActive:false,retryDelayMs:e.retryDelayMs,dispatched:false});
+   }
+   throw e;
+  }
   dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
   // A live owner availability sample is also an original basic read. The
   // existing bridge checks exact key, account, generation and observation.

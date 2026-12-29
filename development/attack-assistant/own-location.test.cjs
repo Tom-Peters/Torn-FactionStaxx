@@ -48,3 +48,22 @@ test('owner evidence is separate from war and rejects wrong account, timestamps 
  assert.equal(p.ownLocation(ticket,{at:now+1,body,original:true}),null);
  s={...s,warId:35};assert.equal(p.ownLocation(ticket,{at:now,body,original:true}),null);assert.equal(p.ownLocation(p.capture(),{at:now,body,original:true}),null);
 });
+test('own status accepts one matching basic wrapper and rejects mixed evidence',async()=>{
+ const basic={id:actor,status:{state:'Okay',until:0}};
+ const f=fixture();f.body({basic});await f.sampler.tick();assert.equal(f.project().location.name,'Torn');
+ for(const body of [{basic,profile:{...basic,id:42}},{profile:basic,basic:{...basic,id:42}},{basic:{...basic,status:{state:'Hospital',until:null}}}]){
+  const g=fixture(),notices=[];g.body(body);await g.sampler.tick('chain',msg=>notices.push(msg));
+  assert.equal(g.project().location,undefined);assert.deepEqual(notices,[body.profile?'Status unknown':'In hospital']);
+ }
+});
+test('only an undispatched local budget denial can release a manual lookup before normal spacing',async()=>{
+ for(const dispatched of [false,true,undefined]){
+  const f=fixture(async()=>({status:429,reason:'API budget',retryAfterMs:3500,dispatched}));
+  const delay=dispatched===false?3500:12000,notices=[];
+  await f.sampler.tick('chain',(...args)=>notices.push(args));
+  assert.deepEqual(notices,[['API budget',now+delay]]);
+  f.change({now:now+delay-1});assert.equal(await f.sampler.tick('chain'),false);
+  assert.equal(f.calls.length,1);
+  f.change({now:now+delay});await f.sampler.tick('chain');assert.equal(f.calls.length,2);
+ }
+});
