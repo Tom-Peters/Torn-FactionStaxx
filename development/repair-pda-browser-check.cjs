@@ -64,7 +64,8 @@ async function checkIdentity(browser,installer,scenario){
    assert.deepEqual(result.calls,['/v2/user/basic']);
    assert.equal(result.budget,scenario==='no-space'?30:29);
    assert.equal(result.cooldown,scenario==='throttled');
-   assert.ok(result.text.startsWith({denied:'HTTP 403',busy:'HTTP 503',throttled:'Torn limit','no-space':'API budget'}[scenario]),result.text);
+   assert.match(result.text,/^Verifying .*retry in/i);
+   assert.ok(result.text.includes({denied:'HTTP 403',busy:'HTTP 503',throttled:'Torn limit','no-space':'API budget'}[scenario]),result.text);
    assert.match(result.text,/retry in/i);
    return;
   }

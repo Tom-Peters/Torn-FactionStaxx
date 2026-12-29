@@ -7366,7 +7366,8 @@ function fsLocalTopBarPaint(now=Date.now()){
   if(!validApiKey(PDA_KEY))status='API key required';
   else if(wait>0){
    const reason=fsTornCooldownUntil()>now?'Torn limit':typeof fsIdentityRetryReason!=='undefined'&&fsIdentityRetryReason?.until===identityRetryAt?fsIdentityRetryReason.label:'Verifying';
-   status=reason+' \u00b7 retry in '+fsCooldownLabel(wait);
+   // Keep the compact verification line when Gym also shows the train count.
+   status='Verifying \u00b7 retry in '+fsCooldownLabel(wait)+(count===null&&reason!=='Verifying'?' ('+reason+')':'');
   }
   else if(identity?.member&&!consentFor(identity.id))status='Connect account';
   else if(identity?.member&&!recognizing&&!connecting)status='Not connected';
