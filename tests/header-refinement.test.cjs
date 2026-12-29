@@ -170,3 +170,16 @@ test('Gym collapse works without storage and stores only the device display choi
   first.click();assert.equal(mount()['aria-expanded'],'true');
  }
 });
+test('Core denials reach the manual finder as a status only, never an empty cache',async()=>{
+ const {createCoreOutsideClient,createCoreOutsideFinder}=require('../development/attack-assistant/outside-core-client.cjs');
+ const ctx={actorId:1,epoch:'1',pageToken:'test',auth:'a'.repeat(64),revision:1,mode:'chain',now:200000,authorizationAt:199900,foreground:true,enabled:true,location:'Torn',travelling:false};
+ const readContext=()=>ctx,notices=[],calls=[];
+ const client=createCoreOutsideClient({readContext,request:async(route,method,auth,body)=>{
+  calls.push(body.action);throw Object.assign(Error('sensitive detail'),{status:403});
+ }});
+ const finder=createCoreOutsideFinder({readContext,client,offerSearch:async()=>({status:200,at:ctx.now,original:true,body:{search:[{id:2,level:20,faction_id:null}]}})});
+ assert.equal(await finder.find(null,s=>notices.push(s)),false);
+ assert.deepEqual(notices,['Core 403']);
+ assert.deepEqual(calls,['read']);
+ assert.equal(client.snapshot(),null);
+});
