@@ -25,8 +25,12 @@
 @property --fs-radius-${id}{syntax:'<number>';inherits:false;initial-value:.83}
 @property --fs-glow-${id}{syntax:'<number>';inherits:false;initial-value:.46}
 @property --fs-drop-${id}{syntax:'<length>';inherits:false;initial-value:0px}`).join('');
- const frames=bursts.map(([id,x,y,r,count,primary,accent,start])=>{
+ // Pair the launches, then finish with three overlapping, larger bursts.
+ // Reuse the same 56 sparks, clock and reduced-motion rule.
+ const frames=finale=>bursts.map(([id,x,y,r,count,primary,accent,offset],i)=>{
+  const start=finale?[0,8,43,51,59][i]:offset;
   const point=(t,size,glow,fall)=>(start+t)+'%{--fs-radius-'+id+':'+size+';--fs-glow-'+id+':'+glow+';--fs-drop-'+id+':'+fall+'px}';
+  if(finale)return point(0,0,0,0)+point(5,.5,.92,0)+point(18,1.22,.77,2)+point(40,1.5,0,12);
   return point(0,0,0,0)+point(4,.36,.86,0)+point(15,.86,.67,2)+point(31,1,0,10);
  }).join('');
  const rest=bursts.map(([id])=>'--fs-radius-'+id+':0;--fs-glow-'+id+':0;--fs-drop-'+id+':0px;').join('');
@@ -53,10 +57,21 @@ ${properties}
  box-shadow:inset 0 0 9px #efb14f33!important;
 }
 #factionstaxx-root[data-fs-new-year] .sx-header :is(.sx-title .sx-accent,.sx-title + .sx-caption){color:#ffda89!important}
+#factionstaxx-root[data-open=true][data-ct-snow][data-fs-new-year=finale] .sx-panel,
+#factionstaxx-root[data-open=true][data-ct-snow][data-fs-new-year=finale] .sx-panel .sx-header,
+#factionstaxx-root[data-open=true][data-ct-snow][data-fs-new-year=finale] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-hero,
+#factionstaxx-status-host[data-ct-snow][data-fs-new-year=finale] .sx-bar{
+ animation:fs-ct-finale 4.8s ease-out infinite;
+}
 @keyframes fs-ct-fireworks{
  0%,100%{${rest}--fs-confetti-y:-3px}
  50%{--fs-confetti-y:3px}
- ${frames}
+ ${frames(false)}
+}
+@keyframes fs-ct-finale{
+ 0%,100%{${rest}--fs-confetti-y:-4px}
+ 50%{--fs-confetti-y:4px}
+ ${frames(true)}
 }
 @media(prefers-reduced-motion:reduce){
  #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel,

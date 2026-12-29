@@ -3,16 +3,16 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {execFileSync}=require('node:child_process');
 const {prepareTrainingRenewal}=require('./training-renewal-candidate.cjs');
 const root=path.resolve(__dirname,'..');
-const VERSION='0.8.55-pilot.1',FILENAME='FactionStaxx-Training-'+VERSION+'.user.js';
+const VERSION='0.8.56-pilot.1',FILENAME='FactionStaxx-Training-'+VERSION+'.user.js';
 // Requalify the isolated pilot against an explicitly pinned readable assembly, never a moving main.
-const BASELINE_SHA256='92e237c5a3c900f181f1ef8eb3c1e316f97766e3ad2860210651a98fab8a3022';
+const BASELINE_SHA256='f2507b49fc20cac5ed3a24e28d85c48b01394a444e9380dabc74b90ca6f74073';
 const sha=value=>crypto.createHash('sha256').update(value).digest('hex');
 function buildTrainingPilotSource({bundle,lifecycle,connection}){
  const replace=(before,after)=>{
   if(bundle.split(before).length!==2)throw Error('Unexpected pilot assembly boundary');
   bundle=bundle.replace(before,()=>after);
  };
- if(!/^\/\/ @version\s+0\.8\.55$/m.test(bundle)||!bundle.includes("const fsVersion='0.8.55';"))throw Error('Expected pinned readable baseline v0.8.55');
+ if(!/^\/\/ @version\s+0\.8\.56$/m.test(bundle)||!bundle.includes("const fsVersion='0.8.56';"))throw Error('Expected pinned readable baseline v0.8.56');
  const sourceHash=sha(bundle);
  if(!lifecycle.includes('function fsModulePilotTransportEnabled(){return false;}')||!lifecycle.includes('function fsModulePilotApprovedPlayer(){return null;}'))throw Error('Expected dormant source');
  const candidate=prepareTrainingRenewal({lifecycle,connection});
@@ -20,8 +20,8 @@ function buildTrainingPilotSource({bundle,lifecycle,connection}){
  replace(connection,candidate.connection);
  replace('// @name         FactionStaxx - Faction Tools','// @name         FactionStaxx - Training Pilot (manual)');
  replace('// @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx','// @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx/training-pilot');
- replace('// @version      0.8.55','// @version      '+VERSION);
- replace("const fsVersion='0.8.55';","const fsVersion='"+VERSION+"';");
+ replace('// @version      0.8.56','// @version      '+VERSION);
+ replace("const fsVersion='0.8.56';","const fsVersion='"+VERSION+"';");
  replace('// @description  Automatic member recognition and permission-verified personal orders.','// @description  Isolated Training pilot. Disable the public FactionStaxx script before using.');
  for(const [key,spaces] of [['updateURL','    '],['downloadURL','  ']])replace('// @'+key+spaces+'https://raw.githubusercontent.com/Tom-Peters/Torn-FactionStaxx/main/FactionStaxx.user.js','// @'+key+spaces+'none');
  if(!bundle.includes('function fsModulePilotApprovedPlayer(){return null;}')||!bundle.includes('function fsModulePilotTransportEnabled(){return true;}'))throw Error('Unexpected candidate authority gates');

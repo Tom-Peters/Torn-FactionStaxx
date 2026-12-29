@@ -37,18 +37,19 @@ function fsChristmasFestiveDisabled(){
 }
 function syncChristmasFestive(){
  const day=fsChristmasFestiveDay(Date.now(),allowedFeature('seasonal'),fsChristmasFestiveDisabled());
- // Keep the existing device opt-out. The New Year effect is cosmetic
- // and does not extend the event or its rewards into January.
- const now=Date.now(),date=new Date(now),month=date.getUTCMonth(),dom=date.getUTCDate();
+ // Only the celebration follows the device clock. Event eligibility and
+ // rewards remain on Torn time. Re-evaluate on each existing header tick.
+ const now=Date.now(),date=new Date(now),month=date.getMonth(),dom=date.getDate();
  const newYear=month===11&&dom>=26||month===0&&dom===1;
  const celebration=newYear&&identity?.member&&verified?.id===identity.id&&session?.token&&session.expires>now&&
   warMode(verified.war)!=='war'&&!fsChristmasFestiveDisabled();
  const enabled=!!(newYear?celebration:day)&&fsChristmasSnowEnabled(),party=newYear&&enabled;
+ const finale=party&&(month===0||dom===31&&date.getHours()>=22);
  const subtitle=root.querySelector?.('.sx-header .sx-title + .sx-caption');
  if(subtitle&&party){
-  const year=date.getUTCFullYear()+(month===11?1:0);
-  const minutes=Math.ceil((Date.UTC(year,0,1)-now)/60000),days=Math.floor(minutes/1440);
-  const label=month===0?'Happy New Year '+year+'!':year+' in '+(days?days+'d ':'')+Math.floor(minutes%1440/60)+'h '+minutes%60+'m TCT';
+  const year=date.getFullYear()+(month===11?1:0);
+  const minutes=Math.ceil((new Date(year,0,1).getTime()-now)/60000),days=Math.floor(minutes/1440);
+  const label=month===0?'Happy New Year '+year+'!':year+' in '+(days?days+'d ':'')+Math.floor(minutes%1440/60)+'h '+minutes%60+'m local';
   if(subtitle.dataset.fsOriginalLabel===undefined)subtitle.dataset.fsOriginalLabel=subtitle.textContent;
   if(subtitle.textContent!==label)subtitle.textContent=label;
  }else if(subtitle?.dataset.fsOriginalLabel!==undefined){
@@ -57,7 +58,10 @@ function syncChristmasFestive(){
  }
  for(const node of [root,barHost]){
   node.toggleAttribute('data-ct-snow',enabled);
-  if(party){if(node.dataset.fsNewYear!=='true')node.dataset.fsNewYear='true'}
+  if(party){
+   const stage=finale?'finale':'true';
+   if(node.dataset.fsNewYear!==stage)node.dataset.fsNewYear=stage;
+  }
   else if(node.dataset.fsNewYear)delete node.dataset.fsNewYear;
   if(!day){if(node.hasAttribute('data-ct-festive')){delete node.dataset.ctFestive;node.style.removeProperty('--fs-ct-glow')}continue}
   if(node.dataset.ctFestive===String(day))continue;
