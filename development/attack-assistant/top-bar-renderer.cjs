@@ -221,6 +221,11 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   const info=(validNext||view.needEnergy)&&positive(view.targetId)&&Number.isFinite(p.ff)&&view.preview;
   if(info&&view.needEnergy)label.textContent='Need 25 E';
   if(view.ffSettings)label.textContent='FFS settings';
+  if(view.budgetWait){
+   label.textContent='API budget';
+   meta.textContent=text.replace(/^API budget /,'Retry in ');
+   next.disabled=menuNext.disabled=true;
+  }
   nextIcon.hidden=!!info||!!view.ffSettings;
   if(info){
    preview.hidden=false;

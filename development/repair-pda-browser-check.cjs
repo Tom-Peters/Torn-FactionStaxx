@@ -104,7 +104,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
    await page.clock.pauseAt(new Date(+start+60000));
   }
   const device=scenario.startsWith('device-');
-  const setup=async ({s,ffCase})=>{
+  const setup=async ({s,ffCase,jobsCase})=>{
    const now=Date.now(),id=ffCase==='rank-high'?321:123,token='a'.repeat(64),permissions=s.startsWith('sync-')?['personal','stats_sync','status_bar','war']:['personal','status_bar','war'],expires=now+(s.startsWith('renew')?120000:1200000);
    const calls=window.calls=[];
    let checks=0;
@@ -166,10 +166,13 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     if(find&&u.origin==='https://ffscouter.com'){
      if(u.searchParams.get('key')!==ffKey)calls.push('unexpected FFS key');
      if(path==='check-key')return res({registered:true});
+     if(jobsCase==='job-budget'&&path==='get-stats'&&u.searchParams.get('targets')===Array.from({length:25},(_,i)=>456+i).join(','))
+      return res([{player_id:456,fair_fight:1.4,last_updated:Date.now()-5000}]);
      if(path==='get-stats'&&u.searchParams.get('targets')==='456')return res([{player_id:456,fair_fight:ffCase==='rank-low'?1:ffCase==='rank-high'?5:1.4,last_updated:Date.now()-5000}]);
     }
     if(path==='me'){
      checks++;
+     if(checks===2)window.admittedAt=Date.now();
      if(s==='sync-lost'&&calls.includes('mock renewal'))return {status:401,responseText:'{}'};
      if(s==='sync-revoked'&&calls.includes('mock renewal'))return res({...member,permissions:['personal','status_bar']});
      if(s==='device-denied')return res({...member,attackAssistantPilot:undefined});
@@ -182,7 +185,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
       if(s==='recheck-old')return res(member);
       return res({...member,war:{...member.war,warId:s==='recheck-match'?42:null,observed:Date.now()}});
      }
-     if(ffCase==='expired'&&checks===3)return res({...member,war:{...member.war,observed:Date.now()}});
+     if((ffCase==='expired'||find&&ffCase==='auto')&&checks===3)return res({...member,war:{...member.war,observed:Date.now()}});
      if(s==='prep-conflict'&&checks===2)return res({...member,war:{...member.war,opponentId:988,observed:now}});
      if(s==='refreshed'&&checks===2)return res({...member,war:{...member.war,observed:Date.now()}});
      if(s==='conflict'&&checks===2)return res({...member,war:{...member.war,warId:42}});
@@ -206,6 +209,10 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     }
     if((ffCase==='saved'||ffCase==='auto'||ffCase.startsWith('rank-'))&&new URL(url).pathname.endsWith('/attack-outside-targets')&&req.action==='list'&&req.mode===outsideMode){
      calls.push('list '+req.mode);
+     if(jobsCase==='job-budget'){
+      const candidates=Array.from({length:25},(_,i)=>({id:456+i,observedAt:at-(i<12?60000:3600000),level:47,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000}));
+      return res({actorId:id,at,mode:outsideMode,pool:{page:0,total:82,recent:12,latest:at-60000,oldest:at-3600000},candidates});
+     }
      return res({actorId:id,at,mode:outsideMode,pool:{page:0,total:1,recent:0,latest:at-3600000,oldest:at-3600000},candidates:[{id:456,observedAt:at-3600000,level:47,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000}]});
     }
     if(!new URL(url).pathname.endsWith('/attack-outside-targets')||!['read','refresh'].includes(req.action)||JSON.stringify(req.ids)!=='[456]'){
@@ -241,7 +248,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
    };
   };
   const load=async s=>{
-   await page.evaluate(setup,{s,ffCase});
+   await page.evaluate(setup,{s,ffCase,jobsCase:factionCase});
    await page.addScriptTag({content:installer.replace('###PDA-APIKEY###','abcdefghijklmnop')});
   };
   if(device){
@@ -394,6 +401,62 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
    }
    if(jobs){
     await page.setViewportSize({width:360,height:830});
+    if(['job-budget','job-idle','job-denied'].includes(factionCase)){
+     const idle=factionCase==='job-idle',denied=factionCase==='job-denied';
+     const targets=bar.locator('.fs-aa-targets');
+     await page.setViewportSize({width:502,height:850});
+     await targets.waitFor();
+     await page.waitForTimeout(1200);
+     if(!idle){
+      await page.evaluate(()=>{
+       localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(22).fill(Date.now()-33000)));
+      });
+      await next.tap();
+      await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent.startsWith('Retry in '));
+      assert.equal(await next.isDisabled(),true);
+      assert.equal(await next.locator('.fs-aa-label').innerText(),'API budget');
+      await targets.tap();
+      await bar.locator('.fs-aa-enemy-list').waitFor();
+      assert.ok(await bar.locator('.fs-aa-enemy-list').evaluate(n=>n.clientWidth>innerWidth*.9));
+      await targets.tap();
+      if(denied)await page.evaluate(()=>{
+       const get=window.PDA_httpGet;
+       window.PDA_httpGet=(url,...args)=>{
+        if(!url.endsWith('/me'))return get(url,...args);
+        calls.push('denied me');
+        return Promise.resolve({status:403,responseText:'{}'});
+       };
+      });
+     }
+     // Advance beyond the actual 60-second admission. No search may replay.
+     await page.evaluate(()=>{window.elapsed=window.admittedAt+61000-Date.now();});
+     if(idle){
+      const retry=bar.locator('.fs-command-fallback:visible .fs-aa-next');
+      await retry.filter({hasText:'Refresh access'}).waitFor({timeout:5000});
+      await retry.evaluate(el=>el.click());
+      assert.equal(await page.evaluate(()=>calls.filter(c=>c==='GET me').length),2);
+      await retry.tap();
+     }
+     if(denied){
+      await page.waitForFunction(()=>calls.includes('denied me'),null,{timeout:5000});
+      await page.waitForTimeout(1200);
+      assert.equal(await targets.count(),0);
+      assert.equal(await page.evaluate(()=>calls.filter(c=>c==='denied me').length),1);
+      assert.equal(await page.evaluate(()=>calls.filter(c=>c==='GET attack-preferences').length),1);
+     }else{
+      await page.waitForFunction(()=>calls.filter(c=>c==='GET attack-preferences').length===2,null,{timeout:5000});
+      await targets.locator('.fs-aa-total').filter({hasText:idle?/^1$/:/^82$/}).waitFor({timeout:4000});
+      assert.equal(await page.evaluate(()=>calls.filter(c=>c==='GET me').length),3);
+     }
+     assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c.startsWith('unexpected')||['FFS owner','location','read candidates','GET get-stats','GET search'].includes(c))),[]);
+     if(!denied){
+      await next.tap();
+      await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent.includes('FF 1.40'),null,{timeout:6000});
+     }
+     assert.equal(destinations.length,0);
+     assert.deepEqual(errors,[]);
+     return;
+    }
     const targets=bar.locator('.fs-aa-targets');
     const mode=scenario==='prep-chain'?'chain':'mug';
     await targets.locator('.fs-aa-total').filter({hasText:/^1$/}).waitFor({timeout:4000});
@@ -480,7 +543,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     },full);
     await next.tap();
     if(full){
-     await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent.startsWith('API budget'));
+     await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent.startsWith('Retry in '));
      await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent==='Find targets');
      // Let the optional five-second drug retry become due before the next tap.
      if(scenario==='prep-chain'){
@@ -1003,8 +1066,9 @@ async function checkPda(browser,installer){
  for(const s of ['prep-old','prep-live','prep-chain','prep-mug','prep-conflict','prep-stack','recheck-ok','recheck-old','recheck-match','recheck-denied','device-on','device-off','device-withdraw','device-denied','device-malformed','device-other','sync-timeout','sync-busy','sync-lost','sync-revoked','sync-denied','sync-ok','sync-offline','chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable']){console.log('Checking PDA',s);await checkCombat(browser,installer,s);}
  for(const variant of ['separate','wrong','off','withdraw'])await checkCombat(browser,installer,'prep-mug',variant);
  await checkCombat(browser,installer,'prep-chain','separate');
- for(const variant of ['job-late','job-edge','job-cancel','job-low','job-conflict'])await checkCombat(browser,installer,'prep-chain','auto',variant);
+ for(const variant of ['job-late','job-edge','job-cancel','job-low','job-conflict','job-budget','job-denied'])await checkCombat(browser,installer,'prep-chain','auto',variant);
  await checkCombat(browser,installer,'prep-mug','auto','job-slow');
+ await checkCombat(browser,installer,'prep-mug','auto','job-idle');
  await checkCombat(browser,installer,'prep-chain','auto','one');
  await checkCombat(browser,installer,'prep-mug','auto','full');
  await checkCombat(browser,installer,'prep-chain','auto','full');

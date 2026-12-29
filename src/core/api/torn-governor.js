@@ -67,7 +67,15 @@ function staxxReserveTornNow(priority=false,url='',fallback=false){
  // Repeated PDA page opens share this minute. Leave room for four
  // two-read sign-ins before spending the last slots on routine personal reads.
  const mode=warMode(verified?.war);
- const limit=priority===true&&typeof hasPdaKey!=='undefined'&&hasPdaKey&&mode!=='war'?22:fsTornBudgetLimit(mode,priority);
+ // Leave the final personal slot for a manual check on an opted-in
+ // PDA. Do not spend the eight sign-in slots, or change a war allowance.
+ const personal=priority===true&&typeof hasPdaKey!=='undefined'&&hasPdaKey&&mode!=='war';
+ const routine=personal&&/^https:\/\/api\.torn\.com\/v2\/user\/(bars|cooldowns)(?:\?|$)/.test(url);
+ const protect=routine&&typeof fsAttackAccountSnapshot==='function'&&(()=>{
+  const own=fsAttackAccountSnapshot();
+  return own?.available&&own.actorId===verified?.id&&own.featureConsent&&own.attackDeveloperOptIn;
+ })();
+ const limit=personal?(protect?21:22):fsTornBudgetLimit(mode,priority);
  const retry=fsTornBudgetRetry(hits,limit,now);
  if(retry){
   if(priority==='identity'&&typeof fsBudgetSnapshot==='function')fsBudgetSnapshot(now,storage,hits,retry);

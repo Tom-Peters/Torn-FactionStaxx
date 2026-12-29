@@ -203,3 +203,9 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host .fs-command-actions .fs-aa-group:has(.fs-aa-targets:not([hidden])):has(.fs-aa-retal:not([hidden])){grid-template-columns:minmax(0,1.6fr) minmax(48px,1fr) minmax(48px,1fr) minmax(53px,1fr)}
 #factionstaxx-status-host .fs-command-actions .fs-aa-group:has(.fs-aa-targets:not([hidden])) .fs-aa-retal:not([hidden]){grid-column:1/-1;grid-row:2}
 `;
+
+fsUiTypography.textContent+=`
+/* Give the list the width of the command strip, including wide PDA layouts. */
+#factionstaxx-status-host[data-header-display] .fs-command-strip>.fs-command-actions:has(.fs-aa-enemy-list:not([hidden])){min-width:100%}
+#factionstaxx-status-host .fs-command-actions .fs-aa-enemy-list:not([hidden]){align-content:start;grid-auto-rows:max-content}
+`;

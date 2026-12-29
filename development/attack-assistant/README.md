@@ -311,3 +311,11 @@ The number is the full saved pool checked in the last 24 hours for this member a
 The visible, authorised bar requests the existing Core list at most once a minute per stable context. Find shares that read. The count never requests provider checks, claims a target or opens a game page. The first view of an older cached list starts the ordinary five-second maintenance delay. Closing the list prevents further maintenance offers.
 
 Offline mobile fixtures exercise both list routes, mode changes, the preview and the confirmed destination. Physical Torn PDA acceptance remains open. Rollback to v0.8.65 at 11cd8f75.
+
+### v0.8.67 · Recovering the command bar after an API wait
+
+The Jobs page can remain open past the 60-second access check. In v0.8.66 the verified controls expired, leaving a disabled **Not ready** row. After a trusted Chain or Mug interaction, the visible bar can request one fresh member and preferences check at expiry. The previous scope is retired first. The check uses the existing foreground pulse and the same account, page, session, permission and consent rules. It cannot repeat without another tap. Idle users can tap **Refresh access**. A denial keeps the protected controls closed.
+
+Routine PDA energy and cooldown reads leave one personal request available for a manual lookup for a consenting, opted-in member outside live war. Other requests and tabs can still use the shared budget. The eight sign-in slots and provider cooldowns remain protected. When the local allowance is full, **API budget** shows **Retry in** with a countdown. Tap **Find targets** again when available. No automatic search, reservation or navigation follows a wait.
+
+The target list uses the full command strip width when open. The mobile checks include 82 saved targets, 12 recent checks, a blocked lookup, access expiry, denial, manual recovery after idle and a fresh preview. Physical PDA verification is still open. Rollback to v0.8.66 at 8284e6d7.
