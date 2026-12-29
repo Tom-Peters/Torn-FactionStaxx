@@ -33,10 +33,13 @@ const fsAttackCommandHost=make('div',null,fsCommandHost,'fs-command-actions');
 if(typeof barValues!=='undefined'&&typeof fsPersonalEnergyCell!=='undefined'){
  const drug=barValues.drug.parentElement;drug.classList.add('fs-command-drug');fsCommandHost.append(drug,fsPersonalEnergyCell);
 }
-// Keep a compact, non-actionable setup row visible while the admitted runtime is unavailable.
+// Only Settings and a verified access refresh may act in the fallback row.
 const fsAttackCommandFallback=make('div',null,fsAttackCommandHost,'fs-aa-group fs-command-fallback');
 fsAttackCommandFallback.hidden=true;
-const fsAttackFallbackNext=button('Attack Next',fsAttackCommandFallback,()=>{},'fs-aa-next');
+const fsAttackFallbackNext=button('Attack Next',fsAttackCommandFallback,event=>{
+ if(event?.isTrusted===true&&!fsAttackFallbackNext.disabled&&fsAttackCommandFallback.getClientRects().length)
+  void fsAttackRefreshCommand();
+},'fs-aa-next');
 const fsAttackFallbackSave=button('Save Chain',fsAttackCommandFallback,()=>{},'fs-aa-save');
 for(const b of [fsAttackFallbackNext,fsAttackFallbackSave]){b.disabled=true;b.title='Attack Assistant is not ready. Open Settings to check access and preferences.';}
 const fsAttackFallbackSettings=button('Settings',fsAttackCommandFallback,()=>{if(fsAttackCommandFallbackAllowed())fsAttackOpenCombatSettings();});
@@ -44,17 +47,78 @@ fsAttackFallbackSettings.title='Open Attack Assistant settings';
 function fsAttackCommandFallbackAllowed(){
  return !barResuming&&statusBarAllowed()&&barEnabled()&&['personal','status_bar','war'].every(k=>verified?.permissions?.includes(k))&&(fsAttackGrantMatches(verified?.attackAssistantPilot,verified?.id)||verified?.attackAssistantPilotHint===1);
 }
+// Only a trusted interaction with the live outside controls can request
+// one fresh access check at expiry. Never retain a target or replay a tap.
+let fsAttackBarSeen=null,fsAttackBarUse=null,fsAttackBarChecking=false,fsAttackBarRetryAt=0;
+function fsAttackBarContext(){
+ if(document.hidden||fsAttackOffline||connecting||recognizing||barHost.hidden||!barHost.isConnected||
+    !fsAttackCommandFallbackAllowed()||fsAttackAdvertisedSettings()||!fsAttackResumeChecked||
+    !fsAttackGrantMatches(verified?.attackAssistantPilot,identity?.id)||!consentFor(identity.id)||
+    verified.id!==identity.id||session?.id!==identity.id||!(session.expires>Date.now()))return null;
+ const own=fsAttackAccountSnapshot(),page=fsAttackReadPageToken();
+ if(!page||!own.available||!own.featureConsent||!own.attackDeveloperOptIn||own.actorId!==identity.id)return null;
+ return {id:identity.id,page,epoch:connectionEpoch,consent:own.consentEpoch,generation:fsAttackResumeGeneration};
+}
+function fsAttackBarMatches(a,b){
+ return !!a&&!!b&&a.id===b.id&&a.page===b.page&&a.epoch===b.epoch&&a.consent===b.consent&&a.generation===b.generation;
+}
+fsAttackCommandHost.addEventListener?.('click',e=>{
+ if(!e.isTrusted||!e.target.closest('.fs-aa-next,.fs-aa-targets,.fs-aa-enemies,.fs-aa-enemy,.fs-aa-enemy-rank')||
+    !fsAttackCommandHost.querySelector('.fs-aa-bar:not([hidden]) .fs-aa-targets:not([hidden])'))return;
+ const ctx=fsAttackBarContext(),state=fsAttackTransportOwner()?.guardedState();
+ if(ctx&&state?.pilotPlayerId===ctx.id&&Number.isSafeInteger(state.authorizationAt)){
+  fsAttackBarSeen=ctx;fsAttackBarUse={ctx,at:state.authorizationAt};
+ }
+},true);
+async function fsAttackRefreshCommand(){
+ const ctx=fsAttackBarContext(),now=Date.now(),transport=fsAttackTransportOwner();
+ if(!fsAttackBarMatches(ctx,fsAttackBarSeen)||!transport||fsAttackBarChecking||now<fsAttackBarRetryAt||fsSessionWaitUntil()||fsTornCooldownUntil()||
+    transport.approvedPlayer()!==null)return;
+ fsAttackBarChecking=true;fsAttackBarUse=null;fsAttackBarRetryAt=now+10000;
+ const before=verified,token=session.token;
+ const current=()=>fsAttackBarMatches(ctx,fsAttackBarContext())&&verified===before&&session.token===token;
+ try{
+  fsAttackFallbackNext.disabled=true;fsAttackFallbackNext.textContent='Verifying';
+  if(await transport.whenSettled()!==true||!current()||transport.approvedPlayer()!==null)return;
+  const me=await v3Request('me','GET',token,null,current);
+  if(!current())return;
+  if(!fsAttackConfirmPhase(me,ctx.id)){fsAttackBarSeen=null;return;}
+  const owner=fsAttackRuntimeOwner();
+  if(await owner?.load('preferences')&&current())await owner.tick();
+ }catch(e){
+  if([401,403].includes(e?.status)&&current())fsAttackBarSeen=null;
+ }finally{fsAttackBarChecking=false;}
+}
 function fsSyncStatusShortcuts(){
  fsAttackCommandFallback.hidden=!fsAttackCommandFallbackAllowed();
  if(!fsAttackCommandFallback.hidden){
-  let label='Check access';
+  let label='Check access',retry=false;
   try{
    const own=fsAttackAccountSnapshot();
    if(fsAttackPendingGrant(verified))label='Verifying';
-   else if(own?.available&&own.actorId===verified.id)label=!own.featureConsent?'Allow access':!own.attackDeveloperOptIn?'Assistant off':'Not ready';
+   else if(own?.available&&own.actorId===verified.id)label=!own.featureConsent?'Allow access':!own.attackDeveloperOptIn?'Assistant off':'Refresh access';
+   if(label==='Refresh access'){
+    const now=Date.now(),ctx=fsAttackBarContext(),use=fsAttackBarUse;
+    const owner=fsAttackTransportOwner(),active=owner?.approvedPlayer();
+    if(ctx&&active===ctx.id)fsAttackBarSeen=ctx;
+    if(use){
+     if(!fsAttackBarMatches(ctx,use.ctx)||now<use.at||now-use.at>=70000||
+        (active!=null&&owner.guardedState().authorizationAt!==use.at))fsAttackBarUse=null;
+     else if(now-use.at>=60000){
+      fsAttackBarUse=null;
+      if(active===null)void fsAttackRefreshCommand();
+     }
+    }
+    if(fsAttackBarChecking)label='Verifying';
+    else if(active!=null)label='Check settings';
+    else if(!fsAttackBarMatches(ctx,fsAttackBarSeen))label='Check access';
+    else if(now<fsAttackBarRetryAt)label='Retry '+Math.ceil((fsAttackBarRetryAt-now)/1000)+'s';
+    else retry=!!ctx&&!!owner&&!fsSessionWaitUntil()&&!fsTornCooldownUntil();
+   }
   }catch{}
+  fsAttackFallbackNext.disabled=!retry;
   if(fsAttackFallbackNext.textContent!==label)fsAttackFallbackNext.textContent=label;
-  fsAttackFallbackNext.title=label+' - open Settings to check Attack Assistant';
+  fsAttackFallbackNext.title=retry?'Verify access and reload Attack Assistant':label+' - open Settings to check Attack Assistant';
  }
  if(barResuming)return;
  const allowed=fsCombatAllowed(),war=allowed&&warWorkspaceActive(),event=allowed&&!war?fsChristmasDisplayMode():null,other=allowed&&!war?fsOtherActiveEvent():null,training=allowed&&!war&&event!=='event'&&!other&&['training','peace','recovery'].includes(verified?.war?.phase);

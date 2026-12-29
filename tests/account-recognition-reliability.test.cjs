@@ -153,3 +153,23 @@ test('shared budget accounts for other reservations without logging routes or co
  values.set('factionstaxx-budget-categories-v1','broken');
  assert.match(c.fsBudgetSummary(real).current,/Unattributed 40/);
 });
+
+test('PDA routine reads leave one personal slot for Find without spending the eight identity slots',()=>{
+ const vm=require('node:vm'),values=new Map(),now=Date.now();
+ const store={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};
+ const c={Date:{now:()=>now},localStorage:store,sessionStorage:store,warMode:()=> 'preparing',
+  verified:{id:123},hasPdaKey:true,fsAttackAccountSnapshot:()=>({available:true,actorId:123,featureConsent:true,attackDeveloperOptIn:true})};
+ vm.runInNewContext(section('const staxxTornSlots=','// END MODULAR CORE TORN REQUEST GOVERNOR'),c);
+ const key='staxx-torn-api-budget-v1',reset=()=>values.set(key,JSON.stringify(Array(21).fill(now-33000)));
+ const read=(path,priority=true)=>c.staxxReserveTornNow(priority,'https://api.torn.com/v2/user/'+path);
+ reset();
+ for(const path of ['bars','cooldowns'])assert.throws(()=>read(path),e=>e.retryDelayMs===27000);
+ read('basic?timestamp=1234567890');
+ assert.throws(()=>read('basic?timestamp=1234567890'),e=>e.retryDelayMs===27000);
+ for(let i=0;i<8;i++)read('basic','identity');
+ assert.throws(()=>read('basic','identity'));
+ reset();c.warMode=()=> 'war';read('bars');
+ reset();c.warMode=()=> 'preparing';c.verified.id=9;read('cooldowns');
+ reset();c.verified.id=123;c.fsAttackAccountSnapshot=()=>({available:true,actorId:123,featureConsent:false,attackDeveloperOptIn:false});
+ read('bars');
+});

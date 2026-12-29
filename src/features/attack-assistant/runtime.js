@@ -35,6 +35,7 @@ function createAttackController(d){
   if(pending?.finding)view.lookup='Searching';
   else if(findNext&&lookup)view.lookup=!lookup.ok?lookup.label+(lookup.deadline?' '+Math.max(1,Math.ceil((lookup.deadline-s.now)/1000))+'s':''):s.diagnostics?.outsideNeedsFF?'FFS unverified':
    s.diagnostics?.ffDemand?.length?'Checking FF':'No match';
+  if(findNext&&lookup?.label==='API budget'&&lookup.deadline>s.now)view.budgetWait=true;
   if(findNext&&needsSetup(view.lookup))view.ffSettings=true;
   const findSave=!pending&&!committed&&!chainSave.targetId&&chainSave.state!=='hold'&&chainSave.visible===true&&canFindOutside('chain-save')===true;
   return {actorId:s.actor.id,view,chainSave,layout,canSelectSaved,...(findNext?{findNext:true}:{}),...(findSave?{findSave:true}:{}),...(commandStrip===true?{retaliation:view.retaliation??null}:{}),presentation:presentation({...s,view,layout:{availableNamePx:layout.showName?s.measurement?.namePx:0,measuredNamePx:s.measurement?.namePx}})};
@@ -67,6 +68,7 @@ function createAttackController(d){
    if(a.kind==='find'){
     const expected=a.source==='chain-save'?'chain-save':m.view.mode;
     if(typeof findOutside!=='function'||a.mode!==expected||!(a.source==='chain-save'?m.findSave:a.source==='next'&&(m.findNext||id(a.savedId)&&m.canSelectSaved)))return false;
+    if(a.source==='next'&&m.view.budgetWait&&!id(a.savedId))return false;
     if(a.source==='next'&&m.view.ffSettings){
      lookup=null;
      return openSettings({actorId:a.actorId,tab:'ffscouter'})!==false;
@@ -974,6 +976,11 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   const info=(validNext||view.needEnergy)&&positive(view.targetId)&&Number.isFinite(p.ff)&&view.preview;
   if(info&&view.needEnergy)label.textContent='Need 25 E';
   if(view.ffSettings)label.textContent='FFS settings';
+  if(view.budgetWait){
+   label.textContent='API budget';
+   meta.textContent=text.replace(/^API budget /,'Retry in ');
+   next.disabled=menuNext.disabled=true;
+  }
   nextIcon.hidden=!!info||!!view.ffSettings;
   if(info){
    preview.hidden=false;
