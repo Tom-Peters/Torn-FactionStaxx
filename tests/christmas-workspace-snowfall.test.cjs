@@ -32,7 +32,7 @@ test('fireworks default on but respect explicit opt-out, blocked storage and fes
 });
 
 const local=(...parts)=>new Date(...parts).getTime();
-const sync=src.slice(src.indexOf('function syncChristmasFestive()'),src.indexOf('function renderChristmasAdvent('));
+const sync=src.slice(src.indexOf('const fsChainBonuses='),src.indexOf('function renderChristmasAdvent('));
 function render({at=local(2026,11,29),mode='preparing',grant=true,disabled=false,optOut=false,permitted=false,subtitle,stages}={}){
  const attributes=[];
  const node=(dataset={})=>({querySelector:()=>subtitle,dataset,style:{setProperty(){}},hasAttribute:()=>false,toggleAttribute:(name,on)=>attributes.push([name,on])});
@@ -115,4 +115,48 @@ test('the same instant has different New Year stages on devices east and west of
    assert.equal(subtitle.textContent,label,zone);
   }
  }finally{if(original===undefined)delete process.env.TZ;else process.env.TZ=original}
+});
+
+function moments(){
+ const at=Date.UTC(2027,0,5,12);
+ const node=()=>({dataset:{},toggleAttribute(){},hasAttribute:()=>false});
+ const ctx={root:node(),barHost:node(),document:{hidden:false},barResuming:false,barEnabled:()=>true,
+  statusBarAllowed:()=>true,identity:{id:7,member:true},verified:{id:7,permissions:['war']},connectionEpoch:1,
+  faction:20,fsNavHydrated:{chain:false},fsOfficialRows:v=>Array.isArray(v)?v:[],
+  fsChristmasFestiveDay:()=>0,allowedFeature:()=>false,fsChristmasFestiveDisabled:()=>false,fsChristmasSnowEnabled:()=>true,
+  now:at,Date:class extends Date{static now(){return ctx.now;}}};
+ const api=vm.runInNewContext(sync+';({chain:fsCelebrateChain,win:fsObserveRankedWin,paint:syncChristmasFestive,moment:()=>fsMoment})',ctx);
+ return {ctx,api,at,observe:(count,urgent=false,source='native')=>api.chain({count,source,remaining:180,cooldown:0},ctx.now,urgent)};
+}
+test('chain celebrations require a live crossing, skip urgent warnings and expire',()=>{
+ for(const milestone of [10,25,50,100,250,500,1000,2500,5000,10000,25000,50000,100000]){
+  const {ctx,api,observe}=moments();
+  observe(milestone-1);
+  assert.equal(api.moment(),null);
+  observe(milestone+1);api.paint();
+  assert.equal(ctx.barHost.dataset.fsMoment,'chain');
+  assert.equal(ctx.root.dataset.fsMoment,'chain');
+  ctx.now+=6000;api.paint();
+  observe(milestone-1);observe(milestone+1);
+  assert.equal(api.moment(),null);
+  assert.equal(ctx.barHost.dataset.fsMoment,undefined);
+ }
+ const {ctx,api,observe}=moments();
+ observe(10);observe(25,true);
+ ctx.fsNavHydrated.chain=true;observe(50,false,'api');
+ ctx.connectionEpoch++;observe(100);
+ assert.equal(api.moment(),null);
+ observe(250);ctx.fsChristmasSnowEnabled=()=>false;api.paint();
+ assert.equal(api.moment(),null);
+});
+test('a recent completed ranked win must match the current war, winner and participants',()=>{
+ const {ctx,api,at}=moments(),w={warId:32,opponentId:9};
+ const row={id:32,winner:20,end:at/1000-60,factions:[{id:20},{id:9}]};
+ for(const change of [{end:null},{end:at/1000+1},{end:at/1000-901},{winner:9},{winner:null},{id:33},{factions:[{id:20},{id:10}]}]){
+  api.win({rankedwars:[{...row,...change}]},w,at);assert.equal(api.moment(),null);
+ }
+ api.win({rankedwars:[row]},w,at);api.paint();
+ assert.equal(ctx.barHost.dataset.fsMoment,'win');
+ ctx.now+=6000;api.paint();api.win({rankedwars:[row]},w,ctx.now);
+ assert.equal(api.moment(),null);
 });

@@ -61,6 +61,7 @@
      if(fsLiveContext()===key&&snapshot?.status==='refreshing')item.pendingDue=Date.now()+3000;
      return;
     }
+    if(kind==='score'&&typeof fsObserveRankedWin==='function')fsObserveRankedWin(body,w,Date.now());
     const parsed=parse(body);if(!parsed){if(roster)item.at=Date.now()-interval+3000;return;}
     item.value=parsed;item.observedAt=fsLiveObservedAt(body,Date.now());item.retryAt=0;
     if(kind==='chain'&&attackChainTicket)fsAttackRecordOfficialChain(attackChainTicket,body,parsed,Date.now());

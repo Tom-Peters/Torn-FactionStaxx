@@ -37,6 +37,8 @@
  style.textContent+=`
 ${properties}
 @property --fs-confetti-y{syntax:'<length>';inherits:false;initial-value:0px}
+#factionstaxx-root[data-open=true][data-fs-moment] .sx-panel .sx-header,
+#factionstaxx-status-host[data-fs-moment] .sx-bar,
 #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel,
 #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .sx-header,
 #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-hero,
@@ -63,6 +65,17 @@ ${properties}
 #factionstaxx-status-host[data-ct-snow][data-fs-new-year=finale] .sx-bar{
  animation:fs-ct-finale 4.8s ease-out infinite;
 }
+#factionstaxx-root[data-open=true][data-fs-moment] .sx-panel .sx-header,
+#factionstaxx-status-host[data-fs-moment] .sx-bar{
+ animation:fs-ct-moment 5s ease-out 1;
+ box-shadow:inset 0 0 0 1px #eabc64!important;
+}
+#factionstaxx-status-host[data-fs-moment=chain] .sx-bar,
+#factionstaxx-root[data-fs-moment=chain] .sx-panel .sx-header{box-shadow:inset 0 0 0 1px #60dddb!important}
+@keyframes fs-ct-moment{
+ 0%,100%{${rest}}
+ ${frames(true)}
+}
 @keyframes fs-ct-fireworks{
  0%,100%{${rest}--fs-confetti-y:-3px}
  50%{--fs-confetti-y:3px}
@@ -74,7 +87,9 @@ ${properties}
  ${frames(true)}
 }
 @media(prefers-reduced-motion:reduce){
- #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel,
+ #factionstaxx-root[data-open=true][data-fs-moment] .sx-panel .sx-header,
+#factionstaxx-status-host[data-fs-moment] .sx-bar,
+#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel,
  #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .sx-header,
  #factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-hero,
  #factionstaxx-status-host[data-ct-snow] .sx-bar{animation:none!important}

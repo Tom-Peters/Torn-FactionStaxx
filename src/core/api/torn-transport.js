@@ -24,7 +24,9 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
  const task=(async()=>{
   try{fsTornGuard();await staxxReserveTorn(priority,url);if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
   dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
-  const attackFFTicket=url==='https://api.torn.com/v2/user/basic'&&typeof fsAttackCaptureFFOwner==='function'?fsAttackCaptureFFOwner(apiKey):null;
+  // A live owner availability sample is also an original basic read. The
+  // existing bridge checks exact key, account, generation and observation.
+  const attackFFTicket=(url==='https://api.torn.com/v2/user/basic'||/^https:\/\/api\.torn\.com\/v2\/user\/basic\?timestamp=[1-9]\d{9,10}$/.test(url))&&typeof fsAttackCaptureFFOwner==='function'?fsAttackCaptureFFOwner(apiKey):null;
   const attackBarsTicket=typeof fsAttackCaptureTornBars==='function'?fsAttackCaptureTornBars(url,apiKey):null;
   const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster,beforeDispatch,fresh,identityTransport);
   if(attackFFTicket)fsAttackConfirmFFOwner(attackFFTicket,body,requestedAt);

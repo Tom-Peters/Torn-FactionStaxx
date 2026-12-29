@@ -561,11 +561,16 @@ function fsNativeGymToolbarAllowed(){
   !warWorkspaceActive()&&fsChristmasDisplayMode(Date.now())!=='event'&&!fsOtherActiveEvent(Date.now())&&
   ['training','peace'].includes(verified.war?.phase);
 }
-// Before account recognition only, present a private, read-only calculation.
-// Known denial or known non-peacetime still uses the original authority gate.
+// Keep the read-only page calculator mounted through verified preparation.
+// Never resume training advice, historical calibration or API polling here.
 function fsGymLocalPlannerAllowed(){
- return !document.hidden&&location.pathname==='/gym.php'&&barEnabled()&&fsGymSummaryEnabled()&&
-  (!fsGymShellReady||!verified&&identity?.member!==false);
+ if(document.hidden||location.pathname!=='/gym.php'||!barEnabled()||!fsGymSummaryEnabled())return false;
+ if(!fsGymShellReady||!verified)return !fsGymShellReady||identity?.member!==false;
+ const now=Date.now(),w=verified.war;
+ return !barHost.hidden&&!barResuming&&statusBarAllowed()&&consentFor(identity.id)&&
+  verified.permissions.includes('personal')&&verified.permissions.includes('war')&&
+  ['preparing','stacking'].includes(warMode(w,now))&&Number.isSafeInteger(w.startAt)&&w.startAt>now&&
+  fsChristmasDisplayMode(now)!=='event'&&!fsOtherActiveEvent(now);
 }
 function fsGymPlannerAllowed(){return fsNativeGymToolbarAllowed()||fsGymLocalPlannerAllowed();}
 function fsReadNativePlannerSummary(){

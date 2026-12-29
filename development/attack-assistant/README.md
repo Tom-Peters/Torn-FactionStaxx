@@ -215,3 +215,17 @@ The shared browser allowance can include reservations from other tools. Settings
 - New Year adds header confetti, gold accents and an in-panel countdown to midnight TCT. The greeting ends at 00:00 TCT on 2 January. The war countdown stays in place. The display preference and reduced-motion setting still apply.
 
 The PDA replay covers an omitted drug field followed by a 44-minute reading without reload, a second bars call or a change of phase. Physical device confirmation of the recovery is still open.
+
+## v0.8.57 · Gym and target discovery during preparation
+
+The verified preparation and stacking header retains the local calculator on the Gym page until kickoff. It uses visible native stats and energy. It does not resume training advice, logging or additional Gym API calls.
+
+For an agreed future match, select Chain or Mug and tap **Find targets**. Only the tap can request an owner availability check and start an outside search during preparation or stacking. An active war, conflicting or stale schedule, unverified location or lost access cannot grant this search. The selected mode, inactivity rules, FFScouter consent and owner proof, reservations, energy and final manual navigation checks still apply. The scheduled opposing faction stays separate from outside targets. No attack is performed by the assistant.
+
+The PDA bridge sends the existing CoreStaxx outside lookup through the native POST method. A live basic response for the same key can prove FF ownership. A cached energy estimate is never accepted for attack navigation. The offline Gym fixtures cover a factionless candidate and a rejected faction member, both search directions, an original FF reading and loss of sufficient energy.
+
+### v0.8 roadmap follow-up
+
+- Continue the diagnostics and phone acceptance work in #156 and #107. The header now distinguishes a search in progress, missing FF evidence, no match and a temporarily unavailable lookup. Physical PDA and live provider acceptance remain open.
+- Use confirmed ranked wins and live chain crossings for brief header effects. Follow the existing fireworks preference, reduced motion and urgent chain warnings. The 10, 25 and 50 hit thresholds are included. No extra API polling is used.
+- General seasonal themes and faction anniversaries are deferred. New Year continues to use the device clock introduced in v0.8.56.

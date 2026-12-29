@@ -14,7 +14,7 @@ function createVerificationBridge({read,readDemand,offerStatus,offerFF,onRefresh
  }
  function scope(s){return s.actorId+':'+s.epoch;}
  function demand(s,kind){
-  const d=readDemand();
+  const d=readDemand(s.now);
   if(!d||d.actorId!==s.actorId||d.epoch!==s.epoch||!fresh(s.now,d.at,s.demandMs))return [];
   const raw=kind==='status'?d.statusDemand:d.ffDemand;
   const limit=kind==='status'?s.maxStatus:s.maxFF;

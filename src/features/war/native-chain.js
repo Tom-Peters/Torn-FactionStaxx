@@ -80,6 +80,7 @@
   const short=view.top.replace(/^Chain /i,'');if(fsLiveChain.textContent!==short)fsLiveChain.textContent=short;
   const remaining=chain?.remaining,threshold=fsHeaderDisplayPrefs().chainWarning;
   const urgent=Boolean(chain&&!(chain.cooldown>0)&&chain.count!==0&&Number.isFinite(remaining)&&remaining>0&&remaining<=threshold);
+  if(typeof fsCelebrateChain==='function')fsCelebrateChain(chain,now,urgent);
   fsLiveChain.title=view.title;fsLiveChain.dataset.tone=urgent?'danger':'normal';
   barHost.dataset.chainWarning=String(urgent);barHost.dataset.chainState=!chain?'unknown':chain.cooldown>0?'cooldown':chain.count===0?'inactive':'active';
  }

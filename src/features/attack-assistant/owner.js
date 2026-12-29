@@ -139,6 +139,12 @@ function fsAttackPhaseForScope(v){
  const projected={...v,war:{...v.war,...(sample.phase?{mode:'normal',phase:sample.phase}:{}),observed:sample.observed}};
  if(sample.schedule&&projected.war.startAt>Date.now()){
   projected.phaseHint=warMode(projected.war);
+  // Only an agreed, still-future schedule may enable a manual outside lookup.
+  if(Number.isSafeInteger(projected.war.opponentId)&&projected.war.opponentId>0&&
+     ['preparing','stacking'].includes(projected.phaseHint)){
+   projected.war.mode=projected.phaseHint;
+   projected.outsideSchedule=true;
+  }
  }else if(typeof fsAttackPhaseHint==='function')projected.phaseHint=fsAttackPhaseHint(v,projected);
  return projected;
 }
@@ -173,6 +179,9 @@ async function fsAttackOfferOwnLocation(path,live){
   const key=PDA_KEY,actor=identity?.id,auth=session?.token,proof=identityKeyProof,epoch=connectionEpoch;
   const guard=()=>live()===true&&PDA_KEY===key&&identityKeyProof===proof&&connectionEpoch===epoch&&identity?.id===actor&&verified?.id===actor&&session?.token===auth&&fsAttackTransportOwner()?.approvedPlayer()===actor;
   if(!guard())return {status:403};
+  // Initialise the owner before capturing the dispatch. The first combat timer must not retire a fresh proof.
+  if(fsFFOwner!==actor)fsSyncCombat(false);
+  if(fsCombatPref('ff')&&fsCombatPref('ff-consent'))fsFFDeviceLoad();
   let at=null;const body=await fsReadTornUrl('https://api.torn.com'+path,key,true,v=>{at=v;},guard);
   if(!guard()||!Number.isSafeInteger(at)||at<=0)return {status:403};
   return {status:200,original:true,at,body};

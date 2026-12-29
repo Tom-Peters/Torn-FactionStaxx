@@ -8,7 +8,7 @@ async function workerHttp(url,method,headers,body){
  const nativeGet=typeof PDA_httpGet==='function'?PDA_httpGet:window.PDA_httpGet;
  const nativePut=typeof PDA_httpPut==='function'?PDA_httpPut:window.PDA_httpPut;
  const nativePost=typeof PDA_httpPost==='function'?PDA_httpPost:window.PDA_httpPost;
- const native=method==='GET'?nativeGet:method==='PUT'?(nativePut||nativePost):null;
+ const native=method==='GET'?nativeGet:method==='PUT'?(nativePut||nativePost):method==='POST'&&url===V3+'attack-outside-targets'?nativePost:null;
  if(typeof native==='function'){
   let timer;try{return await Promise.race([Promise.resolve().then(()=>method==='GET'?native(url,headers):native(url,headers,body)).then(parse),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Worker native request timed out')),timeout)})])}finally{clearTimeout(timer)}
  }
