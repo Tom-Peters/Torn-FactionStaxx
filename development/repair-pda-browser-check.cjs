@@ -181,9 +181,12 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
    if(find)window.PDA_httpPost=async (url,headers,body)=>{
     if([url,JSON.stringify(headers),body].some(v=>v.includes(ffKey)))calls.push('unexpected key in Core request');
     const req=JSON.parse(body),at=Date.now(),modes=[outsideMode];
-    if((ffCase==='saved'||ffCase.startsWith('rank-'))&&new URL(url).pathname.endsWith('/attack-outside-targets')&&req.action==='list'&&req.mode===outsideMode){
+    if(find&&req.action==='list'&&req.mode===outsideMode&&new URL(url).pathname.endsWith('/attack-outside-targets')&&!['auto','saved'].includes(ffCase)&&!ffCase.startsWith('rank-')){
+     calls.push('empty list');return res({actorId:id,at,mode:outsideMode,candidates:[]});
+    }
+    if((ffCase==='saved'||ffCase==='auto'||ffCase.startsWith('rank-'))&&new URL(url).pathname.endsWith('/attack-outside-targets')&&req.action==='list'&&req.mode===outsideMode){
      calls.push('list '+req.mode);
-     return res({actorId:id,at,mode:outsideMode,candidates:[{id:456,observedAt:at-3600000,level:47,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000}]});
+     return res({actorId:id,at,mode:outsideMode,pool:{page:0,total:1,recent:0,latest:at-3600000,oldest:at-3600000},candidates:[{id:456,observedAt:at-3600000,level:47,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000}]});
     }
     if(!new URL(url).pathname.endsWith('/attack-outside-targets')||!['read','refresh'].includes(req.action)||JSON.stringify(req.ids)!=='[456]'){
      calls.push('unexpected post');return {status:403,responseText:'{}'};
@@ -403,6 +406,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
      await bar.locator('.fs-aa-enemy-rank').tap({timeout:4000});
      const row=bar.locator('.fs-aa-enemy');
      await page.waitForFunction(()=>document.querySelector('.fs-aa-enemy')?.textContent.includes('FF '),null,{timeout:7000});
+     assert.match(await bar.locator('.fs-aa-pool').innerText(),/Mug pool/);
      const high=ffCase==='rank-high';
      assert.ok((await row.innerText()).includes(high?'FF 5.00':'FF 1.00'));
      assert.match(await row.innerText(),/won.*avg .712,345/);
@@ -429,9 +433,9 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
     await page.waitForFunction(age=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent==='L50 · FF 1.40 · '+age,age,{timeout:9000});
     assert.equal(await next.isEnabled(),scenario==='prep-chain');
     if(scenario==='prep-mug')assert.equal(await next.locator('.fs-aa-label').innerText(),'Need 25 E');
-    assert.equal(await page.evaluate(()=>calls.filter(x=>x==='GET search').length),ffCase==='saved'?0:1);
+    assert.equal(await page.evaluate(()=>calls.filter(x=>x==='GET search').length),['saved','auto'].includes(ffCase)?0:1);
     const owners=await page.evaluate(()=>calls.filter(x=>['location','FFS owner','GET search','GET get-stats'].includes(x)));
-    assert.deepEqual(owners,['location',...(ffCase!=='default'?['FFS owner']:[]),...(ffCase==='saved'?[]:['GET search']),'GET get-stats']);
+    assert.deepEqual(owners,['location',...(ffCase!=='default'?['FFS owner']:[]),...(['saved','auto'].includes(ffCase)?[]:['GET search']),'GET get-stats']);
     const preview='Level 50 · FF 1.40 · Last active '+age+' ago';
     assert.ok((await next.getAttribute('aria-label')).includes(preview));
     for(const width of [320,360,390]){
@@ -447,7 +451,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
     });
     await page.waitForFunction(()=>document.querySelector('.fs-aa-next')?.disabled===true);
     const seen=await page.evaluate(()=>window.calls);
-    assert.deepEqual(seen.filter(x=>x==='location'||x.startsWith('search ')||x.endsWith(' candidates')||x==='unexpected post'),['location',...(ffCase==='saved'?[]:[scenario==='prep-chain'?'search ASC':'search DESC']),'read candidates',...(scenario==='prep-mug'?['refresh candidates']:[])]);
+    assert.deepEqual(seen.filter(x=>x==='location'||x.startsWith('search ')||x.endsWith(' candidates')||x==='unexpected post'),['location',...(['saved','auto'].includes(ffCase)?[]:[scenario==='prep-chain'?'search ASC':'search DESC']),'read candidates',...(scenario==='prep-mug'?['refresh candidates']:[])]);
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     await toggle.tap();
     assert.equal(await planner.locator('[data-fs-part=stats]').isVisible(),true);
@@ -840,6 +844,7 @@ async function checkPda(browser,installer){
  for(const variant of ['separate','wrong','off','withdraw'])await checkCombat(browser,installer,'prep-mug',variant);
  await checkCombat(browser,installer,'prep-chain','separate');
  for(const mode of ['prep-chain','prep-mug'])await checkCombat(browser,installer,mode,'saved');
+ for(const mode of ['prep-chain','prep-mug'])await checkCombat(browser,installer,mode,'auto');
  for(const variant of ['rank-low','rank-high'])await checkCombat(browser,installer,'prep-mug',variant);
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');
 }
