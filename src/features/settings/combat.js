@@ -24,8 +24,26 @@ var fsAttackDiscovery=null;
 function fsAttackGrantMatches(g,id){
  return g?.version===1&&g.enabled===true&&['developer','member'].includes(g.audience)&&g.playerId===id&&Array.isArray(g.modules)&&g.modules.length===1&&g.modules[0]==='feature.attack-assistant';
 }
-// Choices are stored inside the existing tab-scoped verified session envelope.
- // No credentials are copied, no server grant or target data is persisted.
+// Remember the two explicit switches only. A local choice cannot substitute
+// for the session, the member grant, or fresh runtime admission.
+function fsAttackDeviceKey(id){return 'factionstaxx-attack-choices-v1:'+id;}
+function fsAttackDeviceChoices(id){
+ try{
+  const raw=localStorage.getItem(fsAttackDeviceKey(id));
+  if(raw===null)return null;
+  const bits=raw.slice(-2);
+  if(raw!==id+':'+bits||!/^[01]{2}$/.test(bits))return {featureConsent:false,attackDeveloperOptIn:false};
+  return {featureConsent:bits[0]==='1',attackDeveloperOptIn:bits[1]==='1'};
+ }catch{return null;}
+}
+function fsAttackForgetDevice(id){
+ try{localStorage.removeItem(fsAttackDeviceKey(id));}catch{}
+}
+function fsAttackRememberDevice(id,c){
+ if(!Number.isSafeInteger(id)||id<=0)return;
+ try{localStorage.setItem(fsAttackDeviceKey(id),id+':'+Number(c.featureConsent===true)+Number(c.attackDeveloperOptIn===true));}
+ catch{fsAttackForgetDevice(id);}
+}
 function fsAttackClearSavedChoices(){
  const saved=readSession(sessionCache);if(saved?.attackChoices){delete saved.attackChoices;writeSession(sessionCache,saved);}
 }
@@ -41,9 +59,22 @@ function fsAttackPendingGrant(v){return v?.attackAssistantPilot===undefined&&v?.
 function fsAttackReconcileSavedChoices(){
  fsAttackResumeChecked=false;
  fsAttackAccountOwner?.restore();
- const saved=readSession(sessionCache),choice=saved?.attackChoices;if(!choice)return;
- const p=verified?.permissions,signature=Array.isArray(p)?JSON.stringify([...new Set(p)].sort()):'';
- if(saved.id!==identity?.id||saved.token!==session?.token||saved.expires!==session?.expires||choice.permissions!==signature||(!fsAttackPendingGrant(verified)&&!fsAttackGrantMatches(verified?.attackAssistantPilot,identity?.id)))fsAttackClearSavedChoices();
+ const saved=readSession(sessionCache),id=identity?.id,p=verified?.permissions;
+ if(fsAttackOffline||!Number.isSafeInteger(id)||id<=0||identity.member!==true||verified?.id!==id||!consentFor(id)||
+    saved?.id!==id||session?.id!==id||saved.token!==session.token||saved.expires!==session.expires||
+    !(saved.expires>Date.now())||!Array.isArray(p)||!['personal','status_bar','war'].every(k=>p.includes(k))||
+    (!fsAttackPendingGrant(verified)&&!fsAttackGrantMatches(verified.attackAssistantPilot,id))){
+  fsAttackClearSavedChoices();return;
+ }
+ const permissions=JSON.stringify([...new Set(p)].sort());
+ if(saved.attackChoices&&saved.attackChoices.permissions!==permissions){fsAttackClearSavedChoices();return;}
+ const device=fsAttackDeviceChoices(id);
+ if(device){
+  saved.attackChoices={permissions,...device};writeSession(sessionCache,saved);
+ }else if(saved.attackChoices&&fsAttackGrantMatches(verified.attackAssistantPilot,id)){
+  // Migrate an explicit same-session choice only after an exact member check.
+  fsAttackRememberDevice(id,saved.attackChoices);
+ }
 }
 function fsAttackReadSavedChoices(s,scope){
  const saved=readSession(sessionCache),c=saved?.attackChoices;
@@ -57,6 +88,7 @@ function fsAttackSaveChoices(s,scope,choices){
  if(saved?.id!==scope.id||saved.token!==scope.token||saved.expires!==scope.expires||!fsAttackGrantMatches(s.verified?.attackAssistantPilot,scope.id))return;
  saved.attackChoices={permissions:scope.permissions,featureConsent:choices.featureConsent===true,attackDeveloperOptIn:choices.attackDeveloperOptIn===true};
  writeSession(sessionCache,saved);
+ fsAttackRememberDevice(scope.id,saved.attackChoices);
 }
 // Use the existing guarded member read for the admitted scope only. The
 // dashboard may still carry an older sample. Never advance the provider clock.
@@ -79,12 +111,12 @@ function fsAttackConfirmPhase(me,id){
  }
  return true;
 }
-var fsAttackResumeChecked=false,fsAttackResumeGeneration=0;
+var fsAttackResumeChecked=false,fsAttackResumeGeneration=0,fsAttackOffline=false;
 function fsAttackSuspendNavigationAccess(){
  fsAttackResumeChecked=false;fsAttackResumeGeneration++;
 }
 async function fsAttackResumeNavigationAccess(){
- if(fsAttackResumeChecked||document.hidden||!statusBarAllowed()||connecting)return;
+ if(fsAttackOffline||fsAttackResumeChecked||document.hidden||!statusBarAllowed()||connecting)return;
  fsAttackResumeChecked=true;
  const saved=readSession(sessionCache);
  if(!saved?.attackChoices)return;
@@ -188,6 +220,9 @@ function fsAttackRefreshDiscovery(){
    // Only the independently verified advertisement is copied; no other role,
    // settings or runtime state is changed, and consent is still required.
    verified={...s.verified,attackAssistantPilot:me.attackAssistantPilot};
+   if(typeof fsAttackAccountOwner!=='undefined'&&fsAttackAccountOwner){
+    fsAttackAccountOwner.transition();fsAttackAccountOwner.restore();
+   }
    fsAttackClearDiscovery();fsAttackSyncCombatSettings();
   }catch{unavailable();}
   finally{record.pending=false;if(current())retry.disabled=false;}

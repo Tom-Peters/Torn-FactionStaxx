@@ -172,3 +172,13 @@ Use Attack Assistant defaults to on when an eligible member grants data access. 
 Suspension retires the current advice and settings tickets. Returning can restore the two choices from the same tab's verified session, with a fresh admission check before reading preferences. Successful renewal can carry these choices only from a still-valid matching member and permission set. A hint can request confirmation but cannot grant access. No new persistent storage or automatic game action is involved.
 
 The guarded check can replace an initially unknown phase with verified training or peace in the current Attack scope only. Existing freshness limits apply. No new timestamp is generated. Unknown, stale, conflicting and scheduled samples remain blocked. The mobile browser checks use synthetic credentials, intercept all requests and never initiate a target search or attack.
+
+## v0.8.50 draft · Device choices and background sync
+
+With v0.8.49 on physical Torn PDA the owner reported about 36 seconds with Retrying, both access switches off and Settings in place of the mode menu. Action Centre returned correctly. Android Back still visited the previous Torn page. Keep #89 and device acceptance open. The browser checks only establish what happens when the page receives the Back event.
+
+Two isolated cases reproduced the control failures. Clearing tab storage lost both explicit choices. A pending collection sync removed Chain two seconds after a successful access read, and a timeout or temporary failure could leave Settings alone. These are independent reproductions. There is no device trace attributing the full delay to either one.
+
+The owner approved remembering the two explicit switches for the same account on this device. Local storage holds the account ID and two boolean choices. No session, permission, target, request or receipt data is added to device preferences. An exact current session may migrate its choices after the member grant is confirmed. New users must still consent. A saved off, withdrawal, denied grant or missing permission cannot enable the assistant. Disconnect clears the device record. Another tab changing this account's choices retires the current admission.
+
+Only a just-verified, non-urgent collection sync can run without interrupting the current session. The existing access expiry and admission lifetime still apply. Recheck the existing session after a temporary failure without repeating the write. Do not infer scoring or sync success. Test a late offline completion, two online events, lost access, revoked permissions, a cold tab with an exact grant and a withdrawn choice. No live activity is needed for those checks.

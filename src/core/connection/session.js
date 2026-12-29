@@ -9,14 +9,20 @@ function saveResume(d){
  if(!identityKeyProof||!session?.token||d?.id!==identity?.id)return;
  writeSession(resumeCache,{id:d.id,proof:identityKeyProof,at:Date.now(),lastSync:lastSessionAttempt,bar:d.permissions.includes('status_bar'),personal:d.permissions.includes('personal'),phase:d.war?.phase||'unknown',startAt:Number.isFinite(d.war?.startAt)?d.war.startAt:null,warId:d.war?.warId,opponentId:d.war?.opponentId,activeWar:d.permissions.includes('war')&&warMode(d.war)==='war'});
 }
-function scheduleSessionSync(){
+function scheduleSessionSync(access){
  if(sessionSyncTimer)return;
- const player=identity?.id,deadline=Date.now()+60000;
+ const player=identity?.id,epoch=connectionEpoch,owner=session,at=Date.now(),deadline=at+60000;
  sessionSyncTimer=setTimeout(function run(){
   sessionSyncTimer=null;
-  if(identity?.id!==player||!consentFor(player)||!session?.token)return;
+  if(identity?.id!==player||!consentFor(player)||!session?.token||connectionEpoch!==epoch||session!==owner)return;
   if(document.hidden||connecting||(!panel.hidden&&Date.now()<deadline)){sessionSyncTimer=setTimeout(run,5000);return}
-  void connect(true);
+  // A just-verified read already established collection eligibility. Do
+  // not retire that session while the optional sync waits on the network.
+  const now=Date.now();
+  if(verified===access&&now>=at&&now-at<5000&&!recognizing&&!identityWarning&&
+     owner.expires>now+300000&&!gymWithdrawalPending(player)&&panel.hidden){
+   void fsSyncVerifiedSession(player,owner,epoch);
+  }else void connect(true);
  },2000);
 }
 // A read-only access response cannot confirm that a previous sync scored.
@@ -35,7 +41,41 @@ function fsSessionWaitUntil(){
  const valid=t=>Number.isFinite(t)&&t>now&&t<=now+300000?t:0;
  return Math.max(valid(saved),valid(fsSessionWaitAt));
 }
-async function connect(force=false){
+function fsSessionPayload(memberId){
+ return {policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)};
+}
+async function fsSyncVerifiedSession(id,owner,epoch){
+ const current=()=>!connecting&&identity?.id===id&&verified?.id===id&&connectionEpoch===epoch&&
+  session===owner&&owner.expires>Date.now()&&consentFor(id);
+ if(!current()||fsTornCooldownUntil()||fsSessionWaitUntil()||Date.now()-lastSessionAttempt<120000)return;
+ const payload=fsSessionPayload(id);
+ lastSessionAttempt=Date.now();
+ // Save the attempt time even on timeout so a reload cannot replay this write.
+ saveResume(verified);
+ try{
+  const result=await v3('session','PUT',PDA_KEY,payload);
+  if(!current())return;
+  if(!result||result.id!==id||!Array.isArray(result.permissions)||!/^[a-f0-9]{64}$/.test(result.token||'')||
+     !Number.isFinite(result.expires)||result.expires<=Date.now()){
+   invalidateConnection();drawIdentity();return;
+  }
+  if(JSON.stringify(payload)!==JSON.stringify(fsSessionPayload(id)))return;
+  await connect(false,{result});
+ }catch(e){
+  if(!current())return;
+  if(e.sessionRetryMs===300000){
+   fsSessionWaitAt=Date.now()+e.sessionRetryMs;
+   writeSession(fsSessionWaitSlot,fsSessionWaitAt);
+  }
+  if(!temporaryWorkerError(e)&&!e.cooldownActive){invalidateConnection();drawIdentity();return;}
+  // A lost acknowledgement is not evidence of a successful sync. Confirm
+  // existing access without replaying the write or extending the session.
+  if(e.status===429||e.cooldownActive||fsTornCooldownUntil())return;
+  if(await connect(false,{readOnly:true})&&verified?.id===id&&session?.token===owner.token)
+   identityNote.textContent='Access verified. Background sync not confirmed.';
+ }
+}
+async function connect(force=false,prepared=null){
  if(!identity?.member||!consentFor(identity.id)||connecting)return;
  fsModulePilotTransportTransition();
  const openingRoute=verified&&session?.token&&fsUiValid()?fsUiRoute:null;
@@ -47,19 +87,22 @@ async function connect(force=false){
  connecting=true;drawIdentity();identityNote.textContent='Verifying access with faction server\u2026';
  try{
   let d,syncedGym=false;const old=readSession(sessionCache);
-  if(old?.id===identity.id&&old.expires>Date.now()&&/^[a-f0-9]{64}$/.test(old.token)){
-   session=old;try{d=await v3('me');if(old.token===oldSessionToken)d=fsAccessAfterRead(verified,d)}catch(e){if(e.status!==401)throw e;fsModulePilotTransportTransition();session=null;}
+  if(prepared&&(old?.id!==memberId||old.token!==session?.token||old.expires!==session?.expires||!(old.expires>Date.now())))throw Error('Session changed');
+  if(prepared?.result)session=old;
+  else if(old?.id===identity.id&&old.expires>Date.now()&&/^[a-f0-9]{64}$/.test(old.token)){
+   session=old;try{d=await v3('me');if(old.token===oldSessionToken)d=fsAccessAfterRead(verified,d)}catch(e){if(e.status!==401||prepared?.readOnly)throw e;fsModulePilotTransportTransition();session=null;}
    if(!live())return;
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
    const liveResourceDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&(resourceConsentFor(memberId)||activityConsentFor(memberId))&&Date.now()-lastSessionAttempt>=5*60000;
    const gymDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&gymConsentFor(memberId)&&d.competitionsEnabled===true&&(!Number.isFinite(d.gymSyncHealth?.at)||Date.now()-d.gymSyncHealth.at>=5*60000)&&Date.now()-lastSessionAttempt>=5*60000;
-   if(!fsTornCooldownUntil()&&!fsSessionWaitUntil()){
+   if(!prepared?.readOnly&&!fsTornCooldownUntil()&&!fsSessionWaitUntil()){
     if(gymWithdrawalPending(memberId)||(force&&Date.now()-lastSessionAttempt>=120000)||old.expires<=Date.now()+300000)d=null;
-    else if((overdue||liveResourceDue||gymDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
+    else if((overdue||liveResourceDue||gymDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync(d);
    }
   }
-  if(!d&&fsSessionWaitUntil())throw Object.assign(Error('Session retry pending'),{cooldownActive:true});
-  if(!d){fsTornGuard();lastSessionAttempt=Date.now();syncedGym=gymConsentFor(memberId);d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();const renewed={id:d.id,token:d.token,expires:d.expires};
+  if(!d&&prepared?.readOnly)throw Error('Invalid access response');
+  if(!d&&!prepared&&fsSessionWaitUntil())throw Object.assign(Error('Session retry pending'),{cooldownActive:true});
+  if(!d){if(!prepared){fsTornGuard();lastSessionAttempt=Date.now();}syncedGym=gymConsentFor(memberId);d=prepared?.result??await v3('session','PUT',PDA_KEY,fsSessionPayload(memberId));if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();const renewed={id:d.id,token:d.token,expires:d.expires};
    if(session===old&&typeof fsAttackRenewChoices==='function')fsAttackRenewChoices(old,renewed,d);
    session=renewed;writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
   if(!live())return;
@@ -134,7 +177,7 @@ async function connect(force=false){
 }
 async function disconnect(){
  fsModulePilotTransportTransition();
- const id=identity?.id;if(id)try{localStorage.removeItem('factionstaxx-consent-'+id)}catch{}
+ const id=identity?.id;if(id&&typeof fsAttackForgetDevice==='function')fsAttackForgetDevice(id);if(id)try{localStorage.removeItem('factionstaxx-consent-'+id)}catch{}
  const auth=session?.token;
  invalidateConnection();identityNote.textContent='Automatic faction connection disabled. Local recognition remains available.';drawIdentity();
  try{if(auth){try{await v3('resources','PUT',auth,{})}catch{}try{await v3('activity','PUT',auth,{})}catch{}await v3('logout','PUT',auth)}}catch{}
