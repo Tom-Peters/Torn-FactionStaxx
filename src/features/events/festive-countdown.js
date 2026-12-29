@@ -35,23 +35,6 @@ const fsChristmasAdventTips=Object.freeze([
 function fsChristmasFestiveDisabled(){
  try{return localStorage.getItem('factionstaxx-christmas-festive-off')==='1'}catch{return false}
 }
-// BEGIN FESTIVE SNOW INTENSITY
-function fsChristmasSnowIntensity(now,event){
- if(!Number.isFinite(now))return 0;
- const d=new Date(now),year=d.getUTCFullYear();if(d.getUTCMonth()!==11)return 0;
- const start=Date.UTC(year,11,14),today=Date.UTC(year,11,d.getUTCDate());
- const valid=event?.year===year&&Number.isFinite(event.startMs)&&event.startMs>=Date.UTC(year,11,1)&&event.startMs<Date.UTC(year+1,0,1);
- const opening=valid?event.startMs:Date.UTC(year,11,19),confirmed=valid&&event.confirmed===true;
- if(confirmed&&now>=opening)return 100;
- const target=new Date(opening),targetDay=Date.UTC(year,11,target.getUTCDate());
- const fraction=Math.max(0,Math.min(1,(today-start)/Math.max(86400000,targetDay-start)));
- return Math.min(95,Math.round(25+75*fraction));
-}
-function fsChristmasSnowScale(intensity){
- const level=Math.max(25,Math.min(100,Number.isFinite(intensity)?intensity:25));
- return {size:1+(level-25)/75,spacing:Math.sqrt(25/level)};
-}
-// END FESTIVE SNOW INTENSITY
 function syncChristmasFestive(){
  const day=fsChristmasFestiveDay(Date.now(),allowedFeature('seasonal'),fsChristmasFestiveDisabled());
  // Keep the existing device opt-out. The New Year effect is cosmetic
@@ -61,16 +44,8 @@ function syncChristmasFestive(){
  const celebration=newYear&&identity?.member&&verified?.id===identity.id&&session?.token&&session.expires>now&&
   warMode(verified.war)!=='war'&&!fsChristmasFestiveDisabled();
  const enabled=!!(day||celebration)&&fsChristmasSnowEnabled();
- const event=enabled&&day?fsSeasonalContext(now).event:null,personal=event?fsPersonalChristmasOpening(now,event):null;
- const manual=event&&!personal?fsChristmasPersonalRead(verified?.id,event.year):null;
- const snowEvent=personal?{...event,startMs:personal.at,confirmed:true}:manual?{...event,startMs:manual.startAt,confirmed:true}:event;
- const intensity=enabled?fsChristmasSnowIntensity(now,snowEvent):0;
- const scale=fsChristmasSnowScale(intensity);
  for(const node of [root,barHost]){
   node.toggleAttribute('data-ct-snow',enabled);
-  if(enabled){
-   if(node.dataset.ctSnowLevel!==String(intensity)){node.dataset.ctSnowLevel=String(intensity);node.style.setProperty('--fs-ct-snow-size',String(scale.size));node.style.setProperty('--fs-ct-snow-spacing',String(scale.spacing));}
-  }else if(node.hasAttribute('data-ct-snow-level')){delete node.dataset.ctSnowLevel;node.style.removeProperty('--fs-ct-snow-size');node.style.removeProperty('--fs-ct-snow-spacing');}
   if(!day){if(node.hasAttribute('data-ct-festive')){delete node.dataset.ctFestive;node.style.removeProperty('--fs-ct-glow')}continue}
   if(node.dataset.ctFestive===String(day))continue;
   node.dataset.ctFestive=String(day);node.style.setProperty('--fs-ct-glow',(day/19*.45).toFixed(3));

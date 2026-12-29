@@ -482,6 +482,26 @@ async function checkColdResources(browser,installer,scenario){
   if(scenario==='storage')await page.evaluate(()=>window.releaseCache());
  }finally{await page.context().close();}
 }
+async function checkLostTransport(browser,installer){
+ const errors=[],page=await offline(browser,errors);
+ try{
+  await page.evaluate(()=>{
+   window.calls=[];
+   window.PDA_httpGet=async url=>{
+    const name=new URL(url).pathname.split('/').at(-1);
+    calls.push(name);
+    const data=calls.length===1?{}:name==='basic'?{profile:{id:123,name:'Fixture'}}:{faction:{id:57819}};
+    return {status:200,responseText:JSON.stringify(data)};
+   };
+   window.fetch=async()=>{calls.push('page');throw new TypeError('Failed to fetch');};
+  });
+  await page.addScriptTag({content:installer.replace('###PDA-APIKEY###','abcdefghijklmnop')});
+  await page.waitForFunction(()=>document.querySelector('.fs-local-state')?.textContent.includes('Network'));
+  await page.waitForFunction(()=>document.querySelector('.fs-local-state')?.textContent==='Connect account');
+  assert.deepEqual(await page.evaluate(()=>calls),['basic','page','basic','faction']);
+  assert.deepEqual(errors,[]);
+ }finally{await page.context().close();}
+}
 async function checkPartialBudget(browser,installer){
  const errors=[],page=await offline(browser,errors);
  try{
@@ -506,6 +526,7 @@ async function checkPartialBudget(browser,installer){
  }finally{await page.context().close();}
 }
 async function checkPda(browser,installer){
+ await checkLostTransport(browser,installer);
  await checkPartialBudget(browser,installer);
  for(const s of ['normal','full','limited','bridge','page-limited','native-return','empty','bad-pair','bad-member','denied','throttled','busy','no-space'])await checkIdentity(browser,installer,s);
  for(const s of ['web','storage','fallback','denied','service','throttled','capacity','capacity-valid'])await checkColdResources(browser,installer,s);
