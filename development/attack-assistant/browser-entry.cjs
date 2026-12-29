@@ -21,11 +21,11 @@ const {createIntentJournal,createReceiptDelivery}=require('./intent-journal.cjs'
 const {createReceiptSettingsShell}=require('./receipt-settings.cjs');
 const {createWarPolicyBridge}=require('./war-policy-bridge.cjs');
 const {createOutsideDiscovery}=require('./discovery.cjs');
-const {createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoundary}=require('./outside-core-client.cjs');
+const {rankSavedOpponents,createSavedOpponents,createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoundary}=require('./outside-core-client.cjs');
 const {createNativeAttackActions}=require('./native-actions.cjs');
 const {observeCombatPage,createCombatPageSampler}=require('./combat-page.cjs');
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,verifyFFOwner,offerOutsideRead,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage,offerOwnLocation}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,verifyFFOwner,offerOutsideRead,prepareRanking,readPersonalLog,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage,offerOwnLocation}={}){
  const preferencePolicy=createAttackPreferencePolicy();
  let outside=null,core=null,finder=null,nativeActionOwner=null;
  function outsideContext(requestedMode){
@@ -52,7 +52,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   const scheduled=raw?.verified?.outsideSchedule===true&&phase?.phase==='preparation'&&
    ['preparing','stacking'].includes(phase.mode)&&phase.startAt>s.now;
   if(raw?.actorId!==s.actorId||raw.epoch!==s.epoch||raw.pageToken!==s.pageToken||raw.identity?.id!==s.actorId||raw.verified?.id!==s.actorId||raw.session?.id!==s.actorId||raw.session?.token!==s.auth||raw.session.expires<=s.now||raw.scope?.actorId!==s.actorId||raw.scope.at!==s.authorizationAt||raw.scope?.permitted!==true||raw.scope?.consent!==true||!raw.verified?.permissions?.includes('personal')||(!scheduled&&phase?.mode!=='peace')||!Number.isSafeInteger(phase.observed)||phase.observed<=0||phase.observed>s.now||!Number.isFinite(raw.limits?.orderMs)||s.now-phase.observed>=raw.limits.orderMs||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||s.authorizationAt>s.now||!Number.isFinite(raw.limits?.authorizationMs)||s.now-s.authorizationAt>=raw.limits.authorizationMs||!['chain','mug'].includes(pref.preferredMode))return null;
-  return {...s,revision:r.preferenceRecord.revision,mode:pref.preferredMode,phase:phase.mode,schedule:scheduled?phase.warId:null,enabled:pref.enabled===true&&pref.showTopBar===true};
+  return {...s,revision:r.preferenceRecord.revision,mode:pref.preferredMode,preferences:pref,phase:phase.mode,schedule:scheduled?phase.warId:null,enabled:pref.enabled===true&&pref.showTopBar===true};
  }
  const ownLocation=typeof offerOwnLocation==='function'?createOwnLocationSampler({current:locationContext,capture:evidence.capture,record:evidence.record,offer:offerOwnLocation}):null;
  function manualLookup(mode){
@@ -108,9 +108,39 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  let providerServices=typeof offerNativeFF==='function'?{...shellServices,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:shellServices;
  if(core&&finder&&typeof shellServices?.verifyOpen==='function'&&typeof shellServices?.navigate==='function'){
   const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:shellServices.verifyOpen,navigate:shellServices.navigate});
-  providerServices={...providerServices,...boundary,
+  async function rankPersonal(rows,start,live,notice){
+   if(!live()||typeof prepareRanking!=='function'||!prepareRanking(start.actorId)){
+    notice('Check your FFScouter settings');return null;
+   }
+   const before=ffCurrent();
+   if(!before||before.actorId!==start.actorId||before.auth!==start.auth||before.epoch!==start.epoch||before.pageToken!==start.pageToken||!live()){
+    notice('Check your FFScouter settings');return null;
+   }
+   const bound=()=>matches(before,ffCurrent());
+   if(!ffProvider()&&(typeof verifyFFOwner!=='function'||!await verifyFFOwner(()=>live()&&bound(),notice)))return null;
+   const owner=ffProvider();
+   if(!owner||!bound()||!live())return null;
+   const valid=()=>matches(owner,ffProvider());
+   const current=()=>live()&&valid();
+   const ids=rows.map(r=>r.id);
+   // This explicit gesture uses the existing FF batch and cooldown. No
+   // background job has access to either credential or personal estimate.
+   if(!owner.busy&&owner.cooldownUntil<=owner.now&&typeof offerNativeFF==='function'&&ids.length<=25)
+    await offerNativeFF({actorId:owner.actorId,ids,key:owner.key,cacheScope:owner.cacheScope,combatEpoch:owner.combatEpoch,live:current});
+   if(!current())return null;
+   const read=kind=>typeof readPersonalLog==='function'&&current()?readPersonalLog(kind,start.actorId,current):null;
+   const attacks=await read('attacks');
+   const mugs=start.mode==='mug'?await read('mugs'):null;
+   if(!current())return null;
+   const evidence=ff.snapshot(readFFState()?.rows),s=locationContext();
+   if(!s||!current())return null;
+   const result=rankSavedOpponents(rows,s,evidence,attacks,mugs);
+   return result?{...result,live:valid}:null;
+  }
+  const savedOpponents=createSavedOpponents({readContext:locationContext,request:runtime.request,rankPersonal});
+  providerServices={...providerServices,...boundary,savedOpponents,
    canFindOutside:mode=>!!outsideContext(mode)||manualLookup(mode),
-   findOutside:async({mode,signal,notice=()=>{}})=>{
+   findOutside:async({actorId,mode,signal,notice=()=>{},savedId})=>{
     if(signal?.aborted)return false;
     const checkKey=typeof verifyFFOwner==='function'&&['chain','mug'].includes(mode);
     const before=checkKey?ffCurrent():null;
@@ -144,7 +174,8 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
       notice('FFS unverified');return false;
      }
     }
-    return finder.find(signal,notice);
+    if(savedId!==undefined&&!savedOpponents.contains(actorId,mode,savedId)){notice('Reopen list');return false;}
+    return finder.find(signal,notice,savedId);
    }};
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});

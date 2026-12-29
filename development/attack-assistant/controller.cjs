@@ -68,7 +68,7 @@ function createAttackController(d){
     if(!current())return false;
     let label='Retry later',deadline=0;
     const notice=(message,at)=>{label=message;deadline=Number.isSafeInteger(at)?at:0;};
-    const found=await findOutside({actorId:a.actorId,mode:a.mode,source:a.source,pageToken:context.pageToken,signal:op.abort.signal,notice});
+    const found=await findOutside({actorId:a.actorId,mode:a.mode,source:a.source,pageToken:context.pageToken,signal:op.abort.signal,notice,...(a.savedId!==undefined?{savedId:a.savedId}:{})});
     if(!current())return false;
     const setup=!found&&needsSetup(label);
     if(op.finding)lookup={mode:a.mode,ok:found===true,label,deadline,until:setup?Infinity:!found&&deadline?deadline:(read()?.now??s.now)+15000};

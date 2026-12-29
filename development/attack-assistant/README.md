@@ -251,3 +251,19 @@ At 10 energy the selected eligible opponent can still be previewed. Opening the 
 On v0.8.59 a separate registered key could pass the Settings check but lack a current owner match in Attack Assistant. The location request verifies the PDA key. It cannot confirm a different key. This left the command showing Check FFS until the outside profile expired.
 
 On an explicit Chain or Mug Find tap, reuse current owner evidence if available. Otherwise confirm the selected key against the current player with a guarded Torn basic read before searching. No proof is persisted. A mismatch, missing permission or consent withdrawal stops discovery. The setup action takes the member to FFScouter settings. This adds no polling, automatic target opening or extra read to the ordinary single-key path.
+
+### Saved enemies
+
+In the Chain or Mug menu, open Saved enemies to view up to 25 previous public observations, oldest first. This uses the CoreStaxx faction cache and the current member’s filters. IDs, levels, activity and check ages are hints. The device does not persist them. If list support is unavailable, Find targets continues to work.
+
+Opening the list reads the cache. While visible in a verified eligible foreground tab, the ordinary render cycle can offer a maintenance recheck after five seconds for overdue entries, then at most once a minute. CoreStaxx chooses at most one eligible profile older than 15 minutes and applies the shared lease and Torn budget. There is no new timer or automatic discovery.
+
+Tapping an entry skips the search request, checks the selected account and location, requests current evidence for that ID, and uses the member’s private Fair Fight information. Opening an attack still takes a separate gesture, fresh checks, energy and a successful claim. War and Chain Save do not use the list.
+
+### Personal ordering and shared maintenance
+
+The shared list can now grow and refresh while members are offline, subject to spare service capacity. Eligible records survive inactivity. Observations older than 24 hours stay off the list until renewed. A current check is still required before a preview and a manual claim before opening an attack.
+
+Choose **Rank for me** to compare the current list using your own verified FFScouter account and recent Torn activity. This is an explicit personal read, separate from opening the list. Results belong to this tab and selected key. No FF estimate or personal fight or mug log is added to a shared candidate. Changing account, key, session, permissions or mode invalidates personal ordering.
+
+The first group is within the member’s FF filters. Unconfirmed estimates are shown separately and out-of-filter estimates are disabled. Within each group the score favours lower FF and, when enabled, previous wins. Mug mode also favours recent activity and higher average proceeds, with a diminishing benefit for large amounts. The calculation considers up to 100 recent fights and, in Mug mode, up to 100 outgoing mug log entries from the past 90 days. Zero amounts count. Log access is optional. Missing data adds no bonus. Past proceeds do not estimate a player’s current cash. No ranking step can open an attack or override the normal checks.
