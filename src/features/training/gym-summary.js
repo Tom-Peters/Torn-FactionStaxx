@@ -585,6 +585,28 @@ function fsGymMountReader(initial){
   return fsReadNativePlannerSummary();
  };
 }
+// A presentation choice for this page. Keep the same live planner mounted
+// through verification and while hidden so expanding never needs a refresh.
+let fsGymPlannerCollapsed=false;
+function fsInstallGymToggle(admitted){
+ if(!admitted())return;
+ const panel=statusBarAnchor()?.querySelector('[data-fs-module="training.gym-context"]');
+ const heading=panel?.querySelector('[data-fs-part=heading]');
+ if(!heading||panel.querySelector('.fs-gym-toggle'))return;
+ const toggle=document.createElement('button');
+ toggle.type='button';toggle.className='fs-gym-toggle';
+ function paint(){
+  panel.dataset.collapsed=String(fsGymPlannerCollapsed);
+  toggle.setAttribute('aria-expanded',String(!fsGymPlannerCollapsed));
+  toggle.textContent=fsGymPlannerCollapsed?'Expand':'Collapse';
+  toggle.setAttribute('aria-label',toggle.textContent+' Gym planner');
+ }
+ toggle.addEventListener('click',()=>{
+  if(!admitted())return;
+  fsGymPlannerCollapsed=!fsGymPlannerCollapsed;paint();
+ });
+ paint();heading.after(toggle);
+}
 function fsSyncNativeGymToolbar(initial=null){
  const eligible=fsGymPlannerAllowed(),owner=fsNativeGymToolbar;
  if(owner&&!eligible){
@@ -601,7 +623,7 @@ function fsSyncNativeGymToolbar(initial=null){
   const admitted=()=>fsNativeGymToolbar===entry&&fsGymPlannerAllowed();
   const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsGymPlannerAllowed,readSummary:initial?fsGymMountReader(initial):fsReadNativePlannerSummary,subscribeSummary:fsSubscribeSharedGymSummary});
   entry.boundary=fsCreateBrowserActivationBoundary({platform,...registration,admitted});fsNativeGymToolbar=entry;
-  void entry.boundary.start().catch(()=>{});
+  void entry.boundary.start().then(()=>fsInstallGymToggle(admitted)).catch(()=>{});
  }catch{}
 }
 
@@ -627,7 +649,9 @@ function fsGymInstallLocalStyles(doc){
 [data-fs-module="training.gym-context"] [data-stat]>small{font-size:10px;line-height:1.3;color:#b5b2c3}
 [data-fs-module="training.gym-context"] [data-stat][data-state=unavailable]>strong,[data-fs-module="training.gym-context"] [data-stat][data-state=unknown]>strong{font-size:13px;color:#a2a0af}
 @media(max-width:767px){[data-fs-module="training.gym-context"]{width:calc(100vw - 8px)!important;max-width:none!important;margin-inline:calc((100% - 100vw + 8px)/2)!important;box-sizing:border-box}}
-[data-fs-module="training.gym-context"]>[data-fs-part=heading]{font-size:13px!important}
+[data-fs-module="training.gym-context"]>[data-fs-part=heading]{font-size:13px!important;flex:1 1 calc(100% - 96px)!important;min-width:0;align-self:center}
+[data-fs-module="training.gym-context"]>.fs-gym-toggle{flex:0 0 auto;min-height:32px;padding:4px 10px;background:#302942;color:#e1d5ff;border:1px solid #766699;border-radius:6px;font:600 12px/1.25 system-ui;cursor:pointer}
+[data-fs-module="training.gym-context"][data-collapsed=true]>:not([data-fs-part=heading]):not(.fs-gym-toggle){display:none!important}
 [data-fs-module="training.gym-context"]>[data-fs-part=metric]{flex:1 1 42%;border:0!important;background:transparent!important;padding:1px 0!important;font-size:12px!important}
 [data-fs-module="training.gym-context"]>[data-fs-part=details]{flex:0 0 100%;min-width:0;font-size:11px;color:#a2a0af}
 [data-fs-module="training.gym-context"]>[data-fs-part=details]>summary{cursor:pointer;padding:5px 0;color:#c7b8f4}

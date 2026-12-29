@@ -139,10 +139,10 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
   if(!same(owner,s)){owner=s;ids=[];tried=new Set();cursor=null;pages=0;busy=null;cacheChecked=false;}
   return s;
  }
- async function find(){
-  const s=current();if(!s||busy)return false;
+ async function find(signal){
+  const s=current();if(!s||busy||signal?.aborted)return false;
   const op={};busy=op;
-  const live=()=>{const after=current();return busy===op&&same(s,after);};
+  const live=()=>{const after=current();return !signal?.aborted&&busy===op&&same(s,after);};
   try{
    if(!ids.length||tried.size>=ids.length){
     if(lastSearch&&s.now-lastSearch<60000)return false;
@@ -159,10 +159,20 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
     cursor=pages<5&&next&&next!==cursor?next:null;if(!cursor)pages=0;
    }
    if(!live()||!ids.length)return false;
-   if(!cacheChecked){const checked=await client.read(ids);if(!live())return false;cacheChecked=checked===true;return checked===true;}
-   if(lastRefresh&&s.now-lastRefresh<10000)return false;
+   if(!cacheChecked){
+    const checked=await client.read(ids);
+    if(!live()||checked!==true)return false;
+    cacheChecked=true;
+    // Only a verified empty result can use the same gesture for one
+    // candidate. Never fan out or retry a failed read in the background.
+    if(!modeList.includes(s.mode))return true;
+    const cached=client.snapshot?.()?.profiles?.rows?.[s.mode];
+    if(!Array.isArray(cached)||cached.length)return true;
+   }
+   const afterRead=current();
+   if(!live()||!afterRead||lastRefresh&&afterRead.now-lastRefresh<10000)return false;
    const target=ids.find(n=>!tried.has(n));if(!target)return false;
-   lastRefresh=s.now;
+   lastRefresh=afterRead.now;
    const refreshed=await client.refresh(target);
    if(!live())return false;
    if(refreshed===true)tried.add(target);

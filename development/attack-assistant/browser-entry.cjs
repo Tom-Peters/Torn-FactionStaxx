@@ -115,7 +115,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
     // A click may request our own current location. It cannot authorise a
     // target, start a fight, or bypass any of the normal find/claim checks.
     if(!outsideContext(mode)&&manualLookup(mode))await ownLocation.tick(mode);
-    return signal?.aborted!==true&&!!outsideContext(mode)&&await finder.find();
+    return signal?.aborted!==true&&!!outsideContext(mode)&&await finder.find(signal);
    }};
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
