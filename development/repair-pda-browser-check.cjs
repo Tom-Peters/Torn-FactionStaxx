@@ -22,11 +22,12 @@ async function checkIdentity(browser,installer,scenario){
  const errors=[],web=[],page=await offline(browser,errors,web);
  try{
   await page.evaluate(s=>{
-   const bridge=['bridge','page-limited','native-return'].includes(s);
-   const calls=window.calls=[],n=s==='full'?30:s==='limited'?0:s==='native-return'?26:bridge?27:28;
+   const bridge=['bridge','page-limited','native-return','empty','bad-pair','bad-member'].includes(s);
+   const calls=window.calls=[],n=s==='no-space'?29:s==='full'?30:s==='limited'?0:['native-return','bad-pair'].includes(s)?26:bridge?27:28;
    if(bridge)window.fetch=async (url,opts)=>{
     const u=new URL(url);calls.push('web '+u.pathname);
     if(u.origin!=='https://api.torn.com'||opts.credentials!=='omit'||opts.redirect!=='error'||opts.cache!=='no-store')throw Error('Unexpected page access');
+    if(s==='bad-pair'&&u.pathname.endsWith('/faction'))return new Response('');
     if(s==='native-return'&&u.pathname.endsWith('/faction'))throw Error('Page unavailable');
     const data=s==='page-limited'?{error:{code:5,error:'Fixture limit'}}:u.pathname.endsWith('/basic')?{profile:{id:123,name:'Fixture'}}:{faction:{id:57819,position:'Member'}};
     return new Response(JSON.stringify(data));
@@ -35,7 +36,11 @@ async function checkIdentity(browser,installer,scenario){
    window.PDA_httpGet=async url=>{
     const u=new URL(url);calls.push(u.pathname);
     if(u.origin!=='https://api.torn.com'||!['/v2/user/basic','/v2/user/faction'].includes(u.pathname))throw Error('Unexpected read');
-    if(bridge&&(s!=='native-return'||u.pathname.endsWith('/basic')))throw Error('Unavailable bridge');
+    if(s==='throttled')return {status:429,responseText:''};
+    if(s==='denied')return {status:403,responseText:''};
+    if(s==='busy')return {status:503,responseText:''};
+    if(s==='no-space'||s==='empty'||s==='bad-pair'&&u.pathname.endsWith('/basic')||s==='bad-member'&&u.pathname.endsWith('/faction'))return {status:200,responseText:'<html></html>'};
+    if(bridge&&!['bad-member','bad-pair'].includes(s)&&(s!=='native-return'||u.pathname.endsWith('/basic')))throw Error('Unavailable bridge');
     const data=s==='limited'?{error:{code:5,error:'Fixture limit'}}:u.pathname.endsWith('/basic')?{profile:{id:123,name:'Fixture'}}:{faction:{id:57819,position:'Member'}};
     return {status:200,responseText:JSON.stringify(data)};
    };
@@ -45,14 +50,23 @@ async function checkIdentity(browser,installer,scenario){
   const result=await page.evaluate(()=>({text:document.querySelector('.fs-local-state').textContent,calls,budget:JSON.parse(localStorage.getItem('staxx-torn-api-budget-v1')).length,cooldown:Number(localStorage.getItem('staxx-torn-api-cooldown-v1'))>Date.now()}));
   assert.deepEqual(errors,[]);
   assert.deepEqual(web,[]);
-  if(['bridge','page-limited','native-return'].includes(scenario)){
-   const expected=['/v2/user/basic','web /v2/user/basic'];
+  if(['bridge','page-limited','native-return','empty','bad-pair','bad-member'].includes(scenario)){
+   const expected=['/v2/user/basic',scenario==='bad-member'?'/v2/user/faction':'web /v2/user/basic'];
    if(scenario!=='page-limited')expected.push('web /v2/user/faction');
-   if(scenario==='native-return')expected.push('/v2/user/faction');
+   if(['native-return','bad-pair'].includes(scenario))expected.push('/v2/user/faction');
    assert.deepEqual(result.calls,expected);
    assert.equal(result.budget,scenario==='page-limited'?29:30);
    assert.equal(result.cooldown,scenario==='page-limited');
    assert.match(result.text,scenario==='page-limited'?/retry in/i:/Connect account/i);
+   return;
+  }
+  if(['denied','throttled','busy','no-space'].includes(scenario)){
+   assert.deepEqual(result.calls,['/v2/user/basic']);
+   assert.equal(result.budget,scenario==='no-space'?30:29);
+   assert.equal(result.cooldown,scenario==='throttled');
+   assert.match(result.text,/^Verifying .*retry in/i);
+   assert.ok(result.text.includes({denied:'HTTP 403',busy:'HTTP 503',throttled:'Torn limit','no-space':'API budget'}[scenario]),result.text);
+   assert.match(result.text,/retry in/i);
    return;
   }
   const normal=scenario==='normal',limited=scenario==='limited';
@@ -88,7 +102,7 @@ async function checkCombat(browser,installer,scenario){
    }
    const grant={version:1,playerId:id,enabled:true,audience:'member',modules:['feature.attack-assistant']};
    const member={id,name:'Fixture',permissions,groups:['member'],collectionEnabled:s.startsWith('sync-'),competitionsEnabled:false,
-    war:{phase:s==='mug'?'peace':'training',mode:'normal',warId:s==='scheduled'?42:null,opponentId:null,observed:['stale','refreshed'].includes(s)?now-120000:now},attackAssistantPilot:grant};
+    war:{phase:s==='mug'?'peace':'training',mode:'normal',warId:s==='scheduled'?42:null,opponentId:null,observed:s.startsWith('recheck-')||['stale','refreshed'].includes(s)?now-120000:now},attackAssistantPilot:grant};
    const res=data=>({status:200,responseText:JSON.stringify(data)});
    window.fetch=async (url,opts)=>{
     const u=new URL(url);if(opts?.method&&opts.method!=='GET'||u.origin!=='https://api.torn.com')calls.push('unexpected web');
@@ -116,6 +130,11 @@ async function checkCombat(browser,installer,scenario){
      if(s==='resume-revoked'&&checks>2)return res({...member,permissions:['personal','status_bar']});
      if(s==='renew-denied'&&checks>1)return res({...member,attackAssistantPilot:undefined});
      if(s==='revoked'&&checks>1)return res({...member,permissions:['personal','status_bar']});
+     if(s.startsWith('recheck-')&&checks===3){
+      if(s==='recheck-denied')return res({...member,permissions:['personal','status_bar']});
+      if(s==='recheck-old')return res(member);
+      return res({...member,war:{...member.war,warId:s==='recheck-match'?42:null,observed:Date.now()}});
+     }
      if(s==='refreshed'&&checks===2)return res({...member,war:{...member.war,observed:Date.now()}});
      if(s==='conflict'&&checks===2)return res({...member,war:{...member.war,warId:42}});
      return res(member);
@@ -266,7 +285,30 @@ async function checkCombat(browser,installer,scenario){
   const calls=await page.evaluate(()=>window.calls);
   assert.equal(calls.filter(c=>c==='GET attack-preferences').length,read?1:0,scenario);
   assert.equal(calls.includes('location'),enabled,scenario);
-  if(['stale','conflict','scheduled'].includes(scenario))assert.match(await next.textContent(),/Phase unknown/);
+  if(scenario==='stale')assert.match(await next.textContent(),/Phase stale/);
+  if(['conflict','scheduled'].includes(scenario))assert.match(await next.textContent(),/Phase unknown/);
+  if(scenario.startsWith('recheck-')){
+   assert.match(await next.textContent(),/Phase stale/);
+   assert.equal(calls.filter(x=>x==='GET me').length,2);
+   await page.locator('.fs-aa-drop:visible').tap();
+   assert.match(await page.locator('.fs-aa-menu-heading:visible').textContent(),/Reselect/);
+   const same=page.locator('.fs-aa-mode[aria-label="chain"]');
+   await same.evaluate(b=>b.click());
+   assert.equal(await page.evaluate(()=>calls.filter(x=>x==='GET me').length),2);
+   await same.tap();
+   await page.waitForTimeout(1600);
+   const after=await page.evaluate(()=>window.calls);
+   assert.equal(after.filter(x=>x==='GET me').length,3,scenario+' '+JSON.stringify(after));
+   assert.equal(after.includes('location'),scenario==='recheck-ok');
+   assert.equal(await page.locator('.fs-aa-next:enabled:visible').count(),scenario==='recheck-ok'?1:0);
+   if(scenario==='recheck-ok')assert.match(await next.textContent(),/Find targets/);
+   if(scenario==='recheck-old'){
+    assert.match(await next.textContent(),/Still stale/);
+    await page.locator('.fs-aa-drop:visible').tap();
+    await same.tap();
+    assert.equal(await page.evaluate(()=>calls.filter(x=>x==='GET me').length),3);
+   }
+  }
   if(scenario.startsWith('renew')){
    assert.equal(calls.filter(x=>x==='mock renewal').length,1);
    assert.equal(calls.filter(x=>x==='GET me').length,scenario==='renew'?3:scenario==='renew-denied'?2:1);
@@ -421,10 +463,10 @@ async function checkColdResources(browser,installer,scenario){
  }finally{await page.context().close();}
 }
 async function checkPda(browser,installer){
- for(const s of ['normal','full','limited','bridge','page-limited','native-return'])await checkIdentity(browser,installer,s);
+ for(const s of ['normal','full','limited','bridge','page-limited','native-return','empty','bad-pair','bad-member','denied','throttled','busy','no-space'])await checkIdentity(browser,installer,s);
  for(const s of ['web','storage','fallback','denied','service','throttled','capacity','capacity-valid'])await checkColdResources(browser,installer,s);
  console.log('PASS simulated PDA verified resources with stalled page transport, pending storage and native fallback');
- for(const s of ['device-on','device-off','device-withdraw','device-denied','device-malformed','device-other','sync-timeout','sync-busy','sync-lost','sync-revoked','sync-denied','sync-ok','sync-offline','chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable']){console.log('Checking PDA',s);await checkCombat(browser,installer,s);}
+ for(const s of ['recheck-ok','recheck-old','recheck-match','recheck-denied','device-on','device-off','device-withdraw','device-denied','device-malformed','device-other','sync-timeout','sync-busy','sync-lost','sync-revoked','sync-denied','sync-ok','sync-offline','chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable']){console.log('Checking PDA',s);await checkCombat(browser,installer,s);}
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');
 }
 module.exports={checkPda};

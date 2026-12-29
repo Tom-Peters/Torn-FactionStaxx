@@ -20,6 +20,7 @@ function drawIdentity(){
  if(fsLocalTopBarShellReady&&!verified)fsLocalTopBarPaint();
 }
 function invalidateConnection(){fsModulePilotTransportTransition();fsClearWarDisplay();setReliabilityWarning('');lastWarDataAt=0;ordersLastAt=0;fsCPRRequest++;fsCPRPanel.hidden=true;fsCPRPanel.replaceChildren();fsDiscordRequest++;fsDiscordPanel.hidden=true;fsDiscordPanel.replaceChildren();fsClearNavSnapshot();personalWarAdvice=null;warAdviceAt=0;warAdviceKey='';warAdvicePending=null;clearTimeout(sessionSyncTimer);sessionSyncTimer=null;writeSession(resumeCache,null);hideBar();barOrderText='';barObjectives=null;barFetchAt=0;barObjectiveAt=0;barObjectiveObservedAt=0;writeSession(fsHeaderDrugSlot,null);writeSession(fsGymStatsSlot,null);writeSession(fsGymPerkSlot,null);fsGymForecastMemo=null;writeSession(fsGymFeedbackSlot,null);fsGymFeedback=null;fsGymBefore=null;fsGymCandidate=null;fsGymLastResult=null;fsGymObservedEnergy=null;fsGymStatsNeedsRefresh=false;writeSession(fsStatusLayoutSlot,null);resourceCache=null;resourceView=null;ownItemCache.clear();ownItemPending.clear();inFlightReads.clear();clearPageCache();accessEnvelopeMode=null;recommendationAt=0;recommendationCache=null;nextPhaseLine.textContent='';connectionEpoch++;session=null;verified=null;updateBriefingNotice();writeSession(sessionCache,null);clearProfile();clearFeatureAccess();clearOrders('Faction access must be verified.');metrics.hidden=false;settings.hidden=false;refresh.hidden=false;}
+var fsIdentityRetryReason=null;
 async function recognize(force=false,resumed=null){
  if(recognizing||connecting)return;
  if(Date.now()<Math.max(identityRetryAt,fsTornCooldownUntil())){fsPaintIdentityCooldown();return;}
@@ -49,6 +50,12 @@ async function recognize(force=false,resumed=null){
   const retryable=e?.retryable!==false;
   const liveSession=retryable&&identity?.member&&verified?.id===identity.id&&session?.expires>Date.now();
   identityRetryAt=Math.max(fsTornCooldownUntil(),Date.now()+(retryable?(Number.isFinite(e?.retryDelayMs)?e.retryDelayMs:60000):60000));
+  // Display only fixed categories. Never echo provider text or account details.
+  const label=e?.cooldownActive||e?.status===429||[5,14].includes(e?.apiCode)?'Torn limit':
+   e?.message==='Staxx API budget temporarily reserved'?'API budget':
+   e?.message==='Empty or invalid Torn API response'?'Invalid reply':
+   Number.isInteger(e?.status)&&e.status>=400&&e.status<=599?'HTTP '+e.status:'Verifying';
+  fsIdentityRetryReason={until:identityRetryAt,label};
   if(liveSession){
    // The server has already verified this session. Keep it only until its existing expiry.
    setReliabilityWarning(e.message||'Torn API temporarily unavailable');identityNote.textContent='Verified session retained; Torn API retry scheduled.';

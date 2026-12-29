@@ -111,9 +111,32 @@ function fsAttackConfirmPhase(me,id){
  }
  return true;
 }
+// A trusted re-selection can renew stale peace evidence once per view.
+// Avoid maintenance polling, preference writes and target lookups.
+var fsAttackPhaseRetryEpoch=null;
+function fsAttackPhaseHint(v,projected){
+ const w=fsAttackVerifiedPhase(projected)?.war;
+ if(v!==verified||w?.mode!=='peace'||w.warId!==null||w.opponentId!==null||
+    w.startAt!=null||w.stackAt!=null||!Number.isSafeInteger(w.observed)||w.observed<=0||
+    Date.now()-w.observed<fsAttackNativeLimits.orderMs)return null;
+ return fsAttackPhaseRetryEpoch===connectionEpoch?'waiting':'stale';
+}
+function fsAttackRecheckPhase(s){
+ if(fsAttackOffline||document.hidden||connecting||recognizing||fsAttackAdvertisedSettings()||
+    !statusBarAllowed()||fsTornCooldownUntil()||fsSessionWaitUntil()||
+    s.actorId!==identity?.id||s.auth!==session?.token||!fsAttackResumeChecked)return;
+ const owner=fsAttackTransportOwner(),scope=owner?.acquireScope();
+ if(!scope?.isCurrent()||fsAttackPhaseRetryEpoch===connectionEpoch)return;
+ if(fsAttackPhaseSamples.get(scope)?.verified!==verified||fsAttackPhaseForScope(verified).phaseHint!=='stale')return;
+ fsAttackPhaseRetryEpoch=connectionEpoch;
+ // Dispose the old admission before the guarded member read can complete.
+ owner.transition();
+ fsAttackResumeChecked=false;
+ void fsAttackResumeNavigationAccess();
+}
 var fsAttackResumeChecked=false,fsAttackResumeGeneration=0,fsAttackOffline=false;
 function fsAttackSuspendNavigationAccess(){
- fsAttackResumeChecked=false;fsAttackResumeGeneration++;
+ fsAttackPhaseRetryEpoch=null;fsAttackResumeChecked=false;fsAttackResumeGeneration++;
 }
 async function fsAttackResumeNavigationAccess(){
  if(fsAttackOffline||fsAttackResumeChecked||document.hidden||!statusBarAllowed()||connecting)return;
