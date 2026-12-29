@@ -245,3 +245,9 @@ During a manual Chain or Mug lookup, the guarded Torn search uses the PDA GET br
 A manual check can use the existing non-war PDA personal-read allowance. Background availability reads, identity reserves, provider limits, cooldowns, search frequency and single-candidate refresh limits remain in force. Failed checks show a short stage or status, without showing provider messages or player data. A search is never retried unattended.
 
 At 10 energy the selected eligible opponent can still be previewed. Opening the attack page stays disabled until the required 25 energy and other checks pass. The Gym panel restores a missing toggle on the next normal paint and remembers the local collapsed choice as one device-wide bit. With storage blocked it keeps the choice only for the current page.
+
+### v0.8.60 separate FFScouter key
+
+On v0.8.59 a separate registered key could pass the Settings check but lack a current owner match in Attack Assistant. The location request verifies the PDA key. It cannot confirm a different key. This left the command showing Check FFS until the outside profile expired.
+
+On an explicit Chain or Mug Find tap, reuse current owner evidence if available. Otherwise confirm the selected key against the current player with a guarded Torn basic read before searching. No proof is persisted. A mismatch, missing permission or consent withdrawal stops discovery. The setup action takes the member to FFScouter settings. This adds no polling, automatic target opening or extra read to the ordinary single-key path.

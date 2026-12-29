@@ -6,6 +6,7 @@ function fsCreateAttackAssistantFactories(){
 function createAttackController(d){
  const {mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,canFindOutside=()=>false,findOutside,trustedActions=false,commandStrip=false,makeAbort=()=>new AbortController(),onStatus=()=>{}}=d;
  if([mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,makeAbort].some(f=>typeof f!=='function'))throw TypeError('Missing attack controller dependency');
+ const needsSetup=label=>['FFS off','Wrong FFS key','FFS key error','FFS unverified'].includes(label);
  let lookup=null,renderer=null,context=null,generation=0,pending=null,committed=false,destroyed=false;
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const report=x=>{try{onStatus(x);}catch{}};
@@ -28,8 +29,9 @@ function createAttackController(d){
   // retry, and never carry a prior lookup message to a new page or mode.
   if(lookup&&(lookup.mode!==view.mode||view.targetId||s.now>=lookup.until))lookup=null;
   if(pending?.finding)view.lookup='Searching';
-  else if(findNext&&lookup)view.lookup=!lookup.ok?lookup.label+(lookup.deadline?' '+Math.max(1,Math.ceil((lookup.deadline-s.now)/1000))+'s':''):s.diagnostics?.outsideNeedsFF?'Check FFS':
+  else if(findNext&&lookup)view.lookup=!lookup.ok?lookup.label+(lookup.deadline?' '+Math.max(1,Math.ceil((lookup.deadline-s.now)/1000))+'s':''):s.diagnostics?.outsideNeedsFF?'FFS unverified':
    s.diagnostics?.ffDemand?.length?'Checking FF':'No match';
+  if(findNext&&needsSetup(view.lookup))view.ffSettings=true;
   const findSave=!pending&&!committed&&!chainSave.targetId&&chainSave.state!=='hold'&&chainSave.visible===true&&canFindOutside('chain-save')===true;
   return {actorId:s.actor.id,view,chainSave,layout,...(findNext?{findNext:true}:{}),...(findSave?{findSave:true}:{}),...(commandStrip===true?{retaliation:view.retaliation??null}:{}),presentation:presentation({...s,view,layout:{availableNamePx:layout.showName?s.measurement?.namePx:0,measuredNamePx:s.measurement?.namePx}})};
  }
@@ -61,13 +63,18 @@ function createAttackController(d){
    if(a.kind==='find'){
     const expected=a.source==='chain-save'?'chain-save':m.view.mode;
     if(typeof findOutside!=='function'||a.mode!==expected||!(a.source==='chain-save'?m.findSave:a.source==='next'&&m.findNext))return false;
+    if(a.source==='next'&&m.view.ffSettings){
+     lookup=null;
+     return openSettings({actorId:a.actorId,tab:'ffscouter'})!==false;
+    }
     op={generation,abort:makeAbort(),finding:a.source==='next'};pending=op;refresh();
     if(!current())return false;
     let label='Retry later',deadline=0;
     const notice=(message,at)=>{label=message;deadline=Number.isSafeInteger(at)?at:0;};
     const found=await findOutside({actorId:a.actorId,mode:a.mode,source:a.source,pageToken:context.pageToken,signal:op.abort.signal,notice});
     if(!current())return false;
-    if(op.finding)lookup={mode:a.mode,ok:found===true,label,deadline,until:!found&&deadline?deadline:(read()?.now??s.now)+15000};
+    const setup=!found&&needsSetup(label);
+    if(op.finding)lookup={mode:a.mode,ok:found===true,label,deadline,until:setup?Infinity:!found&&deadline?deadline:(read()?.now??s.now)+15000};
     report(found===true?'OUTSIDE_LOOKUP_COMPLETE':'OUTSIDE_LOOKUP_UNAVAILABLE');return found===true;
    }
    if(!id(a.targetId)||!['open','skip'].includes(a.kind))return false;
@@ -803,7 +810,8 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
   // A verified target may be previewed before enough energy is available.
   const info=(validNext||view.needEnergy)&&positive(view.targetId)&&Number.isFinite(p.ff)&&view.preview;
   if(info&&view.needEnergy)label.textContent='Need 25 E';
-  nextIcon.hidden=!!info;
+  if(view.ffSettings)label.textContent='FFS settings';
+  nextIcon.hidden=!!info||!!view.ffSettings;
   if(info){
    preview.hidden=false;
    preview.textContent='Level '+info.level+' \u00b7 '+meta.textContent+' \u00b7 Last active '+info.age+' ago';
@@ -811,7 +819,7 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
   }
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const reason=view.lookup||findNext?null:view.reason;
-  const accessible=[...new Set([text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
+  const accessible=[...new Set([view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
   next.setAttribute('aria-label',accessible);next.title=accessible;
   const saveLabel=[findSave===true?'Find Chain Save targets':'Chain Save: outside ranked war hit',Number.isFinite(cs?.ff)?'FF '+cs.ff.toFixed(2):null,cs?.urgent?'Chain time low':null,cs?.reason||((commandStrip===true&&cs?.visible!==true)?'Available during an eligible ranked-war chain':null)].filter(Boolean).join(', ');
   save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=cs?.thresholdBlocked?'Save Chain unavailable: unverified timer':findSave===true?'Find Chain Save targets':Number.isFinite(cs?.ff)?'Chain Save \u00b7 FF '+cs.ff.toFixed(2):'Chain Save';
@@ -3034,7 +3042,7 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
  }
  function openSettings(a){
   const s=current();if(!s||a?.actorId!==s.actorId||!sameScope(s,current()))return false;
-  try{return openCombatSettings()===true;}catch{return false;}
+  try{return openCombatSettings(a.tab==='ffscouter'?'ffscouter':'attack')===true;}catch{return false;}
  }
  return Object.freeze({verifyOpen,navigate,saveMode,saveSkips,readSkips,openSettings,close(){closed=true;proof=null;write=null;skips=[];skipOwner=null;}});
 }
@@ -3177,7 +3185,7 @@ const {createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoun
 const {createNativeAttackActions}=part36;
 const {observeCombatPage,createCombatPageSampler}=part37;
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,offerOutsideRead,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage,offerOwnLocation}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,verifyFFOwner,offerOutsideRead,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage,offerOwnLocation}={}){
  const preferencePolicy=createAttackPreferencePolicy();
  let outside=null,core=null,finder=null,nativeActionOwner=null;
  function outsideContext(requestedMode){
@@ -3264,13 +3272,38 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    canFindOutside:mode=>!!outsideContext(mode)||manualLookup(mode),
    findOutside:async({mode,signal,notice=()=>{}})=>{
     if(signal?.aborted)return false;
+    const checkKey=typeof verifyFFOwner==='function'&&['chain','mug'].includes(mode);
+    const before=checkKey?ffCurrent():null;
+    if(checkKey&&!before){notice('FFS off');return false;}
     // A click may request our own current location. It cannot authorise a
     // target, start a fight, or bypass any of the normal find/claim checks.
     if(!outsideContext(mode)&&manualLookup(mode)){
      notice('Check location');
      await ownLocation.tick(mode,notice);
     }
-    if(signal?.aborted||!outsideContext(mode))return false;
+    const start=outsideContext(mode);
+    if(signal?.aborted||!start)return false;
+    if(checkKey){
+     // The first availability read can initialise the combat cache.
+     // Bind its generation after that initialisation, preserving the original
+     // player, session, page and selected key across the entire gesture.
+     const bound=ffCurrent();
+     if(!bound||!['actorId','epoch','pageToken','auth','key','cacheScope'].every(k=>before[k]===bound[k]))return false;
+     const live=()=>{
+      const current=outsideContext(mode);
+      return !signal?.aborted&&!!current&&current.revision===start.revision&&matches(bound,ffCurrent());
+     };
+     if(!live())return false;
+     // With the default key the location response already supplied proof.
+     // Check a separate key only on this gesture, before spending a search.
+     if(!ffProvider()){
+      notice('FFS unverified');
+      if(!await verifyFFOwner(live,notice))return false;
+     }
+     if(!live()||!ffProvider()||!ff.snapshot(readFFState()?.rows)){
+      notice('FFS unverified');return false;
+     }
+    }
     return finder.find(signal,notice);
    }};
  }

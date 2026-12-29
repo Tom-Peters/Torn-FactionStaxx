@@ -78,7 +78,7 @@ async function checkIdentity(browser,installer,scenario){
   assert.match(result.text,normal?/Connect account/i:/retry in/i);
  }finally{await page.context().close();}
 }
-async function checkCombat(browser,installer,scenario){
+async function checkCombat(browser,installer,scenario,ffCase='default'){
  const gym=['prep-chain','prep-mug'].includes(scenario);
  const errors=[],page=await offline(browser,errors,null,gym);
  try{
@@ -90,7 +90,7 @@ async function checkCombat(browser,installer,scenario){
    await page.clock.pauseAt(new Date(+start+60000));
   }
   const device=scenario.startsWith('device-');
-  const setup=async s=>{
+  const setup=async ({s,ffCase})=>{
    const now=Date.now(),id=123,token='a'.repeat(64),permissions=s.startsWith('sync-')?['personal','stats_sync','status_bar','war']:['personal','status_bar','war'],expires=now+(s.startsWith('renew')?120000:1200000);
    const calls=window.calls=[];
    let checks=0;
@@ -104,7 +104,9 @@ async function checkCombat(browser,installer,scenario){
     if(s==='device-malformed')localStorage.setItem('factionstaxx-attack-choices-v1:123','123:11x');
    }
    const find=['prep-chain','prep-mug'].includes(s),outsideMode=s==='prep-chain'?'chain':'mug';
-   if(find)for(const name of ['ff','ff-consent'])localStorage.setItem('fs-combat-'+id+'-'+name,'1');
+   const separate=ffCase!=='default',ffKey=separate?'zzzzzzzzzzzzzzzz':'abcdefghijklmnop';
+   if(separate)window.GM_getValue=(k,fallback)=>k==='factionstaxx-ffscouter-key-v1:'+id?ffKey:fallback;
+   if(find&&ffCase!=='off')for(const name of ['ff','ff-consent'])localStorage.setItem('fs-combat-'+id+'-'+name,'1');
    const grant={version:1,playerId:id,enabled:true,audience:'member',modules:['feature.attack-assistant']};
    const member={id,name:'Fixture',permissions,groups:['member'],collectionEnabled:s.startsWith('sync-'),competitionsEnabled:false,
     war:{phase:s==='mug'?'peace':'training',mode:'normal',warId:s==='scheduled'?42:null,opponentId:null,observed:s.startsWith('recheck-')||['stale','refreshed'].includes(s)?now-120000:now},attackAssistantPilot:grant};
@@ -132,13 +134,20 @@ async function checkCombat(browser,installer,scenario){
     if(u.pathname.endsWith('/faction'))return {faction:{id:57819,position:'Member'}};
     return {energy:{current:100,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
    }
-   window.PDA_httpGet=async url=>{
+   window.PDA_httpGet=async (url,headers)=>{
     const u=new URL(url),path=u.pathname.split('/').at(-1);calls.push('GET '+path);
     if(u.origin==='https://api.torn.com'){
+     if(separate&&headers?.Authorization==='ApiKey '+ffKey){
+      if(path!=='basic'||!u.searchParams.has('timestamp'))calls.push('unexpected FFS owner route');
+      calls.push('FFS owner');
+      if(ffCase==='withdraw')localStorage.removeItem('fs-combat-'+id+'-ff-consent');
+      return res({profile:{id:ffCase==='wrong'?999:id,name:'Fixture'}});
+     }
      if(u.pathname.endsWith('/basic')&&u.searchParams.has('timestamp'))calls.push('location');
      return res(torn(u));
     }
     if(find&&u.origin==='https://ffscouter.com'){
+     if(u.searchParams.get('key')!==ffKey)calls.push('unexpected FFS key');
      if(path==='check-key')return res({registered:true});
      if(path==='get-stats'&&u.searchParams.get('targets')==='456')return res([{player_id:456,fair_fight:1.4,last_updated:Date.now()-5000}]);
     }
@@ -168,6 +177,7 @@ async function checkCombat(browser,installer,scenario){
     return {status:503,responseText:'{}'};
    };
    if(find)window.PDA_httpPost=async (url,headers,body)=>{
+    if([url,JSON.stringify(headers),body].some(v=>v.includes(ffKey)))calls.push('unexpected key in Core request');
     const req=JSON.parse(body),at=Date.now(),modes=[outsideMode];
     if(!new URL(url).pathname.endsWith('/attack-outside-targets')||!['read','refresh'].includes(req.action)||JSON.stringify(req.ids)!=='[456]'){
      calls.push('unexpected post');return {status:403,responseText:'{}'};
@@ -201,7 +211,7 @@ async function checkCombat(browser,installer,scenario){
    };
   };
   const load=async s=>{
-   await page.evaluate(setup,s);
+   await page.evaluate(setup,{s,ffCase});
    await page.addScriptTag({content:installer.replace('###PDA-APIKEY###','abcdefghijklmnop')});
   };
   if(device){
@@ -336,6 +346,22 @@ async function checkCombat(browser,installer,scenario){
     assert.equal(await next.locator('.fs-aa-meta').innerText(),'Find targets');
    }
    if(gym){
+    assert.equal(calls.includes('FFS owner'),false);
+    if(['wrong','off','withdraw'].includes(ffCase)){
+     await next.tap();
+     await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-label')?.textContent==='FFS settings');
+     assert.equal(await next.locator('.fs-aa-meta').innerText(),({wrong:'Wrong FFS key',off:'FFS off',withdraw:'FFS unverified'})[ffCase]);
+     const trace=await page.evaluate(()=>calls);
+     assert.equal(trace.filter(x=>x==='FFS owner').length,ffCase==='off'?0:1);
+     assert.deepEqual(trace.filter(x=>x.startsWith('unexpected')||['GET search','GET check-key','GET get-stats','read candidates','refresh candidates'].includes(x)),[]);
+     if(ffCase==='wrong'){
+      await next.tap();
+      await page.getByRole('button',{name:'Check FFScouter',exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>calls.filter(x=>x==='GET search').length),0);
+     }
+     assert.deepEqual(errors,[]);
+     return;
+    }
     const planner=page.locator('[data-fs-module="training.gym-context"]:visible');
     assert.equal(await planner.count(),1);
     assert.match(await planner.innerText(),/10 available trains/);
@@ -369,6 +395,8 @@ async function checkCombat(browser,installer,scenario){
     assert.equal(await next.isEnabled(),scenario==='prep-chain');
     if(scenario==='prep-mug')assert.equal(await next.locator('.fs-aa-label').innerText(),'Need 25 E');
     assert.equal(await page.evaluate(()=>calls.filter(x=>x==='GET search').length),1);
+    const owners=await page.evaluate(()=>calls.filter(x=>['location','FFS owner','GET search','GET get-stats'].includes(x)));
+    assert.deepEqual(owners,['location',...(ffCase==='separate'?['FFS owner']:[]),'GET search','GET get-stats']);
     const preview='Level 50 · FF 1.40 · Last active '+age+' ago';
     assert.ok((await next.getAttribute('aria-label')).includes(preview));
     for(const width of [320,360,390]){
@@ -774,6 +802,8 @@ async function checkPda(browser,installer){
  for(const s of ['web','storage','fallback','denied','service','throttled','capacity','capacity-valid'])await checkColdResources(browser,installer,s);
  console.log('PASS simulated PDA verified resources with stalled page transport, pending storage and native fallback');
  for(const s of ['prep-old','prep-live','prep-chain','prep-mug','prep-conflict','prep-stack','recheck-ok','recheck-old','recheck-match','recheck-denied','device-on','device-off','device-withdraw','device-denied','device-malformed','device-other','sync-timeout','sync-busy','sync-lost','sync-revoked','sync-denied','sync-ok','sync-offline','chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable']){console.log('Checking PDA',s);await checkCombat(browser,installer,s);}
+ for(const variant of ['separate','wrong','off','withdraw'])await checkCombat(browser,installer,'prep-mug',variant);
+ await checkCombat(browser,installer,'prep-chain','separate');
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');
 }
 module.exports={checkPda};

@@ -25,7 +25,7 @@ const {createCoreOutsideClient,createCoreOutsideFinder,createCoreOutsideOpenBoun
 const {createNativeAttackActions}=require('./native-actions.cjs');
 const {observeCombatPage,createCombatPageSampler}=require('./combat-page.cjs');
 const parts=Object.freeze({createAttackShellSignals,createAttackShellRegistration,createNativeHandoff,projectNativeObservations:projectRuntimeInput,createAttackLifecycleAdapter,createUnifiedAttackAssistant,createVerificationBridge,adaptExistingFS,measureProtectedBar});
-function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,offerOutsideRead,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage,offerOwnLocation}={}){
+function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtime,document,readInput,readStatusHost,helpers,services,readFFState=()=>null,offerNativeFF,verifyFFOwner,offerOutsideRead,readOutsidePolicy,useCoreOutside=false,nativeActions,nativeCombatPage,offerOwnLocation}={}){
  const preferencePolicy=createAttackPreferencePolicy();
  let outside=null,core=null,finder=null,nativeActionOwner=null;
  function outsideContext(requestedMode){
@@ -112,13 +112,38 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    canFindOutside:mode=>!!outsideContext(mode)||manualLookup(mode),
    findOutside:async({mode,signal,notice=()=>{}})=>{
     if(signal?.aborted)return false;
+    const checkKey=typeof verifyFFOwner==='function'&&['chain','mug'].includes(mode);
+    const before=checkKey?ffCurrent():null;
+    if(checkKey&&!before){notice('FFS off');return false;}
     // A click may request our own current location. It cannot authorise a
     // target, start a fight, or bypass any of the normal find/claim checks.
     if(!outsideContext(mode)&&manualLookup(mode)){
      notice('Check location');
      await ownLocation.tick(mode,notice);
     }
-    if(signal?.aborted||!outsideContext(mode))return false;
+    const start=outsideContext(mode);
+    if(signal?.aborted||!start)return false;
+    if(checkKey){
+     // The first availability read can initialise the combat cache.
+     // Bind its generation after that initialisation, preserving the original
+     // player, session, page and selected key across the entire gesture.
+     const bound=ffCurrent();
+     if(!bound||!['actorId','epoch','pageToken','auth','key','cacheScope'].every(k=>before[k]===bound[k]))return false;
+     const live=()=>{
+      const current=outsideContext(mode);
+      return !signal?.aborted&&!!current&&current.revision===start.revision&&matches(bound,ffCurrent());
+     };
+     if(!live())return false;
+     // With the default key the location response already supplied proof.
+     // Check a separate key only on this gesture, before spending a search.
+     if(!ffProvider()){
+      notice('FFS unverified');
+      if(!await verifyFFOwner(live,notice))return false;
+     }
+     if(!live()||!ffProvider()||!ff.snapshot(readFFState()?.rows)){
+      notice('FFS unverified');return false;
+     }
+    }
     return finder.find(signal,notice);
    }};
  }

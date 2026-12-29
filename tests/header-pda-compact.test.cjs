@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 const owner=read('src/features/attack-assistant/owner.js');
-const navigate=owner.slice(owner.indexOf('function fsAttackOpenCombatSettings()'),owner.indexOf('function fsAttackRuntimeOwner()'));
+const navigate=owner.slice(owner.indexOf('function fsAttackOpenCombatSettings('),owner.indexOf('function fsAttackRuntimeOwner()'));
 function fixture({allowed=true,hidden=false,resuming=false,permissions=['personal','status_bar','war'],switchAccount=false}={}){
  const panel={hidden:true},document={hidden},identity={id:123},session={token:'token'},verified={permissions},routes=[];
  let opened=0;
@@ -11,6 +11,15 @@ function fixture({allowed=true,hidden=false,resuming=false,permissions=['persona
 }
 test('Attack Assistant Settings opens a closed panel before checking the route',()=>{
  const x=fixture();assert.equal(x.run(),true);assert.equal(x.panel.hidden,false);assert.deepEqual(x.routes,[{key:'@settings',tab:'attack'}]);assert.equal(x.opened(),1);
+});
+test('FFScouter setup opens only the approved tab and keeps the same account checks',()=>{
+ const x=fixture();assert.equal(x.run('ffscouter'),true);
+ assert.deepEqual(x.routes,[{key:'@settings',tab:'ffscouter'}]);
+ const fallback=fixture();fallback.run('other');
+ assert.deepEqual(fallback.routes,[{key:'@settings',tab:'attack'}]);
+ for(const opts of [{allowed:false},{hidden:true},{resuming:true},{permissions:['personal','status_bar']},{switchAccount:true}]){
+  const denied=fixture(opts);assert.equal(denied.run('ffscouter'),false);assert.equal(denied.routes.length,0);
+ }
 });
 test('Attack Settings cannot navigate on stale, hidden, resuming or under-permissioned account',()=>{
  for(const opts of [{allowed:false},{hidden:true},{resuming:true},{permissions:['personal','status_bar']}]){const x=fixture(opts);assert.equal(x.run(),false);assert.equal(x.opened(),0);assert.equal(x.routes.length,0);}
