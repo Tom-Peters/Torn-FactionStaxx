@@ -45,13 +45,20 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   }catch{return null;}
  }
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
- const ownLocation=typeof offerOwnLocation==='function'?createOwnLocationSampler({current:()=>{
+ function locationContext(){
   const s=isAdmitted()===true?runtime.current():null,r=runtime.snapshot();
   if(!s||s.foreground!==true||s.warId!==null||isHostAvailable(s)!==true||r?.actorId!==s.actorId||r.epoch!==s.epoch||r.pageToken!==s.pageToken||!r.preferenceRecord)return null;
   const pref=preferencePolicy.runtime(preferencePolicy.record(r.preferenceRecord,s.actorId).values),raw=readInput(s),phase=raw?.verified?.war;
-  if(raw?.actorId!==s.actorId||raw.epoch!==s.epoch||raw.pageToken!==s.pageToken||raw.identity?.id!==s.actorId||raw.verified?.id!==s.actorId||raw.session?.id!==s.actorId||raw.session?.token!==s.auth||raw.session.expires<=s.now||raw.scope?.actorId!==s.actorId||raw.scope.at!==s.authorizationAt||raw.scope?.permitted!==true||raw.scope?.consent!==true||!raw.verified?.permissions?.includes('personal')||phase?.mode!=='peace'||!Number.isSafeInteger(phase.observed)||phase.observed<=0||phase.observed>s.now||!Number.isFinite(raw.limits?.orderMs)||s.now-phase.observed>=raw.limits.orderMs||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||s.authorizationAt>s.now||!Number.isFinite(raw.limits?.authorizationMs)||s.now-s.authorizationAt>=raw.limits.authorizationMs||!['chain','mug'].includes(pref.preferredMode))return null;
-  return {...s,revision:r.preferenceRecord.revision,mode:pref.preferredMode,phase:phase.mode,enabled:pref.enabled===true&&pref.showTopBar===true};
- },capture:evidence.capture,record:evidence.record,offer:offerOwnLocation}):null;
+  const scheduled=raw?.verified?.outsideSchedule===true&&phase?.phase==='preparation'&&
+   ['preparing','stacking'].includes(phase.mode)&&phase.startAt>s.now;
+  if(raw?.actorId!==s.actorId||raw.epoch!==s.epoch||raw.pageToken!==s.pageToken||raw.identity?.id!==s.actorId||raw.verified?.id!==s.actorId||raw.session?.id!==s.actorId||raw.session?.token!==s.auth||raw.session.expires<=s.now||raw.scope?.actorId!==s.actorId||raw.scope.at!==s.authorizationAt||raw.scope?.permitted!==true||raw.scope?.consent!==true||!raw.verified?.permissions?.includes('personal')||(!scheduled&&phase?.mode!=='peace')||!Number.isSafeInteger(phase.observed)||phase.observed<=0||phase.observed>s.now||!Number.isFinite(raw.limits?.orderMs)||s.now-phase.observed>=raw.limits.orderMs||!Number.isSafeInteger(s.authorizationAt)||s.authorizationAt<=0||s.authorizationAt>s.now||!Number.isFinite(raw.limits?.authorizationMs)||s.now-s.authorizationAt>=raw.limits.authorizationMs||!['chain','mug'].includes(pref.preferredMode))return null;
+  return {...s,revision:r.preferenceRecord.revision,mode:pref.preferredMode,phase:phase.mode,schedule:scheduled?phase.warId:null,enabled:pref.enabled===true&&pref.showTopBar===true};
+ }
+ const ownLocation=typeof offerOwnLocation==='function'?createOwnLocationSampler({current:locationContext,capture:evidence.capture,record:evidence.record,offer:offerOwnLocation}):null;
+ function manualLookup(mode){
+  if(!ownLocation||!['chain','mug'].includes(mode))return false;
+  try{const s=locationContext();return !!s?.enabled&&!!s.schedule&&s.mode===mode;}catch{return false;}
+ }
  const combatPage=nativeCombatPage&&typeof nativeCombatPage.href==='function'&&typeof nativeCombatPage.readStyle==='function'?createCombatPageSampler({current:()=>isAdmitted()===true?runtime.current():null,capture:evidence.capture,record:evidence.record,readPage:actorId=>observeCombatPage({document,href:nativeCombatPage.href(),readStyle:nativeCombatPage.readStyle,actorId})}):null;
  if(useCoreOutside===true&&typeof offerOutsideRead==='function'&&typeof runtime.request==='function'){
   core=createCoreOutsideClient({readContext:outsideContext,request:runtime.request,readPersonalFF:s=>{try{const v=ff.snapshot(readFFState()?.rows),r=runtime.current();return v?.actorId===s.actorId&&v.keyOwnerId===s.actorId&&v.verified===true&&r?.epoch===s.epoch&&r.pageToken===s.pageToken&&r.auth===s.auth?v:null;}catch{return null;}}});
@@ -101,7 +108,15 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
  let providerServices=typeof offerNativeFF==='function'?{...shellServices,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:shellServices;
  if(core&&finder&&typeof shellServices?.verifyOpen==='function'&&typeof shellServices?.navigate==='function'){
   const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:shellServices.verifyOpen,navigate:shellServices.navigate});
-  providerServices={...providerServices,...boundary,canFindOutside:mode=>!!outsideContext(mode),findOutside:async({mode,signal})=>signal?.aborted!==true&&!!outsideContext(mode)&&await finder.find()};
+  providerServices={...providerServices,...boundary,
+   canFindOutside:mode=>!!outsideContext(mode)||manualLookup(mode),
+   findOutside:async({mode,signal})=>{
+    if(signal?.aborted)return false;
+    // A click may request our own current location. It cannot authorise a
+    // target, start a fight, or bypass any of the normal find/claim checks.
+    if(!outsideContext(mode)&&manualLookup(mode))await ownLocation.tick(mode);
+    return signal?.aborted!==true&&!!outsideContext(mode)&&await finder.find();
+   }};
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
  const entry=createAttackRegistryEntry({binding,manager,runtime,isAdmitted,isHostAvailable});

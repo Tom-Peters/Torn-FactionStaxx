@@ -153,10 +153,10 @@ function createNativeProducerAdapters({current}={}){
 function createOwnLocationSampler({current,capture,record,offer}={}){
  if([current,capture,record,offer].some(f=>typeof f!=='function'))throw TypeError('Own location dependencies required');
  let closed=false,busy=null,last=-Infinity,cooldown=0;
- const same=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','warId','revision','mode'].every(k=>a[k]===b[k]);
- const read=()=>{try{const s=closed?null:current();return s?.foreground===true&&s.enabled===true&&s.warId===null&&s.phase==='peace'&&Number.isSafeInteger(s.now)&&s.now>0&&Number.isSafeInteger(s.actorId)&&s.actorId>0?s:null;}catch{return null;}};
- async function tick(){
-  const s=read();if(!s||busy||s.now<cooldown||s.now-last<12000)return false;
+ const same=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','warId','revision','mode','phase','schedule'].every(k=>a[k]===b[k]);
+ const read=()=>{try{const s=closed?null:current();return s?.foreground===true&&s.enabled===true&&s.warId===null&&(s.phase==='peace'||['preparing','stacking'].includes(s.phase)&&Number.isSafeInteger(s.schedule)&&s.schedule>0)&&Number.isSafeInteger(s.now)&&s.now>0&&Number.isSafeInteger(s.actorId)&&s.actorId>0?s:null;}catch{return null;}};
+ async function tick(manualMode=null){
+  const s=read();if(!s||s.phase!=='peace'&&s.mode!==manualMode||busy||s.now<cooldown||s.now-last<12000)return false;
   const ticket=capture();if(!ticket||!same(s,read()))return false;
   const op={};busy=op;last=s.now;
   const live=()=>busy===op&&same(s,read());

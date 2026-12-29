@@ -98,7 +98,11 @@ function fsPaintCommandTelemetry(now){
  if(!personal){barValues.drug.textContent='\u2014';barValues.drug.title='Unavailable';}
  fsPersonalEnergyCell.hidden=!personal;
  const cache=personal?freshWarResources(now):null;
- const energy=fsCommandEnergyView(personal?fsReadNativeEnergy(document):null,cache?.at<=now?cache.energy:null);
+ // Only an actual current sidebar observation can qualify as combat evidence.
+ const ticket=personal&&!document.hidden&&typeof fsAttackCaptureNativeEvidence==='function'?fsAttackCaptureNativeEvidence():null;
+ const native=personal?fsReadNativeEnergy(document):null;
+ if(ticket&&native)fsAttackRecordNativeEvidence('energy',ticket,{at:Date.now(),source:'native-energy',value:native});
+ const energy=fsCommandEnergyView(native,cache?.at<=now?cache.energy:null);
  fsPersonalEnergyValue.textContent=energy.text;
  fsPersonalEnergyValue.dataset.tone=energy.tone;
  fsPersonalEnergyCell.title=energy.source;

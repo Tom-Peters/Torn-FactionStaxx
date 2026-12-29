@@ -11,6 +11,7 @@ function renderCompletedWarArchive(parent,auth,fresh,auto=false){
  function draw(){
   content.replaceChildren();if(!report)return;
   const a=report,r=a.report,official=a.finalScore;
+  if(a.officialResult==='win'&&typeof fsCelebrateWin==='function')fsCelebrateWin(a.warId,a.end,Date.now());
   const title=fsSurfaceCard(content);make('h3',a.opponentName||'Faction #'+a.opponent,title);
   make('p','Ranked war #'+a.warId+' | Started '+time(a.start)+' | '+(a.end?'Ended '+time(a.end):'Exact finish unknown; last verified active '+time(a.cutoff)),title,'sx-caption');
   make('p','End evidence: '+a.endEvidence+' | Observed closed '+time(a.closedAt),title,'sx-caption');
@@ -67,6 +68,8 @@ function renderCompletedWarArchive(parent,auth,fresh,auto=false){
  async function loadList(){
   if(!live())return;const token=++serial;refresh.disabled=true;meta.textContent='Loading completed wars...';
   try{const res=await v3('war-archive','GET',auth);if(!live()||token!==serial)return;if(!Array.isArray(res.archive))throw Error('Archive unavailable');fsUiIndexRows('war_history',res.archive.map(a=>({id:a.warId,name:a.opponentName||'Faction #'+a.opponent})));select.replaceChildren();for(const a of res.archive){const o=make('option',(a.opponentName||'Faction #'+a.opponent)+' | '+time(a.start).slice(0,10),select);o.value=String(a.warId);}
+   const latest=res.archive[0];
+   if(latest?.officialResult==='win'&&typeof fsCelebrateWin==='function')fsCelebrateWin(latest.warId,latest.end,Date.now());
    loaded=true;const war=res.archive.some(a=>a.warId===selectedWar)?selectedWar:res.archive[0]?.warId;if(war){select.value=String(war);void loadReport(war);}else{content.replaceChildren();meta.textContent='No completed wars recorded since archive collection began.';fsUiStatus(content,'empty','No completed wars','No completed wars have been retained yet.');}
   }catch(e){if(live()&&token===serial)meta.textContent=e.status===404?'Updated worker required.':'Unable to load archive.';}
   finally{if(box.isConnected)refresh.disabled=false;}

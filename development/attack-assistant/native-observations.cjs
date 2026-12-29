@@ -27,10 +27,12 @@ function projectNativeObservations(input,helpers){
    out.location={actorId,verified:true,at,name:p.country,travelling:p.phase==='flight',availability:p.phase==='flight'?'travelling':own.status==='ready'?'ready':own.status==='hospital'?'hospital':'unknown'};
   }
  }
- // Separate owner-only source, strictly peacetime; never displace a
+ // The owner sample also supports an agreed future match. Never displace a
  // ranked-war roster or infer a country from travelling/abroad/hospital.
  const self=sources.ownLocation;
- if(out.warActive===false&&verified.war?.mode==='peace'&&self?.source==='torn-own-basic'&&admitted(self,limits.locationMs)&&self.state==='ready'){
+ const future=verified.outsideSchedule===true&&verified.war?.phase==='preparation'&&
+  ['preparing','stacking'].includes(verified.war.mode)&&id(warId)&&id(opponent)&&verified.war.startAt>now;
+ if(out.warActive===false&&(verified.war?.mode==='peace'||future)&&self?.source==='torn-own-basic'&&admitted(self,limits.locationMs)&&self.state==='ready'){
   out.location={actorId,verified:true,at:self.at,name:'Torn',travelling:false,availability:'ready'};
  }
  const c=sources.chain;

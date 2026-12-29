@@ -1,21 +1,23 @@
 'use strict';
 // Disposable mobile contexts with a synthetic PDA key. Every network path
-// is intercepted. Never tap an attack, search, save or game control.
+// is intercepted. Find taps use synthetic responses only. Never tap an attack, save or game control.
 const assert=require('node:assert/strict');
 const url='https://www.torn.com/index.php';
-async function offline(browser,errors,web){
+async function offline(browser,errors,web,gym=false){
+ const address=gym?url.replace('index.php','gym.php'):url;
+ const content=gym?'<div id="sidebarroot"><div class="bar_x energy_x"><span class="bar-value">260/150</span></div><div class="bar_x happy_x"><span class="bar-value">3516/3475</span></div></div><div id="gymroot"><div class="gym-info"><strong>Frontline Fitness</strong><div>You have <span>260</span>/150 energy</div></div><div>Strength 10,086,586</div><div>Speed 3,034,535</div></div>':'Offline';
  const context=await browser.newContext({viewport:{width:390,height:850},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  const page=await context.newPage();
  page.setDefaultTimeout(8000);
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',route=>{
   const req=route.request(),u=new URL(req.url());
-  if(req.isNavigationRequest()&&req.url()===url)return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><main id="mainContent">Offline</main>'});
+  if(req.isNavigationRequest()&&req.url()===address)return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><main id="mainContent">'+content+'</main>'});
   if(web&&u.origin==='https://api.torn.com'&&['GET','OPTIONS'].includes(req.method()))web.push(u.pathname);
   else errors.push('Unexpected request '+u.pathname);
   return route.abort('failed');
  });
- await page.goto(url);
+ await page.goto(address);
  return page;
 }
 async function checkIdentity(browser,installer,scenario){
@@ -77,7 +79,8 @@ async function checkIdentity(browser,installer,scenario){
  }finally{await page.context().close();}
 }
 async function checkCombat(browser,installer,scenario){
- const errors=[],page=await offline(browser,errors);
+ const gym=['prep-chain','prep-mug'].includes(scenario);
+ const errors=[],page=await offline(browser,errors,null,gym);
  try{
   const sync=scenario.startsWith('sync-');
   if(sync){
@@ -100,12 +103,14 @@ async function checkCombat(browser,installer,scenario){
     if(s==='device-other')localStorage.removeItem('factionstaxx-attack-choices-v1:123');
     if(s==='device-malformed')localStorage.setItem('factionstaxx-attack-choices-v1:123','123:11x');
    }
+   const find=['prep-chain','prep-mug'].includes(s),outsideMode=s==='prep-chain'?'chain':'mug';
+   if(find)for(const name of ['ff','ff-consent'])localStorage.setItem('fs-combat-'+id+'-'+name,'1');
    const grant={version:1,playerId:id,enabled:true,audience:'member',modules:['feature.attack-assistant']};
    const member={id,name:'Fixture',permissions,groups:['member'],collectionEnabled:s.startsWith('sync-'),competitionsEnabled:false,
     war:{phase:s==='mug'?'peace':'training',mode:'normal',warId:s==='scheduled'?42:null,opponentId:null,observed:s.startsWith('recheck-')||['stale','refreshed'].includes(s)?now-120000:now},attackAssistantPilot:grant};
    if(s.startsWith('prep-')){
     member.war={phase:'preparation',mode:'preparing',warId:42,opponentId:987,
-     startAt:now+(s==='prep-stack'?3600000:367200000),observed:['prep-chain','prep-live'].includes(s)?now:now-120000};
+     startAt:now+(['prep-stack','prep-mug'].includes(s)?3600000:367200000),observed:['prep-chain','prep-mug','prep-live'].includes(s)?now:now-120000};
     window.PDA_storage={getMany:()=>new Promise(resolve=>{window.releaseCache=()=>resolve({});}),setMany:async()=>{}};
    }
    const res=data=>({status:200,responseText:JSON.stringify(data)});
@@ -116,6 +121,10 @@ async function checkCombat(browser,installer,scenario){
     return {ok:true,status:200,json:async()=>torn(u)};
    };
    function torn(u){
+    if(find&&u.pathname.endsWith('/search')){
+     calls.push('search '+u.searchParams.get('sort'));
+     return {search:[{id:456,level:50,faction_id:null},{id:789,level:50,faction_id:123}]};
+    }
     if(s==='prep-chain'&&u.pathname.endsWith('/cooldowns'))
      return calls.filter(x=>x==='GET cooldowns').length===1?{cooldowns:{medical:0}}:{cooldowns:{drug:2640,medical:0}};
     if(u.pathname.endsWith('/basic'))return {profile:{id,name:'Fixture',status:{state:'Okay',until:null}}};
@@ -127,6 +136,10 @@ async function checkCombat(browser,installer,scenario){
     if(u.origin==='https://api.torn.com'){
      if(u.pathname.endsWith('/basic')&&u.searchParams.has('timestamp'))calls.push('location');
      return res(torn(u));
+    }
+    if(find&&u.origin==='https://ffscouter.com'){
+     if(path==='check-key')return res({registered:true});
+     if(path==='get-stats'&&u.searchParams.get('targets')==='456')return res([{player_id:456,fair_fight:1.4,last_updated:Date.now()-5000}]);
     }
     if(path==='me'){
      checks++;
@@ -149,9 +162,18 @@ async function checkCombat(browser,installer,scenario){
     }
     if(s.startsWith('prep-')&&path==='war-preparation')return {status:503,responseText:'{}'};
     if(path==='attack-preferences'&&s==='defaults')return res({version:1,actorId:id,revision:0,values:{}});
-    if(path==='attack-preferences'&&s!=='unavailable')return res({version:1,actorId:s==='wrong'?321:id,revision:2,values:{enabled:s!=='disabled',showTopBar:true,preferredMode:s==='prep-chain'?'chain':s.startsWith('prep-')?'war':s==='mug'?'mug':'chain'}});
+    if(path==='attack-preferences'&&s!=='unavailable')return res({version:1,actorId:s==='wrong'?321:id,revision:2,values:{enabled:s!=='disabled',showTopBar:true,preferredMode:find?outsideMode:s.startsWith('prep-')?'war':s==='mug'?'mug':'chain'}});
     if(!['reference-data','attack-preferences'].includes(path)&&!((s==='scheduled'||s.startsWith('prep-'))&&path==='war-orders'))calls.push('unexpected GET '+s+' '+path);
     return {status:503,responseText:'{}'};
+   };
+   if(find)window.PDA_httpPost=async (url,headers,body)=>{
+    const req=JSON.parse(body),at=Date.now(),modes=[outsideMode];
+    if(!new URL(url).pathname.endsWith('/attack-outside-targets')||req.action!=='read'||JSON.stringify(req.ids)!=='[456]'){
+     calls.push('unexpected post');return {status:403,responseText:'{}'};
+    }
+    calls.push('read candidates');
+    return res({actorId:id,at,profiles:[{id:456,observedAt:at,level:50,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000,lastActionStatus:'Offline',modes}],
+     policy:[{id:456,relationship:'opponent',relationshipAt:at,excluded:false,difficulty:'standard',policyAt:at,reservation:{blocked:false,at},modes}]});
    };
    window.PDA_httpPut=async (url,headers,body)=>{
     if((s==='initial-choice'||s.startsWith('device-'))&&new URL(url).pathname.endsWith('/session')){
@@ -281,10 +303,10 @@ async function checkCombat(browser,installer,scenario){
   const enabled=['chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew'].includes(scenario),read=!['off','revoked','renew-off','renew-denied'].includes(scenario);
   const next=page.locator('.fs-aa-next:visible');
   await next.first().waitFor();
-  if(enabled){
+  if(enabled||gym){
    await page.locator('.fs-aa-bar .fs-aa-next:enabled:visible').waitFor();
    assert.match(await next.textContent(),/Find targets/);
-   assert.equal(await page.locator('.fs-aa-current-mode:visible').textContent(),scenario==='mug'?'Mug':'Chain');
+   assert.equal(await page.locator('.fs-aa-current-mode:visible').textContent(),['mug','prep-mug'].includes(scenario)?'Mug':'Chain');
   }else{
    // Allow two normal shell pulses after the verified fallback appears.
    await page.waitForTimeout(2200);
@@ -295,10 +317,10 @@ async function checkCombat(browser,installer,scenario){
   assert.equal(calls.filter(c=>c==='GET attack-preferences').length,read?1:0,scenario);
   assert.equal(calls.includes('location'),enabled,scenario);
   if(scenario.startsWith('prep-')){
-   const label=scenario==='prep-stack'?'Stacking':'Preparing';
+   const label=['prep-stack','prep-mug'].includes(scenario)?'Stacking':'Preparing';
    const bar=page.locator('#factionstaxx-status-host');
    assert.equal(await bar.locator('.fs-top-phase').innerText(),label);
-   assert.equal(await next.locator('.fs-aa-meta').innerText(),scenario==='prep-conflict'?'Phase unknown':label);
+   assert.equal(await next.locator('.fs-aa-meta').innerText(),gym?'Find targets':scenario==='prep-conflict'?'Phase unknown':label);
    assert.equal(await bar.locator('[data-metric=reset]:visible').count(),0);
    assert.match(await bar.locator('.fs-top-plan:visible').innerText(),/Starts in/);
    for(const width of [320,360,390,768]){
@@ -309,7 +331,23 @@ async function checkCombat(browser,installer,scenario){
     assert.equal(await bar.locator('.fs-aa-current-mode:visible').innerText(),'Chain');
     await page.waitForFunction(()=>document.querySelector('#factionstaxx-status-host .fs-command-drug .fs-top-value')?.textContent==='44m',null,{timeout:12000});
     assert.deepEqual(await page.evaluate(()=>calls.filter(x=>/^GET (bars|cooldowns)$/.test(x)).sort()),['GET bars','GET cooldowns','GET cooldowns']);
-    assert.equal(await next.locator('.fs-aa-meta').innerText(),'Preparing');
+    assert.equal(await next.locator('.fs-aa-meta').innerText(),'Find targets');
+   }
+   if(gym){
+    const planner=page.locator('[data-fs-module="training.gym-context"]:visible');
+    assert.equal(await planner.count(),1);
+    assert.match(await planner.innerText(),/10 available trains/);
+    assert.match(await planner.innerText(),/250 E trainable now/);
+    assert.equal(calls.includes('GET search'),false);
+    await next.tap();
+    await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent==='FF 1.40');
+    assert.equal(await next.isEnabled(),true);
+    await page.locator('#sidebarroot .energy_x .bar-value').evaluate(n=>n.textContent='10/150');
+    await page.waitForFunction(()=>document.querySelector('.fs-aa-next')?.disabled===true);
+    const seen=await page.evaluate(()=>window.calls);
+    assert.deepEqual(seen.filter(x=>x==='location'||x.startsWith('search ')||x==='read candidates'),['location',scenario==='prep-chain'?'search ASC':'search DESC','read candidates']);
+    assert.equal(await bar.locator('.fs-top-phase').innerText(),label);
+    assert.equal(await planner.count(),1);
    }
    if(scenario==='prep-old'){
     for(const width of [320,390,500]){
@@ -408,7 +446,7 @@ async function checkCombat(browser,installer,scenario){
   }
   assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c.startsWith('unexpected'))),[]);
   const target=new URL(page.url());target.searchParams.delete('__factionstaxx_ui');
-  assert.equal(target.href,url);
+  assert.equal(target.href,gym?url.replace('index.php','gym.php'):url);
   assert.deepEqual(errors,[]);
  }finally{await page.context().close();}
 }
@@ -680,7 +718,7 @@ async function checkPda(browser,installer){
  for(const s of ['normal','full','limited','bridge','page-limited','native-return','empty','bad-pair','bad-member','denied','throttled','busy','no-space'])await checkIdentity(browser,installer,s);
  for(const s of ['web','storage','fallback','denied','service','throttled','capacity','capacity-valid'])await checkColdResources(browser,installer,s);
  console.log('PASS simulated PDA verified resources with stalled page transport, pending storage and native fallback');
- for(const s of ['prep-old','prep-live','prep-chain','prep-conflict','prep-stack','recheck-ok','recheck-old','recheck-match','recheck-denied','device-on','device-off','device-withdraw','device-denied','device-malformed','device-other','sync-timeout','sync-busy','sync-lost','sync-revoked','sync-denied','sync-ok','sync-offline','chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable']){console.log('Checking PDA',s);await checkCombat(browser,installer,s);}
+ for(const s of ['prep-old','prep-live','prep-chain','prep-mug','prep-conflict','prep-stack','recheck-ok','recheck-old','recheck-match','recheck-denied','device-on','device-off','device-withdraw','device-denied','device-malformed','device-other','sync-timeout','sync-busy','sync-lost','sync-revoked','sync-denied','sync-ok','sync-offline','chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable']){console.log('Checking PDA',s);await checkCombat(browser,installer,s);}
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');
 }
 module.exports={checkPda};

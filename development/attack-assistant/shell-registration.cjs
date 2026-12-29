@@ -50,7 +50,9 @@ function createAttackShellRegistration({document,runtime,signals,readHost,readOb
    if(!raw||!key(s,context)||!key(v,context))return null;
    return {actorId:context.actorId,epoch:context.epoch,now:s.now,permitted:true,consent:true,enabled:true,foreground:s.foreground,authorizationAt:raw.actor.authorizationAt,authorizationMs:raw.limits.authorizationMs,demandMs:3000,maxStatus:v.maxStatus,maxFF:v.maxFF,ffEnabled:v.ffEnabled,providers:v.providers};
   };
-  return createVerificationBridge({read,readDemand:()=>{if(!isCurrent())return null;const s=runtime.current(),d=p.module.diagnostics();return key(s,context)&&d?{actorId:context.actorId,epoch:context.epoch,at:s.now,statusDemand:d.statusDemand,ffDemand:d.ffDemand}:null;},offerStatus,offerFF,onRefresh,onStatus});
+  // Diagnostics can cross a millisecond boundary during a render. Date
+  // this demand at the start of the same check, never after its cutoff.
+  return createVerificationBridge({read,readDemand:sampleAt=>{if(!isCurrent())return null;const s=runtime.current(),d=p.module.diagnostics();return key(s,context)&&d&&sampleAt<=s.now&&s.now-sampleAt<3000?{actorId:context.actorId,epoch:context.epoch,at:sampleAt,statusDemand:d.statusDemand,ffDemand:d.ffDemand}:null;},offerStatus,offerFF,onRefresh,onStatus});
  }});
 }
 module.exports={createAttackShellSignals,createAttackShellRegistration};

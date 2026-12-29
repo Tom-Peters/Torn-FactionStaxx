@@ -35,6 +35,47 @@ const fsChristmasAdventTips=Object.freeze([
 function fsChristmasFestiveDisabled(){
  try{return localStorage.getItem('factionstaxx-christmas-festive-off')==='1'}catch{return false}
 }
+// Brief, display-only feedback from existing verified observations.
+const fsChainBonuses=[10,25,50,100,250,500,1000,2500,5000,10000,25000,50000,100000];
+let fsMoment=null,fsLastChain=null,fsLastWin=null;
+function fsMomentScope(){
+ return !document.hidden&&!barResuming&&!barHost.hidden&&barEnabled()&&statusBarAllowed()&&
+  verified.permissions.includes('war')?identity.id+':'+faction+':'+connectionEpoch:null;
+}
+function fsCelebrateChain(chain,now,urgent){
+ const scope=fsMomentScope(),count=chain?.count;
+ if(!scope){fsLastChain=null;return}
+ if(!chain||!['api','native'].includes(chain.source)||chain.source==='api'&&fsNavHydrated.chain||
+    !Number.isSafeInteger(count)||count<0)return;
+ if(chain.cooldown>0||count===0){fsLastChain=null;return}
+ if(chain.cooldown!==0||!(chain.remaining>0))return;
+ const last=fsLastChain;
+ // A lagging source must not move the same live chain backwards.
+ if(last?.scope===scope&&now>=last.now&&now-last.now<=90000&&count<last.count)return;
+ fsLastChain={scope,count,now};
+ // Do not replay old milestones on page load or when a display cache is restored.
+ if(!last||last.scope!==scope||last.now>now||now-last.now>90000||count<=last.count||urgent)return;
+ const bonus=fsChainBonuses.filter(n=>last.count<n&&n<=count).pop();
+ if(bonus&&!(fsMoment?.kind==='win'&&fsMoment.until>now))
+  fsMoment={scope,kind:'chain',label:bonus.toLocaleString('en-GB')+' hit chain!',until:now+6000};
+}
+function fsCelebrateWin(id,end,now){
+ const scope=fsMomentScope();
+ if(!scope||!Number.isSafeInteger(id)||id<=0||!Number.isSafeInteger(end)||end<=0||
+    end*1000>now||now-end*1000>900000||fsLastWin===id)return;
+ fsLastWin=id;
+ fsMoment={scope,kind:'win',label:'Ranked war won!',until:now+6000};
+}
+function fsObserveRankedWin(body,w,now){
+ const matches=fsOfficialRows(body?.rankedwars).filter(r=>Number(r.war_id??r.war?.id??r.war?.war_id??r.id)===w.warId);
+ if(matches.length!==1)return;
+ const row=matches[0],d=row.war??row;
+ const ids=fsOfficialRows(row.factions??row.participants??d.factions??d.participants).map(x=>Number(x.id??x.faction_id));
+ if(ids.length!==2||!ids.includes(faction)||!ids.includes(w.opponentId)||faction===w.opponentId)return;
+ const winner=d.winner??d.winner_id??row.winner;
+ if(Number(winner?.id??winner)!==faction)return;
+ fsCelebrateWin(w.warId,Number(d.end??d.ended??d.end_time),now);
+}
 function syncChristmasFestive(){
  const day=fsChristmasFestiveDay(Date.now(),allowedFeature('seasonal'),fsChristmasFestiveDisabled());
  // Only the celebration follows the device clock. Event eligibility and
@@ -45,11 +86,13 @@ function syncChristmasFestive(){
   warMode(verified.war)!=='war'&&!fsChristmasFestiveDisabled();
  const enabled=!!(newYear?celebration:day)&&fsChristmasSnowEnabled(),party=newYear&&enabled;
  const finale=party&&(month===0||dom===31&&date.getHours()>=22);
+ if(fsMoment&&(fsMoment.until<=now||fsMoment.until-now>6000||fsMoment.scope!==fsMomentScope()||
+    barHost.dataset.chainWarning==='true'||fsChristmasFestiveDisabled()||!fsChristmasSnowEnabled()))fsMoment=null;
  const subtitle=root.querySelector?.('.sx-header .sx-title + .sx-caption');
- if(subtitle&&party){
+ if(subtitle&&(party||fsMoment)){
   const year=date.getFullYear()+(month===11?1:0);
   const minutes=Math.ceil((new Date(year,0,1).getTime()-now)/60000),days=Math.floor(minutes/1440);
-  const label=month===0?'Happy New Year '+year+'!':year+' in '+(days?days+'d ':'')+Math.floor(minutes%1440/60)+'h '+minutes%60+'m local';
+  const label=fsMoment?fsMoment.label:month===0?'Happy New Year '+year+'!':year+' in '+(days?days+'d ':'')+Math.floor(minutes%1440/60)+'h '+minutes%60+'m local';
   if(subtitle.dataset.fsOriginalLabel===undefined)subtitle.dataset.fsOriginalLabel=subtitle.textContent;
   if(subtitle.textContent!==label)subtitle.textContent=label;
  }else if(subtitle?.dataset.fsOriginalLabel!==undefined){
@@ -58,6 +101,9 @@ function syncChristmasFestive(){
  }
  for(const node of [root,barHost]){
   node.toggleAttribute('data-ct-snow',enabled);
+  if(fsMoment){
+   if(node.dataset.fsMoment!==fsMoment.kind)node.dataset.fsMoment=fsMoment.kind;
+  }else if(node.dataset.fsMoment)delete node.dataset.fsMoment;
   if(party){
    const stage=finale?'finale':'true';
    if(node.dataset.fsNewYear!==stage)node.dataset.fsNewYear=stage;
@@ -95,7 +141,7 @@ function renderChristmasAdvent(parent,year,fresh,show){
  make('span','Disable festive colours on this device',label);
  pref.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-festive-off',pref.checked?'1':'0')}catch{pref.checked=fsChristmasFestiveDisabled()}syncChristmasFestive()});
  const snowLabel=make('label',null,card,'sx-row'),snow=fsInputControl(snowLabel,'checkbox');snow.checked=fsChristmasSnowEnabled();
- make('span','Show fireworks and New Year decorations (motion follows Display settings)',snowLabel);
+ make('span','Show fireworks for New Year, war wins and chain milestones (motion follows Display settings)',snowLabel);
  snow.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-snow-on',snow.checked?'1':'0')}catch{snow.checked=fsChristmasSnowEnabled()}syncChristmasFestive()});
  pick(today);
 }
