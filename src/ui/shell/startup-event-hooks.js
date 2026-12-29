@@ -10,6 +10,18 @@ function fsCheckWorkspaceExpiry(){
  invalidateConnection();drawIdentity();
 }
 setInterval(()=>{fsCheckWorkspaceExpiry();fsPaintIdentityCooldown();if(!document.hidden&&!barHost.hidden&&(barResuming||statusBarAllowed())&&(!barHost.isConnected||!barHost.parentElement?.getClientRects().length))mountStatusBar();if(resourceView?.live())resourceView.tick();else resourceView=null;if(memberCoachView&&!memberCoachView.tick())memberCoachView=null;if(memberLogView?.live())memberLogView.tick();else memberLogView=null;paintStatusBar();if(typeof fsAttackRuntimeShellTick==='function')void fsAttackRuntimeShellTick();tickWarWorkspace();syncChristmasManualOverlay();void pollStatusBar();void pollWarAdvice();void fsPollWarPrepMonitor();if(!document.hidden&&warWorkspaceActive())void fsReadSharedPrep()},1000);
+// Offline retires admission even when a pending sync later completes.
+// A real return may check a still-valid session, never replay a sync.
+window.addEventListener('offline',()=>{
+ fsAttackOffline=true;fsAttackSuspendNavigationAccess();
+});
+window.addEventListener('online',()=>{
+ if(!fsAttackOffline)return;
+ fsAttackOffline=false;
+ if(!document.hidden&&!connecting&&!recognizing&&session?.expires>Date.now()&&verified?.id===identity?.id&&
+    !fsSessionWaitUntil()&&!fsTornCooldownUntil()&&fsAttackDeviceChoices(identity.id)?.featureConsent)
+  void connect(false,{readOnly:true});
+});
 window.addEventListener('focus',()=>{syncChristmasManualOverlay();if(memberLogView?.live())memberLogView.refresh()});
 document.addEventListener('fs:member-evidence',()=>memberCoachView?.draw());
 setInterval(()=>{if(ocReadinessView&&!ocReadinessView.tick())ocReadinessView=null;updatePhaseCountdown();publishFactionActions();tickSeasonalWorkspace();if(!document.hidden&&Date.now()-identityCheckedAt>=300000)void recognize();if(profileOpen&&profileLast&&Date.now()-profileLast>=60000)clearProfile();syncProfile()},30000);

@@ -13,7 +13,7 @@ function createAttackShellAccount({readAuthority,onInvalidate,window,document,st
   try{
    if(event.storageArea!==storage)return;
    const id=readAuthority()?.identity?.id;
-   if(event.key===null||(Number.isSafeInteger(id)&&event.key==='factionstaxx-consent-'+id)){clearSaved();revoke();}
+   if(event.key===null||(Number.isSafeInteger(id)&&(event.key==='factionstaxx-consent-'+id||event.key==='factionstaxx-attack-choices-v1:'+id))){clearSaved();revoke();}
   }catch{revoke();}
  }
  function retire(){if(document.hidden)revoke();}
