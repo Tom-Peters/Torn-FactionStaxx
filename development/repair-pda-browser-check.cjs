@@ -116,6 +116,8 @@ async function checkCombat(browser,installer,scenario){
     return {ok:true,status:200,json:async()=>torn(u)};
    };
    function torn(u){
+    if(s==='prep-chain'&&u.pathname.endsWith('/cooldowns'))
+     return calls.filter(x=>x==='GET cooldowns').length===1?{cooldowns:{medical:0}}:{cooldowns:{drug:2640,medical:0}};
     if(u.pathname.endsWith('/basic'))return {profile:{id,name:'Fixture',status:{state:'Okay',until:null}}};
     if(u.pathname.endsWith('/faction'))return {faction:{id:57819,position:'Member'}};
     return {energy:{current:100,maximum:150},cooldowns:{drug:0,medical:0,booster:0}};
@@ -305,7 +307,8 @@ async function checkCombat(browser,installer,scenario){
    }
    if(scenario==='prep-chain'){
     assert.equal(await bar.locator('.fs-aa-current-mode:visible').innerText(),'Chain');
-    await page.waitForTimeout(1600);
+    await page.waitForFunction(()=>document.querySelector('#factionstaxx-status-host .fs-command-drug .fs-top-value')?.textContent==='44m',null,{timeout:12000});
+    assert.deepEqual(await page.evaluate(()=>calls.filter(x=>/^GET (bars|cooldowns)$/.test(x)).sort()),['GET bars','GET cooldowns','GET cooldowns']);
     assert.equal(await next.locator('.fs-aa-meta').innerText(),'Preparing');
    }
    if(scenario==='prep-old'){
