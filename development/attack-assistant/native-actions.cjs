@@ -87,12 +87,26 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
   }catch{return false;}
   finally{if(write===op)write=null;}
  }
- async function verifyOpen(a){
+ async function verifyOpen(a,reserve,renew){
   proof=null;const s=current();if(!ready(s,a))return {allowed:false};
   let after=s;
   if(a.navigationOnly===true){
-   try{if(confirmNavigation()!==true)return {allowed:false};}catch{return {allowed:false};}
-   after=current();if(!sameScope(s,after)||!ready(after,a))return {allowed:false};
+   try{if(confirmNavigation(a.targetId)!==true)return {allowed:false,reason:'cancelled'};}catch{return {allowed:false};}
+   after=current();
+   if(!sameScope(s,after)||a.signal?.aborted||after.now<s.now)return {allowed:false};
+   if(renew){
+    const reason=await renew();
+    if(reason)return {allowed:false,reason};
+    after=current();
+   }
+   if(!sameScope(s,after)||!ready(after,a))return {allowed:false};
+  }
+  // The short, one-use navigation proof starts only after the reservation.
+  // Repeat every native check after the asynchronous boundary.
+  if(reserve){
+   if(!await reserve())return {allowed:false,reason:'claim'};
+   after=current();
+   if(!sameScope(s,after)||after.now<s.now||!ready(after,a))return {allowed:false};
   }
   const selection={...Object.fromEntries(actionKeys.map(k=>[k,a[k]])),...(a.navigationOnly===true?{navigationOnly:true}:{})};
   proof={scope:after,selection,signal:a.signal,at:after.now};

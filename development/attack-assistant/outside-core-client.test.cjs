@@ -116,3 +116,29 @@ test('automatic claim requires owner-specific FF, current and within mode policy
  evidence.rows.set(target,{ff:1,at:now});assert.equal(c.hasClaim(target,'chain'),false);
  s.mode='chain-save';s.warId=99;await c.read([target]);evidence.rows.set(target,{ff:1.5,at:now,updatedAt:now-day});assert.equal(await c.claim(target,'chain-save'),false);
 });
+test('an accepted reservation crossing profile expiry can only use new evidence for that exact target',async()=>{
+ for(const result of ['ok','stale','blocked','different page','conflict']){
+  const s=scope();let claims=0,rechecks=0;
+  const c=createCoreOutsideClient({readContext:()=>s,request:async(_r,_m,_a,b)=>{
+   if(b.action==='claim'){
+    claims++;s.now+=3000;
+    if(result==='conflict')throw Object.assign(Error(),{status:409});
+    return {actorId:12,target,expires:s.now+45000};
+   }
+   const r=response();
+   if(rechecks&&result!=='stale'){
+    r.at=r.profiles[0].observedAt=r.policy[0].relationshipAt=r.policy[0].reservation.at=s.now;
+    r.policy[0].reservation.blocked=result==='blocked';
+   }
+   return r;
+  }});
+  await c.read([target]);s.now+=13000;
+  const ok=await c.claim(target,'chain',()=>{},async()=>{
+   rechecks++;
+   if(result==='different page')s.pageToken='next';
+   await c.read([target]);
+  });
+  assert.equal(claims,1);assert.equal(rechecks,result==='conflict'?0:1);
+  assert.equal(ok,result==='ok');assert.equal(c.hasClaim(target,'chain'),result==='ok');
+ }
+});
