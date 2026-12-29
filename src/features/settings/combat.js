@@ -102,7 +102,18 @@ function fsAttackConfirmPhase(me,id){
  // A known match or schedule cannot be converted to peace by this path.
  const unknown=prior?.mode==='unknown'&&prior.phase==='unknown'&&prior.warId===null&&
   prior.opponentId===null&&prior.startAt==null&&prior.stackAt==null&&prior.observed==null;
- if(prior?.mode==='peace'||unknown){
+ // A scheduled match is display context only. Require the current member
+ // check to agree on its identity, opponent and kickoff. Never promote a
+ // schedule to an active war or manufacture an observation timestamp.
+ if(prior?.phase==='preparation'&&validId(prior.warId)){
+  const now=Date.now();
+  const same=accessSignature(me)===accessSignature(verified)&&next?.phase==='preparation'&&
+   next.warId===prior.warId&&next.opponentId===prior.opponentId&&
+   next.startAt===prior.startAt&&Number.isSafeInteger(next.startAt)&&next.startAt>now&&
+   [prior,next].every(w=>['preparing','stacking','normal','preparation'].includes(w.mode));
+  const observed=same&&Number.isSafeInteger(next.observed)&&next.observed>0&&next.observed<=now?next.observed:null;
+  fsAttackPhaseSamples.set(scope,{verified,observed,schedule:same});
+ }else if(prior?.mode==='peace'||unknown){
   const observed=next?.observed;
   const valid=accessSignature(me)===accessSignature(verified)&&next?.mode==='peace'&&
    next.warId===null&&next.opponentId===null&&next.startAt==null&&next.stackAt==null&&

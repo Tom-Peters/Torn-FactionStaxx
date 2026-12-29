@@ -466,7 +466,11 @@ function topBarModel(input,buildPlan){
  const make=(state,extra={})=>({state,mode:null,preferredMode:preferred||null,count:0,ff:null,targetId:null,canOpen:false,icon:'swords',...extra});
  if(!actor||!Number.isSafeInteger(actor.id)||actor.id<=0||actor.authorized!==true||!fresh(actor.authorizationAt,limits?.authorizationMs))return make('locked');
  if(preferences?.enabled!==true||preferences?.showTopBar!==true)return make('hidden');
- if(!modes.includes(preferred)||!fresh(war?.at,limits?.orderMs)||typeof war.active!=='boolean')return make('checking',['stale','waiting'].includes(input.phaseHint)?{phaseHint:input.phaseHint}:{});
+ if(!modes.includes(preferred)||!fresh(war?.at,limits?.orderMs)||typeof war.active!=='boolean')return make('checking',['stale','waiting','preparing','stacking'].includes(input.phaseHint)?{phaseHint:input.phaseHint}:{});
+ // The war queue is unavailable before kickoff. Keep all action gates
+ // intact, including the user's independently selected non-war modes.
+ if(!war.active&&preferred==='war'&&['preparing','stacking'].includes(input.phaseHint))
+  return make('checking',{phaseHint:input.phaseHint});
  const mode=war.active?'war':preferred;
  if(war.active&&war.order!=='attack')return make('hold',{mode});
  // War hold cannot be bypassed by a priority retaliation.
@@ -766,7 +770,7 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
   const saving=!!current?.savingMode;
   modeLabel.textContent=commandStrip===true&&view.phaseHint==='stale'?'Reselect the current mode to check phase':'Attack mode';
   drop.disabled=saving;drop.setAttribute('aria-busy',String(saving));
-  const text=saving?'Saving '+current.savingMode:findNext===true?'Find targets':state==='fighting'?'Fighting':state==='hold'?'Hold':state==='checking'?(view.mode?'Checking':view.phaseHint==='stale'?'Phase stale':view.phaseHint==='waiting'?'Still stale':'Phase unknown'):n>0?(tone==='retaliation'?'Retal ':'Next ')+n:'No target';
+  const text=saving?'Saving '+current.savingMode:findNext===true?'Find targets':state==='fighting'?'Fighting':state==='hold'?'Hold':state==='checking'?(view.mode?'Checking':view.phaseHint==='stale'?'Phase stale':view.phaseHint==='waiting'?'Still stale':view.phaseHint==='preparing'?'Preparing':view.phaseHint==='stacking'?'Stacking':'Phase unknown'):n>0?(tone==='retaliation'?'Retal ':'Next ')+n:'No target';
   const safeName=typeof p.name==='string'?p.name:'';
   name.hidden=commandStrip===true||!(l?.showName===true&&p.showName===true&&safeName);name.textContent=name.hidden?'':safeName;
   label.textContent=commandStrip===true?'Attack Next':text;meta.textContent=Number.isFinite(p.ff)?'FF '+p.ff.toFixed(2):commandStrip===true?text:'FF --';
@@ -806,7 +810,7 @@ function composeSnapshot(raw,policy,parts){
  if(!Number.isSafeInteger(actor?.id)||actor.id<=0||actor.authorized!==true||!fresh(actor.authorizationAt,limits?.authorizationMs)||scope?.actorId!==actor.id||scope.permitted!==true||scope.consent!==true||!fresh(scope.at,limits?.authorizationMs)||typeof scope.pageToken!=='string'||!scope.pageToken)return null;
  const record=policy.record(raw.preferenceRecord,actor.id),preferences=policy.runtime(record.values);
  // No private fields, API keys or arbitrary service objects in the composed snapshot.
- const snapshot={now,actor:{id:actor.id,authorized:true,authorizationAt:actor.authorizationAt,location:actor.location,locationAt:actor.locationAt,travelling:actor.travelling,energy:actor.energy,energyAt:actor.energyAt,energyKnown:actor.energyKnown},pageToken:scope.pageToken,preferences,limits,war:raw.war,...(['stale','waiting'].includes(raw.phaseHint)?{phaseHint:raw.phaseHint}:{}),chain:raw.chain,leadership:raw.leadership,coreOutside:raw.coreOutside===true,measurement:raw.measurement,identity:raw.identity,assignment:raw.assignment,skips:Array.isArray(raw.skips)?raw.skips.filter(s=>s?.actorId===actor.id):[]};
+ const snapshot={now,actor:{id:actor.id,authorized:true,authorizationAt:actor.authorizationAt,location:actor.location,locationAt:actor.locationAt,travelling:actor.travelling,energy:actor.energy,energyAt:actor.energyAt,energyKnown:actor.energyKnown},pageToken:scope.pageToken,preferences,limits,war:raw.war,...(['stale','waiting','preparing','stacking'].includes(raw.phaseHint)?{phaseHint:raw.phaseHint}:{}),chain:raw.chain,leadership:raw.leadership,coreOutside:raw.coreOutside===true,measurement:raw.measurement,identity:raw.identity,assignment:raw.assignment,skips:Array.isArray(raw.skips)?raw.skips.filter(s=>s?.actorId===actor.id):[]};
  const discovery=discoverTargets({...snapshot,feeds:raw.feeds,ffCache:raw.ffCache});
  const history=combatHistory({now,actorId:actor.id,evidence:raw.attackEvidence,limits});
  // Use normalized verified outcomes, never arbitrary history carried by candidate rows.
@@ -1404,9 +1408,10 @@ function adaptExistingFS(input,helpers){
  for(const mode of ['chain','mug']){const f=outsideFeeds?.[mode];if(f?.verified===true&&f.actorId===actorId&&fresh(f.at,limits?.discoveryMs)&&Array.isArray(f.rows))result.feeds[mode]=f;}
  const w=verified.war;
  if(typeof warActive!=='boolean'||!fresh(scope.warAt,limits?.orderMs)){
-  if(['stale','waiting'].includes(verified.phaseHint))result.phaseHint=verified.phaseHint;
+  if(['stale','waiting','preparing','stacking'].includes(verified.phaseHint))result.phaseHint=verified.phaseHint;
   result.diagnostics.push('WAR_PHASE_UNCONFIRMED');return result;
  }
+ if(!warActive&&['preparing','stacking'].includes(verified.phaseHint))result.phaseHint=verified.phaseHint;
  if(!warActive){result.war={active:false,at:scope.warAt};return result;}
  if(!verified.permissions.includes('war')||!id(Number(w?.warId))||!id(Number(w?.opponentId))){result.diagnostics.push('WAR_SCOPE_UNAVAILABLE');return result;}
  const warId=Number(w.warId),opponentFactionId=Number(w.opponentId);

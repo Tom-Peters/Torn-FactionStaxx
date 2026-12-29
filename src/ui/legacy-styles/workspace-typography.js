@@ -159,3 +159,18 @@ fsUiTypography.textContent+=`
 fsUiTypography.textContent+=`
 /* Reserve the planner's normal metric and tile geometry during hydration. */
 `;
+
+// Keep a single countdown in compact mode. The detailed view retains its metric.
+fsUiTypography.textContent+=`
+#factionstaxx-status-host[data-header-display=compact]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-top-data [data-metric=reset],
+#factionstaxx-status-host[data-header-display=compact][data-layout-phase=preparing] .fs-top-data:not(:has(>[data-metric]:not([hidden],[data-metric=reset]))){display:none!important}
+#factionstaxx-status-host[data-header-display=compact]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-top-plan{display:block!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+#factionstaxx-status-host[data-header-display=compact]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-combat-controls:has(.fs-war-jump:not([hidden])){display:flex;flex-wrap:wrap}
+#factionstaxx-status-host[data-header-display=compact]:is([data-layout-phase=preparing],[data-layout-phase=stacking]) .fs-combat-controls>button:not([hidden]){flex:1 1 48px;text-align:center}
+#factionstaxx-status-host[data-header-display=compact]:is([data-layout-phase=preparing],[data-layout-phase=stacking])[data-chain-state=unknown]:not([data-chain-warning=true]) .fs-command-strip>.fs-war-only-cell{display:none!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-header-style-select{width:76px;max-width:76px;padding-inline:3px}
+#factionstaxx-status-host[data-header-display=compact] .fs-top-hint{font-size:11px!important;padding:3px 6px!important}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-strip>.fs-top-cell:not([hidden]){flex-grow:1;justify-content:center}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-actions .fs-aa-group button:disabled{opacity:1!important;background:#222128!important;color:#bbb6c7!important;border-color:#43404c!important;cursor:default}
+#factionstaxx-status-host[data-header-display=compact] .fs-command-actions .fs-aa-group .fs-aa-meta{color:#dbc7ff;font-size:10px!important;opacity:1}
+`;

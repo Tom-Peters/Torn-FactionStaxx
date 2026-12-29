@@ -33,9 +33,10 @@ function adaptExistingFS(input,helpers){
  for(const mode of ['chain','mug']){const f=outsideFeeds?.[mode];if(f?.verified===true&&f.actorId===actorId&&fresh(f.at,limits?.discoveryMs)&&Array.isArray(f.rows))result.feeds[mode]=f;}
  const w=verified.war;
  if(typeof warActive!=='boolean'||!fresh(scope.warAt,limits?.orderMs)){
-  if(['stale','waiting'].includes(verified.phaseHint))result.phaseHint=verified.phaseHint;
+  if(['stale','waiting','preparing','stacking'].includes(verified.phaseHint))result.phaseHint=verified.phaseHint;
   result.diagnostics.push('WAR_PHASE_UNCONFIRMED');return result;
  }
+ if(!warActive&&['preparing','stacking'].includes(verified.phaseHint))result.phaseHint=verified.phaseHint;
  if(!warActive){result.war={active:false,at:scope.warAt};return result;}
  if(!verified.permissions.includes('war')||!id(Number(w?.warId))||!id(Number(w?.opponentId))){result.diagnostics.push('WAR_SCOPE_UNAVAILABLE');return result;}
  const warId=Number(w.warId),opponentFactionId=Number(w.opponentId);

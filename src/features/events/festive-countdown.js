@@ -54,8 +54,14 @@ function fsChristmasSnowScale(intensity){
 // END FESTIVE SNOW INTENSITY
 function syncChristmasFestive(){
  const day=fsChristmasFestiveDay(Date.now(),allowedFeature('seasonal'),fsChristmasFestiveDisabled());
- const enabled=!!day&&fsChristmasSnowEnabled();
- const now=Date.now(),event=enabled?fsSeasonalContext(now).event:null,personal=event?fsPersonalChristmasOpening(now,event):null;
+ // Keep the existing device opt-out. The New Year effect is cosmetic
+ // and does not extend the event or its rewards into January.
+ const now=Date.now(),date=new Date(now),month=date.getUTCMonth(),dom=date.getUTCDate();
+ const newYear=month===11&&dom>=26||month===0&&dom===1;
+ const celebration=newYear&&identity?.member&&verified?.id===identity.id&&session?.token&&session.expires>now&&
+  warMode(verified.war)!=='war'&&!fsChristmasFestiveDisabled();
+ const enabled=!!(day||celebration)&&fsChristmasSnowEnabled();
+ const event=enabled&&day?fsSeasonalContext(now).event:null,personal=event?fsPersonalChristmasOpening(now,event):null;
  const manual=event&&!personal?fsChristmasPersonalRead(verified?.id,event.year):null;
  const snowEvent=personal?{...event,startMs:personal.at,confirmed:true}:manual?{...event,startMs:manual.startAt,confirmed:true}:event;
  const intensity=enabled?fsChristmasSnowIntensity(now,snowEvent):0;
@@ -97,7 +103,7 @@ function renderChristmasAdvent(parent,year,fresh,show){
  make('span','Disable festive colours on this device',label);
  pref.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-festive-off',pref.checked?'1':'0')}catch{pref.checked=fsChristmasFestiveDisabled()}syncChristmasFestive()});
  const snowLabel=make('label',null,card,'sx-row'),snow=fsInputControl(snowLabel,'checkbox');snow.checked=fsChristmasSnowEnabled();
- make('span','Show snow on the FactionStaxx header and page (movement follows Display settings)',snowLabel);
+ make('span','Show fireworks on the FactionStaxx header and page (movement follows Display settings)',snowLabel);
  snow.addEventListener('change',()=>{if(!fresh())return;try{localStorage.setItem('factionstaxx-christmas-snow-on',snow.checked?'1':'0')}catch{snow.checked=fsChristmasSnowEnabled()}syncChristmasFestive()});
  pick(today);
 }
