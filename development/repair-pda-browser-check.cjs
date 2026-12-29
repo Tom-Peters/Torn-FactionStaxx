@@ -167,8 +167,8 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     if(find&&u.origin==='https://ffscouter.com'){
      if(u.searchParams.get('key')!==ffKey)calls.push('unexpected FFS key');
      if(path==='check-key')return res({registered:true});
-     if(jobsCase==='job-budget'&&path==='get-stats'&&u.searchParams.get('targets')===Array.from({length:25},(_,i)=>456+i).join(','))
-      return res([{player_id:456,fair_fight:1.4,last_updated:Date.now()-5000}]);
+     if(['job-budget','job-ready','job-replace'].includes(jobsCase)&&path==='get-stats'&&u.searchParams.get('targets')===Array.from({length:25},(_,i)=>456+i).join(','))
+      return res([456,457].map((player_id,i)=>({player_id,fair_fight:i?1.5:1.4,last_updated:Date.now()-5000})));
      if(path==='get-stats'&&u.searchParams.get('targets')==='456')return res([{player_id:456,fair_fight:ffCase==='rank-low'?1:ffCase==='rank-high'?5:1.4,last_updated:Date.now()-5000}]);
     }
     if(path==='me'){
@@ -213,20 +213,21 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
      if(jobsCase==='job-retry')localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(22).fill(Date.now()-56000)));
      if(['job-budget','job-denied'].includes(jobsCase)&&checks===2)
       localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(22).fill(Date.now()-33000)));
-     if(jobsCase==='job-budget'){
+     if(['job-budget','job-ready','job-replace'].includes(jobsCase)){
       const candidates=Array.from({length:25},(_,i)=>({id:456+i,observedAt:at-(i<12?60000:3600000),level:47,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000}));
-      return res({actorId:id,at,mode:outsideMode,pool:{page:0,total:82,recent:12,latest:at-60000,oldest:at-3600000},candidates});
+      return res({actorId:id,at,mode:outsideMode,pool:{page:0,total:jobsCase==='job-budget'?82:117,recent:12,latest:at-60000,oldest:at-3600000},candidates});
      }
      return res({actorId:id,at,mode:outsideMode,pool:(ffCase.startsWith('rank-')||ffCase==='auto'&&(!jobsCase||jobsCase.startsWith('job-')))?{page:0,total:1,recent:0,latest:at-3600000,oldest:at-3600000}:undefined,candidates:[{id:456,observedAt:at-3600000,level:47,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000}]});
     }
-    if(!new URL(url).pathname.endsWith('/attack-outside-targets')||!['read','refresh'].includes(req.action)||JSON.stringify(req.ids)!=='[456]'){
+    const selected=jobsCase==='job-replace'&&calls.includes('claim')?457:456;
+    if(!new URL(url).pathname.endsWith('/attack-outside-targets')||!['read','refresh'].includes(req.action)||JSON.stringify(req.ids)!==JSON.stringify([selected])){
      calls.push('unexpected post');return {status:403,responseText:'{}'};
     }
     calls.push(req.action+' candidates');
     if(outsideMode==='mug'&&req.action==='read')return res({actorId:id,at,profiles:[],policy:[]});
     const personal=ffCase==='auto';
-    return res({actorId:id,at,profiles:[{id:456,observedAt:at,level:50,...(personal?{protectionAt:at,protectionBasis:'torn-profile-age-civilian'}:{}),lastActionAt:at-(outsideMode==='chain'?30:1)*86400000,lastActionStatus:'Offline',modes}],
-     policy:[{id:456,relationship:'opponent',relationshipAt:at,excluded:false,...(personal?{difficulty:'personal-ff',basis:'torn-profile-protection'}:{difficulty:'standard'}),policyAt:at,reservation:{blocked:false,at},modes}]});
+    return res({actorId:id,at,profiles:[{id:selected,observedAt:at,level:50,...(personal?{protectionAt:at,protectionBasis:'torn-profile-age-civilian'}:{}),lastActionAt:at-(outsideMode==='chain'?30:1)*86400000,lastActionStatus:'Offline',modes}],
+     policy:[{id:selected,relationship:'opponent',relationshipAt:at,excluded:false,...(personal?{difficulty:'personal-ff',basis:'torn-profile-protection'}:{difficulty:'standard'}),policyAt:at,reservation:{blocked:false,at},modes}]});
    };
    window.PDA_httpPut=async (url,headers,body)=>{
     if((s==='initial-choice'||s.startsWith('device-'))&&new URL(url).pathname.endsWith('/session')){
@@ -376,7 +377,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
   }
   if(enabled||gym){
    await page.locator('.fs-aa-bar .fs-aa-next:enabled:visible').waitFor();
-   assert.match(await next.textContent(),/Find targets|Open attack|No saved match/);
+   assert.match(await next.textContent(),/Find targets|Searching|Open Next|No saved match/);
    assert.equal(await page.locator('.fs-aa-current-mode:visible').textContent(),['mug','prep-mug'].includes(scenario)?'Mug':'Chain');
   }else{
    // Allow two normal shell pulses after the verified fallback appears.
@@ -433,15 +434,14 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
        };
       });
      }
-     // Advance beyond the actual 60-second admission. No search may replay.
-     await page.evaluate(()=>{window.elapsed=window.admittedAt+61000-Date.now();});
      if(idle){
-      const retry=bar.locator('.fs-command-fallback:visible .fs-aa-next');
-      await retry.filter({hasText:'Refresh access'}).waitFor({timeout:5000});
-      await retry.evaluate(el=>el.click());
-      assert.equal(await page.evaluate(()=>calls.filter(c=>c==='GET me').length),2);
-      await retry.tap();
+      await page.waitForFunction(()=>document.querySelector('.fs-aa-bar .fs-aa-label')?.textContent==='Open Next');
+      await page.evaluate(()=>window.elapsed+=47000);
+      await page.waitForFunction(()=>calls.filter(c=>c==='refresh candidates').length===2);
      }
+     // Advance beyond the actual 60-second admission. No search may replay.
+     await page.evaluate(()=>{window.elapsed+=window.admittedAt+61000-Date.now();});
+     // The opted-in, focused outside bar also renews without a tap.
      if(denied){
       await page.waitForFunction(()=>calls.includes('denied me'),null,{timeout:5000});
       await page.waitForTimeout(1200);
@@ -464,6 +464,56 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     }
     const targets=bar.locator('.fs-aa-targets');
     const mode=scenario==='prep-chain'?'chain':'mug';
+    if(['job-ready','job-replace'].includes(factionCase)){
+     await targets.locator('.fs-aa-total').filter({hasText:/^117$/}).waitFor();
+     await page.waitForFunction(()=>document.querySelector('.fs-aa-bar .fs-aa-next')?.textContent.includes('FF 1.40'));
+     await page.evaluate(conflict=>{
+      const post=window.PDA_httpPost;
+      window.PDA_httpPost=async(url,headers,body)=>{
+       const r=JSON.parse(body);
+       if(r.action!=='claim')return post(url,headers,body);
+       calls.push(r.target===456?'claim':'unexpected claim');
+       return {status:conflict?409:200,responseText:JSON.stringify({actorId:123,target:r.target,expires:Date.now()+45000})};
+      };
+      const next=document.querySelector('.fs-aa-bar .fs-aa-next');
+      window.flashes=[];
+      new MutationObserver(()=>{
+       if(next.disabled||!next.textContent.includes('Open Next')||!next.textContent.includes('FF 1.40'))flashes.push(next.textContent);
+      }).observe(next,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
+     },factionCase==='job-replace');
+     if(factionCase==='job-replace'){
+      await next.tap();
+      await next.filter({hasText:'Target changed'}).waitFor();
+      await page.evaluate(()=>window.elapsed+=11000);
+      await next.filter({hasText:'FF 1.50'}).waitFor();
+      assert.match(await next.getAttribute('aria-label'),/#457/);
+      assert.deepEqual(destinations,[]);
+      assert.equal(await page.evaluate(()=>calls.filter(c=>c==='claim').length),1);
+     }else{
+      // Normal foreground pulse, multiple rolling windows. No menu tap.
+      for(let round=1;round<=3;round++){
+       await page.evaluate(()=>window.elapsed+=12000);
+       await page.waitForFunction(n=>calls.filter(c=>c==='location').length===n,round);
+       await page.evaluate(()=>window.elapsed+=3500);
+       await page.waitForFunction(n=>calls.filter(c=>c==='refresh candidates').length===n,round+1);
+       await next.filter({hasText:'FF 1.40'}).waitFor();
+      }
+      assert.deepEqual(await page.evaluate(()=>flashes),[]);
+      assert.deepEqual(destinations,[]);
+      const before=await page.evaluate(()=>calls.slice());
+      assert.equal(before.filter(c=>c==='GET get-stats').length,1);
+      assert.equal(before.filter(c=>c==='FFS owner').length,1);
+      assert.equal(before.includes('claim'),false);
+      await next.tap();
+      await Promise.race([opened,page.waitForTimeout(3000)]);
+      assert.deepEqual(destinations,['https://www.torn.com/loader.php?sid=attack&user2ID=456']);
+      const network=await page.evaluate(n=>calls.slice(n).filter(c=>c.endsWith(' candidates')||['FFS owner','location','claim','GET search','GET get-stats'].includes(c)),before.length);
+      assert.deepEqual(network,['claim']);
+     }
+     assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c.startsWith('unexpected'))),[]);
+     assert.deepEqual(errors,[]);
+     return;
+    }
     await targets.locator('.fs-aa-total').filter({hasText:/^1$/}).waitFor({timeout:4000});
     assert.match(await targets.getAttribute('aria-label'),new RegExp(mode+' targets','i'));
     await targets.tap();
@@ -499,7 +549,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     assert.equal(destinations.length,0);
     assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x==='claim'||x.startsWith('unexpected'))),[]);
     if(factionCase==='job-land'||factionCase==='job-low')await page.waitForFunction(()=>document.querySelector('.fs-command-energy')?.textContent.includes('0/150'));
-    assert.equal(await next.locator('.fs-aa-label').innerText(),'Open attack');
+    assert.equal(await next.locator('.fs-aa-label').innerText(),'Open Next');
     assert.match(await next.getAttribute('aria-label'),/Open attack page for #456/);
     if(factionCase==='job-land'){
      assert.deepEqual(destinations,[]);
@@ -527,13 +577,28 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x.startsWith('list '))),['list '+mode]);
     await targets.tap();
     if(factionCase==='job-late'){
-     await page.evaluate(()=>window.elapsed+=16000);
-     await page.waitForFunction(()=>document.querySelector('.fs-aa-bar .fs-aa-next')?.textContent.includes('Recheck'));
+     await page.evaluate(()=>{
+      const post=window.PDA_httpPost;
+      window.PDA_httpPost=async(url,headers,body)=>{
+       if(JSON.parse(body).action==='refresh')await new Promise(resolve=>{window.releaseProfile=resolve;});
+       return post(url,headers,body);
+      };
+      window.elapsed+=16000;
+     });
+     await page.waitForFunction(()=>!!window.releaseProfile);
+     assert.equal(await next.locator('.fs-aa-label').innerText(),'Open Next');
+     assert.match(await next.innerText(),/L50 · FF 1.40/);
+     assert.equal(await next.getAttribute('title'),null);
+     assert.equal(await next.isEnabled(),true);
      assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x.endsWith(' candidates'))),['refresh candidates']);
     }
     if(factionCase==='job-edge')await page.evaluate(()=>window.elapsed+=13000);
     if(['job-scripted','job-retry'].includes(factionCase))await next.evaluate(el=>el.click());
     else await next.tap();
+    if(factionCase==='job-late'){
+     assert.equal(await page.evaluate(()=>calls.includes('claim')),false);
+     await page.evaluate(()=>window.releaseProfile());
+    }
     const success=['job-late','job-slow','job-edge','job-low'].includes(factionCase);
     if(success)await Promise.race([opened,page.waitForTimeout(3500)]);
     await page.waitForTimeout(300);
@@ -639,7 +704,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     if(ffCase==='auto')await page.waitForFunction(()=>document.querySelector('.fs-aa-bar .fs-aa-next .fs-aa-meta')?.textContent.includes('FF 1.40'));
     else if(ffCase.startsWith('rank-')){
      await page.waitForFunction(()=>calls.includes('GET get-stats')&&document.querySelector('.fs-aa-bar .fs-aa-next')?.disabled===false);
-    }else assert.equal(await next.getAttribute('title'),'Find targets');
+    }else assert.match(await next.getAttribute('aria-label'),/Find targets/);
     // Reproduce the low-energy Gym screenshot with the ordinary stacking
     // allowance already in use. Preserve the sign-in reserve.
     if(scenario==='prep-mug'){
@@ -684,7 +749,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     const age=scenario==='prep-chain'?'30d':'1d';
     await page.waitForFunction(age=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent==='L50 · FF 1.40 · '+age,age,{timeout:9000});
     assert.equal(await next.isEnabled(),true);
-    assert.equal(await next.locator('.fs-aa-label').innerText(),'Open attack');
+    assert.equal(await next.locator('.fs-aa-label').innerText(),'Open Next');
     assert.equal(await page.evaluate(()=>calls.filter(x=>x==='GET search').length),['saved','auto'].includes(ffCase)?0:1);
     const owners=await page.evaluate(()=>calls.filter(x=>['location','FFS owner','GET search','GET get-stats'].includes(x)));
     assert.deepEqual(owners,[ffCase==='default'?'location':'FFS owner',...(['saved','auto'].includes(ffCase)?[]:['GET search']),'GET get-stats']);
@@ -789,7 +854,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
    await page.waitForFunction(()=>window.calls.filter(c=>c==='GET me').length>=3);
    if(scenario==='resume-on'){
     await page.locator('.fs-aa-bar .fs-aa-next:enabled:visible').waitFor();
-    assert.match(await next.textContent(),/Find targets|Open attack|No saved match/);
+    assert.match(await next.textContent(),/Find targets|Searching|Open Next|No saved match/);
    }else{
     await page.waitForTimeout(350);
     assert.equal(await page.locator('.fs-aa-bar .fs-aa-next:enabled:visible').count(),0);
@@ -1104,6 +1169,9 @@ async function checkPda(browser,installer){
  await checkCombat(browser,installer,'prep-chain','separate');
  for(const variant of ['job-late','job-edge','job-scripted','job-retry','job-low','job-conflict','job-budget','job-denied'])await checkCombat(browser,installer,'prep-chain','auto',variant);
  for(const mode of ['prep-chain','prep-mug'])await checkCombat(browser,installer,mode,'auto','job-land');
+ for(const mode of ['prep-chain','prep-mug'])await checkCombat(browser,installer,mode,'auto','job-ready');
+ await checkCombat(browser,installer,'prep-chain','auto','job-replace');
+ await checkCombat(browser,installer,'prep-mug','auto','job-late');
  await checkCombat(browser,installer,'prep-mug','auto','job-slow');
  await checkCombat(browser,installer,'prep-mug','auto','job-idle');
  await checkCombat(browser,installer,'prep-chain','auto','one');

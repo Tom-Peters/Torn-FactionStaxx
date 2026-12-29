@@ -47,8 +47,8 @@ fsAttackFallbackSettings.title='Open Attack Assistant settings';
 function fsAttackCommandFallbackAllowed(){
  return !barResuming&&statusBarAllowed()&&barEnabled()&&['personal','status_bar','war'].every(k=>verified?.permissions?.includes(k))&&(fsAttackGrantMatches(verified?.attackAssistantPilot,verified?.id)||verified?.attackAssistantPilotHint===1);
 }
-// Only a trusted interaction with the live outside controls can request
-// one fresh access check at expiry. Never retain a target or replay a tap.
+// The focused outside bar may renew its own expiring access. Carry only
+// the account and page scope across expiry, never a target or a tap.
 let fsAttackBarSeen=null,fsAttackBarUse=null,fsAttackBarChecking=false,fsAttackBarRetryAt=0;
 function fsAttackBarContext(){
  if(document.hidden||fsAttackOffline||connecting||recognizing||barHost.hidden||!barHost.isConnected||
@@ -100,13 +100,20 @@ function fsSyncStatusShortcuts(){
    if(label==='Refresh access'){
     const now=Date.now(),ctx=fsAttackBarContext(),use=fsAttackBarUse;
     const owner=fsAttackTransportOwner(),active=owner?.approvedPlayer();
-    if(ctx&&active===ctx.id)fsAttackBarSeen=ctx;
+    if(ctx&&active===ctx.id){
+     fsAttackBarSeen=ctx;
+     const at=owner.guardedState().authorizationAt;
+     if(fsAttackBarUse?.passive)fsAttackBarUse=null;
+     if(Number.isSafeInteger(at)&&document.hasFocus?.()===true&&
+        fsAttackCommandHost.querySelector('.fs-aa-bar:not([hidden]) .fs-aa-targets:not([hidden])')?.getClientRects().length&&
+        fsAttackReadFFState()?.consent)fsAttackBarUse={ctx,at,passive:true};
+    }
     if(use){
      if(!fsAttackBarMatches(ctx,use.ctx)||now<use.at||now-use.at>=70000||
         (active!=null&&owner.guardedState().authorizationAt!==use.at))fsAttackBarUse=null;
      else if(now-use.at>=60000){
       fsAttackBarUse=null;
-      if(active===null)void fsAttackRefreshCommand();
+      if(active===null&&(!use.passive||document.hasFocus?.()===true&&fsAttackReadFFState()?.consent))void fsAttackRefreshCommand();
      }
     }
     if(fsAttackBarChecking)label='Verifying';
