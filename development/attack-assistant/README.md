@@ -327,3 +327,13 @@ Tap **Attack Next** to find a target. A ready preview now says **Open attack**. 
 Find uses your verified FF without downloading optional fight or payout logs. **Targets → Rank for me** still uses those logs and can follow a quick preview. A saved target uses one cache-first Core refresh, which checks the shared cache before offering a provider request. The client still enforces refresh spacing and the server checks availability, permissions and reservations. Ordinary search results keep their batch read. There is no automatic navigation after Find or after a failed claim.
 
 Tests use offline pages and synthetic responses. Physical PDA verification remains open. Rollback to v0.8.67 at 1c206315.
+
+### v0.8.69 · Automatic preview and one-tap opening
+
+With Attack Assistant and FFScouter access enabled, the focused Chain or Mug bar offers one preview after the saved total arrives. It uses the member's own FF, skips the current fight target and respects the existing provider limits. An empty pool can use normal search. A missing count, unavailable data or no suitable saved match leaves manual lookup available. Opening the list pauses new automatic offers. Skipping or changing mode allows another preview.
+
+No independent timer runs. Automatic reads use the ordinary allowance and leave sign-in and manual capacity intact. A local budget wait permits one further foreground offer at the deadline. A manual lookup cancels that retry. Personal history still requires **Rank for me**.
+
+Tap **Open attack** once to open the selected Chain or Mug page, including at 0 energy. There is no extra confirmation for those two modes. When a saved preview expires, **Recheck** beside the player ID means a tap will recheck that same saved player before opening. Only the tap can request a reservation or navigate. Access, fresh location, personal FF, combat state and target availability still apply. The game controls starting and finishing the fight. War, retaliation and Chain Save requirements are unchanged.
+
+Offline mobile checks cover both modes, zero energy, direct navigation, expired observations, denied access, an unavailable reservation, scripted clicks and local budget recovery. Physical Torn PDA verification remains open. Rollback to v0.8.68 at 5db03d54.

@@ -34,7 +34,10 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
    const out=adaptExistingFS({...n,now:s.now,session:{authenticated:true,expires:n.session.expires}},helpers),actor=out.actor,war=out.war,fight=out.combat;
    const manualOnly=a.navigationOnly===true&&n.navigationOnly===true&&!n.combat&&!fight&&a.mode!=='retaliation';
    const confirmed=a.navigationOnly!==true&&fight?.actorId===s.actorId&&['idle','finished'].includes(fight.state)&&fresh(fight.at,s.now,l.fightMs)&&(fight.state!=='finished'||id(fight.targetId)&&fight.targetId!==s.actorId&&fight.targetId!==a.targetId);
-   if(out.state!=='available'||actor?.id!==s.actorId||actor.energyKnown!==true||actor.energy<25||!fresh(actor.energyAt,s.now,l.energyMs)||(!manualOnly&&!confirmed)||!war||!fresh(war.at,s.now,phaseWindow(war,a.mode,l,s.now))||(war.active?war.id:null)!==a.warId)return false;
+   // A Chain or Mug page link spends no energy. Other actions retain
+   // their existing energy and confirmation requirements.
+   const outside=war?.active===false&&['chain','mug'].includes(a.mode);
+   if(out.state!=='available'||actor?.id!==s.actorId||!outside&&(actor.energyKnown!==true||actor.energy<25||!fresh(actor.energyAt,s.now,l.energyMs))||(!manualOnly&&!confirmed)||!war||!fresh(war.at,s.now,phaseWindow(war,a.mode,l,s.now))||(war.active?war.id:null)!==a.warId)return false;
    if(war.active&&war.order!=='attack'||!war.active&&['war','chain-save'].includes(a.mode)||war.active&&!['war','retaliation','chain-save'].includes(a.mode))return false;
    if(a.mode==='chain-save'){
     const lead=s.leadership,c=out.chain;
@@ -91,7 +94,7 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
   proof=null;const s=current();if(!ready(s,a))return {allowed:false};
   let after=s;
   if(a.navigationOnly===true){
-   try{if(confirmNavigation(a.targetId)!==true)return {allowed:false,reason:'cancelled'};}catch{return {allowed:false};}
+   if(!['chain','mug'].includes(a.mode))try{if(confirmNavigation(a.targetId)!==true)return {allowed:false,reason:'cancelled'};}catch{return {allowed:false};}
    after=current();
    if(!sameScope(s,after)||a.signal?.aborted||after.now<s.now)return {allowed:false};
    if(renew){

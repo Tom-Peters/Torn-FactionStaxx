@@ -21,7 +21,7 @@ test('native explicit verification issues one-shot canonical navigation, never a
  assert.equal((await f.actions.verifyOpen({...f.action,targetId:'42'})).allowed,false);
 });
 test('native unavailable evidence, recent fight and hostile scope fail closed',async()=>{
- for(const mutate of [f=>delete f.native.combat,f=>f.native.combat.state='active',f=>f.native.energy.value=24,f=>f.native.energy.at=now-10001,f=>f.native.location.availability='hospital',f=>f.native.location.travelling=true,f=>f.native.ff.rows.clear(),f=>f.native.outsideFeeds.chain.rows[0].reservation.blocked=true,f=>f.native.outsideFeeds.chain.rows[0].statusAt=now-16000,f=>f.host(false),f=>f.admit(false)]){
+ for(const mutate of [f=>delete f.native.combat,f=>f.native.combat.state='active',f=>f.native.location.availability='hospital',f=>f.native.location.travelling=true,f=>f.native.ff.rows.clear(),f=>f.native.outsideFeeds.chain.rows[0].reservation.blocked=true,f=>f.native.outsideFeeds.chain.rows[0].statusAt=now-16000,f=>f.host(false),f=>f.admit(false)]){
   const f=fixture();mutate(f);assert.equal((await f.actions.verifyOpen(f.action)).allowed,false);assert.equal(f.actions.navigate(f.action),false);
  }
 });
@@ -60,23 +60,35 @@ test('fresh native sample obtained during verification is evaluated at the later
  assert.equal((await f.actions.verifyOpen(f.action)).allowed,true);assert.equal(f.actions.navigate(f.action),true);
 });
 
-test('ordinary page requires explicitly confirmed navigation and never mints idle evidence',async()=>{
+test('ordinary Chain page requires an explicit open action without a dialog and never mints idle evidence',async()=>{
  let confirmations=0;const f=fixture(()=>{confirmations++;return true;});
  delete f.native.combat;f.native.navigationOnly=true;
  assert.equal((await f.actions.verifyOpen(f.action)).allowed,false);assert.equal(confirmations,0);
  const a={...f.action,navigationOnly:true};
  const proof=await f.actions.verifyOpen(a);assert.equal(proof.allowed,true);assert.equal(proof.navigationOnly,true);
- assert.equal(confirmations,1);assert.deepEqual(f.navs,[]);
- assert.equal(f.actions.navigate(a),true);assert.equal(confirmations,1);
+ assert.equal(confirmations,0);assert.deepEqual(f.navs,[]);
+ assert.equal(f.actions.navigate(a),true);assert.equal(confirmations,0);
  assert.equal(f.actions.navigate(a),false);
 });
-test('ordinary confirmation cancellation, stale scope, target or active fight block navigation',async()=>{
- for(const change of [f=>f.change({pageToken:'other'}),f=>f.native.navigationOnly=false,f=>f.native.combat={actorId:actor,state:'active',verified:true,at:now,targetId:target},f=>f.native.energy.value=24,f=>f.native.outsideFeeds.chain.rows[0].reservation.blocked=true]){
-  const f=fixture(()=>{change(f);return true;});delete f.native.combat;f.native.navigationOnly=true;
-  const a={...f.action,navigationOnly:true};assert.equal((await f.actions.verifyOpen(a)).allowed,false);assert.equal(f.actions.navigate(a),false);
+test('zero energy allows a manual Chain page link without weakening the other modes',async()=>{
+ const f=fixture();
+ f.native.energy.value=0;
+ const proof=await f.actions.verifyOpen(f.action);
+ assert.equal(proof.allowed,true);assert.deepEqual(f.navs,[]);
+ assert.equal(f.actions.navigate(f.action),true);
+ const other=fixture();other.native.energy.value=0;
+ other.native.retaliation={...other.native.outsideFeeds.chain,source:'verified-faction-retaliation'};
+ other.native.retaliation.rows[0].retaliationUntil=now+30000;
+ const a={...other.action,mode:'retaliation'};
+ assert.equal((await other.actions.verifyOpen(a)).allowed,false);
+ other.native.energy.value=25;
+ assert.equal((await other.actions.verifyOpen(a)).allowed,true);
+});
+test('scope, target or active fight changes during reservation block direct opening',async()=>{
+ for(const change of [f=>f.change({pageToken:'other'}),f=>f.native.navigationOnly=false,f=>f.native.combat={actorId:actor,state:'active',verified:true,at:now,targetId:target},f=>f.native.outsideFeeds.chain.rows[0].reservation.blocked=true]){
+  const f=fixture();delete f.native.combat;f.native.navigationOnly=true;
+  const a={...f.action,navigationOnly:true};assert.equal((await f.actions.verifyOpen(a,async()=>{change(f);return true;})).allowed,false);assert.equal(f.actions.navigate(a),false);
  }
- const f=fixture();delete f.native.combat;f.native.navigationOnly=true;
- assert.equal((await f.actions.verifyOpen({...f.action,navigationOnly:true})).allowed,false);
  const g=fixture(()=>true);delete g.native.combat;g.native.navigationOnly=true;
  const a={...g.action,navigationOnly:true};assert.equal((await g.actions.verifyOpen(a)).allowed,true);
  assert.equal(g.actions.navigate(g.action),false);assert.deepEqual(g.navs,[]);

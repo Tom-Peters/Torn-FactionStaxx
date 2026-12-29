@@ -204,7 +204,7 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs){
  return {rows:ranked,history:!!fights,proceeds:!!logs};
 }
 function createSavedOpponents({readContext,request,rankPersonal}){
- // Hints never enter the evidence cache. Only a manual Find can resolve an
+ // Hints never enter the evidence cache. Only a scoped lookup can resolve an
  // opaque selected ID through the normal Core and private Fair Fight checks.
  let headerRead=null,headerDue=0,awaitingView=false;
  let owner=null,rows=null,pool=null,page=0,expires=0,due=0,pending=null,lastOffer=0,ranking=null,active=null,cooldown=0;
@@ -312,7 +312,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
  function contains(actor,mode,target){
   const s=context();return !!s&&s.actorId===actor&&s.mode===mode&&s.now<expires&&rows?.some(r=>r.id===target)===true;
  }
- // An explicit Find can select one suggestion, never open it or claim it.
+ // A lookup can select one suggestion, never open it or claim it.
  async function best(actor,mode,live,notify,skips=[]){
   if(!live()||!available(actor,mode)||active)return null;
   const token=owner;
@@ -331,7 +331,7 @@ function createSavedOpponents({readContext,request,rankPersonal}){
  }
  return Object.freeze({available,poll,contains,rank,best,total,warm});
 }
-// Explicit Find uses search or a saved ID. Only fresh evidence from
+// A preview uses search or a saved ID. Only fresh evidence from
 // CoreStaxx may enter the personal Fair Fight and claim pipeline.
 function createCoreOutsideFinder({readContext,offerSearch,client}={}){
  if([readContext,offerSearch,client?.read,client?.refresh].some(f=>typeof f!=='function'))throw TypeError('Outside finder dependencies required');
@@ -345,7 +345,7 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
   if(!same(owner,s)){owner=s;ids=[];tried=new Set();cursor=null;pages=0;busy=null;cacheChecked=false;}
   return s;
  }
- async function find(signal,notice=()=>{},savedId){
+ async function find(signal,notice=()=>{},savedId,automatic=false){
   const s=current();if(!s||busy||signal?.aborted)return false;
   const op={};busy=op;
   const wait=(at,ms)=>{notice('Wait',at+ms);return false;};
@@ -360,7 +360,7 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
     if(!path)return false;
     const previousSearch=lastSearch;
     lastSearch=s.now;
-    const res=await offerSearch(path,live);
+    const res=await offerSearch(path,live,automatic);
     const after=current();
     if(!live()||!after){notice('Check location');return false;}
     if(res?.status!==200||res.original!==true||!fresh(res.at,after.now,15000)||res.at<s.now||res.body?.error||!Array.isArray(res.body?.search)||res.body.search.length>25){
