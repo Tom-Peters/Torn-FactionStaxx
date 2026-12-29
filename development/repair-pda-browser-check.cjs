@@ -66,7 +66,12 @@ async function checkCombat(browser,installer,scenario){
  const errors=[],page=await offline(browser,errors);
  try{
   const sync=scenario.startsWith('sync-');
-  if(sync)await page.clock.install();
+  if(sync){
+   // Keep host scheduling and the mocked two-second sync deadline separate.
+   const start=new Date('2026-12-29T11:00:00Z');
+   await page.clock.install({time:start});
+   await page.clock.pauseAt(new Date(+start+60000));
+  }
   const device=scenario.startsWith('device-');
   const setup=async s=>{
    const now=Date.now(),id=123,token='a'.repeat(64),permissions=s.startsWith('sync-')?['personal','stats_sync','status_bar','war']:['personal','status_bar','war'],expires=now+(s.startsWith('renew')?120000:1200000);
@@ -200,38 +205,43 @@ async function checkCombat(browser,installer,scenario){
   await load(scenario);
   if(sync){
    const chain=page.locator('.fs-aa-current-mode:visible');
-   await page.waitForFunction(()=>calls.includes('GET attack-preferences'));
-   await page.clock.fastForward(1050);
-   await chain.waitFor({timeout:1600});
-   await page.clock.fastForward(1100);
-   await page.waitForFunction(()=>calls.includes('mock renewal'));
+   const seenCalls=()=>page.evaluate(()=>window.calls.slice());
+   // Deliver every frame up to the first shell tick, even on a busy runner.
+   for(let i=0;i<16;i++)await page.clock.runFor(100);
+   const before=await seenCalls();
+   assert.ok(before.includes('GET attack-preferences'),scenario+' '+JSON.stringify(before));
+   assert.ok(!before.includes('mock renewal'),scenario+' sync fired early');
+   assert.equal(await chain.count(),1,scenario+' before sync '+JSON.stringify(before));
+   await page.clock.runFor(700);
+   assert.ok((await seenCalls()).includes('mock renewal'),scenario);
    const choice=()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('factionstaxx-verified-session-v1'))?.attackChoices?.attackDeveloperOptIn);
    if(scenario==='sync-timeout'){
     await page.clock.fastForward(4000);
     assert.equal(await chain.count(),1,'verified Chain must survive a slow optional sync');
     await page.clock.fastForward(27000);
+    await page.clock.runFor(200);
    }
    if(scenario==='sync-offline'){
     await page.evaluate(()=>{window.dispatchEvent(new Event('offline'));window.finishSync();});
-    await page.clock.fastForward(1800);
+    await page.clock.runFor(1800);
     assert.equal(await page.locator('.fs-aa-next:enabled:visible').count(),0);
     assert.equal(await page.evaluate(()=>calls.filter(c=>c==='GET attack-preferences').length),1);
     await page.evaluate(()=>{for(let i=0;i<2;i++)window.dispatchEvent(new Event('online'));});
-    await page.waitForFunction(()=>calls.filter(c=>c==='GET attack-preferences').length===2);
-    await page.clock.fastForward(1500);
+    await page.clock.runFor(1500);
+    assert.equal((await seenCalls()).filter(c=>c==='GET attack-preferences').length,2);
     await chain.waitFor();
    }else if(scenario==='sync-revoked'){
-    await page.clock.fastForward(1400);
+    await page.clock.runFor(1400);
     assert.equal(await page.locator('.fs-aa-next:enabled:visible').count(),0);
     assert.equal(await choice(),undefined);
    }else if(['sync-denied','sync-lost'].includes(scenario)){
-    await page.waitForFunction(()=>!sessionStorage.getItem('factionstaxx-verified-session-v1'));
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('factionstaxx-verified-session-v1')),null);
     assert.equal(await choice(),undefined);
     assert.equal(await page.locator('.fs-aa-next:enabled:visible').count(),0);
    }else{
-    await page.clock.fastForward(1700);
+    await page.clock.runFor(1700);
     assert.equal(await choice(),true);
-    await chain.waitFor({timeout:2000});
+    assert.equal(await chain.count(),1,scenario+' after sync '+JSON.stringify(await seenCalls()));
     assert.equal(await chain.innerText(),'Chain');
    }
    const seen=await page.evaluate(()=>window.calls);
@@ -414,7 +424,7 @@ async function checkPda(browser,installer){
  for(const s of ['normal','full','limited','bridge','page-limited','native-return'])await checkIdentity(browser,installer,s);
  for(const s of ['web','storage','fallback','denied','service','throttled','capacity','capacity-valid'])await checkColdResources(browser,installer,s);
  console.log('PASS simulated PDA verified resources with stalled page transport, pending storage and native fallback');
- for(const s of ['device-on','device-off','device-withdraw','device-denied','device-malformed','device-other','sync-timeout','sync-busy','sync-lost','sync-revoked','sync-denied','sync-ok','sync-offline','chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable'])await checkCombat(browser,installer,s);
+ for(const s of ['device-on','device-off','device-withdraw','device-denied','device-malformed','device-other','sync-timeout','sync-busy','sync-lost','sync-revoked','sync-denied','sync-ok','sync-offline','chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable']){console.log('Checking PDA',s);await checkCombat(browser,installer,s);}
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');
 }
 module.exports={checkPda};
