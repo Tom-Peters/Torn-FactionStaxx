@@ -293,3 +293,11 @@ When Find needs both current availability and proof of a separate FFScouter key,
 When selecting a saved enemy, Find waits up to 1.5 seconds in total for optional personal history. Late results cannot change that selection or trigger another log request. **Rank for me** retains its full history lookup. Personal FF, current target checks and the separate tap to open the attack page remain required.
 
 The offline Faction-page tests cover the last available request, an exhausted budget and a stalled history lookup. Physical PDA acceptance remains open. Rollback to v0.8.63 at 38be2897.
+
+### v0.8.65 · Saved enemies and confirmed navigation
+
+Choose **Chain** or **Mug** beside **Save Chain**, then **Saved enemies**. The list remains available during a preview. The pool total counts eligible observations in the last 24 hours, filtered for the signed-in member and mode. **Last 15 min** includes rechecks. **Newest check** is the age of the most recent eligible observation. These numbers do not measure how many new opponents were added. **Rank for me** uses the viewer's own FF estimates. Choosing a row requests a new check and never opens the attack page by itself.
+
+The separate opening confirmation names the selected player ID. A long confirmation can pause the sidebar pulse. Read visible energy again and recheck expired location and opponent evidence for that same ID only. A claim requires fresh checks and must still belong to this member. If a profile expires while a valid reservation is in flight, at most one same-target verification can recover it. No duplicate claim, substitution, automatic attack or extension of the original timestamps. The one-use navigation proof starts after reservation and native verification. A failed open reports a short reason.
+
+Offline Jobs fixtures intercept the exact destination and make no game requests. They cover delays before and during reservation, the visible list in both modes, cancellation, low energy and conflict. Physical PDA acceptance remains open. Rollback to v0.8.64 at 5223bed2.

@@ -3,8 +3,8 @@
 // is intercepted. Find taps use synthetic responses only. Never tap an attack, save or game control.
 const assert=require('node:assert/strict');
 const url='https://www.torn.com/index.php';
-async function offline(browser,errors,web,gym=false,faction=false){
- const address=faction?url.replace('index.php','factions.php?step=your'):gym?url.replace('index.php','gym.php'):url;
+async function offline(browser,errors,web,gym=false,faction=false,jobs=false){
+ const address=jobs?url.replace('index.php','job.php'):faction?url.replace('index.php','factions.php?step=your'):gym?url.replace('index.php','gym.php'):url;
  const content=faction?'<div id="sidebarroot"><div class="bar_x energy_x"><span class="bar-value">105/150</span></div></div><div id="factions">Faction</div>':gym?'<div id="sidebarroot"><div class="bar_x energy_x"><span class="bar-value">260/150</span></div><div class="bar_x happy_x"><span class="bar-value">3516/3475</span></div></div><div id="gymroot"><div class="gym-info"><strong>Frontline Fitness</strong><div>You have <span>260</span>/150 energy</div></div><div>Strength 10,086,586</div><div>Speed 3,034,535</div></div>':'Offline';
  const context=await browser.newContext({viewport:{width:390,height:850},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  const page=await context.newPage();
@@ -80,8 +80,22 @@ async function checkIdentity(browser,installer,scenario){
 }
 async function checkCombat(browser,installer,scenario,ffCase='default',factionCase=''){
  const gym=['prep-chain','prep-mug'].includes(scenario);
- const errors=[],page=await offline(browser,errors,null,gym,!!factionCase);
+ const jobs=factionCase.startsWith('job-');
+ const errors=[],page=await offline(browser,errors,null,gym,!!factionCase,jobs);
  try{
+  const destinations=[];let arrived;const opened=new Promise(resolve=>{arrived=resolve;});
+  if(jobs){
+   // No real requests, controls or game pages. Capture only the synthetic
+   // navigation URL, returning an empty response so the fixture survives.
+   await page.route('https://www.torn.com/page.php?sid=attack&user2ID=456',route=>{
+    destinations.push(route.request().url());arrived();
+    return route.fulfill({status:204});
+   });
+   await page.evaluate(()=>{
+    const now=Date.now.bind(Date);window.elapsed=0;
+    Date.now=()=>now()+window.elapsed;
+   });
+  }
   const sync=scenario.startsWith('sync-');
   if(sync){
    // Keep host scheduling and the mocked two-second sync deadline separate.
@@ -368,6 +382,53 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
    for(const width of [320,360,390,768]){
     await page.setViewportSize({width,height:850});
     assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   }
+   if(jobs){
+    await page.setViewportSize({width:360,height:830});
+    await page.evaluate(({test,mode})=>{
+     const post=window.PDA_httpPost;
+     window.confirm=message=>{
+      if(!message.includes('#456'))calls.push('unexpected target');
+      calls.push('confirm');
+      if(test==='job-late')window.elapsed+=16000;
+      if(test==='job-edge')window.elapsed+=13000;
+      if(test==='job-low')document.querySelector('#sidebarroot .energy_x .bar-value').textContent='10/150';
+      return test!=='job-cancel';
+     };
+     window.PDA_httpPost=async(url,headers,body)=>{
+      const request=JSON.parse(body);
+      if(request.action!=='claim')return post(url,headers,body);
+      if(!url.endsWith('/attack-outside-targets')||request.target!==456||request.mode!==mode)calls.push('unexpected claim');
+      calls.push('claim');
+      const expires=Date.now()+45000;
+      if(test==='job-slow')window.elapsed+=6000;
+      if(test==='job-edge')window.elapsed+=3000;
+      return {status:test==='job-conflict'?409:200,responseText:JSON.stringify({actorId:123,target:456,expires})};
+     };
+    },{test:factionCase,mode:scenario==='prep-chain'?'chain':'mug'});
+    await next.tap();
+    await page.waitForFunction(()=>document.querySelector('.fs-aa-bar .fs-aa-next .fs-aa-meta')?.textContent.includes('FF 1.40'));
+    await bar.locator('.fs-aa-drop').tap();
+    await bar.locator('.fs-aa-enemies').tap();
+    const pool=bar.locator('.fs-aa-pool');
+    await pool.waitFor();
+    assert.match(await pool.innerText(),scenario==='prep-chain'?/Chain pool/:/Mug pool/);
+    assert.match(await bar.locator('.fs-aa-enemy').innerText(),/#456/);
+    assert.equal(destinations.length,0);
+    await bar.locator('.fs-aa-drop').tap();
+    await next.tap();
+    const success=['job-late','job-slow','job-edge'].includes(factionCase);
+    if(success)await Promise.race([opened,page.waitForTimeout(3500)]);
+    await page.waitForTimeout(300);
+    const trace=await page.evaluate(()=>calls);
+    assert.deepEqual(trace.filter(x=>x.startsWith('unexpected')),[]);
+    assert.equal(trace.filter(x=>x==='confirm').length,1);
+    assert.equal(trace.filter(x=>x==='claim').length,success||factionCase==='job-conflict'?1:0);
+    if(['job-late','job-edge'].includes(factionCase))assert.equal(trace.filter(x=>x==='read candidates').length,2);
+    if(factionCase==='job-conflict')assert.match(await next.innerText(),/Target changed/);
+    assert.deepEqual(destinations,success?['https://www.torn.com/page.php?sid=attack&user2ID=456']:[]);
+    assert.deepEqual(errors,[]);
+    return;
    }
    if(factionCase){
     await page.setViewportSize({width:360,height:830});
@@ -909,6 +970,8 @@ async function checkPda(browser,installer){
  for(const s of ['prep-old','prep-live','prep-chain','prep-mug','prep-conflict','prep-stack','recheck-ok','recheck-old','recheck-match','recheck-denied','device-on','device-off','device-withdraw','device-denied','device-malformed','device-other','sync-timeout','sync-busy','sync-lost','sync-revoked','sync-denied','sync-ok','sync-offline','chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable']){console.log('Checking PDA',s);await checkCombat(browser,installer,s);}
  for(const variant of ['separate','wrong','off','withdraw'])await checkCombat(browser,installer,'prep-mug',variant);
  await checkCombat(browser,installer,'prep-chain','separate');
+ for(const variant of ['job-late','job-edge','job-cancel','job-low','job-conflict'])await checkCombat(browser,installer,'prep-chain','auto',variant);
+ await checkCombat(browser,installer,'prep-mug','auto','job-slow');
  await checkCombat(browser,installer,'prep-chain','auto','one');
  await checkCombat(browser,installer,'prep-mug','auto','full');
  await checkCombat(browser,installer,'prep-chain','auto','full');

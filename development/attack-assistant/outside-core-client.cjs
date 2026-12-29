@@ -89,14 +89,27 @@ function createCoreOutsideClient({readContext,request,readPersonalFF=()=>null}={
  }
  // Called only after the existing controller's explicit user gesture and
  // personal FF/energy/chain/war verification. A lease is not an attack permit.
- async function claim(target,mode){
+ async function claim(target,mode,onFailure,renew){
   const s=current();
   if(!eligible(s,target,mode)||pending)return false;
+  const original=value,observed=original.profiles.rows[mode]?.find(r=>r.id===target)?.statusAt;
   lease=null;
-  return invoke({version:1,action:'claim',target,mode},(raw,after)=>{
-   if(raw?.actorId!==after.actorId||raw.target!==target||!Number.isSafeInteger(raw.expires)||raw.expires<=after.now||raw.expires>after.now+45000||!eligible(after,target,mode))return false;
-   lease={target,mode,expires:raw.expires};return true;
-  });
+  let expires=0;
+  const accepted=await invoke({version:1,action:'claim',target,mode},(raw,after)=>{
+   if(raw?.actorId!==after.actorId||raw.target!==target||!Number.isSafeInteger(raw.expires)||raw.expires<=after.now||raw.expires>after.now+45000)return false;
+   expires=raw.expires;return true;
+  },onFailure);
+  const after=current();
+  if(!accepted||!same(s,after)||original!==value||pending)return false;
+  // An accepted reservation is not evidence of current eligibility. If
+  // the original profile expired in transit, recheck that ID once before
+  // storing the lease. Never repeat a claim or retry a denial.
+  if(modeList.includes(mode)&&Number.isSafeInteger(observed)&&after.now-observed>=15000&&typeof renew==='function'){
+   if(await renew())return false;
+  }
+  const latest=current();
+  if(!same(s,latest)||pending||expires<=latest.now||!eligible(latest,target,mode))return false;
+  lease={target,mode,expires};return true;
  }
  function hasClaim(target,mode){
   const s=current();return !!s&&lease?.target===target&&lease.mode===mode&&lease.expires>s.now&&eligible(s,target,mode);
@@ -106,7 +119,7 @@ function createCoreOutsideClient({readContext,request,readPersonalFF=()=>null}={
 // Bind to the controller's existing user-click verification/navigation seam.
 // Do not bypass native final checks, and never fall back to an unclaimed
 // outside target. Other modes preserve their original verification path.
-function createCoreOutsideOpenBoundary({client,readContext,verifyOpen,navigate}={}){
+function createCoreOutsideOpenBoundary({client,readContext,verifyOpen,navigate,reserveBeforeProof=false}={}){
  if(!client||[client.claim,client.hasClaim,readContext,verifyOpen,navigate].some(f=>typeof f!=='function'))throw TypeError('Outside open boundary dependencies required');
  const outside=a=>['chain','mug','chain-save'].includes(a?.mode);
  const matches=a=>{try{
@@ -116,9 +129,18 @@ function createCoreOutsideOpenBoundary({client,readContext,verifyOpen,navigate}=
   async verifyOpen(a){
    if(!outside(a))return verifyOpen(a);
    if(!matches(a))return {allowed:false};
-   const proof=await verifyOpen(a);
-   if(!matches(a)||proof?.allowed!==true||!!a.navigationOnly!==!!proof.navigationOnly||['actorId','targetId','source','mode','warId','pageToken'].some(k=>a[k]!==proof[k]))return {allowed:false};
-   if(!await client.claim(a.targetId,a.mode)||!matches(a)||!client.hasClaim(a.targetId,a.mode))return {allowed:false};
+   const early=reserveBeforeProof&&modeList.includes(a.mode);
+   let attempted=false,reserved=false,reason='';
+   const reserve=async renew=>{
+    if(attempted||!matches(a))return false;
+    attempted=true;
+    const fail=status=>{reason=status===409?'conflict':status===429?'busy':[401,403].includes(status)?'denied':'offline';};
+    reserved=await client.claim(a.targetId,a.mode,fail,renew);
+    return reserved;
+   };
+   const proof=await verifyOpen(a,early?reserve:undefined);
+   if(!matches(a)||proof?.allowed!==true||!!a.navigationOnly!==!!proof.navigationOnly||['actorId','targetId','source','mode','warId','pageToken'].some(k=>a[k]!==proof[k]))return {allowed:false,reason:reason||proof?.reason||'expired'};
+   if(!(early?reserved:await reserve())||!matches(a)||!client.hasClaim(a.targetId,a.mode))return {allowed:false,reason:reason||'claim'};
    return proof;
   },
   navigate(a){

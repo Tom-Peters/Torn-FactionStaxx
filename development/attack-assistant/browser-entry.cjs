@@ -41,7 +41,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    const save=pref.chainSave?.enabled===true&&war?.active===true&&war.order==='attack'&&chain?.active===true&&chain.endsAt>a.now&&r.leadership?.verified===true&&r.leadership.warId===war.id&&Number.isSafeInteger(r.leadership.at)&&r.leadership.at>0&&r.leadership.at<=a.now&&a.now-r.leadership.at<=native.limits.orderMs&&(r.leadership.mode==='always'||r.leadership.mode==='below'&&chain.endsAt-a.now<=r.leadership.maxSeconds*1000);
    const mode=useCoreOutside===true?(war?.active===true?(save&&r.leadership.mode==='always'?'chain-save':null):war?.active===false?pref.preferredMode:null):save?'chain':pref.preferredMode;
    if(!['chain','mug','chain-save'].includes(mode)||pref.enabled!==true||pref.showTopBar!==true||requestedMode&&requestedMode!==mode)return null;
-   return {...a,revision:r.preferenceRecord.revision,enabled:true,preferences:pref,mode,warId:war?.active===true?war.id:null,location:native.location.name,travelling:false};
+   return {...a,revision:r.preferenceRecord.revision,enabled:true,preferences:pref,mode,warId:war?.active===true?war.id:null,locationAt:native.location.at,location:native.location.name,travelling:false};
   }catch{return null;}
  }
  const evidence=createNativeEvidenceInput({runtime,isAdmitted,readInput});
@@ -103,11 +103,55 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    return {status:ready?'completed':'unknown'};
   }catch{return {status:'unknown'};}
  }
- if(nativeActions)nativeActionOwner=createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNative:s=>{const raw=read(s);return raw?projectRuntimeInput(raw,helpers):null;},helpers,openAttackPage:nativeActions.openAttackPage,openCombatSettings:nativeActions.openCombatSettings,recheckPhase:nativeActions.recheckPhase,confirmNavigation:nativeActions.confirmNavigation});
+ if(nativeActions)nativeActionOwner=createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNative:s=>{
+  // The native confirmation can pause the header pulse. Observe the
+  // visible sidebar again without advancing any cached energy timestamp.
+  if(typeof nativeActions.readEnergy==='function'){
+   const ticket=evidence.capture(),value=ticket&&nativeActions.readEnergy();
+   if(value){
+    evidence.record('energy',ticket,{at:Date.now(),source:'native-energy',value});
+    if(!Number.isSafeInteger(value.current)||value.current<25)return null;
+   }
+  }
+  const raw=read(s);return raw?projectRuntimeInput(raw,helpers):null;
+ },helpers,openAttackPage:nativeActions.openAttackPage,openCombatSettings:nativeActions.openCombatSettings,recheckPhase:nativeActions.recheckPhase,confirmNavigation:nativeActions.confirmNavigation});
  const shellServices=nativeActionOwner?{...services,...nativeActionOwner,trustedActions:true}:services;
  let providerServices=typeof offerNativeFF==='function'?{...shellServices,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:shellServices;
  if(core&&finder&&typeof shellServices?.verifyOpen==='function'&&typeof shellServices?.navigate==='function'){
-  const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:shellServices.verifyOpen,navigate:shellServices.navigate});
+  // A native confirmation dialog can outlast the original 15-second
+  // observation. Recheck only the exact ID explicitly chosen on this page.
+  function verifySelection(a,reserve){
+   if(!reserve||!a.navigationOnly)return shellServices.verifyOpen(a,reserve);
+   const before=locationContext(),owner=ffProvider();
+   const valid=()=>{
+    const s=locationContext();
+    return !a.signal?.aborted&&!!before&&!!s&&s.enabled&&s.mode===a.mode&&s.actorId===a.actorId&&
+     s.now>=before.now&&s.now-before.now<60000&&matches(owner,ffProvider())&&
+     ['epoch','auth','pageToken','revision','phase','schedule'].every(k=>s[k]===before[k]);
+   };
+   if(!valid())return {allowed:false,reason:'expired'};
+   let checkedTarget=false;
+   const renew=async()=>{
+    if(!valid())return 'expired';
+    let reason='expired';
+    const notice=label=>{reason=label==='API budget'?'budget':label==='Core 429'?'busy':label==='Core 409'?'conflict':'expired';};
+    const s=outsideContext(a.mode);
+    if(!s||s.now-s.locationAt>=12000){
+     if(!ownLocation)return 'expired';
+     await ownLocation.tick(a.mode,notice);
+     if(!valid()||!outsideContext(a.mode))return reason;
+    }
+    const row=core.snapshot()?.profiles.rows[a.mode]?.find(r=>r.id===a.targetId);
+    if(!row||locationContext()?.now-row.statusAt>=15000){
+     if(checkedTarget||!valid())return 'expired';
+     checkedTarget=true;
+     if(!await finder.find(a.signal,notice,a.targetId))return reason;
+    }
+    return valid()?null:'expired';
+   };
+   return shellServices.verifyOpen(a,()=>valid()&&reserve(renew),renew);
+  }
+  const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:verifySelection,navigate:shellServices.navigate,reserveBeforeProof:!!nativeActionOwner});
   async function rankPersonal(rows,start,live,notice,quick=false){
    if(!live()||typeof prepareRanking!=='function'||!prepareRanking(start.actorId)){
     notice('Check your FFScouter settings');return null;
