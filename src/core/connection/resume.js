@@ -1,6 +1,44 @@
 // One short-lived PDA account check. This cannot restore access, permissions,
 // a display name or a session. Only a new server exchange can supply those.
 const fsPdaCheckSlot='factionstaxx-pda-check-v1';
+// A device preference authorises a fresh server check, never a cached login.
+const fsPdaDeviceSlot='factionstaxx-pda-server-check-v1';
+function fsPdaDeviceRaw(id){
+ try{
+  const raw=localStorage.getItem(fsPdaDeviceSlot),value=JSON.parse(raw);
+  if(value&&validId(value.id)&&(id===undefined||value.id===id)&&/^[a-f0-9]{64}$/.test(value.tag)&&consentFor(value.id))return raw;
+ }catch{}
+ return null;
+}
+function fsForgetPdaDevice(id){
+ try{if(JSON.parse(localStorage.getItem(fsPdaDeviceSlot))?.id===id)localStorage.removeItem(fsPdaDeviceSlot);}catch{}
+}
+function fsPdaDeviceOwner(){
+ const id=identity?.id;
+ return hasPdaKey&&identity?.member&&session?.id===id&&verified?.id===id&&session.expires>Date.now()&&consentFor(id)&&identityKeyProof?id:null;
+}
+function fsPaintPdaDevice(){
+ const id=fsPdaDeviceOwner();
+ fsPdaFastSetting.parentElement.hidden=!id;
+ fsPdaFastSetting.checked=!!id&&!!fsPdaDeviceRaw(id);
+ fsPdaFastSetting.disabled=!id||connecting||recognizing;
+}
+async function fsSetPdaDevice(enabled){
+ const id=fsPdaDeviceOwner(),epoch=connectionEpoch;
+ if(!id||connecting||recognizing){fsPaintPdaDevice();return;}
+ fsPdaFastSetting.disabled=true;
+ try{
+  if(enabled){
+   const tag=await fsPdaCheckTag(id,null);
+   if(!tag||epoch!==connectionEpoch||id!==fsPdaDeviceOwner())return;
+   localStorage.setItem(fsPdaDeviceSlot,JSON.stringify({id,tag}));
+  }else fsForgetPdaDevice(id);
+ }catch{}
+ finally{
+  fsPaintPdaDevice();
+  if(id===fsPdaDeviceOwner())fsPdaFastNotice.textContent=enabled===fsPdaFastSetting.checked?'Saved on this device.':'Unable to save this device setting.';
+ }
+}
 function fsForgetPdaCheck(id){
  try{
   if(JSON.parse(localStorage.getItem(fsPdaCheckSlot))?.id===id)localStorage.removeItem(fsPdaCheckSlot);
@@ -19,7 +57,7 @@ function fsPdaCheckFresh(id,at){
 async function fsPdaCheckTag(id,at){
  const encode=value=>new TextEncoder().encode(value);
  const key=await window.crypto.subtle.importKey('raw',encode(PDA_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
- const bytes=await window.crypto.subtle.sign('HMAC',key,encode(JSON.stringify([fsPdaCheckSlot,SESSION_POLICY,faction,id,at])));
+ const bytes=await window.crypto.subtle.sign('HMAC',key,encode(JSON.stringify([at===null?fsPdaDeviceSlot:fsPdaCheckSlot,SESSION_POLICY,faction,id,at])));
  return Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
 }
 async function fsRememberPdaCheck(id,at){
@@ -37,18 +75,22 @@ async function fsRememberPdaCheck(id,at){
 async function fsTryPdaCheck(){
  try{
   if(!hasPdaKey||!validApiKey(PDA_KEY)||!window.crypto?.subtle||document.hidden)return false;
-  const raw=localStorage.getItem(fsPdaCheckSlot);
+  const device=fsPdaDeviceRaw(),raw=device||localStorage.getItem(fsPdaCheckSlot);
   if(!raw)return false;
-  const {id,at,tag}=JSON.parse(raw),epoch=connectionEpoch;
-  if(!fsPdaCheckFresh(id,at)){fsForgetPdaCheck(id);return false;}
-  if(!/^[a-f0-9]{64}$/.test(tag)||tag!==await fsPdaCheckTag(id,at))return false;
+  const record=JSON.parse(raw),{id,tag}=record,at=device?null:record.at,epoch=connectionEpoch;
+  if(!device&&!fsPdaCheckFresh(id,at)){fsForgetPdaCheck(id);return false;}
+  if(!/^[a-f0-9]{64}$/.test(tag)||tag!==await fsPdaCheckTag(id,at)){
+   if(device&&fsPdaDeviceRaw(id)===device)fsForgetPdaDevice(id);
+   return false;
+  }
   const proof=await keyProof();
   if(!proof||document.hidden||epoch!==connectionEpoch||identity||session||verified||connecting||recognizing||
-     localStorage.getItem(fsPdaCheckSlot)!==raw||!fsPdaCheckFresh(id,at)||gymWithdrawalPending(id)||
+     (device?fsPdaDeviceRaw(id)!==device:localStorage.getItem(fsPdaCheckSlot)!==raw||!fsPdaCheckFresh(id,at))||
+     gymWithdrawalPending(id)||
      identityRetryAt>Date.now()||fsTornCooldownUntil()||staxxTornUntil()||fsSessionWaitUntil())return false;
-  fsExpirePdaCheck(raw,at);
+  if(!device)fsExpirePdaCheck(raw,at);
   identityKeyProof=proof;
-  const ok=await connect(false,{recognition:{id,at}});
+  const ok=await connect(false,{recognition:{id,at,device}});
   if(!ok&&!verified&&!identity){
    fsForgetPdaCheck(id);
    identityRetryAt=Math.max(identityRetryAt,fsSessionWaitUntil(),fsTornCooldownUntil(),Date.now()+60000);
@@ -85,6 +127,10 @@ async function resumeOrRecognize(){
  // remains the fallback when there is no resume record.
  fsClearNavSnapshot();
  if(resume&&identityKeyProof!==resume.proof){writeSession(sessionCache,null);writeSession(resumeCache,null)}
- if(!old&&!resume&&!saved&&typeof fsTryPdaCheck==='function'&&await fsTryPdaCheck())return;
+ // A restored PDA tab may contain an expired bearer. Never use it for
+ // this exchange, or replace a usable same-tab session with a new login.
+ const cold=!old&&!resume&&!saved;
+ const expired=old&&old.expires<=now&&resume?.id===old.id&&saved?.id===old.id&&identityKeyProof&&identityKeyProof===resume.proof;
+ if((cold||expired)&&typeof fsTryPdaCheck==='function'&&await fsTryPdaCheck())return;
  await recognize();
 }

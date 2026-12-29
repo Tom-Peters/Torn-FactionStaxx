@@ -7,7 +7,7 @@ test('fireworks paint only the opted-in workspace, sticky header, seasonal hero 
  for(const selector of ['#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel','#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .sx-header','#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-hero','#factionstaxx-status-host[data-ct-snow] .sx-bar'])assert.ok(css.includes(selector));
  const style={textContent:''};
  vm.runInNewContext(css,{style});
- assert.equal((style.textContent.match(/radial-gradient/g)||[]).length,24);
+ assert.equal((style.textContent.match(/radial-gradient/g)||[]).length,56);
  assert.match(style.textContent,/@property --fs-radius-a/);
  assert.match(style.textContent,/--fs-drop-b:10px/);
  assert.match(style.textContent,/@keyframes fs-ct-fireworks/);

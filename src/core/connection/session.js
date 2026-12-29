@@ -78,7 +78,8 @@ async function fsSyncVerifiedSession(id,owner,epoch){
 async function connect(force=false,prepared=null){
  const check=prepared?.recognition;
  if(check){
-  if(identity||session||verified||connecting||!fsPdaCheckFresh(check.id,check.at))return;
+  if(identity||session||verified||connecting||(check.device?fsPdaDeviceRaw(check.id)!==check.device:!fsPdaCheckFresh(check.id,check.at)))return;
+  if(check.device&&(!hasPdaKey||document.hidden||fsTornCooldownUntil()||staxxTornUntil()||fsSessionWaitUntil()))return;
   prepared=null; // Require the normal guarded PUT. No cached response or bearer.
  }else if(!identity?.member||!consentFor(identity.id)||connecting)return;
  fsModulePilotTransportTransition();
@@ -109,10 +110,11 @@ async function connect(force=false,prepared=null){
   if(!d){if(!prepared){fsTornGuard();lastSessionAttempt=Date.now();}syncedGym=gymConsentFor(memberId);d=prepared?.result??await v3('session','PUT',PDA_KEY,fsSessionPayload(memberId));if(!live())return;
    if(d.id!==memberId||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires)||d.expires<=Date.now()||!Array.isArray(d.permissions))throw Error('Invalid faction session');
    if(check){
-    if(!fsPdaCheckFresh(memberId,check.at))throw Error('Account check expired');
+    if(check.device?fsPdaDeviceRaw(memberId)!==check.device:!fsPdaCheckFresh(memberId,check.at))throw Error('Account check expired');
     identity={id:memberId,member:true,name:typeof d.name==='string'?d.name.slice(0,80):'Player '+memberId,position:''};
-    identityCheckedAt=check.at;identityRetryAt=0;
-    writeSession(identityCache,{...identity,at:check.at});
+    // A remembered preference always requires a new server identity and roster check.
+    identityCheckedAt=check.device?Date.now():check.at;identityRetryAt=0;
+    writeSession(identityCache,{...identity,at:identityCheckedAt});
    }
    fsModulePilotTransportTransition();const renewed={id:d.id,token:d.token,expires:d.expires};
    if(session===old&&typeof fsAttackRenewChoices==='function')fsAttackRenewChoices(old,renewed,d);
@@ -179,6 +181,7 @@ async function connect(force=false,prepared=null){
  }
  if((temporaryWorkerError(e)||e.cooldownActive)&&verified?.id===memberId&&session?.expires>Date.now()){setReliabilityWarning('Faction server temporarily unavailable');identityNote.textContent='Existing verified session remains active; reconnecting automatically.';}
  else{if(typeof fsForgetPdaCheck==='function')fsForgetPdaCheck(memberId);
+  if(!e.cooldownActive&&!temporaryWorkerError(e)&&typeof fsForgetPdaDevice==='function')fsForgetPdaDevice(memberId);
   invalidateConnection();
   const wait=fsSessionWaitUntil();
   if(wait)identityRetryAt=Math.max(identityRetryAt,wait);
@@ -195,6 +198,7 @@ async function connect(force=false,prepared=null){
 async function disconnect(){
  fsModulePilotTransportTransition();
  const id=identity?.id;
+ if(id&&typeof fsForgetPdaDevice==='function')fsForgetPdaDevice(id);
  if(id&&typeof fsForgetPdaCheck==='function')fsForgetPdaCheck(id);
  if(id&&typeof fsAttackForgetDevice==='function')fsAttackForgetDevice(id);if(id)try{localStorage.removeItem('factionstaxx-consent-'+id)}catch{}
  const auth=session?.token;

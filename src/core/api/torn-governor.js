@@ -41,8 +41,8 @@ async function fsTornBrowserLock(locks,name,run,timeout=25000){
 }
 function fsTornBrowserLocks(){try{return navigator.locks}catch{return null}}
 let fsPdaBudgetRecoveryUntil=0;
-async function staxxReserveTorn(priority=false){
- const reserve=()=>{fsTornGuard();return staxxReserveTornNow(priority)};
+async function staxxReserveTorn(priority=false,url='',fallback=false){
+ const reserve=()=>{fsTornGuard();return staxxReserveTornNow(priority,url,fallback)};
  // Recovery is restricted to the synchronous budget reservation on PDA.
  // Keep the same shared storage counters and provider cooldown checks.
  // Never bypass a live roster lock or the actual API allowance.
@@ -54,7 +54,7 @@ async function staxxReserveTorn(priority=false){
   return reserve();
  }
 }
-function staxxReserveTornNow(priority=false){
+function staxxReserveTornNow(priority=false,url='',fallback=false){
  const now=Date.now(),until=staxxTornUntil();
  const blocked=(delay,cooldownActive=false)=>Object.assign(Error(cooldownActive?'Torn API cooldown':'Staxx API budget temporarily reserved'),{retryable:true,retryDelayMs:Math.max(1,delay),cooldownActive});
  if(until)throw blocked(until-now,true);
@@ -69,7 +69,70 @@ function staxxReserveTornNow(priority=false){
  const mode=warMode(verified?.war);
  const limit=priority===true&&typeof hasPdaKey!=='undefined'&&hasPdaKey&&mode!=='war'?22:fsTornBudgetLimit(mode,priority);
  const retry=fsTornBudgetRetry(hits,limit,now);
- if(retry)throw blocked(retry);
+ if(retry){
+  if(priority==='identity'&&typeof fsBudgetSnapshot==='function')fsBudgetSnapshot(now,storage,hits,retry);
+  throw blocked(retry);
+ }
  hits.push(now);staxxTornLocalHits=hits;
- try{storage?.setItem(staxxTornSlots.budget,JSON.stringify(hits));}catch{}
+ try{
+  storage?.setItem(staxxTornSlots.budget,JSON.stringify(hits));
+  if(storage&&typeof fsBudgetNote==='function')fsBudgetNote(storage,now,priority,url,fallback);
+ }catch{}
+}
+
+// The shared ledger must remain an array of numbers for older Staxx scripts.
+// Match each of our reservations once, including same-millisecond entries.
+// Never persist routes, query strings, game identifiers or response data.
+const fsBudgetNames=['Account','Energy','Cooldowns','Faction','Location','Gym','Other','Fallback'];
+const fsBudgetLog='factionstaxx-budget-categories-v1',fsBudgetLast='factionstaxx-budget-wait-v1';
+function fsBudgetNotes(store,now){
+ try{
+  const rows=JSON.parse(store.getItem(fsBudgetLog));
+  if(Array.isArray(rows))return rows.slice(-60).filter(r=>Array.isArray(r)&&r.length===2&&Number.isSafeInteger(r[0])&&r[0]>now-60000&&r[0]<=now&&Number.isInteger(r[1])&&r[1]>=0&&r[1]<fsBudgetNames.length);
+ }catch{}
+ return [];
+}
+function fsBudgetNote(store,now,priority,url,fallback){
+ const kind=fallback?7:priority==='identity'?0:/\/user\/bars\b/.test(url)?1:/\/user\/cooldowns\b/.test(url)?2:
+  /\/faction\//.test(url)?3:/\/user\/basic\?timestamp=/.test(url)?4:/\/(?:gym|gyms|battlestats|perks)\b/.test(url)?5:6;
+ const rows=fsBudgetNotes(store,now);
+ rows.push([now,kind]);
+ store.setItem(fsBudgetLog,JSON.stringify(rows.slice(-60)));
+}
+function fsBudgetCounts(now,store,hits){
+ const times=hits.filter(t=>Number.isFinite(t)&&t>now-60000&&t<=now).slice(-60);
+ const counts=fsBudgetNames.map(()=>0);
+ for(const [t,k] of fsBudgetNotes(store,now)){
+  const i=times.indexOf(t);
+  if(i!==-1){times.splice(i,1);counts[k]++;}
+ }
+ return [...counts,times.length];
+}
+function fsBudgetSnapshot(at,store,hits,delay){
+ try{
+  const counts=fsBudgetCounts(at,store,hits);
+  store?.setItem(fsBudgetLast,JSON.stringify({at,counts,seconds:Math.ceil(delay/1000)}));
+ }catch{}
+}
+function fsBudgetDescribe(counts){
+ const labels=[...fsBudgetNames,'Unattributed'];
+ if(!Array.isArray(counts)||counts.length!==labels.length||counts.some(v=>!Number.isInteger(v)||v<0||v>60))return '';
+ const total=counts.reduce((a,b)=>a+b,0);
+ if(total>60)return '';
+ return [total+' shared',total-counts[counts.length-1]+' FactionStaxx',...labels.map((l,i)=>counts[i]?l+' '+counts[i]:'').filter(Boolean)].join(' \u00b7 ');
+}
+function fsBudgetSummary(now=Date.now()){
+ for(const get of [()=>localStorage,()=>sessionStorage])try{
+  const store=get(),hits=JSON.parse(store.getItem(staxxTornSlots.budget)||'[]');
+  if(!Array.isArray(hits))continue;
+  const current=fsBudgetDescribe(fsBudgetCounts(now,store,hits));
+  let last='';
+  const prior=JSON.parse(store.getItem(fsBudgetLast)||'null');
+  if(prior&&Number.isSafeInteger(prior.at)&&prior.at<=now&&now-prior.at<3600000&&Number.isInteger(prior.seconds)&&prior.seconds>0&&prior.seconds<=60){
+   const detail=fsBudgetDescribe(prior.counts);
+   if(detail)last='Last account wait at '+new Date(prior.at).toISOString().slice(11,19)+' UTC ('+prior.seconds+'s) \u00b7 '+detail;
+  }else if(prior)store.removeItem(fsBudgetLast);
+  return {current,last};
+ }catch{}
+ return null;
 }
