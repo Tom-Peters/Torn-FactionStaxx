@@ -112,7 +112,8 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
     war:{phase:s==='mug'?'peace':'training',mode:'normal',warId:s==='scheduled'?42:null,opponentId:null,observed:s.startsWith('recheck-')||['stale','refreshed'].includes(s)?now-120000:now},attackAssistantPilot:grant};
    if(s.startsWith('prep-')){
     member.war={phase:'preparation',mode:'preparing',warId:42,opponentId:987,
-     startAt:now+(['prep-stack','prep-mug'].includes(s)?3600000:367200000),observed:['prep-chain','prep-mug','prep-live'].includes(s)?now:now-120000};
+     startAt:now+(['prep-stack','prep-mug'].includes(s)?3600000:367200000),observed:ffCase==='expired'?now-361000:
+      find&&ffCase==='auto'?now-295000:['prep-chain','prep-mug','prep-live'].includes(s)?now:now-120000};
     window.PDA_storage={getMany:()=>new Promise(resolve=>{window.releaseCache=()=>resolve({});}),setMany:async()=>{}};
    }
    const res=data=>({status:200,responseText:JSON.stringify(data)});
@@ -167,6 +168,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
       if(s==='recheck-old')return res(member);
       return res({...member,war:{...member.war,warId:s==='recheck-match'?42:null,observed:Date.now()}});
      }
+     if(ffCase==='expired'&&checks===3)return res({...member,war:{...member.war,observed:Date.now()}});
      if(s==='prep-conflict'&&checks===2)return res({...member,war:{...member.war,opponentId:988,observed:now}});
      if(s==='refreshed'&&checks===2)return res({...member,war:{...member.war,observed:Date.now()}});
      if(s==='conflict'&&checks===2)return res({...member,war:{...member.war,warId:42}});
@@ -193,8 +195,9 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
     }
     calls.push(req.action+' candidates');
     if(outsideMode==='mug'&&req.action==='read')return res({actorId:id,at,profiles:[],policy:[]});
-    return res({actorId:id,at,profiles:[{id:456,observedAt:at,level:50,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000,lastActionStatus:'Offline',modes}],
-     policy:[{id:456,relationship:'opponent',relationshipAt:at,excluded:false,difficulty:'standard',policyAt:at,reservation:{blocked:false,at},modes}]});
+    const personal=ffCase==='auto';
+    return res({actorId:id,at,profiles:[{id:456,observedAt:at,level:50,...(personal?{protectionAt:at,protectionBasis:'torn-profile-age-civilian'}:{}),lastActionAt:at-(outsideMode==='chain'?30:1)*86400000,lastActionStatus:'Offline',modes}],
+     policy:[{id:456,relationship:'opponent',relationshipAt:at,excluded:false,...(personal?{difficulty:'personal-ff',basis:'torn-profile-protection'}:{difficulty:'standard'}),policyAt:at,reservation:{blocked:false,at},modes}]});
    };
    window.PDA_httpPut=async (url,headers,body)=>{
     if((s==='initial-choice'||s.startsWith('device-'))&&new URL(url).pathname.endsWith('/session')){
@@ -324,6 +327,24 @@ async function checkCombat(browser,installer,scenario,ffCase='default'){
   const enabled=['chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew'].includes(scenario),read=!['off','revoked','renew-off','renew-denied'].includes(scenario);
   const next=page.locator('.fs-aa-next:visible');
   await next.first().waitFor();
+  if(ffCase==='expired'){
+   // An expired scheduled observation remains closed until a trusted recheck.
+   await page.locator('.fs-aa-bar .fs-aa-next:visible').waitFor();
+   assert.match(await next.innerText(),/Phase stale/);
+   assert.equal(await next.isDisabled(),true);
+   await page.locator('.fs-aa-drop:visible').tap();
+   const same=page.locator('.fs-aa-mode[aria-pressed=true]');
+   await same.evaluate(el=>el.click());
+   assert.equal(await page.evaluate(()=>calls.filter(x=>x==='GET me').length),2);
+   await same.tap();
+   await page.locator('.fs-aa-bar .fs-aa-next:enabled:visible').waitFor();
+   assert.match(await next.innerText(),/Find targets/);
+   const seen=await page.evaluate(()=>calls);
+   assert.equal(seen.filter(x=>x==='GET me').length,3);
+   assert.deepEqual(seen.filter(x=>['location','FFS owner','GET search','GET get-stats'].includes(x)||x.startsWith('unexpected')),[]);
+   assert.deepEqual(errors,[]);
+   return;
+  }
   if(enabled||gym){
    await page.locator('.fs-aa-bar .fs-aa-next:enabled:visible').waitFor();
    assert.match(await next.textContent(),/Find targets/);
@@ -844,7 +865,10 @@ async function checkPda(browser,installer){
  for(const variant of ['separate','wrong','off','withdraw'])await checkCombat(browser,installer,'prep-mug',variant);
  await checkCombat(browser,installer,'prep-chain','separate');
  for(const mode of ['prep-chain','prep-mug'])await checkCombat(browser,installer,mode,'saved');
- for(const mode of ['prep-chain','prep-mug'])await checkCombat(browser,installer,mode,'auto');
+ for(const mode of ['prep-chain','prep-mug']){
+  await checkCombat(browser,installer,mode,'auto');
+  await checkCombat(browser,installer,mode,'expired');
+ }
  for(const variant of ['rank-low','rank-high'])await checkCombat(browser,installer,'prep-mug',variant);
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');
 }

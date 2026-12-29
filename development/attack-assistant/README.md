@@ -277,3 +277,11 @@ Attack Next uses the current page (initially the first page). One tap ranks up t
 Win estimates use the latest 100 available fight records within 90 days, only direct completed results against that opponent. Display after three distinct results. Estimate (wins + 1) / (results + 2) avoids absolute predictions on small samples. No FF-to-probability conversion. For Mug the latest 100 available mug records in the same period count zero proceeds and ignore duplicate IDs. Repeat payout requires at least three observations with at least two thirds paying out. The lower median limits the effect of one large mug. Gross proceeds are historical, with no inference about a current wallet or future profit. No new private storage or history upload.
 
 When the runtime is unavailable, the compact fallback indicates permission checks, disabled use or incomplete setup. It only links to existing Settings. It never turns consent on. See tests/attack-saved-opponents.test.cjs and development/repair-pda-browser-check.cjs for ownership, paging, skips, estimates, disabled access, low energy and simulated mobile selection.
+
+### v0.8.63 · Chain and Mug during war preparation
+
+A scheduled match can be several minutes old between ordinary five-minute updates. The former 90-second check left Attack Next disabled with Preparing or Stacking. Chain and Mug now accept an agreed upcoming fixture for less than six minutes from its original observation, ending immediately at kickoff. The existing verified member check must agree on match, opponent and start. Live orders and peacetime still use the 90-second limit. Location, profile, permission, FF, reservation, energy and manual opening checks are unchanged.
+
+The header still shows the war phase. Use **Find targets** on Attack Next for a preview. If it shows **Phase stale**, open the mode menu and reselect your current mode once to request updated evidence. **Still stale** means the service has no newer usable observation. No extra polling or automatic target opening.
+
+Regression coverage includes both modes with a 295-second-old schedule, separate FF credentials, expired schedules, a trusted recheck, conflicting schedules and the kickoff boundary. Physical PDA confirmation remains open. Rollback to v0.8.62 at 3c46fae0.

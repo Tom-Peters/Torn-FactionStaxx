@@ -1,4 +1,5 @@
 'use strict';
+const {agreedKickoff}=require('./discovery.cjs');
 // Explicit native observation projection; no live producer or provider calls.
 function projectNativeObservations(input,helpers){
  const {now,actorId,epoch,pageToken,identity,verified,session,scope,limits,skips,sources={}}=input||{};
@@ -12,7 +13,8 @@ function projectNativeObservations(input,helpers){
  const admitted=(s,age)=>s?.actorId===actorId&&s.epoch===epoch&&s.verified===true&&fresh(s.at,age);
  const warId=verified.war?.warId,opponent=verified.war?.opponentId;
  const warActive=verified.war?.mode==='war'&&id(warId)&&id(opponent);
- if(fresh(verified.war?.observed,limits.orderMs)&&['war','peace','preparing','stacking','recovery'].includes(verified.war?.mode)&&(verified.war.mode!=='war'||warActive)){
+ const future=agreedKickoff(verified,now);
+ if(fresh(verified.war?.observed,future?(limits.scheduleMs??limits.orderMs):limits.orderMs)&&['war','peace','preparing','stacking','recovery'].includes(verified.war?.mode)&&(verified.war.mode!=='war'||warActive)){
   out.warActive=warActive;out.scope={...scope,warAt:verified.war.observed};
  }
  const e=sources.energy;
@@ -30,8 +32,6 @@ function projectNativeObservations(input,helpers){
  // The owner sample also supports an agreed future match. Never displace a
  // ranked-war roster or infer a country from travelling/abroad/hospital.
  const self=sources.ownLocation;
- const future=verified.outsideSchedule===true&&verified.war?.phase==='preparation'&&
-  ['preparing','stacking'].includes(verified.war.mode)&&id(warId)&&id(opponent)&&verified.war.startAt>now;
  if(out.warActive===false&&(verified.war?.mode==='peace'||future)&&self?.source==='torn-own-basic'&&admitted(self,limits.locationMs)&&self.state==='ready'){
   out.location={actorId,verified:true,at:self.at,name:'Torn',travelling:false,availability:'ready'};
  }
