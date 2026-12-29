@@ -106,7 +106,7 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
  }
  function openSettings(a){
   const s=current();if(!s||a?.actorId!==s.actorId||!sameScope(s,current()))return false;
-  try{return openCombatSettings()===true;}catch{return false;}
+  try{return openCombatSettings(a.tab==='ffscouter'?'ffscouter':'attack')===true;}catch{return false;}
  }
  return Object.freeze({verifyOpen,navigate,saveMode,saveSkips,readSkips,openSettings,close(){closed=true;proof=null;write=null;skips=[];skipOwner=null;}});
 }

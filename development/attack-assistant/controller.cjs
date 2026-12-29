@@ -3,6 +3,7 @@
 function createAttackController(d){
  const {mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,intentTracker,canFindOutside=()=>false,findOutside,trustedActions=false,commandStrip=false,makeAbort=()=>new AbortController(),onStatus=()=>{}}=d;
  if([mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,makeAbort].some(f=>typeof f!=='function'))throw TypeError('Missing attack controller dependency');
+ const needsSetup=label=>['FFS off','Wrong FFS key','FFS key error','FFS unverified'].includes(label);
  let lookup=null,renderer=null,context=null,generation=0,pending=null,committed=false,destroyed=false;
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const report=x=>{try{onStatus(x);}catch{}};
@@ -25,8 +26,9 @@ function createAttackController(d){
   // retry, and never carry a prior lookup message to a new page or mode.
   if(lookup&&(lookup.mode!==view.mode||view.targetId||s.now>=lookup.until))lookup=null;
   if(pending?.finding)view.lookup='Searching';
-  else if(findNext&&lookup)view.lookup=!lookup.ok?lookup.label+(lookup.deadline?' '+Math.max(1,Math.ceil((lookup.deadline-s.now)/1000))+'s':''):s.diagnostics?.outsideNeedsFF?'Check FFS':
+  else if(findNext&&lookup)view.lookup=!lookup.ok?lookup.label+(lookup.deadline?' '+Math.max(1,Math.ceil((lookup.deadline-s.now)/1000))+'s':''):s.diagnostics?.outsideNeedsFF?'FFS unverified':
    s.diagnostics?.ffDemand?.length?'Checking FF':'No match';
+  if(findNext&&needsSetup(view.lookup))view.ffSettings=true;
   const findSave=!pending&&!committed&&!chainSave.targetId&&chainSave.state!=='hold'&&chainSave.visible===true&&canFindOutside('chain-save')===true;
   return {actorId:s.actor.id,view,chainSave,layout,...(findNext?{findNext:true}:{}),...(findSave?{findSave:true}:{}),...(commandStrip===true?{retaliation:view.retaliation??null}:{}),presentation:presentation({...s,view,layout:{availableNamePx:layout.showName?s.measurement?.namePx:0,measuredNamePx:s.measurement?.namePx}})};
  }
@@ -58,13 +60,18 @@ function createAttackController(d){
    if(a.kind==='find'){
     const expected=a.source==='chain-save'?'chain-save':m.view.mode;
     if(typeof findOutside!=='function'||a.mode!==expected||!(a.source==='chain-save'?m.findSave:a.source==='next'&&m.findNext))return false;
+    if(a.source==='next'&&m.view.ffSettings){
+     lookup=null;
+     return openSettings({actorId:a.actorId,tab:'ffscouter'})!==false;
+    }
     op={generation,abort:makeAbort(),finding:a.source==='next'};pending=op;refresh();
     if(!current())return false;
     let label='Retry later',deadline=0;
     const notice=(message,at)=>{label=message;deadline=Number.isSafeInteger(at)?at:0;};
     const found=await findOutside({actorId:a.actorId,mode:a.mode,source:a.source,pageToken:context.pageToken,signal:op.abort.signal,notice});
     if(!current())return false;
-    if(op.finding)lookup={mode:a.mode,ok:found===true,label,deadline,until:!found&&deadline?deadline:(read()?.now??s.now)+15000};
+    const setup=!found&&needsSetup(label);
+    if(op.finding)lookup={mode:a.mode,ok:found===true,label,deadline,until:setup?Infinity:!found&&deadline?deadline:(read()?.now??s.now)+15000};
     report(found===true?'OUTSIDE_LOOKUP_COMPLETE':'OUTSIDE_LOOKUP_UNAVAILABLE');return found===true;
    }
    if(!id(a.targetId)||!['open','skip'].includes(a.kind))return false;

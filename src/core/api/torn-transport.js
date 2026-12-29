@@ -20,7 +20,11 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
  const warRoute=/^https:\/\/api\.torn\.com\/v2\/faction\/\d+\/(?:chain|members|rankedwars)(?:\?|$)/.test(url);
  // Explicit PDA lookups can use the personal-read allowance. Never use
  // identity slots or promote a background location poll or war lookup.
- const manual=purpose==='manual-outside'&&typeof hasPdaKey!=='undefined'&&hasPdaKey&&fresh&&apiKey===PDA_KEY&&typeof beforeDispatch==='function'&&
+ const ffOwner=purpose==='ff-owner'&&fresh&&typeof beforeDispatch==='function'&&
+  /^https:\/\/api\.torn\.com\/v2\/user\/basic\?timestamp=[1-9]\d{9,10}$/.test(url)&&
+  typeof fsAttackReadFFState==='function'&&fsAttackReadFFState()?.key===apiKey;
+ if(purpose==='ff-owner'&&!ffOwner)throw Error('FFScouter scope changed');
+ const manual=(ffOwner||purpose==='manual-outside'&&apiKey===PDA_KEY)&&typeof hasPdaKey!=='undefined'&&hasPdaKey&&fresh&&typeof beforeDispatch==='function'&&
   /^https:\/\/api\.torn\.com\/v2\/user\/(?:basic\?timestamp=[1-9]\d{9,10}$|search\?)/.test(url)&&typeof verified!=='undefined'&&warMode(verified?.war)!=='war';
  const priority=purpose==='identity'&&identityRoute&&apiKey===PDA_KEY?'identity':warRoute?'war-critical':manual||identityRoute||/\/v2\/user\/(?:bars|cooldowns)(?:\?|$)/.test(url);
  // Publish the pending promise before the asynchronous budget reservation.
@@ -32,7 +36,8 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
   // existing bridge checks exact key, account, generation and observation.
   const attackFFTicket=(url==='https://api.torn.com/v2/user/basic'||/^https:\/\/api\.torn\.com\/v2\/user\/basic\?timestamp=[1-9]\d{9,10}$/.test(url))&&typeof fsAttackCaptureFFOwner==='function'?fsAttackCaptureFFOwner(apiKey):null;
   const attackBarsTicket=typeof fsAttackCaptureTornBars==='function'?fsAttackCaptureTornBars(url,apiKey):null;
-  const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster,beforeDispatch,fresh,identityTransport);
+  const requestedAt=Date.now(),liveRoster=fresh&&/^https:\/\/api\.torn\.com\/v2\/(?:faction\/\d+\/members$|faction\/attacks\?|torn\/attacklog\?)/.test(url),body=await fsFetchTornUrl(url,apiKey,priority,liveRoster,beforeDispatch,fresh,identityTransport,ffOwner);
+  if(ffOwner&&beforeDispatch()!==true)throw Error('FFScouter scope changed');
   if(attackFFTicket)fsAttackConfirmFFOwner(attackFFTicket,body,requestedAt);
   if(attackBarsTicket)fsAttackRecordTornBars(attackBarsTicket,body,requestedAt,apiKey);
   // Only successful original dispatches report evidence, never cached or joined reads.
@@ -47,7 +52,7 @@ function fsTornStampRoster(url,body,requestedAt){
  const ts=Number(body.timestamp),at=ts>0?(ts<1e12?ts*1000:ts):0;
  return {...body,timestamp:Number.isFinite(at)&&at>0&&at<=requestedAt?at:requestedAt};
 }
-async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeDispatch=null,fresh=false,identityTransport=null){
+async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeDispatch=null,fresh=false,identityTransport=null,ffOwner=false){
  const check=()=>{if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');};
  check();
  const headers={Authorization:'ApiKey '+apiKey,Accept:'application/json'};
@@ -63,7 +68,7 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
  // Use the same native bridge for the guarded manual search as for
  // availability. Waiting on a page fetch can exhaust the 15 s location proof.
  const outsideSearch=fresh&&apiKey===PDA_KEY&&typeof beforeDispatch==='function'&&/^https:\/\/api\.torn\.com\/v2\/user\/search\?/.test(url);
- const pdaRead=(priority==='identity'||ownLocation||ownResources||outsideSearch)&&typeof hasPdaKey!=='undefined'&&hasPdaKey===true&&(typeof PDA_httpGet==='function'||typeof window!=='undefined'&&typeof window.PDA_httpGet==='function');
+ const pdaRead=(priority==='identity'||ownLocation||ownResources||outsideSearch||ffOwner)&&typeof hasPdaKey!=='undefined'&&hasPdaKey===true&&(typeof PDA_httpGet==='function'||typeof window!=='undefined'&&typeof window.PDA_httpGet==='function');
  // Keep a successful page fallback only for the paired membership check.
  const pairedPage=priority==='identity'&&identityTransport?.pageBasic===true&&url==='https://api.torn.com/v2/user/faction';
  const nativeFirst=(pdaRead&&!pairedPage)||liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');
