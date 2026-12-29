@@ -18,7 +18,11 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
 
  const identityRoute=/^https:\/\/api\.torn\.com\/v2\/user\/(?:basic|faction)$/.test(url);
  const warRoute=/^https:\/\/api\.torn\.com\/v2\/faction\/\d+\/(?:chain|members|rankedwars)(?:\?|$)/.test(url);
- const priority=purpose==='identity'&&identityRoute&&apiKey===PDA_KEY?'identity':warRoute?'war-critical':identityRoute||/\/v2\/user\/(?:bars|cooldowns)(?:\?|$)/.test(url);
+ // Explicit PDA lookups can use the personal-read allowance. Never use
+ // identity slots or promote a background location poll or war lookup.
+ const manual=purpose==='manual-outside'&&typeof hasPdaKey!=='undefined'&&hasPdaKey&&fresh&&apiKey===PDA_KEY&&typeof beforeDispatch==='function'&&
+  /^https:\/\/api\.torn\.com\/v2\/user\/(?:basic\?timestamp=[1-9]\d{9,10}$|search\?)/.test(url)&&typeof verified!=='undefined'&&warMode(verified?.war)!=='war';
+ const priority=purpose==='identity'&&identityRoute&&apiKey===PDA_KEY?'identity':warRoute?'war-critical':manual||identityRoute||/\/v2\/user\/(?:bars|cooldowns)(?:\?|$)/.test(url);
  // Publish the pending promise before the asynchronous budget reservation.
  let dispatched=false;
  const task=(async()=>{
@@ -56,7 +60,10 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
  const ownLocation=fresh&&apiKey===PDA_KEY&&typeof beforeDispatch==='function'&&/^https:\/\/api\.torn\.com\/v2\/user\/basic\?timestamp=[1-9]\d{9,10}$/.test(url);
  // A page timeout on either selection stalls the combined resource display.
  const ownResources=typeof PDA_KEY==='string'&&apiKey===PDA_KEY&&/^https:\/\/api\.torn\.com\/v2\/user\/(?:bars|cooldowns)$/.test(url);
- const pdaRead=(priority==='identity'||ownLocation||ownResources)&&typeof hasPdaKey!=='undefined'&&hasPdaKey===true&&(typeof PDA_httpGet==='function'||typeof window!=='undefined'&&typeof window.PDA_httpGet==='function');
+ // Use the same native bridge for the guarded manual search as for
+ // availability. Waiting on a page fetch can exhaust the 15 s location proof.
+ const outsideSearch=fresh&&apiKey===PDA_KEY&&typeof beforeDispatch==='function'&&/^https:\/\/api\.torn\.com\/v2\/user\/search\?/.test(url);
+ const pdaRead=(priority==='identity'||ownLocation||ownResources||outsideSearch)&&typeof hasPdaKey!=='undefined'&&hasPdaKey===true&&(typeof PDA_httpGet==='function'||typeof window!=='undefined'&&typeof window.PDA_httpGet==='function');
  // Keep a successful page fallback only for the paired membership check.
  const pairedPage=priority==='identity'&&identityTransport?.pageBasic===true&&url==='https://api.torn.com/v2/user/faction';
  const nativeFirst=(pdaRead&&!pairedPage)||liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');

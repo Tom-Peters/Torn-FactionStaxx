@@ -585,14 +585,16 @@ function fsGymMountReader(initial){
   return fsReadNativePlannerSummary();
  };
 }
-// A presentation choice for this page. Keep the same live planner mounted
-// through verification and while hidden so expanding never needs a refresh.
+// Device display preference only. No player data or session access.
+const fsGymCollapseKey='factionstaxx-gym-collapsed-v1';
 let fsGymPlannerCollapsed=false;
+try{fsGymPlannerCollapsed=localStorage.getItem(fsGymCollapseKey)==='1';}catch{}
 function fsInstallGymToggle(admitted){
  if(!admitted())return;
  const panel=statusBarAnchor()?.querySelector('[data-fs-module="training.gym-context"]');
  const heading=panel?.querySelector('[data-fs-part=heading]');
- if(!heading||panel.querySelector('.fs-gym-toggle'))return;
+ if(!heading)return;
+ const existing=panel.querySelector('.fs-gym-toggle');if(existing)return existing;
  const toggle=document.createElement('button');
  toggle.type='button';toggle.className='fs-gym-toggle';
  function paint(){
@@ -604,8 +606,9 @@ function fsInstallGymToggle(admitted){
  toggle.addEventListener('click',()=>{
   if(!admitted())return;
   fsGymPlannerCollapsed=!fsGymPlannerCollapsed;paint();
+  try{localStorage.setItem(fsGymCollapseKey,fsGymPlannerCollapsed?'1':'0');}catch{}
  });
- paint();heading.after(toggle);
+ paint();heading.after(toggle);return toggle;
 }
 function fsSyncNativeGymToolbar(initial=null){
  const eligible=fsGymPlannerAllowed(),owner=fsNativeGymToolbar;
@@ -615,15 +618,17 @@ function fsSyncNativeGymToolbar(initial=null){
   fsNativeGymRetiring=Promise.resolve(owner.boundary.close()).then(result=>{if(result?.status==='CLOSED'){fsNativeGymRetiring=null;fsSyncNativeGymToolbar();}},()=>{});
   return;
  }
- if(!eligible||owner||fsNativeGymRetiring)return;
+ if(eligible&&owner){if(!owner.toggle?.isConnected)owner.toggle=fsInstallGymToggle(owner.admitted);return;}
+ if(!eligible||fsNativeGymRetiring)return;
  try{
   const entry={boundary:null};
   // Same DOM instance during local-to-verified transition. Every paint checks
   // current authority; no session token or protected snapshot is retained here.
   const admitted=()=>fsNativeGymToolbar===entry&&fsGymPlannerAllowed();
+  entry.admitted=admitted;
   const platform={window,document},registration=fsCreateTrainingContextRegistration({platform,resolveAnchor:statusBarAnchor,isAdmitted:admitted,readPreference:()=>fsGymSummaryEnabled(),isGymForeground:fsGymPlannerAllowed,readSummary:initial?fsGymMountReader(initial):fsReadNativePlannerSummary,subscribeSummary:fsSubscribeSharedGymSummary});
   entry.boundary=fsCreateBrowserActivationBoundary({platform,...registration,admitted});fsNativeGymToolbar=entry;
-  void entry.boundary.start().then(()=>fsInstallGymToggle(admitted)).catch(()=>{});
+  void entry.boundary.start().then(()=>{entry.toggle=fsInstallGymToggle(admitted);}).catch(()=>{});
  }catch{}
 }
 

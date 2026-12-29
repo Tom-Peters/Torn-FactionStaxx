@@ -133,3 +133,40 @@ test('no same-tap refresh after a failed read, revoked lookup, switch or Chain S
  assert.equal(await save.find(),true);
  assert.deepEqual(save.calls,['search',[12,13]]);
 });
+test('manual search reports a local budget wait without spending the one-minute search window',async()=>{
+ const {createCoreOutsideFinder}=require('../development/attack-assistant/outside-core-client.cjs');
+ const s={actorId:1,mode:'mug',now:100000},notices=[];
+ let attempts=0,reads=0;
+ const finder=createCoreOutsideFinder({
+  readContext:()=>s,
+  offerSearch:async()=>++attempts===1?{status:429,reason:'API budget',retryAfterMs:4000}:
+   {status:200,at:s.now,original:true,body:{search:[{id:2,level:20,faction_id:null}]}},
+  client:{read:async()=>{reads++;throw Object.assign(Error('private server detail'),{status:403});},refresh:async()=>assert.fail('denied')}
+ });
+ const find=()=>finder.find(null,(...args)=>notices.push(args));
+ assert.equal(await find(),false);
+ assert.deepEqual(notices,[['API budget',104000]]);
+ s.now=104001;
+ assert.equal(await find(),false);
+ assert.deepEqual(notices[1],['Core 403']);
+ assert.equal(reads,1);
+});
+test('Gym collapse works without storage and stores only the device display choice when available',()=>{
+ const src=read('src/features/training/gym-summary.js');
+ const code=src.slice(src.indexOf('const fsGymCollapseKey='),src.indexOf('function fsSyncNativeGymToolbar'))+'\nfsInstallGymToggle(()=>true)';
+ for(const blocked of [true,false]){
+  const values=new Map();
+  const localStorage={getItem(k){if(blocked)throw Error('blocked');return values.get(k);},setItem(k,v){if(blocked)throw Error('blocked');values.set(k,v);}};
+  function mount(){
+   const button={setAttribute(k,v){this[k]=v;},addEventListener(k,f){this[k]=f;}};
+   const panel={dataset:{},querySelector:s=>s.includes('heading')?{after(){}}:null};
+   vm.runInNewContext(code,{localStorage,document:{createElement:()=>button},statusBarAnchor:()=>({querySelector:()=>panel})});
+   return button;
+  }
+  const first=mount();assert.equal(first['aria-expanded'],'true');
+  first.click();assert.equal(first['aria-expanded'],'false');
+  assert.deepEqual([...values],blocked?[]:[['factionstaxx-gym-collapsed-v1','1']]);
+  assert.equal(mount()['aria-expanded'],String(blocked));
+  first.click();assert.equal(mount()['aria-expanded'],'true');
+ }
+});

@@ -11,6 +11,9 @@ function createAttackController(d){
   const view=topBarModel(commandStrip===true?{...s,separateRetaliation:true}:s,buildPlan),chainSave=chainSaveModel(s,buildPlan),layout=compactLayout({...s.measurement,chainSave});
   if(commandStrip===true&&id(view.targetId)&&['chain','mug'].includes(view.queueMode)&&view.mode===view.queueMode){
    const target=s.targets?.[view.queueMode]?.find(t=>t.id===view.targetId);
+   if(s.actor.energyKnown===true&&Number.isFinite(s.actor.energy)&&s.actor.energy<25){
+    view.canOpen=false;view.needEnergy=true;view.reason='25 energy needed to open an attack';
+   }
    if(target?.levelKnown===true&&id(target.level)&&target.level<=100&&target.levelAt===target.statusAt&&
       target.activityKnown===true&&id(target.lastActionAt)&&target.lastActionAt<=target.activityAt&&target.activityAt<=s.now){
     const minutes=Math.floor((s.now-target.lastActionAt)/60000);
@@ -22,7 +25,7 @@ function createAttackController(d){
   // retry, and never carry a prior lookup message to a new page or mode.
   if(lookup&&(lookup.mode!==view.mode||view.targetId||s.now>=lookup.until))lookup=null;
   if(pending?.finding)view.lookup='Searching';
-  else if(findNext&&lookup)view.lookup=!lookup.ok?'Retry later':s.diagnostics?.outsideNeedsFF?'Check FFS':
+  else if(findNext&&lookup)view.lookup=!lookup.ok?lookup.label+(lookup.deadline?' '+Math.max(1,Math.ceil((lookup.deadline-s.now)/1000))+'s':''):s.diagnostics?.outsideNeedsFF?'Check FFS':
    s.diagnostics?.ffDemand?.length?'Checking FF':'No match';
   const findSave=!pending&&!committed&&!chainSave.targetId&&chainSave.state!=='hold'&&chainSave.visible===true&&canFindOutside('chain-save')===true;
   return {actorId:s.actor.id,view,chainSave,layout,...(findNext?{findNext:true}:{}),...(findSave?{findSave:true}:{}),...(commandStrip===true?{retaliation:view.retaliation??null}:{}),presentation:presentation({...s,view,layout:{availableNamePx:layout.showName?s.measurement?.namePx:0,measuredNamePx:s.measurement?.namePx}})};
@@ -57,9 +60,11 @@ function createAttackController(d){
     if(typeof findOutside!=='function'||a.mode!==expected||!(a.source==='chain-save'?m.findSave:a.source==='next'&&m.findNext))return false;
     op={generation,abort:makeAbort(),finding:a.source==='next'};pending=op;refresh();
     if(!current())return false;
-    const found=await findOutside({actorId:a.actorId,mode:a.mode,source:a.source,pageToken:context.pageToken,signal:op.abort.signal});
+    let label='Retry later',deadline=0;
+    const notice=(message,at)=>{label=message;deadline=Number.isSafeInteger(at)?at:0;};
+    const found=await findOutside({actorId:a.actorId,mode:a.mode,source:a.source,pageToken:context.pageToken,signal:op.abort.signal,notice});
     if(!current())return false;
-    if(op.finding)lookup={mode:a.mode,ok:found===true,until:(read()?.now??s.now)+8000};
+    if(op.finding)lookup={mode:a.mode,ok:found===true,label,deadline,until:!found&&deadline?deadline:(read()?.now??s.now)+15000};
     report(found===true?'OUTSIDE_LOOKUP_COMPLETE':'OUTSIDE_LOOKUP_UNAVAILABLE');return found===true;
    }
    if(!id(a.targetId)||!['open','skip'].includes(a.kind))return false;

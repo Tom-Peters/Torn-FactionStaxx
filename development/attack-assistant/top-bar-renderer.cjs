@@ -80,7 +80,9 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
   const safeName=typeof p.name==='string'?p.name:'';
   name.hidden=commandStrip===true||!(l?.showName===true&&p.showName===true&&safeName);name.textContent=name.hidden?'':safeName;
   label.textContent=commandStrip===true?'Attack Next':text;meta.textContent=Number.isFinite(p.ff)?'FF '+p.ff.toFixed(2):commandStrip===true?text:'FF --';
-  const info=validNext&&Number.isFinite(p.ff)&&view.preview;
+  // A verified target may be previewed before enough energy is available.
+  const info=(validNext||view.needEnergy)&&positive(view.targetId)&&Number.isFinite(p.ff)&&view.preview;
+  if(info&&view.needEnergy)label.textContent='Need 25 E';
   nextIcon.hidden=!!info;
   if(info){
    preview.hidden=false;
@@ -88,11 +90,12 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
    meta.textContent='L'+info.level+' · '+meta.textContent+' · '+info.age;
   }
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
-  const accessible=[text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,view?.reason].filter(Boolean).join(', ');
+  const reason=view.lookup||findNext?null:view.reason;
+  const accessible=[...new Set([text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
   next.setAttribute('aria-label',accessible);next.title=accessible;
   const saveLabel=[findSave===true?'Find Chain Save targets':'Chain Save: outside ranked war hit',Number.isFinite(cs?.ff)?'FF '+cs.ff.toFixed(2):null,cs?.urgent?'Chain time low':null,cs?.reason||((commandStrip===true&&cs?.visible!==true)?'Available during an eligible ranked-war chain':null)].filter(Boolean).join(', ');
   save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=cs?.thresholdBlocked?'Save Chain unavailable: unverified timer':findSave===true?'Find Chain Save targets':Number.isFinite(cs?.ff)?'Chain Save · FF '+cs.ff.toFixed(2):'Chain Save';
-  menuNext.textContent=text+' · '+meta.textContent;
+  menuNext.textContent=text===meta.textContent?text:text+' · '+meta.textContent;
   menuNext.setAttribute('aria-label',accessible);
   for(const [m,b] of modeButtons){const state=p.dropdown?.modes?.find(x=>x.id===m);b.setAttribute('aria-pressed',String(state?.preferred===true));b.dataset.active=String(state?.active===true);b.disabled=!state;}
  }

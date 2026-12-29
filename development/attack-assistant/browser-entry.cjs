@@ -110,12 +110,16 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:shellServices.verifyOpen,navigate:shellServices.navigate});
   providerServices={...providerServices,...boundary,
    canFindOutside:mode=>!!outsideContext(mode)||manualLookup(mode),
-   findOutside:async({mode,signal})=>{
+   findOutside:async({mode,signal,notice=()=>{}})=>{
     if(signal?.aborted)return false;
     // A click may request our own current location. It cannot authorise a
     // target, start a fight, or bypass any of the normal find/claim checks.
-    if(!outsideContext(mode)&&manualLookup(mode))await ownLocation.tick(mode);
-    return signal?.aborted!==true&&!!outsideContext(mode)&&await finder.find(signal);
+    if(!outsideContext(mode)&&manualLookup(mode)){
+     notice('Check location');
+     await ownLocation.tick(mode,notice);
+    }
+    if(signal?.aborted||!outsideContext(mode))return false;
+    return finder.find(signal,notice);
    }};
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
