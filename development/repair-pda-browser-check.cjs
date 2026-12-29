@@ -303,6 +303,27 @@ async function checkCombat(browser,installer,scenario){
     await page.setViewportSize({width,height:850});
     assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    }
+   if(scenario==='prep-old'){
+    for(const width of [320,390,500]){
+     await page.setViewportSize({width,height:850});
+     const heights={};
+     for(const mode of ['full','compact','minimal']){
+      await bar.locator('select.fs-header-style-select').selectOption(mode);
+      await page.waitForFunction(m=>document.querySelector('#factionstaxx-status-host').dataset.headerDisplay===m,mode);
+      assert.equal(await bar.locator('[data-metric=reset]:visible').count(),0);
+      assert.equal(await bar.locator('.fs-top-plan:visible').count(),1);
+      for(const selector of ['.fs-command-drug','.fs-command-energy','.fs-aa-next','.fs-aa-save'])
+       assert.equal(await bar.locator(selector+':visible').count(),1,mode+' '+selector);
+      assert.equal(await bar.locator('.fs-combat-controls:visible').count(),mode==='minimal'?0:1);
+      // The attack runtime rejects a narrower basis on its next measurement.
+      assert.equal(await bar.locator('.fs-command-actions').evaluate(el=>getComputedStyle(el).flexBasis),'280px');
+      assert.equal(await bar.locator('.fs-aa-next:visible .fs-aa-meta').innerText(),'Preparing');
+      assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      heights[mode]=await bar.evaluate(el=>el.offsetHeight);
+     }
+     assert.ok(heights.minimal<heights.compact&&heights.compact<=heights.full,JSON.stringify(heights));
+    }
+   }
    await page.evaluate(()=>window.releaseCache?.());
   }
   if(scenario==='stale')assert.match(await next.textContent(),/Phase stale/);
@@ -525,7 +546,77 @@ async function checkPartialBudget(browser,installer){
   assert.deepEqual(errors,[]);
  }finally{await page.context().close();}
 }
+async function checkFreshPdaTab(browser,installer){
+ const errors=[],page=await offline(browser,errors);
+ const slot='factionstaxx-pda-check-v1',sessionKey='factionstaxx-verified-session-v1';
+ async function start(mode,stamp){
+  await page.goto(url);
+  await page.evaluate(({mode,stamp,slot})=>{
+   sessionStorage.clear();localStorage.clear();
+   const now=Date.now(),calls=window.calls=[];
+   if(mode!=='withdrawn')localStorage.setItem('factionstaxx-consent-123','factionstaxx-2026-11-v2');
+   for(const kind of ['gym','resource','activity'])localStorage.setItem('factionstaxx-'+kind+'-consent-123','0');
+   if(stamp){
+    localStorage.setItem(slot,JSON.stringify(mode==='edited'?{...stamp,at:stamp.at-1}:stamp));
+    if(mode==='expired'){const clock=Date.now;Date.now=()=>clock()+300001;}
+    if(mode==='limit')localStorage.setItem('staxx-torn-api-cooldown-v1',String(now+90000));
+    localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(30).fill(Date.now()-18000)));
+   }
+   const res=data=>({status:200,responseText:JSON.stringify(data)});
+   window.PDA_httpGet=async href=>{
+    const u=new URL(href);
+    if(u.origin!=='https://api.torn.com')return {status:503,responseText:'{}'};
+    const path=u.pathname.split('/').at(-1);calls.push(path);
+    return res(path==='basic'?{profile:{id:123,name:'Fixture'}}:{faction:{id:57819}});
+   };
+   window.PDA_httpPut=async href=>{
+    calls.push(new URL(href).pathname.split('/').at(-1));
+    if(stamp)await new Promise(resolve=>{window.respond=resolve;});
+    if(mode==='denied')return {status:403,responseText:'{}'};
+    return res({id:mode==='other'?321:123,name:'Fixture',permissions:['status_bar'],groups:['member'],
+     token:'a'.repeat(64),expires:now+(mode==='invalid'?-1000:1200000),collectionEnabled:false,
+     war:{phase:'training',mode:'normal',warId:null,opponentId:null,observed:now}});
+   };
+  },{mode,stamp,slot});
+  await page.addScriptTag({content:installer.replace('###PDA-APIKEY###',mode==='key'?'abcdefghijklmnox':'abcdefghijklmnop')});
+ }
+ try{
+  await start('initial');
+  await page.waitForFunction(key=>localStorage.getItem(key),slot);
+  const stamp=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),slot);
+  assert.deepEqual(Object.keys(stamp).sort(),['at','id','tag']);
+  assert.equal(stamp.id,123);assert.match(stamp.tag,/^[a-f0-9]{64}$/);
+  assert.deepEqual(await page.evaluate(()=>calls.slice(0,3)),['basic','faction','session']);
+  for(const mode of ['fresh','other','denied','invalid','withdraw-during']){
+   await start(mode,stamp);
+   await page.waitForFunction(()=>window.respond!==undefined);
+   assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),sessionKey),null);
+   assert.equal(await page.locator('.fs-top-phase:visible').count(),0);
+   await page.evaluate(mode=>{
+    if(mode==='withdraw-during')localStorage.removeItem('factionstaxx-consent-123');
+    window.respond();
+   },mode);
+   if(mode==='fresh'){
+    await page.waitForFunction(key=>sessionStorage.getItem(key),sessionKey);
+    assert.deepEqual(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),slot),stamp);
+   }else{
+    await page.waitForFunction(key=>!localStorage.getItem(key),slot);
+    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),sessionKey),null);
+   }
+   assert.deepEqual(await page.evaluate(()=>calls),['session'],mode);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('staxx-torn-api-budget-v1')).length),30);
+  }
+  for(const mode of ['withdrawn','key','expired','edited','limit']){
+   await start(mode,stamp);
+   await page.waitForFunction(()=>/retry in/i.test(document.querySelector('.fs-local-state')?.textContent||''));
+   assert.deepEqual(await page.evaluate(()=>calls),[],mode);
+   assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),sessionKey),null);
+  }
+  assert.deepEqual(errors,[]);
+ }finally{await page.context().close();}
+}
 async function checkPda(browser,installer){
+ await checkFreshPdaTab(browser,installer);
  await checkLostTransport(browser,installer);
  await checkPartialBudget(browser,installer);
  for(const s of ['normal','full','limited','bridge','page-limited','native-return','empty','bad-pair','bad-member','denied','throttled','busy','no-space'])await checkIdentity(browser,installer,s);
