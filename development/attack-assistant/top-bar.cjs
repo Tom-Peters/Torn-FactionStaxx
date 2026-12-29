@@ -27,6 +27,9 @@ function topBarModel(input,buildPlan){
  const navigationOnly=input.navigationOnly===true&&!fight&&selected.mode!=='retaliation';
  const navigationEnergy=actor.energyKnown===true&&Number.isFinite(actor.energy)&&actor.energy>=25&&fresh(actor.energyAt,limits?.energyMs);
  const view=make(!fightSafe&&!navigationOnly?(fight?.actorId===actor.id&&fight.state==='active'?'fighting':'checking'):first?(navigationOnly?'confirm':'ready'):selected.state,{mode,queueMode:selected.mode,count:selected.queue?.length||0,ff:first?.ff??null,targetId:first?.id??null,icon:priority?'hospital':'swords',finishHint:priority?'Hospitalise manually':null,canOpen:!!first&&(fightSafe||navigationOnly&&navigationEnergy),...(navigationOnly&&first?{navigationOnly:true}:{}),canSkip:!!first,reason:navigationOnly&&first?'Combat unverified; confirm opening attack page':selected.reason||null});
+ // An empty outside queue must not discard a verified upcoming match.
+ // Carry the label only. Keep mode, actions, targets and retaliation gates.
+ if(!war.active&&!first&&['preparing','stacking'].includes(input.phaseHint))view.phaseHint=input.phaseHint;
  if(separate){
   const r=retal?.state==='prepared'&&retal.mode==='retaliation'?retal.queue?.[0]:null;
   const energySafe=actor.energyKnown===true&&Number.isFinite(actor.energy)&&actor.energy>=25&&fresh(actor.energyAt,limits?.energyMs);

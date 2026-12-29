@@ -79,7 +79,7 @@ test('official faction and attack requests use the shared Torn cooldown and in-f
  const read=section('async function fsReadTornUrl(','function fsTornStampRoster(');
  assert.match(read,/if\(fsTornPending\.has\(key\)\)\{/);
  assert.match(read,/return JSON\.parse\(JSON\.stringify\(await fsTornPending\.get\(key\)\)\)/);
- assert.match(read,/fsTornGuard\(\);await staxxReserveTorn\(priority\)/);
+ assert.match(read,/fsTornGuard\(\);await staxxReserveTorn\(priority,url\)/);
  assert.match(read,/fsTornPending\.set\(key,task\)/);
  assert.match(read,/finally\{if\(fsTornPending\.get\(key\)===task\)fsTornPending\.delete\(key\)\}/);
 });
@@ -129,4 +129,27 @@ test('confirmed resume rechecks Torn identity and only reuses unchanged current 
   assert.equal(invalid,Number(['removed','different'].includes(variation)),variation);
   assert.equal(c.identityRetryAt,0);
  }
+});
+
+test('shared budget accounts for other reservations without logging routes or counting blocked attempts',()=>{
+ const vm=require('node:vm'),values=new Map();
+ const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ const c={Date,localStorage:storage,sessionStorage:storage,warMode:()=> 'preparing',verified:null,hasPdaKey:true};
+ vm.runInNewContext(section('const staxxTornSlots=','// END MODULAR CORE TORN REQUEST GOVERNOR'),c);
+ const real=Date.now(),key='staxx-torn-api-budget-v1';
+ c.Date=class extends Date{static now(){return real;}};
+ for(const [priority,route,fallback] of [['identity','user/basic',false],[true,'user/bars',false],[true,'user/bars',true],[false,'faction/1234/members',false]])
+  c.staxxReserveTornNow(priority,'https://api.torn.com/v2/'+route+'?private=fixture',fallback);
+ values.set(key,JSON.stringify([...Array(36).fill(real-14000),...JSON.parse(values.get(key))]));
+ assert.throws(()=>c.staxxReserveTornNow('identity'),e=>e.retryDelayMs===46000);
+ const first=c.fsBudgetSummary(real);
+ assert.match(first.current,/40 shared .*4 FactionStaxx .*Account 1 .*Energy 1 .*Faction 1 .*Fallback 1 .*Unattributed 36/);
+ assert.match(first.last,/46s/);
+ assert.equal(JSON.parse(values.get(key)).length,40);
+ assert.doesNotMatch(JSON.stringify([...values]),/https|private|fixture|members|user\//);
+ assert.equal(c.fsBudgetSummary(real+65000).last,first.last);
+ assert.match(c.fsBudgetSummary(real+65000).current,/0 shared/);
+ assert.equal(c.fsBudgetSummary(real+3600000).last,'');
+ values.set('factionstaxx-budget-categories-v1','broken');
+ assert.match(c.fsBudgetSummary(real).current,/Unattributed 40/);
 });

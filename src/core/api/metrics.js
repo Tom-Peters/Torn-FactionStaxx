@@ -1,5 +1,5 @@
 // Staxx browser request governor. Shared across tools on the same Torn origin;
-// only timestamps are stored. No API keys, URLs or response data are persisted.
+// the shared list holds timestamps only. Local categories contain no request data.
 // Aggregate page-local counters only; never record keys, player IDs or request URLs.
 function fsCreateApiMetrics(now=Date.now()){
  const providers=['Torn','CoreStaxx','FFScouter'],fields=['dispatched','cached','shared','blocked','failed','fallback','playersCached','playersShared'];
@@ -51,6 +51,13 @@ const fsApiHistory=fsCreateApiHistory((()=>{try{return sessionStorage}catch{retu
 function fsApiMetric(provider,field,n=1){fsApiMetrics.add(provider,field,n);fsApiHistory.add(provider,field,n);}
 function fsPaintApiMetrics(parent){
  parent.replaceChildren();
+ const budget=typeof fsBudgetSummary==='function'?fsBudgetSummary():null;
+ if(budget){
+  make('h4','Shared Torn budget \u00b7 last 60 seconds',parent);
+  make('p',budget.current,parent,'sx-caption');
+  if(budget.last)make('p',budget.last,parent,'sx-caption');
+  make('p','FactionStaxx pauses direct reads at 30 reservations. Unattributed slots can include other Staxx scripts or older versions. Fallback counts extra transport attempts.',parent,'sx-caption');
+ }
  make('h4','Request reuse',parent);
  make('p','Local to this tab; no account-wide estimates. History uses one-minute buckets including the current minute. Closing the tab may clear it.',parent,'sx-caption');
  const picker=make('select',null,parent);picker.setAttribute('aria-label','API statistics period');

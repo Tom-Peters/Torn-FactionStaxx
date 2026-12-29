@@ -22,7 +22,7 @@ async function fsReadTornUrl(url,apiKey=PDA_KEY,fresh=false,onDispatchedObservat
  // Publish the pending promise before the asynchronous budget reservation.
  let dispatched=false;
  const task=(async()=>{
-  try{fsTornGuard();await staxxReserveTorn(priority);if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
+  try{fsTornGuard();await staxxReserveTorn(priority,url);if(beforeDispatch&&beforeDispatch()!==true)throw Error('Torn request scope changed');}catch(e){if(typeof fsApiMetric==='function')fsApiMetric('Torn','blocked');throw e;}
   dispatched=true;if(typeof fsApiMetric==='function')fsApiMetric('Torn','dispatched');
   const attackFFTicket=url==='https://api.torn.com/v2/user/basic'&&typeof fsAttackCaptureFFOwner==='function'?fsAttackCaptureFFOwner(apiKey):null;
   const attackBarsTicket=typeof fsAttackCaptureTornBars==='function'?fsAttackCaptureTornBars(url,apiKey):null;
@@ -72,7 +72,7 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
    check();res=await workerHttp(url,'GET',headers);body=res.data;
    if(unreadable()){res=null;throw Error('Unreadable PDA identity response');}
   }
-  catch{fsTornGuard();await staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');}
+  catch{fsTornGuard();await staxxReserveTorn(priority,url,true);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');}
  }
  const pageFallback=nativeFirst&&!res;
  if(!res)try{
@@ -82,7 +82,7 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
   if(pairedPage&&unreadable())throw Error('Unreadable page membership response');
  }catch(e){
   if(nativeFirst)throw e;
-  check();fsTornGuard();await staxxReserveTorn(priority);check();if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');const native=await workerHttp(url,'GET',headers);
+  check();fsTornGuard();await staxxReserveTorn(priority,url,true);check();if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');const native=await workerHttp(url,'GET',headers);
   res=native;body=native.data;
  }finally{clearTimeout(timer)}
  const problem=tornApiError(res,body);
