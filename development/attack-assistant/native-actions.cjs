@@ -10,7 +10,7 @@ const fresh=(at,now,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFini
 const actionKeys=['actorId','targetId','source','mode','warId','pageToken'];
 const sameAction=(a,b)=>!!a&&!!b&&actionKeys.every(k=>a[k]===b[k])&&!!a.navigationOnly===!!b.navigationOnly;
 const sameScope=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','revision','warId','warGeneration'].every(k=>a[k]===b[k]);
-function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNative,helpers,openAttackPage,openCombatSettings,confirmNavigation=()=>false}={}){
+function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNative,helpers,openAttackPage,openCombatSettings,recheckPhase,confirmNavigation=()=>false}={}){
  if([runtime?.current,runtime?.snapshot,runtime?.request,runtime?.acceptPreferences,isAdmitted,isHostAvailable,readNative,openAttackPage,openCombatSettings].some(f=>typeof f!=='function'))throw TypeError('Native action dependencies required');
  const policy=createAttackPreferencePolicy();
  let closed=false,proof=null,write=null,skips=[],skipOwner=null;
@@ -70,7 +70,11 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
  }
  async function saveMode(a){
   const s=current();if(!s||a?.actorId!==s.actorId||!modes.slice(0,-1).includes(a.mode)||write)return false;
-  if(s.pref.preferredMode===a.mode)return true;
+  if(s.pref.preferredMode===a.mode){
+   // Reselecting a mode never saves preferences or opens a target.
+   if(a.signal?.aborted===false&&typeof recheckPhase==='function')recheckPhase(s);
+   return true;
+  }
   const op={};write=op;const live=()=>write===op&&a.signal?.aborted!==true&&sameScope(s,current());
   try{
    if(!live())return false;

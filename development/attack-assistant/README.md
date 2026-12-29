@@ -182,3 +182,13 @@ Two isolated cases reproduced the control failures. Clearing tab storage lost bo
 The owner approved remembering the two explicit switches for the same account on this device. Local storage holds the account ID and two boolean choices. No session, permission, target, request or receipt data is added to device preferences. An exact current session may migrate its choices after the member grant is confirmed. New users must still consent. A saved off, withdrawal, denied grant or missing permission cannot enable the assistant. Disconnect clears the device record. Another tab changing this account's choices retires the current admission.
 
 Only a just-verified, non-urgent collection sync can run without interrupting the current session. The existing access expiry and admission lifetime still apply. Recheck the existing session after a temporary failure without repeating the write. Do not infer scoring or sync success. Test a late offline completion, two online events, lost access, revoked permissions, a cold tab with an exact grant and a withdrawn choice. No live activity is needed for those checks.
+
+## v0.8.51 draft · Verification retry and stale phase
+
+On v0.8.50 the owner reported roughly 40 seconds to verify. The PDA bar showed a 30-second retry. A later screen showed Peacetime with Chain selected and Phase unknown. These observations do not identify the original HTTP response or the age of the phase sample.
+
+In isolated Chromium, a successful HTTP status with unreadable identity data stopped v0.8.50 before a working alternate transport was tried. The draft allows one separately budgeted fallback per PDA identity selection. HTTP failures and structured API errors still stop the read. The countdown distinguishes request budget, rate limit, HTTP status and invalid replies without showing raw response text.
+
+With a two-minute-old training observation, reselecting Chain in v0.8.50 did not check for newer evidence. A stale, unambiguous peace observation now shows Phase stale. Reselecting the current mode once retires that admission and repeats the guarded member and preference checks. A newer valid observation can restore the ordinary controls. Still stale means the returned sample remains too old. Missing or conflicting evidence stays unavailable. No freshness limits change. No automatic poll, mode write, target search or navigation is added.
+
+The isolated PDA fixtures exercise both transports, capacity exhaustion, denials, throttling, stale and fresh responses, a new match, lost permission and synthetic clicks. Physical verification timing and phase recovery remain open. Browser history tests do not certify the Android system Back button. Retain v0.8.50 as the rollback reference and keep the normal release gates.

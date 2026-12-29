@@ -8,7 +8,7 @@ function topBarModel(input,buildPlan){
  const make=(state,extra={})=>({state,mode:null,preferredMode:preferred||null,count:0,ff:null,targetId:null,canOpen:false,icon:'swords',...extra});
  if(!actor||!Number.isSafeInteger(actor.id)||actor.id<=0||actor.authorized!==true||!fresh(actor.authorizationAt,limits?.authorizationMs))return make('locked');
  if(preferences?.enabled!==true||preferences?.showTopBar!==true)return make('hidden');
- if(!modes.includes(preferred)||!fresh(war?.at,limits?.orderMs)||typeof war.active!=='boolean')return make('checking');
+ if(!modes.includes(preferred)||!fresh(war?.at,limits?.orderMs)||typeof war.active!=='boolean')return make('checking',['stale','waiting'].includes(input.phaseHint)?{phaseHint:input.phaseHint}:{});
  const mode=war.active?'war':preferred;
  if(war.active&&war.order!=='attack')return make('hold',{mode});
  // War hold cannot be bypassed by a priority retaliation.

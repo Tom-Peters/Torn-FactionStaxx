@@ -58,8 +58,15 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
  // Keep a successful page fallback only for the paired membership check.
  const pairedPage=priority==='identity'&&identityTransport?.pageBasic===true&&url==='https://api.torn.com/v2/user/faction';
  const nativeFirst=(pdaRead&&!pairedPage)||liveRoster&&(typeof PDA_httpGet==='function'||typeof window.PDA_httpGet==='function'||typeof GM_xmlhttpRequest==='function');
+ // A PDA bridge can resolve a successful status with an unreadable body.
+ // Only the first transport may fail over. Preserve denials and API errors.
+ const identityPair=pdaRead&&priority==='identity'&&apiKey===PDA_KEY&&/^https:\/\/api\.torn\.com\/v2\/user\/(?:basic|faction)$/.test(url);
+ const unreadable=()=>identityPair&&res?.ok===true&&(!body||typeof body!=='object');
  if(nativeFirst){
-  try{check();res=await workerHttp(url,'GET',headers);body=res.data;}
+  try{
+   check();res=await workerHttp(url,'GET',headers);body=res.data;
+   if(unreadable()){res=null;throw Error('Unreadable PDA identity response');}
+  }
   catch{fsTornGuard();await staxxReserveTorn(priority);if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');}
  }
  const pageFallback=nativeFirst&&!res;
@@ -67,6 +74,7 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
   check();timer=setTimeout(()=>controller.abort(),liveRoster?4000:10000);
   res=await fetch(url,{headers,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
   try{body=await res.json();}catch{body=null;}
+  if(pairedPage&&unreadable())throw Error('Unreadable page membership response');
  }catch(e){
   if(nativeFirst)throw e;
   check();fsTornGuard();await staxxReserveTorn(priority);check();if(typeof fsApiMetric==='function')fsApiMetric('Torn','fallback');const native=await workerHttp(url,'GET',headers);

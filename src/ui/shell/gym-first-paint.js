@@ -54,7 +54,10 @@ function fsLocalTopBarPaint(now=Date.now()){
  if(fsLocalTopBarShellReady){
   const wait=Math.max(identityRetryAt,fsTornCooldownUntil())-now;
   if(!validApiKey(PDA_KEY))status='API key required';
-  else if(wait>0)status='Verifying \u00b7 retry in '+fsCooldownLabel(wait);
+  else if(wait>0){
+   const reason=fsTornCooldownUntil()>now?'Torn limit':typeof fsIdentityRetryReason!=='undefined'&&fsIdentityRetryReason?.until===identityRetryAt?fsIdentityRetryReason.label:'Verifying';
+   status=reason+' \u00b7 retry in '+fsCooldownLabel(wait);
+  }
   else if(identity?.member&&!consentFor(identity.id))status='Connect account';
   else if(identity?.member&&!recognizing&&!connecting)status='Not connected';
  }

@@ -466,7 +466,7 @@ function topBarModel(input,buildPlan){
  const make=(state,extra={})=>({state,mode:null,preferredMode:preferred||null,count:0,ff:null,targetId:null,canOpen:false,icon:'swords',...extra});
  if(!actor||!Number.isSafeInteger(actor.id)||actor.id<=0||actor.authorized!==true||!fresh(actor.authorizationAt,limits?.authorizationMs))return make('locked');
  if(preferences?.enabled!==true||preferences?.showTopBar!==true)return make('hidden');
- if(!modes.includes(preferred)||!fresh(war?.at,limits?.orderMs)||typeof war.active!=='boolean')return make('checking');
+ if(!modes.includes(preferred)||!fresh(war?.at,limits?.orderMs)||typeof war.active!=='boolean')return make('checking',['stale','waiting'].includes(input.phaseHint)?{phaseHint:input.phaseHint}:{});
  const mode=war.active?'war':preferred;
  if(war.active&&war.order!=='attack')return make('hold',{mode});
  // War hold cannot be bypassed by a priority retaliation.
@@ -764,8 +764,9 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
   icon(nextIcon,p.icon==='hospital'?'hospital':'swords');order.hidden=!p.orderIcon;if(p.orderIcon)icon(order,'orders');
   const state=view?.state;
   const saving=!!current?.savingMode;
+  modeLabel.textContent=commandStrip===true&&view.phaseHint==='stale'?'Reselect the current mode to check phase':'Attack mode';
   drop.disabled=saving;drop.setAttribute('aria-busy',String(saving));
-  const text=saving?'Saving '+current.savingMode:findNext===true?'Find targets':state==='fighting'?'Fighting':state==='hold'?'Hold':state==='checking'?(view.mode?'Checking':'Phase unknown'):n>0?(tone==='retaliation'?'Retal ':'Next ')+n:'No target';
+  const text=saving?'Saving '+current.savingMode:findNext===true?'Find targets':state==='fighting'?'Fighting':state==='hold'?'Hold':state==='checking'?(view.mode?'Checking':view.phaseHint==='stale'?'Phase stale':view.phaseHint==='waiting'?'Still stale':'Phase unknown'):n>0?(tone==='retaliation'?'Retal ':'Next ')+n:'No target';
   const safeName=typeof p.name==='string'?p.name:'';
   name.hidden=commandStrip===true||!(l?.showName===true&&p.showName===true&&safeName);name.textContent=name.hidden?'':safeName;
   label.textContent=commandStrip===true?'Attack Next':text;meta.textContent=Number.isFinite(p.ff)?'FF '+p.ff.toFixed(2):commandStrip===true?text:'FF --';
@@ -805,7 +806,7 @@ function composeSnapshot(raw,policy,parts){
  if(!Number.isSafeInteger(actor?.id)||actor.id<=0||actor.authorized!==true||!fresh(actor.authorizationAt,limits?.authorizationMs)||scope?.actorId!==actor.id||scope.permitted!==true||scope.consent!==true||!fresh(scope.at,limits?.authorizationMs)||typeof scope.pageToken!=='string'||!scope.pageToken)return null;
  const record=policy.record(raw.preferenceRecord,actor.id),preferences=policy.runtime(record.values);
  // No private fields, API keys or arbitrary service objects in the composed snapshot.
- const snapshot={now,actor:{id:actor.id,authorized:true,authorizationAt:actor.authorizationAt,location:actor.location,locationAt:actor.locationAt,travelling:actor.travelling,energy:actor.energy,energyAt:actor.energyAt,energyKnown:actor.energyKnown},pageToken:scope.pageToken,preferences,limits,war:raw.war,chain:raw.chain,leadership:raw.leadership,coreOutside:raw.coreOutside===true,measurement:raw.measurement,identity:raw.identity,assignment:raw.assignment,skips:Array.isArray(raw.skips)?raw.skips.filter(s=>s?.actorId===actor.id):[]};
+ const snapshot={now,actor:{id:actor.id,authorized:true,authorizationAt:actor.authorizationAt,location:actor.location,locationAt:actor.locationAt,travelling:actor.travelling,energy:actor.energy,energyAt:actor.energyAt,energyKnown:actor.energyKnown},pageToken:scope.pageToken,preferences,limits,war:raw.war,...(['stale','waiting'].includes(raw.phaseHint)?{phaseHint:raw.phaseHint}:{}),chain:raw.chain,leadership:raw.leadership,coreOutside:raw.coreOutside===true,measurement:raw.measurement,identity:raw.identity,assignment:raw.assignment,skips:Array.isArray(raw.skips)?raw.skips.filter(s=>s?.actorId===actor.id):[]};
  const discovery=discoverTargets({...snapshot,feeds:raw.feeds,ffCache:raw.ffCache});
  const history=combatHistory({now,actorId:actor.id,evidence:raw.attackEvidence,limits});
  // Use normalized verified outcomes, never arbitrary history carried by candidate rows.
@@ -1402,7 +1403,10 @@ function adaptExistingFS(input,helpers){
  if(retaliation?.actorId===actorId&&retaliation.verified===true&&retaliation.source==='verified-faction-retaliation'&&fresh(retaliation.at,limits?.discoveryMs)&&Array.isArray(retaliation.rows))result.feeds.retaliation={actorId,verified:true,at:retaliation.at,complete:false,rows:retaliation.rows};
  for(const mode of ['chain','mug']){const f=outsideFeeds?.[mode];if(f?.verified===true&&f.actorId===actorId&&fresh(f.at,limits?.discoveryMs)&&Array.isArray(f.rows))result.feeds[mode]=f;}
  const w=verified.war;
- if(typeof warActive!=='boolean'||!fresh(scope.warAt,limits?.orderMs)){result.diagnostics.push('WAR_PHASE_UNCONFIRMED');return result;}
+ if(typeof warActive!=='boolean'||!fresh(scope.warAt,limits?.orderMs)){
+  if(['stale','waiting'].includes(verified.phaseHint))result.phaseHint=verified.phaseHint;
+  result.diagnostics.push('WAR_PHASE_UNCONFIRMED');return result;
+ }
  if(!warActive){result.war={active:false,at:scope.warAt};return result;}
  if(!verified.permissions.includes('war')||!id(Number(w?.warId))||!id(Number(w?.opponentId))){result.diagnostics.push('WAR_SCOPE_UNAVAILABLE');return result;}
  const warId=Number(w.warId),opponentFactionId=Number(w.opponentId);
@@ -2853,7 +2857,7 @@ const fresh=(at,now,age)=>Number.isSafeInteger(at)&&at>0&&at<=now&&Number.isFini
 const actionKeys=['actorId','targetId','source','mode','warId','pageToken'];
 const sameAction=(a,b)=>!!a&&!!b&&actionKeys.every(k=>a[k]===b[k])&&!!a.navigationOnly===!!b.navigationOnly;
 const sameScope=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','revision','warId','warGeneration'].every(k=>a[k]===b[k]);
-function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNative,helpers,openAttackPage,openCombatSettings,confirmNavigation=()=>false}={}){
+function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNative,helpers,openAttackPage,openCombatSettings,recheckPhase,confirmNavigation=()=>false}={}){
  if([runtime?.current,runtime?.snapshot,runtime?.request,runtime?.acceptPreferences,isAdmitted,isHostAvailable,readNative,openAttackPage,openCombatSettings].some(f=>typeof f!=='function'))throw TypeError('Native action dependencies required');
  const policy=createAttackPreferencePolicy();
  let closed=false,proof=null,write=null,skips=[],skipOwner=null;
@@ -2913,7 +2917,11 @@ function createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNativ
  }
  async function saveMode(a){
   const s=current();if(!s||a?.actorId!==s.actorId||!modes.slice(0,-1).includes(a.mode)||write)return false;
-  if(s.pref.preferredMode===a.mode)return true;
+  if(s.pref.preferredMode===a.mode){
+   // Reselecting a mode never saves preferences or opens a target.
+   if(a.signal?.aborted===false&&typeof recheckPhase==='function')recheckPhase(s);
+   return true;
+  }
   const op={};write=op;const live=()=>write===op&&a.signal?.aborted!==true&&sameScope(s,current());
   try{
    if(!live())return false;
@@ -3159,7 +3167,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    return {status:ready?'completed':'unknown'};
   }catch{return {status:'unknown'};}
  }
- if(nativeActions)nativeActionOwner=createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNative:s=>{const raw=read(s);return raw?projectRuntimeInput(raw,helpers):null;},helpers,openAttackPage:nativeActions.openAttackPage,openCombatSettings:nativeActions.openCombatSettings,confirmNavigation:nativeActions.confirmNavigation});
+ if(nativeActions)nativeActionOwner=createNativeAttackActions({runtime,isAdmitted,isHostAvailable,readNative:s=>{const raw=read(s);return raw?projectRuntimeInput(raw,helpers):null;},helpers,openAttackPage:nativeActions.openAttackPage,openCombatSettings:nativeActions.openCombatSettings,recheckPhase:nativeActions.recheckPhase,confirmNavigation:nativeActions.confirmNavigation});
  const shellServices=nativeActionOwner?{...services,...nativeActionOwner,trustedActions:true}:services;
  let providerServices=typeof offerNativeFF==='function'?{...shellServices,readProviders:readVerificationProviders,offerFF,offerStatus:async()=>({status:'unavailable'})}:shellServices;
  if(core&&finder&&typeof shellServices?.verifyOpen==='function'&&typeof shellServices?.navigate==='function'){
