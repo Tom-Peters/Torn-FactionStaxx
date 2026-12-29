@@ -62,17 +62,19 @@ test('08A unrelated Torn navigation remains native and removes watcher',()=>{
 });
 test('08A / D1 resume preserves only an authorised same-session snapshot',()=>{
  const hooks=read('ui/shell/startup-event-hooks.js');
- for(const change of ['none','access','session','epoch','route']){
+ for(const change of ['none','access','session','epoch','route','war']){
   const c={document:{hidden:false},accessSignature:()=>c.role,role:'officer',fsUiOwner:'officer|5',connectionEpoch:5,panel:{hidden:false},
+   fsUiOverlay:{getAttribute:()=>'Action Centre'},fsUiWarContext:()=>c.war,war:'normal',actions:0,fsUiActions:()=>c.actions++,
    fsUiRoute:{key:'reports'},fsUiStack:[{key:'home'},{key:'revoked'}],session:{token:'fixture',expires:Date.now()+100000},
    identity:{id:5},verified:{id:5},fsUiSnapshot:()=>({key:'reports',scroll:230,filter:'active'}),fsUiValid:()=>true,
    fsUiSyncOwner(){c.fsUiOwner=c.role+'|'+c.connectionEpoch;},fsUiRouteAllowed:r=>r.key!=='revoked'&&change!=='route',
-   renderFeatureAccess:r=>{c.result=r;}};
+   renderFeatureAccess:r=>{c.result=r;c.fsUiRoute=r;}};
   vm.runInNewContext(hooks.slice(hooks.indexOf('let fsSuspendedView'),hooks.indexOf("window.addEventListener('blur'")),c);
-  c.fsSuspendWorkspace();c.fsUiStack=[];c.fsUiRoute=null;
+  c.fsSuspendWorkspace();c.fsUiStack=[];c.fsUiRoute=null;c.fsUiOverlay=null;if(change==='war')c.war='changed';
   if(change==='access')c.role='member';if(change==='session')c.session={...c.session};if(change==='epoch')c.connectionEpoch++;
   c.fsResumeWorkspace();
-  if(change==='none'){assert.equal(c.result.scroll,230);assert.equal(c.result.filter,'active');assert.equal(c.fsUiStack.length,1);}
+  assert.equal(c.actions,change==='none'?1:0);
+  if(change==='none'||change==='war'){assert.equal(c.result.scroll,230);assert.equal(c.result.filter,'active');assert.equal(c.fsUiStack.length,1);}
   else assert.equal(c.result,undefined);
  }
 });
@@ -250,4 +252,101 @@ test('08B expiry clears an open private view without cancelling a pending renewa
   c.fsCheckWorkspaceExpiry();
   assert.deepEqual(calls,mode==='valid'||mode==='setup'?[]:mode==='expired'?[['settings',false],'invalidate','draw']:[['settings',false],'clear'],mode);
  }
+});
+
+test('08A native display hydration hides legacy rows until settled and respects intervening clears and writes',async()=>{
+ const slot='factionstaxx-dashboard-cache-v1';
+ for(const action of ['hydrate','clear','replace','fallback']){
+  let release;
+  const native={getMany:()=>new Promise(resolve=>{release=resolve;}),setMany:async()=>{}};
+  const legacy={getItem:k=>k===slot?JSON.stringify({at:1}):null,removeItem(){}};
+  const c={setTimeout,clearTimeout};
+  vm.runInNewContext(read('core/data/cache-storage.js'),c);
+  const cache=c.fsCreateCacheStorage(native,null,legacy),pending=cache.init();
+  assert.equal(cache.get(slot),null);
+  if(action==='clear')cache.set(slot,null);
+  if(action==='replace')cache.set(slot,{at:3});
+  release(action==='fallback'?{}:{[slot]:{at:2}});
+  await pending;
+  assert.equal(cache.get(slot)?.at??null,{hydrate:2,clear:null,replace:3,fallback:1}[action]);
+  await cache.flush();
+ }
+});
+
+test('08A resource transport scopes native priority to exact PDA reads and rechecks fallback budget',async()=>{
+ const root='https://api.torn.com/v2/user/';
+ for(const mode of ['desktop','otherKey','query','other','noBridge','native','blocked','cooldown','fallback']){
+  const calls=[];
+  const c={hasPdaKey:mode!=='desktop',PDA_KEY:'fixture',AbortController,setTimeout,clearTimeout,
+   fetch:async()=>{calls.push('web');return {ok:true,json:async()=>({})};},
+   workerHttp:async()=>{calls.push('native');if(mode!=='native')throw Error('bridge');return {ok:true,data:{}};},
+   fsTornGuard(){calls.push('guard');if(mode==='cooldown')throw Error('limit');},
+   staxxReserveTorn:async priority=>{assert.equal(priority,true);calls.push('reserve');if(mode==='blocked')throw Error('limit');},
+   tornApiError:()=>null};
+  if(mode!=='noBridge')c.PDA_httpGet=()=>{};
+  vm.runInNewContext(read('core/api/torn-transport.js'),c);
+  const request=c.fsFetchTornUrl(root+(mode==='query'?'bars?x=1':mode==='other'?'gym':'bars'),mode==='otherKey'?'second':'fixture',true);
+  if(mode==='blocked'||mode==='cooldown')await assert.rejects(request,/limit/);
+  else await request;
+  assert.deepEqual(calls,({native:['native'],blocked:['native','guard','reserve'],cooldown:['native','guard'],fallback:['native','guard','reserve','web']})[mode]||['web'],mode);
+ }
+});
+
+test('08B recommendation reads and cached advice follow personal and objective grants independently',async()=>{
+ const calls=[],member=permissions=>({id:1,permissions,war:{phase:'training',warId:null},stats:{strength:1,speed:2,dexterity:3,defense:4}});
+ const c={identity:{id:1,member:true},session:{id:1,token:'fixture',expires:Date.now()+60000},connectionEpoch:1,current:{},note:{},
+  accessSignature:d=>JSON.stringify(d?.permissions),paintStatusBar(){},barObjectives:null,barObjectiveAt:0,barObjectiveObservedAt:0,
+  readLiveResources:async()=>{calls.push('energy');return {energy:{current:87}};},
+  v3:async()=>{calls.push('objectives');return {fields:[{key:'gym',met:true}]};}};
+ vm.runInNewContext(read('features/personal/recommendation.js'),c);
+ const run=permissions=>c.refreshRecommendation(c.verified=member(permissions),1);
+ await run(['personal']);
+ assert.match(c.note.textContent,/87 E/);
+ await run([]);
+ assert.doesNotMatch(c.note.textContent,/87 E|Lowest recorded stat/);
+ await run(['objectives']);
+ assert.equal(c.current.textContent,'Training target reached');
+ await run([]);
+ assert.notEqual(c.current.textContent,'Training target reached');
+ assert.deepEqual(calls,['energy','objectives']);
+ await run(['personal']);
+ c.verified=member([]);
+ c.fsPruneRecommendation();
+ assert.doesNotMatch(c.note.textContent,/87 E|Lowest recorded stat/);
+ let finish;
+ c.readLiveResources=()=>new Promise(resolve=>{finish=resolve;});
+ const pending=run(['personal']);
+ c.verified=member([]);
+ c.fsPruneRecommendation();
+ finish({energy:{current:99}});
+ await pending;
+ assert.doesNotMatch(c.note.textContent,/99 E|Lowest recorded stat/);
+});
+
+test('08B the use switch defaults on with consent, and an explicit off survives verified return',()=>{
+ const {createAttackAccountConsent}=require('../development/attack-assistant/account-consent.cjs');
+ const s={identity:{id:123,member:true},session:{id:123,token:'a'.repeat(64),expires:Date.now()+600000},
+  verified:{id:123,permissions:['personal','status_bar','war']},connectionConsent:true,connectionEpoch:2};
+ let saved=null;
+ const c=createAttackAccountConsent({readAuthority:()=>s,defaultUseOnConsent:true,readSaved:()=>saved,saveChoices:(_s,_scope,choice)=>{saved=choice;}});
+ assert.equal(c.snapshot().attackDeveloperOptIn,false);
+ assert.equal(c.snapshot().featureConsent,false);
+ assert.equal(saved,null);
+ assert.ok(c.setChoice(c.openSettings(),'featureConsent',true));
+ assert.equal(c.snapshot().attackDeveloperOptIn,true);
+ assert.ok(c.setChoice(c.openSettings(),'attackDeveloperOptIn',false));
+ const stale=c.openSettings();c.transition();c.restore();
+ assert.equal(c.setChoice(stale,'attackDeveloperOptIn',true),false);
+ assert.equal(c.snapshot().featureConsent,true);
+ assert.ok(c.setChoice(c.openSettings(),'featureConsent',true));
+ assert.equal(c.snapshot().attackDeveloperOptIn,false);
+});
+test('08B verified member defaults are distinct from a missing record or an explicit off',()=>{
+ const p=require('../development/attack-assistant/preferences.cjs').createAttackPreferencePolicy({memberDefaults:true});
+ const first={actorId:1,version:1,revision:0,values:{}};
+ assert.equal(p.record(first,1).values.enabled,true);
+ assert.equal(Object.hasOwn(first.values,'enabled'),false);
+ assert.equal(p.prepare(first,first,{enabled:false},1).write.patch.enabled,false);
+ assert.equal(p.record({...first,revision:1,values:{enabled:false}},1).values.enabled,false);
+ for(const invalid of [null,{...first,actorId:2},{...first,values:{enabled:1}}])assert.throws(()=>p.record(invalid,1));
 });

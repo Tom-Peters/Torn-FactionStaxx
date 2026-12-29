@@ -27,6 +27,14 @@ function fsAccessAfterRead(previous,next){
     accessSignature(previous)!==accessSignature(next)||!gymConsentFor(next.id))return next;
  return {...next,gymStandingsPending:true};
 }
+// The service can throttle new sessions independently of Torn reads.
+const fsSessionWaitSlot='factionstaxx-session-wait-v1';
+let fsSessionWaitAt=0;
+function fsSessionWaitUntil(){
+ const now=Date.now(),saved=readSession(fsSessionWaitSlot);
+ const valid=t=>Number.isFinite(t)&&t>now&&t<=now+300000?t:0;
+ return Math.max(valid(saved),valid(fsSessionWaitAt));
+}
 async function connect(force=false){
  if(!identity?.member||!consentFor(identity.id)||connecting)return;
  fsModulePilotTransportTransition();
@@ -45,18 +53,26 @@ async function connect(force=false){
    const overdue=d?.collectionEnabled&&d.permissions?.includes('stats_sync')&&(!Number.isFinite(d.syncHealth?.at)||Date.now()-d.syncHealth.at>=15*60000);
    const liveResourceDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&(resourceConsentFor(memberId)||activityConsentFor(memberId))&&Date.now()-lastSessionAttempt>=5*60000;
    const gymDue=d?.collectionEnabled&&d.permissions?.includes('personal')&&d.permissions?.includes('stats_sync')&&gymConsentFor(memberId)&&d.competitionsEnabled===true&&(!Number.isFinite(d.gymSyncHealth?.at)||Date.now()-d.gymSyncHealth.at>=5*60000)&&Date.now()-lastSessionAttempt>=5*60000;
-   if(!fsTornCooldownUntil()){
+   if(!fsTornCooldownUntil()&&!fsSessionWaitUntil()){
     if(gymWithdrawalPending(memberId)||(force&&Date.now()-lastSessionAttempt>=120000)||old.expires<=Date.now()+300000)d=null;
     else if((overdue||liveResourceDue||gymDue)&&Date.now()-lastSessionAttempt>=120000)scheduleSessionSync();
    }
   }
-  if(!d){fsTornGuard();lastSessionAttempt=Date.now();syncedGym=gymConsentFor(memberId);d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();session={id:d.id,token:d.token,expires:d.expires};writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
+  if(!d&&fsSessionWaitUntil())throw Object.assign(Error('Session retry pending'),{cooldownActive:true});
+  if(!d){fsTornGuard();lastSessionAttempt=Date.now();syncedGym=gymConsentFor(memberId);d=await v3('session','PUT',PDA_KEY,{policy:SESSION_POLICY,acknowledged:true,adoptionNotice:true,gymLogConsent:gymConsentFor(memberId),resourceConsent:resourceConsentFor(memberId),stackingEnergyConsent:stackingEnergyConsentFor(memberId),stackingDrugConsent:stackingDrugConsentFor(memberId),activityConsent:activityConsentFor(memberId)});if(!live())return;if(d.id!==identity.id||!/^[a-f0-9]{64}$/.test(d.token||'')||!Number.isFinite(d.expires))throw Error('Invalid faction session');fsModulePilotTransportTransition();const renewed={id:d.id,token:d.token,expires:d.expires};
+   if(session===old&&typeof fsAttackRenewChoices==='function')fsAttackRenewChoices(old,renewed,d);
+   session=renewed;writeSession(sessionCache,session);if(!gymConsentFor(memberId))setGymWithdrawalPending(memberId,false);}
   if(!live())return;
   if(d.id!==identity.id||!Array.isArray(d.permissions))throw Error('Invalid faction access');
   const previous=verified,previousToken=oldSessionToken;const phaseChanged=warMode(previous?.war)!==warMode(d.war)||previous?.war?.warId!==d.war?.warId;
   const sameAccess=previous&&accessSignature(previous)===accessSignature(d);
   if(!sameAccess||previousToken!==session.token||syncedGym)clearPageCache(Boolean(previous)&&(!sameAccess||previousToken!==session.token));
-  await fsCacheStorage.init();if(!live())return;
+  // Startup already hydrates display snapshots. No war rows are needed
+  // for a first verified PDA bar during confirmed training or peace.
+  const coldBar=typeof hasPdaKey!=='undefined'&&hasPdaKey===true&&!previous&&panel.hidden&&
+   d.permissions.includes('status_bar')&&d.war?.warId===null&&['training','peace'].includes(d.war.phase)&&warMode(d.war)==='normal';
+  if(!coldBar)await fsCacheStorage.init();
+  if(!live())return;
   if(!sameAccess||previousToken!==session.token)fsModulePilotTransportTransition();
   verified=d;if(typeof fsAttackReconcileSavedChoices==='function')fsAttackReconcileSavedChoices();setReliabilityWarning('');if(d.war?.warId)lastWarDataAt=Date.now();saveResume(d);fsRestoreNavSnapshot(d);updateBriefingNotice();
   // Hydrate cached native war rows as soon as access is verified, not on the next periodic tick.
@@ -98,8 +114,15 @@ async function connect(force=false){
   confirmed=true;
 
  }catch(e){if(live()){
+ if(e.sessionRetryMs===300000){
+  fsSessionWaitAt=Date.now()+e.sessionRetryMs;
+  writeSession(fsSessionWaitSlot,fsSessionWaitAt);
+ }
  if((temporaryWorkerError(e)||e.cooldownActive)&&verified?.id===memberId&&session?.expires>Date.now()){setReliabilityWarning('Faction server temporarily unavailable');identityNote.textContent='Existing verified session remains active; reconnecting automatically.';}
- else{invalidateConnection();identityNote.textContent=(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.');}
+ else{invalidateConnection();
+  const wait=fsSessionWaitUntil();
+  if(wait)identityRetryAt=Math.max(identityRetryAt,wait);
+  identityNote.textContent=(e.status?'Worker HTTP '+e.status+': ':'')+(e.message||'Faction connection unavailable.');}
 }}
  finally{
   connecting=false;

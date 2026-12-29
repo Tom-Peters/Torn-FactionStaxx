@@ -43,8 +43,8 @@ function fsCreateCacheStorage(native,gm,legacy,delay=150){
  function set(k,v){if(!Object.hasOwn(limits,k))return;const safe=parse(k,v);touched.add(k);if(safe)ram.set(k,safe);else{ram.delete(k);removeLegacy(k);}dirty.set(k,safe);schedule();}
  function init(){
   if(started)return ready;started=true;
-  // Read legacy synchronously, then hydrate native only once before rendering.
-  for(const k of keys){const v=readLegacy(k);if(v&&!touched.has(k))ram.set(k,v);}
+  // A verified bar can render while native reads are pending. Only expose
+  // legacy snapshots after resolving native precedence and newer writes.
   ready=(async()=>{
    let saved=null;
    if(native&&typeof native.getMany==='function'&&typeof native.setMany==='function'){

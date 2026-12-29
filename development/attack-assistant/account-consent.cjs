@@ -61,7 +61,10 @@ function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=
   return {...c.s,featureConsent,attackDeveloperOptIn,consentEpoch};
  }
  function transition(){clear();}
+ // A lifecycle transition alone never restores consent. Only the shell's
+ // explicit return path can re-read a matching verified session.
+ function restore(){if(!closed&&!owner)restorePending=true;}
  function close(){closed=true;clear();}
- return Object.freeze({snapshot,openSettings,closeSettings,setChoice,readState,transition,close});
+ return Object.freeze({snapshot,openSettings,closeSettings,setChoice,readState,transition,restore,close});
 }
 module.exports={createAttackAccountConsent};

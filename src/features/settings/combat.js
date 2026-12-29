@@ -29,14 +29,25 @@ function fsAttackGrantMatches(g,id){
 function fsAttackClearSavedChoices(){
  const saved=readSession(sessionCache);if(saved?.attackChoices){delete saved.attackChoices;writeSession(sessionCache,saved);}
 }
+function fsAttackRenewChoices(old,next,d){
+ const saved=readSession(sessionCache),choice=saved?.attackChoices;
+ if(!choice||!old||old.id!==next.id||saved.id!==old.id||saved.token!==old.token||saved.expires!==old.expires||
+    !(old.expires>Date.now())||!(next.expires>Date.now())||!Array.isArray(d.permissions)||
+    choice.permissions!==JSON.stringify([...new Set(d.permissions)].sort())||
+    (!fsAttackGrantMatches(d.attackAssistantPilot,next.id)&&!fsAttackPendingGrant(d)))return;
+ next.attackChoices={permissions:choice.permissions,featureConsent:choice.featureConsent===true,attackDeveloperOptIn:choice.attackDeveloperOptIn===true};
+}
+function fsAttackPendingGrant(v){return v?.attackAssistantPilot===undefined&&v?.attackAssistantPilotHint===1;}
 function fsAttackReconcileSavedChoices(){
+ fsAttackResumeChecked=false;
+ fsAttackAccountOwner?.restore();
  const saved=readSession(sessionCache),choice=saved?.attackChoices;if(!choice)return;
  const p=verified?.permissions,signature=Array.isArray(p)?JSON.stringify([...new Set(p)].sort()):'';
- if(saved.id!==identity?.id||saved.token!==session?.token||saved.expires!==session?.expires||choice.permissions!==signature||!fsAttackGrantMatches(verified?.attackAssistantPilot,identity?.id))fsAttackClearSavedChoices();
+ if(saved.id!==identity?.id||saved.token!==session?.token||saved.expires!==session?.expires||choice.permissions!==signature||(!fsAttackPendingGrant(verified)&&!fsAttackGrantMatches(verified?.attackAssistantPilot,identity?.id)))fsAttackClearSavedChoices();
 }
 function fsAttackReadSavedChoices(s,scope){
  const saved=readSession(sessionCache),c=saved?.attackChoices;
- if(!c)return null;
+ if(!c||fsAttackPendingGrant(s.verified))return null;
  const matched=saved.id===scope.id&&saved.token===scope.token&&saved.expires===scope.expires&&c.permissions===scope.permissions&&fsAttackGrantMatches(s.verified?.attackAssistantPilot,scope.id);
  if(!matched){fsAttackClearSavedChoices();return null;}
  return {featureConsent:c.featureConsent===true,attackDeveloperOptIn:c.attackDeveloperOptIn===true};
@@ -55,27 +66,55 @@ function fsAttackConfirmPhase(me,id){
  const scope=owner.acquireScope();
  if(!scope?.isCurrent())return false;
  const prior=fsAttackVerifiedPhase(verified)?.war,next=fsAttackVerifiedPhase(me)?.war;
- if(prior?.mode==='peace'){
+ // A missing initial observation can recover from a fresh verified read.
+ // A known match or schedule cannot be converted to peace by this path.
+ const unknown=prior?.mode==='unknown'&&prior.phase==='unknown'&&prior.warId===null&&
+  prior.opponentId===null&&prior.startAt==null&&prior.stackAt==null&&prior.observed==null;
+ if(prior?.mode==='peace'||unknown){
   const observed=next?.observed;
   const valid=accessSignature(me)===accessSignature(verified)&&next?.mode==='peace'&&
    next.warId===null&&next.opponentId===null&&next.startAt==null&&next.stackAt==null&&
    Number.isSafeInteger(observed)&&observed>0&&observed<=Date.now();
-  fsAttackPhaseSamples.set(scope,{verified,observed:valid?observed:null});
+  fsAttackPhaseSamples.set(scope,{verified,observed:valid?observed:null,phase:valid&&unknown?next.phase:null});
  }
  return true;
 }
-var fsAttackResumeChecked=false;
-function fsAttackResumeNavigationAccess(){
+var fsAttackResumeChecked=false,fsAttackResumeGeneration=0;
+function fsAttackSuspendNavigationAccess(){
+ fsAttackResumeChecked=false;fsAttackResumeGeneration++;
+}
+async function fsAttackResumeNavigationAccess(){
  if(fsAttackResumeChecked||document.hidden||!statusBarAllowed()||connecting)return;
  fsAttackResumeChecked=true;
  const saved=readSession(sessionCache);
  if(!saved?.attackChoices)return;
+ const before=verified,token=session?.token,attempt=connectionEpoch,generation=++fsAttackResumeGeneration;
+ const live=()=>generation===fsAttackResumeGeneration&&!connecting&&!document.hidden&&verified===before&&identity?.id===saved.id&&session?.token===token&&
+  saved.token===token&&session.expires===saved.expires&&session.expires>Date.now()&&connectionEpoch===attempt&&consentFor(saved.id);
+ if(!live())return;
+ if(fsAttackPendingGrant(before)){
+  if(saved.attackChoices.featureConsent!==true||saved.attackChoices.attackDeveloperOptIn!==true)return;
+  // A renewal hint authorises discovery only, never advice.
+  try{
+   const me=await v3Request('me','GET',token,null,live);
+   if(!live())return;
+   if(me?.id!==saved.id||accessSignature(me)!==accessSignature(before)||!fsAttackGrantMatches(me.attackAssistantPilot,saved.id)){
+    fsAttackClearSavedChoices();return;
+   }
+   verified={...before,attackAssistantPilot:me.attackAssistantPilot};
+   fsAttackAccountOwner?.transition();
+   fsAttackAccountOwner?.restore();
+  }catch{return;}
+ }
  if(!fsAttackGrantMatches(verified?.attackAssistantPilot,identity.id)){fsAttackClearSavedChoices();return;}
+ if(fsAttackAdvertisedSettings()){fsAttackQueueSettingsRefresh();return;}
  const c=fsAttackEnsureAccountOwner()?.snapshot();
  if(!c?.featureConsent||!c.attackDeveloperOptIn)return;
  const id=identity.id,auth=session.token,epoch=connectionEpoch;
- const current=()=>{const b=fsAttackAccountSnapshot();return !connecting&&!document.hidden&&identity?.id===id&&session?.token===auth&&connectionEpoch===epoch&&b.actorId===id&&b.featureConsent&&b.attackDeveloperOptIn&&b.consentEpoch===c.consentEpoch;};
- // One guarded CoreStaxx admission read for the new document, never a Torn poll.
+ const current=()=>{const b=fsAttackAccountSnapshot();return generation===fsAttackResumeGeneration&&!connecting&&!document.hidden&&identity?.id===id&&session?.token===auth&&connectionEpoch===epoch&&b.actorId===id&&b.featureConsent&&b.attackDeveloperOptIn&&b.consentEpoch===c.consentEpoch;};
+ // Never reuse the previous admission, including after a rapid app switch.
+ const owner=fsAttackTransportOwner();
+ if(owner&&await owner.whenSettled()!==true)return;
  if(current())void v3Request('me','GET',auth,null,current).then(me=>{
   // Restore only a previously opted-in session. Open Settings owns its own read.
   if(current()&&fsAttackConfirmPhase(me,id)&&!fsAttackAdvertisedSettings())return fsAttackRuntimeOwner()?.load('preferences');

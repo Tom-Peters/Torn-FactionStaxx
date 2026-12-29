@@ -189,8 +189,11 @@ function createAttackAccountConsent({readAuthority,now=Date.now,onInvalidate=()=
   return {...c.s,featureConsent,attackDeveloperOptIn,consentEpoch};
  }
  function transition(){clear();}
+ // A lifecycle transition alone never restores consent. Only the shell's
+ // explicit return path can re-read a matching verified session.
+ function restore(){if(!closed&&!owner)restorePending=true;}
  function close(){closed=true;clear();}
- return Object.freeze({snapshot,openSettings,closeSettings,setChoice,readState,transition,close});
+ return Object.freeze({snapshot,openSettings,closeSettings,setChoice,readState,transition,restore,close});
 }
 return {createAttackAccountConsent};
  })();
@@ -232,7 +235,7 @@ function createAttackShellAccount({readAuthority,onInvalidate,window,document,st
   openSettings:()=>ready&&!disposed?consent.openSettings():null,
   closeSettings:consent.closeSettings,
   setChoice:(...args)=>ready&&!disposed&&consent.setChoice(...args),
-  readState:consent.readState,transition:revoke,close
+  readState:consent.readState,restore:consent.restore,transition:revoke,close
  });
 }
 return {createAttackShellAccount};
