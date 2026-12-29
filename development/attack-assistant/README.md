@@ -229,3 +229,11 @@ The PDA bridge sends the existing CoreStaxx outside lookup through the native PO
 - Continue the diagnostics and phone acceptance work in #156 and #107. The header now distinguishes a search in progress, missing FF evidence, no match and a temporarily unavailable lookup. Physical PDA and live provider acceptance remain open.
 - Use confirmed ranked wins and live chain crossings for brief header effects. Follow the existing fireworks preference, reduced motion and urgent chain warnings. The 10, 25 and 50 hit thresholds are included. No extra API polling is used.
 - General seasonal themes and faction anniversaries are deferred. New Year continues to use the device clock introduced in v0.8.56.
+
+### v0.8.58 manual lookup and preview
+
+A **Find targets** tap reads shared profiles first. When CoreStaxx confirms an empty list in Chain or Mug, that same tap can refresh one eligible search result. A populated list, a failed request, a changed account or mode, and Chain Save do not trigger this extra check. The finder keeps the one-minute search interval and ten-second refresh interval. It never walks the remaining candidates unattended.
+
+The compact line shows level, Fair Fight and time since last activity for the selected opponent. Open the mode menu to read the full description. Opening an attack page remains a separate manual action subject to the existing checks.
+
+**Collapse** keeps the Gym planner updated on the current page. **Expand** reveals the latest estimates. A fresh page starts expanded.

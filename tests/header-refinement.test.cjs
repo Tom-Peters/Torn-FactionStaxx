@@ -90,3 +90,46 @@ test('a valid zero is available immediately even while bars are still pending',a
  assert.deepEqual(f.calls,['bars','cooldowns']);
  assert.equal(f.cache().drugReadyAt,1000000);
 });
+
+function manualFinder(mode,readCache){
+ const {createCoreOutsideFinder}=require('../development/attack-assistant/outside-core-client.cjs');
+ const ctx={actorId:42,mode,now:100000,revision:1,pageToken:'current'},calls=[];
+ const abort=new AbortController();
+ const finder=createCoreOutsideFinder({
+  readContext:()=>ctx,
+  offerSearch:async()=>{
+   calls.push('search');
+   return {status:200,original:true,at:ctx.now,body:{search:[42,11,12,13].map(id=>({id,level:40,faction_id:id===11?99:null}))}};
+  },
+  client:{
+   async read(ids){calls.push(ids);return readCache(ctx,abort);},
+   snapshot:()=>({profiles:{rows:{[mode]:[]}}}),
+   async refresh(id){calls.push(id);return true;}
+  }
+ });
+ return {ctx,calls,find:()=>finder.find(abort.signal)};
+}
+test('manual empty-cache lookup spends one candidate at most and respects both cooldowns',async()=>{
+ for(const mode of ['chain','mug']){
+  const {ctx,calls,find}=manualFinder(mode,s=>{s.now+=12000;return true;});
+  assert.equal(await find(),true);
+  assert.deepEqual(calls,['search',[12,13],12]);
+  ctx.now+=9999;
+  assert.equal(await find(),false);
+  ctx.now++;
+  assert.equal(await find(),true);
+  assert.equal(await find(),false);
+  assert.deepEqual(calls,['search',[12,13],12,13]);
+ }
+});
+test('no same-tap refresh after a failed read, revoked lookup, switch or Chain Save',async()=>{
+ for(const read of [()=>false,()=>{throw Error('offline');},(s,c)=>{c.abort();return true;},
+  ...['mode','actorId','pageToken','revision'].map(k=>s=>{s[k]=null;return true;})]){
+  const {calls,find}=manualFinder('chain',read);
+  assert.equal(await find(),false);
+  assert.deepEqual(calls,['search',[12,13]]);
+ }
+ const save=manualFinder('chain-save',()=>true);
+ assert.equal(await save.find(),true);
+ assert.deepEqual(save.calls,['search',[12,13]]);
+});

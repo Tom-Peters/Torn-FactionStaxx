@@ -168,10 +168,11 @@ async function checkCombat(browser,installer,scenario){
    };
    if(find)window.PDA_httpPost=async (url,headers,body)=>{
     const req=JSON.parse(body),at=Date.now(),modes=[outsideMode];
-    if(!new URL(url).pathname.endsWith('/attack-outside-targets')||req.action!=='read'||JSON.stringify(req.ids)!=='[456]'){
+    if(!new URL(url).pathname.endsWith('/attack-outside-targets')||!['read','refresh'].includes(req.action)||JSON.stringify(req.ids)!=='[456]'){
      calls.push('unexpected post');return {status:403,responseText:'{}'};
     }
-    calls.push('read candidates');
+    calls.push(req.action+' candidates');
+    if(outsideMode==='mug'&&req.action==='read')return res({actorId:id,at,profiles:[],policy:[]});
     return res({actorId:id,at,profiles:[{id:456,observedAt:at,level:50,lastActionAt:at-(outsideMode==='chain'?30:1)*86400000,lastActionStatus:'Offline',modes}],
      policy:[{id:456,relationship:'opponent',relationshipAt:at,excluded:false,difficulty:'standard',policyAt:at,reservation:{blocked:false,at},modes}]});
    };
@@ -339,13 +340,34 @@ async function checkCombat(browser,installer,scenario){
     assert.match(await planner.innerText(),/10 available trains/);
     assert.match(await planner.innerText(),/250 E trainable now/);
     assert.equal(calls.includes('GET search'),false);
+    const toggle=planner.locator('.fs-gym-toggle');
+    await toggle.tap();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(await planner.locator('[data-fs-part=stats]').isVisible(),false);
     await next.tap();
-    await page.waitForFunction(()=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent==='FF 1.40');
+    const age=scenario==='prep-chain'?'30d':'1d';
+    await page.waitForFunction(age=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent==='L50 · FF 1.40 · '+age,age,{timeout:9000});
     assert.equal(await next.isEnabled(),true);
-    await page.locator('#sidebarroot .energy_x .bar-value').evaluate(n=>n.textContent='10/150');
+    const preview='Level 50 · FF 1.40 · Last active '+age+' ago';
+    assert.ok((await next.getAttribute('aria-label')).includes(preview));
+    for(const width of [320,360,390]){
+     await page.setViewportSize({width,height:850});
+     assert.ok(await next.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),scenario+' preview at '+width);
+    }
+    await bar.locator('.fs-aa-drop').tap();
+    assert.equal(await bar.locator('.fs-aa-preview:visible').innerText(),preview);
+    await bar.locator('.fs-aa-drop').tap();
+    await page.evaluate(()=>{
+     document.querySelector('#gymroot .gym-info span').textContent='10';
+     document.querySelector('#sidebarroot .energy_x .bar-value').textContent='10/150';
+    });
     await page.waitForFunction(()=>document.querySelector('.fs-aa-next')?.disabled===true);
     const seen=await page.evaluate(()=>window.calls);
-    assert.deepEqual(seen.filter(x=>x==='location'||x.startsWith('search ')||x==='read candidates'),['location',scenario==='prep-chain'?'search ASC':'search DESC','read candidates']);
+    assert.deepEqual(seen.filter(x=>x==='location'||x.startsWith('search ')||x.endsWith(' candidates')||x==='unexpected post'),['location',scenario==='prep-chain'?'search ASC':'search DESC','read candidates',...(scenario==='prep-mug'?['refresh candidates']:[])]);
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    await toggle.tap();
+    assert.equal(await planner.locator('[data-fs-part=stats]').isVisible(),true);
+    await page.waitForFunction(()=>document.querySelector('[data-fs-module="training.gym-context"]').innerText.includes('0 E trainable now · 10 E remaining'),null,{timeout:9000});
     assert.equal(await bar.locator('.fs-top-phase').innerText(),label);
     assert.equal(await planner.count(),1);
    }

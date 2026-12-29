@@ -12,6 +12,14 @@ function createAttackController(d){
  function read(){if(!context||destroyed)return null;const s=readSnapshot();return s?.actor?.id===context.actorId&&s.pageToken===context.pageToken?s:null;}
  function model(s){
   const view=topBarModel(commandStrip===true?{...s,separateRetaliation:true}:s,buildPlan),chainSave=chainSaveModel(s,buildPlan),layout=compactLayout({...s.measurement,chainSave});
+  if(commandStrip===true&&id(view.targetId)&&['chain','mug'].includes(view.queueMode)&&view.mode===view.queueMode){
+   const target=s.targets?.[view.queueMode]?.find(t=>t.id===view.targetId);
+   if(target?.levelKnown===true&&id(target.level)&&target.level<=100&&target.levelAt===target.statusAt&&
+      target.activityKnown===true&&id(target.lastActionAt)&&target.lastActionAt<=target.activityAt&&target.activityAt<=s.now){
+    const minutes=Math.floor((s.now-target.lastActionAt)/60000);
+    view.preview={level:target.level,age:minutes<1?'<1m':minutes<60?minutes+'m':minutes<1440?Math.floor(minutes/60)+'h':Math.floor(minutes/1440)+'d'};
+   }
+  }
   const findNext=!pending&&!committed&&!view.targetId&&['chain','mug'].includes(view.mode)&&canFindOutside(view.mode)===true;
   // Keep a manual search distinct from opening a target. No automatic
   // retry, and never carry a prior lookup message to a new page or mode.
@@ -720,6 +728,7 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
  const save=button(group,'fs-aa-save','Chain Save: outside ranked war hit');icon(save,'link');const saveText=node('span','fs-aa-save-label',save);saveText.textContent=commandStrip===true?'Save Chain':'Save';
  const retaliation=commandStrip===true?button(group,'fs-aa-retal','Retaliation'):null;if(retaliation){icon(retaliation,'hospital');const label=node('span','fs-aa-retal-label',retaliation);label.textContent='Retal';retaliation.hidden=true;retaliation.disabled=true;}
  const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');const dropMode=commandStrip===true?node('span','fs-aa-current-mode',drop):null;
+ const preview=node('div','fs-aa-menu-heading fs-aa-preview',menu);preview.hidden=true;
  const menuNext=button(menu,'fs-aa-menu-action','Next opponent');menuNext.textContent='Next opponent';
  const menuSave=button(menu,'fs-aa-menu-action','Chain Save: outside ranked war hit');menuSave.textContent='Chain Save';
  const menuSkip=button(menu,'fs-aa-menu-action','Skip next opponent');menuSkip.textContent='Skip next opponent';
@@ -765,6 +774,7 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
   const {actorId,view,presentation:p,chainSave:cs,layout:l,retaliation:r,findNext,findSave}=current||{};
   root.hidden=!positive(actorId)||p?.visible!==true||l?.placement==='hidden';
   if(root.hidden||previous!==actorId)close(false);
+  preview.hidden=true;preview.textContent='';
   if(root.hidden)return;
   const split=l?.placement==='split';next.hidden=!split;save.hidden=!split||(commandStrip!==true&&(l?.inlineSave!==true||cs?.visible!==true));
   if(retaliation){const available=split&&r?.canOpen===true&&r.queueMode==='retaliation'&&positive(r.targetId)&&Number.isFinite(r.ff);retaliation.hidden=!available;retaliation.disabled=!available;retaliation.title=available?'Retaliation, FF '+r.ff.toFixed(2)+'; hospitalise manually':'Retaliation unavailable';retaliation.setAttribute('aria-label',retaliation.title);}
@@ -785,8 +795,15 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
   const safeName=typeof p.name==='string'?p.name:'';
   name.hidden=commandStrip===true||!(l?.showName===true&&p.showName===true&&safeName);name.textContent=name.hidden?'':safeName;
   label.textContent=commandStrip===true?'Attack Next':text;meta.textContent=Number.isFinite(p.ff)?'FF '+p.ff.toFixed(2):commandStrip===true?text:'FF --';
+  const info=validNext&&Number.isFinite(p.ff)&&view.preview;
+  nextIcon.hidden=!!info;
+  if(info){
+   preview.hidden=false;
+   preview.textContent='Level '+info.level+' \u00b7 '+meta.textContent+' \u00b7 Last active '+info.age+' ago';
+   meta.textContent='L'+info.level+' \u00b7 '+meta.textContent+' \u00b7 '+info.age;
+  }
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
-  const accessible=[text,p.accessibleName,meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,view?.reason].filter(Boolean).join(', ');
+  const accessible=[text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,view?.reason].filter(Boolean).join(', ');
   next.setAttribute('aria-label',accessible);next.title=accessible;
   const saveLabel=[findSave===true?'Find Chain Save targets':'Chain Save: outside ranked war hit',Number.isFinite(cs?.ff)?'FF '+cs.ff.toFixed(2):null,cs?.urgent?'Chain time low':null,cs?.reason||((commandStrip===true&&cs?.visible!==true)?'Available during an eligible ranked-war chain':null)].filter(Boolean).join(', ');
   save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=cs?.thresholdBlocked?'Save Chain unavailable: unverified timer':findSave===true?'Find Chain Save targets':Number.isFinite(cs?.ff)?'Chain Save \u00b7 FF '+cs.ff.toFixed(2):'Chain Save';
@@ -2829,10 +2846,10 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
   if(!same(owner,s)){owner=s;ids=[];tried=new Set();cursor=null;pages=0;busy=null;cacheChecked=false;}
   return s;
  }
- async function find(){
-  const s=current();if(!s||busy)return false;
+ async function find(signal){
+  const s=current();if(!s||busy||signal?.aborted)return false;
   const op={};busy=op;
-  const live=()=>{const after=current();return busy===op&&same(s,after);};
+  const live=()=>{const after=current();return !signal?.aborted&&busy===op&&same(s,after);};
   try{
    if(!ids.length||tried.size>=ids.length){
     if(lastSearch&&s.now-lastSearch<60000)return false;
@@ -2849,10 +2866,20 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
     cursor=pages<5&&next&&next!==cursor?next:null;if(!cursor)pages=0;
    }
    if(!live()||!ids.length)return false;
-   if(!cacheChecked){const checked=await client.read(ids);if(!live())return false;cacheChecked=checked===true;return checked===true;}
-   if(lastRefresh&&s.now-lastRefresh<10000)return false;
+   if(!cacheChecked){
+    const checked=await client.read(ids);
+    if(!live()||checked!==true)return false;
+    cacheChecked=true;
+    // Only a verified empty result can use the same gesture for one
+    // candidate. Never fan out or retry a failed read in the background.
+    if(!modeList.includes(s.mode))return true;
+    const cached=client.snapshot?.()?.profiles?.rows?.[s.mode];
+    if(!Array.isArray(cached)||cached.length)return true;
+   }
+   const afterRead=current();
+   if(!live()||!afterRead||lastRefresh&&afterRead.now-lastRefresh<10000)return false;
    const target=ids.find(n=>!tried.has(n));if(!target)return false;
-   lastRefresh=s.now;
+   lastRefresh=afterRead.now;
    const refreshed=await client.refresh(target);
    if(!live())return false;
    if(refreshed===true)tried.add(target);
@@ -3206,7 +3233,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
     // A click may request our own current location. It cannot authorise a
     // target, start a fight, or bypass any of the normal find/claim checks.
     if(!outsideContext(mode)&&manualLookup(mode))await ownLocation.tick(mode);
-    return signal?.aborted!==true&&!!outsideContext(mode)&&await finder.find();
+    return signal?.aborted!==true&&!!outsideContext(mode)&&await finder.find(signal);
    }};
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
