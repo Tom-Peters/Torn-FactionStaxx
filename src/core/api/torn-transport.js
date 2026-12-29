@@ -61,7 +61,12 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
  // A PDA bridge can resolve a successful status with an unreadable body.
  // Only the first transport may fail over. Preserve denials and API errors.
  const identityPair=pdaRead&&priority==='identity'&&apiKey===PDA_KEY&&/^https:\/\/api\.torn\.com\/v2\/user\/(?:basic|faction)$/.test(url);
- const unreadable=()=>identityPair&&res?.ok===true&&(!body||typeof body!=='object');
+ const unreadable=()=>{
+  if(!identityPair||res?.ok!==true||body?.error)return false;
+  if(url.endsWith('/faction'))return !Object.hasOwn(body||{},'faction');
+  const profile=body?.profile||body?.basic;
+  return !Number.isSafeInteger(profile?.id)||profile.id<=0||typeof profile.name!=='string';
+ };
  if(nativeFirst){
   try{
    check();res=await workerHttp(url,'GET',headers);body=res.data;
@@ -71,7 +76,7 @@ async function fsFetchTornUrl(url,apiKey,priority=false,liveRoster=false,beforeD
  }
  const pageFallback=nativeFirst&&!res;
  if(!res)try{
-  check();timer=setTimeout(()=>controller.abort(),liveRoster?4000:10000);
+  check();timer=setTimeout(()=>controller.abort(),liveRoster||identityPair?4000:10000);
   res=await fetch(url,{headers,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
   try{body=await res.json();}catch{body=null;}
   if(pairedPage&&unreadable())throw Error('Unreadable page membership response');

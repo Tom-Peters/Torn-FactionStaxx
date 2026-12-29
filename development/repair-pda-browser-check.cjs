@@ -103,6 +103,11 @@ async function checkCombat(browser,installer,scenario){
    const grant={version:1,playerId:id,enabled:true,audience:'member',modules:['feature.attack-assistant']};
    const member={id,name:'Fixture',permissions,groups:['member'],collectionEnabled:s.startsWith('sync-'),competitionsEnabled:false,
     war:{phase:s==='mug'?'peace':'training',mode:'normal',warId:s==='scheduled'?42:null,opponentId:null,observed:s.startsWith('recheck-')||['stale','refreshed'].includes(s)?now-120000:now},attackAssistantPilot:grant};
+   if(s.startsWith('prep-')){
+    member.war={phase:'preparation',mode:'preparing',warId:42,opponentId:987,
+     startAt:now+(s==='prep-stack'?3600000:367200000),observed:s==='prep-live'?now:now-120000};
+    window.PDA_storage={getMany:()=>new Promise(resolve=>{window.releaseCache=()=>resolve({});}),setMany:async()=>{}};
+   }
    const res=data=>({status:200,responseText:JSON.stringify(data)});
    window.fetch=async (url,opts)=>{
     const u=new URL(url);if(opts?.method&&opts.method!=='GET'||u.origin!=='https://api.torn.com')calls.push('unexpected web');
@@ -135,13 +140,15 @@ async function checkCombat(browser,installer,scenario){
       if(s==='recheck-old')return res(member);
       return res({...member,war:{...member.war,warId:s==='recheck-match'?42:null,observed:Date.now()}});
      }
+     if(s==='prep-conflict'&&checks===2)return res({...member,war:{...member.war,opponentId:988,observed:now}});
      if(s==='refreshed'&&checks===2)return res({...member,war:{...member.war,observed:Date.now()}});
      if(s==='conflict'&&checks===2)return res({...member,war:{...member.war,warId:42}});
      return res(member);
     }
+    if(s.startsWith('prep-')&&path==='war-preparation')return {status:503,responseText:'{}'};
     if(path==='attack-preferences'&&s==='defaults')return res({version:1,actorId:id,revision:0,values:{}});
-    if(path==='attack-preferences'&&s!=='unavailable')return res({version:1,actorId:s==='wrong'?321:id,revision:2,values:{enabled:s!=='disabled',showTopBar:true,preferredMode:s==='mug'?'mug':'chain'}});
-    if(!['reference-data','attack-preferences'].includes(path)&&!(s==='scheduled'&&path==='war-orders'))calls.push('unexpected GET '+s+' '+path);
+    if(path==='attack-preferences'&&s!=='unavailable')return res({version:1,actorId:s==='wrong'?321:id,revision:2,values:{enabled:s!=='disabled',showTopBar:true,preferredMode:s.startsWith('prep-')?'war':s==='mug'?'mug':'chain'}});
+    if(!['reference-data','attack-preferences'].includes(path)&&!((s==='scheduled'||s.startsWith('prep-'))&&path==='war-orders'))calls.push('unexpected GET '+s+' '+path);
     return {status:503,responseText:'{}'};
    };
    window.PDA_httpPut=async (url,headers,body)=>{
@@ -285,6 +292,19 @@ async function checkCombat(browser,installer,scenario){
   const calls=await page.evaluate(()=>window.calls);
   assert.equal(calls.filter(c=>c==='GET attack-preferences').length,read?1:0,scenario);
   assert.equal(calls.includes('location'),enabled,scenario);
+  if(scenario.startsWith('prep-')){
+   const label=scenario==='prep-stack'?'Stacking':'Preparing';
+   const bar=page.locator('#factionstaxx-status-host');
+   assert.equal(await bar.locator('.fs-top-phase').innerText(),label);
+   assert.equal(await next.locator('.fs-aa-meta').innerText(),scenario==='prep-conflict'?'Phase unknown':label);
+   assert.equal(await bar.locator('[data-metric=reset]:visible').count(),0);
+   assert.match(await bar.locator('.fs-top-plan:visible').innerText(),/Starts in/);
+   for(const width of [320,360,390,768]){
+    await page.setViewportSize({width,height:850});
+    assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   }
+   await page.evaluate(()=>window.releaseCache?.());
+  }
   if(scenario==='stale')assert.match(await next.textContent(),/Phase stale/);
   if(['conflict','scheduled'].includes(scenario))assert.match(await next.textContent(),/Phase unknown/);
   if(scenario.startsWith('recheck-')){
@@ -462,11 +482,56 @@ async function checkColdResources(browser,installer,scenario){
   if(scenario==='storage')await page.evaluate(()=>window.releaseCache());
  }finally{await page.context().close();}
 }
+async function checkLostTransport(browser,installer){
+ const errors=[],page=await offline(browser,errors);
+ try{
+  await page.evaluate(()=>{
+   window.calls=[];
+   window.PDA_httpGet=async url=>{
+    const name=new URL(url).pathname.split('/').at(-1);
+    calls.push(name);
+    const data=calls.length===1?{}:name==='basic'?{profile:{id:123,name:'Fixture'}}:{faction:{id:57819}};
+    return {status:200,responseText:JSON.stringify(data)};
+   };
+   window.fetch=async()=>{calls.push('page');throw new TypeError('Failed to fetch');};
+  });
+  await page.addScriptTag({content:installer.replace('###PDA-APIKEY###','abcdefghijklmnop')});
+  await page.waitForFunction(()=>document.querySelector('.fs-local-state')?.textContent.includes('Network'));
+  await page.waitForFunction(()=>document.querySelector('.fs-local-state')?.textContent==='Connect account');
+  assert.deepEqual(await page.evaluate(()=>calls),['basic','page','basic','faction']);
+  assert.deepEqual(errors,[]);
+ }finally{await page.context().close();}
+}
+async function checkPartialBudget(browser,installer){
+ const errors=[],page=await offline(browser,errors);
+ try{
+  await page.evaluate(()=>{
+   const now=Date.now,at=now();window.elapsed=0;Date.now=()=>now()+window.elapsed;
+   const hits=[at-20000,...Array(28).fill(at)];
+   localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(hits));
+   window.calls=[];
+   window.PDA_httpGet=async url=>{
+    const path=new URL(url).pathname.split('/').at(-1);
+    calls.push(path);
+    return {status:200,responseText:JSON.stringify(path==='basic'?{profile:{id:123,name:'Fixture'}}:{faction:{id:57819}})};
+   };
+  });
+  await page.addScriptTag({content:installer.replace('###PDA-APIKEY###','abcdefghijklmnop')});
+  await page.waitForFunction(()=>document.querySelector('.fs-local-state')?.textContent.includes('API budget'));
+  assert.deepEqual(await page.evaluate(()=>calls),['basic']);
+  await page.evaluate(()=>{window.elapsed=41000;});
+  await page.waitForFunction(()=>document.querySelector('.fs-local-state')?.textContent==='Connect account');
+  assert.deepEqual(await page.evaluate(()=>calls),['basic','faction']);
+  assert.deepEqual(errors,[]);
+ }finally{await page.context().close();}
+}
 async function checkPda(browser,installer){
+ await checkLostTransport(browser,installer);
+ await checkPartialBudget(browser,installer);
  for(const s of ['normal','full','limited','bridge','page-limited','native-return','empty','bad-pair','bad-member','denied','throttled','busy','no-space'])await checkIdentity(browser,installer,s);
  for(const s of ['web','storage','fallback','denied','service','throttled','capacity','capacity-valid'])await checkColdResources(browser,installer,s);
  console.log('PASS simulated PDA verified resources with stalled page transport, pending storage and native fallback');
- for(const s of ['recheck-ok','recheck-old','recheck-match','recheck-denied','device-on','device-off','device-withdraw','device-denied','device-malformed','device-other','sync-timeout','sync-busy','sync-lost','sync-revoked','sync-denied','sync-ok','sync-offline','chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable']){console.log('Checking PDA',s);await checkCombat(browser,installer,s);}
+ for(const s of ['prep-old','prep-live','prep-conflict','prep-stack','recheck-ok','recheck-old','recheck-match','recheck-denied','device-on','device-off','device-withdraw','device-denied','device-malformed','device-other','sync-timeout','sync-busy','sync-lost','sync-revoked','sync-denied','sync-ok','sync-offline','chain','mug','refreshed','mode','defaults','recovered','resume-on','resume-revoked','renew','renew-off','renew-denied','conflict','off','disabled','revoked','wrong','stale','scheduled','unavailable']){console.log('Checking PDA',s);await checkCombat(browser,installer,s);}
  console.log('PASS simulated PDA identity budget and member Attack Assistant controls');
 }
 module.exports={checkPda};

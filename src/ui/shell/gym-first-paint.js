@@ -16,6 +16,7 @@ function fsLocalTopBarStyles(){
 #factionstaxx-status-host[data-local-only=true]>:not([data-fs-local-bar]){display:none!important}
 #factionstaxx-status-host[data-local-only=true]>[data-fs-local-bar]{box-sizing:border-box;width:100%;border:1px solid #51485e;border-radius:9px;padding:5px;display:grid;gap:4px;background:#19191f;color:#f5f3fa;font:600 12px/1.35 system-ui,sans-serif}
 [data-fs-local-bar] .fs-local-line{display:flex;align-items:center;gap:6px;min-width:0}
+#factionstaxx-status-host[data-local-only=true]{height:auto!important;min-height:0!important;display:block!important;padding:0!important}
 [data-fs-local-bar] .fs-local-state{flex:1;min-width:0;color:#fbbf24;overflow-wrap:anywhere}
 [data-fs-local-bar] .fs-local-energy,[data-fs-local-bar] .fs-local-trains{color:#86efac;white-space:nowrap;font-variant-numeric:tabular-nums}
 [data-fs-local-bar] button,[data-fs-local-bar] a{display:flex;align-items:center;justify-content:center;box-sizing:border-box;border:1px solid #51485e;border-radius:6px;padding:5px 8px;min-height:40px;text-decoration:none;color:#f5f3fa;background:#24232b;font:600 12px/1.35 system-ui,sans-serif;cursor:pointer}
@@ -56,8 +57,8 @@ function fsLocalTopBarPaint(now=Date.now()){
   if(!validApiKey(PDA_KEY))status='API key required';
   else if(wait>0){
    const reason=fsTornCooldownUntil()>now?'Torn limit':typeof fsIdentityRetryReason!=='undefined'&&fsIdentityRetryReason?.until===identityRetryAt?fsIdentityRetryReason.label:'Verifying';
-   // Keep the compact verification line when Gym also shows the train count.
-   status='Verifying \u00b7 retry in '+fsCooldownLabel(wait)+(count===null&&reason!=='Verifying'?' ('+reason+')':'');
+   // Keep the retry cause visible even beside the Gym train count.
+   status='Verifying \u00b7 retry in '+fsCooldownLabel(wait)+(reason!=='Verifying'?' ('+reason+')':'');
   }
   else if(identity?.member&&!consentFor(identity.id))status='Connect account';
   else if(identity?.member&&!recognizing&&!connecting)status='Not connected';

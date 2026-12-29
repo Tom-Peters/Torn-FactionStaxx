@@ -16,7 +16,9 @@ function fsAttackPhaseForScope(v){
  const sample=scope&&fsAttackPhaseSamples.get(scope);
  if(!sample||sample.verified!==v||!scope.isCurrent())return v;
  const projected={...v,war:{...v.war,...(sample.phase?{mode:'normal',phase:sample.phase}:{}),observed:sample.observed}};
- if(typeof fsAttackPhaseHint==='function')projected.phaseHint=fsAttackPhaseHint(v,projected);
+ if(sample.schedule&&projected.war.startAt>Date.now()){
+  projected.phaseHint=warMode(projected.war);
+ }else if(typeof fsAttackPhaseHint==='function')projected.phaseHint=fsAttackPhaseHint(v,projected);
  return projected;
 }
 `+

@@ -1,7 +1,9 @@
 async function workerHttp(url,method,headers,body){
  // Torn's connect-src CSP blocks the faction Worker from page fetch even with CORS.
  // Use the PDA native bridge or userscript manager for cross-origin requests.
- const timeout=url===V3+'session'?30000:12000;
+ // Bound the native leg of PDA account checks before the budgeted page fallback.
+ const identityGet=method==='GET'&&/^https:\/\/api\.torn\.com\/v2\/user\/(basic|faction)$/.test(url);
+ const timeout=url===V3+'session'?30000:identityGet?4000:12000;
  const parse=r=>{const status=Number(r?.status);if(!Number.isFinite(status)||status<100)throw Error('Worker native transport returned no HTTP status');let data;try{data=JSON.parse(String(r.responseText??''))}catch{data=null}return {status,ok:status>=200&&status<300,data}};
  const nativeGet=typeof PDA_httpGet==='function'?PDA_httpGet:window.PDA_httpGet;
  const nativePut=typeof PDA_httpPut==='function'?PDA_httpPut:window.PDA_httpPut;

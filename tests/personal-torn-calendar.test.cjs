@@ -59,8 +59,10 @@ test('wrong owner, account change, hidden view, active war and revoked permissio
  const switched=fixture({afterRead:(s,n)=>{if(n===2){s.identity={id:456};s.connectionEpoch++;}}});assert.equal(await switched.refresh(),null);assert.equal(switched.calls.length,2);
  for(const opts of [{visible:false},{focus:false},{war:true},{permission:false}]){const f=fixture(opts);assert.equal(await f.refresh(),null);assert.equal(f.calls.length,0);}
 });
-test('personal schedule only affects display and snow; existing calendar eligibility remains separate',()=>{
- assert.ok(src.includes('const snowEvent=personal?'));
+test('personal schedule only affects display; fireworks and calendar eligibility remain separate',()=>{
+ const festive=src.slice(src.indexOf('function syncChristmasFestive()'),src.indexOf('function renderChristmasAdvent('));
+ assert.match(festive,/fsChristmasSnowEnabled\(\)/);
+ assert.doesNotMatch(festive,/fsPersonalChristmasOpening|fsChristmasPersonalRead|fsPersonalCalendar|snowEvent/);
  assert.ok(src.includes('renderPersonalTornCalendar(featureBody,'));
  assert.ok(src.includes('renderPersonalTornCalendar(hero,fresh)'));
  assert.ok(src.includes('fsPersonalEventTiming(otherEvent,now)'));

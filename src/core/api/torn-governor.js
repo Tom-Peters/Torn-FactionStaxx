@@ -64,7 +64,11 @@ function staxxReserveTornNow(priority=false){
   if(Array.isArray(raw)){hits=raw;storage=store;break;}
  }catch{}
  hits=hits.filter(t=>Number.isFinite(t)&&t>now-60000&&t<=now).sort((a,b)=>a-b).slice(-60);
- const limit=fsTornBudgetLimit(warMode(verified?.war),priority),retry=fsTornBudgetRetry(hits,limit,now);
+ // Repeated PDA page opens share this minute. Leave room for four
+ // two-read sign-ins before spending the last slots on routine personal reads.
+ const mode=warMode(verified?.war);
+ const limit=priority===true&&typeof hasPdaKey!=='undefined'&&hasPdaKey&&mode!=='war'?22:fsTornBudgetLimit(mode,priority);
+ const retry=fsTornBudgetRetry(hits,limit,now);
  if(retry)throw blocked(retry);
  hits.push(now);staxxTornLocalHits=hits;
  try{storage?.setItem(staxxTornSlots.budget,JSON.stringify(hits));}catch{}

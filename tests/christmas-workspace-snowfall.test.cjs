@@ -3,17 +3,21 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const src=require('./support/readable-bundle.cjs').readReadableBundle();
 const css=src.split('// BEGIN FESTIVE WORKSPACE SNOWFALL')[1].split('// END FESTIVE WORKSPACE SNOWFALL')[0];
-test('snowfall paints only the opted-in workspace, sticky header, seasonal hero and status bar',()=>{
- for(const selector of ['#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel','#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .sx-header','#factionstaxx-status-host[data-ct-snow][data-ct-festive] .sx-bar'])assert.ok(css.includes(selector));
- assert.match(css,/@property --fs-ct-snow-progress/);
- assert.match(css,/background-position:calc/);
- assert.match(css,/@keyframes fs-ct-workspace-snow/);
+test('fireworks paint only the opted-in workspace, sticky header, seasonal hero and status bar',()=>{
+ for(const selector of ['#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel','#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .sx-header','#factionstaxx-root[data-open=true][data-ct-snow] .sx-panel .fs-feature-body .fs-christmas-workspace .fs-seasonal-hero','#factionstaxx-status-host[data-ct-snow] .sx-bar'])assert.ok(css.includes(selector));
+ const style={textContent:''};
+ vm.runInNewContext(css,{style});
+ assert.equal((style.textContent.match(/radial-gradient/g)||[]).length,24);
+ assert.match(style.textContent,/@property --fs-radius-a/);
+ assert.match(style.textContent,/--fs-drop-b:10px/);
+ assert.match(style.textContent,/@keyframes fs-ct-fireworks/);
+ assert.doesNotMatch(src,/@keyframes fs-ct-(?:workspace-snow|snowfall|snowbar)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/animation:none!important/);
  assert.doesNotMatch(css,/[{;]\s*(?:position|display|overflow|z-index|pointer-events|transform|height|width)\s*:/);
  assert.doesNotMatch(css,/\b(?:fetch|setInterval|setTimeout|createElement)\s*\(/);
 });
-test('snow defaults on but respects explicit opt-out, blocked storage and festive gate',()=>{
+test('fireworks default on but respect explicit opt-out, blocked storage and festive gate',()=>{
  const pref=src.match(/function fsChristmasSnowEnabled\(\)\{\s*try\{[^\n]+\}\s*\}/)[0];
  for(const [stored,wanted] of [[null,true],['1',true],['0',false]]){
   const ctx={localStorage:{getItem:()=>stored}};
@@ -24,33 +28,33 @@ test('snow defaults on but respects explicit opt-out, blocked storage and festiv
  assert.ok(src.includes("fsChristmasFestiveDay(Date.now(),allowedFeature('seasonal'),fsChristmasFestiveDisabled())"));
 });
 
-const model=vm.runInNewContext(src.split('// BEGIN FESTIVE SNOW INTENSITY')[1].split('// END FESTIVE SNOW INTENSITY')[0]+';({intensity:fsChristmasSnowIntensity,scale:fsChristmasSnowScale})');
-const at=(day,hour=0)=>Date.UTC(2026,11,day,hour);
-test('snow ramps daily from December 14 and only reaches full strength at confirmed opening',()=>{
- const event={year:2026,startMs:at(19,12),confirmed:true};
- assert.deepEqual([14,15,16,17,18].map(d=>model.intensity(at(d),event)),[25,40,55,70,85]);
- assert.equal(model.intensity(at(19,11),event),95);
- assert.equal(model.intensity(at(19,12),event),100);
- assert.equal(model.intensity(at(25),event),100);
- assert.equal(model.intensity(at(19),{...event,confirmed:false}),95);
- assert.equal(model.intensity(at(25),undefined),95);
- assert.equal(model.intensity(Date.UTC(2027,0,1),event),0);
- assert.equal(model.intensity(NaN,event),0);
+const sync=src.slice(src.indexOf('function syncChristmasFestive()'),src.indexOf('function renderChristmasAdvent('));
+function render({at=Date.UTC(2026,11,29),mode='preparing',grant=true,disabled=false,optOut=false,permitted=false}={}){
+ const attributes=[];
+ const node=()=>({dataset:{},style:{setProperty(){}},hasAttribute:()=>false,toggleAttribute:(name,on)=>attributes.push([name,on])});
+ const context={root:node(),barHost:node(),Date:class extends Date{static now(){return at;}},
+  fsChristmasFestiveDisabled:()=>disabled,fsChristmasSnowEnabled:()=>!optOut,
+  allowedFeature:()=>permitted,fsChristmasFestiveDay:(now,allowed,off)=>allowed&&!off?19:0,
+  verified:{id:123,war:{mode}},identity:{id:123,member:true},warMode:w=>w.mode,
+  session:{token:'fixture',expires:at+(grant?1000:0)}};
+ vm.runInNewContext(sync+';syncChristmasFestive()',context);
+ assert.deepEqual(attributes.map(a=>a[0]),['data-ct-snow','data-ct-snow']);
+ assert.equal(attributes[0][1],attributes[1][1]);
+ return {enabled:attributes[0][1],festive:context.root.dataset.ctFestive};
+}
+test('New Year fireworks cover preparation and stacking without reopening event tools',()=>{
+ for(const mode of ['preparing','stacking'])assert.deepEqual(render({mode}),{enabled:true,festive:undefined});
+ assert.equal(render({mode:'war'}).enabled,false);
+ assert.equal(render({grant:false}).enabled,false);
 });
-test('changed official calendar adjusts daily progression and earlier openings reach full intensity',()=>{
- const late={year:2026,startMs:at(24),confirmed:true};
- assert.equal(model.intensity(at(18),late),55);
- assert.equal(model.intensity(at(24),late),100);
- assert.equal(model.intensity(at(16),{year:2026,startMs:at(13),confirmed:true}),100);
- assert.equal(model.intensity(at(14),{year:2025,startMs:at(19),confirmed:true}),25);
+test('late December through 1 January UTC includes both boundaries and stops at midnight',()=>{
+ for(const [at,expected] of [[Date.UTC(2026,11,26)-1,false],[Date.UTC(2026,11,26),true],[Date.UTC(2027,0,2)-1,true],[Date.UTC(2027,0,2),false]])
+  assert.equal(render({at}).enabled,expected);
 });
-test('snow scale preserves the original 25 percent appearance and quadruples tile density at full strength',()=>{
- const first=model.scale(25),last=model.scale(100);
- assert.equal(first.size,1);assert.equal(first.spacing,1);
- assert.equal(last.size,2);assert.equal(last.spacing,.5);
- for(const level of [40,55,70,85,95]){const s=model.scale(level);assert.ok(s.size>1&&s.size<2);assert.ok(Math.abs(1/(s.spacing*s.spacing)-level/25)<1e-10)}
- assert.match(css,/var\(--fs-ct-snow-size,1\)/);
- assert.match(css,/var\(--fs-ct-snow-spacing,1\)/);
- assert.ok(src.includes("node.style.removeProperty('--fs-ct-snow-size')"));
- assert.ok(src.includes("node.style.removeProperty('--fs-ct-snow-spacing')"));
+test('both opt-outs still apply in and outside the seasonal workspace',()=>{
+ for(const permitted of [true,false]){
+  assert.equal(render({permitted,disabled:true}).enabled,false);
+  assert.equal(render({permitted,optOut:true}).enabled,false);
+  assert.equal(render({permitted}).enabled,true);
+ }
 });

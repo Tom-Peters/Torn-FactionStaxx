@@ -61,7 +61,7 @@
    barTrainCell.hidden=true;barCompCell.hidden=true;barData.classList.remove('fs-no-objectives','fs-has-trains','fs-has-comp');
   }else if(war){
    barData.classList.add('fs-war-bar');barHost.classList.remove('fs-active-war');fsWarDetails.hidden=true;fsLiveWarStrip.hidden=true;fsChainCell.hidden=true;fsFinishCell.hidden=true;
-   barText.textContent='Stacking';barText.style.color=phaseColor(mode==='preparing'?'preparation':mode);
+   barText.textContent=mode==='preparing'?'Preparing':'Stacking';barText.style.color=phaseColor(mode==='preparing'?'preparation':mode);
    barPlan.textContent='Starts in '+warTime(resume.startAt,now);barPlan.style.color=barText.style.color;
    setWarBarCell('drug','Drug cooldown','Unknown',mode==='preparing');setWarBarCell('objectives','Energy remaining','Unknown',mode!=='stacking');setWarBarCell('reset','War starts',warTime(resume.startAt,now));
    barTrainCell.hidden=true;barCompCell.hidden=true;barData.classList.remove('fs-no-objectives','fs-has-trains','fs-has-comp');

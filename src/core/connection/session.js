@@ -111,9 +111,12 @@ async function connect(force=false,prepared=null){
   const sameAccess=previous&&accessSignature(previous)===accessSignature(d);
   if(!sameAccess||previousToken!==session.token||syncedGym)clearPageCache(Boolean(previous)&&(!sameAccess||previousToken!==session.token));
   // Startup already hydrates display snapshots. No war rows are needed
-  // for a first verified PDA bar during confirmed training or peace.
+  // for a first verified PDA bar before a match starts.
   const coldBar=typeof hasPdaKey!=='undefined'&&hasPdaKey===true&&!previous&&panel.hidden&&
-   d.permissions.includes('status_bar')&&d.war?.warId===null&&['training','peace'].includes(d.war.phase)&&warMode(d.war)==='normal';
+   d.permissions.includes('status_bar')&&(
+    d.war?.warId===null&&['training','peace'].includes(d.war.phase)&&warMode(d.war)==='normal'||
+    ['preparing','stacking'].includes(warMode(d.war))&&d.war.startAt>Date.now()
+   );
   if(!coldBar)await fsCacheStorage.init();
   if(!live())return;
   if(!sameAccess||previousToken!==session.token)fsModulePilotTransportTransition();
