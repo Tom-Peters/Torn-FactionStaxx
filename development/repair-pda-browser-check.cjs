@@ -116,6 +116,7 @@ async function checkCombat(browser,installer,scenario){
    const res=data=>({status:200,responseText:JSON.stringify(data)});
    window.fetch=async (url,opts)=>{
     const u=new URL(url);if(opts?.method&&opts.method!=='GET'||u.origin!=='https://api.torn.com')calls.push('unexpected web');
+    if(u.pathname.endsWith('/search')){calls.push('unexpected page search');return {ok:false,status:403,json:async()=>({})};}
     if(u.pathname.endsWith('/basic')&&u.searchParams.has('timestamp'))calls.push('unexpected page location');
     if(u.origin!=='https://api.torn.com')throw Error('blocked web');
     return {ok:true,status:200,json:async()=>torn(u)};
@@ -344,10 +345,30 @@ async function checkCombat(browser,installer,scenario){
     await toggle.tap();
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     assert.equal(await planner.locator('[data-fs-part=stats]').isVisible(),false);
+    if(scenario==='prep-chain'){
+     // Simulate a host redraw losing the button while the panel survives.
+     await toggle.evaluate(el=>el.remove());
+     await toggle.waitFor();
+     assert.equal(await toggle.count(),1);
+     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    }
+    assert.equal(await next.getAttribute('title'),'Find targets');
+    // Reproduce the low-energy Gym screenshot with the ordinary stacking
+    // allowance already in use. Preserve the sign-in reserve.
+    if(scenario==='prep-mug'){
+     await page.evaluate(()=>{
+      document.querySelector('#gymroot .gym-info span').textContent='10';
+      document.querySelector('#sidebarroot .energy_x .bar-value').textContent='10/150';
+      localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(15).fill(Date.now())));
+     });
+     await page.waitForFunction(()=>document.querySelector('.fs-command-energy')?.textContent.includes('10/150'));
+    }
     await next.tap();
     const age=scenario==='prep-chain'?'30d':'1d';
     await page.waitForFunction(age=>document.querySelector('.fs-aa-next .fs-aa-meta')?.textContent==='L50 · FF 1.40 · '+age,age,{timeout:9000});
-    assert.equal(await next.isEnabled(),true);
+    assert.equal(await next.isEnabled(),scenario==='prep-chain');
+    if(scenario==='prep-mug')assert.equal(await next.locator('.fs-aa-label').innerText(),'Need 25 E');
+    assert.equal(await page.evaluate(()=>calls.filter(x=>x==='GET search').length),1);
     const preview='Level 50 · FF 1.40 · Last active '+age+' ago';
     assert.ok((await next.getAttribute('aria-label')).includes(preview));
     for(const width of [320,360,390]){
@@ -370,6 +391,18 @@ async function checkCombat(browser,installer,scenario){
     await page.waitForFunction(()=>document.querySelector('[data-fs-module="training.gym-context"]').innerText.includes('0 E trainable now · 10 E remaining'),null,{timeout:9000});
     assert.equal(await bar.locator('.fs-top-phase').innerText(),label);
     assert.equal(await planner.count(),1);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('factionstaxx-gym-collapsed-v1')),'0');
+    if(scenario==='prep-chain'){
+     assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c.startsWith('unexpected'))),[]);
+     await toggle.tap();
+     await page.reload();
+     await load(scenario);
+     await toggle.waitFor();
+     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+     assert.equal(await planner.locator('[data-fs-part=stats]').isVisible(),false);
+     await toggle.tap();
+     assert.equal(await planner.locator('[data-fs-part=stats]').isVisible(),true);
+    }
    }
    if(scenario==='prep-old'){
     for(const width of [320,390,500]){

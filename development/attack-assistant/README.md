@@ -237,3 +237,11 @@ A **Find targets** tap reads shared profiles first. When CoreStaxx confirms an e
 The compact line shows level, Fair Fight and time since last activity for the selected opponent. Open the mode menu to read the full description. Opening an attack page remains a separate manual action subject to the existing checks.
 
 **Collapse** keeps the Gym planner updated on the current page. **Expand** reveals the latest estimates. A fresh page starts expanded.
+
+### v0.8.59 PDA field repair
+
+During a manual Chain or Mug lookup, the guarded Torn search uses the PDA GET bridge first. This avoids waiting on a page request while the 15-second location evidence expires. A blocked page search reproduced the reported generic retry in both modes on v0.8.58. The replay is synthetic and the device failure still needs confirmation.
+
+A manual check can use the existing non-war PDA personal-read allowance. Background availability reads, identity reserves, provider limits, cooldowns, search frequency and single-candidate refresh limits remain in force. Failed checks show a short stage or status, without showing provider messages or player data. A search is never retried unattended.
+
+At 10 energy the selected eligible opponent can still be previewed. Opening the attack page stays disabled until the required 25 energy and other checks pass. The Gym panel restores a missing toggle on the next normal paint and remembers the local collapsed choice as one device-wide bit. With storage blocked it keeps the choice only for the current page.

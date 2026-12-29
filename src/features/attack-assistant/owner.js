@@ -172,8 +172,13 @@ function fsAttackRecordPersonalHistory(ticket,body,requestedAt,now){if(!ticket||
 // Owner-key bars evidence is captured only on an original dispatch.
 function fsAttackCaptureTornBars(url,key){try{if(url!=='https://api.torn.com/v2/user/bars'||key!==PDA_KEY||!identityKeyProof||!identity?.member||verified?.id!==identity.id)return null;const ticket=fsAttackCaptureNativeEvidence();return ticket?{ticket,epoch:connectionEpoch,owner:identity.id,proof:identityKeyProof}:null;}catch{return null;}}
 function fsAttackRecordTornBars(c,body,requestedAt,key){try{if(!c||key!==PDA_KEY||c.epoch!==connectionEpoch||c.owner!==identity?.id||c.owner!==verified?.id||!identityKeyProof||c.proof!==identityKeyProof||!Number.isSafeInteger(requestedAt)||requestedAt<=0||Date.now()-requestedAt>=10000||requestedAt>Date.now())return false;let at=requestedAt;if(Object.hasOwn(body||{},'timestamp')){const raw=body.timestamp;if(!Number.isSafeInteger(raw)||raw<=0)return false;const observed=raw<1e12?raw*1000:raw;if(!Number.isSafeInteger(observed)||observed>Date.now())return false;at=Math.min(at,observed);}return fsAttackRecordNativeEvidence('energy',c.ticket,{at,source:'torn-bars',value:body?.bars?.energy});}catch{return false;}}
+// Send only fixed error categories to the UI. No provider messages or identifiers.
+function fsAttackReadFailure(e){
+ const budget=e?.cooldownActive===false,limited=e?.cooldownActive===true||e?.status===429||[5,14].includes(e?.apiCode);
+ return {status:budget||limited?429:503,reason:budget?'API budget':limited?'Torn limit':Number.isSafeInteger(e?.apiCode)?'Torn '+e.apiCode:null,retryAfterMs:Math.max(1000,Number(e?.retryDelayMs)||60000)};
+}
 // Owner-only availability read through the shared governor, no API key export.
-async function fsAttackOfferOwnLocation(path,live){
+async function fsAttackOfferOwnLocation(path,live,manual=false){
  try{
   if(typeof path!=='string'||!/^\/v2\/user\/basic\?timestamp=[1-9]\d{9,10}$/.test(path)||typeof live!=='function'||live()!==true||!PDA_KEY||!identityKeyProof)return {status:403};
   const key=PDA_KEY,actor=identity?.id,auth=session?.token,proof=identityKeyProof,epoch=connectionEpoch;
@@ -182,10 +187,10 @@ async function fsAttackOfferOwnLocation(path,live){
   // Initialise the owner before capturing the dispatch. The first combat timer must not retire a fresh proof.
   if(fsFFOwner!==actor)fsSyncCombat(false);
   if(fsCombatPref('ff')&&fsCombatPref('ff-consent'))fsFFDeviceLoad();
-  let at=null;const body=await fsReadTornUrl('https://api.torn.com'+path,key,true,v=>{at=v;},guard);
+  let at=null;const body=await fsReadTornUrl('https://api.torn.com'+path,key,true,v=>{at=v;},guard,manual?'manual-outside':'');
   if(!guard()||!Number.isSafeInteger(at)||at<=0)return {status:403};
   return {status:200,original:true,at,body};
- }catch(e){return {status:429,retryAfterMs:Math.max(60000,Number(e?.retryDelayMs)||0)};}
+ }catch(e){return fsAttackReadFailure(e);}
 }
 // Pilot-only outside search transport. Profiles are supplied by CoreStaxx.
 async function fsAttackOfferOutsideRead(path,live){
@@ -196,10 +201,10 @@ async function fsAttackOfferOutsideRead(path,live){
   if(url.origin!=='https://api.torn.com'||url.username||url.password||url.hash||!search||new Set(url.searchParams.keys()).size!==[...url.searchParams.keys()].length)return {status:400};
   const guard=()=>live()===true&&PDA_KEY===key&&identityKeyProof===proof&&connectionEpoch===epoch&&identity?.id===actor&&verified?.id===actor&&session?.token===auth&&fsAttackTransportOwner()?.approvedPlayer()===actor;
   if(!guard())return {status:403};
-  let at=null;const body=await fsReadTornUrl(url.href,key,true,v=>{at=v;},guard);
+  let at=null;const body=await fsReadTornUrl(url.href,key,true,v=>{at=v;},guard,'manual-outside');
   if(!guard()||!Number.isSafeInteger(at)||at<=0)return {status:403};
   return {status:200,original:true,at,body};
- }catch(e){return {status:429,retryAfterMs:Math.max(60000,Number(e?.retryDelayMs)||0)};}
+ }catch(e){return fsAttackReadFailure(e);}
 }
 function fsAttackOfferNativeFF({actorId,ids,key,cacheScope,combatEpoch,live}){const guard=()=>{try{const f=fsAttackReadFFState();return live()===true&&identity?.id===actorId&&f?.key===key&&f.cacheScope===cacheScope&&f.combatEpoch===combatEpoch;}catch{return false;}};return guard()?fsFetchCombatFF(ids,guard):Promise.resolve();}
 function fsAttackShouldCheckFFOwner(key){try{return fsAttackAdmittedSettings()?.actorId===identity?.id&&fsAttackReadFFState()?.key===key;}catch{return false;}}

@@ -14,6 +14,9 @@ function createAttackController(d){
   const view=topBarModel(commandStrip===true?{...s,separateRetaliation:true}:s,buildPlan),chainSave=chainSaveModel(s,buildPlan),layout=compactLayout({...s.measurement,chainSave});
   if(commandStrip===true&&id(view.targetId)&&['chain','mug'].includes(view.queueMode)&&view.mode===view.queueMode){
    const target=s.targets?.[view.queueMode]?.find(t=>t.id===view.targetId);
+   if(s.actor.energyKnown===true&&Number.isFinite(s.actor.energy)&&s.actor.energy<25){
+    view.canOpen=false;view.needEnergy=true;view.reason='25 energy needed to open an attack';
+   }
    if(target?.levelKnown===true&&id(target.level)&&target.level<=100&&target.levelAt===target.statusAt&&
       target.activityKnown===true&&id(target.lastActionAt)&&target.lastActionAt<=target.activityAt&&target.activityAt<=s.now){
     const minutes=Math.floor((s.now-target.lastActionAt)/60000);
@@ -25,7 +28,7 @@ function createAttackController(d){
   // retry, and never carry a prior lookup message to a new page or mode.
   if(lookup&&(lookup.mode!==view.mode||view.targetId||s.now>=lookup.until))lookup=null;
   if(pending?.finding)view.lookup='Searching';
-  else if(findNext&&lookup)view.lookup=!lookup.ok?'Retry later':s.diagnostics?.outsideNeedsFF?'Check FFS':
+  else if(findNext&&lookup)view.lookup=!lookup.ok?lookup.label+(lookup.deadline?' '+Math.max(1,Math.ceil((lookup.deadline-s.now)/1000))+'s':''):s.diagnostics?.outsideNeedsFF?'Check FFS':
    s.diagnostics?.ffDemand?.length?'Checking FF':'No match';
   const findSave=!pending&&!committed&&!chainSave.targetId&&chainSave.state!=='hold'&&chainSave.visible===true&&canFindOutside('chain-save')===true;
   return {actorId:s.actor.id,view,chainSave,layout,...(findNext?{findNext:true}:{}),...(findSave?{findSave:true}:{}),...(commandStrip===true?{retaliation:view.retaliation??null}:{}),presentation:presentation({...s,view,layout:{availableNamePx:layout.showName?s.measurement?.namePx:0,measuredNamePx:s.measurement?.namePx}})};
@@ -60,9 +63,11 @@ function createAttackController(d){
     if(typeof findOutside!=='function'||a.mode!==expected||!(a.source==='chain-save'?m.findSave:a.source==='next'&&m.findNext))return false;
     op={generation,abort:makeAbort(),finding:a.source==='next'};pending=op;refresh();
     if(!current())return false;
-    const found=await findOutside({actorId:a.actorId,mode:a.mode,source:a.source,pageToken:context.pageToken,signal:op.abort.signal});
+    let label='Retry later',deadline=0;
+    const notice=(message,at)=>{label=message;deadline=Number.isSafeInteger(at)?at:0;};
+    const found=await findOutside({actorId:a.actorId,mode:a.mode,source:a.source,pageToken:context.pageToken,signal:op.abort.signal,notice});
     if(!current())return false;
-    if(op.finding)lookup={mode:a.mode,ok:found===true,until:(read()?.now??s.now)+8000};
+    if(op.finding)lookup={mode:a.mode,ok:found===true,label,deadline,until:!found&&deadline?deadline:(read()?.now??s.now)+15000};
     report(found===true?'OUTSIDE_LOOKUP_COMPLETE':'OUTSIDE_LOOKUP_UNAVAILABLE');return found===true;
    }
    if(!id(a.targetId)||!['open','skip'].includes(a.kind))return false;
@@ -795,7 +800,9 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
   const safeName=typeof p.name==='string'?p.name:'';
   name.hidden=commandStrip===true||!(l?.showName===true&&p.showName===true&&safeName);name.textContent=name.hidden?'':safeName;
   label.textContent=commandStrip===true?'Attack Next':text;meta.textContent=Number.isFinite(p.ff)?'FF '+p.ff.toFixed(2):commandStrip===true?text:'FF --';
-  const info=validNext&&Number.isFinite(p.ff)&&view.preview;
+  // A verified target may be previewed before enough energy is available.
+  const info=(validNext||view.needEnergy)&&positive(view.targetId)&&Number.isFinite(p.ff)&&view.preview;
+  if(info&&view.needEnergy)label.textContent='Need 25 E';
   nextIcon.hidden=!!info;
   if(info){
    preview.hidden=false;
@@ -803,11 +810,12 @@ function mountAttackBar({document,host,onAction,commandStrip=false,trustedAction
    meta.textContent='L'+info.level+' \u00b7 '+meta.textContent+' \u00b7 '+info.age;
   }
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
-  const accessible=[text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,view?.reason].filter(Boolean).join(', ');
+  const reason=view.lookup||findNext?null:view.reason;
+  const accessible=[...new Set([text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
   next.setAttribute('aria-label',accessible);next.title=accessible;
   const saveLabel=[findSave===true?'Find Chain Save targets':'Chain Save: outside ranked war hit',Number.isFinite(cs?.ff)?'FF '+cs.ff.toFixed(2):null,cs?.urgent?'Chain time low':null,cs?.reason||((commandStrip===true&&cs?.visible!==true)?'Available during an eligible ranked-war chain':null)].filter(Boolean).join(', ');
   save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=cs?.thresholdBlocked?'Save Chain unavailable: unverified timer':findSave===true?'Find Chain Save targets':Number.isFinite(cs?.ff)?'Chain Save \u00b7 FF '+cs.ff.toFixed(2):'Chain Save';
-  menuNext.textContent=text+' \u00b7 '+meta.textContent;
+  menuNext.textContent=text===meta.textContent?text:text+' \u00b7 '+meta.textContent;
   menuNext.setAttribute('aria-label',accessible);
   for(const [m,b] of modeButtons){const state=p.dropdown?.modes?.find(x=>x.id===m);b.setAttribute('aria-pressed',String(state?.preferred===true));b.dataset.active=String(state?.active===true);b.disabled=!state;}
  }
@@ -1214,16 +1222,18 @@ function createOwnLocationSampler({current,capture,record,offer}={}){
  let closed=false,busy=null,last=-Infinity,cooldown=0;
  const same=(a,b)=>!!a&&!!b&&['actorId','epoch','pageToken','auth','warId','revision','mode','phase','schedule'].every(k=>a[k]===b[k]);
  const read=()=>{try{const s=closed?null:current();return s?.foreground===true&&s.enabled===true&&s.warId===null&&(s.phase==='peace'||['preparing','stacking'].includes(s.phase)&&Number.isSafeInteger(s.schedule)&&s.schedule>0)&&Number.isSafeInteger(s.now)&&s.now>0&&Number.isSafeInteger(s.actorId)&&s.actorId>0?s:null;}catch{return null;}};
- async function tick(manualMode=null){
-  const s=read();if(!s||s.phase!=='peace'&&s.mode!==manualMode||busy||s.now<cooldown||s.now-last<12000)return false;
+ async function tick(manualMode=null,notice=()=>{}){
+  const s=read();if(!s||s.phase!=='peace'&&s.mode!==manualMode||busy)return false;
+  if(s.now<cooldown||s.now-last<12000){notice('Wait',Math.max(cooldown,last+12000));return false;}
   const ticket=capture();if(!ticket||!same(s,read()))return false;
   const op={};busy=op;last=s.now;
   const live=()=>busy===op&&same(s,read());
   try{
-   const r=await offer('/v2/user/basic?timestamp='+Math.floor(s.now/1000),live);
+   const r=await offer('/v2/user/basic?timestamp='+Math.floor(s.now/1000),live,manualMode===s.mode);
    const after=read();if(!live()||!after||after.now<s.now)return false;
    if(r?.status!==200||r.original!==true||!Number.isSafeInteger(r.at)||r.at<s.now||r.at>after.now||after.now-r.at>=15000){
-    cooldown=after.now+Math.min(600000,Math.max(60000,Number(r?.retryAfterMs)||0));
+    cooldown=after.now+Math.min(600000,Math.max(r?.reason==='API budget'?1000:60000,Number(r?.retryAfterMs)||0));
+    notice(r?.reason||'Location failed',cooldown);
     return record('ownLocation',ticket,{at:after.now,original:false})===true;
    }
    // Optional timestamp may make a result older, never newer.
@@ -2760,7 +2770,7 @@ function createCoreOutsideClient({readContext,request,readPersonalFF=()=>null}={
   const policy={...value.policy,rows:new Map([...value.policy.rows].map(([k,p])=>[k,{...p,reservation:{...p.reservation},modes:p.modes.slice()}]))};
   return {profiles,policy};
  }
- async function invoke(body,accept){
+ async function invoke(body,accept,onFailure){
   const s=current();
   if(!s||pending)return false;
   const op={};pending=op;
@@ -2770,16 +2780,18 @@ function createCoreOutsideClient({readContext,request,readPersonalFF=()=>null}={
    const raw=await request(route,'POST',s.auth,body,live);
    if(!live())return false;
    return accept(raw,current())===true;
-  }catch{return false;}
-  finally{if(pending===op)pending=null;}
+  }catch(e){
+   if(live()&&typeof onFailure==='function')onFailure([400,401,403,404,409,429,503].includes(e?.status)?e.status:0);
+   return false;
+  }finally{if(pending===op)pending=null;}
  }
- async function read(ids,refresh=false){
+ async function read(ids,refresh=false,onFailure){
   const s=current();
   if(!s||!validIds(ids,s.actorId)||refresh&&ids.length!==1||pending)return false;
   const requested=ids.slice();value=null;lease=null;
   return invoke({version:1,action:refresh?'refresh':'read',ids:requested},(raw,after)=>{
    value=projectCoreOutsideResponse(raw,after,requested);return value!==null;
-  });
+  },onFailure);
  }
  function eligible(s,target,mode){
   if(!s||s.mode!==mode||!id(target)||target===s.actorId)return false;
@@ -2806,7 +2818,7 @@ function createCoreOutsideClient({readContext,request,readPersonalFF=()=>null}={
  function hasClaim(target,mode){
   const s=current();return !!s&&lease?.target===target&&lease.mode===mode&&lease.expires>s.now&&eligible(s,target,mode);
  }
- return Object.freeze({read:ids=>read(ids),refresh:target=>read([target],true),snapshot,claim,hasClaim,close(){closed=true;owner=null;value=null;pending=null;lease=null;}});
+ return Object.freeze({read:(ids,fail)=>read(ids,false,fail),refresh:(target,fail)=>read([target],true,fail),snapshot,claim,hasClaim,close(){closed=true;owner=null;value=null;pending=null;lease=null;}});
 }
 // Bind to the controller's existing user-click verification/navigation seam.
 // Do not bypass native final checks, and never fall back to an unclaimed
@@ -2846,18 +2858,32 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
   if(!same(owner,s)){owner=s;ids=[];tried=new Set();cursor=null;pages=0;busy=null;cacheChecked=false;}
   return s;
  }
- async function find(signal){
+ async function find(signal,notice=()=>{}){
   const s=current();if(!s||busy||signal?.aborted)return false;
   const op={};busy=op;
+  const wait=(at,ms)=>{notice('Wait',at+ms);return false;};
+  let step='Torn search',failure='';
+  const failed=status=>{failure=status?'Core '+status:'Core offline';};
   const live=()=>{const after=current();return !signal?.aborted&&busy===op&&same(s,after);};
   try{
    if(!ids.length||tried.size>=ids.length){
-    if(lastSearch&&s.now-lastSearch<60000)return false;
+    if(lastSearch&&s.now-lastSearch<60000)return wait(lastSearch,60000);
     const path=outsideSearchPath(s.mode==='chain-save'?'chain':s.mode,cursor);
     if(!path)return false;
+    const previousSearch=lastSearch;
     lastSearch=s.now;
     const res=await offerSearch(path,live);
-    const after=current();if(!live()||!after||res?.status!==200||res.original!==true||!fresh(res.at,after.now,15000)||res.at<s.now||res.body?.error||!Array.isArray(res.body?.search)||res.body.search.length>25)return false;
+    const after=current();
+    if(!live()||!after){notice('Check location');return false;}
+    if(res?.status!==200||res.original!==true||!fresh(res.at,after.now,15000)||res.at<s.now||res.body?.error||!Array.isArray(res.body?.search)||res.body.search.length>25){
+     // A denied local reservation made no Torn call. Keep the real
+     // budget deadline instead of adding an artificial minute to it.
+     if(res?.reason==='API budget'){
+      lastSearch=previousSearch;
+      notice('API budget',after.now+res.retryAfterMs);
+     }else notice(res?.reason||'Search failed');
+     return false;
+    }
     const blacklist=new Set(String(s.preferences?.outsideTargets?.blacklist??'').split(',').map(x=>x.trim()));
     const min=s.preferences?.outsideTargets?.minLevel??1;
     ids=[...new Set(res.body.search.filter(r=>id(r?.id)&&r.id!==s.actorId&&(r.faction_id===null||r.faction_id===0)&&Number.isSafeInteger(r.level)&&r.level>=min&&r.level<=100&&!blacklist.has(String(r.id))).map(r=>r.id))];
@@ -2865,10 +2891,12 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
     const next=outsideNextCursor(res.body,s.mode==='chain-save'?'chain':s.mode);
     cursor=pages<5&&next&&next!==cursor?next:null;if(!cursor)pages=0;
    }
-   if(!live()||!ids.length)return false;
+   if(!live())return false;
+   if(!ids.length){notice('No matches');return false;}
+   step='Core lookup';
    if(!cacheChecked){
-    const checked=await client.read(ids);
-    if(!live()||checked!==true)return false;
+    const checked=await client.read(ids,failed);
+    if(!live()||checked!==true){notice(live()?failure||'Invalid lookup':'Check location');return false;}
     cacheChecked=true;
     // Only a verified empty result can use the same gesture for one
     // candidate. Never fan out or retry a failed read in the background.
@@ -2877,14 +2905,20 @@ function createCoreOutsideFinder({readContext,offerSearch,client}={}){
     if(!Array.isArray(cached)||cached.length)return true;
    }
    const afterRead=current();
-   if(!live()||!afterRead||lastRefresh&&afterRead.now-lastRefresh<10000)return false;
+   if(!live()||!afterRead)return false;
+   if(lastRefresh&&afterRead.now-lastRefresh<10000)return wait(lastRefresh,10000);
+   step='Core refresh';
    const target=ids.find(n=>!tried.has(n));if(!target)return false;
    lastRefresh=afterRead.now;
-   const refreshed=await client.refresh(target);
-   if(!live())return false;
+   const refreshed=await client.refresh(target,failed);
+   if(!live()){notice('Check location');return false;}
    if(refreshed===true)tried.add(target);
+   else notice(failure||'Invalid refresh');
    return refreshed===true;
-  }catch{return false;}
+  }catch(e){
+   notice([400,401,403,404,409,429,503].includes(e?.status)?'Core '+e.status:step+' failed');
+   return false;
+  }
   finally{if(busy===op)busy=null;}
  }
  return Object.freeze({find,close(){closed=true;owner=null;busy=null;ids=[];tried.clear();}});
@@ -3228,12 +3262,16 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   const boundary=createCoreOutsideOpenBoundary({client:core,readContext:outsideContext,verifyOpen:shellServices.verifyOpen,navigate:shellServices.navigate});
   providerServices={...providerServices,...boundary,
    canFindOutside:mode=>!!outsideContext(mode)||manualLookup(mode),
-   findOutside:async({mode,signal})=>{
+   findOutside:async({mode,signal,notice=()=>{}})=>{
     if(signal?.aborted)return false;
     // A click may request our own current location. It cannot authorise a
     // target, start a fight, or bypass any of the normal find/claim checks.
-    if(!outsideContext(mode)&&manualLookup(mode))await ownLocation.tick(mode);
-    return signal?.aborted!==true&&!!outsideContext(mode)&&await finder.find(signal);
+    if(!outsideContext(mode)&&manualLookup(mode)){
+     notice('Check location');
+     await ownLocation.tick(mode,notice);
+    }
+    if(signal?.aborted||!outsideContext(mode))return false;
+    return finder.find(signal,notice);
    }};
  }
  const binding=createAttackShellBinding({runtime,document,readInput:read,readStatusHost,helpers,services:providerServices,parts});
