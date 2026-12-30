@@ -36,10 +36,33 @@ test('verified and cached header read the same local style, no change to live au
  const values=new Map([['fs-header-display-v1:123',JSON.stringify({mode:'minimal'})]]),ctx={identity:{id:123},statusBarAllowed:()=>false,localStorage:{getItem:k=>values.get(k)}};
  const api=vm.runInNewContext(body+'\n({live:fsHeaderDisplayPrefs,cached:fsReadLocalHeaderDisplay})',ctx);
  assert.equal(api.live().mode,'compact');assert.equal(api.cached(123).mode,'minimal');assert.equal(api.cached(456).mode,'compact');
- const resume=read('src/ui/shell/status-resume.js');assert.match(resume,/fsReadLocalHeaderDisplay\(resume.id\).mode;barHost.dataset.headerDisplay=display/);assert.match(resume,/barPlan.textContent='';/);
+ const resume=read('src/ui/shell/status-resume.js');assert.match(resume,/headerPrefs=fsReadLocalHeaderDisplay\(resume\.id\);barHost\.dataset\.headerDisplay=headerPrefs\.mode;fsHeaderStyleSelect\.value=fsHeaderStyleChoice\(headerPrefs\)/);assert.match(resume,/barPlan.textContent='';/);
 });
 test('native gym toolbar uses existing registration and scope, never enables dormant preference transport',()=>{
  const s=read('src/features/training/gym-summary.js').split('// Production contextual toolbar:')[1];
  assert.match(s,/fsCreateTrainingContextRegistration/);assert.match(s,/fsCreateBrowserActivationBoundary/);assert.match(s,/verified.permissions.includes\('personal'\)/);assert.match(s,/location.pathname==='\/gym.php'/);
  assert.doesNotMatch(s,/tornRead\(|v3Request\(|fsModulePilotTransportEnabled/);
+});
+
+test('Static is a compact preset that preserves chain warnings and honours save failures and resume locks',()=>{
+ const source=read('src/ui/shell/status-structure.js'),select={};
+ const prefs={mode:'minimal',sticky:true,chainWarning:45};
+ let writes=0,painted=0,refreshed=0,save=true;
+ const ctx={fsHeaderStyleSelect:select,barResuming:false,statusBarAllowed:()=>true,fsHeaderDisplayPrefs:()=>({...prefs}),
+  fsSaveHeaderDisplayPrefs:v=>{writes++;if(save)Object.assign(prefs,v);return save;},
+  barHost:{style:{removeProperty(){}}},paintStatusBar:()=>painted++,fsRefreshHeaderDisplaySettings:()=>refreshed++};
+ const choice=vm.runInNewContext(source.slice(source.indexOf('function fsHeaderStyleChoice'),source.indexOf('const barData='))+'\nfsHeaderStyleChoice',ctx);
+ const pick=value=>{select.value=value;select.onchange();};
+ pick('static');
+ assert.deepEqual(prefs,{mode:'compact',sticky:false,chainWarning:45});
+ assert.equal(choice(prefs),'static');
+ assert.deepEqual([writes,painted,refreshed],[1,1,1]);
+ ctx.barResuming=true;pick('compact');assert.equal(select.value,'static');
+ ctx.barResuming=false;ctx.statusBarAllowed=()=>false;pick('full');assert.equal(select.value,'static');
+ assert.equal(writes,1);
+ ctx.statusBarAllowed=()=>true;save=false;pick('compact');assert.equal(select.value,'static');
+ assert.deepEqual([writes,painted,refreshed],[2,1,1]);
+ save=true;pick('full');assert.equal(choice(prefs),'full');assert.equal(prefs.sticky,false);
+ pick('compact');assert.equal(choice(prefs),'compact');assert.equal(prefs.sticky,true);
+ assert.equal(prefs.chainWarning,45);
 });
