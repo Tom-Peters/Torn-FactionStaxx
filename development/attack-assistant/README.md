@@ -355,3 +355,13 @@ The tab reuses a signed first page for up to its original minute and can reuse a
 A trusted **Open Next** tap opens the displayed player’s Torn attack page directly, even at zero energy. There is no location request, profile refresh or team reservation on this path. Torn may show an unavailable player or someone another member has taken. Start and finish each fight manually. Active combat and pending finish choices block opening. War, retaliation, Chain Save and live discovery retain their separate checks.
 
 Offline mobile fixtures exercise three consecutive page replacements in each mode, a full local preview allowance, altered cache data, skipping, zero energy and permission loss. Physical Torn PDA acceptance remains open. Rollback to v0.8.70 at 64600098. With appreciation to erebos_styx.
+
+## War queue in v0.8.73
+
+Once the current member and active match are verified, the top bar defaults to War. The mode menu offers War, Chain and Mug. Its temporary choice belongs to this member and war. Ordinary preferred mode is unchanged. Strategy, activity priority and the early opening window are device preferences. The default is Balanced, online first, 10 seconds early. Personal FF defaults to 1–2, with a previous win exception up to 3. Explicit caps, previous losses and the personal exclusion list take precedence.
+
+Only a member tap opens the displayed opponent. The queue does not start or finish fights. Leadership warnings are advisory. Shared assignments, exclusions and reservations still apply. Private FF stays on the device. Suggested finishes use pressure, activity and orders. A voluntary early link depends on a known release time in the same country. The time reaching zero never proves availability.
+
+The foreground status pulse reads the authenticated board at most every 15 seconds per mounted view. The reservation request follows navigation dispatch and is best effort. Other members may still see an older list. A detected finish releases the matching ticket. Otherwise it expires after 30 seconds. No claim success is implied by an open page.
+
+Run node --test tests/attack-assistant-war-queue.test.cjs and node development/war-queue-browser-check.cjs with Playwright and Chromium. The phone fixture isolates navigation and stalls reservation responses. Physical Torn PDA verification remains separate. Roll back both version markers and generated distribution together to v0.8.72 if needed. With thanks to erebos_styx.

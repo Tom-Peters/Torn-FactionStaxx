@@ -209,3 +209,11 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host[data-header-display] .fs-command-strip>.fs-command-actions:has(.fs-aa-enemy-list:not([hidden])){min-width:100%}
 #factionstaxx-status-host .fs-command-actions .fs-aa-enemy-list:not([hidden]){align-content:start;grid-auto-rows:max-content}
 `;
+fsUiTypography.textContent+=`
+#factionstaxx-status-host .fs-command-actions .fs-aa-war-line{display:flex;align-items:center;gap:6px;padding:2px 4px;font-size:11px;color:#e1dcef;background:#211e29}
+#factionstaxx-status-host .fs-command-actions .fs-aa-war-detail{flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#factionstaxx-status-host .fs-command-actions .fs-aa-war-warning{color:#ffd384;font-weight:700}
+#factionstaxx-status-host .fs-command-actions .fs-aa-war-early{min-height:36px;color:#d1ffec;background:#183934;border:1px solid #41766a;border-radius:6px}
+#factionstaxx-status-host .fs-command-actions .fs-aa-war-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+#factionstaxx-status-host .fs-command-actions .fs-aa-war-options button:last-of-type{grid-column:1/-1}
+`;

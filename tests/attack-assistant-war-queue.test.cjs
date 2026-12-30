@@ -1,0 +1,54 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {createWarQueue}=require('../development/attack-assistant/war-queue.cjs');
+function fixture(){
+ const now=Date.now(),s={actorId:1,warId:21,opponentId:91,warAt:now,now,auth:'test',epoch:'1',revision:1,pageToken:'index',
+  preferences:{modes:{war:{minFF:1,maxFF:3,allowRecentLoss:false,allowHard:false}}}};
+ const rows=[2,3,4,5,6,7].map(id=>({id,name:'Test '+id,hits:id===2?3:0,online:id===2||id===4||id===6,
+  wins:id===5?1:0,losses:id===6?1:0,until:id===7?now+9000:0}));
+ const f={enabled:true,consent:true,cacheScope:'viewer',cooldownUntil:0,rows:new Map(rows.map((r,i)=>[r.id,{ff:[1.5,1.2,2.1,2.1,1.1,1.2][i],at:now,updatedAt:now-50}]))};
+ const db=new Map(),calls=[],screen={ordinary:true},io={read:k=>db.get(k),write:(k,v)=>db.set(k,structuredClone(v)),ticket:()=>'a'.repeat(32)};
+ const make=()=>createWarQueue({current:()=>s,io,readFF:()=>f,prepare:()=>true,verify:async()=>now,offer:async()=>{},refresh:()=>{},page:()=>screen,
+  openPage:t=>{calls.push('page '+t);return true;},request:async(route,method,auth,b,live)=>{
+   assert(live());calls.push(b.action);
+   if(b.action==='war-pick')return new Promise(()=>{});
+   return {at:now,observed:now,actorId:1,version:1,warId:21,opponentId:91,rows,order:'hold'};
+  }});
+ const q=make();return {q,make,s,f,screen,calls,read:()=>q.view(1)};
+}
+test('War defaults online, accepts prior wins over 2 and excludes losses and unknown FF',async()=>{
+ const {q,read,f,s}=fixture();await q.tick();
+ assert.equal(read().config.strategy,'Balanced');assert.equal(read().warning,'HOLD');
+ assert.deepEqual(read().ready.map(t=>t.id).sort(),[2,3,5]);
+ assert.equal(read().target.id,2);assert.equal(read().target.finish,'Hospitalise');
+ q.update('activity');assert.equal(read().target.online,false);
+ q.update('strategy');assert.equal(read().target.id,3);assert.equal(read().target.finish,'Mug');
+ s.maxFF=2;assert.deepEqual(read().ready.map(t=>t.id),[3,2]);
+ f.rows.delete(3);assert.equal(read().target.id,2);f.cacheScope='changed';assert.equal(read().target,undefined);
+});
+test('early link never replaces ready target, clock expiry never implies release',async()=>{
+ const {q,read,s}=fixture();await q.tick();
+ assert.equal(read().early.id,7);assert.equal(read().target.id,2);
+ q.update('lead');assert.equal(read().early,null);s.now+=5000;assert.equal(read().early.id,7);
+ s.now+=4000;assert.equal(read().early,null);assert.equal(q.open(1,7,[],21,true),false);
+});
+test('manual War selection survives a new page and cannot become the next war default',async()=>{
+ const {q,make,s}=fixture();assert.equal(q.mode(),'war');
+ for(const m of ['chain','mug']){q.update('mode',m);assert.equal(make().mode(),m);}
+ s.warId=22;assert.equal(q.mode(),'war');s.warId=null;assert.equal(q.mode(),null);
+});
+test('exact manual page first, no promise wait, no duplicate, release once on completion',async()=>{
+ const {q,calls,screen,read}=fixture();await q.tick();
+ assert.equal(q.open(1,3,[],21),false);assert.equal(q.open(1,2,[],20),false);
+ assert.equal(q.open(1,2,[],21),true);assert.deepEqual(calls,['war-board','page 2','war-pick']);
+ assert.equal(q.open(1,2,[],21),false);
+ Object.assign(screen,{ordinary:false,target:2,state:'active'});assert.equal(read().safe,false);
+ screen.state='finished';await q.tick();await q.tick();
+ assert.equal(calls.filter(c=>c==='war-finish').length,1);assert.notEqual(read().target.id,2);
+});
+test('foreign actor, revocation, stale board and stale phase cannot authorise navigation',async()=>{
+ const {q,s,f}=fixture();await q.tick();
+ assert.equal(q.view(9),null);f.consent=false;assert.equal(q.open(1,2,[],21),false);
+ f.consent=true;s.now+=61000;assert.equal(q.open(1,2,[],21),false);
+ s.now+=600000;assert.equal(q.view(1),null);
+});

@@ -3,7 +3,7 @@
 function mountAttackSettings({document,host,policy,onSave,showDefaults=false}){
  const root=document.createElement('section');root.className='fs-aa-settings';root.hidden=true;host.append(root);
  const add=(parent,tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent.append(n);return n;};
- const note=add(root,'p','Personal preferences only. Leadership controls outside-RW permission.');note.className='sx-caption';
+ const note=add(root,'p','War defaults to Balanced and online first. Orders are advisory. Chain Save follows faction policy.');note.className='sx-caption';
  const status=add(root,'p','');status.setAttribute('role','status');
  const form=add(root,'form'),sections=new Map(),controls=new Map();
  function section(key,title){if(sections.has(key))return sections.get(key);const box=add(form,'fieldset');add(box,'legend',title);const fields=add(box,'div');fields.className='fs-aa-fields';sections.set(key,fields);return fields;}
@@ -28,12 +28,12 @@ function mountAttackSettings({document,host,policy,onSave,showDefaults=false}){
    if(view?.permitted!==true||!Number.isSafeInteger(view.actorId)||view.actorId<=0)throw Error();
    const rec=policy.record(view.record,view.actorId),same=actorId===rec.actorId&&revision===rec.revision;
    actorId=rec.actorId;revision=rec.revision;busy=view.busy===true;root.hidden=false;
-   if(!same||!baseline){baseline=policy.resolve(rec.values);for(const [k,{f,input}] of controls){if(f.type==='boolean')input.checked=baseline[k];else input.value=String(baseline[k]);}}
+   if(!same||!baseline){baseline=policy.resolve(rec.values);if(rec.values['modes.war.maxFF']===undefined)baseline['modes.war.maxFF']=Math.max(2,baseline['modes.war.minFF']);for(const [k,{f,input}] of controls){if(f.type==='boolean')input.checked=baseline[k];else input.value=String(baseline[k]);}}
    status.textContent=typeof view.message==='string'?view.message:'';
    setDisabled(busy);
   }catch{
    root.hidden=!showDefaults;baseline=null;actorId=null;revision=null;busy=false;setDisabled(true);
-   if(showDefaults){const defaults=policy.resolve({});for(const [k,{f,input}] of controls){if(f.type==='boolean')input.checked=defaults[k];else input.value=String(defaults[k]);}status.textContent=typeof view?.message==='string'&&view.message?view.message:'Default values shown until your saved preferences are verified.';}
+   if(showDefaults){const defaults=policy.resolve({});defaults['modes.war.maxFF']=2;for(const [k,{f,input}] of controls){if(f.type==='boolean')input.checked=defaults[k];else input.value=String(defaults[k]);}status.textContent=typeof view?.message==='string'&&view.message?view.message:'Default values shown until your saved preferences are verified.';}
   }
  }
  function submit(event){

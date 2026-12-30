@@ -105,7 +105,12 @@ function fsAttackConfirmPhase(me,id){
  // A scheduled match is display context only. Require the current member
  // check to agree on its identity, opponent and kickoff. Never promote a
  // schedule to an active war or manufacture an observation timestamp.
- if(prior?.phase==='preparation'&&validId(prior.warId)){
+ if(prior?.mode==='war'){
+  if(next?.mode!=='war'||!validId(next.warId)||prior.warId!==next.warId||prior.opponentId!==next.opponentId||
+     next.startAt!==prior.startAt||accessSignature(me)!==accessSignature(verified)||
+     !Number.isSafeInteger(next.observed)||next.observed>Date.now()||Date.now()-next.observed>=600000)return false;
+  fsAttackPhaseSamples.set(scope,{verified,observed:next.observed});
+ }else if(prior?.phase==='preparation'&&validId(prior.warId)){
   const now=Date.now();
   const same=accessSignature(me)===accessSignature(verified)&&next?.phase==='preparation'&&
    next.warId===prior.warId&&next.opponentId===prior.opponentId&&

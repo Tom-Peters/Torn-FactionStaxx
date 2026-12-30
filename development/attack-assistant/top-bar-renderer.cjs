@@ -19,6 +19,13 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const save=button(group,'fs-aa-save','Chain Save: outside ranked war hit');icon(save,'link');const saveText=node('span','fs-aa-save-label',save);saveText.textContent=commandStrip===true?'Save Chain':'Save';
  const retaliation=commandStrip===true?button(group,'fs-aa-retal','Retaliation'):null;if(retaliation){icon(retaliation,'hospital');const label=node('span','fs-aa-retal-label',retaliation);label.textContent='Retal';retaliation.hidden=true;retaliation.disabled=true;}
  const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');const dropMode=commandStrip===true?node('span','fs-aa-current-mode',drop):null;
+ const warLine=node('div','fs-aa-war-line',root);warLine.hidden=true;
+ const notice=node('span','fs-aa-war-warning',warLine);
+ const detail=node('span','fs-aa-war-detail',warLine);
+ const early=button(warLine,'fs-aa-war-early','Open releasing opponent');
+ const warOptions=node('div','fs-aa-menu-heading fs-aa-war-options',menu);warOptions.hidden=true;
+ const options=new Map(['strategy','activity','lead'].map(k=>[k,button(warOptions,'fs-aa-menu-action',k)]));
+ const warHelp=node('div','fs-aa-menu-note',warOptions);
  const preview=node('div','fs-aa-menu-heading fs-aa-preview',menu);preview.hidden=true;
  const menuNext=button(menu,'fs-aa-menu-action','Next opponent');menuNext.textContent='Next opponent';
  const menuSave=button(menu,'fs-aa-menu-action','Chain Save: outside ranked war hit');menuSave.textContent='Chain Save';
@@ -177,8 +184,20 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(kind==='open'&&(!(source==='chain-save'?chainSave?.visible===true&&chainSave.canOpen===true:chosen?.canOpen===true&&presentation?.canOpen===true)||!positive(chosen?.targetId)))return;
   if(kind==='skip'&&(!(source==='chain-save'?chainSave?.visible===true&&positive(chainSave.targetId):chosen?.canSkip===true&&positive(chosen.targetId))))return;
   close(false);
+  if(kind==='open'&&source==='next'&&view.warInfo?.mode==='war'){
+   onAction({kind:'war-open',actorId,source,mode:'war',war:view.warInfo.war,targetId:chosen.targetId});return;
+  }
   onAction({kind:kind==='open'&&chosen.queued?'queued-open':kind,source,actorId,targetId:chosen.targetId,mode:source==='chain-save'?'chain-save':chosen.queueMode});
  }
+ early.addEventListener('click',e=>{
+  const w=current?.view?.warInfo;
+  if(!trusted(e)||destroyed||root.hidden||early.hidden||early.disabled||!w?.early||!w.safe)return;
+  close(false);onAction({kind:'war-open',source:'next',mode:'war',actorId:current.actorId,war:w.war,targetId:w.early.id,early:true});
+ });
+ for(const [option,b] of options)b.addEventListener('click',e=>{
+  if(!trusted(e)||destroyed||root.hidden||!opened||warOptions.hidden||!current?.view?.warInfo)return;
+  onAction({kind:'war-option',actorId:current.actorId,option});
+ });
  next.addEventListener('click',e=>emit('open','next',next,e));
  save.addEventListener('click',e=>emit('open','chain-save',save,e));
  retaliation?.addEventListener('click',e=>{if(!trusted(e))return;const r=current?.retaliation;if(destroyed||root.hidden||retaliation.hidden||retaliation.disabled||!positive(current?.actorId)||r?.canOpen!==true||r.queueMode!=='retaliation'||!positive(r.targetId))return;close(false);onAction({kind:'open',source:'next',actorId:current.actorId,targetId:r.targetId,mode:'retaliation'});});
@@ -249,9 +268,29 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    if(!validNext)label.textContent=view.openBusy?'Opening…':'Find targets';
   }
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
+  const w=view.warInfo,t=w?.target;
+  root.setAttribute('data-war',w?'active':'none');
+  warOptions.hidden=!w||w.mode!=='war';
+  warLine.hidden=!w||!(w.warning||w.current||w.mode==='war'&&w.soon.length);
+  notice.hidden=!w?.warning;notice.textContent=w?.warning||'';
+  early.hidden=!w?.early||!w.ready.length;early.disabled=!w?.safe;
+  early.textContent=w?.early?'Open '+w.seconds+'s':'';
+  detail.textContent=w?.current?'Suggest '+w.current:w?.soon[0]?'Release '+w.seconds+'s / '+w.soon[0].name:w?.warning?'Order advisory':'';
+  if(w?.mode==='war'){
+   nextIcon.hidden=true;
+   label.textContent=w.active?'Fighting':!w.safe?'Checking fight':t?t.until?'Open in advance':'Attack Next':'War';
+   meta.textContent=t?'FF '+t.ff.toFixed(2)+' · '+(t.online?'Online':'Offline'):w.reason;
+   preview.hidden=false;
+   preview.textContent=t?t.name+' · '+w.ready.length+' ready · '+t.wins+'W / '+t.losses+'L · '+t.finish:w.reason;
+   options.get('strategy').textContent=w.config.strategy;
+   options.get('activity').textContent=w.config.activity;
+   options.get('lead').textContent=w.config.lead?'Open '+w.config.lead+'s early':'Early open off';
+   for(const [k,b] of options)b.setAttribute('aria-label',k+' · '+b.textContent);
+   warHelp.textContent='War only · Tap to change. Default FF 1–2, higher after a win. Start and finish fights manually.';
+  }
   const reason=view.lookup||findNext?null:view.reason;
   const accessible=[...new Set([view.openStatus,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
-  next.setAttribute('aria-label',accessible);
+  next.setAttribute('aria-label',w?.mode==='war'?[label.textContent,meta.textContent,w.warning,preview.textContent].filter(Boolean).join(', '):accessible);
   // PDA can keep a native tooltip visible after the button has changed.
   if(commandStrip&&(info||view.recheckId||findNext||view.openBusy))next.removeAttribute?.('title');
   else next.title=accessible;
@@ -259,7 +298,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   save.setAttribute('aria-label',saveLabel);save.title=saveLabel;menuSave.title=saveLabel;menuSave.textContent=cs?.thresholdBlocked?'Save Chain unavailable: unverified timer':findSave===true?'Find Chain Save targets':Number.isFinite(cs?.ff)?'Chain Save · FF '+cs.ff.toFixed(2):'Chain Save';
   menuNext.textContent=text===meta.textContent?text:text+' · '+meta.textContent;
   menuNext.setAttribute('aria-label',accessible);
-  for(const [m,b] of modeButtons){const state=p.dropdown?.modes?.find(x=>x.id===m);b.setAttribute('aria-pressed',String(state?.preferred===true));b.dataset.active=String(state?.active===true);b.disabled=!state;}
+  for(const [m,b] of modeButtons){const state=p.dropdown?.modes?.find(x=>x.id===m);b.hidden=!!w&&!['war','chain','mug'].includes(m);b.setAttribute('aria-pressed',String(w?m===w.mode:state?.preferred===true));b.dataset.active=String(state?.active===true);b.disabled=!state;}
  }
  root.hidden=true;host.append(root);
  return {root,render,canPrepare:()=>!destroyed&&!opened&&!root.hidden&&!next.hidden,destroy(){if(destroyed)return;destroyed=true;current=null;close(false);document.removeEventListener('pointerdown',outside,true);root.removeEventListener('keydown',key);root.remove();}};

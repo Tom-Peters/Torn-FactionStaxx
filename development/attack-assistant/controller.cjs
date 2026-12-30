@@ -12,6 +12,13 @@ function createAttackController(d){
  function read(){if(!context||destroyed)return null;const s=readSnapshot();return s?.actor?.id===context.actorId&&s.pageToken===context.pageToken?s:null;}
  function model(s){
   const view=topBarModel(commandStrip===true?{...s,separateRetaliation:true}:s,buildPlan),chainSave=chainSaveModel(s,buildPlan),layout=compactLayout({...s.measurement,chainSave});
+  const war=commandStrip&&trustedActions&&s.coreOutside?savedOpponents?.warQueue?.view(s.actor.id,s.skips):null;
+  if(war){
+   const t=war.target;
+   Object.assign(view,{warInfo:war,mode:war.mode,queueMode:war.mode,targetId:t?.id??null,
+    canOpen:!!t&&war.safe,canSkip:!!t,count:war.ready.length,ff:t?.ff??null,
+    state:war.active?'fighting':t&&war.safe?'ready':'checking',reason:t?'Torn checks availability':war.reason});
+  }
   if(commandStrip===true&&id(view.targetId)&&['chain','mug'].includes(view.queueMode)&&view.mode===view.queueMode){
    const target=s.targets?.[view.queueMode]?.find(t=>t.id===view.targetId);
    if(target?.levelKnown===true&&id(target.level)&&target.level<=100&&target.levelAt===target.statusAt&&
@@ -20,7 +27,7 @@ function createAttackController(d){
     view.preview={level:target.level,age:minutes<1?'<1m':minutes<60?minutes+'m':minutes<1440?Math.floor(minutes/60)+'h':Math.floor(minutes/1440)+'d'};
    }
   }
-  if(commandStrip&&trustedActions&&s.coreOutside&&s.war?.active===false&&['chain','mug'].includes(view.mode)){
+  if(commandStrip&&trustedActions&&s.coreOutside&&(s.war?.active===false||war)&&['chain','mug'].includes(view.mode)){
    const list=savedOpponents?.queue?.(s.actor.id,view.mode,s.skips,s.fight?.targetId);
    const first=list?.[0];
    if(first){
@@ -149,6 +156,20 @@ function createAttackController(d){
   const current=()=>op&&pending===op&&generation===op.generation&&!destroyed&&!op.abort.signal.aborted;
   try{
    const s=read();if(!s)return false;const m=model(s);if(!m.presentation.visible||m.layout?.placement==='hidden')return false;
+   const war=m.view.warInfo;
+   if(war&&a.kind==='mode'&&['war','chain','mug'].includes(a.mode)){
+    stopWarm();hint=null;attempted=false;lookup=null;retryAt=0;
+    const ok=savedOpponents.warQueue.update('mode',a.mode);refresh();return ok;
+   }
+   if(war&&a.kind==='war-option'){
+    const ok=['strategy','lead','activity'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
+    refresh();return ok;
+   }
+   if(a.kind==='war-open'){
+    if(!war||a.war!==war.war||a.mode!=='war'||war.mode!=='war'||!war.safe||a.source!=='next')return false;
+    return savedOpponents.warQueue.open(a.actorId,a.targetId,s.skips,a.war,a.early===true);
+   }
+   if(war&&a.kind==='open'&&a.mode==='war')return false;
    if(a.kind==='queued-open'){
     if(!m.view.queued||!m.presentation.canOpen||!m.view.canOpen||a.source!=='next'||
        a.mode!==m.view.mode||a.targetId!==m.view.targetId)return false;
