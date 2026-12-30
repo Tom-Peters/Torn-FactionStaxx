@@ -17,7 +17,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   node('span','fs-aa-target-caption',targets).textContent='Targets';
  }
  const save=button(group,'fs-aa-save','Chain Save: outside ranked war hit');icon(save,'link');const saveText=node('span','fs-aa-save-label',save);saveText.textContent=commandStrip===true?'Save Chain':'Save';
- const retaliation=commandStrip===true?button(group,'fs-aa-retal','Retaliation'):null;if(retaliation){icon(retaliation,'hospital');const label=node('span','fs-aa-retal-label',retaliation);label.textContent='Retal';retaliation.hidden=true;retaliation.disabled=true;}
+ const retaliation=commandStrip===true?button(group,'fs-aa-retal','Retaliation'):null;let retalLabel;if(retaliation){icon(retaliation,'hospital');retalLabel=node('span','fs-aa-retal-label',retaliation);retalLabel.textContent='Retal';retaliation.hidden=true;retaliation.disabled=true;}
  const drop=button(group,'fs-aa-drop','Attack modes and settings');icon(drop,'down');drop.setAttribute('aria-expanded','false');const dropMode=commandStrip===true?node('span','fs-aa-current-mode',drop):null;
  const warLine=node('div','fs-aa-war-line',root);warLine.hidden=true;
  const notice=node('span','fs-aa-war-warning',warLine);
@@ -36,6 +36,44 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const menuSkipSave=button(menu,'fs-aa-menu-action','Skip Chain Save opponent');menuSkipSave.textContent='Skip Chain Save opponent';
  const sortOutside=button(menu,'fs-aa-menu-action fs-aa-queue-sort','Queue priority');
  sortOutside.hidden=true;
+ const star=button(menu,'fs-aa-menu-action fs-aa-star','Favourite opponent');
+ const favourites=button(menu,'fs-aa-menu-action fs-aa-favourites','Personal favourites');
+ const savedStars=node('div','fs-aa-menu-heading fs-aa-stars',menu);
+ let starsOpen=false,starKey='';
+ star.hidden=favourites.hidden=savedStars.hidden=true;
+ function renderStars(view,actor){
+  const list=view.stars||[];
+  star.hidden=!view.queued||!view.stars;
+  const chosen=list.includes(view.targetId);
+  star.textContent=(chosen?'★ Remove #':'☆ Save #')+view.targetId;
+  star.setAttribute('aria-label',star.textContent+' '+(chosen?'from':'to')+' favourites');
+  star.disabled=!chosen&&list.length>=100;
+  favourites.hidden=!view.stars;
+  favourites.textContent='Favourites ('+list.length+')';
+  savedStars.hidden=!starsOpen||!view.stars;
+  favourites.setAttribute('aria-expanded',String(!savedStars.hidden));
+  const key=actor+'|'+view.mode+'|'+list.join(',');
+  if(key===starKey)return;
+  starKey=key;savedStars.replaceChildren();
+  node('div','fs-aa-menu-note',savedStars).textContent='On this device · Choose Favourites priority to put eligible saved players first. Up to 100.';
+  for(const targetId of list){
+   const b=button(savedStars,'fs-aa-menu-action','Remove #'+targetId+' from favourites');
+   b.textContent='Remove #'+targetId;
+   b.addEventListener('click',e=>{
+    if(trusted(e)&&!destroyed&&opened&&!root.hidden&&!savedStars.hidden&&key===starKey&&actor===current?.actorId)
+     onAction({kind:'star',actorId:actor,mode:view.mode,targetId,remove:true});
+   });
+  }
+ }
+ star.addEventListener('click',e=>{
+  if(!trusted(e)||destroyed||!opened||root.hidden||star.hidden||star.disabled||!current?.view?.queued)return;
+  const v=current.view;
+  onAction({kind:'star',actorId:current.actorId,mode:v.mode,targetId:v.targetId,remove:v.stars.includes(v.targetId)});
+ });
+ favourites.addEventListener('click',e=>{
+  if(!trusted(e)||destroyed||!opened||root.hidden||favourites.hidden||!current)return;
+  starsOpen=!starsOpen;renderStars(current.view,current.actorId);
+ });
  const saved=savedOpponents?button(menu,'fs-aa-menu-action fs-aa-enemies','Saved enemies'):null;
  const panel=saved?node('div','fs-aa-menu-heading fs-aa-enemy-list',menu):null;
  let showing=null,painted;
@@ -119,7 +157,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
       (mode==='mug'?(ranked.proceeds?' · average mug':' · mug log unavailable'):'')+
       (rows.some(r=>r.value===null)?' · missing FF needs a check':'');
      if(ranked.history)node('div','fs-aa-menu-note',panel).textContent='Win estimate from 3+ personal fights in 90 days.'+
-      (mode==='mug'?' Repeat payout means at least 2 in 3 mugs paid, over 3+ mugs.':'');
+      (mode==='mug'?' Per 25E uses your average payout including zeroes × estimated win chance. Needs 3+ fights and 3+ mugs. Repeat payout means at least 2 in 3 paid.':'');
     }else{
      const order=button(panel,'fs-aa-menu-action fs-aa-enemy-rank','Rank for me');
      order.textContent='Rank for me';
@@ -140,6 +178,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
     const detail=ranked?' · '+(row.value===null?'FF pending':'FF '+row.value.toFixed(2))+(row.outside?' · outside filters':'')+
      (row.win?' · won':'')+(row.average!==null?' · avg $'+row.average.toLocaleString('en-US'):'')+
      (row.chance!=null?' · Est. '+row.chance+'% win ('+row.wins+'/'+row.fightsSeen+')':ranked.history?' · Too few fights':'')+
+     (Number.isFinite(row.per25)?' · Est. $'+row.per25.toLocaleString('en-US')+' / 25E':'')+
      (row.mugCount?' · '+row.paid+'/'+row.mugCount+' paid'+(row.repeat?' · Repeat payout · typical $'+row.typical.toLocaleString('en-US'):''):''):' · checked '+(row.minutes?row.minutes+'m':'<1m')+' ago';
     const label='#'+row.id+' · L'+row.level+' · '+(row.days?row.days+'d':'<1d')+' inactive'+detail;
     const b=button(panel,'fs-aa-menu-action fs-aa-enemy','Check '+label);b.textContent=label;b.disabled=row.outside===true;
@@ -175,7 +214,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  let current=null,destroyed=false,opened=false;
  const trusted=e=>trustedActions!==true||e?.isTrusted===true;
  const positive=v=>Number.isSafeInteger(v)&&v>0;
- function close(restore=false){hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
+ function close(restore=false){starsOpen=false;savedStars.hidden=true;hideList();opened=false;menu.hidden=true;drop.setAttribute('aria-expanded','false');if(restore&&!root.hidden)drop.focus();}
  function toggle(){if(destroyed||root.hidden)return;if(showing?.direct)close(false);if(opened){close(true);return;}opened=true;menu.hidden=false;drop.setAttribute('aria-expanded','true');const first=[saved,menuNext,menuSave,menuSkip,menuSkipSave,...modeButtons.values(),settings].find(b=>b&&!b.hidden&&!b.disabled);first?.focus();}
  function emit(kind,source,button,event){
   if(!trusted(event))return;
@@ -215,7 +254,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  });
  next.addEventListener('click',e=>emit('open','next',next,e));
  save.addEventListener('click',e=>emit('open','chain-save',save,e));
- retaliation?.addEventListener('click',e=>{if(!trusted(e))return;const r=current?.retaliation;if(destroyed||root.hidden||retaliation.hidden||retaliation.disabled||!positive(current?.actorId)||r?.canOpen!==true||r.queueMode!=='retaliation'||!positive(r.targetId))return;close(false);onAction({kind:'open',source:'next',actorId:current.actorId,targetId:r.targetId,mode:'retaliation'});});
+ retaliation?.addEventListener('click',e=>{if(!trusted(e))return;const r=current?.retaliation;if(destroyed||root.hidden||retaliation.hidden||retaliation.disabled||!positive(current?.actorId)||r?.canOpen!==true||r.queueMode!=='retaliation'||!positive(r.targetId))return;close(false);onAction({...(r.war?{kind:'war-retal',war:r.war}:{kind:'open'}),source:'next',actorId:current.actorId,targetId:r.targetId,mode:'retaliation'});});
  drop.addEventListener('click',toggle);
  menuNext.addEventListener('click',e=>emit('open','next',menuNext,e));
  menuSave.addEventListener('click',e=>emit('open','chain-save',menuSave,e));
@@ -236,7 +275,9 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(root.hidden)return;
   updateList();
   const split=l?.placement==='split';next.hidden=!split;save.hidden=!split||(commandStrip!==true&&(l?.inlineSave!==true||cs?.visible!==true));
-  if(retaliation){const available=split&&r?.canOpen===true&&r.queueMode==='retaliation'&&positive(r.targetId)&&Number.isFinite(r.ff);retaliation.hidden=!available;retaliation.disabled=!available;retaliation.title=available?'Retaliation, FF '+r.ff.toFixed(2)+'; hospitalise manually':'Retaliation unavailable';retaliation.setAttribute('aria-label',retaliation.title);}
+  if(retaliation){const available=split&&r?.canOpen===true&&r.queueMode==='retaliation'&&positive(r.targetId)&&Number.isFinite(r.ff);retaliation.hidden=!available;retaliation.disabled=!available;retaliation.title=available?'Retaliation, FF '+r.ff.toFixed(2)+'; hospitalise manually':'Retaliation unavailable';retalLabel.textContent=available&&r.war?'Retal '+r.remaining+'s':'Retal';
+   if(available&&r.war)retaliation.title='Possible retaliation · '+r.name+' · FF '+r.ff.toFixed(2)+' · '+r.remaining+'s · Hospitalise manually';
+   retaliation.setAttribute('aria-label',retaliation.title);}
   const validNext=positive(view?.targetId)&&view?.canOpen===true&&p.canOpen===true;
   const validSave=cs?.visible===true&&positive(cs.targetId)&&cs.canOpen===true;
   next.disabled=menuNext.disabled=!validNext&&findNext!==true;save.disabled=menuSave.disabled=!validSave&&findSave!==true;
@@ -285,6 +326,9 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const w=view.warInfo,t=w?.target;
   root.setAttribute('data-war',w?'active':'none');
+  if(commandStrip)renderStars(view,actorId);
+  if(view.queued&&view.urgent){label.textContent=view.canOpen?'Easy win':label.textContent;preview.textContent+=' · Under 60s · Lowest FF';}
+  if(view.queued&&view.mode==='mug'&&Number.isFinite(view.per25))preview.textContent+=' · Est. $'+view.per25.toLocaleString('en-US')+' / 25E';
   sortOutside.hidden=!view.queueSort;
   sortOutside.textContent=view.queueSort?'Priority · '+view.queueSort+(view.queueSort==='Payout'?' · Rank for me uses mug history':''):'';
   warOptions.hidden=!w||w.mode!=='war';
@@ -294,6 +338,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   early.textContent=w?.early?'Open '+w.seconds+'s':'';
   detail.textContent=w?.current?'Suggest '+w.current:w?.soon[0]?'Release '+w.seconds+'s / '+w.soon[0].name:w?.warning?'Order advisory':'';
   if(w?.mode==='war'){
+   if(w.retal&&!w.current){warLine.hidden=false;detail.textContent='Retal · '+w.retal.name+' · FF '+w.retal.ff.toFixed(2)+' · '+w.retal.remaining+'s';}
    nextIcon.hidden=true;
    label.textContent=w.active?'Fighting':!w.safe?'Checking fight':t?t.until?'Open in advance':'Attack Next':'War';
    meta.textContent=t?'FF '+t.ff.toFixed(2)+' · '+(t.online?'Online':'Offline'):w.reason;

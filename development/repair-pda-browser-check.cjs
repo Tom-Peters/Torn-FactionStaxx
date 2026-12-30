@@ -78,10 +78,13 @@ async function checkIdentity(browser,installer,scenario){
   assert.match(result.text,normal?/Connect account/i:/retry in/i);
  }finally{await page.context().close();}
 }
-async function checkCombat(browser,installer,scenario,ffCase='default',factionCase=''){
+async function checkCombat(browser,installer,scenario,ffCase='default',factionCase='',chainClock=false){
  const gym=['prep-chain','prep-mug'].includes(scenario);
  const jobs=factionCase.startsWith('job-');
- const errors=[],page=await offline(browser,errors,null,gym,!!factionCase,jobs);
+ const errors=[],page=await offline(browser,errors,null,gym,!!factionCase,jobs&&!chainClock);
+ if(chainClock)await page.evaluate(()=>{
+  document.getElementById('factions').innerHTML='<section class="chain"><h2>Chain active</h2><div><span>85</span><span id="timer">01:00</span></div></section>';
+ });
  try{
   const destinations=[];let arrived;const opened=new Promise(resolve=>{arrived=resolve;});
   if(jobs){
@@ -482,6 +485,19 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
      await page.waitForFunction(()=>document.querySelector('.fs-aa-bar .fs-aa-next')?.textContent.includes('FF 1.40'));
      assert.match(await next.getAttribute('aria-label'),factionCase==='job-ready'?/50 queued/:/7 queued/);
      assert.deepEqual(destinations,[]);
+     if(chainClock){
+      await bar.locator('.fs-aa-drop').tap();
+      const sort=bar.locator('.fs-aa-queue-sort');
+      await sort.tap();await sort.tap();await sort.filter({hasText:'Higher FF'}).waitFor();
+      await next.filter({hasText:'FF 1.50'}).waitFor();
+      await page.evaluate(()=>document.getElementById('timer').textContent='00:59');
+      await next.filter({hasText:'Easy win'}).waitFor();
+      assert.match(await next.innerText(),/FF 1.40/);
+      await page.evaluate(()=>document.getElementById('timer').textContent='04:50');
+      await next.filter({hasText:'FF 1.50'}).waitFor();
+      assert.match(await sort.innerText(),/Higher FF/);
+      assert.deepEqual(destinations,[]);assert.deepEqual(errors,[]);return;
+     }
      if(factionCase==='job-replace'){
       await bar.locator('.fs-aa-drop').tap();
       await page.getByRole('button',{name:'Skip next opponent',exact:true}).tap();
@@ -1189,6 +1205,7 @@ async function checkPda(browser,installer){
  for(const variant of ['job-late','job-edge','job-scripted','job-retry','job-low','job-conflict','job-budget','job-denied'])await checkCombat(browser,installer,'prep-chain','auto',variant);
  for(const mode of ['prep-chain','prep-mug'])await checkCombat(browser,installer,mode,'auto','job-land');
  for(const mode of ['prep-chain','prep-mug'])await checkCombat(browser,installer,mode,'auto','job-ready');
+ await checkCombat(browser,installer,'prep-chain','auto','job-ready',true);
  await checkCombat(browser,installer,'prep-chain','auto','job-replace');
  await checkCombat(browser,installer,'prep-mug','auto','job-late');
  await checkCombat(browser,installer,'prep-mug','auto','job-slow');

@@ -194,6 +194,9 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
   const mugCount=m?.count??0,paid=m?.paid??0;
   const amounts=m?.values.slice().sort((a,b)=>a-b)??[];
   const typical=mugCount?amounts[Math.floor((mugCount-1)/2)]:null;
+  // Include zero payouts. Apply a personal win estimate only when both
+  // histories have enough observations. Never assume an unknown chance is 100%.
+  const per25=mode==='mug'&&chance!==null&&mugCount>=3?Math.round(average*(chance/100)):null;
   const repeat=mugCount>=3&&paid*3>=mugCount*2&&typical>0;
   const outside=value!==null&&(value<p.minFF||value>p.maxFF||value>2&&!p.allowHard);
   const tier=value===null?1:outside?2:0;
@@ -202,7 +205,7 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
   const payout=repeat?typical:Math.min(average??0,typical??0);
   const score=(history?(win?2:0)+(chance===null?0:(chance-50)/25):0)-
    (value??0)+(mode==='mug'?1/(1+days)+(repeat?2:0)+Math.min(4,Math.log10(1+(payout+Math.min(average??0,500000)*0.5)/1000)):0);
-  return {id:target,level,days,minutes,value,win,average,outside,tier,score,chance,fightsSeen,wins,mugCount,paid,typical,repeat,
+  return {id:target,level,days,minutes,value,win,average,outside,tier,score,chance,fightsSeen,wins,mugCount,paid,typical,repeat,per25,
    ...(value!==null?{ffUntil:Math.min(f.at+86400000,f.updatedAt+2419200000)}:{}),
    ...(outcomes.get(target)?.win===false?{loss:true}:{})};
  });
@@ -212,8 +215,26 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
 function createSavedOpponents({readContext,request,rankPersonal,queueCache,readTrail,writeTrail,currentTarget,openPage,sortIO}){
  // Saved hints are manual page links only. They never enter the live
  // evidence, reservation or game action paths.
- const sorts={chain:['Easy wins','Balanced','Higher FF'],mug:['Easy wins','Payout','Recent activity']};
- let ordering;
+ const sorts={chain:['Easy wins','Balanced','Higher FF','Favourites'],mug:['Easy wins','Payout','Recent activity','Favourites']};
+ let ordering,favourites;
+ function stars(actor,mode){
+  const s=context();if(!s||s.actorId!==actor||s.mode!==mode||!sortIO)return null;
+  if(!favourites){
+   let saved;
+   try{saved=sortIO.read('fs-aa-stars-'+actor);}catch{}
+   favourites=new Set(Array.isArray(saved)?saved.filter(n=>id(n)&&n!==actor).slice(0,100):[]);
+  }
+  return [...favourites];
+ }
+ function star(actor,mode,target,remove){
+  const ids=stars(actor,mode),s=context();
+  if(!s||!ids||!id(target)||target===actor)return false;
+  if(remove?!ids.includes(target):ids.length>=100||ids.includes(target)||!contains(actor,mode,target)||!ranking?.live())return false;
+  const next=remove?ids.filter(n=>n!==target):[...ids,target];
+  try{sortIO.write('fs-aa-stars-'+actor,next);}catch{return false;}
+  favourites=new Set(next);if(trail)trail.order=[];
+  return true;
+ }
  const key=s=>'fs-aa-order-'+s.actorId+'-'+s.mode;
  function priority(actor,mode,cycle=false){
   const s=context();
@@ -239,7 +260,7 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   try{s=readContext();}catch{}
   if(!s?.enabled||s.foreground!==true||!modeList.includes(s.mode)||!fresh(s.authorizationAt,s.now,60000))s=null;
   if(!same(s,owner)||s.phase!==owner.phase||s.schedule!==owner.schedule){
-   owner=s;ordering=null;trail=null;seen.clear();awaitingView=false;headerRead=null;headerDue=0;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
+   owner=s;ordering=null;favourites=null;trail=null;seen.clear();awaitingView=false;headerRead=null;headerDue=0;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
   }
   return s;
  }
@@ -388,7 +409,7 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   trail.recent=trail.recent.filter(r=>id(r?.id)&&fresh(r.at,s.now,300000));
   return trail;
  }
- function queue(actor,mode,skips=[],exclude,prefer){
+ function queue(actor,mode,skips=[],exclude,prefer,urgent=false){
   const s=context();
   if(!s||s.actorId!==actor||s.mode!==mode||!pool?.total||s.now>=expires||!ranking?.live())return [];
   const size=s.preferences.modes[mode].queueSize,p=s.preferences.outsideTargets??{};
@@ -402,27 +423,34 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
    const age=s.now-seen.get(r.id);
    return mode==='chain'?age>=(p.chainInactiveDays??21)*86400000:age<=(p.mugActiveDays??7)*86400000;
   });
-  const sort=priority(actor,mode);
+  const rush=urgent===true&&mode==='chain';
+  const sort=rush?'Easy wins':priority(actor,mode);
+  if(sort==='Favourites'){
+   const marked=new Set(stars(actor,mode));
+   eligible.sort((a,b)=>Number(marked.has(b.id))-Number(marked.has(a.id))||a.value-b.value);
+  }
   if(sort==='Easy wins')eligible.sort((a,b)=>a.value-b.value||b.score-a.score);
   if(sort==='Higher FF')eligible.sort((a,b)=>b.value-a.value);
   if(sort==='Recent activity')eligible.sort((a,b)=>seen.get(b.id)-seen.get(a.id));
   if(sort==='Payout')eligible.sort((a,b)=>Number(b.repeat)-Number(a.repeat)||(b.typical??0)-(a.typical??0)||b.score-a.score);
+  // An urgent chain temporarily supersedes even pinned and saved order.
+  if(rush)return eligible.slice(0,size);
   const ordered=new Set([prefer,...h.order]);
   const result=[...[...ordered].map(n=>eligible.find(r=>r.id===n)).filter(Boolean),
    ...eligible.filter(r=>!ordered.has(r.id))].slice(0,size);
   h.order=result.map(r=>r.id);
   return result;
  }
- function openQueued(actor,mode,target,skips,exclude){
-  const list=queue(actor,mode,skips,exclude),s=context();
+ function openQueued(actor,mode,target,skips,exclude,urgent=false){
+  const list=queue(actor,mode,skips,exclude,undefined,urgent),s=context();
   if(!s||!id(target)||list[0]?.id!==target||s.now-lastTap<1500||!openPage?.(target,actor))return false;
   lastTap=s.now;
   const h=history(s);
-  h.at=s.now;h.order.shift();h.recent.push({id:target,at:s.now});
+  h.at=s.now;h.order=h.order.filter(n=>n!==target);h.recent.push({id:target,at:s.now});
   try{writeTrail?.(h);}catch{}
   return true;
  }
- return Object.freeze({available,poll,contains,rank,best,total,warm,queue,openQueued,priority,batch:()=>batch,reading:()=>!!headerRead});
+ return Object.freeze({available,poll,contains,rank,best,total,warm,queue,openQueued,priority,stars,star,batch:()=>batch,reading:()=>!!headerRead});
 }
 // A preview uses search or a saved ID. Only fresh evidence from
 // CoreStaxx may enter the personal Fair Fight and claim pipeline.

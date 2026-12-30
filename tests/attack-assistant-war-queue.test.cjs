@@ -14,7 +14,7 @@ function fixture(){
    if(b.action==='war-pick')return new Promise(()=>{});
    return {at:now,observed:now,actorId:1,version:1,warId:21,opponentId:91,rows,order:'hold'};
   }});
- const q=make();return {q,make,s,f,screen,calls,read:()=>q.view(1)};
+ const q=make();return {q,make,s,f,screen,calls,rows,read:()=>q.view(1)};
 }
 test('War defaults online, accepts prior wins over 2 and excludes losses and unknown FF',async()=>{
  const {q,read,f,s}=fixture();await q.tick();
@@ -70,4 +70,22 @@ test('repeat hitters take priority within the selected activity and assignment g
  const first=()=>rankWar(targets,f.rows,s,{strategy:'Easy',activity:'Online first'},new Set()).ready[0].id;
  assert.equal(first(),2);targets[0].online=false;assert.equal(first(),3);
  targets[0].assigned=true;assert.equal(first(),2);
+});
+test('possible retaliation stays separate, filters FF and losses and expires on tap',async()=>{
+ const {s,rows,q,read,calls}=fixture();
+ s.preferences.modes.retaliation={minFF:1,maxFF:1.4};
+ for(const row of rows)row.retaliationUntil=s.now+5000;
+ await q.tick();assert.equal(read().retal.id,3);assert.equal(read().target.id,2);
+ assert.equal(q.view(1,[{actorId:1,mode:'retaliation',targetId:3,until:s.now+6000}]).retal,null);
+ s.now+=5000;assert.equal(read().retal,null);
+ assert.equal(q.open(1,3,[],21,false,true),false);assert.deepEqual(calls,['war-board']);
+});
+test('a manual retal tap opens its exact page before reservation even at zero energy',async()=>{
+ const {s,rows,q,calls,screen,read}=fixture();s.preferences.modes.retaliation={minFF:1,maxFF:2};
+ rows[1].retaliationUntil=s.now+30000;
+ await q.tick();assert.equal(q.open(1,2,[],21,false,true),false);
+ assert.equal(q.open(1,3,[],21,false,true),true);
+ assert.deepEqual(calls,['war-board','page 3','war-pick']);
+ Object.assign(screen,{state:'active',target:3,ordinary:false});
+ assert.equal(read().current,'Hospitalise');assert.equal(read().retal,null);
 });
