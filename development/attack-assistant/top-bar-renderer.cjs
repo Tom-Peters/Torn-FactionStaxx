@@ -25,12 +25,17 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const early=button(warLine,'fs-aa-war-early','Open releasing opponent');
  const warOptions=node('div','fs-aa-menu-heading fs-aa-war-options',menu);warOptions.hidden=true;
  const options=new Map(['strategy','activity','lead'].map(k=>[k,button(warOptions,'fs-aa-menu-action',k)]));
+ const summary=node('div','fs-aa-menu-note fs-aa-war-summary',warOptions);
+ const hide=button(warOptions,'fs-aa-menu-action fs-aa-war-hide','Hide for this war');
+ const restore=button(warOptions,'fs-aa-menu-action fs-aa-war-restore','Restore hidden opponents');
  const warHelp=node('div','fs-aa-menu-note',warOptions);
  const preview=node('div','fs-aa-menu-heading fs-aa-preview',menu);preview.hidden=true;
  const menuNext=button(menu,'fs-aa-menu-action','Next opponent');menuNext.textContent='Next opponent';
  const menuSave=button(menu,'fs-aa-menu-action','Chain Save: outside ranked war hit');menuSave.textContent='Chain Save';
  const menuSkip=button(menu,'fs-aa-menu-action','Skip next opponent');menuSkip.textContent='Skip next opponent';
  const menuSkipSave=button(menu,'fs-aa-menu-action','Skip Chain Save opponent');menuSkipSave.textContent='Skip Chain Save opponent';
+ const sortOutside=button(menu,'fs-aa-menu-action fs-aa-queue-sort','Queue priority');
+ sortOutside.hidden=true;
  const saved=savedOpponents?button(menu,'fs-aa-menu-action fs-aa-enemies','Saved enemies'):null;
  const panel=saved?node('div','fs-aa-menu-heading fs-aa-enemy-list',menu):null;
  let showing=null,painted;
@@ -91,14 +96,15 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
     if(pool.total){
      const pages=Math.min(40,Math.ceil(pool.total/25)),controls=node('div','fs-aa-pages',panel);
      for(const delta of [-1,1]){
-      if(delta===1)node('span','',controls).textContent=(pool.page+1)+' / '+pages;
+      if(delta===1)node('span','',controls).textContent=(pool.wide&&pages>1?'1–2':pool.page+1)+' / '+pages;
       const b=button(controls,'fs-aa-menu-action',delta<0?'Previous enemies':'More enemies');
       b.textContent=delta<0?'Previous':'Next';
-      b.disabled=pool.page+delta<0||pool.page+delta>=pages;
+      const nextPage=pool.wide&&delta>0?2:pool.page+delta;
+      b.disabled=nextPage<0||nextPage>=pages;
       b.hidden=pages===1;
       b.addEventListener('click',e=>{
        if(!trusted(e)||!live()||b.disabled||painted!==rows)return;
-       updateList(pool.page+delta);
+       updateList(nextPage);
       });
      }
      controls.hidden=pages===1;
@@ -189,6 +195,15 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   onAction({kind:kind==='open'&&chosen.queued?'queued-open':kind,source,actorId,targetId:chosen.targetId,mode:source==='chain-save'?'chain-save':chosen.queueMode});
  }
+ for(const [option,b] of [['hide',hide],['restore',restore]])b.addEventListener('click',e=>{
+  const w=current?.view?.warInfo;
+  if(!trusted(e)||destroyed||root.hidden||!opened||warOptions.hidden||b.hidden||!w)return;
+  onAction({kind:'war-filter',actorId:current.actorId,option,war:w.war,targetId:w.target?.id});
+ });
+ sortOutside.addEventListener('click',e=>{
+  if(!trusted(e)||destroyed||!opened||root.hidden||sortOutside.hidden||!current)return;
+  onAction({kind:'queue-sort',actorId:current.actorId,mode:current.view.mode});
+ });
  early.addEventListener('click',e=>{
   const w=current?.view?.warInfo;
   if(!trusted(e)||destroyed||root.hidden||early.hidden||early.disabled||!w?.early||!w.safe)return;
@@ -270,6 +285,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const w=view.warInfo,t=w?.target;
   root.setAttribute('data-war',w?'active':'none');
+  sortOutside.hidden=!view.queueSort;
+  sortOutside.textContent=view.queueSort?'Priority · '+view.queueSort+(view.queueSort==='Payout'?' · Rank for me uses mug history':''):'';
   warOptions.hidden=!w||w.mode!=='war';
   warLine.hidden=!w||!(w.warning||w.current||w.mode==='war'&&w.soon.length);
   notice.hidden=!w?.warning;notice.textContent=w?.warning||'';
@@ -286,7 +303,17 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    options.get('activity').textContent=w.config.activity;
    options.get('lead').textContent=w.config.lead?'Open '+w.config.lead+'s early':'Early open off';
    for(const [k,b] of options)b.setAttribute('aria-label',k+' · '+b.textContent);
-   warHelp.textContent='War only · Tap to change. Default FF 1–2, higher after a win. Start and finish fights manually.';
+   hide.hidden=!t;hide.textContent=t?'Hide '+t.name+' this war':'';
+   restore.hidden=!w.hidden;restore.textContent='Restore hidden ('+w.hidden+')';
+   const r=w.summary;
+   const valid=r&&[r.wins,r.losses,r.attempts,r.measured].every(x=>Number.isSafeInteger(x)&&x>=0)&&
+     r.measured<=r.attempts&&r.wins+r.losses<=r.attempts&&Number.isFinite(r.earned)&&r.earned>=0;
+   const efficiency=valid&&r.attempts&&r.measured===r.attempts?(r.earned*4/r.attempts).toFixed(2)+' R / 100E est.':'';
+   summary.textContent=valid?'My war · '+r.wins+'W / '+r.losses+'L · '+r.earned.toFixed(2)+' respect'+
+    (r.measured<r.attempts?' (partial)':'')+(efficiency?' · '+efficiency:''):'';
+   summary.hidden=!valid;
+   warHelp.textContent='FF 1–2 by default. '+(efficiency?'Estimate assumes 25E per attack. ':'')+'Fight manually.';
+   if(t?.hits>=2)preview.textContent+=' · '+t.hits+' hits in 5m';
   }
   const reason=view.lookup||findNext?null:view.reason;
   const accessible=[...new Set([view.openStatus,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');

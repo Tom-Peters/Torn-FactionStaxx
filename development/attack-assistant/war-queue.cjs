@@ -26,12 +26,13 @@ function rankWar(rows,ff,s,config,blocked){
   (t.until?soon:ready).push({...t,ff:f.ff,preference,score,finish});
  }
  const compare=(a,b)=>Number(b.assigned)-Number(a.assigned)||b.preference-a.preference||
+  Number(b.hits>=2)-Number(a.hits>=2)||(b.hits>=2&&a.hits>=2?b.hits-a.hits:0)||
   Number(b.allocated)-Number(a.allocated)||Number(!!b.preferred)-Number(!!a.preferred)||b.score-a.score||a.id-b.id;
  ready.sort(compare);soon.sort((a,b)=>a.until-b.until||compare(a,b));
  return {ready,soon};
 }
 function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage,page,refresh}){
- let owner=null,board=null,nextRead=0,op=null,config={},mode,trail=[],proof=null,ffDue=0,error='',lastOpen=0;
+ let muted=new Set(),owner=null,board=null,nextRead=0,op=null,config={},mode,trail=[],proof=null,ffDue=0,error='',lastOpen=0;
  const get=(key,tab=false)=>{try{return io.read(key,tab);}catch{return null;}};
  const set=(key,value,tab=false)=>{try{io.write(key,value,tab);}catch{}};
  const slot=(s,kind)=>'fs-aa-war-'+kind+'-'+s.actorId;
@@ -41,6 +42,8 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   if(!owner||['actorId','warId','opponentId','auth','epoch','revision'].some(k=>owner[k]!==s[k])){
    owner={...s};nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
    const local=get(slot(s,'settings'))||{},saved=get(slot(s,'mode')),last=get(slot(s,'trail'),true);
+   const hidden=get(slot(s,'hidden'));
+   muted=new Set(hidden?.war===s.warId&&Array.isArray(hidden.ids)?hidden.ids.filter(id).slice(0,250):[]);
    mode=saved?.war===s.warId&&modes.includes(saved.mode)?saved.mode:'war';
    config=Object.fromEntries(Object.entries(choices).map(([k,v])=>[k,v.includes(local[k])?local[k]:v[0]]));
    trail=last?.war===s.warId&&Array.isArray(last.rows)?last.rows.slice(-25):[];
@@ -50,6 +53,14 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
  }
  function update(key,value){
   const s=sync();if(!s)return false;
+  if(key==='hide'||key==='restore'){
+   if(mode!=='war'||value?.war!==s.warId)return false;
+   if(key==='hide'){
+    if(!id(value.target)||view(s.actorId,value.skips).target?.id!==value.target)return false;
+    muted.add(value.target);
+   }else muted.clear();
+   set(slot(s,'hidden'),{war:s.warId,ids:[...muted]});return true;
+  }
   if(key==='mode'){
    if(!modes.includes(value))return false;
    mode=value;set(slot(s,'mode'),{war:s.warId,mode});nextRead=0;
@@ -120,19 +131,19 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   const s=sync();if(!s||actor!==s.actorId)return null;
   const info=page(),active=info.state==='active',safe=info.ordinary||['idle','finished'].includes(info.state);
   const warning=(valid(board,s)&&board.order)||s.order;
-  const base={mode,config,war:s.warId,warning:['hold','stack','travel','turtle'].includes(warning)?warning.toUpperCase():'',
+  const base={mode,config,hidden:muted.size,summary:valid(board,s)?board.summary:null,war:s.warId,warning:['hold','stack','travel','turtle'].includes(warning)?warning.toUpperCase():'',
    current:info.state==='finished'?null:trail.findLast(r=>r?.id===info.target&&fresh(r.at,s.now,600000)&&['Hospitalise','Mug','Leave'].includes(r.finish))?.finish,ready:[],soon:[],safe:!!safe,active,reason:error||'Checking war'};
   if(mode!=='war'||!valid(board,s))return base;
   const f=readFF();
   if(!proof||!f?.enabled||!f.consent||proof.scope!==f.cacheScope||!fresh(proof.at,s.now,300000)||!(f.rows instanceof Map))
    return {...base,reason:error||(!board.rows.length?'No opponents':'Checking FF')};
-  const blocked=new Set([info.target]);
+  const blocked=new Set([info.target,...muted]);
   for(const r of trail)if(fresh(r?.at,s.now,60000))blocked.add(r.id);
   for(const r of skips)if(r.actorId===actor&&r.mode==='war'&&r.until>s.now)blocked.add(r.targetId);
   const {ready,soon}=rankWar(board.rows,f.rows,{...s,order:warning},config,blocked);
   const seconds=soon.length?Math.ceil((soon[0].until-s.now)/1000):0;
   const early=seconds&&seconds<=config.lead?soon[0]:null;
-  return {...base,ready,soon,seconds,early,target:ready[0]||early,reason:error||(!board.rows.length?'No opponents':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
+  return {...base,ready,soon,seconds,early,target:ready[0]||early,reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
  }
  function open(actor,target,skips,war,early=false){
   const v=view(actor,skips),s=sync(),pick=early?v?.early:v?.target;

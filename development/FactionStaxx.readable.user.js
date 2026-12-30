@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FactionStaxx - Faction Tools
 // @namespace    https://github.com/Tom-Peters/Torn-FactionStaxx
-// @version      0.8.73
+// @version      0.8.74
 // @description  Automatic member recognition and permission-verified personal orders.
 // @author       IamEEKY
 // @match        https://www.torn.com/*
@@ -19,7 +19,7 @@
 // ==/UserScript==
 (function(){
 'use strict';
-const fsVersion='0.8.73';
+const fsVersion='0.8.74';
 // BEGIN MODULAR WAR SHARED PREPARATION STATE
 let fsSharedWarPrep={key:'',at:0,data:null,busy:false,error:''};
 // END MODULAR WAR SHARED PREPARATION STATE
@@ -1988,6 +1988,7 @@ function createAttackController(d){
    }
   }
   if(commandStrip&&trustedActions&&s.coreOutside&&(s.war?.active===false||war)&&['chain','mug'].includes(view.mode)){
+   view.queueSort=savedOpponents?.priority?.(s.actor.id,view.mode);
    const list=savedOpponents?.queue?.(s.actor.id,view.mode,s.skips,s.fight?.targetId);
    const first=list?.[0];
    if(first){
@@ -2117,9 +2118,17 @@ function createAttackController(d){
   try{
    const s=read();if(!s)return false;const m=model(s);if(!m.presentation.visible||m.layout?.placement==='hidden')return false;
    const war=m.view.warInfo;
+   if(a.kind==='queue-sort'&&a.mode===m.view.mode&&m.view.queueSort){
+    const ok=savedOpponents.priority(a.actorId,a.mode,true);
+    refresh();return !!ok;
+   }
    if(war&&a.kind==='mode'&&['war','chain','mug'].includes(a.mode)){
     stopWarm();hint=null;attempted=false;lookup=null;retryAt=0;
     const ok=savedOpponents.warQueue.update('mode',a.mode);refresh();return ok;
+   }
+   if(war&&a.kind==='war-filter'&&['hide','restore'].includes(a.option)){
+    const ok=savedOpponents.warQueue.update(a.option,{war:a.war,target:a.targetId,skips:s.skips});
+    refresh();return ok;
    }
    if(war&&a.kind==='war-option'){
     const ok=['strategy','lead','activity'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
@@ -2555,7 +2564,8 @@ function createAttackPreferencePolicy({memberDefaults=false}={}){
  for(const m of modes){
   number('modes.'+m+'.minFF','Minimum FF',1,1,3,.01);
   number('modes.'+m+'.maxFF','Maximum FF',3,1,3,.01);
-  number('modes.'+m+'.queueSize','Prepared targets',5,1,5);
+  const outside=m==='chain'||m==='mug';
+  number('modes.'+m+'.queueSize','Prepared targets',outside?20:5,1,outside?50:5);
   boolean('modes.'+m+'.allowHard','Allow hard targets',false);
   boolean('modes.'+m+'.allowRecentLoss','Allow previous losses',false);
  }
@@ -2827,7 +2837,7 @@ function buildAttackPlan(input) {
   if(!Number.isFinite(now)||!actor||!positiveId(actor.id)||actor.authorized!==true||!fresh(actor.authorizationAt,limits?.authorizationMs))return finish('locked','Membership or permission unconfirmed');
   if(!modes.includes(mode)||!preferences||preferences.enabled!==true)return finish('disabled','Assistant not enabled');
   const p=preferences.modes?.[mode];
-  if(!p||!Number.isFinite(p.minFF)||!Number.isFinite(p.maxFF)||p.minFF<1||p.maxFF>3||p.minFF>p.maxFF||!Number.isSafeInteger(p.queueSize)||p.queueSize<1||p.queueSize>5)return finish('unavailable','Mode preferences invalid');
+  if(!p||!Number.isFinite(p.minFF)||!Number.isFinite(p.maxFF)||p.minFF<1||p.maxFF>3||p.minFF>p.maxFF||!Number.isSafeInteger(p.queueSize)||p.queueSize<1||p.queueSize>(['chain','mug'].includes(mode)?50:5))return finish('unavailable','Mode preferences invalid');
   if(!fresh(actor.locationAt,limits?.locationMs)||typeof actor.location!=='string'||!actor.location||actor.travelling!==false)return finish('unavailable','Current location unconfirmed');
   if(mode==='war'&&(!war||war.active!==true||war.order!=='attack'||!fresh(war.at,limits?.orderMs)))return finish('hold','War attack order not confirmed');
   if(!Array.isArray(targets))return finish('unavailable','Target evidence unavailable');
@@ -2891,12 +2901,17 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const early=button(warLine,'fs-aa-war-early','Open releasing opponent');
  const warOptions=node('div','fs-aa-menu-heading fs-aa-war-options',menu);warOptions.hidden=true;
  const options=new Map(['strategy','activity','lead'].map(k=>[k,button(warOptions,'fs-aa-menu-action',k)]));
+ const summary=node('div','fs-aa-menu-note fs-aa-war-summary',warOptions);
+ const hide=button(warOptions,'fs-aa-menu-action fs-aa-war-hide','Hide for this war');
+ const restore=button(warOptions,'fs-aa-menu-action fs-aa-war-restore','Restore hidden opponents');
  const warHelp=node('div','fs-aa-menu-note',warOptions);
  const preview=node('div','fs-aa-menu-heading fs-aa-preview',menu);preview.hidden=true;
  const menuNext=button(menu,'fs-aa-menu-action','Next opponent');menuNext.textContent='Next opponent';
  const menuSave=button(menu,'fs-aa-menu-action','Chain Save: outside ranked war hit');menuSave.textContent='Chain Save';
  const menuSkip=button(menu,'fs-aa-menu-action','Skip next opponent');menuSkip.textContent='Skip next opponent';
  const menuSkipSave=button(menu,'fs-aa-menu-action','Skip Chain Save opponent');menuSkipSave.textContent='Skip Chain Save opponent';
+ const sortOutside=button(menu,'fs-aa-menu-action fs-aa-queue-sort','Queue priority');
+ sortOutside.hidden=true;
  const saved=savedOpponents?button(menu,'fs-aa-menu-action fs-aa-enemies','Saved enemies'):null;
  const panel=saved?node('div','fs-aa-menu-heading fs-aa-enemy-list',menu):null;
  let showing=null,painted;
@@ -2957,14 +2972,15 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
     if(pool.total){
      const pages=Math.min(40,Math.ceil(pool.total/25)),controls=node('div','fs-aa-pages',panel);
      for(const delta of [-1,1]){
-      if(delta===1)node('span','',controls).textContent=(pool.page+1)+' / '+pages;
+      if(delta===1)node('span','',controls).textContent=(pool.wide&&pages>1?'1\u20132':pool.page+1)+' / '+pages;
       const b=button(controls,'fs-aa-menu-action',delta<0?'Previous enemies':'More enemies');
       b.textContent=delta<0?'Previous':'Next';
-      b.disabled=pool.page+delta<0||pool.page+delta>=pages;
+      const nextPage=pool.wide&&delta>0?2:pool.page+delta;
+      b.disabled=nextPage<0||nextPage>=pages;
       b.hidden=pages===1;
       b.addEventListener('click',e=>{
        if(!trusted(e)||!live()||b.disabled||painted!==rows)return;
-       updateList(pool.page+delta);
+       updateList(nextPage);
       });
      }
      controls.hidden=pages===1;
@@ -3055,6 +3071,15 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   onAction({kind:kind==='open'&&chosen.queued?'queued-open':kind,source,actorId,targetId:chosen.targetId,mode:source==='chain-save'?'chain-save':chosen.queueMode});
  }
+ for(const [option,b] of [['hide',hide],['restore',restore]])b.addEventListener('click',e=>{
+  const w=current?.view?.warInfo;
+  if(!trusted(e)||destroyed||root.hidden||!opened||warOptions.hidden||b.hidden||!w)return;
+  onAction({kind:'war-filter',actorId:current.actorId,option,war:w.war,targetId:w.target?.id});
+ });
+ sortOutside.addEventListener('click',e=>{
+  if(!trusted(e)||destroyed||!opened||root.hidden||sortOutside.hidden||!current)return;
+  onAction({kind:'queue-sort',actorId:current.actorId,mode:current.view.mode});
+ });
  early.addEventListener('click',e=>{
   const w=current?.view?.warInfo;
   if(!trusted(e)||destroyed||root.hidden||early.hidden||early.disabled||!w?.early||!w.safe)return;
@@ -3136,6 +3161,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const w=view.warInfo,t=w?.target;
   root.setAttribute('data-war',w?'active':'none');
+  sortOutside.hidden=!view.queueSort;
+  sortOutside.textContent=view.queueSort?'Priority \u00b7 '+view.queueSort+(view.queueSort==='Payout'?' \u00b7 Rank for me uses mug history':''):'';
   warOptions.hidden=!w||w.mode!=='war';
   warLine.hidden=!w||!(w.warning||w.current||w.mode==='war'&&w.soon.length);
   notice.hidden=!w?.warning;notice.textContent=w?.warning||'';
@@ -3152,7 +3179,17 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    options.get('activity').textContent=w.config.activity;
    options.get('lead').textContent=w.config.lead?'Open '+w.config.lead+'s early':'Early open off';
    for(const [k,b] of options)b.setAttribute('aria-label',k+' \u00b7 '+b.textContent);
-   warHelp.textContent='War only \u00b7 Tap to change. Default FF 1\u20132, higher after a win. Start and finish fights manually.';
+   hide.hidden=!t;hide.textContent=t?'Hide '+t.name+' this war':'';
+   restore.hidden=!w.hidden;restore.textContent='Restore hidden ('+w.hidden+')';
+   const r=w.summary;
+   const valid=r&&[r.wins,r.losses,r.attempts,r.measured].every(x=>Number.isSafeInteger(x)&&x>=0)&&
+     r.measured<=r.attempts&&r.wins+r.losses<=r.attempts&&Number.isFinite(r.earned)&&r.earned>=0;
+   const efficiency=valid&&r.attempts&&r.measured===r.attempts?(r.earned*4/r.attempts).toFixed(2)+' R / 100E est.':'';
+   summary.textContent=valid?'My war \u00b7 '+r.wins+'W / '+r.losses+'L \u00b7 '+r.earned.toFixed(2)+' respect'+
+    (r.measured<r.attempts?' (partial)':'')+(efficiency?' \u00b7 '+efficiency:''):'';
+   summary.hidden=!valid;
+   warHelp.textContent='FF 1\u20132 by default. '+(efficiency?'Estimate assumes 25E per attack. ':'')+'Fight manually.';
+   if(t?.hits>=2)preview.textContent+=' \u00b7 '+t.hits+' hits in 5m';
   }
   const reason=view.lookup||findNext?null:view.reason;
   const accessible=[...new Set([view.openStatus,info&&validNext?'Open attack page for #'+view.targetId:null,view.ffSettings?label.textContent:null,text,p.accessibleName,preview.textContent||meta.textContent,p.orderLabel,tone==='retaliation'?'Hospitalise manually':null,reason].filter(Boolean))].join(', ');
@@ -5300,9 +5337,27 @@ function rankSavedOpponents(rows,s,ff,attacks,mugs,ownerAge=60000){
  ranked.sort((a,b)=>a.tier-b.tier||b.score-a.score);
  return {rows:ranked,history:!!fights,proceeds:!!logs};
 }
-function createSavedOpponents({readContext,request,rankPersonal,queueCache,readTrail,writeTrail,currentTarget,openPage}){
+function createSavedOpponents({readContext,request,rankPersonal,queueCache,readTrail,writeTrail,currentTarget,openPage,sortIO}){
  // Saved hints are manual page links only. They never enter the live
  // evidence, reservation or game action paths.
+ const sorts={chain:['Easy wins','Balanced','Higher FF'],mug:['Easy wins','Payout','Recent activity']};
+ let ordering;
+ const key=s=>'fs-aa-order-'+s.actorId+'-'+s.mode;
+ function priority(actor,mode,cycle=false){
+  const s=context();
+  if(!s||s.actorId!==actor||s.mode!==mode)return null;
+  const list=sorts[mode];
+  if(!ordering){
+   try{ordering=sortIO?.read(key(s));}catch{}
+   if(!list.includes(ordering))ordering=list[0];
+  }
+  if(cycle){
+   ordering=list[(list.indexOf(ordering)+1)%list.length];
+   if(trail)trail.order=[];
+   try{sortIO?.write(key(s),ordering);}catch{}
+  }
+  return ordering;
+ }
  let trail=null,lastTap=0,seen=new Map(),batch=0;
  let headerRead=null,headerDue=0,awaitingView=false;
  let owner=null,rows=null,pool=null,page=0,expires=0,due=0,pending=null,lastOffer=0,ranking=null,active=null,cooldown=0;
@@ -5312,7 +5367,7 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   try{s=readContext();}catch{}
   if(!s?.enabled||s.foreground!==true||!modeList.includes(s.mode)||!fresh(s.authorizationAt,s.now,60000))s=null;
   if(!same(s,owner)||s.phase!==owner.phase||s.schedule!==owner.schedule){
-   owner=s;trail=null;seen.clear();awaitingView=false;headerRead=null;headerDue=0;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
+   owner=s;ordering=null;trail=null;seen.clear();awaitingView=false;headerRead=null;headerDue=0;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
   }
   return s;
  }
@@ -5360,11 +5415,13 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
    // while the list stays visible. Core applies the shared lease and budget.
    const action=maintenance&&(!lastOffer||s.now-lastOffer>=60000)?'recheck':'list';
    if(action==='recheck')lastOffer=s.now;
+   const wide=manual&&!page&&s.preferences?.modes?.[mode]?.queueSize>25;
+   const limit=wide?50:25;
    const cached=manual&&!page&&!rows&&queueCache?await queueCache(s,live):null;
    if(!live())return;
-   const raw=cached||await request(route,'POST',s.auth,{version:1,action,mode,...(page?{page}:{})},live);
+   const raw=cached||await request(route,'POST',s.auth,{version:1,action:wide?'queue':action,mode,...(page?{page}:{})},live);
    if(!live())return;
-   if(raw?.actorId!==actor||raw.mode!==mode||!fresh(raw.at,context().now,cached?60000:15000)||!unique(raw.candidates,25)||
+   if(raw?.actorId!==actor||raw.mode!==mode||!fresh(raw.at,context().now,cached?60000:15000)||!unique(raw.candidates,limit)||
       raw.candidates.some(r=>r.id===actor||!Number.isSafeInteger(r.level)||r.level<1||r.level>100||!fresh(r.observedAt,raw.at,86400000)||!Number.isSafeInteger(r.lastActionAt)||r.lastActionAt<=0||r.lastActionAt>r.observedAt))throw Error('Invalid list');
    // Let a long-idle entry get its first maintenance slot in an ordinary
    // list visit. The first paint never waits on the provider.
@@ -5372,10 +5429,10 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
    if(stats!=null){
     if(![0,page].includes(stats.page)||!Number.isSafeInteger(stats.total)||stats.total<0||
        !Number.isSafeInteger(stats.recent)||stats.recent<0||stats.recent>stats.total||
-       Math.min(25,stats.total-stats.page*25)!==raw.candidates.length||
+       Math.min(limit,stats.total-stats.page*25)!==raw.candidates.length||
        stats.total&&(!fresh(stats.oldest,raw.at,86400000)||!fresh(stats.latest,raw.at,86400000)||stats.oldest>stats.latest))throw Error('Invalid totals');
     page=stats.page;
-    pool={total:stats.total,recent:stats.recent,page,latest:stats.total?Math.floor((raw.at-stats.latest)/60000):null};
+    pool={total:stats.total,recent:stats.recent,page,...(wide?{wide:true}:{}),latest:stats.total?Math.floor((raw.at-stats.latest)/60000):null};
    }else{pool=null;page=0;}
    expires=Math.min(raw.at+60000,...raw.candidates.map(r=>r.observedAt+86400000));
    if(pool&&raw.candidates.length&&expires>s.now){
@@ -5453,8 +5510,8 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
    try{raw=readTrail?.();}catch{}
    const ok=raw?.actor===s.actorId&&raw.mode===s.mode&&raw.revision===s.revision;
    trail={actor:s.actorId,mode:s.mode,revision:s.revision,
-    order:ok&&fresh(raw.at,s.now,300000)&&Array.isArray(raw.order)?raw.order.filter(id).slice(0,5):[],
-    recent:ok&&Array.isArray(raw.recent)?raw.recent.slice(-25):[]};
+    order:ok&&fresh(raw.at,s.now,300000)&&Array.isArray(raw.order)?raw.order.filter(id).slice(0,50):[],
+    recent:ok&&Array.isArray(raw.recent)?raw.recent.slice(-50):[]};
   }
   trail.recent=trail.recent.filter(r=>id(r?.id)&&fresh(r.at,s.now,300000));
   return trail;
@@ -5463,7 +5520,7 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   const s=context();
   if(!s||s.actorId!==actor||s.mode!==mode||!pool?.total||s.now>=expires||!ranking?.live())return [];
   const size=s.preferences.modes[mode].queueSize,p=s.preferences.outsideTargets??{};
-  if(!Number.isInteger(size)||size<1||size>5)return [];
+  if(!Number.isInteger(size)||size<1||size>50)return [];
   const h=history(s),blocked=new Set([actor,exclude,currentTarget?.(),...h.recent.map(v=>v.id)]);
   for(const v of skips??[])if(v?.actorId===actor&&v.mode===mode&&v.until>s.now)blocked.add(v.targetId);
   for(const str of (p.blacklist??'').split(','))blocked.add(Number(str));
@@ -5473,9 +5530,14 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
    const age=s.now-seen.get(r.id);
    return mode==='chain'?age>=(p.chainInactiveDays??21)*86400000:age<=(p.mugActiveDays??7)*86400000;
   });
-  const priority=new Set([prefer,...h.order]);
-  const result=[...[...priority].map(n=>eligible.find(r=>r.id===n)).filter(Boolean),
-   ...eligible.filter(r=>!priority.has(r.id))].slice(0,size);
+  const sort=priority(actor,mode);
+  if(sort==='Easy wins')eligible.sort((a,b)=>a.value-b.value||b.score-a.score);
+  if(sort==='Higher FF')eligible.sort((a,b)=>b.value-a.value);
+  if(sort==='Recent activity')eligible.sort((a,b)=>seen.get(b.id)-seen.get(a.id));
+  if(sort==='Payout')eligible.sort((a,b)=>Number(b.repeat)-Number(a.repeat)||(b.typical??0)-(a.typical??0)||b.score-a.score);
+  const ordered=new Set([prefer,...h.order]);
+  const result=[...[...ordered].map(n=>eligible.find(r=>r.id===n)).filter(Boolean),
+   ...eligible.filter(r=>!ordered.has(r.id))].slice(0,size);
   h.order=result.map(r=>r.id);
   return result;
  }
@@ -5488,7 +5550,7 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   try{writeTrail?.(h);}catch{}
   return true;
  }
- return Object.freeze({available,poll,contains,rank,best,total,warm,queue,openQueued,batch:()=>batch,reading:()=>!!headerRead});
+ return Object.freeze({available,poll,contains,rank,best,total,warm,queue,openQueued,priority,batch:()=>batch,reading:()=>!!headerRead});
 }
 // A preview uses search or a saved ID. Only fresh evidence from
 // CoreStaxx may enter the personal Fair Fight and claim pipeline.
@@ -5846,12 +5908,13 @@ function rankWar(rows,ff,s,config,blocked){
   (t.until?soon:ready).push({...t,ff:f.ff,preference,score,finish});
  }
  const compare=(a,b)=>Number(b.assigned)-Number(a.assigned)||b.preference-a.preference||
+  Number(b.hits>=2)-Number(a.hits>=2)||(b.hits>=2&&a.hits>=2?b.hits-a.hits:0)||
   Number(b.allocated)-Number(a.allocated)||Number(!!b.preferred)-Number(!!a.preferred)||b.score-a.score||a.id-b.id;
  ready.sort(compare);soon.sort((a,b)=>a.until-b.until||compare(a,b));
  return {ready,soon};
 }
 function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage,page,refresh}){
- let owner=null,board=null,nextRead=0,op=null,config={},mode,trail=[],proof=null,ffDue=0,error='',lastOpen=0;
+ let muted=new Set(),owner=null,board=null,nextRead=0,op=null,config={},mode,trail=[],proof=null,ffDue=0,error='',lastOpen=0;
  const get=(key,tab=false)=>{try{return io.read(key,tab);}catch{return null;}};
  const set=(key,value,tab=false)=>{try{io.write(key,value,tab);}catch{}};
  const slot=(s,kind)=>'fs-aa-war-'+kind+'-'+s.actorId;
@@ -5861,6 +5924,8 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   if(!owner||['actorId','warId','opponentId','auth','epoch','revision'].some(k=>owner[k]!==s[k])){
    owner={...s};nextRead=ffDue=lastOpen=0;board=op=proof=null;error='';
    const local=get(slot(s,'settings'))||{},saved=get(slot(s,'mode')),last=get(slot(s,'trail'),true);
+   const hidden=get(slot(s,'hidden'));
+   muted=new Set(hidden?.war===s.warId&&Array.isArray(hidden.ids)?hidden.ids.filter(id).slice(0,250):[]);
    mode=saved?.war===s.warId&&modes.includes(saved.mode)?saved.mode:'war';
    config=Object.fromEntries(Object.entries(choices).map(([k,v])=>[k,v.includes(local[k])?local[k]:v[0]]));
    trail=last?.war===s.warId&&Array.isArray(last.rows)?last.rows.slice(-25):[];
@@ -5870,6 +5935,14 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
  }
  function update(key,value){
   const s=sync();if(!s)return false;
+  if(key==='hide'||key==='restore'){
+   if(mode!=='war'||value?.war!==s.warId)return false;
+   if(key==='hide'){
+    if(!id(value.target)||view(s.actorId,value.skips).target?.id!==value.target)return false;
+    muted.add(value.target);
+   }else muted.clear();
+   set(slot(s,'hidden'),{war:s.warId,ids:[...muted]});return true;
+  }
   if(key==='mode'){
    if(!modes.includes(value))return false;
    mode=value;set(slot(s,'mode'),{war:s.warId,mode});nextRead=0;
@@ -5940,19 +6013,19 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   const s=sync();if(!s||actor!==s.actorId)return null;
   const info=page(),active=info.state==='active',safe=info.ordinary||['idle','finished'].includes(info.state);
   const warning=(valid(board,s)&&board.order)||s.order;
-  const base={mode,config,war:s.warId,warning:['hold','stack','travel','turtle'].includes(warning)?warning.toUpperCase():'',
+  const base={mode,config,hidden:muted.size,summary:valid(board,s)?board.summary:null,war:s.warId,warning:['hold','stack','travel','turtle'].includes(warning)?warning.toUpperCase():'',
    current:info.state==='finished'?null:trail.findLast(r=>r?.id===info.target&&fresh(r.at,s.now,600000)&&['Hospitalise','Mug','Leave'].includes(r.finish))?.finish,ready:[],soon:[],safe:!!safe,active,reason:error||'Checking war'};
   if(mode!=='war'||!valid(board,s))return base;
   const f=readFF();
   if(!proof||!f?.enabled||!f.consent||proof.scope!==f.cacheScope||!fresh(proof.at,s.now,300000)||!(f.rows instanceof Map))
    return {...base,reason:error||(!board.rows.length?'No opponents':'Checking FF')};
-  const blocked=new Set([info.target]);
+  const blocked=new Set([info.target,...muted]);
   for(const r of trail)if(fresh(r?.at,s.now,60000))blocked.add(r.id);
   for(const r of skips)if(r.actorId===actor&&r.mode==='war'&&r.until>s.now)blocked.add(r.targetId);
   const {ready,soon}=rankWar(board.rows,f.rows,{...s,order:warning},config,blocked);
   const seconds=soon.length?Math.ceil((soon[0].until-s.now)/1000):0;
   const early=seconds&&seconds<=config.lead?soon[0]:null;
-  return {...base,ready,soon,seconds,early,target:ready[0]||early,reason:error||(!board.rows.length?'No opponents':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
+  return {...base,ready,soon,seconds,early,target:ready[0]||early,reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
  }
  function open(actor,target,skips,war,early=false){
   const v=view(actor,skips),s=sync(),pick=early?v?.early:v?.target;
@@ -6186,7 +6259,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
    const ids=rows.map(r=>r.id);
    // Foreground ranking uses the existing FF batch and cooldown. No
    // background job has access to either credential or personal estimate.
-   if(!owner.busy&&owner.cooldownUntil<=owner.now&&typeof offerNativeFF==='function'&&ids.length<=25)
+   if(!owner.busy&&owner.cooldownUntil<=owner.now&&typeof offerNativeFF==='function'&&ids.length<=50)
     await offerNativeFF({actorId:owner.actorId,ids,key:owner.key,cacheScope:owner.cacheScope,combatEpoch:owner.combatEpoch,live:current});
    if(!current())return null;
    // Attack Next needs current personal FF, not a history download.
@@ -6216,7 +6289,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
     openPage:target=>nativeActions.openAttackPage('/loader.php?sid=attack&user2ID='+target)===true,
     refresh:()=>entry.onNativeRefresh()});
   }
-  const savedOpponents=createSavedOpponents({readContext:locationContext,request:runtime.request,rankPersonal,queueCache,readTrail,writeTrail,
+  const savedOpponents=createSavedOpponents({readContext:locationContext,request:runtime.request,rankPersonal,queueCache,readTrail,writeTrail,sortIO:warIO,
    currentTarget:()=>routeTarget(nativeCombatPage?.href()),
    openPage:(target,actorId)=>{
     const observed=observeCombatPage({document,href:nativeCombatPage.href(),readStyle:nativeCombatPage.readStyle,actorId});
@@ -7800,7 +7873,7 @@ function fsCasinoSyncNativeSettings(){
 }
 // END CASINO RUNTIME
 // BEGIN GENERATED MODULE CATALOG
-const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.8.73","coreContract":"1.0.0","sourceCount":343,"order":["core.api","core.connection","core.data","core.navigation","core.registry","feature.administration","feature.analytics","feature.attack-assistant","ui.workspace","feature.casino","feature.combat","feature.competitions","feature.crimes","feature.dashboard","feature.events","feature.faction","feature.notifications","feature.personal","feature.settings","feature.training","feature.war","ui.legacy-styles","ui.shell"],"modules":[{"id":"core.api","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/api/metrics.js","src/core/api/torn-cooldown.js","src/core/api/torn-errors.js","src/core/api/torn-governor.js","src/core/api/torn-transport.js","src/core/api/worker-http.js","src/core/api/worker-reads.js","src/core/api/worker-scheduler.js"],"required":[],"optional":[]},{"id":"core.connection","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/connection/cooldown-view.js","src/core/connection/identity.js","src/core/connection/resume.js","src/core/connection/session.js","src/core/connection/state.js"],"required":[],"optional":[]},{"id":"core.data","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/data/cache-storage.js","src/core/data/feature-cache.js","src/core/data/feature-reads.js","src/core/data/leaderboard-cache.js","src/core/data/public-reference.js","src/core/data/valid-id.js"],"required":[],"optional":[]},{"id":"core.navigation","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/context-routes.js","src/core/navigation/history.js","src/core/navigation/legacy-feature-access.js","src/core/navigation/legacy-feature-state.js","src/core/navigation/legacy-nav-groups.js","src/core/navigation/legacy-workspace-dispatch.js","src/core/navigation/live-nav-snapshot.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/task-launcher.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.administration","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/administration/case-model.js","src/features/administration/case-workspace.js","src/features/administration/leadership-workspace.js"],"required":[],"optional":[]},{"id":"feature.analytics","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/analytics/activity-model.js","src/features/analytics/captured-hours.js","src/features/analytics/daily-comparison.js","src/features/analytics/development-evidence.js","src/features/analytics/development-priorities.js","src/features/analytics/faction-development.js","src/features/analytics/growth-model.js","src/features/analytics/leadership-development.js","src/features/analytics/leadership-reports.js","src/features/analytics/member-activity.js","src/features/analytics/member-coach.js","src/features/analytics/member-development.js","src/features/analytics/personal-development.js","src/features/analytics/personal-log-service.js","src/features/analytics/personal-reports.js","src/features/analytics/roster-activity.js","src/features/analytics/roster-model.js","src/features/analytics/weekly-progress.js"],"required":[],"optional":[]},{"id":"feature.attack-assistant","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/attack-assistant/owner.js","src/features/attack-assistant/runtime.js","src/features/attack-assistant/transport.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.combat","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/combat/assessment.js","src/features/combat/badge-geometry.js","src/features/combat/badge-layout.js","src/features/combat/badge-mount.js","src/features/combat/badge-observers.js","src/features/combat/external-evidence.js","src/features/combat/ffscouter-access.js","src/features/combat/ffscouter-activity.js","src/features/combat/ffscouter-batches.js","src/features/combat/ffscouter-device-cache.js","src/features/combat/ffscouter-estimate-display.js","src/features/combat/ffscouter-transport.js","src/features/combat/integration-state.js","src/features/combat/native-clocks.js","src/features/combat/native-observer.js","src/features/combat/native-personal-display.js","src/features/combat/native-presence.js","src/features/combat/native-refresh-queue.js","src/features/combat/native-render.js","src/features/combat/native-row-details.js","src/features/combat/native-sort-state.js","src/features/combat/overview.js","src/features/combat/personal-fight-archive.js","src/features/combat/personal-fight-reads.js","src/features/combat/player-identity.js","src/features/combat/profile-state.js","src/features/combat/profile-stats.js","src/features/combat/profile-sync.js","src/features/combat/profile-workspace.js","src/features/combat/timeline-navigation.js"],"required":[],"optional":[]},{"id":"feature.competitions","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/competitions/home.js","src/features/competitions/model.js","src/features/competitions/presentation.js","src/features/competitions/ranked-policy.js","src/features/competitions/workspace.js"],"required":[],"optional":[]},{"id":"feature.crimes","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/crimes/faction-oc.js","src/features/crimes/oc-readiness.js","src/features/crimes/personal-oc.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-cache-state.js","src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/api-health.js","src/features/dashboard/briefing-notices.js","src/features/dashboard/briefing.js","src/features/dashboard/circle-home.js","src/features/dashboard/development-alerts.js","src/features/dashboard/evidence-coverage.js","src/features/dashboard/home-renderer.js","src/features/dashboard/leadership-home.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.events","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/events/achievements-loot.js","src/features/events/archive-view.js","src/features/events/backup-goals.js","src/features/events/challenges-hint.js","src/features/events/competition-preview.js","src/features/events/coordinate-catalogue.js","src/features/events/enrolment-preview.js","src/features/events/event-context.js","src/features/events/event-engine.js","src/features/events/festive-countdown.js","src/features/events/game-preferences.js","src/features/events/loot-presentation.js","src/features/events/manual-assistant.js","src/features/events/manual-overlay.js","src/features/events/map-routes.js","src/features/events/ornaments.js","src/features/events/participation.js","src/features/events/personal-calendar.js","src/features/events/radar.js","src/features/events/reward-classification.js","src/features/events/reward-evidence.js","src/features/events/scratchpad.js","src/features/events/session-journal.js","src/features/events/session-model.js","src/features/events/snow-globes.js","src/features/events/visual-typing.js","src/features/events/word-garland.js","src/features/events/workspace-overview.js","src/features/events/workspace.js"],"required":[],"optional":[]},{"id":"feature.faction","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/faction/resource-model.js","src/features/faction/resource-workspace.js"],"required":[],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.personal","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/personal/live-resources.js","src/features/personal/recommendation.js"],"required":[],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/developer-diagnostics.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/leadership-discord.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation-mount.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/open-tab.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"feature.war","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/war/activity.js","src/features/war/advice-context.js","src/features/war/advice-refresh.js","src/features/war/availability-policy.js","src/features/war/comparison.js","src/features/war/completed-archive.js","src/features/war/contribution.js","src/features/war/country-model.js","src/features/war/display-cache.js","src/features/war/display-observations.js","src/features/war/effective-roster.js","src/features/war/enemy-roster.js","src/features/war/finish-forecast-model.js","src/features/war/finish-forecast-native.js","src/features/war/historical-comparison.js","src/features/war/historical-model.js","src/features/war/hospital-radar.js","src/features/war/intelligence.js","src/features/war/legacy-orders.js","src/features/war/live-command.js","src/features/war/live-observation-state.js","src/features/war/matchups.js","src/features/war/medical-readiness.js","src/features/war/medical-workspace.js","src/features/war/native-chain.js","src/features/war/native-combat-model.js","src/features/war/native-combat-poll.js","src/features/war/native-contribution.js","src/features/war/native-country-groups.js","src/features/war/native-enemy-intel.js","src/features/war/native-energy.js","src/features/war/native-friendly-header.js","src/features/war/native-impact-state.js","src/features/war/native-member-feed.js","src/features/war/native-pulse.js","src/features/war/native-reservations.js","src/features/war/native-template.js","src/features/war/official-telemetry-model.js","src/features/war/official-telemetry-poll.js","src/features/war/opening-tactics.js","src/features/war/operational-feed.js","src/features/war/opponent-history.js","src/features/war/opponent-scouting.js","src/features/war/pan-audit-evidence.js","src/features/war/pan-audit-poll.js","src/features/war/pan-audit-summary.js","src/features/war/personal-advice.js","src/features/war/preparation-dashboard.js","src/features/war/preparation-service.js","src/features/war/preparation-workspace.js","src/features/war/prewar-roster.js","src/features/war/public-roster-reads.js","src/features/war/roll-call.js","src/features/war/shared-decision.js","src/features/war/shared-live-feed.js","src/features/war/shared-preparation-state.js","src/features/war/shared-public-roster.js","src/features/war/shared-readiness-presentation.js","src/features/war/skull-planning.js","src/features/war/stacking-command.js","src/features/war/status-mode.js","src/features/war/strategic-model.js","src/features/war/strategic-workspace.js","src/features/war/target-board.js","src/features/war/template-model.js","src/features/war/travel-evidence.js","src/features/war/workspace.js","src/features/war/xanax-tracker.js"],"required":[],"optional":[]},{"id":"ui.legacy-styles","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/legacy-styles/boot-christmas-festive.js","src/ui/legacy-styles/boot-christmas-mobile.js","src/ui/legacy-styles/boot-christmas-snow.js","src/ui/legacy-styles/boot-design-tokens.js","src/ui/legacy-styles/boot-historical-reports.js","src/ui/legacy-styles/boot-reliability-notice.js","src/ui/legacy-styles/boot-workspace-snow.js","src/ui/legacy-styles/christmas-collection.js","src/ui/legacy-styles/christmas-command-centre.js","src/ui/legacy-styles/christmas-journal.js","src/ui/legacy-styles/christmas-manual-helper.js","src/ui/legacy-styles/christmas-manual-tools.js","src/ui/legacy-styles/christmas-radar.js","src/ui/legacy-styles/circle-base.js","src/ui/legacy-styles/circle-detail.js","src/ui/legacy-styles/circle-reporting.js","src/ui/legacy-styles/compact-activity-cards.js","src/ui/legacy-styles/compact-base.js","src/ui/legacy-styles/compact-charts-resources.js","src/ui/legacy-styles/compact-command.js","src/ui/legacy-styles/compact-competition.js","src/ui/legacy-styles/compact-contribution-defence.js","src/ui/legacy-styles/compact-dashboard-shell.js","src/ui/legacy-styles/compact-enemy-filters.js","src/ui/legacy-styles/compact-feature-overrides.js","src/ui/legacy-styles/compact-finishing.js","src/ui/legacy-styles/compact-grouped-navigation.js","src/ui/legacy-styles/compact-hierarchy.js","src/ui/legacy-styles/compact-history-goals.js","src/ui/legacy-styles/compact-member-detail.js","src/ui/legacy-styles/compact-navigation.js","src/ui/legacy-styles/compact-resource-mix.js","src/ui/legacy-styles/compact-responsive-charts.js","src/ui/legacy-styles/compact-scan-lists.js","src/ui/legacy-styles/compact-search-controls.js","src/ui/legacy-styles/compact-shared-scan.js","src/ui/legacy-styles/compact-skull-load.js","src/ui/legacy-styles/compact-workspace-context.js","src/ui/legacy-styles/global-motion-rule.js","src/ui/legacy-styles/member-base.js","src/ui/legacy-styles/member-detail.js","src/ui/legacy-styles/member-polish.js","src/ui/legacy-styles/member-workspace.js","src/ui/legacy-styles/native-combat.js","src/ui/legacy-styles/native-compact-overrides.js","src/ui/legacy-styles/operations-visual.js","src/ui/legacy-styles/panel-status-skin.js","src/ui/legacy-styles/profile-intel.js","src/ui/legacy-styles/shared-finishing.js","src/ui/legacy-styles/shared-hierarchy.js","src/ui/legacy-styles/workspace-feature-polish.js","src/ui/legacy-styles/workspace-final-polish.js","src/ui/legacy-styles/workspace-skin.js","src/ui/legacy-styles/workspace-typography.js"],"required":[],"optional":[]},{"id":"ui.shell","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/shell/bridge-focus.js","src/ui/shell/dom-primitives.js","src/ui/shell/gym-first-paint.js","src/ui/shell/header-structure.js","src/ui/shell/legacy-version-attribute.js","src/ui/shell/live-war-status.js","src/ui/shell/native-link-primitive.js","src/ui/shell/panel-visibility.js","src/ui/shell/phase-display.js","src/ui/shell/startup-dom-navigation.js","src/ui/shell/startup-event-hooks.js","src/ui/shell/startup-restore.js","src/ui/shell/status-lifecycle.js","src/ui/shell/status-paint-poll.js","src/ui/shell/status-resume.js","src/ui/shell/status-shortcuts.js","src/ui/shell/status-structure.js","src/ui/shell/status-summaries.js","src/ui/shell/war-status-cells.js","src/ui/shell/war-status-paint.js","src/ui/shell/workspace-host.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/formatters.js","src/ui/workspace/icons.js","src/ui/workspace/legacy-visual-components.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/mobile-table-wrapper.js","src/ui/workspace/operation-chart-helpers.js","src/ui/workspace/overlay.js","src/ui/workspace/period-buttons.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
+const fsModuleCatalog={"schemaVersion":1,"appVersion":"0.8.74","coreContract":"1.0.0","sourceCount":343,"order":["core.api","core.connection","core.data","core.navigation","core.registry","feature.administration","feature.analytics","feature.attack-assistant","ui.workspace","feature.casino","feature.combat","feature.competitions","feature.crimes","feature.dashboard","feature.events","feature.faction","feature.notifications","feature.personal","feature.settings","feature.training","feature.war","ui.legacy-styles","ui.shell"],"modules":[{"id":"core.api","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/api/metrics.js","src/core/api/torn-cooldown.js","src/core/api/torn-errors.js","src/core/api/torn-governor.js","src/core/api/torn-transport.js","src/core/api/worker-http.js","src/core/api/worker-reads.js","src/core/api/worker-scheduler.js"],"required":[],"optional":[]},{"id":"core.connection","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/connection/cooldown-view.js","src/core/connection/identity.js","src/core/connection/resume.js","src/core/connection/session.js","src/core/connection/state.js"],"required":[],"optional":[]},{"id":"core.data","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/data/cache-storage.js","src/core/data/feature-cache.js","src/core/data/feature-reads.js","src/core/data/leaderboard-cache.js","src/core/data/public-reference.js","src/core/data/valid-id.js"],"required":[],"optional":[]},{"id":"core.navigation","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/navigation/context-routes.js","src/core/navigation/history.js","src/core/navigation/legacy-feature-access.js","src/core/navigation/legacy-feature-state.js","src/core/navigation/legacy-nav-groups.js","src/core/navigation/legacy-workspace-dispatch.js","src/core/navigation/live-nav-snapshot.js","src/core/navigation/navigation-renderer.js","src/core/navigation/related-workspaces.js","src/core/navigation/route-dispatch.js","src/core/navigation/route-policy.js","src/core/navigation/route-recording.js","src/core/navigation/route-snapshots.js","src/core/navigation/search-index.js","src/core/navigation/search-matching.js","src/core/navigation/search-overlay.js","src/core/navigation/search-records.js","src/core/navigation/task-launcher.js","src/core/navigation/view-preferences.js","src/core/navigation/workspace-directory.js","src/core/navigation/workspace-picker.js"],"required":[],"optional":[]},{"id":"core.registry","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/core/registry/extension-index.js","src/core/registry/integration-runtime.js","src/core/registry/runtime-registry.js"],"required":[],"optional":[]},{"id":"feature.administration","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/administration/case-model.js","src/features/administration/case-workspace.js","src/features/administration/leadership-workspace.js"],"required":[],"optional":[]},{"id":"feature.analytics","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/analytics/activity-model.js","src/features/analytics/captured-hours.js","src/features/analytics/daily-comparison.js","src/features/analytics/development-evidence.js","src/features/analytics/development-priorities.js","src/features/analytics/faction-development.js","src/features/analytics/growth-model.js","src/features/analytics/leadership-development.js","src/features/analytics/leadership-reports.js","src/features/analytics/member-activity.js","src/features/analytics/member-coach.js","src/features/analytics/member-development.js","src/features/analytics/personal-development.js","src/features/analytics/personal-log-service.js","src/features/analytics/personal-reports.js","src/features/analytics/roster-activity.js","src/features/analytics/roster-model.js","src/features/analytics/weekly-progress.js"],"required":[],"optional":[]},{"id":"feature.attack-assistant","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/attack-assistant/owner.js","src/features/attack-assistant/runtime.js","src/features/attack-assistant/transport.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.casino","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/casino/casino-foundation.js","src/features/casino/casino-runtime.js","src/features/casino/casino-settings.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"core.registry","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.combat","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/combat/assessment.js","src/features/combat/badge-geometry.js","src/features/combat/badge-layout.js","src/features/combat/badge-mount.js","src/features/combat/badge-observers.js","src/features/combat/external-evidence.js","src/features/combat/ffscouter-access.js","src/features/combat/ffscouter-activity.js","src/features/combat/ffscouter-batches.js","src/features/combat/ffscouter-device-cache.js","src/features/combat/ffscouter-estimate-display.js","src/features/combat/ffscouter-transport.js","src/features/combat/integration-state.js","src/features/combat/native-clocks.js","src/features/combat/native-observer.js","src/features/combat/native-personal-display.js","src/features/combat/native-presence.js","src/features/combat/native-refresh-queue.js","src/features/combat/native-render.js","src/features/combat/native-row-details.js","src/features/combat/native-sort-state.js","src/features/combat/overview.js","src/features/combat/personal-fight-archive.js","src/features/combat/personal-fight-reads.js","src/features/combat/player-identity.js","src/features/combat/profile-state.js","src/features/combat/profile-stats.js","src/features/combat/profile-sync.js","src/features/combat/profile-workspace.js","src/features/combat/timeline-navigation.js"],"required":[],"optional":[]},{"id":"feature.competitions","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/competitions/home.js","src/features/competitions/model.js","src/features/competitions/presentation.js","src/features/competitions/ranked-policy.js","src/features/competitions/workspace.js"],"required":[],"optional":[]},{"id":"feature.crimes","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/crimes/faction-oc.js","src/features/crimes/oc-readiness.js","src/features/crimes/personal-oc.js"],"required":[],"optional":[]},{"id":"feature.dashboard","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/dashboard/action-cache-state.js","src/features/dashboard/action-centre.js","src/features/dashboard/action-model.js","src/features/dashboard/action-source.js","src/features/dashboard/api-health.js","src/features/dashboard/briefing-notices.js","src/features/dashboard/briefing.js","src/features/dashboard/circle-home.js","src/features/dashboard/development-alerts.js","src/features/dashboard/evidence-coverage.js","src/features/dashboard/home-renderer.js","src/features/dashboard/leadership-home.js","src/features/dashboard/phase-state.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.events","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/events/achievements-loot.js","src/features/events/archive-view.js","src/features/events/backup-goals.js","src/features/events/challenges-hint.js","src/features/events/competition-preview.js","src/features/events/coordinate-catalogue.js","src/features/events/enrolment-preview.js","src/features/events/event-context.js","src/features/events/event-engine.js","src/features/events/festive-countdown.js","src/features/events/game-preferences.js","src/features/events/loot-presentation.js","src/features/events/manual-assistant.js","src/features/events/manual-overlay.js","src/features/events/map-routes.js","src/features/events/ornaments.js","src/features/events/participation.js","src/features/events/personal-calendar.js","src/features/events/radar.js","src/features/events/reward-classification.js","src/features/events/reward-evidence.js","src/features/events/scratchpad.js","src/features/events/session-journal.js","src/features/events/session-model.js","src/features/events/snow-globes.js","src/features/events/visual-typing.js","src/features/events/word-garland.js","src/features/events/workspace-overview.js","src/features/events/workspace.js"],"required":[],"optional":[]},{"id":"feature.faction","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/faction/resource-model.js","src/features/faction/resource-workspace.js"],"required":[],"optional":[]},{"id":"feature.notifications","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/notifications/access-bell.js","src/features/notifications/inbox.js"],"required":[{"id":"core.navigation","version":"0.1.0"},{"id":"ui.workspace","version":"0.1.0"}],"optional":[]},{"id":"feature.personal","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/personal/live-resources.js","src/features/personal/recommendation.js"],"required":[],"optional":[]},{"id":"feature.settings","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/settings/appearance.js","src/features/settings/cache-manager.js","src/features/settings/combat-preferences.js","src/features/settings/combat.js","src/features/settings/connection-actions.js","src/features/settings/connection-status.js","src/features/settings/dashboard-preferences.js","src/features/settings/developer-diagnostics.js","src/features/settings/discord.js","src/features/settings/ffscouter-connection.js","src/features/settings/ffscouter-key.js","src/features/settings/key-actions.js","src/features/settings/key-form.js","src/features/settings/leadership-discord.js","src/features/settings/module-pilot-lifecycle.js","src/features/settings/module-pilot-runtime.js","src/features/settings/motion.js","src/features/settings/navigation-mount.js","src/features/settings/navigation.js","src/features/settings/oc-cpr.js","src/features/settings/open-tab.js","src/features/settings/panel-lifecycle.js","src/features/settings/privacy-actions.js","src/features/settings/privacy-preferences.js","src/features/settings/section-containers.js"],"required":[{"id":"core.registry","version":"0.1.0"}],"optional":[]},{"id":"feature.training","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/training/gym-summary.js"],"required":[],"optional":[]},{"id":"feature.war","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/features/war/activity.js","src/features/war/advice-context.js","src/features/war/advice-refresh.js","src/features/war/availability-policy.js","src/features/war/comparison.js","src/features/war/completed-archive.js","src/features/war/contribution.js","src/features/war/country-model.js","src/features/war/display-cache.js","src/features/war/display-observations.js","src/features/war/effective-roster.js","src/features/war/enemy-roster.js","src/features/war/finish-forecast-model.js","src/features/war/finish-forecast-native.js","src/features/war/historical-comparison.js","src/features/war/historical-model.js","src/features/war/hospital-radar.js","src/features/war/intelligence.js","src/features/war/legacy-orders.js","src/features/war/live-command.js","src/features/war/live-observation-state.js","src/features/war/matchups.js","src/features/war/medical-readiness.js","src/features/war/medical-workspace.js","src/features/war/native-chain.js","src/features/war/native-combat-model.js","src/features/war/native-combat-poll.js","src/features/war/native-contribution.js","src/features/war/native-country-groups.js","src/features/war/native-enemy-intel.js","src/features/war/native-energy.js","src/features/war/native-friendly-header.js","src/features/war/native-impact-state.js","src/features/war/native-member-feed.js","src/features/war/native-pulse.js","src/features/war/native-reservations.js","src/features/war/native-template.js","src/features/war/official-telemetry-model.js","src/features/war/official-telemetry-poll.js","src/features/war/opening-tactics.js","src/features/war/operational-feed.js","src/features/war/opponent-history.js","src/features/war/opponent-scouting.js","src/features/war/pan-audit-evidence.js","src/features/war/pan-audit-poll.js","src/features/war/pan-audit-summary.js","src/features/war/personal-advice.js","src/features/war/preparation-dashboard.js","src/features/war/preparation-service.js","src/features/war/preparation-workspace.js","src/features/war/prewar-roster.js","src/features/war/public-roster-reads.js","src/features/war/roll-call.js","src/features/war/shared-decision.js","src/features/war/shared-live-feed.js","src/features/war/shared-preparation-state.js","src/features/war/shared-public-roster.js","src/features/war/shared-readiness-presentation.js","src/features/war/skull-planning.js","src/features/war/stacking-command.js","src/features/war/status-mode.js","src/features/war/strategic-model.js","src/features/war/strategic-workspace.js","src/features/war/target-board.js","src/features/war/template-model.js","src/features/war/travel-evidence.js","src/features/war/workspace.js","src/features/war/xanax-tracker.js"],"required":[],"optional":[]},{"id":"ui.legacy-styles","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/legacy-styles/boot-christmas-festive.js","src/ui/legacy-styles/boot-christmas-mobile.js","src/ui/legacy-styles/boot-christmas-snow.js","src/ui/legacy-styles/boot-design-tokens.js","src/ui/legacy-styles/boot-historical-reports.js","src/ui/legacy-styles/boot-reliability-notice.js","src/ui/legacy-styles/boot-workspace-snow.js","src/ui/legacy-styles/christmas-collection.js","src/ui/legacy-styles/christmas-command-centre.js","src/ui/legacy-styles/christmas-journal.js","src/ui/legacy-styles/christmas-manual-helper.js","src/ui/legacy-styles/christmas-manual-tools.js","src/ui/legacy-styles/christmas-radar.js","src/ui/legacy-styles/circle-base.js","src/ui/legacy-styles/circle-detail.js","src/ui/legacy-styles/circle-reporting.js","src/ui/legacy-styles/compact-activity-cards.js","src/ui/legacy-styles/compact-base.js","src/ui/legacy-styles/compact-charts-resources.js","src/ui/legacy-styles/compact-command.js","src/ui/legacy-styles/compact-competition.js","src/ui/legacy-styles/compact-contribution-defence.js","src/ui/legacy-styles/compact-dashboard-shell.js","src/ui/legacy-styles/compact-enemy-filters.js","src/ui/legacy-styles/compact-feature-overrides.js","src/ui/legacy-styles/compact-finishing.js","src/ui/legacy-styles/compact-grouped-navigation.js","src/ui/legacy-styles/compact-hierarchy.js","src/ui/legacy-styles/compact-history-goals.js","src/ui/legacy-styles/compact-member-detail.js","src/ui/legacy-styles/compact-navigation.js","src/ui/legacy-styles/compact-resource-mix.js","src/ui/legacy-styles/compact-responsive-charts.js","src/ui/legacy-styles/compact-scan-lists.js","src/ui/legacy-styles/compact-search-controls.js","src/ui/legacy-styles/compact-shared-scan.js","src/ui/legacy-styles/compact-skull-load.js","src/ui/legacy-styles/compact-workspace-context.js","src/ui/legacy-styles/global-motion-rule.js","src/ui/legacy-styles/member-base.js","src/ui/legacy-styles/member-detail.js","src/ui/legacy-styles/member-polish.js","src/ui/legacy-styles/member-workspace.js","src/ui/legacy-styles/native-combat.js","src/ui/legacy-styles/native-compact-overrides.js","src/ui/legacy-styles/operations-visual.js","src/ui/legacy-styles/panel-status-skin.js","src/ui/legacy-styles/profile-intel.js","src/ui/legacy-styles/shared-finishing.js","src/ui/legacy-styles/shared-hierarchy.js","src/ui/legacy-styles/workspace-feature-polish.js","src/ui/legacy-styles/workspace-final-polish.js","src/ui/legacy-styles/workspace-skin.js","src/ui/legacy-styles/workspace-typography.js"],"required":[],"optional":[]},{"id":"ui.shell","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/shell/bridge-focus.js","src/ui/shell/dom-primitives.js","src/ui/shell/gym-first-paint.js","src/ui/shell/header-structure.js","src/ui/shell/legacy-version-attribute.js","src/ui/shell/live-war-status.js","src/ui/shell/native-link-primitive.js","src/ui/shell/panel-visibility.js","src/ui/shell/phase-display.js","src/ui/shell/startup-dom-navigation.js","src/ui/shell/startup-event-hooks.js","src/ui/shell/startup-restore.js","src/ui/shell/status-lifecycle.js","src/ui/shell/status-paint-poll.js","src/ui/shell/status-resume.js","src/ui/shell/status-shortcuts.js","src/ui/shell/status-structure.js","src/ui/shell/status-summaries.js","src/ui/shell/war-status-cells.js","src/ui/shell/war-status-paint.js","src/ui/shell/workspace-host.js"],"required":[],"optional":[]},{"id":"ui.workspace","version":"0.1.0","appSeries":"0.8","coreContract":"1.0.0","stage":"source-only","loadingMode":"legacy-inline","capabilities":[],"extensions":[],"sources":["src/ui/workspace/expandable-rows.js","src/ui/workspace/filter-controls.js","src/ui/workspace/formatters.js","src/ui/workspace/icons.js","src/ui/workspace/legacy-visual-components.js","src/ui/workspace/loading-feedback.js","src/ui/workspace/member-preview.js","src/ui/workspace/metric-cards.js","src/ui/workspace/mobile-table-wrapper.js","src/ui/workspace/operation-chart-helpers.js","src/ui/workspace/overlay.js","src/ui/workspace/period-buttons.js","src/ui/workspace/readable-content.js","src/ui/workspace/search-control.js","src/ui/workspace/status.js","src/ui/workspace/view-state.js","src/ui/workspace/workspace-controls.js","src/ui/workspace/workspace-error.js"],"required":[],"optional":[]}]};
 // END GENERATED MODULE CATALOG
 const fsModuleRegistry=fsCreateModuleRegistry(fsModuleCatalog);
 async function boot(){
@@ -34011,7 +34084,7 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host .fs-command-actions .fs-aa-war-warning{color:#ffd384;font-weight:700}
 #factionstaxx-status-host .fs-command-actions .fs-aa-war-early{min-height:36px;color:#d1ffec;background:#183934;border:1px solid #41766a;border-radius:6px}
 #factionstaxx-status-host .fs-command-actions .fs-aa-war-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
-#factionstaxx-status-host .fs-command-actions .fs-aa-war-options button:last-of-type{grid-column:1/-1}
+#factionstaxx-status-host .fs-command-actions .fs-aa-war-options .fs-aa-menu-note,#factionstaxx-status-host .fs-command-actions .fs-aa-war-options .fs-aa-war-hide,#factionstaxx-status-host .fs-command-actions .fs-aa-war-options .fs-aa-war-restore{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere}
 `;
 // END MODULAR STYLES WORKSPACE TYPOGRAPHY
 // BEGIN MODULAR STYLES WORKSPACE FEATURE POLISH

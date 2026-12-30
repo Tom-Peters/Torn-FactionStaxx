@@ -215,5 +215,5 @@ fsUiTypography.textContent+=`
 #factionstaxx-status-host .fs-command-actions .fs-aa-war-warning{color:#ffd384;font-weight:700}
 #factionstaxx-status-host .fs-command-actions .fs-aa-war-early{min-height:36px;color:#d1ffec;background:#183934;border:1px solid #41766a;border-radius:6px}
 #factionstaxx-status-host .fs-command-actions .fs-aa-war-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
-#factionstaxx-status-host .fs-command-actions .fs-aa-war-options button:last-of-type{grid-column:1/-1}
+#factionstaxx-status-host .fs-command-actions .fs-aa-war-options .fs-aa-menu-note,#factionstaxx-status-host .fs-command-actions .fs-aa-war-options .fs-aa-war-hide,#factionstaxx-status-host .fs-command-actions .fs-aa-war-options .fs-aa-war-restore{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere}
 `;

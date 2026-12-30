@@ -479,7 +479,7 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     if(['job-ready','job-replace'].includes(factionCase)){
      await targets.locator('.fs-aa-total').filter({hasText:/^117$/}).waitFor();
      await page.waitForFunction(()=>document.querySelector('.fs-aa-bar .fs-aa-next')?.textContent.includes('FF 1.40'));
-     assert.match(await next.getAttribute('aria-label'),/5 queued/);
+     assert.match(await next.getAttribute('aria-label'),/7 queued/);
      assert.deepEqual(destinations,[]);
      if(factionCase==='job-replace'){
       await bar.locator('.fs-aa-drop').tap();
