@@ -3908,7 +3908,15 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   // Retained previews must disappear on a key change. Expose only the
   // opaque generation, never the credential or cache scope.
   const viewer=()=>ffProvider()?.ownerGeneration;
-  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,canPrepare,viewer,sameViewer:v=>!!v&&v===viewer()},
+  // The list can arrive just after a pulse, including on renewed access.
+  // Re-evaluate the visible bar on completion instead of waiting a second.
+  function warm(actor,mode,visible){
+   const task=savedOpponents.warm(actor,mode,visible);
+   return task?.then(()=>{
+    if(visible()&&canPrepare(actor,mode))entry.onNativeRefresh();
+   });
+  }
+  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,warm,canPrepare,viewer,sameViewer:v=>!!v&&v===viewer()},
    canFindOutside:mode=>!!outsideContext(mode)||manualLookup(mode),
    findOutside:async({actorId,mode,signal,notice=()=>{},savedId,automatic=false,excludeId,omit,onPick,locationOnly=false})=>{
     if(signal?.aborted)return false;

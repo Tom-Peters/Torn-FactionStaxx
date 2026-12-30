@@ -5865,7 +5865,15 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
   // Retained previews must disappear on a key change. Expose only the
   // opaque generation, never the credential or cache scope.
   const viewer=()=>ffProvider()?.ownerGeneration;
-  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,canPrepare,viewer,sameViewer:v=>!!v&&v===viewer()},
+  // The list can arrive just after a pulse, including on renewed access.
+  // Re-evaluate the visible bar on completion instead of waiting a second.
+  function warm(actor,mode,visible){
+   const task=savedOpponents.warm(actor,mode,visible);
+   return task?.then(()=>{
+    if(visible()&&canPrepare(actor,mode))entry.onNativeRefresh();
+   });
+  }
+  providerServices={...providerServices,...boundary,savedOpponents:{...savedOpponents,warm,canPrepare,viewer,sameViewer:v=>!!v&&v===viewer()},
    canFindOutside:mode=>!!outsideContext(mode)||manualLookup(mode),
    findOutside:async({actorId,mode,signal,notice=()=>{},savedId,automatic=false,excludeId,omit,onPick,locationOnly=false})=>{
     if(signal?.aborted)return false;
@@ -8765,7 +8773,7 @@ function fsAttackSetAccountChoice(ticket,choice,value){return fsAttackAccountOwn
 function fsAttackCloseAccountSettings(ticket){fsAttackAccountOwner?.closeSettings(ticket);}
 function fsAttackReadAdmissionState(){return fsAttackAccountOwner?.readState()??{connectionConsent:false,featureConsent:false,attackDeveloperOptIn:false,consentEpoch:0};}
 function fsAttackTransportOwner(){return fsAttackTransportInstance;}
-function fsAttackQueueSettingsRefresh(){if(fsAttackSettingsRefreshQueued)return;fsAttackSettingsRefreshQueued=true;void Promise.resolve().then(()=>{fsAttackSettingsRefreshQueued=false;if(typeof fsAttackSyncCombatSettings==='function')fsAttackSyncCombatSettings();}).catch(()=>{});}
+function fsAttackQueueSettingsRefresh(){if(fsAttackSettingsRefreshQueued)return;fsAttackSettingsRefreshQueued=true;void Promise.resolve().then(()=>{fsAttackSettingsRefreshQueued=false;if(typeof fsAttackRenewCommand==='function')fsAttackRenewCommand();if(typeof fsAttackSyncCombatSettings==='function')fsAttackSyncCombatSettings();}).catch(()=>{});}
 function fsAttackEnsureTransport(route,method,auth){if(fsAttackTransportInstance)return fsAttackTransportInstance;if(route!=='me'||method!=='GET'||!fsAttackAccountOwner)return null;try{const s=fsAttackReadAdmissionState(),g=s.verified?.attackAssistantPilot,id=s.identity?.id;if(s.featureConsent!==true||s.attackDeveloperOptIn!==true||s.session?.token!==auth||g?.version!==1||g.enabled!==true||!['developer','member'].includes(g.audience)||g.playerId!==id||!Array.isArray(g.modules)||g.modules.length!==1||g.modules[0]!=='feature.attack-assistant')return null;fsAttackTransportInstance=fsCreateAttackTransportLifecycle({readState:fsAttackReadAdmissionState,now:Date.now,elapsedNow:()=>performance.now(),setTimer:(fn,ms)=>setTimeout(fn,ms),clearTimer:handle=>clearTimeout(handle),onChange:fsAttackQueueSettingsRefresh});return fsAttackTransportInstance;}catch{return null;}}
 function fsAttackTransportDispatch(route,method,auth,send){const owner=fsAttackEnsureTransport(route,method,auth);return owner?owner.dispatch(route,method,auth,send):send();}
 function fsAttackTransportTransition(){if(fsAttackTransportTransitioning)return;fsAttackTransportTransitioning=true;try{if(typeof fsAttackDropCombatSettings==='function')fsAttackDropCombatSettings();fsAttackAccountOwner?.transition();fsAttackTransportOwner()?.transition();}finally{fsAttackTransportTransitioning=false;}}
@@ -9715,6 +9723,20 @@ async function fsAttackRefreshCommand(){
   if([401,403].includes(e?.status)&&current())fsAttackBarSeen=null;
  }finally{fsAttackBarChecking=false;}
 }
+// Run on the existing admission expiry notification, with the normal
+// status tick as a fallback. Consume the scope once before any async work.
+function fsAttackRenewCommand(){
+ const use=fsAttackBarUse;
+ if(!use)return;
+ const now=Date.now(),ctx=fsAttackBarContext(),owner=fsAttackTransportOwner();
+ const active=owner?.approvedPlayer();
+ if(!fsAttackBarMatches(ctx,use.ctx)||now<use.at||now-use.at>=70000||
+    (active!=null&&owner.guardedState().authorizationAt!==use.at))fsAttackBarUse=null;
+ else if(now-use.at>=60000&&active===null){
+  fsAttackBarUse=null;
+  if(!use.passive||document.hasFocus?.()===true&&fsAttackReadFFState()?.consent)void fsAttackRefreshCommand();
+ }
+}
 function fsSyncStatusShortcuts(){
  fsAttackCommandFallback.hidden=!fsAttackCommandFallbackAllowed();
  if(!fsAttackCommandFallback.hidden){
@@ -9724,7 +9746,7 @@ function fsSyncStatusShortcuts(){
    if(fsAttackPendingGrant(verified))label='Verifying';
    else if(own?.available&&own.actorId===verified.id)label=!own.featureConsent?'Allow access':!own.attackDeveloperOptIn?'Assistant off':'Refresh access';
    if(label==='Refresh access'){
-    const now=Date.now(),ctx=fsAttackBarContext(),use=fsAttackBarUse;
+    const now=Date.now(),ctx=fsAttackBarContext();
     const owner=fsAttackTransportOwner(),active=owner?.approvedPlayer();
     if(ctx&&active===ctx.id){
      fsAttackBarSeen=ctx;
@@ -9734,14 +9756,7 @@ function fsSyncStatusShortcuts(){
         fsAttackCommandHost.querySelector('.fs-aa-bar:not([hidden]) .fs-aa-targets:not([hidden])')?.getClientRects().length&&
         fsAttackReadFFState()?.consent)fsAttackBarUse={ctx,at,passive:true};
     }
-    if(use){
-     if(!fsAttackBarMatches(ctx,use.ctx)||now<use.at||now-use.at>=70000||
-        (active!=null&&owner.guardedState().authorizationAt!==use.at))fsAttackBarUse=null;
-     else if(now-use.at>=60000){
-      fsAttackBarUse=null;
-      if(active===null&&(!use.passive||document.hasFocus?.()===true&&fsAttackReadFFState()?.consent))void fsAttackRefreshCommand();
-     }
-    }
+    if(active===null)fsAttackRenewCommand();
     if(fsAttackBarChecking)label='Verifying';
     else if(active!=null)label='Check settings';
     else if(!fsAttackBarMatches(ctx,fsAttackBarSeen))label='Check access';

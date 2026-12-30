@@ -210,7 +210,10 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     }
     if((ffCase==='saved'||ffCase==='auto'||ffCase.startsWith('rank-'))&&new URL(url).pathname.endsWith('/attack-outside-targets')&&req.action==='list'&&req.mode===outsideMode){
      calls.push('list '+req.mode);
-     if(jobsCase==='job-retry')localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(22).fill(Date.now()-56000)));
+     if(jobsCase==='job-retry'){
+      window.allowAt=Date.now()+27000;
+      localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(22).fill(window.allowAt-60000)));
+     }
      if(['job-budget','job-denied'].includes(jobsCase)&&checks===2)
       localStorage.setItem('staxx-torn-api-budget-v1',JSON.stringify(Array(22).fill(Date.now()-33000)));
      if(['job-budget','job-ready','job-replace'].includes(jobsCase)){
@@ -525,8 +528,11 @@ async function checkCombat(browser,installer,scenario,ffCase='default',factionCa
     assert.equal(await targets.getAttribute('aria-expanded'),'false');
     assert.equal(await bar.locator('.fs-aa-enemy-list:visible').count(),0);
     if(factionCase==='job-retry'){
+     // Cross the actual local deadline explicitly. The initial layout
+     // checks can otherwise outlast a four-second wait on busy hosts.
      await page.waitForTimeout(1600);
-     assert.equal(await page.evaluate(()=>calls.includes('FFS owner')),false);
+     assert.equal(await page.evaluate(()=>Date.now()<window.allowAt&&!calls.includes('FFS owner')),true);
+     await page.evaluate(()=>window.elapsed+=window.allowAt-Date.now()+100);
     }
     const dialogs=[];
     page.on('dialog',async dialog=>{dialogs.push(dialog.message());await dialog.dismiss();});

@@ -89,6 +89,20 @@ async function fsAttackRefreshCommand(){
   if([401,403].includes(e?.status)&&current())fsAttackBarSeen=null;
  }finally{fsAttackBarChecking=false;}
 }
+// Run on the existing admission expiry notification, with the normal
+// status tick as a fallback. Consume the scope once before any async work.
+function fsAttackRenewCommand(){
+ const use=fsAttackBarUse;
+ if(!use)return;
+ const now=Date.now(),ctx=fsAttackBarContext(),owner=fsAttackTransportOwner();
+ const active=owner?.approvedPlayer();
+ if(!fsAttackBarMatches(ctx,use.ctx)||now<use.at||now-use.at>=70000||
+    (active!=null&&owner.guardedState().authorizationAt!==use.at))fsAttackBarUse=null;
+ else if(now-use.at>=60000&&active===null){
+  fsAttackBarUse=null;
+  if(!use.passive||document.hasFocus?.()===true&&fsAttackReadFFState()?.consent)void fsAttackRefreshCommand();
+ }
+}
 function fsSyncStatusShortcuts(){
  fsAttackCommandFallback.hidden=!fsAttackCommandFallbackAllowed();
  if(!fsAttackCommandFallback.hidden){
@@ -98,7 +112,7 @@ function fsSyncStatusShortcuts(){
    if(fsAttackPendingGrant(verified))label='Verifying';
    else if(own?.available&&own.actorId===verified.id)label=!own.featureConsent?'Allow access':!own.attackDeveloperOptIn?'Assistant off':'Refresh access';
    if(label==='Refresh access'){
-    const now=Date.now(),ctx=fsAttackBarContext(),use=fsAttackBarUse;
+    const now=Date.now(),ctx=fsAttackBarContext();
     const owner=fsAttackTransportOwner(),active=owner?.approvedPlayer();
     if(ctx&&active===ctx.id){
      fsAttackBarSeen=ctx;
@@ -108,14 +122,7 @@ function fsSyncStatusShortcuts(){
         fsAttackCommandHost.querySelector('.fs-aa-bar:not([hidden]) .fs-aa-targets:not([hidden])')?.getClientRects().length&&
         fsAttackReadFFState()?.consent)fsAttackBarUse={ctx,at,passive:true};
     }
-    if(use){
-     if(!fsAttackBarMatches(ctx,use.ctx)||now<use.at||now-use.at>=70000||
-        (active!=null&&owner.guardedState().authorizationAt!==use.at))fsAttackBarUse=null;
-     else if(now-use.at>=60000){
-      fsAttackBarUse=null;
-      if(active===null&&(!use.passive||document.hasFocus?.()===true&&fsAttackReadFFState()?.consent))void fsAttackRefreshCommand();
-     }
-    }
+    if(active===null)fsAttackRenewCommand();
     if(fsAttackBarChecking)label='Verifying';
     else if(active!=null)label='Check settings';
     else if(!fsAttackBarMatches(ctx,fsAttackBarSeen))label='Check access';
