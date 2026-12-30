@@ -251,6 +251,41 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   }
   return ordering;
  }
+ let diagnostics=null,threshold=null,recency=null;
+ // Device-only refinements can narrow the member's approved activity range.
+ function activeHours(actor,cycle=false){
+  const s=context();if(!s||s.actorId!==actor||s.mode!=='mug')return null;
+  const cap=24*(s.preferences.outsideTargets?.mugActiveDays??7);
+  const values=[...new Set([cap,72,24,6].filter(v=>v<=cap))],key='fs-aa-mug-hours-'+actor;
+  if(recency===null){
+   try{recency=sortIO?.read(key);}catch{}
+   if(!values.includes(recency))recency=cap;
+  }
+  if(cycle){
+   recency=values[(values.indexOf(recency)+1)%values.length];
+   if(trail)trail.order=[];
+   try{sortIO?.write(key,recency);}catch{}
+  }
+  return Math.min(cap,recency);
+ }
+ function timer(actor,cycle=false){
+  const s=context();if(!s||s.actorId!==actor||s.mode!=='chain')return null;
+  const values=[60,90,30,0],key='fs-aa-chain-timer-'+actor;
+  if(threshold===null){
+   try{threshold=sortIO?.read(key);}catch{}
+   if(!values.includes(threshold))threshold=60;
+  }
+  if(cycle){
+   threshold=values[(values.indexOf(threshold)+1)%values.length];
+   try{sortIO?.write(key,threshold);}catch{}
+  }
+  return threshold;
+ }
+ function report(actor,mode){
+  const s=context();
+  if(!s||s.actorId!==actor||s.mode!==mode||!pool||s.now>=expires||!ranking?.live()||diagnostics?.batch!==batch)return null;
+  return {...diagnostics,refreshIn:Math.ceil((expires-s.now)/1000)};
+ }
  let trail=null,lastTap=0,seen=new Map(),batch=0;
  let headerRead=null,headerDue=0,awaitingView=false;
  let owner=null,rows=null,pool=null,page=0,expires=0,due=0,pending=null,lastOffer=0,ranking=null,active=null,cooldown=0;
@@ -260,7 +295,7 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   try{s=readContext();}catch{}
   if(!s?.enabled||s.foreground!==true||!modeList.includes(s.mode)||!fresh(s.authorizationAt,s.now,60000))s=null;
   if(!same(s,owner)||s.phase!==owner.phase||s.schedule!==owner.schedule){
-   owner=s;ordering=null;favourites=null;trail=null;seen.clear();awaitingView=false;headerRead=null;headerDue=0;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
+   owner=s;diagnostics=threshold=recency=null;ordering=null;favourites=null;trail=null;seen.clear();awaitingView=false;headerRead=null;headerDue=0;rows=null;pool=null;page=0;expires=0;pending=null;due=0;clearRanking();cooldown=0;
   }
   return s;
  }
@@ -278,7 +313,13 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   if(!s||!visible()||s.actorId!==actor||s.mode!==mode||active||pending||headerRead||
      s.now<headerDue||s.now<expires&&rows||!rows&&s.now<due)return;
   headerDue=s.now+60000;
-  const task=poll(actor,mode,visible,()=>{},undefined,true);
+  // Only rotate an exhausted batch on its normal renewal. This uses the
+  // same single read and never turns a manual tap into a network wait.
+  const exhausted=diagnostics?.batch===batch&&diagnostics.eligible===0;
+  const pages=Math.min(40,Math.ceil((pool?.total||0)/25));
+  const offset=page+(pool?.wide?2:1);
+  const next=exhausted&&pages>1?(offset<pages?offset:0):undefined;
+  const task=poll(actor,mode,visible,()=>{},next,true);
   headerRead=task;
   return task.finally(()=>{if(headerRead===task)headerRead=null;});
  }
@@ -310,7 +351,7 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
    if(action==='recheck')lastOffer=s.now;
    const wide=manual&&!page&&s.preferences?.modes?.[mode]?.queueSize>25;
    const limit=wide?50:25;
-   const cached=manual&&!page&&!rows&&queueCache?await queueCache(s,live):null;
+   const cached=manual&&!page&&requested===undefined&&!rows&&queueCache?await queueCache(s,live):null;
    if(!live())return;
    const raw=cached||await request(route,'POST',s.auth,{version:1,action:wide?'queue':action,mode,...(page?{page}:{})},live);
    if(!live())return;
@@ -329,7 +370,7 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
    }else{pool=null;page=0;}
    expires=Math.min(raw.at+60000,...raw.candidates.map(r=>r.observedAt+86400000));
    if(pool&&raw.candidates.length&&expires>s.now){
-    batch++;
+    diagnostics=null;batch++;
     due=Math.min(due,expires);
     headerDue=Math.min(headerDue,expires);
     if(!page&&!cached&&queueCache){
@@ -417,12 +458,17 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   const h=history(s),blocked=new Set([actor,exclude,currentTarget?.(),...h.recent.map(v=>v.id)]);
   for(const v of skips??[])if(v?.actorId===actor&&v.mode===mode&&v.until>s.now)blocked.add(v.targetId);
   for(const str of (p.blacklist??'').split(','))blocked.add(Number(str));
+  const stats={batch,eligible:0,reviewed:ranking.rows.length,missing:0,excluded:0,history:ranking.history===true,proceeds:ranking.proceeds===true,
+   inactive:p.chainInactiveDays??21,hours:mode==='mug'?activeHours(actor):null};
   const eligible=ranking.rows.filter(r=>{
-   if(r.tier!==0||!Number.isFinite(r.value)||r.outside||s.now>r.ffUntil||
+   if(!Number.isFinite(r.value)||s.now>=r.ffUntil){stats.missing++;return false;}
+   if(r.tier!==0||r.outside||
       r.loss&&s.preferences.modes[mode].allowRecentLoss!==true||blocked.has(r.id)||!seen.has(r.id)||r.level<(p.minLevel??1))return false;
    const age=s.now-seen.get(r.id);
-   return mode==='chain'?age>=(p.chainInactiveDays??21)*86400000:age<=(p.mugActiveDays??7)*86400000;
+   return mode==='chain'?age>=(p.chainInactiveDays??21)*86400000:age<=stats.hours*3600000;
   });
+  stats.eligible=eligible.length;stats.excluded=stats.reviewed-eligible.length-stats.missing;
+  diagnostics=stats;
   const rush=urgent===true&&mode==='chain';
   const sort=rush?'Easy wins':priority(actor,mode);
   if(sort==='Favourites'){
@@ -432,7 +478,17 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   if(sort==='Easy wins')eligible.sort((a,b)=>a.value-b.value||b.score-a.score);
   if(sort==='Higher FF')eligible.sort((a,b)=>b.value-a.value);
   if(sort==='Recent activity')eligible.sort((a,b)=>seen.get(b.id)-seen.get(a.id));
-  if(sort==='Payout')eligible.sort((a,b)=>Number(b.repeat)-Number(a.repeat)||(b.typical??0)-(a.typical??0)||b.score-a.score);
+  if(sort==='Payout'){
+   // Prefer repeat payers, then a supported personal return per 25E.
+   // A single exceptional mug cannot outrank repeat evidence on its own.
+   const evidence=r=>r.repeat?3:Number.isFinite(r.per25)&&r.per25>0?2:r.typical>0?1:0;
+   eligible.sort((a,b)=>evidence(b)-evidence(a)||(b.per25??0)-(a.per25??0)||
+    (b.typical??0)-(a.typical??0)||a.value-b.value||b.score-a.score);
+  }
+  if(mode==='mug')for(const r of eligible){
+   const minutes=Math.floor((s.now-seen.get(r.id))/60000);
+   r.activity=minutes<1?'<1m':minutes<60?minutes+'m':minutes<1440?Math.floor(minutes/60)+'h':Math.floor(minutes/1440)+'d';
+  }
   // An urgent chain temporarily supersedes even pinned and saved order.
   if(rush)return eligible.slice(0,size);
   const ordered=new Set([prefer,...h.order]);
@@ -450,7 +506,7 @@ function createSavedOpponents({readContext,request,rankPersonal,queueCache,readT
   try{writeTrail?.(h);}catch{}
   return true;
  }
- return Object.freeze({available,poll,contains,rank,best,total,warm,queue,openQueued,priority,stars,star,batch:()=>batch,reading:()=>!!headerRead});
+ return Object.freeze({available,poll,contains,rank,best,total,warm,queue,report,timer,activeHours,openQueued,priority,stars,star,batch:()=>batch,reading:()=>!!headerRead});
 }
 // A preview uses search or a saved ID. Only fresh evidence from
 // CoreStaxx may enter the personal Fair Fight and claim pipeline.

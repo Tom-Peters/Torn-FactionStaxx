@@ -40,7 +40,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  function fillLineup(v){
   const rows=v.lineup||[],war=v.mode==='war';
   lineup.hidden=!commandStrip||!rows.length;
-  available.textContent=v.urgent?'Under 60s · Easy wins':v.count+' '+(war?'ready':'queued');
+  available.textContent=v.urgent?'Under '+v.timer+'s · Easy wins':v.count+' '+(war?'ready':'queued');
   for(const [i,place] of places.entries()){
    const {row,person,status,ff,note}=place,t=rows[i];
    row.hidden=!t;
@@ -51,11 +51,11 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    status.textContent=war?t.until?'Soon':t.online?'Online':'Offline':'L'+t.level;
    status.dataset.online=String(war&&t.online&&!t.until);
    ff.textContent='FF '+(war?t.ff:t.value).toFixed(2);
-   note.textContent=war?t.finish:v.mode==='mug'&&Number.isFinite(t.per25)?'$'+t.per25.toLocaleString('en-US')+'/25E':(t.days?t.days+'d':'<1d')+' ago';
+   note.textContent=war?t.finish:v.mode==='mug'&&Number.isFinite(t.per25)?'$'+t.per25.toLocaleString('en-US')+'/25E':t.activity?t.activity+' ago':(t.days?t.days+'d':'<1d')+' ago';
   }
  }
  const warOptions=node('div','fs-aa-menu-heading fs-aa-war-options',menu);warOptions.hidden=true;
- const options=new Map(['strategy','activity','lead','overflow'].map(k=>[k,button(warOptions,'fs-aa-menu-action',k)]));
+ const options=new Map(['strategy','activity','lead','overflow','hospital'].map(k=>[k,button(warOptions,'fs-aa-menu-action',k)]));
  const summary=node('div','fs-aa-menu-note fs-aa-war-summary',warOptions);
  const dashboard=node('div','fs-aa-lineup-head',summary);
  node('span','',dashboard).textContent='My war';
@@ -93,6 +93,23 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    estimate.textContent='FF '+t.ff.toFixed(2);time.textContent=t.seconds+'s';
   });
  }
+ const reserved=node('div','fs-aa-reservations',menu);reserved.hidden=true;
+ const reservedHead=node('div','fs-aa-lineup-head',reserved);
+ node('span','',reservedHead).textContent='Teammate reservations';
+ const totalHeld=node('span','fs-aa-ready-count',reservedHead);
+ const timers=node('div','fs-aa-holds',reserved);
+ let heldKey='';
+ function renderHolds(w){
+  const holds=w?.reservations||[],key=JSON.stringify(holds);
+  reserved.hidden=!holds.length;
+  if(key===heldKey)return;
+  heldKey=key;totalHeld.textContent=String(holds.length);
+  if(timers.children?.length!==holds.length){
+   timers.replaceChildren();
+   for(const item of holds)node('span','fs-aa-lease',timers);
+  }
+  holds.forEach((t,i)=>{timers.children[i].textContent='#'+t.id+' · '+t.seconds+'s';});
+ }
  const hide=button(warOptions,'fs-aa-menu-action fs-aa-war-hide','Hide for this war');
  const restore=button(warOptions,'fs-aa-menu-action fs-aa-war-restore','Restore hidden opponents');
  const warHelp=node('div','fs-aa-menu-note',warOptions);
@@ -101,6 +118,68 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
  const menuSave=button(menu,'fs-aa-menu-action','Chain Save: outside ranked war hit');menuSave.textContent='Chain Save';
  const menuSkip=button(menu,'fs-aa-menu-action','Skip next opponent');menuSkip.textContent='Skip next opponent';
  const menuSkipSave=button(menu,'fs-aa-menu-action','Skip Chain Save opponent');menuSkipSave.textContent='Skip Chain Save opponent';
+ const queueDetails=node('div','fs-aa-queue-overview',menu);queueDetails.hidden=true;
+ const queueHead=node('div','fs-aa-lineup-head',queueDetails);
+ const queueTitle=node('span','',queueHead),queueStat=node('span','fs-aa-ready-count',queueHead);
+ const queueReason=node('div','fs-aa-queue-reason',queueDetails);
+ const queueCounts=node('div','fs-aa-coverage',queueDetails);
+ const timerOption=button(menu,'fs-aa-menu-action fs-aa-chain-threshold','Easy wins timer');
+ timerOption.hidden=true;
+ timerOption.addEventListener('click',e=>{
+  if(!trusted(e)||destroyed||!opened||root.hidden||timerOption.hidden||current?.view?.mode!=='chain')return;
+  onAction({kind:'chain-timer',actorId:current.actorId,mode:'chain'});
+ });
+ const activeWithin=button(menu,'fs-aa-menu-action fs-aa-active-hours','Recent activity filter');
+ const earnings=button(menu,'fs-aa-menu-action fs-aa-earnings','Rank by my history');
+ activeWithin.hidden=earnings.hidden=true;
+ let readingLog=null;
+ activeWithin.addEventListener('click',e=>{
+  if(!trusted(e)||destroyed||!opened||root.hidden||activeWithin.hidden||current?.view?.mode!=='mug')return;
+  onAction({kind:'mug-hours',actorId:current.actorId,mode:'mug'});
+ });
+ earnings.addEventListener('click',async e=>{
+  if(!trusted(e)||destroyed||!opened||root.hidden||earnings.hidden||earnings.disabled||readingLog||current?.view?.mode!=='mug')return;
+  const actor=current.actorId,job={};readingLog=job;earnings.disabled=true;
+  earnings.textContent='Checking history…';
+  const live=()=>!destroyed&&opened&&!root.hidden&&readingLog===job&&current?.actorId===actor&&current.view.mode==='mug';
+  try{
+   const ok=await savedOpponents.rank(actor,'mug',live,()=>{});
+   if(ok&&live())updateList();
+  }finally{if(readingLog===job){readingLog=null;earnings.disabled=false;earnings.textContent='Rank by my history';}}
+ });
+ function queueInfo(v){
+  const summary=v.queueReport,t=v.lineup?.[0],chain=v.mode==='chain';
+  timerOption.hidden=!chain||!v.queueSort;
+  activeWithin.hidden=v.mode!=='mug'||!v.hours;
+  activeWithin.textContent='Active within '+(v.hours>=24?v.hours/24+'d':v.hours+'h');
+  activeWithin.setAttribute('aria-label',activeWithin.textContent);
+  earnings.hidden=v.mode!=='mug'||!summary||!savedOpponents?.rank;
+  if(!readingLog){
+   earnings.textContent=summary?.proceeds?'History loaded':'Rank by my history';
+   earnings.disabled=!!summary?.proceeds;
+  }
+  timerOption.textContent=v.timer?'Easy wins below '+v.timer+'s':'Timer override off';
+  timerOption.setAttribute('aria-label',timerOption.textContent);
+  queueDetails.hidden=!summary||!v.queueSort;
+  if(queueDetails.hidden)return;
+  queueTitle.textContent=chain?'Chain':'Mug';
+  queueDetails.dataset.urgent=String(!!v.urgent);
+  const seconds=v.remaining;
+  queueStat.textContent=chain&&seconds?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' left':summary.eligible+' eligible';
+  queueCounts.textContent=summary.reviewed+' checked · '+summary.missing+' need FF · '+summary.excluded+' filtered';
+  if(!t){
+   queueReason.textContent='No match in this batch · Refresh in '+summary.refreshIn+'s';
+   return;
+  }
+  if(chain){
+   queueReason.textContent=(v.urgent?'Lowest FF':v.queueSort)+' · '+t.days+'d inactive · Minimum '+summary.inactive+'d';
+  }else{
+   const paid=t.mugCount?t.paid+'/'+t.mugCount+' paid':'No payout history';
+   const estimate=Number.isFinite(t.per25)?'Est. $'+t.per25.toLocaleString('en-US')+' / 25E':'Too few samples';
+   queueReason.textContent=t.activity+' ago · '+(summary.proceeds?paid+' · '+estimate:
+    v.queueSort==='Payout'?'Easy wins until history is loaded':'FF '+t.value.toFixed(2)+' · '+v.queueSort);
+  }
+ }
  const sortOutside=button(menu,'fs-aa-menu-action fs-aa-queue-sort','Queue priority');
  sortOutside.hidden=true;
  const star=button(menu,'fs-aa-menu-action fs-aa-star','Favourite opponent');
@@ -385,7 +464,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   if(view.queued){
    if(info)preview.textContent+=' · '+n+' queued';
-   else if(!view.openBusy){label.textContent=state==='fighting'?'Fighting':'Checking';meta.textContent=n+' queued';}
+   else if(!view.openBusy){label.textContent=state==='fighting'?'Fighting':'Checking';meta.textContent=(state==='fighting'?'#'+view.targetId+' · ':'')+n+' queued';}
   }
   if(view.openStatus){
    meta.textContent=view.openStatus;
@@ -393,14 +472,14 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
   if(dropMode){const modes=p.dropdown?.modes||[],m=modes.find(x=>x.active===true)?.id||modes.find(x=>x.preferred===true)?.id;const short={war:'War',chain:'Chain',mug:'Mug',overseas:'Overseas',retaliation:'Retal',manual:'Manual'};dropMode.textContent=Object.hasOwn(short,m)?short[m]:'Mode';drop.setAttribute('aria-label','Attack mode: '+dropMode.textContent+'; options and settings');}
   const w=view.warInfo,t=w?.target;
-  fillLineup(view);
+  fillLineup(view);queueInfo(view);
   root.setAttribute('data-war',w?'active':'none');
   if(commandStrip)renderStars(view,actorId);
-  if(view.queued&&view.urgent){label.textContent=view.canOpen?'Easy win':label.textContent;preview.textContent+=' · Under 60s · Lowest FF';}
+  if(view.queued&&view.urgent){label.textContent=view.canOpen?'Easy win':label.textContent;preview.textContent+=' · Under '+view.timer+'s · Lowest FF';}
   if(view.queued&&view.mode==='mug'&&Number.isFinite(view.per25))preview.textContent+=' · Est. $'+view.per25.toLocaleString('en-US')+' / 25E';
   sortOutside.hidden=!view.queueSort;
-  sortOutside.textContent=view.queueSort?'Priority · '+view.queueSort+(view.queueSort==='Payout'?' · Rank for me uses mug history':''):'';
-  countdown(w);
+  sortOutside.textContent=view.queueSort?'Priority · '+view.queueSort:'';
+  countdown(w);renderHolds(w);
   warOptions.hidden=!w||w.mode!=='war';
   warLine.hidden=!w||!(w.warning||w.current||w.mode==='war'&&w.soon.length);
   notice.hidden=!w?.warning;notice.textContent=w?.warning||'';
@@ -408,7 +487,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   early.textContent=w?.early?'Open '+w.seconds+'s':'';
   detail.textContent=w?.current?'Suggest '+w.current:w?.soon[0]?'Release '+w.seconds+'s / '+w.soon[0].name:w?.warning?'Order advisory':'';
   conflict.hidden=!w?.contested;
-  const warningText=w?.contested?'Teammate reserved #'+w.contested:'';
+  const warningText=w?.contested?'Teammate reserved #'+w.contested+' · '+w.claimSeconds+'s':'';
   if(conflict.textContent!==warningText)conflict.textContent=warningText;
   detail.hidden=!!w?.contested;
   if(w?.mode==='war'){
@@ -420,6 +499,9 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    preview.hidden=false;
    preview.textContent=t?t.name+' · '+w.ready.length+' ready · '+t.wins+'W / '+t.losses+'L · '+t.finish:w.reason;
    if(w.contested&&t)meta.textContent='#'+t.id+' · FF '+t.ff.toFixed(2);
+   if(w.prepared)meta.textContent='Next #'+w.prepared.id+' · FF '+w.prepared.ff.toFixed(2);
+   options.get('hospital').textContent='Hospital vibration · '+w.config.hospital;
+   options.get('hospital').setAttribute('aria-pressed',String(w.config.hospital==='On'));
    options.get('strategy').textContent=w.config.strategy;
    options.get('activity').textContent=w.config.activity;
    const overflow=options.get('overflow');

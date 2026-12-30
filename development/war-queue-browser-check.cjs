@@ -31,7 +31,7 @@ async function setup(){
  window.PDA_httpPost=async(url,h,body)=>{
   const req=JSON.parse(body),at=Date.now();calls.push(req.action);
   if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:2,losses:1,attempts:3,measured:3,earned:6,retals:1,retalMeasured:2},
-   claimed:sessionStorage.getItem('collision')?[{id:456,until:at+28000}]:[],
+   claimed:sessionStorage.getItem('collision')?[{id:456,until:at+28000},{id:999,until:at+12000}]:[],
    rows:[456,457,458,459,460].filter(n=>n!==456||!sessionStorage.getItem('collision')).map((n,i)=>({id:n,name:'Member '+n,online:n===457,until:n===458?at+9000:0,wins:0,losses:0,hits:1,retaliationUntil:n===456?at+120000:0}))});
   if(req.action==='list')return res({actorId:id,mode:req.mode,at,candidates:[{id:456,observedAt:at-1000,level:20,lastActionAt:at-(req.mode==='chain'?25:1)*86400000}],pool:{page:0,total:1,recent:1,oldest:at-1000,latest:at-1000}});
   if(req.action==='war-pick'){sessionStorage.setItem('fixture-lease',String(req.target));return new Promise(()=>{});}
@@ -69,6 +69,10 @@ async function setup(){
   const released=bar.locator('.fs-aa-release-row');
   assert.equal(await released.locator('.fs-aa-person').innerText(),'Member 458');
   assert.match(await released.locator('b').innerText(),/^[1-9]s$/);
+  const alertToggle=bar.locator('button[aria-label^="hospital"]');
+  assert.equal(await alertToggle.getAttribute('aria-pressed'),'false');
+  await alertToggle.tap();
+  await alertToggle.filter({hasText:'On'}).waitFor();
   const fallback=bar.locator('button[aria-label^="overflow"]');
   assert.equal(await fallback.innerText(),'Auto fallback');
   await fallback.tap();await fallback.filter({hasText:'Fallback off'}).waitFor();
@@ -100,6 +104,7 @@ async function setup(){
   await drop.tap();await bar.locator('.fs-aa-mode').filter({hasText:'War'}).tap();
   await drop.tap();
   await fallback.filter({hasText:'Fallback off'}).waitFor();
+  assert.equal(await alertToggle.getAttribute('aria-pressed'),'true');
   await fallback.tap();await fallback.filter({hasText:'Auto fallback'}).waitFor();
   await drop.tap();
   await next.filter({hasText:'Online'}).waitFor();
@@ -111,6 +116,8 @@ async function setup(){
   await load();
   await next.filter({hasText:'Fighting'}).waitFor();
   assert(await next.isDisabled());assert(await retal.isHidden());
+  await next.filter({hasText:'Next #456'}).waitFor();
+  assert.equal(await page.evaluate(()=>calls.includes('war-pick')),false);
   assert.match(await bar.locator('.fs-aa-war-detail').innerText(),/Hospitalise/);
   await page.evaluate(()=>{document.querySelector('#attack-root').innerHTML='<div>The fight is over. <a href="/loader.php?sid=attackLog&ID=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">View Log</a></div>';});
   await next.filter({hasText:'Offline'}).waitFor();
@@ -127,6 +134,14 @@ async function setup(){
   await bar.locator('.fs-aa-war-conflict').filter({hasText:'Teammate reserved #456'}).waitFor();
   await next.filter({hasText:'Switch target'}).waitFor();
   assert.match(await next.innerText(),/#459/);
+  await drop.tap();
+  const h=bar.locator('.fs-aa-lease');
+  assert.equal(await h.count(),2);
+  assert.match(await h.first().innerText(),/#999 · [0-9]+s/);
+  const before=await h.last().innerText();
+  await page.waitForFunction(old=>document.querySelectorAll('.fs-aa-lease')[1]?.innerText!==old,before);
+  assert.match(await h.last().innerText(),/#456 · [0-9]+s/);
+  await drop.tap();
   assert.equal(await page.evaluate(()=>calls.includes('war-pick')),false);
   assert.ok(page.url().endsWith('user2ID=456'));
   await next.tap();
