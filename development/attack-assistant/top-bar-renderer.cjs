@@ -95,11 +95,11 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
       });
      }
      controls.hidden=pages===1;
-     node('div','fs-aa-menu-note',panel).textContent='Newest check '+(pool.latest?pool.latest+'m':'<1m')+' ago · Availability rechecked on selection';
+     node('div','fs-aa-menu-note',panel).textContent='Newest check '+(pool.latest?pool.latest+'m':'<1m')+' ago · Torn checks availability';
     }
    }
    const head=node('div','fs-aa-menu-note',panel);
-   head.textContent=!rows?'List unavailable · use Find targets':!rows.length?'None saved yet · use Find targets':(mode==='chain'?'Chain':'Mug')+' · '+rows.length+' saved · tap to recheck';
+   head.textContent=!rows?'List unavailable · use Find targets':!rows.length?'None saved yet · use Find targets':(mode==='chain'?'Chain':'Mug')+' · '+rows.length+' saved · tap to select';
    if(rows?.length){
     if(ranked&&!ranked.quick){
      head.textContent='Your FF · '+(ranked.history?'recent fights':'fight history unavailable')+
@@ -177,7 +177,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(kind==='open'&&(!(source==='chain-save'?chainSave?.visible===true&&chainSave.canOpen===true:chosen?.canOpen===true&&presentation?.canOpen===true)||!positive(chosen?.targetId)))return;
   if(kind==='skip'&&(!(source==='chain-save'?chainSave?.visible===true&&positive(chainSave.targetId):chosen?.canSkip===true&&positive(chosen.targetId))))return;
   close(false);
-  onAction({kind,source,actorId,targetId:chosen.targetId,mode:source==='chain-save'?'chain-save':chosen.queueMode});
+  onAction({kind:kind==='open'&&chosen.queued?'queued-open':kind,source,actorId,targetId:chosen.targetId,mode:source==='chain-save'?'chain-save':chosen.queueMode});
  }
  next.addEventListener('click',e=>emit('open','next',next,e));
  save.addEventListener('click',e=>emit('open','chain-save',save,e));
@@ -239,6 +239,10 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    preview.hidden=false;
    preview.textContent='Level '+info.level+' · '+meta.textContent+' · Last active '+info.age+' ago';
    meta.textContent='L'+info.level+' · '+meta.textContent+' · '+info.age;
+  }
+  if(view.queued){
+   if(info)preview.textContent+=' · '+n+' queued';
+   else if(!view.openBusy){label.textContent=state==='fighting'?'Fighting':'Checking';meta.textContent=n+' queued';}
   }
   if(view.openStatus){
    meta.textContent=view.openStatus;

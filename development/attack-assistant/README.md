@@ -345,3 +345,13 @@ The visible, focused Chain or Mug bar keeps the selected saved player on screen 
 Tap **Open Next** once, including at zero energy. A tap during renewal waits for the same request. Fresh eligibility, current combat state and a successful reservation are still required. An unavailable suggestion can be replaced after the normal refresh interval. A conflict discards the selection and the new player requires a new tap. The game still controls starting and finishing fights. No change to War or Chain Save.
 
 Offline mobile tests cover 117 saved players, three successive expiries, a delayed refresh, a reservation conflict, idle renewal, access denial, local budget limits and page replacement. Physical PDA verification remains open. Rollback to v0.8.69 at 4b4fc4f7. With appreciation to erebos_styx.
+
+### v0.8.71 · Manual Open Next queue
+
+For a verified Chain or Mug bar outside active war, **Prepared targets** sets the queue length from one to five. The assistant ranks the current saved page of up to 25 players using the viewer’s own Fair Fight estimates, activity window, minimum level, exclusions and skips. It leaves out the current player and recently opened pages. The menu shows how many are queued. The Targets total still describes the entire saved pool.
+
+The tab reuses a signed first page for up to its original minute and can reuse a verified FF owner check for queue ranking only. The latter expires within five minutes of the original check. Personal scores stay in the existing FF cache. A tab remembers the order of remaining IDs and up to 25 recent opens for five minutes. Every candidate must still match the current account, mode, settings and valid data. A cold or expired queue may need access, list and FF reads. API limits still apply.
+
+A trusted **Open Next** tap opens the displayed player’s Torn attack page directly, even at zero energy. There is no location request, profile refresh or team reservation on this path. Torn may show an unavailable player or someone another member has taken. Start and finish each fight manually. Active combat and pending finish choices block opening. War, retaliation, Chain Save and live discovery retain their separate checks.
+
+Offline mobile fixtures exercise three consecutive page replacements in each mode, a full local preview allowance, altered cache data, skipping, zero energy and permission loss. Physical Torn PDA acceptance remains open. Rollback to v0.8.70 at 64600098. With appreciation to erebos_styx.

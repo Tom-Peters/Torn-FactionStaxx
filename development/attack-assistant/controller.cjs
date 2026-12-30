@@ -5,7 +5,7 @@ function createAttackController(d){
  if([mount,readSnapshot,buildPlan,topBarModel,chainSaveModel,presentation,compactLayout,skipRecommendation,skipDurationMs,verifyOpen,navigate,saveSkips,saveMode,openSettings,makeAbort].some(f=>typeof f!=='function'))throw TypeError('Missing attack controller dependency');
  const needsSetup=label=>['FFS off','Wrong FFS key','FFS key error','FFS unverified'].includes(label);
  let warming=null,warmAfter=0,omit=null;
- let hint=null,attempted=false,retryAt=0;
+ let hint=null,attempted=false,retryAt=0,batch=0;
  let openResult=null,lookup=null,renderer=null,context=null,generation=0,pending=null,committed=false,destroyed=false;
  const id=v=>Number.isSafeInteger(v)&&v>0;
  const report=x=>{try{onStatus(x);}catch{}};
@@ -20,6 +20,19 @@ function createAttackController(d){
     view.preview={level:target.level,age:minutes<1?'<1m':minutes<60?minutes+'m':minutes<1440?Math.floor(minutes/60)+'h':Math.floor(minutes/1440)+'d'};
    }
   }
+  if(commandStrip&&trustedActions&&s.coreOutside&&s.war?.active===false&&['chain','mug'].includes(view.mode)){
+   const list=savedOpponents?.queue?.(s.actor.id,view.mode,s.skips,s.fight?.targetId);
+   const first=list?.[0];
+   if(first){
+    hint=null;
+    const fight=s.fight;
+    const ready=!fight?s.navigationOnly===true:fight.actorId===s.actor.id&&fight.at<=s.now&&
+     s.now-fight.at<=s.limits.fightMs&&['idle','finished'].includes(fight.state);
+    Object.assign(view,{queued:true,targetId:first.id,queueMode:view.mode,count:list.length,ff:first.value,
+     preview:{level:first.level,age:first.days?first.days+'d':'<1d'},canSkip:true,canOpen:ready,
+     state:ready?'ready':fight?.state==='active'?'fighting':'checking',reason:'Torn checks availability'});
+   }
+  }
   const canSelectSaved=!pending&&!committed&&['chain','mug'].includes(view.mode)&&
    (canFindOutside(view.mode)===true||!!hint&&hint.mode===view.mode&&savedOpponents?.canPrepare?.(s.actor.id,view.mode)===true);
   const findNext=canSelectSaved&&!view.targetId;
@@ -27,7 +40,7 @@ function createAttackController(d){
   // identify the same saved player, never satisfy selected() or ready().
   if(hint&&(hint.mode!==view.mode||!savedOpponents?.sameViewer?.(hint.viewer)||s.now>=hint.until||hint.targetId===s.fight?.targetId||
      !savedOpponents?.contains(s.actor.id,hint.mode,hint.targetId)))hint=null;
-  if(!pending&&!committed&&view.preview&&savedOpponents?.viewer?.()&&savedOpponents?.contains(s.actor.id,view.mode,view.targetId)){
+  if(!view.queued&&!pending&&!committed&&view.preview&&savedOpponents?.viewer?.()&&savedOpponents?.contains(s.actor.id,view.mode,view.targetId)){
    const row=s.targets[view.mode].find(t=>t.id===view.targetId);
    hint={targetId:view.targetId,mode:view.mode,until:s.actor.authorizationAt+60000,
     preview:view.preview,ff:view.ff,at:row.statusAt,viewer:savedOpponents.viewer()};
@@ -90,11 +103,15 @@ function createAttackController(d){
   })().catch(()=>{if(warming===op)warming=null;report('EVIDENCE_UNAVAILABLE');return false;});
  }
  function refresh(){if(!renderer||destroyed)return;try{const s=read();if(!s){renderer.render(null);return;}const m=model(s);if(pending||committed){if(pending?.mode)m.savingMode=pending.mode;m.view={...m.view,canOpen:false,canSkip:false};m.chainSave={...m.chainSave,canOpen:false,targetId:null};m.presentation={...m.presentation,canOpen:false};if(commandStrip===true)m.retaliation=null;}renderer.render(m);
+   const latest=savedOpponents?.batch?.();
+   if(latest&&latest!==batch){
+    batch=latest;attempted=false;
+   }
    maintain(s,m);
    // Use only the existing foreground pulse. The automatic path can
    // dispatch Find. It cannot dispatch an Open or Settings action.
    if(!warming&&(!attempted||retryAt&&s.now>=retryAt)&&m.findNext&&!lookup&&!hint&&!openResult&&s.coreOutside&&trustedActions&&
-      (s.navigationOnly||s.fight)&&renderer.canPrepare?.()&&savedOpponents?.canPrepare?.(m.actorId,m.view.mode)){
+      (s.navigationOnly||s.fight||savedOpponents?.total?.(m.actorId,m.view.mode)>0)&&renderer.canPrepare?.()&&savedOpponents?.canPrepare?.(m.actorId,m.view.mode)){
     const retry=!!retryAt;attempted=true;retryAt=0;
     void dispatch({kind:'find',automatic:true,retry,actorId:m.actorId,source:'next',mode:m.view.mode});
    }
@@ -132,6 +149,14 @@ function createAttackController(d){
   const current=()=>op&&pending===op&&generation===op.generation&&!destroyed&&!op.abort.signal.aborted;
   try{
    const s=read();if(!s)return false;const m=model(s);if(!m.presentation.visible||m.layout?.placement==='hidden')return false;
+   if(a.kind==='queued-open'){
+    if(!m.view.queued||!m.presentation.canOpen||!m.view.canOpen||a.source!=='next'||
+       a.mode!==m.view.mode||a.targetId!==m.view.targetId)return false;
+    const opened=savedOpponents.openQueued(a.actorId,a.mode,a.targetId,s.skips,s.fight?.targetId);
+    if(opened)report('NAVIGATION_DISPATCHED');
+    return opened;
+   }
+   if(a.kind==='open'&&a.source==='next'&&m.view.queued)return false;
    if(a.kind==='mode'){stopWarm();hint=null;attempted=false;retryAt=0;if(!m.presentation.dropdown?.modes?.some(x=>x.id===a.mode))return false;op={generation,abort:makeAbort(),mode:a.mode};pending=op;refresh();if(!current())return false;const saved=await saveMode({actorId:a.actorId,mode:a.mode,...(trustedActions===true?{signal:op.abort.signal}:{})});if(!current())return false;if(saved===false){report('MODE_SAVE_FAILED');return false;}return true;}
    if(a.kind==='settings'){return openSettings({actorId:a.actorId})!==false;}
    if(a.kind==='find'){
@@ -148,7 +173,7 @@ function createAttackController(d){
     if(!current())return false;
     let label='Retry later',deadline=0;
     const notice=(message,at)=>{label=message;deadline=Number.isSafeInteger(at)?at:0;};
-    const found=await findOutside({actorId:a.actorId,mode:a.mode,source:a.source,pageToken:context.pageToken,signal:op.abort.signal,notice,...(a.automatic?{automatic:true,excludeId:s.fight?.targetId,omit,onPick:target=>{op.pick=target;}}:{}),...(a.savedId!==undefined?{savedId:a.savedId}:{})});
+    const found=await findOutside({actorId:a.actorId,mode:a.mode,source:a.source,skips:s.skips,pageToken:context.pageToken,signal:op.abort.signal,notice,...(a.automatic?{automatic:true,excludeId:s.fight?.targetId,omit,onPick:target=>{op.pick=target;}}:{}),...(a.savedId!==undefined?{savedId:a.savedId}:{})});
     if(!current())return false;
     const setup=!found&&needsSetup(label);
     if(a.automatic&&found&&op.pick&&!a.retry){

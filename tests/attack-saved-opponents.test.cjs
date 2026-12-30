@@ -200,3 +200,51 @@ test('invalid totals, old contexts and late replies cannot supply the header cou
   assert.equal(f.list.total(9,'chain'),null);
  }
 });
+
+test('manual page queue filters, advances, refills and rematches the remaining IDs after navigation',async()=>{
+ for(const mode of ['chain','mug']){
+  const {s,mine}=member(11,mode),day=86400000;
+  Object.assign(s,{auth:'x'.repeat(64),pageToken:'first',revision:1,foreground:true,enabled:true,authorizationAt:now});
+  Object.assign(s.preferences.modes[mode],{queueSize:3});
+  Object.assign(s.preferences.outsideTargets,{minLevel:20,blacklist:'44'});
+  let trail={actor:11,mode,revision:1,at:now,order:[789,42,41,44],recent:[]},active=40,live=true,allow=false;
+  const links=[],skips=[{actorId:11,mode,targetId:45,until:now+30000}];
+  const candidates=Array.from({length:12},(_,i)=>{
+   const id=40+i;
+   mine.rows.set(id,{ff:id===41?5:1.2,at:now,updatedAt:now-5000});
+   const matches=id!==43;
+   return {id,level:id===42?1:50,lastActionAt:now-((mode==='chain')===matches?30:1)*day,observedAt:now};
+  });
+  const create=async()=>{
+   const list=createSavedOpponents({readContext:()=>({...s}),currentTarget:()=>active,
+    readTrail:()=>structuredClone(trail),writeTrail:v=>{trail=structuredClone(v);},
+    request:async(_,method,auth,body)=>{
+     assert.equal(body.action,'list');
+     return {actorId:11,mode,at:now,pool:{page:0,total:12,recent:12,latest:now,oldest:now},candidates};
+    },
+    rankPersonal:async rows=>({...rankSavedOpponents(rows,s,mine),live:()=>live}),
+    openPage:t=>{if(allow)links.push(t);return allow;}});
+   await list.best(11,mode,()=>true,()=>{});
+   return list;
+  };
+  let list=await create();
+  const ids=()=>list.queue(11,mode,skips).map(r=>r.id);
+  const open=t=>list.openQueued(11,mode,t,skips);
+  assert.deepEqual(ids(),[46,47,48]);
+  assert.equal(open(46),false);
+  allow=true;
+  assert.equal(open(47),false);
+  assert.equal(open(46),true);
+  assert.equal(open(47),false);
+  assert.deepEqual(ids(),[47,48,49]);
+  assert.deepEqual(links,[46]);
+  assert.deepEqual(trail.order,[47,48]);
+  s.pageToken='second';active=46;list=await create();
+  assert.deepEqual(ids(),[47,48,40]);
+  live=false;assert.deepEqual(ids(),[]);
+  assert.equal(open(47),false);
+  live=true;s.now+=60000;
+  assert.deepEqual(ids(),[]);
+  assert.deepEqual(links,[46]);
+ }
+});
