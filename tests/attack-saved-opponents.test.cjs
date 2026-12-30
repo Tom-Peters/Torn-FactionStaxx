@@ -444,3 +444,94 @@ test('War retains assignments, handles previous losses and ignores the Mug coold
  assert.deepEqual(ids(true),[32,31]);assert.deepEqual(ids(false),[32]);
  rows[0].assigned=true;assert.deepEqual(ids(true),[31,32]);
 });
+
+test('Post-fight refresh uses the viewer, coalesces finishes, records no inferred result and drops late responses',async()=>{
+ const {make,s,data}=personal();
+ let calls=0,release;
+ const r=make(async()=>{calls++;if(calls===2)await new Promise(done=>{release=done;});return data(fight(calls,30+calls,'Mugged'));});
+ await r.tick();assert.equal(calls,0);
+ r.finished({...s,actorId:12},31);await r.tick();assert.equal(calls,0);
+ r.finished({...s},31);await r.tick();assert.equal(calls,0);
+ assert.equal(r.policy(11,now).remaining(31),0);
+ s.now+=1500;await Promise.all([r.tick(),r.tick()]);assert.equal(calls,1);
+ assert.equal(r.policy(11,now).remaining(31),86400000-1000);
+ assert.equal(r.policy(11,now+86400000).remaining(31),0);
+ r.finished({...s},32);s.now+=2000;await r.tick();assert.equal(calls,1);
+ s.now+=14000;const waiting=r.tick();assert.equal(calls,2);s.pageToken='changed';release();await waiting;
+ assert.equal(r.policy(11,s.now).cooling(32),false);
+ r.finished({...s},32);s.foreground=false;s.now+=16000;await r.tick();assert.equal(calls,2);
+});
+test('Bounded extra pages deduplicate candidates, ignore wrong accounts and preserve initial expiry',async()=>{
+ for(const scenario of ['match','foreign','stale','duplicate','failure','switched']){
+  const {s,mine}=member(11,'chain'),pages=[];
+  Object.assign(s,{auth:'x'.repeat(64),pageToken:'p',revision:1,foreground:true,enabled:true,authorizationAt:now});
+  Object.assign(s.preferences.modes.chain,{queueSize:20,minFF:2,allowHard:true});
+  const q=createSavedOpponents({readContext:()=>({...s,authorizationAt:s.now}),request:async(_,method,auth,b)=>{
+   const page=b.page??0;pages.push(page);
+   if(page===1){
+    if(scenario==='failure')throw Error('busy');
+    if(scenario==='switched')s.pageToken='new';
+   }
+   const at=page&&scenario==='stale'?now-50000:now;
+   const candidates=Array.from({length:25},(_,i)=>({id:100+25*(scenario==='duplicate'?0:page)+i,
+    observedAt:at,level:21,lastActionAt:now-30*86400000}));
+   return {actorId:page&&scenario==='foreign'?12:11,mode:'chain',at,candidates,
+    pool:{page,total:200,recent:200,oldest:at,latest:at}};
+  },rankPersonal:async(rows,start,live,notice,quick,pool,extend)=>{
+   const expanded=await extend(live,()=>false);
+   if(!live())return null;
+   for(const r of expanded)mine.rows.set(r.id,{ff:r.id===150?2.25:1.5,at:now,updatedAt:now});
+   return {...rankSavedOpponents(expanded,start,mine),live:()=>true};
+  }});
+  await q.best(11,'chain',()=>true,()=>{});
+  const ids=()=>q.queue(11,'chain').map(t=>t.id);
+  assert.deepEqual(ids(),scenario==='match'?[150]:[]);
+  assert.deepEqual(pages,['match','duplicate'].includes(scenario)?[0,1,2]:[0,1]);
+  if(scenario!=='switched')assert.equal(q.report(11,'chain').reviewed,scenario==='match'?75:25);
+  s.now+=60000;assert.deepEqual(ids(),[]);
+ }
+});
+test('Local allowance defers one post-fight read, with no loop or permission to navigate',async()=>{
+ const {s,make}=personal();let calls=0;
+ const service=make(async(kind,actor,live,automatic)=>{
+  assert.equal(kind,'attacks');assert.equal(actor,11);assert.equal(automatic,true);assert.equal(live(),true);
+  calls++;return {retryDelayMs:3000};
+ });
+ service.finished({...s},31);s.now+=1500;await service.tick();assert.equal(calls,1);
+ s.now+=3000;await service.tick();assert.equal(calls,1);
+ s.now+=250;await service.tick();assert.equal(calls,2);
+ s.now+=20000;await service.tick();assert.equal(calls,2);
+});
+test('A pending result resumes once for a verified viewer after a page change and expires without an API read',async()=>{
+ const {s,data}=personal();
+ let attempts=0,stored;
+ const io={pendingResult:async(action,scope,item)=>{
+  if(action==='save')stored={at:item.at,target:item.target};
+  if(action==='resume'){const v=stored;stored=null;return v;}
+ }};
+ const make=()=>createPersonalResults({io,current:()=>({...s}),readPersonalLog:async()=>{attempts++;return data(fight(7,32,'Mugged'));}});
+ make().finished({...s},32);s.pageToken='next';s.now+=2000;
+ const r=make();await r.tick();await r.tick();assert.equal(attempts,1);assert.equal(r.policy(11,s.now).cooling(32),true);
+ await make().tick();assert.equal(attempts,1);
+ r.finished({...s},33);s.now+=75000;await make().tick();assert.equal(attempts,1);
+});
+test('A fast next page can only resume its own verified completion once',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const source=fs.readFileSync(require.resolve('../development/attack-assistant/render-owner.cjs'),'utf8');
+ const data=new Map(),ctx={PDA_KEY:'fixture',identity:{id:11},verified:{id:11},session:{token:'test'},faction:33,
+  sessionStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},
+  window:{crypto:require('node:crypto').webcrypto},TextEncoder};
+ vm.runInNewContext(source.slice(source.indexOf('async function fsAttackPendingResult'),source.indexOf('// The signed first page')),ctx);
+ const s={actorId:11,warId:12,auth:'test',now},v={at:now-1000,target:32};
+ const send=ctx.fsAttackPendingResult;
+ await send('save',s,v);
+ assert.equal(data.size,1);assert.equal([...data.values()][0].includes('fixture'),false);
+ assert.equal(await send('resume',{...s,warId:13}),null);
+ assert.equal(await send('resume',{...s,actorId:13}),null);
+ assert.equal(await send('resume',{...s,now:now+75000}),null);
+ assert.equal((await send('resume',s)).target,32);
+ assert.equal(await send('resume',s),null);
+ await send('save',s,v);
+ const k=[...data.keys()][0];data.set(k,JSON.stringify({...JSON.parse(data.get(k)),target:34}));
+ assert.equal(await send('resume',s),null);
+});

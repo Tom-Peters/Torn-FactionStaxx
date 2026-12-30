@@ -146,6 +146,10 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   recent.hidden=demotion.hidden=!results||!o;
   cooldown.hidden=recent.hidden||v.mode!=='mug';
   if(recent.hidden){clearHistory();return;}
+  if(historyJob&&!historyPanel.hidden){
+   const latest=results.snapshot?.(current.actorId);
+   if(latest&&latest.checked>historyJob.checked)paintResults(latest);
+  }
   cooldown.textContent='Mug cooldown · '+(o.hours?o.hours+'h':'Off');
   demotion.textContent='Loss priority · '+(o.days?'Lower for '+o.days+'d':'Off');
   for(const b of [cooldown,demotion])b.setAttribute('aria-label',b.textContent);
@@ -163,6 +167,10 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   let data;
   try{data=await results.read(actor,live);}catch{}
   if(!live())return;
+  paintResults(data);
+ });
+ function paintResults(data){
+  historyJob.checked=data?.checked??0;
   if(!data?.checked){historyPanel.textContent='History unavailable · retry in 1 min';return;}
   historyPanel.textContent='';
   const stamp=t=>new Date(t).toISOString().slice(5,16).replace('T',' ');
@@ -174,7 +182,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    node('strong','',row).textContent=r.result;
    node('span','',row).textContent=stamp(r.at);
   }
- });
+ }
  const activeWithin=button(menu,'fs-aa-menu-action fs-aa-active-hours','Recent activity filter');
  const earnings=button(menu,'fs-aa-menu-action fs-aa-earnings','Rank by my history');
  activeWithin.hidden=earnings.hidden=true;
@@ -293,7 +301,20 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    if(showing)updateList();
   }).catch(()=>{if(live())showTotal(mode,null);});
  }
+ let cooldownRows=[];
+ function updateCooldowns(actor,mode){
+  if(mode!=='mug'||!results||!cooldownRows.length)return;
+  const tips=results.policy(actor,Date.now());
+  for(const {row,b,label} of cooldownRows){
+   const mins=Math.ceil(tips.remaining(row.id)/60000);
+   const left=mins>=60?Math.floor(mins/60)+'h '+mins%60+'m':mins+'m';
+   const text=label+(mins?' · Mug cooldown · '+left+' left':'');
+   if(b.textContent!==text){b.textContent=text;b.setAttribute('aria-label','Check '+text);}
+   b.disabled=row.outside===true||mins>0;
+  }
+ }
  function hideList(){
+  cooldownRows=[];
   if(!panel)return;
   menu.className='fs-aa-menu';showing=null;painted=undefined;panel.hidden=true;panel.replaceChildren();
   targets?.setAttribute('aria-expanded','false');
@@ -310,7 +331,8 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   savedOpponents.poll(actor,mode,live,(rows,ranked,pool)=>{
    if(!live())return;
    showTotal(mode,pool?.total);
-   if(painted===rows)return;
+   if(painted===rows){updateCooldowns(actor,mode);return;}
+   cooldownRows=[];
    painted=rows;panel.replaceChildren();panel.scrollTop=0;
    if(pool){
     const dash=node('div','fs-aa-pool',panel);
@@ -326,11 +348,12 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
     node('div','fs-aa-menu-note',panel).textContent='Eligible targets checked in the last 24 hours. Recent checks include repeat visits.';
     if(pool.total){
      const pages=Math.min(40,Math.ceil(pool.total/25)),controls=node('div','fs-aa-pages',panel);
+     const end=pool.scanned??Math.min(pages,pool.page+(pool.wide?2:1));
      for(const delta of [-1,1]){
-      if(delta===1)node('span','',controls).textContent=(pool.wide&&pages>1?'1–2':pool.page+1)+' / '+pages;
+      if(delta===1)node('span','',controls).textContent=(pool.page+1)+(end>pool.page+1?'–'+end:'')+' / '+pages;
       const b=button(controls,'fs-aa-menu-action',delta<0?'Previous enemies':'More enemies');
       b.textContent=delta<0?'Previous':'Next';
-      const nextPage=pool.wide&&delta>0?2:pool.page+delta;
+      const nextPage=delta>0?end:pool.page-1;
       b.disabled=nextPage<0||nextPage>=pages;
       b.hidden=pages===1;
       b.addEventListener('click',e=>{
@@ -373,14 +396,15 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
      (row.chance!=null?' · Est. '+row.chance+'% win ('+row.wins+'/'+row.fightsSeen+')':ranked.history?' · Too few fights':'')+
      (Number.isFinite(row.per25)?' · Est. $'+row.per25.toLocaleString('en-US')+' / 25E':'')+
      (row.mugCount?' · '+row.paid+'/'+row.mugCount+' paid'+(row.repeat?' · Repeat payout · typical $'+row.typical.toLocaleString('en-US'):''):''):' · checked '+(row.minutes?row.minutes+'m':'<1m')+' ago';
-    const cooling=mode==='mug'&&results?.policy(actor,Date.now()).cooling(row.id);
-    const label='#'+row.id+' · L'+row.level+' · '+(row.days?row.days+'d':'<1d')+' inactive'+detail+(cooling?' · Mug cooldown':'');
-    const b=button(panel,'fs-aa-menu-action fs-aa-enemy','Check '+label);b.textContent=label;b.disabled=row.outside===true||!!cooling;
+    const label='#'+row.id+' · L'+row.level+' · '+(row.days?row.days+'d':'<1d')+' inactive'+detail;
+    const b=button(panel,'fs-aa-menu-action fs-aa-enemy','Check '+label);b.textContent=label;b.disabled=row.outside===true;
+    if(mode==='mug'&&results)cooldownRows.push({row,b,label});
     b.addEventListener('click',event=>{
      if(!trusted(event)||b.disabled||!live()||painted!==rows||!current?.canSelectSaved||!savedOpponents.contains(actor,mode,row.id))return;
      close(false);onAction({kind:'find',source:'next',actorId:actor,mode,savedId:row.id});
     });
    }
+   updateCooldowns(actor,mode);
   },requested);
  }
  function openList(event){
