@@ -237,7 +237,7 @@ function createAttackBrowserCandidate({manager,isAdmitted,isHostAvailable,runtim
     const href=nativeCombatPage.href(),o=observeCombatPage({document,href,readStyle:nativeCombatPage.readStyle,actorId:runtime.current()?.actorId});
     return {...o,target:routeTarget(href)};
    };
-   warQueue=createWarQueue({current:warContext,io:warIO,request:runtime.request,readFF:readFFState,
+   warQueue=createWarQueue({current:warContext,io:warIO,readSkips:()=>nativeActionOwner?.readSkips()??[],request:runtime.request,readFF:readFFState,
     prepare:prepareRanking,verify:verifyQueueViewer,offer:offerNativeFF,page,
     openPage:target=>nativeActions.openAttackPage('/loader.php?sid=attack&user2ID='+target)===true,
     refresh:()=>entry.onNativeRefresh()});

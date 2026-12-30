@@ -383,3 +383,11 @@ Chain uses the lowest eligible FF while an observed active timer is below 60 sec
 Use the Chain or Mug dropdown to save or remove the current player and manage up to 100 personal favourites on this device. Favourites priority promotes eligible players already in the current candidate batch. Use Rank for me in Mug for an estimate per 25E. It requires three personal fights and three payout records against the player within 90 days. It multiplies average proceeds including zeroes by the smoothed personal win estimate. Raw history stays private.
 
 Mobile coverage includes retal expiry and manual navigation, saved favourites across reload, removal and a 60 to 59 second chain transition with reset. The installer rollback is 0.8.74 at 92f98285. Physical Torn PDA verification remains open.
+
+## 0.8.76 candidate
+
+The compact strip distinguishes the primary page link, chain save, possible retaliation and mode picker. The dropdown previews up to three eligible War, Chain or Mug opponents from the existing queue. The highlighted first row is the current suggestion. The rows are a read-only list. A manual tap on the main button still rechecks the displayed ID. The list cannot start a fight or cause a reservation.
+
+The existing Vibrate for new retaliation setting defaults off. A new eligible War opportunity can request a short double pulse while this verified member has a visible focused page. The first snapshot after opening or returning after a gap is quiet. A bounded local record suppresses repeated alerts. Vibration depends on browser and device support. A denied storage write or missing vibration capability never blocks navigation.
+
+Local mobile checks covered the three-player preview, changes after hiding a player, member controls and manual navigation with a stalled reservation. A simulated vibration interface received one pattern across a new opportunity and the next identical refresh. No physical device acceptance is claimed. Roll back to 0.8.75 at d2fd9188.
