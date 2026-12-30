@@ -30,7 +30,7 @@ async function setup(){
  };
  window.PDA_httpPost=async(url,h,body)=>{
   const req=JSON.parse(body),at=Date.now();calls.push(req.action);
-  if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:2,losses:1,attempts:3,measured:3,earned:6},
+  if(req.action==='war-board')return res({version:1,actorId:id,warId:42,opponentId:987,at,observed:at-500,order:'hold',summary:{wins:2,losses:1,attempts:3,measured:3,earned:6,retals:1,retalMeasured:2},
    claimed:sessionStorage.getItem('collision')?[{id:456,until:at+28000}]:[],
    rows:[456,457,458,459,460].filter(n=>n!==456||!sessionStorage.getItem('collision')).map((n,i)=>({id:n,name:'Member '+n,online:n===457,until:n===458?at+9000:0,wins:0,losses:0,hits:1,retaliationUntil:n===456?at+120000:0}))});
   if(req.action==='list')return res({actorId:id,mode:req.mode,at,candidates:[{id:456,observedAt:at-1000,level:20,lastActionAt:at-(req.mode==='chain'?25:1)*86400000}],pool:{page:0,total:1,recent:1,oldest:at-1000,latest:at-1000}});
@@ -65,7 +65,13 @@ async function setup(){
   const lineup=bar.locator('.fs-aa-lineup-row:visible');
   assert.deepEqual(await lineup.locator('.fs-aa-person').allTextContents(),['Member 457','Member 456','Member 459']);
   assert.equal(await lineup.locator('button,a').count(),0);
-  assert.match(await bar.locator('.fs-aa-war-summary').innerText(),/2W \/ 1L.*8.00 R/);
+  assert.deepEqual(await bar.locator('.fs-aa-metric strong').allTextContents(),['2W / 1L','6.00','0.080','1']);
+  const released=bar.locator('.fs-aa-release-row');
+  assert.equal(await released.locator('.fs-aa-person').innerText(),'Member 458');
+  assert.match(await released.locator('b').innerText(),/^[1-9]s$/);
+  const fallback=bar.locator('button[aria-label^="overflow"]');
+  assert.equal(await fallback.innerText(),'Auto fallback');
+  await fallback.tap();await fallback.filter({hasText:'Fallback off'}).waitFor();
   await bar.locator('.fs-aa-war-hide').tap();
   await next.filter({hasText:'Offline'}).waitFor();
   assert.deepEqual(await lineup.locator('.fs-aa-person').allTextContents(),['Member 456','Member 459','Member 460']);
@@ -92,6 +98,10 @@ async function setup(){
   assert.match(await sorting.innerText(),/Payout/);
   await drop.tap();
   await drop.tap();await bar.locator('.fs-aa-mode').filter({hasText:'War'}).tap();
+  await drop.tap();
+  await fallback.filter({hasText:'Fallback off'}).waitFor();
+  await fallback.tap();await fallback.filter({hasText:'Auto fallback'}).waitFor();
+  await drop.tap();
   await next.filter({hasText:'Online'}).waitFor();
   const start=Date.now();
   await next.tap();

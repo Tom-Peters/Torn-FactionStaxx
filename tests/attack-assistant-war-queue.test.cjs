@@ -142,3 +142,28 @@ test('no automatic switch or early alternative with no ready opponent',async()=>
  await q.tick();assert.equal(read().contested,9);assert.equal(read().target,null);
  assert.equal(q.open(1,7,[],21),false);assert.deepEqual(calls,['war-board']);
 });
+test('automatic offline overflow respects preferences, assignments, repeat hitters, FF and skips',async()=>{
+ const {q,s,rows,make,read,f}=fixture();
+ const online=rows[0],backup=rows[1];
+ online.hits=0;online.firstChoice=true;backup.firstChoice=backup.overflow=true;
+ await q.tick();
+ assert.equal(read().target.id,3);assert.equal(read().target.fallback,true);
+ q.update('overflow');assert.equal(read().target.id,2);
+ assert.equal(make().view(1).config.overflow,'Off');
+ q.update('overflow');online.hits=2;assert.equal(read().target.id,2);
+ online.hits=0;online.assigned=true;assert.equal(read().target.id,2);
+ online.assigned=false;online.allocated=true;assert.equal(read().target.id,2);
+ online.allocated=false;
+ assert.equal(q.view(1,[{actorId:1,mode:'war',targetId:3,until:s.now+10000}]).target.id,2);
+ q.update('strategy');assert.equal(read().target.id,2);
+ q.update('strategy');q.update('strategy');assert.equal(read().target.id,3);
+ f.rows.delete(3);assert.equal(read().target.id,2);
+});
+test('hospital list is time bounded, filtered and never infers release from the countdown',async()=>{
+ const {q,rows,s,read}=fixture();
+ rows[1].until=s.now+30000;rows[3].until=s.now+31000;
+ await q.tick();assert.deepEqual(read().releases.map(t=>t.seconds),[9,30]);
+ s.now+=1000;assert.deepEqual(read().releases.map(t=>t.seconds),[8,29,30]);
+ s.now+=8000;assert.deepEqual(read().releases.map(t=>t.id),[3,5]);
+ assert.ok(!read().ready.some(t=>t.id===7));
+});

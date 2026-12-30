@@ -195,7 +195,7 @@ function createAttackController(d){
     refresh();return ok;
    }
    if(war&&a.kind==='war-option'){
-    const ok=['strategy','lead','activity'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
+    const ok=['strategy','lead','activity','overflow'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
     refresh();return ok;
    }
    if(a.kind==='war-retal'){
@@ -999,8 +999,44 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   }
  }
  const warOptions=node('div','fs-aa-menu-heading fs-aa-war-options',menu);warOptions.hidden=true;
- const options=new Map(['strategy','activity','lead'].map(k=>[k,button(warOptions,'fs-aa-menu-action',k)]));
+ const options=new Map(['strategy','activity','lead','overflow'].map(k=>[k,button(warOptions,'fs-aa-menu-action',k)]));
  const summary=node('div','fs-aa-menu-note fs-aa-war-summary',warOptions);
+ const dashboard=node('div','fs-aa-lineup-head',summary);
+ node('span','',dashboard).textContent='My war';
+ const attempts=node('span','fs-aa-ready-count',dashboard);
+ const stats=node('div','fs-aa-stats',summary);
+ const values=['Wins / losses','Respect','R / energy \u00b7 est.','Retals won'].map(title=>{
+  const item=node('div','fs-aa-metric',stats),v=node('strong','',item);
+  node('span','',item).textContent=title;
+  return v;
+ });
+ const coverage=node('div','fs-aa-coverage',summary);
+ const departures=node('div','fs-aa-releases',menu);departures.hidden=true;
+ const caption=node('div','fs-aa-lineup-head',departures);
+ node('span','',caption).textContent='Leaving hospital';
+ const releaseCount=node('span','fs-aa-ready-count',caption);
+ const clockRows=node('div','fs-aa-release-list',departures);
+ let clockKey='';
+ function countdown(w){
+  const rows=w?.mode==='war'?w.releases||[]:[];
+  departures.hidden=!rows.length;
+  const key=JSON.stringify(rows);
+  if(clockKey===key)return;
+  clockKey=key;releaseCount.textContent=rows.length+' within 30s';
+  // Update in place to avoid moving a scrolled list every second.
+  if(clockRows.children?.length!==rows.length){
+   clockRows.replaceChildren();
+   for(const t of rows){
+    const line=node('div','fs-aa-release-row',clockRows);
+    node('strong','fs-aa-person',line);node('span','fs-aa-estimate',line);node('b','',line);
+   }
+  }
+  rows.forEach((t,i)=>{
+   const [name,estimate,time]=clockRows.children[i].children;
+   name.textContent=t.name;name.title=t.name+' ['+t.id+']';
+   estimate.textContent='FF '+t.ff.toFixed(2);time.textContent=t.seconds+'s';
+  });
+ }
  const hide=button(warOptions,'fs-aa-menu-action fs-aa-war-hide','Hide for this war');
  const restore=button(warOptions,'fs-aa-menu-action fs-aa-war-restore','Restore hidden opponents');
  const warHelp=node('div','fs-aa-menu-note',warOptions);
@@ -1224,7 +1260,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   close(false);onAction({kind:'war-open',source:'next',mode:'war',actorId:current.actorId,war:w.war,targetId:w.early.id,early:true});
  });
  for(const [option,b] of options)b.addEventListener('click',e=>{
-  if(!trusted(e)||destroyed||root.hidden||!opened||warOptions.hidden||!current?.view?.warInfo)return;
+  if(!trusted(e)||destroyed||root.hidden||!opened||warOptions.hidden||b.disabled||!current?.view?.warInfo)return;
   onAction({kind:'war-option',actorId:current.actorId,option});
  });
  next.addEventListener('click',e=>emit('open','next',next,e));
@@ -1308,6 +1344,7 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
   if(view.queued&&view.mode==='mug'&&Number.isFinite(view.per25))preview.textContent+=' \u00b7 Est. $'+view.per25.toLocaleString('en-US')+' / 25E';
   sortOutside.hidden=!view.queueSort;
   sortOutside.textContent=view.queueSort?'Priority \u00b7 '+view.queueSort+(view.queueSort==='Payout'?' \u00b7 Rank for me uses mug history':''):'';
+  countdown(w);
   warOptions.hidden=!w||w.mode!=='war';
   warLine.hidden=!w||!(w.warning||w.current||w.mode==='war'&&w.soon.length);
   notice.hidden=!w?.warning;notice.textContent=w?.warning||'';
@@ -1329,18 +1366,31 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
    if(w.contested&&t)meta.textContent='#'+t.id+' \u00b7 FF '+t.ff.toFixed(2);
    options.get('strategy').textContent=w.config.strategy;
    options.get('activity').textContent=w.config.activity;
+   const overflow=options.get('overflow');
+   overflow.disabled=w.config.activity!=='Online first'||w.config.strategy!=='Balanced';
+   overflow.textContent=overflow.disabled?'Fallback inactive':w.config.overflow==='Auto'?'Auto fallback':'Fallback off';
+   overflow.title='Balanced \u00b7 Online first. Allow an offline alternative when members outnumber online targets.';
    options.get('lead').textContent=w.config.lead?'Open '+w.config.lead+'s early':'Early open off';
-   for(const [k,b] of options)b.setAttribute('aria-label',k+' \u00b7 '+b.textContent);
+   for(const [k,b] of options)b.setAttribute('aria-label',k+' \u00b7 '+b.textContent+(b===overflow?' \u00b7 '+overflow.title:''));
    hide.hidden=!t;hide.textContent=t?'Hide '+t.name+' this war':'';
    restore.hidden=!w.hidden;restore.textContent='Restore hidden ('+w.hidden+')';
    const r=w.summary;
    const valid=r&&[r.wins,r.losses,r.attempts,r.measured].every(x=>Number.isSafeInteger(x)&&x>=0)&&
      r.measured<=r.attempts&&r.wins+r.losses<=r.attempts&&Number.isFinite(r.earned)&&r.earned>=0;
-   const efficiency=valid&&r.attempts&&r.measured===r.attempts?(r.earned*4/r.attempts).toFixed(2)+' R / 100E est.':'';
-   summary.textContent=valid?'My war \u00b7 '+r.wins+'W / '+r.losses+'L \u00b7 '+r.earned.toFixed(2)+' respect'+
-    (r.measured<r.attempts?' (partial)':'')+(efficiency?' \u00b7 '+efficiency:''):'';
    summary.hidden=!valid;
-   warHelp.textContent='FF 1\u20132 by default. '+(efficiency?'Estimate assumes 25E per attack. ':'')+'Fight manually.';
+   if(valid){
+    const known=Number.isSafeInteger(r.retalMeasured)&&r.retalMeasured>=0&&r.retalMeasured<=r.wins&&
+     Number.isSafeInteger(r.retals)&&r.retals>=0&&r.retals<=r.retalMeasured;
+    const complete=r.measured===r.attempts;
+    const partial=r.wins>0&&(!known||r.retalMeasured<r.wins);
+    attempts.textContent=r.attempts+(r.attempts===1?' attack':' attacks');
+    values[0].textContent=r.wins+'W / '+r.losses+'L';
+    values[1].textContent=r.measured||!r.attempts?r.earned.toFixed(2)+(complete?'':'+'):'\u2014';
+    values[2].textContent=complete&&r.attempts?(r.earned/(25*r.attempts)).toFixed(3):'\u2014';
+    values[3].textContent=!r.wins?'0':known&&r.retalMeasured?r.retals+(partial?'+':''):'\u2014';
+    coverage.textContent=['Assumes 25E per attack',complete?'':'Partial respect',partial?'Retal data incomplete':''].filter(Boolean).join(' \u00b7 ');
+   }
+   warHelp.textContent='FF 1\u20132 by default. Fight manually.';
    if(t?.hits>=2)preview.textContent+=' \u00b7 '+t.hits+' hits in 5m';
   }
   if(commandStrip){
@@ -1351,6 +1401,9 @@ function mountAttackBar({document,host,onAction,savedOpponents,commandStrip=fals
     if(w?.mode==='war'){
      warHelp.textContent=t.name+' \u00b7 '+t.wins+'W / '+t.losses+'L'+(t.hits?' \u00b7 '+t.hits+(t.hits===1?' hit':' hits')+' in 5m':'')+(w.summary?.attempts?' \u00b7 Est. 25E per hit':'');
     }
+   }
+   if(w?.mode==='war'&&!options.get('overflow').disabled&&w.config.overflow==='Auto'){
+    warHelp.textContent=t?.fallback?'Busy \u00b7 Offline alternative selected':warHelp.textContent+' \u00b7 Auto fallback allows offline picks when busy.';
    }
    if(split)menuSave.hidden=true;
    if(!validSave)menuSkipSave.hidden=true;
@@ -4079,7 +4132,7 @@ const {retaliationHaptic}=part6;
 // Advisory page links only. Keep FF, settings and tab history private to the viewer.
 const id=n=>Number.isSafeInteger(n)&&n>0&&n<=9999999999;
 const fresh=(t,n,ms)=>Number.isSafeInteger(t)&&t>0&&t<=n&&n-t<ms;
-const choices={strategy:['Balanced','Easy','Respect'],activity:['Online first','Offline first','Any activity'],lead:[10,5,15,30,0]};
+const choices={strategy:['Balanced','Easy','Respect'],activity:['Online first','Offline first','Any activity'],lead:[10,5,15,30,0],overflow:['Auto','Off']};
 const modes=['war','chain','mug'];
 function rankWar(rows,ff,s,config,blocked){
  const p=s.preferences.modes.war,ready=[],soon=[];
@@ -4102,10 +4155,17 @@ function rankWar(rows,ff,s,config,blocked){
    !t.online&&!t.hits&&config.strategy!=='Respect'&&!['push','chain'].includes(s.order)?'Mug':'Leave';
   (t.until?soon:ready).push({...t,ff:f.ff,preference,score,finish});
  }
- // Only one candidate per activity group gets the new Balanced preference.
+ // Prefer the assigned starting point and its local backup in a busy pool.
  // A blocked or unsuitable first choice falls back to personal scores.
  const preferred=t=>config.strategy==='Balanced'&&config.activity!=='Any activity'&&
-  typeof t.firstChoice==='boolean'?t.firstChoice:!!t.preferred;
+  typeof t.firstChoice==='boolean'?(t.firstChoice?2:t.reserveChoice===true?1:0):Number(!!t.preferred);
+ // Auto moves one eligible, uncontested offline opponent up only under
+ // estimated pressure. Keep explicit orders, allocations and repeat threats.
+ if(config.overflow==='Auto'&&config.activity==='Online first'&&config.strategy==='Balanced'&&
+    ready.some(t=>t.online)&&!ready.some(t=>t.assigned||t.allocated||t.online&&t.hits>=2)){
+  const spare=ready.find(t=>!t.online&&t.firstChoice===true&&t.overflow===true);
+  if(spare){spare.preference=2;spare.fallback=true;}
+ }
  const compare=(a,b)=>Number(b.assigned)-Number(a.assigned)||b.preference-a.preference||
   Number(b.hits>=2)-Number(a.hits>=2)||(b.hits>=2&&a.hits>=2?b.hits-a.hits:0)||
   Number(b.allocated)-Number(a.allocated)||Number(preferred(b))-Number(preferred(a))||b.score-a.score||a.id-b.id;
@@ -4258,7 +4318,8 @@ function createWarQueue({current,io,request,readFF,prepare,verify,offer,openPage
   ).sort((a,b)=>a.retaliationUntil-b.retaliationUntil||a.ff-b.ff)[0]:null;
   const seconds=soon.length?Math.ceil((soon[0].until-s.now)/1000):0;
   const early=!claim&&seconds&&seconds<=config.lead?soon[0]:null;
-  return {...base,ready,soon,seconds,early,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||(claim?null:early),reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
+  const releases=soon.filter(t=>t.until-s.now<=30000).map(t=>({id:t.id,name:t.name,ff:t.ff,seconds:Math.ceil((t.until-s.now)/1000)}));
+  return {...base,ready,soon,seconds,early,releases,retal:retal?{...retal,remaining:Math.ceil((retal.retaliationUntil-s.now)/1000)}:null,target:ready[0]||(claim?null:early),reason:error||(!board.rows.length?'No opponents':board.rows.every(t=>muted.has(t.id))?'All hidden':!board.rows.some(t=>f.rows.has(t.id))?'FF pending':'No FF match')};
  }
  function open(actor,target,skips,war,early=false,retaliation=false){
   const v=view(actor,skips),s=sync(),pick=retaliation?v?.retal:early?v?.early:v?.target;

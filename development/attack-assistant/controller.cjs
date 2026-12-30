@@ -192,7 +192,7 @@ function createAttackController(d){
     refresh();return ok;
    }
    if(war&&a.kind==='war-option'){
-    const ok=['strategy','lead','activity'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
+    const ok=['strategy','lead','activity','overflow'].includes(a.option)&&savedOpponents.warQueue.update(a.option);
     refresh();return ok;
    }
    if(a.kind==='war-retal'){
